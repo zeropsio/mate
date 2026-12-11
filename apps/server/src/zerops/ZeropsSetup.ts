@@ -72,18 +72,17 @@ import {
 } from "./ZeropsBootstrapModel.ts";
 import { overlayZeropsAgentAuth } from "./zeropsAgentProviderOverlay.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
-import { readFileJson, watchFiles, type WatchFiles } from "./fileWatch.ts";
 import { ZeropsGitCredential } from "./ZeropsGitCredential.ts";
 import { ZeropsHqLink, type HqStanding } from "./ZeropsHqLink.ts";
 import { ZeropsMateState } from "./ZeropsMateState.ts";
 import { ZeropsProjectSigners, type ProjectSigners } from "./ZeropsProjectSigners.ts";
 import { ZeropsStandUpReceipt } from "./ZeropsStandUpReceipt.ts";
+import { ZeropsZcpStatus } from "./ZeropsZcpStatus.ts";
 import { hasSetupMarker, readServiceVariableKeys } from "./zeropsSetupMarker.ts";
 import { isTaskConversation } from "./ZeropsTasks.ts";
 import { subscribeChanges } from "./zeropsChanges.ts";
 import {
   STAND_UP_MESSAGE,
-  parseZcpStatus,
   procStartTime,
   runningStandUpProcess,
   sectionCall,
@@ -132,10 +131,6 @@ export class ZeropsSetupReads extends Context.Service<
     readonly agents: Effect.Effect<ZeropsAgentAuthSnapshot["agents"]>;
     /** The zcp service's variables as they stand now; `undefined` when unknown. */
     readonly serviceVariables: Effect.Effect<ReadonlyArray<string> | undefined>;
-    /** zcp's status file, parsed as JSON; `undefined` when absent or unreadable. */
-    readonly statusFile: Effect.Effect<unknown>;
-    /** A watch on zcp's status file; one that never fires where no file is named. */
-    readonly statusFileChanges: WatchFiles;
     /** Whether a process is provably gone: its PID absent, or reused under another start time. */
     readonly processGone: (process: ZcpProcess) => Effect.Effect<boolean>;
     /**
@@ -169,12 +164,8 @@ export class ZeropsSetup extends Context.Service<
   {
     /** `GET /setup.json`'s document. */
     readonly document: Effect.Effect<SetupDocument>;
-    /** zcp's status file, as this build reads it. */
-    readonly status: Effect.Effect<ZcpStatus | undefined>;
     /** Whether the stand-up the file says runs lost its zcp MCP process, provably. */
     readonly standUpGone: (status: ZcpStatus | undefined) => Effect.Effect<boolean>;
-    /** A watch on zcp's status file: `status` is read again at its change. */
-    readonly statusChanges: WatchFiles;
     /**
      * zcp's stand-up verdict as the file says it now, then at each change of the file that moves
      * it (`subscribeZeropsStandUpVerdict`): signed-in readers only — its rows name services and
@@ -323,7 +314,8 @@ export const makeZeropsSetup = Effect.gen(function* () {
       return now;
     });
 
-  const status = Effect.map(reads.statusFile, parseZcpStatus);
+  const statusSource = yield* ZeropsZcpStatus;
+  const status = statusSource.current;
 
   const standUpGone = (read: ZcpStatus | undefined) => {
     const process = runningStandUpProcess(read);
@@ -819,7 +811,7 @@ export const makeZeropsSetup = Effect.gen(function* () {
   }));
   // Armed before the first read, so a change between the two is heard.
   const verdictChanges = Stream.unwrap(
-    Effect.map(reads.statusFileChanges, (watch) =>
+    Effect.map(statusSource.changes, (watch) =>
       Stream.concat(
         Stream.fromEffect(verdictReading),
         Stream.fromEffectRepeat(Effect.andThen(watch.next, verdictReading)),
@@ -829,9 +821,7 @@ export const makeZeropsSetup = Effect.gen(function* () {
 
   return ZeropsSetup.of({
     document,
-    status,
     standUpGone,
-    statusChanges: reads.statusFileChanges,
     verdictChanges,
     noteStandUpCall,
     retry,
@@ -889,9 +879,8 @@ export const zcpProcessGone = (fs: FileSystem.FileSystem, zcp: ZcpProcess) =>
  * Mate holds HQ's Git credential (`ZeropsGitCredential`); who signed
  * each login in, as this server saw it; the zcp service's variables from the
  * platform's live env store (`ZeropsEnvironment.envStorePath`, rewritten seconds
- * after a change, no restart) and this process's own environment; zcp's
- * status file from where `ZCP_STATUS_FILE` names it, and whether a process it
- * names is gone.
+ * after a change, no restart) and this process's own environment; whether a
+ * process zcp's status file names is gone.
  */
 export const liveReadsLayer = Layer.effect(
   ZeropsSetupReads,
@@ -906,7 +895,6 @@ export const liveReadsLayer = Layer.effect(
     const automation = yield* ZeropsAutomation;
     const settings = yield* ServerSettingsService;
     const zerops = (yield* ServerConfig.ServerConfig).zerops;
-    const statusFilePath = zerops?.statusFile;
     return ZeropsSetupReads.of({
       hq: link.standing,
       mate: hqState.current,
@@ -916,14 +904,6 @@ export const liveReadsLayer = Layer.effect(
       serviceVariables: readServiceVariableKeys(zerops?.envStorePath).pipe(
         Effect.provideService(FileSystem.FileSystem, fs),
       ),
-      statusFile:
-        statusFilePath === undefined || statusFilePath.length === 0
-          ? Effect.succeed(undefined)
-          : readFileJson(fs, statusFilePath),
-      statusFileChanges:
-        statusFilePath === undefined || statusFilePath.length === 0
-          ? Effect.succeed({ next: Effect.never })
-          : watchFiles([statusFilePath]),
       processGone: (zcp) => zcpProcessGone(fs, zcp),
       providers: Effect.zipWith(instances.providers, agentAuth.latest, overlayZeropsAgentAuth),
       // Unread, nothing was chosen: the Mate waits for its person's sign-in.

@@ -83,8 +83,8 @@ import {
 } from "./lease/leaseBinding.ts";
 import { extractZeropsEnvelope } from "./zeropsEnvelope.ts";
 import { ZeropsLeaseRoster } from "./ZeropsRepositorySource.ts";
-import { ZeropsSetup } from "./ZeropsSetup.ts";
 import { readZeropsToolCall } from "./zeropsToolResult.ts";
+import { ZeropsZcpStatus } from "./ZeropsZcpStatus.ts";
 
 export class ZeropsLifecycle extends Context.Service<
   ZeropsLifecycle,
@@ -800,15 +800,15 @@ export const layer = (
       const repository = yield* ZeropsThreadLifecycleRepository;
       const roster = yield* ZeropsLeaseRoster;
       const cli = yield* ZeropsCliModule.ZeropsCli;
-      const setup = yield* ZeropsSetup;
+      const zcpStatus = yield* ZeropsZcpStatus;
+      const readCopies = Effect.map(zcpStatus.current, (status) => status?.copies);
       const copyChanges = Stream.unwrap(
-        Effect.map(setup.statusChanges, (watch) => {
-          const read = Effect.map(setup.status, (status) => status?.copies);
-          return Stream.concat(
-            Stream.fromEffect(read),
-            Stream.fromEffectRepeat(Effect.andThen(watch.next, read)),
-          );
-        }),
+        Effect.map(zcpStatus.changes, (watch) =>
+          Stream.concat(
+            Stream.fromEffect(readCopies),
+            Stream.fromEffectRepeat(Effect.andThen(watch.next, readCopies)),
+          ),
+        ),
       ).pipe(Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)));
       return yield* make({
         toolEvents: bus.events,
@@ -817,7 +817,7 @@ export const layer = (
         noteLeases: roster.note,
         leaseAnswered: cli.noteLeaseAnswer,
         copyChanges,
-        readCopies: Effect.map(setup.status, (status) => status?.copies),
+        readCopies,
         ...leases,
       });
     }),

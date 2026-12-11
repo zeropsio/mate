@@ -25,7 +25,7 @@ import { applyToolCall } from "../../../spi/toolCall.ts";
 import type { LeaseChange } from "../../lease/leaseBinding.ts";
 import { ZEROPS_ENVELOPE_FENCE } from "../../zeropsEnvelope.ts";
 import * as ZeropsLifecycle from "../../ZeropsLifecycle.ts";
-import { parseZcpStatus } from "../../zeropsSetupSteps.ts";
+import { parseZcpStatus } from "../../ZeropsZcpStatus.ts";
 
 /** The state a new subscriber sees first: what the lifecycle answers for one conversation. */
 const latestOf = (lifecycle: ZeropsLifecycle.ZeropsLifecycle["Service"], threadId: ThreadId) =>

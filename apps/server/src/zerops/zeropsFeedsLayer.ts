@@ -66,6 +66,7 @@ import * as ZeropsSignerStandingModule from "./ZeropsSignerStanding.ts";
 import * as ZeropsSignInsModule from "./zeropsSignIns.ts";
 import * as ZeropsSignOutModule from "./ZeropsSignOut.ts";
 import * as ZeropsStandUpRelayModule from "./ZeropsStandUpRelay.ts";
+import * as ZeropsZcpStatusModule from "./ZeropsZcpStatus.ts";
 import * as ZeropsStandUpReceiptModule from "./ZeropsStandUpReceipt.ts";
 import * as ZeropsCommitAuthorModule from "./ZeropsCommitAuthor.ts";
 import * as ZeropsWorkingCopyModule from "./ZeropsWorkingCopy.ts";
@@ -234,6 +235,7 @@ const ZeropsHqLinkLive = Layer.unwrap(
     return ZeropsHqLinkModule.layer(yield* CrewEngine);
   }),
 ).pipe(
+  Layer.provide(ZeropsZcpStatusModule.layer),
   Layer.provide(ProcessRunner.layer),
   Layer.provide(mateAutoUpdatePolicyLayer),
   Layer.provide(ZeropsCrewLive),
@@ -290,6 +292,7 @@ const ZeropsSetupLive = ZeropsSetupModule.layer.pipe(
   ),
   Layer.provide(ZeropsTurnAdmissionLive),
   Layer.provide(MateEngineLive),
+  Layer.provide(ZeropsZcpStatusModule.layer),
 );
 
 const ZeropsLifecycleLive = Layer.unwrap(
@@ -339,7 +342,7 @@ const ZeropsLifecycleLive = Layer.unwrap(
 ).pipe(
   Layer.provide(ZeropsThreadLifecycle.layer),
   Layer.provide(MateEngineLive),
-  Layer.provide(ZeropsSetupLive),
+  Layer.provide(ZeropsZcpStatusModule.layer),
 );
 
 const liveLayer = Layer.mergeAll(
@@ -388,6 +391,7 @@ const liveLayer = Layer.mergeAll(
   // …and a running stand-up's progress, relayed from zcp's status file to its run card.
   ZeropsStandUpRelayModule.layer.pipe(
     Layer.provide(MateEngineLive),
+    Layer.provide(ZeropsZcpStatusModule.layer),
     Layer.provideMerge(ZeropsSetupLive),
   ),
   ZeropsHqLinkLive,

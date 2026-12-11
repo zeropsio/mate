@@ -25,7 +25,8 @@ import * as Stream from "effect/Stream";
 import type { ProviderProbeSnapshot } from "../../spi/providerInstances.ts";
 import type { EngineChat } from "../engineOverview.ts";
 import { zcpChangesProtocol, zcpPreviewsProtocol } from "../zeropsMateUpdateParse.ts";
-import { heldRuns, parseZcpStatus, type ZcpStatus } from "../zeropsSetupSteps.ts";
+import { heldRuns, type ZcpStatus } from "../zeropsSetupSteps.ts";
+import { parseZcpStatus } from "../ZeropsZcpStatus.ts";
 import { mateOverviewFeed } from "./mateOverviewFeed.ts";
 import { emptySummaryOutbox, summaryFrameOf } from "./summaryOutbox.ts";
 import { mateOperatorOf, mateOverviewOf } from "./zeropsHqOverview.ts";
@@ -1029,7 +1030,7 @@ const failedService = {
   error: "deploy refused",
 } as const;
 
-// witness: apps/server/src/zerops/zeropsSetupSteps.ts | error: text(standup["error"]), → error: "",
+// witness: apps/server/src/zerops/ZeropsZcpStatus.ts | error: text(standup["error"]), → error: "",
 it("HO40: HQ receives zcp's stand-up error when one was written, masked and cut to 280 characters, and no error when none was written; breaks: an operator cannot see why a stand-up failed, or credentials leave the Mate", () => {
   const fromStatus = (extra: object) =>
     operatorWithStatus(

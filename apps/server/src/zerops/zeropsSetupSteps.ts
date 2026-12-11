@@ -12,24 +12,18 @@
  *
  * @module zeropsSetupSteps
  */
-import {
-  type ConversationAgent,
+import type {
+  ConversationAgent,
   StandUpHeadline,
-  StandUpRowKind,
-  StandUpRowState,
-  ZcpErrorClass,
+  StandUpVerdict,
+  ZeropsAgentAuth,
+  ZeropsAgentId,
   ZeropsCopyStatus,
-  type StandUpRow,
-  type StandUpVerdict,
-  type ZeropsAgentAuth,
-  type ZeropsAgentId,
-  type ZeropsUserId,
+  ZeropsUserId,
 } from "@t3tools/contracts";
 import * as Hash from "effect/Hash";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 
-import { HqRun } from "@t3tools/shared/hqChanges";
+import type { HqRun } from "@t3tools/shared/hqChanges";
 import { turnRefusal } from "@t3tools/shared/zeropsAgentAuth";
 
 import type { HqStanding } from "./ZeropsHqLink.ts";
@@ -181,145 +175,11 @@ export interface ZcpStatus {
     | undefined;
 }
 
-const RUNTIMES_STATES: ReadonlyArray<RuntimesState> = [
-  "none",
-  "pending",
-  "importing",
-  "done",
-  "failed",
-];
-const STAND_UP_STATES: ReadonlyArray<StandUpState> = ["idle", "running", "done", "failed"];
-const SERVICE_STEPS: ReadonlyArray<StandUpServiceStep> = ["build", "deploy", "verify"];
-const SERVICE_STATES: ReadonlyArray<StandUpServiceState> = ["pending", "running", "done", "failed"];
-
-const VERDICT_HEADLINES = StandUpHeadline.literals;
-const ROW_KINDS = StandUpRowKind.literals;
-const ROW_STATES = StandUpRowState.literals;
-const ERROR_CLASSES = ZcpErrorClass.literals;
-
-const record = (value: unknown): Record<string, unknown> | undefined =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-const text = (value: unknown): string => (typeof value === "string" ? value : "");
-const oneOf = <T extends string>(values: ReadonlyArray<T>, value: unknown): T | undefined =>
-  (values as ReadonlyArray<unknown>).includes(value) ? (value as T) : undefined;
-
-const readService = (value: unknown): StandUpService | undefined => {
-  const row = record(value);
-  const step = oneOf(SERVICE_STEPS, row?.["step"]);
-  const state = oneOf(SERVICE_STATES, row?.["state"]);
-  const hostname = text(row?.["hostname"]);
-  if (row === undefined || step === undefined || state === undefined || hostname === "") {
-    return undefined;
-  }
-  return {
-    hostname,
-    step,
-    state,
-    processId: text(row["processId"]),
-    at: text(row["at"]),
-    error: text(row["error"]),
-  };
-};
-
-const readVerdictRow = (value: unknown): StandUpRow | undefined => {
-  const row = record(value);
-  const kind = oneOf(ROW_KINDS, row?.["kind"]);
-  const state = oneOf(ROW_STATES, row?.["state"]);
-  const hostname = text(row?.["hostname"]);
-  if (row === undefined || kind === undefined || state === undefined || hostname === "") {
-    return undefined;
-  }
-  const errorClass = oneOf(ERROR_CLASSES, row["class"]);
-  return {
-    hostname,
-    kind,
-    commit: text(row["commit"]),
-    state,
-    appVersionId: text(row["appVersionId"]),
-    processId: text(row["processId"]),
-    ...(errorClass === undefined ? {} : { class: errorClass }),
-    cause: text(row["cause"]),
-    next: text(row["next"]),
-  };
-};
-
-/**
- * The verdict as zcp wrote it; `undefined` where it wrote none, or one whose headline this build
- * does not know — a row this build cannot read is left out, never guessed.
- */
-const readVerdict = (value: unknown): StandUpVerdict | undefined => {
-  const verdict = record(value);
-  const headline = oneOf(VERDICT_HEADLINES, verdict?.["headline"]);
-  if (verdict === undefined || headline === undefined) return undefined;
-  return {
-    headline,
-    rows: (Array.isArray(verdict["rows"]) ? verdict["rows"] : []).flatMap((row) => {
-      const read = readVerdictRow(row);
-      return read === undefined ? [] : [read];
-    }),
-  };
-};
-
-const readProcess = (value: unknown): ZcpProcess | undefined => {
-  const row = record(value);
-  const pid = row?.["pid"];
-  if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0) return undefined;
-  return { pid, start: text(row?.["start"]) };
-};
-
-const decodeCopyStatus = Schema.decodeUnknownOption(ZeropsCopyStatus);
-const decodeRuns = Schema.decodeUnknownOption(Schema.Array(HqRun));
-
 /** zcp's runs once `status` was read: the ones it gives, else the ones `held` (spec-mate §1.0a). */
 export const heldRuns = (
   held: ReadonlyArray<HqRun> | undefined,
   status: ZcpStatus | null,
 ): ReadonlyArray<HqRun> | undefined => status?.runs ?? held;
-
-/**
- * zcp's status file, tolerantly: unknown fields are ignored, and a file of
- * another version is not read at all — a field a reader may ignore arrives
- * within the version, one it must understand with a bump.
- */
-export const parseZcpStatus = (raw: unknown): ZcpStatus | undefined => {
-  const file = record(raw);
-  if (file === undefined || file["version"] !== 1) return undefined;
-  const runtimes = record(file["runtimes"]);
-  const standup = record(file["standup"]);
-  return {
-    copies: Option.getOrUndefined(decodeCopyStatus(file["copies"])),
-    runs: Option.getOrUndefined(decodeRuns(file["runs"])),
-    runtimes:
-      runtimes === undefined
-        ? undefined
-        : {
-            state: oneOf(RUNTIMES_STATES, runtimes["state"]),
-            startedAt: text(runtimes["startedAt"]),
-            endedAt: text(runtimes["endedAt"]),
-          },
-    standup:
-      standup === undefined
-        ? undefined
-        : {
-            state: oneOf(STAND_UP_STATES, standup["state"]),
-            phase: text(standup["phase"]),
-            startedAt: text(standup["startedAt"]),
-            callStartedAt: text(standup["callStartedAt"]) || text(standup["startedAt"]),
-            endedAt: text(standup["endedAt"]),
-            error: text(standup["error"]),
-            services: (Array.isArray(standup["services"]) ? standup["services"] : []).flatMap(
-              (service) => {
-                const read = readService(service);
-                return read === undefined ? [] : [read];
-              },
-            ),
-            process: readProcess(standup["process"]),
-            verdict: readVerdict(standup["verdict"]),
-          },
-  };
-};
 
 /**
  * The wake key of a verdict's hand-over: the same for the same verdict of the same run (its

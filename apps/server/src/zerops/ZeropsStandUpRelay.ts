@@ -24,6 +24,7 @@ import * as Stream from "effect/Stream";
 import { MateEngine } from "../engine/MateEngine.ts";
 import { ProviderRuntimeEventBus } from "../spi/ProviderRuntimeEventBus.ts";
 import { ZeropsSetup } from "./ZeropsSetup.ts";
+import { ZeropsZcpStatus } from "./ZeropsZcpStatus.ts";
 import { SECTION_SKEW_MS, type ZcpStatus } from "./zeropsSetupSteps.ts";
 
 /** The stand-up tool, as the event's tool call names it (its `mcp__…__` prefix stripped). */
@@ -113,6 +114,7 @@ export class ZeropsStandUpRelay extends Context.Service<
 export const make = Effect.gen(function* () {
   const bus = yield* ProviderRuntimeEventBus;
   const setup = yield* ZeropsSetup;
+  const zcpStatus = yield* ZeropsZcpStatus;
   const engine = yield* MateEngine;
   const scope = yield* Effect.scope;
   /**
@@ -151,7 +153,7 @@ export const make = Effect.gen(function* () {
     call: { readonly startedAt: string; last: string | undefined },
   ) =>
     Effect.gen(function* () {
-      const status = yield* setup.status;
+      const status = yield* zcpStatus.current;
       const progress = standUpProgressOf(status, call.startedAt);
       if (progress === undefined) return false;
       if (yield* setup.standUpGone(status)) return true;
@@ -174,7 +176,7 @@ export const make = Effect.gen(function* () {
   ) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const changes = yield* setup.statusChanges;
+        const changes = yield* zcpStatus.changes;
         while (!(yield* relayOnce(event, call))) yield* changes.next;
       }),
     ).pipe(Effect.timeout(STAND_UP_RELAY_LIMIT), Effect.ignore);

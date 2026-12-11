@@ -154,8 +154,6 @@ import {
   type OverviewSources,
 } from "./hqOverview/mateOverviewFeed.ts";
 import { emptySummaryOutbox, summaryFrameOf } from "./hqOverview/summaryOutbox.ts";
-import { readFileJson, watchFiles } from "./fileWatch.ts";
-import { parseZcpStatus } from "./zeropsSetupSteps.ts";
 import { hasSetupMarker, readServiceVariableKeys } from "./zeropsSetupMarker.ts";
 import { MateEngine } from "../engine/MateEngine.ts";
 import { chatsSource, inventoryWritersOf } from "./engineOverview.ts";
@@ -165,6 +163,7 @@ import type { MateStatusResult } from "./zeropsMateUpdateParse.ts";
 import { ZeropsLogins } from "./ZeropsLogins.ts";
 import { ZeropsMateAttention } from "./ZeropsMateAttention.ts";
 import { ZeropsMateUpdate } from "./ZeropsMateUpdate.ts";
+import { ZeropsZcpStatus } from "./ZeropsZcpStatus.ts";
 import { makeChiefRestart } from "./ZeropsChiefRestart.ts";
 import { makeMateStateFile, type MateLinkEnd, type MateStateFile } from "./ZeropsMateStateFile.ts";
 import { ZeropsGitCredential } from "./ZeropsGitCredential.ts";
@@ -1549,8 +1548,8 @@ export const layer = (
         Effect.map(attention.current, ({ source }) => source),
       );
       const descriptor = yield* (yield* ServerEnvironment).getDescriptor;
-      const statusFile = zerops.statusFile;
       const update = yield* ZeropsMateUpdate;
+      const zcpStatus = yield* ZeropsZcpStatus;
       // Whether a run works and since when, from the engine's runs, read again each time one starts,
       // waits on its person, resumes or settles; the file carries it from its first write.
       const turn = engine.turn;
@@ -1572,7 +1571,7 @@ export const layer = (
           Stream.runForEach((read) => (read === undefined ? Effect.void : mateState.turn(read))),
           Effect.forkScoped,
         );
-      const relaysRuns = statusFile !== undefined && statusFile.length > 0;
+      const relaysRuns = zcpStatus.named;
       const feed = yield* mateOverviewFeed({
         providers: {
           probes: providers.probes,
@@ -1603,10 +1602,8 @@ export const layer = (
           ? {}
           : {
               zcpStatus: {
-                read: readFileJson(fs, statusFile).pipe(
-                  Effect.map((raw) => parseZcpStatus(raw) ?? null),
-                ),
-                changes: Stream.fromEffectRepeat((yield* watchFiles([statusFile])).next),
+                read: Effect.map(zcpStatus.current, (status) => status ?? null),
+                changes: Stream.fromEffectRepeat((yield* zcpStatus.changes).next),
               },
             }),
         setupMarker: readServiceVariableKeys(zerops.envStorePath).pipe(
