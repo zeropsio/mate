@@ -246,11 +246,44 @@ function applyFold(pill: HTMLElement, fold: PillFold) {
   pill.toggleAttribute("data-tight", fold.tight);
 }
 
+/** Holds the copies of the pill out of sight while they are measured: their layout stays inside. */
+const MEASURE_BOX =
+  "position:absolute;top:0;left:0;inline-size:0;block-size:0;contain:strict;visibility:hidden;pointer-events:none;display:flex;flex-direction:column;align-items:flex-start";
+
 /**
- * Measures the pill at each fold, at its own spacing and drawn closer, then folds it as far as its
- * column needs. The measuring runs on the pill itself before paint, again whenever the column or the
- * pill's own content changes size; a pass ends on the answer it started from, so it never feeds
- * itself.
+ * The pill's width at each fold, at its own spacing and drawn closer, read from copies of it drawn
+ * at once beside its column: one layout of the copies alone, never of the page, since the pill
+ * itself does not change to be measured. A copy is new, so it draws no glide: it reads the width
+ * each fold settles at.
+ */
+function measurePill(pill: HTMLElement, column: HTMLElement): PillParts {
+  const box = document.createElement("div");
+  box.setAttribute("aria-hidden", "true");
+  box.inert = true;
+  box.style.cssText = MEASURE_BOX;
+  const copiesAt = (tight: boolean) =>
+    Array.from({ length: PILL_FOLDS.length + 1 }, (_, folds) => {
+      const copy = pill.cloneNode(true) as HTMLElement;
+      // Its own width, as the pill in its column draws it; the box gives it no room.
+      copy.style.inlineSize = "max-content";
+      applyFold(copy, { folds, tight });
+      box.append(copy);
+      return copy;
+    });
+  const loose = copiesAt(false);
+  const tight = copiesAt(true);
+  column.append(box);
+  const width = (copy: HTMLElement) => copy.getBoundingClientRect().width;
+  const parts: PillParts = { loose: loose.map(width), tight: tight.map(width) };
+  box.remove();
+  return parts;
+}
+
+/**
+ * Folds the pill as far as its column needs, measured once each time the column or the pill's own
+ * content changes size, after the page's own layout and before paint (a ResizeObserver): the column's
+ * room is the observer's answer, never read from the page. The pill settling at the width its fold
+ * was measured to draw is no change, so a fold never feeds itself.
  */
 function usePillFold(
   wrap: RefObject<HTMLElement | null>,
@@ -260,22 +293,26 @@ function usePillFold(
     const column = wrap.current;
     const root = pill.current;
     if (column === null || root === null) return;
-    const measure = () => {
-      const widthsAt = (tight: boolean) =>
-        Array.from({ length: PILL_FOLDS.length + 1 }, (_, folds) => {
-          applyFold(root, { folds, tight });
-          return root.getBoundingClientRect().width;
-        });
-      const parts: PillParts = { loose: widthsAt(false), tight: widthsAt(true) };
-      const edge = getComputedStyle(column);
-      const room =
-        column.clientWidth -
-        parseFloat(edge.paddingInlineStart) -
-        parseFloat(edge.paddingInlineEnd);
-      applyFold(root, pillFold(room, parts));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
+    let room: number | null = null;
+    /** The width the pill settles at in the fold it was last given. */
+    let settles: number | null = null;
+    const observer = new ResizeObserver((entries) => {
+      let moved = false;
+      for (const entry of entries)
+        if (entry.target === column) {
+          moved ||= entry.contentRect.width !== room;
+          room = entry.contentRect.width;
+        } else
+          moved ||=
+            settles === null ||
+            Math.abs((entry.borderBoxSize[0]?.inlineSize ?? entry.contentRect.width) - settles) >
+              0.5;
+      if (!moved || room === null) return;
+      const parts = measurePill(root, column);
+      const fold = pillFold(room, parts);
+      applyFold(root, fold);
+      settles = (fold.tight ? parts.tight : parts.loose)[fold.folds] ?? null;
+    });
     observer.observe(column);
     observer.observe(root);
     return () => observer.disconnect();
