@@ -18,7 +18,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { crewCopyAddress, type AppAddress } from "@t3tools/client-runtime/zerops";
+import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
+import { crewCopyAddress } from "@t3tools/client-runtime/zerops";
 import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewCommand, EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";

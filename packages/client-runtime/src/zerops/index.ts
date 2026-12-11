@@ -395,15 +395,6 @@ export {
 } from "./releaseFacts.ts";
 export { addressAt, addressAtUrl, firstAddress } from "./addressFirst.ts";
 export { reviewAddresses } from "./draftAddress.ts";
-export type {
-  AddressKind,
-  AddressPlace,
-  Answers,
-  AppAddress,
-  PlaceVersionLine,
-  PreviewSleep,
-  VersionsFrom,
-} from "./placeAddresses.ts";
 export { isListed } from "./placeAddresses.ts";
 export { crewCopyAddress, crewCopyAddresses } from "./addressCopies.ts";
 export { addressOpenTarget } from "./addressOpen.ts";

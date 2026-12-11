@@ -1,4 +1,4 @@
-import type { AppAddress, PreviewSleep } from "@t3tools/client-runtime/zerops";
+import type { AppAddress, PreviewSleep } from "@t3tools/client-runtime/data/projections/place";
 
 import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";

@@ -9,7 +9,7 @@ import type {
   AddressDomain,
   PlaceAddresses,
   ServicePortChoice,
-} from "@t3tools/client-runtime/data";
+} from "@t3tools/client-runtime/data/projections/place";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { ArrowUpRightIcon, ChevronDownIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/zerops";
+import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
 import {
   createMemoryHistory,
   createRootRoute,

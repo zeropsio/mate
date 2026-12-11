@@ -1,7 +1,6 @@
 import { Atom } from "effect/reactivity";
 import {
   changeWorkKey,
-  type PublicAddress,
   type ApplicationFlow,
   UNREAD_APPLICATION_FLOW,
   workReference,
@@ -10,7 +9,7 @@ import {
 import { rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { useMateRow } from "~/zerops/useMateRow";
 import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
-import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
+import type { PlaceLineRead, PublicAddress } from "@t3tools/client-runtime/data/projections/place";
 import type { ProjectSitesRead, SitesWork } from "@t3tools/client-runtime/data/projections/project";
 import { mateWorkMarks, type MateWorkMark } from "@t3tools/client-runtime/data/projections/work";
 import { KeptGitQuestions } from "./KeptGitQuestions";

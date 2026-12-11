@@ -1,4 +1,5 @@
-import { typeWord, type AppAddress } from "@t3tools/client-runtime/zerops";
+import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
+import { typeWord } from "@t3tools/client-runtime/zerops";
 
 /** Public services keep their own origin for storage and API requests. A Mate-origin
  * document stays opaque so its scripts cannot remove the sandbox. */

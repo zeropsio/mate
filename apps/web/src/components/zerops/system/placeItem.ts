@@ -1,4 +1,4 @@
-import type { PublicAddress } from "@t3tools/client-runtime/data";
+import type { PublicAddress } from "@t3tools/client-runtime/data/projections/place";
 
 /** What an application's places need of an environment: how its services stand, where they answer. */
 export interface PlaceItem {

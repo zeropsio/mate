@@ -36,6 +36,31 @@ export type {
   StateTone,
   PlaceStateWord,
 } from "./placeRows.ts";
+/**
+ * `place.addresses` in the words every answer about them is made of: an address and where it
+ * stands, a place's addresses, domains, ports, IPs and the DNS records a domain needs.
+ */
+export type {
+  AddressDomain,
+  AddressKind,
+  AddressPlace,
+  AddressTarget,
+  Answers,
+  AppAddress,
+  DirectPort,
+  DnsRecord,
+  DomainFace,
+  PlaceAddresses,
+  PlaceDoor,
+  PlaceIps,
+  PlaceVersionLine,
+  PreviewSleep,
+  PublicAddress,
+  PublicAddressState,
+  ServicePortChoice,
+  VersionsFrom,
+  ZeropsAddress,
+} from "../../../zerops/placeAddresses.ts";
 export type {
   ChipLabel,
   ChipState,

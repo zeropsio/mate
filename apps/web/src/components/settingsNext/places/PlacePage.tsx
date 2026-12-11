@@ -1,9 +1,9 @@
-import type { PlaceAddresses } from "@t3tools/client-runtime/data";
 import {
   placeSpend,
   type PlaceRowRead,
   type PlaceRowsRead,
   type PlaceSpendRead,
+  type PlaceAddresses,
 } from "@t3tools/client-runtime/data/projections/place";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";

@@ -13,10 +13,9 @@
 import {
   NOT_READ_ADDRESSES,
   PROJECT_ROUTINGS_LISTING,
-  type PlaceAddresses,
   type Projection,
 } from "@t3tools/client-runtime/data";
-import { placePage } from "@t3tools/client-runtime/data/projections/place";
+import { placePage, type PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useState } from "react";

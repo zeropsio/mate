@@ -6,7 +6,7 @@
  * ways to point a domain fold under it. The addresses page and an approved domain's card draw the
  * same block.
  */
-import type { DnsRecord } from "@t3tools/client-runtime/data";
+import type { DnsRecord } from "@t3tools/client-runtime/data/projections/place";
 import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 

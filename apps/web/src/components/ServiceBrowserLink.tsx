@@ -2,7 +2,7 @@ import { createContext, useContext, useCallback, type ComponentProps } from "rea
 import { ExternalLinkIcon, PanelRightIcon } from "lucide-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { addressAtUrl } from "@t3tools/client-runtime/zerops/addressFirst";
-import type { AddressPlace, AppAddress } from "@t3tools/client-runtime/zerops/placeAddresses";
+import type { AddressPlace, AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import { useRightPanelStore } from "../rightPanelStore";
 import type { DraftAddressLink, DraftAddressResolver } from "../zerops/useDraftAddresses";

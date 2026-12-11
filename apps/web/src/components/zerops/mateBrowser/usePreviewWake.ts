@@ -1,5 +1,5 @@
 import { operationProgress, type OperationProgress } from "@t3tools/client-runtime/data";
-import type { AppAddress, PreviewSleep } from "@t3tools/client-runtime/zerops";
+import type { AppAddress, PreviewSleep } from "@t3tools/client-runtime/data/projections/place";
 import { Atom } from "effect/reactivity";
 import { useEffect, useRef, useState } from "react";
 

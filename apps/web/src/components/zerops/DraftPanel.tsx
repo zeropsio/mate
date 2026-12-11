@@ -1,6 +1,6 @@
 import { draftDisposition } from "@t3tools/client-runtime/zerops/draftLook";
 import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
-import type { AppAddress } from "@t3tools/client-runtime/zerops";
+import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { reviewAddresses } from "@t3tools/client-runtime/zerops";
 import { RotateCwIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";

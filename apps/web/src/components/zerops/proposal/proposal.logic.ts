@@ -5,11 +5,10 @@
  * person.
  */
 import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
+import type { DomainFace, PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
 import {
   isMateOwned,
   isVaultHidden,
-  type DomainFace,
-  type PlaceAddresses,
   type ProjectGrantsRead,
   type VaultScopeRef,
   type VaultView,

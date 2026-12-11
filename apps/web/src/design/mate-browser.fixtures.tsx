@@ -1,4 +1,4 @@
-import type { AddressPlace, AppAddress } from "@t3tools/client-runtime/zerops";
+import type { AddressPlace, AppAddress } from "@t3tools/client-runtime/data/projections/place";
 
 import type { MateBrowser, MateBrowserProps } from "~/components/zerops/mateBrowser/MateBrowser";
 

@@ -1,4 +1,4 @@
-import type { AppAddress } from "@t3tools/client-runtime/zerops";
+import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { draftAddress, handedDraftAddresses } from "@t3tools/client-runtime/zerops/draftAddress";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useCallback, useMemo } from "react";

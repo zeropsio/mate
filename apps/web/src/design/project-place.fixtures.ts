@@ -4,7 +4,7 @@
  * 2026-12-09, and each place card's
  * footer on Places. Flows import these; none computes an answer.
  */
-import type { AddressDomain, PlaceAddresses } from "@t3tools/client-runtime/data";
+import type { AddressDomain, PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
 
 import type { BandServiceRow } from "~/components/settingsNext/places/places.logic";
 import type { PlaceFooterFacts } from "~/components/settingsNext/places/PlacesView";

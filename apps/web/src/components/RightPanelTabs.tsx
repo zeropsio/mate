@@ -1,6 +1,7 @@
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import type { ContextMenuItem, ResolvedKeybindingsConfig } from "@t3tools/contracts";
-import { addressAtUrl, type AppAddress } from "@t3tools/client-runtime/zerops";
+import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
+import { addressAtUrl } from "@t3tools/client-runtime/zerops";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
 import {
   Bot,

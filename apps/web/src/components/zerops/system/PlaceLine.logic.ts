@@ -8,7 +8,8 @@
  *
  * Pure: no React.
  */
-import { firstAddress, type AppAddress } from "@t3tools/client-runtime/zerops";
+import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
+import { firstAddress } from "@t3tools/client-runtime/zerops";
 import { environmentTitle, runsWords } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import { PLACE_RUNNING_WORD } from "../SidebarProductionChip.logic";

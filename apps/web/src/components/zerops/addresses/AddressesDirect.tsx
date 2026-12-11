@@ -5,7 +5,11 @@
  * closing one asking first. Who may connect is checked before
  * anything is sent: an IPv6 port takes only IPv6 ranges, a bare address is that address alone.
  */
-import type { DirectPort, PlaceAddresses, ServicePortChoice } from "@t3tools/client-runtime/data";
+import type {
+  DirectPort,
+  PlaceAddresses,
+  ServicePortChoice,
+} from "@t3tools/client-runtime/data/projections/place";
 import { ChevronDownIcon, PlusIcon, XIcon } from "lucide-react";
 import { useId, useState } from "react";
 

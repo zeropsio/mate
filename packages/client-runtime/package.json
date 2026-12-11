@@ -708,10 +708,6 @@
       "types": "./src/zerops/addressFirst.ts",
       "default": "./src/zerops/addressFirst.ts"
     },
-    "./zerops/placeAddresses": {
-      "types": "./src/zerops/placeAddresses.ts",
-      "default": "./src/zerops/placeAddresses.ts"
-    },
     "./zerops/draftAddress": {
       "types": "./src/zerops/draftAddress.ts",
       "default": "./src/zerops/draftAddress.ts"

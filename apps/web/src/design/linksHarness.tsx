@@ -14,7 +14,7 @@
  * imports this module.
  */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { AppAddress } from "@t3tools/client-runtime/zerops";
+import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { changeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";

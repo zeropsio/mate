@@ -2,7 +2,7 @@
  * One place's addresses: its domains, per-service Zerops links, direct connections and IPs.
  * Its container (`PlaceAddressesPage`) supplies the place's evidence and owns its writes.
  */
-import type { PlaceAddresses } from "@t3tools/client-runtime/data";
+import type { PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
 import { ChevronDownIcon, CreditCardIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 

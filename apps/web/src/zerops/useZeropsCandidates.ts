@@ -20,10 +20,10 @@ import {
   type CandidateRow,
   type TakenBotNames,
 } from "@t3tools/client-runtime/zerops/projections";
+import type { PublicAddress } from "@t3tools/client-runtime/data/projections/place";
 import {
   heldProjectServicesAtom,
   projectAddressesAtom,
-  type PublicAddress,
   shownHqMateDirectoryAtom,
   isListedMateProject,
 } from "@t3tools/client-runtime/data";

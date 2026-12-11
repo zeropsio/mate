@@ -1,4 +1,4 @@
-import type { PlaceAddresses } from "@t3tools/client-runtime/data";
+import type { PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
 import {
   AddressesPage,
   type AddressesPageProps,

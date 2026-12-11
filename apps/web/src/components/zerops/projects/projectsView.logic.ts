@@ -36,12 +36,8 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
-import {
-  COMING_UP_LINE,
-  NOT_SET_UP_LINE,
-  type MenuTreeState,
-  type PublicAddress,
-} from "@t3tools/client-runtime/data";
+import type { PublicAddress } from "@t3tools/client-runtime/data/projections/place";
+import { COMING_UP_LINE, NOT_SET_UP_LINE, type MenuTreeState } from "@t3tools/client-runtime/data";
 
 /** The page's URL: `/zerops?group=<groupId>` opens that project's row. */
 /**

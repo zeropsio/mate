@@ -3,12 +3,8 @@
  * (`placePage`): no read of its own. Where the organization's routings
  * are refused to the viewer, the surface holds that project's own listing while it is drawn.
  */
-import {
-  NOT_READ_ADDRESSES,
-  PROJECT_ROUTINGS_LISTING,
-  type PlaceAddresses,
-} from "@t3tools/client-runtime/data";
-import { placePage } from "@t3tools/client-runtime/data/projections/place";
+import { NOT_READ_ADDRESSES, PROJECT_ROUTINGS_LISTING } from "@t3tools/client-runtime/data";
+import { placePage, type PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
 import { Atom } from "effect/reactivity";
 
 import { useAccountDataOptional, useDetailDemand, useProjection } from "./ZeropsAccountData";

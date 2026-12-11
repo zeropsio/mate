@@ -11,7 +11,8 @@ import {
   type AppPlaceAddressRead,
   type MateAddressFacts,
 } from "@t3tools/client-runtime/data";
-import type { GroupFlow, VersionsFrom } from "@t3tools/client-runtime/zerops";
+import type { VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
+import type { GroupFlow } from "@t3tools/client-runtime/zerops";
 import { crewCopyAddresses } from "@t3tools/client-runtime/zerops";
 import {
   isPoolServiceType,

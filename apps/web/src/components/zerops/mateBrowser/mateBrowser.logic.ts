@@ -1,12 +1,10 @@
-import {
-  addressAt,
-  firstAddress,
-  isListed,
-  type AddressPlace,
-  type AppAddress,
-  type PreviewSleep,
-  type VersionsFrom,
-} from "@t3tools/client-runtime/zerops";
+import type {
+  AddressPlace,
+  AppAddress,
+  PreviewSleep,
+  VersionsFrom,
+} from "@t3tools/client-runtime/data/projections/place";
+import { addressAt, firstAddress, isListed } from "@t3tools/client-runtime/zerops";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 
 /**

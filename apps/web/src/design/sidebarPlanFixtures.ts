@@ -40,11 +40,10 @@ import {
   applicationPlaceFacts,
   applicationSites,
   type ApplicationFlow,
-  type PublicAddress,
   UNREAD_APPLICATION_FLOW,
   type ZeropsAgentActivity,
 } from "@t3tools/client-runtime/data";
-import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
+import type { PlaceLineRead, PublicAddress } from "@t3tools/client-runtime/data/projections/place";
 import type { ProjectSitesRead } from "@t3tools/client-runtime/data/projections/project";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import type { SidebarProjectFlow } from "~/components/zerops/SidebarZeropsTree";

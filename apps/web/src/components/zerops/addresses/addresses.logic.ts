@@ -5,16 +5,16 @@
  *
  * Pure: no clock, no platform globals.
  */
-import {
-  dnsAdvice,
-  type AddressDomain,
-  type DirectPort,
-  type DnsRecord,
-  type DomainFace,
-  type PlaceAddresses,
-  type PlaceIps,
-  type ZeropsAddress,
-} from "@t3tools/client-runtime/data";
+import type {
+  AddressDomain,
+  DirectPort,
+  DnsRecord,
+  DomainFace,
+  PlaceAddresses,
+  PlaceIps,
+  ZeropsAddress,
+} from "@t3tools/client-runtime/data/projections/place";
+import { dnsAdvice } from "@t3tools/client-runtime/data";
 
 import type { ZeropsWrite } from "~/zerops/zeropsWrite";
 

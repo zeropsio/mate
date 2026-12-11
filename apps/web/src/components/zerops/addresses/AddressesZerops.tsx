@@ -1,4 +1,4 @@
-import type { PlaceAddresses, ZeropsAddress } from "@t3tools/client-runtime/data";
+import type { PlaceAddresses, ZeropsAddress } from "@t3tools/client-runtime/data/projections/place";
 
 import { Row } from "~/components/ui/row";
 import { Switch } from "~/components/ui/switch";

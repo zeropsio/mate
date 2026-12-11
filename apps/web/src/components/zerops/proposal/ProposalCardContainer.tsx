@@ -37,10 +37,9 @@ import {
   shownHqProjectPeopleAtom,
   type HqProjectPeople,
   type MembersRead,
-  type PlaceAddresses,
   type ProjectGrantsRead,
 } from "@t3tools/client-runtime/data";
-import { placePage } from "@t3tools/client-runtime/data/projections/place";
+import { placePage, type PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { placeKind, type PlaceKind } from "@t3tools/client-runtime/data/projections/place";
 import type { HqOperation, HqProposalEffect } from "@t3tools/client-runtime/zerops/hq";

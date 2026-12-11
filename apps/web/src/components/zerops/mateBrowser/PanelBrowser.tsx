@@ -1,4 +1,4 @@
-import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/zerops";
+import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
 import { useRightPanelStore, type RightPanelSurface } from "~/rightPanelStore";

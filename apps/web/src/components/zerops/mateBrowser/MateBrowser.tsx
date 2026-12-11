@@ -14,7 +14,7 @@
  * sets without `SameSite=None` (measured in Chrome 2026-09-29); sign-ins and carts need a new tab.
  * It is said on the way out, *Open in new tab*'s hover.
  */
-import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/zerops";
+import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
 import { PLACE_STOP } from "@t3tools/client-runtime/zerops/phaseWords";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import {

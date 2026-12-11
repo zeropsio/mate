@@ -12,7 +12,6 @@ import { mergedWorkPlace } from "@t3tools/client-runtime/data";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import {
   addressComing,
-  type AppAddress,
   flowStandingLine,
   flowWorkStep,
   mateStartQuestion,
@@ -25,7 +24,6 @@ import {
   type RecipeReach,
 } from "@t3tools/client-runtime/zerops";
 import { UNREAD_ENVIRONMENT_LINE } from "@t3tools/client-runtime/zerops/hq";
-import type { PlaceVersionLine } from "@t3tools/client-runtime/zerops";
 import { stageStanding, type CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import {
   environmentTitle,
@@ -35,7 +33,12 @@ import {
 } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { MateAttentionQuestion } from "@t3tools/contracts";
 
-import type { PlaceLineRead, ProductionChip } from "@t3tools/client-runtime/data/projections/place";
+import type {
+  PlaceLineRead,
+  ProductionChip,
+  AppAddress,
+  PlaceVersionLine,
+} from "@t3tools/client-runtime/data/projections/place";
 import type {
   MateRowAskLine,
   MateRowReply,

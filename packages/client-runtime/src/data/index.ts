@@ -196,19 +196,6 @@ export {
   type MateAddressSite,
 } from "./projections/place/appAddresses.ts";
 export { dnsAdvice, NOT_READ_ADDRESSES } from "../zerops/placeAddresses.ts";
-export type {
-  DnsRecord,
-  AddressDomain,
-  DirectPort,
-  DomainFace,
-  PlaceAddresses,
-  PlaceDoor,
-  PlaceIps,
-  PublicAddress,
-  PublicAddressState,
-  ServicePortChoice,
-  ZeropsAddress,
-} from "../zerops/placeAddresses.ts";
 export { type BillingTone, type OrganizationBilling } from "./projections/billing.ts";
 export { type PipelineValue } from "./families/pipeline.ts";
 export { type PipelineRead } from "./projections/pipeline.ts";

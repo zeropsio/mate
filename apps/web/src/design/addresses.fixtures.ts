@@ -1,4 +1,8 @@
-import type { AddressDomain, PlaceAddresses, PublicAddress } from "@t3tools/client-runtime/data";
+import type {
+  AddressDomain,
+  PlaceAddresses,
+  PublicAddress,
+} from "@t3tools/client-runtime/data/projections/place";
 import type { AddressesPageProps } from "~/components/zerops/addresses/AddressesPage";
 
 import type states from "./addresses.states";
