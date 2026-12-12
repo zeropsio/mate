@@ -183,3 +183,46 @@ it("PJ247: A Mate whose run a restart cut and left waiting for its person reads 
     { kind: "failed", errorLine, restart },
   ]);
 });
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     held?.latestTurn?.state === "running"; →     held?.latestTurn?.state === "never";
+it("PJ-HELPERS-ROW-FIRST: A followed conversation whose engine row says its run ended and its helpers work on reads as waiting on them while its own records still say the run is on; breaks: between the row and the records the menu row read the Mate's reply again, its clock restarted (Lux 12-12, event order: row before records)", () => {
+  const onItsOwn: ConversationRow = {
+    ...engineRow,
+    state: {
+      kind: "working",
+      since,
+      waitsOnHelpers: true,
+      work: { items: [{ title: "Wait 90 seconds", of: "helper", since }], count: 1 },
+    },
+    activeRunId: null,
+    runStatus: "ready",
+    latestRun: {
+      id: RunId.make("run"),
+      end: { kind: "completed" },
+      endedAt: since,
+      turnState: "completed",
+    },
+  };
+  const recordsBehind = {
+    latestTurn: { ...chat.latestTurn, assistantMessageId: null },
+    status: "running" as const,
+    activeTurnId: "run",
+    sessionAt: startedAt,
+  };
+  const v1 = chat as unknown as OrchestrationThreadShell;
+  const overlaid = overlayEngineRow(v1, onItsOwn, recordsBehind);
+  const activity = projectMateActivity({
+    ...input,
+    overview: { ...overview, conversations: [onItsOwn] },
+    shell: {
+      ...overlaid,
+      environmentId,
+      latestUserMessagePreview: { text: "Update the navigation" },
+    },
+  });
+  expect([overlaid.latestTurn?.state, overlaid.session?.status, activity?.waitsOnHelpers]).toEqual([
+    "completed",
+    "ready",
+    true,
+  ]);
+});

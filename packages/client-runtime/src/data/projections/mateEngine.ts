@@ -2201,6 +2201,23 @@ export function overlayEngineRow(
           completedAt: latest.endedAt === null ? null : iso(latest.endedAt),
           assistantMessageId: null,
         };
+  // The row says its run is over and only its helpers work on; a held turn still running is its
+  // records arriving after the row (Lux 12-12: the menu read the reply between the two). The row's
+  // word holds until the records catch up: the run ended, its session ready.
+  const lateHeld =
+    row.state.kind === "working" &&
+    row.state.waitsOnHelpers &&
+    held?.latestTurn?.state === "running";
+  const heldTurn =
+    held === undefined || !lateHeld
+      ? held?.latestTurn
+      : latestTurn !== null && latestTurn.state !== "running"
+        ? latestTurn
+        : {
+            ...held.latestTurn,
+            state: "completed" as const,
+            completedAt: iso(latest?.endedAt ?? row.at),
+          };
   // The engine's record says the access (held, its header; else its row): V1's thread never hears
   // of a pick made on an engine conversation.
   const runtimeMode = held?.runtimeMode ?? known(row.runtimeMode) ?? thread.runtimeMode;
@@ -2219,7 +2236,7 @@ export function overlayEngineRow(
           } as OrchestrationThreadShell["modelSelection"],
         }),
     // Held, its records name the turn; until they do, the row's run — never the V1 thread's.
-    latestTurn: held?.latestTurn ?? latestTurn,
+    latestTurn: heldTurn ?? latestTurn,
     // Whether it is archived, as its records say — held, its header; else its row (an older server's
     // never says) — the V1 thread never heard of it. Nobody holds one archived by Archive and start
     // fresh: read live, a review's Fix asked it on a hidden composer (lab A.3).
@@ -2251,10 +2268,14 @@ export function overlayEngineRow(
       // A conversation the account holds says its turn by its own records: the live run, never a
       // queued one, on the card it draws on. The row names only a run.
       status:
-        held?.status ?? (row.runStatus === "unknown" ? "stopped" : row.runStatus) ?? "stopped",
+        (lateHeld ? "ready" : held?.status) ??
+        (row.runStatus === "unknown" ? "stopped" : row.runStatus) ??
+        "stopped",
       activeTurnId: (held === undefined
         ? (row.activeRunId ?? null)
-        : held.activeTurnId) as OrchestrationSession["activeTurnId"],
+        : lateHeld
+          ? null
+          : held.activeTurnId) as OrchestrationSession["activeTurnId"],
       // A restart that cut its run and left it waiting for its person, as a V1 session says one.
       interruption: rowInterruption(row),
       lastError: row.state.kind === "failed" ? row.state.errorLine : null,
