@@ -115,7 +115,8 @@ interface MainPreviewsRead {
  * The stage row of a project that has no Stage: being set up once its press went; while its
  * Mates' main's previews run (`projectMainPreviews`), those previews with their addresses and no
  * *Add*, as product.md's Stage row says (the agent and the person both called that the stage while
- * the row offered *Add stage*: F06, R3 and R9 of 2026-12-12); else what a Stage is for, with *Add*.
+ * the row offered *Add stage*: F06, R3 and R9 of 2026-12-12); what a Stage is for without *Add*
+ * while a Mate's report is unread (no site known is not no site); else that, with *Add*.
  */
 export function missingStageRow(input: {
   readonly name: string;
@@ -137,6 +138,8 @@ export function missingStageRow(input: {
   if (mainPreviews === undefined)
     return { line: { ...base, dot: "none", words: [input.isFor] }, urls: [], add: true };
   const { sites, failure } = mainPreviews;
+  if (sites.length === 0 && failure === undefined)
+    return { line: { ...base, dot: "none", words: [input.isFor] }, urls: [], add: false };
   const serving = sites.filter((site) => site.state !== "failed");
   return {
     line: {

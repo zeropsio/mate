@@ -312,13 +312,16 @@ export const projectMates: Projection<ProjectMatesKey, ReadonlyArray<ProjectMate
 export interface ProjectMainPreviews {
   readonly sites: ReadonlyArray<MainPreviewSite>;
   readonly failure: MainPreviewFailure | undefined;
+  /** Some Mate's runs report is unread or never came: no site may mean only that. */
+  readonly unread: boolean;
 }
 
 /**
  * Facts: `project.mates`, each Mate's runs report (`mateParts`). Question: where do the
  * project's main's previews serve, and did each build? What merged work runs on while the project
  * has no Stage of its own (product.md: each part's stage is its main's preview); read from the runs
- * report alone, never from a service's name. None while no Mate's report names one.
+ * report alone, never from a service's name. None once every Mate's report is read and names
+ * none (or the project has no Mate): only then is the project known to have nowhere to try a change.
  */
 export const projectMainPreviews: Projection<ProjectMatesKey, ProjectMainPreviews | undefined> = {
   name: "projectMainPreviews",
@@ -326,13 +329,17 @@ export const projectMainPreviews: Projection<ProjectMatesKey, ProjectMainPreview
   derive: (read, key) => {
     // A Mate whose report is unread claims nothing about main, as `mainPreviewFailed` reads it.
     const runs: Array<HqRun> = [];
+    let unread = false;
     for (const { projectId } of read.derived(projectMates, key) ?? []) {
       if (projectId === null) continue;
       const parts = read.fact("mateParts", projectId);
-      if (parts.kind === "known") runs.push(...(parts.value.runs?.runs ?? []));
+      if (parts.kind !== "known" || parts.value.runs === undefined) unread = true;
+      else runs.push(...parts.value.runs.runs);
     }
     const sites = mainPreviewSites(runs);
-    return sites.length === 0 ? undefined : { sites, failure: mainPreviewFailure(runs) };
+    const failure = mainPreviewFailure(runs);
+    if (sites.length === 0 && failure === undefined && !unread) return undefined;
+    return { sites, failure, unread };
   },
   equals: sameValue,
 };

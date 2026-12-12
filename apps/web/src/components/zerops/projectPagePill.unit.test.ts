@@ -57,3 +57,15 @@ it("MN-STAGE-MAIN: A project with no Stage whose Mate's main's preview runs show
     }),
   ).toMatchObject({ add: false, urls: [], line: { dot: "failed", trouble: true } });
 });
+
+// witness: apps/web/src/components/zerops/project/projectPage.logic.ts |     return { line: { ...base, dot: "none", words: [input.isFor] }, urls: [], add: false }; →     return { line: { ...base, dot: "none", words: [input.isFor] }, urls: [], add: true };
+it("MN-STAGE-UNREAD: A project with no Stage whose Mate's runs report is unread offers no Add stage on its stage row, since no main's preview known is not none; breaks: an unlinked Mate's project offers Add stage while its main's preview may run", () => {
+  const row = missingStageRow({
+    name: "stage",
+    adding: false,
+    settingUp: "setting up",
+    isFor: "for",
+    mainPreviews: { sites: [], failure: undefined },
+  });
+  expect(row).toMatchObject({ add: false, urls: [], line: { dot: "none", trouble: false } });
+});
