@@ -196,6 +196,7 @@ export function CodeSection({
                   groupId={groupId}
                   key={entry.name}
                   line={lineOf.get(entry.name)?.line}
+                  onFix={() => setConnecting({ repo: entry.name })}
                   ours={ours.get(entry.name)}
                   readersLine={readers.repositories[entry.name]}
                   together={lines.together !== undefined}
@@ -210,11 +211,16 @@ export function CodeSection({
   );
 }
 
-/** One press, the card's width: the row opens its repository's page, whose head offers its upkeep. */
+/**
+ * One press, the card's width: the row opens its repository's page, whose head offers its upkeep.
+ * A connection to GitHub that stopped and that the reader may mend has its own press at the row's
+ * end, Reconnect GitHub, so the line that says it stopped is never without its way out.
+ */
 function CodeRow({
   entry,
   groupId,
   line,
+  onFix,
   ours,
   readersLine,
   together,
@@ -223,6 +229,8 @@ function CodeRow({
   readonly groupId: string;
   /** Its line as `repositoryLines` says it. */
   readonly line: RepositoryLine | undefined;
+  /** Opens this repository's GitHub picker, where its connection is mended. */
+  readonly onFix: () => void;
   /** The repository as our Git lists it: the Mates' changes open on it. */
   readonly ours: GitOverviewRepository | undefined;
   readonly readersLine: string | undefined;
@@ -240,9 +248,20 @@ function CodeRow({
   const words = (
     <RepositoryWords destination={line?.destination} href={line?.destinationHref} text={text} />
   );
+  const reconnect = line?.fix?.kind === "reconnect" && line.fix.offered ? line.fix : undefined;
   return (
     <li className="relative">
       <Row
+        control={
+          reconnect === undefined ? undefined : (
+            // Over the row's own press, which opens the repository's page.
+            <span className="relative z-10 flex">
+              <Button onClick={onFix} size="sm" variant="secondary">
+                {reconnect.label}
+              </Button>
+            </span>
+          )
+        }
         line={
           text === "" ? undefined : tone === undefined ? (
             words
