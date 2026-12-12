@@ -37,24 +37,19 @@ if (here !== undefined && (loadFlow !== undefined || load !== undefined)) {
     void Promise.all([
       loadFlow(),
       import("./mount"),
-      import("~/kit/flows/StateSwitch"),
       import("react-dom/client"),
       import("../index.css"),
-    ]).then(([{ default: flow }, { pageElement }, { mountStateSwitch }, { createRoot }]) => {
+    ]).then(([{ default: flow }, { pageElement }, { createRoot }]) => {
       const host = document.getElementById("design");
       if (host === null) throw new Error("The design page has no mount point");
       const root = createRoot(host);
-      // A flow draws each state from its address, so a pick, Back and Forward redraw in place.
+      // A flow draws each state from its address, so Back and Forward redraw in place. Its rail is
+      // its state switch, beside the frame: a floating chip over the frame covered what it shows
+      // (the composer's Send, Karel 12-12).
       const draw = () => {
         const state = new URLSearchParams(location.search).get("state");
         root.render(pageElement(flow, state ?? flow.defaultState));
-        stateSwitch.show(location.search);
       };
-      // A pick moves the address as Back does, so the page's rail follows it too.
-      const stateSwitch = mountStateSwitch(here, (address) => {
-        history.pushState(null, "", address);
-        window.dispatchEvent(new PopStateEvent("popstate"));
-      });
       window.addEventListener("popstate", draw);
       draw();
     });

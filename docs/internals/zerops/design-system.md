@@ -490,8 +490,9 @@ shows the change the moment it lands.
   its literal `id` from the commit. When a brief names a screen key, use it as the `id`.
   Its address is `/design-<id>.html?state=<state>` (`&theme=dark`). A state the product gains
   lands with its key state in the same change. Open the state's address to see it. Every design page with
-  more than one state draws its state switch in the window's corner, from the harness page and never from
-  the flow (d_fb5e2ee9): a person clicks between the states without editing the address, and each pick
+  more than one state offers a state switch, from the harness page and never from the flow (d_fb5e2ee9):
+  a flow page's rail beside the frame, a legacy harness's chip in the window's corner; nothing of the
+  harness covers the frame. A person clicks between the states without editing the address, and each pick
   keeps the address in step. A capture adds `&bare=1` to leave the switch out. A press that records
   nothing, such as opening a confirmation or a menu, is looked at by opening that address and pressing it.
   What a press records is evidence. A place a person returns to belongs in the route's search.

@@ -12,10 +12,10 @@ import {
 import { StatePicker } from "./FlowPage";
 
 /**
- * Every design page's own state switch (d_fb5e2ee9): a quiet chip in the window's corner that
+ * A legacy harness page's state switch (d_fb5e2ee9): a quiet chip in the window's corner that
  * names the state shown, opens the list of every state the page declares and steps to the one
- * before or after. The harness page (`harnessPage.ts`) mounts it beside the page, in a root of its
- * own, so no page draws or leaves it out by itself.
+ * before or after. The harness page (`harnessPage.ts`) mounts it beside a legacy harness, in a
+ * root of its own; a flow page has its rail instead, beside the frame, never over it.
  */
 function StateSwitchChip({
   view,

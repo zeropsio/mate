@@ -41,7 +41,7 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { ComponentProps, ComponentType, CSSProperties, ReactElement } from "react";
 
 import { ChevronRightIcon } from "lucide-react";
@@ -661,9 +661,18 @@ function FlowPage({ flow, initial }: { readonly flow: DesignFlow; readonly initi
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
   }, [flow]);
+  // On a phone the rail is one scrolling row: the state shown is brought into it, so its name
+  // is in sight from the first frame.
+  const rail = useRef<HTMLElement>(null);
+  useEffect(() => {
+    rail.current
+      ?.querySelector('[aria-current="page"]')
+      ?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [id]);
   return (
     <div className="flex min-h-dvh min-w-0 max-md:flex-col">
       <nav
+        ref={rail}
         aria-label="States"
         className="shrink-0 border-border bg-sidebar text-sidebar-foreground max-md:border-b md:sticky md:top-0 md:h-dvh md:w-56 md:self-start md:overflow-y-auto md:border-e"
       >
