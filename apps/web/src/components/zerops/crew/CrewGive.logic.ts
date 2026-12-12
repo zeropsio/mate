@@ -20,7 +20,7 @@ export function crewGiveRefusalWords(why: CrewGiveRefusal, mateName: string): st
     case "unanswered":
       return CREW_GIVE_REFUSED.unanswered;
     case "crew":
-      return crewNamingTheMate(crewPressFailedWords(why.failure), mateName);
+      return crewNamingTheMate(crewPressFailedWords(why.failure, mateName), mateName);
     case "task-gone":
       return CREW_GIVE_REFUSED.taskGone;
     case "board-unwritable":

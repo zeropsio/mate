@@ -18,7 +18,9 @@ import {
   crewCardStep,
   crewCardWrite,
 } from "./crewCard.logic";
-import { crewPressFailedWords } from "~/zerops/crew/useCrewCommand";
+import { crewFailureCauseOf, crewPressFailedWords } from "~/zerops/crew/useCrewCommand";
+import { CREW_TASK_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { CrewCommandError } from "@t3tools/contracts";
 import { crewStartRefused } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_AGENTS, crewLogin } from "~/design/crew-logins.fixtures";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
@@ -175,6 +177,27 @@ it("AK18: A crew press that did not take says why beside it: the crew's refusal 
     "The pool is full.",
     "Not allowed.",
   ]);
+});
+
+// witness: apps/web/src/zerops/crew/useCrewCommand.ts | REMOVED_START_FIELDS.some((field) => cause.includes(`["${field}"]`)) → REMOVED_START_FIELDS.every((field) => cause.includes(`["${field}"]`))
+it("AK-NEEDSUPDATE: A start a Mate not yet updated refused in its decoder, for a limit or switch this client no longer sends, says the Mate needs its update; a crew's refusal, another decoder's text and a lost answer read as they did; breaks: during a release every start on a Mate not yet updated says it restarted or went away, and pressing again fails the same way", () => {
+  const causes = [
+    'Missing key\n  at ["budgetUsd"]',
+    'Missing key\n  at ["start"]["options"]["budgetUsd"]',
+    'Missing key\n  at ["start"]["options"]["leadMayStart"]',
+    'Missing key\n  at ["title"]',
+    new CrewCommandError({ reason: "copy-refused", detail: "The pool is full." }),
+    "socket closed",
+  ];
+  expect(
+    causes.map((cause) => {
+      const failure = crewFailureCauseOf(cause);
+      return failure.needsUpdate === true &&
+        crewPressFailedWords(failure, "Fen") === CREW_TASK_WORDS.needsUpdate("Fen")
+        ? "update"
+        : (failure.reason ?? "other");
+    }),
+  ).toEqual(["update", "update", "update", "other", "copy-refused", "other"]);
 });
 
 const refusal = (ask: string, text: string) => ({

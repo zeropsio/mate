@@ -164,6 +164,7 @@ export function useCrewRunOffer({
   const meter: CrewMeter = logins === undefined ? "unknown" : crewMetered(logins, providers);
   const hasLead = snapshot?.crewmates.some((crewmate) => crewmate.kind === "lead") === true;
   const brief = crewRunBrief(ask);
+  const mateName = mate?.name ?? MATE_WORD;
   const start = async () => {
     setPressed({ refused: null });
     const started =
@@ -177,7 +178,7 @@ export function useCrewRunOffer({
         // The lead is told to plan it as the run begins: now, or once the crew at work is done.
         goal: brief.title,
       })) !== null;
-    if (!started) setPressed({ refused: crewPressFailedWords(commands.lastFailure()) });
+    if (!started) setPressed({ refused: crewPressFailedWords(commands.lastFailure(), mateName) });
   };
   const closed = where?.closed === true;
   const proposal: CrewProposal | null =
@@ -206,7 +207,7 @@ export function useCrewRunOffer({
           where: closed ? null : (where?.words ?? null),
           missing: [],
           signIns: [],
-          mateName: mate?.name ?? MATE_WORD,
+          mateName,
           acts: !access.reading && access.reach({ kind: "crew" }) === null,
         };
   return {

@@ -1143,6 +1143,11 @@ export const CREW_TASK_WORDS = {
   startWithNextTip: (crew: string) => `${crew} takes this task after the one it works on`,
   /** Under the limits of a task offered to a crew at work. */
   waitsTurn: (crew: string) => `${crew} starts it once the task it works on is done.`,
+  /**
+   * A start a Mate not yet updated refused: its release still asks for the limits this client no
+   * longer sends. It takes the update once idle, and the press takes then.
+   */
+  needsUpdate: (mate: string) => `${mate} needs its update to start this; it updates when idle.`,
   /** Opens the proposed crew in the Crew tab, where its seats and jobs are changed. */
   editCrew: "Edit crew",
   /** The press taken, before the crew answers. */

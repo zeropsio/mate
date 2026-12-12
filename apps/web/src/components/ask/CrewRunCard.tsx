@@ -300,7 +300,7 @@ function useCrewRunSurface({
   const send = (command: CrewCommand) => {
     setRefused(null);
     void commands.send(command).then((result) => {
-      if (result === null) setRefused(crewPressFailedWords(commands.lastFailure()));
+      if (result === null) setRefused(crewPressFailedWords(commands.lastFailure(), mateName));
     });
   };
   const run = snapshot?.run ?? null;
