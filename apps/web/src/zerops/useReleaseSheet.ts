@@ -20,6 +20,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import {
   carriedMoved,
+  type FlowRelease,
   deployedVersion,
   flowVerbKey,
   holdReleaseFacts,
@@ -205,6 +206,32 @@ export function releaseOfferRows(
         ...(parts.length === 0 ? {} : { parts }),
       },
     ];
+  });
+}
+
+/**
+ * What a release's sheet lists. A release HQ recorded lists HQ's record of it, its changes by the
+ * titles it recorded, and nothing joined from current Work: the release it shows is not the offer.
+ * Before HQ records it, the rows held from the press, else HQ's current offer (`releaseOfferRows`).
+ */
+export function releaseSheetRows(input: {
+  readonly tag: string;
+  readonly releases: ReadonlyArray<Pick<FlowRelease, "tag" | "history">>;
+  readonly known: Parameters<typeof carriedMoved>[0]["known"] | undefined;
+  readonly repositories: ReadonlyMap<string, string> | undefined;
+  readonly submitted: ReadonlyArray<ReleaseSheetChangeRow> | undefined;
+  readonly offer: ReadonlyArray<ReleaseSheetChangeRow> | undefined;
+}): ReadonlyArray<ReleaseSheetChangeRow> | undefined {
+  const recorded = input.releases.find((entry) => entry.tag === input.tag);
+  if (recorded === undefined) return input.submitted ?? input.offer;
+  if (recorded.history === undefined) return input.submitted;
+  return releaseChangeRows({
+    moved: carriedMoved({
+      changes: recorded.history.changes,
+      known: input.known ?? [],
+      repositories: input.repositories,
+    }),
+    marks: NO_MARKS,
   });
 }
 
@@ -603,8 +630,6 @@ export function useReleaseSheetData({
   });
   const clockMs = useSecondsNowMs(follows.ticking);
 
-  const contentsKnown = (submittedRows ?? currentRows) !== undefined;
-
   const [mainStage] = flow.ladder.mainStages;
   const production = flow.environmentInputs.find((entry) => entry.tier === "production");
   // Production's Zerops project, where it is one: a Git destination has no addresses here.
@@ -670,7 +695,16 @@ export function useReleaseSheetData({
       ),
     [flow.repos],
   );
-  const rows = reviewRowsOf(submittedRows ?? currentRows ?? [], {
+  const sheetRows = releaseSheetRows({
+    tag: facts.tag,
+    releases: flow.releases,
+    known: detail.changes,
+    repositories: flow.release.repositories,
+    submitted: submittedRows,
+    offer: currentRows,
+  });
+  const contentsKnown = sheetRows !== undefined;
+  const rows = reviewRowsOf(sheetRows ?? [], {
     mates,
     mateNames,
     now,

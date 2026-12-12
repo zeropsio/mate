@@ -22,7 +22,7 @@ import {
 } from "@t3tools/client-runtime/zerops/work/changeSheetWords";
 import { sheetFootPresses, stepPressWrite } from "@t3tools/client-runtime/zerops/work/sheetPresses";
 import { sheetFilesOpen, sheetFoldsOpen } from "./ZeropsChangeReview.logic.ts";
-import { crewLandCommand, releaseChangeRows } from "./ZeropsReview.logic.ts";
+import { crewLandCommand, releaseChangeRows, releaseSheetRows } from "./ZeropsReview.logic.ts";
 import { descriptionPicture } from "~/zerops/useProjectedHqPicture";
 
 const reviewNames = new Map([
@@ -718,6 +718,45 @@ it("RV50: A press of a change's steps runs HQ's pinned offer for its act, Merge 
     stepPressWrite("accept-draft", [stop, acceptMerge], "accept-merge"),
     stepPressWrite("open-site", [stop, merge], undefined),
   ]).toEqual([merge, acceptMerge, undefined]);
+});
+
+// witness: apps/web/src/zerops/useReleaseSheet.ts |   if (recorded === undefined) return input.submitted ?? input.offer; →   return input.submitted ?? input.offer;
+it("RV-RECORDED: A release HQ recorded lists the changes HQ recorded for it, never what Work offers now, while a release HQ has not recorded lists the offer; breaks: Release v0.1.0's sheet says What went out #8, #6 for a release that took #3, #4, #5, #7", () => {
+  const offer = [
+    {
+      key: "c:8",
+      title: "Gift cards",
+      change: { number: 8 },
+      mateProjectId: undefined,
+      mergedAt: undefined,
+      stage: "none" as const,
+    },
+    {
+      key: "c:6",
+      title: "Wishlist",
+      change: { number: 6 },
+      mateProjectId: undefined,
+      mergedAt: undefined,
+      stage: "none" as const,
+    },
+  ];
+  const history = {
+    ranges: [],
+    changes: [3, 4, 5, 7].map((number) => ({ number, title: `Change ${String(number)}` })),
+    commitCount: 4,
+    outsideCommitCount: 0,
+  };
+  const releases = [{ tag: "v0.1.0", history }, { tag: "v0.0.9" }];
+  const listed = (tag: string, submitted?: typeof offer) =>
+    releaseSheetRows({ tag, releases, known: [], repositories: undefined, submitted, offer })?.map(
+      ({ change }) => change?.number,
+    );
+  expect([listed("v0.1.0"), listed("v0.1.1"), listed("v0.0.9"), listed("v0.0.9", offer)]).toEqual([
+    [3, 4, 5, 7],
+    [8, 6],
+    undefined,
+    [8, 6],
+  ]);
 });
 
 // witness: apps/web/src/zerops/useReleaseSheet.ts | : (input.titles?.get(entry) ?? change.title), → : (input.titles?.get(entry) ?? `#${String(change.number)}`),
