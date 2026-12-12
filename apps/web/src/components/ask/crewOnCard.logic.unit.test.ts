@@ -289,3 +289,121 @@ it("AK-ONEPRESS: A card that offers a crew has one filled press, Create crew and
     { presses: [], menu: ["finish", "stop"], reply: "tell" },
   ]);
 });
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |   const heldBack = run === null || run.phase === "proposed" || run.phase === "refused"; →   const heldBack = run === null || run.phase === "proposed";
+it("AK-UNSHIPPED: A start on main the crew's last work held back says the crew's refusal on the task's card with one press, Ask the Mate to ship it, on a crew ask's offer and on a crew run's refused start alike; another refusal keeps Start again; breaks: the card offers Start again into the same refusal, or says it only as text with no way on", () => {
+  const words =
+    "The crew's last work isn't in a Draft yet (Pax's copy holds Catalogue grid). Ask your Mate to ship it, then start again.";
+  const refusal = (unshipped: boolean) => ({
+    id: "draft-start:apppool-6",
+    kind: "draft-refused" as const,
+    handle: "frontend",
+    taskId: null,
+    text: words,
+    paths: [],
+    host: null,
+    ask: "card-a",
+    ...(unshipped ? { unshipped: true as const } : {}),
+    at: "2026-12-12T11:31:30.000Z",
+  });
+  const refusedRun = (unshipped: boolean) =>
+    crewRunCard({
+      key: "card-a",
+      proposal: { why: null, goal: "Add a map." },
+      crew: crewSnapshotFixture({ run: null, attention: [refusal(unshipped)] }),
+      report: null,
+      answered: new Set(),
+      working: new Set(),
+      mateName: "Fen",
+      viewer: { kind: "runs" },
+      ready: true,
+      stops: true,
+      draftClosed: false,
+      meter: "plan",
+      plan: "your Claude plan",
+      nowMs: Date.parse("2026-12-12T11:32:00.000Z"),
+      opensChanges: true,
+      openLogins: [],
+    });
+  const offer: CrewProposal = {
+    name: "Catalogue crew",
+    kind: "use",
+    atWork: false,
+    seats: [
+      { handle: "nell", name: "Nell", tint: "violet", kind: "lead", state: "idle" },
+      { handle: "theo", name: "Theo", tint: "sky", kind: "writer", state: "idle" },
+    ],
+    you: null,
+    jobs: null,
+    held: null,
+    where: null,
+    missing: [],
+    signIns: [],
+    mateName: "Fen",
+    acts: true,
+  };
+  const drawn = (
+    proposal: CrewProposal | null,
+    run: CrewRunCard | null,
+    unshipped: string | null,
+  ) => {
+    const card = crewOnCard({
+      proposal,
+      pressed: false,
+      copies: null,
+      run,
+      short: null,
+      removed: false,
+      unshipped,
+      endedWhen: null,
+      mateName: "Fen",
+    });
+    return {
+      says: card?.notice?.words === words.replace("your Mate", "Fen"),
+      presses: (card?.presses ?? []).map((press) => press.act.kind),
+    };
+  };
+  const ship = { says: true, presses: ["ship"] };
+  expect([
+    drawn(offer, null, words),
+    drawn(null, refusedRun(true), words),
+    drawn(null, refusedRun(false), null).presses,
+  ]).toEqual([ship, ship, ["start"]]);
+});
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |         ...(failedCopy.gone === true →         ...(failedCopy.gone !== true
+it("AK-SETUPAGAIN: A builder's copy whose setup failed holds the task's card with Try again, which sets it up again where it stands, and the Mate's fix behind ···; a copy made and gone since is made again, with no fix to ask; breaks: the only way on from a failed setup is to ask the Mate, while a run's start or Try again would set it up again", () => {
+  const drawn = (gone: boolean) => {
+    const card = crewOnCard({
+      proposal: null,
+      pressed: false,
+      copies: {
+        rows: [
+          {
+            handle: "frontend",
+            name: "Pax",
+            state: "failed",
+            reason: "npm install failed on main: no package.json in this copy",
+            ...(gone ? { gone: true } : {}),
+          },
+        ],
+      },
+      run: null,
+      short: null,
+      removed: false,
+      endedWhen: null,
+      mateName: "Fen",
+    });
+    return {
+      failed: card?.failed,
+      presses: (card?.presses ?? []).map((press) =>
+        press.act.kind === "command" ? press.act.command._tag : press.act.kind,
+      ),
+      menu: (card?.menu ?? []).map((item) => item.action.kind),
+    };
+  };
+  expect([drawn(false), drawn(true)]).toEqual([
+    { failed: true, presses: ["rebuildCopy"], menu: ["fixCopy"] },
+    { failed: true, presses: ["rebuildCopy"], menu: [] },
+  ]);
+});

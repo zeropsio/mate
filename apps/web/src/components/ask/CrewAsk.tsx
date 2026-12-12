@@ -17,9 +17,10 @@ import {
   crewRunActive,
   crewStartOptions,
   crewStartRefused,
+  crewStartUnshipped,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewCardKind } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
-import { crewAskRefused, crewFixCopyAsk } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewFixCopyAsk, crewShipAsk } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { ScopedThreadRef, ServerProvider, ZeropsAgentId } from "@t3tools/contracts";
 import {
   CREW_BRIEF_FILE,
@@ -42,7 +43,6 @@ import { crewPressFailedWords, useCrewCommand } from "~/zerops/crew/useCrewComma
 import { useCrewHome } from "~/zerops/crew/useCrewHome";
 import { useCrewPools } from "~/zerops/crew/useCrewPools";
 import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
-import { useMateWrite } from "~/zerops/useMateWrite";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { CREW_DEFAULT_LOGIN, crewDevHosts } from "../zerops/crew/CrewEditors.logic";
@@ -77,7 +77,12 @@ import { SightedCard } from "./SightedCard";
 import { TaskHeadWays, type TaskWaysRead } from "../zerops/MateTaskCard";
 import { crewTaskCardId } from "../chat/conversationCards.logic";
 import type { CrewProposal } from "./crewOnCard.logic";
-import { editStandingCrew, useCrewCardNotNow, useCrewTaskFrame } from "./useCrewTaskCard";
+import {
+  editStandingCrew,
+  useCrewCardAsk,
+  useCrewCardNotNow,
+  useCrewTaskFrame,
+} from "./useCrewTaskCard";
 
 const NO_PROVIDERS: ReadonlyArray<ServerProvider> = [];
 
@@ -213,7 +218,8 @@ function CrewAskCard({
   const access = useCrewAccess(environmentId, snapshot);
   const frame = useCrewTaskFrame(environmentId);
   const reviewer = frame.you;
-  const write = useMateWrite(environmentId, threadRef.threadId);
+  // What the card asks of its Mate here: a builder's copy fixed, the crew's last work shipped.
+  const mateAsk = useCrewCardAsk(threadRef, mateName);
   const notNowKey = `${environmentId}:${ask.key}`;
   const notNow = useCrewCardNotNow((state) => state.put.has(notNowKey));
   // Why the last press was refused: kept until it is pressed again, never on a timer.
@@ -382,17 +388,7 @@ function CrewAskCard({
   /** A copy that could not be made: the Mate is asked to fix it, in this conversation. */
   const fixCopy = (handle: string) => {
     const row = snapshot?.crewmates.find((crewmate) => crewmate.handle === handle);
-    const receipt =
-      row === undefined
-        ? undefined
-        : write.send(crewFixCopyAsk(row.displayName, row.lane?.detail ?? null));
-    if (receipt === undefined) {
-      setRefused(crewAskRefused(mateName));
-      return;
-    }
-    void receipt.then((result) => {
-      if (result._tag === "Failure") setRefused(crewAskRefused(mateName));
-    });
+    if (row !== undefined) mateAsk.ask(crewFixCopyAsk(row.displayName, row.lane?.detail ?? null));
   };
 
   const proposal: CrewProposal | null = !offers
@@ -477,6 +473,8 @@ function CrewAskCard({
             return useCrewCardNotNow.getState().putOff(notNowKey);
           case "fixCopy":
             return fixCopy(act.handle);
+          case "ship":
+            return mateAsk.ask(crewShipAsk(act.refusal));
           case "signIn":
             return signIn?.(act.agentId);
         }
@@ -484,7 +482,9 @@ function CrewAskCard({
       pressed={commands.pending}
       proposal={proposal}
       // A press refused, or a start its Draft refused after it answered: said in place.
-      refused={refused ?? crewStartRefused(snapshot, ask.key) ?? runRefused}
+      refused={refused ?? mateAsk.refused ?? crewStartRefused(snapshot, ask.key) ?? runRefused}
+      // A start on main the crew's last work held back: said with the press that ships it.
+      unshipped={crewStartUnshipped(snapshot, ask.key)}
       // A task whose report names a crew that is gone: its card outlives the crew.
       removed={taken.removed}
       putOff={hold.kind === "offer" && step.kind === "told" ? step.words : null}

@@ -18,6 +18,7 @@ import {
 } from "./crewRunCard.logic.ts";
 import { crewRunTell } from "./crewRunAsk.logic.ts";
 import {
+  CREW_ROW_VERBS,
   crewAcceptWaitsWords,
   crewReviewVerdictWords,
   crewShowFailedWords,
@@ -799,5 +800,35 @@ it("AK-USEDUPRUN: A crew run whose crewmate's plan is used up waits on its reade
   }).toEqual({
     waits: ["held", lead.handle],
     press: { _tag: "continueOn", handle: lead.handle, login: "codex" },
+  });
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |         : need.kind !== "cant-start" && →         : true &&
+it("AK-CANTSTART: A piece that couldn't start because its builder's copy isn't set up stops the run on the task's card with that reason and the row's own Try again, which starts it again and sets the copy up again; breaks: the card asks the builder to try again, as if its own work had failed, while its copy is what holds it", () => {
+  const queued = { ...taskOf("task-15"), dependsOn: [] };
+  const cantStart: CrewAttention = {
+    id: "cant-start:task-15",
+    kind: "cant-start",
+    handle: "frontend",
+    taskId: "task-15",
+    text: "its copy isn't set up (npm install failed on main: no package.json in this copy)",
+    paths: [],
+    host: null,
+    at: "2026-09-27T09:50:00.000Z",
+  };
+  const card = crewRunCard(
+    input(crewOn({ attention: [cantStart], board: { ...FIXTURE.board, tasks: [queued] } })),
+  );
+  expect({
+    waits: card?.waits?.kind,
+    face: card?.waits?.face,
+    press:
+      card?.press?.kind === "command"
+        ? { command: card.press.command._tag, label: card.press.label }
+        : null,
+  }).toEqual({
+    waits: "stuck",
+    face: "frontend",
+    press: { command: "taskRetry", label: CREW_ROW_VERBS.tryAgain },
   });
 });

@@ -293,6 +293,8 @@ export const CREW_RUN_PRESS = {
   askToChange: (who: string) => `Ask ${who} to change it`,
   askToChangeLine: (who: string) => `Opens ${who}'s conversation, where you say what to change.`,
   copyLine: "Asks for its copy of the code once more.",
+  /** A builder's copy whose setup failed: it is set up again where it stands. */
+  copyAgainLine: "Sets its copy of the code up again where it stands.",
   resume: "Resume",
   resumeLine: "The crew goes on where it was.",
   /** A run its usage stop paused: it goes on past the stop, with no stop of its own. */
@@ -1148,6 +1150,8 @@ export const CREW_TASK_WORDS = {
    * longer sends. It takes the update once idle, and the press takes then.
    */
   needsUpdate: (mate: string) => `${mate} needs its update to start this; it updates when idle.`,
+  /** A start on main the crew's last work held back, in a word on its folded row. */
+  heldBackWord: "Waits for its last work to ship",
   /** Opens the proposed crew in the Crew tab, where its seats and jobs are changed. */
   editCrew: "Edit crew",
   /** The press taken, before the crew answers. */

@@ -518,6 +518,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "editStandingCrew",
       "isCrewOfferAct",
       "saveCrewGoal",
+      "useCrewCardAsk",
       "useCrewCardNotNow",
       "useCrewRunOffer",
       "useCrewTaskFrame",
@@ -969,6 +970,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["crewTryFailedWords"],
     derive: [],
     read: "`crewTryFailedWords` from `zerops/crew/crewTry.ts`: Try it's wait settles with it",
+  },
+  {
+    concept: "a start on main the crew's last work held back",
+    owner: [`${RUNTIME}/crew/crewRunStanding.ts`],
+    answer: ["crewStartUnshipped"],
+    derive: [],
+    read: "`crewStartUnshipped` from `@t3tools/client-runtime/zerops/crew/crewRunStanding`: a task's card says the refusal with its one press, Ask the Mate to ship it (`crewOnCard`)",
   },
   {
     concept: "how a crew run starts",

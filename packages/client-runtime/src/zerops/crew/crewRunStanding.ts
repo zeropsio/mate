@@ -369,11 +369,29 @@ function startNote(snapshot: Pick<CrewSnapshot, "attention"> | null, ask: string
     : snapshot?.attention.find((note) => note.kind === "draft-refused" && note.ask === ask);
 }
 
+/**
+ * Why the crew refused the start a card's press sent, in the crew's words, until it starts again;
+ * `null` for none, and for a start the crew's last work held back (`crewStartUnshipped`).
+ */
 export function crewStartRefused(
   snapshot: Pick<CrewSnapshot, "attention" | "starting"> | null,
   ask: string,
 ): string | null {
-  return snapshot?.starting?.ask === ask ? null : (startNote(snapshot, ask)?.text ?? null);
+  const note = snapshot?.starting?.ask === ask ? undefined : startNote(snapshot, ask);
+  return note?.unshipped === true ? null : (note?.text ?? null);
+}
+
+/**
+ * A start on main a card's press sent that the crew refused because a builder's copy holds the
+ * crew's last work, which no Draft has yet (`CrewAttention.unshipped`): the refusal's words, which
+ * the Mate is asked to ship from the card's conversation; `null` for none.
+ */
+export function crewStartUnshipped(
+  snapshot: Pick<CrewSnapshot, "attention" | "starting"> | null,
+  ask: string,
+): string | null {
+  const note = snapshot?.starting?.ask === ask ? undefined : startNote(snapshot, ask);
+  return note?.unshipped === true ? note.text : null;
 }
 
 function waitWords(wait: WaitAbout): string {
@@ -1315,8 +1333,13 @@ function failedPieceWords(
   const title = crewTaskName(piece.task.title);
   const need = piece.need;
   if (need === undefined) return `${title} stopped`;
-  if (need.kind === "check-failed" || need.kind === "stalled") {
-    const words = need.kind === "check-failed" ? "fails its checks" : "isn't moving";
+  if (need.kind === "check-failed" || need.kind === "stalled" || need.kind === "cant-start") {
+    const words =
+      need.kind === "check-failed"
+        ? "fails its checks"
+        : need.kind === "stalled"
+          ? "isn't moving"
+          : "couldn't start";
     const detail = need.text?.trim();
     return detail ? `${title} ${words}: ${detail}` : `${title} ${words}`;
   }

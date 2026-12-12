@@ -22,6 +22,8 @@ import {
   CREW_TASK_WORDS,
   CREW_WORDS,
   crewAloneWord,
+  crewNamingTheMate,
+  crewShipAskPress,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ChangeCardRun } from "@t3tools/client-runtime/zerops/work/changeCard";
@@ -114,6 +116,11 @@ export interface CrewOnCardInput {
   /** The crew was removed, while the task was its or since. */
   readonly removed: boolean;
   /**
+   * The press's start on main the crew refused because a builder's copy holds the crew's last
+   * work, which no Draft has yet, in the crew's words (`crewStartUnshipped`); absent for none.
+   */
+  readonly unshipped?: string | null | undefined;
+  /**
    * The reader put the proposal off, in the words of how (Not now, the Mate alone): the card
    * settles to its row and offers nothing.
    */
@@ -147,6 +154,8 @@ export type CrewCardAct =
   | { readonly kind: "alone" }
   /** Asks the Mate to fix a builder's copy that could not be made. */
   | { readonly kind: "fixCopy"; readonly handle: string }
+  /** Asks the Mate to ship the crew's last work into a Draft, so the crew can start on main. */
+  | { readonly kind: "ship"; readonly refusal: string }
   /** Signs the Mate in to an agent a proposed crewmate runs on. */
   | { readonly kind: "signIn"; readonly agentId: ZeropsAgentId }
   /** Names the crew the task is for, where the card cannot tell among the Mate's crews. */
@@ -167,6 +176,7 @@ const OFFER_ACTS: ReadonlySet<string> = new Set([
   "notNow",
   "alone",
   "fixCopy",
+  "ship",
   "signIn",
   "pick",
   "task",
@@ -555,6 +565,41 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
       draft: over ? run.draft : null,
     };
   }
+  // A start on main the crew's last work held back: the crew's words, and one press that asks the
+  // Mate to ship that work from here. Nothing else starts it until the work is in a Draft.
+  const heldBack = run === null || run.phase === "proposed" || run.phase === "refused";
+  if (input.unshipped != null && heldBack && copies === null && !input.pressed) {
+    const offer = proposal === null ? null : proposed(proposal, false);
+    const ship = crewShipAskPress(input.mateName);
+    return {
+      ...(offer ?? {
+        ...base(run?.crewName ?? ""),
+        seats: run?.seats ?? [],
+        menu: run?.menu ?? [],
+      }),
+      offered: true,
+      waits: true,
+      // The crew's words name "your Mate": the card names the Mate.
+      notice: {
+        tone: "held",
+        words: crewNamingTheMate(input.unshipped, input.mateName),
+        face: null,
+      },
+      presses:
+        (proposal?.acts ?? run?.press != null)
+          ? [
+              {
+                act: { kind: "ship", refusal: input.unshipped },
+                label: ship.label,
+                does: ship.line,
+                look: "primary",
+                disabled: false,
+              },
+            ]
+          : NO_PRESSES,
+      word: CREW_TASK_WORDS.heldBackWord,
+    };
+  }
   const started = run !== null && run.phase !== "proposed";
   if (!started && copies === null && input.putOff != null) {
     return {
@@ -573,10 +618,13 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
   const name = run?.crewName ?? proposal?.name ?? "";
   const seats =
     run === null || run.seats.length === 0 ? seatsOfProposal(proposal?.seats ?? []) : run.seats;
-  // A copy that could not be made holds the crew before its run: its cause, and who fixes it.
+  // A copy that could not be made or set up holds the crew before its run: its cause, in the words
+  // that name whose code it held, and Try again, which sets it up again where it stands (a copy made
+  // and gone since is made again). A cause Try again cannot clear is the Mate's: behind ···.
   const failedCopy = copies?.rows.find((copy) => copy.state === "failed");
   if (failedCopy !== undefined) {
     const fix = PROCESS_PRESS_WORDS.askToFix(input.mateName);
+    const again = { _tag: "rebuildCopy", handle: failedCopy.handle } as const;
     return {
       ...base(name),
       seats: seats.map((seat) => ({
@@ -595,24 +643,28 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
       presses: [
         failedCopy.gone === true
           ? {
-              act: {
-                kind: "command",
-                command: { _tag: "rebuildCopy", handle: failedCopy.handle },
-              },
+              act: { kind: "command", command: again },
               label: CREW_ROW_VERBS.rebuildCopy,
               does: CREW_RUN_PRESS.copyLine,
               look: "primary",
               disabled: false,
             }
           : {
-              act: { kind: "fixCopy", handle: failedCopy.handle },
-              label: fix.label,
-              does: fix.tip,
+              act: { kind: "command", command: again },
+              label: CREW_ROW_VERBS.tryAgain,
+              does: CREW_RUN_PRESS.copyAgainLine,
               look: "primary",
               disabled: false,
             },
       ],
-      menu: run?.menu ?? [],
+      menu: [
+        ...(run?.menu ?? []),
+        ...(failedCopy.gone === true
+          ? []
+          : [
+              { label: fix.label, action: { kind: "fixCopy" as const, handle: failedCopy.handle } },
+            ]),
+      ],
       word: CREW_PROCESS_WORDS.copyFailed(failedCopy.name, undefined).replace(/\.$/u, ""),
     };
   }

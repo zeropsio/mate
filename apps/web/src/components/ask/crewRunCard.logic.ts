@@ -861,10 +861,13 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           };
     const [action] = needCommands(need);
     if (action === undefined) return undefined;
+    // A piece that could not start is started again, its copy set up again where that held it:
+    // nothing is asked of its builder, so its press is the row's own Try again.
     const label =
       action.command._tag === "askFix"
         ? WORK_PRESS_WORDS.fix(who)
-        : action.command._tag === "taskRetry" || action.command._tag === "message"
+        : need.kind !== "cant-start" &&
+            (action.command._tag === "taskRetry" || action.command._tag === "message")
           ? CREW_RUN_PRESS.retry(who)
           : action.label;
     return { label, does: action.line, command: action.command };

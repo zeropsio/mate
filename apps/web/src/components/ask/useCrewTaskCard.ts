@@ -11,7 +11,7 @@ import {
   crewRunActive,
   crewStartOptions,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { CREW_WORDS, crewAskRefused } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type {
@@ -42,6 +42,7 @@ import {
 } from "~/zerops/crew/useCrewCommand";
 import { useProjectName } from "~/zerops/projectDoor";
 import { useMateAppId } from "~/zerops/useTaskSession";
+import { useMateWrite } from "~/zerops/useMateWrite";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { crewProcessReader } from "../zerops/crew/CrewSetupProcess.logic";
 import { useCrewReader, useCrewReviewer } from "../zerops/crew/useCrewReader";
@@ -234,3 +235,27 @@ export const useCrewCardNotNow = create<{
 /** Edit crew on a card that offers a standing crew: that crew, as it stands, in the Crew tab. */
 export const editStandingCrew = (threadRef: ScopedThreadRef, crewId: string): void =>
   openCrewView(threadRef, { kind: "crew", crew: crewId });
+
+/**
+ * Words a task's card sends its Mate in the card's conversation, as the person's own message: a
+ * builder's copy to fix, the crew's last work to ship. A send that did not go is said on the card,
+ * until the next.
+ */
+export function useCrewCardAsk(
+  threadRef: ScopedThreadRef,
+  mateName: string,
+): { readonly ask: (text: string) => void; readonly refused: string | null } {
+  const write = useMateWrite(threadRef.environmentId, threadRef.threadId);
+  const [refused, setRefused] = useState<string | null>(null);
+  return {
+    refused,
+    ask: (text) => {
+      setRefused(null);
+      const sent = write.send(text);
+      if (sent === undefined) return setRefused(crewAskRefused(mateName));
+      void sent.then((result) => {
+        if (result._tag === "Failure") setRefused(crewAskRefused(mateName));
+      });
+    },
+  };
+}
