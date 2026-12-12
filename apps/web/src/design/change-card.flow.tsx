@@ -196,6 +196,20 @@ export default defineFlow(states, {
     changing: {
       process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
     },
+    "stage-check": {
+      process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
+      facts: facts({
+        stageCheck: {
+          number: NUMBER,
+          head: "abc1234",
+          startedAt: at("16:33"),
+          parts: [
+            { hostname: "apistage", phase: "deploy", state: "passed", at: at("16:37") },
+            { hostname: "webstage", phase: "build", state: "running", at: at("16:38") },
+          ],
+        },
+      }),
+    },
     unsaved: {
       process: { ...work, at: "building", tookMs: 64_000 },
       unsaved: true,
@@ -442,6 +456,21 @@ export default defineFlow(states, {
     },
     "minimised-changing": {
       process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
+      minimised: true,
+    },
+    "minimised-stage-check": {
+      process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
+      facts: facts({
+        stageCheck: {
+          number: NUMBER,
+          head: "abc1234",
+          startedAt: at("16:33"),
+          parts: [
+            { hostname: "apistage", phase: "deploy", state: "passed", at: at("16:37") },
+            { hostname: "webstage", phase: "build", state: "running", at: at("16:38") },
+          ],
+        },
+      }),
       minimised: true,
     },
     "minimised-unsaved": {
