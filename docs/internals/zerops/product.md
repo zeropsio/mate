@@ -83,6 +83,8 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
 - Stage and Production are offered quietly, never pushed. Long iteration before Production is
   valid, and Mate does not end at Production.
 - Every stop keeps its phase colour and the work's number on every surface.
+- Releasing all of Merged is the default, one press; a partial release (main up to a chosen merge)
+  is a quiet, lightly advanced option, and production always runs a commit of main.
 - The Board and the projects page show every open change HQ's Work lists, a recipe change
   ("Setup files") among them, in the lane of its standing with the same presses. A surface that
   shows fewer (the application menu lists code changes alone) narrows at its own place.
@@ -135,12 +137,18 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
   wrong".
 - Show a person where who did it changes what the reader understands: who wrote a message, who must
   answer, whose change it is. A surface where nobody acts shows no one.
+- The project pill (Mate · Board · project with its version · Release) is how a person moves
+  between a project's places and states, so every project surface keeps it on top and no page
+  draws a head that replaces or repeats it.
 - The pill's controls keep their place when the view changes, so a hand finds each where it was; a
   control that does nothing in a view stays in place, greyed out.
 - Notices sit in one place, by the composer, stacked and expandable. One event shows as one
   coherent thing, and an HQ outage shows as one calm notice, never as a flicker of many.
 - The UI is instant and live: the menu changes the moment its data does and never re-renders
   without new data; a Mate opens nearly at once ([data layer](data-layer.md#where-a-fact-lives), 6).
+- Mate's style is restrained and professional: colour is a small accent (a dot, a word's ink), not
+  a fill. No card, row or block gets a thick coloured stripe on one side: a problem shows by its
+  word and a small dot, a block by an even hairline border at most.
 - A table fits the viewport, sorts by its columns and pages; the operator's pages share one width.
 - People are told reliably when their Mate must update.
 
