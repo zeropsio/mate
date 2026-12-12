@@ -542,13 +542,12 @@ export const boardTaskOf = (task: HqAppTask): BoardTask => ({
 
 /**
  * A task a person took that its Mate has not started: HQ has not heard its brief reach the agent
- * (`startedAt` `null`) nor a crew report on it (`progress`), so it waits behind the turn under way,
- * next on its Mate. A crew's run never reaches the agent's conversation, so HQ keeps no start for a
- * task a crew works; its progress is that start. HQ answers a Mate that says no start as started
- * from its take. The one answer every surface says Up next by.
+ * (`startedAt` `null`), so it waits behind the turn under way, next on its Mate. A crew's run tells
+ * HQ the start before its first word of progress, so a task a crew works is started too. HQ answers
+ * a Mate that says no start as started from its take. The one answer every surface says Up next by.
  */
-export const nextOnItsMate = (task: Pick<HqAppTask, "state" | "startedAt" | "progress">): boolean =>
-  task.state === "taken" && task.startedAt === null && task.progress == null;
+export const nextOnItsMate = (task: Pick<HqAppTask, "state" | "startedAt">): boolean =>
+  task.state === "taken" && task.startedAt === null;
 
 /** The longest title and brief a person puts on the Board (`HqPutTaskRequest`). */
 export const BOARD_TITLE_MAX = 120;

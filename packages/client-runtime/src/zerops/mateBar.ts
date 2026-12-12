@@ -268,7 +268,7 @@ const STOP_OF: Partial<Record<MateBarHqWork["state"], BarStop>> = { making: 1, c
  * the line under the Mate's work list and the chat's folded Up next rows.
  */
 export function upNextOnMate<
-  Task extends Pick<HqAppTask, "state" | "startedAt" | "progress" | "taker" | "takenAt">,
+  Task extends Pick<HqAppTask, "state" | "startedAt" | "taker" | "takenAt">,
 >(tasks: ReadonlyArray<Task>, mateProjectId: string): ReadonlyArray<Task> {
   // `filter` already copies, and `toSorted` is not in Hermes.
   return tasks
