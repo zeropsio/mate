@@ -429,7 +429,7 @@ export interface StartingRun {
   readonly hosts: ReadonlyArray<string>;
   /** Who pressed Start: the run and the lead's first turn act as them. */
   readonly as: Principal;
-  /** For a crew's first run: what its lead is told as the run starts. */
+  /** For a crew's first run: its lead, and the task it is told to plan as the run starts. */
   readonly goal: { readonly handle: string; readonly text: string } | null;
 }
 

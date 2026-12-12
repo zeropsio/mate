@@ -285,6 +285,23 @@ export const landedCard = (
 });
 
 /**
+ * The crew's new task, told to its lead as the run for it begins: drawn as the crew's card in the
+ * lead's conversation, never as the person's own words.
+ */
+export const goalCard = (goal: string): SentCard => ({
+  text: `Plan and run the crew's new task: ${goal}`,
+  card: {
+    kind: "goal",
+    taskId: null,
+    number: null,
+    title: goal,
+    why: "The crew's new task: plan it and run it.",
+    doneWhen: null,
+    links: [],
+  },
+});
+
+/**
  * The lead's turn to describe its run's Draft: work reached the Draft, and the Mate's copy of the
  * Draft, its address, stands at that head, so the description is written from the code as it is.
  * The lead has no browser: it names the pages and zcp's describe-change pictures them there.

@@ -47,7 +47,7 @@ import {
   mateCopyFollowed,
   treeStarted,
 } from "./decide.run.ts";
-import { message, queueAfresh } from "./decide.presses.ts";
+import { queueAfresh, tellGoal } from "./decide.presses.ts";
 import { copyAcquired } from "./decide.home.ts";
 
 const isConversationId = Schema.is(ConversationId);
@@ -94,10 +94,10 @@ export const settled = (
       return;
     }
     case "crew.tree.start":
-      return tellGoal(b, treeStarted(b, pending, valueOf("crew.tree.start", value)));
+      return goalOnceBegun(b, treeStarted(b, pending, valueOf("crew.tree.start", value)));
     case "crew.copy.acquire":
       if (member === undefined) return;
-      return tellGoal(b, copyAcquired(b, member, valueOf("crew.copy.acquire", value)));
+      return goalOnceBegun(b, copyAcquired(b, member, valueOf("crew.copy.acquire", value)));
     case "crew.tree.handBack":
       return treeHandedBack(b, pending, valueOf("crew.tree.handBack", value));
     case "crew.draft.copy":
@@ -533,9 +533,9 @@ const sweptCopy = (
 
 /** An effect that failed for good: a row on Needs you, and the work it held let go. */
 /** A first run that began tells its lead the goal now. */
-const tellGoal = (b: Builder, begun: StartingRun | undefined): void => {
+const goalOnceBegun = (b: Builder, begun: StartingRun | undefined): void => {
   if (begun?.goal != null && b.state.members[begun.goal.handle] !== undefined) {
-    message(b, begun.goal.handle, begun.goal.text, begun.as, []);
+    tellGoal(b, begun.goal, begun.as);
   }
 };
 
@@ -551,7 +551,7 @@ const failedForGood = (
   if (pending.kind === "crew.taskProgress") return;
   const member = pending.handle === null ? undefined : b.state.members[pending.handle];
   if (pending.kind === "crew.copy.acquire" && member !== undefined) {
-    return tellGoal(b, copyAcquired(b, member, { _tag: "failed", detail: reason }));
+    return goalOnceBegun(b, copyAcquired(b, member, { _tag: "failed", detail: reason }));
   }
   if (draftEffectFailed(b, pending, reason)) return;
   const task = pending.taskId === null ? undefined : b.state.tasks[pending.taskId];

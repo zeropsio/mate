@@ -438,8 +438,8 @@ export function queuedBehind<
  * merge's conflicts, fixing a failed check, reworking after a review, the lead's review or a
  * crewmate's question put to the lead, an answer (the lead's, or how a crewmate's request to show
  * its work on a dev service ended unshown), the lead's message to a crewmate, the one nudge after a
- * turn without a report, showing work on a dev service or giving it back, and the lead's turn to
- * describe the Draft its run's work reached.
+ * turn without a report, showing work on a dev service or giving it back, the lead's turn to
+ * describe the Draft its run's work reached, and the crew's new task told to its lead.
  */
 export const CREW_CARD_KINDS = [
   "task",
@@ -458,6 +458,8 @@ export const CREW_CARD_KINDS = [
   "describe",
   /** A builder's own piece landed: its Mate opens a Draft of its own for it. */
   "draft",
+  /** The crew's new task, told to its lead as the run for it begins. */
+  "goal",
 ] as const;
 
 /** Something a card names that a client can open. */

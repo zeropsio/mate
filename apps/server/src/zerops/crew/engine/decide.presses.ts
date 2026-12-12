@@ -15,7 +15,7 @@ import {
 import type { CrewDefinition } from "@t3tools/shared/crewHome";
 import { runTransition } from "../crewMachines.ts";
 import { implicitTaskTitle, routeCrewMessage } from "../crewRouting.ts";
-import { answerCard, fixCard, resolveCard } from "./cards.ts";
+import { answerCard, fixCard, goalCard, resolveCard, type SentCard } from "./cards.ts";
 import { type CrewEffectPayload, type HostRead, taskAssignment, type TaskSeen } from "./command.ts";
 import {
   copyWriting,
@@ -91,7 +91,7 @@ const startPressed = (b: Builder, press: StartPress, as: Principal): void => {
   const goal =
     lead === undefined || press.goal === undefined
       ? undefined
-      : { handle: lead.handle, text: `Plan and run the crew's new task: ${press.goal}` };
+      : { handle: lead.handle, text: press.goal };
   startRun(
     b,
     {
@@ -110,7 +110,17 @@ const startPressed = (b: Builder, press: StartPress, as: Principal): void => {
       ...(goal === undefined ? {} : { goal }),
     },
   );
-  if (goal !== undefined && b.state.starting === null) message(b, goal.handle, goal.text, as, []);
+  if (goal !== undefined && b.state.starting === null) tellGoal(b, goal, as);
+};
+
+/** The crew's new task told to its lead, as the crew's card in its conversation. */
+export const tellGoal = (
+  b: Builder,
+  goal: { readonly handle: string; readonly text: string },
+  as: Principal,
+): void => {
+  const sent = goalCard(goal.text);
+  message(b, goal.handle, sent.text, as, [], undefined, sent.card);
 };
 
 /**
@@ -205,10 +215,8 @@ export const pressed = (
           "the first run needs the card that set up this crew",
         );
       }
-      const goal = {
-        handle: lead.handle,
-        text: `Plan and run the crew's new goal, ${home.brief.title}.\n\n${home.brief.text}`,
-      };
+      // Its lead reads the brief in its prompt; the card names the task it plans.
+      const goal = { handle: lead.handle, text: home.brief.title };
       const startFirstRun = () =>
         startRun(b, start.options, {
           ask: start.ask,
@@ -221,7 +229,7 @@ export const pressed = (
       applyHome(b, home, "nextTurn", hosts, start.draft === undefined ? undefined : startFirstRun);
       if (start.draft === undefined) startFirstRun();
       // A run that waits for its Draft's code tells its lead as it starts.
-      if (b.state.starting === null) message(b, goal.handle, goal.text, as, []);
+      if (b.state.starting === null) tellGoal(b, goal, as);
       return holdWhileStarting(b, press.from);
     }
     case "briefSave":
@@ -484,9 +492,11 @@ export const message = (
   as: Principal,
   attachments: ReadonlyArray<ChatAttachment>,
   mate?: ConversationId,
+  /** The crew's card it is drawn as; none for the person's own words. */
+  card: SentCard["card"] | null = null,
 ): void => {
   const member = b.member(handle);
-  const sent = { text, card: null };
+  const sent = { text, card };
   if (member.active !== null) {
     sendTurn(
       b,

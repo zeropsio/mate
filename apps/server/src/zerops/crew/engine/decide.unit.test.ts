@@ -1407,7 +1407,7 @@ it("CD100: Starting a new crew from its card starts the lead on the saved goal u
   expect(w.press(apply, OTHER, definition)._tag).toBe("Accept");
   expect(w.state.run).toMatchObject({ state: "running", ask: definition.ask, from, options });
   expect(w.press(apply, OTHER, definition)._tag).toBe("Reject");
-  expect(w.turns("lead")).toEqual(["message"]);
+  expect(w.turns("lead")).toEqual(["goal"]);
   expect(w.lastTurnAs("lead")).toEqual(OTHER);
 
   w.quiet();
@@ -1425,7 +1425,7 @@ it("CD100: Starting a new crew from its card starts the lead on the saved goal u
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (b.state.starting === null) message(b, goal.handle, goal.text, as, []); →
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (b.state.starting === null) tellGoal(b, goal, as); →
 it("CD109: Starting Crew setup with a goal sends that goal to the lead once under the chosen limits, and its builders wait for plan approval", () => {
   const w = new CrewWorld();
   const definition = home(lead(), writer("backend"));
@@ -1437,7 +1437,7 @@ it("CD109: Starting Crew setup with a goal sends that goal to the lead once unde
   const messages = w.delivered.flatMap(({ handle, command }) =>
     handle === "lead" && command._tag === "Send" ? [command.text] : [],
   );
-  expect(messages).toEqual([expect.stringContaining(definition.brief.text)]);
+  expect(messages).toEqual([expect.stringContaining(definition.brief.title)]);
   w.quiet();
   w.run("lead");
   w.tool("lead", {
@@ -2082,7 +2082,7 @@ it.effect(
       expect([w.state.run?.state, w.state.run?.draft, w.turns("lead")]).toEqual([
         "running",
         draft,
-        ["message"],
+        ["goal"],
       ]);
       expect(w.lastTurnAs("lead")).toEqual(OTHER);
     }),
@@ -2706,7 +2706,7 @@ it("CD111: A first run in a Draft waits for its pool builders' copies, brings ea
   w.settle("crew.tree.start", "apppool-1", { kind: "fast-forwarded" });
   expect(w.state.run).toBe(null);
   w.settle("crew.tree.start", "apppool-2", { kind: "already-there" });
-  expect([w.state.run?.state, w.turns("lead")]).toEqual(["running", ["message"]]);
+  expect([w.state.run?.state, w.turns("lead")]).toEqual(["running", ["goal"]]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |   if (to === null || crewStarting(b.state)) return; →   if (to === null) return;
