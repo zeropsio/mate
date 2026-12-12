@@ -84,7 +84,7 @@ const NOT_CURRENT_ATOM = Atom.make(false).pipe(Atom.withLabel("zerops:crew-curre
  * whoever reads the crew and not how fresh it is was drawn again both times.
  */
 /**
- * A crew's feed input: the crew it names; `""` is the Mate's crew at work, else its first, which a
+ * A crew's feed input: the crew it names; `""` is the Mate's crew at work, else its first that stands, which a
  * reader of one crew (the chat, the pill) follows.
  */
 const crewFeedOf = (environmentId: EnvironmentId, crewId: string) =>
@@ -148,7 +148,7 @@ const crewCurrentAtom = Atom.family((environmentId: EnvironmentId) =>
 
 /**
  * The crew without its freshness, for a reader that shows the crew and never how fresh it is:
- * `crewId`'s, else the Mate's crew at work, else its first.
+ * `crewId`'s, else the Mate's crew at work, else its first that stands.
  */
 export function useCrewValue(
   environmentId: EnvironmentId | null,
@@ -174,15 +174,20 @@ export function useCrewValue(
 }
 
 /**
- * The crew that built a Draft (`crewOfDraft`), by `repo#number`, the same object while it is the
- * same crew: a Draft's card reads it and is not drawn again on every frame of the crew's run.
+ * The crew that built a Draft (`crewOfDraft`), of every crew of the Mate, by `repo#number`, the
+ * same object while it is the same crew: a Draft's card reads it and is not drawn again on every
+ * frame of the crew's run.
  */
 const crewOfDraftAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.family((number: number) =>
-    Atom.make((get): ProcessCrew | undefined => {
-      const { snapshot } = get(crewValueAtom(environmentId)(""));
-      return snapshot === null ? undefined : crewOfDraft(snapshot, { number });
-    }).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:crew-of-draft")),
+    Atom.make((get): ProcessCrew | undefined =>
+      crewOfDraft(
+        get(crewsOfMateAtom(environmentId)).flatMap(({ crew }) =>
+          crew.snapshot === null ? [] : [crew.snapshot],
+        ),
+        { number },
+      ),
+    ).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:crew-of-draft")),
   ),
 );
 const NO_CREW_OF_DRAFT_ATOM = Atom.make<ProcessCrew | undefined>(undefined).pipe(

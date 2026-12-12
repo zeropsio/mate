@@ -1,6 +1,6 @@
 /**
- * The crew that built a Draft, as its change card names it: the crew whose last run worked in it,
- * its lead and its builders.
+ * The crew that built a Draft, as its change card names it: the Mate's crew whose last run worked
+ * in it, its lead and its builders.
  */
 import type { CrewSnapshot, Crewmate } from "@t3tools/contracts";
 
@@ -23,15 +23,17 @@ function crewOf(snapshot: CrewSnapshot): ProcessCrew {
 }
 
 /**
- * The crew that built a Draft: the one whose last run worked in it, by its change's number;
- * `undefined` for a Draft no run of the crew names (a run that opened its own records none).
+ * The crew that built a Draft: of the Mate's crews, the one whose last run worked in it, by its
+ * change's number; `undefined` for a Draft no crew's run names (a run that opened its own records
+ * none).
  */
 export function crewOfDraft(
-  snapshot: CrewSnapshot,
+  crews: ReadonlyArray<CrewSnapshot>,
   draft: { readonly number: number },
 ): ProcessCrew | undefined {
-  const worked = snapshot.run?.draft;
-  return snapshot.crew === null || worked === undefined || worked.number !== draft.number
-    ? undefined
-    : crewOf(snapshot);
+  const built = crews.find((snapshot) => {
+    const worked = snapshot.run?.draft;
+    return snapshot.crew !== null && worked !== undefined && worked.number === draft.number;
+  });
+  return built === undefined ? undefined : crewOf(built);
 }
