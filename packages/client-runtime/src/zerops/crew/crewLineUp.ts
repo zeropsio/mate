@@ -29,6 +29,8 @@ export interface CrewLineUpSeat {
   readonly state: CrewFaceState;
   /** A quiet line under its name: "New" on a crewmate the Mate proposes. */
   readonly note?: string | undefined;
+  /** Why its corner says what it does: a failed copy's cause, which its tip says on hover. */
+  readonly reason?: string | undefined;
 }
 
 /**
@@ -165,7 +167,7 @@ export function crewLineUp(input: CrewLineUpInput): CrewLineUpModel {
         marked: seat.handle === input.marked,
         open: seat.handle === input.open,
         note: seat.note,
-        tip: crewSeatTip(seat.name, CREW_WORDS.seats[kind], CORNER[seat.state]),
+        tip: crewSeatTip(seat.name, CREW_WORDS.seats[kind], CORNER[seat.state], seat.reason),
       })),
       you,
       ghost,

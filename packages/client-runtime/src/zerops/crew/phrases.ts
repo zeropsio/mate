@@ -1383,12 +1383,14 @@ export const crewSeatTip = (
   name: string,
   seat: string,
   corner: "working" | "asks" | "failed" | null,
+  /** A failed copy's cause: the red dot says why on hover. */
+  reason?: string,
 ): string => {
   if (corner === null) return `${name} · ${seat}`;
   const words = {
     working: statusLabel("working"),
     asks: CREW_MINI_NEEDS_WORD,
-    failed: "Set-up failed",
+    failed: reason === undefined ? "Set-up failed" : `Set-up failed: ${reason}`,
   };
   return `${name} · ${seat} · ${words[corner]}`;
 };

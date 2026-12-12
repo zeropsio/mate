@@ -210,7 +210,7 @@ export function crewCardStart(input: {
   const source = {
     key: ask.key,
     from,
-    ...(ask.draft === undefined ? {} : { draft: ask.draft }),
+    ...(ask.draft === undefined || ask.draft === "main" ? {} : { draft: ask.draft }),
   };
   const apply = crewSetupApply(source, { _tag: "start", ...input.options });
   return { kind: "ready", definition, apply: { ...apply, from } };

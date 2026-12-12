@@ -106,6 +106,8 @@ import {
 } from "./crewCard.logic";
 import { crewRunBrief, crewRunFrom } from "./crewRunAsk.logic";
 import { WordsItemContext } from "../chat/chapterTask";
+import { TimelineChangesLeftCtx } from "../chat/timelineContext";
+import { crewRunBase } from "@t3tools/client-runtime/zerops/crew/crewRunBase";
 import { useAgentLimitClock } from "../chat/agentUsageLimit";
 import { crewAskLimited, crewAskLimitedWords } from "../zerops/crew/crewLimit.logic";
 import { CrewRunCardView, useCrewRunCard } from "./CrewRunCard";
@@ -206,7 +208,10 @@ function CrewAskCard({
   const signIn = use(CrewAskSignInContext);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const mateName = mate?.name ?? MATE_WORD;
-  const draft = crewDraftLine(ask.draft, useMateOpenDrafts(mate));
+  // Where its run builds: the Draft it names, main where it says so, else the conversation's own.
+  const openDrafts = useMateOpenDrafts(mate);
+  const runsIn = crewRunBase(ask.draft, openDrafts, use(TimelineChangesLeftCtx));
+  const draft = crewDraftLine(runsIn.draft, openDrafts);
   // The crew's run this card started has its own card once the crew stands.
   const {
     card: run,
@@ -220,7 +225,7 @@ function CrewAskCard({
     start: {
       key: ask.key,
       from: crewRunFrom(threadRef.threadId, null, item),
-      ...(ask.draft === undefined ? {} : { draft: ask.draft }),
+      ...(runsIn.draft === undefined ? {} : { draft: runsIn.draft }),
       before: async () => true,
       after: null,
     },
@@ -325,7 +330,7 @@ function CrewAskCard({
       definition.members.some((member) => member.kind === "lead"),
     );
     return crewCardStart({
-      ask,
+      ask: { ...ask, draft: runsIn.draft },
       definition,
       places,
       options,
@@ -391,7 +396,7 @@ function CrewAskCard({
         ...startOf(snapshot.crewmates.some((row) => row.kind === "lead")),
         ask: ask.key,
         from: crewRunFrom(threadRef.threadId, null, item),
-        ...(ask.draft === undefined ? {} : { draft: ask.draft }),
+        ...(runsIn.draft === undefined ? {} : { draft: runsIn.draft }),
         // The lead is told to plan it as the run begins: now, or once the crew at work is done.
         goal: goal.title,
       })) !== null;

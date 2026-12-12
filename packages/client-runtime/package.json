@@ -617,6 +617,10 @@
       "types": "./src/zerops/crew/phrases.ts",
       "default": "./src/zerops/crew/phrases.ts"
     },
+    "./zerops/crew/crewRunBase": {
+      "types": "./src/zerops/crew/crewRunBase.ts",
+      "default": "./src/zerops/crew/crewRunBase.ts"
+    },
     "./zerops/crew/crewRunStanding": {
       "types": "./src/zerops/crew/crewRunStanding.ts",
       "default": "./src/zerops/crew/crewRunStanding.ts"

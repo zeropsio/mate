@@ -31,10 +31,10 @@ import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { InlineButton } from "../ui/button";
 import { CrewRunCardView, useCrewRunCard } from "./CrewRunCard";
 import { type CrewDraftLine, crewDraftLine } from "./crewAsk.logic";
+import { crewRunBase } from "@t3tools/client-runtime/zerops/crew/crewRunBase";
 import {
   type CrewRunAsk,
   crewRunBrief,
-  crewRunDraftOf,
   crewRunFrom,
   crewRunTell,
   parseCrewRunAsk,
@@ -103,7 +103,7 @@ function CrewRunAskCard({
   const whoLivesHere = useZeropsMate(environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const openDrafts = useMateOpenDrafts(mate);
-  const runsIn = crewRunDraftOf(ask.draft, openDrafts, use(TimelineChangesLeftCtx));
+  const runsIn = crewRunBase(ask.draft, openDrafts, use(TimelineChangesLeftCtx));
   // The crew it is for: its run's, the one picked on it, its fence's, else the one it can only be.
   const [picked, setPicked] = useState<string | null>(null);
   const { crew: forCrew, feed: crewId } = useCrewOfRunAsk(environmentId, ask, picked);

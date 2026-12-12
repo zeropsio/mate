@@ -1,6 +1,7 @@
 import { ThreadId, type Crewmate } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
+import { crewLineUp } from "./crewLineUp.ts";
 import { crewmatesOnlyHere } from "./crews.ts";
 
 import {
@@ -307,5 +308,34 @@ it("CA-MATEWAITS: A crewmate's page says what of its crew waits on the reader at
     [1, { kind: "conversation", thread: "crew-docs-theo-1" }],
     [0, { kind: "conversation", thread: "crew-docs-ines-1" }],
     null,
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |       ...(row.kind === "writer" && failed(row) ? { reason: copyFailedReason(row) } : {}), →       ...{},
+it("CA-SEATREASON: A builder whose copy failed says why on its face's hover, in the crew's own words, and one whose copy is gone says so; breaks: the Crew tab shows only a red dot, and the person cannot tell what failed or what to do", () => {
+  const failedOn = (detail: string | null, state: "failed" | "missing") => ({
+    ...copy("kit", state),
+    displayName: "Kit",
+    tint: "sky" as const,
+    lane: { ...copy("kit", state).lane!, detail },
+  });
+  const tipOf = (row: ReturnType<typeof failedOn>) =>
+    crewLineUp({
+      seats: crewCardSeats({
+        crewmates: [row],
+        members: [],
+        working: new Set(),
+        asks: new Set(),
+      }),
+      you: null,
+      editing: false,
+      size: 44,
+    }).groups[1].faces[0]?.tip;
+  expect([
+    tipOf(failedOn("npm install failed on main: no package.json in this copy", "failed")),
+    tipOf(failedOn(null, "missing")),
+  ]).toEqual([
+    "Kit · Builds · Set-up failed: npm install failed on main: no package.json in this copy",
+    "Kit · Builds · Set-up failed: its copy is missing",
   ]);
 });

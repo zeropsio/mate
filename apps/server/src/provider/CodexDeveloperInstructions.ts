@@ -183,7 +183,8 @@ export function buildCodexAdditionalContext(
     // An entry of its own: the runtime entry alone sits near Codex's per-entry cap.
     mate_places: { kind: "application", value: MATE_PLACES_INSTRUCTIONS },
     mate_picture_ask: { kind: "application", value: PICTURE_ASK_INSTRUCTIONS },
-    mate_crew_ask: { kind: "application", value: CREW_ASK_INSTRUCTIONS },
+    // Longer than one entry keeps whole: in pieces, so its middle (where a crew builds) is read.
+    ...codexEntriesInPieces("mate_crew_ask", CREW_ASK_INSTRUCTIONS),
     mate_crew_steer: { kind: "application", value: CREW_STEER_INSTRUCTIONS },
     mate_schedule_ask: { kind: "application", value: SCHEDULE_ASK_INSTRUCTIONS },
     ...(persona === undefined ? {} : codexPersonaEntries(persona)),
@@ -216,6 +217,19 @@ function codexPersonaEntries(
             ? pieces.slice(index).join("")
             : (pieces[index] ?? ""),
       },
+    ]),
+  );
+}
+
+/** A fixed text longer than one entry, as entries `key`, `key_2`, … under the cap. */
+function codexEntriesInPieces(
+  key: string,
+  text: string,
+): Record<string, V2TurnStartParams__AdditionalContextEntry> {
+  return Object.fromEntries(
+    splitUnderCodexEntryCap(text).map((value, index) => [
+      index === 0 ? key : `${key}_${index + 1}`,
+      { kind: "application" as const, value },
     ]),
   );
 }

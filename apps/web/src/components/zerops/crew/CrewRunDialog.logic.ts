@@ -171,7 +171,7 @@ export interface CrewRunSource {
   readonly from: CrewRunFrom;
   readonly draft?: CrewRunDraftKey | undefined;
   /**
-   * Where the card chose its Draft itself, the conversation's own (`crewRunDraftOf`), what it says
+   * Where the card chose its Draft itself, the conversation's own (`crewRunBase`), what it says
    * of it ("Builds in Draft · First page"): the dialog offers main instead.
    */
   readonly orMain?: string | undefined;

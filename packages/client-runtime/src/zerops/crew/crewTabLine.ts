@@ -215,6 +215,12 @@ const making = (row: CopyRow): boolean =>
 const failed = (row: CopyRow): boolean =>
   row.lane?.state === "failed" || row.lane?.state === "missing";
 
+/** Why a builder's copy failed, as its red dot says on hover: the crew's words, or that it is gone. */
+const copyFailedReason = (row: CopyRow): string =>
+  row.lane?.state === "missing"
+    ? "its copy is missing"
+    : row.lane?.detail?.trim() || "its copy could not be made";
+
 /** Where the builders' copies stand: the first failed one, else any still being made, else all stand. */
 export function crewCopies(crewmates: ReadonlyArray<CopyRow>): CrewCopies {
   const builders = crewmates.filter((row) => row.kind === "writer");
@@ -262,6 +268,7 @@ export function crewCardSeats(input: {
       tint: row.tint,
       kind: row.kind,
       state: stateOf(row),
+      ...(row.kind === "writer" && failed(row) ? { reason: copyFailedReason(row) } : {}),
     })),
     ...input.members
       .filter((member) => !standing.has(member.handle))

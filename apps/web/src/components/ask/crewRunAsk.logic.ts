@@ -5,14 +5,17 @@
  * what became of its press from the crew, never from the press (`crewRunCard`). Once that run
  * ends, the crew's report arrives in the card's conversation (`crewReportOf`).
  */
-import type { CrewCommand, CrewRunDraftKey, CrewRunFrom } from "@t3tools/contracts";
-import type { MateOpenDraft } from "@t3tools/client-runtime/zerops/projectFlow";
+import type { CrewCommand, CrewRunFrom } from "@t3tools/contracts";
+import {
+  type CrewFenceBase,
+  crewFenceBaseOf,
+} from "@t3tools/client-runtime/zerops/crew/crewRunBase";
 import { CREW_REPORT_OPENER, isCrewReport } from "@t3tools/shared/userAsk";
 
 import type { ChapterTask } from "../chat/chapterTask";
 import { crewGoalTitleOf } from "../zerops/crew/CrewGoal.logic";
 import { askKeyOf } from "./ask.logic";
-import { crewAskDraftOf, crewAskGoalLead } from "./crewAsk.logic";
+import { crewAskGoalLead } from "./crewAsk.logic";
 
 const LONGEST_TITLE = 240;
 const LONGEST_TEXT = 4000;
@@ -25,8 +28,8 @@ export interface CrewRunAsk {
   readonly why: string | undefined;
   /** The crew's new brief: what it builds and why, then its binding decisions and when it is done. */
   readonly goal: string;
-  /** The open Draft its fence names; none leaves it to the conversation's own (`crewRunDraftOf`). */
-  readonly draft: CrewRunDraftKey | undefined;
+  /** What its run builds on, as the fence says it (`crewRunBase`). */
+  readonly draft: CrewFenceBase;
   /** The crew its fence names, by the name the person sees; none leaves it to `crewRunCrewOf`. */
   readonly crew: string | undefined;
 }
@@ -52,7 +55,7 @@ export function parseCrewRunAsk(source: string): CrewRunAsk | null {
     LONGEST_TITLE,
   );
   const goal = text(fields.goal, LONGEST_TEXT);
-  const draft = crewAskDraftOf(fields.draft);
+  const draft = crewFenceBaseOf(fields.draft);
   if (title === undefined || goal === undefined || draft === null) return null;
   return {
     key: askKeyOf(source.trim()),
@@ -62,25 +65,6 @@ export function parseCrewRunAsk(source: string): CrewRunAsk | null {
     draft,
     crew: text(fields.crew, LONGEST_TITLE),
   };
-}
-
-/**
- * The Draft a card's run works in: the one its fence names, else the conversation's own — the
- * newest of the Mate's open Drafts its runs left (`changesLeftIn`, by number) — so work the
- * conversation already holds in a Draft goes on there where the Mate forgot to name it; none
- * builds on main. `chosen`: the card chose it, and the person may build on main instead.
- */
-export function crewRunDraftOf(
-  named: CrewRunDraftKey | undefined,
-  /** The Mate's open Drafts; `null` while HQ has not said them. */
-  open: ReadonlyArray<MateOpenDraft> | null,
-  left: ReadonlySet<number>,
-): { readonly draft: CrewRunDraftKey | undefined; readonly chosen: boolean } {
-  if (named !== undefined) return { draft: named, chosen: false };
-  const own = [...left].findLast((number) => open?.some((draft) => draft.number === number));
-  return own === undefined
-    ? { draft: undefined, chosen: false }
-    : { draft: { number: own }, chosen: true };
 }
 
 /** The brief the press saves: titled, as the goal's editor titles one, by its first sentence. */

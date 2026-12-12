@@ -199,7 +199,7 @@ export const TimelineCrewEndsCtx = createContext<
 /**
  * The changes the conversation's runs left, by number in the order they were first left
  * (`changesLeftIn`): a crew-run card that names no Draft builds in the conversation's own
- * (`crewRunDraftOf`).
+ * (`crewRunBase`).
  */
 export const TimelineChangesLeftCtx = createContext<ReadonlySet<number>>(new Set());
 

@@ -5,7 +5,7 @@ import { expect, it } from "vite-plus/test";
 import { crewStartFromCard } from "../zerops/crew/CrewRunDialog.logic";
 import { crewSetupApply } from "../zerops/crew/CrewSetup.logic";
 import { crewDraftLine, parseCrewAsk } from "./crewAsk.logic";
-import { crewReportOf, crewRunDraftOf, crewRunFrom, parseCrewRunAsk } from "./crewRunAsk.logic";
+import { crewReportOf, crewRunFrom, parseCrewRunAsk } from "./crewRunAsk.logic";
 
 // witness: apps/web/src/components/ask/crewRunAsk.logic.ts | return text.trimStart().slice(CREW_REPORT_OPENER.length).trim(); → return text.trimStart().trim();
 it("AK6: The crew's report on a run a card started reads as the crew's words alone, its opener left out, and a person's message, one that only mentions the opener included, is no report; breaks: the report shows as the person's own message, or with the crew's bookkeeping in front of its words", () => {
@@ -95,25 +95,8 @@ it("AK-PINITEM: A crew run card's Start names the conversation's item the card s
   });
 });
 
-// witness: apps/web/src/components/ask/crewRunAsk.logic.ts | const own = [...left].findLast((number) => → const own = [...left].find((number) =>
-it("AK34: A crew run card that names no Draft builds in its conversation's own — the newest of the Mate's open Drafts its runs left — and on main where none they left is open or HQ has not said, a Draft the card names stands, and Start builds on main where the person picked main over the Draft the card chose; breaks: the crew builds on main, or on an older Draft, beside the Draft the conversation's work lives in, or Start ignores the person's pick", () => {
-  const open = [
-    { repos: [{ repo: "app", hasHead: true }], number: 3, title: "First page" },
-    { repos: [{ repo: "app", hasHead: true }], number: 5, title: "Opening hours" },
-  ];
-  const left = new Set([2, 3, 5]);
-  expect([
-    crewRunDraftOf(undefined, open, left),
-    crewRunDraftOf(undefined, open, new Set([2])),
-    crewRunDraftOf(undefined, null, left),
-    crewRunDraftOf({ number: 3 }, open, left),
-  ]).toEqual([
-    { draft: { number: 5 }, chosen: true },
-    { draft: undefined, chosen: false },
-    { draft: undefined, chosen: false },
-    { draft: { number: 3 }, chosen: false },
-  ]);
-
+// witness: apps/web/src/components/zerops/crew/CrewRunDialog.logic.ts |   ...(draft === undefined || (onMain && orMain !== undefined) ? {} : { draft }), →   ...(draft === undefined ? {} : { draft }),
+it("AK34: A crew run card's Start builds in the Draft the card chose for it, and on main where the person picked main over that Draft; a Draft the fence named has no main to pick; breaks: Start ignores the person's pick and the crew builds in a Draft they turned down", () => {
   const start = {
     _tag: "start",
     budgetUsd: "unlimited",

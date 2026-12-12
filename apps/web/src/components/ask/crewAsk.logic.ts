@@ -11,11 +11,15 @@
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { isZeropsInstanceRunnable } from "@t3tools/client-runtime/data";
 import type { MateOpenDraft } from "@t3tools/client-runtime/zerops/projectFlow";
+import {
+  type CrewFenceBase,
+  crewFenceBaseOf,
+} from "@t3tools/client-runtime/zerops/crew/crewRunBase";
 import type { ZeropsAgentAvailability } from "@t3tools/client-runtime/zerops/agentAvailability";
 import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
 import {
   agentIdForDriverKind,
-  CrewRunDraftKey,
+  type CrewRunDraftKey,
   isZeropsAgentId,
   type CrewMemberKind,
   type CrewRun,
@@ -26,8 +30,6 @@ import {
 } from "@t3tools/contracts";
 import { onlyCrewPlace, type CrewPlaces } from "@t3tools/shared/crewHome";
 import type { CrewAskSeat } from "@t3tools/shared/crewTemplates";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 
 import {
   crewEffortOptions,
@@ -79,15 +81,9 @@ export interface CrewAsk {
   /** What the crew builds and why, as the setup's goal says it. */
   readonly goal: string;
   readonly crew: ReadonlyArray<CrewAskCrewmate>;
-  /** The open Draft its first run works in. */
-  readonly draft: CrewRunDraftKey | undefined;
+  /** What its first run builds on, as the fence says it (`crewRunBase`). */
+  readonly draft: CrewFenceBase;
 }
-
-const decodeDraftKey = Schema.decodeUnknownOption(CrewRunDraftKey);
-
-/** The Draft a fence names; `null` for words that name none, so its card never starts from main. */
-export const crewAskDraftOf = (value: unknown): CrewRunDraftKey | undefined | null =>
-  value === undefined ? undefined : Option.getOrNull(decodeDraftKey(value));
 
 /**
  * Where a run's work goes, as its card and its header say it: HQ's title now, the number unread;
@@ -176,7 +172,7 @@ export function parseCrewAsk(source: string): CrewAsk | null {
   const fields = raw as Record<string, unknown>;
   const title = line(fields.title, LONGEST_PART);
   const goal = text(fields.goal, LONGEST_TEXT);
-  const draft = crewAskDraftOf(fields.draft);
+  const draft = crewFenceBaseOf(fields.draft);
   if (title === undefined || goal === undefined || !Array.isArray(fields.crew)) return null;
   if (draft === null) return null;
   const crew = fields.crew.map(crewmateOf);

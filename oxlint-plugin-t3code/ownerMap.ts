@@ -785,6 +785,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useCrewOfRunAsk` from `zerops/crew/useCrew.ts`: a crew-run card follows the crew its run, its pick or its fence names, or asks the person to pick",
   },
   {
+    concept: "the code a crew's run builds on",
+    owner: [`${RUNTIME}/crew/crewRunBase.ts`],
+    answer: ["crewRunBase", "crewFenceBaseOf", "CrewFenceBase"],
+    derive: [],
+    read: "`crewRunBase` from `@t3tools/client-runtime/zerops/crew/crewRunBase`: the crew ask's and the crew run's cards say where their run builds and start it there",
+  },
+  {
     concept: "a crew a report names that is gone",
     owner: [`${RUNTIME}/crew/crews.ts`, `${WEB}/zerops/crew/useCrew.ts`],
     answer: ["crewGone", "useCrewGone"],
