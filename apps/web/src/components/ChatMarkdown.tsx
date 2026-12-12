@@ -3,6 +3,7 @@ import { AssetImage } from "~/assets/AssetImage";
 import { ServiceBrowserLink, useLinkDestination } from "./ServiceBrowserLink";
 import { renderBareChangeNumbers } from "./zerops/BareChangeNumber";
 import { ChangeToken } from "./zerops/ChangeToken";
+import { namesChangeElsewhere } from "./chat/changeMentions";
 import { ZeropsChangeLinkChip } from "./zerops/ZeropsChangeLinkChip";
 import { CrewAskFence } from "./ask/CrewAsk";
 import { CrewRunAskFence } from "./ask/CrewRunAsk";
@@ -2587,8 +2588,12 @@ const CHAT_MARKDOWN_COMPONENTS = {
         resolveMarkdownFileLinkMeta(normalizedHref, cwd))
       : null;
     // A link to the conversation's own Draft is its change's token, never the Draft's host; a
-    // copy keeps the address as written.
-    if (addressLink?.change !== undefined) {
+    // copy keeps the address as written. Where the message names that Draft already, the link
+    // keeps its own words: the Draft is said once.
+    if (
+      addressLink?.change !== undefined &&
+      !namesChangeElsewhere(text, addressLink.change.number, plainHastText(node) ?? "")
+    ) {
       const { change: drafted, open } = addressLink;
       return (
         <ChangeToken
