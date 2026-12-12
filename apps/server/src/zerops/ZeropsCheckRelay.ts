@@ -18,8 +18,9 @@
  * restart wakes it twice. A restart of this server (an update) loses what it followed, while the
  * check may run on or have died with the agent's CLI: at its boot it takes up every check whose
  * call the record opened before it started, from the record's call (`MateEngine.callsOf`), and
- * follows it to its end or its process's death. A process can die without a write, so a followed
- * check is read again every `CHECK_PROCESS_LOOK` besides at each change of the file.
+ * follows it to its end or its process's death. A process can die without a write, so while a
+ * followed entry reads running and not told it is read again every `CHECK_PROCESS_LOOK` besides
+ * at each change of the file; nothing else is read on a timer.
  *
  * @module ZeropsCheckRelay
  */
@@ -245,6 +246,8 @@ interface Followed {
   /** `check` only: its entry was read once; its call returned. */
   seen: boolean;
   callEnded: boolean;
+  /** `check` only: its entry reads running, not told, with a process to look at. */
+  watching?: boolean;
   fiber?: Fiber.Fiber<void>;
 }
 
@@ -337,6 +340,8 @@ export const make = Effect.gen(function* () {
         return true;
       }
       call.seen = true;
+      call.watching =
+        check.state === "running" && check.told !== true && check.process !== undefined;
       const gone =
         check.state === "running" &&
         check.process !== undefined &&
@@ -372,8 +377,12 @@ export const make = Effect.gen(function* () {
     Effect.scoped(
       Effect.gen(function* () {
         const changes = yield* zcpStatus.changes;
+        // The one miss no write reports is a zcp killed mid-check: only while its entry reads
+        // running and not told is the file read again on a timer, beside its changes.
         while (!(yield* pass(call)))
-          yield* Effect.raceFirst(changes.next, Effect.sleep(CHECK_PROCESS_LOOK));
+          yield* call.watching === true
+            ? Effect.raceFirst(changes.next, Effect.sleep(CHECK_PROCESS_LOOK))
+            : changes.next;
       }),
     ).pipe(
       Effect.timeout(CHECK_RELAY_LIMIT),

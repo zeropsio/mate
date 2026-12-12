@@ -198,10 +198,10 @@ const relayOver = (input: {
       } as never),
       Effect.provideService(ProviderRuntimeEventBus, { events: Stream.never } as never),
     );
-    return { wakes };
+    return { wakes, looks: () => looks };
   });
 
-// witness: apps/server/src/zerops/ZeropsCheckRelay.ts | yield* Effect.raceFirst(changes.next, Effect.sleep(CHECK_PROCESS_LOOK)); → yield* changes.next;
+// witness: apps/server/src/zerops/ZeropsCheckRelay.ts | yield* call.watching === true → yield* call.watching === "never"
 it.effect(
   "RH-CHECKRESTART: A Draft check a restart of the Mate server left behind is taken up at its boot from the record's call, and its conversation is woken once its process is gone, even when zcp never writes the file again; breaks: a check whose zcp died with the agent's CLI (a Mate update mid-check) stays 'running' and its Mate is never told",
   () =>
@@ -224,6 +224,10 @@ it.effect(
         expect(later.wakes).toEqual([]);
         for (let second = 0; second < 45; second++) yield* TestClock.adjust("1 second");
         expect(later.wakes.map((wake) => wake.key)).toEqual([key]);
+        // Its end ends the timer: the process is not looked at again.
+        const looked = later.looks();
+        for (let second = 0; second < 45; second++) yield* TestClock.adjust("1 second");
+        expect(later.looks()).toBe(looked);
         // A check whose call returned its outcome is not taken up.
         const told = yield* relayOver({ check: { told: true }, gone: () => true });
         yield* TestClock.adjust(CHECK_PROCESS_LOOK);
