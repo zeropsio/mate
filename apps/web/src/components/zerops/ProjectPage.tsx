@@ -464,16 +464,19 @@ function useAutomatedMateNames(groupId: string): ReadonlyArray<string> {
 
 const NO_MATES = Atom.make<ReturnType<typeof projectMates.derive>>(undefined);
 
-/** What the organization's automated Mates spent this month, against its budget where it set one. */
+/**
+ * What the organization's automated Mates spent this month, against its budget where it set one.
+ * It says whose: beside this project's Mates and their own months, a bare figure reads as theirs.
+ */
 function spendLine(limits: {
   readonly spentThisMonthUsd: number;
   readonly monthlyBudgetUsd?: number | null | undefined;
 }): string {
   const spent = costWords(limits.spentThisMonthUsd);
   const budget = limits.monthlyBudgetUsd;
-  if (budget == null) return `${spent} this month`;
+  if (budget == null) return `All projects: ${spent} this month`;
   const cap = Number.isInteger(budget) ? `$${String(budget)}` : costWords(budget);
-  return `${spent} of ${cap} this month${limits.spentThisMonthUsd >= budget ? " · spent" : ""}`;
+  return `All projects: ${spent} of ${cap} this month${limits.spentThisMonthUsd >= budget ? " · spent" : ""}`;
 }
 
 /** Who has access, in the page's Manage access dialog: the project's Access section. */
