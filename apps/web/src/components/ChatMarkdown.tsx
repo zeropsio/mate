@@ -1251,7 +1251,9 @@ function brandLinkIcon(host: string): typeof GitHubIcon | null {
  * project, which the side panel opens — the globe the panel wears beside the
  * same address. A service's page has no favicon worth fetching: the favicon
  * service answers a fresh subdomain with its default globe, drawn blurry at
- * this size (the owner, 2026-09-30).
+ * this size (the owner, 2026-09-30). A Zerops subdomain (`*.zerops.app`) of any
+ * project is the same fresh page: the favicon service answers it with a 404,
+ * a console error on every conversation that links one, so it gets the globe too.
  */
 const MarkdownLinkFavicon = memo(function MarkdownLinkFavicon({
   host,
@@ -1262,7 +1264,8 @@ const MarkdownLinkFavicon = memo(function MarkdownLinkFavicon({
 }) {
   const [failedHost, setFailedHost] = useState<string | null>(null);
   const BrandIcon = brandLinkIcon(host);
-  const faviconUrl = service ? null : faviconUrlForOrigin(`https://${host}`);
+  const zeropsSubdomain = host.toLowerCase().endsWith(".zerops.app");
+  const faviconUrl = service || zeropsSubdomain ? null : faviconUrlForOrigin(`https://${host}`);
   return (
     <span className="me-[0.25em]" aria-hidden>
       {BrandIcon ? (
