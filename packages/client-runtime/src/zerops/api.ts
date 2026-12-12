@@ -366,15 +366,6 @@ export class ZeropsApiClient {
     return this.#baseUrl;
   }
 
-  /**
-   * The account epoch this client is in. It moves on every sign-out and every
-   * session adopted from storage or a hand-over, so whatever one account
-   * accrues in this tab can be keyed to it and left behind with it.
-   */
-  get accountEpoch(): number {
-    return this.#generation;
-  }
-
   readonly door: ZeropsDoor = this.#request.bind(this);
 
   /** Authenticated transport seam for the central data adapter. */

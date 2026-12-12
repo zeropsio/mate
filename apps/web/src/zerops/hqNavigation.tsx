@@ -119,10 +119,8 @@ export function ZeropsHqNavigation(): null {
   const organizationId = status === "signed-in" ? activeOrganization?.id : undefined;
   const hq = configuredHq();
 
-  const api = useMemo(
-    () => (organizationId === undefined ? null : accountHqApi(client, organizationId, hq)),
-    [client, hq, organizationId],
-  );
+  // Asked on every render: the account's one API, and a new one once another account opens.
+  const api = organizationId === undefined ? null : accountHqApi(client, organizationId, hq);
   const wire = useMemo(
     () => (api === null ? null : makeHqWire(api, browserPlatformSignals.listen)),
     [api],

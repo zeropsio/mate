@@ -1619,6 +1619,17 @@ const detailReadInit = (signal: AbortSignal | undefined): RequestInit =>
     ? {}
     : { signal: AbortSignal.any([signal, AbortSignal.timeout(CALL_TIMEOUT_MS)]) };
 
+/**
+ * A call for an account this tab has closed since (signed out, or signed in as someone else): it
+ * never reaches HQ, and the page moves to the sign-in now open.
+ */
+export const hqAccountChanged = () =>
+  new HqError({
+    kind: "refused",
+    code: "account_changed",
+    message: "Your Zerops sign-in changed.",
+  });
+
 const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
 
 /**
@@ -1972,7 +1983,7 @@ export function makeHqApi(input: {
     /** Gives it up untaken; nothing once it was taken. */
     readonly release: () => void;
   };
-  /** Captured account and HQ; checked immediately before each protected fetch. */
+  /** The account the client was made for is still open; checked immediately before each protected fetch. */
   readonly isCurrent?: () => boolean;
   /** HQ's session as the account keeps it for this organization and HQ across loads. */
   readonly kept?: {
@@ -2116,12 +2127,7 @@ export function makeHqApi(input: {
         const headers: Record<string, string> = browse
           ? { "X-HQ-Session": token }
           : { Authorization: `Bearer ${token}` };
-        if ((write || browse) && input.isCurrent?.() === false)
-          throw new HqError({
-            kind: "refused",
-            code: "account_changed",
-            message: "This Zerops sign-in or its HQ has changed.",
-          });
+        if ((write || browse) && input.isCurrent?.() === false) throw hqAccountChanged();
         const response = await send(
           input.fetch,
           `${origin}${path}`,

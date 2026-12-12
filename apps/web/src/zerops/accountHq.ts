@@ -1,4 +1,8 @@
-import { captureAccountLifetime, onAccountLifetimeClose } from "./accountLifetime";
+import {
+  captureAccountLifetime,
+  currentAccountId,
+  onAccountLifetimeClose,
+} from "./accountLifetime";
 /**
  * The HQ this build names, as this tab reaches it (ADR 0001, SPEC §3.3, §4).
  *
@@ -14,7 +18,7 @@ import { captureAccountLifetime, onAccountLifetimeClose } from "./accountLifetim
  *   that stops answering is `unavailable` from the stream's first failure, with that time (SPEC §4).
  */
 import {
-  HqError,
+  hqAccountChanged,
   sharedHq,
   type HqApi,
   type HqEndpoint,
@@ -46,34 +50,30 @@ export function configuredHq(): HqEndpoint {
 export const keptHqKey = (clientId: string, hq: HqEndpoint) =>
   `${clientId}:${hq.projectId}:${hq.address}`;
 
-// A press and its stream must use the same HQ session and socket identity.
-let accountHqClients = new WeakMap<
-  ZeropsApiClient,
-  Map<string, { readonly nativeEpoch: number; readonly api: HqApi }>
->();
+// A press and its stream must use the same HQ session and socket identity. The same person's
+// Zerops session read again meanwhile (a retry, a renewed token) keeps the account's API.
+let accountHqClients = new WeakMap<ZeropsApiClient, Map<string, HqApi>>();
 onAccountLifetimeClose(() => {
   accountHqClients = new WeakMap();
 });
 
 /**
- * HQ's API for this account and org, with the session the account kept for this HQ, else signed in
- * with the person's Zerops access token on the first call.
+ * HQ's API for the open account and org, with the session the account kept for this HQ, else
+ * signed in with the person's Zerops access token on the first call; `null` while no account is
+ * open. Callers ask on every render: the same API comes back until the account closes.
  */
-export function accountHqApi(client: ZeropsApiClient, clientId: string, hq: HqEndpoint): HqApi {
+export function accountHqApi(
+  client: ZeropsApiClient,
+  clientId: string,
+  hq: HqEndpoint,
+): HqApi | null {
+  if (currentAccountId() === null) return null;
   const keptKey = keptHqKey(clientId, hq);
-  const nativeEpoch = client.accountEpoch;
   let clients = accountHqClients.get(client);
   const existing = clients?.get(keptKey);
-  if (existing?.nativeEpoch === nativeEpoch) return existing.api;
+  if (existing !== undefined) return existing;
   const accessToken = zeropsAccessToken(client);
-  const active = captureAccountLifetime();
-  const isCurrent = () => active() && client.accountEpoch === nativeEpoch;
-  const accountChanged = () =>
-    new HqError({
-      kind: "refused",
-      code: "account_changed",
-      message: "This Zerops sign-in or its HQ has changed.",
-    });
+  const isCurrent = captureAccountLifetime();
   const ahead = hqStreamAhead(hq.address, clientId);
   const ticketAhead = mateTicketAhead(hq.address, clientId);
   const api = makeBrowserHqApi({
@@ -81,7 +81,7 @@ export function accountHqApi(client: ZeropsApiClient, clientId: string, hq: HqEn
     clientBuild: import.meta.env.APP_BUILD,
     kept: {
       read: () => {
-        if (!isCurrent()) throw accountChanged();
+        if (!isCurrent()) throw hqAccountChanged();
         const kept = keptHqSessions.read(keptKey);
         return kept === null ? null : { token: kept.token, expiresAtMs: kept.expiresAtEpochMs };
       },
@@ -89,7 +89,7 @@ export function accountHqApi(client: ZeropsApiClient, clientId: string, hq: HqEn
         const expiresAtEpochMs = Date.parse(expiresAt);
         if (!isCurrent()) {
           endHqSession({ address: hq.address, token, expiresAtEpochMs });
-          throw accountChanged();
+          throw hqAccountChanged();
         }
         if (!Number.isFinite(expiresAtEpochMs)) return;
         // A session another tab kept meanwhile may still be that tab's: it is never revoked from
@@ -117,7 +117,7 @@ export function accountHqApi(client: ZeropsApiClient, clientId: string, hq: HqEn
     clients = new Map();
     accountHqClients.set(client, clients);
   }
-  clients.set(keptKey, { nativeEpoch, api });
+  clients.set(keptKey, api);
   return api;
 }
 
@@ -134,11 +134,8 @@ export function useOfficialHq(): {
   const client = session?.client;
   const clientId = session?.activeOrganization?.id;
   const hq = configuredHq();
-  const api = useMemo(
-    () =>
-      client === undefined || clientId === undefined ? null : accountHqApi(client, clientId, hq),
-    [client, clientId, hq],
-  );
+  const api =
+    client === undefined || clientId === undefined ? null : accountHqApi(client, clientId, hq);
   return useMemo(
     () =>
       api === null || clientId === undefined ? null : { address: hq.address, api, orgId: clientId },

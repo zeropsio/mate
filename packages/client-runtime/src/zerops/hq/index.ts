@@ -3,6 +3,7 @@ export type { ReadAccessRequest } from "@t3tools/contracts";
 export {
   HQ_WRITE_UNCERTAIN,
   HqError,
+  hqAccountChanged,
   makeHqApi,
   type HqAccessChange,
   type HqApi,
