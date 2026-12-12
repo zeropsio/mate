@@ -453,3 +453,36 @@ it("MN-KEPTORDER: The overview keeps its cards in the order they first stood whi
   ]);
   expect(keptOrder(undefined, ["pots", "ferns"])).toEqual(["pots", "ferns"]);
 });
+
+// witness: apps/web/src/zerops/waiting.logic.ts |         title: placeOf(`${item.mate.name} replied`, item.mate.text) ?? `${item.mate.name} replied`, →         title: item.mate.text ?? `${item.mate.name} replied`,
+it("MN-REPLIED: A task the reader took whose Mate replied without a change stands in Needs you as that Mate's reply to it — its face, \"<Mate> replied · <task>\", its project under it — and opens the Mate's conversation, where the reply is and Mark done waits; breaks: HQ asks the reader to mark it done and Needs you says nothing, or names the task with no word of who answered it", () => {
+  const replied: WaitingItem = {
+    kind: "replied",
+    key: "t:lark:cats",
+    stand: { state: "making" },
+    mate: {
+      projectId: "lark",
+      name: "Lark",
+      tint: "olive",
+      shape: "hexagon",
+      face: "needs",
+      kind: "replied",
+      text: "Which plants are safe for cats?",
+      appName: "Plant shop",
+    },
+  };
+  const row = needsYouRow(replied);
+  expect({
+    title: row.title,
+    place: row.place,
+    word: row.word,
+    opens: row.opens,
+    lead: waitingPhrase(replied),
+  }).toEqual({
+    title: "Lark replied · Which plants are safe for cats?",
+    place: "Plant shop",
+    word: "Mark done",
+    opens: "conversation",
+    lead: "Lark replied",
+  });
+});

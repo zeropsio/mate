@@ -159,7 +159,7 @@ export const WORK_CARD_WORDS = {
   upNext: "Up next",
   /**
    * What a taken task says once its Mate's run ended with no change of its own: its Mate replied,
-   * be it the answer or a question back, and its taker's Mark done waits (`answeredByItsMate`).
+   * be it the answer or a question back, and its taker's Mark done waits (HQ's `mark-done` ask).
    */
   replied: "Replied",
   /** The same, said in full where its sheet says where it stands. */

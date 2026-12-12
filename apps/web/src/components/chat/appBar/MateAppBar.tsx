@@ -410,7 +410,6 @@ export function ProjectAppBar({
   const bar = mateBar({
     mateProjectId: "",
     tasks: parts.tasks,
-    working: false,
     openWork: parts.openWork,
     marks: parts.marks,
     unread: parts.unread,
@@ -573,9 +572,6 @@ export function MateAppBar({
   const bar = mateBar({
     mateProjectId: mate.projectId ?? "",
     tasks,
-    working: face.state === "working",
-    // Mark done is its taker's: the Mate's owner, whose Mate it was taken into, never a reader
-    // along in a colleague's Mate.
     openWork: projectParts.openWork,
     marks: projectParts.marks,
     unread: projectParts.unread,

@@ -70,7 +70,6 @@ const crewOf = (
 const input = (extra: Partial<MateBarInput>): MateBarInput => ({
   mateProjectId: LARK,
   tasks: [],
-  working: false,
   openWork: [],
   builderWork: [],
   crews: [],
@@ -145,17 +144,17 @@ describe("mateBar", () => {
     expect(bar.inReview?.map(({ title, waits }) => [title, waits])).toEqual([["tips", true]]);
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts |     const asks = work.ask != null; →     const asks = work.ask != null || answered !== null;
-  it("ZV-REPLIEDASK: A task its Mate replied to says Replied on the Mate's app bar and waits on the reader only where HQ asks them, the one answer its menu row and Needs you read; breaks: the pill wears the waits-on-you mark while the menu row and Needs you hold nothing", () => {
-    const bar = mateBar(
-      input({
-        tasks: [task("box", { state: "taken", taker: takenInto(LARK), startedAt: "t1" })],
-        openWork: [held("box")],
-      }),
-    );
-    expect(
-      bar.inProgress?.map(({ word, waits }) => [word === WORK_CARD_WORDS.replied, waits]),
-    ).toEqual([[true, false]]);
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | work.ask?.kind === "mark-done" ? WORK_CARD_WORDS.replied → work.ask !== undefined ? WORK_CARD_WORDS.replied
+  it("ZV-REPLIEDASK: A task its Mate replied to says Replied on the Mate's app bar and waits on the reader exactly where HQ asks them to mark it done, the one answer its menu row, Needs you and the Board read; breaks: the pill says Replied while nothing asks the reader, or wears the waits-on-you mark while the menu row and Needs you hold nothing", () => {
+    const row = (ask: MateBarHqWork["ask"]) =>
+      mateBar(
+        input({
+          tasks: [task("box", { state: "taken", taker: takenInto(LARK), startedAt: "t1" })],
+          openWork: [held("box", { ask })],
+        }),
+      ).inProgress?.map(({ word, waits }) => [word === WORK_CARD_WORDS.replied, waits]);
+    expect(row({ kind: "mark-done", since: "t2" })).toEqual([[true, true]]);
+    expect(row(null)).toEqual([[false, false]]);
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |     .sort((a, b) => (a.takenAt ?? "").localeCompare(b.takenAt ?? "")); →     .slice();

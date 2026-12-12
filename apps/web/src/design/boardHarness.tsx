@@ -363,7 +363,7 @@ const CARDS: ReadonlyArray<CardState> = [
     state: PUT,
     record: TAKEN_HERE,
     face: "idle",
-    head: { ...HERE_SESSION, answered: { yours: true } },
+    head: { ...HERE_SESSION, answered: true },
   },
   {
     id: "wrap-press",
@@ -371,7 +371,7 @@ const CARDS: ReadonlyArray<CardState> = [
     state: PUT,
     record: TAKEN_HERE,
     face: "idle",
-    head: { ...HERE_SESSION, answered: { yours: true } },
+    head: { ...HERE_SESSION, answered: true },
     taskTitle:
       "Give the landing pages an error popover template so a failed GitHub sign-up shows its error",
   },

@@ -55,7 +55,6 @@ const task = (id: string, work: HqCurrentWork): HqAppTask => ({
 const bar = (work: HqCurrentWork, ask: typeof ASK | null): MateBarInput => ({
   mateProjectId: "p-mate",
   tasks: [],
-  working: false,
   openWork: [
     {
       task: null,

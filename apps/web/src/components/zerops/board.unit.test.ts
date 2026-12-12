@@ -100,7 +100,7 @@ const linked = task({
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | offer.done && row.answered → offer.done
-it("MN389: A taken task promotes Mark done in its detail once its Mate answers, led by the way to that answer in its chat. While its Mate or crew is at work on it, Mark done stays among the taker's other choices; breaks: a task its Mate is still working on offers Mark done as the reader's next move, or one its Mate answered offers Mark done with no way to what it said", () => {
+it("MN389: A taken task promotes Mark done in its detail once HQ asks its taker for it, its Mate having replied, led by the way to that reply in its chat. While HQ asks nothing of it, Mark done stays among the taker's other choices; breaks: a task its Mate is still working on offers Mark done as the reader's next move, or one its Mate answered offers Mark done with no way to what it said", () => {
   const offer = {
     takeInto: [],
     release: true,
@@ -109,24 +109,24 @@ it("MN389: A taken task promotes Mark done in its detail once its Mate answers, 
     dropNeed: false,
     words: "none" as const,
   };
-  const press = (record: HqAppTask, working: boolean) => {
-    const board = boardOf([record], NOW, { viewerId: ivo.userId, working: () => working });
+  const press = (record: HqAppTask, asked: boolean) => {
+    const work = asked
+      ? { ...record.work, ask: { kind: "mark-done" as const, since: NOW_ISO } }
+      : record.work;
+    const board = boardOf([{ ...record, work }], NOW, {
+      viewerId: ivo.userId,
+      working: () => !asked,
+    });
     const [row] = board.lanes.progress;
     if (row === undefined) throw new Error("Missing taken task");
     const { primary, done, reply } = taskVerbs({ row, offer, press: { kind: "idle" } });
     return { primary, done, reply };
   };
-  const progress = { state: "working" as const, done: 2, total: 5, at: NOW_ISO };
   // HQ links Ivo's task to his Fern, where its conversation opens.
   const reached = { ...taken, link: `${DEFAULT_HOSTED_APP_URL}/mate/p-fern` };
-  expect({
-    answered: press(reached, false),
-    atWork: press(reached, true),
-    crewAtIt: press({ ...reached, progress }, false),
-  }).toEqual({
-    answered: { primary: "done", done: false, reply: true },
-    atWork: { primary: null, done: true, reply: false },
-    crewAtIt: { primary: null, done: true, reply: false },
+  expect({ asked: press(reached, true), notAsked: press(reached, false) }).toEqual({
+    asked: { primary: "done", done: false, reply: true },
+    notAsked: { primary: null, done: true, reply: false },
   });
 });
 
@@ -142,10 +142,12 @@ it("MN500: A task its taker still holds whose every Draft closed unmerged is its
   };
   // Ivo's Fern opened Draft #7 for the task, then dropped it: HQ still lists the Draft.
   const withDraft = { ...taken, change: { repo: "shop", number: 7 } };
+  // HQ asks the taker to mark the task done once its Mate replied, its Draft dropped: its own Work.
   const read = (key: string) => {
+    const ask = key === "t:1" ? { kind: "mark-done" as const, since: NOW_ISO } : null;
     const record = {
       ...withDraft,
-      work: { key, title: "Work title", state: "making" as const, stands: null },
+      work: { key, title: "Work title", state: "making" as const, stands: null, ask },
     };
     const board = boardOf([record], NOW, { viewerId: ivo.userId, working: () => false });
     const [row] = board.lanes.progress;
@@ -604,7 +606,6 @@ it("MN160: A task a person took while their Mate was on another says Up next, qu
       record: started(startedAt),
       released: undefined,
       canStop: false,
-      canMarkDone: false,
     });
     return said(session);
   };
@@ -793,7 +794,6 @@ it("MN236: A merged task says the same word in its conversation's chapter and on
       record: merged,
       released,
       canStop: false,
-      canMarkDone: false,
     });
     return said(session)?.word ?? null;
   };
@@ -982,7 +982,7 @@ it("MN569: A Board row has a phase mark and says a failure in red with its reaso
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | asks: waits || answered?.yours === true ? "you" : null, → asks: (waits && status !== "waiting") || answered?.yours === true ? "you" : null,
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | asks: waits || answered ? "you" : null, → asks: (waits && status !== "waiting") || answered ? "you" : null,
 it("MN365: A task waits on the reader, in its words while its line keeps its phase's ink, only where it asks them: its Mate's question to the person who put it, their crew's question to its taker, the need they put that broke; the same wait on someone else says whom, quietly; breaks: a reader is called to answer a colleague's question, or misses their own", () => {
   const mine = { ...put, putBy: "u-mara" };
   const rows = lifeRows(

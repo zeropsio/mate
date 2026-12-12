@@ -107,9 +107,24 @@ const ROLLBACK_ASKED: WaitingItem = {
   rollback: { groupId: "plant-shop", name: "Plant shop", tag: "v0.4.1", by: "Ada" },
 };
 
+/** Lark replied to a task the viewer took, without a change: HQ asks them to mark it done. */
+const REPLIED: WaitingItem = {
+  kind: "replied",
+  key: "t:lark:cats",
+  stand: { state: "making" },
+  mate: {
+    ...lark,
+    face: "needs",
+    kind: "replied",
+    text: "Which plants are safe for cats?",
+    appName: "Plant shop",
+  },
+};
+
 const EVERY: ReadonlyArray<WaitingItem> = [
   GIFT,
   NEWSLETTER,
+  REPLIED,
   // Checked, and held where GitHub's connection to the project is gone: its press reconnects it.
   larkChange(16, "Sell seeds by the gram", "reconnect", "checked"),
   {

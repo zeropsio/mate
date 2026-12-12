@@ -1,4 +1,4 @@
-import type { HqAppTask, HqTaskLane, HqTaskProgressState } from "@t3tools/shared/hqIntake";
+import type { HqAppTask, HqTaskLane } from "@t3tools/shared/hqIntake";
 import type { HqWorkVerdict } from "@t3tools/shared/hqWork";
 
 import { knownWorkState, PHASE_WORDS, type WorkState } from "../phaseWords.ts";
@@ -68,36 +68,6 @@ export function taskNotStarted(
   },
 ): boolean {
   return taskWorkStep(recordStatus(task), task.work?.state).state === "notStarted";
-}
-
-/** A taken task its Mate answered without a change, and whether it waits on the reader. */
-export interface TaskAnswered {
-  /** The reader may mark it done: its next step, Mark done or asking its Mate again, is theirs. */
-  readonly yours: boolean;
-}
-
-/**
- * Whether its Mate answered a taken task: its Mate finished with no change of it, no brief of it
- * queued and no crew run on it. Its work stays In progress, and the next step is its taker's: it
- * waits on the reader where they may mark it done (`BoardTaskOffer.done`). `null`: not answered.
- * A crew that ran on it, at work or ended, says where it stands itself: a stopped run's work is
- * still with its crew and may wait on the reader's Accept, a finished one's went into a Draft.
- */
-export function answeredByItsMate(input: {
-  readonly status: TaskStatus;
-  readonly change: unknown;
-  readonly briefQueued: boolean;
-  readonly workingOnIt: boolean;
-  readonly crew: HqTaskProgressState | null | undefined;
-  readonly mayMarkDone: boolean;
-}): TaskAnswered | null {
-  return input.status === "taken" &&
-    input.change === null &&
-    !input.briefQueued &&
-    !input.workingOnIt &&
-    input.crew == null
-    ? { yours: input.mayMarkDone }
-    : null;
 }
 
 /** The last task whose brief reached this Mate, using HQ's recorded start. */

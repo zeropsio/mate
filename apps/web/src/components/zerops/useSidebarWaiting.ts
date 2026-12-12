@@ -249,6 +249,18 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
       const title =
         task?.title ?? taskTitles.get(JSON.stringify([item.appId, item.sourceKey])) ?? "Task";
       const at = item.ask.since;
+      // Its Mate replied to a task the viewer took: its conversation, where the reply stands.
+      if (need === "mark-done" && projectId !== null)
+        return {
+          key,
+          kind: "replied",
+          mate: {
+            ...mate("replied"),
+            text: item.title ?? title,
+            at,
+            appName: view?.appName ?? appName,
+          },
+        };
       if (need === "answer" && task != null && view !== undefined) {
         return {
           key,

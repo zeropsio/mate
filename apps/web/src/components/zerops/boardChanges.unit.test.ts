@@ -1093,7 +1093,6 @@ function atWorkDrafts() {
   const pill = mateBar({
     mateProjectId: "wren",
     tasks: [],
-    working: true,
     openWork: drafts.map((change) => ({
       task: null,
       change: change.number,

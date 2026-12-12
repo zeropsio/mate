@@ -25,7 +25,7 @@ import {
 } from "./crew/crewLineUp.ts";
 import { WORK_CARD_WORDS } from "./phaseWords.ts";
 import type { MergedGatePill, MergedGateState } from "./work/mergedGate.ts";
-import { answeredByItsMate, recordStatus, taskInHand, taskNotStarted } from "./work/taskWork.ts";
+import { taskNotStarted } from "./work/taskWork.ts";
 import type { WorkStanding } from "./work/workCard.ts";
 import { sameHold, workStep, type SharedHold, type WorkStepRow } from "./work/workStep.ts";
 
@@ -165,8 +165,6 @@ export interface MateBarInput {
   readonly mateProjectId: string;
   /** The application's tasks; `null` until read. */
   readonly tasks: ReadonlyArray<MateBarTask> | null;
-  /** The Mate works now, as the menu draws its face: on the task whose brief reached it last. */
-  readonly working: boolean;
   /**
    * HQ's open Work of the application, In progress and In review; `null` until read. The rows HQ
    * lists as the Mate's are its own work, a Draft or a task with no Draft yet: the Mate's copies
@@ -455,7 +453,6 @@ export function mateBar(input: MateBarInput): MateBar {
   // A started task HQ holds as the Mate's Work with no Draft yet is a row of its own, with HQ's ask
   // of the reader and its failure: its crew builds it. One its Mate replied to says so, as its row
   // on the Board does.
-  const inHand = input.working ? taskInHand(mine, mateProjectId) : null;
   const started = (input.openWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
     const stop = STOP_OF[work.state];
     const taskId = work.task;
@@ -463,22 +460,8 @@ export function mateBar(input: MateBarInput): MateBar {
     if (work.mate !== mateProjectId || waitingTurn.has(taskId)) return [];
     const step = workStep(work, STEP_READER);
     const failed = step.tone === "failed";
-    const task = mine.find((each) => each.id === taskId);
-    const answered =
-      task === undefined
-        ? null
-        : answeredByItsMate({
-            status: recordStatus(task),
-            change: work.change,
-            briefQueued: nextOnItsMate(task),
-            // Its Mate works on it, or the crew's run does.
-            workingOnIt: inHand === taskId || runTask?.id === taskId,
-            crew: task.progress?.state,
-            // Whose mark it is never makes it an ask here: only HQ's ask does.
-            mayMarkDone: false,
-          });
     // Whether it waits on the reader is HQ's ask alone, the one answer its menu row, Needs you and
-    // the count read; a reply it may mark done is its word, Replied, never an ask.
+    // the count read; a task its Mate replied to without a change asks its taker to mark it done.
     const asks = work.ask != null;
     const row = {
       key: `task:${taskId}`,
@@ -490,7 +473,7 @@ export function mateBar(input: MateBarInput): MateBar {
       return [
         {
           ...row,
-          word: answered === null ? MATE_BAR_WORDS.noDraft : WORK_CARD_WORDS.replied,
+          word: work.ask?.kind === "mark-done" ? WORK_CARD_WORDS.replied : MATE_BAR_WORDS.noDraft,
           waits: asks,
           open: { kind: "task", taskId },
         },

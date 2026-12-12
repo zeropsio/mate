@@ -25,7 +25,11 @@ import {
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import { SIGN_IN_WORDS } from "@t3tools/client-runtime/zerops/signInWords";
 
-export type WaitingKind = "plan" | "question" | "failed" | "change" | "sign-in";
+/**
+ * What waits in a Mate's own conversation: its plan, its question, its stop, its change, its sign-in,
+ * or its reply to a task the viewer took, which HQ asks them to mark done (`mark-done`).
+ */
+export type WaitingKind = "plan" | "question" | "failed" | "change" | "sign-in" | "replied";
 
 /** A Mate's change that waits for the viewer's review: the review's own target. */
 export interface WaitingChange {
@@ -278,6 +282,8 @@ export function waitingPhrase(item: WaitingItem): string {
       );
     case "sign-in":
       return `Sign ${name} in`;
+    case "replied":
+      return `${name} replied`;
   }
 }
 
@@ -287,6 +293,7 @@ export const WAIT_LABELS = {
   question: "Answer",
   failed: "Ask to fix it",
   "sign-in": "Sign in",
+  replied: workNeedWord("mark-done"),
 } as const satisfies Record<Exclude<WaitingMateItem["kind"], "change">, string>;
 
 /**
@@ -726,6 +733,15 @@ export function needsYouRow(
         place: placeOf(item.mate.appName, item.mate.name),
         mark,
         word: NEED_WORDS.answer,
+        opens: "conversation",
+      };
+    case "replied":
+      // Whose reply it is and to which task: the Mate's face leads it, its conversation opens at it.
+      return {
+        title: placeOf(`${item.mate.name} replied`, item.mate.text) ?? `${item.mate.name} replied`,
+        place: item.mate.appName,
+        mark,
+        word: workNeedWord("mark-done"),
         opens: "conversation",
       };
     case "failed":

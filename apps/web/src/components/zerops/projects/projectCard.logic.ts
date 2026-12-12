@@ -72,7 +72,7 @@ export type ProjectWait =
   | {
       readonly kind: "ask";
       readonly key: string;
-      readonly ask: "question" | "plan" | "failed" | "sign-in";
+      readonly ask: "question" | "plan" | "failed" | "sign-in" | "replied";
       readonly mate: WaitingMate;
     }
   | {
@@ -190,6 +190,8 @@ export function projectWaitWords(wait: ProjectWait): {
       return { text: `${name} failed`, verb };
     case "sign-in":
       return { text: needsSignIn(name), verb };
+    case "replied":
+      return { text: text === undefined ? `${name} replied` : `${name} replied · ${text}`, verb };
   }
 }
 
@@ -211,6 +213,8 @@ export function projectWaitLabel(wait: ProjectWait, project: string): string {
       return `Ask ${name} to fix it in ${project}`;
     case "sign-in":
       return `Sign ${name} in, in ${project}`;
+    case "replied":
+      return `Open ${name}'s reply in ${project}`;
   }
 }
 

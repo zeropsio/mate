@@ -2,17 +2,17 @@ import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
 import { chapterStanding } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { MateTaskSource } from "@t3tools/contracts";
-import type { HqAppTask, HqTaskProgressState } from "@t3tools/shared/hqIntake";
+import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
 import { chapterTaskKey } from "~/zerops/automatedMate.logic";
 import { taskSession } from "~/zerops/taskSession.logic";
 import { taskAskHeads, taskChapterPress } from "./taskChapter.logic.ts";
 
-// witness: apps/web/src/components/zerops/taskChapter.logic.ts | return session.answered !== undefined && canMarkDone ? { kind: "done" } : null; → return session.answered !== undefined ? { kind: "done" } : null;
+// witness: apps/web/src/components/zerops/taskChapter.logic.ts | return session.answered === true && canMarkDone ? { kind: "done" } : null; → return session.answered === true ? { kind: "done" } : null;
 it("MN290: A task its Mate answered without a change offers its taker Mark done on its heading, and nobody else; breaks: a question task stays In progress with its only way to finish behind a hover menu, or a watcher is offered a press HQ refuses", () => {
   const press = (answered: boolean, canMarkDone: boolean) =>
-    taskChapterPress(answered ? { answered: { yours: canMarkDone } } : {}, canMarkDone);
+    taskChapterPress(answered ? { answered: true } : {}, canMarkDone);
   expect({
     taker: press(true, true),
     watcher: press(true, false),
@@ -55,34 +55,36 @@ const TAKEN: HqAppTask = {
   ...hqFiled("task-first", FIRST.title, "taken"),
 };
 
-// witness: apps/web/src/zerops/taskSession.logic.ts | workingOnIt: input.working, → workingOnIt: input.working && input.current?.id === taskId,
-it("MN382: A task a person took says it is being worked on in its chapter's heading while the conversation's run in its chapter is active, whichever task HQ names its Mate's newest, and says Replied with Mark done only once that run ended and no change is linked to it; breaks: a chapter its Mate is working in reads Replied because a task taken after it is the newest, or an answered task reads as worked on forever because HQ names it the newest", () => {
-  const heading = (working: boolean, current: string) => {
+// witness: apps/web/src/zerops/taskSession.logic.ts |   const answered = record?.work?.ask?.kind === "mark-done"; →   const answered = record?.work?.ask != null;
+it("MN382: A task a person took says Replied in its chapter's heading, waiting on the reader with Mark done, exactly while HQ asks its taker to mark it done, whether or not the conversation's run is active, and In progress otherwise; breaks: the chapter keeps its own guess of whether the Mate replied, and says Replied while Needs you, the pill and the Board say nothing, or the reverse", () => {
+  const heading = (ask: NonNullable<HqAppTask["work"]["ask"]> | null, working: boolean) => {
     const session = taskSession({
       source: FIRST,
       taskId: TAKEN.id,
-      current: { id: current, title: current, url: null },
+      current: { id: TAKEN.id, title: FIRST.title, url: null },
       working,
-      record: TAKEN,
+      record: { ...TAKEN, work: { ...TAKEN.work, ask } },
       released: undefined,
       canStop: false,
-      canMarkDone: true,
     });
-    if (session.status === null) return null;
-    return session.answered !== undefined
-      ? { answered: true, press: taskChapterPress(session, true) }
-      : { answered: false, said: chapterStanding(session)?.word };
+    const said = chapterStanding(session);
+    return {
+      press: taskChapterPress(session, true),
+      replied: said?.word === WORK_CARD_WORDS.replied,
+      waits: said?.waits,
+    };
   };
+  const asked = { kind: "mark-done", since: "2026-12-03T10:20:00Z" } as const;
   expect({
-    workingSecondNewest: heading(true, "task-second"),
-    workingItNewest: heading(true, TAKEN.id),
-    endedSecondNewest: heading(false, "task-second"),
-    endedItNewest: heading(false, TAKEN.id),
+    asked: heading(asked, false),
+    askedWhileItRuns: heading(asked, true),
+    notAsked: heading(null, false),
+    anotherAsk: heading({ kind: "answer", since: "2026-12-03T10:20:00Z" }, false),
   }).toEqual({
-    workingSecondNewest: { answered: false, said: "In progress" },
-    workingItNewest: { answered: false, said: "In progress" },
-    endedSecondNewest: { answered: true, press: { kind: "done" } },
-    endedItNewest: { answered: true, press: { kind: "done" } },
+    asked: { press: { kind: "done" }, replied: true, waits: true },
+    askedWhileItRuns: { press: { kind: "done" }, replied: true, waits: true },
+    notAsked: { press: null, replied: false, waits: false },
+    anotherAsk: { press: null, replied: false, waits: false },
   });
 });
 
@@ -97,65 +99,4 @@ it("MN383: The task a conversation's run works on is the one whose brief opened 
     olderServer: chapterTaskKey([{ role: "user", task: FIRST }]),
     none: chapterTaskKey([{ role: "user" }, { role: "assistant" }]),
   }).toEqual({ second: TAKEN.id, olderServer: FIRST.title, none: null });
-});
-
-// witness: packages/client-runtime/src/zerops/work/taskWork.ts |     input.crew == null →     input.crew !== "working" && input.crew !== "waiting" && input.crew !== "paused"
-it("MN429: A task a person took whose run in its chapter ended says Replied with Mark done only where no crew ran on it, as the Board files it: a crew working, waiting on someone, paused, stopped or finished says where the task stands itself; breaks: the chapter and the Board say Replied while Needs you says Accept the builder's work of the stopped run", () => {
-  const press = (state: HqTaskProgressState) =>
-    taskChapterPress(
-      taskSession({
-        source: FIRST,
-        taskId: TAKEN.id,
-        current: { id: TAKEN.id, title: FIRST.title, url: null },
-        working: false,
-        record: { ...TAKEN, progress: { state, done: 3, total: 7, at: "2026-12-03T10:30:00Z" } },
-        released: undefined,
-        canStop: false,
-        canMarkDone: true,
-      }),
-      true,
-    );
-  expect({
-    working: press("working"),
-    waiting: press("waiting"),
-    paused: press("paused"),
-    finished: press("finished"),
-    stopped: press("stopped"),
-  }).toEqual({
-    working: null,
-    waiting: null,
-    paused: null,
-    finished: null,
-    stopped: null,
-  });
-});
-
-// witness: packages/client-runtime/src/zerops/work/taskWork.ts |     ? { yours: input.mayMarkDone } →     ? { yours: false }
-it("MN536: A task its Mate answered without a change says Replied at In progress, waiting on the reader where they may mark it done, as the pill and the Board stand it, and in that stop's own ink for anyone else; breaks: the task sits In progress with nothing saying its next step is its taker's, or a colleague is asked for a Mark done HQ refuses them", () => {
-  const standing = (canMarkDone: boolean) => {
-    const said = chapterStanding(
-      taskSession({
-        source: FIRST,
-        taskId: TAKEN.id,
-        current: { id: TAKEN.id, title: FIRST.title, url: null },
-        working: false,
-        record: TAKEN,
-        released: undefined,
-        canStop: false,
-        canMarkDone,
-      }),
-    );
-    return said === null
-      ? null
-      : {
-          stop: said.stop,
-          replied: said.word === WORK_CARD_WORDS.replied,
-          tone: said.tone,
-          waits: said.waits,
-        };
-  };
-  expect({ taker: standing(true), colleague: standing(false) }).toEqual({
-    taker: { stop: 1, replied: true, tone: "attention", waits: true },
-    colleague: { stop: 1, replied: true, tone: "busy", waits: false },
-  });
 });

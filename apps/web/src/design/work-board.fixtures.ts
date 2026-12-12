@@ -94,11 +94,18 @@ export const MERGED_TASK = sheetTask({
   link: `${MATE_WEB}/mate/p-sol`,
 });
 
-/** Dana took it into her Lark, which answered it without a change: her Mark done waits. */
+/** Dana took it into her Lark, which answered it without a change: HQ asks her to mark it done. */
 export const REPLIED_TASK = sheetTask({
   id: "83",
   title: "Which plants are safe for cats?",
   state: "taken",
+  work: {
+    key: "t:83",
+    title: "Which plants are safe for cats?",
+    state: "making",
+    stands: null,
+    ask: { kind: "mark-done", since: minutesAgo(30) },
+  },
   brief: "List the plants in the shop that are safe for cats, so we can tag them.",
   ...LARK,
   startedAt: minutesAgo(40),

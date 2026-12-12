@@ -7,9 +7,9 @@
 import type { TaskSession } from "~/zerops/taskSession.logic";
 
 /**
- * The heading's one press: Mark done, once its Mate answered it without a change and the reader
- * took it. A task with code has its card in the chapter, which carries Accept and Merge; nothing
- * else stands on the heading.
+ * The heading's one press: Mark done, once HQ asks the reader, its taker, for it (its Mate replied
+ * without a change) and offers it. A task with code has its card in the chapter, which carries
+ * Accept and Merge; nothing else stands on the heading.
  */
 export type TaskChapterPress = { readonly kind: "done" } | null;
 
@@ -17,7 +17,7 @@ export function taskChapterPress(
   session: Pick<TaskSession, "answered">,
   canMarkDone: boolean,
 ): TaskChapterPress {
-  return session.answered !== undefined && canMarkDone ? { kind: "done" } : null;
+  return session.answered === true && canMarkDone ? { kind: "done" } : null;
 }
 
 /**

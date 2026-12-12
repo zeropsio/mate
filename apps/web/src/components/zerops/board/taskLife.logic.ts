@@ -400,7 +400,7 @@ function standingOf(
     case "taken":
     case "working": {
       // Its Mate replied without a change, and neither it nor its crew is at it
-      // (`answeredByItsMate`): Mark done, or asking it again, is its taker's next step.
+      // (HQ asks its taker `mark-done`): Mark done, or asking it again, is the reader's next step.
       if (row.answered) {
         const yours = row.asks === "you";
         return {
