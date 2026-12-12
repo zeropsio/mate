@@ -4,7 +4,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { sqliteWithEngineTables } from "../../../engine/testing/fixtures.ts";
 import { nextCrewId } from "../CrewHome.ts";
-import { crewWriteRefusal, takenCrewIds } from "./crewIds.ts";
+import { crewWriteRefusal, shownCrewOf, takenCrewIds } from "./crewIds.ts";
 
 // witness: apps/server/src/zerops/crew/engine/crewIds.ts | SELECT conversation_id FROM engine_conversation WHERE conversation_id LIKE ${"crew/%"} → SELECT conversation_id FROM engine_event WHERE seq = 1 AND conversation_id LIKE ${"crew/%"}
 it.effect(
@@ -41,4 +41,17 @@ it("CD-CREWWRITE: A write naming a crew with a record and no home is refused as 
     crewWriteRefusal(undefined, homes, recorded),
     crewWriteRefusal("main", homes, recorded),
   ]).toEqual(["This crew was removed. A new crew gets an id of its own.", null, null]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/crewIds.ts | (crews.find((crew) => crew.atWork) ?? crews.find((crew) => crew.stands) ?? crews[0])?.id ?? → (crews.find((crew) => crew.atWork) ?? crews[0])?.id ??
+it("CD-SHOWNCREW: The crew a Mate's view follows is its crew at work, else its first that stands, never a home written and never made ahead of it; with none standing it is the first listed, and with none listed the Mate's first; breaks: a refused Create crew's home becomes the Mate's crew, its cards say it has no crew and its Board offers none", () => {
+  // A Mate's crews as found live: crew4 a home whose Create was refused, crew5 made and idle.
+  const ghost = { id: "crew4", atWork: false, stands: false };
+  const made = { id: "crew5", atWork: false, stands: true };
+  expect([
+    shownCrewOf([ghost, made]),
+    shownCrewOf([made, { id: "crew6", atWork: true, stands: true }]),
+    shownCrewOf([ghost]),
+    shownCrewOf([]),
+  ]).toEqual(["crew5", "crew6", "crew4", "main"]);
 });

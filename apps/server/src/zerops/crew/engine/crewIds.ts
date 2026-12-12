@@ -1,13 +1,13 @@
 /**
  * Which crew ids a Mate has used: one rule for naming a new crew (`nextCrewId`) and for refusing
- * a write to a removed one. An id is taken while it has a home on disk or a record in the engine.
+ * a write to a removed one; and which of its crews its own view follows (`shownCrewOf`). An id is taken while it has a home on disk or a record in the engine.
  *
  * A record is the crew owner's row in `engine_conversation`, which stays whatever its events
  * became: a refold prunes the early ones below its snapshot, so no event row proves a record.
  *
  * @module crew/engine/crewIds
  */
-import { crewIdOfOwner } from "@t3tools/contracts";
+import { crewIdOfOwner, FIRST_CREW_ID } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -37,3 +37,21 @@ export const crewWriteRefusal = (
   named !== undefined && !homes.includes(named) && recorded.has(named)
     ? "This crew was removed. A new crew gets an id of its own."
     : null;
+
+/** A listed crew as the Mate's own view chooses among them. */
+export interface ShownCrewChoice {
+  readonly id: string;
+  /** Its run is on, or starting. */
+  readonly atWork: boolean;
+  /** It was made (applied): a home written and never made is no crew yet. */
+  readonly stands: boolean;
+}
+
+/**
+ * The crew the Mate's own view follows (the crew feed naming none, its overview, its crew verbs):
+ * the crew at work, else the first that stands, in the Mate's order; with none standing, the first
+ * listed (a home never made, which says the Mate has no crew yet), else the Mate's first.
+ */
+export const shownCrewOf = (crews: ReadonlyArray<ShownCrewChoice>): string =>
+  (crews.find((crew) => crew.atWork) ?? crews.find((crew) => crew.stands) ?? crews[0])?.id ??
+  FIRST_CREW_ID;

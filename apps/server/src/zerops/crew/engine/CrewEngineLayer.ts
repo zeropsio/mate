@@ -35,7 +35,6 @@ import {
   ConversationId,
   CrewCommandError,
   agentIdForDriverKind,
-  FIRST_CREW_ID,
   crewIdOfOwner,
   crewOwnerId,
   type CrewCommand,
@@ -101,7 +100,13 @@ import { subscribeUpdateChanges } from "../../../update/subscribeChanges.ts";
 import { CrewEngine, type CrewEngineService } from "../CrewEngine.ts";
 import { CrewHome, nextCrewId, refusalOf } from "../CrewHome.ts";
 import { copyHeldOnlyAcquired } from "./copyHeld.ts";
-import { crewWriteRefusal, recordedCrewIds, takenCrewIds } from "./crewIds.ts";
+import {
+  crewWriteRefusal,
+  recordedCrewIds,
+  shownCrewOf,
+  takenCrewIds,
+  type ShownCrewChoice,
+} from "./crewIds.ts";
 import { parsePieceDiff } from "../crewPieceDiff.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
@@ -2019,12 +2024,19 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       ),
     );
 
-    /** The crew the Mate's own view follows: the one at work, else the first. */
+    /** The crew the Mate's own view follows (`shownCrewOf`): never a home that was never made. */
     const shownCrew = Effect.gen(function* () {
-      for (const front of fronts.values()) {
-        if (isAtWork(yield* front.state)) return front.crewId;
+      const choices: Array<ShownCrewChoice> = [];
+      for (const id of yield* SubscriptionRef.get(crewList)) {
+        const front = fronts.get(id);
+        const current = front === undefined ? undefined : yield* front.state;
+        choices.push({
+          id,
+          atWork: current !== undefined && isAtWork(current),
+          stands: current?.applied != null,
+        });
       }
-      return (yield* SubscriptionRef.get(crewList))[0] ?? FIRST_CREW_ID;
+      return shownCrewOf(choices);
     });
 
     const framesOf = (crewId: string) =>

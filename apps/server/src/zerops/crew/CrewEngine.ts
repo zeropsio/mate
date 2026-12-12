@@ -43,7 +43,7 @@ export interface CrewEngineService {
   readonly nextLoginReconciliation: Effect.Effect<void>;
   /**
    * A crew's current snapshot at once, then one per change, coalesced; with no crew named, the
-   * crew at work, else the Mate's first, following the work as it moves.
+   * crew at work, else the first that stands (`shownCrewOf`), following the work as it moves.
    */
   readonly snapshot: (crewId?: string) => Stream.Stream<CrewSnapshot>;
   readonly inventory?: {

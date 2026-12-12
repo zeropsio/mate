@@ -15,7 +15,7 @@ const agentAuth = Atom.family((environmentId: EnvironmentId) =>
 const copies = Atom.family((environmentId: EnvironmentId) =>
   mateFeedAtom({ family: "mateCopies", environmentId, input: {} }),
 );
-/** A crew's feed; `""` the Mate's crew at work, else its first. */
+/** A crew's feed; `""` the Mate's crew at work, else its first that stands. */
 const crew = Atom.family((environmentId: EnvironmentId) =>
   Atom.family((crewId: string) =>
     mateFeedAtom({ family: "mateCrew", environmentId, input: crewId === "" ? {} : { crewId } }),

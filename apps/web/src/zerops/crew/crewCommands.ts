@@ -12,7 +12,7 @@ export const crewFilesAtom = Atom.family((environmentId: EnvironmentId) =>
   ),
 );
 
-/** A crew feed's input: `""` reads the crew the Mate shows (the one at work, else its first). */
+/** A crew feed's input: `""` reads the crew the Mate shows (the one at work, else its first that stands). */
 const crewInputOf = (crewId: string): Record<string, string> => (crewId === "" ? {} : { crewId });
 function createCrewCommandAtoms<R, E>(runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>) {
   return {

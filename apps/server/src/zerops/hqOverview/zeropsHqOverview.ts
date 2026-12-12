@@ -73,7 +73,7 @@ export interface MateOverviewInput {
   readonly lastSigners?: Readonly<Record<string, ZeropsUserId>>;
   /** When each last signer signed their login in, where the server watched it (`signedAt`). */
   readonly signedAt?: Readonly<Record<string, string>>;
-  /** The crew engine's snapshot of the crew it shows (at work, else the first); none before its first. */
+  /** The crew engine's snapshot of the crew it shows (`shownCrewOf`: at work, else the first that stands); none before its first. */
   readonly crew: CrewSnapshot | undefined;
   /** Every crew's latest snapshot, in the order they were made; none from an engine without them. */
   readonly crews?: ReadonlyArray<CrewSnapshot>;
