@@ -369,7 +369,7 @@ it("RV17: A change ready to merge says HQ's checks state note on its own line; b
         repos: base.repos.map((repo) => ({ ...repo, pullRequest: pullRequest("pending") })),
       },
       title: "Ready to merge",
-      notes: ["GitHub's checks are running."],
+      notes: ["An optional GitHub check is still running. It does not hold the merge."],
     },
     {
       label: "every note, checks failed",
@@ -379,7 +379,7 @@ it("RV17: A change ready to merge says HQ's checks state note on its own line; b
         repos: base.repos.map((repo) => ({ ...repo, pullRequest: pullRequest("failing") })),
       },
       title: "Ready to merge",
-      notes: ["GitHub's checks failed."],
+      notes: ["An optional GitHub check failed. It does not hold the merge."],
     },
     {
       label: "every note, checks passed",

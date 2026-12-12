@@ -585,11 +585,13 @@ export function changeSheetVerdict(
           : "";
       const body = [accepted, tested].filter(Boolean).join(" ");
       const pullChecks = githubChecksOf(change);
+      // HQ notes the checks state on a mergeable change only for checks GitHub does not require:
+      // their failure holds nothing, so it is never said as the change's checks failing.
       const checks =
         pullChecks === "pending"
-          ? ["GitHub's checks are running."]
+          ? ["An optional GitHub check is still running. It does not hold the merge."]
           : pullChecks === "failing"
-            ? ["GitHub's checks failed."]
+            ? ["An optional GitHub check failed. It does not hold the merge."]
             : [];
       return sheet({
         body,
