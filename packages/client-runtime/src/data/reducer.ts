@@ -11,7 +11,6 @@
 // This reducer reads restart intent fields even in clients without the restart executor.
 import type { HqCommitCursor } from "@t3tools/shared/hqStream";
 import type {} from "./operations/mateRestart.ts";
-import { productionRolloutOf, rolloutOpen } from "../zerops/productionRollout.ts";
 import {
   aheadTakerOf,
   FAMILIES,
@@ -45,7 +44,6 @@ import {
   type StreamKey,
 } from "./model.ts";
 import {
-  acceptedReleaseOf,
   isOperationInput,
   projectOperationsKey,
   reduceOperation,
@@ -607,19 +605,6 @@ function indexKey(
   return index.keyOf(fact.content.value, listed);
 }
 
-/** Only HQ's explicit rollout end retires acceptance; listing a tag alone does not. */
-function releaseEnded(state: AccountState, appId: string, tag: string): boolean {
-  const fact = state.facts.get(factKey("hqApp", appId)) as Fact<FamilyValues["hqApp"]> | undefined;
-  const environments = fact?.content.kind === "value" ? fact.content.value.environments : undefined;
-  if (environments === undefined) return false;
-  // An outside production has no rollout: nothing HQ releases goes there.
-  const rollouts = environments.flatMap((environment) =>
-    environment.tier === "production" && "release" in environment ? [environment.release] : [],
-  );
-  const rollout = productionRolloutOf(rollouts, tag);
-  return rollout !== undefined && !rolloutOpen(rollout.state);
-}
-
 /**
  * Each indexed family's index for the ids a reduction touched: moved out of the key it counted
  * under, into the one it counts under now. A deleted or withheld fact counts under none.
@@ -647,14 +632,6 @@ function reindex(before: AccountState, after: AccountState, changed: Set<ReadKey
         if (was !== null) draftOf(`${index.name}:${was}`).delete(id);
         if (is !== null) draftOf(`${index.name}:${is}`).add(id);
       }
-  }
-  for (const appId of touched("hqApp", before, after, changed)) {
-    const key = `accepted-release:${appId}`;
-    for (const requestId of after.indexes.get(key) ?? []) {
-      const accepted = acceptedReleaseOf(after.operations.get(requestId));
-      if (accepted !== null && releaseEnded(after, appId, accepted.tag))
-        draftOf(key).delete(requestId);
-    }
   }
   if (drafts.size === 0) return after;
   const indexes = new Map(after.indexes);
@@ -863,28 +840,6 @@ export function reduceAccount(state: AccountState, input: AccountInput): Reducti
     if (next === current || next === undefined) return { state, changed, directives: [] };
     changed.add(`operation:${requestId}`);
     let indexes = state.indexes;
-    const beforeRelease = acceptedReleaseOf(current);
-    const afterRelease = acceptedReleaseOf(next);
-    const beforeReleaseKey =
-      beforeRelease === null ? null : `accepted-release:${beforeRelease.appId}`;
-    const afterReleaseKey =
-      afterRelease === null || releaseEnded(state, afterRelease.appId, afterRelease.tag)
-        ? null
-        : `accepted-release:${afterRelease.appId}`;
-    if (beforeReleaseKey !== afterReleaseKey) {
-      const updated = new Map(indexes);
-      if (beforeReleaseKey !== null) {
-        const ids = new Set(indexes.get(beforeReleaseKey));
-        ids.delete(requestId);
-        updated.set(beforeReleaseKey, ids);
-        changed.add(`index:${beforeReleaseKey}`);
-      }
-      if (afterReleaseKey !== null) {
-        updated.set(afterReleaseKey, new Set([...(indexes.get(afterReleaseKey) ?? []), requestId]));
-        changed.add(`index:${afterReleaseKey}`);
-      }
-      indexes = updated;
-    }
     // Each project's operations by kind, in the order recorded (`projectOperationsKey`).
     if (current === undefined && "projectId" in next.intent && "orgId" in next.intent) {
       const { kind, orgId, projectId } = next.intent;

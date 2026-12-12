@@ -278,3 +278,34 @@ it("ZV-FROM-LIVE: A release replaces the release that stands live, the one every
   });
   expect(facts.replaces).toEqual({ kind: "release", tag: "v1.0.7" });
 });
+
+// witness: packages/client-runtime/src/zerops/releaseFacts.ts |     input.press.kind === "done" || →     false ||
+it("ZV-PRESS-GAP: A pressed release reads on its way from the press itself until HQ publishes it on its way, and a refused press leaves nothing on its way; breaks: right after Release the sheet turns back to the offer until HQ's standing arrives", () => {
+  const base = {
+    held: undefined,
+    inFlight: undefined,
+    stalled: undefined,
+    suggestion: "v0.1.2",
+    releases: [row("v0.1.0", "live")],
+  };
+  const sent = releaseFollows({ ...base, made: undefined, press: { kind: "running" } });
+  expect([sent.releasing, sent.ticking]).toEqual([true, true]);
+  // HQ accepted it and has not yet published it: the press still says it is on its way.
+  const accepted = releaseFollows({ ...base, made: "v0.1.1", press: { kind: "done" } });
+  expect([accepted.tag, accepted.releasing, accepted.ticking]).toEqual(["v0.1.1", true, true]);
+  // HQ's standing arrives: the same release, now rolling by HQ's word.
+  const published = releaseFollows({
+    ...base,
+    made: "v0.1.1",
+    press: { kind: "done" },
+    inFlight: "v0.1.1",
+    releases: [row("v0.1.1", undefined), row("v0.1.0", "live")],
+  });
+  expect([published.releasing, published.rolling]).toEqual([true, true]);
+  const refused = releaseFollows({
+    ...base,
+    made: undefined,
+    press: { kind: "refused", reason: "Production is busy." },
+  });
+  expect([refused.tag, refused.releasing, refused.ticking]).toEqual(["v0.1.2", false, false]);
+});

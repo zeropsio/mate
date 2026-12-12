@@ -18,7 +18,6 @@ import type { GroupStopProject } from "../../zerops/groupDeploys.ts";
 import type { ZeropsOrganization } from "../../zerops/api/account.ts";
 import { hqAppsScope } from "../families/hqNavigation.ts";
 import { linkKeys } from "../model.ts";
-import { acceptedReleaseOf } from "../operations/receipts.ts";
 import type { Projection } from "../store.ts";
 import { appEnvironments } from "./appEnvironments.ts";
 import { hqAppDetail } from "./hqAppDetail.ts";
@@ -225,11 +224,6 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
     const link = read.stream(linkKeys.hq(orgId));
     // HQ's own answer only: HQ away keeps what it said, and a write meanwhile is answered at once.
     const unavailable = link.phase === "refused";
-    let acceptedRelease: string | undefined;
-    for (const requestId of read.index("accepted-release", appId)) {
-      const accepted = acceptedReleaseOf(read.operation(requestId));
-      if (accepted?.orgId === orgId) acceptedRelease = accepted.tag;
-    }
     // HQ's rule for this person releasing the application, in its words, with who merges by name
     // where its merge limit holds a release: on every flow, as each door to a release asks it.
     const people = zeropsPeople(read, orgId);
@@ -241,7 +235,6 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
     const flow = joinProjectFlows({
       groups: [{ groupId: appId }],
       navigationOffers: { [appId]: app.releaseOffer },
-      acceptedReleases: new Map(acceptedRelease === undefined ? [] : [[appId, acceptedRelease]]),
       stops: new Map(stops === undefined ? [] : [[appId, stops]]),
       rolloutNotes: new Map(rollouts === undefined ? [] : [[appId, rollouts]]),
       releases: new Map(detail.releases === undefined ? [] : [[appId, detail.releases]]),

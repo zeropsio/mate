@@ -173,8 +173,8 @@ it("PJ50: An environment's id never opens a Zerops project", () => {
   registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/operations/receipts.ts | receipt.outcome.kind === "failed" || → receipt.outcome.kind !== "pending" ||
-it("PJ51: An accepted release keeps production releasing until HQ publishes its rollout, and stops holding it once HQ reports the rollout failed or cancelled", () => {
+// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | inFlight: navigation?.inFlight ?? deploy.inFlight, → inFlight: undefined,
+it("PJ51: Production is releasing exactly while HQ publishes the release on its way; an accepted release receipt, read again after HQ's rollout ended, never holds it", () => {
   const intent = {
     kind: "release" as const,
     orgId: "org",
@@ -183,8 +183,6 @@ it("PJ51: An accepted release keeps production releasing until HQ publishes its 
     groupHead: "a".repeat(40),
     entries: [],
   };
-
-  // An accepted release to a Zerops production, held until HQ publishes its ended rollout.
   const f = fixture();
   const atom = f.store.data.project(projectFlow, key);
   const read = () => f.registry.get(atom)!.release;
@@ -197,16 +195,12 @@ it("PJ51: An accepted release keeps production releasing until HQ publishes its 
     acceptance: { kind: "accepted", result: { tag: "v1.2.4", deploys: undefined } },
     outcome: { kind: "pending" },
   };
+  const gateBefore = read().gate;
   f.store.dispatch({ kind: "operation-recorded", requestId: receipt.requestId, intent });
-  expect(read().inFlight).toBeUndefined();
   f.store.dispatch({ kind: "operation-receipt", receipt });
-  expect(read().inFlight).toBe("v1.2.4");
-  expect(read().gate).toEqual({ allowed: false, reason: "Releasing v1.2.4…" });
-  f.store.dispatch({
-    kind: "operation-receipt",
-    receipt: { ...receipt, outcome: { kind: "succeeded", evidence: "The release is listed." } },
-  });
-  expect(read().inFlight).toBe("v1.2.4");
+  // The receipt is the press's answer, never the release's standing: HQ has said nothing yet.
+  expect(read().inFlight).toBeUndefined();
+  expect(read().gate).toEqual(gateBefore);
   const app = readsOfState(f.store.state()).fact("hqApp", "shop");
   if (app.kind !== "known" || !Array.isArray(app.value.environments))
     throw new Error("App fixture missing");
@@ -253,34 +247,17 @@ it("PJ51: An accepted release keeps production releasing until HQ publishes its 
     });
   publish(false);
   expect(read().inFlight).toBe("v1.2.4");
+  expect(read().gate).toEqual({ allowed: false, reason: "Releasing v1.2.4…" });
   publish(true);
-  expect(f.store.state().indexes.get("accepted-release:shop")?.size).toBe(0);
+  expect(read().inFlight).toBeUndefined();
+  // The same receipt reduced again (a resumed request, a replay) brings nothing back.
+  f.store.dispatch({ kind: "operation-receipt", receipt });
+  f.store.dispatch({
+    kind: "operation-receipt",
+    receipt: { ...receipt, requestId: "release-request-again" },
+  });
   expect(read().inFlight).toBeUndefined();
   f.registry.dispose();
-
-  // HQ reports the accepted release failed, or cancelled: production is no longer held.
-  for (const outcome of ["failed", "cancelled"] as const) {
-    const ended = fixture();
-    const accepted: OperationReceipt = {
-      requestId: "release-request",
-      operationId: "v1.2.4",
-      executor: "hq",
-      affected: [],
-      handles: [],
-      acceptance: { kind: "accepted" },
-      outcome: { kind: "pending" },
-    };
-    ended.store.dispatch({ kind: "operation-recorded", requestId: accepted.requestId, intent });
-    ended.store.dispatch({ kind: "operation-receipt", receipt: accepted });
-    expect(ended.read()?.release.inFlight).toBe("v1.2.4");
-    ended.store.dispatch({
-      kind: "operation-receipt",
-      receipt: { ...accepted, outcome: { kind: outcome, evidence: "HQ ended the release." } },
-    });
-    expect(ended.read()?.release.inFlight).toBeUndefined();
-    expect(ended.store.state().indexes.get("accepted-release:shop")?.size).toBe(0);
-    ended.registry.dispose();
-  }
 });
 
 // witness: packages/client-runtime/src/data/projections/projectFlow.ts | permissions: new Map([[appId, permission]]), → permissions: new Map(key.review === undefined ? [] : [[appId, permission]]),

@@ -13,7 +13,6 @@ import {
   releaseRunBy,
   nameStopByRelease,
   releaseDeploys,
-  releaseInFlightReason,
   releaseLanding,
   releaseStalled,
   type ReleaseStall,
@@ -293,8 +292,6 @@ export function joinProjectFlows(input: {
   readonly navigationOffers?:
     | Readonly<Record<string, HqNavigationApp["releaseOffer"] | undefined>>
     | undefined;
-  /** Accepted release receipts bridge the answer until HQ's rollout says it ended. */
-  readonly acceptedReleases?: ReadonlyMap<string, string>;
   /** Each group's stops, by its id, while HQ has told its environments. */
   readonly stops: ReadonlyMap<string, CanonicalGroupStops>;
   /** HQ's notes on each group's recent rollouts, by its id: what a stalled release says. */
@@ -326,7 +323,6 @@ export function joinProjectFlows(input: {
   const flows = new Map<string, ZeropsProjectFlow>();
   for (const group of input.groups) {
     const navigationOffer = input.navigationOffers?.[group.groupId];
-    const acceptedRelease = input.acceptedReleases?.get(group.groupId);
     const git = navigationOffer?.releaseTarget?.target.kind === "git";
     // Releases measure Zerops environments only: an environment HQ delivers to Git runs nothing here.
     const told = git ? undefined : input.stops.get(group.groupId);
@@ -388,8 +384,7 @@ export function joinProjectFlows(input: {
           rollout,
           earlier: listed.slice(1),
           productions: git ? [] : productionsRunning(stops?.environments ?? []),
-        }) ??
-        acceptedRelease,
+        }),
       stalled: releaseStalled({
         rollout,
         jobs,
@@ -411,7 +406,6 @@ export function joinProjectFlows(input: {
     const key = JSON.stringify([
       navigationOffer,
       releasesRead,
-      acceptedRelease,
       input.review,
       group.groupId,
       deploy.inFlight ?? null,
@@ -450,7 +444,6 @@ export function joinProjectFlows(input: {
           rollbackPermission,
           live,
           navigationOffer,
-          acceptedRelease,
           review: input.review,
         },
         deploy,
@@ -524,7 +517,6 @@ function projectFlow(
     readonly live: ReleaseLive;
     readonly review?: boolean | undefined;
     readonly navigationOffer?: HqNavigationApp["releaseOffer"] | undefined;
-    readonly acceptedRelease?: string | undefined;
   },
   /** The newest release on its way to production, or stalled there (`productionRolloutOf`, `releaseStalled`). */
   deploy: { readonly inFlight: string | undefined; readonly stalled: ReleaseStall | undefined },
@@ -597,17 +589,15 @@ function projectFlow(
   // HQ's gate is the release's own standing, the same for everyone; whether this person may
   // release is their own verdict (`permission`), and a refusal of it wins.
   const ownerGate: ReleaseGate =
-    offered.acceptedRelease !== undefined
-      ? { allowed: false, reason: releaseInFlightReason(offered.acceptedRelease) }
-      : navigation === undefined
-        ? { allowed: false, reason: "Release offer is unknown." }
-        : navigation === null
-          ? { allowed: false, reason: "Checking what can be released…" }
-          : permission?.allowed === false
-            ? permission
-            : navigation.gate.allow
-              ? { allowed: true }
-              : { allowed: false, reason: releaseOfferWords(navigation) ?? "" };
+    navigation === undefined
+      ? { allowed: false, reason: "Release offer is unknown." }
+      : navigation === null
+        ? { allowed: false, reason: "Checking what can be released…" }
+        : permission?.allowed === false
+          ? permission
+          : navigation.gate.allow
+            ? { allowed: true }
+            : { allowed: false, reason: releaseOfferWords(navigation) ?? "" };
   const gate: ReleaseGate =
     gitTarget && !ownerGate.allowed
       ? ownerGate
