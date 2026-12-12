@@ -48,7 +48,8 @@ export interface ResumeCompactionInput {
     readonly autoCompactThreshold?: number | null;
     readonly updatedAt: string;
   } | null;
-  readonly provider: string;
+  /** The driver the conversation runs on; null before it has started. */
+  readonly provider: string | null;
   readonly now: string;
   readonly detailLoading: boolean;
   readonly readAlong: boolean;

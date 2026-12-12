@@ -38,6 +38,7 @@ it("CS-CONTEXT-SEEN: Context offers Summarise, with a dot on the pie, only for a
     [{ detailLoading: true }, undefined],
     [{ readAlong: true }, undefined],
     [{ provider: "codex" }, undefined],
+    [{ provider: null }, undefined],
     [{ threadId: undefined }, undefined],
     [{ usage: null }, undefined],
     [{ usage: { ...reading.usage, usedTokens: 275_249 } }, undefined],

@@ -3866,7 +3866,7 @@ function ConversationView(props: ChatViewProps) {
     mateName: pageMateName ?? "This Mate",
     threadId: activeThread?.id,
     usage: activeContextWindow,
-    provider: selectedProvider,
+    provider: threadDriver,
     now: `${nowMinute}:00.000Z`,
     detailLoading: threadDetailLoading,
     readAlong,
