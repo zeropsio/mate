@@ -115,6 +115,7 @@ export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadSh
                   environmentId,
                   threadId: activity.threadId,
                   turnId: activity.turnId ?? null,
+                  turnOver: activity.waitsOnHelpers === true,
                 }).then((answer) => {
                   if (answer.kind === "refused") {
                     toastManager.add({

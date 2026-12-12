@@ -62,7 +62,6 @@ import {
   type ServerProvider,
   type ScopedThreadRef,
   type ThreadId,
-  type TurnId,
   type MateInterruption,
   OrchestrationThreadActivity,
   RuntimeMode,
@@ -313,7 +312,7 @@ import {
   useQueuedMessageStore,
 } from "../queuedMessageStore";
 import { useStopConversation, useStopPress, useStopPressStore } from "../zerops/conversationStop";
-import { conversationStop, STOPPED_WORDS } from "../zerops/conversationStop.logic";
+import { conversationStop, MISSED_WORDS, STOPPED_WORDS } from "../zerops/conversationStop.logic";
 import { environmentCatalog } from "../connection/catalog";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import {
@@ -354,7 +353,12 @@ import type { ComposerPersonaInput } from "./persona/useComposerPersona";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { mateRow, mateSigners, readerReach } from "@t3tools/client-runtime/data/projections/mate";
+import {
+  engineWordsBack,
+  mateRow,
+  mateSigners,
+  readerReach,
+} from "@t3tools/client-runtime/data/projections/mate";
 import { useMateStandUp } from "~/zerops/useMateStandUp";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
 import { ExpandedImageDialog } from "./chat/ExpandedImageDialog";
@@ -485,6 +489,7 @@ import {
 } from "./ConversationLazyPanels";
 import { Text } from "~/components/ui/text";
 
+const NO_WORDS_BACK = Atom.make<ReturnType<typeof engineWordsBack.derive>>([]);
 const NO_READER_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
   said: false,
   doors: { read: true, work: true, administer: true, operate: true },
@@ -501,6 +506,7 @@ const EMPTY_CONVERSATION_NOTICES: ReadonlyArray<ConversationNotice> = [];
  * stopped run's card already does.
  */
 const STOPPED_NOTICE = { words: STOPPED_WORDS, calm: true, stop: true } as const;
+const MISSED_NOTICE = { words: MISSED_WORDS, calm: true, stop: true } as const;
 const SCRIPT_TERMINAL_COLS = 120;
 const SCRIPT_TERMINAL_ROWS = 30;
 const lastInvokedScriptPreference = storedValue(
@@ -666,7 +672,7 @@ function ConversationView(props: ChatViewProps) {
   });
   const readCrewTaskPage = useAtomCommand(crewCommands.taskPage, { reportFailure: false });
   const saveCrewJobLine = useCrewJobLine(environmentId);
-  const interruptThreadTurn = useAtomCommand(threadEnvironment.interruptTurn, {
+  const withdrawMessage = useAtomCommand(threadEnvironment.withdrawMessage, {
     reportFailure: false,
   });
   const continueAfterLimit = useAtomCommand(threadEnvironment.continueAfterLimit);
@@ -2164,24 +2170,42 @@ function ConversationView(props: ChatViewProps) {
     [offeredWrite, foreignOwnerName],
   );
   const engineCards = useEngineRunCards(activeThreadRef);
+  const wordsBack = useProjection(
+    engineWordsBack,
+    activeThreadRef === null
+      ? null
+      : { environmentId: activeThreadRef.environmentId, conversationId: activeThreadRef.threadId },
+    NO_WORDS_BACK,
+  );
   // The engine answers a send before admission does: a message sent from here that admission
   // then refused goes back into the composer, as a refused send always did, unless the person has
-  // started writing something else there.
+  // started writing something else there. A message taken back from here (Take it back, or the
+  // Stop that takes back the words still waiting) goes back in front of whatever is there.
   const sentHereRef = useRef(new Set<string>());
-  useEffect(() => {
-    for (const card of Object.values(engineCards)) {
-      const refused = card.refused;
-      if (refused === undefined || !sentHereRef.current.delete(refused.messageId)) continue;
-      if (promptRef.current.length > 0) continue;
-      promptRef.current = refused.text;
-      setComposerDraftPrompt(composerDraftTarget, refused.text);
+  const takenBackHereRef = useRef(new Set<string>());
+  // Before paint: the bubble that leaves and the words that arrive in the composer are one frame.
+  useLayoutEffect(() => {
+    for (const back of wordsBack) {
+      const prompt = promptRef.current;
+      let text: string;
+      if (back.withdrawn) {
+        if (!takenBackHereRef.current.delete(back.messageId)) continue;
+        text = prompt.trim().length === 0 ? back.text : `${back.text}\n\n${prompt}`;
+        // The send it began is over: its message is gone, so nothing will acknowledge it.
+        resetLocalDispatch();
+      } else {
+        if (!sentHereRef.current.delete(back.messageId) || prompt.length > 0) continue;
+        text = back.text;
+      }
+      promptRef.current = text;
+      setComposerDraftPrompt(composerDraftTarget, text);
       composerRef.current?.resetCursorState({
-        cursor: collapseExpandedComposerCursor(refused.text, refused.text.length),
-        prompt: refused.text,
+        cursor: collapseExpandedComposerCursor(text, text.length),
+        prompt: text,
         detectTrigger: true,
       });
     }
-  }, [composerDraftTarget, composerRef, engineCards, setComposerDraftPrompt]);
+  }, [composerDraftTarget, composerRef, wordsBack, resetLocalDispatch, setComposerDraftPrompt]);
   const admission = agentAdmission({
     environmentId,
     operate: watching
@@ -2381,27 +2405,33 @@ function ConversationView(props: ChatViewProps) {
         .getState()
         .drain(scopedThreadKey(scopeThreadRef(activeThread.environmentId, activeThread.id))),
     );
+    // The engine's Stop takes back the person's words still waiting behind the turn: they come
+    // back here as the engine says so.
+    for (const message of activeThread.messages) {
+      if ((message as { readonly heldRunId?: string }).heldRunId !== undefined)
+        takenBackHereRef.current.add(message.id);
+    }
     const answer = await stopConversation({
       environmentId: activeThread.environmentId,
       threadId: activeThread.id,
       turnId: activeThread.latestTurn?.turnId ?? null,
+      turnOver: afterTurn,
     });
     if (answer.kind === "refused") setThreadError(activeThread.id, answer.reason);
   }, [stopConversation]);
-  /** A held message withdrawn: the engine's Stop ends its queued run before any agent has it. */
-  const onWithdrawHeldMessage = async (runId: string) => {
+  /**
+   * Take it back: the message no agent has yet ends unsent and its words come back to the composer
+   * (`engineWordsBack`). Once an agent has it the engine refuses, and nothing is stopped: the
+   * message is its turn's now, and its tag says so.
+   */
+  const onWithdrawHeldMessage = async (messageId: string, runId: string) => {
     if (!activeThread) return;
-    const result = await interruptThreadTurn({
+    takenBackHereRef.current.add(messageId);
+    const result = await withdrawMessage({
       environmentId: activeThread.environmentId,
-      input: { threadId: activeThread.id, turnId: runId as TurnId },
+      input: { threadId: activeThread.id, runId },
     });
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      setThreadError(
-        activeThread.id,
-        error instanceof Error ? error.message : "The message could not be withdrawn.",
-      );
-    }
+    if (result._tag === "Failure") takenBackHereRef.current.delete(messageId);
   };
   const canInterruptRunningThread =
     buildRunningThreadTurnInterruptInput(activeThread, phase) !== null;
@@ -3812,8 +3842,18 @@ function ConversationView(props: ChatViewProps) {
     stopping: activeThreadShell?.stopping === true,
     working: isWorking || backgroundRunsOn,
     turnId: activeLatestTurn?.turnId ?? null,
+    turnStopped: activeLatestTurn?.state === "interrupted",
   });
   const isStopping = stopNow.kind === "stopping";
+  // A send starts the next turn: the Stop pressed under the last one says nothing of it, even while
+  // the conversation's latest turn still names the stopped one.
+  const beginSend = useCallback(
+    (...args: Parameters<typeof beginLocalDispatch>) => {
+      if (stopKey !== null) useStopPressStore.getState().clear(stopKey);
+      beginLocalDispatch(...args);
+    },
+    [beginLocalDispatch, stopKey],
+  );
   const stopBackgroundWork = useCallback(() => {
     void onInterrupt();
   }, [onInterrupt]);
@@ -3989,8 +4029,13 @@ function ConversationView(props: ChatViewProps) {
   );
   // A Stop pressed here that ended everything says so plainly, as the conversation's last row,
   // until the next turn or its ×.
-  const stoppedShown = errorNotice === null && stopNow.kind === "stopped";
-  const endNotice = stoppedShown ? STOPPED_NOTICE : errorNotice;
+  const stoppedShown =
+    errorNotice === null && (stopNow.kind === "stopped" || stopNow.kind === "missed");
+  const endNotice = !stoppedShown
+    ? errorNotice
+    : stopNow.kind === "missed"
+      ? MISSED_NOTICE
+      : STOPPED_NOTICE;
   const activeThreadIdForNotice = activeThread?.id ?? null;
   const dismissEndNotice = useCallback(() => {
     if (stoppedShown) {
@@ -4645,7 +4690,7 @@ function ConversationView(props: ChatViewProps) {
       setThreadError,
       setOptimisticUserMessages,
       setFeedbackSubmissionsByThreadKey,
-      localDispatch: { beginLocalDispatch, resetLocalDispatch, isSendBusy },
+      localDispatch: { beginLocalDispatch: beginSend, resetLocalDispatch, isSendBusy },
       updateThreadMetadata,
       persistThreadSettingsForNextTurn,
       turnContextFor,

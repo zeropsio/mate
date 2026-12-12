@@ -269,7 +269,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
   const heldRunId = row.message.heldRunId;
   const withdrawHeld =
     heldRunId !== undefined && ctx.onWithdrawHeldMessage
-      ? () => ctx.onWithdrawHeldMessage?.(heldRunId)
+      ? () => ctx.onWithdrawHeldMessage?.(row.message.id, heldRunId)
       : null;
   const held = row.receipt === "held";
   // Queued behind the run, its line under the bubble says so and takes it back.

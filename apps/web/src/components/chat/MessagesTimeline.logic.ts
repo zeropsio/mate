@@ -3923,12 +3923,14 @@ export function deriveMessagesTimelineRows(input: {
           : null;
       if (person !== null && stretch.lead !== null) {
         exchanges.push(person);
-        items.push({
-          kind: "person",
-          key: `person:${stretch.lead.id}`,
-          at: stretch.lead.createdAt,
-          message: stretch.lead.message,
-        });
+        // Its line marks where the Mate read it: one still waiting in the queue it has not read.
+        if (stretch.lead.message.queued !== true)
+          items.push({
+            kind: "person",
+            key: `person:${stretch.lead.id}`,
+            at: stretch.lead.createdAt,
+            message: stretch.lead.message,
+          });
       }
       const recordInput = {
         stretch,

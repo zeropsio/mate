@@ -82,6 +82,24 @@ const states: Record<string, () => EngineRecords> = {
       at(personItem(r(2), 1, "Two."), 5),
     ],
   }),
+  queuedUnread: () => ({
+    runs: [
+      run(1, 0, null),
+      engineRun("c1", 2, {
+        state: "queued",
+        queuedAt: s(5),
+        admittedAt: null,
+        startedAt: null,
+        endedAt: null,
+        end: null,
+      } as never),
+    ],
+    items: [
+      at(personItem(r(1), 1, "One."), 0),
+      at(callItem(r(1), 2), 2),
+      at(personItem(r(2), 1, "Two.", { delivery: { state: "queued", at: null } }), 5),
+    ],
+  }),
   queuedAfter: () => ({
     runs: [
       run(1, 0, 10, {
@@ -311,6 +329,18 @@ it("CS-QUEUED-LINE: A message sent while a run works stands as a line above that
       "kind=card-end",
     ],
   });
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (stretch.lead.message.queued !== true) → if (stretch.lead.message.queued !== false)
+it('CS-QUEUED-UNREAD: A message still waiting in the queue behind the working run stands queued above its card and the card says nothing of reading it; breaks: the card reads "Read your message" while the message waits and can still be taken back', () => {
+  expect(shapeOfState("queuedUnread")).toEqual([
+    "kind=seam seam=day",
+    "kind=message receipt=seen aside=false msg=user:One.",
+    "kind=message receipt=queued aside=true msg=user:Two.",
+    "kind=record turnId=c1/r/1 live=true items=step | live=true face=working worked=true",
+    "kind=working cardKey=msg:send-c1/r/1-1",
+    "kind=card-end",
+  ]);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | answerItemId !== null) answered.add → answerItemId === undefined) answered.add

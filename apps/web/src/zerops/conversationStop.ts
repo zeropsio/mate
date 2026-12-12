@@ -62,6 +62,8 @@ interface StopTarget {
   readonly threadId: ThreadId;
   /** The conversation's latest turn as the control drew it: its Stop's words belong to it. */
   readonly turnId: string | null;
+  /** That turn was over: the Stop ends the work it left running (`StopPress.turnOver`). */
+  readonly turnOver?: boolean;
 }
 
 /** Stops a conversation's turn and everything it started, from any control. */
@@ -71,7 +73,8 @@ export function useStopConversation(): (target: StopTarget) => Promise<StopAnswe
     async (target) => {
       const store = useStopPressStore.getState();
       const key = scopedThreadKey(scopeThreadRef(target.environmentId, target.threadId));
-      store.press(key, { turnId: target.turnId, refused: null });
+      const turnOver = target.turnOver === true;
+      store.press(key, { turnId: target.turnId, refused: null, turnOver });
       const result = await interrupt({
         environmentId: target.environmentId,
         input: { threadId: target.threadId },
@@ -83,7 +86,7 @@ export function useStopConversation(): (target: StopTarget) => Promise<StopAnswe
       }
       const reason = stopRefusal(squashAtomCommandFailure(result));
       if (reason === null) return { kind: "taken" };
-      store.press(key, { turnId: target.turnId, refused: reason });
+      store.press(key, { turnId: target.turnId, refused: reason, turnOver });
       return { kind: "refused", reason };
     },
     [interrupt],

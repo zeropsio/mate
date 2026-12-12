@@ -37,6 +37,8 @@ import { placedMateName } from "./mateName.ts";
 import { mateStopStanding } from "./mateState.ts";
 import { mateAwake, zeropsContainerOf } from "./mateUp.ts";
 import { projectMatesOf } from "./projectMates.ts";
+import { engineConversationId, type EngineConversationKey } from "../../families/mateEngine.ts";
+import { wordsBackOf } from "../mateEngine.ts";
 
 /** What a Mates row says of one placed Mate besides its line. */
 export interface MateRowFacts {
@@ -674,4 +676,27 @@ export const matePartsRead: Projection<string, boolean> = {
   keyOf: (projectId) => projectId,
   derive: (read, projectId) => read.fact("mateParts", projectId).kind !== "unknown",
   equals: Object.is,
+};
+
+/**
+ * A person's message whose words go back to the composer they were sent from: refused before
+ * anything of its run ran (admission), or taken back while it waited.
+ */
+export interface EngineWordsBack {
+  readonly messageId: string;
+  readonly text: string;
+  /** Taken back while it waited; else admission refused it. */
+  readonly withdrawn: boolean;
+}
+
+/**
+ * A Mate's conversation's messages whose words go back to the composer they were sent from:
+ * refused before anything of their run ran, or taken back while they waited (Take it back, or the
+ * person's Stop that takes back the words still waiting).
+ */
+export const engineWordsBack: Projection<EngineConversationKey, ReadonlyArray<EngineWordsBack>> = {
+  name: "engineWordsBack",
+  keyOf: engineConversationId,
+  derive: wordsBackOf,
+  equals: sameValue,
 };

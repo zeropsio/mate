@@ -213,6 +213,17 @@ export const engineInterruptTurn =
           }),
     });
 
+/** Take it back: the person's message still waiting in its run goes back to them, unsent. */
+export const engineWithdrawMessage =
+  (environmentId: string, input: { readonly threadId: string; readonly runId: string }) =>
+  (host: MateEngineHost) =>
+    host.operations.stop({
+      environmentId,
+      conversationId: input.threadId,
+      runId: input.runId,
+      withdraw: true,
+    });
+
 /** The notice's Continue: the work a usage limit holds tries the provider now. */
 export const engineContinueAfterLimit =
   (environmentId: string, input: { readonly threadId: string }) => (host: MateEngineHost) =>

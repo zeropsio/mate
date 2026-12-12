@@ -40,6 +40,7 @@ import {
   modelCapabilitiesIn,
   engineDismissUserInput,
   engineInterruptTurn,
+  engineWithdrawMessage,
   engineRespondToApproval,
   engineRespondToUserInput,
   engineStartTurn,
@@ -131,6 +132,17 @@ export function createThreadEnvironmentAtoms<R, E>(
       label: "environment-data:commands:thread:interrupt-turn",
       execute: (input: InterruptThreadTurnInput, registry, environmentId) =>
         viaEngine(registry, environmentId, engineInterruptTurn(environmentId, input)),
+      scheduler,
+      concurrency,
+    }),
+    /** Take it back: a message still waiting goes back to its person; refused once an agent has it. */
+    withdrawMessage: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:withdraw-message",
+      execute: (
+        input: { readonly threadId: string; readonly runId: string },
+        registry,
+        environmentId,
+      ) => viaEngine(registry, environmentId, engineWithdrawMessage(environmentId, input)),
       scheduler,
       concurrency,
     }),

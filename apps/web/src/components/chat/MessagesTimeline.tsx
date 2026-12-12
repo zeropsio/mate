@@ -302,7 +302,7 @@ interface MessagesTimelineProps {
   onUsageContinue?: (() => void) | null;
   onSwitchAccount?: (() => void) | null;
   usageContinueTries?: boolean;
-  onWithdrawHeldMessage?: ((runId: string) => void) | null;
+  onWithdrawHeldMessage?: ((messageId: string, runId: string) => void) | null;
   /** Who the person's messages are headed with (`TimelineRowSharedState.asker`). */
   asker?: string | undefined;
   /** `TimelineRowSharedState.onTryAgain`. */

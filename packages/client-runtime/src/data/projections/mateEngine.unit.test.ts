@@ -25,6 +25,7 @@ import {
   overlayEngineShell,
   personStoryAt,
 } from "./mateEngine.ts";
+import { engineWordsBack } from "./mate/index.ts";
 const ENV = "env-ada";
 const key: EngineConversationKey = { environmentId: ENV, conversationId: "thread-ada" };
 const run1 = "thread-ada/r/1";
@@ -111,7 +112,7 @@ function held(
 const thread = (state: AccountState, at: EngineConversationKey = key) =>
   Option.getOrNull(engineThread.derive(readsOfState(state), at).data);
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(item.runId !== null && queued(item.runId) ? { heldRunId: item.runId } : {}), → ...(item.runId !== null && !queued(item.runId) ? { heldRunId: item.runId } : {}),
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(delivery.state === "queued" && item.runId !== null && queued(item.runId) → ...(delivery.state === "queued" && item.runId !== null && !queued(item.runId)
 it("PJ71: A message no agent has taken yet can be withdrawn; one the agent took cannot", () => {
   const run2 = "thread-ada/r/2";
   const state = held({
@@ -119,7 +120,10 @@ it("PJ71: A message no agent has taken yet can be withdrawn; one the agent took 
       engineRun("thread-ada", 1, { end: { kind: "usage-limit", resetsAt: 9 } }),
       engineRun("thread-ada", 2, { state: "queued", end: null, endedAt: null, startedAt: null }),
     ],
-    items: [personItem(run1, 1, "Deploy the api"), personItem(run2, 1, "Still there?")],
+    items: [
+      personItem(run1, 1, "Deploy the api"),
+      personItem(run2, 1, "Still there?", { delivery: { state: "queued", at: null } }),
+    ],
     header: { pausedUntil: 9 },
   });
   expect(
@@ -185,7 +189,7 @@ it("PJ-ONEWAIT: A usage limit's wait runs from the run it ended to the run that 
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (item.delivery.state === "refused" && refusedAtAdmission(item.runId)) return null; → if (item.delivery.state === "queued" && refusedAtAdmission(item.runId)) return null;
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (item.delivery.state === "refused" && wentBack(item.runId)) return null; → if (item.delivery.state === "queued" && wentBack(item.runId)) return null;
 it("PJ72: A message whose admission was refused before anything ran goes back to its sender, never into the conversation", () => {
   const state = held({
     runs: [
@@ -202,16 +206,22 @@ it("PJ72: A message whose admission was refused before anything ran goes back to
     items: [personItem(run1, 1, "Start work", { delivery: { state: "refused", at: null } })],
   });
   expect(thread(state)?.messages.map((message) => message.text)).toEqual([]);
-  expect(engineRunCards.derive(readsOfState(state), key)?.[run1]?.refused).toEqual({
-    messageId: `send-${run1}-1`,
-    text: "Start work",
-  });
+  expect(engineWordsBack.derive(readsOfState(state), key)).toEqual([
+    { messageId: `send-${run1}-1`, text: "Start work", withdrawn: false },
+  ]);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | item.delivery.state === "queued" && started !== null → item.delivery.state === "queued" && started === null
 it("PJ168: A message whose own run started waits no more though its delivery still says queued: it stands where its run started, never as waiting; breaks: a Board brief into an idle Mate stands as next under its own run's card, then jumps above it", () => {
   const state = held({
-    runs: [engineRun("thread-ada", 1, { state: "running", end: null, endedAt: null })],
+    runs: [
+      engineRun("thread-ada", 1, {
+        state: "running",
+        end: null,
+        endedAt: null,
+        startedAt: ms(1_760_000_000_500),
+      }),
+    ],
     items: [
       personItem(run1, 1, "Count the guestbook entries", {
         from: { kind: "task", taskId: "task-1" },
@@ -219,8 +229,74 @@ it("PJ168: A message whose own run started waits no more though its delivery sti
       }),
     ],
   });
-  const message = thread(state)?.messages[0] as { readonly queued?: true } | undefined;
+  const message = thread(state)?.messages[0] as
+    | { readonly queued?: true; readonly createdAt: string }
+    | undefined;
   expect(message?.queued).toBeUndefined();
+  expect(message?.createdAt).toBe("2025-10-09T08:53:20.500Z");
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |   run.admittedAt === null && → run.admittedAt !== undefined &&
+it("PJ-WITHDRAWN: A message taken back while it waited draws no message and no card, the turn before stays the latest, and its words go back to the composer; one stopped once admitted stays", () => {
+  const run2 = "thread-ada/r/2";
+  const stopped = {
+    kind: "stopped" as const,
+    by: { kind: "person" as const, subject: "user-ada" },
+  };
+  const state = held({
+    runs: [
+      engineRun("thread-ada", 1),
+      engineRun("thread-ada", 2, { end: stopped, admittedAt: null, startedAt: null }),
+    ],
+    items: [
+      personItem(run1, 1, "Fix the footer"),
+      personItem(run2, 1, "Also the header", { delivery: { state: "refused", at: null } }),
+    ],
+    header: { latestRunId: run2 as never },
+  });
+  expect(thread(state)?.messages.map((message) => message.text)).toEqual(["Fix the footer"]);
+  expect(thread(state)?.latestTurn?.turnId).toBe(run1);
+  expect(Object.keys(engineRunCards.derive(readsOfState(state), key) ?? {})).toEqual([run1]);
+  expect(engineWordsBack.derive(readsOfState(state), key)).toEqual([
+    { messageId: `send-${run2}-1`, text: "Also the header", withdrawn: true },
+  ]);
+  const admitted = held({
+    runs: [engineRun("thread-ada", 1, { end: stopped, startedAt: null })],
+    items: [personItem(run1, 1, "Fix the footer", { delivery: { state: "refused", at: null } })],
+  });
+  expect(thread(admitted)?.messages.map((message) => message.text)).toEqual(["Fix the footer"]);
+  expect(engineWordsBack.derive(readsOfState(admitted), key)).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |         ...(delivery.state === "queued" && item.runId !== null && queued(item.runId) → ...(delivery.state === "queued" && item.runId !== null
+it("PJ-QUEUED-WAITS: A message reads queued only while its run waits in the queue; once admitted, while the Mate saves its snapshot and starts its session, it waits no more", () => {
+  const waiting = { delivery: { state: "queued" as const, at: null } };
+  const queued = held({
+    runs: [
+      engineRun("thread-ada", 1, { state: "running", end: null, endedAt: null }),
+      engineRun("thread-ada", 2, {
+        state: "queued",
+        end: null,
+        admittedAt: null,
+        startedAt: null,
+        endedAt: null,
+      }),
+    ],
+    items: [
+      personItem(run1, 1, "Fix the footer"),
+      personItem("thread-ada/r/2", 1, "Also", waiting),
+    ],
+  });
+  const admitted = held({
+    runs: [
+      engineRun("thread-ada", 1, { state: "admitted", end: null, startedAt: null, endedAt: null }),
+    ],
+    items: [personItem(run1, 1, "Fix the footer", waiting)],
+  });
+  const queuedOf = (state: AccountState) =>
+    thread(state)?.messages.map((message) => (message as { readonly queued?: true }).queued);
+  expect(queuedOf(queued)).toEqual([undefined, true]);
+  expect(queuedOf(admitted)).toEqual([undefined]);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | stream.fault?.outcome === "authoritative-denial"; → stream.fault?.outcome === "definitive-refusal";

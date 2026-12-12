@@ -98,6 +98,8 @@ export interface EngineCallWire {
           readonly conversationId: string;
           readonly commandId: string;
           readonly runId: string | null;
+          /** Takes back the person's message still waiting in `runId`: never a Stop of work. */
+          readonly withdraw?: true;
         }
       | {
           readonly kind: "continue";
@@ -208,6 +210,7 @@ export function makeEngineCallWire(
             request(WS_METHODS.engineStop, {
               ...base,
               ...(command.runId === null ? {} : { runId: command.runId as never }),
+              ...(command.withdraw === true ? { withdraw: true as const } : {}),
             }),
           );
         case "continue":
@@ -549,7 +552,7 @@ export function makeMateEngineOperations(options: {
         }),
         target.commandId,
       ),
-    stop: (target: EngineOperationTarget & { readonly runId?: string }) =>
+    stop: (target: EngineOperationTarget & { readonly runId?: string; readonly withdraw?: true }) =>
       execute(
         {
           kind: "mate-engine-stop",
@@ -562,6 +565,7 @@ export function makeMateEngineOperations(options: {
           conversationId: target.conversationId,
           commandId,
           runId: target.runId ?? null,
+          ...(target.withdraw === true ? { withdraw: true as const } : {}),
         }),
       ),
     continue: (target: EngineOperationTarget) =>

@@ -124,8 +124,8 @@ export interface TimelineRowSharedState {
   onAimMessage?: ((words: string) => void) | null;
   /** Summarises the conversation so far (a long conversation's press); null where it may not. */
   onSummarise?: (() => void) | null;
-  /** Withdraws a message no agent has yet: its queued run ends, stopped by the person. */
-  onWithdrawHeldMessage?: ((runId: string) => void) | null;
+  /** Takes back a message no agent has yet: it goes, unsent, and its words back to the composer. */
+  onWithdrawHeldMessage?: ((messageId: string, runId: string) => void) | null;
   /**
    * Who the person's messages are headed with (`mateAsker`): the owner a read-along viewer reads
    * along with; absent, *You*.

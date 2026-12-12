@@ -68,6 +68,7 @@ import {
   type EngineFact,
 } from "../families/mateEngine.ts";
 import type { ProjectionReads, Projection } from "../store.ts";
+import type { EngineWordsBack } from "./mate/index.ts";
 import { crewSeamWords, crewSessionWord } from "../../zerops/crew/phrases.ts";
 import {
   mateMessageAskedLine,
@@ -241,6 +242,19 @@ const fromKeys = (from: ItemFrom, mateNamesOf: MateNamesOf): Partial<EngineMessa
 type NeverStarted = (runId: string | null) => boolean;
 
 /**
+ * A run whose message its person took back while it waited (Take it back, or their Stop of the
+ * conversation): it ended stopped by a person before it was ever admitted. It draws nothing, no
+ * message and no card, and is never the latest turn: its words went back to the composer.
+ */
+const withdrawnRun = (run: RunRecord): boolean =>
+  run.state === "ended" &&
+  run.end?.kind === "stopped" &&
+  run.end.by.kind === "person" &&
+  run.trigger.kind === "person" &&
+  run.admittedAt === null &&
+  run.startedAt === null;
+
+/**
  * Where a person's message enters the conversation's story. The person's own words stand where
  * they were sent, steered into a run or waiting behind it: part of the work going on, above its
  * card and a line in it, for every agent (the owner, 2026-10-13, again 2026-11-28: "the original
@@ -262,7 +276,7 @@ function messageOf(
   cardOf: CardOf,
   neverStarted: NeverStarted = () => false,
   queued: (runId: string) => boolean = () => false,
-  refusedAtAdmission: NeverStarted = () => false,
+  wentBack: NeverStarted = () => false,
   mateNamesOf: MateNamesOf = () => undefined,
   answerTo: (
     itemId: string,
@@ -276,8 +290,9 @@ function messageOf(
   };
   switch (item.kind) {
     case "person": {
-      // Refused before anything of its run ran (admission): its words go back to its sender.
-      if (item.delivery.state === "refused" && refusedAtAdmission(item.runId)) return null;
+      // Refused before anything of its run ran (admission), or taken back while it waited: its
+      // words go back to its sender.
+      if (item.delivery.state === "refused" && wentBack(item.runId)) return null;
       // An answer to a question asked by message stands on that question, as every agent's does.
       if (item.from.kind === "answer") return null;
       // Its own run started: it waits no more, whatever its delivery says yet (it lags the run's
@@ -295,8 +310,11 @@ function messageOf(
         updatedAt: storyAt,
         // A message whose run ended before it began names no run, as a V1 message no run took.
         ...(neverStarted(item.runId) ? { turnId: null } : {}),
-        ...(delivery.state === "queued" ? { queued: true as const } : {}),
-        ...(item.runId !== null && queued(item.runId) ? { heldRunId: item.runId } : {}),
+        // Queued while its run waits in the engine's queue, behind another run or a usage
+        // limit: once admitted, the run is the Mate taking it up (its snapshot, its session).
+        ...(delivery.state === "queued" && item.runId !== null && queued(item.runId)
+          ? { queued: true as const, heldRunId: item.runId }
+          : {}),
         id: MessageId.make(personMessageId(item)),
         role: "user",
         text: item.text,
@@ -1200,7 +1218,10 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     run.trigger.kind === "wake" &&
     run.trigger.cause === "compaction";
   // A run folded into a later one's turn draws no card either: its message stands with that run's.
-  const runs = every.filter((run) => !hidden(run) && run.end?.kind !== "folded");
+  // Nor does one whose message its person took back (`withdrawnRun`).
+  const runs = every.filter(
+    (run) => !hidden(run) && run.end?.kind !== "folded" && !withdrawnRun(run),
+  );
   // The run whose card each run draws on, oldest first: the first of the runs it continues. A run
   // that goes on with a card's work — a turn the agent opened itself as a background job ended, a
   // note of work lost, a restart's or a usage limit's continuation — draws its own card once a run
@@ -1263,7 +1284,12 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   // The turn is the live run; a queued run is a message waiting its turn (behind a working run, or
   // held by a usage-limit pause), never the work Stop ends.
   const activeRun = header?.activeRunId == null ? null : (byId.get(header.activeRunId) ?? null);
-  const latestRun = header?.latestRunId == null ? null : (byId.get(header.latestRunId) ?? null);
+  const newestRun = header?.latestRunId == null ? null : (byId.get(header.latestRunId) ?? null);
+  // A message taken back never happened: the latest turn is the one before it.
+  const latestRun =
+    newestRun !== null && withdrawnRun(newestRun)
+      ? (every.findLast((run) => run.ordinal < newestRun.ordinal && !withdrawnRun(run)) ?? null)
+      : newestRun;
   const compacting = activeRun !== null && hidden(activeRun);
   const active = compacting ? null : activeRun;
   // The turn the compaction joined stays the latest one, over as it ended.
@@ -1293,6 +1319,10 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     turnRunOf,
     latest,
     turn: compacting ? { ...turn, status: "ready" as const } : turn,
+    withdrawn: (runId: string): boolean => {
+      const run = byId.get(runId);
+      return run !== undefined && withdrawnRun(run);
+    },
   };
 }
 
@@ -1358,7 +1388,7 @@ export function engineThreadOf(
   if (conversation.kind !== "known") return null;
   const { header } = conversation.value;
   const conversationKey = engineConversationId(key);
-  const { runs, rootOf, cardOf, messageCardOf, turnRunOf, latest, turn } = cardsOf(
+  const { runs, rootOf, cardOf, messageCardOf, turnRunOf, latest, turn, withdrawn } = cardsOf(
     read,
     conversationKey,
     header,
@@ -1384,10 +1414,14 @@ export function engineThreadOf(
     if (named === undefined || named.name === "" || !named.settled) return undefined;
     return { mateName: named.name, projectName: named.app ?? "" };
   };
-  // Only admission ends a run failed before anything of it ran.
-  const refusedAtAdmission: NeverStarted = (runId) => {
+  // Only admission ends a run failed before anything of it ran; a run taken back while it waited
+  // ended before it was admitted.
+  const wentBack: NeverStarted = (runId) => {
     const turnRun = turnRunOf(runId);
-    return neverStarted(runId) && turnRun !== null && runById.get(turnRun)?.end?.kind === "failed";
+    if (turnRun === null) return false;
+    return (
+      withdrawn(turnRun) || (neverStarted(runId) && runById.get(turnRun)?.end?.kind === "failed")
+    );
   };
   // A call whose work the person stopped: Stop ends the call failed and the work stopped.
   const stoppedCalls = new Set(
@@ -1419,7 +1453,7 @@ export function engineThreadOf(
       item.kind === "person" ? messageCardOf : cardOf,
       neverStarted,
       (runId) => runById.get(runId)?.state === "queued",
-      refusedAtAdmission,
+      wentBack,
       mateNamesOf,
       (itemId) => answers.get(itemId),
       (runId) => runById.get(turnRunOf(runId) ?? runId)?.startedAt ?? null,
@@ -1555,8 +1589,6 @@ export interface EngineRunCard {
   /** Calls the active run is waiting on, straight from its open items. */
   readonly liveCalls: ReadonlyArray<EngineLiveCall>;
   readonly openerMessageId?: string;
-  /** Its message, refused before anything of it ran: the words go back to the composer. */
-  readonly refused?: { readonly messageId: string; readonly text: string };
   readonly state?: ConversationRow["state"];
   /** Its run is at work (`conversationAtWork` of `state`): only the latest run's card can be. */
   readonly atWork?: true;
@@ -1603,7 +1635,6 @@ export const engineRunCards: Projection<
         limitWaits: ReadonlyArray<EngineLimitWait>;
         liveCalls: EngineLiveCall[];
         openerMessageId?: string;
-        refused?: { messageId: string; text: string };
         state?: ConversationRow["state"];
         atWork?: true;
         holdsWork?: true;
@@ -1659,16 +1690,8 @@ export const engineRunCards: Projection<
         "mateEngineItem",
         engineFactId(key.environmentId, first.trigger.itemId),
       );
-      if (opener.kind === "known" && opener.value.kind === "person") {
+      if (opener.kind === "known" && opener.value.kind === "person")
         card.openerMessageId = personMessageId(opener.value);
-        if (
-          opener.value.delivery.state === "refused" &&
-          first.state === "ended" &&
-          first.startedAt === null &&
-          first.end?.kind === "failed"
-        )
-          card.refused = { messageId: card.openerMessageId, text: opener.value.text };
-      }
     }
     const row = read.fact("mateEngineRow", engineFactId(key.environmentId, key.conversationId));
     if (row.kind === "known" && row.value.latestRun !== null) {
@@ -1682,6 +1705,39 @@ export const engineRunCards: Projection<
     return cards;
   },
 };
+
+const NO_WORDS_BACK: ReadonlyArray<EngineWordsBack> = Object.freeze([]);
+
+/**
+ * A conversation's messages whose words went back to their sender, oldest first: the mate door's
+ * `engineWordsBack`.
+ */
+export function wordsBackOf(
+  read: ProjectionReads,
+  key: EngineConversationKey,
+): ReadonlyArray<EngineWordsBack> {
+  const id = engineConversationId(key);
+  if (read.fact("mateEngineConversation", id).kind !== "known") return NO_WORDS_BACK;
+  const runs = new Map(
+    valuesOf(read, "mateEngineRun", "engineRunsIn", id).map((run) => [run.id as string, run]),
+  );
+  const back = valuesOf(read, "mateEngineItem", "engineItemsIn", id)
+    .sort((left, right) => left.seq - right.seq)
+    .flatMap((item): EngineWordsBack[] => {
+      if (item.kind !== "person" || item.runId === null || item.delivery.state !== "refused")
+        return [];
+      const own = runs.get(item.runId);
+      // A message folded into a later run's turn went, or went back, with that run.
+      const run = own?.end?.kind === "folded" ? runs.get(own.end.into) : own;
+      if (run === undefined) return [];
+      const withdrawn = withdrawnRun(run);
+      const refused = run.state === "ended" && run.startedAt === null && run.end?.kind === "failed";
+      return withdrawn || refused
+        ? [{ messageId: personMessageId(item), text: item.text, withdrawn }]
+        : [];
+    });
+  return back.length === 0 ? NO_WORDS_BACK : back;
+}
 
 /**
  * Whether the latest run's card says `error` itself: a run that broke off once it ran draws its
