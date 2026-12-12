@@ -164,6 +164,11 @@ export interface GroupFlowInput {
    * HQ holds at most one production, so it stands only while there is no production here.
    */
   readonly outside?: { readonly addresses: ReadonlyArray<GroupFlowAddress> } | undefined;
+  /**
+   * Its production deleted in Zerops while HQ still records it (`goneEnvironments`), since when HQ
+   * saw it gone; it stands only while there is no production here.
+   */
+  readonly gone?: { readonly since: string } | undefined;
 }
 
 export interface GroupFlowMain {
@@ -226,6 +231,8 @@ export type GroupFlowProduction =
       /** Its place's doors (`applicationPlaces`): the address somebody gave, where one was given. */
       readonly addresses: ReadonlyArray<GroupFlowAddress>;
     }
+  /** Its production was deleted in Zerops (HQ's `goneEnvironments`): gone, never not added. */
+  | { readonly kind: "gone"; readonly since: string }
   /** HQ sent a production this build cannot read: it is there, and its standing is not told. */
   | { readonly kind: "unread"; readonly line: string }
   /** Its creation is under way and the listing does not hold it yet; nothing is offered. */
@@ -480,9 +487,8 @@ function productionOf(stop: GroupFlowStop | undefined, input: GroupFlowInput): G
   if (stop === undefined) {
     if (unreadPlaces(input).production) return { kind: "unread", line: UNREAD_ENVIRONMENT_LINE };
     // A production of its own, held, unread or being made, wins over what somebody said.
-    return input.outside == null
-      ? { kind: "absent" }
-      : { kind: "outside", addresses: input.outside.addresses };
+    if (input.outside != null) return { kind: "outside", addresses: input.outside.addresses };
+    return input.gone == null ? { kind: "absent" } : { kind: "gone", since: input.gone.since };
   }
   if (stop.git !== undefined)
     return {

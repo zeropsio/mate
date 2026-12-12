@@ -564,6 +564,19 @@ it("PJ174: An organization whose applications the tree draws none of is the pers
       1,
     ],
     [
+      "its production deleted in Zerops",
+      [
+        holding({
+          goneEnvironments: [
+            { id: "gone-production", tier: "production", since: "2026-12-12T17:50:55.000Z" },
+          ],
+        }),
+      ],
+      [],
+      false,
+      1,
+    ],
+    [
       "a deletion of it that HQ still shows",
       [
         holding({

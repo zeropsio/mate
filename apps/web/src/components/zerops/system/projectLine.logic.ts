@@ -191,7 +191,7 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
 
   // Stations: the project's setup, and nothing else.
   const { line: stageLine, followsMain } = lineStage(input);
-  const absent = flow.production.kind === "absent";
+  const absent = flow.production.kind === "absent" || flow.production.kind === "gone";
   // Deployed outside Mate: nothing here releases it, and nothing waits before it.
   const outside = flow.production.kind === "outside";
   const stageName = stageLine === undefined ? undefined : placeLabel(stageLine);

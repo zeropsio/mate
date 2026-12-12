@@ -126,6 +126,7 @@ export const WORK_PLACE_WORDS = {
   noPicture: "No picture yet",
   openInNewTab: "Open it in a new tab",
   none: "not added",
+  gone: "deleted in Zerops",
   live: (tag: string, moment?: string) => (moment ? `${tag} · since ${moment}` : tag),
   release: (tag: string) => `Production runs ${tag}`,
   stoppedAt: (step: number) => `stopped at step ${step}`,

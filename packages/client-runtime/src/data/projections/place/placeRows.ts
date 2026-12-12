@@ -78,7 +78,10 @@ export interface PlaceRowRead {
    * first of them by title and how many more.
    */
   readonly change: PlaceRowChange | undefined;
-  /** When it took what it runs, as the platform or HQ recorded it (an ISO time). */
+  /**
+   * When it took what it runs, as the platform or HQ recorded it (an ISO time); for a production
+   * deleted in Zerops, since when HQ saw it gone.
+   */
   readonly when: string | undefined;
   /** Why it stands where it does, where its state alone does not say. */
   readonly why: string | undefined;
@@ -132,6 +135,8 @@ const PLACE_ROW_WORDS = {
   outsideWhy: "Mate puts nothing live here",
   noAccess: "No access",
   noAccessWhy: "You have no access to it",
+  gone: "Deleted in Zerops",
+  goneWhy: "Its Zerops project is gone; putting a release live makes a new Production",
   runsMerged: "Runs what is merged",
   noAddress: "No public address yet",
   notReachable: "Address not reachable from outside yet",
@@ -192,6 +197,7 @@ export interface PlaceRowsFacts {
   readonly production:
     | { readonly kind: "place"; readonly place: PlaceRowFacts }
     | { readonly kind: "absent" }
+    | { readonly kind: "gone"; readonly since: string }
     | { readonly kind: "outside"; readonly open: ReadonlyArray<PlaceRowAddress> }
     | { readonly kind: "coming" };
   readonly stages: ReadonlyArray<PlaceRowFacts>;
@@ -349,7 +355,8 @@ function emptyRow(id: string, kind: PlaceRowRead["kind"]): PlaceRowRead {
 }
 
 /**
- * Every place of an application as one row: Production (live, failed, not live yet, outside Mate,
+ * Every place of an application as one row: Production (live, failed, not live yet, deleted in
+ * Zerops, outside Mate,
  * or out of the reader's reach with Ask for read access), each Stage (or none, with Add a Stage),
  * then Dev. Each action is offered only where HQ offers it. Put it live is production's own row's
  * on the project's card and page, never offered here.
@@ -372,22 +379,31 @@ export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
                 state: word(PLACE_ROW_WORDS.settingUp, "info", true),
               },
             ]
-          : facts.production.kind === "outside"
+          : facts.production.kind === "gone"
             ? [
                 {
                   ...emptyRow("production", "production"),
-                  state: word(PLACE_ROW_WORDS.outside, "neutral"),
-                  why: PLACE_ROW_WORDS.outsideWhy,
-                  addresses: facts.production.open.slice(0, PLACE_ROW_ADDRESSES),
-                  addressCount: facts.production.open.length,
+                  state: word(PLACE_ROW_WORDS.gone, "warning"),
+                  why: PLACE_ROW_WORDS.goneWhy,
+                  when: facts.production.since,
                 },
               ]
-            : [
-                {
-                  ...emptyRow("production", "production"),
-                  state: word(PLACE_ROW_WORDS.notLive, "neutral"),
-                },
-              ];
+            : facts.production.kind === "outside"
+              ? [
+                  {
+                    ...emptyRow("production", "production"),
+                    state: word(PLACE_ROW_WORDS.outside, "neutral"),
+                    why: PLACE_ROW_WORDS.outsideWhy,
+                    addresses: facts.production.open.slice(0, PLACE_ROW_ADDRESSES),
+                    addressCount: facts.production.open.length,
+                  },
+                ]
+              : [
+                  {
+                    ...emptyRow("production", "production"),
+                    state: word(PLACE_ROW_WORDS.notLive, "neutral"),
+                  },
+                ];
   const hiddenStages = facts.hidden.filter(({ tier }) => tier === "stage");
   const stages: ReadonlyArray<PlaceRowRead> = [
     ...facts.stages.map((stage) => placeRow(stage, "stage")),
@@ -536,7 +552,9 @@ export function placeRowsOfApplication(
           ? { kind: "outside", open: openAddresses(production.addresses) }
           : production.kind === "absent"
             ? { kind: "absent" }
-            : { kind: "coming" },
+            : production.kind === "gone"
+              ? { kind: "gone", since: production.since }
+              : { kind: "coming" },
     stages: flow.stages.map((stop) => factsOf(stop, false)),
     hidden,
     asked: new Set(

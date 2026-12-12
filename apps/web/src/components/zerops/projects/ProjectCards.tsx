@@ -760,7 +760,7 @@ function ProjectCard<T>({
     line.kind === "stage" && settingUp !== undefined ? settingUpLine(line, settingUp) : line,
   );
   const production = lines.find((line) => line.kind === "production");
-  const notLive = flow.production.kind === "absent";
+  const notLive = flow.production.kind === "absent" || flow.production.kind === "gone";
   // Production's one slot (`ProductionRow`): Put it live and its run, or its own line.
   const slot = useProductionSlot(group.groupId, props.productionOffer?.(entry) ?? "none");
   // A broken production first, the most urgent; then its Mates' asks; then its changes to review.

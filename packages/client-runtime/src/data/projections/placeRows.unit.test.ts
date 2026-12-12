@@ -42,6 +42,25 @@ const facts = (fields: Partial<PlaceRowsFacts>): PlaceRowsFacts => ({
 const rowOf = (read: ReturnType<typeof placeRowsOf>, kind: "stage" | "production") =>
   read.rows.find((row) => row.kind === kind);
 
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | state: word(PLACE_ROW_WORDS.gone, "warning"), → state: word(PLACE_ROW_WORDS.notLive, "neutral"),
+it("PJ-GONE: A Production deleted in Zerops says it is deleted, since when, and that putting a release live makes a new one, never Not live yet; breaks: a deleted production reads as one not live yet", () => {
+  const row = rowOf(
+    placeRowsOf(facts({ production: { kind: "gone", since: "2026-12-12T17:50:55.000Z" } })),
+    "production",
+  );
+  expect({
+    state: row?.state?.word,
+    tone: row?.state?.tone,
+    when: row?.when,
+    why: row?.why,
+  }).toEqual({
+    state: "Deleted in Zerops",
+    tone: "warning",
+    when: "2026-12-12T17:50:55.000Z",
+    why: "Its Zerops project is gone; putting a release live makes a new Production",
+  });
+});
+
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts | projectId: facts.projectId, → projectId: undefined,
 it("PJ358: A Stage's or Production's row names its project on Zerops where the reader reads it there, so the row opens it on Platform; breaks: Settings gives no way from a place to its project on Zerops", () => {
   const read = placeRowsOf(

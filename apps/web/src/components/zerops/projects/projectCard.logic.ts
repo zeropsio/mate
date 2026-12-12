@@ -276,6 +276,7 @@ export interface PlaceLine {
 
 const PRODUCTION_DOT: Record<ProductionStanding["kind"], PlaceDot> = {
   none: "none",
+  gone: "none",
   offered: "none",
   live: "running",
   releasing: "releasing",

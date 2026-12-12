@@ -299,7 +299,9 @@ export function applicationSites(input: {
   const productionStop = "stop" in flow.production ? flow.production.stop : undefined;
   const line: SitesLine = {
     production:
-      flow.production.kind === "absent" || flow.production.kind === "outside"
+      flow.production.kind === "absent" ||
+      flow.production.kind === "gone" ||
+      flow.production.kind === "outside"
         ? undefined
         : {
             git: productionStop?.git,
