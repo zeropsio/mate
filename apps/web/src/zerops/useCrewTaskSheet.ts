@@ -118,15 +118,25 @@ export function useCrewTaskSheet(
   const face = crewmateFace(task.owner, owner);
   const lead = view.lead === null ? undefined : crewmateFace(view.lead.crewmate.handle, view.lead);
   const mateName = mate.kind === "mate" ? mate.mate.name : "the Mate";
-  const story = crewPieceStory(task, snapshot.attention, {
-    builder: face.name,
-    lead: lead?.name,
-    mate: mateName,
-    person:
-      task.createdBy === null || task.createdBy === viewerId
-        ? "you"
-        : (nameOf(task.createdBy) ?? "someone"),
-  });
+  const nameOfCrewmate = (handle: string) =>
+    view.crewmates.find((row) => row.crewmate.handle === handle)?.crewmate.displayName ?? handle;
+  const story = crewPieceStory(
+    task,
+    snapshot.attention,
+    {
+      builder: face.name,
+      lead: lead?.name,
+      mate: mateName,
+      person:
+        task.createdBy === null || task.createdBy === viewerId
+          ? "you"
+          : (nameOf(task.createdBy) ?? "someone"),
+    },
+    // The review pieces that judged it, each verdict a moment of its own.
+    snapshot.board.tasks
+      .filter((other) => other.reviews === task.id && other.verdict !== undefined)
+      .map((other) => ({ reviewer: nameOfCrewmate(other.owner), verdict: other.verdict })),
+  );
   return {
     showFailed: owner == null ? null : crewShowFailedWords(owner.crewmate),
     reviews: (() => {
@@ -149,10 +159,7 @@ export function useCrewTaskSheet(
     review: (() => {
       if (task.review === null) return null;
       const by = task.review.by;
-      const reviewer =
-        by === null
-          ? null
-          : (view.crewmates.find((row) => row.crewmate.handle === by)?.crewmate.displayName ?? by);
+      const reviewer = by === null ? null : nameOfCrewmate(by);
       const report = snapshot.board.tasks
         .findLast((other) => other.reviews === task.id && other.owner === by)
         ?.report?.trim();

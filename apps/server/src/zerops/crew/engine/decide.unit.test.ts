@@ -3246,9 +3246,35 @@ it("CD-REVIEWDONE: A review piece is done once its reviewer reports, its verdict
   expect([review?.state, review?.reviews, review?.verdict, w.task(1).state]).toEqual([
     "reviewed",
     w.task(1).id,
-    { verdict: "reject", note: "Not green." },
+    { verdict: "reject", note: "Not green.", at: isoAt(w.task(2).updatedAt) },
     "working",
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts |           : { report: reported, review: null }, →           : { report: reported },
+it("CD-REBUILT: A piece sent back and built again carries no verdict on its new version, and its reviewer's send-back stays on the review piece with its time; breaks: the rebuilt piece's sheet leads with the old send-back and offers only Accept it anyway", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), reader("reviewer")));
+  w.press({ _tag: "start", ...OPTIONS, landing: "person" }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "Button");
+  w.start("backend");
+  reviewPlanned(w, "#1");
+  finish(w, "backend");
+  w.run("reviewer");
+  w.tool("reviewer", { tool: "review", input: { task: 1, verdict: "reject", note: "Not green." } });
+  w.tool("reviewer", { tool: "report", input: { status: "done", summary: "Rejected." } });
+  w.end("reviewer");
+  const sentBack = w.task(1).review;
+  w.advance(60_000);
+  w.run("backend");
+  finish(w, "backend");
+  const tasks = crewSnapshotOf(w.state, VIEW).board.tasks;
+  const piece = tasks.find((task) => task.id === w.task(1).id);
+  const review = tasks.find((task) => task.id === w.task(2).id);
+  expect([sentBack?.verdict, piece?.review, review?.verdict?.verdict, review?.verdict?.at]).toEqual(
+    ["reject", null, "reject", isoAt(w.task(2).updatedAt)],
+  );
 });
 
 // witness: apps/server/src/zerops/crew/engine/state.ts | run.draft?.branch ?? run.lands?.find((land) => land.host === member.host)?.branch ?? null → null

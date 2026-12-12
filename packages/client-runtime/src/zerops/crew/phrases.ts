@@ -2084,6 +2084,8 @@ export const CREW_PIECE_HISTORY_WORDS = {
   given: (person: string) => `Given by ${person}`,
   accepted: "Accepted into the plan",
   answered: (builder: string) => `${crewPossessive(builder)} question answered`,
+  sentBack: (reviewer: string) => `Sent back by ${reviewer}`,
+  checked: (reviewer: string) => `Checked by ${reviewer}`,
   built: (builder: string) => `Built by ${builder}`,
   added: (mate: string) => `Added to ${crewPossessive(mate)} code`,
 } as const;

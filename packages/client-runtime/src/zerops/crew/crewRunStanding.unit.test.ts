@@ -362,6 +362,28 @@ it("CA52: A piece's sheet times its Worked step from its latest attempt's start 
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |       at: verdict?.at, →       at: undefined,
+it("CA-SENTBACK: A piece's history tells each reviewer's verdict at its time, a send-back it was built again after among them; breaks: a piece sent back and rebuilt reads as built once, its send-back left out", () => {
+  const names = { builder: "Edda", lead: "Nell", mate: "Lark", person: "you" };
+  const story = crewPieceStory(
+    task(2, "ready", { source: "lead", createdAt: at("14:03"), startedAt: at("14:20") }),
+    [need("ready-to-land", { id: "this", taskId: "piece-2", at: at("14:30") })],
+    names,
+    [
+      {
+        reviewer: "Wren",
+        verdict: { verdict: "reject", note: "The sky jumps.", at: at("14:15") },
+      },
+      { reviewer: "Wren", verdict: { verdict: "accept", note: "" } },
+    ],
+  );
+  expect(story.history).toEqual([
+    { words: "Planned by Nell", at: at("14:03") },
+    { words: "Sent back by Wren", at: at("14:15") },
+    { words: "Built by Edda", at: at("14:30") },
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   return total > 1 ? { done, total } : null; →   return total > 0 ? { done, total } : null;
 it("CA57: A run's pieces are counted only where it has more than one: a run of one piece, building or in, and a run with none have no count; breaks: a run of one piece shows an empty meter and 0/1 beside its building piece, then a full one and 1/1", () => {
   expect([

@@ -263,14 +263,16 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
       );
     }
     case "done": {
-      // A built piece reported again merges and checks again, its verdict and landing asked anew.
+      // A piece reported again is a new version: it merges and checks again, and a verdict on the
+      // one before — a send-back its rework answered — is no verdict on it. A built piece's landing
+      // is asked anew too.
       const merging = step(
         b,
         open,
         { type: "report-done" },
         BUILT_STATES.has(open.state)
           ? { report: reported, review: null, wait: null, landAs: null }
-          : { report: reported },
+          : { report: reported, review: null },
       );
       if (merging === undefined) return replyError(b, `#${open.number} is ${open.state}.`);
       if (b.state.heldLandings[open.id] !== undefined) {

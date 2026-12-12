@@ -144,21 +144,31 @@ const reviewed = (sentBack: boolean) => ({
   },
 });
 
+/** Juno's piece built again after Wren sent it back: the send-back is its history's now. */
+const REBUILT_HISTORY = [
+  { words: "Planned by Nell", at: "2026-11-06T13:40:00.000Z" },
+  { words: "Accepted into the plan", at: "2026-11-06T13:41:00.000Z" },
+  { words: "Sent back by Wren", at: "2026-11-06T13:52:00.000Z" },
+  { words: "Built by Juno", at: "2026-11-06T14:01:00.000Z" },
+];
+
 function Crew({
   over,
   conflicts = NO_CONFLICTS,
   review,
+  history = [],
 }: {
   readonly over?: Partial<CrewTask>;
   readonly conflicts?: ReadonlyArray<string>;
   readonly review?: ReturnType<typeof reviewed>;
+  readonly history?: ReadonlyArray<{ readonly words: string; readonly at: string }>;
 }) {
   return (
     <CrewTaskReviewView
       conflicts={conflicts}
       review={review}
       face={{ name: "Juno", tint: "sky", face: "idle" }}
-      history={[]}
+      history={history}
       mateName="Fen"
       onAsk={noop}
       onClose={noop}
@@ -315,6 +325,7 @@ export const changeReviewFixtures = {
   "crew-sent-back": {
     sheet: <Crew over={{ state: "rework", reason: "Sent back" }} review={reviewed(true)} />,
   },
+  "crew-rebuilt": { sheet: <Crew history={REBUILT_HISTORY} /> },
 } satisfies Record<
   (typeof states.states)[number]["id"],
   ChangeReviewStageProps | EvidenceFixture<ChangeReviewStageProps>

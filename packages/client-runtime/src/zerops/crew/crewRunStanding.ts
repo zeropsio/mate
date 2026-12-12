@@ -172,8 +172,9 @@ const REVIEW_WAIT: ReadonlySet<CrewAttention["kind"]> = new Set([
  * A crew piece as its own sheet tells it: how long its builder took to build it, from its latest
  * attempt's start to when it came to the person to accept (or, once in, to when it went in), and
  * what happened to it, oldest first: who planned or gave it, its Accept into the plan, the
- * question answered on it, built (while it waits to be accepted), added to its Mate's code. A
- * moment with no time is not told.
+ * question answered on it, each reviewer's verdict on it (its `reviews`: a send-back it was built
+ * again after, too), built (while it waits to be accepted), added to its Mate's code. A moment
+ * with no time is not told.
  */
 export function crewPieceStory(
   task: CrewTask,
@@ -185,6 +186,7 @@ export function crewPieceStory(
     /** Who gave it, where a person did. */
     readonly person: string;
   },
+  reviews: ReadonlyArray<{ readonly reviewer: string; readonly verdict: CrewTask["verdict"] }> = [],
 ): {
   readonly builtMs: number | undefined;
   readonly history: ReadonlyArray<{ readonly words: string; readonly at: string }>;
@@ -208,6 +210,10 @@ export function crewPieceStory(
     },
     { words: words.accepted, at: task.acceptedAt },
     { words: words.answered(names.builder), at: task.answered?.at },
+    ...reviews.map(({ reviewer, verdict }) => ({
+      words: verdict?.verdict === "reject" ? words.sentBack(reviewer) : words.checked(reviewer),
+      at: verdict?.at,
+    })),
     { words: words.built(names.builder), at: readyAt },
     { words: words.added(names.mate), at: task.landedAt ?? undefined },
   ];

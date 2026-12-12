@@ -195,7 +195,14 @@ const toTask = (state: CrewState, task: TaskRecord): CrewTask => {
     ...(task.reviews === undefined ? {} : { reviews: task.reviews }),
     ...(task.verdict === undefined
       ? {}
-      : { verdict: { verdict: task.verdict.verdict, note: task.verdict.note } }),
+      : {
+          verdict: {
+            verdict: task.verdict.verdict,
+            note: task.verdict.note,
+            // A review piece moves no more once its reviewer reported: its last move is the verdict's.
+            ...(task.state === "reviewed" ? { at: iso(task.updatedAt) } : {}),
+          },
+        }),
     ...(task.state === "review" && builtReviewOf(state, task) === "readers"
       ? { reviewing: reviewsUnderWay(state, task).map((review) => review.owner) }
       : {}),
