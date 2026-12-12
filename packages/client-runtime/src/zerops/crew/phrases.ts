@@ -1325,10 +1325,11 @@ export const CREW_WORDS = {
   /** Under a crewmate the Mate proposes that it does not have yet. */
   proposedNew: "New",
   /**
-   * Over the values every task the crew takes holds, wherever they are set: the crew takes many
-   * tasks, and each one stops at its own spend and hours.
+   * Over the values one task holds, wherever a task is given: on its card as a crew is proposed for
+   * it, on Give it a task, and on the Board's Take. A crew takes many tasks and each one stops at
+   * its own spend and hours, so a crew's own surfaces say none.
    */
-  mayUse: "Each task may use",
+  mayUse: "This task may use",
   /** What each task holds, as the values row says it. */
   noLimit: "No limit",
   /** What it asks first, said on its switch: the lead's plan waits for the person's Accept. */
