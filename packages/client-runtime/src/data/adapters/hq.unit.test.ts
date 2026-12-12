@@ -977,6 +977,34 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/streamMachine.ts | : (state.failedBefore ?? 0) + 1; → : 0;
+it.effect(
+  "AD-DROPLOOP: A socket that answers HQ's navigation and drops every time is tried again on the growing backoff, and the menu hears HQ unavailable instead of waiting on it",
+  () =>
+    Effect.gen(function* () {
+      const { store, fixture, link, fiber } = yield* opened("v9");
+      let answered = 0;
+      for (let tick = 0; tick < 600; tick++) {
+        if (fixture.opens() > answered) {
+          answered = fixture.opens();
+          yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset"));
+          yield* settle;
+          yield* fixture.drop({ outcome: "transient", message: "HQ's stream closed (1006)." });
+          yield* settle;
+        }
+        yield* TestClock.adjust("100 millis");
+        yield* settle;
+      }
+      // A minute of sockets that each opened, answered and dropped: 1+2+4+8+16+32 s apart at most.
+      expect(fixture.opens()).toBeLessThanOrEqual(8);
+      const navigation = hqNavigation.derive(readsOfState(store.state()), "v9");
+      expect(navigation.capped).toBe(true);
+
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/hq.ts | if (commitCursor === undefined) positions.delete(scopeKey); → if (commitCursor === undefined) void scopeKey;
 it.effect(
   "AD137: A delivery that names no position ends resuming from the one before it: the next socket asks the navigation from position 0",

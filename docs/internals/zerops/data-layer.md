@@ -75,7 +75,9 @@ a cadence in case it did.
 Projections are pure functions over keyed facts, source coverage, access and operations. Surfaces
 read projections, express demand and submit intents. They do not own a second remote cache, infer
 person facts from credentials or substitute clock order for source order. Retry policy belongs to
-the shared stream supervisor. Automatic recovery is visible and bounded in rate while demanded.
+the shared stream supervisor. Automatic recovery is visible and bounded in rate while demanded: a connection that opens,
+answers and drops again within a minute keeps its failure streak, so it backs off to the cap and
+its surfaces say it is unavailable instead of reconnecting every second.
 Every wait has a deadline or names its next action. A first answer awaited on a connection
 that holds may be bounded by that connection's liveness instead: a source still working there is
 slow, not down, said as slow and never asked again meanwhile. A definitive refusal stops automatic recovery

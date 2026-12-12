@@ -96,6 +96,13 @@ export interface StreamState {
   /** When it last stopped being live, while it is not live again: when an outage began. */
   readonly lostAt?: number;
   /**
+   * When a root last became live, and the failures it had before: a live shorter than
+   * {@link STREAM_POLICY.steadyLiveMs} does not end the streak, so a socket that opens, answers
+   * and drops again is retried on the growing backoff, not every second forever.
+   */
+  readonly liveSince?: number;
+  readonly failedBefore?: number;
+  /**
    * It stopped being live less than {@link STREAM_POLICY.reconnectGraceMs} ago and is reconnecting:
    * what it held stands as current ({@link liveOrHeld}). HQ ends every segment on purpose and a
    * socket blinks; neither is an outage until the grace runs out.
@@ -200,6 +207,11 @@ export const STREAM_POLICY = {
    * end re-confirms in 90–270 ms, a dropped socket's first retry within about a second.
    */
   reconnectGraceMs: 5_000,
+  /**
+   * How long a root must stay live before losing it starts a new failure streak: the longest wait
+   * between attempts. A shorter live is one more failed attempt of the streak it ended.
+   */
+  steadyLiveMs: 60_000,
 } as const;
 
 /** What a connection or scope that passed its deadline says to the person. */
@@ -272,10 +284,14 @@ function fail(
     });
   if (!state.demanded)
     return settle({ ...state, phase: "paused", fault, next: { kind: "await-demand" } });
-  // Losing an established root transport starts recovery; it is not a failed attempt. A defect is.
-  const failures =
-    state.failures +
-    (state.parent === null && state.phase === "live" && fault.defect !== true ? 0 : 1);
+  // Losing an established root transport starts recovery; it is not a failed attempt. A defect is,
+  // and so is losing a live that did not last: it continues the streak it ended.
+  const lostLive = state.parent === null && state.phase === "live" && fault.defect !== true;
+  const failures = !lostLive
+    ? state.failures + 1
+    : now - (state.liveSince ?? -Infinity) >= STREAM_POLICY.steadyLiveMs
+      ? 0
+      : (state.failedBefore ?? 0) + 1;
   const defects = (state.defects ?? 0) + (fault.defect === true ? 1 : 0);
   // A child's session is its parent's: it waits for the parent's next attempt. Its own read
   // failing transiently is its own: it retries alone, on the one policy.
@@ -454,6 +470,8 @@ function step(state: StreamState, event: StreamEvent, now: number): StreamTransi
             ...state,
             phase: "live",
             failures: 0,
+            liveSince: now,
+            failedBefore: state.failures,
             repaired: false,
             fault: null,
             ...(event.readAt === undefined ? {} : { readAt: event.readAt }),

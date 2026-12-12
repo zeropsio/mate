@@ -1,4 +1,4 @@
-import { expect, it } from "vite-plus/test";
+import { assert, expect, it } from "vite-plus/test";
 import {
   initialStream,
   liveOrHeld,
@@ -138,4 +138,34 @@ it("ST-READAT: A stream keeps when its source answered what it holds through a l
     [{ kind: "baseline-committed", readAt: 7_200 }, 7_200],
   ]);
   expect([answered.readAt, lost.readAt, again.readAt]).toEqual([1_000, 1_000, 7_200]);
+});
+
+// witness: packages/client-runtime/src/data/streamMachine.ts | : (state.failedBefore ?? 0) + 1; → : 0;
+it("ST-SHORTLIVE: A root lost soon after it went live continues its failure streak; one live for a minute starts a new one", () => {
+  const drop = {
+    kind: "fault",
+    jitter: 1,
+    fault: { outcome: "transient", message: "1006" },
+  } as const;
+  let state = connecting;
+  let now = 0;
+  const waits: number[] = [];
+  for (let i = 0; i < 8; i++) {
+    state = transition(state, { kind: "handshake" }, now).state;
+    state = transition(state, { kind: "baseline-committed" }, now).state;
+    expect(state.phase).toBe("live");
+    now += 300;
+    state = transition(state, drop, now).state;
+    assert(state.next.kind === "retry");
+    waits.push(state.next.at - now);
+    now = state.next.at;
+    state = transition(state, { kind: "retry-due" }, now).state;
+  }
+  expect(waits).toEqual([1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 60_000, 60_000]);
+  state = transition(state, { kind: "handshake" }, now).state;
+  state = transition(state, { kind: "baseline-committed" }, now).state;
+  now += 60_000;
+  state = transition(state, drop, now).state;
+  assert(state.next.kind === "retry");
+  expect(state.next.at - now).toBe(1_000);
 });
