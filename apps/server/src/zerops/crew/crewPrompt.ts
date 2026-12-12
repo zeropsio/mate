@@ -11,9 +11,11 @@
  * model change never touches the prompt; the brief and job text change it
  * only through their versions.
  *
- * The rules are written as facts, since the prompt stays in force after every
- * compaction while the project CLAUDE.md, re-read from disk, keeps teaching
- * `/var/www/<host>/` and `ssh <host> "cd /var/www && …"` (CONCEPT §3A.3).
+ * The rules are written as facts and name the writer's copy, since the prompt
+ * stays in force after every compaction while the project guidance, re-read
+ * from disk, names the service's tree (`/var/www/<host>/`). A command runs
+ * as zcp's guidance runs every dev copy's, through `zcp run <host>`
+ * (zeropsio/zcp:docs/spec-mate.md §6.9a); the rules restate no other way.
  *
  * @module crewPrompt
  */
@@ -88,9 +90,9 @@ const writerRules = (
     "",
     `- Your copy is branch ${lane.branch}, checked out at ${lane.mountDir}/ (on ${lane.host}: ${lane.remoteDir}).`,
     `- Where the project guidance says ${lane.mountRoot}/, use ${lane.mountDir}/. Write and edit files only there.`,
-    `- Run commands as ssh ${lane.host} "<command>". They already run in your copy: leave out any cd ${lane.remoteRoot}.`,
-    `- A command stops after ${CREW_PAYLOAD_TIMEOUT_SECONDS / 60} minutes. Run a server or anything longer in the background, its output in a file under /tmp, and note its PID: ssh ${lane.host} "nohup <command> > /tmp/<name>.log 2>&1 < /dev/null & echo $!". Look in on it in later commands, waiting at most five minutes in each: timeout 300 sh -c 'while kill -0 <pid> 2>/dev/null; do sleep 5; done'; tail -n 40 /tmp/<name>.log.`,
-    "- Stop a process only by the PID you noted (kill <pid>), never by a pattern with pkill, killall or kill $(pgrep …): a pattern also matches the ssh session it runs in, and other people's processes on a shared service.",
+    `- Run commands as zcp run ${lane.host} <command>, a shell line as zcp run ${lane.host} sh -c '<line>'; never with plain ssh. They already run in your copy: leave out any cd ${lane.remoteRoot}.`,
+    `- A command stops after ${CREW_PAYLOAD_TIMEOUT_SECONDS / 60} minutes. Run a server or anything longer in the background, its output in a file under /tmp, and note its PID: zcp run ${lane.host} sh -c 'nohup <command> > /tmp/<name>.log 2>&1 < /dev/null & echo $!'. Look in on it in later commands, waiting at most five minutes in each: zcp run ${lane.host} sh -c 'timeout 300 sh -c "while kill -0 <pid> 2>/dev/null; do sleep 5; done"; tail -n 40 /tmp/<name>.log'.`,
+    "- Stop a process only by the PID you noted (kill <pid>), never by a pattern with pkill, killall or kill $(pgrep …): a pattern also matches the shell your command runs in, and other people's processes on a shared service.",
     `- Before you ${done}, stop every process you started, each by its PID; only your app on $CREW_PORT may keep running, for whoever reviews it. A process left behind takes the service's process slots, which every piece of work there needs.`,
     ...(ownApp === undefined ? [] : [ownContainerRule(lane, ownApp)]),
     ...(database === "shared" ? [sharedDatabaseRule(done)] : []),

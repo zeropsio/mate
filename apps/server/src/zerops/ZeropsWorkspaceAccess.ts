@@ -18,6 +18,10 @@ export const shellQuote = (token: string): string =>
     ? token
     : `'${token.replaceAll("'", `'\\''`)}'`;
 
+/** A shell line run through `zcp run` on a host, as zcp's own guidance writes one. */
+export const zcpRunLine = (host: string, line: string): string =>
+  `zcp run ${shellQuote(host)} sh -c ${shellQuote(line)}`;
+
 export const identityGuard = (identity: NonNullable<ZeropsRepository["identity"]>): string =>
   `[ "\${projectId-}" = ${shellQuote(identity.projectId)} ] && ` +
   `[ "\${serviceId-}" = ${shellQuote(identity.serviceId)} ] || ` +

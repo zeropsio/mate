@@ -19,13 +19,16 @@
  *   on the own app of the writer whose task it reviews.
  * - **Writers:** `Write`/`Edit`/`MultiEdit`/`NotebookEdit` only inside their
  *   own copy by realpath, never on another crewmate's `migrations:` paths.
- *   `Bash` as `ssh <host> <payload>` to their own host, or as a plain
+ *   `Bash` as `zcp run <host> <command>` to their own host (zeropsio/zcp:
+ *   docs/spec-mate.md §6.9a: a dev copy's commands run through `zcp run`, in
+ *   a scope of their own, never under the container's SSH task limit), as an
+ *   `ssh <host> <payload>` older project guidance still teaches, or as a plain
  *   command whose mount paths become the host's (`onTheHost`): a leading
  *   `cd <remoteRoot> &&` (or `;`) is dropped — the form the reloaded project
  *   guidance teaches — a payload changes only its copy or `/tmp` and names the
  *   rest of the service's tree only to read it (`laneEscape`), git runs only
- *   read-only subcommands, and the payload is rewritten to run
- *   in the copy with `CREW_PORT`, the crewmate's `env:` and a timeout. A
+ *   read-only subcommands, and the payload is rewritten to run through
+ *   `zcp run` in the copy with `CREW_PORT`, the crewmate's `env:` and a timeout. A
  *   command already in exactly that form runs as it is, so a driver that
  *   cannot rewrite a call (Codex) runs it too. A claim or release turn also
  *   runs its one supervisor command exactly as its card names it; no other
@@ -45,7 +48,7 @@
  */
 import type { CrewMemberKind } from "@t3tools/contracts";
 
-import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
+import { shellQuote, zcpRunLine } from "../ZeropsWorkspaceAccess.ts";
 import type { CrewLane } from "./CrewDefinition.ts";
 import {
   backToTreeCommand,
@@ -640,8 +643,8 @@ const PROCESS_FINDERS = new Set(["pgrep", "pidof"]);
 
 /**
  * A kill by pattern, if the payload has one: `pkill -f` and `killall`, or a `kill` fed by what
- * `pgrep` finds (`kill $(pgrep …)`, `pgrep … | xargs kill`). A pattern also matches the ssh
- * session whose command line holds it, and other people's processes on a shared service.
+ * `pgrep` finds (`kill $(pgrep …)`, `pgrep … | xargs kill`). A pattern also matches the shell
+ * whose command line holds it, and other people's processes on a shared service.
  */
 const killRefusal = (payload: string): string | undefined => {
   const programs = payloadCommands(payload).map((words) => {
@@ -654,7 +657,7 @@ const killRefusal = (payload: string): string | undefined => {
     programs.includes("killall") ||
     (programs.includes("kill") && programs.some((program) => PROCESS_FINDERS.has(program)));
   return byPattern
-    ? "pkill, killall and a kill of what pgrep finds match by pattern: the pattern also matches the ssh session running them, and other people's processes on a shared service. Note a process's PID when you start it (… & echo $!) and stop it with kill <pid>."
+    ? "pkill, killall and a kill of what pgrep finds match by pattern: the pattern also matches the shell running them, and other people's processes on a shared service. Note a process's PID when you start it (… & echo $!) and stop it with kill <pid>."
     : undefined;
 };
 
@@ -682,18 +685,19 @@ const onTheHost = (command: string, lane: CrewLane): string =>
 
 /** A payload's lane form: the one command the gate runs for it. */
 const laneCommand = (ctx: LiveGateContext, lane: CrewLane, payload: string): string =>
-  `ssh ${shellQuote(lane.host)} ${shellQuote(`${laneRunPrefix(ctx, lane)} ${singleQuoted(payload)}`)}`;
+  zcpRunLine(lane.host, `${laneRunPrefix(ctx, lane)} ${singleQuoted(payload)}`);
 
-/** The payload of a command that is already its lane form, byte for byte. */
+/** The payload of a command that is already its lane form, byte for byte: `rest` follows its host. */
 const lanePayload = (
   ctx: LiveGateContext,
   lane: CrewLane,
   command: string,
-  words: ReadonlyArray<string>,
+  rest: ReadonlyArray<string>,
 ): string | undefined => {
   const prefix = `${laneRunPrefix(ctx, lane)} `;
-  const inner = words[2];
-  if (words.length !== 3 || inner === undefined || !inner.startsWith(prefix)) return undefined;
+  const inner = rest[2];
+  if (rest.length !== 3 || rest[0] !== "sh" || rest[1] !== "-c") return undefined;
+  if (inner === undefined || !inner.startsWith(prefix)) return undefined;
   const payload = shellWords(inner.slice(prefix.length));
   return payload?.length === 1 && laneCommand(ctx, lane, payload[0]!) === command
     ? payload[0]
@@ -742,7 +746,7 @@ const claimTurnCommand = (ctx: LiveGateContext, lane: CrewLane): string | undefi
 
 /**
  * What that command runs on the dev service: the card's command (`claimTurnCommand`) is it under
- * `ssh <host>`, and the gate takes it however it is wrapped: as the card writes it, as the lane
+ * `zcp run <host>`, and the gate takes it however it is wrapped: as the card writes it, as the lane
  * form, or as a plain command.
  */
 const claimTurnPayload = (ctx: LiveGateContext): string | undefined => {
@@ -752,22 +756,42 @@ const claimTurnPayload = (ctx: LiveGateContext): string | undefined => {
   return undefined;
 };
 
+/**
+ * What a command addressed to a host runs there: `zcp run <host> <words>`, where a lone
+ * `sh -c '<line>'` is its line and other words keep their quoting, or `ssh <host> <words>`, which
+ * joins them with spaces as ssh does. None for a plain command; refused for another host, an option
+ * before the host, no command, or a word the parse cannot read.
+ */
+const addressedPayload = (
+  command: string,
+  lane: CrewLane,
+): { readonly payload: string; readonly rest?: ReadonlyArray<string> } | "refused" | undefined => {
+  const zcp = /^\s*zcp\s+run(?:\s|$)/u.test(command);
+  if (!zcp && !/^\s*ssh(?:\s|$)/u.test(command)) return undefined;
+  const words = shellWords(command);
+  if (words === undefined || words[zcp ? 2 : 1] !== lane.host) return "refused";
+  if (!zcp) return words.length < 3 ? "refused" : { payload: words.slice(2).join(" ") };
+  const rest = words[3] === "--" ? words.slice(4) : words.slice(3);
+  if (rest.length === 0) return "refused";
+  const line = rest.length === 3 && SHELLS.has(rest[0]!) && rest[1] === "-c" ? rest[2] : undefined;
+  return { payload: line ?? rest.map(shellQuote).join(" "), rest };
+};
+
 const decideCommand = (ctx: LiveGateContext, args: Record<string, unknown>): GateDecision => {
   const { lane } = ctx.member;
   if (ctx.member.kind !== "writer" || lane === undefined) {
     return deny(`A read-only crewmate runs no commands. ${readerSearch(ctx)}`);
   }
-  const form = `ssh goes only to ${lane.host}, with no options: ssh ${lane.host} "<command>". A plain command runs there too, in your copy.`;
+  const form = `Run a command as zcp run ${lane.host} <command>, a shell line as zcp run ${lane.host} sh -c '<line>', to no other host and with no options: it runs in your copy. A plain command runs there too.`;
   const command = typeof args.command === "string" ? args.command : "";
   const claimCommand = claimTurnCommand(ctx, lane);
-  if (claimCommand !== undefined && command === claimCommand) return allow;
-  const plain = !/^\s*ssh(?:\s|$)/u.test(command);
-  const words = plain ? undefined : shellWords(command);
-  if (!plain && (!words || words.length < 3 || words[1] !== lane.host)) return deny(form);
-  const laneForm = words === undefined ? undefined : lanePayload(ctx, lane, command, words);
+  const addressed = addressedPayload(command, lane);
+  if (addressed === "refused") return deny(form);
+  const laneForm =
+    addressed?.rest === undefined ? undefined : lanePayload(ctx, lane, command, addressed.rest);
   const payload =
     laneForm ??
-    (words === undefined ? onTheHost(command, lane) : words.slice(2).join(" ")).replace(
+    (addressed === undefined ? onTheHost(command, lane) : addressed.payload).replace(
       new RegExp(`^\\s*cd\\s+${escapeRegExp(lane.remoteRoot)}/?\\s*(?:&&|;)\\s*`, "u"),
       "",
     );

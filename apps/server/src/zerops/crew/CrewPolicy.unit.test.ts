@@ -175,8 +175,26 @@ it("CM45: A crewmate uses only zcp's read-only tools and the workflow's status: 
   expect(decision(writer, "mcp__t3-code__browser_open", {}).kind).toBe("deny");
 });
 
-// witness: apps/server/src/zerops/crew/CrewPolicy.ts | words[1] !== lane.host)) return deny(form); → words[1]?.startsWith("-"))) return deny(form);
-it("CM46: A writer's command runs in its own copy on its own service: an ssh command to that service or a plain command, its mount paths made the host's, is rewritten to run there; one to another host, with ssh options, after a second command or through an unquoted expansion is refused, and a reader and the lead run no command", () => {
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (words === undefined || words[zcp ? 2 : 1] !== lane.host) return "refused"; → if (words === undefined) return "refused";
+it("CM46: A writer's command runs in its own copy on its own service through zcp run: a zcp run command to that service, an ssh one older guidance teaches or a plain command, its mount paths made the host's, is rewritten to zcp run in its copy; one to another host, with options, with no command, after a second command or through an unquoted expansion is refused, and a reader and the lead run no command; breaks: a crewmate's command runs over plain ssh, under the container's SSH task limit", () => {
+  const laneNpmTest =
+    "zcp run appdev sh -c 'cd /var/www/.crew/main-backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''npm test'\\'''";
+  const rewritten = (command: string) => {
+    const decided = decision(writer, "Bash", { command });
+    return decided.kind === "allow" ? (decided.updatedInput?.command ?? command) : decided.kind;
+  };
+  expect([
+    rewritten("zcp run appdev npm test"),
+    rewritten("zcp run appdev -- npm test"),
+    rewritten("zcp run appdev sh -c 'cd /var/www && npm test'"),
+    rewritten(laneNpmTest),
+  ]).toEqual([laneNpmTest, laneNpmTest, laneNpmTest, laneNpmTest]);
+  expect([
+    rewritten("zcp run apidev npm test"),
+    rewritten("zcp run appdev"),
+    rewritten("zcp run -q appdev ls"),
+    rewritten("zcp run appdev ls && rm -rf /var/www/.mate"),
+  ]).toEqual(["deny", "deny", "deny", "deny"]);
   expect(
     decideCrewTool(writer, {
       toolName: "Bash",
@@ -186,7 +204,7 @@ it("CM46: A writer's command runs in its own copy on its own service: an ssh com
     kind: "allow",
     updatedInput: {
       command:
-        "ssh appdev 'cd /var/www/.crew/main-backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''npm test'\\'''",
+        "zcp run appdev sh -c 'cd /var/www/.crew/main-backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''npm test'\\'''",
     },
   });
   expect(
@@ -198,7 +216,7 @@ it("CM46: A writer's command runs in its own copy on its own service: an ssh com
     kind: "allow",
     updatedInput: {
       command:
-        "ssh appdev 'cd /var/www/.crew/main-backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''ls /var/www/.crew/main-backend/src | head'\\'''",
+        "zcp run appdev sh -c 'cd /var/www/.crew/main-backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''ls /var/www/.crew/main-backend/src | head'\\'''",
     },
   });
   expect(decision(writer, "Bash", { command: 'ssh apidev "npm test"' }).kind).toBe("deny");
@@ -217,7 +235,7 @@ it("CM46: A writer's command runs in its own copy on its own service: an ssh com
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (writes || word.redirect === ">") { → if (word.redirect === ">") {
 it("CM70: A writer's command reads anywhere but changes only its copy or /tmp: a path in the service's tree outside the copy, absolute or climbing with .., is refused unless a reading program only reads it, a cd goes only within the copy or /tmp, a here-document's content is not taken for paths unless a shell reads it, and Git's internals stay refused", () => {
   const run = (payload: string) =>
-    decision(writer, "Bash", { command: `ssh appdev ${shellQuote(payload)}` }).kind;
+    decision(writer, "Bash", { command: `zcp run appdev sh -c ${shellQuote(payload)}` }).kind;
   expect([
     run("cat /var/www/src/app.ts"),
     run("ls /var/www/.crew/frontend ../../node_modules"),
@@ -250,11 +268,11 @@ it("CM47: Git in a writer's copy only reads: its listings of branches, refs, rem
     kind: "allow",
     updatedInput: {
       command:
-        "ssh appdev 'cd /var/www/.crew/main-backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''git status && git log -5 --oneline && git diff HEAD~1..HEAD'\\'''",
+        "zcp run appdev sh -c 'cd /var/www/.crew/main-backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''git status && git log -5 --oneline && git diff HEAD~1..HEAD'\\'''",
     },
   });
   const git = (args: string) =>
-    decision(writer, "Bash", { command: `ssh appdev ${shellQuote(`git ${args}`)}` }).kind;
+    decision(writer, "Bash", { command: `zcp run appdev sh -c ${shellQuote(`git ${args}`)}` }).kind;
   for (const reads of [
     "--no-pager show HEAD",
     "branch -a",
@@ -296,9 +314,9 @@ it("CM47: Git in a writer's copy only reads: its listings of branches, refs, rem
 });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | programs.some((program) => PROCESS_FINDERS.has(program)) → programs.every((program) => PROCESS_FINDERS.has(program))
-it("CM71: A writer's command never kills by pattern: pkill, killall and a kill fed by pgrep or pidof, through $( ), backticks or xargs, are refused, as the pattern also matches the ssh session they run in and other people's processes, while a kill by PID and a wait on one run", () => {
+it("CM71: A writer's command never kills by pattern: pkill, killall and a kill fed by pgrep or pidof, through $( ), backticks or xargs, are refused, as the pattern also matches the shell they run in and other people's processes, while a kill by PID and a wait on one run", () => {
   const run = (payload: string) =>
-    decision(writer, "Bash", { command: `ssh appdev ${shellQuote(payload)}` }).kind;
+    decision(writer, "Bash", { command: `zcp run appdev sh -c ${shellQuote(payload)}` }).kind;
   expect([
     run("pkill -f 'nx serve'"),
     run("sleep 1; sudo killall node"),
@@ -350,12 +368,13 @@ it("CM-CLAIMFORM: A claim turn's card command passes the gate as the card writes
   expect([
     ran(card),
     ran(`ssh appdev "${script.replaceAll('"', '\\"')}"`),
+    ran(`zcp run appdev sh -c ${shellQuote(script)}`),
     ran(script),
     crewExactCommandRule(holder)?.includes(card),
-  ]).toEqual([card, card, card, true]);
+  ]).toEqual([card, card, card, card, true]);
 });
 
-// witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (claimCommand !== undefined && command === claimCommand) return allow; → if (ctx.holdsClaim && command === claimCommand) return allow;
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (/(?:^|[\s;&|(])zcp-devsup(?:$|[\s;&|)])/u.test(payload)) { → if (false) {
 it("CM48: Only a turn the crew shaped for a Show-on-dev claim moves the dev server, by its one command from the claimed copy, and the release turn gives the tree back; a dev server call or supervisor command in an ordinary turn is refused, as is one on another host, port or command", () => {
   const restart = {
     action: "restart",
@@ -367,10 +386,10 @@ it("CM48: Only a turn the crew shaped for a Show-on-dev claim moves the dev serv
   const tool = "mcp__zerops__zerops_dev_server";
   const run = (command: string) => ({ command });
   const show = (cwd: string) =>
-    `ssh appdev ${shellQuote(
+    `zcp run appdev sh -c ${shellQuote(
       `zcp-devsup ctl --json stop web && zcp-devsup ctl --json run --name show-main-backend --cwd ${cwd} --port 3000 -- ${shellQuote(devServer.command)}`,
     )}`;
-  const giveBack = `ssh appdev ${shellQuote("zcp-devsup ctl --json rm show-main-backend; zcp-devsup ctl --json start web")}`;
+  const giveBack = `zcp run appdev sh -c ${shellQuote("zcp-devsup ctl --json rm show-main-backend; zcp-devsup ctl --json start web")}`;
   expect(decision(shaped("claim-release"), "Bash", run(giveBack)).kind).toBe("allow");
   expect(decision(holder, "Bash", run(show(".crew/main-backend"))).kind).toBe("allow");
   expect(decision(holder, tool, fromCopy).kind).toBe("deny");

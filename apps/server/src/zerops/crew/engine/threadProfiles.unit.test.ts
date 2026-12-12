@@ -361,15 +361,15 @@ it.effect(
       // The lane form a writer must write, and Codex's rendering of the argv it
       // runs it with: its login shell, `-lc`, the command double-quoted.
       const laneForm =
-        "ssh appdev 'cd /var/www/.crew/cx && CREW_PORT=3003 timeout 600 sh -c '\\''npm test'\\'''";
+        "zcp run appdev sh -c 'cd /var/www/.crew/cx && CREW_PORT=3003 timeout 600 sh -c '\\''npm test'\\'''";
       const live =
-        "/usr/bin/zsh -lc \"ssh appdev 'cd /var/www/.crew/cx && CREW_PORT=3003 timeout 600 sh -c '\\\\''npm test'\\\\'''\"";
+        "/usr/bin/zsh -lc \"zcp run appdev sh -c 'cd /var/www/.crew/cx && CREW_PORT=3003 timeout 600 sh -c '\\\\''npm test'\\\\'''\"";
       const rows: ReadonlyArray<readonly [string, string]> = [
         [live, laneForm],
         [`/usr/bin/zsh -lc "${laneForm}"`, laneForm],
         [live.replace("/usr/bin/zsh -lc", "bash -c"), laneForm],
         [live.replace("/usr/bin/zsh -lc", "/bin/sh -lc"), laneForm],
-        ["/bin/bash -lc 'ssh appdev \"npm test\"'", 'ssh appdev "npm test"'],
+        ["/bin/bash -lc 'zcp run appdev \"npm test\"'", 'zcp run appdev "npm test"'],
         ['/usr/bin/zsh -lc "echo \\$HOME"', "echo $HOME"],
         [laneForm, laneForm],
         [`/usr/bin/fish -c "${laneForm}"`, `/usr/bin/fish -c "${laneForm}"`],

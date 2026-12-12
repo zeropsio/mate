@@ -2,7 +2,7 @@
  * A short claim turn in the holder's thread runs one command ({@link showOnDevCommand}).
  * A release turn removes the entry and starts the declared server again ({@link backToTreeCommand}).
  */
-import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
+import { shellQuote, zcpRunLine } from "../ZeropsWorkspaceAccess.ts";
 import { laneDirectory, laneName, type CrewSeat } from "./crewLanes.ts";
 
 /** The declared dev server a claim stands a copy in for. */
@@ -54,8 +54,8 @@ export const showOnDevCommand = (
   seat: CrewSeat,
   devServer: DevServerShape,
   workDir = copyWorkDir(seat, devServer),
-) => `ssh ${shellQuote(host)} ${shellQuote(showOnDevScript(seat, devServer, workDir))}`;
+) => zcpRunLine(host, showOnDevScript(seat, devServer, workDir));
 
 /** The release turn's one command. */
 export const backToTreeCommand = (host: string, seat: CrewSeat, devServer: DevServerShape) =>
-  `ssh ${shellQuote(host)} ${shellQuote(backToTreeScript(seat, devServer))}`;
+  zcpRunLine(host, backToTreeScript(seat, devServer));
