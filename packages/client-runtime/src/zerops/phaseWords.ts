@@ -477,7 +477,7 @@ export const WORK_CELLS = {
     running(
       checking(progress),
       (moved !== undefined
-        ? `Checking again: ${moved}’s main moved.`
+        ? `Checking again: other work reached ${moved} since its check.`
         : rebuilding
           ? `${mate} checks the accepted version again.`
           : `${mate} checks the accepted version with a clean build.`) +

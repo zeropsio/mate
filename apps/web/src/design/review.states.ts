@@ -17,7 +17,7 @@ export default {
     { id: "B-accepting-other", label: "Colleague reads a running Preview build" },
     { id: "B-accepting-unavailable", label: "A preview did not answer" },
     { id: "B-rebuilding", label: "Checking again" },
-    { id: "B-rechecking", label: "Checking again after main moved" },
+    { id: "B-rechecking", label: "Checking again: other work reached main" },
     { id: "B-failed", label: "Preview failed" },
     { id: "B-failed-waiting", label: "Preview failure notice waiting" },
     { id: "B-rule-stopped", label: "Automatic accept stopped" },

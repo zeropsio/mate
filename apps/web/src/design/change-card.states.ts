@@ -18,7 +18,7 @@ export default {
     { id: "unsaved", label: "No Draft yet: a dashed #–, no press" },
     { id: "checking", label: "Accepted: its check runs in the card, part by part" },
     { id: "checking-one", label: "Accepted, one part: its bar paced by the usual time" },
-    { id: "rechecking", label: "Checked again because main moved: timed from the recheck" },
+    { id: "rechecking", label: "Checked again: other work reached main, timed from the recheck" },
     { id: "checking-first", label: "Accepted, a first check: no usual time, no bar" },
     { id: "checked", label: "Checked: Merge is the one press" },
     { id: "try-draft", label: "Ready, its Draft runs on one part" },

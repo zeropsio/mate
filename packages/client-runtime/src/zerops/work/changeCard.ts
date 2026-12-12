@@ -196,7 +196,7 @@ export const CHANGE_CARD_WORDS = {
         ? part === PLACE_WORDS.preview
           ? `Building the ${PLACE_WORDS.preview}`
           : `Building ${part}`
-        : `Checking again: ${mainMoved}’s main moved`
+        : `Checking again: other work reached ${mainMoved}`
       : `${mainMoved === undefined ? "Building" : "Checking again ·"} ${part} · ${String(index + 1)} of ${String(total)}`,
   changing: (mate: string) => ({ line: `${mate} is changing it.`, word: `${mate} is changing it` }),
   /** A builder's own piece before its Draft: built on its part, checked there, then its Mate's Draft. */
