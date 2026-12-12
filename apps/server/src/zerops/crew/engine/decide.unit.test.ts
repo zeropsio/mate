@@ -3309,6 +3309,23 @@ it("CD-OWNBASE: A piece started in a run works from the run's own base, the bran
   ).toEqual(["main", "main", "main"]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (member.carryOn !== null) { → if (member.carryOn?.as === null) {
+it("CD-STOPENDS: A person's Stop ends every carry-on its crew was owed, a redeploy's too: the piece it stopped goes on only when a run starts again; breaks: a stopped crew's piece starts again by itself once its dev service is back, and the carry-on it kept made its Mate refuse every update", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  newTask(w, "backend", "HUD");
+  w.start("backend");
+  w.observe("mate-thread", [deployRow(1, "ItemOpened", "running")] as never);
+  w.press({ _tag: "stop", runId: w.state.run!.id }, PERSON);
+  w.end("backend", { kind: "stopped", by: PERSON });
+  w.checkpoint("backend");
+  w.observe("mate-thread", [deployRow(2, "ItemClosed", "done")] as never);
+  w.settle("crew.recover", "appdev", { lost: [] });
+  w.settle("crew.sweep", "backend", { swept: false, copy: { _tag: "held" } });
+  expect(w.turns("backend")).toEqual(["task"]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.claims.ts | if (event === "timeout" && b.state.members[claim.handle] !== undefined) { → if (false) {
 it("CD-CLAIMLAPSED: A builder's ask to show its work on dev that nobody answers lapses on its crewmate, with the service and when, until it asks again; breaks: the person's other devices see the ask vanish as if someone had answered it", () => {
   const w = new CrewWorld();

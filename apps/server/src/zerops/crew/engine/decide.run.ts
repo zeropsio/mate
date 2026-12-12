@@ -292,18 +292,11 @@ const resumeRefusal = (state: CrewState, run: RunRecord, nowMs: number): string 
   }
 };
 
-/** Stops every running crew turn; each task goes on when the run does. */
+/** Stops every running crew turn. */
 const interruptCrew = (b: Builder): void => {
   for (const member of membersInOrder(b.state)) {
     const active = member.active;
     if (active === null) continue;
-    if (active.taskId !== null && b.state.tasks[active.taskId]?.state === "working") {
-      b.emit({
-        _tag: "CrewmateUpdated",
-        handle: member.handle,
-        set: { carryOn: { why: RUN_PAUSED, as: null } },
-      });
-    }
     deliver(
       b,
       member,
@@ -328,7 +321,30 @@ export const pauseRun = (b: Builder, reason: CrewRunReason, detail: string | nul
     },
   });
   b.cancel("run-time", run.id, "the run paused");
+  // Each task its pause interrupts goes on when the run does.
+  for (const member of membersInOrder(b.state)) {
+    const taskId = member.active?.taskId ?? null;
+    if (taskId !== null && b.state.tasks[taskId]?.state === "working") {
+      b.emit({
+        _tag: "CrewmateUpdated",
+        handle: member.handle,
+        set: { carryOn: { why: RUN_PAUSED, as: null } },
+      });
+    }
+  }
   interruptCrew(b);
+};
+
+/**
+ * A run that ends, stopped or finished, leaves no crewmate owed a carry-on: nothing goes on by
+ * itself, and the next run's start takes up the tasks it left mid-way (`takeUpWaiting`).
+ */
+const endCarryOns = (b: Builder): void => {
+  for (const member of membersInOrder(b.state)) {
+    if (member.carryOn !== null) {
+      b.emit({ _tag: "CrewmateUpdated", handle: member.handle, set: { carryOn: null } });
+    }
+  }
 };
 
 const LIMIT_REASON = { budget: "budget", time: "time", usage: "usage" } as const;
@@ -1299,6 +1315,7 @@ export const stopRun = (b: Builder, runId: string, why?: RunStopWhy): void => {
   clearDraftRows(b);
   b.cancel("run-time", run.id, "the run stopped");
   interruptCrew(b);
+  endCarryOns(b);
   // A stopped crew holds no crew port: its builders' apps stop, those they ran themselves too.
   for (const member of membersInOrder(b.state)) {
     if (member.kind === "writer" && member.crewPort !== null) stopApp(b, member);
@@ -1532,6 +1549,7 @@ const endRun = (
     set: { state: "finished", keptMs: runElapsedMs(run, b.now), since: null },
   });
   b.cancel("run-time", run.id, "the run finished");
+  endCarryOns(b);
   reportRun(b, run, tasks, end, "finished");
 };
 

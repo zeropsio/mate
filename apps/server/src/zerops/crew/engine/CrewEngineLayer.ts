@@ -786,9 +786,8 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           "crew.app.probe",
         ]);
         /** What in the crew's record still holds an update back; an unreadable record holds it. */
-        const updateFacts = Effect.flatMap(state, (current) =>
-          Effect.map(frameOf(current), (frame) => crewEngineUpdateFacts(current, frame)),
-        ).pipe(
+        const updateFacts = Effect.flatMap(state, frameOf).pipe(
+          Effect.map(crewEngineUpdateFacts),
           Effect.catchCause(() =>
             Effect.succeed({ idle: false, blockers: ["crew state unreadable"] }),
           ),
