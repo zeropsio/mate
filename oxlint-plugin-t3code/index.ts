@@ -4,6 +4,7 @@ import crewBoundary from "./rules/crew-boundary.ts";
 import clipboardOwner from "./rules/clipboard-owner.ts";
 import dateWordsOwner from "./rules/date-words-owner.ts";
 import listWordsOwner from "./rules/list-words-owner.ts";
+import toneMeaning from "./rules/tone-meaning.ts";
 import portedZoneBoundary from "./rules/ported-zone-boundary.ts";
 import zcpVerbList from "./rules/zcp-verb-list.ts";
 import noOldProductName from "./rules/no-old-product-name.ts";
@@ -74,6 +75,7 @@ export default definePlugin({
     "clipboard-owner": clipboardOwner,
     "date-words-owner": dateWordsOwner,
     "list-words-owner": listWordsOwner,
+    "tone-meaning": toneMeaning,
     "ported-zone-boundary": portedZoneBoundary,
     "zcp-verb-list": zcpVerbList,
     "no-old-product-name": noOldProductName,

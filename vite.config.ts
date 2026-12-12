@@ -236,6 +236,7 @@ export default defineConfig({
       "t3code/clipboard-owner": "error",
       "t3code/date-words-owner": "error",
       "t3code/list-words-owner": "error",
+      "t3code/tone-meaning": "error",
       "t3code/no-unscoped-has": "error",
       "t3code/require-static-classes": "error",
       "t3code/no-theme-escape-hatches": "error",

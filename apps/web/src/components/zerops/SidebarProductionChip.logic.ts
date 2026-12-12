@@ -28,6 +28,7 @@ const MAIN_DOT: Record<ChipState, ChipDot> = {
   ok: "ok",
   waiting: "ok",
   releasing: "spinner",
+  // oxlint-disable-next-line t3code/tone-meaning -- a release that failed left the last one running: it needs you, it is not down
   failed: "attention",
   down: "failed",
   stopped: "hollow",
@@ -83,6 +84,7 @@ export const PLACE_RUNNING_WORD = "Running";
 export const STOP_DOT: Record<GroupFlowStop["state"], ChipDot> = {
   deployed: "ok",
   deploying: "spinner",
+  // oxlint-disable-next-line t3code/tone-meaning -- a deploy that failed left the last one running: it needs you, it is not down
   failed: "attention",
   empty: "off",
   checking: "off",

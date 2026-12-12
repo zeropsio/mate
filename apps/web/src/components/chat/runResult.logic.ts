@@ -598,7 +598,7 @@ function changeWork(
 const CHANGE_RESULT_TONES = {
   ok: "ok",
   busy: "busy",
-  attention: "failed",
+  attention: "attention",
   failed: "failed",
   off: "muted",
 } as const satisfies Record<ServiceStatusToneId, ResultTone>;

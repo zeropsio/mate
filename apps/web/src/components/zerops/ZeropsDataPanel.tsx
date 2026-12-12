@@ -107,17 +107,6 @@ interface OpenRow {
   readonly column?: string;
 }
 
-/** Map the topology's service tone to `StatusDot`'s tone. */
-const STATUS_DOT_TONE: Record<
-  ReturnType<typeof serviceStatusTone>,
-  "busy" | "failed" | "ok" | "off"
-> = {
-  error: "failed",
-  warning: "busy",
-  outline: "ok",
-  muted: "off",
-};
-
 /** A service's kind in words where Zerops has not named its type yet: never the console's family. */
 const FAMILY_WORDS: Readonly<Record<string, string>> = {
   tabular: "Database",
@@ -732,7 +721,7 @@ export function ZeropsDataPanel({
                 <Badge
                   dot
                   data-zerops-data-service-status
-                  tone={STATUS_BADGE_TONE[STATUS_DOT_TONE[serviceStatusTone(row.topologyService)]]}
+                  tone={STATUS_BADGE_TONE[serviceStatusTone(row.topologyService)]}
                 >
                   {zeropsStatusWord(row.topologyService.status)}
                 </Badge>

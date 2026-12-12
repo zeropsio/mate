@@ -30,6 +30,7 @@
  *
  * A stage folded into its dev partner has no row of its own.
  */
+import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type {
   ZeropsDevServer,
@@ -154,7 +155,8 @@ export function zeropsTypeLabel(type: string): string {
  * than as normal. `muted` is settled but not running: a stopped service, or
  * a runtime that has nothing deployed yet — never a green dot.
  */
-export type ZeropsServiceTone = "error" | "warning" | "outline" | "muted";
+/** A service's state in the five meanings of `ServiceStatusToneId`: red failed, blue moving, green running, grey stopped. */
+export type ZeropsServiceTone = Extract<ServiceStatusToneId, "failed" | "busy" | "ok" | "off">;
 
 const NOT_RUNNING_STATUSES: ReadonlySet<string> = new Set([
   "STOPPED",
@@ -166,15 +168,15 @@ const SERVICE_STATUS_PREFIX = "SERVICE_";
 
 export function serviceStatusTone(service: ZeropsTopologyService): ZeropsServiceTone {
   if (/FAIL/u.test(service.status)) {
-    return "error";
+    return "failed";
   }
   if (service.transient) {
-    return "warning";
+    return "busy";
   }
   const normalized = service.status.startsWith(SERVICE_STATUS_PREFIX)
     ? service.status.slice(SERVICE_STATUS_PREFIX.length)
     : service.status;
-  return NOT_RUNNING_STATUSES.has(normalized) ? "muted" : "outline";
+  return NOT_RUNNING_STATUSES.has(normalized) ? "off" : "ok";
 }
 
 /**
@@ -186,7 +188,7 @@ export function serviceStatusNeedsWord(service: ZeropsTopologyService): boolean 
   const normalized = service.status.startsWith(SERVICE_STATUS_PREFIX)
     ? service.status.slice(SERVICE_STATUS_PREFIX.length)
     : service.status;
-  return !(serviceStatusTone(service) === "outline" && normalized === "ACTIVE");
+  return !(serviceStatusTone(service) === "ok" && normalized === "ACTIVE");
 }
 
 const withKey = <K extends string, V>(key: K, value: V | undefined): Partial<Record<K, V>> =>
