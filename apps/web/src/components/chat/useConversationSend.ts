@@ -1,4 +1,11 @@
-import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
+} from "react";
 import * as Schema from "effect/Schema";
 import {
   DEFAULT_MODEL,
@@ -13,7 +20,10 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import type { AgentRefusalSource } from "@t3tools/client-runtime/data";
-import type { EngineSendWaiting } from "@t3tools/client-runtime/data/projections/mate";
+import type {
+  EngineSendWaiting,
+  EngineWordsBack,
+} from "@t3tools/client-runtime/data/projections/mate";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { wasBootstrapThreadDeleted } from "@t3tools/client-runtime/errors";
 import {
@@ -138,6 +148,8 @@ interface ConversationSendInput {
   followUpBehavior: "queue" | "steer";
   /** Whether a message sent now waits behind the run at work (`engineSendWaiting`). */
   sendWaiting: EngineSendWaiting;
+  /** The conversation's messages whose words went back to their sender (`engineWordsBack`). */
+  wordsBack: ReadonlyArray<EngineWordsBack>;
   runtimeMode: RuntimeMode;
   activeThreadBranch: string | null;
   admission: Parameters<typeof composerAdmits>[0];
@@ -250,6 +262,13 @@ export function useConversationSend(input: ConversationSendInput) {
     reportFailure: false,
   });
   const sendTurnReceipts = useSendTurnReceipts();
+  // A message taken back was never said: what this browser sent is no longer the menu line's last
+  // word (`sentAsk`).
+  const wordsBack = input.wordsBack;
+  useEffect(() => {
+    for (const back of wordsBack)
+      if (back.withdrawn) sendTurnReceipts?.withdrawn(environmentId, back.messageId);
+  }, [environmentId, sendTurnReceipts, wordsBack]);
   const feedbackUploadsInFlightRef = useRef(new Set<string>());
   const [composerSendable, setComposerSendable] = useState(false);
 

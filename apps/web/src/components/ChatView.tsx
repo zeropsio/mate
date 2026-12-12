@@ -23,7 +23,6 @@ import {
 import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import { useMateRepositories } from "../zerops/useMateRepositories";
 import { useThreadLeases } from "../zerops/useThreadLeases";
-import { useSendTurnReceipts } from "../zerops/sentAsk";
 import { terminalStartCwd } from "@t3tools/client-runtime/zerops/terminalCwd";
 import { useHqProjectPerson, zeropsMateOwnerOf } from "../zerops/useZeropsMateOwners";
 import { useEngineRunCards } from "./chat/useEngineCardPaging";
@@ -2198,16 +2197,12 @@ function ConversationView(props: ChatViewProps) {
   // Stop that takes back the words still waiting) goes back in front of whatever is there.
   const sentHereRef = useRef(new Set<string>());
   const takenBackHereRef = useRef(new Set<string>());
-  const sendTurnReceipts = useSendTurnReceipts();
   // Before paint: the bubble that leaves and the words that arrive in the composer are one frame.
   useLayoutEffect(() => {
     for (const back of wordsBack) {
       const prompt = promptRef.current;
       let text: string;
       if (back.withdrawn) {
-        // Never said: what this browser sent is no longer the menu line's last word (`sentAsk`).
-        if (activeThreadRef !== null)
-          sendTurnReceipts?.withdrawn(activeThreadRef.environmentId, back.messageId);
         if (!takenBackHereRef.current.delete(back.messageId)) continue;
         text = prompt.trim().length === 0 ? back.text : `${back.text}\n\n${prompt}`;
         // The send it began is over: its message is gone, so nothing will acknowledge it.
@@ -2224,15 +2219,7 @@ function ConversationView(props: ChatViewProps) {
         detectTrigger: true,
       });
     }
-  }, [
-    activeThreadRef,
-    composerDraftTarget,
-    composerRef,
-    wordsBack,
-    resetLocalDispatch,
-    sendTurnReceipts,
-    setComposerDraftPrompt,
-  ]);
+  }, [composerDraftTarget, composerRef, wordsBack, resetLocalDispatch, setComposerDraftPrompt]);
   const admission = agentAdmission({
     environmentId,
     operate: watching
@@ -4690,6 +4677,7 @@ function ConversationView(props: ChatViewProps) {
       phase,
       followUpBehavior: settings.followUpBehavior,
       sendWaiting,
+      wordsBack,
       runtimeMode,
       activeThreadBranch,
       admission,
