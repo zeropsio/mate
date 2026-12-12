@@ -467,7 +467,7 @@ it.effect(
 
 const releaseAnswering = (answer: ZcpAnswer, version = "9.320.1") => zcpAnswering(answer, version);
 
-// witness: apps/server/src/zerops/ZeropsCli.ts | "release", "--lease-id", leaseId, "--json" → "release", "--branch", leaseId, "--json"
+// witness: apps/server/src/zerops/ZeropsCli.ts | | "--branch" = "--lease-id") => → | "--branch" = "--branch") =>
 it.effect(
   "ZC11: zcp is asked to release one holding as `lease release --lease-id` with its exact ID and `--json`, with stdin closed and force omitted",
   () =>
