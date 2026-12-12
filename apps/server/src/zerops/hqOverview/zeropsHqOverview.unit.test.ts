@@ -1151,6 +1151,7 @@ type ZcpStandUp = NonNullable<ZcpStatus["standup"]>;
 
 const zcpStandUp = (state: ZcpStandUp["state"], extra: Partial<ZcpStandUp> = {}): ZcpStatus => ({
   runtimes: undefined,
+  checks: [],
   standup: {
     state,
     phase: "",
@@ -1262,7 +1263,7 @@ it("HO36: HQ is told how zcp's stand-up of the Mate stands, running, done or fai
     { label: "unreadable", status: null, expected: null },
     {
       label: "no stand-up",
-      status: { runtimes: undefined, standup: undefined },
+      status: { runtimes: undefined, standup: undefined, checks: [] },
       expected: null,
     },
     { label: "idle", status: zcpStandUp("idle"), expected: null },

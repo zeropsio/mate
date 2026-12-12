@@ -59,6 +59,8 @@ export const inertMateEngine: MateEngineService = {
   callProgress: () => Effect.succeed(undefined),
   itemOfCall: () => Effect.succeed(undefined),
   callData: () => Effect.succeed([]),
+  callsOf: () => Effect.succeed([]),
+  admitted: Effect.void,
   askedIn: () => Effect.succeed(undefined),
   lastDrawn: () => Effect.succeed(undefined),
   runOf: () => Effect.succeed(undefined),

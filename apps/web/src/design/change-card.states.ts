@@ -10,7 +10,12 @@ export default {
     { id: "changed-after-accept", label: "Changed after your Accept: Accept again" },
     { id: "includes", label: "Includes another Draft: a note that opens it" },
     { id: "changing", label: "Its Mate is changing it: no press" },
-    { id: "stage-check", label: "Its Mate checks how its stage builds: each part at its step" },
+    { id: "stage-check", label: "HQ checks how its stage builds: each part at its step" },
+    {
+      id: "stage-check-waiting",
+      label: "HQ's stage check waits: its Mate offline or Zerops not answering",
+    },
+    { id: "stage-check-failed", label: "HQ's stage check failed: its Mate told, Accept waits" },
     { id: "at-work", label: "Ready, its Mate at work on it: no Accept until it stops" },
     { id: "at-work-other", label: "Ready, its Mate at work on another Draft: Accept stays" },
     { id: "at-work-ended", label: "Its Mate's run ended: Ready again" },
@@ -69,7 +74,7 @@ export default {
     { id: "minimised-failed", label: "Minimised, failed: the cause, Ask to fix on the row" },
     { id: "minimised-told", label: "Minimised, failed and told: the cause, its Mate on it" },
     { id: "minimised-changing", label: "Minimised, its Mate changing it: its face leads" },
-    { id: "minimised-stage-check", label: "Minimised, its Mate checking its stage" },
+    { id: "minimised-stage-check", label: "Minimised, HQ checking its stage" },
     { id: "minimised-unsaved", label: "Minimised, no Draft yet: #–" },
   ],
 } as const;

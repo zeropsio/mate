@@ -1,2 +1,8 @@
 ["/design-change-card.html?state=stage-check&bare=1",".logs/look/stage-check-1440.png","--width","1440","--wait","[data-kit-state]"]
+["/design-change-card.html?state=minimised-stage-check&bare=1",".logs/look/minimised-stage-check-1440.png","--width","1440","--wait","[data-kit-state]"]
+["/design-change-card.html?state=stage-check-waiting&bare=1",".logs/look/stage-check-waiting-1440.png","--width","1440","--wait","[data-kit-state]"]
+["/design-change-card.html?state=stage-check-failed&bare=1",".logs/look/stage-check-failed-1440.png","--width","1440","--wait","[data-kit-state]"]
 ["/design-change-card.html?state=stage-check&bare=1",".logs/look/stage-check-390.png","--width","390","--wait","[data-kit-state]"]
+["/design-change-card.html?state=minimised-stage-check&bare=1",".logs/look/minimised-stage-check-390.png","--width","390","--wait","[data-kit-state]"]
+["/design-change-card.html?state=stage-check-waiting&bare=1",".logs/look/stage-check-waiting-390.png","--width","390","--wait","[data-kit-state]"]
+["/design-change-card.html?state=stage-check-failed&bare=1",".logs/look/stage-check-failed-390.png","--width","390","--wait","[data-kit-state]"]

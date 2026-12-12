@@ -22,7 +22,9 @@ an Accept's, through zcp; neither the Mate server nor zcp keeps a check of its o
   `revision_not_ready` once it failed; the card offers whatever HQ's `may` offers, Stop included.
 - **A failure is told once, by HQ,** to the task or Mate that holds the change, as for any failed
   Preview build.
-- **The stand-up stays the Mate's.** zcp's stand-up progress is still read off its status file
-  and relayed to the stand-up call (`ZeropsCheckRelay`, stand-up only).
+- **Until zcp's `previews-check` is out, its own check still relays.** A zcp below it runs the
+  check itself in `describe-change` and writes it to its status file's `checks`; the relay
+  ([zcp-check-relay.md](zcp-check-relay.md)) still reads and tells it, and a zcp at 4 writes none,
+  so the two never both speak. The relay's check part is cut once that zcp is released.
 
 HQ's side: `spec/changes.md`, _Stage checks (`describe`)_.

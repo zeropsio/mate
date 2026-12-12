@@ -517,6 +517,30 @@ export default defineFlow(states, {
       process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
       minimised: true,
     },
+    // HQ's stage check had to wait: its Mate is offline, or Zerops did not answer.
+    "stage-check-waiting": {
+      process: {
+        ...ready,
+        step: hqStep("making", "checking its stage"),
+        accepts: [],
+        stageCheck: { check: [{ name: "Preview", state: "queued" }], mayStop: true },
+      },
+    },
+    // HQ's stage check failed: its Mate was told once, and Accept waits for a version that passes.
+    "stage-check-failed": {
+      process: {
+        ...ready,
+        step: hqStep("making", "Preview build failed", { tone: "failed" }),
+        accepts: [],
+        hold: {
+          word: "Preview build failed",
+          failed: true,
+          who: { kind: "mate" },
+          reason: "gunicorn: command not found",
+          told: true,
+        },
+      },
+    },
     "minimised-stage-check": {
       // HQ checks that the described revision still builds on its stage: Accept waits for it.
       process: {

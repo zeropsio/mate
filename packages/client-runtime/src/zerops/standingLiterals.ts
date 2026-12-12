@@ -109,11 +109,6 @@ export const standingLiterals = {
     stopAndDrop,
     false,
   ),
-  checkingUnavailable: draft(
-    { kind: "checking", reason: "unavailable", retryAt: "2026-01-15T08:21:00.000Z" },
-    stopAndDrop,
-    false,
-  ),
   failed: draft({ kind: "failed" }, acceptAndDrop, true),
   stageCheckFailed: {
     ...draft({ kind: "failed" }, ["drop"], false),

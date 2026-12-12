@@ -164,6 +164,8 @@ export class ZeropsSetup extends Context.Service<
     readonly document: Effect.Effect<SetupDocument>;
     /** Whether the stand-up the file says runs lost its zcp MCP process, provably. */
     readonly standUpGone: (status: ZcpStatus | undefined) => Effect.Effect<boolean>;
+    /** Whether a zcp MCP process the file names is provably gone (a Draft check's). */
+    readonly processGone: (process: ZcpProcess) => Effect.Effect<boolean>;
     /**
      * zcp's stand-up verdict as the file says it now, then at each change of the file that moves
      * it (`subscribeZeropsStandUpVerdict`): signed-in readers only — its rows name services and
@@ -171,8 +173,7 @@ export class ZeropsSetup extends Context.Service<
      */
     readonly verdictChanges: Stream.Stream<StandUpVerdictReading>;
     /**
-     * A `zerops_standup` call an agent of this server started (`ZeropsCheckRelay`, its stand-up
-     * relay): the turn
+     * A `zerops_standup` call an agent of this server started (`ZeropsCheckRelay`): the turn
      * zcp's section waits on is read off the calls (`sectionCall`). Held in memory: every start of
      * the Mate's unit fails a section left running (zcp's `MarkLaunch`), so none outlives them.
      */
@@ -841,6 +842,7 @@ export const makeZeropsSetup = Effect.gen(function* () {
   return ZeropsSetup.of({
     document,
     standUpGone,
+    processGone: reads.processGone,
     verdictChanges,
     noteStandUpCall,
     retry,

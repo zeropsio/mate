@@ -68,3 +68,18 @@ it("MN319: A delivered repair notice reads failure details only from the build i
   expect(mateNoticeLook(notice, failedTryOnMain).heading).toContain(previewBuild.reason);
   expect(mateNoticeLook(notice, newer).heading).not.toContain(previewBuild.reason);
 });
+
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts |         : `"${named}" did not build on the Preview`; →         : `"${named}" did not pass on the Preview`;
+it("MN-STAGECHECK: A delivered repair notice of HQ's stage check says the Draft did not pass its stage check once its build is read, and before that only that it did not build, never that an Accept failed; breaks: a person reads a refused Accept they never made", () => {
+  const { previewBuild } = failedTryOnMain;
+  const { item } = noticeStackLiterals.previewFailure;
+  const notice = { ...item, about: { ...item.about, buildId: previewBuild.id } };
+  const checked = {
+    ...failedTryOnMain,
+    previewBuild: { ...previewBuild, origin: "describe" as const },
+  };
+  expect([
+    mateNoticeLook(notice, checked).heading.includes("did not pass its stage check"),
+    mateNoticeLook(notice, undefined).heading.includes("did not build on the Preview"),
+  ]).toEqual([true, true]);
+});

@@ -29,15 +29,13 @@ export function mateNoticeLook(
   const title = change === undefined ? undefined : workTitleOf(item.about.number, change.work);
   if ("failed" in item.about && item.about.failed.includes("preview-build")) {
     const build = change?.previewBuild;
-    const failure =
+    const named = title ?? `#${item.about.number}`;
+    // Before its build is read, what queued it (an Accept, a Rebuild, HQ's stage check) is
+    // unknown: the line says only that it did not build.
+    const preview =
       build?.state === "failed" && build.id === item.about.buildId
-        ? previewBuildFailure(build)
-        : ({ origin: "accept", state: { kind: "failed" } } as const);
-    const { line: preview } = buildWords({
-      place: "preview",
-      title: title ?? `#${item.about.number}`,
-      ...failure,
-    });
+        ? buildWords({ place: "preview", title: named, ...previewBuildFailure(build) }).line
+        : `"${named}" did not build on the Preview`;
     const heading = item.about.failed.includes("github")
       ? `${preview} · GitHub's checks failed`
       : preview;

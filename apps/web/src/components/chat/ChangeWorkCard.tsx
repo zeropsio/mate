@@ -12,9 +12,11 @@
  * (`piece`), named after the builder who built it, its steps in its side panel.
  */
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
+import type { StageCheck } from "@t3tools/client-runtime/zerops/activity/checkProgress";
 import { mainPreviewFailed } from "@t3tools/client-runtime/data/projections/mate";
 import {
   changeSitesOf,
+  draftStageCheck,
   previewCheckUsual,
   productionSitesOf,
 } from "@t3tools/client-runtime/data/projections/work";
@@ -80,6 +82,7 @@ const NOT_WAITING = Atom.make(false);
 const NOT_TIMED = Atom.make<number | undefined>(undefined);
 const MAIN_BUILT = Atom.make<MainPreviewFailure | undefined>(undefined);
 const NO_SITES = Atom.make<ChangeSites | undefined>(undefined);
+const NO_STAGE_CHECK = Atom.make<StageCheck | undefined>(undefined);
 
 type PressMap = Partial<Record<ProcessPress["act"], ReadonlyArray<HqChangePress>>>;
 
@@ -171,7 +174,12 @@ export function ChangeWorkCard({
   // A Draft another holds draws no card of its own: its holder's says it includes it.
   if (card === null || (card.process.at === "draft" && card.process.heldBy !== undefined))
     return null;
-  const props = { card, change, mateProjectId, reader };
+  const thread = timeline?.threadRef;
+  const conversation =
+    thread == null
+      ? null
+      : { environmentId: thread.environmentId, conversationId: thread.threadId };
+  const props = { card, change, mateProjectId, reader, conversation };
   // Its presses act through the Zerops session; outside one (a harness) they open its sheet.
   const drawn = (
     <ChatChangeCard
@@ -188,7 +196,15 @@ export function ChangeWorkCard({
   );
 }
 
+/** A conversation of a Mate, as its engine names it. */
+interface ConversationAt {
+  readonly environmentId: string;
+  readonly conversationId: string;
+}
+
 interface CardProps {
+  /** The conversation it stands in: its Mate's stage check is read from there. */
+  readonly conversation: ConversationAt | null;
   readonly card: WorkCardInput;
   readonly change: ChangeOfRow;
   readonly mateProjectId: string | undefined;
@@ -362,6 +378,7 @@ function ChatChangeCard({
   reader,
   askedSince,
   session,
+  conversation,
 }: CardProps & { readonly askedSince: string | undefined; readonly session: boolean }) {
   const [own, setOwn] = useState<{
     readonly minimised: boolean;
@@ -376,7 +393,7 @@ function ChatChangeCard({
   // HQ asks the reader for its next step: the stop it stands at wears their mark.
   const { appId, number } = change.link;
   const waits = useProjection(changeWaitsOnYou, { appId, number }, NOT_WAITING);
-  const facts = useChangeCardFacts(change, mateProjectId);
+  const facts = useChangeCardFacts(change, mateProjectId, conversation);
   const props = {
     card,
     change,
@@ -424,6 +441,7 @@ interface ChatCardProps {
 function useChangeCardFacts(
   change: ChangeOfRow,
   mateProjectId: string | undefined,
+  conversation: ConversationAt | null,
 ): ChangeCardFacts {
   const { link } = change;
   const app = useProjectName(link.appId) ?? change.repository;
@@ -435,6 +453,12 @@ function useChangeCardFacts(
     NOT_TIMED,
   );
   const mainFailed = useProjection(mainPreviewFailed, mateProjectId ?? null, MAIN_BUILT);
+  // Its Mate's check of its stage, live from the conversation whose call started it.
+  const stageCheck = useProjection(
+    draftStageCheck,
+    conversation === null ? null : { ...conversation, number: link.number },
+    NO_STAGE_CHECK,
+  );
   const sitesKey = useMemo(
     () =>
       orgId === null || mateProjectId === undefined
@@ -458,8 +482,9 @@ function useChangeCardFacts(
       ...(mainFailed === undefined ? {} : { mainFailed }),
       ...(sites === undefined ? {} : { sites }),
       ...(productionSites === undefined ? {} : { productionSites }),
+      ...(stageCheck === undefined ? {} : { stageCheck }),
     }),
-    [app, checkUsualMs, link.number, mainFailed, production, productionSites, sites],
+    [app, checkUsualMs, link.number, mainFailed, production, productionSites, sites, stageCheck],
   );
 }
 
