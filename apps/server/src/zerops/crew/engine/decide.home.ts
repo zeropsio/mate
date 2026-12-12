@@ -297,7 +297,9 @@ export const removeLane = (b: Builder, member: MemberRecord, discardUnlanded: bo
       discardUnlanded,
       ...(member.leaseId != null && member.host !== null
         ? { host: member.host, lease: { id: member.leaseId } }
-        : {}),
+        : member.pool !== null
+          ? { pool: member.pool }
+          : {}),
     },
     member.handle,
     { handle: member.handle, host: member.host },

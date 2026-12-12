@@ -24,6 +24,30 @@ export const laneBranch = (seat: CrewSeat): string => `${CREW_LANE_BRANCH_PREFIX
 export const leaseBranch = (seat: CrewSeat): string =>
   `${CREW_LEASE_BRANCH_PREFIX}${laneName(seat)}`;
 
+/**
+ * The crew leases zcp holds that no seat of this Mate's crews has now: a writer removed, or a crew
+ * gone, whose release never ran or found no lease id recorded. Each is the branch for
+ * `zcp lease release --branch`, so the Mate, the one owner of a crew lease, lets it go.
+ */
+export const unseatedLeaseBranches = (
+  lines: ReadonlyArray<{ readonly kind: string; readonly branch: string }>,
+  seated: ReadonlyArray<CrewSeat>,
+): ReadonlyArray<string> => {
+  const held = new Set(seated.map(leaseBranch));
+  return [
+    ...new Set(
+      lines
+        .filter(
+          (line) =>
+            line.kind === "lease" &&
+            line.branch.startsWith(CREW_LEASE_BRANCH_PREFIX) &&
+            !held.has(line.branch),
+        )
+        .map((line) => line.branch),
+    ),
+  ];
+};
+
 /** The seat a lane row of the store names: its crew and its crewmate (`CrewLaneRow`). */
 export const seatOfLane = (row: { readonly crew: string; readonly lane: string }): CrewSeat => ({
   crew: row.crew,

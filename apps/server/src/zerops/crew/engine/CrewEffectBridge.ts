@@ -34,7 +34,7 @@ import { ZeropsCli } from "../../ZeropsCli.ts";
 import { ZeropsRepositorySource } from "../../ZeropsRepositorySource.ts";
 import { CrewReads } from "../CrewReads.ts";
 import { copyWorkDir } from "../crewShowOnDev.ts";
-import { laneBranch, laneDirectory, type CrewSeat } from "../crewLanes.ts";
+import { laneBranch, laneDirectory, leaseBranch, type CrewSeat } from "../crewLanes.ts";
 import { CrewShell } from "../CrewShell.ts";
 import { CrewStore } from "../CrewStore.ts";
 import {
@@ -405,7 +405,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
         const asked = row.payload as Asked<"crew.lane.remove">;
         const seat = laneKey(row, asked.handle);
         let needsCleanup = Option.isSome(yield* store.getLane(seat.crew, seat.handle));
-        if (needsCleanup && asked.lease) {
+        if (needsCleanup && (asked.lease || asked.pool)) {
           const mounts = yield* repositories.refresh;
           if (mounts._tag !== "available")
             return { _tag: "Retry", reason: "The writer's mount cannot be read." } as const;
@@ -422,8 +422,10 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           });
           if (cleaned._tag !== "removed") return done({ _tag: "unlanded-commits" });
         }
-        if (asked.lease) {
-          const result = yield* cli.leaseReleaseCopy({ leaseId: asked.lease.id });
+        if (asked.lease || asked.pool) {
+          const result = asked.lease
+            ? yield* cli.leaseReleaseCopy({ leaseId: asked.lease.id })
+            : yield* cli.leaseReleaseBranch({ branch: leaseBranch(seat) });
           if (result.outcome === "ended") return done({ _tag: "lease-ended" });
           if (result.outcome === "failed")
             return done({ _tag: "lease-kept", detail: result.reason });
@@ -433,7 +435,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
               .join("\n");
             return done({
               _tag: "lease-kept",
-              detail: detail.replaceAll(asked.lease.id, "[lease id]"),
+              detail: asked.lease ? detail.replaceAll(asked.lease.id, "[lease id]") : detail,
             });
           }
         }

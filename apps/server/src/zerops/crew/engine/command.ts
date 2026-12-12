@@ -406,6 +406,8 @@ export type CrewEffectPayload =
       readonly discardUnlanded: boolean;
       readonly lease?: { readonly id: string };
       readonly host?: string;
+      /** A pool writer whose lease id was never recorded: its lease goes by the seat's branch. */
+      readonly pool?: string;
     }
   | {
       readonly kind: "crew.checkpoint";

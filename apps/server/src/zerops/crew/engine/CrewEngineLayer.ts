@@ -76,7 +76,7 @@ import { WindowPins, WorkspaceUnavailable, type WorkspaceSetup } from "../../../
 import { ClaudeThreadExtensionRegistry } from "../../../spi/claudeThreadProfile.ts";
 import { ProviderInstances } from "../../../spi/providerInstances.ts";
 import { ThreadToolPolicyRegistry } from "../../../spi/threadToolPolicy.ts";
-import { leaseBranch } from "../crewLanes.ts";
+import { leaseBranch, unseatedLeaseBranches, type CrewSeat } from "../crewLanes.ts";
 import { ZeropsCli } from "../../ZeropsCli.ts";
 import { engineShellOf } from "../../engineOverview.ts";
 import { ZeropsMateState } from "../../ZeropsMateState.ts";
@@ -2082,6 +2082,26 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     yield* listCrews;
     for (const crewId of yield* SubscriptionRef.get(crewList)) yield* frontOf(crewId);
     yield* nextCrewsTurn;
+
+    /**
+     * The Mate is the one owner of its crews' leases, so at boot it lets go of each crew lease no
+     * seat holds now (a writer removed before its release ran, or with no lease id recorded); a
+     * seated pool writer keeps its copy between runs.
+     */
+    yield* Effect.gen(function* () {
+      const read = yield* cli.inventory;
+      if (read === undefined) return;
+      const seated: Array<CrewSeat> = [];
+      for (const [crew, front] of fronts) {
+        const current = yield* front.state;
+        for (const member of Object.values(current.members))
+          if (member.pool !== null) seated.push({ crew, handle: member.handle });
+      }
+      for (const branch of unseatedLeaseBranches(read.lines, seated)) {
+        const released = yield* cli.leaseReleaseBranch({ branch });
+        yield* Effect.logInfo("crew lease no seat holds", { branch, outcome: released.outcome });
+      }
+    }).pipe(Effect.forkIn(scope));
 
     const allFronts = Effect.sync(() => [...fronts.values()]);
     const service: CrewEngineService = {
