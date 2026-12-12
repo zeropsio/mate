@@ -80,6 +80,7 @@ it("MN-PUT-LIVE-SHEET: The sheet's press waits until who production is for is an
     shape: undefined,
     hold: undefined,
     elsewhereOffered: true,
+    elsewhereOnly: false,
   };
   expect(putLiveSheetOf(ready).press?.held).toBe(true);
   expect(putLiveSheetOf({ ...ready, shape: "small" }).press?.held).toBe(false);
@@ -94,6 +95,32 @@ it("MN-PUT-LIVE-SHEET: The sheet's press waits until who production is for is an
   ]);
   expect(putLiveSheetOf({ ...ready, offered: false }).press).toBeUndefined();
   expect(putLiveSheetOf({ ...ready, placed: true }).at).toBe("live");
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts | elsewhereOnly: false, → elsewhereOnly: input.elsewhereOnly,
+it("MN-PUT-LIVE-ELSEWHERE-ONLY: The sheet opens on Already live elsewhere only while nothing is pressed, running or live, though the run's own production takes the slot HQ offered; breaks: the press lands the person on a form to record production elsewhere while Mate makes it", () => {
+  const ready = {
+    standing: { kind: "none" } as const,
+    pressedHere: false,
+    placed: false,
+    version: undefined,
+    offered: false,
+    shapes: 2,
+    shape: "small" as const,
+    hold: undefined,
+    elsewhereOffered: true,
+    elsewhereOnly: true,
+  };
+  expect(putLiveSheetOf(ready).elsewhereOnly).toBe(true);
+  expect(
+    [
+      { ...ready, pressedHere: true },
+      { ...ready, standing: going },
+      { ...ready, standing: { ...going, releasing: true } },
+      { ...ready, standing: { kind: "review" } as const },
+      { ...ready, placed: true },
+    ].map((input) => putLiveSheetOf(input).elsewhereOnly),
+  ).toEqual([false, false, false, false, false]);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | ...(standing.endable === true ? { endable: true as const } : {}), → ...({}),

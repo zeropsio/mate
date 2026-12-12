@@ -443,6 +443,7 @@ function Sheet() {
     shape,
     hold: state.hold,
     elsewhereOffered: true,
+    elsewhereOnly: false,
   });
   // The other answer picked, as a press picks it.
   useEffect(() => {

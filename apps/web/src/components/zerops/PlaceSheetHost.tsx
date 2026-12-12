@@ -240,7 +240,7 @@ function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
   };
   const end = endOperationIntent(standing, sheet.orgId ?? undefined, groupId);
   const shown: PutLiveFace =
-    face.kind === "sheet" && sheet.elsewhereOnly ? { kind: "elsewhere" } : face;
+    face.kind === "sheet" && view.elsewhereOnly ? { kind: "elsewhere" } : face;
   return (
     <DialogPopup
       className="max-w-md"
@@ -262,7 +262,7 @@ function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
         <PutLiveElsewhere
           addressOf={sheet.elsewhere.addressOf}
           headingRef={heading}
-          onBack={sheet.elsewhereOnly ? close : () => setFace({ kind: "sheet" })}
+          onBack={view.elsewhereOnly ? close : () => setFace({ kind: "sheet" })}
           onClose={close}
           onContinue={(address) => setFace({ kind: "git", address })}
           onProject={onProject}

@@ -172,6 +172,7 @@ export function usePutLiveSheet(groupId: string) {
     shape,
     hold,
     elsewhereOffered: outside.editable === true || gitOffered,
+    elsewhereOnly: offers?.zerops?.production === false && gitOffered,
   });
   const putLive = async () => {
     if (orgId === null || entry === undefined || press.kind === "sending") return;
@@ -280,8 +281,6 @@ export function usePutLiveSheet(groupId: string) {
           appId: groupId,
         });
     },
-    /** Where HQ offers no Zerops production, the sheet opens on its other answer. */
-    elsewhereOnly: offers?.zerops?.production === false && gitOffered,
     elsewhere: {
       outside: outside.editable === true ? outside : undefined,
       repositories: gitOffered ? (git?.repos ?? []) : undefined,
