@@ -41,6 +41,13 @@ export default {
       group: "Proposed",
       label: "The crew held by the Crew tab (Edit): no press here",
     },
+    { id: "no-crew", group: "Proposed", label: "The Mate has no crew yet: no press" },
+    { id: "pick", group: "Proposed", label: "Several crews, none named: pick one on the card" },
+    {
+      id: "made",
+      group: "Proposed",
+      label: "Its crew made, its start never taken: Start with it, never Create again",
+    },
     { id: "pressed", group: "Started", label: "The press, taken: it runs where the presses stood" },
     { id: "setup", group: "Started", label: "Setting up: the builders' copies coming" },
     {
@@ -73,6 +80,12 @@ export default {
     { id: "merging", group: "Draft to Live", label: "Merging" },
     { id: "merged", group: "Draft to Live", label: "Merged: the release it goes out in" },
     { id: "live", group: "Draft to Live", label: "Live" },
+    {
+      id: "draft-row",
+      group: "Draft to Live",
+      label:
+        "Its Draft opened: the proposal is the work's row, the Draft's card under a later answer",
+    },
     { id: "stopped", group: "Ended", label: "Stopped: one row where it happened" },
     { id: "stopped-open", group: "Ended", label: "Stopped, its row opened" },
     {
@@ -88,6 +101,21 @@ export default {
       label: "Its crew removed after it stopped: the row stays as it was",
     },
     { id: "not-now", group: "Ended", label: "Put off: Not now" },
+    {
+      id: "settled",
+      group: "Ended",
+      label: "Settled by its report: its crew took another task since",
+    },
+    {
+      id: "chapter",
+      group: "Board chapter",
+      label: "In a Board task's chapter: titled by the task, its ways in ···, no second card",
+    },
+    {
+      id: "chapter-done",
+      group: "Board chapter",
+      label: "Ended in the chapter with nothing to add: Mark done its press",
+    },
     { id: "folded", group: "Sizes", label: "An older chapter's row, the crew building" },
     {
       id: "folded-review",

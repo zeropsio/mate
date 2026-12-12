@@ -9,9 +9,13 @@ import {
 
 import { organizationEvidence } from "./add-mate.fixtures";
 import {
+  BOARD_TASK,
   CARD,
   CHANGES,
+  CHAPTER,
+  CREWS,
   CREW_NAME,
+  RUNS,
   FRAME,
   GUESTBOOK,
   PROPOSALS,
@@ -29,6 +33,8 @@ const SAID = {
     "This one splits into the API, the pages and the pictures. A crew can build them at once.",
   standing: "Catalogue crew can take this one.",
   small: "A small crew can read the services and report.",
+  made: "Catalogue crew stands now. Start it on the catalogue when you are ready.",
+  board: "Catalogue crew can take this task from the Board.",
 } as const;
 
 /** A state's scene: the Mate's words over the task's card, and what stands beside it. */
@@ -82,6 +88,9 @@ export default defineFlow(states, {
       { said: "Catalogue crew can take this task from the Board." },
     ),
     "propose-edited": scene({ proposal: PROPOSALS.edited }, { tab: [GUESTBOOK, WRITTEN] }),
+    "no-crew": scene({ run: RUNS.noCrew }),
+    pick: scene({ run: RUNS.pick, pick: CREWS }),
+    made: scene({ proposal: PROPOSALS.standing }, { said: SAID.made }),
     pressed: scene({ proposal: PROPOSALS.fresh, pressed: true }),
     setup: scene(CARD.setup),
     "setup-failed": scene(CARD.setupFailed),
@@ -110,6 +119,17 @@ export default defineFlow(states, {
     merging: scene({ ...CARD.built, change: changeOf(CHANGES.merging) }),
     merged: scene({ ...CARD.built, change: changeOf(CHANGES.merged) }),
     live: scene({ ...CARD.built, change: changeOf(CHANGES.live) }),
+    "draft-row": signedIn(
+      scene(
+        { ...CARD.built, endedWhen: "9:36 AM" },
+        {
+          later: {
+            said: "Every piece is in: I opened Draft #11 for them.",
+            change: changeOf(CHANGES.draft, true, SITES.dev, 11),
+          },
+        },
+      ),
+    ),
     stopped: scene(CARD.stopped),
     "stopped-open": scene(CARD.stopped),
     "stopped-review": scene({ run: run("stoppedReview"), endedWhen: "11:42 AM" }),
@@ -120,6 +140,15 @@ export default defineFlow(states, {
     "removed-mid": scene({ run: run("working"), removed: true, endedWhen: "11:42 AM" }),
     "removed-after": scene({ ...CARD.stopped, removed: true }),
     "not-now": scene({ proposal: PROPOSALS.fresh, putOff: "Not now" }),
+    settled: scene({ run: run("replaced"), endedWhen: "11:42 AM" }),
+    chapter: scene(
+      { ...CARD.building, title: BOARD_TASK, task: CHAPTER.working },
+      { said: SAID.board },
+    ),
+    "chapter-done": scene(
+      { run: run("nothing"), endedWhen: "11:42 AM", title: BOARD_TASK, task: CHAPTER.done },
+      { said: SAID.board },
+    ),
     folded: scene({ ...CARD.building, folded: true }),
     "folded-review": scene({ ...CARD.review, folded: true }),
     "folded-draft": scene({

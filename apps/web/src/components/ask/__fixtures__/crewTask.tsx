@@ -21,13 +21,16 @@ import { Button } from "../../ui/button";
 import { Text } from "../../ui/text";
 import { type CrewCardPresses, CrewSection } from "../../zerops/crew/CrewSection";
 import { MateFace } from "../../zerops/primitives";
+import { ChangeCard } from "../../zerops/process/ChangeCard";
 import { useWorkSheetWide, WorkSheetCard } from "../../zerops/review/WorkSheet";
 import { CrewChangeCard, type CrewTaskChange } from "../CrewChangeCard";
 import { CrewChangeSheet } from "../CrewChangeSheet";
 import {
   type CrewCopy,
   type CrewOnCard,
+  type CrewOnCardInput,
   type CrewProposal,
+  crewAtRest,
   crewLineUpSeats,
   crewOnCard,
 } from "../crewOnCard.logic";
@@ -72,6 +75,10 @@ export interface CrewTaskCardState {
   readonly picked?: boolean;
   readonly piecesOpen?: boolean;
   readonly refused?: string;
+  /** The Mate's crews to pick among, where the card cannot tell which the task is for. */
+  readonly pick?: ReadonlyArray<{ readonly crewId: string; readonly name: string }>;
+  /** Its Board task's press and ways, the card being that task's one card in its chapter. */
+  readonly task?: CrewOnCardInput["task"];
 }
 
 /** The fixtures' run under the crew's own name. */
@@ -101,8 +108,10 @@ function crewOf(state: CrewTaskCardState, frame: CrewTaskFrame): CrewOnCard | nu
     short: state.short ?? null,
     removed: state.removed ?? false,
     putOff: state.putOff ?? null,
+    pick: state.pick,
     endedWhen: state.endedWhen ?? null,
     mateName: frame.mate.name,
+    task: state.task,
   });
 }
 
@@ -143,6 +152,39 @@ export function CrewTaskStill({
   );
 }
 
+/** A Draft's own card in the conversation, as a crew built it: the crew's line at rest under it. */
+function DraftCard({
+  change,
+  frame,
+  title,
+}: {
+  readonly change: CrewTaskChange;
+  readonly frame: CrewTaskFrame;
+  readonly title: string;
+}) {
+  const process = change.process;
+  return (
+    <ChangeCard
+      crew={
+        process.process === "work" && process.crew !== undefined
+          ? crewAtRest(process.crew)
+          : undefined
+      }
+      facts={change.facts}
+      minimised={false}
+      nowMs={frame.reader.now}
+      number={change.number}
+      onMinimised={() => {}}
+      onOpen={() => {}}
+      onPress={() => {}}
+      process={process}
+      reader={frame.reader}
+      title={title}
+      waits={change.waits}
+    />
+  );
+}
+
 /** The left menu's width at the owner's size. */
 const MENU = 435;
 
@@ -172,6 +214,11 @@ export interface CrewTaskSceneProps {
   readonly panel?: boolean;
   /** The Crew tab's task was pressed: its card stands rung, brought into view. */
   readonly shown?: boolean;
+  /**
+   * A later answer of the Mate's, which opened the task's Draft: the Draft's own card under it,
+   * the crew that built it on its line at rest.
+   */
+  readonly later?: { readonly said: string; readonly change: CrewTaskChange };
 }
 
 const NO_PRESSES: Omit<CrewCardPresses, "work" | "mateName"> = {
@@ -307,6 +354,7 @@ export function CrewTaskScene({
   tab,
   panel = false,
   shown: shownAtFirst = false,
+  later,
 }: CrewTaskSceneProps) {
   const crew = crewOf(card, frame);
   const [shown, setShown] = useState(shownAtFirst);
@@ -346,6 +394,17 @@ export function CrewTaskScene({
               <CrewTaskStill crew={crew} frame={frame} state={{ ...card, picked: panel }} />
             </div>
           </div>
+          {later === undefined ? null : (
+            <div className={cn("mt-6 grid gap-3 py-3", ANSWER_CARD, ANSWER_CARD_EDGE)}>
+              <div className="flex items-center gap-2">
+                <MateFace size={16} state="idle" tint={frame.mate.tint} />
+                <Text variant="heading">{frame.mate.name}</Text>
+                <Text variant="voice">wrote 2s</Text>
+              </div>
+              <p className="m-0 text-typed text-foreground">{later.said}</p>
+              <DraftCard change={later.change} frame={frame} title={card.title ?? frame.task} />
+            </div>
+          )}
         </div>
       </main>
       {tab === undefined ? null : (

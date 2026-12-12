@@ -319,13 +319,47 @@ export const changeOf = (
   process: WorkProcess,
   waits = false,
   sites?: ChangeSites,
+  number = NUMBER,
 ): CrewTaskChange => ({
   process,
-  number: NUMBER,
-  facts: sites === undefined ? FACTS : { ...FACTS, sites },
+  number,
+  facts: { ...FACTS, number, ...(sites === undefined ? {} : { sites }) },
   waits,
   onPress: press,
 });
+
+/** The Board task a chapter is of, whose one card the crew's is there. */
+export const BOARD_TASK = "Let shoppers save a cart for later";
+
+/** The task's ways behind the crew card's ···, as its chapter's heading offered them. */
+const WAYS = [
+  { label: "Put back", way: { kind: "release" } },
+  { label: "Open on the Board", way: { kind: "board" } },
+  { label: "Open the chat", way: { kind: "chat" } },
+] as const;
+
+/** A taken Board task's head on the crew's card: done by hand or not. */
+export const CHAPTER = {
+  working: { done: false, ways: WAYS },
+  done: { done: true, ways: WAYS },
+} as const;
+
+/** The Mate's crews, where the card cannot tell which one a task is for. */
+export const CREWS = [
+  { crewId: "crew5", name: CREW_NAME },
+  { crewId: "crew6", name: "Guestbook crew" },
+] as const;
+
+const proposed = CREW_RUN_CARD_STATES.proposed.input;
+
+/** The task's run as the card reads it where the Mate has no crew yet, or which crew is unknown. */
+export const RUNS = {
+  noCrew: {
+    ...proposed,
+    crew: { ...proposed.crew!, status: "none" as const, crew: null, crewmates: [] },
+  },
+  pick: { ...proposed, crew: null, picks: true as const },
+} as const;
 
 /** The card's states the Crew tab and the side panel stand beside. */
 export const CARD = {
