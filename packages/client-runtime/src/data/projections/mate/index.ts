@@ -38,7 +38,7 @@ import { mateStopStanding } from "./mateState.ts";
 import { mateAwake, zeropsContainerOf } from "./mateUp.ts";
 import { projectMatesOf } from "./projectMates.ts";
 import { engineConversationId, type EngineConversationKey } from "../../families/mateEngine.ts";
-import { wordsBackOf } from "../mateEngine.ts";
+import { engineSendStandingOf, engineSendWaits, wordsBackOf } from "../mateEngine.ts";
 
 /** What a Mates row says of one placed Mate besides its line. */
 export interface MateRowFacts {
@@ -698,5 +698,34 @@ export const engineWordsBack: Projection<EngineConversationKey, ReadonlyArray<En
   name: "engineWordsBack",
   keyOf: engineConversationId,
   derive: wordsBackOf,
+  equals: sameValue,
+};
+
+/** Whether a message sent into a Mate's conversation now waits behind the run at work. */
+export interface EngineSendWaiting {
+  /** Words alone, sent to go into the run at work. */
+  readonly plain: boolean;
+  /** With pictures or files. */
+  readonly withFiles: boolean;
+  /** Sent to wait for its own run (the composer's queue). */
+  readonly queued: boolean;
+}
+
+/**
+ * Facts: the conversation's run at work and whether its session takes a message
+ * (`engineSendStandingOf`). Question: does a message sent now wait in the queue behind it, its own
+ * run next (`engineSendWaits`)? Demand: the open conversation's engine records.
+ */
+export const engineSendWaiting: Projection<EngineConversationKey, EngineSendWaiting> = {
+  name: "engineSendWaiting",
+  keyOf: engineConversationId,
+  derive: (read, key) => {
+    const standing = engineSendStandingOf(read, key);
+    return {
+      plain: engineSendWaits(standing, { attachments: false, own: false }),
+      withFiles: engineSendWaits(standing, { attachments: true, own: false }),
+      queued: engineSendWaits(standing, { attachments: false, own: true }),
+    };
+  },
   equals: sameValue,
 };

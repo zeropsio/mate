@@ -13,6 +13,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import type { AgentRefusalSource } from "@t3tools/client-runtime/data";
+import type { EngineSendWaiting } from "@t3tools/client-runtime/data/projections/mate";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { wasBootstrapThreadDeleted } from "@t3tools/client-runtime/errors";
 import {
@@ -135,6 +136,8 @@ interface ConversationSendInput {
   draftId: DraftId | null;
   phase: SessionPhase;
   followUpBehavior: "queue" | "steer";
+  /** Whether a message sent now waits behind the run at work (`engineSendWaiting`). */
+  sendWaiting: EngineSendWaiting;
   runtimeMode: RuntimeMode;
   activeThreadBranch: string | null;
   admission: Parameters<typeof composerAdmits>[0];
@@ -835,6 +838,16 @@ export function useConversationSend(input: ConversationSendInput) {
           ...(optimisticAttachments.length > 0 ? { attachments: optimisticAttachments } : {}),
           ...(forBoard ? { forBoard: true as const } : {}),
           ...(attemptIds?.about === undefined ? {} : { about: attemptIds.about }),
+          // Waiting behind the run at work, it says so from its first frame: its run is next.
+          ...((
+            route.kind === "queue"
+              ? input.sendWaiting.queued
+              : composerImagesSnapshot.length + composerFilesSnapshot.length > 0
+                ? input.sendWaiting.withFiles
+                : input.sendWaiting.plain
+          )
+            ? { queued: true as const }
+            : {}),
           turnId: null,
           createdAt: messageCreatedAt,
           updatedAt: messageCreatedAt,

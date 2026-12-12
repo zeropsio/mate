@@ -1361,11 +1361,52 @@ export function engineSteerTarget(
   key: EngineConversationKey,
   attachments = false,
 ): string | null {
+  const standing = engineSendStandingOf(read, key);
+  return (attachments ? standing.steersAttachments : standing.steers) ? standing.working : null;
+}
+
+/** What a message sent into a conversation now meets: the run at work, and whether its session takes a message. */
+export interface EngineSendStanding {
+  /** The run at work (or waiting on the person); none while nothing works. */
+  readonly working: string | null;
+  readonly steers: boolean;
+  /** Its steer carries pictures and files (`steerAttachments`). */
+  readonly steersAttachments: boolean;
+}
+
+const NOTHING_WORKS: EngineSendStanding = {
+  working: null,
+  steers: false,
+  steersAttachments: false,
+};
+
+export function engineSendStandingOf(
+  read: ProjectionReads,
+  key: EngineConversationKey,
+): EngineSendStanding {
   const conversation = read.fact("mateEngineConversation", engineConversationId(key));
-  if (conversation.kind !== "known") return null;
+  if (conversation.kind !== "known") return NOTHING_WORKS;
   const { session, activeRunId } = conversation.value.header;
-  if (session?.steer !== true || (attachments && session.steerAttachments !== true)) return null;
-  return activeRunId ?? null;
+  if (activeRunId == null) return NOTHING_WORKS;
+  const steers = session?.steer === true;
+  return {
+    working: activeRunId,
+    steers,
+    steersAttachments: steers && session?.steerAttachments === true,
+  };
+}
+
+/**
+ * Whether a message sent now waits in the queue behind the run at work, its own run next: a run
+ * works and the message does not go into it (`engineSteerTarget`), or it was sent to wait (`own`).
+ * It is queued from its first frame, as its run will be.
+ */
+export function engineSendWaits(
+  standing: EngineSendStanding,
+  send: { readonly attachments: boolean; readonly own: boolean },
+): boolean {
+  if (standing.working === null) return false;
+  return send.own || !(send.attachments ? standing.steersAttachments : standing.steers);
 }
 
 /** A held conversation's turn as its own records say it: the live run, on the card it draws on. */

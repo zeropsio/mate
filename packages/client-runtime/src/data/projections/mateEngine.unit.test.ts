@@ -20,6 +20,7 @@ import {
 } from "../__fixtures__/mateEngine.ts";
 import {
   engineRunCards,
+  engineSendWaits,
   engineStopTarget,
   engineThread,
   overlayEngineShell,
@@ -627,4 +628,20 @@ it("PJ-RUNAGENT: A run's card names the agent its runs ran on only where they ra
     ["thread-ada/r/2", "Claude Code"],
     ["thread-ada/r/3", undefined],
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |   return send.own || !(send.attachments ? standing.steersAttachments : standing.steers); →   return send.own;
+it('PJ-SENDWAITS: A message sent while a run works waits behind it, queued from its first frame, unless the session takes it into that run, pictures and files only where its steer carries them; with nothing at work it never waits; breaks: the "Queued" line arrives a second after the message and pushes the conversation down, or a message steered into the run reads Queued', () => {
+  const working = { working: "run-1", steers: true, steersAttachments: false } as const;
+  const cases = [
+    [{ working: null, steers: false, steersAttachments: false }, false, false, false],
+    [{ ...working, steers: false }, false, false, true],
+    [working, false, false, false],
+    [working, true, false, true],
+    [{ ...working, steersAttachments: true }, true, false, false],
+    [working, false, true, true],
+  ] as const;
+  expect(
+    cases.map(([standing, attachments, own]) => engineSendWaits(standing, { attachments, own })),
+  ).toEqual(cases.map((row) => row[3]));
 });

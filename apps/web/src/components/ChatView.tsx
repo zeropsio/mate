@@ -355,6 +355,7 @@ import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import {
+  engineSendWaiting,
   engineWordsBack,
   mateRow,
   mateSigners,
@@ -491,6 +492,11 @@ import {
 import { Text } from "~/components/ui/text";
 
 const NO_WORDS_BACK = Atom.make<ReturnType<typeof engineWordsBack.derive>>([]);
+const NOTHING_WAITS = Atom.make<ReturnType<typeof engineSendWaiting.derive>>({
+  plain: false,
+  withFiles: false,
+  queued: false,
+});
 const NO_READER_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
   said: false,
   doors: { read: true, work: true, administer: true, operate: true },
@@ -2177,6 +2183,14 @@ function ConversationView(props: ChatViewProps) {
       ? null
       : { environmentId: activeThreadRef.environmentId, conversationId: activeThreadRef.threadId },
     NO_WORDS_BACK,
+  );
+  // Whether a message sent now waits behind the run at work: it is queued from its first frame.
+  const sendWaiting = useProjection(
+    engineSendWaiting,
+    activeThreadRef === null
+      ? null
+      : { environmentId: activeThreadRef.environmentId, conversationId: activeThreadRef.threadId },
+    NOTHING_WAITS,
   );
   // The engine answers a send before admission does: a message sent from here that admission
   // then refused goes back into the composer, as a refused send always did, unless the person has
@@ -4675,6 +4689,7 @@ function ConversationView(props: ChatViewProps) {
       draftId,
       phase,
       followUpBehavior: settings.followUpBehavior,
+      sendWaiting,
       runtimeMode,
       activeThreadBranch,
       admission,
