@@ -444,6 +444,12 @@ export const pressed = (
       if (member.kind !== "writer" || (member.host === null && member.pool === null)) {
         throw wrongState(`${member.displayName} has no copy of the code`);
       }
+      // Only a copy still failed or gone is made again: a second tab's press after the first one's
+      // copy came up would set a working copy up once more under the crewmate's work.
+      const lane = member.lane?.state;
+      if (lane !== "failed" && lane !== "missing") {
+        throw wrongState(`${member.displayName}'s copy is no longer failed`);
+      }
       requireFreeCopy(b, member.handle);
       return setUpCopyAgain(b, member);
     }

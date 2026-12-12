@@ -2709,6 +2709,27 @@ it("CD110: Start the crew answers before any builder's copy exists: a pool build
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (lane !== "failed" && lane !== "missing") { → if (false) {
+it("CD-REBUILD-STALE: Rebuild copy pressed again from a second tab after the first press brought the copy up is refused as wrong state and sets nothing up again; breaks: the copy under the crewmate's work is cut once more on a stale press", () => {
+  const w = new CrewWorld();
+  w.press({ _tag: "apply" }, PERSON, home(comingWriter("frontend")));
+  w.settle("crew.copy.acquire", "frontend", {
+    _tag: "failed",
+    detail: "The pool has no free container.",
+  });
+  w.press({ _tag: "rebuildCopy", handle: "frontend" });
+  w.settle("crew.copy.acquire", "frontend", acquired("apppool-2"));
+  w.settle("crew.lane.create", "frontend", { _tag: "ready" });
+  const ready = copyOf(w, "frontend");
+  const effects = w.effects.length;
+  w.press({ _tag: "rebuildCopy", handle: "frontend" });
+  expect([ready, w.rejection(), w.effects.length - effects]).toEqual([
+    ["apppool-2", "ready", null],
+    "wrong-state",
+    0,
+  ]);
+});
+
 const setupFailed = (cause: string) =>
   ({
     _tag: "failed",
