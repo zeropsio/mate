@@ -13,7 +13,6 @@ import {
   releaseRunBy,
   nameStopByRelease,
   releaseDeploys,
-  releaseLanding,
   releaseStalled,
   type ReleaseStall,
   releaseCandidate,
@@ -376,15 +375,8 @@ export function joinProjectFlows(input: {
         ? undefined
         : productionRolloutOf(rollouts, newest.tag);
     const deploy = {
-      // A release HQ says went live stays on its way until production's own services run it.
-      inFlight:
-        (rollout !== undefined && rolloutOpen(rollout.state) ? rollout.tag : undefined) ??
-        releaseLanding({
-          newest,
-          rollout,
-          earlier: listed.slice(1),
-          productions: git ? [] : productionsRunning(stops?.environments ?? []),
-        }),
+      // HQ's word alone: its rollout of the newest release while it is open (`rolloutOpen`).
+      inFlight: rollout !== undefined && rolloutOpen(rollout.state) ? rollout.tag : undefined,
       stalled: releaseStalled({
         rollout,
         jobs,
@@ -454,24 +446,6 @@ export function joinProjectFlows(input: {
     flows.set(group.groupId, flow);
   }
   return flows;
-}
-
-/** What each production's services run (`releaseLanding`): a commit, `null` for another name. */
-function productionsRunning(
-  environments: ReadonlyArray<Pick<GroupEnvironmentRowInput, "tier" | "services">>,
-): ReadonlyArray<ReadonlyMap<string, string | null>> {
-  return environments
-    .filter((environment) => environment.tier === "production")
-    .map(
-      (environment) =>
-        new Map(
-          environment.services.flatMap((service) =>
-            !service.appVersionName?.trim()
-              ? []
-              : [[service.hostname, deployedCommit(service.appVersionName) ?? null] as const],
-          ),
-        ),
-    );
 }
 
 /**

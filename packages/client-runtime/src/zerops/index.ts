@@ -223,7 +223,6 @@ export {
   nameStopByRelease,
   releaseEntries,
   releaseInFlightReason,
-  releaseLanding,
   RELEASE_CHECKING,
   releaseCandidate,
   RELEASE_FROM_ROOT,

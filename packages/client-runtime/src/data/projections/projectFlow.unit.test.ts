@@ -260,6 +260,89 @@ it("PJ51: Production is releasing exactly while HQ publishes the release on its 
   f.registry.dispose();
 });
 
+// witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | inFlight: rollout !== undefined && rolloutOpen(rollout.state) ? rollout.tag : undefined, → inFlight: rollout?.tag,
+it("PJ-HQ-LIVE: A release HQ says went live is live at once, whatever production's own services are read to run; breaks: a fresh page says v0.1.1 goes live minutes after it went live", () => {
+  const f = fixture();
+  const atom = f.store.data.project(projectFlow, key);
+  const read = () => f.registry.get(atom)!;
+  f.store.dispatch({
+    kind: "baseline-commit",
+    scope: hqAppDetailScope(key.orgId, key.appId),
+    generation: 0,
+    via: "hq-stream",
+    members: ["shop/releases"],
+    rows: [
+      {
+        family: "hqAppDetail",
+        id: "shop/releases",
+        revision: { kind: "hq", incarnation: "seed", revision: 1 },
+        value: {
+          kind: "releases",
+          value: [
+            {
+              tag: "v1.2.4",
+              sha: SHA,
+              // Production's services are read running none of it yet (no `api` there at all).
+              entries: [{ service: "api", sha: SHA }],
+              by: "ada",
+              at: "2026-10-25T00:00:00Z",
+              state: "approved",
+              reason: null,
+              rollbackOf: null,
+            },
+          ],
+        },
+      },
+    ],
+  });
+  const app = readsOfState(f.store.state()).fact("hqApp", "shop");
+  if (app.kind !== "known" || !Array.isArray(app.value.environments))
+    throw new Error("App fixture missing");
+  const environments = app.value.environments;
+  f.store.dispatch({
+    kind: "delivery",
+    via: "hq-stream",
+    scopes: [
+      {
+        scope: hqAppsScope("org"),
+        generation: f.store.state().streams.get(hqAppsScope("org"))!.generation,
+      },
+    ],
+    reset: false,
+    removals: [],
+    rows: [
+      {
+        family: "hqApp",
+        id: "shop",
+        revision: { kind: "hq", incarnation: "seed", revision: 101 },
+        value: {
+          ...app.value,
+          releaseOffer: {
+            head: "a".repeat(40),
+            suggestion: "v1.2.5",
+            summary: { subjects: [], total: 0, changeCount: 0, more: 0, atLeast: false },
+            gate: { allow: true },
+            inFlight: null,
+          },
+          environments: environments.map((environment) => ({
+            ...environment,
+            release: {
+              id: "rollout",
+              tag: "v1.2.4",
+              state: "live",
+              endedAt: "2026-10-25T00:01:00Z",
+              leftOut: [],
+            },
+          })),
+        },
+      },
+    ],
+  });
+  expect(read().release.inFlight).toBeUndefined();
+  expect(read().productionRelease?.inFlight).toBeUndefined();
+  f.registry.dispose();
+});
+
 // witness: packages/client-runtime/src/data/projections/projectFlow.ts | permissions: new Map([[appId, permission]]), → permissions: new Map(key.review === undefined ? [] : [[appId, permission]]),
 it("PJ173: A flow read without planning a release carries HQ's answer to whether the person may release; breaks: Review release is offered on no page but the release's own review", () => {
   const offered = fixture("v1.2.3", {
