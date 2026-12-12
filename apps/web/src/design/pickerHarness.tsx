@@ -279,32 +279,41 @@ function Harness() {
       <div className="mx-auto w-full max-w-3xl shrink-0 px-6 pb-4">
         <div className="rounded-sheet border border-border bg-card">
           <p className="px-5 pt-4 pb-2 text-muted-foreground text-prose">Ask Nova anything…</p>
-          <div className="flex items-center gap-2 pt-1.5 pe-3 pb-3 ps-3.5">
-            <ProviderModelPicker
-              activeInstanceId={instanceId}
-              model={model}
-              instanceEntries={INSTANCE_ENTRIES}
-              modelOptionsByInstance={MODEL_OPTIONS}
-              composer={{
-                traits: { descriptors, ultrathinkPromptControlled },
-                choices: (
-                  <ComposerModelChoices
-                    traits={traits}
-                    runtimeMode={runtimeMode}
-                    onRuntimeModeChange={setRuntimeMode}
-                  />
-                ),
-                shortcuts: "composer.effort composer.mode",
-              }}
-              onInstanceModelChange={(nextInstanceId, nextModel) => {
-                setInstanceId(nextInstanceId);
-                setModel(nextModel);
-              }}
-            />
-            <ComposerAccessControl runtimeMode={runtimeMode} onRuntimeModeChange={setRuntimeMode} />
-            <TraitsPicker {...traits} />
-            <span className="flex-1" />
-            {USAGE === null ? null : <ContextWindowMeter usage={USAGE} onCompact={() => {}} />}
+          <div className="@container flex items-center gap-2 pt-1.5 pe-3 pb-3 ps-3.5">
+            <div className="-m-1 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-1 [scrollbar-width:none]">
+              <ProviderModelPicker
+                activeInstanceId={instanceId}
+                model={model}
+                instanceEntries={INSTANCE_ENTRIES}
+                modelOptionsByInstance={MODEL_OPTIONS}
+                composer={{
+                  traits: { descriptors, ultrathinkPromptControlled },
+                  choices: (
+                    <ComposerModelChoices
+                      traits={traits}
+                      runtimeMode={runtimeMode}
+                      onRuntimeModeChange={setRuntimeMode}
+                    />
+                  ),
+                  shortcuts: "composer.effort composer.mode",
+                }}
+                onInstanceModelChange={(nextInstanceId, nextModel) => {
+                  setInstanceId(nextInstanceId);
+                  setModel(nextModel);
+                }}
+              />
+              <ComposerAccessControl
+                runtimeMode={runtimeMode}
+                onRuntimeModeChange={setRuntimeMode}
+              />
+              <TraitsPicker {...traits} />
+            </div>
+            {USAGE === null ? null : (
+              <ContextWindowMeter
+                usage={USAGE}
+                compaction={{ hint: null, onCompact: () => undefined, unavailable: null }}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -324,7 +333,8 @@ const TRIGGERS = {
   meter: '[aria-label^="Context window"]',
 } as const;
 
-const POPUPS = '[data-slot="popover-popup"], [data-slot="menu-popup"], [data-slot="select-popup"]';
+const POPUPS =
+  '[data-slot="popover-popup"], [data-slot="sheet-popup"], [data-slot="menu-popup"], [data-slot="select-popup"]';
 
 interface FrameSample {
   readonly frame: number;

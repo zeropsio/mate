@@ -12,6 +12,7 @@ import {
   watchedConversation,
 } from "./conversation.fixtures";
 import { backgroundJobStates } from "./backgroundJobs.fixtures";
+import { contextStates } from "./context.fixtures";
 import { helperTrayStates } from "./helpersTray.fixtures";
 import { refusedCallStates } from "./refusedCall.fixtures";
 import states from "./conversation.states";
@@ -36,6 +37,7 @@ export default defineFlow(states, {
     "asks-settled": settledAsksConversation,
     "asks-watched": watchedAsksConversation,
     "put-at-item": putAtItemConversation,
+    ...contextStates,
     ...helperTrayStates,
     ...backgroundJobStates,
     ...refusedCallStates,

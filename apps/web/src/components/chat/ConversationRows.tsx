@@ -551,9 +551,8 @@ export function EventLine({
 }
 
 /**
- * Something that happened which the person may still act on — a command's answer, a compaction to
- * offer: a quiet row at the conversation's end while it holds, where the
- * composer's strips once stacked (the owner's pick, S6 on the "Composer Strips" board, 2026-10-12).
+ * A quiet row at the conversation's end for something the person can still act on, such as a
+ * command's answer or a setup failure.
  */
 export interface ConversationNotice {
   readonly id: string;

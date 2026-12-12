@@ -44,7 +44,6 @@ import {
   crewNextConversationNotice,
   noticesHome,
   personNoticeArrived,
-  resumeCompactionNotice,
   setupFailedNotice,
 } from "./chat/conversationNotices";
 import { NoticesOverComposer } from "./chat/NoticesOverComposer";
@@ -401,7 +400,7 @@ import { environmentRetryFailureToast } from "./chat/EnvironmentConnectionBanner
 import {
   hasAvailableCompactionProvider,
   hasDismissedResumeCompaction,
-  shouldOfferResumeCompaction,
+  resumeCompactionOfferKey,
 } from "./chat/ContextWindowMeter.logic";
 import { deriveLatestContextWindowSnapshot } from "../lib/contextWindow";
 import { ThreadSyncStatusPill } from "./chat/ThreadSyncStatusPill";
@@ -2270,14 +2269,14 @@ function ConversationView(props: ChatViewProps) {
     readOnly: admission.readOnly,
     reason: admission.sendBlockReason,
   });
+  const readAlong = watching || colleagueReadOnly !== null;
   // Who a waiting helper waits on, for every helpers line, record and card: a watcher reads
   // the owner, or "a person" on an automated Mate.
-  const helpersWaitOn =
-    watching || colleagueReadOnly !== null
-      ? automatedHere
-        ? "a person"
-        : (foreignOwnerName ?? "a person")
-      : null;
+  const helpersWaitOn = readAlong
+    ? automatedHere
+      ? "a person"
+      : (foreignOwnerName ?? "a person")
+    : null;
   const readAlongRoom = nextReadAlongRoom(readAlongRoomState, {
     threadKey: routeThreadKey,
     turnId: activeLatestTurn?.turnId ?? null,
@@ -2285,7 +2284,7 @@ function ConversationView(props: ChatViewProps) {
       admission.footer === "held" && (activeThread?.messages.length ?? 0) > 0
         ? composerOverlayHeight
         : 0,
-    readAlong: watching || colleagueReadOnly !== null,
+    readAlong,
   });
   // Kept as it is derived, in the render that derived it: kept after the commit, every switch drew
   // the conversation a second time in its first frame to store a room nobody had asked for.
@@ -3890,23 +3889,42 @@ function ConversationView(props: ChatViewProps) {
   // final run, G10).
   const activeThreadArchived = activeServerThread?.archivedAt != null;
   const [restoringThreadKey, setRestoringThreadKey] = useState<string | null>(null);
-  // Session-scoped dismissals, one key per (thread, snapshot). A set rather
-  // than a single slot so dismissing the banner on one thread does not
-  // resurface it on another thread dismissed earlier.
+  // Keep each dismissal when switching away from a conversation and back in this session.
   const [dismissedResumeCompactionKeys, setDismissedResumeCompactionKeys] = useState<
     ReadonlySet<string>
   >(new Set());
-  const resumeCompactionKey =
-    activeThread && activeContextWindow
-      ? `${activeThread.id}:${activeContextWindow.updatedAt}`
-      : null;
+  const resumeCompactionKey = resumeCompactionOfferKey({
+    threadId: activeThread?.id,
+    usage: activeContextWindow,
+    provider: selectedProvider,
+    now: `${nowMinute}:00.000Z`,
+    detailLoading: threadDetailLoading,
+    readAlong,
+    pendingUserInputs: pendingUserInputs.length,
+    phase,
+    sending: isSendBusy,
+    dismissed: dismissedResumeCompactionKeys,
+    permanentlyDismissed: resumeCompactionPermanentlyDismissed,
+    nativeDismissed: nativeResumeCompactionDismissed,
+  });
+  const resumeCompaction = useMemo(
+    () =>
+      resumeCompactionKey === null
+        ? null
+        : {
+            mateName: pageMateName ?? "This Mate",
+            onKeepFullHistory: () =>
+              setDismissedResumeCompactionKeys((keys) => new Set(keys).add(resumeCompactionKey)),
+          },
+    [pageMateName, resumeCompactionKey],
+  );
   const activeThreadHasCompactableConversation =
     activeThread?.messages.some(
       (message) => message.role === "user" && !isCompactCommandMessage(message),
     ) ?? false;
   // A crewmate's conversation is the crew engine's to compact and rotate;
   // `/compact` from here would start a turn around it.
-  const compactThreadUnavailable =
+  const compactDisabled =
     !activeThread ||
     !activeThreadHasCompactableConversation ||
     !activeProject ||
@@ -3919,7 +3937,6 @@ function ConversationView(props: ChatViewProps) {
     feedbackUploading ||
     pendingApprovals.length > 0 ||
     pendingUserInputs.length > 0;
-  const compactDisabled = compactThreadUnavailable;
   const compactDisabledReason = compactDisabled
     ? !activeProject
       ? "Choose a project before compacting"
@@ -3929,56 +3946,6 @@ function ConversationView(props: ChatViewProps) {
           ? "This coding agent can't compact"
           : "Compacting is unavailable right now"
     : null;
-  const resumeCompactionNoticeItem = useMemo<ConversationNotice | null>(() => {
-    if (
-      !activeThread ||
-      !activeContextWindow ||
-      resumeCompactionKey === null ||
-      dismissedResumeCompactionKeys.has(resumeCompactionKey) ||
-      resumeCompactionPermanentlyDismissed ||
-      nativeResumeCompactionDismissed ||
-      pendingUserInputs.length > 0 ||
-      // From the person's send on, before the turn says it runs: never between the sent
-      // message and the work it starts.
-      phase === "running" ||
-      isSendBusy ||
-      !shouldOfferResumeCompaction({
-        provider: selectedProvider,
-        usedTokens: activeContextWindow.usedTokens,
-        updatedAt: activeContextWindow.updatedAt,
-        now: `${nowMinute}:00.000Z`,
-      })
-    ) {
-      return null;
-    }
-    return resumeCompactionNotice({
-      key: resumeCompactionKey,
-      mateName: pageMateName ?? "This Mate",
-      unavailable: compactDisabledReason,
-      onCompact: () => {
-        if (compactDisabled) return;
-        composerRef.current?.compactContext();
-      },
-      onKeepFullHistory: () =>
-        setDismissedResumeCompactionKeys((keys) => new Set(keys).add(resumeCompactionKey)),
-    });
-  }, [
-    activeContextWindow,
-    activeThread,
-    compactDisabled,
-    compactDisabledReason,
-    composerRef,
-    dismissedResumeCompactionKeys,
-    isSendBusy,
-    nativeResumeCompactionDismissed,
-    nowMinute,
-    pageMateName,
-    pendingUserInputs.length,
-    phase,
-    resumeCompactionKey,
-    resumeCompactionPermanentlyDismissed,
-    selectedProvider,
-  ]);
   const pendingStart = activeThreadShell?.pendingAsk === "start";
   const startUnavailable =
     watching || admissionOwner?.isViewer !== true
@@ -4314,10 +4281,10 @@ function ConversationView(props: ChatViewProps) {
     const isUrgentSystemItem = (item: ComposerBannerStackItem) =>
       item.urgent === true || item.variant === "error" || item.variant === "warning";
     const urgentSystemItems = systemComposerBannerItems.filter(isUrgentSystemItem);
-    if (watching || colleagueReadOnly !== null) return urgentSystemItems;
+    if (readAlong) return urgentSystemItems;
     const calmSystemItems = systemComposerBannerItems.filter((item) => !isUrgentSystemItem(item));
     return [...urgentSystemItems, ...calmSystemItems];
-  }, [colleagueReadOnly, systemComposerBannerItems, watching]);
+  }, [readAlong, systemComposerBannerItems]);
   // What happened that the person may still act on: quiet rows at the conversation's end, in the
   // order they come (S6). A colleague's conversation is read, not run, and says none of them.
   const crewNextNotice = useMemo(() => crewNextConversationNotice(crewNotices), [crewNotices]);
@@ -4338,22 +4305,18 @@ function ConversationView(props: ChatViewProps) {
     [isWorking, pageMateName, setupFailure],
   );
   const conversationNotices = useMemo<ReadonlyArray<ConversationNotice>>(() => {
-    if (threadDetailLoading || watching || colleagueReadOnly !== null)
-      return EMPTY_CONVERSATION_NOTICES;
+    if (threadDetailLoading || readAlong) return EMPTY_CONVERSATION_NOTICES;
     const notices = [
       setupFailedNoticeItem,
       crewNextNotice,
       ...feedbackNotices,
       usageLimitsAnswer,
-      resumeCompactionNoticeItem,
     ].filter((notice): notice is ConversationNotice => notice !== null);
     return notices.length === 0 ? EMPTY_CONVERSATION_NOTICES : notices;
   }, [
-    colleagueReadOnly,
-    watching,
+    readAlong,
     crewNextNotice,
     feedbackNotices,
-    resumeCompactionNoticeItem,
     setupFailedNoticeItem,
     threadDetailLoading,
     usageLimitsAnswer,
@@ -5260,7 +5223,7 @@ function ConversationView(props: ChatViewProps) {
     withdrawHeldMessage: onWithdrawHeldMessage,
     tryAgain,
     aimMessage,
-    startFreshConversation,
+    startFreshConversation: () => void startFreshConversation(),
     runProjectScript,
     compactContext: onCompactContext,
     send: onSend,
@@ -6198,8 +6161,7 @@ function ConversationView(props: ChatViewProps) {
                               automatedMate={automatedHere}
                               persona={composerPersona}
                               activeContextWindow={activeContextWindow}
-                              compactThreadUnavailable={compactThreadUnavailable}
-                              compactDisabled={compactDisabled}
+                              resumeCompaction={resumeCompaction}
                               compactDisabledReason={compactDisabledReason}
                               resolvedTheme={resolvedTheme}
                               settings={settings}
@@ -6210,9 +6172,7 @@ function ConversationView(props: ChatViewProps) {
                               composerImagesRef={composerImagesRef}
                               composerTerminalContextsRef={composerTerminalContextsRef}
                               onCompactContext={handed.compactContext}
-                              onStartFresh={
-                                startsFresh ? () => void handed.startFreshConversation() : undefined
-                              }
+                              onStartFresh={startsFresh ? handed.startFreshConversation : undefined}
                               onSend={handed.send}
                               onInterrupt={onInterrupt}
                               backgroundWork={composerBackgroundWork}

@@ -684,9 +684,7 @@ type MessagesTimelineRowBody =
     }
   | { kind: "event"; id: string; createdAt: string; event: ConversationEvent }
   /**
-   * What happened that the person may still act on — a command's answer, a compaction to offer, a
-   * branch that changed: a quiet row at the conversation's end while it holds (`ConversationNotice`,
-   * drawn from the caller's notice of that id).
+   * A quiet row at the conversation's end, drawn from the caller's ConversationNotice of that id.
    */
   | { kind: "notice"; id: string; createdAt: string; noticeId: string }
   /** The task the server handed a crewmate: its card, never the person's bubble. */

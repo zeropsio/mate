@@ -201,7 +201,11 @@ import { resolveComposerMenuActiveItemId, useComposerMenuHighlight } from "./com
 import { useSyncStateOnChange } from "./composerStateSync";
 import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
 import { getTraitsSectionVisibility } from "./TraitsPicker";
-import { ComposerFooterPrimaryActions } from "./ComposerFooterPrimaryActions";
+import {
+  ContextWindowMeter,
+  ContextWindowMeterPlaceholder,
+  type ResumeCompactionHint,
+} from "./ContextWindowMeter";
 import { ComposerAttachFilesButton } from "./ComposerAttachFilesButton";
 import { ComposerModeChip } from "./ComposerModeChip";
 import {
@@ -312,7 +316,6 @@ export interface ChatComposerHandle {
   toggleModelPicker: () => void;
   openControl: (command: KeybindingCommand) => void;
   isModelPickerOpen: () => boolean;
-  compactContext: () => void;
   readSnapshot: () => ComposerEditorSnapshot;
   /** Reset composer cursor/trigger/highlight after external prompt mutations (e.g. onSend). */
   resetCursorState: (options?: {
@@ -482,8 +485,7 @@ interface ChatComposerProps {
 
   // Context window
   activeContextWindow: ContextWindowSnapshot | null;
-  compactThreadUnavailable: boolean;
-  compactDisabled: boolean;
+  resumeCompaction: ResumeCompactionHint | null;
   compactDisabledReason: string | null;
 
   // Misc
@@ -596,8 +598,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     zeropsAgentAvailabilityByInstanceId,
     automatedMate = false,
     activeContextWindow,
-    compactThreadUnavailable,
-    compactDisabled,
+    resumeCompaction,
     compactDisabledReason,
     resolvedTheme,
     settings,
@@ -836,8 +837,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const unavailableAgent = showProviderUnavailable
     ? (agentAvailability ?? providerAvailability(providerSetupSnapshot))
     : null;
-  const resolvedCompactDisabledReason =
-    compactDisabledReason ?? (noProviderAvailable ? "Compacting is unavailable right now" : null);
+  const compactDisabled = compactDisabledReason !== null;
   // The driver kind follows the instance that will actually run the turn,
   // which can differ from the persisted selection when that selection is
   // disabled.
@@ -1253,7 +1253,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
   const compactSlashCommandAvailable = compactCommandOffered({
     standsAlone: slashCommandStandsAlone,
-    compactUnavailable: compactThreadUnavailable,
+    compactUnavailable: compactDisabled,
     load: {
       pictures: composerImages.length,
       files: composerFiles.length,
@@ -3050,7 +3050,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         trigger.focus({ preventScroll: true });
         trigger.click();
       },
-      compactContext: compactThreadContext,
       selectAll: () => composerEditorRef.current?.selectAll(),
       isModelPickerOpen: () => isComposerModelPickerOpen,
       readSnapshot: () => {
@@ -3117,7 +3116,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       selectedPromptEffort,
       selectedProvider,
       selectedProviderModels,
-      compactThreadContext,
     ],
   );
 
@@ -3142,14 +3140,54 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     })
   ];
 
+  const showChatActions = composerMode === "chat" || phase === "running";
+  const compaction = useMemo(() => {
+    if (!compactCommandAvailable && resumeCompaction === null) return null;
+    return {
+      hint: resumeCompaction,
+      onCompact: compactThreadContext,
+      unavailable:
+        compactDisabledReason ??
+        (noProviderAvailable || isSendBusy ? "Compacting is unavailable right now" : null),
+    };
+  }, [
+    compactCommandAvailable,
+    compactDisabledReason,
+    compactThreadContext,
+    isSendBusy,
+    noProviderAvailable,
+    resumeCompaction,
+  ]);
+  // The same control stays beside Send when the phone folds its toolbar away.
+  const contextMeter = activeContextWindow ? (
+    <ContextWindowMeter
+      compact={isMobileViewport || isComposerPrimaryActionsCompact}
+      usage={activeContextWindow}
+      autoCompactSetting={
+        props.activeThreadShell?.crew
+          ? "crew.yaml → members → context"
+          : threadDriver === "claudeAgent"
+            ? "Settings → Providers → Claude"
+            : null
+      }
+      modelDisplayName={activeThreadModelDisplayName}
+      compaction={compaction}
+      onStartFresh={onStartFresh}
+    />
+  ) : reserveContextWindowMeter ? (
+    <ContextWindowMeterPlaceholder />
+  ) : null;
   const approvalActions =
     activePendingApproval === null ? null : (
-      <ComposerPendingApprovalActions
-        requestId={activePendingApproval.requestId}
-        isResponding={respondingRequestIds.includes(activePendingApproval.requestId)}
-        options={activePendingApproval.options}
-        onRespondToApproval={onRespondToApproval}
-      />
+      <>
+        {resumeCompaction ? contextMeter : null}
+        <ComposerPendingApprovalActions
+          requestId={activePendingApproval.requestId}
+          isResponding={respondingRequestIds.includes(activePendingApproval.requestId)}
+          options={activePendingApproval.options}
+          onRespondToApproval={onRespondToApproval}
+        />
+      </>
     );
   const askPanel =
     turnAsk === "approval" && activePendingApproval !== null ? (
@@ -3219,7 +3257,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           if (
             isComposerCollapsedMobile &&
             activeElement instanceof HTMLElement &&
-            activeElement.closest('[data-chat-composer-collapsed-controls="true"]')
+            (activeElement.closest('[data-chat-composer-collapsed-controls="true"]') ||
+              isInsideComposerFloatingLayer(activeElement))
           ) {
             return;
           }
@@ -3330,6 +3369,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   onExpand={expandMobileComposer}
                   tasksBadge={inlineTasksBadge}
                   stashBadge={inlineStashBadge}
+                  contextMeter={contextMeter}
                   sendDisabled={collapsedComposerPrimaryActionDisabled}
                   onSend={submitComposer}
                 />
@@ -3555,7 +3595,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   <div
                     className={cn(
                       "-m-1 -ms-3.5 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-1 ps-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-                      // On a phone the toolbar holds the paperclip, the mode chip and send alone.
+                      // On a phone the model controls give the mode chip and actions the full row.
                       boardOffered && "max-sm:hidden",
                     )}
                     data-composer-persona-controls={personaControl === null ? undefined : ""}
@@ -3720,6 +3760,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     )}
                     {showMobilePendingAnswerActions ? null : inlineTasksBadge}
                     {showMobilePendingAnswerActions ? null : inlineStashBadge}
+                    {showChatActions || resumeCompaction ? contextMeter : null}
                     {composerMode === "chat" ? null : (
                       <Button
                         data-chat-composer-put={composerMode}
@@ -3739,19 +3780,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         {NEED_WORDS.putOnBoard}
                       </Button>
                     )}
-                    {composerMode !== "chat" && phase !== "running" ? null : (
-                      <ComposerFooterPrimaryActions
+                    {showChatActions ? (
+                      <ComposerPrimaryActions
                         compact={isComposerPrimaryActionsCompact}
-                        activeContextWindow={activeContextWindow}
-                        autoCompactSetting={
-                          props.activeThreadShell?.crew
-                            ? "crew.yaml → members → context"
-                            : threadDriver === "claudeAgent"
-                              ? "Settings → Providers → Claude"
-                              : null
-                        }
-                        reserveContextWindowMeter={reserveContextWindowMeter}
-                        activeThreadModelDisplayName={activeThreadModelDisplayName}
                         pendingAction={pendingPrimaryAction}
                         isRunning={phase === "running"}
                         backgroundWork={phase === "running" ? null : backgroundWork}
@@ -3765,14 +3796,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         preserveComposerFocusOnPointerDown={isMobileViewport}
                         onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
                         onInterrupt={handleInterruptPrimaryAction}
-                        compactDisabled={compactDisabled || noProviderAvailable || isSendBusy}
-                        compactDisabledReason={resolvedCompactDisabledReason}
-                        onStartFresh={onStartFresh}
-                        {...(compactCommandAvailable
-                          ? { onCompactContext: compactThreadContext }
-                          : {})}
                       />
-                    )}
+                    ) : null}
                   </div>
                 </div>
               )}

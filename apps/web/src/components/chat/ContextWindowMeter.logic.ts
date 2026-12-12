@@ -7,6 +7,7 @@ import {
   resolveSelectableProviderInstanceEntry,
   type ProviderInstanceEntry,
 } from "../../providerInstances";
+import type { SessionPhase } from "../../types";
 import { getTriggerDisplayModelName, type ModelEsque } from "./providerIconUtils";
 
 const CLAUDE_RESUME_COMPACTION_MINUTES = 70;
@@ -60,26 +61,42 @@ export function hasDismissedResumeCompaction(
   });
 }
 
-export function shouldOfferResumeCompaction(input: {
-  readonly provider: string | null | undefined;
-  readonly usedTokens: number | null | undefined;
-  readonly updatedAt: string | null | undefined;
+/** Context offers Summarise for this snapshot. Keeping the full history dismisses just its key. */
+export function resumeCompactionOfferKey(input: {
+  readonly threadId: string | undefined;
+  readonly usage: { readonly usedTokens: number; readonly updatedAt: string } | null;
+  readonly provider: string;
   readonly now: string;
-}): boolean {
+  readonly detailLoading: boolean;
+  readonly readAlong: boolean;
+  readonly pendingUserInputs: number;
+  readonly phase: SessionPhase;
+  readonly sending: boolean;
+  readonly dismissed: ReadonlySet<string>;
+  readonly permanentlyDismissed: boolean;
+  readonly nativeDismissed: boolean;
+}): string | null {
   if (
+    input.threadId === undefined ||
+    input.usage === null ||
     input.provider !== "claudeAgent" ||
-    (input.usedTokens ?? 0) < CLAUDE_RESUME_COMPACTION_TOKENS
+    input.usage.usedTokens < CLAUDE_RESUME_COMPACTION_TOKENS ||
+    input.detailLoading ||
+    input.readAlong ||
+    input.pendingUserInputs > 0 ||
+    // Hide it from the send itself, including the gap before the turn starts.
+    input.sending ||
+    input.phase === "running" ||
+    input.permanentlyDismissed ||
+    input.nativeDismissed
   ) {
-    return false;
+    return null;
   }
 
-  const updatedAt = Date.parse(input.updatedAt ?? "");
-  const now = Date.parse(input.now);
-  return (
-    Number.isFinite(updatedAt) &&
-    Number.isFinite(now) &&
-    now - updatedAt >= CLAUDE_RESUME_COMPACTION_MINUTES * 60_000
-  );
+  const age = Date.parse(input.now) - Date.parse(input.usage.updatedAt);
+  if (!Number.isFinite(age) || age < CLAUDE_RESUME_COMPACTION_MINUTES * 60_000) return null;
+  const key = `${input.threadId}:${input.usage.updatedAt}`;
+  return input.dismissed.has(key) ? null : key;
 }
 
 export function resolveContextWindowModelDisplayName(

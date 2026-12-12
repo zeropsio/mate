@@ -89,6 +89,7 @@ import { Atom, AtomRegistry } from "effect/reactivity";
 
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 import { nextTimelineFollow } from "@t3tools/client-runtime/zerops/timelineFollow";
+import { crewPendingNotice } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { Button } from "~/components/ui/button";
 import { SidebarContent, SidebarProvider } from "~/components/ui/sidebar";
 import { SidebarZeropsTree, type SidebarProjectFlow } from "~/components/zerops/SidebarZeropsTree";
@@ -96,7 +97,7 @@ import { AppBarView } from "~/components/chat/appBar/AppBar";
 import { deriveDock } from "~/components/chat/conversationDock.logic";
 import { KeptTimelines } from "~/components/chat/KeptTimelines";
 import type { ConversationNotice } from "~/components/chat/ConversationRows";
-import { resumeCompactionNotice } from "~/components/chat/conversationNotices";
+import { crewNextConversationNotice } from "~/components/chat/conversationNotices";
 import type { MessagesTimeline } from "~/components/chat/MessagesTimeline";
 import { HandedResultFactsContext } from "~/components/chat/runResultFacts";
 import { ComposerAim } from "~/components/chat/ComposerAim";
@@ -902,25 +903,13 @@ interface HarnessSend {
 }
 const sends = new Map<string, HarnessSend>();
 const SENT_EVENT = "switch-harness-sent";
-/**
- * An older session's notice at the conversation's end (`resumeCompactionNotice`), as a Mate idle
- * for a while offers it; ChatView takes it away from the send on.
- */
-const RESUME_NOTICE: ReadonlyArray<ConversationNotice> = [
-  resumeCompactionNotice({
-    key: "harness",
-    mateName: "Mira",
-    unavailable: null,
-    onCompact: () => undefined,
-    onKeepFullHistory: () => undefined,
-  }),
+/** A crewmate's changed job stands at the end through a send and its working card. */
+const STANDING_NOTICE: ReadonlyArray<ConversationNotice> = [
+  crewNextConversationNotice({
+    retired: null,
+    pending: crewPendingNotice({ brief: null, job: 2 }),
+  })!,
 ];
-/**
- * `&notice=standing`: a notice that stands at the end through the send, the message and its
- * working card arriving above it.
- */
-const STANDING_NOTICE: ReadonlyArray<ConversationNotice> | null =
-  params.get("notice") === "standing" ? RESUME_NOTICE : null;
 const sentTurnOf = (key: string) => {
   const thread = THREADS.find((candidate) => candidate.key === key)!;
   return TurnId.make(`${thread.key}-turn-${thread.turns}`);
@@ -1699,11 +1688,7 @@ function Pane({ threadKey }: { readonly threadKey: string }) {
             syncing: phase !== null,
             topFadeEnabled: true,
             loadEarlier,
-            ...(SENDS && STANDING_NOTICE !== null
-              ? { notices: STANDING_NOTICE }
-              : SENDS && sent === null
-                ? { notices: RESUME_NOTICE }
-                : {}),
+            ...(SENDS && params.get("notice") === "standing" ? { notices: STANDING_NOTICE } : {}),
           }}
         />
       </div>

@@ -1,12 +1,22 @@
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
-import { Button } from "../ui/button";
-import { type ContextWindowSnapshot, formatContextWindowTokens } from "~/lib/contextWindow";
-import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
-import { formatContextWindowCompactionMessage } from "./ContextWindowMeter.logic";
 import { ArchiveIcon, Minimize2Icon } from "lucide-react";
-import { Meter } from "~/components/ui/meter";
+import { memo } from "react";
+
+import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { type ContextWindowSnapshot, formatContextWindowTokens } from "~/lib/contextWindow";
 import { cn } from "~/lib/utils";
-import { Text } from "~/components/ui/text";
+import { Button } from "../ui/button";
+import { Dot } from "../ui/dot";
+import { Fact, Facts } from "../ui/facts";
+import { Meter } from "../ui/meter";
+import { Popover, PopoverClose, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { Separator } from "../ui/separator";
+import { Sheet, SheetClose, SheetPanel, SheetPopup, SheetTrigger } from "../ui/sheet";
+import { Text } from "../ui/text";
+import { formatContextWindowCompactionMessage } from "./ContextWindowMeter.logic";
+
+const TOKEN_VALUE = "block text-right tabular-nums";
+const focusOnKeyboardOpen = (openType: string) => openType === "keyboard";
 
 function formatPercentage(value: number | null): string | null {
   if (value === null || !Number.isFinite(value)) {
@@ -18,195 +28,227 @@ function formatPercentage(value: number | null): string | null {
   return `${Math.round(value)}%`;
 }
 
-/** What the meter measures, in the words beside its pie: "Context 42%", else what it holds. */
-function meterLabel(usage: ContextWindowSnapshot): string {
-  const used = formatPercentage(usage.usedPercentage);
-  return `Context ${used ?? formatContextWindowTokens(usage.usedTokens)}`;
+export interface ResumeCompactionHint {
+  readonly mateName: string;
+  readonly onKeepFullHistory: () => void;
 }
 
-export function ContextWindowMeter(props: {
+interface ContextWindowMeterProps {
   usage: ContextWindowSnapshot;
   autoCompactSetting?: string | null;
-  /** A narrow composer: the pie alone, its words in its popover. */
-  compact?: boolean | undefined;
+  /** A narrow composer keeps the pie and its mark, with the words inside. */
+  compact?: boolean;
   modelDisplayName?: string | null;
-  onCompact?: (() => void) | undefined;
-  /** Archives the Mate's conversation and opens a fresh one: under Compact, its stronger step. */
+  compaction: {
+    readonly hint: ResumeCompactionHint | null;
+    readonly onCompact: () => void;
+    readonly unavailable: string | null;
+  } | null;
   onStartFresh?: (() => void) | undefined;
-  compactDisabled?: boolean | undefined;
-  compactDisabledReason?: string | null | undefined;
-}) {
-  const {
-    usage,
-    modelDisplayName,
-    onCompact,
-    onStartFresh,
-    compactDisabled,
-    compactDisabledReason,
-  } = props;
-  // Beside Send a pie alone read as progress or a warning (run 2): it says what it measures.
-  const label = props.compact === true ? null : meterLabel(usage);
-  const usedPercentage = formatPercentage(usage.usedPercentage);
-  const normalizedPercentage = Math.max(0, Math.min(100, usage.usedPercentage ?? 0));
+  defaultOpen?: boolean;
+}
+
+export const ContextWindowMeter = memo(function ContextWindowMeter(props: ContextWindowMeterProps) {
+  const { usage, compaction, onStartFresh } = props;
+  const hint = compaction?.hint;
+  const touch = useMediaQuery({ pointer: "coarse" });
+  const Close = touch ? SheetClose : PopoverClose;
+  const actionSize = touch ? "md" : "sm";
+  const used = formatContextWindowTokens(usage.usedTokens);
+  const percentage = formatPercentage(usage.usedPercentage);
+  const processed =
+    usage.totalProcessedTokens != null && usage.totalProcessedTokens > 0
+      ? formatContextWindowTokens(usage.totalProcessedTokens)
+      : null;
+  const label = `Context window ${percentage ?? `${used} tokens`} used`;
+  const share = Math.max(0, Math.min(1, (usage.usedPercentage ?? 0) / 100));
+  const isOverloaded = share > 0.9;
+
   // A pie, never a ring: a ring's growing arc reads as a spinner beside Send.
-  // The share used is a wedge drawn as one wide stroke on a half-radius circle.
   const radius = 9.25;
   const wedgeRadius = radius / 2;
   const wedgeCircumference = 2 * Math.PI * wedgeRadius;
-  const wedgeLength = wedgeCircumference * (normalizedPercentage / 100);
-  const totalProcessedTokens = usage.totalProcessedTokens ?? null;
-  const showTotalProcessed = totalProcessedTokens !== null && totalProcessedTokens > 0;
-  // Past 90% the pie and its popover's Meter turn to danger together, in the Meter's own inks.
-  const isOverloaded = normalizedPercentage > 90;
+  const trigger = (
+    <Button
+      size={props.compact ? "icon-md" : "sm"}
+      variant="ghost"
+      aria-label={hint ? `${label}. Suggestion to summarise this conversation` : label}
+    >
+      {/* Let the number grow to the left so the pie and Send stay put. */}
+      {props.compact ? null : (
+        <Text className="@max-sm:hidden" variant="meta" aria-hidden="true">
+          Context {percentage ?? used}
+        </Text>
+      )}
+      <span className="relative size-5" aria-hidden="true">
+        <svg viewBox="0 0 24 24" className="absolute inset-0 size-full -rotate-90">
+          <circle
+            cx="12"
+            cy="12"
+            r={radius}
+            fill="none"
+            className="stroke-muted-foreground/40"
+            strokeWidth="1.5"
+          />
+          <circle
+            cx="12"
+            cy="12"
+            r={wedgeRadius}
+            fill="none"
+            strokeWidth={radius}
+            strokeDasharray={`${wedgeCircumference * share} ${wedgeCircumference}`}
+            className={cn(
+              "transition-[stroke-dasharray,stroke] duration-260 ease-out-strong motion-reduce:transition-none",
+              isOverloaded ? "stroke-status-failed" : "stroke-muted-foreground/70",
+            )}
+          />
+        </svg>
+        {hint ? <Dot corner="top-end" tone="info" /> : null}
+      </span>
+    </Button>
+  );
 
-  return (
-    <Popover>
-      <PopoverTrigger
-        openOnHover
-        delay={150}
-        closeDelay={onCompact || onStartFresh ? 150 : 0}
-        render={
-          <Button
-            size={label === null ? "icon-sm" : "sm"}
-            variant="ghost"
-            className={label === null ? "size-7" : undefined}
-            aria-label={
-              usedPercentage
-                ? `Context window ${usedPercentage} used`
-                : `Context window ${formatContextWindowTokens(usage.usedTokens)} tokens used`
-            }
+  // Summarise is the usual compact action, brought up to the suggestion while it stands.
+  const compact = compaction ? (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <Close
+          aria-description={compaction.unavailable ?? undefined}
+          disabled={compaction.unavailable !== null}
+          onClick={compaction.onCompact}
+          render={<Button className="grow" size={actionSize} variant="secondary" />}
+        >
+          <Minimize2Icon aria-hidden="true" />
+          {hint ? "Summarise" : "Compact context"}
+        </Close>
+        {hint ? (
+          <Close
+            onClick={hint.onKeepFullHistory}
+            render={<Button className="grow" size={actionSize} variant="ghost-muted" />}
           >
-            {/* Before the pie: as its number grows it reaches into the room on its left, so the
-                pie and Send never move. */}
-            {label === null ? null : (
-              <Text className="@max-sm:hidden" variant="meta" aria-hidden="true">
-                {label}
-              </Text>
-            )}
-            <span className="relative flex size-5 items-center justify-center">
-              <svg
-                viewBox="0 0 24 24"
-                className="-rotate-90 absolute inset-0 size-full transform-gpu mx-0!"
-                aria-hidden="true"
-              >
-                <circle
-                  cx="12"
-                  cy="12"
-                  r={radius}
-                  fill="none"
-                  className="stroke-muted-foreground/40"
-                  strokeWidth="1.5"
-                />
-                <circle
-                  cx="12"
-                  cy="12"
-                  r={wedgeRadius}
-                  fill="none"
-                  strokeWidth={radius}
-                  strokeDasharray={`${wedgeLength} ${wedgeCircumference}`}
-                  className={cn(
-                    "transition-[stroke-dasharray,stroke] duration-260 ease-out-strong motion-reduce:transition-none",
-                    isOverloaded ? "stroke-status-failed" : "stroke-muted-foreground/70",
-                  )}
-                />
-              </svg>
-            </span>
-          </Button>
-        }
-      />
-      <PopoverPopup side="top" align="end" padding="none" width="sm">
-        <div className="flex flex-col gap-2 p-(--floating-content-inset)">
-          <div className="flex items-center justify-between gap-3">
-            <Text render={<div />} variant="label">
-              Context Window
-            </Text>
-            {usage.meterWindow !== null && usedPercentage ? (
-              <div className="text-secondary-label text-caption tabular-nums">
-                <span>{usedPercentage}</span>
-                <span className="mx-1">·</span>
-                <span>
-                  {formatContextWindowTokens(usage.usedTokens)}/
-                  {formatContextWindowTokens(usage.meterWindow)}
-                </span>
-              </div>
-            ) : (
-              <div className="text-secondary-label text-caption tabular-nums">
-                {formatContextWindowTokens(usage.usedTokens)}
-              </div>
-            )}
+            Keep full history
+          </Close>
+        ) : null}
+      </div>
+      {compaction.unavailable ? <Text variant="note">{compaction.unavailable}</Text> : null}
+    </div>
+  ) : null;
+
+  const content = (
+    <div className="flex min-w-0 flex-col gap-3">
+      {hint ? (
+        <>
+          <div className="flex flex-col gap-0.5 wrap-anywhere">
+            <Text variant="heading">This conversation is long.</Text>
+            <Text variant="remark">{hint.mateName} answers faster after summarising it.</Text>
           </div>
-          {usage.meterWindow !== null ? (
+          {compact}
+          <Separator />
+        </>
+      ) : null}
+      <div className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+          <Text variant="heading">Context used</Text>
+          <Text variant="meta">
+            {used}
+            {usage.meterWindow !== null
+              ? ` of ${formatContextWindowTokens(usage.meterWindow)}`
+              : null}{" "}
+            tokens
+          </Text>
+        </div>
+        {percentage ? (
+          <div className="flex items-center gap-2">
             <Meter
               label="Context window usage"
               size="md"
               tone={isOverloaded ? "danger" : "neutral"}
-              value={normalizedPercentage / 100}
+              value={share}
             />
-          ) : null}
-          {showTotalProcessed ? (
-            <div className="flex items-center justify-between gap-3 text-caption leading-4">
-              <span className="text-secondary-label">Total processed</span>
-              <span className="font-medium tabular-nums text-secondary-label">
-                {formatContextWindowTokens(totalProcessedTokens)}
-              </span>
-            </div>
+            <Text variant="meta">{percentage}</Text>
+          </div>
+        ) : null}
+      </div>
+      {processed !== null || usage.autoCompactWindow != null ? (
+        <Facts>
+          {processed !== null ? (
+            <Fact label="Total processed">
+              <span className={TOKEN_VALUE}>{processed}</span>
+            </Fact>
           ) : null}
           {usage.autoCompactWindow != null ? (
-            <div className="text-pretty text-secondary-label text-caption">
-              <div>
-                Auto-compact after {formatContextWindowTokens(usage.meterWindow)}
-                {usage.autoCompactWindow !== usage.meterWindow
-                  ? ` (configured ${formatContextWindowTokens(usage.autoCompactWindow)})`
-                  : null}
-                {props.autoCompactSetting ? ` — ${props.autoCompactSetting}` : null}
-              </div>
-              {usage.maxTokens != null ? (
-                <div>Model window {formatContextWindowTokens(usage.maxTokens)}</div>
-              ) : null}
-            </div>
-          ) : usage.compactsAutomatically ? (
-            <div className="mt-1 text-pretty text-secondary-label text-caption font-medium">
-              {formatContextWindowCompactionMessage(modelDisplayName, usage.autoCompactThreshold)}
-            </div>
-          ) : null}
-          {onCompact ? (
             <>
-              <Button
-                size="sm"
-                variant="secondary"
-                className="mt-1 w-full justify-center"
-                disabled={compactDisabled}
-                onClick={onCompact}
-              >
-                <Minimize2Icon aria-hidden="true" />
-                Compact context
-              </Button>
-              {compactDisabled && compactDisabledReason ? (
-                <div className="text-pretty text-secondary-label text-caption">
-                  {compactDisabledReason}
-                </div>
+              <Fact label="Auto-compact window">
+                <span className={TOKEN_VALUE}>
+                  {formatContextWindowTokens(usage.meterWindow)}
+                  {usage.autoCompactWindow !== usage.meterWindow
+                    ? ` (configured ${formatContextWindowTokens(usage.autoCompactWindow)})`
+                    : null}
+                </span>
+              </Fact>
+              {usage.maxTokens != null ? (
+                <Fact label="Model window">
+                  <span className={TOKEN_VALUE}>{formatContextWindowTokens(usage.maxTokens)}</span>
+                </Fact>
               ) : null}
             </>
           ) : null}
-          {onStartFresh ? (
-            <Button
-              className="w-full justify-center"
-              data-zerops-start-fresh
-              onClick={onStartFresh}
-              size="sm"
-              variant="ghost"
-            >
-              <ArchiveIcon aria-hidden="true" />
-              {MATE_BAR_WORDS.startFresh}
-            </Button>
-          ) : null}
-        </div>
+        </Facts>
+      ) : null}
+      {usage.autoCompactWindow != null ? (
+        props.autoCompactSetting ? (
+          <Text variant="note">Set in {props.autoCompactSetting}</Text>
+        ) : null
+      ) : usage.compactsAutomatically ? (
+        <Text variant="note">
+          {formatContextWindowCompactionMessage(props.modelDisplayName, usage.autoCompactThreshold)}
+        </Text>
+      ) : null}
+      {!hint && compact}
+      {onStartFresh ? (
+        <Close
+          data-zerops-start-fresh
+          onClick={onStartFresh}
+          render={<Button size={actionSize} variant="ghost-muted" />}
+        >
+          <ArchiveIcon aria-hidden="true" />
+          {MATE_BAR_WORDS.startFresh}
+        </Close>
+      ) : null}
+    </div>
+  );
+
+  return touch ? (
+    <Sheet defaultOpen={props.defaultOpen}>
+      <SheetTrigger render={trigger} />
+      <SheetPopup
+        aria-label="Context window"
+        data-composer-drawer-layer="true"
+        initialFocus={focusOnKeyboardOpen}
+        side="bottom"
+        grab
+        showCloseButton={false}
+      >
+        <SheetPanel>{content}</SheetPanel>
+      </SheetPopup>
+    </Sheet>
+  ) : (
+    <Popover defaultOpen={props.defaultOpen}>
+      <PopoverTrigger openOnHover delay={150} closeDelay={150} render={trigger} />
+      <PopoverPopup
+        aria-label="Context window"
+        initialFocus={focusOnKeyboardOpen}
+        side="top"
+        align="end"
+        width="md"
+      >
+        {content}
       </PopoverPopup>
     </Popover>
   );
-}
+});
 
 /** Holds the meter's footprint while a thread's activities are still loading. */
 export function ContextWindowMeterPlaceholder() {
-  return <span aria-hidden="true" className="size-7 shrink-0" />;
+  return <span aria-hidden="true" className="size-8 shrink-0 sm:size-7" />;
 }
