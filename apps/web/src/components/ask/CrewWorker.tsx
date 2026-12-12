@@ -42,7 +42,7 @@ import {
   crewHoldsPieces,
 } from "./crewOnCard.logic";
 import { CrewFold, CrewReportGroups } from "./CrewReport";
-import type { CrewRunFace, CrewRunPiece, CrewRunSeatFace, CrewRunTone } from "./crewRunCard.logic";
+import type { CrewRunPiece, CrewRunSeatFace, CrewRunTone } from "./crewRunCard.logic";
 import { PiecesMeter } from "./EndedRunRow";
 
 /** One crewmate on the crew's line (`CrewFace`): its name and what it is at on hover. */
@@ -271,7 +271,7 @@ function PieceLine({
   onPiece,
 }: {
   readonly piece: CrewRunPiece;
-  readonly builder: CrewRunFace | undefined;
+  readonly builder: CrewOnCard["roster"][number] | undefined;
   readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
 }) {
   const named = [piece.title, builder?.name, piece.words].filter(Boolean).join(" · ");
