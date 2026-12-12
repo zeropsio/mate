@@ -18,6 +18,8 @@ export type OperationProgress =
       readonly reason: string;
       /** The owner's own code for it (`userDataDuplicateKey`), where it named one. */
       readonly code?: string;
+      /** Answered in this tab, never sent: the owner was out of reach (`hqAwayAnswer`). */
+      readonly notSent?: true;
     }
   | { readonly stage: "accepted" | "reflected"; readonly operationId: string }
   | {

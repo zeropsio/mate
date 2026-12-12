@@ -599,12 +599,14 @@ export function ChangeReviewView({
       ? { what: "HQ could not complete the request.", reason: baseRefusal }
       : outcome?.kind === "refused"
         ? { what: "HQ refused the request.", reason: outcome.reason ?? "It gave no reason." }
-        : outcome?.kind === "unanswered"
-          ? {
-              what: "HQ did not confirm the request.",
-              reason: outcome.reason ?? "It may or may not have arrived.",
-            }
-          : undefined;
+        : outcome?.kind === "not-sent"
+          ? { what: "Not sent.", reason: outcome.reason ?? "HQ was out of reach." }
+          : outcome?.kind === "unanswered"
+            ? {
+                what: "HQ did not confirm the request.",
+                reason: outcome.reason ?? "It may or may not have arrived.",
+              }
+            : undefined;
   const refused = failure?.reason;
   const pressWrite = (action: WriteAction) => {
     setBaseRefusal(undefined);

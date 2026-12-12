@@ -26,6 +26,8 @@ export type ChangePressRead =
 export type ChangePressHeld =
   /** The tab has no account connection to send it on yet. */
   | "connecting"
+  /** HQ's link is lost: a write now is answered at once, unsent (`hqAwayAnswer`). */
+  | "hq-away"
   /** The change's record is being read. */
   | "reading"
   /** Its record's stream is connecting again. */
@@ -51,6 +53,8 @@ export type ChangePressOutcome =
   | { readonly kind: "refused"; readonly reason: string | undefined }
   /** The change moved under the press: nothing was done. */
   | { readonly kind: "moved" }
+  /** It never left this tab: HQ was out of reach, so nothing was sent. */
+  | { readonly kind: "not-sent"; readonly reason: string | undefined }
   /** HQ did not confirm it: it may or may not have arrived. */
   | { readonly kind: "unanswered"; readonly reason: string | undefined }
   /** HQ accepted it; the change's new state has not arrived yet. */
@@ -66,6 +70,8 @@ export const CHANGE_PRESS_WORDS = {
   notOffered: "This is no longer offered: it changed since. Its new state is on its way.",
   refused: (reason: string | undefined) =>
     reason === undefined ? "HQ refused the request." : `HQ refused the request: ${reason}`,
+  notSent: (reason: string | undefined) =>
+    reason === undefined ? "Not sent: HQ is out of reach." : `Not sent: ${reason}`,
   moved: "It changed since you saw it, so nothing was done.",
   unanswered: (reason: string | undefined) =>
     reason === undefined
@@ -85,19 +91,26 @@ const held = (cause: ChangePressHeld, why: string): ChangePressState => ({
 
 /**
  * Whether a press of one act can be sent now. `connected`: the tab can send on the account;
- * `underWay`: a press of this change is on its way; `offered`: the change's record holds a
- * write for the act.
+ * `hqAway`: the link to HQ is lost, so a write would be answered unsent; `underWay`: a press of
+ * this change is on its way; `offered`: the change's record holds a write for the act.
  */
 export function changePressState(
   read: ChangePressRead,
   {
     connected,
+    hqAway = false,
     underWay,
     offered,
-  }: { readonly connected: boolean; readonly underWay: boolean; readonly offered: boolean },
+  }: {
+    readonly connected: boolean;
+    readonly hqAway?: boolean;
+    readonly underWay: boolean;
+    readonly offered: boolean;
+  },
 ): ChangePressState {
   if (underWay) return ON_ITS_WAY;
   if (!connected) return held("connecting", CHANGE_PRESS_WORDS.connecting);
+  if (hqAway) return held("hq-away", CHANGE_PRESS_WORDS.reconnecting);
   switch (read.kind) {
     case "reading":
       return held("reading", CHANGE_PRESS_WORDS.reading);
@@ -121,6 +134,8 @@ export function changePressSaid(outcome: ChangePressOutcome): {
   switch (outcome.kind) {
     case "refused":
       return { line: CHANGE_PRESS_WORDS.refused(outcome.reason), failed: true };
+    case "not-sent":
+      return { line: CHANGE_PRESS_WORDS.notSent(outcome.reason), failed: true };
     case "unanswered":
       return { line: CHANGE_PRESS_WORDS.unanswered(outcome.reason), failed: true };
     case "moved":

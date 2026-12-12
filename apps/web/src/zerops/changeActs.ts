@@ -1,5 +1,7 @@
 import {
+  hqAwaySaidAt,
   operationProgress,
+  shownHqNavigationAtom,
   type HqChangeMetadata,
   type OperationProgress,
 } from "@t3tools/client-runtime/data";
@@ -8,6 +10,7 @@ import {
   changePressState,
   type ChangePressOutcome,
 } from "@t3tools/client-runtime/zerops/work/changePress";
+import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useEffect, useRef, useState } from "react";
 
@@ -26,6 +29,8 @@ type ReviewWriteAction = Extract<ReviewAction, { readonly write: unknown }>;
  */
 export function useChangeReviewPress(read: HqChangeMetadata) {
   const operations = useAccountOperationsOptional();
+  // HQ's link lost: a write now would be answered at once, unsent, so the press waits for it.
+  const hqAway = useAtomValue(shownHqNavigationAtom, (read) => hqAwaySaidAt(read.link) !== null);
   const orgId = useAccountDataOptional()?.orgId;
   const sending = useRef(false);
   const [request, setRequest] = useState<{
@@ -51,7 +56,13 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
   // free again and the outcome says which.
   useEffect(() => {
     if (pressed === undefined) return;
-    if (answer !== "refused" && answer !== "moved" && answer !== "unanswered") return;
+    if (
+      answer !== "refused" &&
+      answer !== "not-sent" &&
+      answer !== "moved" &&
+      answer !== "unanswered"
+    )
+      return;
     sending.current = false;
     setLast({
       outcome: answer === "moved" ? { kind: "moved" } : { kind: answer, reason: answerReason },
@@ -158,6 +169,7 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
     stateOf: (offered: boolean) =>
       changePressState(read, {
         connected: operations !== null && orgId != null,
+        hqAway,
         underWay,
         offered,
       }),

@@ -330,6 +330,17 @@ it("ZV239: A stale revision press shows the moved refusal and an acknowledgement
   });
 });
 
+// witness: packages/client-runtime/src/zerops/changeAct.ts | return progress.notSent === true → return progress.notSent !== true
+it("ZV-RECEIPTNOTSENT: A write answered in the tab because HQ was out of reach reads as not sent, HQ's own refusal as refused; breaks: the card says HQ refused a press HQ never received", () => {
+  expect([
+    changeReviewReceipt({ stage: "refused", reason: "HQ is not reachable.", notSent: true }),
+    changeReviewReceipt({ stage: "refused", reason: "Forbidden" }),
+  ]).toEqual([
+    { kind: "not-sent", reason: "HQ is not reachable." },
+    { kind: "refused", reason: "Forbidden" },
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/changeAct.ts | return [reviewChangeVersion(look.version?.number)]; → return [reviewChangeVersion(undefined)];
 it("ZV240: Review opens the selected version with no write intent; breaks: opening the sheet starts a build or opens the working draft.", () => {
   const record = {

@@ -207,8 +207,9 @@ export function baseRepairWords(
 export function changeReviewReceipt(progress: OperationProgress) {
   switch (progress.stage) {
     case "refused":
-      return progress.code === "revision_moved"
-        ? { kind: "moved" as const }
+      if (progress.code === "revision_moved") return { kind: "moved" as const };
+      return progress.notSent === true
+        ? { kind: "not-sent" as const, reason: progress.reason }
         : { kind: "refused" as const, reason: progress.reason };
     case "accepted":
     case "reflected":
