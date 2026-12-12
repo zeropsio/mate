@@ -94,7 +94,6 @@ import type { HqOffers } from "@t3tools/shared/hqOffers";
 import {
   HqWriteCommit,
   type HqCurrentWork,
-  type HqGoneEnvironment,
   type HqHiddenEnvironment,
   type HqMateOpenWork,
   type HqNavigationApp,
@@ -333,8 +332,6 @@ export interface HqStructure {
     readonly newWorkStart?: HqNewWorkStart;
     /** Its stages and productions Zerops does not list to the person, to ask read access to. */
     readonly hiddenEnvironments?: ReadonlyArray<HqHiddenEnvironment>;
-    /** Its production whose Zerops project HQ holds as gone, since when. */
-    readonly goneEnvironments?: ReadonlyArray<HqGoneEnvironment>;
   }>;
 }
 

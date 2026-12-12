@@ -18,7 +18,7 @@ const key = {
 };
 
 /** The shop: a Production HQ records and a Stage HQ only places, both active. */
-function mountShop(gone: ReadonlyArray<{ id: string; tier: "production"; since: string }> = []) {
+function mountShop() {
   const registry = AtomRegistry.make();
   const store = mountRoster(registry, "org", [
     { id: "prod", name: "Shop - Production", status: "ACTIVE" },
@@ -35,7 +35,6 @@ function mountShop(gone: ReadonlyArray<{ id: string; tier: "production"; since: 
             { projectId: "prod", name: "Production", kind: "production", mate: null },
             { projectId: "stage", name: "Stage", kind: "stage", mate: null },
           ],
-          ...(gone.length === 0 ? {} : { goneEnvironments: gone }),
           environments: [
             {
               name: "production",
@@ -66,19 +65,6 @@ it("PJ292: An application's flow draws each Stage and Production HQ records as o
     { id: "stage", tier: "stage", projectStatus: "ACTIVE" },
     { id: "env-prod", tier: "production", projectStatus: "ACTIVE" },
   ]);
-  registry.dispose();
-});
-
-// witness: packages/client-runtime/src/data/projections/applicationFlow.ts | .filter(({ projectId }) => gone === undefined || projectId !== gone.id) → .filter(() => true)
-it("PJ-GONESTOP: A Production HQ holds as gone is no stop of the flow, though its environment is still listed, and the flow says since when it is gone; breaks: a production deleted in Zerops reads Not live yet with Put it live on the project page", () => {
-  const { registry, store } = mountShop([
-    { id: "prod", tier: "production", since: "2026-12-12T17:50:58.593Z" },
-  ]);
-  const flow = applicationFlow.derive(readsOfState(store.state()), key);
-  expect({ stops: flow.stops.map(({ id }) => id), gone: flow.gone }).toEqual({
-    stops: ["stage"],
-    gone: { since: "2026-12-12T17:50:58.593Z" },
-  });
   registry.dispose();
 });
 
