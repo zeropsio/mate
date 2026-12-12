@@ -55,43 +55,6 @@ export interface ZcpProcess {
   readonly start: string;
 }
 
-export type ZcpCheckState = "running" | "passed" | "failed" | "unfinished";
-export type ZcpCheckPhase = "build" | "deploy" | "health";
-export type ZcpCheckPartState = "pending" | "running" | "passed" | "failed";
-
-/** One part of a Draft's stage check: the stage service, its phase and that phase's state. */
-export interface ZcpCheckPart {
-  readonly hostname: string;
-  readonly phase: ZcpCheckPhase;
-  readonly state: ZcpCheckPartState;
-  readonly processId: string;
-  /** When it entered this state. */
-  readonly at: string;
-  /** On a failed part only: the cause, one line. */
-  readonly reason: string;
-}
-
-/**
- * A check zcp runs on a Draft's revision (its stage build, describe-change), one per Draft: the
- * Draft's next check replaces it. `outcome` is zcp's whole answer for the agent; `told` whether
- * the call that started the check returned it (`undefined` from a zcp that says neither).
- */
-export interface ZcpCheck {
-  readonly app: string;
-  readonly repo: string;
-  readonly number: number;
-  readonly head: string;
-  readonly process: ZcpProcess | undefined;
-  readonly callStartedAt: string;
-  readonly startedAt: string;
-  readonly endedAt: string;
-  readonly state: ZcpCheckState;
-  readonly since: string;
-  readonly told: boolean | undefined;
-  readonly parts: ReadonlyArray<ZcpCheckPart>;
-  readonly outcome: string;
-}
-
 /** `ZCP_STATUS_FILE`, version 1, as far as this build reads it. */
 export interface ZcpStatus {
   /** The copy sets zcp has read, independent of any conversation. */
@@ -128,8 +91,6 @@ export interface ZcpStatus {
         readonly verdict: StandUpVerdict | undefined;
       }
     | undefined;
-  /** The Draft checks zcp runs or ran (`[]` where it names none); an entry it cannot read is left out. */
-  readonly checks: ReadonlyArray<ZcpCheck>;
 }
 
 const RUNTIMES_STATES: ReadonlyArray<RuntimesState> = [
@@ -220,70 +181,6 @@ const readProcess = (value: unknown): ZcpProcess | undefined => {
   return { pid, start: text(row?.["start"]) };
 };
 
-const CHECK_STATES: ReadonlyArray<ZcpCheckState> = ["running", "passed", "failed", "unfinished"];
-const CHECK_PHASES: ReadonlyArray<ZcpCheckPhase> = ["build", "deploy", "health"];
-const CHECK_PART_STATES: ReadonlyArray<ZcpCheckPartState> = [
-  "pending",
-  "running",
-  "passed",
-  "failed",
-];
-
-const readCheckPart = (value: unknown): ZcpCheckPart | undefined => {
-  const row = record(value);
-  const phase = oneOf(CHECK_PHASES, row?.["phase"]);
-  const state = oneOf(CHECK_PART_STATES, row?.["state"]);
-  const hostname = text(row?.["hostname"]);
-  if (row === undefined || phase === undefined || state === undefined || hostname === "") {
-    return undefined;
-  }
-  return {
-    hostname,
-    phase,
-    state,
-    processId: text(row["processId"]),
-    at: text(row["at"]),
-    reason: text(row["reason"]),
-  };
-};
-
-const readCheck = (value: unknown): ZcpCheck | undefined => {
-  const row = record(value);
-  const state = oneOf(CHECK_STATES, row?.["state"]);
-  const number = row?.["number"];
-  const app = text(row?.["app"]);
-  const head = text(row?.["head"]);
-  if (
-    row === undefined ||
-    state === undefined ||
-    typeof number !== "number" ||
-    !Number.isSafeInteger(number) ||
-    app === "" ||
-    head === ""
-  ) {
-    return undefined;
-  }
-  const told = row["told"];
-  return {
-    app,
-    repo: text(row["repo"]),
-    number,
-    head,
-    process: readProcess(row["process"]),
-    callStartedAt: text(row["callStartedAt"]),
-    startedAt: text(row["startedAt"]),
-    endedAt: text(row["endedAt"]),
-    state,
-    since: text(row["since"]),
-    told: typeof told === "boolean" ? told : undefined,
-    parts: (Array.isArray(row["parts"]) ? row["parts"] : []).flatMap((part) => {
-      const read = readCheckPart(part);
-      return read === undefined ? [] : [read];
-    }),
-    outcome: text(row["outcome"]),
-  };
-};
-
 const decodeCopyStatus = Schema.decodeUnknownOption(ZeropsCopyStatus);
 const decodeRuns = Schema.decodeUnknownOption(Schema.Array(HqRun));
 
@@ -327,10 +224,6 @@ export const parseZcpStatus = (raw: unknown): ZcpStatus | undefined => {
             process: readProcess(standup["process"]),
             verdict: readVerdict(standup["verdict"]),
           },
-    checks: (Array.isArray(file["checks"]) ? file["checks"] : []).flatMap((check) => {
-      const read = readCheck(check);
-      return read === undefined ? [] : [read];
-    }),
   };
 };
 

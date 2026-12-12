@@ -28,7 +28,6 @@ import {
   type WorkChangeRecord,
   previewCheck,
 } from "./workCard.ts";
-import { readStageCheck } from "../activity/checkProgress.ts";
 import { CHANGE_CARD_WORDS, changeCard } from "./changeCard.ts";
 import { placedSites } from "../changeSites.ts";
 import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
@@ -1666,7 +1665,7 @@ it("WSA-CARDSIGNIN: A failed check's card offers Sign in in place of the ask tha
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |   const stageChecking = record.standing?.draft?.kind === "checking"; →   const stageChecking = false;
-it("WSA-HQSTAGECHECK: A Draft HQ checks on its stage stays a Draft and shows the check on its card while it runs, its clock from the build's start and Stop where HQ offers it, though an earlier version was accepted, and shows none once HQ says it failed; breaks: the card stands silent for the minutes the check takes, or it reads as the accepted version's check with a Merge ahead", () => {
+it("WSA-STAGECHECK: A Draft HQ checks on its stage stays a Draft and shows the check on its card while it runs, its clock from the build's start and Stop where HQ offers it, though an earlier version was accepted, and shows none once HQ says it failed; breaks: the card stands silent for the minutes the check takes, or it reads as the accepted version's check with a Merge ahead", () => {
   const build = {
     id: "b",
     number: 11,
@@ -1700,43 +1699,6 @@ it("WSA-HQSTAGECHECK: A Draft HQ checks on its stage stays a Draft and shows the
   ]).toEqual([
     ["draft", "Checking its stage", ["Checking its stage"], "2026-12-12T15:00:00Z", true],
     ["draft", undefined, undefined, undefined, false],
-  ]);
-});
-
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   const run = model.run ?? stageCheckRun(facts.stageCheck); →   const run = model.run;
-it("WSA-STAGECHECK: A Draft whose Mate checks how its stage builds shows the check on its card while it runs, each part at its step, the clock from the check's start, and nothing once the relay says it ended; breaks: the card stands silent for the minutes the check takes, or a finished check reads running", () => {
-  const relayed = (state: string) => ({
-    check: {
-      number: 11,
-      head: "abc1234",
-      state,
-      startedAt: "2026-12-12T15:00:00Z",
-      parts: [
-        { hostname: "apistage", phase: "deploy", state: "passed", at: "2026-12-12T15:03:00Z" },
-        { hostname: "webstage", phase: "build", state: "running", at: "2026-12-12T15:04:00Z" },
-      ],
-    },
-  });
-  const runOf = (state: string) =>
-    changeCard(draft, reader(dana), {
-      number: 11,
-      app: "web",
-      production: true,
-      stageCheck: readStageCheck(relayed(state)),
-    }).run;
-  const running = runOf("running");
-  expect([
-    running?.label,
-    running?.steps,
-    running?.at,
-    running?.startedAt,
-    runOf("passed"),
-  ]).toEqual([
-    "Checking its stage",
-    ["apistage · Deploying", "webstage · Building"],
-    1,
-    "2026-12-12T15:00:00Z",
-    undefined,
   ]);
 });
 

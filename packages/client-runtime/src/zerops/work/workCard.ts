@@ -905,10 +905,6 @@ export function openedPullRequest(
     : { number: pullRequest.number };
 }
 
-/**
- * Whether its Preview check is under way: HQ stands its Draft at accepting (from the Accept's own
- * answer on, before any build exists), or its build is queued or building.
- */
 /** The check that runs: its build's start, and whose main moved where HQ checks it again. */
 function runningCheck(change: WorkChangeRecord): { checkFrom?: string; mainMoved?: string } {
   const build = change.previewBuild;
@@ -921,7 +917,11 @@ function runningCheck(change: WorkChangeRecord): { checkFrom?: string; mainMoved
   };
 }
 
-/** Whether its Accept's or a Rebuild's check runs: never HQ's stage check of a Draft (`describe`). */
+/**
+ * Whether its Accept's or a Rebuild's Preview check is under way: HQ stands its Draft at accepting
+ * (from the Accept's own answer on, before any build exists), or its build is queued or building.
+ * Never HQ's stage check of a Draft (`describe`).
+ */
 function previewRuns(change: WorkChangeRecord): boolean {
   const build = change.previewBuild;
   if (build?.origin === "describe") return change.standing?.draft?.kind === "accepting";
