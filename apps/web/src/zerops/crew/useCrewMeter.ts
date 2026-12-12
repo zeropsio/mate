@@ -1,7 +1,7 @@
 /**
- * What a crew's run costs, for every surface that says or asks about its limits: whether money
- * means anything for its logins (`crewMetered`), and the plan whose usage limits it (`crewPlanOf`),
- * both read off the Mate's provider instances. A crew not read yet is `unknown`.
+ * What limits a crew's run, for every surface that says where it stops: whether its logins are on
+ * a plan (`crewMetered`), and the plan whose usage limits it (`crewPlanOf`), both read off the
+ * Mate's provider instances. A crew not read yet is `unknown`.
  */
 import { crewMetered, type CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import { crewPlanWords } from "@t3tools/client-runtime/zerops/crew/phrases";

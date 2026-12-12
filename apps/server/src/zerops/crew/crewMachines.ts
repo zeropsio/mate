@@ -16,7 +16,6 @@
 import {
   CREW_FINISHED_TASK_STATES,
   type CrewClaimState,
-  type CrewRunOptions,
   type CrewRunReason,
   type CrewRunState,
   type CrewTaskSource,
@@ -86,11 +85,10 @@ export const claimTransition = (
 
 /**
  * Why a run paused: the person's press, a dispatch admission refused (not the
- * login's signer, or no longer a member), its budget, the usage window option
- * ("Stop at 80 % of the usage window"), or its time limit. A limit set to
- * *No limit* never pauses it (PRD Δ16).
+ * login's signer, or no longer a member), or the usage window option ("Stop at
+ * 80 % of the usage window"). A run has no spend or time limit.
  */
-export type RunPauseReason = "person" | "admission" | "budget" | "usage" | "time-limit";
+export type RunPauseReason = "person" | "admission" | "usage";
 
 export type RunEvent =
   | { readonly type: "start"; readonly admitted: boolean; readonly lanesReady: boolean }
@@ -247,37 +245,20 @@ export const NO_REPORT = {
   detail: "its turn ended without a report",
 } as const;
 
-/** The limits a run's stop names: what it may spend, for how long, how near the plan's limit. */
-export type RunStopLimits = Pick<
-  CrewRunOptions,
-  "budgetUsd" | "timeLimitHours" | "stopAtUsagePercent"
->;
-
-const dollarsWord = (usd: number): string =>
-  `$${Number.isInteger(usd) ? String(usd) : usd.toFixed(2)}`;
-
 /**
  * Why a task stopped mid-way when the crew stopped working on its own, as its
- * row says it: "Stopped mid-way when the $20 ran out." — a clause opening
- * with *when*, in the person's words and with the limit's own figure. No
- * engine noun: the person never meets a *run*.
+ * row says it: "Stopped mid-way when it neared 80 % of your Claude plan's
+ * limit." — a clause opening with *when*, in the person's words and with the
+ * stop's own figure. No engine noun: the person never meets a *run*.
  */
-const runStopWords = (reason: CrewRunReason, limits: RunStopLimits | undefined): string => {
+const runStopWords = (reason: CrewRunReason, stopAtUsagePercent: number | null): string => {
   switch (reason) {
     case "person":
       return "when you stopped it";
-    case "budget":
-      return typeof limits?.budgetUsd === "number"
-        ? `when the ${dollarsWord(limits.budgetUsd)} ran out`
-        : "when the money it may spend ran out";
-    case "time":
-      return typeof limits?.timeLimitHours === "number"
-        ? `when the ${limits.timeLimitHours} ${limits.timeLimitHours === 1 ? "hour" : "hours"} ran out`
-        : "when its time ran out";
     case "usage":
-      return typeof limits?.stopAtUsagePercent === "number"
-        ? `when it neared ${limits.stopAtUsagePercent} % of your Claude plan's limit`
-        : "when it neared your Claude plan's limit";
+      return stopAtUsagePercent === null
+        ? "when it neared your Claude plan's limit"
+        : `when it neared ${stopAtUsagePercent} % of your Claude plan's limit`;
     case "refused":
       return "when its next turn was refused";
   }
@@ -285,38 +266,36 @@ const runStopWords = (reason: CrewRunReason, limits: RunStopLimits | undefined):
 
 /**
  * How a turn that left its task `working` ends the task's attempt, and the
- * words for why: its session spent what the run may spend, the crew stopped
- * working on its own, something else interrupted it, it failed, or the
- * crewmate ended it without a report. The next turn of the attempt opens it
- * again.
+ * words for why: the crew stopped working on its own, something else
+ * interrupted it, it failed, or the crewmate ended it without a report. The
+ * next turn of the attempt opens it again.
  */
 export const attemptEndingOf = (input: {
   readonly state: ProviderRuntimeTurnStatus;
-  readonly terminalReason: string | undefined;
   readonly errorMessage: string | undefined;
   readonly run:
     | {
         readonly state: CrewRunState;
         readonly reason: CrewRunReason | null;
-        /** The run's limits; `undefined` when its options no longer read. */
-        readonly limits: RunStopLimits | undefined;
+        /** The plan's usage the run stops at; `null` when its stop is off. */
+        readonly stopAtUsagePercent: number | null;
       }
     | undefined;
 }): { readonly ending: string; readonly detail: string } => {
-  if (input.terminalReason === "budget_exhausted") {
-    return { ending: "budget", detail: runStopWords("budget", input.run?.limits) };
-  }
   switch (input.state) {
     case "interrupted":
     case "cancelled":
       if (input.run?.state === "paused") {
         return {
           ending: "run-paused",
-          detail: runStopWords(input.run.reason ?? "person", input.run.limits),
+          detail: runStopWords(input.run.reason ?? "person", input.run.stopAtUsagePercent),
         };
       }
       return input.run?.state === "stopped"
-        ? { ending: "run-stopped", detail: runStopWords("person", input.run.limits) }
+        ? {
+            ending: "run-stopped",
+            detail: runStopWords("person", input.run.stopAtUsagePercent),
+          }
         : { ending: "interrupted", detail: "its turn was interrupted" };
     case "failed":
       return { ending: "failed", detail: input.errorMessage ?? "its turn failed" };
@@ -326,13 +305,13 @@ export const attemptEndingOf = (input: {
 };
 
 /**
- * A lead's plan waits for the person's Start unless the run lets the lead
- * start tasks without asking (PRD §5.4); every other task is queued.
+ * A lead's plan waits for the person's Start while the lead asks first (its
+ * crew's setting, as the run started); every other task is queued.
  */
 export const initialTaskState = (input: {
   readonly source: CrewTaskSource;
-  readonly leadMayStart: boolean;
-}): CrewTaskState => (input.source === "lead" && !input.leadMayStart ? "proposed" : "queued");
+  readonly leadAsksFirst: boolean;
+}): CrewTaskState => (input.source === "lead" && input.leadAsksFirst ? "proposed" : "queued");
 
 /**
  * A task whose check passed: its copy's tip is the tree that lands, so no

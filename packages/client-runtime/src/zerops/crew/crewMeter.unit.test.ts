@@ -1,8 +1,7 @@
 import { ProviderInstanceId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { crewLoginMeter, crewMetered, crewSpendOf } from "./crewMeter.ts";
-import { crewRunLimitParts } from "./phrases.ts";
+import { crewLoginMeter, crewMetered } from "./crewMeter.ts";
 
 /** Each login's provider instance as the Mate reports its account: Claude Max, an API key, Codex on ChatGPT, Cursor naming none. */
 const PROVIDERS = [
@@ -42,61 +41,4 @@ it('CA10: A Claude subscription is a plan however its CLI names it: the long for
     login("claude_max_20"),
     login("opencode"),
   ]).toEqual(["plan", "plan", "plan", "unknown"]);
-});
-
-// witness: packages/client-runtime/src/zerops/crew/phrases.ts |     meter !== "unknown" || budgetUsd !== "unlimited" || Math.round(run.spentUsd * 100) !== 0; →     true;
-it("CA11: A run's limits show what it spent wherever money may mean something, except a crew whose logins are not known that spent nothing with no dollar limit set, where a zero spend says nothing; a metered or mixed crew keeps its spend at zero, and a dollar limit always shows; breaks: a crew on a subscription whose account is unread reads $0.00 spent beside its plan's percent, or a metered crew's money vanishes before its first cent", () => {
-  const run = (spentUsd: number, budgetUsd: number | "unlimited") => ({
-    spentUsd,
-    usagePercent: 0,
-    options: {
-      budgetUsd,
-      timeLimitHours: 8 as const,
-      stopAtUsagePercent: 80,
-      landing: "person" as const,
-      devGrant: false,
-      leadMayStart: false,
-    },
-  });
-  const money = (
-    spentUsd: number,
-    budgetUsd: number | "unlimited",
-    meter: "unknown" | "metered" | "mixed",
-  ) => crewRunLimitParts(run(spentUsd, budgetUsd), 0, meter).some((part) => part.kind === "money");
-  expect([
-    money(0, "unlimited", "unknown"),
-    money(0.004, "unlimited", "unknown"),
-    money(1.2, "unlimited", "unknown"),
-    money(0, 20, "unknown"),
-    money(0, "unlimited", "metered"),
-    money(0, "unlimited", "mixed"),
-  ]).toEqual([false, false, true, true, true, true]);
-});
-
-// witness: packages/shared/src/crewSpend.ts | for (const login of logins) { → for (const login of logins.slice(0, 1)) {
-it("CA-SPEND: A crew offers a dollar budget only where the Mate would keep it: every crewmate's agent reports what it spends; one whose agent doesn't, or that the Mate has no agent for, holds the spend at No limit; a crew on plans alone offers no spend, and agents not read yet offer the pick; breaks: Give it a task offers $10 to a crew with a Codex builder and the Mate refuses the press", () => {
-  const agents = [
-    {
-      instanceId: ProviderInstanceId.make("claude-api-key"),
-      displayName: "Claude",
-      threadProfile: { tools: true, reportsSpend: true },
-    },
-    {
-      instanceId: ProviderInstanceId.make("codex"),
-      displayName: "Codex",
-      threadProfile: { tools: true, reportsSpend: false },
-    },
-  ];
-  const kindOf = (
-    meter: "metered" | "unknown" | "plan",
-    logins: ReadonlyArray<string>,
-    catalog?: typeof agents,
-  ) => crewSpendOf(meter, logins, catalog).kind;
-  expect([
-    kindOf("metered", ["claude-api-key"], agents),
-    kindOf("unknown", ["claude-api-key", "codex"], agents),
-    kindOf("unknown", ["claude-api-key", "gone"], agents),
-    kindOf("plan", ["codex"], agents),
-    kindOf("unknown", ["codex"]),
-  ]).toEqual(["pick", "unkept", "unkept", "none", "pick"]);
 });

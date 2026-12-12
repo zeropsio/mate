@@ -11,16 +11,12 @@
  */
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { resolveZeropsProviderAvailability } from "@t3tools/client-runtime/data";
-import {
-  crewMetered,
-  crewSpendOf,
-  crewShowsPlan,
-} from "@t3tools/client-runtime/zerops/crew/crewMeter";
+import { crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import {
   crewRunActive,
+  crewStartOptions,
   crewStartRefused,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { crewStartOf } from "@t3tools/client-runtime/zerops/crew/crewValues";
 import { crewCardKind } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { crewAskRefused, crewFixCopyAsk } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { ScopedThreadRef, ServerProvider, ZeropsAgentId } from "@t3tools/contracts";
@@ -40,7 +36,6 @@ import { useServerConfigs } from "~/state/entities";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { withBrief } from "~/zerops/crew/crewHome";
 import { openCrewTab } from "~/zerops/crew/crewTab";
-import { useCrewValues } from "~/zerops/crew/crewValues";
 import { useCrew, useCrewsOfMate, useMateCrew } from "~/zerops/crew/useCrew";
 import { crewToUse } from "@t3tools/client-runtime/zerops/crew/crews";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
@@ -122,7 +117,6 @@ function CrewAskCard({
   // The conversation's item the card stands in: a run it starts names it, which keeps it in view.
   const item = use(WordsItemContext);
   const whoLivesHere = useZeropsMate(environmentId);
-  // `undefined` until the Mate's agents are read: a spend limit is offered until then.
   const catalog = useServerConfigs().get(environmentId)?.providers;
   const providers = catalog ?? NO_PROVIDERS;
   const agentAuth = useZeropsAgentAuth(environmentId);
@@ -208,7 +202,6 @@ function CrewAskCard({
   const frame = useCrewTaskFrame(environmentId);
   const reviewer = frame.you;
   const write = useMateWrite(environmentId, threadRef.threadId);
-  const [values, pickValues] = useCrewValues(environmentId, snapshot?.run ?? null);
   const notNowKey = `${environmentId}:${ask.key}`;
   const notNow = useCrewCardNotNow((state) => state.put.has(notNowKey));
   // Why the last press was refused: kept until it is pressed again, never on a timer.
@@ -281,18 +274,10 @@ function CrewAskCard({
   });
   const logins = definition.members.map((member) => member.login ?? CREW_DEFAULT_LOGIN);
   const meter = crewMetered(logins, providers);
-  const spend = crewSpendOf(meter, logins, catalog);
-  const startOf = (hasLead: boolean) =>
-    crewStartOf(values, {
-      hasLead,
-      spend,
-      showsPlan: crewShowsPlan(meter),
-    });
+  const startOf = () => ({ _tag: "start" as const, ...crewStartOptions(meter) });
   const plan = (() => {
     if (places === null) return null;
-    const { _tag, ...options } = startOf(
-      definition.members.some((member) => member.kind === "lead"),
-    );
+    const { _tag, ...options } = startOf();
     return crewCardStart({
       ask: { ...ask, draft: runsIn.draft },
       definition,
@@ -359,7 +344,7 @@ function CrewAskCard({
       })) &&
       (await commands.send({ _tag: "briefSave", apply: "nextTurn" })) !== null &&
       (await commands.send({
-        ...startOf(snapshot.crewmates.some((row) => row.kind === "lead")),
+        ...startOf(),
         ask: ask.key,
         from: crewRunFrom(threadRef.threadId, null, item),
         ...(runsIn.draft === undefined ? {} : { draft: runsIn.draft }),
@@ -395,7 +380,6 @@ function CrewAskCard({
         seats,
         you: reviewer,
         jobs: step.kind === "propose" ? crewCardJobs(definition.members, providers) : null,
-        limits: { values, spend, onPick: pickValues },
         held:
           step.kind !== "propose"
             ? null

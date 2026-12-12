@@ -33,7 +33,7 @@ const catalog = [
   ...CREW_AGENTS,
   {
     ...crewLogin("opencode", "opencode", "OpenCode", [["sonnet", "Sonnet 5.5"]]),
-    threadProfile: { tools: false, reportsSpend: false },
+    threadProfile: { tools: false },
   },
 ];
 

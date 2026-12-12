@@ -50,7 +50,6 @@ import {
   type ZeropsLogin,
 } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
-import { crewNoBudgetWords, crewSilentSpender } from "@t3tools/shared/crewSpend";
 import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation";
 import {
   CREW_HOME_FILE,
@@ -152,7 +151,6 @@ import { landingsToRead } from "./shipReads.ts";
 import { crewEngineUpdateFacts } from "./updateIdle.ts";
 import {
   crewOfConversation,
-  DEFAULT_CREW_LOGIN,
   DEFAULT_CREW_TIMING,
   isAtWork,
   membersInOrder,
@@ -1175,70 +1173,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           return main === undefined ? {} : { mate: ConversationId.make(main) };
         });
 
-        /** The first of `logins` whose agent doesn't report what it spends (`crewSilentSpender`). */
-        const silentSpender = (logins: ReadonlyArray<string>) =>
-          Effect.map(
-            Effect.forEach(logins, (login) =>
-              Effect.map(agentOf(login), (agent) => [login, agent] as const),
-            ),
-            (agents) => {
-              const byLogin = new Map(agents);
-              return crewSilentSpender(logins, (login) => byLogin.get(login));
-            },
-          );
-
-        /**
-         * A dollar budget is kept only when every crewmate's agent reports what it spends (V1's
-         * rule): a run asked for one is refused, and so is a crewmate a running budget would not see.
-         */
-        const requireSpendReported = (
-          current: CrewState,
-          press: CrewCommand,
-          definition: CrewDefinition | undefined,
-        ) =>
-          Effect.gen(function* () {
-            const run = current.run;
-            const setupRun = press._tag === "apply" ? press.start : undefined;
-            if (setupRun !== undefined || press._tag === "start" || press._tag === "resume") {
-              const budget =
-                press._tag === "start"
-                  ? press.budgetUsd
-                  : press._tag === "resume"
-                    ? (press.budgetUsd ?? run?.options.budgetUsd)
-                    : setupRun?.options.budgetUsd;
-              if (typeof budget !== "number") return;
-              const silent = yield* silentSpender(
-                setupRun === undefined
-                  ? membersInOrder(current).map((member) => member.login)
-                  : (definition?.members ?? []).map((member) => member.login ?? DEFAULT_CREW_LOGIN),
-              );
-              if (silent !== null) {
-                return yield* refuse(
-                  "wrong-state",
-                  `${crewNoBudgetWords(silent)}: choose No limit.`,
-                );
-              }
-              return;
-            }
-            if (definition === undefined || (press._tag !== "apply" && press._tag !== "jobSave")) {
-              return;
-            }
-            if (run === null || run.state === "finished" || run.state === "stopped") return;
-            if (typeof run.options.budgetUsd !== "number") return;
-            const reached = definition.members.filter(
-              (member) => press._tag === "apply" || member.handle === press.handle,
-            );
-            for (const member of reached) {
-              const silent = yield* silentSpender([member.login ?? DEFAULT_CREW_LOGIN]);
-              if (silent !== null) {
-                return yield* refuse(
-                  "invalid-definition",
-                  `${crewNoBudgetWords(silent)}: give @${member.handle} another login, or keep the run going with No limit.`,
-                );
-              }
-            }
-          });
-
         /**
          * A discard keeps the task's work aside before it lets the task go; as V1's press did, it
          * answers once that is done, refused in the copy's own words when it could not be.
@@ -1599,7 +1533,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               );
               if (crewmates !== undefined) yield* home.write(crewId, [crewmates]);
             }
-            yield* requireSpendReported(current, press, definition);
             const draft = draftOf(press);
             if (draft !== undefined) {
               // Judged at the door; the owner judges it again as it takes the press.

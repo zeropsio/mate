@@ -135,10 +135,10 @@ it("CA19: A run with pieces is under way and counts the time since its last work
   );
   expect(standing.phase).toBe("running");
   expect(standing.limits.elapsedMs).toBe(420_000);
-  expect(standing.limits.parts.map((part) => part.kind)).toEqual(["money", "plan", "time"]);
+  expect(standing.limits.parts.map((part) => part.kind)).toEqual(["plan"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return run.reason === "budget" || run.reason === "time" || run.reason === "usage" → return run.reason === "budget" || run.reason === "time" || run.reason === "usage" || run.reason === "person"
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return run.reason === "usage" ? run.reason : null; → return run.reason === "usage" || run.reason === "person" ? run.reason : null;
 it("CA20: A person's pause keeps the run paused at its recorded time", () => {
   const standing = crewRunStanding(
     detail(crew()),
@@ -146,16 +146,6 @@ it("CA20: A person's pause keeps the run paused at its recorded time", () => {
   );
   expect(standing.phase).toBe("paused");
   expect(standing.limits.elapsedMs).toBe(120_000);
-});
-
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return run.reason === "budget" || run.reason === "time" || run.reason === "usage" → return run.reason === "budget" || run.reason === "usage"
-it("CA21: A time-capped run with more pieces to build is at its limit and can keep going", () => {
-  const standing = crewRunStanding(
-    detail(crew([task(12, "queued")])),
-    run("paused", { reason: "time" }),
-  );
-  expect(standing.phase).toBe("limit");
-  expect(standing.mode).toMatchObject({ words: standing.say, press: { kind: "keepGoing" } });
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return "finishing"; → return "planning";

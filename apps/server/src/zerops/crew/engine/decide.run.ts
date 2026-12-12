@@ -1,5 +1,5 @@
 /**
- * A crew run's life and limits: start, pause, resume, stop and finish, its clock, and the lead's wakes and replies.
+ * A crew run's life: start, pause, resume, stop and finish, its clock, its usage stop, and the lead's wakes and replies.
  *
  * @module crew/engine/decide.run
  */
@@ -67,7 +67,6 @@ import {
   reviewUnderWay,
   runElapsedMs,
   runningRun,
-  sessionHadTurn,
   tasksInOrder,
   usagePercentOf,
   type CrewState,
@@ -80,6 +79,7 @@ import {
 } from "./state.ts";
 import {
   Rejected,
+  requireApplied,
   wrongState,
   type Builder,
   userOf,
@@ -92,7 +92,6 @@ import {
   STOPPED_MIDWAY,
   deliver,
   sendTurn,
-  rotateSession,
   continueTask,
   tellLanded,
 } from "./decide.turns.ts";
@@ -102,7 +101,6 @@ import { copyFailed, setUpCopyAgain } from "./decide.copies.ts";
 export const LEAD_WAKES_MAX = 30;
 
 export const LEAD_WAKE_SPACING_MS = 2 * 60_000;
-const HOUR_MS = 3_600_000;
 
 /**
  * The running run's moment of all planned work landed, by its key, with the titles that landed:
@@ -309,44 +307,21 @@ export const settleLead = (
   );
 };
 
-export const reachedLimit = (state: CrewState, run: RunRecord, nowMs: number) => {
-  const { options } = run;
-  const budget = options.budgetUsd === "unlimited" ? null : options.budgetUsd;
-  if (budget !== null && run.spentUsd >= budget) return "budget" as const;
-  if (
-    options.timeLimitHours !== "unlimited" &&
-    runElapsedMs(run, nowMs) >= options.timeLimitHours * HOUR_MS
-  ) {
-    return "time" as const;
-  }
+/** The run has reached the plan's usage it stops at: its one guard, as a run has no limit. */
+const reachedUsageStop = (state: CrewState, run: RunRecord): boolean => {
+  const stop = run.options.stopAtUsagePercent;
   const usage = usagePercentOf(state);
-  if (
-    options.stopAtUsagePercent !== null &&
-    usage !== null &&
-    usage >= options.stopAtUsagePercent
-  ) {
-    return "usage" as const;
-  }
-  return undefined;
+  return stop !== null && usage !== null && usage >= stop;
 };
 
 const amount = (value: number): string =>
   Number.isInteger(value) ? String(value) : value.toFixed(2);
 
-/** Why a paused run cannot go on under these limits, in the section's words. */
-const resumeRefusal = (state: CrewState, run: RunRecord, nowMs: number): string | undefined => {
-  const { options } = run;
-  switch (reachedLimit(state, run, nowMs)) {
-    case "budget":
-      return `The run has spent its $${amount(options.budgetUsd === "unlimited" ? 0 : options.budgetUsd)} budget — raise it or choose No limit to resume`;
-    case "time":
-      return `The run has used its ${amount(options.timeLimitHours === "unlimited" ? 0 : options.timeLimitHours)} h — raise the time limit or choose No limit to resume`;
-    case "usage":
-      return `The usage window is at ${amount(usagePercentOf(state) ?? 0)} % — raise the stop or turn it off to resume`;
-    case undefined:
-      return undefined;
-  }
-};
+/** Why a paused run cannot go on under this usage stop, in the section's words. */
+const resumeRefusal = (state: CrewState, run: RunRecord): string | undefined =>
+  reachedUsageStop(state, run)
+    ? `The usage window is at ${amount(usagePercentOf(state) ?? 0)} % — raise the stop or turn it off to resume`
+    : undefined;
 
 /** Stops every running crew turn. */
 const interruptCrew = (b: Builder): void => {
@@ -376,7 +351,6 @@ export const pauseRun = (b: Builder, reason: CrewRunReason, detail: string | nul
       pausedAt: b.now,
     },
   });
-  b.cancel("run-time", run.id, "the run paused");
   // Each task its pause interrupts goes on when the run does.
   for (const member of membersInOrder(b.state)) {
     const taskId = member.active?.taskId ?? null;
@@ -403,13 +377,10 @@ const endCarryOns = (b: Builder): void => {
   }
 };
 
-const LIMIT_REASON = { budget: "budget", time: "time", usage: "usage" } as const;
-
-export const checkLimits = (b: Builder): void => {
+/** A running run that reached the plan's usage it stops at pauses on it. */
+export const checkUsageStop = (b: Builder): void => {
   const run = runningRun(b.state);
-  if (run === undefined) return;
-  const reached = reachedLimit(b.state, run, b.now);
-  if (reached !== undefined) pauseRun(b, LIMIT_REASON[reached], null);
+  if (run !== undefined && reachedUsageStop(b.state, run)) pauseRun(b, "usage", null);
 };
 
 /** The run's clock counts while the run runs and a crew turn runs; idle time is not its time. */
@@ -421,34 +392,6 @@ export const followClock = (b: Builder): void => {
     b.emit({ _tag: "RunUpdated", set: { since: b.now } });
   } else if (!counts && run.since !== null) {
     b.emit({ _tag: "RunUpdated", set: { keptMs: runElapsedMs(run, b.now), since: null } });
-  }
-  const now = b.state.run!;
-  const limit = now.options.timeLimitHours;
-  if (counts && limit !== "unlimited") {
-    const remaining = Math.max(0, limit * HOUR_MS - runElapsedMs(now, b.now));
-    b.arm("run-time", now.id, b.now + remaining, crewAs(now.startedBy));
-  } else {
-    b.cancel("run-time", now.id, "the crew is not working");
-  }
-};
-
-/**
- * A run's cap reaches the crew's sessions that have had a turn: a free one rotates now (its copy's
- * work aside: a session is not its copy), a working one at its turn's end. A session with no turn
- * yet opens under the cap at its first, so it stays as it is.
- */
-const rotateForBudget = (b: Builder, as: Principal): void => {
-  for (const member of membersInOrder(b.state)) {
-    if (!sessionHadTurn(member.session)) continue;
-    if (!isWorking(b.state, member.handle)) {
-      rotateSession(b, member, "budget", as);
-    } else {
-      b.emit({
-        _tag: "CrewmateUpdated",
-        handle: member.handle,
-        set: { rotateWhenFree: { reason: "budget", as } },
-      });
-    }
   }
 };
 
@@ -493,6 +436,7 @@ export const startRun = (
   },
 ): void => {
   const { ask, from, whileSettingUp } = source;
+  const { definition } = requireApplied(b);
   if (b.state.starting !== null) throw wrongState("the crew is getting its Draft's code");
   if (nobodyTakesPieces(b.state)) throw new Rejected("invalid-definition", NOBODY_TAKES_PIECES);
   const moved = runTransition(runFrom(b.state.run), {
@@ -515,6 +459,7 @@ export const startRun = (
     startedBy: userOf(source.as ?? b.envelope.principal),
     startedAt: b.now,
     options,
+    ...(definition.leadAsksFirst === false ? { leadAsksFirst: false } : {}),
     spentUsd: 0,
     keptMs: 0,
     since: null,
@@ -553,7 +498,7 @@ export const startRun = (
     b,
     (member) => member.host === null || !trees.some(([host]) => host === member.host),
   );
-  if (based.draft === undefined && trees.length === 0) return beginRun(b, based, as);
+  if (based.draft === undefined && trees.length === 0) return beginRun(b, based);
   const starting: StartingRun = {
     run: based,
     hosts: trees.map(([host]) => host),
@@ -711,7 +656,7 @@ const beganOnceThere = (b: Builder, starting: StartingRun): StartingRun | undefi
   }
   b.cancel(RUN_START_WAKE, starting.run.id, "the run began");
   clearDraftRows(b);
-  beginRun(b, starting.run, starting.as);
+  beginRun(b, starting.run);
   return starting;
 };
 
@@ -870,9 +815,8 @@ export const followRowHost = (id: string): string | undefined => {
   return id.startsWith(prefix) ? id.slice(prefix.length) : undefined;
 };
 
-const beginRun = (b: Builder, run: RunRecord, as: Principal): void => {
+const beginRun = (b: Builder, run: RunRecord): void => {
   b.emit({ _tag: "RunStarted", run: { ...run, startedAt: b.now } });
-  rotateForBudget(b, as);
   takeUpWaiting(b);
 };
 
@@ -1397,20 +1341,17 @@ export const resumeRun = (b: Builder, input: Extract<CrewCommand, { _tag: "resum
   if (moved.kind !== "moved") throw wrongState(`the run is ${runFrom(run)}`);
   const options: CrewRunOptions = {
     ...run.options,
-    ...(input.budgetUsd === undefined ? {} : { budgetUsd: input.budgetUsd }),
-    ...(input.timeLimitHours === undefined ? {} : { timeLimitHours: input.timeLimitHours }),
     ...(input.stopAtUsagePercent === undefined
       ? {}
       : { stopAtUsagePercent: input.stopAtUsagePercent }),
     ...(input.landing === undefined ? {} : { landing: input.landing }),
   };
-  const refusal = resumeRefusal(b.state, { ...run, options }, b.now);
+  const refusal = resumeRefusal(b.state, { ...run, options });
   if (refusal !== undefined) throw wrongState(refusal);
   b.emit({
     _tag: "RunUpdated",
     set: { state: "running", reason: null, reasonDetail: null, pausedAt: null, options },
   });
-  rotateForBudget(b, b.envelope.principal);
   takeUpWaiting(b);
 };
 
@@ -1457,7 +1398,6 @@ export const stopRun = (b: Builder, runId: string, why?: RunStopWhy): void => {
     },
   });
   clearDraftRows(b);
-  b.cancel("run-time", run.id, "the run stopped");
   interruptCrew(b);
   endCarryOns(b);
   // A stopped crew holds no crew port: its builders' apps stop, those they ran themselves too.
@@ -1692,7 +1632,6 @@ const endRun = (
     _tag: "RunUpdated",
     set: { state: "finished", keptMs: runElapsedMs(run, b.now), since: null },
   });
-  b.cancel("run-time", run.id, "the run finished");
   endCarryOns(b);
   reportRun(b, run, tasks, end, "finished");
 };

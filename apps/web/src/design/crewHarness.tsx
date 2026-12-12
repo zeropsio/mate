@@ -11,7 +11,7 @@
  * Fen's crew on Mossgate draws the crew's chats beside the tab: `crewmate` (a builder open in place
  * of the crews; `&places=2` with two dev services), `crewmate-new` (a ghost seat's New crewmate…),
  * `idle` (the default) and the run's own states (`plan`, `working`, `needs`, `stuck`, `broken`,
- * `paused`, `run-stopped`, `finished`, `outoftime`); `off` is a tab kept open after crew mode went
+ * `paused`, `run-stopped`, `finished`); `off` is a tab kept open after crew mode went
  * off. `gone` is a stopped run's report after its crew was removed: the ended run's row.
  *
  * The crew is on a plan (`&meter=` `metered`, `mixed` or `unknown` for the
@@ -99,7 +99,6 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { crewLineUp } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { crewAsking } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { crewValuesOf } from "@t3tools/client-runtime/zerops/crew/crewValues";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import { crewFilesAtom } from "~/zerops/crew/crewCommands";
 import { useCrewViewAskStore } from "~/zerops/crew/crewTab";
@@ -290,23 +289,7 @@ const PARTS_SEATS: ReadonlyArray<Seat> = [
   partSeat("edda", "Edda", "amber", "The api: orders, payments and the e-mails they send."),
 ];
 
-/** The board's OutOfTime artboard has the lead's job as it was written to it. */
-const SEATS: ReadonlyArray<Seat> = PARTS
-  ? PARTS_SEATS
-  : STATE === "outoftime"
-    ? [
-        {
-          ...LEAD,
-          job: "You lead the Mossgate crew: plans the work and splits it between the three.",
-        },
-        {
-          ...SERVER,
-          job: "The whole authoritative backend: the world's state, saving it, and the public API.",
-        },
-        SYSTEMS,
-        CLIENTS,
-      ]
-    : [LEAD, SERVER, SYSTEMS, CLIENTS];
+const SEATS: ReadonlyArray<Seat> = PARTS ? PARTS_SEATS : [LEAD, SERVER, SYSTEMS, CLIENTS];
 
 const GOAL = {
   title: "Mossgate — shared persistent world",
@@ -414,12 +397,9 @@ const potSize = (state: CrewTask["state"], fields: Partial<CrewTask> = {}): Crew
   });
 
 const RUN_OPTIONS: CrewRun["options"] = {
-  budgetUsd: 20,
-  timeLimitHours: 8,
   stopAtUsagePercent: 80,
   landing: "person",
   devGrant: false,
-  leadMayStart: false,
 };
 
 const run = (fields: Partial<CrewRun>): CrewRun => ({
@@ -881,13 +861,16 @@ const STATES: Readonly<Record<string, CrewState>> = {
     ],
     run: run({
       state: "paused",
-      reason: "budget",
-      spentUsd: 20,
+      reason: "usage",
+      usagePercent: 80,
       elapsedMs: 5 * 3_600_000,
       pausedAt: minutesAgo(8),
     }),
     attention: [
-      need("stalled", SERVER.handle, CLOCK, { text: "when the $20 ran out", at: minutesAgo(8) }),
+      need("stalled", SERVER.handle, CLOCK, {
+        text: "when it neared 80 % of your Claude plan's limit",
+        at: minutesAgo(8),
+      }),
       need("sent-back", SYSTEMS.handle, WEATHER, { text: "rain falls upward on slopes" }),
       need("conflict", CLIENTS.handle, SKY, { paths: ["client/sky/sky.ts"] }),
     ],
@@ -1060,19 +1043,6 @@ const STATES: Readonly<Record<string, CrewState>> = {
       ...AT_REST(60),
       [PAX.handle]: { ago: 1, asked: POT_ASK, said: POT_DONE },
     },
-    notShipped: 0,
-  },
-  outoftime: {
-    tasks: [],
-    run: run({
-      state: "paused",
-      reason: "time",
-      spentUsd: 0,
-      elapsedMs: 8 * 3_600_000,
-      pausedAt: minutesAgo(3),
-    }),
-    attention: [],
-    threads: AT_REST(8 * 60),
     notShipped: 0,
   },
 };
@@ -1815,7 +1785,6 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
           busy: false,
           mateName: OPAL.name,
           give: {
-            limits: { values: crewValuesOf(null), spend: { kind: "pick" }, onPick: noop },
             tasks: give ? GIVE_TASKS : [],
             giving: false,
             onGive: noop,

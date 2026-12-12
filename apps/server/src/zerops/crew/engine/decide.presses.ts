@@ -90,12 +90,9 @@ const startPressed = (b: Builder, press: StartPress, as: Principal): void => {
   startRun(
     b,
     {
-      budgetUsd: press.budgetUsd,
-      timeLimitHours: press.timeLimitHours,
       stopAtUsagePercent: press.stopAtUsagePercent,
       landing: press.landing,
       devGrant: press.devGrant,
-      leadMayStart: press.leadMayStart,
     },
     {
       ask: press.ask,

@@ -57,10 +57,8 @@ export default defineFlow(states, {
   view: CrewTaskScene,
   frame: "page",
   states: {
-    "propose-new": scene({ proposal: PROPOSALS.metered }),
-    "propose-plan": scene({ proposal: PROPOSALS.plan }),
-    "propose-grok": scene({ proposal: PROPOSALS.grok, title: SERVICES }, { said: SAID.small }),
-    "propose-job": scene({ proposal: PROPOSALS.metered }),
+    "propose-new": scene({ proposal: PROPOSALS.fresh }),
+    "propose-job": scene({ proposal: PROPOSALS.fresh }),
     "propose-lead-only": scene(
       {
         proposal: PROPOSALS.leadOnly,
@@ -84,7 +82,7 @@ export default defineFlow(states, {
       { said: "Catalogue crew can take this task from the Board." },
     ),
     "propose-edited": scene({ proposal: PROPOSALS.edited }, { tab: [GUESTBOOK, WRITTEN] }),
-    pressed: scene({ proposal: PROPOSALS.metered, pressed: true }),
+    pressed: scene({ proposal: PROPOSALS.fresh, pressed: true }),
     setup: scene(CARD.setup),
     "setup-failed": scene(CARD.setupFailed),
     refused: scene({ proposal: PROPOSALS.standing, run: run("refused") }, { said: SAID.standing }),
@@ -121,7 +119,7 @@ export default defineFlow(states, {
     ),
     "removed-mid": scene({ run: run("working"), removed: true, endedWhen: "11:42 AM" }),
     "removed-after": scene({ ...CARD.stopped, removed: true }),
-    "not-now": scene({ proposal: PROPOSALS.metered, putOff: "Not now" }),
+    "not-now": scene({ proposal: PROPOSALS.fresh, putOff: "Not now" }),
     folded: scene({ ...CARD.building, folded: true }),
     "folded-review": scene({ ...CARD.review, folded: true }),
     "folded-draft": scene({
@@ -129,13 +127,13 @@ export default defineFlow(states, {
       change: changeOf(CHANGES.draft, true),
       folded: true,
     }),
-    "panel-proposed": scene({ proposal: PROPOSALS.metered }, { panel: true }),
+    "panel-proposed": scene({ proposal: PROPOSALS.fresh }, { panel: true }),
     "panel-plan": scene(CARD.plan, { panel: true }),
     "panel-building": scene(CARD.building, { panel: true }),
     "panel-draft": signedIn(
       scene({ ...CARD.built, change: changeOf(CHANGES.draft, true, SITES.dev) }, { panel: true }),
     ),
-    "tab-proposed": scene({ proposal: PROPOSALS.metered }, { tab: [GUESTBOOK] }),
+    "tab-proposed": scene({ proposal: PROPOSALS.fresh }, { tab: [GUESTBOOK] }),
     "tab-edited": scene({ proposal: PROPOSALS.edited }, { tab: [GUESTBOOK, WRITTEN] }),
     "tab-setup": scene(CARD.setup, { tab: [GUESTBOOK, onTab({ kind: "setup", need: null })] }),
     "tab-setup-failed": scene(CARD.setupFailed, {

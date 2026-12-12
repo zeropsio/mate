@@ -21,7 +21,7 @@ import {
 import { type Builder, dispatchPrincipal } from "./decide.step.ts";
 import { rotateSession, startTask, continueTask } from "./decide.turns.ts";
 import { land, mergeIn, settleReviews } from "./decide.land.ts";
-import { wakeLead, checkLimits, followClock, dependencyWait, draftHold } from "./decide.run.ts";
+import { wakeLead, checkUsageStop, followClock, dependencyWait, draftHold } from "./decide.run.ts";
 import { claimTurn } from "./decide.claims.ts";
 
 /**
@@ -155,12 +155,12 @@ export const advanceMember = (b: Builder, handle: string): void => {
 };
 
 /**
- * The run's clock follows its crew's work, its limits are checked, the crew advances, and its lead
+ * The run's clock follows its crew's work, its usage stop is checked, the crew advances, and its lead
  * is woken for what is its to do, knowing whether anything of the crew waits on the person
  * (`crewNeedsYou`, which the caller reads).
  */
 export const settle = (b: Builder, waitsOnPerson: (state: CrewState) => boolean): void => {
-  checkLimits(b);
+  checkUsageStop(b);
   settleReviews(b);
   for (const member of membersInOrder(b.state)) advanceMember(b, member.handle);
   wakeLead(b, waitsOnPerson(b.state));

@@ -59,7 +59,6 @@ const backend: CrewThreadMember = {
     memory: false,
   },
   contextWindow: 300_000,
-  maxBudgetUsd: 4,
   model: "claude-opus-5-5",
   effort: "high",
   projectRoot: "/var/www",

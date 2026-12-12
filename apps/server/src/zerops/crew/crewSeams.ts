@@ -44,8 +44,6 @@ export interface CrewThreadMember {
   readonly gate: GateContext;
   readonly prompt: CrewPromptInput;
   readonly contextWindow: number;
-  /** Absent without a run, or on a run with no budget limit (PRD Δ16). */
-  readonly maxBudgetUsd?: number;
   /** Runs on (PRD §2.3): a catalog slug and an effort value, absent for the login's default. */
   readonly model?: string;
   readonly effort?: string;

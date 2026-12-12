@@ -121,7 +121,7 @@ const RUN: CrewRun = {
   spentUsd: 0,
   usagePercent: 23,
   draft: { number: 11, branch: "catalogue" },
-  options: { ...FIXTURE.run!.options, budgetUsd: "unlimited", landing: "person" },
+  options: { ...FIXTURE.run!.options, landing: "person" },
 };
 
 /** An earlier run's pieces: one taken off its plan, one in the code before this run started. */
@@ -562,8 +562,7 @@ export const CREW_RUN_CARD_STATES = {
     crew({
       run: {
         ...RUN,
-        elapsedMs: 460 * 60_000,
-        options: { ...RUN.options, timeLimitHours: 8 },
+        usagePercent: 66,
       },
       board: tasks(pieces(1, 9, "landed"), pieces(10, 11, "working"), pieces(12, 17, "queued")),
     }),

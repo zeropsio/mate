@@ -5,8 +5,6 @@
  * stills that draw it are `CrewTaskStill` and `CrewTaskScene`.
  */
 import type { CrewLineUpSeat } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
-import type { CrewSpend } from "@t3tools/client-runtime/zerops/crew/crewMeter";
-import type { CrewValues } from "@t3tools/client-runtime/zerops/crew/crewValues";
 import type { ChangePart, ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type {
@@ -105,17 +103,6 @@ const JOBS: ReadonlyMap<string, CrewCardJob> = new Map([
   ["vale", job("Reviews each finished piece against the goal.", "Claude Code · Sonnet 5.5")],
 ]);
 
-const VALUES: CrewValues = { budgetUsd: 20, timeLimitHours: 2, asksFirst: true };
-const PICK: CrewSpend = { kind: "pick" };
-/** A crew on plans alone: money means nothing to it. */
-const ON_PLAN: CrewSpend = { kind: "none" };
-/** A crewmate on an agent that reports no spend: no budget can be kept. */
-const UNKEPT: CrewSpend = {
-  kind: "unkept",
-  why: "Grok Build doesn't report what it spends, so this crew can't keep a budget.",
-};
-const pick = () => {};
-
 const proposal = (fields: Partial<CrewProposal> = {}): CrewProposal => ({
   name: CREW_NAME,
   kind: "create",
@@ -123,7 +110,6 @@ const proposal = (fields: Partial<CrewProposal> = {}): CrewProposal => ({
   seats: NEW_SEATS,
   you: FRAME.you,
   jobs: JOBS,
-  limits: { values: VALUES, spend: PICK, onPick: pick },
   held: null,
   where: null,
   missing: [],
@@ -134,23 +120,13 @@ const proposal = (fields: Partial<CrewProposal> = {}): CrewProposal => ({
 });
 
 export const PROPOSALS = {
-  /** A new crew, its agents metered: the task's spend is picked. */
-  metered: proposal(),
-  /** A new crew on plans: hours and the lead's asking, no dollars. */
-  plan: proposal({ limits: { values: VALUES, spend: ON_PLAN, onPick: pick } }),
-  /** A new crew with a builder on Grok Build: no spend picker, and no sentence about it. */
-  grok: proposal({
-    name: "Gate test crew",
-    seats: [seat("lead", "Nell", "violet", "lead"), seat("gil", "Gil", "sky", "writer", "New")],
-    jobs: null,
-    limits: { values: { ...VALUES, timeLimitHours: 8 }, spend: UNKEPT, onPick: pick },
-  }),
+  /** A new crew, as the Mate proposes it for the task. */
+  fresh: proposal(),
   /** A crew of a lead alone: nobody builds, so it is offered no task. */
   leadOnly: proposal({
     name: "Gate test crew",
     seats: [seat("lead", "Gil", "violet", "lead", "New")],
     jobs: null,
-    limits: { values: { ...VALUES, timeLimitHours: 8 }, spend: ON_PLAN, onPick: pick },
   }),
   /** Several dev services: the person places each builder in the Crew tab first. */
   held: proposal({ held: "Choose where each builder works: Edit crew" }),
@@ -164,7 +140,6 @@ export const PROPOSALS = {
     kind: "use",
     seats: STANDING_SEATS,
     jobs: null,
-    limits: { values: VALUES, spend: ON_PLAN, onPick: pick },
   }),
   /** The standing crew works on another task: this one waits its turn. */
   busy: proposal({
@@ -174,14 +149,12 @@ export const PROPOSALS = {
       each.kind === "writer" ? { ...each, state: "working" as const } : each,
     ),
     jobs: null,
-    limits: { values: VALUES, spend: ON_PLAN, onPick: pick },
   }),
   /** The work lives on an open Draft: the card says where it builds. */
   inDraft: proposal({
     kind: "use",
     seats: STANDING_SEATS,
     jobs: null,
-    limits: { values: VALUES, spend: ON_PLAN, onPick: pick },
     where: "Builds in Draft · First page",
   }),
   /** While the Crew tab holds the crew, the card offers nothing the tab offers. */
@@ -361,8 +334,8 @@ export const CARD = {
   building: { run: run("working") },
   review: { run: run("review") },
   stopped: { run: run("stopped"), endedWhen: "11:42 AM" },
-  setup: { proposal: PROPOSALS.metered, copies: COPIES.coming },
-  setupFailed: { proposal: PROPOSALS.metered, copies: COPIES.failed },
+  setup: { proposal: PROPOSALS.fresh, copies: COPIES.coming },
+  setupFailed: { proposal: PROPOSALS.fresh, copies: COPIES.failed },
   /** Every piece in and its run over: what the Draft's stops stand on. */
   built: { run: run("added") },
 } as const satisfies Record<string, CrewTaskCardState>;

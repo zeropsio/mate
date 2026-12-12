@@ -1,24 +1,12 @@
 /**
- * The run dialog's choices (PRD §4.8, Δ16) — *Let the crew work on its own*:
- * how much it may spend and for how long (each an amount or *No limit*), the
- * stop before the plan's limit, what happens to a finished piece of
- * work, whether the lead may start its own tasks and whether crewmates may
- * show their work at the Mate's dev address.
- *
- * The first run picks no budget, so spending without a limit is never an
- * accident; every later run starts from the last one's options.
- *
- * *Keep going* goes on after a stop. When a limit stopped the run, the
- * dialog sets that limit apart and asks for more money or more time rather
- * than a new figure: what is typed is added to what the run has spent or
- * run, so it never asks the run to go on under a limit it has reached
- * (`resumeRefusal` on the server); the usage stop is raised or turned off.
- * What happens to a finished piece can change there too.
+ * The run dialog's choices (PRD §4.8) — *Let the crew work on its own*: what happens to a finished
+ * piece of work, and whether crewmates may show their work at the Mate's dev address. A run has no
+ * spend or time limit; it stops at the plan's usage its start sets (`crewStartOptions`), and
+ * whether its lead asks first is the crew's own setting. Every later run starts from the last one's
+ * choices.
  */
-import {
-  CREW_RUN_DEFAULT_LIMITS,
-  crewRunResumeLimit,
-} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
+import { crewStartOptions } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_RUN_WORDS, crewLandingWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 
 import type {
@@ -29,27 +17,10 @@ import type {
   CrewRunFrom,
 } from "@t3tools/contracts";
 
-/** A limit is an amount or *No limit*; the amount keeps its text while *No limit* is picked. */
-export type CrewLimitKind = "amount" | "unlimited";
-
 export interface CrewRunDraft {
-  /** `null` until the person picks an amount or *No limit*. */
-  readonly budget: CrewLimitKind | null;
-  /** Dollars, as typed. */
-  readonly budgetText: string;
-  readonly time: CrewLimitKind;
-  /** Hours, as typed. */
-  readonly timeText: string;
-  readonly usageStop: boolean;
-  /** The percent the usage stop names, kept while the stop is off. */
-  readonly usagePercent: number;
   readonly landing: CrewLandingMode;
   readonly devGrant: boolean;
-  readonly leadMayStart: boolean;
 }
-
-const { timeLimitHours: DEFAULT_HOURS, stopAtUsagePercent: DEFAULT_USAGE_PERCENT } =
-  CREW_RUN_DEFAULT_LIMITS;
 
 /** Who may land in this crew: the lead only with a lead, the check only without one. */
 function crewLandingModes(hasLead: boolean): ReadonlyArray<CrewLandingMode> {
@@ -68,100 +39,36 @@ export function crewLandingOptions(
   return crewLandingModes(hasLead).map((mode) => ({ mode, ...crewLandingWords(mode, mateName) }));
 }
 
-/**
- * The choices the dialog shows and starts: a crew that can't keep a budget (a crewmate's agent
- * reports no spend, `crewSpendOf`) reads No limit, the one spend choice that starts it, until
- * the person picks a spend themself — whether that is known as the dialog opens or a moment later,
- * once the crew's agents are read.
- */
-export function crewDraftShown(
-  draft: CrewRunDraft,
-  spendBlocked: boolean,
-  budgetPicked: boolean,
-): CrewRunDraft {
-  return spendBlocked && !budgetPicked ? { ...draft, budget: "unlimited", budgetText: "" } : draft;
-}
-
-/** The dialog's choices as it opens: the last run's, else the first run's with no budget picked. */
+/** The dialog's choices as it opens: the last run's, else each finished piece waits for the person. */
 export function crewRunDraft(lastRun: CrewRun | null, hasLead: boolean): CrewRunDraft {
-  if (lastRun === null) {
-    return {
-      budget: null,
-      budgetText: "",
-      time: "amount",
-      timeText: String(DEFAULT_HOURS),
-      usageStop: true,
-      usagePercent: DEFAULT_USAGE_PERCENT,
-      landing: "person",
-      devGrant: false,
-      leadMayStart: false,
-    };
-  }
+  if (lastRun === null) return { landing: "person", devGrant: false };
   const { options } = lastRun;
   return {
-    budget: options.budgetUsd === "unlimited" ? "unlimited" : "amount",
-    budgetText: options.budgetUsd === "unlimited" ? "" : String(options.budgetUsd),
-    time: options.timeLimitHours === "unlimited" ? "unlimited" : "amount",
-    timeText: String(
-      options.timeLimitHours === "unlimited" ? DEFAULT_HOURS : options.timeLimitHours,
-    ),
-    usageStop: options.stopAtUsagePercent !== null,
-    usagePercent: options.stopAtUsagePercent ?? DEFAULT_USAGE_PERCENT,
     landing: crewLandingModes(hasLead).includes(options.landing) ? options.landing : "person",
     devGrant: options.devGrant,
-    leadMayStart: hasLead && options.leadMayStart,
   };
 }
 
-/** A positive amount, `unlimited`, or `null` for anything else. */
-function limitOf(kind: CrewLimitKind, typed: string): number | "unlimited" | null {
-  if (kind === "unlimited") return "unlimited";
-  const text = typed.trim();
-  const amount = Number(text);
-  return text === "" || !Number.isFinite(amount) || amount <= 0 ? null : amount;
-}
-
 /**
- * Why Start can't start the run yet, in the person's words, said beside it; `null` once it can.
- * It names exactly what `crewStartCommand` refuses, a crewmate whose plan is used up
- * (`crewPlanUsedUp`, in its words), and a crew not read yet.
+ * Why Start can't start the run yet, in the person's words, said beside it; `null` once it can: a
+ * crew not read yet, and a crewmate whose plan is used up (`crewPlanUsedUp`, in its words).
  */
-export function crewStartBlocker(
-  draft: CrewRunDraft,
-  spendBlocked: boolean,
-  current: boolean,
-  planUsedUp: string | null,
-): string | null {
+export function crewStartBlocker(current: boolean, planUsedUp: string | null): string | null {
   if (!current) return CREW_RUN_WORDS.reading;
   if (planUsedUp !== null) return planUsedUp;
-  if (draft.budget === null) return CREW_RUN_WORDS.chooseSpend;
-  if (spendBlocked && draft.budget !== "unlimited") return CREW_RUN_WORDS.noBudget;
-  if (limitOf(draft.budget, draft.budgetText) === null) return CREW_RUN_WORDS.typeSpend;
-  if (limitOf(draft.time, draft.timeText) === null) return CREW_RUN_WORDS.typeHours;
   return null;
 }
 
-/**
- * The dialog's *Start*; `null` until a budget is picked and both limits read,
- * and for a dollar budget the crew can't keep (`spendBlocked`).
- */
+/** The dialog's *Start*: the crew's start (`crewStartOptions`) with the choices made here. */
 export function crewStartCommand(
   draft: CrewRunDraft,
-  hasLead: boolean,
-  spendBlocked: boolean,
-): Extract<CrewCommand, { readonly _tag: "start" }> | null {
-  const budgetUsd = draft.budget === null ? null : limitOf(draft.budget, draft.budgetText);
-  const timeLimitHours = limitOf(draft.time, draft.timeText);
-  if (budgetUsd === null || timeLimitHours === null) return null;
-  if (spendBlocked && budgetUsd !== "unlimited") return null;
+  meter: CrewMeter,
+): Extract<CrewCommand, { readonly _tag: "start" }> {
   return {
     _tag: "start",
-    budgetUsd,
-    timeLimitHours,
-    stopAtUsagePercent: draft.usageStop ? draft.usagePercent : null,
+    ...crewStartOptions(meter),
     landing: draft.landing,
     devGrant: draft.devGrant,
-    leadMayStart: hasLead && draft.leadMayStart,
   };
 }
 
@@ -196,73 +103,3 @@ export const crewStartFromCard = <C extends Extract<CrewCommand, { readonly _tag
   from,
   ...(draft === undefined || (onMain && orMain !== undefined) ? {} : { draft }),
 });
-
-export interface CrewResumeDraft {
-  /** More money or more time: an amount, or *No limit*. */
-  readonly more: CrewLimitKind;
-  /** Dollars or hours more, as typed. */
-  readonly moreText: string;
-  /** The usage stop, for a run it stopped: raised, or turned off. */
-  readonly usageStop: boolean;
-  readonly usagePercent: number;
-  /** How its finished pieces land from now on: the run's own until changed. */
-  readonly landing: CrewLandingMode;
-}
-
-/** Keep going offers as much again as the limit it reached, and a usage stop ten points up. */
-export function crewResumeDraft(run: CrewRun): CrewResumeDraft {
-  const { budgetUsd, timeLimitHours, stopAtUsagePercent } = run.options;
-  const again =
-    crewRunResumeLimit(run) === "time"
-      ? timeLimitHours === "unlimited"
-        ? DEFAULT_HOURS
-        : timeLimitHours
-      : budgetUsd === "unlimited"
-        ? run.spentUsd
-        : budgetUsd;
-  return {
-    more: "amount",
-    moreText: String(again),
-    usageStop: true,
-    usagePercent: Math.min(100, (stopAtUsagePercent ?? DEFAULT_USAGE_PERCENT) + 10),
-    landing: run.options.landing,
-  };
-}
-
-const HOUR_MS = 3_600_000;
-
-/** Up to the next cent, or the next hundredth of an hour: never short of what was asked. */
-const upTo = (value: number): number => Math.ceil(value * 100 - 1e-9) / 100;
-
-/**
- * *Keep going*: the run goes on with more of the limit that stopped it — the
- * money it spent or the time it ran, plus what was typed — or with its usage
- * stop raised past where the plan stands, or turned off; after any other
- * stop, as it was. `null` while the draft reads as nothing it could go on
- * with.
- */
-export function crewResumeCommand(draft: CrewResumeDraft, run: CrewRun): CrewCommand | null {
-  const resume = {
-    _tag: "resume",
-    runId: run.id,
-    ...(draft.landing === run.options.landing ? {} : { landing: draft.landing }),
-  } as const;
-  const limit = crewRunResumeLimit(run);
-  if (limit === null) return resume;
-  if (limit === "usage") {
-    if (!draft.usageStop) return { ...resume, stopAtUsagePercent: null };
-    const now = run.usagePercent ?? 0;
-    return draft.usagePercent > now && draft.usagePercent <= 100
-      ? { ...resume, stopAtUsagePercent: draft.usagePercent }
-      : null;
-  }
-  const more = limitOf(draft.more, draft.moreText);
-  if (more === null) return null;
-  if (limit === "budget") {
-    return { ...resume, budgetUsd: more === "unlimited" ? more : upTo(run.spentUsd + more) };
-  }
-  return {
-    ...resume,
-    timeLimitHours: more === "unlimited" ? more : upTo(run.elapsedMs / HOUR_MS + more),
-  };
-}

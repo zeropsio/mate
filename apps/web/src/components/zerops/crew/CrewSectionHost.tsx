@@ -29,17 +29,14 @@ import {
   type CrewCardMode,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { crewLineUp, type CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
-import {
-  crewMetered,
-  crewShowsPlan,
-  crewSpendOf,
-} from "@t3tools/client-runtime/zerops/crew/crewMeter";
+import { crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import type { CrewAccess, CrewLoginLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
   crewAsking,
   crewPiecesCounted,
   crewRunActive,
   crewRunStanding,
+  crewStartOptions,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   crewNameFor,
@@ -48,7 +45,6 @@ import {
   crewWorkDroppedWith,
   crewWorkDroppedWithCrew,
 } from "@t3tools/client-runtime/zerops/crew/crews";
-import { crewStartOf } from "@t3tools/client-runtime/zerops/crew/crewValues";
 import {
   CREW_LOCK_ACTION,
   CREW_WORDS,
@@ -93,7 +89,6 @@ import { buildThreadRouteParams } from "../../../threadRoutes";
 import { requestConfirmDialog } from "../../../confirmDialog";
 import type { CrewTabView } from "../../../zerops/crew/crewTab";
 import { crewmateSeated, withMember } from "../../../zerops/crew/crewHome";
-import { useCrewValues } from "../../../zerops/crew/crewValues";
 import { useCrewCommand, useMateCrewmates } from "../../../zerops/crew/useCrewCommand";
 import { useCrewGive } from "../../../zerops/crew/useCrewGive";
 import { useCrewHome } from "../../../zerops/crew/useCrewHome";
@@ -222,7 +217,6 @@ export function CrewSectionHost({
   const run = snapshot?.run ?? null;
   const runTask = useCrewRunTask(environmentId, run);
   const [failure, setFailure] = useState<string | null>(null);
-  const [values, pick] = useCrewValues(environmentId, run);
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (inView) card.current?.scrollIntoView({ block: "nearest" });
@@ -328,7 +322,6 @@ export function CrewSectionHost({
     leaving: onlyHere.map((handle) => seats.find((seat) => seat.handle === handle)?.name ?? handle),
     drops: crewDrops,
   });
-  const hasLead = seats.some((seat) => seat.kind === "lead");
   // The Mate's crewmates, from every crew: a ghost seat offers those this crew does not seat yet.
   // `null` until the files are read: a ghost seat then offers someone new only.
   const mateCrewmates = useMateCrewmates(environmentId, crewmatesFrom);
@@ -347,7 +340,6 @@ export function CrewSectionHost({
       CREW_DEFAULT_LOGIN,
   );
   const meter = created ? cost.meter : crewMetered(logins, providers);
-  const spend = crewSpendOf(meter, logins, providers);
 
   /**
    * Create crew: its whole home, each builder placed, written as a new crew the Mate names, then
@@ -496,12 +488,7 @@ export function CrewSectionHost({
   const giveTask = async (taskId: string) => {
     setFailure(null);
     setGiving(true);
-    const start = crewStartOf(values, {
-      hasLead,
-      spend,
-      showsPlan: crewShowsPlan(meter),
-    });
-    const given = await give.give(taskId, start);
+    const given = await give.give(taskId, { _tag: "start", ...crewStartOptions(meter) });
     setGiving(false);
     if (!given.given) setFailure(crewGiveRefusalWords(given.why, mateName));
   };
@@ -691,7 +678,6 @@ export function CrewSectionHost({
           busy: busy || (upNextTask !== undefined && putBack === null),
           mateName,
           give: {
-            limits: { values, spend, onPick: pick },
             tasks: give.tasks,
             giving,
             onGive: (taskId) => void giveTask(taskId),

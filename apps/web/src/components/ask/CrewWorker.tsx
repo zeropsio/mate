@@ -32,7 +32,6 @@ import { StopGlyph } from "../ui/stops";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewFace } from "../zerops/crew/CrewFace";
-import { CrewTaskLimits } from "../zerops/crew/CrewTaskLimits";
 import { CrewLineUp, MateFace, PersonAvatar } from "../zerops/primitives";
 import type { CrewCardJob } from "./crewCard.logic";
 import {
@@ -189,19 +188,6 @@ export function CrewProposed({
         />
         <AnimatedHeight>{job === null ? null : <JobOpen job={job} />}</AnimatedHeight>
       </div>
-    </div>
-  );
-}
-
-/** What this task may use, under its own words: picked while the task is proposed. */
-export function CrewLimits({ crew }: { readonly crew: CrewOnCard }) {
-  if (crew.limits === null) return null;
-  return (
-    <div className="grid min-w-0 gap-1.5" data-crew-limits="">
-      <Text render={<p />} variant="label">
-        {CREW_WORDS.mayUse}
-      </Text>
-      <CrewTaskLimits {...crew.limits} />
     </div>
   );
 }

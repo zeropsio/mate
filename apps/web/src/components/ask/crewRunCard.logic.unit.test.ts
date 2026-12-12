@@ -331,7 +331,7 @@ it("AK42: A crew run card offers Stop while its run waits, paused or at a limit,
   expect({
     running: crewRunCard(input(crewOn({ run: RUN })))?.menu.length,
     paused: stops({ ...RUN, state: "paused", reason: "person" }),
-    atLimit: stops({ ...RUN, state: "paused", reason: "budget" }),
+    atLimit: stops({ ...RUN, state: "paused", reason: "usage" }),
     over: stops({ ...RUN, state: "stopped" }),
   }).toEqual({ running: 1, paused: true, atLimit: true, over: false });
 });
@@ -669,8 +669,8 @@ it("AK-SHOWFAILED: A crew run card says, on the row of the piece a builder works
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/phrases.ts |       !part.reached && part.used !== null && part.used >= CREW_LIMIT_NEAR * (part.stop ?? 1), →       !part.reached && part.used !== null && part.used >= CREW_LIMIT_NEAR,
-it("AK-NEARLIMIT: A crew run under way comes up on its card with a limit only once it nears one — most of its time, its money, or of its plan's use up to where that stops — and says nothing of limits far off or once its run is over; breaks: the card shows every limit at once, or the run hits its plan's stop with no word before it", () => {
+// witness: packages/client-runtime/src/zerops/crew/phrases.ts | (part) => !part.reached && part.used >= CREW_LIMIT_NEAR * (part.stop ?? 1), → (part) => !part.reached && part.used >= CREW_LIMIT_NEAR,
+it("AK-NEARLIMIT: A crew run under way comes up on its card with its plan's stop only once it nears it — most of its plan's use up to where that stops — and says nothing while it is far off or once its run is over; breaks: the card shows the stop at once, or the run hits its plan's stop with no word before it", () => {
   // Nothing waits on the reader: a limit's line is the card's one line.
   const tasks = FIXTURE.board.tasks.filter((task) =>
     ["landed", "working", "queued"].includes(task.state),
@@ -679,10 +679,9 @@ it("AK-NEARLIMIT: A crew run under way comes up on its card with a limit only on
     crewRunCard(input(crewOn({ attention: [], run, board: { tasks } })))?.near != null;
   expect({
     far: near(RUN),
-    time: near({ ...RUN, elapsedMs: 460 * 60_000 }),
     plan: near({ ...RUN, usagePercent: 70 }),
-    over: near({ ...RUN, state: "stopped", elapsedMs: 460 * 60_000 }),
-  }).toEqual({ far: false, time: true, plan: true, over: false });
+    over: near({ ...RUN, state: "stopped", usagePercent: 70 }),
+  }).toEqual({ far: false, plan: true, over: false });
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |     : { ...card, meter: crewReportRow(report).meter }; →     : card;

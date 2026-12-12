@@ -1,7 +1,8 @@
 /**
  * crewAccess — what a write to the crew home reaches: the crewmates it
- * changes, and every crewmate when it changes what they share, the goal or
- * the crew's name; a home written for the first time is all new. The crew's
+ * changes, and every crewmate when it changes what they share, the goal, the
+ * crew's name or whether its lead asks first; a home written for the first
+ * time is all new. The crew's
  * door judges the write on the logins of what it reaches.
  *
  * @module crewAccess
@@ -22,6 +23,7 @@ export function crewHomeChange(
   if (before === undefined) return { shared: true, handles: [] };
   const shared =
     before.name !== after.name ||
+    before.leadAsksFirst !== after.leadAsksFirst ||
     before.brief.title !== after.brief.title ||
     before.brief.text !== after.brief.text;
   const entry = (definition: CrewDefinition, handle: string) => {

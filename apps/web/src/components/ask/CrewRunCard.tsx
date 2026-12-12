@@ -307,19 +307,14 @@ function useCrewRunSurface({
     if (isCrewOfferAct(press)) return;
     switch (press.kind) {
       case "start":
-        setDialog(
-          named === null
-            ? { mode: "start", after: null }
-            : { mode: "start", after: named.after, card: named.card },
-        );
+        setDialog(named === null ? { after: null } : { after: named.after, card: named.card });
         return;
       case "finish":
         // A new run on what is left, naming the card, so the card follows it.
         setDialog(
           named === null
-            ? { mode: "start", after: null }
+            ? { after: null }
             : {
-                mode: "start",
                 after: null,
                 card: {
                   key: named.card.key,
@@ -329,9 +324,6 @@ function useCrewRunSurface({
                 },
               },
         );
-        return;
-      case "goOn":
-        setDialog({ mode: "resume", after: null });
         return;
       case "review":
         openReview(

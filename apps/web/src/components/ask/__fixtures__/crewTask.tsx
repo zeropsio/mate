@@ -177,11 +177,6 @@ export interface CrewTaskSceneProps {
 const NO_PRESSES: Omit<CrewCardPresses, "work" | "mateName"> = {
   busy: false,
   give: {
-    limits: {
-      values: { budgetUsd: 20, timeLimitHours: 2, asksFirst: true },
-      spend: { kind: "none" },
-      onPick: () => {},
-    },
     tasks: [],
     giving: false,
     onGive: () => {},

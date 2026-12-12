@@ -52,6 +52,7 @@
  * name: Game team                   # the crew's display name
  * briefTitle: Space shooter MVP     # the brief's title (brief.md holds only its body)
  * ask: 1x9k2b                       # the crew card it was set up from (`askKeyOf`); unset otherwise
+ * leadAsksFirst: false              # its lead starts its plan without asking; unset = it asks first
  * members:
  *   - handle: backend               # required; a crewmate of crewmates.yaml; unique in the crew
  *     kind: writer                  # writer (default) | reader | lead
@@ -176,6 +177,11 @@ export interface CrewDefinition {
   readonly name: string;
   /** The crew card (a `crew-ask` fence's key) whose press set this crew up; absent otherwise. */
   readonly ask?: string;
+  /**
+   * `false`: its lead starts the pieces it plans without asking the person first. Absent: the lead
+   * asks first, the crew's default; a run reads it as it starts.
+   */
+  readonly leadAsksFirst?: false;
   readonly brief: CrewBrief;
   readonly members: ReadonlyArray<CrewMemberSpec>;
 }
@@ -246,7 +252,7 @@ const CREWMATE_FIELDS = new Set([
 ]);
 /** A crewmate's persona's fields: the Mate's own persona's. */
 const PERSONA_FIELDS = new Set(["name", "instructions", "template"]);
-const CREW_FIELDS = new Set(["name", "briefTitle", "ask", "members"]);
+const CREW_FIELDS = new Set(["name", "briefTitle", "ask", "leadAsksFirst", "members"]);
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 
 type Issues = Array<CrewDefinitionIssue>;
@@ -349,12 +355,17 @@ const readBoolean = (
   field: string,
   path: string,
   issues: Issues,
-  handle: string,
+  handle?: string,
 ): boolean | undefined => {
   const value = source[field];
   if (value === undefined || value === null) return undefined;
   if (typeof value === "boolean") return value;
-  issues.push({ code: "field-type", path, handle, message: `${field} must be true or false.` });
+  issues.push({
+    code: "field-type",
+    path,
+    ...(handle ? { handle } : {}),
+    message: `${field} must be true or false.`,
+  });
   return undefined;
 };
 
@@ -695,6 +706,7 @@ export const renderCrewHome = (definition: CrewDefinition): ReadonlyArray<CrewHo
         name: definition.name,
         briefTitle: definition.brief.title,
         ...(definition.ask === undefined ? {} : { ask: definition.ask }),
+        ...(definition.leadAsksFirst === false ? { leadAsksFirst: false } : {}),
         members,
       }),
     },
@@ -1070,6 +1082,7 @@ export const parseCrewHome = (crew: string, files: ReadonlyArray<CrewHomeFile>):
   }
   const briefTitle = readString(doc, "briefTitle", CREW_HOME_FILE, issues);
   const ask = readString(doc, "ask", CREW_HOME_FILE, issues)?.trim();
+  const leadAsksFirst = readBoolean(doc, "leadAsksFirst", CREW_HOME_FILE, issues);
   if (briefTitle === undefined || briefTitle.trim() === "") {
     issues.push({
       code: "field-missing",
@@ -1128,6 +1141,7 @@ export const parseCrewHome = (crew: string, files: ReadonlyArray<CrewHomeFile>):
       crew,
       name: name ?? "",
       ...(ask === undefined || ask === "" ? {} : { ask }),
+      ...(leadAsksFirst === false ? { leadAsksFirst: false } : {}),
       brief: parseBrief(briefTitle ?? "", briefText),
       members,
     },

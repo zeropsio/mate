@@ -26,10 +26,9 @@ import { ReviewSection, useReviewFold } from "../zerops/review/ZeropsReviewSurfa
 import { TaskBrief } from "../zerops/TaskBrief";
 import type { CrewTaskChange } from "./CrewChangeCard";
 import { type CrewCardActions, type CrewOnCard, crewLineUpSeats } from "./crewOnCard.logic";
-import { CrewLimits, CrewPieceList, CrewPresses, CrewProposed, CrewWords } from "./CrewWorker";
+import { CrewPieceList, CrewPresses, CrewProposed, CrewWords } from "./CrewWorker";
 
 /** Time first, then what it spent, then the plan: how a person reads a task's use. */
-const USED_ORDER = { time: 0, money: 1, plan: 2 } as const;
 
 export function CrewChangeSheet({
   title,
@@ -82,7 +81,6 @@ export function CrewChangeSheet({
     crew.over !== null ||
     crew.notice !== null ||
     crew.notes.length > 0 ||
-    crew.limits !== null ||
     run !== null ||
     crew.reply !== null ||
     crew.presses.length > 0;
@@ -90,7 +88,6 @@ export function CrewChangeSheet({
     !leads || !says ? null : (
       <div className="grid min-w-0 gap-3 pt-3">
         <CrewWords crew={crew} />
-        <CrewLimits crew={crew} />
         {run === null ? null : (
           <Progress
             at={run.at}
@@ -169,25 +166,23 @@ export function CrewChangeSheet({
       {usage.length === 0 ? null : (
         <ReviewSection fold={usedFold} title={CREW_TASK_WORDS.used}>
           <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-line">
-            {usage
-              .toSorted((a, b) => USED_ORDER[a.kind] - USED_ORDER[b.kind])
-              .map((part) => (
-                <div className="contents" key={part.kind}>
-                  <dt className="text-muted-foreground">{part.label}</dt>
-                  <dd
-                    className={
-                      part.reached
-                        ? "m-0 font-medium text-status-attention-text tabular-nums"
-                        : "m-0 text-foreground tabular-nums"
-                    }
-                  >
-                    {part.figure}
-                    {part.stops === null ? null : (
-                      <span className="font-normal text-muted-foreground">{`, ${part.stops}`}</span>
-                    )}
-                  </dd>
-                </div>
-              ))}
+            {usage.map((part) => (
+              <div className="contents" key={part.kind}>
+                <dt className="text-muted-foreground">{part.label}</dt>
+                <dd
+                  className={
+                    part.reached
+                      ? "m-0 font-medium text-status-attention-text tabular-nums"
+                      : "m-0 text-foreground tabular-nums"
+                  }
+                >
+                  {part.figure}
+                  {part.stops === null ? null : (
+                    <span className="font-normal text-muted-foreground">{`, ${part.stops}`}</span>
+                  )}
+                </dd>
+              </div>
+            ))}
           </dl>
         </ReviewSection>
       )}

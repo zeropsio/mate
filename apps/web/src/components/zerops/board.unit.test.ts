@@ -1171,7 +1171,6 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates every cr
     line: TakeCrew["line"],
     more: {
       readonly current?: boolean;
-      readonly budget?: number;
       readonly held?: string;
     } = {},
   ): TakeCrew => ({
@@ -1180,15 +1179,13 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates every cr
     line,
     current: more.current ?? true,
     held: more.held ?? null,
-    values: { budgetUsd: more.budget ?? 5, timeLimitHours: 4, asksFirst: true },
-    spend: { kind: "pick" },
-    showsPlan: false,
+    meter: "plan",
   });
   const free = { kind: "give", off: null, need: null } as const;
   const crews: Record<string, ReadonlyArray<TakeCrew>> = {
     lark: [
-      crew("free", free, { budget: 10 }),
-      crew("latest", free, { budget: 20 }),
+      crew("free", free),
+      crew("latest", free),
       crew("lead-less", { kind: "give", off: "no-lead", need: null }),
       crew("working", { kind: "work" }),
       crew("up-next", { kind: "up-next", task: "Gift wrap", need: null }),
@@ -1212,7 +1209,6 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates every cr
             mate.projectId,
             mate.crews.map((each) => [each.crewId, each.off === null ? "gives" : "off"]),
           ]),
-          budget: menu.mayUse?.values.budgetUsd ?? null,
         };
   };
   expect({
@@ -1221,7 +1217,7 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates every cr
     lark: menuOf(["lark"]),
     both: menuOf(["quill", "moss"]),
   }).toEqual({
-    quill: { mates: [["quill", [["busy", "off"]]]], budget: null },
+    quill: { mates: [["quill", [["busy", "off"]]]] },
     moss: { press: "moss" },
     lark: {
       mates: [
@@ -1240,46 +1236,14 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates every cr
           ],
         ],
       ],
-      budget: null,
     },
     both: {
       mates: [
         ["quill", [["busy", "off"]]],
         ["moss", []],
       ],
-      budget: null,
     },
   });
-});
-
-// witness: apps/web/src/components/zerops/projectAutomation/takeMenu.logic.ts |       start: crewStartOf(crew.values, { →       start: crewStartOf(crews[0]?.values ?? crew.values, {
-it("MN-TAKEVALUES: Each crew a Backlog task's Take lists starts with its own values, as its Give on the Crew tab holds them, and the menu says what a task may use only where every crew it lists holds the same; breaks: Take says 8 h and starts a crew whose Give holds 2 h with another crew's values", () => {
-  const crew = (crewId: string, hours: number): TakeCrew => ({
-    crewId,
-    name: `${crewId} crew`,
-    line: { kind: "give", off: null, need: null },
-    current: true,
-    held: null,
-    values: { budgetUsd: "unlimited", timeLimitHours: hours, asksFirst: true },
-    spend: { kind: "pick" },
-    showsPlan: false,
-  });
-  const menuOf = (crews: ReadonlyArray<TakeCrew>) => {
-    const menu = takeMenu({ takeInto: ["lark"], mateName: (id) => id, crewsOf: () => crews });
-    return menu.kind === "press"
-      ? null
-      : {
-          starts: menu.mates.flatMap((mate) => mate.crews.map((each) => each.start.timeLimitHours)),
-          says: menu.mayUse?.values.timeLimitHours ?? null,
-        };
-  };
-  expect([
-    menuOf([crew("docs", 2), crew("check", 8)]),
-    menuOf([crew("docs", 2), crew("check", 2)]),
-  ]).toEqual([
-    { starts: [2, 8], says: null },
-    { starts: [2, 2], says: 2 },
-  ]);
 });
 
 // witness: apps/web/src/components/zerops/board/taskLife.logic.ts |         : row.need === "merge" →         : row.need !== "fix"

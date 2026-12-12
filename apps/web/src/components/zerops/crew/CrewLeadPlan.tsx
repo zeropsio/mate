@@ -7,7 +7,7 @@
  * out. To change the plan, you tell the lead.
  *
  * Accept's commands for the run the crew is in are `crewPlanStart`'s: a
- * paused run goes on first, and the first run asks its limits in the dialog.
+ * paused run goes on first, and the first run asks how it works in the dialog.
  * A viewer who may not run what a press reaches (D6, `crewPlanLocks`) reads
  * the plan without it.
  */
@@ -65,8 +65,8 @@ interface CrewPlanPresses {
 /**
  * What the plan's presses do, for the crew as it stands: Accept sends
  * `crewPlanStart`'s commands one after another, or opens the run dialog
- * first with the plan's accept to follow; Change opens the dialog on the
- * limits; Drop the plan and a line's × drop what they name.
+ * first with the plan's accept to follow; Change opens the dialog on how a new
+ * run works; Drop the plan and a line's × drop what they name.
  */
 export function crewPlanPresses(input: {
   readonly snapshot: CrewSnapshot;
@@ -90,7 +90,7 @@ export function crewPlanPresses(input: {
             const start = crewPlanStart(run, taskIds);
             if (start === null) return;
             if (start.kind === "dialog") {
-              openRunDialog({ mode: start.dialog, after: start.after });
+              openRunDialog({ after: start.after });
               return;
             }
             void (async () => {
@@ -99,14 +99,11 @@ export function crewPlanPresses(input: {
               }
             })();
           },
+    // How a run works is chosen as it starts: a run on, paused or not, is not started again.
     change:
-      running || accept === null || locks.change !== null
+      running || phase === "paused" || phase === "limit" || accept === null || locks.change !== null
         ? null
-        : () =>
-            openRunDialog({
-              mode: phase === "paused" || phase === "limit" ? "resume" : "start",
-              after: accept,
-            }),
+        : () => openRunDialog({ after: accept }),
     drop:
       locks.drop !== null
         ? null

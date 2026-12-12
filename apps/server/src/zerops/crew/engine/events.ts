@@ -72,7 +72,7 @@ export type CrewDomainEventDraft =
       readonly _tag: "SessionRotated";
       readonly handle: string;
       readonly reason: CrewSessionReason;
-      readonly rotation: RotationReason | "budget";
+      readonly rotation: RotationReason;
       readonly fresh: boolean;
     }
   | { readonly _tag: "TaskCreated"; readonly task: TaskRecord }

@@ -3,6 +3,7 @@ import {
   type CrewAttention,
   type CrewRun,
   type CrewRunEndReceipt,
+  type CrewRunOptions,
   type CrewSnapshot,
   type CrewTask,
   type Crewmate,
@@ -15,7 +16,7 @@ import { mateMarkStateForThreadStatus } from "@t3tools/shared/threadStatus";
 import { matePose } from "../matePose.ts";
 import { crewAcceptWaits } from "./builderWork.ts";
 import { mateCrews } from "./crewLineUp.ts";
-import { crewShowsMoney, crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
+import { crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import {
   CREW_BROKE_WORDS,
   CREW_COPIES_READYING,
@@ -235,11 +236,17 @@ export function crewPieceStory(
   };
 }
 
-export const CREW_RUN_DEFAULT_LIMITS = {
-  budgetUsd: null,
-  timeLimitHours: 8,
-  stopAtUsagePercent: 80,
-} as const;
+/**
+ * How a run the person starts works, whatever starts it (a task's card, Give it a task, the Board's
+ * Take): it stops at 80 % of a plan where a plan limits the crew (`crewShowsPlan`), each finished
+ * piece waits for the person, and crewmates ask before they show work on dev. A run has no spend or
+ * time limit, and whether its lead asks first is the crew's own setting, which the Mate reads.
+ */
+export const crewStartOptions = (meter: CrewMeter): CrewRunOptions => ({
+  stopAtUsagePercent: crewShowsPlan(meter) ? 80 : null,
+  landing: "person",
+  devGrant: false,
+});
 const PHASE_WORDS = {
   proposed: null,
   unavailable: null,
@@ -339,13 +346,7 @@ export function crewRunPhase(run: CrewRun, hasPieces = true) {
 }
 
 function limitReason(run: Pick<CrewRun, "reason">) {
-  return run.reason === "budget" || run.reason === "time" || run.reason === "usage"
-    ? run.reason
-    : null;
-}
-
-export function crewRunResumeLimit(run: CrewRun | null) {
-  return run?.state === "paused" ? limitReason(run) : null;
+  return run.reason === "usage" ? run.reason : null;
 }
 
 export function crewRunActive(
@@ -993,26 +994,17 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       ? null
       : ownRun.elapsedMs +
         (countingFrom == null ? 0 : Math.max(0, nowMs - Date.parse(countingFrom)));
-  const parts =
-    ownRun === null || elapsedMs === null ? [] : crewRunLimitParts(ownRun, elapsedMs, meter, plan);
-  const options = (ownRun ?? run)?.options ?? CREW_RUN_DEFAULT_LIMITS;
+  const parts = ownRun === null ? [] : crewRunLimitParts(ownRun, meter, plan);
+  const options = (ownRun ?? run)?.options ?? crewStartOptions(meter);
   const keeps = crewRunKeepsWords(options, meter, plan);
   const figures =
-    phase === "proposed"
+    phase === "proposed" && crewShowsPlan(meter) && options.stopAtUsagePercent !== null
       ? [
-          crewShowsMoney(meter) && typeof options.budgetUsd === "number"
-            ? { kind: "money" as const, words: `$${options.budgetUsd}` }
-            : null,
-          crewShowsPlan(meter) && options.stopAtUsagePercent !== null
-            ? {
-                kind: "plan" as const,
-                words: `${options.stopAtUsagePercent} % of ${crewPlanLabel(plan)}`,
-              }
-            : null,
-          options.timeLimitHours !== "unlimited"
-            ? { kind: "time" as const, words: `${options.timeLimitHours} h` }
-            : null,
-        ].filter((figure) => figure !== null)
+          {
+            kind: "plan" as const,
+            words: `${options.stopAtUsagePercent} % of ${crewPlanLabel(plan)}`,
+          },
+        ]
       : [];
   const limits = {
     elapsedMs,
@@ -1053,13 +1045,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
         "stop",
       );
     if (ownRun.state === "finishing") return line(PHASE_WORDS.finishing);
-    const canKeepGoing =
-      ownRun.reason !== "time" || atWork || tasks.some((task) => task.state === "queued");
     const words = stoppedWords ?? crewStoppedWords(ownRun, nowMs, plan);
-    return line(
-      words,
-      ownRun.reason === "refused" ? "tryAgain" : canKeepGoing ? "keepGoing" : undefined,
-    );
+    return line(words, ownRun.reason === "refused" ? "tryAgain" : "keepGoing");
   }
 
   const selectedWait = firstWait();

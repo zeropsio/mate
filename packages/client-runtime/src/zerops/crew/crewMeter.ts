@@ -1,19 +1,14 @@
 /**
- * Whether a crew's run costs money (the owner, 2026-12-02: "budget makes no sense when the whole
- * crew is running on subscription"). A login on a plan (Claude Pro or Max, ChatGPT) costs nothing
- * per run: its plan's usage and the run's hours are what limit it. Only a metered login (an API
- * key, Amazon Bedrock) spends money, so only then does a dollar figure mean anything.
+ * Whether a crew's logins are on a plan or metered. A login on a plan (Claude Pro or Max, ChatGPT)
+ * is limited by its plan's usage, which a run stops short of; a metered login (an API key, Amazon
+ * Bedrock) has no plan to watch.
  *
  * What each login is comes from its provider instance's own account, as its CLI reported it
  * (`ServerProvider.auth.type`): Claude's subscription type or `apiKey`, Codex's `chatgpt` or
  * `apiKey`. A login whose agent reports no account, or one not read yet, is `unknown`, and a
- * crew with one is `unknown` too: a surface then shows money as it always did, never a guess.
- *
- * A driver reporting what its turns cost (`threadProfile.reportsSpend`) is not this: Claude
- * reports a notional cost on a plan too.
+ * crew with one is `unknown` too: it keeps the plan's stop, never a guess.
  */
 import type { ServerProvider } from "@t3tools/contracts";
-import { crewNoBudgetWords, crewSilentSpender } from "@t3tools/shared/crewSpend";
 
 /** What one login costs a run: its plan's usage, money per use, or not known. */
 export type CrewLoginMeter = "plan" | "metered" | "unknown";
@@ -62,39 +57,8 @@ export function crewMetered(
   return meters.has("plan") ? "plan" : "metered";
 }
 
-/** Money means something for this crew: a dollar figure is shown and may be chosen. */
-export const crewShowsMoney = (meter: CrewMeter): boolean => meter !== "plan";
-
 /**
  * A plan may limit this crew: its usage is shown and its stop offered. Only a crew all on metered
  * logins has no plan to watch; one not known keeps the stop, as it always had.
  */
 export const crewShowsPlan = (meter: CrewMeter): boolean => meter !== "metered";
-
-/**
- * How a task's spend limit is offered: not at all where money means nothing (`crewShowsMoney`), as
- * a pick, or held at No limit, with why, where a crewmate's agent doesn't report what it spends:
- * the Mate refuses a dollar budget then by the same verdict (`crewSilentSpender`).
- */
-export type CrewSpend =
-  | { readonly kind: "none" }
-  | { readonly kind: "pick" }
-  | { readonly kind: "unkept"; readonly why: string };
-
-/** Each crewmate's login by its provider instance id; `providers` unread offers a pick. */
-export function crewSpendOf(
-  meter: CrewMeter,
-  loginIds: ReadonlyArray<string>,
-  providers:
-    | ReadonlyArray<Pick<ServerProvider, "instanceId" | "displayName" | "threadProfile">>
-    | undefined,
-): CrewSpend {
-  if (!crewShowsMoney(meter)) return { kind: "none" };
-  if (providers === undefined) return { kind: "pick" };
-  const silent = crewSilentSpender(loginIds, (id) =>
-    providers.find((provider) => provider.instanceId === id),
-  );
-  return silent === null
-    ? { kind: "pick" }
-    : { kind: "unkept", why: `${crewNoBudgetWords(silent)}.` };
-}

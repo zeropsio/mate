@@ -16,7 +16,7 @@
  */
 import { AGENT_OWNERSHIP_RECOVERY_LABEL, ZEROPS_AGENT_NAMES } from "../agentSignIn.ts";
 import { statusLabel } from "../statusWords.ts";
-import { crewShowsMoney, crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
+import { crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import type {
   CrewAttention,
   CrewCommandResult,
@@ -47,13 +47,6 @@ export function formatCrewDuration(ms: number): string {
   if (hours === 0) return `${rest} m`;
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} m`;
 }
-
-/** `$20`, `$6.40`: whole dollars bare, anything else — and a spend — to the cent. */
-const dollars = (amount: number, cents = false): string =>
-  cents || !Number.isInteger(amount) ? `$${amount.toFixed(2)}` : `$${amount}`;
-
-/** `8 hours`, `an hour`, `1.5 hours`. */
-const hoursWord = (hours: number): string => (hours === 1 ? "an hour" : `${hours} hours`);
 
 /** A sentence of the engine's words, or the person's: capitalised, ended. */
 function sentence(words: string): string {
@@ -120,7 +113,7 @@ export const CREW_WRAPPING_UP = "Wrapping up";
 /**
  * A run as it goes, by what it is at: "Working on its own" while a crewmate works, "Needs you"
  * while nobody does and something waits on the person, "On its own" between turns. Where it
- * stands against its limits is its own line (`crewRunLimitsWords`).
+ * stands against its plan's stop is its own line (`crewRunLimitParts`).
  */
 export const crewOnItsOwnWord = (at: "working" | "waiting-on-you" | "between"): string =>
   at === "working"
@@ -129,26 +122,24 @@ export const crewOnItsOwnWord = (at: "working" | "waiting-on-you" | "between"): 
       ? CREW_WAITING_ON_YOU
       : "On its own";
 
-/** One limit a run stands against, as its words and how far along it is. */
+/** The plan's usage a run stands against, as its words and how far along it is. */
 export interface CrewRunLimitPart {
-  readonly kind: "money" | "plan" | "time";
-  /** "$6.40 of $20", "35 % of your Claude plan", "1 h 12 m of 8 h". */
+  readonly kind: "plan";
+  /** "35 % of your Claude plan". */
   readonly words: string;
-  /** What it is of, beside its figure: "Time", "Spent", "Claude plan". */
+  /** What it is of, beside its figure: "Claude plan". */
   readonly label: string;
-  /** Its figure after that label: "1 h 12 m of 8 h", "$6.40 of $20", "35 %". */
+  /** Its figure after that label: "35 %". */
   readonly figure: string;
   /** Where a plan's use stops, said after its figure: "stops at 80 %"; `null` for none. */
   readonly stops: string | null;
-  /** How far it is, 0 to 1; `null` for a limit it has none of. */
-  readonly used: number | null;
-  /** Where it stops, 0 to 1, for a limit that stops short of its whole: the plan's. */
+  /** How far it is, 0 to 1. */
+  readonly used: number;
+  /** Where it stops, 0 to 1; `null` where its stop is off. */
   readonly stop: number | null;
   /** It reached where it stops. */
   readonly reached: boolean;
 }
-
-const LIMIT_LABEL = { money: "Spent", time: "Time" } as const;
 
 /**
  * A plan as a limit's label names it: "your Claude plan" is "Claude plan", "your AI subscription"
@@ -160,74 +151,34 @@ export const crewPlanLabel = (plan: string = NEUTRAL_PLAN): string => {
 };
 
 /**
- * A limit a run under way nears, said once it has used most of it (`CREW_LIMIT_NEAR` of the
- * whole, or of where a plan's use stops) and not yet reached it: "Time is nearly up: 7 h 40 m of
- * 8 h"; `null` while every limit is far, or one was reached (the run's pause says that).
+ * The plan's stop a run under way nears, said once it has used most of it (`CREW_LIMIT_NEAR` of
+ * where its use stops, or of the whole) and not yet reached it: "Claude plan is nearly at its
+ * stop: 66 %, stops at 80 %"; `null` while it is far, or reached (the run's pause says that).
  */
 export function crewLimitNearWords(parts: ReadonlyArray<CrewRunLimitPart>): string | null {
   const near = parts.find(
-    (part) =>
-      !part.reached && part.used !== null && part.used >= CREW_LIMIT_NEAR * (part.stop ?? 1),
+    (part) => !part.reached && part.used >= CREW_LIMIT_NEAR * (part.stop ?? 1),
   );
   if (near === undefined) return null;
-  switch (near.kind) {
-    case "time":
-      return `Time is nearly up: ${near.figure}`;
-    case "money":
-      return `The money is nearly spent: ${near.figure}`;
-    case "plan":
-      return `${near.label} is nearly at its stop: ${near.figure}${near.stops === null ? "" : `, ${near.stops}`}`;
-  }
+  return `${near.label} is nearly at its stop: ${near.figure}${near.stops === null ? "" : `, ${near.stops}`}`;
 }
 
 /** The share of a limit used from which the run's card says it nears it. */
 export const CREW_LIMIT_NEAR = 0.8;
 
 /**
- * Where a run stands against its limits, each on its own: what it spent where money means
- * something, how much of the plan it used where a plan limits it, and how long its crew worked.
+ * Where a run stands against the plan's usage it stops at, where a plan limits the crew: none
+ * where no plan does (`crewShowsPlan`) or the login reports no usage. A run has no other limit.
  */
 export function crewRunLimitParts(
-  run: Pick<CrewRun, "spentUsd" | "usagePercent" | "options">,
-  elapsedMs: number,
+  run: Pick<CrewRun, "usagePercent" | "options">,
   meter: CrewMeter,
   plan: string = NEUTRAL_PLAN,
 ): ReadonlyArray<CrewRunLimitPart> {
-  const { budgetUsd, timeLimitHours, stopAtUsagePercent } = run.options;
-  const spent = dollars(run.spentUsd, true);
-  const time = formatCrewDuration(elapsedMs);
-  const parts: Array<CrewRunLimitPart> = [];
-  // A crew whose logins are not known shows money only once there is some to say: a spend, or a
-  // dollar limit set. "$0.00 spent" there says nothing; a metered or mixed crew keeps it at zero.
-  const saysMoney =
-    meter !== "unknown" || budgetUsd !== "unlimited" || Math.round(run.spentUsd * 100) !== 0;
-  if (crewShowsMoney(meter) && saysMoney) {
-    parts.push(
-      budgetUsd === "unlimited"
-        ? {
-            kind: "money",
-            words: `${spent} spent`,
-            label: LIMIT_LABEL.money,
-            figure: spent,
-            stops: null,
-            used: null,
-            stop: null,
-            reached: false,
-          }
-        : {
-            kind: "money",
-            words: `${spent} of ${dollars(budgetUsd)}`,
-            label: LIMIT_LABEL.money,
-            figure: `${spent} of ${dollars(budgetUsd)}`,
-            stops: null,
-            used: run.spentUsd / budgetUsd,
-            stop: null,
-            reached: run.spentUsd >= budgetUsd,
-          },
-    );
-  }
-  if (crewShowsPlan(meter) && run.usagePercent !== null) {
-    parts.push({
+  const { stopAtUsagePercent } = run.options;
+  if (!crewShowsPlan(meter) || run.usagePercent === null) return [];
+  return [
+    {
       kind: "plan",
       words: `${Math.round(run.usagePercent)} % of ${plan}`,
       label: crewPlanLabel(plan),
@@ -236,109 +187,22 @@ export function crewRunLimitParts(
       used: run.usagePercent / 100,
       stop: stopAtUsagePercent === null ? null : stopAtUsagePercent / 100,
       reached: stopAtUsagePercent !== null && run.usagePercent >= stopAtUsagePercent,
-    });
-  }
-  parts.push(
-    timeLimitHours === "unlimited"
-      ? {
-          kind: "time",
-          words: time,
-          label: LIMIT_LABEL.time,
-          figure: time,
-          stops: null,
-          used: null,
-          stop: null,
-          reached: false,
-        }
-      : {
-          kind: "time",
-          words: `${time} of ${timeLimitHours} h`,
-          label: LIMIT_LABEL.time,
-          figure: `${time} of ${timeLimitHours} h`,
-          stops: null,
-          used: elapsedMs / (timeLimitHours * 3_600_000),
-          stop: null,
-          reached: elapsedMs >= timeLimitHours * 3_600_000,
-        },
-  );
-  return parts;
+    },
+  ];
 }
 
 /**
- * Where a run stands against its limits, on one line — "$6.40 of $20 · 1 h 12 m of 8 h",
- * "35 % of your Claude plan · 3 m of 8 h" (`crewRunLimitParts`).
- */
-export function crewRunLimitsWords(
-  run: Pick<CrewRun, "spentUsd" | "usagePercent" | "options">,
-  elapsedMs: number,
-  meter: CrewMeter,
-  plan: string = NEUTRAL_PLAN,
-): string {
-  return crewRunLimitParts(run, elapsedMs, meter, plan)
-    .map((part) => part.words)
-    .join(" · ");
-}
-
-/**
- * The limits the crew's next run keeps, said at rest where a run's limits stand while it works —
- * "Stops at 8 h or 80 % of your Claude plan", "Stops at $20 or 8 h": money only where it means
- * something, the plan's stop only where a plan limits the crew (`crewMetered`). A spend not chosen
- * yet (`null`) is the one Start asks for, and says so.
+ * Where the crew's next run stops, said at rest where a run's use stands while it works — "Stops
+ * at 80 % of your Claude plan": the plan's stop only where a plan limits the crew (`crewMetered`).
  */
 export function crewRunKeepsWords(
-  options: Pick<CrewRunOptions, "timeLimitHours" | "stopAtUsagePercent"> & {
-    readonly budgetUsd: CrewRunOptions["budgetUsd"] | null;
-  },
+  options: Pick<CrewRunOptions, "stopAtUsagePercent">,
   meter: CrewMeter,
   plan: string = NEUTRAL_PLAN,
 ): string {
-  const { budgetUsd, timeLimitHours, stopAtUsagePercent } = options;
-  const money = crewShowsMoney(meter);
-  const limits = [
-    money && typeof budgetUsd === "number" ? dollars(budgetUsd) : null,
-    timeLimitHours === "unlimited" ? null : `${timeLimitHours} h`,
-    crewShowsPlan(meter) && stopAtUsagePercent !== null
-      ? `${stopAtUsagePercent} % of ${plan}`
-      : null,
-  ].filter((limit) => limit !== null);
-  const last = limits.pop();
-  const stops =
-    last === undefined
-      ? "Stops only when you stop it"
-      : limits.length === 0
-        ? `Stops at ${last}`
-        : `Stops at ${limits.join(", ")} or ${last}`;
-  return money && budgetUsd === null ? `${stops} · Start asks what it may spend` : stops;
-}
-
-/**
- * The limits a run goes on under, as Start and Keep going say them: money where it means
- * something, the plan's stop where a plan limits the crew, and the hours — or `null` for none.
- */
-function crewLimitClauses(
-  options: Pick<CrewRunOptions, "budgetUsd" | "timeLimitHours" | "stopAtUsagePercent">,
-  meter: CrewMeter,
-  plan: string,
-): string | null {
-  const { budgetUsd, timeLimitHours, stopAtUsagePercent } = options;
-  const money = crewShowsMoney(meter);
-  const stops = crewShowsPlan(meter) && stopAtUsagePercent !== null;
-  if ((!money || budgetUsd === "unlimited") && !stops && timeLimitHours === "unlimited") {
-    return null;
-  }
-  return [
-    money
-      ? budgetUsd === "unlimited"
-        ? "no spending limit"
-        : `up to ${dollars(budgetUsd)}`
-      : null,
-    stops ? `until ${plan} is at ${stopAtUsagePercent} %` : null,
-    timeLimitHours === "unlimited"
-      ? "with no time limit"
-      : `for up to ${hoursWord(timeLimitHours)}`,
-  ]
-    .filter((clause) => clause !== null)
-    .join(", ");
+  return crewShowsPlan(meter) && options.stopAtUsagePercent !== null
+    ? `Stops at ${options.stopAtUsagePercent} % of ${plan}`
+    : "Stops only when you stop it";
 }
 
 /** When a paused run stopped, as its line says it: today its time, earlier its day. */
@@ -356,39 +220,19 @@ const STOPPED_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "short" });
 
 /**
  * Why a run stopped working on its own, as the crew card and its mode line say it: the state with
- * its time ("Stopped 1:47 PM"), then the limit it reached. A plan is named as its meter names it
- * ("Claude plan"), never "your plan"; its time running out says what it spent — and nothing about
- * money when that comes to less than a cent.
+ * its time ("Stopped 1:47 PM"), then why. A plan is named as its meter names it ("Claude plan"),
+ * never "your plan".
  */
 export function crewStoppedWords(
-  run: Pick<
-    CrewRun,
-    "reason" | "reasonDetail" | "spentUsd" | "usagePercent" | "options" | "pausedAt"
-  >,
+  run: Pick<CrewRun, "reason" | "reasonDetail" | "usagePercent" | "options" | "pausedAt">,
   nowMs: number,
   plan: string = NEUTRAL_PLAN,
 ): string {
-  const { budgetUsd, timeLimitHours, stopAtUsagePercent } = run.options;
   const when = stoppedAt(run.pausedAt, nowMs);
   const stopped = when === null ? "Stopped" : `Stopped ${when}`;
   switch (run.reason) {
-    case "budget":
-      return budgetUsd === "unlimited"
-        ? `${stopped}: it spent ${dollars(run.spentUsd, true)}`
-        : `${stopped}: it spent its ${dollars(budgetUsd)}`;
-    case "time": {
-      const why =
-        timeLimitHours === "unlimited"
-          ? stopped
-          : timeLimitHours === 1
-            ? `${stopped}: its hour is up`
-            : `${stopped}: its ${timeLimitHours} hours are up`;
-      return Math.round(run.spentUsd * 100) === 0
-        ? why
-        : `${why}. It spent ${dollars(run.spentUsd, true)}.`;
-    }
     case "usage": {
-      const percent = Math.round(run.usagePercent ?? stopAtUsagePercent ?? 0);
+      const percent = Math.round(run.usagePercent ?? run.options.stopAtUsagePercent ?? 0);
       return `${stopped}: ${crewPlanLabel(plan)} at ${percent} %`;
     }
     case "refused":
@@ -401,20 +245,23 @@ export function crewStoppedWords(
   }
 }
 
+/** Keep going on a run its usage stop paused: no stop of its own after; its plan's own limit is next. */
+const KEEP_GOING_LINE = "It carries on past its stop, up to the plan's own limit.";
+
 /** The mode line's one press, and the line saying what each does. */
 export const CREW_MODE_PRESS = {
   letItWork: "Let it work on its own…",
   stop: "Stop",
-  keepGoing: "Keep going…",
+  keepGoing: "Keep going",
   tryAgain: "Try again",
 } as const;
 
 export const CREW_MODE_PRESS_LINES = {
-  letItWork: "It carries on without asking, within your limits.",
+  letItWork: "It carries on without asking.",
   stop: "Everyone stops where they are. Their work is kept.",
   /** Stop on a run for a Board task: HQ ends the task at the stop. */
   stopTask: "Everyone stops where they are. Their work is kept; its Board task moves to Stopped.",
-  keepGoing: "More money or time, and it carries on.",
+  keepGoing: KEEP_GOING_LINE,
   tryAgain: "It carries on where it stopped.",
 } as const;
 
@@ -426,13 +273,13 @@ export const CREW_RUN_PRESS = {
     `Reserves a crew port on ${host} and asks your Mate to add it to run.ports in zerops.yaml; ${host} needs a redeploy before a builder can use it.`,
   start: "Start the crew…",
   startAgain: "Start again",
-  startLine: "Opens the run's limits; Start there begins it.",
+  startLine: "Opens how the run works; Start there begins it.",
   stop: "Stop",
   stopLine: "Ends the run; what the builders made stays in their copies.",
   /** Stop on a run for a Board task: HQ ends the task at the stop. */
   stopTaskLine: "Ends the run and moves its Board task to Stopped; what the builders made stays.",
   stopStartLine: "Ends the start; nothing was built yet.",
-  /** On a run that stopped or ended with pieces left: a new run on them, its limits picked first. */
+  /** On a run that stopped or ended with pieces left: a new run on them, how it works picked first. */
   finish: "Start again on what's left…",
   finishLine: "Starts the crew again on what is left; work in the builders' copies carries on.",
   /** A built piece waits for the person: its sheet, to accept or send back. */
@@ -447,8 +294,9 @@ export const CREW_RUN_PRESS = {
   copyLine: "Asks for its copy of the code once more.",
   resume: "Resume",
   resumeLine: "The crew goes on where it was.",
-  goOn: "Keep going…",
-  goOnLine: "Opens the run's limits to raise them; the crew goes on.",
+  /** A run its usage stop paused: it goes on past the stop, with no stop of its own. */
+  goOn: "Keep going",
+  goOnLine: KEEP_GOING_LINE,
   changes: "See the changes",
   changesLine: "Opens the change the run made.",
   retry: (who: string) => `Ask ${who} to try again`,
@@ -460,21 +308,9 @@ export const CREW_RUN_PRESS = {
 export const CREW_RUN_TITLE = "Let the crew work on its own";
 
 export const CREW_RUN_LINE =
-  "It keeps going without asking you at each step, and stops by itself at whichever limit it reaches first.";
-
-/** The run dialog resuming a run that stopped. */
-export const CREW_RESUME_TITLE = "Keep going";
+  "It keeps going without asking you at each step, and stops by itself when its plan nears its limit.";
 
 export const CREW_RUN_WORDS = {
-  spent: "Stop when it has spent",
-  after: "Stop after",
-  hours: "hours",
-  noLimit: "No limit",
-  moreMoney: "Give it more money",
-  moreTime: "Give it more time",
-  more: "more",
-  hoursMore: "hours more",
-  usageFurther: "Stop before it uses more than",
   whenDone: "When a piece is done",
   /** Where a card's run builds, offered where the card chose the conversation's own Draft. */
   where: "Where it builds",
@@ -482,15 +318,9 @@ export const CREW_RUN_WORDS = {
   onMain: "Builds on main",
   onMainLine: "New work, apart from the Draft.",
   waitForMe: "Wait for my review",
-  leadMayStart: "The lead may start its own pieces without asking",
   start: "Start",
-  keepGoing: "Keep going",
   cancel: "Cancel",
   /** Why Start can't start yet, beside it (`crewStartBlocker`). */
-  chooseSpend: "Choose how much it may spend, or No limit.",
-  noBudget: "This crew can't keep a budget: choose No limit.",
-  typeSpend: "Type how much it may spend, or choose No limit.",
-  typeHours: "Type how many hours it may work, or choose No limit.",
   reading: "Reading the crew…",
 } as const;
 
@@ -512,15 +342,6 @@ const PLAN_OF_DRIVER: Readonly<Record<string, string>> = {
   codex: "your ChatGPT plan",
   cursor: "your Cursor plan",
 };
-
-const capitalized = (words: string): string => `${words[0]!.toUpperCase()}${words.slice(1)}`;
-
-/** The usage stop, at its percent. */
-export const crewUsageStopWord = (percent: number, plan: string = NEUTRAL_PLAN): string =>
-  `Stop before it uses more than ${percent} % of ${plan}'s limit`;
-
-/** After the usage stop's percent in Keep going: whose limit it is. */
-export const crewUsageOfWord = (plan: string = NEUTRAL_PLAN): string => `% of ${plan}'s limit`;
 
 /** "When a piece is done": each choice, and the line under it. */
 export function crewLandingWords(
@@ -549,32 +370,6 @@ export function crewLandingWords(
 /** The dev grant, in the Mate's name. */
 export const crewDevGrantWord = (mateName: string): string =>
   `Crewmates may show their work at ${crewPossessive(mateName)} dev address without asking`;
-
-/** Resuming a run its budget stopped. */
-export const crewResumeBudgetHint = (spentUsd: number, budgetUsd: number): string =>
-  `It spent ${dollars(spentUsd, true)} of ${dollars(budgetUsd)}. Give it more, or no limit.`;
-
-/** Resuming a run its time limit stopped. */
-export const crewResumeTimeHint = (hours: number): string =>
-  hours === 1
-    ? "Its hour is up. Give it more time, or no limit."
-    : `Its ${hours} hours are up. Give it more time, or no limit.`;
-
-/** Keeping going after the usage stop: raise it, or turn it off. */
-export const crewResumeUsageHint = (percent: number, plan: string = NEUTRAL_PLAN): string =>
-  `${capitalized(plan)} is at ${percent} %. Let it go further, or turn the stop off.`;
-
-/** Keeping going after any other stop: within the limits it had. */
-export function crewKeepGoingLine(
-  options: Pick<CrewRunOptions, "budgetUsd" | "timeLimitHours" | "stopAtUsagePercent">,
-  meter: CrewMeter,
-  plan: string = NEUTRAL_PLAN,
-): string {
-  const limits = crewLimitClauses(options, meter, plan);
-  return limits === null
-    ? "It carries on, with no limits."
-    : `It carries on within its limits: ${limits}.`;
-}
 
 /** The tab's ···, a crewmate's ··· and its ⌄ on the conversation's line: each press. */
 /** Why Give it a task gave nothing, where no source answered in words of its own. */
@@ -1220,30 +1015,25 @@ export const CREW_PLAN_VERBS = {
 
 export const CREW_PLAN_LINES = {
   drop: "Nobody starts on it.",
-  change: "How much it may spend, and for how long.",
+  change: "When a piece is done, and whether the crew shows work on dev.",
 } as const;
 
 /** A planned piece that waits for another: "after Season clock on the server". */
 export const crewAfterWord = (title: string): string => `after ${title}`;
 
 /**
- * What Accept lets the crew do, said before the button: the limits it runs
- * under — the run's, or the last run's — or, with no run yet, that Accept asks.
+ * What Accept lets the crew do, said before the button: where it stops — the run's usage stop, or
+ * the last run's, where a plan limits the crew — or, with no run yet, that Accept asks first.
  */
 export function crewPlanStartLine(
-  options: Pick<CrewRunOptions, "budgetUsd" | "timeLimitHours" | "stopAtUsagePercent"> | null,
+  options: Pick<CrewRunOptions, "stopAtUsagePercent"> | null,
   meter: CrewMeter,
   plan: string = NEUTRAL_PLAN,
 ): string {
-  if (options === null) {
-    return crewShowsMoney(meter)
-      ? "Accept asks how much it may spend and for how long."
-      : "Accept asks for how long it may work.";
-  }
-  const limits = crewLimitClauses(options, meter, plan);
-  return limits === null
-    ? "Accepting lets the crew work on its own, with no limits."
-    : `Accepting lets the crew work on its own: ${limits}.`;
+  if (options === null) return "Accept asks how the crew works before it starts.";
+  return crewShowsPlan(meter) && options.stopAtUsagePercent !== null
+    ? `Accepting lets the crew work on its own until ${plan} is at ${options.stopAtUsagePercent} %.`
+    : "Accepting lets the crew work on its own.";
 }
 
 /* ------------------------------------------------------------ in the Mate's code */
@@ -1324,18 +1114,11 @@ export const CREW_WORDS = {
   /** Under a crewmate the Mate proposes that it does not have yet. */
   proposedNew: "New",
   /**
-   * Over the values one task holds, wherever a task is given: on its card as a crew is proposed for
-   * it, on Give it a task, and on the Board's Take. A crew takes many tasks and each one stops at
-   * its own spend and hours, so a crew's own surfaces say none.
+   * The crew's setting, on its switch where the crew is edited or made: the lead's plan waits for
+   * the person's Accept (`crew.yaml`'s `leadAsksFirst`).
    */
-  mayUse: "This task may use",
-  /** What each task holds, as the values row says it. */
-  noLimit: "No limit",
-  /** What it asks first, said on its switch: the lead's plan waits for the person's Accept. */
   asksFirst: "Lead asks before building",
   asksFirstTip: "The lead shows you its plan and builds once you accept it",
-  /** *Lead asks before building* off, where the values are said rather than set (the Board's Take). */
-  startsWithoutAsking: "Builds without asking",
   /** Beside a crew Take cannot give the task to now, why in a word or two. */
   takeOff: {
     atWork: "At work",
@@ -1407,22 +1190,6 @@ export const crewDefaultName = (count: number): string => (count === 1 ? "Crew" 
 /** Create crew, off: "Add a lead first", "Add a lead and a builder first". */
 export const crewCreateOff = (missing: ReadonlyArray<"lead" | "writer">): string =>
   `Add ${missing.map((kind) => (kind === "lead" ? "a lead" : "a builder")).join(" and ")} first`;
-
-/** "Up to $20 on each task"; "No spend limit on each task". */
-export const crewBudgetTip = (budget: number | "unlimited"): string =>
-  budget === "unlimited" ? "No spend limit on each task" : `Up to $${budget} on each task`;
-
-/** "Up to 4 hours on each task"; "No time limit on each task". */
-export const crewHoursTip = (hours: number | "unlimited"): string =>
-  hours === "unlimited"
-    ? "No time limit on each task"
-    : `Up to ${hours} ${hours === 1 ? "hour" : "hours"} on each task`;
-
-/** "$20", "4 h", or "No limit": a value as its picker shows it. */
-export const crewBudgetWord = (budget: number | "unlimited"): string =>
-  budget === "unlimited" ? CREW_WORDS.noLimit : `$${budget}`;
-export const crewHoursWord = (hours: number | "unlimited"): string =>
-  hours === "unlimited" ? CREW_WORDS.noLimit : `${hours} h`;
 
 /**
  * A face in a crew's line-up: its name and its seat, then what its corner says where it says

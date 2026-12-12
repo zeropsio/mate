@@ -641,10 +641,6 @@
       "types": "./src/zerops/crew/crews.ts",
       "default": "./src/zerops/crew/crews.ts"
     },
-    "./zerops/crew/crewValues": {
-      "types": "./src/zerops/crew/crewValues.ts",
-      "default": "./src/zerops/crew/crewValues.ts"
-    },
     "./zerops/crew/crewAccess": {
       "types": "./src/zerops/crew/crewAccess.ts",
       "default": "./src/zerops/crew/crewAccess.ts"

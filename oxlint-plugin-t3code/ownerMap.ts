@@ -906,11 +906,11 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`crewTryFailedWords` from `zerops/crew/crewTry.ts`: Try it's wait settles with it",
   },
   {
-    concept: "crew spend limit",
-    owner: [`${RUNTIME}/crew/crewMeter.ts`],
-    answer: ["crewSpendOf", "CrewSpend"],
+    concept: "how a crew run starts",
+    owner: [`${RUNTIME}/crew/crewRunStanding.ts`],
+    answer: ["crewStartOptions"],
     derive: [],
-    read: "`crewSpendOf` from `@t3tools/client-runtime/zerops/crew/crewMeter`, which judges by the Mate's own `crewSilentSpender`",
+    read: "`crewStartOptions` from `@t3tools/client-runtime/zerops/crew/crewRunStanding`: every start of a crew run, its usage stop by the crew's meter",
   },
   {
     concept: "crewmate need",

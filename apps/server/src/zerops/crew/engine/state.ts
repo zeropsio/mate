@@ -151,7 +151,7 @@ export interface MemberRecord {
    * person who pressed or saved, or the run's starter), as it would have at once.
    */
   readonly rotateWhenFree: {
-    readonly reason: RotationReason | "budget";
+    readonly reason: RotationReason;
     readonly as: Principal;
   } | null;
   /** The run its conversation runs now. */
@@ -372,6 +372,12 @@ export interface RunRecord {
   readonly startedBy: string;
   readonly startedAt: number;
   readonly options: CrewRunOptions;
+  /**
+   * `false`: its lead starts the pieces it plans without asking, as its crew said when it started
+   * (`CrewDefinition.leadAsksFirst`); absent: the lead asks first. An edit of the crew's setting
+   * reaches the next run.
+   */
+  readonly leadAsksFirst?: false;
   readonly spentUsd: number;
   /** The time the crew worked and the run kept; `since` counts on while a crew turn runs. */
   readonly keptMs: number;
@@ -1040,12 +1046,6 @@ export const isTurnPurpose = (purpose: DeliveryRecord["purpose"]): purpose is De
 export const isWorking = (state: CrewState, handle: string): boolean =>
   state.members[handle]?.active != null || delivering(state, handle);
 
-/**
- * A session has had a turn once one was sent into it: its first turn names whose work it serves.
- * `running` is no such sign, since a new crewmate's session holds its versions from Apply.
- */
-export const sessionHadTurn = (session: SessionRecord): boolean => session.principal !== null;
-
 /** A crewmate the crew may hand a turn to now: nothing runs in its conversation or its copy. */
 export const isFree = (state: CrewState, handle: string): boolean =>
   !isWorking(state, handle) &&
@@ -1079,16 +1079,6 @@ export const usagePercentOf = (state: CrewState): number | null => {
 /** The run's clock at `nowMs`: what it kept, and what it counts on since. */
 export const runElapsedMs = (run: RunRecord, nowMs: number): number =>
   run.keptMs + (run.since === null ? 0 : Math.max(0, nowMs - run.since));
-
-/**
- * What a crew session may spend: what the run's budget has left, while a run with a dollar budget
- * is on; `null` sets no cap (no run, or *No limit*). The crewmate profile's `maxBudgetUsd`.
- */
-export const sessionBudgetUsd = (state: CrewState): number | null => {
-  const run = runOn(state);
-  if (run === undefined || run.options.budgetUsd === "unlimited") return null;
-  return Math.max(0, run.options.budgetUsd - run.spentUsd);
-};
 
 /** A crewmate's seat in this crew: its copy's names key by it (`crewLanes.ts`). */
 export const seatOf = (state: Pick<CrewState, "ownerId">, handle: string): CrewSeat => ({

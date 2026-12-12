@@ -77,12 +77,9 @@ export const home = (...members: ReadonlyArray<CrewMemberSpec>): CrewDefinition 
 });
 
 export const OPTIONS: CrewRunOptions = {
-  budgetUsd: "unlimited",
-  timeLimitHours: "unlimited",
   stopAtUsagePercent: null,
   landing: "person",
   devGrant: false,
-  leadMayStart: false,
 };
 
 type Ended = {

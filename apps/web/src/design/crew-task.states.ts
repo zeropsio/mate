@@ -7,17 +7,7 @@ export default {
   title: "Crew takes a task",
   area: "Conversation",
   states: [
-    {
-      id: "propose-new",
-      group: "Proposed",
-      label: "A new crew proposed: this task's spend, hours and plan",
-    },
-    { id: "propose-plan", group: "Proposed", label: "A new crew on plans: no spend to pick" },
-    {
-      id: "propose-grok",
-      group: "Proposed",
-      label: "A builder on Grok Build: no spend, no sentence",
-    },
+    { id: "propose-new", group: "Proposed", label: "A new crew proposed for the task" },
     { id: "propose-job", group: "Proposed", label: "A face pressed: that crewmate's job" },
     {
       id: "propose-lead-only",

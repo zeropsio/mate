@@ -275,7 +275,6 @@ const unaskedMcpServer = (
  * command, and the gate refuses those to a thread that only reads. Measured
  * on a Mate's container (codex-cli 0.172.0): reads, `git log` included, ran
  * in the read-only sandbox and a write failed on a read-only file system.
- * Codex has no spend cap, so `maxBudgetUsd` has nothing to become.
  */
 export function codexThreadSetup(
   profile: ThreadToolProfile,

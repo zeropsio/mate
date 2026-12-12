@@ -447,33 +447,26 @@ export const CrewTask = Schema.Struct({
 });
 export type CrewTask = typeof CrewTask.Type;
 
-/** A budget in dollars or a time limit in hours — each may be "No limit" (PRD Δ16). */
-const CrewLimit = Schema.Union([
-  Schema.Number.check(Schema.isGreaterThan(0)),
-  Schema.Literal("unlimited"),
-]);
-
 /** "Stop at 80 % of the usage window"; `null` when the option is off. */
 const CrewUsageStop = Schema.NullOr(
   Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
 );
 
-/** The run dialog's choices (PRD §4.8); `start` carries exactly these. */
+/**
+ * How a run works, as its start gives it (PRD §4.8); `start` carries exactly these. A run has no
+ * spend or time limit: it stops only at the plan's usage it was started with.
+ */
 export const CrewRunOptions = Schema.Struct({
-  budgetUsd: CrewLimit,
-  timeLimitHours: CrewLimit,
   /** "Stop at 80 % of the usage window"; `null` when the option is off. */
   stopAtUsagePercent: CrewUsageStop,
   landing: CrewLandingMode,
   /** "The crew may show work on dev" (otherwise the person grants each claim). */
   devGrant: Schema.Boolean,
-  /** "The lead may start tasks without asking". */
-  leadMayStart: Schema.Boolean,
 });
 export type CrewRunOptions = typeof CrewRunOptions.Type;
 
-/** Why a run is paused or over: your press, one of its limits, or a refused dispatch. */
-export const CrewRunReason = Schema.Literals(["person", "budget", "time", "usage", "refused"]);
+/** Why a run is paused or over: your press, the plan's usage it stops at, or a refused dispatch. */
+export const CrewRunReason = Schema.Literals(["person", "usage", "refused"]);
 export type CrewRunReason = typeof CrewRunReason.Type;
 
 /**
@@ -569,9 +562,9 @@ export const CrewRun = Schema.Struct({
   ),
   /**
    * The time the crew has worked in the run — running with a crew turn
-   * running — which its time limit counts; paused time and time the crew sat
-   * idle are left out. An older server counts wall time running, idle time
-   * included; a client reads either the same way.
+   * running; paused time and time the crew sat idle are left out. An older
+   * server counts wall time running, idle time included; a client reads
+   * either the same way.
    */
   elapsedMs: NonNegativeInt,
   /**
@@ -687,6 +680,12 @@ export const CrewSummary = Schema.Struct({
   ask: Schema.optionalKey(TrimmedNonEmptyString),
   /** When the crew was created (first applied); absent where its server did not record it. */
   createdAt: Schema.optionalKey(IsoDateTime),
+  /**
+   * `false`: the crew's lead starts the pieces it plans without asking the person first
+   * (`crew.yaml`'s `leadAsksFirst`). Absent: it asks first, the crew's default. A run keeps what
+   * its crew said as it started.
+   */
+  leadAsksFirst: Schema.optionalKey(Schema.Literal(false)),
 });
 export type CrewSummary = typeof CrewSummary.Type;
 
@@ -901,7 +900,7 @@ const crewCommandVariants = {
      * copies are ready. Absent for a press from anywhere else; an older server ignores it.
      */
     from: Schema.optionalKey(CrewRunFrom),
-    /** Start the crew's first run with the saved goal and the person's limits. */
+    /** Start the crew's first run with the saved goal. */
     start: Schema.optionalKey(
       Schema.Struct({
         ask: Schema.optionalKey(TrimmedNonEmptyString),
@@ -940,14 +939,12 @@ const crewCommandVariants = {
   },
   pause: runRef,
   /**
-   * Resumes a paused run. A limit given replaces the run's (a budget above
-   * what it has spent, or *No limit*), and a landing mode given replaces how
-   * its finished pieces land; an absent one keeps the run's current value.
+   * Resumes a paused run. A usage stop given replaces the run's (above the plan's usage now, or
+   * off), and a landing mode given replaces how its finished pieces land; an absent one keeps the
+   * run's current value.
    */
   resume: {
     ...runRef,
-    budgetUsd: Schema.optional(CrewLimit),
-    timeLimitHours: Schema.optional(CrewLimit),
     stopAtUsagePercent: Schema.optional(CrewUsageStop),
     landing: Schema.optional(CrewLandingMode),
   },

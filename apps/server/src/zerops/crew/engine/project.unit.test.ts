@@ -97,12 +97,9 @@ const run = (state: RunRecord["state"]): RunRecord => ({
   startedBy: "user-1",
   startedAt: AT,
   options: {
-    budgetUsd: "unlimited",
-    timeLimitHours: "unlimited",
     stopAtUsagePercent: null,
     landing: "lead",
     devGrant: false,
-    leadMayStart: false,
   },
   spentUsd: 0,
   keptMs: 0,
@@ -140,7 +137,7 @@ it("CD29: A working task whose turn stopped waits on you once it has stood unatt
     task("t-1", 1, {
       state: "working",
       started: true,
-      midway: { since, why: "when the $20 ran out" },
+      midway: { since, why: "when you stopped it" },
     }),
     task("t-2", 2),
   ]);

@@ -724,6 +724,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
       briefExcerpt: firstLines(applied.definition.brief.text, 2),
       ...(applied.createdAt === undefined ? {} : { createdAt: iso(applied.createdAt) }),
       ...(applied.definition.ask === undefined ? {} : { ask: applied.definition.ask }),
+      ...(applied.definition.leadAsksFirst === false ? { leadAsksFirst: false } : {}),
     },
     crewmates: members.map((member) =>
       toCrewmate(state, member, all, view, tints.get(member.handle)!),

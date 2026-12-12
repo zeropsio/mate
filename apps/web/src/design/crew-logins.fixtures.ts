@@ -27,7 +27,7 @@ export function crewLogin(
     status: "ready",
     auth: { status: "authenticated" },
     checkedAt: "2026-11-25T07:00:00.000Z",
-    threadProfile: { tools: true, reportsSpend: true },
+    threadProfile: { tools: true },
     models: models.map(([slug, model]): ServerProviderModel => ({
       slug,
       name: model,

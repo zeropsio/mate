@@ -345,7 +345,7 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
   const run = runningRun(b.state);
   const state = initialTaskState({
     source: "lead",
-    leadMayStart: run?.options.leadMayStart === true,
+    leadAsksFirst: run?.leadAsksFirst !== false,
   });
   const created = new Map<string, TaskRecord>();
   for (const task of plan) {

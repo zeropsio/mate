@@ -28,7 +28,6 @@ import type { ChangeCardRun } from "@t3tools/client-runtime/zerops/work/changeCa
 import type { ThreadId, ZeropsAgentId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 
-import type { CrewValuesRow } from "../zerops/crew/CrewTaskLimits";
 import type { CrewCardJob } from "./crewCard.logic";
 import type { CrewReportFace } from "./CrewReport";
 import type { CrewReportEnd } from "./crewReport.logic";
@@ -58,8 +57,6 @@ export interface CrewProposal {
   readonly you: CrewLineUpReader | null;
   /** Each proposed crewmate's job, which its face opens under the line-up; `null`: none opens. */
   readonly jobs: ReadonlyMap<string, CrewCardJob> | null;
-  /** What this task may use, picked here. */
-  readonly limits: CrewValuesRow;
   /** Why the press cannot start it now, said in its place; `null` while it can. */
   readonly held: string | null;
   /** Where its work goes, where that needs saying (a Draft it builds in, main beside open Drafts). */
@@ -225,8 +222,6 @@ export interface CrewOnCard {
   readonly notice: CrewRunSay | null;
   /** A second, quiet line: where its work goes, why this reader only reads, an agent signed out. */
   readonly notes: ReadonlyArray<string>;
-  /** What this task may use, while it is proposed. */
-  readonly limits: CrewValuesRow | null;
   /** What runs in the card in the presses' place: the press on its way, the copies being made. */
   readonly progress: ChangeCardRun | null;
   readonly presses: ReadonlyArray<CrewCardPress>;
@@ -318,7 +313,6 @@ const base = (name: string): CrewOnCard => ({
   failed: false,
   notice: null,
   notes: [],
-  limits: null,
   progress: null,
   presses: NO_PRESSES,
   reply: null,
@@ -405,13 +399,6 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
       jobs: pressed ? null : proposal.jobs,
     },
     seats: seatsOfProposal(proposal.seats),
-    // A crew that cannot take the task yet is given no limits to pick.
-    limits:
-      unfit !== null
-        ? null
-        : pressed || !proposal.acts
-          ? { ...proposal.limits, onPick: null }
-          : proposal.limits,
     notes: [
       ...(proposal.kind === "use" && proposal.atWork ? [CREW_TASK_WORDS.waitsTurn(name)] : []),
       ...(proposal.where === null ? [] : [proposal.where]),

@@ -69,14 +69,7 @@ import { cn } from "~/lib/utils";
 import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
 import { type CrewCardActions, type CrewOnCard, crewHoldsPieces } from "../../ask/crewOnCard.logic";
 import { PiecesMeter } from "../../ask/EndedRunRow";
-import {
-  CrewLimits,
-  CrewLine,
-  CrewPieces,
-  CrewPresses,
-  CrewProposed,
-  CrewWords,
-} from "../../ask/CrewWorker";
+import { CrewLine, CrewPieces, CrewPresses, CrewProposed, CrewWords } from "../../ask/CrewWorker";
 import { MateFace, PersonAvatar } from "../primitives";
 
 /** How long a finger rests on a press before it shows where the press takes the card. */
@@ -747,7 +740,6 @@ function OpenCard({
         </div>
         {/* Who would do it, while it is proposed: the crew as a crew is drawn everywhere. */}
         {crew === undefined || crew.lineUp === null ? null : <CrewProposed crew={crew} />}
-        {crew === undefined || crew.limits === null ? null : <CrewLimits crew={crew} />}
         {/* Where it runs, a group of its own: the parts to open, before what happens next. */}
         {model.sites === undefined ? null : <ChangeSiteTiles sites={model.sites} />}
         {/* What happens next, a group of its own. */}

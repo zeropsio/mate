@@ -4,19 +4,13 @@
  * press. Where each give stands is kept by task for the page, so the task's row and its panel say
  * the same while the brief, the start and HQ's take run, and what refused it after.
  */
-import {
-  crewMetered,
-  crewShowsPlan,
-  crewSpendOf,
-  type CrewSpend,
-} from "@t3tools/client-runtime/zerops/crew/crewMeter";
+import { crewMetered, type CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   crewCopies,
   crewTabLine,
   type CrewTabLine,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
-import type { CrewValues } from "@t3tools/client-runtime/zerops/crew/crewValues";
 import { crewOnTask, type CrewOnTask } from "@t3tools/client-runtime/zerops/crew/crews";
 import type { CrewCommand, EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
@@ -29,7 +23,6 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useBoardOffers, useMateMainConversationOf } from "../useBoardTasks";
 import { useAppTaskSource, useBoardTaskWrites } from "../useTaskSourceSettings";
 import { crewCommands, crewFilesAtom } from "./crewCommands";
-import { useCrewValuesOf } from "./crewValues";
 import { useMateCrewsHeld, type MateCrewsHeld } from "./useCrew";
 import { useCrewRequests } from "./useCrewCommand";
 import { crewGivableTasks, giveCrewTask, type CrewGiveRefusal } from "./useCrewGive";
@@ -42,13 +35,10 @@ export interface TakeCrew {
   readonly line: CrewTabLine;
   /** Its feed answered for now: a give acts on what is shown, as the card's press waits for it. */
   readonly current: boolean;
-  /** What its task may use, as its card's controls hold them (`useCrewValues`). */
-  readonly values: CrewValues;
   /** Why a start would be refused now, in the Mate's words (`snapshot.landing`); `null` while none. */
   readonly held: string | null;
-  /** How its task's spend is offered (`crewSpendOf`), as its card's controls offer it. */
-  readonly spend: CrewSpend;
-  readonly showsPlan: boolean;
+  /** Its logins as they bill (`crewMetered`), which its start's usage stop follows. */
+  readonly meter: CrewMeter;
 }
 
 /** A Mate's made crews in their order, and the environment a give reaches them in. */
@@ -63,7 +53,6 @@ export function useBoardTakeCrews(
 ): ReadonlyMap<string, TakeCrews> {
   const held = useMateCrewsHeld(projectIds);
   const configs = useServerConfigs();
-  const valuesOf = useCrewValuesOf();
   // A give reads the crew's home files at the press, and that read answers only a read kept live
   // (`readMateFeed`): the Board keeps each crew's, as its Crew tab does, and lists a crew once
   // its files are read.
@@ -100,9 +89,10 @@ export function useBoardTakeCrews(
               if (snapshot === null || snapshot.status !== "applied" || snapshot.crew === null)
                 return [];
               if (!filesRead.has(`${environmentId}\n${crewId}`)) return [];
-              const logins = snapshot.crewmates.map((row) => row.login.id);
-              const providers = configs.get(environmentId)?.providers;
-              const meter = crewMetered(logins, providers);
+              const meter = crewMetered(
+                snapshot.crewmates.map((row) => row.login.id),
+                configs.get(environmentId)?.providers,
+              );
               return [
                 {
                   crewId,
@@ -120,16 +110,14 @@ export function useBoardTakeCrews(
                   }),
                   current: crew.current,
                   held: snapshot.landing?.refusal ?? null,
-                  values: valuesOf(environmentId, snapshot.run),
-                  spend: crewSpendOf(meter, logins, providers),
-                  showsPlan: crewShowsPlan(meter),
+                  meter,
                 },
               ];
             }),
           },
         ]),
       ),
-    [configs, filesRead, held, valuesOf],
+    [configs, filesRead, held],
   );
 }
 

@@ -16,12 +16,7 @@ import {
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { WORK_ASK_PRESSES, type SharedHold } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateMarkState } from "@t3tools/shared/brand";
-import {
-  CREW_WORDS,
-  crewBudgetWord,
-  crewHoursWord,
-} from "@t3tools/client-runtime/zerops/crew/phrases";
-import { ChevronDownIcon, ClockIcon, DollarSignIcon, SquareKanbanIcon } from "lucide-react";
+import { ChevronDownIcon, SquareKanbanIcon } from "lucide-react";
 
 import {
   Fragment,
@@ -55,7 +50,6 @@ import {
   MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
-  MenuSeparator,
   MenuTrigger,
 } from "../../ui/menu";
 import { Row } from "../../ui/row";
@@ -79,7 +73,6 @@ import { useRowMotion } from "./useRowMotion";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import { Loading } from "../../ui/loading";
 import type { RowPress } from "./projectAutomation.logic";
-import type { TakeMenu } from "./takeMenu.logic";
 import {
   NO_TASKS_WORDS,
   activeTask,
@@ -238,7 +231,7 @@ function TakePress({
         Take
         <ChevronDownIcon aria-hidden="true" />
       </MenuTrigger>
-      <MenuPopup align="end" width={menu.mayUse === null ? "sm" : "fit"}>
+      <MenuPopup align="end" width="sm">
         <MenuGroup>
           <MenuGroupLabel>Take it into</MenuGroupLabel>
           {menu.mates.map((mate) => (
@@ -263,12 +256,6 @@ function TakePress({
             </Fragment>
           ))}
         </MenuGroup>
-        {menu.mayUse === null ? null : (
-          <>
-            <MenuSeparator />
-            <MayUseLine mayUse={menu.mayUse} />
-          </>
-        )}
       </MenuPopup>
     </Menu>
   );
@@ -296,31 +283,6 @@ function TakeCrewItem({
     <MenuItem aria-describedby={descriptionId} disabled inset>
       <MenuItemText description={off} descriptionId={descriptionId} label={name} />
     </MenuItem>
-  );
-}
-
-/** What a crew's task may use, as the Crew tab's controls print it: words, never a control. */
-function MayUseLine({
-  mayUse,
-}: {
-  readonly mayUse: NonNullable<Extract<TakeMenu, { readonly kind: "menu" }>["mayUse"]>;
-}) {
-  const { values, showsMoney } = mayUse;
-  return (
-    <Text className="flex items-center gap-2.5 px-2 py-1.5 whitespace-nowrap" variant="meta">
-      {CREW_WORDS.mayUse}
-      {showsMoney ? (
-        <span className="inline-flex items-center gap-0.5">
-          <DollarSignIcon aria-hidden="true" className="size-3.5 shrink-0" />
-          {crewBudgetWord(values.budgetUsd)}
-        </span>
-      ) : null}
-      <span className="inline-flex items-center gap-1">
-        <ClockIcon aria-hidden="true" className="size-3.5 shrink-0" />
-        {crewHoursWord(values.timeLimitHours)}
-      </span>
-      <span>{values.asksFirst ? CREW_WORDS.asksFirst : CREW_WORDS.startsWithoutAsking}</span>
-    </Text>
   );
 }
 

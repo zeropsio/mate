@@ -60,7 +60,7 @@ export const NEW_SESSION = stintReasonWords(
 );
 
 /** A rotation's reason as the crewmate's session boundary records it. */
-export const SESSION_REASON: Readonly<Record<RotationReason | "budget", CrewSessionReason>> = {
+export const SESSION_REASON: Readonly<Record<RotationReason, CrewSessionReason>> = {
   "transcript-missing": "context",
   "resume-failed": "context",
   "context-overflow": "context",
@@ -71,7 +71,6 @@ export const SESSION_REASON: Readonly<Record<RotationReason | "budget", CrewSess
   "prompt-changed": "job",
   "login-changed": "login",
   "start-fresh": "cleared",
-  budget: "budget",
 };
 
 /** A crewmate's turn-end or *Land now* save, with what its copy's guards need to know. */
@@ -252,16 +251,15 @@ export const tellLanded = (
 export const rotateSession = (
   b: Builder,
   member: MemberRecord,
-  rotation: RotationReason | "budget",
+  rotation: RotationReason,
   principal: Principal,
 ): void => {
-  const fresh = rotation !== "budget";
   b.emit({
     _tag: "SessionRotated",
     handle: member.handle,
     reason: SESSION_REASON[rotation],
     rotation,
-    fresh,
+    fresh: true,
   });
   deliver(
     b,
@@ -269,7 +267,7 @@ export const rotateSession = (
     {
       _tag: "RotateSession",
       reason: SESSION_REASON[rotation],
-      fresh,
+      fresh: true,
       seed: null,
       packet: { handle: member.handle, taskId: openTaskOf(b.state, member.handle)?.id ?? null },
     },

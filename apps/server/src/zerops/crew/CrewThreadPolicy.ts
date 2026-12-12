@@ -76,7 +76,6 @@ export const installCrewThreadPolicy = Effect.gen(function* () {
   const liveProfile = (threadId: ThreadId, member: CrewThreadMember): ThreadToolProfile => ({
     sessionContext: crewSessionContext(member.prompt),
     contextWindow: member.contextWindow,
-    ...(member.maxBudgetUsd === undefined ? {} : { maxBudgetUsd: member.maxBudgetUsd }),
     ...(member.model === undefined ? {} : { model: member.model }),
     ...(member.effort === undefined ? {} : { effort: member.effort }),
     readOnly: member.kind !== "writer",

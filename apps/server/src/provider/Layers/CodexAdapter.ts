@@ -2292,7 +2292,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
     capabilities: {
       sessionModelSwitch: "in-session",
       inSessionModelOptions: ["reasoningEffort", "serviceTier", "fastMode"],
-      threadProfile: { tools: true, reportsSpend: false },
+      threadProfile: { tools: true },
     },
     startSession,
     sendTurn,

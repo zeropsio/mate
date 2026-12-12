@@ -52,7 +52,6 @@ import {
   reviewedWorkOf,
   runOn,
   seatOf,
-  sessionBudgetUsd,
   tasksInOrder,
   type CrewState,
   type MemberRecord,
@@ -222,7 +221,6 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
       const hostsCrewTools = agent?.threadProfile?.tools === true;
       const current = (yield* inputs.generation(conversationId)) ?? 1;
       const shaped = generation === current ? yield* gateFor(state, member) : undefined;
-      const budget = sessionBudgetUsd(state);
       return Option.some({
         crew: crewIdOfOwner(state.ownerId),
         handle: member.handle,
@@ -244,7 +242,6 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
           crewTools: hostsCrewTools,
         },
         contextWindow: spec.context ?? CREW_CONTEXT_DEFAULT,
-        ...(budget === null ? {} : { maxBudgetUsd: budget }),
         ...(member.model === null ? {} : { model: member.model }),
         ...(member.effort === null ? {} : { effort: member.effort }),
         // A shaped writer works in its lane; readers and the lead work in the tree itself.

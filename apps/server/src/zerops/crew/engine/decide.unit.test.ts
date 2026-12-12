@@ -467,37 +467,6 @@ it("CD135: In a run, a crewmate whose request to show its copy on dev waits on t
   expect([waiting, w.turns("backend")]).toEqual([["task"], ["task", "answer"]]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | reachedLimit(b.state, run, b.now) === "budget" → reachedLimit(b.state, run, b.now) === "time"
-it("CD8: A turn its agent ends at the run's budget stops its task at the budget, and is never sent again", () => {
-  const w = new CrewWorld();
-  w.apply(home(reader("reviewer")));
-  w.press({ _tag: "start", ...OPTIONS, budgetUsd: 0.05 }, OTHER);
-  newTask(w, "reviewer", "Read it");
-  w.run("reviewer");
-  w.end(
-    "reviewer",
-    { kind: "failed", reason: "Reached maximum budget ($0.05)", next: null },
-    { costUsd: 0.054 },
-  );
-  expect([
-    w.turns("reviewer"),
-    w.task(1).state,
-    w.task(1).midway?.ending,
-    w.state.run?.spentUsd,
-  ]).toEqual([["task"], "working", "budget", 0.054]);
-});
-
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (!sessionHadTurn(member.session)) continue; → if (member.session.running === null) continue;
-it("CD79: A run's start opens no new session for a crewmate whose session has had no turn yet, and one that has had a turn goes on in a new session", () => {
-  const w = new CrewWorld();
-  w.apply(home(writer("backend"), reader("reviewer")));
-  newTask(w, "reviewer", "Read it");
-  w.run("reviewer");
-  w.end("reviewer");
-  run(w, "person");
-  expect([sessions(w, "backend"), sessions(w, "reviewer")]).toEqual([0, 1]);
-});
-
 // witness: apps/server/src/zerops/crew/engine/decide.turns.ts | if (steer === undefined) { → if (steer !== undefined) {
 it("CD150: A crewmate whose brief or job changed since its session opened, the lead included, takes its next turn in a new session on the current versions; breaks: the lead plans the crew's new goal from the brief its session started with", () => {
   const w = new CrewWorld();
@@ -1486,10 +1455,14 @@ it("CD92: A person's message to a reader closes once the reader reports and is f
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | whileSettingUp: true, →
-it("CD100: Starting a new crew from its card starts the lead on the saved goal under the chosen limits while the builders' copies are made. The run names the card and its conversation, and approved work waits for its copy. Breaks: the setup applies but sits idle until a second chat request", () => {
+it("CD100: Starting a new crew from its card starts the lead on the saved goal while the builders' copies are made. The run names the card and its conversation, and approved work waits for its copy. Breaks: the setup applies but sits idle until a second chat request", () => {
   const w = new CrewWorld();
-  const definition = { ...home(lead(), writer("backend")), ask: "game-card" };
-  const options = { ...OPTIONS, budgetUsd: 5, timeLimitHours: 8, leadMayStart: true } as const;
+  const definition = {
+    ...home(lead(), writer("backend")),
+    ask: "game-card",
+    leadAsksFirst: false,
+  } as const;
+  const options = OPTIONS;
   const from = { conversationId: "mate-thread" };
   const apply = { _tag: "apply", start: { ask: definition.ask, from, options } } as const;
 
@@ -1515,10 +1488,10 @@ it("CD100: Starting a new crew from its card starts the lead on the saved goal u
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (b.state.starting === null) tellGoal(b, goal, as); →
-it("CD109: Starting Crew setup with a goal sends that goal to the lead once under the chosen limits, and its builders wait for plan approval", () => {
+it("CD109: Starting Crew setup with a goal sends that goal to the lead once, and its builders wait for plan approval", () => {
   const w = new CrewWorld();
   const definition = home(lead(), writer("backend"));
-  const options = { ...OPTIONS, budgetUsd: 5, timeLimitHours: 8 } as const;
+  const options = OPTIONS;
   const apply = { _tag: "apply", start: { options } } as const;
   expect(w.press(apply, OTHER, definition)._tag).toBe("Accept");
   expect(w.state.run).toMatchObject({ state: "running", options });
@@ -1544,7 +1517,7 @@ it("CD159: A crew set up by hand starts its first run from the conversation its 
   const w = new CrewWorld();
   const definition = home(lead(), writer("backend"));
   const from = { conversationId: "mate-thread" };
-  const options = { ...OPTIONS, budgetUsd: 5, timeLimitHours: 8 } as const;
+  const options = OPTIONS;
   const inDraft = { _tag: "apply", start: { options, draft: { number: 3 } } } as const;
   expect(w.press(inDraft, OTHER, definition)._tag).toBe("Reject");
   expect(w.press({ _tag: "apply", start: { options, from } }, OTHER, definition)._tag).toBe(
@@ -3270,8 +3243,8 @@ it.effect(
 /** A run whose lead starts its own pieces, its builder at work on the person's #1. */
 const leadPlans = (...plan: ReadonlyArray<{ readonly title: string; dependsOn?: string[] }>) => {
   const w = new CrewWorld();
-  w.apply(home(lead(), writer("backend"), reader("reviewer")));
-  w.press({ _tag: "start", ...LEAD_LANDS, leadMayStart: true }, OTHER);
+  w.apply({ ...home(lead(), writer("backend"), reader("reviewer")), leadAsksFirst: false });
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
   w.quiet();
   newTask(w, "backend", "Mine");
   w.start("backend");

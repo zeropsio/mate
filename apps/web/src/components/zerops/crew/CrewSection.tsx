@@ -50,7 +50,6 @@ import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { TAKEN_TASK_PRESSES } from "../projectAutomation/taskBoard.logic";
 import { CrewLineUp } from "../primitives";
-import { CrewTaskLimits, type CrewValuesRow } from "./CrewTaskLimits";
 
 /** Why this viewer may not run or change the crew, and the one way out where there is one. */
 export interface CrewLockRow {
@@ -69,9 +68,8 @@ export interface CrewGiveTask {
 export interface CrewCardPresses {
   /** A press is on its way: the line's presses wait. */
   readonly busy: boolean;
-  /** *Give it a task*: what each task holds, the Board's tasks, and that a Give is on its way. */
+  /** *Give it a task*: the Board's tasks, and that a Give is on its way. */
   readonly give: {
-    readonly limits: CrewValuesRow;
     readonly tasks: ReadonlyArray<CrewGiveTask>;
     readonly giving: boolean;
     readonly onGive: (taskId: string) => void;
@@ -575,14 +573,6 @@ function GivePress({ off, presses }: { readonly off: boolean; readonly presses: 
               </Button>
             </div>
           )}
-          <div className="flex flex-col gap-2">
-            <Text className="px-2" variant="label">
-              {CREW_WORDS.mayUse}
-            </Text>
-            <div className="ps-2">
-              <CrewTaskLimits {...give.limits} />
-            </div>
-          </div>
           <div className="flex flex-col gap-2">
             {/* Backlog heads only the tasks it holds: with none, the line stands alone. */}
             {give.tasks.length === 0 ? null : (

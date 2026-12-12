@@ -129,8 +129,6 @@ export type CrewRunPressAction =
   | { readonly kind: "start" }
   | { readonly kind: "review"; readonly taskId: string }
   | { readonly kind: "command"; readonly command: CrewCommand }
-  /** The run's limits, raised: the run dialog's resume. */
-  | { readonly kind: "goOn" }
   /** A new run on what is left, naming the card. */
   | { readonly kind: "finish" }
   | {
@@ -655,8 +653,10 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
             command: { _tag: "resume", runId: on.id },
           });
         case "limit":
+          // Past its usage stop with none of its own: its agent's own limit is the next stop.
           return press(CREW_RUN_PRESS.goOn, CREW_RUN_PRESS.goOnLine, {
-            kind: "goOn",
+            kind: "command",
+            command: { _tag: "resume", runId: on.id, stopAtUsagePercent: null },
           });
         case "late":
           return null;

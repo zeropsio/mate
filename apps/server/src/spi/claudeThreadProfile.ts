@@ -397,7 +397,6 @@ export function claudeQueryOptionsPatch(
     ...(profile.tools.length > 0
       ? { mcpServers: { crew: crewToolServer(profile.tools, runPromise) } }
       : {}),
-    ...(profile.maxBudgetUsd !== undefined ? { maxBudgetUsd: profile.maxBudgetUsd } : {}),
   };
 }
 

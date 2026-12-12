@@ -44,7 +44,6 @@ export interface ThreadToolProfile {
   readonly sessionContext: string;
   /** Tokens; each driver maps it (Claude: `autoCompactWindow`). */
   readonly contextWindow: number;
-  readonly maxBudgetUsd?: number;
   /**
    * Model slug as `ModelSelection.model` carries it. Applied when the
    * session starts and again on every turn, so a change takes effect at the
@@ -94,11 +93,6 @@ export interface ThreadProfileSupport {
    * runs the context, the gate, read-only and the overrides.
    */
   readonly tools: boolean;
-  /**
-   * Its turns report what they cost (`turn.completed`'s `totalCostUsd`), so a
-   * dollar budget over its threads can be kept.
-   */
-  readonly reportsSpend: boolean;
 }
 
 /**

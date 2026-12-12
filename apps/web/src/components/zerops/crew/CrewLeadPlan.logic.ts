@@ -4,12 +4,11 @@
  * waits for — and what its Accept sends for the run the crew is in.
  *
  * Accept lets the crew work on its own: a running run takes the plan into its
- * work; with no run on, a run starts first on the last run's limits — the
- * first time, the dialog asks for them; a paused run goes on first — through
- * the dialog when one of its limits stopped it, since it goes on only with
- * more. A plan accepted into a paused run would wait unseen (`planAccept`
- * only queues, and the lead's tasks start only in a running run), so Accept
- * never leaves it there.
+ * work; with no run on, a run starts first as the last run did — the first
+ * time, the dialog asks how it works; a paused run goes on first, one its
+ * usage stop paused past that stop. A plan accepted into a paused run would
+ * wait unseen (`planAccept` only queues, and the lead's tasks start only in a
+ * running run), so Accept never leaves it there.
  *
  * Pure: every word comes from the crew phrases; this module only arranges.
  */
@@ -78,16 +77,12 @@ export function crewPlanCommand(
 
 /**
  * What the plan's Accept does: commands sent one after another, or the run
- * dialog first — to start a first run, or to give a run a limit stopped more
- * — with the plan's accept once it has done its part.
+ * dialog first to start a first run, with the plan's accept once it has done
+ * its part.
  */
 type CrewPlanStart =
   | { readonly kind: "send"; readonly commands: ReadonlyArray<CrewCommand> }
-  | {
-      readonly kind: "dialog";
-      readonly dialog: "start" | "resume";
-      readonly after: CrewCommand;
-    };
+  | { readonly kind: "dialog"; readonly after: CrewCommand };
 
 export function crewPlanStart(
   run: CrewRun | null,
@@ -95,7 +90,7 @@ export function crewPlanStart(
 ): CrewPlanStart | null {
   const accept = crewPlanCommand("planAccept", taskIds);
   if (accept === null) return null;
-  if (run === null) return { kind: "dialog", dialog: "start", after: accept };
+  if (run === null) return { kind: "dialog", after: accept };
   switch (crewRunPhase(run)) {
     case "running":
     case "planning":
@@ -104,8 +99,12 @@ export function crewPlanStart(
     case "ended":
     case "stopped":
       return { kind: "send", commands: [{ _tag: "start", ...run.options }, accept] };
+    // Past its usage stop with none of its own, as the run card's Keep going goes on.
     case "limit":
-      return { kind: "dialog", dialog: "resume", after: accept };
+      return {
+        kind: "send",
+        commands: [{ _tag: "resume", runId: run.id, stopAtUsagePercent: null }, accept],
+      };
     case "paused":
       return { kind: "send", commands: [{ _tag: "resume", runId: run.id }, accept] };
   }

@@ -111,12 +111,9 @@ it("AK17: A crew card's Create crew saves the crew it proposed with its goal and
     place: undefined,
   }));
   const options = {
-    budgetUsd: "unlimited" as const,
-    timeLimitHours: 8,
     stopAtUsagePercent: 80,
     landing: "person" as const,
     devGrant: false,
-    leadMayStart: false,
   };
   const startOn = (
     places: { readonly devHosts: ReadonlyArray<string>; pools: string[] },
@@ -227,14 +224,7 @@ it("AK30: A crew card's builder starts with the check the card named for it, and
       mateTint: undefined,
     }),
     places,
-    options: {
-      budgetUsd: "unlimited",
-      timeLimitHours: 8,
-      stopAtUsagePercent: null,
-      landing: "person",
-      devGrant: false,
-      leadMayStart: false,
-    },
+    options: { stopAtUsagePercent: null, landing: "person", devGrant: false },
     from: { conversationId: "mate-thread" },
   });
   expect(
@@ -271,14 +261,7 @@ it("AK33: A crew card's builder starts with the setup the card named for it, and
       mateTint: undefined,
     }),
     places,
-    options: {
-      budgetUsd: "unlimited",
-      timeLimitHours: 8,
-      stopAtUsagePercent: null,
-      landing: "person",
-      devGrant: false,
-      leadMayStart: false,
-    },
+    options: { stopAtUsagePercent: null, landing: "person", devGrant: false },
     from: { conversationId: "mate-thread" },
   });
   expect(

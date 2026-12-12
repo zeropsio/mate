@@ -26,12 +26,12 @@ const moved = (to: CrewTaskState, counters = c(), parked?: string) => ({
   ...(parked ? { parked } : {}),
 });
 
-// witness: apps/server/src/zerops/crew/crewMachines.ts | input.source === "lead" && !input.leadMayStart → input.source === "lead" && input.leadMayStart
-it("CM1: A task the lead plans waits as a proposal for the person's Start unless the run lets the lead start tasks; a task from the person or from a message is queued at once, and Start queues a proposal", () => {
-  expect(initialTaskState({ source: "you", leadMayStart: false })).toBe("queued");
-  expect(initialTaskState({ source: "message", leadMayStart: false })).toBe("queued");
-  expect(initialTaskState({ source: "lead", leadMayStart: false })).toBe("proposed");
-  expect(initialTaskState({ source: "lead", leadMayStart: true })).toBe("queued");
+// witness: apps/server/src/zerops/crew/crewMachines.ts | input.source === "lead" && input.leadAsksFirst → input.source === "lead" && !input.leadAsksFirst
+it("CM1: A task the lead plans waits as a proposal for the person's Start while the lead asks first; a task from the person or from a message is queued at once, and Start queues a proposal", () => {
+  expect(initialTaskState({ source: "you", leadAsksFirst: true })).toBe("queued");
+  expect(initialTaskState({ source: "message", leadAsksFirst: true })).toBe("queued");
+  expect(initialTaskState({ source: "lead", leadAsksFirst: true })).toBe("proposed");
+  expect(initialTaskState({ source: "lead", leadAsksFirst: false })).toBe("queued");
   expect(taskTransition({ state: "proposed", counters: c() }, { type: "accept" })).toEqual(
     moved("queued"),
   );
@@ -261,20 +261,10 @@ it("CM15: Stop ends a run that is running or paused; a run pauses only while run
     to: "paused",
     reason: "admission",
   });
-  expect(runTransition("running", { type: "pause", reason: "budget" })).toEqual({
-    kind: "moved",
-    to: "paused",
-    reason: "budget",
-  });
   expect(runTransition("running", { type: "pause", reason: "usage" })).toEqual({
     kind: "moved",
     to: "paused",
     reason: "usage",
-  });
-  expect(runTransition("running", { type: "pause", reason: "time-limit" })).toEqual({
-    kind: "moved",
-    to: "paused",
-    reason: "time-limit",
   });
   expect(runTransition("paused", { type: "resume", admitted: true })).toEqual({
     kind: "moved",
@@ -330,63 +320,37 @@ it("CM17: A held claim is released by the crewmate's report, the person's press 
 });
 
 // witness: apps/server/src/zerops/crew/crewMachines.ts | input.run?.state === "paused" → input.run?.state === "running"
-it("CM18: A turn the run's spending limit ended ends its task's attempt as out of budget; a turn interrupted under a paused run as paused with the run, under a stopped run as stopped with it, otherwise as interrupted; a failed turn as failed, and a completed one as ended without a report", () => {
-  const limits = { budgetUsd: 20, timeLimitHours: 8, stopAtUsagePercent: 80 };
+it("CM18: A turn interrupted under a paused run ends its task's attempt as paused with the run, under a stopped run as stopped with it, otherwise as interrupted; a failed turn as failed, and a completed one as ended without a report", () => {
+  const stopAtUsagePercent = 80;
   expect(
-    attemptEndingOf({
-      state: "completed",
-      terminalReason: undefined,
-      errorMessage: undefined,
-      run: undefined,
-    }).ending,
+    attemptEndingOf({ state: "completed", errorMessage: undefined, run: undefined }).ending,
   ).toBe("no-report");
   expect(
     attemptEndingOf({
-      state: "completed",
-      terminalReason: "budget_exhausted",
-      errorMessage: undefined,
-      run: { state: "paused", reason: "budget", limits },
-    }).ending,
-  ).toBe("budget");
-  expect(
-    attemptEndingOf({
       state: "interrupted",
-      terminalReason: undefined,
       errorMessage: undefined,
-      run: { state: "paused", reason: "person", limits },
+      run: { state: "paused", reason: "person", stopAtUsagePercent },
     }).ending,
   ).toBe("run-paused");
   expect(
     attemptEndingOf({
       state: "cancelled",
-      terminalReason: undefined,
       errorMessage: undefined,
-      run: { state: "stopped", reason: null, limits },
+      run: { state: "stopped", reason: null, stopAtUsagePercent },
     }).ending,
   ).toBe("run-stopped");
   expect(
     attemptEndingOf({
       state: "interrupted",
-      terminalReason: undefined,
       errorMessage: undefined,
-      run: { state: "running", reason: null, limits },
+      run: { state: "running", reason: null, stopAtUsagePercent },
     }).ending,
   ).toBe("interrupted");
   expect(
-    attemptEndingOf({
-      state: "interrupted",
-      terminalReason: undefined,
-      errorMessage: undefined,
-      run: undefined,
-    }).ending,
+    attemptEndingOf({ state: "interrupted", errorMessage: undefined, run: undefined }).ending,
   ).toBe("interrupted");
   expect(
-    attemptEndingOf({
-      state: "failed",
-      terminalReason: undefined,
-      errorMessage: "Overloaded",
-      run: undefined,
-    }).ending,
+    attemptEndingOf({ state: "failed", errorMessage: "Overloaded", run: undefined }).ending,
   ).toBe("failed");
 });
 

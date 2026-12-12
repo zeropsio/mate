@@ -33,12 +33,9 @@ it("AK12: A crew run and a crew setup card hand the Draft their fence names to t
   ]).toEqual([draft, draft, undefined, null, null]);
 
   const options = {
-    budgetUsd: 5,
-    timeLimitHours: 1,
     stopAtUsagePercent: null,
     landing: "lead",
     devGrant: false,
-    leadMayStart: true,
   } as const;
   const start = { _tag: "start", ...options } as const;
   const card = { key: "card-a", from: { conversationId: ThreadId.make("chat") } };
@@ -99,12 +96,9 @@ it("AK-PINITEM: A crew run card's Start names the conversation's item the card s
 it("AK34: A crew run card's Start builds in the Draft the card chose for it, and on main where the person picked main over that Draft; a Draft the fence named has no main to pick; breaks: Start ignores the person's pick and the crew builds in a Draft they turned down", () => {
   const start = {
     _tag: "start",
-    budgetUsd: "unlimited",
-    timeLimitHours: 8,
     stopAtUsagePercent: 80,
     landing: "person",
     devGrant: false,
-    leadMayStart: false,
   } as const;
   const card = { key: "card-a", from: { conversationId: ThreadId.make("chat") } };
   const draft = { repo: "app", number: 5 };

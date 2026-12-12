@@ -339,12 +339,9 @@ const appliedCrew: CrewSnapshot = {
     spentUsd: 6.4,
     usagePercent: 54,
     options: {
-      budgetUsd: 20,
-      timeLimitHours: 8,
       stopAtUsagePercent: 80,
       landing: "person",
       devGrant: false,
-      leadMayStart: false,
     },
   },
   attention: [

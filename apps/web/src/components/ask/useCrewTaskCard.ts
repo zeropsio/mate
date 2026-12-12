@@ -6,15 +6,11 @@
  * picked, and what came of it (`useCrewRunOffer`). A card reads these and decides nothing.
  */
 import type { CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import { type CrewMeter, crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import {
-  type CrewMeter,
-  type CrewSpend,
-  crewMetered,
-  crewShowsPlan,
-  crewSpendOf,
-} from "@t3tools/client-runtime/zerops/crew/crewMeter";
-import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { crewStartOf } from "@t3tools/client-runtime/zerops/crew/crewValues";
+  crewRunActive,
+  crewStartOptions,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -30,7 +26,6 @@ import { useMemo, useState } from "react";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useServerConfigs } from "~/state/entities";
 import { withBrief } from "~/zerops/crew/crewHome";
-import { useCrewValues } from "~/zerops/crew/crewValues";
 import { useCrew } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import {
@@ -110,7 +105,7 @@ export interface CrewRunOffer {
   readonly refused: string | null;
   /** The task in its goal's own first words. */
   readonly title: string;
-  /** Saves the goal as the crew's brief and starts the crew on it, on the values the card holds. */
+  /** Saves the goal as the crew's brief and starts the crew on it (`crewStartOptions`). */
   readonly start: () => void;
 }
 
@@ -139,15 +134,12 @@ export function useCrewRunOffer({
   const commands = useCrewCommand(environmentId, mate?.tint, snapshot?.crewId ?? "");
   const access = useCrewAccess(environmentId, snapshot);
   const reviewer = useCrewReviewer(mate?.projectId);
-  const [values, pickValues] = useCrewValues(environmentId, snapshot?.run ?? null);
   const providers = useServerConfigs().get(environmentId)?.providers;
   // The press taken, until the crew names this card's run; a refusal ends it and is said in place.
   const [pressed, setPressed] = useState<{ readonly refused: string | null } | null>(null);
-  // The crew's logins, once its feed is read: until then its spend is offered as it would be unread.
+  // The crew's logins, once its feed is read: until then its usage stop is set as it would be unread.
   const logins = snapshot === null ? undefined : snapshot.crewmates.map((row) => row.login.id);
   const meter: CrewMeter = logins === undefined ? "unknown" : crewMetered(logins, providers);
-  const spend: CrewSpend =
-    logins === undefined ? { kind: "pick" } : crewSpendOf(meter, logins, providers);
   const hasLead = snapshot?.crewmates.some((crewmate) => crewmate.kind === "lead") === true;
   const brief = crewRunBrief(ask);
   const start = async () => {
@@ -155,7 +147,8 @@ export function useCrewRunOffer({
     const started =
       (await saveCrewGoal(ask)(commands)) &&
       (await commands.send({
-        ...crewStartOf(values, { hasLead, spend, showsPlan: crewShowsPlan(meter) }),
+        _tag: "start",
+        ...crewStartOptions(meter),
         ask: ask.key,
         from,
         ...(draft === undefined ? {} : { draft }),
@@ -187,7 +180,6 @@ export function useCrewRunOffer({
           }),
           you: reviewer,
           jobs: null,
-          limits: { values, spend, onPick: pickValues },
           held: closed ? (where?.words ?? null) : hasLead ? null : CREW_WORDS.giveOff,
           where: closed ? null : (where?.words ?? null),
           missing: [],
