@@ -70,9 +70,11 @@ export function mateFeedAsyncAtom<F extends MateFeedFamily>(key: MateFeedKey<F>)
   );
 }
 
-class MateFeedReadFailed extends Schema.TaggedError<MateFeedReadFailed>()("MateFeedReadFailed", {
-  message: Schema.String,
-}) {}
+/** A feed read that failed; `cut`: no answer came (the Mate or the connection went, or time ran out). */
+export class MateFeedReadFailed extends Schema.TaggedError<MateFeedReadFailed>()(
+  "MateFeedReadFailed",
+  { message: Schema.String, cut: Schema.Boolean },
+) {}
 function mateFeedFailure(failure: FailureReason | StaleReason): MateFeedReadFailed {
   if (failure.kind === "revalidation-failed") failure = failure.failure;
   if (
@@ -82,6 +84,7 @@ function mateFeedFailure(failure: FailureReason | StaleReason): MateFeedReadFail
   )
     return new MateFeedReadFailed({
       message: "A current Mate answer is not available.",
+      cut: true,
     });
   return new MateFeedReadFailed({
     message:
@@ -90,6 +93,7 @@ function mateFeedFailure(failure: FailureReason | StaleReason): MateFeedReadFail
         : failure.kind === "transport" || failure.kind === "malformed"
           ? failure.detail
           : "The Mate could not report this detail.",
+    cut: failure.kind === "transport" || failure.kind === "offline" || failure.kind === "timeout",
   });
 }
 /**
@@ -105,7 +109,9 @@ export function readMateFeed<F extends MateFeedFamily>(
     Effect.gen(function* () {
       const host = registry.get(mateFeedReadsAtom);
       if (host === null)
-        return yield* Effect.fail(new MateFeedReadFailed({ message: "The account is not ready." }));
+        return yield* Effect.fail(
+          new MateFeedReadFailed({ message: "The account is not ready.", cut: false }),
+        );
       const release = host.hold(key);
       yield* Effect.addFinalizer(() => Effect.sync(release));
       host.retry(key);
@@ -119,7 +125,11 @@ export function readMateFeed<F extends MateFeedFamily>(
       );
       return yield* Effect.callback<MateFeedValues[F], MateFeedReadFailed>((resume) => {
         unlistenClose = host.onClose(() =>
-          resume(Effect.fail(new MateFeedReadFailed({ message: "This account has closed." }))),
+          resume(
+            Effect.fail(
+              new MateFeedReadFailed({ message: "This account has closed.", cut: false }),
+            ),
+          ),
         );
         const atom = host.data.project(mateFeed(key.family), key);
         unlisten = registry.subscribe(

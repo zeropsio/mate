@@ -642,6 +642,7 @@ export * from "./projections/mateFeeds.ts";
 export * from "./adapters/mateFeeds.ts";
 export type { MateFeedReading } from "./projections/mateFeeds.ts";
 export * from "./mateFeedReads.ts";
+export { pressFailureWords } from "./pressFailure.ts";
 export * from "./operations/mateActions.ts";
 export * from "./operations/executors/mateActions.ts";
 export * from "./mateActionReads.ts";

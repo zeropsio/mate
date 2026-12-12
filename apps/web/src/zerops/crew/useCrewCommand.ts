@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Known } from "@t3tools/client-runtime/zerops/knowledge";
 import { Atom } from "effect/reactivity";
-import { crewmatesOfMate } from "@t3tools/client-runtime/data";
+import { crewmatesOfMate, pressFailureWords } from "@t3tools/client-runtime/data";
 import type { MateCrewmate } from "@t3tools/shared/crewHome";
 /**
  * Presses on a crew surface, and the crew home's files for its editors.
@@ -24,7 +24,6 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   CrewCommandError,
-  EnvironmentAuthorizationError,
   type CrewCommand,
   type CrewCommandResult,
   type CrewCommandInput,
@@ -41,33 +40,25 @@ import { crewCommands, crewFilesAtom } from "./crewCommands";
 import { createCrewOn } from "./crewCreate";
 
 const isCrewCommandError = Schema.is(CrewCommandError);
-const isEnvironmentAuthorizationError = Schema.is(EnvironmentAuthorizationError);
 
-/** A failed crew request as the one sentence its surface shows. */
+/** A failed crew request as the one sentence its surface shows (`crewPressFailedWords`). */
 export function crewFailureSentence(cause: unknown): string {
-  if (isCrewCommandError(cause)) return crewRefusalSentence(cause.reason, cause.detail);
-  if (isEnvironmentAuthorizationError(cause)) return cause.message;
-  return "Something went wrong.";
+  return crewPressFailedWords(crewFailureCauseOf(cause));
 }
 
-/** The engine's reason for a refused request; `null` for any other failure. */
-function crewRefusalOf(cause: unknown): CrewRefusalReason | null {
-  return isCrewCommandError(cause) ? cause.reason : null;
-}
-
-/** A failed request as a surface keeps it: the engine's reason, and the source's own words. */
+/**
+ * A failed request as a surface keeps it: the engine's reason, and the source's own words
+ * (`pressFailureWords`); neither where nobody answered it.
+ */
 export interface CrewFailureCause {
   readonly reason: CrewRefusalReason | null;
   readonly detail: string | null;
 }
 
 function crewFailureCauseOf(cause: unknown): CrewFailureCause {
-  const detail = isCrewCommandError(cause)
-    ? cause.detail
-    : isEnvironmentAuthorizationError(cause)
-      ? cause.message
-      : null;
-  return { reason: crewRefusalOf(cause), detail };
+  return isCrewCommandError(cause)
+    ? { reason: cause.reason, detail: cause.detail }
+    : { reason: null, detail: pressFailureWords(cause) };
 }
 
 /** How long a refused press says so. */
