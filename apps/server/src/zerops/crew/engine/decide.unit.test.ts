@@ -916,6 +916,30 @@ it("CD-PLANNEDNOTHING: A lead woken to plan its run that again ends its turn wit
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (nobodyTakesPieces(b.state)) throw new Rejected("invalid-definition", NOBODY_TAKES_PIECES); → if (b.state.order.length === 0) throw new Rejected("invalid-definition", NOBODY_TAKES_PIECES);
+it("CD-LEADALONE: A crew with nobody but its lead starts no run, from its Start or from the card that sets it up, and its setup is refused saying the lead needs a crewmate to do the work; breaks: a lead-only crew starts a run its lead can never hand a piece to", () => {
+  const w = new CrewWorld();
+  const created = w.press({ _tag: "apply", start: { options: OPTIONS } }, OTHER, home(lead()));
+  const applied = w.state.applied;
+  w.apply(home(lead()));
+  const started = w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  expect([
+    created._tag === "Reject" ? created.rejection.reason : created._tag,
+    applied,
+    started._tag === "Reject" ? started.rejection.reason : started._tag,
+    w.state.run,
+  ]).toEqual(["invalid-definition", null, "invalid-definition", null]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (run !== undefined && nobodyTakesPieces(b.state)) stopRun(b, run.id); → if (run !== undefined && b.state.order.length === 0) stopRun(b, run.id);
+it("CD-LEFTALONE: A run on stops when its crew is left with nobody but its lead; breaks: the lead's run goes on with nobody to take a piece and nothing can move it", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), reader("reviewer")));
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  w.press({ _tag: "removeCrewmate", handle: "reviewer", discardUnlanded: false });
+  expect(w.state.run?.state).toBe("stopped");
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.turns.ts | review: task.review?.verdict === "accept" ? null : task.review → review: task.review
 it("CD16: A task back from rework is reviewed afresh, its earlier accept gone", () => {
   const w = new CrewWorld();
@@ -1082,7 +1106,7 @@ it("CD23: A copy whose lease had already ended is removed and says so", () => {
   expect(w.state.lastError?.text).toContain("Bob is removed");
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | b.state.order.length === 0) stopRun → b.state.order.length < 0) stopRun
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | membersInOrder(state).every((member) => member.kind === "lead"); → membersInOrder(state).some((member) => member.kind === "lead");
 it("CD-NOBODY: A run on, paused or running, stops when its crew loses its last crewmate; breaks: the Crew tab shows the crew at work with nobody in it, and it can be neither stopped nor removed", () => {
   const w = new CrewWorld();
   w.apply(home(reader("reviewer")));

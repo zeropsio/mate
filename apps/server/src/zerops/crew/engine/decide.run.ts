@@ -77,6 +77,7 @@ import {
   type TaskRecord,
 } from "./state.ts";
 import {
+  Rejected,
   wrongState,
   type Builder,
   userOf,
@@ -488,6 +489,7 @@ export const startRun = (
 ): void => {
   const { ask, from, whileSettingUp } = source;
   if (b.state.starting !== null) throw wrongState("the crew is getting its Draft's code");
+  if (nobodyTakesPieces(b.state)) throw new Rejected("invalid-definition", NOBODY_TAKES_PIECES);
   const moved = runTransition(runFrom(b.state.run), {
     type: "start",
     admitted: true,
@@ -1333,12 +1335,24 @@ export const resumeRun = (b: Builder, input: Extract<CrewCommand, { _tag: "resum
 };
 
 /**
- * A run needs a crewmate to work it: a crew left with nobody, by the editor's save or a crewmate's
- * removal, stops the run it had on, paused included, which nothing could end otherwise.
+ * A run's work is done by crewmates who take its pieces; its lead takes none. A crew with nobody
+ * else (none at all, or its lead alone) has nobody to work a run.
+ */
+const nobodyTakesPieces = (state: CrewState): boolean =>
+  membersInOrder(state).every((member) => member.kind === "lead");
+
+/** Why a crew with nobody to take a piece starts no run. */
+const NOBODY_TAKES_PIECES =
+  "a crew needs a crewmate besides its lead to do the work: add one, then start it";
+
+/**
+ * A run needs a crewmate to work it: a crew left with nobody to take a piece (`nobodyTakesPieces`),
+ * by the editor's save or a crewmate's removal, stops the run it had on, paused included, which
+ * nothing could move on otherwise.
  */
 export const stopRunOfNobody = (b: Builder): void => {
   const run = runOn(b.state);
-  if (run !== undefined && b.state.order.length === 0) stopRun(b, run.id);
+  if (run !== undefined && nobodyTakesPieces(b.state)) stopRun(b, run.id);
 };
 
 /**
