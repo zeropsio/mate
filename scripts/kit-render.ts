@@ -10,7 +10,9 @@ import * as NodeURL from "node:url";
 
 const dist = NodePath.resolve(import.meta.dirname, "../apps/web/dist");
 const mountBudgetMs = 20_000;
-const pageCount = 4;
+// Pages rendering at once. Rendering is CPU bound: on CI's 4-vCPU runner 6 pages finish the states
+// in about 96 s, 4 pages in 107 s, and 8 no sooner than 6.
+const pageCount = 6;
 const mimeTypes: Readonly<Record<string, string>> = {
   ".css": "text/css",
   ".html": "text/html",
