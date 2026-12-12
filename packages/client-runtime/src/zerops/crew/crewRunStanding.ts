@@ -1281,15 +1281,21 @@ const ofOtherCrew = (id: string) => id.includes("/");
 
 /**
  * The crewmate a digest row or piece names, in its own crew: one of this crew's seats, or for
- * another crew's (`ofOtherCrew`) one of the Mate's other crews' crewmates. Handles repeat across
- * crews, so every list of what waits names a row's crewmate through this, never by handle alone.
+ * another crew's (`ofOtherCrew`) one of the Mate's other crews' crewmates. A crewmate is the Mate's,
+ * seated in any of its crews by one handle, and the Mate sends another crew's crewmate in `others`
+ * only where this crew seats no such handle: another crew's row naming a handle this crew seats is
+ * that same crewmate. Every list of what waits names a row's crewmate through this, never by handle
+ * alone.
  */
 export function crewDigestSeat<Seat extends { readonly id: string }>(
   standing: { readonly seats: ReadonlyArray<Seat>; readonly others: ReadonlyArray<Seat> },
   handle: string | null,
   id: string,
 ): Seat | undefined {
-  return (ofOtherCrew(id) ? standing.others : standing.seats).find((seat) => seat.id === handle);
+  const named = (seat: Seat) => seat.id === handle;
+  return ofOtherCrew(id)
+    ? (standing.others.find(named) ?? standing.seats.find(named))
+    : standing.seats.find(named);
 }
 
 function overviewStanding({ overview, mine, current }: CrewRunOverview) {

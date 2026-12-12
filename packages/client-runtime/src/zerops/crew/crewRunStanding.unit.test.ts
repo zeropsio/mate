@@ -429,3 +429,28 @@ it("CA-OTHERCREW: The menu and Needs you name another crew's piece and row by th
       menu === undefined ? null : crewDigestSeat(menu, "kai", "crew-b/ready-to-land:task-1")?.name,
   }).toEqual({ need: "Kai", ready: ["Kai", builder.displayName], leadMark: null, row: "Kai" });
 });
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     ? (standing.others.find(named) ?? standing.seats.find(named)) →     ? standing.others.find(named)
+it("CA-SAMEMATE: Another crew's row naming a crewmate this crew also seats, whom the Mate sends once, is named by that crewmate with its own face; breaks: Needs you reads a lowercase handle under the Mate's face for a builder two crews share", () => {
+  const seat = (mate: typeof lead) => ({
+    handle: mate.handle,
+    displayName: mate.displayName,
+    tint: mate.tint,
+    lead: mate.handle === lead.handle,
+    threadId: null,
+    threadKind: null,
+    loginKey: null,
+  });
+  const digest = {
+    crewmates: [seat(lead), seat(builder)],
+    attention: [
+      { id: "crew-b/stalled:task-2", kind: "stalled", handle: builder.handle, crew: "crew-b" },
+    ],
+    readyTasks: [],
+    personLands: true,
+  } satisfies CrewDigest;
+  const menu = crewRunStanding({ overview: digest, current: true, mine: true }, null);
+  const named =
+    menu === undefined ? undefined : crewDigestSeat(menu, builder.handle, "crew-b/stalled:task-2");
+  expect([named?.name, named?.tint]).toEqual([builder.displayName, builder.tint]);
+});
