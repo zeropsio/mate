@@ -71,7 +71,7 @@ it("CS-DROPROW: A chat's change HQ closed without merging keeps its card as the 
   ]);
   expect(drawn).toEqual([
     [true, "Dropped"],
-    [false, "in main"],
+    [false, "not live yet"],
   ]);
 });
 

@@ -352,7 +352,7 @@ const working = "building";
 const turn = "waits its turn";
 const untaken = "not taken";
 const checked = "checked";
-const inMain = "in main";
+const inMain = "not live yet";
 /** A merged change that no release has taken live yet. */
 export const NOT_LIVE_WORD = "merged · not live yet";
 const live = (tag?: string) => (tag === undefined ? "live" : `live in ${tag}`);
@@ -588,8 +588,7 @@ export const WORK_CELLS = {
         ? `GitHub is disconnected for ${repo}. Reconnect it in Settings › Git.`
         : "Waits for an organisation owner or admin to reconnect GitHub.",
     ),
-  M1: ({ stage }) =>
-    running(stage?.word ?? "in main · going to Stage", "In main. Stage is building it."),
+  M1: ({ stage }) => running(stage?.word ?? "going to Stage", "Merged. Stage is building it."),
   M1g: ({ stage }) =>
     stage?.tone === "busy"
       ? running(stage.word ?? inMain, stage.text)
@@ -600,12 +599,12 @@ export const WORK_CELLS = {
       because("Stage couldn’t build main with it", reason) + " Production is untouched.",
     ),
   M6: () => quiet(inMain, "Working out what the next release carries…"),
-  M7: () => quiet(inMain, "In main. The selected release doesn’t carry it."),
+  M7: () => quiet(inMain, "Merged. The selected release doesn’t carry it."),
   M10: () => quiet(inMain, "Production runs outside Mate, which has no release for this work."),
   M14b: () => quiet(inMain),
-  M15: () => quiet(inMain, "In main."),
+  M15: () => quiet(inMain, "Merged."),
   M16: () => quiet(inMain, "Whether Production has it isn’t known."),
-  M19: () => quiet(inMain, "In main. Nothing can be released yet."),
+  M19: () => quiet(inMain, "Merged. Nothing can be released yet."),
   L1: (input) => quiet(live(input.tag), liveLine(input)),
   L2: ({ tag }) => quiet(live(tag), `Live since ${tag}; later releases kept it.`),
   L3: () => quiet("on Production? Unknown", "Production now runs a deploy Mate didn’t make."),

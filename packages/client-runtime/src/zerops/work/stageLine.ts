@@ -173,7 +173,7 @@ function gitLine(stage: GitStage, reader: StageReader): StageLine {
     return {
       ...base,
       tone: watching ? "busy" : undefined,
-      text: reader.kind === "work" ? `In main. ${text}` : text,
+      text: reader.kind === "work" ? `Merged. ${text}` : text,
       word: word(watching ? "running" : "unconfirmed"),
     };
   }
@@ -253,7 +253,7 @@ export function stageLine(
         tone: "busy",
         word: work ? `in main · ${GOING}` : `merged · ${GOING}`,
         text: work
-          ? "In main. Stage is building it, and you can close this while it runs."
+          ? "Merged. Stage is building it, and you can close this while it runs."
           : board
             ? state.title === undefined
               ? "building main"
