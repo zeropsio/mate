@@ -1120,7 +1120,8 @@ export function useConversationSend(input: ConversationSendInput) {
         }
       }
 
-      sendTurnReceipts?.accepted(environmentId, messageIdForSend);
+      // The head its conversation took it at: its row says it once it gets there (`sentAsk`).
+      sendTurnReceipts?.accepted(environmentId, messageIdForSend, startResult.value.sequence);
       // A queued request's asker hears here, as its message leaves the queue with its turn.
       tellSendOutcome(messageIdForSend, { kind: "sent" });
       input.onTurnAccepted(messageIdForSend);

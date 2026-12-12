@@ -4,19 +4,10 @@ import type { AccountStore } from "../../store.ts";
 import { sentAsk } from "../../projections/sentAsk.ts";
 import type { SentAsk } from "../mateSendTurn.ts";
 
-export function makeSendTurnReceipts(
-  store: AccountStore,
-  registry: AtomRegistry.AtomRegistry,
-  observe?: (
-    environmentId: string,
-    threadId: string,
-    seen: (messageIds: ReadonlyArray<string>) => void,
-  ) => () => void,
-) {
+export function makeSendTurnReceipts(store: AccountStore, registry: AtomRegistry.AtomRegistry) {
   let closed = false;
   // Only own-action identities are indexed here. Words and outcomes live in operation records.
   const environments = new Set<string>();
-  const observations = new Map<string, () => void>();
   const latest = Atom.family((environmentId: string) =>
     Atom.make<string | null>(null).pipe(
       Atom.keepAlive,
@@ -25,13 +16,9 @@ export function makeSendTurnReceipts(
   );
   const requestId = (environmentId: string, messageId: string) =>
     JSON.stringify(["send", environmentId, messageId]);
-  const receipt = (id: string, succeeded: boolean) => {
+  const receipt = (id: string, seq: number | undefined, withdrawn: boolean) => {
     const record = store.state().operations.get(id);
     if (record?.intent.kind !== "mate-send-turn") return;
-    if (succeeded) {
-      observations.get(id)?.();
-      observations.delete(id);
-    }
     store.dispatch({
       kind: "operation-receipt",
       receipt: {
@@ -40,9 +27,9 @@ export function makeSendTurnReceipts(
         executor: "mate",
         affected: [],
         handles: [record.intent.messageId],
-        acceptance: { kind: "accepted" },
-        outcome: succeeded
-          ? { kind: "succeeded", evidence: "This exact message appeared in its conversation." }
+        acceptance: { kind: "accepted", ...(seq === undefined ? {} : { result: { seq } }) },
+        outcome: withdrawn
+          ? { kind: "cancelled", evidence: "Its person took it back before an agent had it." }
           : { kind: "pending" },
       },
     });
@@ -58,26 +45,24 @@ export function makeSendTurnReceipts(
       });
       environments.add(environmentId);
       registry.set(latest(environmentId), id);
-      if (observe !== undefined && !observations.has(id)) {
-        const release = observe(environmentId, intent.threadId, (ids) => {
-          if (!closed && ids.includes(intent.messageId)) receipt(id, true);
-        });
-        if (store.state().operations.get(id)?.receipt?.outcome.kind === "succeeded") release();
-        else observations.set(id, release);
-      }
     },
-    accepted(environmentId: string, messageId: string) {
-      if (!closed) receipt(requestId(environmentId, messageId), false);
+    /**
+     * Its conversation took it at `seq`, the head the engine answered with: the conversation's row
+     * says it once it reaches that head (`mateSendTurn.reflected`).
+     */
+    accepted(environmentId: string, messageId: string, seq: number | undefined) {
+      if (!closed) receipt(requestId(environmentId, messageId), seq, false);
+    },
+    /** Taken back while it waited: it was never said, so it is no longer the last word. */
+    withdrawn(environmentId: string, messageId: string) {
+      if (!closed) receipt(requestId(environmentId, messageId), undefined, true);
     },
     failed(environmentId: string, messageId: string, mayHaveSent = true) {
       if (closed) return;
       if (!mayHaveSent) {
-        const id = requestId(environmentId, messageId);
-        observations.get(id)?.();
-        observations.delete(id);
         store.dispatch({
           kind: "operation-unsent",
-          requestId: id,
+          requestId: requestId(environmentId, messageId),
           reason: "The turn command was not sent; its words were restored to the draft.",
         });
         return;
@@ -99,8 +84,6 @@ export function makeSendTurnReceipts(
       closed = true;
       for (const environmentId of environments) registry.set(latest(environmentId), null);
       environments.clear();
-      for (const release of observations.values()) release();
-      observations.clear();
     },
   };
 }
