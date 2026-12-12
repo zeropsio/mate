@@ -83,6 +83,7 @@ import { Badge } from "~/components/ui/badge";
 import { Loading } from "~/components/ui/loading";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
+import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 
 interface ZeropsDataPanelProps {
   readonly threadRef: ScopedThreadRef | null;
@@ -140,12 +141,6 @@ const ASSUMED_WIDTH_INLINE = 420;
 /** Stable empty prefix, so a service without a collapsed level keeps one identity across renders. */
 const EMPTY_PREFIX: ReadonlyArray<string> = [];
 
-function copyToClipboard(text: string): void {
-  const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
-  if (clipboard?.writeText === undefined) return;
-  void clipboard.writeText(text);
-}
-
 export function ZeropsDataPanel({
   threadRef,
   service,
@@ -155,6 +150,7 @@ export function ZeropsDataPanel({
   onToggleMaximized,
   widthForTest,
 }: ZeropsDataPanelProps) {
+  const { copyToClipboard } = useCopyToClipboard<void>({ target: "value" });
   const environmentId = threadRef?.environmentId ?? null;
   // Read the console's availability before opening its subscriptions.
   const environment = useEnvironment(environmentId)?.serverConfig?.environment;

@@ -13,6 +13,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
 import { RealName } from "../../ui/real-name";
 import { Row } from "../../ui/row";
 import { Text } from "../../ui/text";
+import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { mateAddressesRead } from "~/zerops/appAddressesRead.logic";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
@@ -139,19 +140,15 @@ function narrowed(addresses: ReadonlyArray<AppAddress>, narrow: Narrow) {
 function SitesList({ groupId, narrow }: { readonly groupId: string; readonly narrow: Narrow }) {
   const application = useApplicationPlaces(groupId);
   const { addresses, read, unreadMates } = useApplicationAddresses(groupId, application);
-  const [copied, setCopied] = useState<string | undefined>(undefined);
-  const copy = (address: AppAddress) => {
-    // Copied is said only once the clipboard took it; a refused write says nothing.
-    navigator.clipboard?.writeText(address.url).then(
-      () => {
-        setCopied(address.key);
-        setTimeout(() => {
-          setCopied((current) => (current === address.key ? undefined : current));
-        }, COPIED_MS);
-      },
-      () => undefined,
-    );
-  };
+  const [copiedKey, setCopiedKey] = useState<string | undefined>(undefined);
+  // Copied is said only once the clipboard took it; a refused write says nothing.
+  const { copyToClipboard, isCopied } = useCopyToClipboard<string>({
+    timeout: COPIED_MS,
+    target: "address",
+    onCopy: setCopiedKey,
+  });
+  const copy = (address: AppAddress) => copyToClipboard(address.url, address.key);
+  const copied = isCopied ? copiedKey : undefined;
   const listed = narrowed(addresses, narrow);
   const shown =
     narrow.kind === "mate" ? mateAddressesRead(read, unreadMates, narrow.mateProjectId) : read;

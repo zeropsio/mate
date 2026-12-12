@@ -269,6 +269,7 @@ import { XIcon } from "lucide-react";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { stackedThreadToast, toastManager } from "~/lib/toasts";
+import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { projectScriptIdFromCommand } from "~/projectScripts";
 import { getProviderModelCapabilities } from "../providerModels";
 import {
@@ -3193,18 +3194,7 @@ function ConversationView(props: ChatViewProps) {
     activeTerminalLabelsById,
   });
   const copyRightPanelFilePath = useCallback((relativePath: string) => {
-    if (typeof window === "undefined" || !navigator.clipboard?.writeText) {
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: "Failed to copy path",
-          description: "Clipboard API unavailable.",
-        }),
-      );
-      return;
-    }
-
-    void navigator.clipboard.writeText(relativePath).then(
+    void writeTextToClipboard(relativePath, "path").then(
       () => {
         toastManager.add({
           type: "success",

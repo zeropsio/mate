@@ -2,6 +2,7 @@ import { gitCredentials } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
+import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { captureAccountLifetime } from "./accountLifetime";
 import { useSettingsReadHost } from "./accountSettingsReads";
 import { useAccountOrgId, useAccountStoreForAdapters } from "./ZeropsAccountData";
@@ -36,7 +37,7 @@ export function useGitCredentials(appId: string) {
     onCopy: () => {
       const current = captureAccountLifetime();
       if (state.action.kind !== "issued") return;
-      void navigator.clipboard.writeText(state.action.credential.token).then(
+      void writeTextToClipboard(state.action.credential.token, "password").then(
         () => {
           if (current()) setCopied("Password copied.");
         },

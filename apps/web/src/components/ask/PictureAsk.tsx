@@ -31,6 +31,7 @@ import {
 } from "./pictureAsk.logic";
 import { Text } from "~/components/ui/text";
 import { PictureFrame } from "~/components/ui/picture-frame";
+import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { Fact, Facts } from "~/components/ui/facts";
 
 interface PictureAskScope {
@@ -328,7 +329,10 @@ function PictureWords({
   readonly words: string;
   readonly copy?: boolean;
 }) {
-  const [copied, setCopied] = useState(false);
+  const { copyToClipboard, isCopied: copied } = useCopyToClipboard({
+    timeout: 1500,
+    target: label,
+  });
   return (
     <figure className="grid min-w-0 gap-1">
       <Text
@@ -338,19 +342,7 @@ function PictureWords({
       >
         {label}
         {copy ? (
-          <Button
-            onClick={() =>
-              void navigator.clipboard.writeText(words).then(
-                () => {
-                  setCopied(true);
-                  window.setTimeout(() => setCopied(false), 1500);
-                },
-                () => undefined,
-              )
-            }
-            size="sm"
-            variant="ghost"
-          >
+          <Button onClick={() => copyToClipboard(words)} size="sm" variant="ghost">
             {copied ? "Copied" : "Copy"}
           </Button>
         ) : null}

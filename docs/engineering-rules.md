@@ -65,6 +65,12 @@ all of them.
   the receiver draws:** a verdict crosses a boundary as one closed state with its since and its
   reason, never as the flags it was computed from, and a surface is drawn from one snapshot its
   object's owner answers.
+- **An owner closes the raw way.** The owner of a fact, a verdict or a way of doing something (copy
+  to the clipboard, word a time, a tone or a list) exports only the owned way, and the raw way it
+  wraps is closed by construction: not exported past the owner, a type only the owner produces or
+  reads, or a lint on the code's shape (the call, the member, the type) that fails a copy wherever
+  it stands. A list of banned names does not hold: copies come back under new names or none, as an
+  inline expression no name check sees.
 - **One responsibility.** A function, action or component answers for what it does and nothing
   outside it. It never prepares for, guards against or recovers from what another part's action or
   a person's own choice leads to (a reload, a deploy, a restart, a press): what must hold
