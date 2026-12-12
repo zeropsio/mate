@@ -97,7 +97,7 @@ it("CM27: A crewmate whose login, Read only switch or host changed needs a fresh
 });
 
 // witness: apps/server/src/zerops/crew/crewVersions.ts | placeOf(old) !== placeOf(member) → old.host !== member.host
-it("CM84: A pool writer whose copy arrived after the save before is in the same place: its saved brief marks it behind, never fresh; a writer moved to another pool or host still needs a fresh conversation", () => {
+it("CM-POOLCOPY: A pool writer whose copy arrived after the save before is in the same place: its saved brief marks it behind, never fresh; a writer moved to another pool or host still needs a fresh conversation", () => {
   const pooled = (host?: string, pool = "apppool"): CrewMemberSpec => {
     const { host: _host, ...rest } = member("bea");
     return { ...rest, pool, ...(host === undefined ? {} : { host }) };
