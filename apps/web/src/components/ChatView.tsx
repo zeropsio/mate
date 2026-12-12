@@ -5807,7 +5807,9 @@ function ConversationView(props: ChatViewProps) {
                       usageContinueTries: engineConversation,
                       onWithdrawHeldMessage:
                         !watching && engineConversation ? handed.withdrawHeldMessage : null,
-                      asker: mateAsker(admissionOwner),
+                      // The viewer's own Mate heads their messages You: absent, as the timeline reads it.
+                      asker:
+                        admissionOwner?.isViewer === true ? undefined : mateAsker(admissionOwner),
                       onTryAgain:
                         watching || isWorking || isSendBusy || !admission.canSend
                           ? null
