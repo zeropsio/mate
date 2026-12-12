@@ -467,6 +467,7 @@ export type ProcessAct =
   | "reconnect-github"
   | "disconnect-github"
   | "unarchive-github"
+  | "open-review"
   | "rebuild-copy"
   | "sign-in";
 
@@ -482,6 +483,8 @@ export interface ProcessPress {
   readonly look: "primary" | "secondary" | "site" | "quiet" | "more";
   readonly target?: string | undefined;
   readonly choice?: string | undefined;
+  /** The page on GitHub an open press opens in a new tab: the review that asked for changes. */
+  readonly url?: string | undefined;
 }
 
 export type ProcessStepMark = "done" | "running" | "waiting" | "yours" | "failed" | "stopped";

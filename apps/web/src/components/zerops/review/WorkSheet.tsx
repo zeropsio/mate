@@ -319,7 +319,14 @@ export function WorkSheet({
         >
           {title}
         </Title>
-        {frame === "page" ? null : (
+        {frame === "page" ? (
+          // A change's own page has no close or walk, yet its ··· holds what ends the work (Drop).
+          menu === undefined || menu.length === 0 ? null : (
+            <span className="-me-2 -mt-0.5 flex shrink-0 items-center">
+              <WorkMenu items={menu} />
+            </span>
+          )
+        ) : (
           <span className="-me-2 -mt-0.5 flex shrink-0 items-center gap-0.5">
             {walk === undefined ? null : <ReviewQueueSteps queue={walk} />}
             {menu === undefined || menu.length === 0 ? null : <WorkMenu items={menu} />}
@@ -522,7 +529,14 @@ export function WorkCardSheet({
           >
             {titleWords ?? title}
           </Title>
-          {page ? null : (
+          {page ? (
+            // A change's own page has no close or walk, yet its ··· holds what ends the work (Drop).
+            items.length === 0 ? null : (
+              <span className="-me-2 flex h-7 shrink-0 items-center">
+                <WorkMenu items={items} />
+              </span>
+            )
+          ) : (
             <span className="-me-2 flex h-7 shrink-0 items-center gap-0.5">
               {walk === undefined ? null : <ReviewQueueSteps queue={walk} />}
               {items.length === 0 ? null : <WorkMenu items={items} />}

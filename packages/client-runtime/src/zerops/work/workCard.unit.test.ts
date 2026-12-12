@@ -1701,3 +1701,25 @@ it("WSA-STAGECHECK: A Draft whose Mate checks how its stage builds shows the che
     undefined,
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     ...(review === undefined ? {} : { also: review }), →     ...({}),
+it("WSA-REVIEW-OPEN: A change GitHub's reviewer asked changes of holds with Open the review beside it, opening the review's page on GitHub, on its card and its sheet alike; breaks: the hold says Changes requested on GitHub and draws no way to read who asked and why", () => {
+  const url = "https://github.com/acme/shop/pull/12#pullrequestreview-7";
+  const hold = workHold(
+    {
+      cell: "C6b",
+      word: "Changes requested on GitHub",
+      tone: "failed",
+      waits: false,
+      primary: { id: "open-review", label: "Open the review", action: { kind: "open", url } },
+    },
+    null,
+    { mateName: "Lark", who: { kind: "person", person: dana } },
+  );
+  expect(hold?.also).toEqual({
+    act: "open-review",
+    label: "Open the review",
+    look: "secondary",
+    url,
+  });
+});

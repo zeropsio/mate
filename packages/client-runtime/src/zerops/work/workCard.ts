@@ -311,6 +311,14 @@ const GITHUB_HOLD_ACTS: Readonly<Record<string, ProcessPress["act"]>> = {
   unarchive: "unarchive-github",
 };
 
+/** The step's Open the review, beside the hold's own press: the review on GitHub that asked for changes. */
+function holdReviewPress(press: WorkStepPress | undefined): ProcessPress | undefined {
+  const url = press?.id === "open-review" && "url" in press.action ? press.action.url : undefined;
+  return press === undefined || url === undefined
+    ? undefined
+    : { act: "open-review", label: press.label, look: "secondary", url };
+}
+
 function holdGithubPress(
   press: WorkStepPress | undefined,
   look: ProcessPress["look"],
@@ -367,10 +375,12 @@ export function workHold(
   // it holds the change short of its merge until an Accept puts it there.
   if (!failed && act !== "ask-to-fix" && act !== "ask-mate" && step.cell !== "C10-not-yet")
     return undefined;
+  const review = holdReviewPress(step.primary);
   return {
     word,
     failed,
     who,
+    ...(review === undefined ? {} : { also: review }),
     ...(failed && reason !== undefined ? { reason } : {}),
     ...(failed && repo !== undefined ? { repo } : {}),
     ...(failed && told === true ? { told: true } : {}),

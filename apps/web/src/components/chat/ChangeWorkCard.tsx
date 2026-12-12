@@ -332,6 +332,11 @@ function useChangePresses({
         return openReview(target, { openFold: "what-changed" });
       case "reconnect-github":
         return void navigate(githubConnectLocation(link.appId, change.repository));
+      case "open-review": {
+        const url = hold?.also?.url ?? hold?.press?.url;
+        if (url === undefined) return openReview(target);
+        return void window.open(url, "_blank", "noopener,noreferrer");
+      }
       case "disconnect-github":
         return void navigate(repoPageLocation(link.appId, change.repository, "disconnect"));
       case "unarchive-github": {

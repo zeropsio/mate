@@ -704,6 +704,11 @@ export function ChangeReviewView({
       openReview(opens);
       return;
     }
+    // The review on GitHub that asked for changes opens there, whatever a press in flight holds.
+    if (press.act === "open-review") {
+      if (press.url !== undefined) window.open(press.url, "_blank", "noopener,noreferrer");
+      return;
+    }
     if (writeDisabled) return;
     const write = stepPressWrite(press.act, writes, firstAccept);
     if (write !== undefined) {
@@ -891,6 +896,8 @@ export function ChangeReviewView({
                   ),
                 )
               }
+              // A long Mate name and ask wrap inside a narrow sheet rather than run past its edge.
+              className="h-auto min-h-8 max-w-full whitespace-normal text-start"
               size="sm"
             >
               Ask {mateName} to {githubRecovery.label}
