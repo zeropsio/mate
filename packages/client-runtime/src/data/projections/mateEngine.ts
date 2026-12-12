@@ -2286,10 +2286,16 @@ export const engineRows: Projection<string, ReadonlyArray<ConversationRow>> = {
     for (const id of read.index("engineRowsOf", engineRowsKey(environmentId))) {
       const row = read.fact("mateEngineRow", id);
       if (row.kind !== "known") continue;
-      // A held conversation's header is its newest word on the model it runs.
+      // A held conversation's header is its newest word on the model it runs, on the agent the
+      // row names: a header still on the agent the row has moved off says nothing of it (the
+      // picker read Codex's default model a frame, from Claude's model on Codex).
       const at = { environmentId, conversationId: row.value.conversationId };
       const held = read.fact("mateEngineConversation", engineConversationId(at));
-      const heldModel = held.kind === "known" ? held.value.header.model : null;
+      // Unread, the row's own model stands: nothing is said over it.
+      const sameAgent =
+        held.kind === "known" &&
+        held.value.header.agent?.instanceId === row.value.agent?.instanceId;
+      const heldModel = held.kind === "known" && sameAgent ? held.value.header.model : null;
       const model = observed(read, at) ? heldModel : null;
       rows.push(
         row.value.agent === null || model === null || model === row.value.agent.model

@@ -5,6 +5,7 @@ import {
   engineConversationId,
   engineConversationScopes,
   engineFactId,
+  engineRowsScope,
   type EngineConversationKey,
 } from "../families/mateEngine.ts";
 import { emptyAccount, type AccountState, type Revision } from "../model.ts";
@@ -19,6 +20,7 @@ import {
   workItem,
 } from "../__fixtures__/mateEngine.ts";
 import {
+  engineRows,
   engineRunCards,
   engineSendWaits,
   engineStopTarget,
@@ -670,4 +672,33 @@ it("PJ-RANON: A card a usage limit held on one agent that went on with another n
     "Codex",
     [{ runId: "thread-ada/r/2", from: 1_000, to: 4_000, on: "Codex" }],
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |       const heldModel = held.kind === "known" && sameAgent ? held.value.header.model : null; →       const heldModel = held.kind === "known" ? held.value.header.model : null;
+it("PJ-ROWMODEL: A conversation's row reads the model its held header names only while both name one agent; a row already on another agent keeps its own model; breaks: a pick of GPT-6.2-Sol on Codex reads Codex's default model for a frame, from Claude's model on Codex", () => {
+  const rowOn = (agent: ConversationRow["agent"]) =>
+    held({}, [
+      {
+        kind: "delivery",
+        via: "mate-direct",
+        scopes: [{ scope: engineRowsScope(ENV), generation: 0 }],
+        reset: false,
+        removals: [],
+        rows: [
+          {
+            family: "mateEngineRow",
+            id: engineFactId(ENV, key.conversationId),
+            value: { ...engineRow(ENV, key.conversationId, { agent }), environmentId: ENV },
+            revision: revision(5),
+          },
+        ],
+      },
+    ]);
+  const models = (agent: ConversationRow["agent"]) =>
+    engineRows.derive(readsOfState(rowOn(agent)), ENV).map((row) => row.agent?.model);
+  const claude = engineRow(ENV, key.conversationId).agent!;
+  expect([
+    models({ ...claude, model: "claude-opus-5" }),
+    models({ instanceId: "codex", driver: "codex", model: "gpt-sol", profile: { kind: "mate" } }),
+  ]).toEqual([["claude-sonnet-4-5"], ["gpt-sol"]]);
 });
