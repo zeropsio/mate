@@ -97,6 +97,7 @@ it.effect(
         const result = yield* verifyAgentAuth("claude-code", {
           spawn,
           codexAccount: Effect.die("a Claude check asked Codex"),
+          grokSignIn: Effect.die("a Claude check asked Grok Build"),
         });
         expect(result.status).toBe(expected.status);
         expect(result.reason !== undefined).toBe(expected.reasoned);
@@ -804,6 +805,7 @@ it.effect(
       const result = yield* verifyAgentAuth("antigravity", {
         spawn,
         codexAccount: Effect.die("an Antigravity check asked Codex"),
+        grokSignIn: Effect.die("an Antigravity check asked Grok Build"),
       });
       expect(result.status).toBe("unauthenticated");
       expect(calls.map(({ command, args }) => ({ command, args }))).toEqual([

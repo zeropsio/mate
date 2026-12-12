@@ -86,6 +86,7 @@ import { latestSucceededSignIn } from "@t3tools/shared/zeropsAgentAuth";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -1023,6 +1024,7 @@ export const layer = Layer.effect(
       verifySignIn: verifyAgentIn(
         yield* ProcessRunner.ProcessRunner,
         yield* ChildProcessSpawner.ChildProcessSpawner,
+        yield* SecureRandom.SecureRandom,
         config.cwd,
       ),
       signIns,

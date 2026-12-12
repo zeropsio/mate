@@ -88,8 +88,8 @@ const defaultSessionLoadReplayIdleGap = Duration.seconds(2);
 const defaultCancelTimeout = Duration.seconds(15);
 /**
  * How long an agent may take to confirm its sign-in. A signed-in agent answers at once; one that
- * is not starts a sign-in of its own that nobody can finish from here and never answers
- * (measured: Grok Build 2.0.15's `authenticate`), so the start fails instead of waiting forever.
+ * is not may start a sign-in of its own that nobody can finish from here and never answer
+ * (measured on Grok Build 2.0.15's `authenticate`), so the start fails instead of waiting forever.
  */
 const authenticateTimeout = Duration.seconds(20);
 
@@ -97,7 +97,8 @@ const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 
 /**
  * The agent refused a session for want of a sign-in: ACP's auth-required answer (-32000), as Grok
- * Build 2.0.15 answers `session/new` signed out ("Authentication required").
+ * Build 2.0.15 answers `session/new` with no usable sign-in ("Authentication required"). The
+ * adapters say so in the person's words (`mapAcpToAdapterError`).
  */
 export const needsSignIn = (error: EffectAcpErrors.AcpError): boolean =>
   isAcpRequestError(error) && error.code === -32000;
@@ -128,13 +129,12 @@ export interface AcpSessionRuntimeOptions {
     readonly name: string;
     readonly version: string;
   };
-  readonly authMethodId: string;
   /**
-   * When `authenticate` is sent: before the session starts (the default), or only once the agent
-   * refused to start one for want of a sign-in ({@link needsSignIn}), and then the start is asked
-   * again. An agent whose `authenticate` starts a sign-in nobody can finish takes the second.
+   * The sign-in method `authenticate` names before the session starts; absent, none is sent. Grok
+   * Build sends none: signed in it opens a session without one, and signed out its `authenticate`
+   * starts a sign-in nobody can finish (measured, 2.0.15).
    */
-  readonly authenticateWhen?: "first" | "required";
+  readonly authMethodId?: string;
   readonly mcpServers?: ReadonlyArray<EffectAcpSchema.McpServer>;
   /** Extra workspace roots the agent may read and write besides `cwd`. */
   readonly additionalDirectories?: ReadonlyArray<string>;
@@ -808,27 +808,28 @@ export const make = (
       acp.agent.initialize(initializePayload),
     );
 
-    const authenticatePayload = {
-      methodId: options.authMethodId,
-    } satisfies EffectAcpSchema.AuthenticateRequest;
-    const authenticate = runLoggedRequest(
-      "authenticate",
-      authenticatePayload,
-      acp.agent.authenticate(authenticatePayload).pipe(
-        Effect.timeoutOption(authenticateTimeout),
-        Effect.flatMap(
-          Effect.fromOption(
-            () =>
-              new EffectAcpErrors.AcpTransportError({
-                operation: "call-rpc",
-                method: "authenticate",
-                detail: "authenticate timed out waiting for the agent response.",
-                cause: undefined,
-              }),
-          ),
-        ),
-      ),
-    );
+    const authMethodId = options.authMethodId;
+    const authenticate =
+      authMethodId === undefined
+        ? undefined
+        : runLoggedRequest(
+            "authenticate",
+            { methodId: authMethodId } satisfies EffectAcpSchema.AuthenticateRequest,
+            acp.agent.authenticate({ methodId: authMethodId }).pipe(
+              Effect.timeoutOption(authenticateTimeout),
+              Effect.flatMap(
+                Effect.fromOption(
+                  () =>
+                    new EffectAcpErrors.AcpTransportError({
+                      operation: "call-rpc",
+                      method: "authenticate",
+                      detail: "authenticate timed out waiting for the agent response.",
+                      cause: undefined,
+                    }),
+                ),
+              ),
+            ),
+          );
 
     const setupSession = (initializeResult: EffectAcpSchema.InitializeResponse) =>
       Effect.gen(function* () {
@@ -964,13 +965,8 @@ export const make = (
 
     const startOnce = Effect.gen(function* () {
       const initializeResult = yield* sendInitialize;
-      if (options.authenticateWhen !== "required") yield* authenticate;
-      const { sessionId, sessionSetupResult } = yield* setupSession(initializeResult).pipe(
-        Effect.catchIf(
-          (error) => options.authenticateWhen === "required" && needsSignIn(error),
-          () => authenticate.pipe(Effect.andThen(setupSession(initializeResult))),
-        ),
-      );
+      if (authenticate !== undefined) yield* authenticate;
+      const { sessionId, sessionSetupResult } = yield* setupSession(initializeResult);
 
       yield* Ref.set(modeStateRef, parseSessionModeState(sessionSetupResult));
       yield* Ref.set(configOptionsRef, sessionConfigOptionsFromSetup(sessionSetupResult));

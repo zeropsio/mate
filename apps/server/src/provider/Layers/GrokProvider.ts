@@ -4,6 +4,7 @@ import type {
   ModelCapabilities,
   ServerProvider,
   ServerProviderAuth,
+  ServerProviderAuthStatus,
   ServerProviderModel,
   ServerProviderSlashCommand,
 } from "@t3tools/contracts";
@@ -239,29 +240,21 @@ function buildGrokModelsFromSessionModelState(
   });
 }
 
-export interface GrokModelsCliOutput {
-  /** True or false when the CLI printed a login line, null when it printed neither. */
-  readonly authenticated: boolean | null;
+interface GrokModelsCliOutput {
   readonly models: ReadonlyArray<ServerProviderModel>;
 }
 
 /**
- * Parses `grok models`. The command exits 0 whether or not the user is logged in, so the
- * text is the only signal. Current output looks like:
+ * Parses `grok models` for its model slugs. Its login line is no sign-in verdict: on 2.0.15 it
+ * says "You are logged in" for a legacy Grok login on which no session starts. Output looks like:
  *
- *     You are logged in with grok.com.
+ *     You are logged in with cursor.com.
  *     Default model: grok-4.6
  *     Available models:
  *       * grok-4.6 (default)
  *       - grok-4.5
  */
-export function parseGrokModelsCliOutput(output: string): GrokModelsCliOutput {
-  const authenticated = /you are logged in/i.test(output)
-    ? true
-    : /not authenticated|not logged in/i.test(output)
-      ? false
-      : null;
-
+function parseGrokModelsCliOutput(output: string): GrokModelsCliOutput {
   const seen = new Set<string>();
   const models: ServerProviderModel[] = [];
   for (const line of output.split(/\r?\n/)) {
@@ -282,7 +275,7 @@ export function parseGrokModelsCliOutput(output: string): GrokModelsCliOutput {
       capabilities: EMPTY_CAPABILITIES,
     });
   }
-  return { authenticated, models };
+  return { models };
 }
 
 function displayNameFromGrokModelSlug(slug: string): string {
@@ -340,11 +333,24 @@ function grokSlashCommandsFromInitialize(
 }
 
 /**
- * Reads model and command metadata from `initialize._meta`. This never calls `authenticate`
+ * Whether Grok Build holds a sign-in a session starts on: `initialize` names a default sign-in
+ * method. Signed in (Cursor) it offers `cached_token` and names it; with no sign-in, or only a
+ * legacy Grok login, it offers `grok.com` alone, names none, and refuses `session/new` (measured,
+ * 2.0.15).
+ */
+export function grokSignedInFromInitialize(
+  initialized: EffectAcpSchema.InitializeResponse,
+): boolean {
+  const named = initialized._meta?.defaultAuthMethodId;
+  return typeof named === "string" && named.length > 0;
+}
+
+/**
+ * Reads sign-in, model and command metadata from `initialize`. This never calls `authenticate`
  * or `session/new`, so it cannot open a browser login or boot the workspace's MCP servers.
  */
 const discoverGrokMetadataViaAcpInitialize = (
-  grokSettings: GrokSettings,
+  grokSettings: Pick<GrokSettings, "binaryPath">,
   environment: NodeJS.ProcessEnv,
 ) =>
   Effect.gen(function* () {
@@ -358,10 +364,42 @@ const discoverGrokMetadataViaAcpInitialize = (
     });
     const initialized = yield* acp.initialize();
     return {
+      signedIn: grokSignedInFromInitialize(initialized),
       models: buildGrokModelsFromSessionModelState(sessionModelStateFromInitialize(initialized)),
       slashCommands: grokSlashCommandsFromInitialize(initialized),
     };
   }).pipe(Effect.scoped);
+
+/**
+ * Grok Build's own answer whether a session starts on its sign-in, for Mate's sign-in check
+ * (`zerops/ZeropsAgentAuthVerify.ts`): the `initialize` the status check reads, run with
+ * `environment` (a login's home where it has its own). Never `grok models`, whose login line a
+ * legacy Grok login satisfies while sessions are refused.
+ */
+export const readGrokSignIn = (environment: NodeJS.ProcessEnv) =>
+  discoverGrokMetadataViaAcpInitialize(
+    { binaryPath: "grok" },
+    grokProbeEnvironment(environment),
+  ).pipe(
+    Effect.timeoutOption(GROK_ACP_INITIALIZE_TIMEOUT_MS),
+    Effect.map(
+      Option.match({
+        onNone: (): { readonly status: ServerProviderAuthStatus; readonly reason?: string } => ({
+          status: "unknown",
+          reason: "The login check timed out.",
+        }),
+        onSome: (metadata) => ({
+          status: metadata.signedIn ? ("authenticated" as const) : ("unauthenticated" as const),
+        }),
+      }),
+    ),
+    Effect.catchCause(() =>
+      Effect.succeed({
+        status: "unknown" as const,
+        reason: "The login check could not be started.",
+      }),
+    ),
+  );
 
 export const checkGrokProviderStatus = Effect.fn("checkGrokProviderStatus")(function* (
   grokSettings: GrokSettings,
@@ -475,7 +513,7 @@ export const checkGrokProviderStatus = Effect.fn("checkGrokProviderStatus")(func
       : undefined;
   const cliModels: GrokModelsCliOutput = modelsOutput
     ? parseGrokModelsCliOutput(`${modelsOutput.stdout}\n${modelsOutput.stderr}`)
-    : { authenticated: null, models: [] };
+    : { models: [] };
   if (!modelsOutput) {
     yield* Effect.logWarning("Grok CLI model listing failed or timed out.", {
       errorTag: Result.isFailure(modelsResult)
@@ -485,15 +523,6 @@ export const checkGrokProviderStatus = Effect.fn("checkGrokProviderStatus")(func
           : `ExitCode${modelsResult.success.value.code}`,
     });
   }
-
-  // An `XAI_API_KEY` signs no ACP session in (Grok Build 2.0.15 still answers "Authentication
-  // required"), so only the CLI's own sign-in line counts.
-  const auth: ServerProviderAuth =
-    cliModels.authenticated === true
-      ? { status: "authenticated", type: "cached_token", label: "Grok Build account" }
-      : cliModels.authenticated === false
-        ? { status: "unauthenticated" }
-        : { status: "unknown" };
 
   // Skill discovery applies the probe environment itself.
   const skills = yield* discoverGrokSkills(grokSettings, environment, cwd).pipe(
@@ -513,6 +542,15 @@ export const checkGrokProviderStatus = Effect.fn("checkGrokProviderStatus")(func
       errorTag: Exit.isFailure(acpExit) ? causeErrorTag(acpExit.cause) : "Timeout",
     });
   }
+
+  // Signed in is what the agent itself says it can start a session on (`initialize`), never the
+  // CLI's login line nor an `XAI_API_KEY`, which signs no session in on 2.0.15.
+  const auth: ServerProviderAuth =
+    acpMetadata === undefined
+      ? { status: "unknown" }
+      : acpMetadata.signedIn
+        ? { status: "authenticated", type: "cached_token", label: "Grok Build account" }
+        : { status: "unauthenticated" };
 
   const discoveredModels = acpModels.length > 0 ? acpModels : cliModels.models;
   const models =

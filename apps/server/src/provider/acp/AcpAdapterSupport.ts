@@ -3,7 +3,8 @@ import * as Schema from "effect/Schema";
 import * as EffectAcpErrors from "effect-acp/errors";
 
 import { ProviderAdapterProcessError, ProviderAdapterRequestError } from "../Errors.ts";
-import { agentSignInUnanswered, agentStoppedUnexpectedly } from "@t3tools/shared/threadStatus";
+import { agentNotSignedIn, agentStoppedUnexpectedly } from "@t3tools/shared/threadStatus";
+import { needsSignIn } from "./AcpSessionRuntime.ts";
 const isAcpProcessExitedError = Schema.is(EffectAcpErrors.AcpProcessExitedError);
 const isAcpTransportError = Schema.is(EffectAcpErrors.AcpTransportError);
 
@@ -34,12 +35,13 @@ export function mapAcpToAdapterError(
       cause: error,
     });
   }
-  if (isAcpTransportError(error) && error.method === "authenticate") {
-    // The agent never confirmed its sign-in: the person signs it in again.
+  if ((isAcpTransportError(error) && error.method === "authenticate") || needsSignIn(error)) {
+    // The agent never confirmed its sign-in, or refused a session for want of one: the person
+    // signs it in, never reading ACP's own words.
     return new ProviderAdapterRequestError({
       provider,
       method,
-      detail: agentSignInUnanswered(provider),
+      detail: agentNotSignedIn(provider),
       cause: error,
     });
   }

@@ -242,14 +242,14 @@ export function agentStoppedUnexpectedly(provider: ProviderDriverKind | string):
 }
 
 /**
- * What the conversation says when an agent never confirmed its sign-in as its session started:
- * it is not signed in, and the person signs it in again.
+ * What the conversation says when an agent's session could not start for want of a sign-in: it
+ * refused one (ACP's auth-required answer) or never confirmed its sign-in. The person signs it in.
  */
-export function agentSignInUnanswered(provider: ProviderDriverKind | string): string {
+export function agentNotSignedIn(provider: ProviderDriverKind | string): string {
   const agent = agentNameOf(provider);
   return agent === null
-    ? "The agent did not confirm its sign-in. Sign this Mate in again, then send your message."
-    : `${agent} did not confirm its sign-in. Sign this Mate in with ${agent} again, then send your message.`;
+    ? "The agent is not signed in. Sign this Mate in again, then send your message."
+    : `${agent} is not signed in. Sign this Mate in with ${agent}, then send your message.`;
 }
 
 /** What the conversation says of a picture the agent could not be given. */

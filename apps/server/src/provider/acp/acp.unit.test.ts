@@ -29,7 +29,8 @@ import {
   parseSessionUpdateEvent,
   permissionAnswerDeclines,
 } from "./AcpRuntimeModel.ts";
-import { needsSignIn } from "./AcpSessionRuntime.ts";
+import { grokSignedInFromInitialize } from "../Layers/GrokProvider.ts";
+import { mapAcpToAdapterError } from "./AcpAdapterSupport.ts";
 import { sanitizeAcpStderrExcerpt } from "./AcpStderr.ts";
 import {
   antigravityApprovalOptions,
@@ -286,17 +287,36 @@ it.effect(
 
 const decodeWireError = Schema.decodeUnknownSync(AcpWireSchema.Error);
 
-// witness: apps/server/src/provider/acp/AcpSessionRuntime.ts | isAcpRequestError(error) && error.code === -32000; → isAcpRequestError(error);
-it("AP-SIGNED-OUT: Grok Build's refusal of a session signed out (recorded, 2.0.15) is the answer its driver signs in for before asking again, and an unknown method or another refusal is not; breaks: a signed-out Grok Build fails its start in ACP's words, or any refusal starts a sign-in", () => {
-  const refusal = (error: unknown, method: string) =>
-    EffectAcpErrors.AcpRequestError.fromProtocolError(decodeWireError(error), { method });
-  expect(needsSignIn(refusal(grokBuildWire.sessionNewSignedOut.error, "session/new"))).toBe(true);
-  expect(needsSignIn(refusal({ code: -32601, message: "Method not found" }, "session/new"))).toBe(
-    false,
+// witness: apps/server/src/provider/acp/AcpAdapterSupport.ts | if ((isAcpTransportError(error) && error.method === "authenticate") || needsSignIn(error)) { → if (isAcpTransportError(error) && error.method === "authenticate") {
+it('AP-SIGNED-OUT: Grok Build\'s refusal of a session for want of a sign-in (recorded, 2.0.15) tells the person Grok Build is not signed in, and an unknown method or another refusal keeps its own words; breaks: a Mate whose Grok Build is not signed in fails each start with ACP\'s "Authentication required" or "Method not found"', () => {
+  const grok = ProviderDriverKind.make("grok");
+  const startFailure = (error: unknown) =>
+    mapAcpToAdapterError(
+      grok,
+      ThreadId.make("thread"),
+      "session/start",
+      EffectAcpErrors.AcpRequestError.fromProtocolError(decodeWireError(error), {
+        method: "session/new",
+      }),
+    ).detail;
+  expect(startFailure(grokBuildWire.sessionNewSignedOut.error)).toBe(
+    "Grok Build is not signed in. Sign this Mate in with Grok Build, then send your message.",
   );
-  expect(needsSignIn(refusal({ code: -32602, message: "Invalid params" }, "session/new"))).toBe(
-    false,
-  );
+  expect(startFailure({ code: -32601, message: "Method not found" })).toBe("Method not found");
+  expect(startFailure({ code: -32602, message: "Invalid params" })).toBe("Invalid params");
+});
+
+// witness: apps/server/src/provider/Layers/GrokProvider.ts | return typeof named === "string" && named.length > 0; → return named !== undefined;
+it("AP-GROK-SIGNED-IN: Grok Build reads as signed in only when its initialize names a default sign-in method, as it does signed in through Cursor (recorded, 2.0.15), and as signed out when it names none, as it does with no sign-in or only a legacy Grok login; breaks: the card says Authenticated while every session is refused", () => {
+  const signedOut = grokBuildWire.initialize
+    .response as unknown as EffectAcpSchema.InitializeResponse;
+  const signedIn = {
+    ...signedOut,
+    ...grokBuildWire.initializeSignedIn,
+    _meta: { ...signedOut._meta, ...grokBuildWire.initializeSignedIn._meta },
+  } as unknown as EffectAcpSchema.InitializeResponse;
+  expect(grokSignedInFromInitialize(signedOut)).toBe(false);
+  expect(grokSignedInFromInitialize(signedIn)).toBe(true);
 });
 
 // witness: apps/server/src/provider/acp/GrokAcpSupport.ts | return ["--permission-mode", "default", "agent", "stdio"]; → return ["agent", "stdio"];

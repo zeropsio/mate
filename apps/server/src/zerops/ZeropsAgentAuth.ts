@@ -65,6 +65,7 @@ import { completionReceipt } from "@t3tools/shared/completionReceipt";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -83,6 +84,7 @@ import { ServerConfig } from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { ProviderRuntimeEventBus } from "../spi/ProviderRuntimeEventBus.ts";
 import { readCodexAccountAuth } from "../spi/codexAccount.ts";
+import { readGrokSignIn } from "../spi/agentSignInChecks.ts";
 import { ProviderInstances } from "../spi/providerInstances.ts";
 import { afterBoot } from "../spi/serverCommandReadiness.ts";
 import { subscribeBeforeSnapshot } from "../utils/subscribeBeforeSnapshot.ts";
@@ -1021,10 +1023,15 @@ export const layer = Layer.effect(
     const providerInstances = yield* ProviderInstances;
     const bus = yield* ProviderRuntimeEventBus;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const crypto = yield* SecureRandom.SecureRandom;
     const checks: AgentAuthChecks = {
       spawn: spawnAgentAuthProbe(processRunner, config.cwd),
       codexAccount: readCodexAccountAuth({ cwd: config.cwd }).pipe(
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      ),
+      grokSignIn: readGrokSignIn(process.env).pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        Effect.provideService(SecureRandom.SecureRandom, crypto),
       ),
     };
 

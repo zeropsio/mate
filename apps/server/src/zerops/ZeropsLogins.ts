@@ -31,6 +31,7 @@ import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -47,6 +48,7 @@ import { ServerConfig } from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { readCodexAccountAuth } from "../spi/codexAccount.ts";
+import { readGrokSignIn } from "../spi/agentSignInChecks.ts";
 import { ProviderInstances } from "../spi/providerInstances.ts";
 import { subscribeBeforeSnapshot } from "../utils/subscribeBeforeSnapshot.ts";
 import {
@@ -408,6 +410,7 @@ export const verifyAgentIn =
   (
     processRunner: ProcessRunner.ProcessRunner["Service"],
     spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
+    crypto: SecureRandom.SecureRandom["Service"],
     cwd: string,
   ) =>
   (
@@ -421,6 +424,10 @@ export const verifyAgentIn =
         cwd,
         ...(codexHome === undefined ? {} : { homePath: codexHome }),
       }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)),
+      grokSignIn: readGrokSignIn({ ...process.env, ...env }).pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        Effect.provideService(SecureRandom.SecureRandom, crypto),
+      ),
     });
   };
 
@@ -962,6 +969,7 @@ export const layer = Layer.effect(
     const verifyIn = verifyAgentIn(
       yield* ProcessRunner.ProcessRunner,
       yield* ChildProcessSpawner.ChildProcessSpawner,
+      yield* SecureRandom.SecureRandom,
       config.cwd,
     );
     const projectSigners = yield* ZeropsProjectSigners;

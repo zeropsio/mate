@@ -8,7 +8,8 @@
       "HOME=<scratch> grok agent stdio; send initialize {protocolVersion: 1, fs read/write, terminal}, then authenticate {methodId: grok.com} (no answer in 8 s), then session/new {cwd, mcpServers: []}",
       "HOME=<scratch> grok agent stdio; send initialize, then authenticate {methodId: grok.com} (no answer in 4 s), then _x.ai/auth/get_url {} while it waits"
     ],
-    "redactions": "The one-time challenge, uuid, host name, agent ids and working folder are replaced by fixed placeholders of the same shape."
+    "redactions": "The one-time challenge, uuid, host name, agent ids and working folder are replaced by fixed placeholders of the same shape.",
+    "signedIn": "initializeSignedIn: recorded 2026-12-12 on a Mate's own Grok Build 2.0.15 (Linux, unified, installed by the unified installer) just after its person signed in through Cursor, reduced to the sign-in fields of its initialize answer; session/new then answered a session without authenticate."
   },
   "initialize": {
     "request": {
@@ -161,6 +162,23 @@
       "short_code": null,
       "external_provider": true,
       "mode": "command"
+    }
+  },
+  "initializeSignedIn": {
+    "authMethods": [
+      {
+        "id": "cached_token",
+        "name": "cached_token",
+        "description": "Cached token from ~/.grok/auth.json"
+      },
+      {
+        "id": "grok.com",
+        "name": "Cursor",
+        "description": "Sign in with Cursor"
+      }
+    ],
+    "_meta": {
+      "defaultAuthMethodId": "cached_token"
     }
   }
 }

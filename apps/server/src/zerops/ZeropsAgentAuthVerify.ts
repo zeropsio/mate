@@ -18,9 +18,10 @@
  * - Codex: its app-server's account (`spi/codexAccount.ts`) — not
  *   `codex login status`, which reads only the login file and says
  *   "Logged in" over a login Codex itself no longer accepts.
- * - Grok Build: `grok models`, which exits 0 either way and says so in words:
- *   "You are logged in with …" or "You are not authenticated." (the
- *   signed-out line live-verified on 2.0.15), read as the driver reads it.
+ * - Grok Build: its ACP `initialize`, which names a default sign-in method
+ *   only while a session starts on its sign-in (`readGrokSignIn`) — not
+ *   `grok models`, whose "You are logged in" a legacy Grok login satisfies
+ *   while every session is refused (live-verified on 2.0.15).
  * - Antigravity: `agy models`, read as the Antigravity driver reads it
  *   (signed out it exits 1 with "Please sign in", live-verified on agy
  *   1.5.13), and run without the Gemini and Google Cloud variables the
@@ -40,11 +41,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 
 import * as ProcessRunner from "../processRunner.ts";
-import {
-  GOOGLE_BILLING_VARIABLES,
-  parseAgyModelsAuth,
-  parseGrokModelsCliOutput,
-} from "../spi/agentSignInChecks.ts";
+import { GOOGLE_BILLING_VARIABLES, parseAgyModelsAuth } from "../spi/agentSignInChecks.ts";
 import type { CodexAccountAnswer } from "../spi/codexAccount.ts";
 
 /** Generous for a local CLI status check — it answers from a cached login file, no network round trip. */
@@ -151,6 +148,8 @@ export interface AgentAuthChecks {
   readonly spawn: AgentAuthProbeSpawn;
   /** Codex's own account answer; `spi/codexAccount.ts`'s `readCodexAccountAuth` in production. */
   readonly codexAccount: Effect.Effect<CodexAccountAnswer>;
+  /** Grok Build's own answer; `spi/agentSignInChecks.ts`'s `readGrokSignIn` in production. */
+  readonly grokSignIn: Effect.Effect<Omit<AgentAuthVerification, "checkedAt">>;
 }
 
 /** One agent's own login check: an argv list, never a shell string, and how to read its answer. */
@@ -163,7 +162,9 @@ interface AgentAuthProbe {
   readonly parse: (outcome: AgentAuthProbeOutcome) => ServerProviderAuthStatus;
 }
 
-const AGENT_AUTH_PROBES: Readonly<Record<Exclude<ZeropsAgentId, "codex">, AgentAuthProbe>> = {
+const AGENT_AUTH_PROBES: Readonly<
+  Record<Exclude<ZeropsAgentId, "codex" | "grok">, AgentAuthProbe>
+> = {
   "claude-code": {
     command: "claude",
     args: ["auth", "status"],
@@ -176,19 +177,6 @@ const AGENT_AUTH_PROBES: Readonly<Record<Exclude<ZeropsAgentId, "codex">, AgentA
     timeout: Duration.seconds(30),
     without: GOOGLE_BILLING_VARIABLES,
     parse: (outcome) => parseAgyModelsAuth(`${outcome.stdout}\n${outcome.stderr}`, outcome.code),
-  },
-  grok: {
-    command: "grok",
-    args: ["models"],
-    timeout: Duration.seconds(20),
-    parse: (outcome) => {
-      const { authenticated } = parseGrokModelsCliOutput(`${outcome.stdout}\n${outcome.stderr}`);
-      return authenticated === null
-        ? "unknown"
-        : authenticated
-          ? "authenticated"
-          : "unauthenticated";
-    },
   },
 };
 
@@ -221,7 +209,9 @@ export const verifyAgentAuth = (
   Effect.gen(function* () {
     const answer = yield* agentId === "codex"
       ? checks.codexAccount
-      : probeAnswer(checks.spawn, AGENT_AUTH_PROBES[agentId]);
+      : agentId === "grok"
+        ? checks.grokSignIn
+        : probeAnswer(checks.spawn, AGENT_AUTH_PROBES[agentId]);
     return {
       status: answer.status,
       checkedAt: yield* Clock.currentTimeMillis,

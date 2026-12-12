@@ -13,12 +13,6 @@ import { makeXAiPromptCompletionRuntime } from "./XAiAcpExtension.ts";
 
 const GROK_OAUTH2_REFERRER_ENV = "GROK_OAUTH2_REFERRER";
 const T3_CODE_OAUTH_REFERRER = "t3code";
-/**
- * Grok Build's one sign-in method (`initialize`'s `authMethods`, measured on 2.0.15: "Sign in
- * with Cursor"). Signed out, `authenticate` with it starts a browser sign-in nobody can finish
- * from a container, so it is sent only when the agent refuses a session for want of a sign-in.
- */
-const GROK_BUILD_AUTH_METHOD = "grok.com";
 const GROK_DRIVER_KIND = ProviderDriverKind.make("grok");
 
 type GrokAcpRuntimeGrokSettings = Pick<GrokSettings, "binaryPath">;
@@ -140,8 +134,6 @@ export const makeGrokAcpRuntime = (
           input.runtimeMode,
           input.confinement,
         ),
-        authMethodId: GROK_BUILD_AUTH_METHOD,
-        authenticateWhen: "required",
       }).pipe(
         Layer.provide(
           Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, input.childProcessSpawner),
