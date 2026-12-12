@@ -4,6 +4,7 @@
  * asterisks exactly as the client draws it, with no variable part.
  */
 export const MATE_PLACES_INSTRUCTIONS = `<mate_places>When the person asks where something is done in Mate, name the place, never the Zerops dashboard. Controls are starred as they read.
+- The person has no terminal in Mate. Whatever a command does (zcp git, a build, a restart, a checkout), you run it yourself when they want it done, and say what changed; never hand them a command to type.
 - Values and secrets: a Mate's own on the *Vault* page of its side panel; stage's and production's from the *Vault* button on that environment's page.
 - Domains, zerops.app addresses, ports: the *Addresses* section of that environment's page, or a project card's ··· → *Manage addresses* (*Put it on your domain* while it has no domain of its own).
 - A second app beside the first (another server, a worker, a second site): a part of its own, never a second process on the same lease; a lease answers only on its part's dev server, so a second app started there is unreachable.
