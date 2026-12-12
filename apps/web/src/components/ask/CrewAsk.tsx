@@ -4,9 +4,10 @@
  * crew the Mate proposes for it — its name, its line-up (a face opens that crewmate's job), what
  * this task may use — and one press, *Create crew and start*, with Edit crew (the crew in the Crew
  * tab, which the card follows; while the tab holds it the card offers nothing the tab offers) and
- * Not now behind ···. Where one of the Mate's crews stands the card offers it instead (*Start with*
- * it, `crewToUse`): a free one first, else a busy one, whose task then waits as its Up next; its
- * Edit crew opens that crew in the Crew tab, and the Mate alone stands behind ···. The press
+ * Not now behind ···. Where its fence names one of the Mate's crews as it stands the card offers
+ * that crew instead (*Start with* it, `useCrewOfAsk`), whose task waits as its Up next while it
+ * works; its Edit crew opens that crew in the Crew tab, and the Mate alone stands behind ···. Any
+ * other fence proposes its own crew, new beside the Mate's crews. The press
  * turns the card into the task's own where it stands: the builders' copies being made, the lead's
  * plan, the pieces, and on as every piece of work goes. A crew is never a card of its own.
  */
@@ -36,8 +37,7 @@ import { useServerConfigs } from "~/state/entities";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { withBrief } from "~/zerops/crew/crewHome";
 import { openCrewTab } from "~/zerops/crew/crewTab";
-import { useCrew, useCrewsOfMate, useMateCrew } from "~/zerops/crew/useCrew";
-import { crewToUse } from "@t3tools/client-runtime/zerops/crew/crews";
+import { useCrew, useCrewOfAsk, useMateCrew } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { crewPressFailedWords, useCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useCrewHome } from "~/zerops/crew/useCrewHome";
@@ -148,23 +148,27 @@ function CrewAskCard({
   );
   // The crew that holds this card (its run's, its start's, its report's, the one it made), else
   // the one it offers among the Mate's crews: a card a crew took is never an offer again.
-  const crews = useCrewsOfMate(environmentId);
   const taken = useCrewTaskCardHold(environmentId, ask.key);
   const { hold } = taken;
-  const offered =
-    crews.find((row) => row.crew.snapshot?.crew?.ask === ask.key)?.crewId ??
-    crewToUse(
-      crews.map((row) => ({
-        id: row.crewId,
-        atWork: crewRunActive(row.crew.snapshot?.run ?? null),
-        upNext: row.crew.snapshot?.upNext !== undefined,
-        hasLead: row.crew.snapshot?.crewmates.some((crewmate) => crewmate.kind === "lead") ?? false,
-      })),
-    ) ??
-    crews[0]?.crewId ??
-    "";
-  const crewId = hold.kind === "offer" || taken.removed ? offered : (hold.crewId ?? offered);
-  const crew = useCrew(environmentId, crewId);
+  const runsOn = ask.crew.map((crewmate) => ({
+    crewmate,
+    runsOn: crewAskRunsOn(crewmate, providers, availability, limitClock.now),
+  }));
+  const offered = useCrewOfAsk(environmentId, {
+    key: ask.key,
+    name: ask.name,
+    seats: runsOn.map((seat) => ({ kind: seat.crewmate.kind, login: seat.runsOn.login?.id })),
+  });
+  const unheld = hold.kind === "offer" || taken.removed;
+  const crewId = unheld ? offered.feed : (hold.crewId ?? offered.feed);
+  // The crew it proposes is new and nothing of it is on the Mate: the feed read is another
+  // crew's, for the Mate's dev services alone, and the card reads no crew.
+  const fresh = unheld && offered.fresh;
+  const read = useCrew(environmentId, crewId);
+  const crew = useMemo(
+    () => (fresh ? { ...read, status: "none" as const, snapshot: null, view: null } : read),
+    [fresh, read],
+  );
   // Until the Mate's own crew reads, the crew HQ holds of it, at rest.
   const projectId = useMateOfEnvironment(environmentId)?.projectId ?? null;
   const held = useMateCrew(crew.status === null ? projectId : null).status;
@@ -176,15 +180,16 @@ function CrewAskCard({
   // Where its builders can work: the dev services its crew reads, and the project's dev pools.
   const pools = useCrewPools(environmentId);
   const snapshot = crew.snapshot;
+  const mateSnapshot = read.snapshot;
   const places = useMemo((): CrewPlaces | null => {
-    if (snapshot === null || pools === undefined) return null;
-    const devHosts = crewDevHosts(snapshot);
+    if (mateSnapshot === null || pools === undefined) return null;
+    const devHosts = crewDevHosts(mateSnapshot);
     return {
       devHosts: devHosts.map((host) => host.host),
       databaseHosts: devHosts.flatMap((host) => (host.database === true ? [host.host] : [])),
       pools,
     };
-  }, [pools, snapshot]);
+  }, [mateSnapshot, pools]);
   const signIn = use(CrewAskSignInContext);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const mateName = mate?.name ?? MATE_WORD;
@@ -310,10 +315,6 @@ function CrewAskCard({
       from: crewRunFrom(threadRef.threadId, chapter, item),
     });
   })();
-  const runsOn = ask.crew.map((crewmate) => ({
-    crewmate,
-    runsOn: crewAskRunsOn(crewmate, providers, availability, limitClock.now),
-  }));
   const missing = crewAskMissing(runsOn);
   // An agent whose plan is used up is said before Create, with whom its crewmates start on instead;
   // with nothing to start on, Create waits: a crew never starts into a limit it already knows.
@@ -441,7 +442,7 @@ function CrewAskCard({
     <CrewRunChangeCard
       {...runActions}
       taskWays={taskWays}
-      card={run}
+      card={fresh ? null : run}
       copies={
         step.kind === "setup" && hold.kind !== "ended" && snapshot !== null
           ? {

@@ -43,9 +43,11 @@ import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { crewOfDraft } from "@t3tools/client-runtime/zerops/crew/crewWork";
 import {
   crewGone,
+  crewAskCrewOf,
   crewRunCrewOf,
   crewRunsIn,
   crewTaskCardHold,
+  type CrewAskCrew,
   type CrewRunCrew,
   type CrewRunHere,
   type CrewTaskCardHold,
@@ -403,6 +405,42 @@ export function useCrewOfRunAsk(
   );
   const feed = useCrewFeedKey(environmentId, crew.kind === "crew" ? crew.crewId : null);
   return { crew, feed };
+}
+
+/**
+ * The crew a crew ask's card nobody holds yet is for (`crewAskCrewOf`) among the Mate's crews, each
+ * from its own feed, and the feed the card reads: that crew's; for a crew still to be made, the
+ * newest home never made. `fresh`: every crew of the Mate stands and none is the card's, so the
+ * feed is another crew's, read for the Mate's dev services alone.
+ */
+export function useCrewOfAsk(
+  environmentId: EnvironmentId,
+  ask: Parameters<typeof crewAskCrewOf>[1],
+): { readonly crew: CrewAskCrew; readonly feed: string; readonly fresh: boolean } {
+  const reads = useAtomValue(crewsOfMateAtom(environmentId));
+  const crew = crewAskCrewOf(
+    reads.map(({ crewId, crew: read }) => ({
+      crewId,
+      standing:
+        read.status === "applied" && read.snapshot?.crew != null
+          ? {
+              name: read.snapshot.crew.name,
+              ask: read.snapshot.crew.ask,
+              seats: read.snapshot.crewmates.map((crewmate) => ({
+                kind: crewmate.kind,
+                login: crewmate.login.id,
+              })),
+            }
+          : null,
+    })),
+    ask,
+  );
+  const fresh = crew.kind === "new" && crew.home === null;
+  return {
+    crew,
+    feed: crew.kind === "new" ? (crew.home ?? reads[0]?.crewId ?? "") : crew.crewId,
+    fresh,
+  };
 }
 
 /** Whether the environment has a crew surface: a crew applied, or none yet to set up. */

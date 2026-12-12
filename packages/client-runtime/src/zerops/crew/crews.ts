@@ -8,6 +8,7 @@
  */
 import {
   CREW_FINISHED_TASK_STATES,
+  type CrewMemberKind,
   type CrewRunEndReceipt,
   type CrewSnapshot,
   type CrewTask,
@@ -78,17 +79,6 @@ export function crewOnTask(
   return null;
 }
 
-/** A crew as a choice among the Mate's crews reads it. */
-export interface CrewChoice {
-  readonly id: string;
-  /** Its run is on: a task given to it now, or to any other crew, waits up next. */
-  readonly atWork: boolean;
-  /** A task already waits for it. */
-  readonly upNext: boolean;
-  /** A lead sits: only a crew with one can be given a task. */
-  readonly hasLead: boolean;
-}
-
 /**
  * The name a crew made without one takes: "Crew", else the first of "Crew 2", "Crew 3" … that no
  * other crew of the Mate holds, so no two of its crews are called the same.
@@ -125,14 +115,87 @@ export function crewmatesOnlyHere(
   return handles.filter((handle) => !elsewhere.has(handle));
 }
 
+/** A seat of a crew's line-up as two line-ups are compared: who it is for and what it runs on. */
+export interface CrewAskSeatOf {
+  readonly kind: CrewMemberKind;
+  /** The login it runs on; `undefined` where a proposed one names none this Mate knows. */
+  readonly login: string | undefined;
+}
+
+/** One of the Mate's crews as a crew ask's card weighs it. */
+export interface CrewAskChoice {
+  readonly crewId: string;
+  /** The crew as it stands (the Mate applied it); `null`: a home written and never made. */
+  readonly standing: {
+    readonly name: string;
+    /** The card whose press made it (`CrewSummary.ask`). */
+    readonly ask: string | undefined;
+    readonly seats: ReadonlyArray<CrewAskSeatOf>;
+  } | null;
+}
+
+/** The crew a crew ask's card is for (`crewAskCrewOf`). */
+export type CrewAskCrew =
+  /** Its own press made it. */
+  | { readonly kind: "made"; readonly crewId: string }
+  /** Its fence names a crew that stands, as it stands: the card offers that crew. */
+  | { readonly kind: "standing"; readonly crewId: string }
+  /**
+   * The crew its fence proposes does not stand: the card proposes it, new beside the Mate's
+   * crews. `home` is the newest home on the Mate that was never made (the card's own Edit may have
+   * written its crew there, and a Mate with no crew has its first), `null` where every one stands.
+   */
+  | { readonly kind: "new"; readonly home: string | null };
+
+/** The same seats, whoever sits in them: each kind's count, and each named login matched once. */
+function sameLineUp(
+  stands: ReadonlyArray<CrewAskSeatOf>,
+  asked: ReadonlyArray<CrewAskSeatOf>,
+): boolean {
+  if (stands.length !== asked.length) return false;
+  const left = stands.map((seat) => `${seat.kind}:${seat.login ?? ""}`);
+  // A proposed seat that names a login takes a standing seat on it; one that names none takes
+  // any seat of its kind that is left.
+  for (const seat of asked.filter((asked) => asked.login !== undefined)) {
+    const at = left.indexOf(`${seat.kind}:${seat.login}`);
+    if (at === -1) return false;
+    left.splice(at, 1);
+  }
+  for (const seat of asked.filter((asked) => asked.login === undefined)) {
+    const at = left.findIndex((key) => key.startsWith(`${seat.kind}:`));
+    if (at === -1) return false;
+    left.splice(at, 1);
+  }
+  return true;
+}
+
 /**
- * The crew the Mate's card offers for a task (*Use <crew>*): the first free crew with a lead and
- * nothing up next, else the first with a lead and nothing up next, whose task then waits; `null`
- * where no crew can take one.
+ * The crew a crew ask's card nobody holds yet (`crewTaskCardHold`) is for. A crew ask proposes a
+ * crew, and a Mate has several: the card offers a standing crew only where its fence names that
+ * crew (by the name the person sees, any case) with the line-up it stands in; any other fence
+ * proposes its own crew, which Create makes beside those that stand. The crew its own press made
+ * is its crew whatever it is called now.
  */
-export function crewToUse(crews: ReadonlyArray<CrewChoice>): string | null {
-  const takers = crews.filter((crew) => crew.hasLead && !crew.upNext);
-  return (takers.find((crew) => !crew.atWork) ?? takers[0])?.id ?? null;
+export function crewAskCrewOf(
+  crews: ReadonlyArray<CrewAskChoice>,
+  ask: {
+    readonly key: string;
+    readonly name: string | undefined;
+    readonly seats: ReadonlyArray<CrewAskSeatOf>;
+  },
+): CrewAskCrew {
+  const made = crews.find((crew) => crew.standing?.ask === ask.key);
+  if (made !== undefined) return { kind: "made", crewId: made.crewId };
+  const called = ask.name?.trim().toLowerCase();
+  const named = crews.find(
+    (crew) =>
+      crew.standing !== null &&
+      called !== undefined &&
+      crew.standing.name.trim().toLowerCase() === called &&
+      sameLineUp(crew.standing.seats, ask.seats),
+  );
+  if (named !== undefined) return { kind: "standing", crewId: named.crewId };
+  return { kind: "new", home: crews.findLast((crew) => crew.standing === null)?.crewId ?? null };
 }
 
 /** A crew of the Mate as a task's card reads it: its feed's snapshot, by its id. */

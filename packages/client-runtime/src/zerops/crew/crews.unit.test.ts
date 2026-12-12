@@ -6,13 +6,14 @@ import {
   crewHoldOf,
   crewNameFor,
   crewOnTask,
+  crewAskCrewOf,
   crewRunCrewOf,
   crewSeatCandidates,
   crewTaskCardHold,
-  crewToUse,
   crewWorkDroppedWith,
   crewWorkDroppedWithCrew,
-  type CrewChoice,
+  type CrewAskChoice,
+  type CrewAskSeatOf,
 } from "./crews.ts";
 import { crewRemovalPutsBack } from "../projections/crew.ts";
 import { crewNeedAct } from "./phrases.ts";
@@ -32,21 +33,41 @@ it("CA47: A crew's + seat offers the Mate's crewmates not seated in this crew ye
   ]);
 });
 
-const crew = (id: string, fields: Partial<CrewChoice> = {}): CrewChoice => ({
-  id,
-  atWork: false,
-  upNext: false,
-  hasLead: true,
-  ...fields,
-});
-
-// witness: packages/client-runtime/src/zerops/crew/crews.ts | return (takers.find((crew) => !crew.atWork) ?? takers[0])?.id ?? null; → return takers[0]?.id ?? null;
-it("CA48: The Mate's card offers the first free crew with a lead for a task, else the first busy one, whose task then waits; a crew with no lead or a task already up next is never offered; breaks: the card offers a busy crew while a free one stands", () => {
+// witness: packages/client-runtime/src/zerops/crew/crews.ts |       crew.standing.name.trim().toLowerCase() === called && →       crew.standing.name.trim().toLowerCase() !== called &&
+it("CA-ASKCREW: A crew ask's card offers a standing crew only where its fence names that crew with the line-up it stands in; a fence naming a crew that does not stand, or a standing crew's name with another line-up, proposes its own crew, new beside the Mate's crews; the crew its press made is its crew whatever it is called; breaks: a Mate asked for a new crew shows a standing crew's Start, and the proposed crew cannot be created", () => {
+  const credits: CrewAskChoice = {
+    crewId: "crew",
+    standing: {
+      name: "README Credits",
+      ask: "card-old",
+      seats: [
+        { kind: "lead", login: "claude" },
+        { kind: "writer", login: "codex" },
+      ],
+    },
+  };
+  const written: CrewAskChoice = { crewId: "crew2", standing: null };
+  const footer: ReadonlyArray<CrewAskSeatOf> = [
+    { kind: "lead", login: "codex" },
+    { kind: "writer", login: "codex" },
+  ];
+  const of = (crews: ReadonlyArray<CrewAskChoice>, name: string | undefined, seats = footer) =>
+    crewAskCrewOf(crews, { key: "card-new", name, seats });
   expect([
-    crewToUse([crew("feature", { atWork: true }), crew("fix")]),
-    crewToUse([crew("feature", { atWork: true }), crew("fix", { hasLead: false })]),
-    crewToUse([crew("feature", { atWork: true, upNext: true }), crew("fix", { upNext: true })]),
-  ]).toEqual(["fix", "feature", null]);
+    of([credits], "Footer crew"),
+    of([credits, written], "Footer crew"),
+    of([credits], "readme credits", credits.standing!.seats),
+    of([credits], "README Credits"),
+    of([credits], undefined, credits.standing!.seats),
+    crewAskCrewOf([credits], { key: "card-old", name: "Renamed since", seats: footer }),
+  ]).toEqual([
+    { kind: "new", home: null },
+    { kind: "new", home: "crew2" },
+    { kind: "standing", crewId: "crew" },
+    { kind: "new", home: null },
+    { kind: "new", home: null },
+    { kind: "made", crewId: "crew" },
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts | return crewRunActive(run) && run.from?.task === taskId ? { kind: "run", runId: run.id } : null; → return crewRunActive(run) ? { kind: "run", runId: run.id } : null;
