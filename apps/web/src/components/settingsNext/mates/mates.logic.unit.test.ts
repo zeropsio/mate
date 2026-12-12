@@ -711,3 +711,28 @@ it("SNM38: A verb the Mate's ⋯ holds now (HQ has not said, or a press runs) st
     ],
   );
 });
+
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts |       until: activity.limit.resetsAt ?? undefined, →       until: undefined,
+it("SNM-LIMITED: A Mate at its usage limit reads limited with when it resumes on every surface that reads its status, even while its last turn still reads working; breaks: a Mate the provider refused reads as working, or limited with no time it goes on", () => {
+  const resetsAt = "2026-12-12T23:00:00.000Z";
+  const limited: ZeropsAgentActivity = {
+    threadId: ThreadId.make("main"),
+    threadKey: "env:main",
+    kind: "working",
+    status: null,
+    face: "idle",
+    subject: "Deploy the api",
+    task: "Deploy the api",
+    at: "2026-12-12T20:00:00.000Z",
+    unread: false,
+    snippet: undefined,
+    pausedUntil: resetsAt,
+    limit: { kind: "limited", turnId: "conversation/main/3", provider: "Claude", resetsAt },
+  };
+  const status = mateStatusOf(limited);
+  expect(status).toMatchObject({ kind: "limit", until: resetsAt });
+  const clock = { upcoming: (iso: string) => `at:${iso}`, past: (iso: string) => iso };
+  expect(
+    status === null ? undefined : mateStatusWords(status, runningMate.name, clock).cause,
+  ).toContain(clock.upcoming(resetsAt));
+});
