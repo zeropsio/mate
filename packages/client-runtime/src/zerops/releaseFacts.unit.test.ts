@@ -207,6 +207,37 @@ it("ZV-ROLLEDBACK: A finished roll back keeps saying what it took out of product
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/releaseRecorded.ts |     if (was !== undefined && was.on !== on) moved.delete(change.number); →     if (was !== undefined && was.on !== on) moved.set(change.number, { change, on });
+it("ZV-BACK-ACROSS: A roll back across an earlier roll back and the release that put its changes back says at once what leaves and what comes back, from the releases' recorded histories; breaks: Leaves production and Comes back read Not known yet while Production lists the changes", () => {
+  const history = (
+    changes: ReadonlyArray<{ number: number; title: string }>,
+    removed: ReadonlyArray<{ number: number; title: string }> = [],
+  ) => ({ ranges: [], changes, removed, commitCount: changes.length, outsideCommitCount: 0 });
+  const top = { number: 38, title: "Footer link" };
+  const count = { number: 39, title: "Heading count" };
+  const dropped = { number: 37, title: "Form hint" };
+  const releases = [
+    { tag: "v0.1.18", state: "approved", rollbackOf: null, history: history([top, count]) },
+    {
+      tag: "v0.1.17",
+      state: "approved",
+      rollbackOf: "v0.1.15",
+      history: history([], [dropped, top, count]),
+    },
+    {
+      tag: "v0.1.16",
+      state: "approved",
+      rollbackOf: null,
+      history: history([dropped, top, count]),
+    },
+    { tag: "v0.1.15", state: "approved", rollbackOf: null, history: history([]) },
+  ] as const;
+  expect(rollbackFromHistories({ releases, live: "v0.1.18", target: "v0.1.15" })).toEqual({
+    leaving: { state: "known", changes: [top, count] },
+    comingBack: { state: "known", changes: [] },
+  });
+});
+
 // witness: packages/client-runtime/src/zerops/releaseFacts.ts |   if (tagged?.standing === "live" && input.deploying !== true && input.rolling !== true) →   if (tagged?.standing === "live" && input.deploying !== true)
 it("ZV-ROLLING-NOT-OUT: A release HQ still rolls out reads on its way, even where production already names its commits, and released once HQ's rollout of it ends; breaks: a sheet opened on a deploying release offers Roll back and says What went out", () => {
   const follows = (inFlight: string | undefined) =>

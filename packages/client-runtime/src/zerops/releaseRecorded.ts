@@ -136,11 +136,14 @@ const UNRECORDED: RecordedSide = { state: "unrecorded" };
 
 /**
  * What a roll back from the release production runs to `target` takes off production and brings
- * back, from the releases' recorded histories (each lists what it carried over the one before it).
- * Going to an older release, what leaves is what the releases between carried and nothing comes
- * back; to a newer one, the reverse. A roll back in between makes the line no line: its
- * membership is not what its tag lists, so neither side is told. Once production runs the roll
- * back to `target`, its own history says both sides.
+ * back, from the releases' recorded histories: each moved production from the one before it,
+ * putting on what it carried and taking off what it removed (a roll back's reversed membership).
+ * Walked from the older of the two to the newer, what the newer runs and the older did not is
+ * what it put on, and what the older ran and the newer does not is what it took off; a change put
+ * on and taken off again in between moved nothing. Going to the older one, what was put on leaves
+ * and what was taken off comes back; to the newer one, the reverse. A release in between with no
+ * recorded membership leaves both sides untold. Once production runs the roll back to `target`,
+ * its own history says both sides.
  */
 export function rollbackFromHistories(input: {
   /** Newest first, as HQ lists them. */
@@ -166,21 +169,29 @@ export function rollbackFromHistories(input: {
   if (liveAt < 0 || targetAt < 0) return { leaving: UNRECORDED, comingBack: UNRECORDED };
   if (liveAt === targetAt) return { leaving: NOTHING, comingBack: NOTHING };
   const older = targetAt > liveAt;
-  const between = deployed.slice(older ? liveAt : targetAt, older ? targetAt : liveAt);
-  if (between.some((release) => release.rollbackOf !== null)) {
-    return { leaving: UNRECORDED, comingBack: UNRECORDED };
+  // Newest first, the newer of the two included, the older one not: each moved production from
+  // the release before it.
+  const between = deployed.slice(Math.min(liveAt, targetAt), Math.max(liveAt, targetAt));
+  const histories = between.flatMap((release) =>
+    release.history === undefined ? [] : [release.history],
+  );
+  if (histories.length < between.length) return { leaving: UNRECORDED, comingBack: UNRECORDED };
+  // By change, whether the walk put it on or took it off; one moved both ways moved nothing.
+  const moved = new Map<number, { readonly change: CarriedChange; readonly on: boolean }>();
+  const move = (change: CarriedChange, on: boolean) => {
+    const was = moved.get(change.number);
+    if (was !== undefined && was.on !== on) moved.delete(change.number);
+    else moved.set(change.number, { change, on });
+  };
+  for (const history of [...histories].reverse()) {
+    for (const change of history.removed ?? []) move(change, false);
+    for (const change of history.changes) move(change, true);
   }
-  const side: RecordedSide = between.some((release) => release.history === undefined)
-    ? UNRECORDED
-    : {
-        state: "known",
-        changes: [
-          ...new Map(
-            between
-              .flatMap((release) => release.history?.changes ?? [])
-              .map((change) => [change.number, change]),
-          ).values(),
-        ],
-      };
-  return older ? { leaving: side, comingBack: NOTHING } : { leaving: NOTHING, comingBack: side };
+  const side = (on: boolean): RecordedSide => ({
+    state: "known",
+    changes: [...moved.values()].flatMap((entry) => (entry.on === on ? [entry.change] : [])),
+  });
+  return older
+    ? { leaving: side(true), comingBack: side(false) }
+    : { leaving: side(false), comingBack: side(true) };
 }

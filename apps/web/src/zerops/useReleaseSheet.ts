@@ -1346,6 +1346,9 @@ export function useRollbackSheetData({
         atLeast: false,
       };
     }
+    // HQ's records are still on their way: what they say is not "not known".
+    if (recorded === undefined || (told?.state === "known" && detail.changes === undefined))
+      return { state: "reading" };
     if (!compareAsked) return { state: "unrecorded", compare: compareUnrecorded };
     const moved = lists[side];
     return moved.state !== "known"
