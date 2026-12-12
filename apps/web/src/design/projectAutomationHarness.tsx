@@ -400,7 +400,10 @@ function offers(
     return board === undefined ? undefined : boardTaskOffer(who, board, mates);
   };
 }
-/** Lark's crews as Take reads them: two that can take a task, the second ran last; one at work. */
+/**
+ * Lark's crews as Take reads them: two that can take a task, the second ran last; one at work; one
+ * whose builder's dev service is on a Draft.
+ */
 const LARK_CREWS: ReadonlyArray<TakeCrew> = [
   {
     crewId: "guestbook",
@@ -429,6 +432,16 @@ const LARK_CREWS: ReadonlyArray<TakeCrew> = [
     current: true,
     values: { budgetUsd: 10, timeLimitHours: 2, asksFirst: false },
     held: null,
+    spend: { kind: "pick" },
+    showsPlan: true,
+  },
+  {
+    crewId: "check",
+    name: "Check crew",
+    line: { kind: "give", off: null, need: null },
+    current: true,
+    values: { budgetUsd: 10, timeLimitHours: 2, asksFirst: true },
+    held: "appdev is on Draft #7",
     spend: { kind: "pick" },
     showsPlan: true,
   },
@@ -1323,7 +1336,7 @@ const STATES: ReadonlyArray<{
   {
     id: "take-crews",
     title:
-      "Take's menu: each of Mara's Mates, under Lark the two crews that can take a task (its third works), and what their task may use",
+      "Take's menu: each of Mara's Mates, under Lark every crew, the two that can take a task and, off with why, one at work and one whose dev service is on a Draft, and what their task may use",
     view: (
       <OpenVersions trigger='[aria-label$="” into…"]'>
         <Automation

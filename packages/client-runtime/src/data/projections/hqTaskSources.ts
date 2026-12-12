@@ -77,9 +77,8 @@ function writeAction(
   return action.kind === "done" && !shown ? { kind: "working", verb } : action;
 }
 
-/** A write whose answer never came: HQ may hold it. */
-const TASK_WRITE_UNRESOLVED =
-  "HQ may have taken this change. What it holds shows here once it is read again.";
+/** A write whose answer never came: HQ may hold it, and the Board says so once it hears. */
+const TASK_WRITE_UNRESOLVED = "HQ didn't answer. The Board updates once it does.";
 
 export function taskSourceWriteAction(record: OperationRecord | undefined): TaskWriteAction {
   if (record?.intent.kind !== "task-source") return { kind: "idle" };

@@ -17,6 +17,8 @@ export function crewGiveRefusalWords(why: CrewGiveRefusal, mateName: string): st
   switch (why.kind) {
     case "board":
       return why.words;
+    case "unanswered":
+      return CREW_GIVE_REFUSED.unanswered;
     case "crew":
       return crewNamingTheMate(crewPressFailedWords(why.failure), mateName);
     case "task-gone":

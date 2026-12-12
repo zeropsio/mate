@@ -579,6 +579,8 @@ export const CREW_GIVE_REFUSED = {
   boardUnwritable: "The Board can't be reached yet. Try again in a moment.",
   noMain: (mate: string) =>
     `${crewPossessive(mate)} main conversation hasn't loaded yet. Try again in a moment.`,
+  /** HQ never answered the take, so the crew let the task go. */
+  unanswered: "HQ didn't answer, so the crew let the task go. Take it again.",
 } as const;
 
 /** A crew's steps: its set-up's, its run's, and what their presses do on click. */
@@ -1248,6 +1250,13 @@ export const CREW_WORDS = {
   asksFirstTip: "The lead asks you before it starts a plan",
   /** *Asks first* off, where the values are said rather than set (the Board's Take). */
   startsWithoutAsking: "Starts without asking",
+  /** Beside a crew Take cannot give the task to now, why in a word or two. */
+  takeOff: {
+    atWork: "At work",
+    upNext: "Has a task up next",
+    copyFailed: "A copy failed",
+    reading: "Reading…",
+  },
 } as const;
 
 /** A Mate too old to name a new crew, in New crew's place: "Update Opal to make a new crew". */
@@ -1359,14 +1368,17 @@ export const crewFixCopyAsk = (name: string, reason: string | null): string =>
   `${crewPossessive(name)} copy of the code could not be set up${reason === null ? "." : `: ${reason}`} Fix the crew's set-up so it can be made, then make it again.`;
 
 /**
- * The ask to the Mate where a start would land in an open Draft: the Mate's own refusal words,
- * which name the dev service and the Draft, and what to do.
+ * The ask to the Mate where a start is refused because a builder's dev service is not on main: the
+ * Mate's own refusal words, which name the dev service and where it stands, and what to do.
  */
 export const crewLandingAsk = (refusal: string): string =>
-  `The crew can't start: ${clause(refusal)} Move it off that Draft so the crew can work there.`;
+  `The crew can't start: ${clause(refusal)} Put it back on main so the crew can work there.`;
 
-/** The Mate's refusal of a start that would land in an open Draft, as a sentence of its own. */
-export const crewLandingRefusal = (refusal: string): string => sentence(refusal);
+/**
+ * The Mate's refusal of a start while a builder's dev service is not on main, as a sentence: it
+ * leads with the dev service's own name, never capitalised.
+ */
+export const crewLandingRefusal = (refusal: string): string => clause(refusal);
 
 /** Its press, beside the refusal under Give it a task. */
 export const crewLandingAskPress = (mateName: string): string => `Ask ${mateName} to move it`;

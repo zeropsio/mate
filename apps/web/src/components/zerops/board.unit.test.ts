@@ -1192,8 +1192,8 @@ it("MN502: The Board mounts the project's pill standing on the Board: with the p
   expect(projectPagePill("board", undefined)).toEqual({ bar: "project", here: "board" });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/takeMenu.logic.ts |   crew.current && crew.line.kind === "give" && crew.line.off === null && crew.held === null; →   crew.current && crew.line.kind === "give" && crew.line.off === null;
-it("MN505: A Backlog task's Take lists under each of the reader's Mates only its crews that can be given a task now, never one whose start the Mate would refuse, and is a plain press only for one Mate with none; breaks: Take offers a crew with no lead, at work, or whose work would land in an open Draft, or hides a free one", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/takeMenu.logic.ts |     crews: input.crewsOf(projectId) ?? [], →     crews: (input.crewsOf(projectId) ?? []).filter((crew) => offOf(crew) === null),
+it("MN505: A Backlog task's Take lists under each of the reader's Mates every crew it has, those that cannot be given a task now (no lead, at work, up next, setting up, unread, or a start the Mate would refuse) listed off, and is a plain press only for one Mate with no crew at all; breaks: one Mate's Take is a plain press or a menu by what its crews are doing, or offers a crew whose work would land outside main", () => {
   const crew = (
     crewId: string,
     line: TakeCrew["line"],
@@ -1223,7 +1223,7 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates only its
       crew("setting-up", { kind: "setup", need: null }),
       crew("broken", { kind: "setup-failed", handle: "theo", need: null }),
       crew("stale", free, { current: false }),
-      crew("held", free, { held: "What the crew lands would go into Draft #3" }),
+      crew("held", free, { held: "appdev is on Draft #3" }),
     ],
     quill: [crew("busy", { kind: "work" })],
   };
@@ -1238,7 +1238,7 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates only its
       : {
           mates: menu.mates.map((mate) => [
             mate.projectId,
-            mate.crews.map((each) => [each.crewId, each.start.budgetUsd]),
+            mate.crews.map((each) => [each.crewId, each.off === null ? "gives" : "off"]),
           ]),
           budget: menu.mayUse?.values.budgetUsd ?? null,
         };
@@ -1249,15 +1249,22 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates only its
     lark: menuOf(["lark"]),
     both: menuOf(["quill", "moss"]),
   }).toEqual({
-    quill: { press: "quill" },
+    quill: { mates: [["quill", [["busy", "off"]]]], budget: null },
     moss: { press: "moss" },
     lark: {
       mates: [
         [
           "lark",
           [
-            ["free", 10],
-            ["latest", 20],
+            ["free", "gives"],
+            ["latest", "gives"],
+            ["lead-less", "off"],
+            ["working", "off"],
+            ["up-next", "off"],
+            ["setting-up", "off"],
+            ["broken", "off"],
+            ["stale", "off"],
+            ["held", "off"],
           ],
         ],
       ],
@@ -1265,7 +1272,7 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates only its
     },
     both: {
       mates: [
-        ["quill", []],
+        ["quill", [["busy", "off"]]],
         ["moss", []],
       ],
       budget: null,

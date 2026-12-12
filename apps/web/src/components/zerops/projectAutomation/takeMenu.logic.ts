@@ -1,17 +1,19 @@
 /**
- * What a Backlog task's **Take** offers: the reader's Mates it may go into, and under each the
- * crews that can be given a task now, as the Crew tab's card says it (`crewTabLine`: its line is
- * Give it a task, not off, on an answer that is current). A plain press only for one Mate with no
- * such crew. Every crew picked from it starts with its own values, as its Give on the Crew tab holds
- * them (`useCrewValues`: the person's picks over its last run's); the menu says them where every
- * crew it lists holds the same, and says none where they differ, so it never says what a crew will
- * not start with.
+ * What a Backlog task's **Take** offers: the reader's Mates it may go into, and under each every
+ * crew it has, a crew that cannot be given a task now (`crewTabLine`: its line is not Give it a
+ * task, or is off, or its answer is not current, or the Mate would refuse its start) listed off with
+ * why in a few words. A plain press only for one Mate with no crew, so one Mate's Take is always the
+ * same press whatever its crews are doing. Every crew picked from it starts with its own values, as
+ * its Give on the Crew tab holds them (`useCrewValues`: the person's picks over its last run's); the
+ * menu says them where every crew it can give to holds the same, and says none where they differ,
+ * so it never says what a crew will not start with.
  *
  * A give to a crew is said on the task's row as a take is, and its refusal in the Crew tab's words.
  *
  * Pure: every fact arrives from the task's offer, the Mates' crews and the give's standing.
  */
 import { crewStartOf, type CrewValues } from "@t3tools/client-runtime/zerops/crew/crewValues";
+import { CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import type { CrewCommand } from "@t3tools/contracts";
 
@@ -24,6 +26,8 @@ export interface TakeMenuCrew {
   readonly crewId: string;
   readonly name: string;
   readonly start: Extract<CrewCommand, { readonly _tag: "start" }>;
+  /** Why it cannot be given the task now, in a few words; `null` where it can. */
+  readonly off: string | null;
 }
 
 export interface TakeMenuMate {
@@ -45,10 +49,30 @@ export type TakeMenu =
       readonly mayUse: { readonly values: CrewValues; readonly showsMoney: boolean } | null;
     };
 
-// A crew whose start the Mate would refuse now (its work would land in an open Draft) is not
-// offered: its Crew tab says why, with the ask that clears it.
-const givable = (crew: TakeCrew): boolean =>
-  crew.current && crew.line.kind === "give" && crew.line.off === null && crew.held === null;
+/**
+ * Why a crew cannot be given a task now, in a few words; `null` where it can. A start the Mate would
+ * refuse (its builder's dev service is not on main) says the Mate's own words ("appdev is on Draft
+ * #39"); its Crew tab adds the ask that clears it.
+ */
+const offOf = (crew: TakeCrew): string | null => {
+  if (!crew.current) return CREW_WORDS.takeOff.reading;
+  switch (crew.line.kind) {
+    case "give":
+      return crew.line.off !== null ? CREW_WORDS.giveOff : crew.held === null ? null : crew.held;
+    case "work":
+      return CREW_WORDS.takeOff.atWork;
+    case "up-next":
+      return CREW_WORDS.takeOff.upNext;
+    case "setup":
+      return CREW_WORDS.settingUp;
+    case "setup-failed":
+      return CREW_WORDS.takeOff.copyFailed;
+    case "edit":
+    case "remove":
+    case "create":
+      return CREW_WORDS.takeOff.reading;
+  }
+};
 
 export function takeMenu(input: {
   /** The Mates the task's offer may take it into (`takeInto`), in its order. */
@@ -60,9 +84,9 @@ export function takeMenu(input: {
   const listed = input.takeInto.map((projectId) => ({
     projectId,
     name: input.mateName(projectId),
-    crews: (input.crewsOf(projectId) ?? []).filter(givable),
+    crews: input.crewsOf(projectId) ?? [],
   }));
-  const crews = listed.flatMap((mate) => mate.crews);
+  const crews = listed.flatMap((mate) => mate.crews).filter((crew) => offOf(crew) === null);
   const mates = listed.map((mate) => ({
     ...mate,
     crews: mate.crews.map((crew) => ({
@@ -73,6 +97,7 @@ export function takeMenu(input: {
         spend: crew.spend,
         showsPlan: crew.showsPlan,
       }),
+      off: offOf(crew),
     })),
   }));
   const [only] = mates;

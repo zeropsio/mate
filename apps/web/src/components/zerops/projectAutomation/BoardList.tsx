@@ -52,6 +52,7 @@ import {
   MenuGroup,
   MenuGroupLabel,
   MenuItem,
+  MenuItemText,
   MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
@@ -251,15 +252,14 @@ function TakePress({
                 {mate.name}
               </MenuItem>
               {mate.crews.map((crew) => (
-                <MenuItem
-                  inset
+                <TakeCrewItem
                   key={crew.crewId}
-                  onClick={() => {
+                  name={crew.name}
+                  off={crew.off}
+                  onGive={() => {
                     verbs.onGive(row.id, mate.projectId, crew.crewId);
                   }}
-                >
-                  <span className="min-w-0 truncate">{crew.name}</span>
-                </MenuItem>
+                />
               ))}
             </Fragment>
           ))}
@@ -272,6 +272,31 @@ function TakePress({
         )}
       </MenuPopup>
     </Menu>
+  );
+}
+
+/** A crew under its Mate in Take: given the task on a press, or off with why under its name. */
+function TakeCrewItem({
+  name,
+  off,
+  onGive,
+}: {
+  readonly name: string;
+  /** Why it cannot be given the task now; `null` where it can. */
+  readonly off: string | null;
+  readonly onGive: () => void;
+}) {
+  const descriptionId = useId();
+  if (off === null)
+    return (
+      <MenuItem inset onClick={onGive}>
+        <span className="min-w-0 truncate">{name}</span>
+      </MenuItem>
+    );
+  return (
+    <MenuItem aria-describedby={descriptionId} disabled inset>
+      <MenuItemText description={off} descriptionId={descriptionId} label={name} />
+    </MenuItem>
   );
 }
 

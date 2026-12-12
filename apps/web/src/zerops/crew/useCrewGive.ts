@@ -5,8 +5,8 @@
  * reports on that task), its title as the goal the lead is told to plan, and only then takes the
  * task into the Mate: the Mate hears a taken task a crew already holds as the crew's, never as a
  * turn of its main conversation too. While another of the Mate's crews works, the start waits as
- * this crew's Up next, and holds the task as well. Where HQ refuses the take, the crew lets the task
- * go again: its Up next dropped, or the run it started stopped. Where the crew refuses the start,
+ * this crew's Up next, and holds the task as well. Where HQ refuses the take, or never answers it,
+ * the crew lets the task go again: its Up next dropped, or the run it started stopped. Where the crew refuses the start,
  * the brief it had is written back, so it never names a task it was not given: the start cannot go
  * first, since the run's lead reads the brief as it starts.
  */
@@ -46,6 +46,8 @@ import type { CrewFailureCause, CrewRequests, UseCrewCommand } from "./useCrewCo
 export type CrewGiveRefusal =
   /** HQ did not take the task, in its words. */
   | { readonly kind: "board"; readonly words: string }
+  /** HQ never answered the take: the crew let the task go. */
+  | { readonly kind: "unanswered" }
   /** The crew refused a request (`commands.lastFailure()`); `null`: the Mate never answered. */
   | { readonly kind: "crew"; readonly failure: CrewFailureCause | null }
   /** The task is no longer one the Board offers this Mate. */
@@ -171,11 +173,13 @@ export async function giveCrewTask(
   }
   const taken = await writes.take(taskId, mateProjectId);
   if (taken.kind === "done") return { given: true };
-  // An answer that never came may still be a take: HQ may have given the Mate the task. The crew
-  // keeps it then, since a crew that let go would leave the Mate's main conversation to start a
-  // taken task too; what HQ holds shows once the Board is read again.
-  if (taken.kind === "refused") await letGo();
-  return refused({ kind: "board", words: taken.words });
+  // A crew is never left queued or started on a take HQ did not answer: it lets go as on a
+  // refusal. A run that already told HQ its start meets HQ's answer there too: the Mate lets go of
+  // a task HQ says it does not hold.
+  await letGo();
+  return refused(
+    taken.kind === "refused" ? { kind: "board", words: taken.words } : { kind: "unanswered" },
+  );
 }
 
 /** `crewId`: the crew `commands` reach, whose snapshot says what its start became. */
