@@ -123,7 +123,7 @@ export default defineFlow(states, {
     limit: scene({ run: run("limit") }),
     "ended-time": scene({ run: RUNS.pastTime }),
     "cant-start": scene({ run: RUNS.cantStart }),
-    opening: scene({ ...CARD.built, opening: true }),
+    opening: scene({ run: withNoDraft("added"), opening: true }),
     draft: signedIn(scene({ ...CARD.built, change: changeOf(CHANGES.draft, true, SITES.dev) })),
     checking: scene({ ...CARD.built, change: changeOf(CHANGES.checking) }),
     checked: signedIn(
