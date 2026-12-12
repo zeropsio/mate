@@ -77,7 +77,11 @@ export function useStopConversation(): (target: StopTarget) => Promise<StopAnswe
       store.press(key, { turnId: target.turnId, refused: null, turnOver });
       const result = await interrupt({
         environmentId: target.environmentId,
-        input: { threadId: target.threadId },
+        // The turn it saw at work: a Stop delayed on the link never stops the next turn.
+        input: {
+          threadId: target.threadId,
+          ...(target.turnId === null ? {} : { expectTurnId: target.turnId }),
+        },
       });
       if (result._tag !== "Failure") return { kind: "taken" };
       if (isAtomCommandInterrupted(result)) {

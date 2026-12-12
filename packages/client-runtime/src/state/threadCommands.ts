@@ -15,7 +15,6 @@ import {
 import type {
   ArchiveThreadInput,
   CreateThreadInput,
-  InterruptThreadTurnInput,
   RespondToThreadApprovalInput,
   RespondToThreadUserInputInput,
   DismissThreadUserInputInput,
@@ -40,6 +39,7 @@ import {
   modelCapabilitiesIn,
   engineDismissUserInput,
   engineInterruptTurn,
+  type InterruptConversationInput,
   engineWithdrawMessage,
   engineRespondToApproval,
   engineRespondToUserInput,
@@ -130,7 +130,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     }),
     interruptTurn: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:interrupt-turn",
-      execute: (input: InterruptThreadTurnInput, registry, environmentId) =>
+      execute: (input: InterruptConversationInput, registry, environmentId) =>
         viaEngine(registry, environmentId, engineInterruptTurn(environmentId, input)),
       scheduler,
       concurrency,

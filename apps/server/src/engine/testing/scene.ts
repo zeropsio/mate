@@ -130,7 +130,7 @@ export const opened = (
     },
     options.n,
   );
-const sent = (run: number) => settled(r(run), "provider.send", { kind: "ok" });
+export const sent = (run: number) => settled(r(run), "provider.send", { kind: "ok" });
 /** Run n's admission settles: its send may go. */
 export const prepared = (run: number, outcome: EffectOutcome = { kind: "ok" }) =>
   settled(r(run), "run.prepare", outcome);

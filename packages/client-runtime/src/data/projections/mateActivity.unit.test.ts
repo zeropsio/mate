@@ -11,7 +11,7 @@ import {
 } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 
-import { mateFaceOf, type AgentActivityThread } from "./mate/agentActivity.ts";
+import { mateFaceOf, rowAgentActivity, type AgentActivityThread } from "./mate/agentActivity.ts";
 import { projectMateActivity, type MateActivityInput } from "./mate/mateActivity.ts";
 import { overlayEngineRow } from "./mateEngine.ts";
 
@@ -270,4 +270,22 @@ it("PJ-WAKE-RUN-ROW-FIRST: A followed conversation whose engine row names the wa
     latestTurn: { ...lastEnded.latestTurn, turnId: TurnId.make("conversation/r/51") },
   });
   expect(recordsAhead.latestTurn?.turnId).toBe("conversation/r/51");
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/agentActivity.ts | ...(row.latestRun === null ? {} : { turnId: TurnId.make(row.latestRun.id) }), → ...{},
+it("PJ-ROW-STOP-TURN: A conversation read from its engine row alone names its latest run as its turn, so the Stop on its menu row speaks for the turn its person saw; breaks: a Stop pressed in the sidebar while another device starts the next turn stops that turn and closes its helpers", () => {
+  const working: ConversationRow = {
+    ...engineRow,
+    activeRunId: RunId.make("conversation/r/7"),
+    latestRun: {
+      id: RunId.make("conversation/r/7"),
+      end: null,
+      endedAt: null,
+      turnState: "running",
+    },
+  };
+  expect([
+    rowAgentActivity(working, environmentId, undefined, input).turnId,
+    rowAgentActivity(engineRow, environmentId, undefined, input).turnId,
+  ]).toEqual(["conversation/r/7", undefined]);
 });

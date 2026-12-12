@@ -294,7 +294,13 @@ export type Command =
       readonly told?: string;
     }
   | { readonly _tag: "ReleaseTaskTake"; readonly taskId: string; readonly runId: RunId }
-  | { readonly _tag: "Stop"; readonly runId?: RunId; readonly settledConflict?: never }
+  | {
+      readonly _tag: "Stop";
+      readonly runId?: RunId;
+      /** The turn the person saw (its first run): refused once a turn begun after it runs. */
+      readonly expectTurnId?: RunId;
+      readonly settledConflict?: never;
+    }
   | {
       readonly _tag: "Stop";
       readonly runId: RunId;

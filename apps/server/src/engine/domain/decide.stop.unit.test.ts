@@ -1,5 +1,33 @@
 import { expect, it } from "vite-plus/test";
-import { play, r, running, send, settled, stop, turnEnded, withdraw } from "../testing/scene.ts";
+import type { Command } from "./command.ts";
+import {
+  ended,
+  fired,
+  signal,
+  T,
+  T0,
+  play,
+  prepared,
+  r,
+  running,
+  send,
+  sent,
+  settled,
+  stop,
+  turnEnded,
+  withdraw,
+} from "../testing/scene.ts";
+
+/** A helper the run's turn started, still running in its session. */
+const helper = (run: number) =>
+  signal({
+    kind: "work-upserted",
+    work: `w${run}`,
+    origin: T(run),
+    workKind: "helper",
+    status: "running",
+    title: "Explore",
+  });
 
 // witness: apps/server/src/engine/domain/decide.send.ts | return closeSession(b, "stop"); → return closeSession(b, "idle");
 it("ED43: A second Stop on a turn whose first was not confirmed closes its session, and the closed session ends the run and admits the next", () => {
@@ -66,4 +94,69 @@ it("ED-STOP-WAITING: The person's Stop of the conversation takes back their word
   expect(stopped.state.runs[r(2)]?.admittedAt ?? null).toBeNull();
   expect(stopped.state.queue).toEqual([]);
   expect(stopped.state.activeRunId).toBeNull();
+});
+
+// witness: apps/server/src/engine/domain/decide.send.ts | return latest !== undefined && !ofTurn(latest) && latest.queuedAt > endedAt; → return false;
+it("ED-STOP-STALE: A conversation's Stop naming the turn its person saw is refused once a turn begun after it ended runs, or ran last and left helpers, and that turn, its helpers and the words waiting behind it go on; breaks: a Stop delayed on the link stops the next turn another device began, takes back its queued words or closes its helpers' session", () => {
+  const later = (command: Command) => ({ command, at: T0 + 1_000 });
+  const next = [
+    ...running,
+    ended(1),
+    later(send("from another device")),
+    later(prepared(2)),
+    later(sent(2)),
+    later(send("and this")),
+  ];
+  const stale = play([...next, { _tag: "Stop", expectTurnId: r(1) }]);
+  expect(stale.decision).toMatchObject({ _tag: "Reject", rejection: { reason: "run-ended" } });
+  const kept = play(next);
+  expect(kept.state.runs[r(2)]).toMatchObject({ state: "running", stopAsked: null });
+  expect(kept.state.runs[r(3)]?.state).not.toBe("ended");
+  const seen = play([...next, { _tag: "Stop", expectTurnId: r(2) }]);
+  expect(seen.state.runs[r(2)]?.stopAsked).not.toBeNull();
+  expect(seen.state.runs[r(3)]).toMatchObject({ state: "ended", end: { kind: "stopped" } });
+  const helpers = play([
+    ...running,
+    ended(1),
+    later(send("next")),
+    later(prepared(2)),
+    later(sent(2)),
+    later(helper(2)),
+    later(ended(2)),
+    later({ _tag: "Stop", expectTurnId: r(1) }),
+  ]);
+  expect(
+    play([
+      ...running,
+      ended(1),
+      later(send("next")),
+      later(prepared(2)),
+      later(sent(2)),
+      later(helper(2)),
+      later(ended(2)),
+      later({ _tag: "Stop" }),
+    ]).effects,
+  ).toMatchObject([{ kind: "session.close" }]);
+  expect(helpers.decision).toMatchObject({ _tag: "Reject", rejection: { reason: "run-ended" } });
+  expect(helpers.effects).toEqual([]);
+});
+
+// witness: apps/server/src/engine/domain/decide.send.ts | at = at.joins === null ? undefined : state.runs[at.joins]; → at = undefined;
+it("ED-STOP-TURN: A Stop naming the turn its person saw stops the run that continues it, and the run still at work when they took back their later words; breaks: a Stop refused while the turn the person sees keeps working", () => {
+  const resumed = play([
+    ...running,
+    signal({ kind: "usage-limit", resetsAt: T0 + 60_000 }),
+    fired("usage-resume", r(1), T0 + 60_000),
+    { command: { _tag: "Stop", expectTurnId: r(1) }, at: T0 + 61_000 },
+  ]);
+  expect(resumed.decision).toMatchObject({ _tag: "Accept" });
+  expect(resumed.state.runs[r(2)]).toMatchObject({ joins: r(1) });
+  const takenBack = play([
+    ...running,
+    send("also this"),
+    withdraw(2),
+    { _tag: "Stop", expectTurnId: r(2) },
+  ]);
+  expect(takenBack.decision).toMatchObject({ _tag: "Accept" });
+  expect(takenBack.state.runs[r(1)]?.stopAsked).not.toBeNull();
 });

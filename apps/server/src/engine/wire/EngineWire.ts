@@ -1319,7 +1319,11 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
           caller,
           input.withdraw === true && input.runId !== undefined
             ? { _tag: "Withdraw", runId: input.runId }
-            : { _tag: "Stop", ...(input.runId === undefined ? {} : { runId: input.runId }) },
+            : {
+                _tag: "Stop",
+                ...(input.runId === undefined ? {} : { runId: input.runId }),
+                ...(input.expectTurnId === undefined ? {} : { expectTurnId: input.expectTurnId }),
+              },
         ),
       continue: (input, caller) =>
         command(input.protocol, input.conversationId, input.commandId, caller, {

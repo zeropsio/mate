@@ -105,7 +105,11 @@ const handle = (b: StepBuilder, command: Command): void => {
           body: settledConflictBody(b, command.settledConflict, run.personBody.sendId),
         });
       }
-      return stop(b, command.runId);
+      return stop(
+        b,
+        command.runId,
+        command.settledConflict === undefined ? command.expectTurnId : undefined,
+      );
     }
     case "Withdraw":
       return withdraw(b, command.runId);

@@ -709,6 +709,9 @@ export function rowAgentActivity(
   return {
     threadId,
     interruption: rowInterruption(row),
+    // Its latest run names its turn: a Stop pressed on its row speaks for that turn alone, as
+    // one pressed in the open conversation does; the engine follows a run joined or taken back.
+    ...(row.latestRun === null ? {} : { turnId: TurnId.make(row.latestRun.id) }),
     kind,
     status: threadStatusPill({ kind, toneId: toneIdForKind(kind) }),
     face: mateMarkStateForThread(kind, usageLimited),

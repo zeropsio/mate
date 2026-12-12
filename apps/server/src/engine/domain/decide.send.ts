@@ -12,7 +12,7 @@ import {
 } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
-import type { RunRecord } from "./state.ts";
+import type { ConversationState, RunRecord } from "./state.ts";
 import { toldWith } from "./told.ts";
 import { ENGINE_ACTOR, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { workLives } from "./decide.lostWork.ts";
@@ -200,7 +200,39 @@ export const withdraw = (b: StepBuilder, target: RunId): void => {
   admitNext(b);
 };
 
-export const stop = (b: StepBuilder, target: RunId | undefined): void => {
+/**
+ * A conversation's Stop is stale when the turn its person saw (`seen`, its first run) has ended and
+ * the run it would stop — the one at work, else the last to run — began after that: another device
+ * began the next turn while the Stop waited on the link. A run that joins the turn, or was queued
+ * while it still ran, is the turn the person saw; a turn the engine does not hold is never stale.
+ */
+const staleStop = (state: ConversationState, seen: RunId): boolean => {
+  if (state.runs[seen] === undefined) return false;
+  const ofTurn = (run: RunRecord): boolean => {
+    for (let at: RunRecord | undefined = run; at !== undefined;) {
+      if (at.id === seen) return true;
+      at = at.joins === null ? undefined : state.runs[at.joins];
+    }
+    return false;
+  };
+  const runs = Object.values(state.runs);
+  const turn = runs.filter(ofTurn);
+  if (turn.some((run) => run.endedAt === null)) return false;
+  const endedAt = Math.max(...turn.map((run) => run.endedAt ?? 0));
+  const latest =
+    (state.activeRunId === null ? undefined : state.runs[state.activeRunId]) ??
+    runs.reduce<RunRecord | undefined>(
+      (last, run) => (last === undefined || run.ordinal > last.ordinal ? run : last),
+      undefined,
+    );
+  return latest !== undefined && !ofTurn(latest) && latest.queuedAt > endedAt;
+};
+
+export const stop = (b: StepBuilder, target: RunId | undefined, expect?: RunId): void => {
+  // The turn the person saw has ended and a later one runs (a Stop delayed on the link while
+  // another device began it): neither that turn, its helpers nor the words behind it are theirs.
+  if (target === undefined && expect !== undefined && staleStop(b.state, expect))
+    throw new Rejected("run-ended", "The turn it would stop has ended.");
   const id = target ?? b.state.activeRunId;
   if (id === null) return stopWork(b);
   const run = b.state.runs[id];

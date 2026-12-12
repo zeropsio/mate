@@ -1,4 +1,10 @@
-import { ProjectId, ProviderInstanceId, RunId, type EngineCallResult } from "@t3tools/contracts";
+import {
+  ProjectId,
+  ProviderInstanceId,
+  RunId,
+  ThreadId,
+  type EngineCallResult,
+} from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -433,6 +439,29 @@ it.effect(
         ),
       );
       expect(r.calls).toMatchObject([{ kind: "stop", runId: "thread-ada/r/2" }]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/engineCommands.ts | : { expectTurnId: input.expectTurnId }), → : {}),
+it.effect(
+  "ST-STOP-EXPECT: A conversation's Stop names the turn its person saw as drawn, open or not, and stays a Stop of the conversation; breaks: a Stop delayed on the link stops the next turn another device began",
+  () =>
+    Effect.gen(function* () {
+      const r = rig(1);
+      r.runs([engineRun("thread-ada", 1)], SESSION(true));
+      yield* r.run(
+        viaEngine(
+          r.registry,
+          ENV,
+          engineInterruptTurn(ENV, {
+            threadId: ThreadId.make("thread-ada"),
+            expectTurnId: "thread-ada/r/1",
+          }),
+        ),
+      );
+      expect(r.calls).toMatchObject([
+        { kind: "stop", runId: null, expectTurnId: "thread-ada/r/1" },
+      ]);
     }),
 );
 

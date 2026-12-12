@@ -100,6 +100,8 @@ export interface EngineCallWire {
           readonly runId: string | null;
           /** Takes back the person's message still waiting in `runId`: never a Stop of work. */
           readonly withdraw?: true;
+          /** The turn the person saw: the engine refuses the Stop once a later turn runs. */
+          readonly expectTurnId?: string;
         }
       | {
           readonly kind: "continue";
@@ -211,6 +213,9 @@ export function makeEngineCallWire(
               ...base,
               ...(command.runId === null ? {} : { runId: command.runId as never }),
               ...(command.withdraw === true ? { withdraw: true as const } : {}),
+              ...(command.expectTurnId === undefined
+                ? {}
+                : { expectTurnId: command.expectTurnId as never }),
             }),
           );
         case "continue":
@@ -552,7 +557,13 @@ export function makeMateEngineOperations(options: {
         }),
         target.commandId,
       ),
-    stop: (target: EngineOperationTarget & { readonly runId?: string; readonly withdraw?: true }) =>
+    stop: (
+      target: EngineOperationTarget & {
+        readonly runId?: string;
+        readonly withdraw?: true;
+        readonly expectTurnId?: string;
+      },
+    ) =>
       execute(
         {
           kind: "mate-engine-stop",
@@ -566,6 +577,7 @@ export function makeMateEngineOperations(options: {
           commandId,
           runId: target.runId ?? null,
           ...(target.withdraw === true ? { withdraw: true as const } : {}),
+          ...(target.expectTurnId === undefined ? {} : { expectTurnId: target.expectTurnId }),
         }),
       ),
     continue: (target: EngineOperationTarget) =>

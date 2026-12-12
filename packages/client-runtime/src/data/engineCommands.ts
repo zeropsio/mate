@@ -196,12 +196,25 @@ export const engineStartTurn =
 /** The engine's refusals of a steer that mean the run it aimed at no longer takes one. */
 const STEER_MISSED: ReadonlySet<string> = new Set(["run-not-running", "steer-unsupported"]);
 
-/** Stop names the turn the view draws (a card); the engine stops the run that works on it. */
+/** A Stop's input: the conversation's Stop names the turn it drew (`expectTurnId`). */
+export type InterruptConversationInput = Command<"thread.turn.interrupt"> & {
+  readonly expectTurnId?: string;
+};
+
+/**
+ * Stop names the turn the view draws (a card); the engine stops the run that works on it. A
+ * conversation's Stop names the turn it drew as `expectTurnId`: the engine refuses it once a turn
+ * begun after that one runs, so a Stop delayed on the link never stops the next turn another device
+ * began. The engine reads the turn's runs itself: no view of the conversation is needed here.
+ */
 export const engineInterruptTurn =
-  (environmentId: string, input: Command<"thread.turn.interrupt">) => (host: MateEngineHost) =>
+  (environmentId: string, input: InterruptConversationInput) => (host: MateEngineHost) =>
     host.operations.stop({
       environmentId,
       conversationId: input.threadId,
+      ...(input.expectTurnId === undefined || input.turnId !== undefined
+        ? {}
+        : { expectTurnId: input.expectTurnId }),
       ...(input.turnId === undefined
         ? {}
         : {
