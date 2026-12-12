@@ -245,7 +245,11 @@ export const applicationFlow: Projection<ApplicationFlowKey, ApplicationFlow> = 
       pullRequests: flow?.pullRequests ?? [],
       merged: flow?.merged ?? [],
       mainStages: flow?.ladder.mainStages,
-      stops: stopsOf(read, key, flow, placeDoors).map(({ stop }) => stop),
+      // A production HQ holds as gone is no stop, though its row may stay listed until cleaned up:
+      // the flow says it is gone (`gone`), never a production still to put live.
+      stops: stopsOf(read, key, flow, placeDoors)
+        .filter(({ projectId }) => gone === undefined || projectId !== gone.id)
+        .map(({ stop }) => stop),
       release:
         release === undefined || summary === undefined
           ? { gate: FLOW_NOT_READ, suggestion: "", waiting: 0, waitingAtLeast: false, untold: [] }

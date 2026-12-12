@@ -222,6 +222,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
           ...(app.operation === undefined ? {} : { operation: app.operation }),
           ...(app.intake === undefined ? {} : { intake: app.intake }),
           ...(app.mergers === undefined ? {} : { mergers: app.mergers }),
+          ...(app.goneEnvironments === undefined ? {} : { goneEnvironments: app.goneEnvironments }),
           ...(app.operation === undefined ? {} : { operation: app.operation }),
           // The wire's environment schema leaves out the operation HQ shows on a production.
           environments: Schema.decodeUnknownSync(HqNavigationEnvironments)(
