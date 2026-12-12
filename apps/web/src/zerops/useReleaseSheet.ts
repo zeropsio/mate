@@ -633,7 +633,6 @@ export function useReleaseSheetData({
     read: (tag) =>
       releaseFacts({
         tag,
-        live: work.answer?.live?.tag,
         releases: flow.releases,
         contents: NO_MOVED,
         comparison: flow.release.comparison,

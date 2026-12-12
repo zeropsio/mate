@@ -47,10 +47,12 @@ export interface ReleaseFacts {
 /** The facts as the project reads them now. */
 export function releaseFacts(input: {
   readonly tag: string;
-  /** The release production runs in full now (`releaseRunBy`), if any does. */
-  readonly live: string | undefined;
-  /** Every release of the application: the first release is one with none before it. */
-  readonly releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "verdict">>;
+  /**
+   * Every release of the application: the first release is one with none before it, and the one
+   * that stands live is what production runs in full now (`releaseRunBy`) — what this one
+   * replaces, as every surface that names what runs says it.
+   */
+  readonly releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "verdict" | "standing">>;
   readonly contents: ReadonlyArray<Moved>;
   /** Per service, `main` against production (`compareForRelease`). */
   readonly comparison: ReadonlyArray<ReleaseComparison>;
@@ -58,11 +60,12 @@ export function releaseFacts(input: {
   readonly productionServices: ReadonlyArray<string>;
 }): ReleaseFacts {
   const moving = input.comparison.filter((row) => row.changed).map((row) => row.service);
+  const live = input.releases.find((entry) => entry.standing === "live")?.tag;
   return {
     tag: input.tag,
     replaces:
-      input.live !== undefined && input.live !== input.tag
-        ? { kind: "release", tag: input.live }
+      live !== undefined && live !== input.tag
+        ? { kind: "release", tag: live }
         : input.releases.some((entry) => entry.verdict !== "refused" && entry.tag !== input.tag)
           ? { kind: "unnamed" }
           : { kind: "first" },

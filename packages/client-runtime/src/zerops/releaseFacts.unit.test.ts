@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { FlowReleaseRow } from "./release.ts";
 import {
+  releaseFacts,
   releaseFailure,
   releaseFollows,
   releaseOutcomeOf,
@@ -233,4 +234,16 @@ it("ZV-ROLLING-NOT-OUT: A release HQ still rolls out reads on its way, even wher
     }).kind;
   };
   expect([outcome("v0.1.18"), outcome(undefined)]).toEqual(["releasing", "released"]);
+});
+
+// witness: packages/client-runtime/src/zerops/releaseFacts.ts |   const live = input.releases.find((entry) => entry.standing === "live")?.tag; →   const live = input.releases.find((entry) => entry.standing === undefined)?.tag;
+it("ZV-FROM-LIVE: A release replaces the release that stands live, the one every surface names as what production runs, even where an older release was the last to land by a rollout of its own; breaks: the sheet reads v1.0.6 -> v1.0.8 while the pill and Production say v1.0.7 runs", () => {
+  const facts = releaseFacts({
+    tag: "v1.0.8",
+    releases: [row("v1.0.7", "live"), row("v1.0.6", undefined), row("v1.0.5", undefined)],
+    contents: [],
+    comparison: [],
+    productionServices: ["api"],
+  });
+  expect(facts.replaces).toEqual({ kind: "release", tag: "v1.0.7" });
 });
