@@ -708,6 +708,12 @@ const crewNameOf = (state: Builder["state"]): { readonly crewName?: string } => 
   return name === undefined || name === "" ? {} : { crewName: name };
 };
 
+/** What the crew works on: its brief's title, the Board task's for a run a Give started. */
+const goalOf = (state: Builder["state"]): { readonly goal?: string } => {
+  const title = state.applied?.definition.brief.title.trim();
+  return title === undefined || title === "" ? {} : { goal: title };
+};
+
 const changesRead = (b: Builder): MateChangesRead => {
   const input = b.envelope.input;
   return input._tag === "Press" || input._tag === "Tool" || input._tag === "YourTurn"
@@ -1266,7 +1272,13 @@ export const stopRunOfNobody = (b: Builder): void => {
   if (run !== undefined && b.state.order.length === 0) stopRun(b, run.id);
 };
 
-export const stopRun = (b: Builder, runId: string): void => {
+/**
+ * Why a run stopped that the person's own Stop did not stop, as its report says it: the Board never
+ * gave its Mate the task it was for, or the person dropped its whole plan.
+ */
+export type RunStopWhy = "not-given" | "plan-dropped";
+
+export const stopRun = (b: Builder, runId: string, why?: RunStopWhy): void => {
   const starting = b.state.starting;
   if (starting !== null && starting.run.id === runId) return stopStart(b, starting);
   const run = requireRun(b, runId);
@@ -1289,7 +1301,7 @@ export const stopRun = (b: Builder, runId: string): void => {
     if (member.kind === "writer" && member.crewPort !== null) stopApp(b, member);
   }
   const tasks = pieceTasks(b.state, run);
-  reportRun(b, run, tasks, decidePieceEnd(tasks, [], true), "stopped");
+  reportRun(b, run, tasks, decidePieceEnd(tasks, [], true), "stopped", why);
 };
 
 /** The run owns the tasks it made and the work it landed from an earlier run. */
@@ -1404,12 +1416,12 @@ export const heldBoardTasks = (state: CrewState): ReadonlyArray<readonly [string
  * up next for it is dropped. A run already finishing ends on its own, and a task the crew does
  * not hold, or no longer holds (HQ telling its stop again), changes nothing.
  */
-export const boardTaskStopped = (b: Builder, task: string): void => {
+export const boardTaskStopped = (b: Builder, task: string, why?: RunStopWhy): void => {
   const starting = b.state.starting;
-  if (starting?.run.from?.task === task) stopRun(b, starting.run.id);
+  if (starting?.run.from?.task === task) stopRun(b, starting.run.id, why);
   const run = b.state.run;
   if (run?.from?.task === task && runTransition(runFrom(run), { type: "stop" }).kind === "moved") {
-    stopRun(b, run.id);
+    stopRun(b, run.id, why);
   }
   if (b.state.upNext?.press.from?.task === task) {
     b.emit({ _tag: "UpNextUpdated", upNext: null });
@@ -1637,6 +1649,7 @@ const reportRun = (
   tasks: ReadonlyArray<PieceTask>,
   end: CrewRunEnd,
   ended: "finished" | "stopped",
+  why?: RunStopWhy,
 ): void => {
   const to = run.from?.conversationId;
   if (
@@ -1656,6 +1669,8 @@ const reportRun = (
     ...(run.from?.task === undefined ? {} : { task: run.from.task }),
     crew: crewIdOfOwner(b.state.ownerId),
     ...crewNameOf(b.state),
+    ...goalOf(b.state),
+    ...(why === undefined ? {} : { why }),
     ended,
     end,
     landed,

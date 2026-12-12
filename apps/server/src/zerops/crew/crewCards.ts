@@ -154,9 +154,15 @@ const landedWhere = (places: NonNullable<CrewRunEndReceipt["places"]>): Readonly
 const boardTaskLine = (task: string): string =>
   ` This run was for Board task ${task}: pass task=${task} to zerops_workflow action="open-change" for the Draft that holds its work; on a Draft already open, open-change again with task=${task} links it.`;
 
+/** Why a run stopped without the person's Stop, as its report says it. */
+const STOP_WHY = {
+  "not-given": "HQ never gave this Mate the Board task it was for",
+  "plan-dropped": "the person dropped its plan",
+} as const;
+
 /**
- * A run's report: what landed and what did not, where its work is, and, for a finished run for a
- * Board task (`task`), that task, which the Draft holding its work names.
+ * A run's report: what it was for, what landed and what did not, where its work is, and, for a
+ * finished run for a Board task (`task`), that task, which the Draft holding its work names.
  */
 export const crewRunReport = (
   run: CrewRunEndReceipt & {
@@ -164,6 +170,10 @@ export const crewRunReport = (
     readonly crew: string;
     readonly ended: "finished" | "stopped";
     readonly task?: string | undefined;
+    /** What the run was for: the crew's brief title. */
+    readonly goal?: string | undefined;
+    /** Why a run stopped that no Stop of the person's stopped. */
+    readonly why?: "not-given" | "plan-dropped" | undefined;
   },
 ): { readonly text: string; readonly card: CrewCard } => {
   const { end, landed } = run;
@@ -174,8 +184,11 @@ export const crewRunReport = (
       ? run.places
       : undefined;
   const holding = end.kind === "draft" || end.kind === "not-finished" ? end.holding : [];
+  const forGoal = run.goal === undefined ? "" : ` for “${run.goal}”`;
   const summary = [
-    run.ended === "finished" ? "The crew's run finished." : "The crew's run was stopped.",
+    run.ended === "finished"
+      ? `The crew's run${forGoal} finished.`
+      : `The crew's run${forGoal} was stopped${run.why === undefined ? "" : `: ${STOP_WHY[run.why]}`}.`,
     ...(run.landed.length === 0
       ? ["Nothing landed."]
       : places !== undefined

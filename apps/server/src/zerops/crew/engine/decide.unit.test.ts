@@ -4290,3 +4290,61 @@ it("CD170: A landed piece read as gone out names the branch of the copy's origin
   const piece = snapshotNow(w).board.tasks.find((task) => task.id === taskId);
   expect([piece?.delivered, piece?.deliveredOn]).toEqual([true, "mate/p-lark/15"]);
 });
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | valueOf("crew.taskProgress", value).notHeld === true && → valueOf("crew.taskProgress", value).notHeld === false &&
+it("CD-NOTGIVEN: A crew run whose start HQ refuses, its Mate never given the Board task, lets go of the task as HQ's stop does and its report says why, while a start HQ kept leaves the run on; breaks: a crew plans and builds a task the Board still holds in its Backlog after a take whose answer was lost", () => {
+  const kept = workingBoardTask();
+  kept.settle("crew.taskProgress", undefined, {});
+  const refused = workingBoardTask();
+  refused.settle("crew.taskProgress", undefined, { notHeld: true });
+  const report = toMate(refused).at(-1)?.text ?? "";
+  expect([
+    kept.state.run?.state,
+    refused.state.run?.state,
+    heldBoardTasks(refused.state),
+    report.includes("HQ never gave this Mate the Board task"),
+  ]).toEqual(["running", "stopped", [], true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/effects/taskProgress.ts | if (start.code !== null && NOT_HELD.has(start.code)) return done({ notHeld: true }); → if (start.code !== null && !NOT_HELD.has(start.code)) return done({ notHeld: true });
+it.effect(
+  "CD-NOTHELD: A run's start HQ refuses as not taken on this Mate settles as not held, and one refused for any other reason settles as HQ answered it; breaks: the crew keeps working a task HQ never gave its Mate, or lets go of one HQ holds for it",
+  () =>
+    Effect.gen(function* () {
+      const w = workingBoardTask();
+      const row: EffectRow = {
+        ...w.pending("crew.taskProgress")!,
+        conversationId: w.state.ownerId,
+        ownerKind: "crew",
+        state: "running",
+        attempt: 1,
+        availableAt: w.now,
+        claimedBoot: BootId.make("boot-1"),
+        lastError: null,
+        outcome: null,
+        settleAttempt: 0,
+      };
+      const startRefused = (code: string) =>
+        Effect.flatMap(
+          makeTaskProgress.pipe(
+            Effect.provideService(
+              TakenTasks,
+              TakenTasks.of({
+                started: () => Effect.succeed({ outcome: "refused", status: 409, code }),
+                picture: () => Effect.die("not read"),
+                progress: () => Effect.succeed({ outcome: "kept" }),
+              }),
+            ),
+          ),
+          (handler) => handler.run(row),
+        );
+      const notHere = yield* startRefused("not_taken_here");
+      const invalid = yield* startRefused("invalid");
+      const valueOf = (result: typeof notHere) =>
+        result._tag === "Done" && result.outcome.kind === "ok" ? result.outcome.value : null;
+      expect([valueOf(notHere), valueOf(invalid)]).toEqual([
+        { notHeld: true },
+        { outcome: "kept" },
+      ]);
+    }),
+);
