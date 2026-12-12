@@ -96,6 +96,27 @@ it("CM27: A crewmate whose login, Read only switch or host changed needs a fresh
   });
 });
 
+// witness: apps/server/src/zerops/crew/crewVersions.ts | placeOf(old) !== placeOf(member) → old.host !== member.host
+it("CM84: A pool writer whose copy arrived after the save before is in the same place: its saved brief marks it behind, never fresh; a writer moved to another pool or host still needs a fresh conversation", () => {
+  const pooled = (host?: string, pool = "apppool"): CrewMemberSpec => {
+    const { host: _host, ...rest } = member("bea");
+    return { ...rest, pool, ...(host === undefined ? {} : { host }) };
+  };
+  const before = crew([member("backend"), pooled()]);
+  const at = { brief: 4, jobs: { backend: 2, bea: 1 } };
+  expect(
+    versionsAfterSave(
+      before,
+      at,
+      crew([member("backend"), pooled("apppool-8")], { text: "New.\n" }),
+    ),
+  ).toEqual({ versions: { brief: 5, jobs: at.jobs }, pending: ["backend", "bea"], freshOnly: [] });
+  expect(
+    versionsAfterSave(before, at, crew([member("backend"), pooled(undefined, "otherpool")]))
+      .freshOnly,
+  ).toEqual(["bea"]);
+});
+
 // witness: apps/server/src/zerops/crew/crewVersions.ts | running.brief < current.brief || running.job < current.job → running.brief < current.brief && running.job < current.job
 it("CM28: A crewmate's conversation is behind when it started on an older brief or an older job version than the current one", () => {
   const current = { brief: 4, job: 2 };

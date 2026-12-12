@@ -46,6 +46,13 @@ export interface CrewSave {
 const samePersona = (a: CrewMemberSpec["persona"], b: CrewMemberSpec["persona"]): boolean =>
   JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
+/**
+ * Where a crewmate's code is: its host, or for a pool writer its pool. A pool writer's host is the
+ * copy its lease gave it, filled in once the copy is held, so it is no change of place.
+ */
+const placeOf = (member: CrewMemberSpec): string | null =>
+  member.pool !== undefined ? `pool ${member.pool}` : (member.host ?? null);
+
 const briefChanged = (previous: CrewDefinition, next: CrewDefinition): boolean =>
   previous.brief.title !== next.brief.title || previous.brief.text !== next.brief.text;
 
@@ -83,7 +90,11 @@ export const versionsAfterSave = (
     }
     const bumpJob = old.job !== member.job || !samePersona(old.persona, member.persona);
     jobs[member.handle] = bumpJob ? version + 1 : version;
-    if (old.login !== member.login || old.kind !== member.kind || old.host !== member.host) {
+    if (
+      old.login !== member.login ||
+      old.kind !== member.kind ||
+      placeOf(old) !== placeOf(member)
+    ) {
       freshOnly.push(member.handle);
     } else if (bumpBrief || bumpJob) {
       pending.push(member.handle);
