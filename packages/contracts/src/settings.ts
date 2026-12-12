@@ -379,7 +379,7 @@ export const ClaudeSettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "Auto-compact after",
         description:
-          "Compact after 100,000 to 1,000,000 tokens. Leave empty for a 400,000-token window.",
+          "Compact after 100,000 to 1,000,000 tokens, never above the context window chosen for the conversation. Leave empty for a 400,000-token window.",
         providerSettingsForm: {
           placeholder: "e.g. 300000",
           clearWhenEmpty: "omit",

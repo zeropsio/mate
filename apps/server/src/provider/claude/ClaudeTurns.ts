@@ -64,7 +64,8 @@ export const makeClaudeTurns = (
       context.lastKnownTotalProcessedTokens = accumulatedTotalProcessedTokens;
     }
 
-    // Avoid getContextUsage because its token-count fallback can make extra model requests.
+    // Not getContextUsage with detail "full": its token-count fallback can make extra model requests.
+    // (The compaction read in ClaudeSystemMessages.ts uses detail "summary", which makes none.)
     const resultUsageRecord =
       result?.usage && typeof result.usage === "object" && !Array.isArray(result.usage)
         ? (result.usage as Record<string, unknown>)

@@ -35,5 +35,6 @@ each option on its way to the agent, and the Claude Code facts that path relies 
 - `applyFlagSettings({ autoCompactWindow })` does not change a running session's threshold.
 - `getContextUsage({ detail: "summary" })` answers in milliseconds without a model request; right
   after a manual compaction of a Haiku session it said 18,018 tokens where `post_tokens` said
-  5,363 and the next request carried 20,614.
+  5,363 and the next request carried 20,614; right after an automatic compaction in the middle of a
+  turn it said 17,855 where the next request carried 19,754 (Haiku, window 100,000).
 - A resumed session keeps the system prompt it started with, even when resumed with another.
