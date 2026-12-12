@@ -99,3 +99,10 @@ it("PJ304: The words a turn quotes for HQ's notice that a Draft's check failed g
     ),
   ).toBe("failed its check: merge conflict.");
 });
+
+// witness: packages/client-runtime/src/data/projections/work/noticeQuote.ts |     colon !== -1 && FILE_LIST.test(reason.slice(colon + 2).trim()) →     colon !== -1
+it('PJ-SHELLREASON: The words a turn quotes for a failed check keep a reason whose colons are its own, a shell\'s error whole, and drop only a list of files after the first colon; breaks: the quote reads "failed its check: sh." for a start command the stage could not find', () => {
+  expect(
+    quoted(rowWithBuild("b-1", "sh: line 1: exec: gunicorn: not found"), ["preview-build"], "b-1"),
+  ).toBe("failed its check: sh: line 1: exec: gunicorn: not found.");
+});
