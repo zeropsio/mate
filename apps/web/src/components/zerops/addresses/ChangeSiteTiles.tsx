@@ -11,6 +11,7 @@ import { Button } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { RealName } from "~/components/ui/real-name";
+import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 
@@ -55,12 +56,12 @@ function PartMark({
   );
 }
 
-/** What a part's tile shows: how it stands, then its name. */
+/** What a part's tile shows: how it stands, then its label (the place, for a change's one part). */
 function PartFace({ part }: { readonly part: ChangePart }) {
   return (
     <>
       <PartMark part={part} />
-      <span className="truncate font-medium text-body">{part.name}</span>
+      <span className="truncate font-medium text-body">{part.label ?? part.name}</span>
     </>
   );
 }
@@ -131,10 +132,10 @@ export function PartTiles({ parts }: { readonly parts: ReadonlyArray<ChangePart>
 }
 
 /**
- * Where a change runs (`changeSites`), as its card and its sheet draw it, right under its path: a
- * tile per part it changed, wrapping as they come, then one press for the parts it leaves as on
- * main, which lists them. The long generated hosts stay in the tooltips; the path's lit stop says
- * which copy it is, so no word does.
+ * Where a change runs right now (`changeSites`), as its card and its sheet draw it, right under its
+ * path: its one part's tile named by the place, or the place's word before a tile per part,
+ * wrapping as they come; then one press for the parts it leaves as on main, which lists them. The
+ * long generated hosts stay in the tooltips.
  */
 export function ChangeSiteTiles({ sites }: { readonly sites: ChangeSites }) {
   return (
@@ -142,6 +143,7 @@ export function ChangeSiteTiles({ sites }: { readonly sites: ChangeSites }) {
       className="flex min-w-0 flex-wrap items-center gap-2"
       data-change-sites={sites.changed.length + sites.unchanged.length}
     >
+      {sites.lead === undefined ? null : <Text variant="label">{sites.lead}</Text>}
       <PartTiles parts={sites.changed} />
       {sites.unchanged.length === 0 ? null : (
         <Popover>

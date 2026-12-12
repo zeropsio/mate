@@ -113,3 +113,36 @@ it("ZV-MAINBEHIND: A merged change's main's preview is building it while it stil
     "failed",
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | ...(run.address === undefined || host === undefined || !serves → ...(run.address === undefined || host === undefined
+it("ZV-OPENSNOW: A change's part opens only where it runs the change's code now: a preview or main's preview that builds, did not build, or still runs an older main offers nothing to open; breaks: the card links to a copy not built yet, or to an older main's build", () => {
+  const preview = (state: HqRun["state"]) =>
+    decodeRun({
+      slot: "preview",
+      repo: "app",
+      part: "appstage",
+      host: "appc22",
+      change: 15,
+      role: "changed",
+      commit: landing,
+      address: "https://appc22-1df2-3000.prg1.zerops.app",
+      state,
+    });
+  const opens = (sites: ReturnType<typeof changeSites>) =>
+    sites?.changed.map((part) => part.address !== undefined);
+  const accepted = { ...change, open: offering("preview") };
+  expect(
+    (["building", "failed", "running", "asleep"] as const).map(
+      (state) => opens(changeSites([preview(state)], accepted))?.[0],
+    ),
+  ).toEqual([false, false, true, true]);
+  const merged = {
+    ...change,
+    mergedAt: "2026-12-12T18:30:00Z",
+    repos: [{ repo: "app", mergedSha: landing }],
+  };
+  expect([
+    opens(changeSites([mainRun(older, "running")], merged))?.[0],
+    opens(changeSites([mainRun(landing, "running")], merged))?.[0],
+  ]).toEqual([false, true]);
+});

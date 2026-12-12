@@ -1,4 +1,8 @@
-import type { ChangePart } from "@t3tools/client-runtime/zerops/changeSites";
+import type {
+  ChangePart,
+  ChangePlace,
+  ChangeSites,
+} from "@t3tools/client-runtime/zerops/changeSites";
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 
@@ -63,8 +67,32 @@ const noProduction: WorkProcess = {
 };
 /** A colleague who merges. */
 const jana = { id: "jana", name: "Jana" } as const;
-/** Parts a change changed, with none running as on main beside them. */
-const changed = (...parts: ReadonlyArray<ChangePart>) => ({ changed: parts, unchanged: [] });
+/** Each place's word, as its tiles read it. */
+const PLACE: Readonly<Record<ChangePlace, string>> = {
+  draft: "Draft",
+  preview: "Preview",
+  main: "Main's preview",
+  production: "Production",
+};
+/** Where a change runs: its one part's tile reads the place, several follow the place's word. */
+const placedSites = (
+  place: ChangePlace,
+  changed: ReadonlyArray<ChangePart>,
+  unchanged: ReadonlyArray<ChangePart>,
+): ChangeSites => {
+  const [only] = changed;
+  return changed.length === 1 && only !== undefined
+    ? { place, changed: [{ ...only, label: PLACE[place] }], unchanged }
+    : { place, lead: PLACE[place], changed, unchanged };
+};
+/** Parts a change changed in one place, with none running as on main beside them. */
+const changedIn =
+  (place: ChangePlace) =>
+  (...parts: ReadonlyArray<ChangePart>) =>
+    placedSites(place, parts, []);
+const inDraft = changedIn("draft");
+const inPreview = changedIn("preview");
+const onMain = changedIn("main");
 
 /** An address opens beside the conversation through the viewer's session: the state hands one in. */
 const signedIn = (state: CardState) => ({
@@ -270,12 +298,12 @@ export default defineFlow(states, {
     checked: { process: checked },
     "try-draft": signedIn({
       process: ready,
-      facts: facts({ sites: changed(part("web", "webpool-2-1df2-3000.prg1.zerops.app")) }),
+      facts: facts({ sites: inDraft(part("web", "webpool-2-1df2-3000.prg1.zerops.app")) }),
     }),
     "try-draft-asleep": signedIn({
       process: ready,
       facts: facts({
-        sites: changed(part("web", "webpool-2-1df2-3000.prg1.zerops.app", ASLEEP)),
+        sites: inDraft(part("web", "webpool-2-1df2-3000.prg1.zerops.app", ASLEEP)),
       }),
     }),
     "try-checking": signedIn({
@@ -291,7 +319,7 @@ export default defineFlow(states, {
       },
       facts: facts({
         checkUsualMs: 300_000,
-        sites: changed(
+        sites: inDraft(
           part("api", "apipool-1-1df2-8080.prg1.zerops.app"),
           part("web", "webpool-2-1df2-3000.prg1.zerops.app"),
         ),
@@ -300,31 +328,34 @@ export default defineFlow(states, {
     "try-preview": signedIn({
       process: checked,
       facts: facts({
-        sites: {
-          changed: [part("api", "apic2-1df2-8080.prg1.zerops.app")],
-          unchanged: [part("web", "webc2-1df2-3000.prg1.zerops.app", ASLEEP)],
-        },
+        sites: placedSites(
+          "preview",
+          [part("api", "apic2-1df2-8080.prg1.zerops.app")],
+          [part("web", "webc2-1df2-3000.prg1.zerops.app", ASLEEP)],
+        ),
       }),
     }),
     "try-preview-building": signedIn({
       process: checked,
       facts: facts({
-        sites: {
-          changed: [part("api", undefined, BUILDING)],
-          unchanged: [part("web", "webc2-1df2-3000.prg1.zerops.app")],
-        },
+        sites: placedSites(
+          "preview",
+          [part("api", undefined, BUILDING)],
+          [part("web", "webc2-1df2-3000.prg1.zerops.app")],
+        ),
       }),
     }),
     "try-preview-many": signedIn({
       process: checked,
       facts: facts({
-        sites: {
-          changed: [
+        sites: placedSites(
+          "preview",
+          [
             part("api", "apic2-1df2-8080.prg1.zerops.app"),
             part("worker", "workerc2-1df2.prg1.zerops.app"),
             part("billing", undefined, BUILDING),
           ],
-          unchanged: [
+          [
             part("web", "webc2-1df2-3000.prg1.zerops.app"),
             part("admin", "adminc2-1df2-3000.prg1.zerops.app", ASLEEP),
             part("auth", "authc2-1df2-8080.prg1.zerops.app"),
@@ -333,19 +364,19 @@ export default defineFlow(states, {
             part("docs", "docsc2-1df2.prg1.zerops.app", ASLEEP),
             part("cron", "cronc2-1df2.prg1.zerops.app"),
           ],
-        },
+        ),
       }),
     }),
     "try-waking": signedIn({
       process: ready,
       facts: facts({
-        sites: changed(part("web", "webpool-2-1df2-3000.prg1.zerops.app", WAKING)),
+        sites: inDraft(part("web", "webpool-2-1df2-3000.prg1.zerops.app", WAKING)),
       }),
     }),
     "try-failed": signedIn({
       process: checked,
       facts: facts({
-        sites: changed(
+        sites: inPreview(
           part("web", "webc2-1df2-3000.prg1.zerops.app"),
           part("api", undefined, FAILED),
         ),
@@ -354,7 +385,7 @@ export default defineFlow(states, {
     "try-ten": signedIn({
       process: { ...checked, checkParts: 10 },
       facts: facts({
-        sites: changed(
+        sites: inPreview(
           part("web", "webc2-1df2-3000.prg1.zerops.app"),
           part("admin", "adminc2-1df2-3000.prg1.zerops.app"),
           part("api", "apic2-1df2-8080.prg1.zerops.app"),
@@ -375,7 +406,7 @@ export default defineFlow(states, {
         merger: { kind: "person", person: jana },
         mayMerge: undefined,
       },
-      facts: facts({ sites: changed(part("web", "webc2-1df2-3000.prg1.zerops.app")) }),
+      facts: facts({ sites: inPreview(part("web", "webc2-1df2-3000.prg1.zerops.app")) }),
     }),
     "main-failed": { process: checked, facts: facts({ mainFailed: { parts: ["api"] } }) },
     "main-failed-draft": {
@@ -422,16 +453,16 @@ export default defineFlow(states, {
     },
     "merged-main-building": {
       process: noProduction,
-      facts: facts({ sites: changed(part("app", "appstage-1df2-3000.prg1.zerops.app", BUILDING)) }),
+      facts: facts({ sites: onMain(part("app", undefined, BUILDING)) }),
     },
-    "merged-main-runs": {
+    "merged-main-runs": signedIn({
       process: noProduction,
-      facts: facts({ sites: changed(part("app", "appstage-1df2-3000.prg1.zerops.app")) }),
-    },
+      facts: facts({ sites: onMain(part("app", "appstage-1df2-3000.prg1.zerops.app")) }),
+    }),
     "merged-main-failed": {
       process: noProduction,
       facts: facts({
-        sites: changed(part("app", "appstage-1df2-3000.prg1.zerops.app", FAILED)),
+        sites: onMain(part("app", undefined, FAILED)),
         mainFailed: { parts: ["app"] },
       }),
     },
@@ -444,7 +475,7 @@ export default defineFlow(states, {
         release: { tag: "v1.4.0", state: "ready" },
       },
     },
-    live: {
+    live: signedIn({
       process: {
         ...work,
         step: hqStep("live", "live in v0.2.0"),
@@ -452,8 +483,11 @@ export default defineFlow(states, {
         inMainAt: at("16:31"),
         live: { tag: "v0.2.0" },
       },
-      facts: facts({ production: true }),
-    },
+      facts: facts({
+        production: true,
+        productionSites: placedSites("production", [part("app", "app-1df2.prg1.zerops.app")], []),
+      }),
+    }),
     minimised: {
       process: { ...work, step: hqStep("merged", "in main"), at: "merged", inMainAt: at("16:31") },
       minimised: true,

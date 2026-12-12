@@ -18,7 +18,7 @@ import { acceptingPreviewBuild } from "../../../../zerops/__fixtures__/accepting
 import { draftModeLiterals } from "../../../../zerops/__fixtures__/draftModes.ts";
 import { minutesAgo } from "../../../../zerops/__fixtures__/kitClock.ts";
 import type { HqJob } from "../../../../zerops/hq/index.ts";
-import type { ChangePart, ChangeSites } from "../../../../zerops/changeSites.ts";
+import { placedSites, type ChangePart, type ChangeSites } from "../../../../zerops/changeSites.ts";
 import type { MainPreviewFailure } from "../../../../zerops/mainPreview.ts";
 import { reviewPreviewOf } from "../../../../zerops/partLook.ts";
 import {
@@ -219,8 +219,9 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
   {
     id: "B-try-preview",
     answer: B.mergeableAuthor,
-    sites: {
-      changed: [
+    sites: placedSites(
+      "preview",
+      [
         {
           key: "webc7",
           name: "web",
@@ -234,7 +235,7 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
           },
         },
       ],
-      unchanged: [
+      [
         {
           key: "apic7",
           name: "api",
@@ -248,13 +249,14 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
           },
         },
       ],
-    },
+    ),
   },
   {
     id: "B-try-ten",
     answer: B.mergeableAuthor,
-    sites: {
-      changed: [
+    sites: placedSites(
+      "preview",
+      [
         "web",
         "admin",
         "api",
@@ -268,8 +270,8 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
       ].map((name) =>
         kitSite(name, name === "search" ? "busy" : name === "notify" ? "asleep" : "running"),
       ),
-      unchanged: [],
-    },
+      [],
+    ),
   },
   {
     id: "B-mergeable-other",
@@ -775,6 +777,7 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
     atWork: state.atWork === true,
     mainFailed: state.mainFailed,
     sites: state.sites,
+    productionSites: undefined,
     pausedRepos: [],
     related: [layout, ...[...HELD_TITLES].map(([number, title]) => ({ number, title }))],
     crew: host.crew,

@@ -1,15 +1,18 @@
 /**
- * Where a change runs, part by part, as its Mate's runs report says (zcp `docs/spec-mate.md`
- * §2.8e): its Draft's dev copies, or its previews, whichever HQ's `open` says the change offers
- * (one, never both), and none where it offers none (merged, closed, nothing running); from an HQ
- * that names no `open`, its dev copies until it has an Accepted version; once merged, the main's
- * previews of its repositories, which carry it only once they run main as it stands since: one
- * that still runs an older main is building it. A preview names the parts
- * the change changed and those that run as on main beside them (`caller`). Its card and its sheet
- * list them, each opening where every address opens, where opening an asleep one wakes it.
+ * Where a change runs right now, part by part: the one answer its card's line and its tiles read.
+ * Its Draft's dev copies before Accept and after newer work, its preview after a passing Accept
+ * (whichever HQ's `open` says, never both; from an HQ that names no `open`, its dev copies until
+ * it has an Accepted version), once merged its main's previews, never its deleted preview, and once
+ * released Production (`productionSites`). A part opens only where it runs the change's code now:
+ * one that builds, did not build, or (a main's preview) still runs an older main, offers nothing
+ * to open, so no tile points at something not built yet. The parts come from its Mate's runs
+ * report (zcp `docs/spec-mate.md` §2.8e); a preview's are those the change changed and those that
+ * run as on main beside them (`caller`). Its card and its sheet list them, each opening where
+ * every address opens, where opening an asleep one wakes it.
  */
 import type { HqChange, HqRun } from "@t3tools/shared/hqChanges";
 
+import { PLACE_WORDS } from "./phaseWords.ts";
 import { partName } from "./recipeTier.ts";
 
 /** How a part's run stands, as its mark draws it: serving, asleep, starting up, or not built. */
@@ -20,10 +23,12 @@ export interface ChangePart {
   readonly key: string;
   /** The part as people read it (`partName`). */
   readonly name: string;
+  /** What its tile reads, where that is not its name: the place, where it is the change's one part. */
+  readonly label?: string;
   readonly mark: ChangePartMark;
   /** How it stands, in words beside its mark; none where nothing reports it. */
   readonly words?: string;
-  /** Where it serves, while it serves one: its Mate's, in its application. */
+  /** Where it serves, while it serves the change's code: its Mate's, in its application. */
   readonly address?: {
     readonly url: string;
     readonly host: string;
@@ -32,25 +37,46 @@ export interface ChangePart {
   };
 }
 
+/** The place a change runs in: its Draft's dev copy, its preview, main's preview, Production. */
+export type ChangePlace = "draft" | "preview" | "main" | "production";
+
 /**
- * The parts a change runs on: those it changed, and those it leaves as on main that run beside
- * them (`caller`), which a card offers only on asking.
+ * The parts a change runs on, in the place it runs: those it changed, and those it leaves as on
+ * main that run beside them (`caller`), which a card offers only on asking. One changed part reads
+ * as the place itself; several read by name after the place's word (`lead`).
  */
 export interface ChangeSites {
+  readonly place: ChangePlace;
+  /** The place's word before several parts' tiles; none where the one part's tile says it. */
+  readonly lead?: string;
   readonly changed: ReadonlyArray<ChangePart>;
   readonly unchanged: ReadonlyArray<ChangePart>;
+}
+
+/** The place's word on its tiles: the one changed part's own tile, or a word before several. */
+export function placedSites(
+  place: ChangePlace,
+  changed: ReadonlyArray<ChangePart>,
+  unchanged: ReadonlyArray<ChangePart>,
+): ChangeSites {
+  const word = PLACE_WORDS[place];
+  const [only] = changed;
+  return changed.length === 1 && only !== undefined
+    ? { place, changed: [{ ...only, label: word }], unchanged }
+    : { place, lead: word, changed, unchanged };
 }
 
 export const CHANGE_SITES_WORDS = {
   wakeAndOpen: "Wakes and opens beside the chat",
   building: "Building",
+  running: "Running",
   unchanged: (count: number) => `+${count} unchanged`,
 } as const;
 
 const MARK: Readonly<
   Record<HqRun["state"], { readonly mark: ChangePartMark; readonly words?: string }>
 > = {
-  running: { mark: "running", words: "Running" },
+  running: { mark: "running", words: CHANGE_SITES_WORDS.running },
   unknown: { mark: "unknown" },
   asleep: { mark: "asleep", words: "Asleep" },
   waking: { mark: "busy", words: "Waking" },
@@ -105,20 +131,18 @@ export function changeSites(
   for (const run of runs ?? []) {
     if (run.slot !== slot || !ours(run)) continue;
     const host = run.address === undefined ? undefined : hostOf(run.address);
-    const { mark, words } =
-      MARK[
-        run.state === "failed" || run.state === "building" || !olderMain(run)
-          ? run.state
-          : "building"
-      ];
+    const behind = run.state !== "failed" && olderMain(run);
+    const { mark, words } = MARK[behind ? "building" : run.state];
     // A run with no address that is not on its way to one offers nothing to try.
     if (host === undefined && (mark === "running" || mark === "unknown")) continue;
+    // Building, not built, or an older main: what it serves is not the change's code.
+    const serves = !behind && run.state !== "building" && run.state !== "failed";
     (run.role === "caller" ? unchanged : changed).push({
       key: run.host,
       name: partName(run.part),
       mark,
       ...(words === undefined ? {} : { words }),
-      ...(run.address === undefined || host === undefined
+      ...(run.address === undefined || host === undefined || !serves
         ? {}
         : {
             address: {
@@ -131,7 +155,31 @@ export function changeSites(
     });
   }
   if (changed.length + unchanged.length === 0) return undefined;
-  return { changed, unchanged };
+  return placedSites(slot === "dev" ? "draft" : slot, changed, unchanged);
+}
+
+/**
+ * Production's doors, where a released change runs: one per service, each serving and open to the
+ * public (`placeDoors` of its open addresses), opened from its Mate's conversation.
+ */
+export function productionSites(
+  doors: ReadonlyArray<{
+    readonly serviceId: string;
+    readonly service: string;
+    readonly url: string;
+    readonly host: string;
+  }>,
+  change: { readonly appId: string; readonly mateProjectId: string },
+): ChangeSites | undefined {
+  if (doors.length === 0) return undefined;
+  const parts = doors.map(({ serviceId, service, url, host }): ChangePart => ({
+    key: serviceId,
+    name: service,
+    mark: "running",
+    words: CHANGE_SITES_WORDS.running,
+    address: { url, host, groupId: change.appId, mateProjectId: change.mateProjectId },
+  }));
+  return placedSites("production", parts, []);
 }
 
 /** A service a turn left running, as its report hands it over. */

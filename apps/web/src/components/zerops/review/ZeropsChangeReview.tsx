@@ -534,6 +534,9 @@ export function ChangeReviewView({
       ...(sources.mainFailed === undefined ? {} : { mainFailed: sources.mainFailed }),
       ...(sources.checkUsualMs === undefined ? {} : { checkUsualMs: sources.checkUsualMs }),
       ...(sources.sites === undefined ? {} : { sites: sources.sites }),
+      ...(sources.productionSites === undefined
+        ? {}
+        : { productionSites: sources.productionSites }),
     }),
     [
       appName,
@@ -543,6 +546,7 @@ export function ChangeReviewView({
       sources.mainFailed,
       sources.checkUsualMs,
       sources.sites,
+      sources.productionSites,
     ],
   );
   const clock = useNowMs(props.now === undefined && detail !== undefined);

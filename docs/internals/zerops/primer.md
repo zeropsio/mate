@@ -16,8 +16,9 @@
   it does not touch that calls a touched part and comes along at `main`. It reaches every other part at
   that part's **main's preview**, the part's stage, which runs only `main`. Accept starts the
   **Preview build**; newer work stops the preview until the next Accept, and Merge or Drop deletes
-  it. A change's **Open** is its Draft's dev copy before Accept and after newer work, its preview
-  after a passing Accept, never both.
+  it. A change's **Open** is the one place that runs its code now: its Draft's dev copy before
+  Accept and after newer work, its preview after a passing Accept, its main's previews once they
+  have rebuilt with its merge, Production once released; none while that place builds.
 - **Dev** is the place made of the Mates' own Zerops projects; each runs its Mate's Drafts, its
   changes' previews and its main's previews. Work moves Dev → Stage → Production.
 - A **dev pool** is the Zerops Swarm service a part's development runs in, beside the part's stage.

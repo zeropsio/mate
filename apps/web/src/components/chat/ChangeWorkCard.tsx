@@ -18,6 +18,7 @@ import {
   changeSitesOf,
   draftStageCheck,
   previewCheckUsual,
+  productionSitesOf,
 } from "@t3tools/client-runtime/data/projections/work";
 import { changeReviewActions, reviewAddresses } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
@@ -453,11 +454,18 @@ function useChangeCardFacts(
     conversation === null ? null : { ...conversation, number: link.number },
     NO_STAGE_CHECK,
   );
-  const sites = useProjection(
-    changeSitesOf,
-    orgId === null || mateProjectId === undefined
-      ? null
-      : { orgId, appId: link.appId, mateProjectId, number: link.number },
+  const sitesKey = useMemo(
+    () =>
+      orgId === null || mateProjectId === undefined
+        ? null
+        : { orgId, appId: link.appId, mateProjectId, number: link.number },
+    [link.appId, link.number, mateProjectId, orgId],
+  );
+  const sites = useProjection(changeSitesOf, sitesKey, NO_SITES);
+  // Released, it runs in Production: its doors, read only for a live change.
+  const productionSites = useProjection(
+    productionSitesOf,
+    change.work.process?.at === "live" ? sitesKey : null,
     NO_SITES,
   );
   return useMemo(
@@ -468,9 +476,10 @@ function useChangeCardFacts(
       ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
       ...(mainFailed === undefined ? {} : { mainFailed }),
       ...(sites === undefined ? {} : { sites }),
+      ...(productionSites === undefined ? {} : { productionSites }),
       ...(stageCheck === undefined ? {} : { stageCheck }),
     }),
-    [app, checkUsualMs, link.number, mainFailed, production, sites, stageCheck],
+    [app, checkUsualMs, link.number, mainFailed, production, productionSites, sites, stageCheck],
   );
 }
 

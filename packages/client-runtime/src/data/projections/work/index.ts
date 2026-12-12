@@ -8,7 +8,7 @@
 import type { ProcessMate } from "../../../zerops/work/processSteps.ts";
 import { applicationLadder } from "../../../zerops/applicationLadder.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
-import { changeSites, type ChangeSites } from "../../../zerops/changeSites.ts";
+import { changeSites, productionSites, type ChangeSites } from "../../../zerops/changeSites.ts";
 import type { ChangePlacement } from "../../../zerops/changeStatus.ts";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import type { MateMessageAbout } from "@t3tools/contracts";
@@ -39,6 +39,7 @@ import { platformCapabilities, platformMembership } from "../platformCapabilitie
 // The place door draws the project's step, which reads Needs you, which reads this door's marks:
 // these two read their own modules, so the doors form no cycle.
 import { productionPlaceOf as productionPlace } from "../place/productionPlace.ts";
+import { addressesOfPlace as placePage, placeDoors } from "../place/applicationPlaces.ts";
 import { spendTotalsOfPlaces as placeSpendTotals } from "../place/placeSpend.ts";
 import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
@@ -172,6 +173,12 @@ export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
       mateProjectId: key.mateProjectId,
       number: key.number,
     }),
+    productionSites: read.derived(productionSitesOf, {
+      orgId: key.orgId,
+      appId: key.appId,
+      mateProjectId: key.mateProjectId,
+      number: key.number,
+    }),
   }),
   equals: sameValue,
   demand: (read, { orgId, appId }) => nextRelease.demand?.(read, { orgId, appId }) ?? [],
@@ -209,6 +216,23 @@ export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> 
   },
   equals: sameValue,
   demand: (_read, { appId }) => [{ family: "hqAppDetail", ownerId: appId }],
+};
+
+/**
+ * Where a released change of the application runs (`productionSites`): its Production's doors, as
+ * the platform serves them (`placePage`), opened from the change's Mate's conversation; none
+ * without a Production on Zerops or before its addresses are read.
+ */
+export const productionSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> = {
+  name: "productionSitesOf",
+  keyOf: ({ orgId, appId, mateProjectId }) => JSON.stringify([orgId, appId, mateProjectId]),
+  derive: (read, { orgId, appId, mateProjectId }) => {
+    const production = read.derived(productionPlace, { orgId, appId });
+    if (production?.target.kind !== "zerops") return undefined;
+    const place = read.derived(placePage, { orgId, projectId: production.target.projectId });
+    return productionSites(placeDoors(place.open), { appId, mateProjectId });
+  },
+  equals: sameValue,
 };
 
 /** One Mate's changes in its application, as a reader asks for them. */

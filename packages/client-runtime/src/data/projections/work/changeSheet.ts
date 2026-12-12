@@ -85,6 +85,8 @@ export interface ChangeSheetSources {
   readonly mainFailed: MainPreviewFailure | undefined;
   /** Where it runs, part by part (`changeSitesOf`), as its card lists it. */
   readonly sites: ChangeSites | undefined;
+  /** Production's doors, where it runs once released (`productionSitesOf`), as its card lists them. */
+  readonly productionSites: ChangeSites | undefined;
   /** How long its first repository's Preview check usually takes, as its card's check is paced. */
   readonly checkUsualMs?: number | undefined;
   /** The application's repositories whose GitHub mirror is paused. */
@@ -301,7 +303,7 @@ export type ChangeSheetRead = ReturnType<typeof changeSheetOf>;
 export function changeSheetSourcesOf(
   read: ProjectionReads,
   { orgId, appId, mateProjectId, number, viewer }: ChangeSheetKey,
-): Omit<ChangeSheetSources, "nextRelease" | "sites"> {
+): Omit<ChangeSheetSources, "nextRelease" | "sites" | "productionSites"> {
   const row = read.derived(mateRow, { orgId, projectId: mateProjectId });
   const people: Record<string, string> = {};
   const pictures: Record<string, string> = {};

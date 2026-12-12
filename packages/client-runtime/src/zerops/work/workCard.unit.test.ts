@@ -29,6 +29,7 @@ import {
   previewCheck,
 } from "./workCard.ts";
 import { CHANGE_CARD_WORDS, changeCard } from "./changeCard.ts";
+import { placedSites } from "../changeSites.ts";
 import { readStageCheck } from "../activity/checkProgress.ts";
 import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
 import { changeWorkStep } from "./workStep.ts";
@@ -1515,7 +1516,7 @@ it("WSA-VERSIONCHIP: A merged change's card names the version of the release tha
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |         if (process.noProduction === true) { →         if (process.noProduction === false) {
-it("WSA-NOPROD: A merged change of an application with no Production yet says it runs on its Mate's main's preview, with that preview's tiles and no release version, while one with Production keeps its release words and no tile; breaks: a project with no Production tells the person their users get it with the next release", () => {
+it("WSA-NOPROD: A merged change of an application with no Production yet says it runs on its Mate's main's preview, with that preview's tiles and no release version, while one with Production keeps its release words beside the same tiles; breaks: a project with no Production tells the person their users get it with the next release", () => {
   const base = { process: "work", mate: lark, owner: dana } as const;
   const merged = (noProduction: boolean): WorkProcess => ({
     ...base,
@@ -1524,10 +1525,7 @@ it("WSA-NOPROD: A merged change of an application with no Production yet says it
     release: { tag: "v0.1.0", state: "ready" },
     ...(noProduction ? { noProduction: true } : {}),
   });
-  const sites = {
-    changed: [{ key: "appstage", name: "app", mark: "running" }],
-    unchanged: [],
-  } as const;
+  const sites = placedSites("main", [{ key: "appstage", name: "app", mark: "running" }], []);
   const card = (noProduction: boolean) => {
     const model = changeCard(merged(noProduction), reader(dana), {
       number: 7,
@@ -1539,7 +1537,7 @@ it("WSA-NOPROD: A merged change of an application with no Production yet says it
   };
   expect([card(true), card(false)]).toEqual([
     ["Added to the code. It runs on Main's preview.", null, 1],
-    ["Goes out in", "v0.1.0", 0],
+    ["Goes out in", "v0.1.0", 1],
   ]);
   const keys = (noProduction: boolean) =>
     processSteps(merged(noProduction), reader(dana)).steps.map(({ key }) => key);
@@ -1561,7 +1559,7 @@ it("WSA-NOPROD-MAIN: A merged change of an application with no Production says i
       number: 7,
       app: "web",
       production: false,
-      sites: { changed: [{ key: "appstage", name: "app", mark }], unchanged: [] },
+      sites: placedSites("main", [{ key: "appstage", name: "app", mark }], []),
       ...(mark === "failed" ? { mainFailed: { parts: ["app"] } } : {}),
     });
     return [model.line?.said, model.mainFailed !== undefined];
@@ -1574,7 +1572,27 @@ it("WSA-NOPROD-MAIN: A merged change of an application with no Production says i
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | (facts.sites ?? previewToCome(process)); → facts.sites;
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (process.at === "live") return facts.productionSites; → if (process.at === "live") return facts.sites;
+it("WSA-LIVESITES: A released change opens Production, never the main's preview it ran on before its release; breaks: a live change's card sends the person to a copy their users do not use", () => {
+  const live: WorkProcess = {
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: { state: "live", word: "", tone: "quiet", waits: false },
+    at: "live",
+    live: { tag: "v0.1.0" },
+  };
+  const model = changeCard(live, reader(dana), {
+    number: 7,
+    app: "web",
+    production: true,
+    sites: placedSites("main", [{ key: "appstage", name: "app", mark: "running" }], []),
+    productionSites: placedSites("production", [{ key: "app", name: "app", mark: "running" }], []),
+  });
+  expect(model.sites?.place).toBe("production");
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | return facts.sites ?? previewToCome(process); → return facts.sites;
 it("WSA-PREVIEWSEAT: An accepted change's preview tiles stand from its Accept on, each part its check builds marked building, until its Mate reports where they run, and once checked keep their place until that report arrives; breaks: the preview tile pops in under the card's path when the check passes and pushes everything below it down", () => {
   const record: WorkChangeRecord = {
     acceptedVersion: { acceptedAt: "2026-12-09T21:45:16Z" },

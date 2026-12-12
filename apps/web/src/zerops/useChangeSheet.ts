@@ -78,6 +78,7 @@ export const UNREAD_CHANGE_SHEET: ChangeSheetSources = {
   atWork: false,
   mainFailed: undefined,
   sites: undefined,
+  productionSites: undefined,
   pausedRepos: [],
   related: [],
 };

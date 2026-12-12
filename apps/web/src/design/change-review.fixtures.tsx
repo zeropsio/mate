@@ -111,6 +111,7 @@ function Change({
         atWork: false,
         mainFailed: undefined,
         sites: undefined,
+        productionSites: undefined,
         pausedRepos: [],
         related: [],
       }}
