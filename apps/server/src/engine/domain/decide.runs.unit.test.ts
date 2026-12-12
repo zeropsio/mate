@@ -395,7 +395,7 @@ it("ED39: A turn's end records what the turn cost and how full the conversation'
 });
 
 // witness: apps/server/src/engine/domain/decide.signals.ts | nearCompactionPoint(signal.context) → signal.context.usedTokens > 300_000
-it("ED142: After a Claude turn ends at 3/4 of its compaction point or more, a single maintenance compaction runs before the next ask; below it, without a known point, on another provider, or at a compaction's end none starts. Breaks: an ask waits for compaction or an already small context is compacted.", () => {
+it("ED142: After a Claude turn ends at 3/4 of its compaction point or more, a single maintenance compaction runs before the next ask; below it, without a known point, on another provider, in a crewmate's conversation, or at a compaction's end none starts. Breaks: an ask waits for compaction or an already small context is compacted.", () => {
   const started = play([...running]).state;
   const claude = { ...started, session: { ...started.session!, driver: "claudeAgent" } };
   // Claude compacts a 400,000 window at 367,000; 3/4 of that is 275,250.
@@ -470,6 +470,17 @@ it("ED142: After a Claude turn ends at 3/4 of its compaction point or more, a si
   expect(play([endAt(320_000, 1, null)], claude).state.runs[r(2)]).toBeUndefined();
   const codex = { ...started, session: { ...started.session!, driver: "codex" } };
   expect(play([endAt(320_000)], codex).state.runs[r(2)]).toBeUndefined();
+  // A crewmate's conversation is its crew's to compact and rotate.
+  const crewmate = {
+    ...claude,
+    agent: {
+      instanceId: "claudeAgent",
+      driver: "claudeAgent",
+      model: null,
+      profile: { kind: "crewmate", id: "backend", name: "Backend" },
+    },
+  } as typeof claude;
+  expect(play([endAt(320_000)], crewmate).state.runs[r(2)]).toBeUndefined();
 });
 
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (isAutoCompaction(active)) { → if (!isAutoCompaction(active)) {

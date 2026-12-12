@@ -1,4 +1,5 @@
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
+import { compactionStart } from "@t3tools/shared/contextCompaction";
 import { ArchiveIcon, Minimize2Icon, Settings2Icon } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 
@@ -61,6 +62,8 @@ interface ContextWindowMeterProps {
   autoCompactSetting?: string | null;
   /** Opens the setting that holds the compaction window. */
   onOpenAutoCompactSetting?: (() => void) | null;
+  /** Mate compacts this conversation between turns from three quarters of the point. */
+  compactsBetweenTurns?: boolean;
   /** A narrow composer keeps the pie and its mark, with the words inside. */
   compact?: boolean;
   modelDisplayName?: string | null;
@@ -214,11 +217,20 @@ export const ContextWindowMeter = memo(function ContextWindowMeter(props: Contex
                 </span>
               </Fact>
               {usage.autoCompactThreshold != null ? (
-                <Fact label="Compacts at">
-                  <span className={TOKEN_VALUE}>
-                    {formatContextWindowTokens(usage.autoCompactThreshold)}
-                  </span>
-                </Fact>
+                <>
+                  {props.compactsBetweenTurns ? (
+                    <Fact label="Mate compacts from">
+                      <span className={TOKEN_VALUE}>
+                        {formatContextWindowTokens(compactionStart(usage.autoCompactThreshold))}
+                      </span>
+                    </Fact>
+                  ) : null}
+                  <Fact label="Claude compacts at">
+                    <span className={TOKEN_VALUE}>
+                      {formatContextWindowTokens(usage.autoCompactThreshold)}
+                    </span>
+                  </Fact>
+                </>
               ) : null}
               {usage.maxTokens != null ? (
                 <Fact label="Model window">

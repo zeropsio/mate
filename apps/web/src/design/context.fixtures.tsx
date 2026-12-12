@@ -36,6 +36,7 @@ export const returningToConversation = {
 const plain = {
   usage: contextUsage,
   onOpenAutoCompactSetting: ignore,
+  compactsBetweenTurns: true,
   compaction: { hint: null, onCompact: ignore, unavailable: null },
   onStartFresh: ignore,
 };

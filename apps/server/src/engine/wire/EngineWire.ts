@@ -855,8 +855,13 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                   lastHeader = topJson;
                   cursor = to;
                 }
-                // Another agent took the conversation over on a new thread: its reading goes.
-                if (heldContext !== null && now.context === null) {
+                // Another agent took the conversation over on a new thread, or a compaction of unknown
+                // size ended a run: its reading goes, a live one the held state never had included.
+                if (
+                  now.context === null &&
+                  (heldContext !== null ||
+                    events.some((event) => event._tag === "RunEnded" && event.context === null))
+                ) {
                   frames.push({ type: "context.cleared" });
                 }
                 heldContext = now.context;

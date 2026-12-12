@@ -28,7 +28,7 @@ import {
   type OpenItem,
   type RunRecord,
 } from "./state.ts";
-import { ENGINE, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
+import { ENGINE, Rejected, type StepBuilder, crewCarriesOn, isLive } from "./decide.step.ts";
 import { BY_THE_PERSON, LOST_HOW, personStopped, noteLostWork } from "./decide.lostWork.ts";
 import { turnDueWakeId, expectAgentTurn, closeSession, sessionClosed } from "./decide.sessions.ts";
 import {
@@ -359,6 +359,8 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         b.state.session?.driver === "claudeAgent" &&
         !live.maintenance &&
         live.stopAsked === null &&
+        // A crewmate's conversation is its crew's to compact and rotate.
+        !crewCarriesOn(b.state) &&
         signal.context != null &&
         nearCompactionPoint(signal.context)
       ) {

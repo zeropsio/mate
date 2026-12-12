@@ -51,7 +51,8 @@ each option on its way to the agent, and the Claude Code facts that path relies 
   compaction between turns and the offer below both read that rule and hold no number of their
   own; a reading without a point is never near, and Claude compacts by itself.
 - **The engine compacts between turns** when a Claude turn ends near the point: one maintenance
-  `/compact` run goes before the next ask.
+  `/compact` run goes before the next ask. A crewmate's conversation is left to its crew, which
+  rotates it after a number of compactions, and to Claude's own compaction at the point.
 - **The offer to summarise a resumed conversation** is made only when compaction is near anyway
   and cheapest now: the cache has expired (the latest reading is more than 70 minutes old) and the
   reading is near the point. It is the Context pie's dot and the Summarise action in its popover,
@@ -59,10 +60,12 @@ each option on its way to the agent, and the Claude Code facts that path relies 
   summary costs less from there on but may drop details), never speed.
 - **One mechanism.** Claude Code's own `resume_return` dialog is not declared in
   `supportedDialogKinds`: the web offer is the only one.
-- **The meter** shows the point ("Compacts at") and, for a Claude conversation, opens the
-  provider's settings to change it; a crew conversation names `crew.yaml` instead. A compaction
-  whose size the adapter could not read leaves no reading: the run ends with `context: null` and
-  the meter waits for the next one rather than showing the size before the compaction.
+- **The meter** shows where compaction happens ("Mate compacts from" three quarters of the point,
+  "Claude compacts at" the point; a crewmate's conversation shows only the point) and, for a
+  Claude conversation, opens the provider's settings to change it; a crew conversation names
+  `crew.yaml` instead. A compaction whose size the adapter could not read leaves no reading: the
+  run ends with `context: null` and the meter waits for the next one rather than showing the size
+  before the compaction.
 
 ## Claude Code facts this relies on (CLI 2.1.346, SDK 0.3.276)
 

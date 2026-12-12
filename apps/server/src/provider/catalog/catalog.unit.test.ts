@@ -174,7 +174,7 @@ it("MC1: A Claude model whose minimum Claude Code version is above the installed
   assert.include(hint, "v3.2.0");
 });
 
-// witness: apps/server/src/provider/ClaudeModelCatalog.ts | contextWindow === undefined ? configured : Math.min(configured, contextWindow), → contextWindow === undefined ? configured : Math.max(configured, contextWindow),
+// witness: apps/server/src/provider/ClaudeModelCatalog.ts | : Math.min(configured, contextWindow); → : Math.max(configured, contextWindow);
 it("MC-WINDOW: A Claude run compacts within the window the person chose when it is smaller than the configured compaction window, and at the configured one (400,000 when none is) otherwise", () => {
   const base = claudeManifest();
   const catalog = resolveClaudeModelCatalog({

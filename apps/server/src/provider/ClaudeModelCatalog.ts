@@ -303,6 +303,16 @@ export function claudeAutoCompactThreshold(autoCompactWindow: number): number {
   return autoCompactWindow - CLAUDE_AUTO_COMPACT_RESERVE;
 }
 
+/** A configured compaction window as Claude applies it: never past the model window. */
+export function cappedAutoCompactWindow(
+  configured: number | undefined,
+  contextWindow: number | undefined,
+): number | undefined {
+  return configured === undefined || contextWindow === undefined
+    ? configured
+    : Math.min(configured, contextWindow);
+}
+
 export interface ClaudeRunWindows {
   /** The window the person chose for the model, in tokens; undefined when the catalog cannot say. */
   readonly contextWindow: number | undefined;
@@ -327,7 +337,6 @@ export function resolveClaudeRunWindows(
     : CLAUDE_DEFAULT_AUTO_COMPACT_WINDOW;
   return {
     contextWindow,
-    autoCompactWindow:
-      contextWindow === undefined ? configured : Math.min(configured, contextWindow),
+    autoCompactWindow: cappedAutoCompactWindow(configured, contextWindow) ?? configured,
   };
 }

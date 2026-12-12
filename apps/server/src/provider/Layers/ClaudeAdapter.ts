@@ -82,6 +82,7 @@ import {
   resolveClaudeModelSlug,
   resolveClaudeRunWindows,
   scopeClaudeModelCatalog,
+  cappedAutoCompactWindow,
 } from "../ClaudeModelCatalog.ts";
 import {
   ProviderAdapterProcessError,
@@ -649,10 +650,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           liveTaskIds,
           turnState: undefined,
           selectedContextWindow: runWindows.contextWindow,
-          autoCompactWindow:
+          // A profile's window lands in the settings uncapped; Claude holds it to the model window.
+          autoCompactWindow: cappedAutoCompactWindow(
             typeof queryOptions.settings === "object"
               ? queryOptions.settings.autoCompactWindow
               : undefined,
+            runWindows.contextWindow,
+          ),
           lastKnownContextWindow: runWindows.contextWindow,
           lastKnownTokenUsage: undefined,
           lastKnownTotalProcessedTokens: undefined,

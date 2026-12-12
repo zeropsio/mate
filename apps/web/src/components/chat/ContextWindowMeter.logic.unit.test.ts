@@ -71,7 +71,8 @@ it("CS-CONTEXT-SEEN: Context offers Summarise, with a dot on the pie, only for a
       expect(trigger.querySelector('[data-slot="dot"]')).toBeNull();
       const dialog = document.querySelector('[role="dialog"]');
       expect(dialog?.textContent).toContain(reading.mateName);
-      expect(dialog?.textContent).toContain("Compacts at");
+      expect(dialog?.textContent).toContain("Mate compacts from275k");
+      expect(dialog?.textContent).toContain("Claude compacts at367k");
       expect(dialog?.textContent).toContain("Change when it compacts");
       // The pie's dot stands again beside the hint it pointed to.
       expect(dialog?.querySelector('[data-slot="dot"]')).not.toBeNull();
