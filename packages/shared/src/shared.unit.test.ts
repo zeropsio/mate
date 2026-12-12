@@ -11,6 +11,7 @@ import {
   validateCrewTopology,
   unplacedBuilders,
   withBuildersPlaced,
+  withSharedDatabase,
 } from "./crewHome.ts";
 import { crewFromAsk } from "./crewTemplates.ts";
 import { boardPutRequestId, boardTaskOf, HqAppTasksView, type HqAppTask } from "./hqIntake.ts";
@@ -1429,4 +1430,51 @@ it("SH-PATHNAME: A row's words say each file path by its last part, as its chip 
     "Live at https://app.example.com/docs/start and in docs/start.",
     "Run it from /tmp.",
   ]);
+});
+
+/** A crewmate as written before any stance: no `database:`. */
+const withoutStance = <M extends { readonly database?: "shared" }>(member: M) => {
+  const { database: _database, ...written } = member;
+  return written;
+};
+
+// witness: packages/shared/src/crewHome.ts |   if (member.pool !== undefined) return true; →   if (member.pool !== undefined) return false;
+it("SH-DB-STANCE: Every builder the setup writes states its database stance, one on a dev service that reaches a database and one from a pool alike, unless it says how it reaches its own; a reader and a builder on a service without one state none; breaks: a pool builder's copy that reaches a database is refused at its lease, so the crew never starts", () => {
+  const places = { devHosts: ["appdev", "webdev"], databaseHosts: ["appdev"], pools: ["apppool"] };
+  const drafted = crewFromAsk({
+    crew: "crew",
+    ...places,
+    seats: [
+      { name: "Lead", kind: "lead", part: "Plans the work." },
+      { name: "Api", kind: "writer", part: "Builds the API.", place: "appdev" },
+      { name: "Web", kind: "writer", part: "Builds the pages.", place: "webdev" },
+      { name: "Pool", kind: "writer", part: "Builds the app.", place: "apppool" },
+      { name: "Reviewer", kind: "reader", part: "Reviews the work." },
+    ],
+  });
+  const placed = withBuildersPlaced(drafted, places);
+  const own = withSharedDatabase(
+    {
+      ...drafted,
+      members: drafted.members.map((member) =>
+        member.handle === "pool"
+          ? { ...withoutStance(member), env: { DB_HOST: "own" } }
+          : withoutStance(member),
+      ),
+    },
+    places.databaseHosts,
+  );
+  expect({
+    placed: placed.members.map((member) => [member.handle, member.database]),
+    own: own.members.find((member) => member.handle === "pool")?.database,
+  }).toEqual({
+    placed: [
+      ["lead", undefined],
+      ["api", "shared"],
+      ["web", undefined],
+      ["pool", "shared"],
+      ["reviewer", undefined],
+    ],
+    own: undefined,
+  });
 });

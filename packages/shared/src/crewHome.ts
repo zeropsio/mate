@@ -729,19 +729,38 @@ const undeclaredOnDatabase = (
   Object.keys(member.env).length === 0;
 
 /**
- * The definition with each writer `validateCrewTopology` would refuse for its database sharing
- * that service's database: what the setup writes for a builder, never a service of its own (an
- * own env per builder adds services and costs). The same definition when nothing needs it.
+ * Whether a writer must state its database stance before it is saved, by where its copy lives:
+ * on a dev service, when that service is known to reach a database; from a pool, always, since its
+ * copy is a lease read only after the setup is saved, and a copy reaching a database without a
+ * stance is refused there (`validateCrewTopology` on the leased copy). A writer not placed yet
+ * states it once placed; one that already says how it reaches its own (`env:`) or that it
+ * shares (`database: shared`) has stated it.
+ */
+const owesDatabaseStance = (
+  member: CrewMemberSpec,
+  databaseHosts: ReadonlyArray<string>,
+): boolean => {
+  if (member.kind !== "writer" || member.database === "shared") return false;
+  if (Object.keys(member.env).length > 0) return false;
+  if (member.pool !== undefined) return true;
+  return member.host !== undefined && databaseHosts.includes(member.host);
+};
+
+/**
+ * The definition with every writer that owes its database stance (`owesDatabaseStance`) sharing
+ * its place's database: the one place the setup states it, for a builder on a dev service and one
+ * from a pool alike, never a service of its own (an own env per builder adds services and costs).
+ * The same definition when nothing needs it.
  */
 export const withSharedDatabase = (
   definition: CrewDefinition,
   databaseHosts: ReadonlyArray<string>,
 ): CrewDefinition =>
-  definition.members.some((member) => undeclaredOnDatabase(member, databaseHosts))
+  definition.members.some((member) => owesDatabaseStance(member, databaseHosts))
     ? {
         ...definition,
         members: definition.members.map((member) =>
-          undeclaredOnDatabase(member, databaseHosts)
+          owesDatabaseStance(member, databaseHosts)
             ? { ...member, database: "shared" as const }
             : member,
         ),
