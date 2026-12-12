@@ -76,20 +76,16 @@ const seat = (
 });
 
 /**
- * The crew the Mate proposes: Nell and Theo sit in another of its crews; Pax, Edda and Vale, who
- * reviews, are new to it.
+ * The crew the Mate proposes, or the same crew standing: under each name what it runs on, the
+ * longest of the catalog's names the fixtures have among them.
  */
-const NEW_SEATS: ReadonlyArray<CrewLineUpSeat> = [
-  seat("lead", "Nell", "violet", "lead"),
-  seat("backend", "Theo", "sky", "writer"),
-  seat("frontend", "Pax", "coral", "writer", "New"),
-  seat("erik", "Edda", "amber", "writer", "New"),
-  seat("vale", "Vale", "rose", "reader", "New"),
+const SEATS: ReadonlyArray<CrewLineUpSeat> = [
+  seat("lead", "Nell", "violet", "lead", "Opus 5.5 High"),
+  seat("backend", "Theo", "sky", "writer", "Opus 5.5 High"),
+  seat("frontend", "Pax", "coral", "writer", "GPT-6 Sol Extra High"),
+  seat("erik", "Edda", "amber", "writer", "GPT-6 Sol Extra High"),
+  seat("vale", "Vale", "rose", "reader", "Sonnet 5.5"),
 ];
-/** The same crew, standing. */
-const STANDING_SEATS: ReadonlyArray<CrewLineUpSeat> = NEW_SEATS.map(
-  ({ note: _note, ...rest }) => rest,
-);
 
 const job = (text: string, runsOn: string): CrewCardJob => ({ text, driver: undefined, runsOn });
 const JOBS: ReadonlyMap<string, CrewCardJob> = new Map([
@@ -98,8 +94,8 @@ const JOBS: ReadonlyMap<string, CrewCardJob> = new Map([
     job("Plans the catalogue and reviews each finished piece.", "Claude Code · Opus 5.5 · High"),
   ],
   ["backend", job("Builds the catalogue's API and its tests.", "Claude Code · Opus 5.5 · High")],
-  ["frontend", job("Builds the catalogue's pages.", "Codex · GPT-6 Sol")],
-  ["erik", job("Builds the product pictures and their zoom.", "Codex · GPT-6 Sol")],
+  ["frontend", job("Builds the catalogue's pages.", "Codex · GPT-6 Sol · Extra High")],
+  ["erik", job("Builds the product pictures and their zoom.", "Codex · GPT-6 Sol · Extra High")],
   ["vale", job("Reviews each finished piece against the goal.", "Claude Code · Sonnet 5.5")],
 ]);
 
@@ -107,7 +103,7 @@ const proposal = (fields: Partial<CrewProposal> = {}): CrewProposal => ({
   name: CREW_NAME,
   kind: "create",
   atWork: false,
-  seats: NEW_SEATS,
+  seats: SEATS,
   you: FRAME.you,
   jobs: JOBS,
   held: null,
@@ -130,22 +126,27 @@ export const PROPOSALS = {
   }),
   /** Several dev services: the person places each builder in the Crew tab first. */
   held: proposal({ held: "Choose where each builder works: Edit crew" }),
-  /** The Mate isn't signed in to an agent a crewmate runs on. */
+  /** The Mate isn't signed in to an agent a crewmate runs on: they say what they start on. */
   signIn: proposal({
+    seats: SEATS.map((each) =>
+      each.handle === "frontend" || each.handle === "erik"
+        ? { ...each, note: "Claude Code" }
+        : each,
+    ),
     missing: ["Sign in to Codex first, or Pax and Edda start on Claude Code."],
     signIns: [{ agentId: "codex", name: "Codex" }],
   }),
   /** One of the Mate's crews stands: it is offered for the task. */
   standing: proposal({
     kind: "use",
-    seats: STANDING_SEATS,
+    seats: SEATS,
     jobs: null,
   }),
   /** The standing crew works on another task: this one waits its turn. */
   busy: proposal({
     kind: "use",
     atWork: true,
-    seats: STANDING_SEATS.map((each) =>
+    seats: SEATS.map((each) =>
       each.kind === "writer" ? { ...each, state: "working" as const } : each,
     ),
     jobs: null,
@@ -153,7 +154,7 @@ export const PROPOSALS = {
   /** The work lives on an open Draft: the card says where it builds. */
   inDraft: proposal({
     kind: "use",
-    seats: STANDING_SEATS,
+    seats: SEATS,
     jobs: null,
     where: "Builds in Draft · First page",
   }),
@@ -389,5 +390,6 @@ export const GUESTBOOK: CrewTaskTabCrew = {
 export const WRITTEN: CrewTaskTabCrew = {
   name: CREW_NAME,
   line: { kind: "create", missing: [] },
-  seats: NEW_SEATS,
+  // The tab says no crewmate's agent under its name: its page does.
+  seats: SEATS.map(({ note: _note, ...rest }) => rest),
 };

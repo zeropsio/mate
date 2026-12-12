@@ -10,7 +10,8 @@
  *   reader ("You") is never a press. A ghost seat is the dashed ring of nobody's seat; where it
  *   is a press it holds a plus, where it is not it says what whoever sits there does.
  * - A name wider than its face widens its room up to 72 px (56 at 32), then takes a second line
- *   before it ends in "…": two crewmates' names never cut to the same few letters.
+ *   before it ends in "…": two crewmates' names never cut to the same few letters. The quiet note
+ *   under a name (what a proposed crewmate runs on) wraps in that same room.
  * - Wider than its container, the Builds group wraps its faces onto a second line under its own
  *   caption: never clipped, never scaled.
  * - A face, the reader or a ghost seat coming or going glides in width as it fades, so its
@@ -364,10 +365,11 @@ function FaceSeat({
           <ChevronDownIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
         ) : null}
       </span>
+      {/* It wraps inside the face's room, never widening it past 72 px. */}
       {face.note === undefined ? null : (
-        <Text className="relative -mt-1 max-w-full" truncate variant="note">
+        <span className="relative -mt-1 line-clamp-2 max-w-full text-center text-caption text-pretty wrap-anywhere text-muted-foreground">
           {face.note}
-        </Text>
+        </span>
       )}
     </span>
   );

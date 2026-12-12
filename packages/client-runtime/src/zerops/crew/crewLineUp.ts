@@ -27,7 +27,7 @@ export interface CrewLineUpSeat {
   readonly shape?: MateShapeId | undefined;
   readonly kind: CrewMemberKind;
   readonly state: CrewFaceState;
-  /** A quiet line under its name: "New" on a crewmate the Mate proposes. */
+  /** A quiet line under its name: what a proposed crewmate runs on (`crewRunsOnNote`). */
   readonly note?: string | undefined;
   /** Why its corner says what it does: a failed copy's cause, which its tip says on hover. */
   readonly reason?: string | undefined;

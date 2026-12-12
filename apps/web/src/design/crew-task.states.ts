@@ -7,7 +7,11 @@ export default {
   title: "Crew takes a task",
   area: "Conversation",
   states: [
-    { id: "propose-new", group: "Proposed", label: "A new crew proposed for the task" },
+    {
+      id: "propose-new",
+      group: "Proposed",
+      label: "A new crew proposed: what each runs on, one press, Edit crew",
+    },
     { id: "propose-job", group: "Proposed", label: "A face pressed: that crewmate's job" },
     {
       id: "propose-lead-only",
@@ -27,7 +31,8 @@ export default {
     {
       id: "propose-standing",
       group: "Proposed",
-      label: "A standing crew offered: Start with it, Edit crew, the Mate alone behind ···",
+      label:
+        "A standing crew offered: what each runs on, Start with it, Edit crew, the Mate alone behind ···",
     },
     {
       id: "propose-busy",

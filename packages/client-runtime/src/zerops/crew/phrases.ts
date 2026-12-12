@@ -1108,7 +1108,6 @@ export const CREW_WORDS = {
   /** A ghost seat's menu: someone the Mate has no crewmate for yet. */
   newCrewmate: "New crewmate…",
   /** Under a crewmate the Mate proposes that it does not have yet. */
-  proposedNew: "New",
   /**
    * The crew's setting, on its switch where the crew is edited or made: the lead's plan waits for
    * the person's Accept (`crew.yaml`'s `leadAsksFirst`).
@@ -1882,6 +1881,18 @@ export function crewRunsOnLine(runsOn: {
   readonly effort: string | null;
 }): string {
   return [runsOn.login, runsOn.model, runsOn.effort].filter((part) => part !== null).join(" · ");
+}
+
+/**
+ * What a proposed crewmate runs on, under its name in the line-up: its model and effort ("Opus 5.5
+ * High"), its login where it keeps the login's default model.
+ */
+export function crewRunsOnNote(runsOn: {
+  readonly login: string;
+  readonly model: string | null;
+  readonly effort: string | null;
+}): string {
+  return [runsOn.model ?? runsOn.login, runsOn.effort].filter((part) => part !== null).join(" ");
 }
 
 /** Durable stages, in the same words on every client. */

@@ -198,7 +198,7 @@ export function useCrewRunOffer({
             },
             members: [],
             mateTint: mate?.tint,
-            mateHas: new Set(),
+            providers: providers ?? [],
           }),
           you: reviewer,
           jobs: null,

@@ -20,7 +20,8 @@ import {
 } from "./crewCard.logic";
 import { crewPressFailedWords } from "~/zerops/crew/useCrewCommand";
 import { crewStartRefused } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { CREW_AGENTS } from "~/design/crew-logins.fixtures";
+import { CREW_AGENTS, crewLogin } from "~/design/crew-logins.fixtures";
+import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import type { ServerProvider } from "@t3tools/contracts";
 
 const stateOf = (
@@ -295,39 +296,59 @@ it("AK40: A crew card whose proposed crew Edit put in the Crew tab offers none o
   ]).toEqual(["edited", "propose", "told", "created"]);
 });
 
-// witness: apps/web/src/components/ask/crewCard.logic.ts |     note: input.mateHas.has(member.handle) ? undefined : CREW_WORDS.proposedNew, →     note: CREW_WORDS.proposedNew,
-it("AK41: A crew card marks as new exactly the proposed crewmates none of the Mate's crews seats; breaks: a crewmate the Mate already has reads as one it would add, or one it lacks reads as one it has", () => {
+// witness: packages/client-runtime/src/zerops/crew/phrases.ts |   return [runsOn.model ?? runsOn.login, runsOn.effort].filter((part) => part !== null).join(" "); →   return [runsOn.model ?? runsOn.login].filter((part) => part !== null).join(" ");
+it("AK-RUNSON: A crew card's line-up says under each crewmate what it runs on, its model and effort as its login's catalog names them, for a crew it proposes and a standing crew it offers alike, and a crewmate whose agent the Mate is not signed in to says the login it starts on instead; breaks: a lead starts on a large model at high effort while the card said nothing of it before the press", () => {
+  // Synthetic logins: the Mate is signed in to the first agent only.
+  const agentA = crewLogin("claudeAgent", "claudeAgent", "Agent A", [["model-x", "Model X"]]);
   const ask = parseCrewAsk(
     JSON.stringify({
       title: "Set up a crew for the guestbook",
       goal: "Give the guestbook hearts.",
       crew: [
-        { name: "Ines", role: "lead", part: "Plans the hearts." },
-        { name: "Pax", role: "builder", part: "Builds the hearts." },
+        {
+          name: "Ines",
+          role: "lead",
+          part: "Plans the hearts.",
+          agent: "claude-code",
+          model: "model-x",
+          effort: "high",
+        },
+        { name: "Pax", role: "builder", part: "Builds the hearts.", agent: "codex" },
       ],
     }),
   )!;
   const places = { devHosts: ["appdev"], pools: [] };
   const members = crewCardHome({
     ask,
-    seats: crewAskSeats(ask, [], undefined, places, 0),
+    seats: crewAskSeats(ask, [agentA], undefined, places, 0),
     places,
     mateTint: undefined,
   }).members;
-  const isNew = (mateHas: ReadonlyArray<string>) =>
-    crewProposalSeats({
-      standing: null,
-      members,
-      mateTint: undefined,
-      mateHas: new Set(mateHas),
-    }).map((seat) => [seat.handle, seat.note !== undefined]);
-  expect(isNew(["ines"])).toEqual([
-    ["ines", false],
-    ["pax", true],
-  ]);
-  expect(isNew([])).toEqual([
-    ["ines", true],
-    ["pax", true],
+  const [lead] = crewSnapshotFixture().crewmates;
+  const notes = (standing: Parameters<typeof crewProposalSeats>[0]["standing"]) =>
+    crewProposalSeats({ standing, members, mateTint: undefined, providers: [agentA] }).map(
+      (seat) => [seat.name, seat.note],
+    );
+  expect([
+    notes(null),
+    notes({
+      crewmates: [
+        {
+          ...lead!,
+          displayName: "Nell",
+          login: { ...lead!.login, label: "Agent A" },
+          model: "model-x",
+          effort: "high",
+        },
+      ],
+      working: new Set(),
+    }),
+  ]).toEqual([
+    [
+      ["Ines", "Model X High"],
+      ["Pax", "Agent A"],
+    ],
+    [["Nell", "Model X High"]],
   ]);
 });
 

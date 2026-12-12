@@ -274,8 +274,6 @@ function CrewAskCard({
   const offersStanding = made || step.kind === "use";
   // The standing crew where it is this card's or the one offered; else the crew it proposes.
   const standingShown = step.kind === "use" || ours;
-  // Every crewmate the Mate's crews seat: one the card proposes beyond them is new to the Mate.
-  const seated = useMemo(() => crews.map((row) => row.crew.snapshot?.crewmates ?? []), [crews]);
   const seats = crewProposalSeats({
     standing:
       standingShown && snapshot !== null
@@ -290,7 +288,7 @@ function CrewAskCard({
         : null,
     members: definition.members,
     mateTint: mate?.tint,
-    mateHas: new Set(seated.flat().map((row) => row.handle)),
+    providers,
   });
   const logins = definition.members.map((member) => member.login ?? CREW_DEFAULT_LOGIN);
   const meter = crewMetered(logins, providers);

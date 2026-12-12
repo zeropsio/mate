@@ -7,9 +7,9 @@ import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import type { CrewLineUpSeat } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { crewCardSeats } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import {
-  CREW_WORDS,
   crewAloneWord,
   crewRunsOnLine,
+  crewRunsOnNote,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewCommand, Crewmate, ServerProvider } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
@@ -76,9 +76,39 @@ export function crewCardStep(input: {
 const NOBODY_ASKS: ReadonlySet<string> = new Set();
 
 /**
+ * What a crewmate runs on, as its login's catalog names it, and its agent's driver: the login it is
+ * set on (a proposed one's, `crewAskSeats`: where the agent the Mate named is not signed in, the
+ * one it starts on instead), with its model and effort.
+ */
+function runsOnOf(
+  seat: { readonly login: string; readonly model: string | null; readonly effort: string | null },
+  providers: Parameters<typeof crewCardJobs>[1],
+) {
+  const provider = providers.find((candidate) => candidate.instanceId === seat.login);
+  return {
+    driver: provider?.driver,
+    runsOn: crewRunsOn(
+      {
+        login: { id: seat.login, label: provider?.displayName ?? seat.login },
+        model: seat.model,
+        effort: seat.effort,
+      },
+      providers,
+    ),
+  };
+}
+
+/** A proposed crewmate's login, model and effort, its login's default where it names none. */
+const memberSeat = (member: Parameters<typeof crewCardJobs>[0][number]) => ({
+  login: member.login ?? CREW_DEFAULT_LOGIN,
+  model: member.model ?? null,
+  effort: member.effort ?? null,
+});
+
+/**
  * Who the proposal card's line-up seats: the standing crew it offers as the Crew tab's card seats
- * it (`crewCardSeats`), each at what it is at; else the crew it proposes, at rest, where a
- * crewmate none of the Mate's crews seats (`mateHas`) is new to the Mate.
+ * it (`crewCardSeats`), each at what it is at; else the crew it proposes, at rest. Under each name
+ * it says what that crewmate runs on (`crewRunsOnNote`), before the press that starts it.
  */
 export function crewProposalSeats(input: {
   /** The standing crew the card offers; `null` while it proposes one. */
@@ -89,15 +119,29 @@ export function crewProposalSeats(input: {
   } | null;
   readonly members: ReadonlyArray<CrewMemberSpec>;
   readonly mateTint: MateTintId | undefined;
-  readonly mateHas: ReadonlySet<string>;
+  /** The Mate's logins and their catalogs, which name each model and effort. */
+  readonly providers: Parameters<typeof crewCardJobs>[1];
 }): ReadonlyArray<CrewLineUpSeat> {
-  const { standing } = input;
+  const { standing, providers } = input;
   if (standing !== null)
     return crewCardSeats({
       crewmates: standing.crewmates,
       members: [],
       working: standing.working,
       asks: NOBODY_ASKS,
+    }).map((seat) => {
+      const crewmate = standing.crewmates.find((row) => row.handle === seat.handle);
+      return crewmate === undefined
+        ? seat
+        : {
+            ...seat,
+            note: crewRunsOnNote(
+              runsOnOf(
+                { login: crewmate.login.id, model: crewmate.model, effort: crewmate.effort },
+                providers,
+              ).runsOn,
+            ),
+          };
     });
   const tints = crewTints(input.members, input.mateTint);
   return input.members.map((member) => ({
@@ -106,7 +150,7 @@ export function crewProposalSeats(input: {
     tint: member.tint ?? tints.get(member.handle) ?? "slate",
     kind: member.kind,
     state: "idle",
-    note: input.mateHas.has(member.handle) ? undefined : CREW_WORDS.proposedNew,
+    note: crewRunsOnNote(runsOnOf(memberSeat(member), providers).runsOn),
   }));
 }
 
@@ -125,20 +169,8 @@ export function crewCardJobs(
 ): ReadonlyMap<string, CrewCardJob> {
   return new Map(
     members.map((member) => {
-      const loginId = member.login ?? CREW_DEFAULT_LOGIN;
-      const provider = providers.find((candidate) => candidate.instanceId === loginId);
-      const runsOn = crewRunsOn(
-        {
-          login: { id: loginId, label: provider?.displayName ?? loginId },
-          model: member.model ?? null,
-          effort: member.effort ?? null,
-        },
-        providers,
-      );
-      return [
-        member.handle,
-        { text: member.job.trim(), driver: provider?.driver, runsOn: crewRunsOnLine(runsOn) },
-      ];
+      const { driver, runsOn } = runsOnOf(memberSeat(member), providers);
+      return [member.handle, { text: member.job.trim(), driver, runsOn: crewRunsOnLine(runsOn) }];
     }),
   );
 }
