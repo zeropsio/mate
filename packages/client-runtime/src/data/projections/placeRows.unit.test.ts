@@ -76,8 +76,8 @@ it("PJ309: A running Stage's row names the merged change it runs, never its comm
   expect(stage?.change).toEqual({ titles: ["Build a simple Bun Kanban board"], more: 0 });
 });
 
-// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | when: facts.served === undefined ? undefined : (facts.release?.at ?? facts.since), → when: facts.served === undefined ? (facts.release?.at ?? facts.since) : undefined,
-it("PJ310: A live Production's row says its release, what that release brought and since when; breaks: Production reads live with no release or date", () => {
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | when: facts.served === undefined ? undefined : facts.since, → when: facts.served === undefined ? facts.since : undefined,
+it("PJ310: A live Production's row says its release, what that release brought and since when it runs there, as every surface naming what runs times it; breaks: Production reads live with no release or date", () => {
   const production = rowOf(
     placeRowsOf(
       facts({
@@ -101,7 +101,7 @@ it("PJ310: A live Production's row says its release, what that release brought a
 });
 
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts |   const back = production ? facts.release?.rolledBackTo : undefined; →   const back = undefined as string | undefined;
-it("PJ-ROLLEDBACK-HEAD: A Production serving a roll back says the release it went back to, never the changes that release runs as if it brought them, and is timed when its release was made, as its history row is; breaks: the header lists an older release's changes and another time than the history beneath it", () => {
+it("PJ-ROLLEDBACK-HEAD: A Production serving a roll back says the release it went back to, never the changes that release runs as if it brought them; breaks: the header lists an older release's changes while the history beneath it says it rolled back", () => {
   const production = rowOf(
     placeRowsOf(
       facts({
@@ -110,18 +110,17 @@ it("PJ-ROLLEDBACK-HEAD: A Production serving a roll back says the release it wen
           place: place({
             served: "v0.1.15",
             change: { titles: ["Show opening hours on the shop page"], more: 7 },
-            release: { rolledBackTo: "v0.1.13", at: "2026-12-02T10:10:00Z" },
+            release: { rolledBackTo: "v0.1.13" },
           }),
         },
       }),
     ),
     "production",
   );
-  expect([production?.version, production?.change, production?.why, production?.when]).toEqual([
+  expect([production?.version, production?.change, production?.why]).toEqual([
     "v0.1.15",
     undefined,
     "Rolled back to v0.1.13",
-    "2026-12-02T10:10:00Z",
   ]);
 });
 

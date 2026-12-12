@@ -174,9 +174,9 @@ export interface PlaceRowFacts {
   readonly change: PlaceRowChange | undefined;
   /**
    * Production: the release a roll back went back to, where what it serves is one (`rolledBackTo`),
-   * and when that release was made — its history's row says both the same way.
+   * as its history's row says it.
    */
-  readonly release?: { readonly rolledBackTo: string | undefined; readonly at: string } | undefined;
+  readonly release?: { readonly rolledBackTo: string | undefined } | undefined;
   /** Production's release that did not land (`projectFlow.releaseFailure`). */
   readonly failure: ReleaseFailure | undefined;
   /** Its open addresses, own domains first; `undefined` while they are read. */
@@ -282,8 +282,10 @@ function placeRow(facts: PlaceRowFacts, kind: "stage" | "production"): PlaceRowR
     state,
     version,
     change,
-    // Production's release is timed as its history times it: when it was made.
-    when: facts.served === undefined ? undefined : (facts.release?.at ?? facts.since),
+    // Since when it runs, as every surface that names what runs times it: when the platform put it
+    // there (`placeLine`'s `since`), which is not when its release was made where a later deploy
+    // put the release live.
+    when: facts.served === undefined ? undefined : facts.since,
     why:
       back !== undefined
         ? rolledBackDescription(back)
@@ -495,9 +497,7 @@ export function placeRowsOfApplication(
   const servedRelease = (tag: string | undefined) => {
     const every = releases?.releases ?? [];
     const release = every.find((each) => each.tag === tag);
-    return release === undefined
-      ? undefined
-      : { rolledBackTo: release.rollbackOf, at: release.taggedAt };
+    return release === undefined ? undefined : { rolledBackTo: release.rollbackOf };
   };
   const factsOf = (stop: GroupFlowStop, production: boolean): PlaceRowFacts => {
     const facts = line.places[stop.id];
