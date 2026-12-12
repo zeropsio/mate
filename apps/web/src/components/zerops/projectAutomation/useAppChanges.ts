@@ -19,7 +19,6 @@ import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { workAsksOf } from "~/zerops/useNeedsYou";
 import { useHeldAppWork } from "~/zerops/useAppWork";
 
-import { applicationChangeStandings } from "../SidebarProjectReview.logic";
 import { overviewSections } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 import { boardStagesOf } from "./taskBoard.logic";
@@ -112,9 +111,7 @@ export function useAppChanges(
         : {
             state: "known" as const,
             sections: overviewSections({
-              changes: applicationChangeStandings(changes)?.map((change) =>
-                flowChange(change, address),
-              ),
+              changes: changes?.map((change) => flowChange(change, address)),
               workAsks: workAsksOf(waits),
               workRows,
               listed,

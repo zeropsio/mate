@@ -30,7 +30,11 @@ import {
 
 import type { ReviewTarget } from "~/zerops/review";
 
-/** The changes the application menu and Board show for review. */
+/**
+ * The changes the application menu lists and counts: its code changes. The menu has no item for a
+ * recipe change, so counting one would give a waiting count and a Mate line that lead nowhere; the
+ * Board and the projects page show every change HQ lists.
+ */
 export function applicationChangeStandings<
   Change extends { readonly repos: ReadonlyArray<{ readonly repo: string }> },
 >(changes: ReadonlyArray<Change> | undefined): ReadonlyArray<Change> | undefined {

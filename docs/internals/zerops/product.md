@@ -67,6 +67,9 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
 - Stage and Production are offered quietly, never pushed. Long iteration before Production is
   valid, and Mate does not end at Production.
 - Every stop keeps its phase colour and the work's number on every surface.
+- The Board and the projects page show every open change HQ's Work lists, a recipe change
+  ("Setup files") among them, in the lane of its standing with the same presses. A surface that
+  shows fewer (the application menu lists code changes alone) narrows at its own place.
 
 ## 5. Surfaces
 

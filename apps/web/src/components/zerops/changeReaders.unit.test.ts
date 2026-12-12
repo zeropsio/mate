@@ -1,6 +1,7 @@
 import { mateStandingRows } from "./SidebarProjectReview.logic";
 import { expect, it } from "vite-plus/test";
 import type { HqChange } from "@t3tools/shared/hqChanges";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { ReleaseHistory } from "@t3tools/shared/hqRelease";
 import { changeWorkKey } from "@t3tools/shared/hqWork";
@@ -529,4 +530,20 @@ it("MN557: A change wears the ink its card stands it in on every compact row: th
     { menu: "quiet", card: "off", chat: "muted", panel: "off", git: "off" },
     { menu: "attention", card: "attention", chat: "failed", panel: "attention", git: "attention" },
   ]);
+});
+
+// witness: apps/web/src/components/zerops/projects/projectsPageRows.ts | if (change.mateProjectId !== mateProjectId) return []; → if (change.mateProjectId !== mateProjectId || change.repos.some(({ repo }) => repo === "group")) return [];
+it("MN-RECIPECARD: The projects page lists an open recipe change under its Mate as it lists a code change, in the same standing; breaks: an open Setup files change that waits on the reader is missing from its Mate's card", () => {
+  const recipe = navigationStandingLiterals.map((change) => ({
+    ...change,
+    repos: change.repos.map((entry) => ({ ...entry, repo: RECIPE_REPO })),
+  }));
+  const rows = (changes: typeof navigationStandingLiterals) =>
+    overviewStandingRows(changes, "mate", reader).map(({ number, step, words }) => ({
+      number,
+      step,
+      words,
+    }));
+  expect(rows(recipe)).toEqual(rows(navigationStandingLiterals));
+  expect(rows(recipe)).toHaveLength(navigationStandingLiterals.length);
 });

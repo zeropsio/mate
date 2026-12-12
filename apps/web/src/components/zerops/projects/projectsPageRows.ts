@@ -4,7 +4,6 @@ import { accountReadsAtom, projectSummary } from "@t3tools/client-runtime/data";
 import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import { groupFlow, type CanonicalGroupTreeView } from "@t3tools/client-runtime/zerops";
 import { changeStandingLine, type StandingReader } from "@t3tools/client-runtime/zerops";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
@@ -35,11 +34,7 @@ export function overviewStandingRows(
   reader: StandingReader,
 ) {
   return (changes ?? []).flatMap((change) => {
-    if (
-      change.mateProjectId !== mateProjectId ||
-      change.repos.some(({ repo }) => repo === RECIPE_REPO)
-    )
-      return [];
+    if (change.mateProjectId !== mateProjectId) return [];
     const row = changeStandingLine(change, reader);
     return row === undefined ? [] : [row];
   });

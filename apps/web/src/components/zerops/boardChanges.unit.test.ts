@@ -16,6 +16,7 @@ import {
   versionSummaryLiteral,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqChange } from "@t3tools/shared/hqChanges";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
@@ -1222,4 +1223,22 @@ it("MN-STOPPED-WORDS: In the Stopped lane every row says how its work ended, dro
     rowHeading({ id: "stopped", name: "Stopped" }),
     rowHeading({ id: "merged", name: "Merged" }),
   ]).toEqual([undefined, "Merged"]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | if (pull.merged) return []; → if (pull.merged || pull.kind === "recipe") return [];
+it("MN-RECIPEBOARD: An open recipe change HQ's Work lists stands on the Board in the lane of its standing with the presses of a code change; breaks: an open Setup files change that waits on the reader is on no Board column", () => {
+  const lanes = (changes: ReadonlyArray<HqChange>) => {
+    const { inProgress, inReview } = read(changes);
+    const rows = (lane: ReadonlyArray<BoardChangeRow>) =>
+      lane.map(({ pull, button, state }) => ({ number: pull.number, button, state }));
+    return { inProgress: rows(inProgress), inReview: rows(inReview) };
+  };
+  const code = literals.readers.author;
+  const recipe = code.map((change) => ({
+    ...change,
+    repos: change.repos.map((entry) => ({ ...entry, repo: RECIPE_REPO })),
+  }));
+  expect(lanes(recipe)).toEqual(lanes(code));
+  const { inProgress, inReview } = lanes(recipe);
+  expect([...inProgress, ...inReview].map(({ number }) => number).toSorted()).toEqual([24, 25]);
 });
