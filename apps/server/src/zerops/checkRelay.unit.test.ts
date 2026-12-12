@@ -177,9 +177,13 @@ const relayOver = (input: {
     let opened = false;
     if (input.opening !== undefined)
       yield* Effect.forkScoped(
-        Effect.andThen(Deferred.await(input.opening), () => {
-          opened = true;
-        }),
+        Deferred.await(input.opening).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              opened = true;
+            }),
+          ),
+        ),
       );
     const conversationId = ConversationId.make("conversation-1");
     const engine: MateEngineService = {
