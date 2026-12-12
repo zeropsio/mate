@@ -115,6 +115,7 @@ export type HqWrites = Pick<
   | "setDraftMode"
   | "setNewWorkStart"
   | "setAutomaticSteps"
+  | "setDropDeletesBranch"
   | "seeDraftModeHint"
   | "setOutsideProduction"
   | "recordReveal"
@@ -1185,7 +1186,8 @@ export function makeHqExecutor(ports: {
           intent.kind === "set-draft-mode" ||
           intent.kind === "set-automatic-steps" ||
           intent.kind === "see-draft-mode-hint" ||
-          intent.kind === "set-new-work-start"
+          intent.kind === "set-new-work-start" ||
+          intent.kind === "set-drop-deletes-branch"
         ) {
           const api = ports.apiOf(intent.orgId);
           if (api === null)
@@ -1207,6 +1209,10 @@ export function makeHqExecutor(ports: {
                   return undefined;
                 case "set-new-work-start":
                   return { newWorkStart: await api.setNewWorkStart(intent.appId, intent.value) };
+                case "set-drop-deletes-branch":
+                  return {
+                    dropDeletesBranch: await api.setDropDeletesBranch(intent.appId, intent.value),
+                  };
               }
             },
             catch: (failure) => faultOf(failure, true),

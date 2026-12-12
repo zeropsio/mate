@@ -20,6 +20,7 @@ const draftRows: DraftModeRows = {
   ],
   newWorkStart: "ask",
   switch: undefined,
+  dropBranch: undefined,
 };
 type DraftRule = ComponentProps<typeof MatesDraftRule>["app"]["modes"]["rule"];
 const draftsChangeable: DraftRule = {
@@ -29,7 +30,13 @@ const draftsChangeable: DraftRule = {
   changeable: true,
 };
 function drafts(rule: DraftRule = draftsChangeable) {
-  const controls = { blocked: false, choose: noop, setAutomatic: noop, setNewWorkStart: noop };
+  const controls = {
+    blocked: false,
+    choose: noop,
+    setAutomatic: noop,
+    setNewWorkStart: noop,
+    setDropDeletesBranch: noop,
+  };
   const rows = rule.kind === "known" ? rule.rows : undefined;
   const modes = { controls, rows, rule };
   return (

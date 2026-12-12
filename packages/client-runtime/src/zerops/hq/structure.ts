@@ -75,6 +75,7 @@ function appOf(value: HqApp): HqApp {
     draftMode: _draftMode,
     automaticSteps: _automaticSteps,
     newWorkStart: _newWorkStart,
+    dropDeletesBranch: _dropDeletesBranch,
     ...app
   } = value as HqApp & {
     readonly environments?: unknown;

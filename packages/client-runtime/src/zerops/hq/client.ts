@@ -108,6 +108,8 @@ import {
   type HqDraftMode,
   HqDraftModeAnswer,
   type HqDraftModeValue,
+  type HqDropDeletesBranch,
+  HqDropDeletesBranchAnswer,
   type HqNewWorkStart,
   HqNewWorkStartAnswer,
   type HqNewWorkStartValue,
@@ -330,6 +332,7 @@ export interface HqStructure {
     readonly draftMode?: HqDraftMode;
     readonly automaticSteps?: HqAutomaticSteps;
     readonly newWorkStart?: HqNewWorkStart;
+    readonly dropDeletesBranch?: HqDropDeletesBranch;
     /** Its stages and productions Zerops does not list to the person, to ask read access to. */
     readonly hiddenEnvironments?: ReadonlyArray<HqHiddenEnvironment>;
   }>;
@@ -1235,6 +1238,8 @@ export interface HqApi {
   ) => Promise<HqAutomaticSteps>;
   readonly seeDraftModeHint: (appId: string) => Promise<void>;
   readonly setNewWorkStart: (appId: string, value: HqNewWorkStartValue) => Promise<HqNewWorkStart>;
+  /** Whether a person's Drop also deletes the change's GitHub branch (`PUT /api/apps/:appId/drop-deletes-branch`). */
+  readonly setDropDeletesBranch: (appId: string, value: boolean) => Promise<HqDropDeletesBranch>;
   /**
    * Says the application's production is deployed outside Mate
    * (`PUT /api/apps/:appId/outside-production`), at `address` or at none given; `null` lifts it.
@@ -2178,10 +2183,15 @@ export function makeHqApi(input: {
 
   const putAppMode = (
     appId: string,
-    key: "draft-mode" | "automatic-steps" | "draft-mode/hint" | "new-work-start",
+    key:
+      | "draft-mode"
+      | "automatic-steps"
+      | "draft-mode/hint"
+      | "new-work-start"
+      | "drop-deletes-branch",
     body:
       | { readonly mode: HqDraftModeValue }
-      | { readonly value: HqAutomaticStepsValue | HqNewWorkStartValue }
+      | { readonly value: HqAutomaticStepsValue | HqNewWorkStartValue | boolean }
       | { readonly seen: true },
   ) =>
     authorized(
@@ -3231,6 +3241,16 @@ export function makeHqApi(input: {
       const response = await putAppMode(appId, "automatic-steps", { value });
       try {
         return (await decoded(HqAutomaticStepsAnswer, "automatic steps")(response)).automaticSteps;
+      } catch {
+        throw uncertain();
+      }
+    },
+    setDropDeletesBranch: async (appId, value) => {
+      const response = await putAppMode(appId, "drop-deletes-branch", { value });
+      try {
+        return (
+          await decoded(HqDropDeletesBranchAnswer, "what Drop does to the GitHub branch")(response)
+        ).dropDeletesBranch;
       } catch {
         throw uncertain();
       }

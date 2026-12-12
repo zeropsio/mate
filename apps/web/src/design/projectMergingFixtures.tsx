@@ -238,6 +238,7 @@ function MergingBody({ state }: { readonly state: MergingState }) {
     state.modes?.draftMode,
     state.modes?.automaticSteps,
     state.modes?.newWorkStart,
+    state.modes?.dropDeletesBranch,
   );
   const choices: MergingPeopleView =
     state.reading === true
@@ -266,6 +267,7 @@ function MergingBody({ state }: { readonly state: MergingState }) {
             choose: nothing,
             setAutomatic: nothing,
             setNewWorkStart: nothing,
+            setDropDeletesBranch: nothing,
           }}
           initialConfirmation={state.confirmMode}
           mergers={state.current}

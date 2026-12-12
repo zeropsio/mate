@@ -52,7 +52,13 @@ const IDLE: MergingPress = { kind: "idle" };
 export function useAppMergers(appId: string): AppMergers {
   const navigation = useHqNavigation();
   const app = navigation?.structure?.apps.find((candidate) => candidate.id === appId);
-  const modes = useAppDraftModes(appId, app?.draftMode, app?.automaticSteps, app?.newWorkStart);
+  const modes = useAppDraftModes(
+    appId,
+    app?.draftMode,
+    app?.automaticSteps,
+    app?.newWorkStart,
+    app?.dropDeletesBranch,
+  );
   const offer = hqOffer(app?.can, "structure");
   const operations = useAccountOperationsOptional();
   const orgId = useAccountOrgId();

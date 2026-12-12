@@ -3,6 +3,7 @@ import type {
   HqAutomaticStepsValue,
   HqDraftMode,
   HqDraftModeValue,
+  HqDropDeletesBranch,
   HqNewWorkStart,
   HqNewWorkStartValue,
 } from "@t3tools/shared/hqModes";
@@ -20,11 +21,13 @@ declare module "../model.ts" {
     readonly "set-automatic-steps": AppModeTarget & { readonly value: HqAutomaticStepsValue };
     readonly "see-draft-mode-hint": AppModeTarget;
     readonly "set-new-work-start": AppModeTarget & { readonly value: HqNewWorkStartValue };
+    readonly "set-drop-deletes-branch": AppModeTarget & { readonly value: boolean };
   }
   interface OperationResults {
     readonly "set-draft-mode": { readonly draftMode: HqDraftMode };
     readonly "set-automatic-steps": { readonly automaticSteps: HqAutomaticSteps };
     readonly "set-new-work-start": { readonly newWorkStart: HqNewWorkStart };
+    readonly "set-drop-deletes-branch": { readonly dropDeletesBranch: HqDropDeletesBranch };
   }
 }
 
@@ -69,11 +72,22 @@ const setNewWorkStart: OperationKind<"set-new-work-start"> = {
   },
 };
 
+const setDropDeletesBranch: OperationKind<"set-drop-deletes-branch"> = {
+  kind: "set-drop-deletes-branch",
+  executor: "hq",
+  replayByRequestId: true,
+  reflected: (read, intent) => {
+    const app = read.fact("hqApp", intent.appId);
+    return app.kind === "known" && app.value.dropDeletesBranch?.value === intent.value;
+  },
+};
+
 export const HQ_MODE_WRITE_KINDS = [
   setDraftMode,
   setAutomaticSteps,
   seeDraftModeHint,
   setNewWorkStart,
+  setDropDeletesBranch,
 ] as const;
 
 /** The confirmation only authorizes the choice the person was shown. */

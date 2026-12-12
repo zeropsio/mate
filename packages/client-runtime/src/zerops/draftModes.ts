@@ -2,6 +2,7 @@ import type {
   HqAutomaticSteps,
   HqDraftMode,
   HqDraftModeValue,
+  HqDropDeletesBranch,
   HqNewWorkStart,
 } from "@t3tools/shared/hqModes";
 
@@ -13,6 +14,7 @@ export function draftModeRows(
   draftMode: HqDraftMode | undefined,
   automaticSteps: HqAutomaticSteps | undefined,
   newWorkStart?: HqNewWorkStart,
+  dropDeletesBranch?: HqDropDeletesBranch,
 ) {
   if (draftMode === undefined) return undefined;
   const waiting = draftMode.waiting > 0 && mergesByRule(draftMode.value);
@@ -33,6 +35,22 @@ export function draftModeRows(
             setBy: automaticSteps.setBy,
           },
     newWorkStart: newWorkStart?.value,
+    /** Whether a person's Drop also deletes the GitHub branch: HQ's setting, changeable where HQ offers it. */
+    dropBranch:
+      dropDeletesBranch === undefined
+        ? undefined
+        : {
+            deletes: dropDeletesBranch.value,
+            offered: dropDeletesBranch.may,
+            line: [
+              dropDeletesBranch.value
+                ? "A dropped change's pull request closes and its branch on GitHub is deleted."
+                : "A dropped change's pull request closes; its branch on GitHub stays.",
+              ...(dropDeletesBranch.may
+                ? []
+                : ["Only the organization's Owner and Admins change this."]),
+            ].join(" "),
+          },
   };
 }
 

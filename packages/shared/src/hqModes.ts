@@ -39,14 +39,25 @@ export type HqNewWorkStartValue = typeof HqNewWorkStartValue.Type;
 export const HqNewWorkStart = Schema.Struct({ value: HqNewWorkStartValue });
 export type HqNewWorkStart = typeof HqNewWorkStart.Type;
 
+/** Whether a person's Drop also deletes the change's GitHub branch; off keeps it. */
+export const HqDropDeletesBranch = Schema.Struct({
+  value: Schema.Boolean,
+  setBy: Schema.optionalKey(Schema.String),
+  setAt: Schema.optionalKey(Schema.String),
+  may: Schema.Boolean,
+});
+export type HqDropDeletesBranch = typeof HqDropDeletesBranch.Type;
+
 /** HQ's settings for this reader and application. */
 export const HqApplicationModes = Schema.Struct({
   draftMode: Schema.optionalKey(HqDraftMode),
   automaticSteps: Schema.optionalKey(HqAutomaticSteps),
   newWorkStart: Schema.optionalKey(HqNewWorkStart),
+  dropDeletesBranch: Schema.optionalKey(HqDropDeletesBranch),
 });
 export type HqApplicationModes = typeof HqApplicationModes.Type;
 
 export const HqDraftModeAnswer = Schema.Struct({ draftMode: HqDraftMode });
 export const HqAutomaticStepsAnswer = Schema.Struct({ automaticSteps: HqAutomaticSteps });
 export const HqNewWorkStartAnswer = Schema.Struct({ newWorkStart: HqNewWorkStart });
+export const HqDropDeletesBranchAnswer = Schema.Struct({ dropDeletesBranch: HqDropDeletesBranch });

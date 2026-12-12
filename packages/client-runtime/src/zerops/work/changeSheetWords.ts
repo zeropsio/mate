@@ -148,6 +148,21 @@ export function reviewGithubRecovery(
   }
 }
 
+/**
+ * Where people edited an open pull request's title or Mate's section on GitHub, HQ no longer writes
+ * that text: said once, naming the repositories when the change has several.
+ */
+export function pullRequestTextNotes(change: Pick<HqChange, "repos">) {
+  const edited = change.repos.filter(
+    ({ pullRequest }) => pullRequest?.state === "open" && pullRequest.textEditedSince !== undefined,
+  );
+  if (edited.length === 0) return [];
+  const where =
+    change.repos.length > 1 ? ` in ${repoListWords(edited.map(({ repo }) => repo))}` : "";
+  const pulls = edited.length > 1 ? "pull requests'" : "pull request's";
+  return [`The ${pulls} text on GitHub${where} is now people's own, so Mate no longer writes it.`];
+}
+
 export interface RelatedChange {
   readonly title: string;
   readonly authorUserId?: string | null | undefined;
@@ -341,7 +356,7 @@ export function changeSheetVerdict(
           body: [words.body, `${notice}.`].filter(Boolean).join(" "),
           whySaid: true as const,
         }),
-    notes: [...missedNotes, ...(words.notes ?? [])],
+    notes: [...missedNotes, ...(words.notes ?? []), ...pullRequestTextNotes(change)],
     kindLabel: work === "draft" ? ("Draft" as const) : ("Change" as const),
     basePresses: offeredBases,
     writes,

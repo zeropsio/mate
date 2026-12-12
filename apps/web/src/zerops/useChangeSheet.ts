@@ -80,6 +80,7 @@ export const UNREAD_CHANGE_SHEET: ChangeSheetSources = {
   sites: undefined,
   productionSites: undefined,
   pausedRepos: [],
+  dropDeletesBranch: false,
   related: [],
 };
 const UNREAD_SHEET = Atom.make<ChangeSheetSources>(UNREAD_CHANGE_SHEET);

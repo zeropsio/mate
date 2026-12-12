@@ -208,5 +208,7 @@ export const HqPullRequest = Schema.Struct({
   state: Schema.Literals(["open", "merged", "closed"]),
   /** Its head's checks on GitHub; absent while none reported. */
   checks: Schema.optionalKey(Schema.Literals(["pending", "passing", "failing"])),
+  /** Since when people's text stands in its title or Mate's section there; HQ no longer edits either. */
+  textEditedSince: Schema.optionalKey(Schema.String),
 });
 export type HqPullRequest = typeof HqPullRequest.Type;

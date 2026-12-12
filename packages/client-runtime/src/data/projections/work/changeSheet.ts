@@ -91,6 +91,8 @@ export interface ChangeSheetSources {
   readonly checkUsualMs?: number | undefined;
   /** The application's repositories whose GitHub mirror is paused. */
   readonly pausedRepos: ReadonlyArray<string>;
+  /** The application's setting that a person's Drop also deletes the GitHub branch; off keeps it. */
+  readonly dropDeletesBranch: boolean;
   /** The application's changes a note of it may name, by number, with their Work titles. */
   readonly related: ReadonlyArray<RelatedChange & { readonly number: number }>;
   /** Its crew's faces, beside its Mate's in the head: a design state's. */
@@ -278,7 +280,13 @@ export function changeSheetOf(
     readout: changeReadoutOfRecord(change, detail.review),
     /** Drop's question and consequences for the drop the reader pressed. */
     dropConfirmation: (action: ChangeSheetWrite) =>
-      workDropConfirmation({ action, change, title: look.title, mateName }),
+      workDropConfirmation({
+        action,
+        change,
+        title: look.title,
+        mateName,
+        deletesBranch: sources.dropDeletesBranch,
+      }),
     /** Acts on a press under its path: opens the change it names, or asks its Mate to repair it. */
     actOnBase: (
       press: ChangeBasePress,
@@ -346,5 +354,6 @@ export function changeSheetSourcesOf(
       mirrorDivergedSince(repo) === undefined ? [] : [repo.name],
     ),
     related,
+    dropDeletesBranch: app?.kind === "known" && app.value.dropDeletesBranch?.value === true,
   };
 }

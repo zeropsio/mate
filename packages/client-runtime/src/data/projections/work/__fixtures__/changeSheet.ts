@@ -779,6 +779,7 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
     sites: state.sites,
     productionSites: undefined,
     pausedRepos: [],
+    dropDeletesBranch: false,
     related: [layout, ...[...HELD_TITLES].map(([number, title]) => ({ number, title }))],
     crew: host.crew,
   };

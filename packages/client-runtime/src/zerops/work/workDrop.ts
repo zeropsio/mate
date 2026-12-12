@@ -14,12 +14,15 @@ export function workDropConfirmation({
   title,
   mateName,
   waitingTitle,
+  deletesBranch,
 }: {
   readonly action: ChangeWrite;
   readonly change: Pick<HqChange, "repos" | "may">;
   readonly title: string;
   readonly mateName: string;
   readonly waitingTitle?: string;
+  /** The application's setting: a person's Drop also deletes the GitHub branch. */
+  readonly deletesBranch: boolean;
 }) {
   const endTask = change.may.includes("end-task");
   const openPullRequests = change.repos.filter(
@@ -34,8 +37,8 @@ export function workDropConfirmation({
         ? []
         : [
             openPullRequests === 1
-              ? "Its pull request on GitHub closes, and its branch there is deleted."
-              : "Its pull requests on GitHub close, and their branches there are deleted.",
+              ? `Its pull request on GitHub closes, and its branch there ${deletesBranch ? "is deleted" : "stays"}.`
+              : `Its pull requests on GitHub close, and their branches there ${deletesBranch ? "are deleted" : "stay"}.`,
           ]),
       ...(waitingTitle === undefined ? [] : [`Then ${mateName} opens “${waitingTitle}”.`]),
       ...(endTask ? ["The task ends too."] : []),

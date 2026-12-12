@@ -7,6 +7,7 @@ import { Alert, AlertAction, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
 import { RadioGroup, RadioRow } from "~/components/ui/radio-group";
+import { Switch } from "~/components/ui/switch";
 import { Text } from "~/components/ui/text";
 import type { AppDraftModeControls } from "~/zerops/useAppDraftModes";
 import { draftModeReason, DRAFT_MODE_HASH } from "./projectMerging.logic";
@@ -31,12 +32,14 @@ export function ProjectDraftModes({
   const modeHeading = useId();
   const automaticHeading = useId();
   const startHeading = useId();
+  const dropSwitch = useId();
   const [pending, setPending] = useState(initialConfirmation);
   const confirmation = modes.rows.find(
     (row) => row.mode === pending && row.lowering && !row.chosen,
   );
   if (pending !== undefined && confirmation === undefined) setPending(undefined);
   const automatic = modes.switch;
+  const dropBranch = modes.dropBranch;
   const setBy = automatic?.setBy === undefined ? undefined : nameOf(automatic.setBy);
   const { blocked, refusal } = controls;
   return (
@@ -60,6 +63,29 @@ export function ProjectDraftModes({
             <RadioRow title="Off" value="off" line="Everyone accepts and merges by hand." />
           </RadioGroup>
           {refusal?.setting === "switch" ? (
+            <Failure cause={refusal.words} role="alert" size="line" />
+          ) : null}
+        </section>
+      )}
+      {show === "drafts" || dropBranch === undefined ? null : (
+        <section className="flex flex-col gap-2 border-t border-border pt-4">
+          <label className="flex items-center justify-between gap-3" htmlFor={dropSwitch}>
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <Text render={<span />} variant="heading">
+                Drop also deletes the GitHub branch
+              </Text>
+              <Text variant="note">{dropBranch.line}</Text>
+            </span>
+            <Switch
+              checked={dropBranch.deletes}
+              disabled={blocked || !dropBranch.offered}
+              id={dropSwitch}
+              onCheckedChange={(checked) => {
+                if (checked !== dropBranch.deletes) controls.setDropDeletesBranch(checked);
+              }}
+            />
+          </label>
+          {refusal?.setting === "drop-branch" ? (
             <Failure cause={refusal.words} role="alert" size="line" />
           ) : null}
         </section>

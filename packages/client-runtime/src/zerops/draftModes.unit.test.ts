@@ -77,6 +77,7 @@ it("ZV580: How drafts start is changeable only by whoever may change the project
     rows: [{ mode: "step-by-step", chosen: true, offered: true, lowering: false }],
     newWorkStart: "ask",
     switch: undefined,
+    dropBranch: undefined,
   };
   const changeable = (structure: boolean, rows: DraftModeRows) => {
     const rule = draftRule({ rows, settled: true, structure });
@@ -101,4 +102,25 @@ it("ZV581: How drafts start waits for its first read, says when draft settings a
     kind: "known",
     mode: "straight-to-main",
   });
+});
+
+// witness: packages/client-runtime/src/zerops/draftModes.ts |             offered: dropDeletesBranch.may, →             offered: true,
+it("ZV-DROP-BRANCH: Drop's GitHub branch setting is off unless HQ holds it on, and changeable only where HQ offers it to this reader", () => {
+  const { all, limited } = draftModeLiterals;
+  expect(
+    draftModeRows(all.draftMode, all.automaticSteps, undefined, all.dropDeletesBranch)?.dropBranch,
+  ).toEqual({
+    deletes: false,
+    offered: true,
+    line: "A dropped change's pull request closes; its branch on GitHub stays.",
+  });
+  expect(
+    draftModeRows(limited.draftMode, limited.automaticSteps, undefined, limited.dropDeletesBranch)
+      ?.dropBranch,
+  ).toEqual({
+    deletes: true,
+    offered: false,
+    line: "A dropped change's pull request closes and its branch on GitHub is deleted. Only the organization's Owner and Admins change this.",
+  });
+  expect(draftModeRows(all.draftMode, all.automaticSteps)?.dropBranch).toBeUndefined();
 });

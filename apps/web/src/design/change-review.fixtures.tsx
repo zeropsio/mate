@@ -113,6 +113,7 @@ function Change({
         sites: undefined,
         productionSites: undefined,
         pausedRepos: [],
+        dropDeletesBranch: false,
         related: [],
       }}
       now={NOW}
