@@ -285,7 +285,10 @@ export interface CrewRunCard {
    * reader. It stays a card while something is.
    */
   readonly row: boolean;
-  /** The Draft the run worked in, by number; `null` for a run in none. */
+  /**
+   * The Draft that holds the run's work, by number: the one it worked in, or the one its report
+   * says its work went into; `null` for none (a run on main, whose Draft its Mate opens after).
+   */
   readonly draft: number | null;
   /** A limit the run under way nears (`crewLimitNearWords`); `null` while every one is far. */
   readonly near: string | null;
@@ -427,6 +430,13 @@ function crewRunLook(
   };
 }
 
+/** The one open Draft an end report says the run's work went into; `null` for none or several. */
+function reportedDraft(report: CrewRunCardInput["report"]): number | null {
+  if (report?.end.kind !== "draft") return null;
+  const [only, ...more] = report.end.drafts;
+  return more.length === 0 ? (only?.number ?? null) : null;
+}
+
 /** The card as its standing says it, before its look (`crewRunLook`). */
 type StandingCard = Omit<CrewRunCard, "seats" | "meter" | "row" | "near" | "draft"> & {
   /** The Draft its run works in, by number; `null` for a run in none. */
@@ -504,7 +514,8 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     standing: null,
     end: null,
     watch,
-    draftNumber: ownRun?.draft?.number ?? null,
+    // The Draft its run worked in, else the one Draft its report says its work went into.
+    draftNumber: ownRun?.draft?.number ?? (standing.reported ? reportedDraft(report) : null),
   };
   // A reader who may not run the crew is offered no press.
   const press = (

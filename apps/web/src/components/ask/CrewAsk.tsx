@@ -482,6 +482,11 @@ function CrewAskCard({
         removed={taken.removed}
         putOff={hold.kind === "offer" && step.kind === "told" ? step.words : null}
         title={goal.title}
+        task={{
+          key: `${environmentId}:${ask.key}`,
+          chapterTask: null,
+          brief: goal.text,
+        }}
       />
       {dialog}
     </>

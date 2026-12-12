@@ -703,3 +703,32 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
 /** Whether the crew's line has anything to open: its pieces, or what its report says of them. */
 export const crewHoldsPieces = (crew: CrewOnCard): boolean =>
   crew.pieces.length > 0 || crew.report !== null;
+
+/** Where the head of a task's card opens the task's side panel (`crewCardSheet`). */
+export type CrewCardSheet =
+  /** The taken Board task whose chapter the card stands in: the task's sheet. */
+  | { readonly kind: "task"; readonly groupId: string; readonly taskId: string }
+  /** The Draft that holds its work: the change's sheet, as every change card's head opens. */
+  | { readonly kind: "change"; readonly groupId: string; readonly number: number }
+  /** The crew task's own sheet: the card expanded (`CrewChangeSheet`). */
+  | { readonly kind: "crew" };
+
+/**
+ * Where a task's card's head opens: in a taken Board task's chapter its task's sheet, once a Draft
+ * holds the work that change's sheet, else the crew task's own; a sheet of the Mate's application
+ * only while that application is known.
+ */
+export function crewCardSheet(input: {
+  /** The Mate's application; `null` while it is unread. */
+  readonly appId: string | null;
+  /** The taken Board task whose chapter the card stands in; `null` for none. */
+  readonly chapterTask: string | null;
+  /** The Draft that holds its work, by number (`CrewRunCard.draft`); `null` for none. */
+  readonly draft: number | null;
+}): CrewCardSheet {
+  const { appId, chapterTask, draft } = input;
+  if (appId !== null && chapterTask !== null)
+    return { kind: "task", groupId: appId, taskId: chapterTask };
+  if (appId !== null && draft !== null) return { kind: "change", groupId: appId, number: draft };
+  return { kind: "crew" };
+}

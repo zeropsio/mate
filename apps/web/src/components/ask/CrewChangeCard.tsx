@@ -70,6 +70,35 @@ export interface CrewChangeCardProps {
   readonly nowMs?: number | undefined;
 }
 
+/**
+ * The crew's presses on a task's card, the card's and its side panel's alike: a crewmate's
+ * conversation the card opens itself (Ask … to change it), every other press its host's.
+ */
+export function crewCardActions({
+  onAct,
+  onReply,
+  onPiece,
+  faces,
+  onOpenChat,
+}: Pick<
+  CrewChangeCardProps,
+  "onAct" | "onReply" | "onPiece" | "faces" | "onOpenChat"
+>): CrewCardActions {
+  const act = (pressed: CrewCardAct, from: HTMLElement | null) => {
+    if (pressed.kind !== "chat") return onAct(pressed, from);
+    const chat = faces.find((face) => face.handle === pressed.handle)?.chat ?? null;
+    if (chat !== null) onOpenChat?.(chat);
+  };
+  return {
+    onPress: (press, from) => act(press.act, from),
+    onReply,
+    onMenu: (pressed) => act(pressed, null),
+    onPiece,
+    faces,
+    onOpenChat,
+  };
+}
+
 export function CrewChangeCard({
   title,
   crew,
@@ -97,7 +126,6 @@ export function CrewChangeCard({
   // A Draft carries the task on past its crew's run: it is no ended row then.
   const carried = change !== undefined || opening;
   const minimised = own ?? (folded || (crew.ended !== null && !carried));
-  const chatOf = (handle: string) => faces.find((face) => face.handle === handle)?.chat ?? null;
   // Ask … to change it opens that crewmate's conversation: drawn only where it has one here.
   const shown = useMemo(
     (): CrewOnCard => ({
@@ -118,19 +146,7 @@ export function CrewChangeCard({
     }),
     [carried, crew, faces, onOpenChat],
   );
-  const act = (pressed: CrewCardAct, from: HTMLElement | null) => {
-    if (pressed.kind !== "chat") return onAct(pressed, from);
-    const chat = chatOf(pressed.handle);
-    if (chat !== null) onOpenChat?.(chat);
-  };
-  const actions: CrewCardActions = {
-    onPress: (press, from) => act(press.act, from),
-    onReply,
-    onMenu: (pressed) => act(pressed, null),
-    onPiece,
-    faces,
-    onOpenChat,
-  };
+  const actions = crewCardActions({ onAct, onReply, onPiece, faces, onOpenChat });
   // Before a Draft holds it, the task stands In progress on what the crew says.
   const process = useMemo(
     (): WorkProcess =>

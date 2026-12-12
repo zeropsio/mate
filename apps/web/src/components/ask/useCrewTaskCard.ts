@@ -50,6 +50,8 @@ export interface CrewTaskFrameRead {
   readonly reader: ProcessReader;
   /** The application's name, for the path's tips; empty until it is read. */
   readonly app: string;
+  /** The Mate's application, whose sheets the card opens; `null` while it is unread. */
+  readonly appId: string | null;
   /** Who reviews while no crewmate does. */
   readonly you: CrewLineUpReader | null;
 }
@@ -62,7 +64,8 @@ export function useCrewTaskFrame(environmentId: EnvironmentId): CrewTaskFrameRea
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
   // The moment the card is read at: it shows no wait of its own, so its first frame is enough.
   const [now] = useState(() => Date.now());
-  const app = useProjectName(useMateAppId(environmentId)) ?? "";
+  const appId = useMateAppId(environmentId);
+  const app = useProjectName(appId) ?? "";
   return useMemo(
     () => ({
       mate: {
@@ -73,9 +76,21 @@ export function useCrewTaskFrame(environmentId: EnvironmentId): CrewTaskFrameRea
       },
       reader: crewProcessReader(person, now, timestampFormat),
       app,
+      appId,
       you,
     }),
-    [app, environmentId, mate?.name, mate?.shape, mate?.tint, now, person, timestampFormat, you],
+    [
+      app,
+      appId,
+      environmentId,
+      mate?.name,
+      mate?.shape,
+      mate?.tint,
+      now,
+      person,
+      timestampFormat,
+      you,
+    ],
   );
 }
 

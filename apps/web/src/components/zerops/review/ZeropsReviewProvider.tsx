@@ -30,7 +30,7 @@ import {
   ReviewContext,
   ReviewQueueContext,
   reviewTargetKey,
-  ShownChangeContext,
+  ShownReviewContext,
   type OpenReview,
   type OpenReviewOptions,
   type ReviewQueueControl,
@@ -77,6 +77,9 @@ const ZeropsChangeReview = preloadable(() =>
 );
 const ZeropsCrewTaskReview = preloadable(() =>
   import("./ZeropsCrewTaskReview").then((module) => module.ZeropsCrewTaskReview),
+);
+const CrewTaskReview = preloadable(() =>
+  import("../../ask/CrewTaskReview").then((module) => module.CrewTaskReview),
 );
 const TaskReview = preloadable(() =>
   import("../projectAutomation/TaskSheet").then((module) => module.TaskReview),
@@ -191,9 +194,9 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
   // without its entrance.
   return (
     <ReviewContext.Provider value={openReview}>
-      <ShownChangeContext value={showing && shown.target.kind === "change" ? shown.target : null}>
+      <ShownReviewContext value={showing ? reviewTargetKey(shown.target) : null}>
         {children}
-      </ShownChangeContext>
+      </ShownReviewContext>
       <ZeropsReviewDialog
         from={shown?.from ?? null}
         labelledBy={titleId}
@@ -242,6 +245,8 @@ function ReviewBody({
         return <TaskReview onClose={close} target={target} />;
       case "crew-task":
         return <ZeropsCrewTaskReview onClose={close} target={target} titleId={titleId} />;
+      case "crew-card":
+        return <CrewTaskReview onClose={close} target={target} />;
     }
   })();
   return (

@@ -16,21 +16,20 @@ import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { useCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useCrewMeter } from "~/zerops/crew/useCrewMeter";
 import { useCrewOpenLogins } from "~/components/zerops/crew/useCrewLimit";
-import { useOpenReview } from "~/zerops/review";
+import { type ReviewTarget, useOpenReview, useReviewShows } from "~/zerops/review";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useMateAppId } from "~/zerops/useTaskSession";
 import { useEnvironmentProjectRef } from "~/zerops/useZeropsFeeds";
 import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwners";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
-import { usePanelDraws } from "../chat/conversationWatch";
 import { crewModePressLock } from "../zerops/crew/CrewHead.logic";
 import { crewPressFailedWords } from "~/zerops/crew/useCrewCommand";
 import { useCrewAddPorts } from "~/zerops/crew/useCrewAddPorts";
 import { TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { crewRunEndKey } from "../chat/useCrewRunEnds";
 import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDialog";
-import { CrewChangeCard } from "./CrewChangeCard";
+import { CrewChangeCard, crewCardActions } from "./CrewChangeCard";
 import {
   type CrewCardAct,
   type CrewCardActions,
@@ -38,9 +37,11 @@ import {
   type CrewCopy,
   type CrewOfferAct,
   type CrewProposal,
+  crewCardSheet,
   crewOnCard,
   isCrewOfferAct,
 } from "./crewOnCard.logic";
+import { type CrewTaskPanelRead, useCrewTaskPanelFeed } from "./crewTaskPanel";
 import { useCrewReportFaces } from "./CrewReport";
 import { endedWhen } from "./EndedRunRow";
 import type { CrewTaskFrameRead } from "./useCrewTaskCard";
@@ -61,11 +62,19 @@ export interface CrewRunCardActions {
   readonly onReply: (reply: CrewCardReply, text: string) => void;
   /** A piece's row: its review where it waits for this reader's. */
   readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
-  /** The title's press: the Crew tab; absent where it cannot open here. */
-  readonly onOpen: (() => void) | undefined;
   /** Each crewmate's face and chat, for a run only its report tells and Ask … to change it. */
   readonly faces: CrewCardActions["faces"];
   readonly onOpenChat?: CrewCardActions["onOpenChat"];
+}
+
+/** The task a card is, for its head's side panel (`crewCardSheet`). */
+export interface CrewRunCardTask {
+  /** The card's own key among the conversation's (its fence's, its run's), for its side panel. */
+  readonly key: string;
+  /** The taken Board task whose chapter the card stands in; `null` for none. */
+  readonly chapterTask: string | null;
+  /** The task as its Mate wrote it for the crew; `null` where the card holds none. */
+  readonly brief: string | null;
 }
 
 /**
@@ -77,6 +86,7 @@ export interface CrewRunCardActions {
 export function CrewRunChangeCard({
   frame,
   title,
+  task,
   card,
   proposal = null,
   pressed = false,
@@ -89,7 +99,6 @@ export function CrewRunChangeCard({
   onAct,
   onReply,
   onPiece,
-  onOpen,
   onPropose,
   faces,
   onOpenChat,
@@ -97,6 +106,7 @@ export function CrewRunChangeCard({
   /** Who the card names beside its crew (`useCrewTaskFrame`). */
   readonly frame: CrewTaskFrameRead;
   readonly title: string;
+  readonly task: CrewRunCardTask;
   readonly card: CrewRunCard | null;
   readonly proposal?: CrewProposal | null | undefined;
   /** The proposal's press was taken and the crew has not answered yet. */
@@ -145,6 +155,30 @@ export function CrewRunChangeCard({
       removed,
     ],
   );
+  const act = (pressed: CrewCardAct, from: HTMLElement | null) =>
+    isCrewOfferAct(pressed) ? onPropose?.(pressed) : onAct(pressed, from);
+  // Its head opens the task's side panel: its Board task's, its Draft's, else its own.
+  const openReview = useOpenReview();
+  const sheet = crewCardSheet({
+    appId: frame.appId,
+    chapterTask: task.chapterTask,
+    draft: card?.draft ?? null,
+  });
+  const opens: ReviewTarget = sheet.kind === "crew" ? { kind: "crew-card", key: task.key } : sheet;
+  const picked = useReviewShows(opens);
+  // The panel is handed the very answer the card draws, and its presses, while it shows it.
+  const panel: CrewTaskPanelRead | null =
+    !picked || sheet.kind !== "crew" || crew === null
+      ? null
+      : {
+          title,
+          crew,
+          frame,
+          actions: crewCardActions({ onAct: act, onReply, onPiece, faces, onOpenChat }),
+          brief: task.brief,
+          usage: card?.usage ?? [],
+        };
+  useCrewTaskPanelFeed(task.key, panel);
   if (crew === null) return null;
   return (
     <CrewChangeCard
@@ -153,11 +187,12 @@ export function CrewRunChangeCard({
       mate={frame.mate}
       reader={frame.reader}
       faces={faces}
-      onAct={(act, from) => (isCrewOfferAct(act) ? onPropose?.(act) : onAct(act, from))}
-      onOpen={onOpen ?? (() => {})}
+      onAct={act}
+      onOpen={() => openReview(opens)}
       onOpenChat={onOpenChat}
       onPiece={onPiece}
       onReply={onReply}
+      picked={picked}
       refused={refused}
       title={title}
     />
@@ -187,8 +222,6 @@ interface CrewRunSurface {
   /** Why the last command did not take, until the next one. */
   readonly refused: string | null;
   readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
-  /** The Crew tab; absent where it cannot open here. */
-  readonly onOpen: (() => void) | undefined;
   /** This reader may run the crew: a press on it is theirs. */
   readonly acts: boolean;
   readonly dialog: ReactNode;
@@ -196,7 +229,7 @@ interface CrewRunSurface {
 
 /**
  * A crew run read off the Mate's crew, for its card or for the conversation's header, with its
- * presses wired: its head the Crew tab, a piece's review, the crew's commands, the run dialog. `ask`: the
+ * presses wired: a piece's review, the crew's commands, the run dialog. `ask`: the
  * card's, or `null` for the crew's current run. `start`: what Start and Finish name; `null` names
  * the card the current run names, where it names one.
  */
@@ -206,7 +239,6 @@ function useCrewRunSurface({
   threadRef,
   ask,
   start,
-  opensTab,
   derive,
 }: {
   readonly environmentId: EnvironmentId;
@@ -215,7 +247,6 @@ function useCrewRunSurface({
   readonly threadRef: ScopedThreadRef | null;
   readonly ask: string | null;
   readonly start: CrewRunSurfaceStart | null;
-  readonly opensTab: boolean;
   readonly derive: (input: CrewRunNowInput) => CrewRunCard | null;
 }): CrewRunSurface {
   const whoLivesHere = useZeropsMate(environmentId);
@@ -285,9 +316,6 @@ function useCrewRunSurface({
       openLogins,
     }),
   );
-  const openTab = () => {
-    if (threadRef !== null) openCrewTab(threadRef);
-  };
   // Finish on the crew's current run names the card that run named, so that card follows it.
   const named: CrewRunSurfaceStart | null =
     start ??
@@ -358,7 +386,6 @@ function useCrewRunSurface({
   return {
     card,
     acts: viewer.kind === "runs",
-    onOpen: opensTab && threadRef !== null ? openTab : undefined,
     onAct: act,
     // An answer goes to the crewmate who asked; words for a lead that stopped short, to the lead.
     onReply: (reply, text) =>
@@ -433,7 +460,6 @@ export function useCrewRunCard({
     threadRef,
     ask,
     start: { card, after },
-    opensTab: usePanelDraws({ kind: "crew" }),
     derive: (input) =>
       crewRunCard({
         ...input,
@@ -455,7 +481,7 @@ export function useCrewRunNow({
   environmentId,
   crewId,
   threadRef,
-  opensTab,
+  opensTab = false,
   runId = null,
 }: {
   readonly environmentId: EnvironmentId;
@@ -463,10 +489,13 @@ export function useCrewRunNow({
   readonly crewId?: string;
   /** The conversation on screen, whose Crew tab a press opens; `null` for one being started. */
   readonly threadRef: ScopedThreadRef | null;
-  readonly opensTab: boolean;
+  /** Whether the Crew tab opens here (the conversation's header): its `onOpen`. */
+  readonly opensTab?: boolean;
   /** The run its card stands for in a conversation, whose report says when it ended. */
   readonly runId?: string | null;
 }): CrewRunSurface & {
+  /** The Crew tab, where it opens here; absent elsewhere. */
+  readonly onOpen: (() => void) | undefined;
   /** When that run ended, as its report came; `null` before one. */
   readonly endedAt: string | null;
 } {
@@ -477,10 +506,13 @@ export function useCrewRunNow({
     threadRef,
     ask: null,
     start: null,
-    opensTab,
     derive: (input) => crewRunNow(input, ended?.receipt ?? null),
   });
-  return { ...surface, endedAt: ended?.at ?? null };
+  return {
+    ...surface,
+    onOpen: opensTab && threadRef !== null ? () => openCrewTab(threadRef) : undefined,
+    endedAt: ended?.at ?? null,
+  };
 }
 
 /**

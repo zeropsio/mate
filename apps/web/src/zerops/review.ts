@@ -39,7 +39,12 @@ export type ReviewTarget =
       /** The crew that holds the task: its reads and presses reach that crew, never the Mate's first. */
       readonly crewId: string;
       readonly taskId: string;
-    };
+    }
+  /**
+   * A task a crew takes in a conversation, by its card's key: the card expanded, drawn from the
+   * answer its card publishes while it is shown (`crewTaskSheet.ts`).
+   */
+  | { readonly kind: "crew-card"; readonly key: string };
 
 export interface OpenReviewOptions {
   /** What was pressed: the review opens from it, and focus returns to it. */
@@ -72,22 +77,12 @@ export function useOpenReview(): OpenReview {
   return useContext(ReviewContext);
 }
 
-/** A change by its application and its number there. */
-interface ReviewedChange {
-  readonly groupId: string;
-  readonly number: number;
-}
+/** What the open review shows, by its key (`reviewTargetKey`); none while it is closed. Its provider owns it. */
+export const ShownReviewContext = createContext<string | null>(null);
 
-/**
- * The change the open review shows; none while it is closed or shows another kind. Its provider
- * owns it.
- */
-export const ShownChangeContext = createContext<ReviewedChange | null>(null);
-
-/** Whether the open review shows this change: its card stands picked meanwhile. */
-export function useReviewShowsChange(change: ReviewedChange): boolean {
-  const shown = useContext(ShownChangeContext);
-  return shown !== null && shown.groupId === change.groupId && shown.number === change.number;
+/** Whether the open review shows this: its card stands picked meanwhile. */
+export function useReviewShows(target: ReviewTarget): boolean {
+  return useContext(ShownReviewContext) === reviewTargetKey(target);
 }
 
 /**
@@ -123,5 +118,7 @@ export function reviewTargetKey(target: ReviewTarget): string {
       return `task:${target.groupId}:${target.taskId}`;
     case "crew-task":
       return `crew-task:${target.environmentId}:${target.crewId}:${target.taskId}`;
+    case "crew-card":
+      return `crew-card:${target.key}`;
   }
 }

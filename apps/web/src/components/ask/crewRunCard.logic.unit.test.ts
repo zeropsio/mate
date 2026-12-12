@@ -147,6 +147,32 @@ it("AK-REPORTCREW: A crew run card its report settles names the crew the report 
   }).toEqual({ phase: "ended", crew: "Catalogue crew", faces: 0 });
 });
 
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |   return more.length === 0 ? (only?.number ?? null) : null; →   return null;
+it("AK-REPORTDRAFT: A crew run card names the Draft that holds its work by the one its run worked in, or, once its crew is on another task, by the one open Draft its report says the work went into; a report of work in a tree of its own, or in several Drafts, names none; breaks: a finished task whose crew took another task loses its way to its Draft", () => {
+  const ended = (drafts: ReadonlyArray<{ readonly number?: number }>) => {
+    const [first, ...rest] = drafts.map((draft) => ({
+      host: "webdev",
+      branch: "crew/catalogue",
+      head: "abc123",
+      ...draft,
+    }));
+    const report: CrewRunEndReceipt = {
+      run: RUN.id,
+      ask: KEY,
+      end: { kind: "draft", drafts: [first!, ...rest], holding: [] },
+      landed: ["Catalogue grid"],
+    };
+    // The crew is on another card's run since.
+    const crew = crewOn({ run: { ...RUN, id: "run-9", ask: "card-b" } });
+    return crewRunCard(input(crew, { report }))?.draft ?? null;
+  };
+  expect([ended([{ number: 12 }]), ended([{}]), ended([{ number: 12 }, { number: 13 }])]).toEqual([
+    12,
+    null,
+    null,
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (Date.parse(task.createdAt) >= start) return true; → if (Date.parse(task.createdAt) >= 0) return true;
 it("AK38: A crew run card counts each piece of its own run once — in the Mate's code, being built, and on the plan in all — and leaves out the pieces of an earlier run, pieces taken off the plan and pieces closed with nothing to add; breaks: the card counts another run's work, or a dropped piece, as work left to do", () => {
   const later = { createdAt: "2026-09-27T09:30:00.000Z" };

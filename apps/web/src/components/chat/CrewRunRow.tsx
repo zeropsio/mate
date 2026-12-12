@@ -12,7 +12,6 @@ import { useCrewReportFaces } from "../ask/CrewReport";
 import { useCrewTaskFrame } from "../ask/useCrewTaskCard";
 import { SightedCard } from "../ask/SightedCard";
 import { useCrewTask } from "../../zerops/crew/useCrewRunTask";
-import { usePanelDraws } from "./conversationWatch";
 import { crewRunCardId } from "./conversationCards.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import { TEXT_EDGE_OUT } from "./runTray";
@@ -38,11 +37,16 @@ function CrewRunHere({
   const { environmentId } = threadRef;
   // Named as the pill and the Crew tab name the run: its Board task, else the crew's brief.
   const title = useCrewTask(environmentId, run.taskId)?.title ?? run.title;
-  const { card, dialog, endedAt, ...actions } = useCrewRunNow({
+  const {
+    card,
+    dialog,
+    endedAt,
+    onOpen: _tab,
+    ...actions
+  } = useCrewRunNow({
     environmentId,
     crewId: run.crewId,
     threadRef,
-    opensTab: usePanelDraws({ kind: "crew" }),
     runId: run.runId,
   });
   const { faces, onOpenChat } = useCrewReportFaces(environmentId, threadRef, run.crewId);
@@ -59,6 +63,11 @@ function CrewRunHere({
           faces={faces}
           onOpenChat={onOpenChat}
           title={title}
+          task={{
+            key: `${environmentId}:run:${run.runId}`,
+            chapterTask: run.taskId,
+            brief: null,
+          }}
         />
       </SightedCard>
       {dialog}

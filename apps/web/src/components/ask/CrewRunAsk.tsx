@@ -14,9 +14,6 @@ import { type ChapterTask, ChapterTaskContext, WordsItemContext } from "../chat/
 import { TimelineChangesLeftCtx } from "../chat/timelineContext";
 import { useCrew, useCrewOfRunAsk } from "~/zerops/crew/useCrew";
 import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
-import { useMateAppId } from "~/zerops/useTaskSession";
-import { useOpenReview } from "~/zerops/review";
-import { taskBeside } from "../zerops/board/boardAsk.logic";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { CrewRunChangeCard, useCrewRunCard, useCrewTaskCardHold } from "./CrewRunCard";
 import { SightedCard } from "./SightedCard";
@@ -24,7 +21,7 @@ import { crewTaskCardId } from "../chat/conversationCards.logic";
 import { saveCrewGoal, useCrewRunOffer, useCrewTaskFrame } from "./useCrewTaskCard";
 import { crewDraftLine } from "./crewAsk.logic";
 import { crewRunBase } from "@t3tools/client-runtime/zerops/crew/crewRunBase";
-import { type CrewRunAsk, crewRunFrom, parseCrewRunAsk } from "./crewRunAsk.logic";
+import { type CrewRunAsk, crewRunBrief, crewRunFrom, parseCrewRunAsk } from "./crewRunAsk.logic";
 
 /** A fence's card once its words are whole; words that give the crew no work stay the code they are. */
 export function CrewRunAskFence({
@@ -71,8 +68,6 @@ function CrewRunAskCard({
   const { environmentId } = threadRef;
   // A client's thread is its engine conversation, which the run reports to.
   const from = crewRunFrom(threadRef.threadId, chapter, item);
-  const opens = taskBeside(useMateAppId(environmentId), chapter?.taskId ?? null);
-  const openReview = useOpenReview();
   const whoLivesHere = useZeropsMate(environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const openDrafts = useMateOpenDrafts(mate);
@@ -125,13 +120,6 @@ function CrewRunAskCard({
       <CrewRunChangeCard
         {...actions}
         card={card}
-        onOpen={
-          opens === null
-            ? actions.onOpen
-            : () => {
-                openReview({ kind: "task", ...opens });
-              }
-        }
         frame={frame}
         onPropose={(act) => {
           if (act.kind === "use") offer.start();
@@ -144,6 +132,11 @@ function CrewRunAskCard({
         removed={held.removed}
         // A task taken from the Board keeps its own title; a chat's is its goal's first words.
         title={chapter?.title ?? offer.title}
+        task={{
+          key: `${environmentId}:${ask.key}`,
+          chapterTask: chapter?.taskId ?? null,
+          brief: crewRunBrief(ask).text,
+        }}
       />
       {dialog}
     </>

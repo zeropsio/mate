@@ -46,7 +46,7 @@ import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useHqAddress } from "../../zerops/projectFlows";
 import { useChangeReviewPress } from "../../zerops/changeActs";
 import { openSiteInPanel } from "../../zerops/openInMatePanel";
-import { useOpenReview, useReviewShowsChange, type ReviewTarget } from "../../zerops/review";
+import { useOpenReview, useReviewShows, type ReviewTarget } from "../../zerops/review";
 import { useAskMate } from "../../zerops/useAskMate";
 import { useCrewOfDraft } from "../../zerops/crew/useCrew";
 import { useWorkChange } from "../../zerops/useAppWork";
@@ -369,7 +369,11 @@ function ChatChangeCard({
   }>();
   // While its side panel is open it keeps its size and stands on the picked ground: the panel
   // overlays the conversation and moves nothing in it.
-  const picked = useReviewShowsChange({ groupId: change.link.appId, number: change.link.number });
+  const picked = useReviewShows({
+    kind: "change",
+    groupId: change.link.appId,
+    number: change.link.number,
+  });
   const minimised =
     own !== undefined && own.askedSince === askedSince ? own.minimised : askedSince !== undefined;
   const onMinimised = (next: boolean) => setOwn({ minimised: next, askedSince });
