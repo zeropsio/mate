@@ -15,6 +15,7 @@ import {
 } from "@t3tools/shared/crewHome";
 import { useCallback, useMemo } from "react";
 
+import { crewHomeWritten } from "./crewHome";
 import type { UseCrewCommand } from "./useCrewCommand";
 
 export interface CrewHomeRead {
@@ -39,7 +40,15 @@ export function useCrewHome(
     async (definition: CrewDefinition, paths: ReadonlyArray<string>) => {
       // Who sits is in crew.yaml and who they are in the Mate's crewmates.yaml: one goes with
       // the other, and the server merges the crewmates with the Mate's other crews'.
-      const written = paths.includes(CREW_HOME_FILE) ? [...paths, CREWMATES_FILE] : paths;
+      // Nothing before the files are read: the editor then holds a blank crew. A home never
+      // written is written whole.
+      const touched = crewHomeWritten(
+        { read: commands.files.state === "known", written: read.definition !== null },
+        definition,
+        paths,
+      );
+      if (touched === null) return false;
+      const written = touched.includes(CREW_HOME_FILE) ? [...touched, CREWMATES_FILE] : touched;
       const files: CrewFiles["files"] = renderCrewHome(definition).filter((file) =>
         written.includes(file.path),
       );
@@ -47,7 +56,7 @@ export function useCrewHome(
       const saved = await readFiles();
       return saved !== null;
     },
-    [readFiles, writeFiles],
+    [commands.files.state, read.definition, readFiles, writeFiles],
   );
 
   const reload = useCallback(async () => {

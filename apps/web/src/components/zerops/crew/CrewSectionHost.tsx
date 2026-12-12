@@ -92,7 +92,7 @@ import { buildThreadRouteParams } from "../../../threadRoutes";
 
 import { requestConfirmDialog } from "../../../confirmDialog";
 import type { CrewTabView } from "../../../zerops/crew/crewTab";
-import { crewHomeWritten, crewmateSeated, withMember } from "../../../zerops/crew/crewHome";
+import { crewmateSeated, withMember } from "../../../zerops/crew/crewHome";
 import { useCrewValues } from "../../../zerops/crew/crewValues";
 import { useCrewCommand, useMateCrewmates } from "../../../zerops/crew/useCrewCommand";
 import { useCrewGive } from "../../../zerops/crew/useCrewGive";
@@ -255,24 +255,19 @@ export function CrewSectionHost({
     ? (held.definition ?? { ...emptyHome, name: "" })
     : (home.definition ?? emptyHome);
   /**
-   * Writes `next`'s files among `paths`: into the page's own state for a new crew it holds; a crew
-   * home not written yet is written whole, after that only the files a change touches.
+   * Writes `next`'s files among `paths`: into the page's own state for a new crew it holds; for a
+   * standing crew only once its files are read (`useCrewHome`'s save says which it writes).
    */
   const save = async (next: CrewDefinition, paths: ReadonlyArray<string>) => {
     if (fresh) {
       held.onChange(next);
       return true;
     }
-    const written = crewHomeWritten(
-      { read: home.read, written: home.definition !== null },
-      next,
-      paths,
-    );
-    if (written === null) {
+    if (!home.read) {
       setFailure(CREW_WORDS.homeReading);
       return false;
     }
-    return home.save(next, written);
+    return home.save(next, paths);
   };
 
   // A view that changes the crew opens only for one who may change what it changes.
