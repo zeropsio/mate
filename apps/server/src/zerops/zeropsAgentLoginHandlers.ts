@@ -113,13 +113,15 @@ export const ZEROPS_AGENT_LOGIN_HANDLERS: Readonly<Record<ZeropsAgentId, ZeropsA
       pasteCodePattern: /paste\s+the\s+authorization\s+code/i,
     },
 
-    // Grok Build's `grok login --device-auth` (2.0.15) prints "Open this URL in a browser to sign
-    // in:", a `https://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl…` link with no
-    // code, and "Waiting for the sign-in to finish...", then polls. "Signed in as …", "Sign-in
+    // Grok Build's `grok login --device-auth` (2.0.15), in a terminal, first asks "Choose a sign-in
+    // method" with "Sign in with Cursor" chosen and "Sign in with Grok" below it, and no flag
+    // answers it; the stall's Enter takes Cursor. It then prints "Open this URL in a browser to
+    // sign in:", a `https://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl…` link with
+    // no code, and "Waiting for the sign-in to finish...", then polls. "Signed in as …", "Sign-in
     // failed: …" and "Sign-in timed out waiting for the browser. …" are the binary's own lines.
     grok: {
       flowMode: "browser",
-      pressEnterWhenStalled: false,
+      pressEnterWhenStalled: true, // takes the method menu's Cursor
       confirmPromptPattern: /(?!)/,
       authUrlPattern: /https:\/\/cursor\.com\/api\/auth\/login/,
       authSuccessPattern: /signed\s+in\s+as/i,

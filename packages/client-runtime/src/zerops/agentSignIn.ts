@@ -104,7 +104,7 @@ export const AGENT_SIGN_IN_CARDS = {
   },
   grok: {
     name: "Grok Build",
-    account: "Connect with your Cursor account",
+    account: "Sign in with your Cursor account",
     site: "Cursor",
     brand: "Cursor",
     flow: "approve",

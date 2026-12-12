@@ -228,8 +228,12 @@ export function agentSignInWords(agentId: ZeropsAgentId, mateName: string | null
   const it = mateName ?? "It";
   const them = mateName ?? "the sign-in";
   return {
-    // The open card's title: Claude and ChatGPT are subscriptions, the rest accounts.
-    connect: `Connect your ${brand} ${agentId === "claude-code" || agentId === "codex" ? "subscription" : "account"}`,
+    // The open card's title: Claude and ChatGPT are subscriptions, the rest accounts. Grok Build
+    // signs in to itself; Cursor's page is only where it happens.
+    connect:
+      agentId === "grok"
+        ? `Sign in to ${name}`
+        : `Connect your ${brand} ${agentId === "claude-code" || agentId === "codex" ? "subscription" : "account"}`,
     // The account is named only where the site's name does not already say it (OpenAI, xAI).
     open:
       agentId === "claude-code"
@@ -241,8 +245,8 @@ export function agentSignInWords(agentId: ZeropsAgentId, mateName: string | null
     // While the login on the Mate's computer has not printed the page's address yet.
     preparing:
       mateName === null
-        ? `Starting ${site}'s sign-in…`
-        : `Starting ${site}'s sign-in on ${mateName}'s computer…`,
+        ? `Starting ${agentId === "grok" ? name : site}'s sign-in…`
+        : `Starting ${agentId === "grok" ? name : site}'s sign-in on ${mateName}'s computer…`,
     opened: `${site} is open in a new tab.`,
     openAgain: "Open again",
     // Antigravity's code shows on the page Google sends the person to once they agree.

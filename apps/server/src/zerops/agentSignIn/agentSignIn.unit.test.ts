@@ -46,6 +46,7 @@ import { overlayZeropsAgentAuth } from "../zeropsAgentProviderOverlay.ts";
 import { turnAuthFailureAgent } from "../zeropsTurnAuthFailure.ts";
 import { ZEROPS_AGENT_LOGIN_HANDLERS } from "../zeropsAgentLoginHandlers.ts";
 import { matchAuthUrl, parseTerminalOutput } from "../zeropsAgentLoginOutputParser.ts";
+import { stallLoginAction, stepLoginOutput } from "../zeropsAgentLoginWalker.ts";
 import grokBuildLogin from "./grokBuildLogin.fixture.json" with { type: "json" };
 
 /** A refusal's `reason`, or `undefined` when the call succeeded. */
@@ -824,4 +825,15 @@ it("ZS-GROK-LINK: Grok Build's sign-in link is read whole from its recorded `gro
       "https://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl%3Fchallenge%3DAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA%26uuid%3D00000000-0000-4000-8000-000000000000%26mode%3Dlogin%26redirectTarget%3Dcli%26surface%3Dgrok-build%26signInStarted%3D1&force_authkit=1",
   });
   expect(handler.deviceCodePattern).toBeUndefined();
+});
+
+// witness: apps/server/src/zerops/zeropsAgentLoginHandlers.ts | pressEnterWhenStalled: true, // takes the method menu's Cursor → pressEnterWhenStalled: false, // takes the method menu's Cursor
+it("ZS-GROK-MENU: In a Mate's terminal Grok Build's sign-in first asks for a sign-in method, Cursor chosen, and the sign-in answers it with Enter once the menu stands still; breaks: the sign-in sits on \"Starting Grok Build's sign-in\" and its link never comes", () => {
+  const step = stepLoginOutput({
+    phase: "starting",
+    handler: ZEROPS_AGENT_LOGIN_HANDLERS.grok,
+    buffer: grokBuildLogin.methodMenuOutput,
+  });
+  expect(step).toMatchObject({ nextPhase: "starting", armStall: true });
+  expect(stallLoginAction("starting").write).toBe("\r");
 });
