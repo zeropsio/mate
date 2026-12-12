@@ -13,7 +13,6 @@
  */
 import {
   CREW_PREVIOUS_STINT_LINK,
-  CREW_TASK_WORD,
   crewClearedWord,
   crewClosedOutcome,
   crewClosedWord,
@@ -173,7 +172,7 @@ function CrewTaskHeading({
           mark={<UsersIcon aria-hidden="true" className="text-muted-foreground" />}
           title={model.heading}
         />
-        <ChapterCaption open={fold?.open === true} words={CREW_TASK_WORD}>
+        <ChapterCaption open={fold?.open === true} words={model.caption}>
           {fold === undefined ? null : (
             <>
               {brief === "" ? null : <TaskBrief text={brief} />}

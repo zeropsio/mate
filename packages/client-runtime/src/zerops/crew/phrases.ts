@@ -1723,6 +1723,9 @@ export const CREW_PREVIOUS_STINT_LINK = "previous conversation";
 /** Where a piece in a crewmate's chat came from, under its heading. */
 export const CREW_TASK_WORD = "From the crew's plan";
 
+/** Under the crew's new task in its lead's chat: the task the lead plans, not a piece of a plan. */
+export const CREW_GOAL_WORD = "The crew's new task";
+
 /* ------------------------------------------------------------ the left menu's line */
 
 /**

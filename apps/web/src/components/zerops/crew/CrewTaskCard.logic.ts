@@ -12,11 +12,17 @@
  *
  * Pure: no clock, no I/O.
  */
-import { CREW_NEW_STINT_WORD } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  CREW_GOAL_WORD,
+  CREW_NEW_STINT_WORD,
+  CREW_TASK_WORD,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewCard, CrewStint, CrewTask, ThreadId } from "@t3tools/contracts";
 
 interface CrewTaskCardModel {
   readonly heading: string;
+  /** Where it came from, under its heading: a piece of the crew's plan, or the crew's new task. */
+  readonly caption: string;
   /** The card's words, its `Done when:` line taken out. */
   readonly text: string;
   readonly doneWhen: string | null;
@@ -49,6 +55,7 @@ export function crewTaskCardModel(
     number === undefined ? card.title : card.title.replace(TASK_NUMBER, "").replace(CARD_LABEL, "");
   return {
     heading: task === undefined ? writtenTitle.trim() : task.title,
+    caption: CREW_TASK_WORD,
     text,
     doneWhen: doneWhen === "" ? null : doneWhen,
   };
@@ -62,6 +69,7 @@ function typedCardModel(card: CrewCard, tasks: ReadonlyArray<CrewTask>): CrewTas
     task === undefined || task.doneWhen === "" ? (card.doneWhen ?? "") : task.doneWhen;
   return {
     heading: task?.title ?? card.title,
+    caption: card.kind === "goal" ? CREW_GOAL_WORD : CREW_TASK_WORD,
     text: card.why.trim(),
     doneWhen: doneWhen === "" ? null : doneWhen,
   };
