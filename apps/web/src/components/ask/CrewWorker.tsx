@@ -1,0 +1,518 @@
+/**
+ * The crew on a task's lifecycle card (`ChangeCard`), as `crewOnCard` says it. Proposed, the crew
+ * as a crew is drawn everywhere: its name, with Edit crew at the line's end, and its line-up at 44
+ * (a face opens that crewmate's job under it). Once the task is the crew's, its one line: its name,
+ * its seats each captioned once before its faces, a ring on whoever works and the one amber dot on
+ * whose work waits on the reader, and at the line's end the meter, pieces done of pieces planned,
+ * which opens every piece. Under it, only what the crew leads the card with: one line of words
+ * where words add something (a limit it nears comes up there, alone), what this task may use while
+ * it is proposed, and the reader's presses or their answer. Each part draws its answer and decides
+ * nothing; what a press does is the caller's.
+ */
+import {
+  crewLineUp,
+  type CrewLineUpReader,
+  type CrewLineUpSeat,
+} from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import { CREW_TASK_WORDS, CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
+import { useState } from "react";
+
+import { cn } from "~/lib/utils";
+import { AnimatedHeight } from "../AnimatedHeight";
+import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
+import { Button, InlineButton } from "../ui/button";
+import { Card } from "../ui/card";
+import { Dot } from "../ui/dot";
+import { Input } from "../ui/input";
+import { Kbd } from "../ui/kbd";
+import { Spinner } from "../ui/spinner";
+import { Text } from "../ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { CrewFace } from "../zerops/crew/CrewFace";
+import { CrewTaskLimits } from "../zerops/crew/CrewTaskLimits";
+import { CrewLineUp, MateFace, PersonAvatar } from "../zerops/primitives";
+import type { CrewCardJob } from "./crewCard.logic";
+import {
+  type CrewCardActions,
+  type CrewCardPress,
+  type CrewCardReply,
+  type CrewOnCard,
+  crewHoldsPieces,
+} from "./crewOnCard.logic";
+import { CrewFold, CrewReportGroups } from "./CrewReport";
+import type { CrewRunFace, CrewRunPiece, CrewRunSeatFace, CrewRunTone } from "./crewRunCard.logic";
+import { PiecesMeter } from "./EndedRunRow";
+
+/** One crewmate on the crew's line (`CrewFace`): its name and what it is at on hover. */
+function SeatFace({ face }: { readonly face: CrewRunSeatFace }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<span aria-label={face.words} className="relative flex shrink-0" role="img" />}
+      >
+        <CrewFace corner={face.corner} tint={face.tint} />
+      </TooltipTrigger>
+      <TooltipPopup className="max-w-xs">{face.words}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/** "2 of 5": the meter's figures. */
+const meterWords = (done: number, total: number): string => `${String(done)} of ${String(total)}`;
+
+/**
+ * The crew's one line: who does the task, who of them works, and how far its pieces are. The
+ * meter opens the pieces where there are any to open.
+ */
+export function CrewLine({
+  crew,
+  open,
+  onFold,
+}: {
+  readonly crew: CrewOnCard;
+  readonly open: boolean;
+  /** Opens and closes the pieces; `null` where the line holds none. */
+  readonly onFold: (() => void) | null;
+}) {
+  const { end } = crew;
+  const meter =
+    end?.kind === "meter" ? (
+      <PiecesMeter meter={end.meter} words={meterWords(end.meter.done, end.meter.total)} />
+    ) : null;
+  return (
+    <div className="flex min-h-6 min-w-0 items-center gap-2" data-crew-line="">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+        <Text truncate variant="label">
+          {crew.name}
+        </Text>
+        {crew.seats.map((seat) => (
+          <span className="flex shrink-0 items-center gap-2" key={seat.kind}>
+            <Text variant="note">{seat.caption}</Text>
+            {seat.faces.map((face) => (
+              <SeatFace face={face} key={face.handle} />
+            ))}
+          </span>
+        ))}
+        {crew.you === null ? null : (
+          <Tooltip>
+            <TooltipTrigger render={<span className="flex shrink-0 items-center gap-2" />}>
+              <Text variant="note">{CREW_WORDS.seats.reader}</Text>
+              <PersonAvatar name={crew.you.name} picture={crew.you.picture ?? null} size={20} />
+            </TooltipTrigger>
+            <TooltipPopup className="max-w-xs">{CREW_WORDS.youTip}</TooltipPopup>
+          </Tooltip>
+        )}
+      </span>
+      <span className="min-w-0 flex-1" />
+      {end?.kind === "word" ? (
+        <Text className="shrink-0" variant="note">
+          {end.word}
+        </Text>
+      ) : meter === null ? null : onFold === null ? (
+        meter
+      ) : (
+        <InlineButton
+          aria-expanded={open}
+          aria-label={open ? CREW_TASK_WORDS.hidePieces : CREW_TASK_WORDS.showPieces}
+          onClick={onFold}
+          tone="plain"
+        >
+          {meter}
+          <ChevronDownIcon
+            aria-hidden="true"
+            className={cn(
+              "size-3.5 text-muted-foreground transition-transform duration-150 ease-out-strong motion-reduce:transition-none",
+              open && "rotate-180",
+            )}
+          />
+        </InlineButton>
+      )}
+    </div>
+  );
+}
+
+/** A crewmate's job, opened under the line-up: its words, then what it runs on. */
+function JobOpen({ job }: { readonly job: CrewCardJob }) {
+  const Mark = job.driver === undefined ? undefined : PROVIDER_ICON_BY_PROVIDER[job.driver];
+  return (
+    <div className="pt-3">
+      <Card size="sm" variant="well">
+        <p className="text-body leading-5.5 whitespace-pre-line text-foreground">{job.text}</p>
+        <Text className="flex min-w-0 items-center gap-1.5" render={<p />} variant="remark">
+          {Mark === undefined ? null : <Mark aria-hidden="true" className="size-3.5 shrink-0" />}
+          {job.runsOn}
+        </Text>
+      </Card>
+    </div>
+  );
+}
+
+/**
+ * The crew as a crew is drawn everywhere: its name, then its line-up at 44. On a card that
+ * proposes it, a face opens that crewmate's job under the line-up, one at a time; in the task's
+ * side panel it is the crew at work, each face at what it is at (`seats`, `you`).
+ */
+export function CrewProposed({
+  crew,
+  seats,
+  you,
+}: {
+  readonly crew: CrewOnCard;
+  /** The crew at work, in place of the one proposed: the side panel's. */
+  readonly seats?: ReadonlyArray<CrewLineUpSeat>;
+  readonly you?: CrewLineUpReader | null;
+}) {
+  const [opened, setOpened] = useState<string | null>(null);
+  const { lineUp } = crew;
+  const jobs = seats === undefined ? (lineUp?.jobs ?? null) : null;
+  const job = jobs === null || opened === null ? null : (jobs.get(opened) ?? null);
+  return (
+    <div className="grid min-w-0 gap-2.5" data-crew-proposed="">
+      <Text render={<h4 />} truncate variant="heading">
+        {crew.name}
+      </Text>
+      <div className="grid min-w-0">
+        <CrewLineUp
+          lineUp={crewLineUp({
+            seats: seats ?? lineUp?.seats ?? [],
+            you: you === undefined ? (lineUp?.you ?? null) : you,
+            editing: false,
+            size: 44,
+            open: job === null ? null : opened,
+          })}
+          onFace={
+            jobs === null ? undefined : (handle) => setOpened(opened === handle ? null : handle)
+          }
+        />
+        <AnimatedHeight>{job === null ? null : <JobOpen job={job} />}</AnimatedHeight>
+      </div>
+    </div>
+  );
+}
+
+/** What this task may use, under its own words: picked while the task is proposed. */
+export function CrewLimits({ crew }: { readonly crew: CrewOnCard }) {
+  if (crew.limits === null) return null;
+  return (
+    <div className="grid min-w-0 gap-1.5" data-crew-limits="">
+      <Text render={<p />} variant="label">
+        {CREW_WORDS.mayUse}
+      </Text>
+      <CrewTaskLimits {...crew.limits} />
+    </div>
+  );
+}
+
+/** A sentence's ink by its tone: what waits on the reader in full ink, a near limit amber. */
+const NOTICE_INK: Readonly<Record<CrewRunTone, string>> = {
+  quiet: "text-muted-foreground",
+  busy: "text-muted-foreground",
+  waiting: "text-foreground",
+  failed: "text-status-failed-text",
+  ok: "text-muted-foreground",
+  held: "text-foreground",
+  near: "text-status-attention-text",
+};
+
+/** The crew's one line of words, and under it what the card says quietly. */
+export function CrewWords({ crew }: { readonly crew: CrewOnCard }) {
+  if (crew.notice === null && crew.notes.length === 0) return null;
+  return (
+    <div className="grid min-w-0 gap-1">
+      {crew.notice === null ? null : (
+        <p
+          className={cn("line-clamp-3 min-w-0 text-body", NOTICE_INK[crew.notice.tone])}
+          data-crew-notice={crew.notice.tone}
+        >
+          {crew.notice.words}
+        </p>
+      )}
+      {crew.notes.map((note) => (
+        <Text key={note} render={<p />} variant="note">
+          {note}
+        </Text>
+      ))}
+    </div>
+  );
+}
+
+/** A piece's state word, by its tone: waits on the reader amber, broke red. */
+const PLACE_INK: Readonly<Record<NonNullable<CrewRunPiece["tone"]>, string>> = {
+  attention: "font-medium text-status-attention-text",
+  failed: "text-status-failed-text",
+  busy: "",
+  off: "",
+};
+
+/** A piece's mark: building turns, done ticks, dropped crosses, the rest a hollow ring. */
+function PieceMark({ piece }: { readonly piece: CrewRunPiece }) {
+  if (piece.tone === "busy") return <Spinner size="xs" tone="busy" />;
+  if (piece.done) return <CheckIcon aria-hidden="true" className="size-3.5 text-status-ok" />;
+  if (piece.dropped) return <XIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />;
+  return (
+    <Dot
+      hollow={piece.tone !== "attention" && piece.tone !== "failed"}
+      size="md"
+      tone={piece.tone === "attention" ? "warning" : piece.tone === "failed" ? "danger" : "neutral"}
+    />
+  );
+}
+
+/**
+ * One piece as a row: its mark, its title, its builder's face and name, and where it stands in a
+ * word. What it waits for on hover; a press where it opens something.
+ */
+function PieceLine({
+  piece,
+  builder,
+  onPiece,
+}: {
+  readonly piece: CrewRunPiece;
+  readonly builder: CrewRunFace | undefined;
+  readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
+}) {
+  const named = [piece.title, builder?.name, piece.words].filter(Boolean).join(" · ");
+  const body = (
+    <>
+      <span className="flex w-5 justify-center">
+        <PieceMark piece={piece} />
+      </span>
+      <span
+        className={cn(
+          "min-w-0 truncate text-body text-foreground",
+          piece.dropped && "text-muted-foreground line-through",
+        )}
+      >
+        {piece.title}
+      </span>
+      <Text className="flex min-w-0 items-center gap-1.5" render={<span />} variant="note">
+        {builder === undefined ? null : (
+          <>
+            <MateFace size={16} state={piece.busy ? "working" : "idle"} tint={builder.tint} />
+            <span className="truncate">{builder.name}</span>
+          </>
+        )}
+      </Text>
+      <span
+        className={cn(
+          "text-end text-caption whitespace-nowrap text-muted-foreground",
+          piece.tone === null ? undefined : PLACE_INK[piece.tone],
+        )}
+      >
+        {piece.place}
+      </span>
+    </>
+  );
+  const grid =
+    "grid min-h-8 w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_6rem_6.5rem] items-center gap-2.5 text-start";
+  return (
+    <Tooltip disabled={piece.words === null}>
+      <TooltipTrigger
+        render={
+          piece.opens === null ? (
+            <div aria-label={named} className={grid} role="listitem" />
+          ) : (
+            <Button
+              aria-label={named}
+              className="group/piece flex w-full"
+              onClick={(event) => onPiece(piece, event.currentTarget)}
+              role="listitem"
+              variant="bare"
+            />
+          )
+        }
+      >
+        {piece.opens === null ? (
+          body
+        ) : (
+          <span
+            className={cn(
+              grid,
+              "-mx-1.5 rounded-card px-1.5 transition-colors duration-150 ease-out group-hover/piece:bg-item-hover",
+            )}
+          >
+            {body}
+          </span>
+        )}
+      </TooltipTrigger>
+      <TooltipPopup className="max-w-sm" side="top">
+        {piece.words}
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/** The rows the list shows before "N more", which shows them all. */
+const PIECES_SHOWN = 6;
+
+/** Every piece of the plan as a row, in the plan's order; the first few, then the rest. */
+export function CrewPieceList({
+  crew,
+  onPiece,
+  all: whole = false,
+}: {
+  readonly crew: CrewOnCard;
+  readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
+  /** Every row from the first frame: the panel's fold. */
+  readonly all?: boolean;
+}) {
+  const [more, setMore] = useState(false);
+  const all = whole || more || crew.pieces.length <= PIECES_SHOWN + 1;
+  const rows = all ? crew.pieces : crew.pieces.slice(0, PIECES_SHOWN);
+  return (
+    <div className="grid min-w-0" role="list">
+      {rows.map((piece) => (
+        <PieceLine
+          builder={crew.roster.find((face) => face.handle === piece.who)}
+          key={piece.id}
+          onPiece={onPiece}
+          piece={piece}
+        />
+      ))}
+      {all ? null : (
+        <Text className="ps-7.5 pt-1" render={<p />} variant="note">
+          <InlineButton onClick={() => setMore(true)} tone="muted">
+            {`${String(crew.pieces.length - PIECES_SHOWN)} more`}
+          </InlineButton>
+        </Text>
+      )}
+    </div>
+  );
+}
+
+/** The pieces behind the meter, opened in place under the crew's line. */
+export function CrewPieces({
+  crew,
+  open,
+  actions,
+}: {
+  readonly crew: CrewOnCard;
+  readonly open: boolean;
+  readonly actions: CrewCardActions;
+}) {
+  if (!crewHoldsPieces(crew)) return null;
+  return (
+    <CrewFold open={open}>
+      {/* Folded it takes no room: its own air stands inside it. */}
+      <div className="mt-2.5 grid min-w-0 gap-1.5 border-t border-border-subtle pt-1.5">
+        {crew.pieces.length === 0 && crew.report !== null ? (
+          <div className="pt-1">
+            <CrewReportGroups
+              end={crew.report}
+              faces={actions.faces}
+              onOpenChat={actions.onOpenChat}
+            />
+          </div>
+        ) : (
+          <CrewPieceList crew={crew} onPiece={actions.onPiece} />
+        )}
+      </div>
+    </CrewFold>
+  );
+}
+
+/** A press of the crew's, its tooltip saying what it does. */
+function CrewPressButton({
+  press,
+  onPress,
+}: {
+  readonly press: CrewCardPress;
+  readonly onPress: CrewCardActions["onPress"];
+}) {
+  const button = (
+    <Button
+      className={press.look === "quiet" ? "@max-md:basis-full" : "@max-md:flex-1"}
+      disabled={press.disabled}
+      onClick={(event) => onPress(press, event.currentTarget)}
+      size="md"
+      variant={press.look === "quiet" ? "ghost" : press.look}
+    />
+  );
+  return (
+    <Tooltip disabled={press.does === null}>
+      <TooltipTrigger render={button}>{press.label}</TooltipTrigger>
+      <TooltipPopup className="max-w-xs" side="bottom">
+        {press.does}
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/**
+ * What the reader writes on the card, as every Mate's question card takes it: a press per choice
+ * its asker offers, numbered, then a field for their own words, which Enter sends.
+ */
+function CrewReplyField({
+  reply,
+  onReply,
+}: {
+  readonly reply: CrewCardReply;
+  readonly onReply: CrewCardActions["onReply"];
+}) {
+  const [text, setText] = useState("");
+  const answer = text.trim();
+  return (
+    <div className="grid w-full min-w-0 gap-1.5">
+      {reply.choices.map((choice, index) => (
+        <Button
+          className="justify-start"
+          key={choice}
+          onClick={() => onReply(reply, choice)}
+          size="md"
+          variant="secondary"
+        >
+          <Kbd>{String(index + 1)}</Kbd>
+          {choice}
+        </Button>
+      ))}
+      <form
+        className="flex min-w-0 items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (answer.length === 0) return;
+          onReply(reply, answer);
+          setText("");
+        }}
+      >
+        <span className="flex min-w-0 flex-1">
+          <Input
+            aria-label={reply.placeholder}
+            onChange={(event) => setText(event.target.value)}
+            placeholder={reply.placeholder}
+            value={text}
+          />
+        </span>
+        {answer.length === 0 ? null : (
+          <Button size="md" type="submit">
+            {reply.kind === "tell" ? CREW_TASK_WORDS.tell : NEED_WORDS.answer}
+          </Button>
+        )}
+      </form>
+    </div>
+  );
+}
+
+/** The reader's part: their answer's field where the crew asks, then the crew's presses. */
+export function CrewPresses({
+  crew,
+  actions,
+}: {
+  readonly crew: CrewOnCard;
+  readonly actions: CrewCardActions;
+}) {
+  if (crew.reply === null && crew.presses.length === 0) return null;
+  return (
+    <div className="grid min-w-0 gap-2.5" data-crew-presses="">
+      {crew.reply === null ? null : <CrewReplyField onReply={actions.onReply} reply={crew.reply} />}
+      {crew.presses.length === 0 ? null : (
+        <div className="flex flex-wrap gap-2">
+          {crew.presses.map((press) => (
+            <CrewPressButton key={press.label} onPress={actions.onPress} press={press} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

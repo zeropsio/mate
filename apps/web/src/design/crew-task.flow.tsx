@@ -1,0 +1,147 @@
+import type { CrewTabLine } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
+
+import {
+  type CrewTaskCardState,
+  CrewTaskScene,
+  type CrewTaskSceneProps,
+  type CrewTaskTabCrew,
+} from "~/components/ask/__fixtures__/crewTask";
+
+import {
+  CARD,
+  CHANGES,
+  CREW_NAME,
+  FRAME,
+  GUESTBOOK,
+  PROPOSALS,
+  TASK,
+  WRITTEN,
+  changeOf,
+  run,
+} from "./crew-task.fixtures";
+import { defineFlow } from "./mount";
+import states from "./crew-task.states";
+
+const SAID = {
+  propose:
+    "This one splits into the API, the pages and the pictures. A crew can build them at once.",
+  standing: "Catalogue crew can take this one.",
+  small: "A small crew can read the services and report.",
+} as const;
+
+/** A state's scene: the Mate's words over the task's card, and what stands beside it. */
+const scene = (
+  card: CrewTaskCardState,
+  more: Partial<Omit<CrewTaskSceneProps, "frame" | "card">> = {},
+): CrewTaskSceneProps => ({ frame: FRAME, said: SAID.propose, card, ...more });
+
+/** The task's crew on the tab: its faces at what the card's crew is at. */
+const onTab = (line: CrewTabLine, work?: CrewTaskTabCrew["work"]): CrewTaskTabCrew => ({
+  name: CREW_NAME,
+  line,
+  ...(work === undefined ? {} : { work }),
+});
+const WORKING = { kind: "work" } as const;
+const FREE = { kind: "give", off: null, need: null } as const;
+const SERVICES = "List this project's services and what each runs";
+
+export default defineFlow(states, {
+  view: CrewTaskScene,
+  frame: "page",
+  states: {
+    "propose-new": scene({ proposal: PROPOSALS.metered }),
+    "propose-plan": scene({ proposal: PROPOSALS.plan }),
+    "propose-grok": scene({ proposal: PROPOSALS.grok, title: SERVICES }, { said: SAID.small }),
+    "propose-job": scene({ proposal: PROPOSALS.metered }),
+    "propose-lead-only": scene(
+      {
+        proposal: PROPOSALS.leadOnly,
+        title: "Read the repository's README and name its first heading",
+      },
+      { said: "Here is a crew of one for it." },
+    ),
+    "propose-held": scene({ proposal: PROPOSALS.held }),
+    "propose-sign-in": scene({ proposal: PROPOSALS.signIn }),
+    "propose-standing": scene({ proposal: PROPOSALS.standing }, { said: SAID.standing }),
+    "propose-busy": scene(
+      { proposal: PROPOSALS.busy, title: "Let shoppers save a cart for later" },
+      { said: SAID.standing },
+    ),
+    "propose-run": scene(
+      { proposal: PROPOSALS.inDraft, title: "Add search to the catalogue" },
+      { said: "Catalogue crew can go on in the Draft it opened." },
+    ),
+    "propose-board": scene(
+      { proposal: PROPOSALS.standing, title: "Let shoppers save a cart for later" },
+      { said: "Catalogue crew can take this task from the Board." },
+    ),
+    "propose-edited": scene({ proposal: PROPOSALS.edited }, { tab: [GUESTBOOK, WRITTEN] }),
+    pressed: scene({ proposal: PROPOSALS.metered, pressed: true }),
+    setup: scene(CARD.setup),
+    "setup-failed": scene(CARD.setupFailed),
+    refused: scene({ proposal: PROPOSALS.standing, run: run("refused") }, { said: SAID.standing }),
+    planning: scene(CARD.planning),
+    plan: scene(CARD.plan),
+    building: scene(CARD.building),
+    "building-open": scene({ ...CARD.building, piecesOpen: true }),
+    review: scene(CARD.review),
+    question: scene({ run: run("choice") }),
+    short: scene({
+      run: run("planning"),
+      short: {
+        handle: "lead",
+        words: "I couldn't read the code: my commands were declined, so I have no plan yet.",
+      },
+    }),
+    near: scene({ run: run("near") }),
+    limit: scene({ run: run("limit") }),
+    opening: scene({ ...CARD.built, opening: true }),
+    draft: scene({ ...CARD.built, change: changeOf(CHANGES.draft, true) }),
+    checking: scene({ ...CARD.built, change: changeOf(CHANGES.checking) }),
+    checked: scene({ ...CARD.built, change: changeOf(CHANGES.checked, true) }),
+    merging: scene({ ...CARD.built, change: changeOf(CHANGES.merging) }),
+    merged: scene({ ...CARD.built, change: changeOf(CHANGES.merged) }),
+    live: scene({ ...CARD.built, change: changeOf(CHANGES.live) }),
+    stopped: scene(CARD.stopped),
+    "stopped-open": scene(CARD.stopped),
+    "stopped-review": scene({ run: run("stoppedReview"), endedWhen: "11:42 AM" }),
+    nothing: scene(
+      { run: run("nothing"), endedWhen: "11:42 AM", title: SERVICES },
+      { said: SAID.small },
+    ),
+    "removed-mid": scene({ run: run("working"), removed: true, endedWhen: "11:42 AM" }),
+    "removed-after": scene({ ...CARD.stopped, removed: true }),
+    "not-now": scene({ proposal: PROPOSALS.metered, putOff: "Not now" }),
+    folded: scene({ ...CARD.building, folded: true }),
+    "folded-review": scene({ ...CARD.review, folded: true }),
+    "folded-draft": scene({
+      ...CARD.built,
+      change: changeOf(CHANGES.draft, true),
+      folded: true,
+    }),
+    "panel-proposed": scene({ proposal: PROPOSALS.metered }, { panel: true }),
+    "panel-plan": scene(CARD.plan, { panel: true }),
+    "panel-building": scene(CARD.building, { panel: true }),
+    "panel-draft": scene({ ...CARD.built, change: changeOf(CHANGES.draft, true) }, { panel: true }),
+    "tab-proposed": scene({ proposal: PROPOSALS.metered }, { tab: [GUESTBOOK] }),
+    "tab-edited": scene({ proposal: PROPOSALS.edited }, { tab: [GUESTBOOK, WRITTEN] }),
+    "tab-setup": scene(CARD.setup, { tab: [GUESTBOOK, onTab({ kind: "setup", need: null })] }),
+    "tab-setup-failed": scene(CARD.setupFailed, {
+      tab: [GUESTBOOK, onTab({ kind: "setup-failed", handle: "frontend", need: null })],
+    }),
+    "tab-planning": scene(CARD.planning, {
+      tab: [GUESTBOOK, onTab(WORKING, { title: TASK, count: null })],
+    }),
+    "tab-building": scene(CARD.building, {
+      tab: [GUESTBOOK, onTab(WORKING, { title: TASK, count: { done: 2, total: 17 } })],
+    }),
+    "tab-shown": scene(CARD.building, {
+      shown: true,
+      tab: [GUESTBOOK, onTab(WORKING, { title: TASK, count: { done: 2, total: 17 } })],
+    }),
+    "tab-review": scene(CARD.review, {
+      tab: [GUESTBOOK, onTab(WORKING, { title: TASK, count: { done: 3, total: 17 } })],
+    }),
+    "tab-stopped": scene(CARD.stopped, { tab: [GUESTBOOK, onTab(FREE)] }),
+  },
+});

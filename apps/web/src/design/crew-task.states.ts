@@ -1,0 +1,154 @@
+/**
+ * A task a crew takes, on its one lifecycle card: from the crew proposed for it, through the
+ * press, the set-up, the lead's plan, the pieces and the Draft, to Live, with every way it stops;
+ * then the card's sizes, its side panel, and the Crew tab beside it.
+ */
+export default {
+  title: "Crew takes a task",
+  area: "Conversation",
+  states: [
+    {
+      id: "propose-new",
+      group: "Proposed",
+      label: "A new crew proposed: this task's spend, hours and plan",
+    },
+    { id: "propose-plan", group: "Proposed", label: "A new crew on plans: no spend to pick" },
+    {
+      id: "propose-grok",
+      group: "Proposed",
+      label: "A builder on Grok Build: no spend, no sentence",
+    },
+    { id: "propose-job", group: "Proposed", label: "A face pressed: that crewmate's job" },
+    {
+      id: "propose-lead-only",
+      group: "Proposed",
+      label: "Nobody builds: Edit crew is the one press",
+    },
+    {
+      id: "propose-held",
+      group: "Proposed",
+      label: "Builders to place first: the press is off, with why",
+    },
+    {
+      id: "propose-sign-in",
+      group: "Proposed",
+      label: "An agent signed out: who starts on what, and Sign in",
+    },
+    {
+      id: "propose-standing",
+      group: "Proposed",
+      label: "A standing crew offered: Start with it, or the Mate alone",
+    },
+    {
+      id: "propose-busy",
+      group: "Proposed",
+      label: "The standing crew at work: the task waits its turn",
+    },
+    { id: "propose-run", group: "Proposed", label: "A crew run in an open Draft: where it builds" },
+    { id: "propose-board", group: "Proposed", label: "A Board task given to a crew" },
+    {
+      id: "propose-edited",
+      group: "Proposed",
+      label: "The crew held by the Crew tab (Edit): no press here",
+    },
+    { id: "pressed", group: "Started", label: "The press, taken: it runs where the presses stood" },
+    { id: "setup", group: "Started", label: "Setting up: the builders' copies coming" },
+    {
+      id: "setup-failed",
+      group: "Started",
+      label: "A copy failed: its cause, Ask the Mate to fix it",
+    },
+    { id: "refused", group: "Started", label: "Could not start: the reason, Start again" },
+    { id: "planning", group: "At work", label: "The lead plans: a ring on the lead" },
+    { id: "plan", group: "At work", label: "The plan waits on you: its pieces open, Accept" },
+    {
+      id: "building",
+      group: "At work",
+      label: "Building: a ring on each builder, pieces done of planned",
+    },
+    { id: "building-open", group: "At work", label: "Building, the pieces opened from the meter" },
+    { id: "review", group: "At work", label: "A piece waits for your review" },
+    { id: "question", group: "At work", label: "A crewmate asks: answered on the card" },
+    {
+      id: "short",
+      group: "At work",
+      label: "The crew stopped short: the lead's last words, tell it, Finish, Stop",
+    },
+    { id: "near", group: "At work", label: "A limit at 80 %: it comes up, alone" },
+    { id: "limit", group: "At work", label: "A limit reached: Keep going, Stop" },
+    { id: "opening", group: "Draft to Live", label: "Every piece in: the Mate opens its Draft" },
+    { id: "draft", group: "Draft to Live", label: "The Draft opened: its number, Accept" },
+    { id: "checking", group: "Draft to Live", label: "Accepted: its check runs in the card" },
+    { id: "checked", group: "Draft to Live", label: "In review: Merge" },
+    { id: "merging", group: "Draft to Live", label: "Merging" },
+    { id: "merged", group: "Draft to Live", label: "Merged: the release it goes out in" },
+    { id: "live", group: "Draft to Live", label: "Live" },
+    { id: "stopped", group: "Ended", label: "Stopped: one row where it happened" },
+    { id: "stopped-open", group: "Ended", label: "Stopped, its row opened" },
+    {
+      id: "stopped-review",
+      group: "Ended",
+      label: "Stopped with a piece built: Review it, Drop it",
+    },
+    { id: "nothing", group: "Ended", label: "Finished with nothing to add" },
+    { id: "removed-mid", group: "Ended", label: "Its crew removed mid-task" },
+    {
+      id: "removed-after",
+      group: "Ended",
+      label: "Its crew removed after it stopped: the row stays as it was",
+    },
+    { id: "not-now", group: "Ended", label: "Put off: Not now" },
+    { id: "folded", group: "Sizes", label: "An older chapter's row, the crew building" },
+    {
+      id: "folded-review",
+      group: "Sizes",
+      label: "The row with a piece waiting: Review it on the row",
+    },
+    { id: "folded-draft", group: "Sizes", label: "The row once its Draft is ready: Accept" },
+    {
+      id: "panel-proposed",
+      group: "Side panel",
+      label: "The proposal expanded: the crew, the limits, the Brief",
+    },
+    {
+      id: "panel-plan",
+      group: "Side panel",
+      label: "The plan waiting, expanded: Accept over its pieces",
+    },
+    {
+      id: "panel-building",
+      group: "Side panel",
+      label: "Building, expanded: every piece, what it used",
+    },
+    {
+      id: "panel-draft",
+      group: "Side panel",
+      label: "The Draft, expanded: the change's steps under the crew",
+    },
+    {
+      id: "tab-proposed",
+      group: "Crew tab",
+      label: "Proposed: the tab holds the Mate's other crew only",
+    },
+    {
+      id: "tab-edited",
+      group: "Crew tab",
+      label: "Edit crew pressed: the proposed crew in the tab",
+    },
+    { id: "tab-setup", group: "Crew tab", label: "Setting up, in the tab and on the card" },
+    {
+      id: "tab-setup-failed",
+      group: "Crew tab",
+      label: "A copy failed, in the tab and on the card",
+    },
+    {
+      id: "tab-planning",
+      group: "Crew tab",
+      label: "Planning: the task on the crew's card is a press",
+    },
+    { id: "tab-building", group: "Crew tab", label: "Building: the task and its count" },
+    { id: "tab-shown", group: "Crew tab", label: "The task pressed: its card brought into view" },
+    { id: "tab-review", group: "Crew tab", label: "A piece waits: the dot on its builder" },
+    { id: "tab-stopped", group: "Crew tab", label: "Stopped: the crew is free again" },
+  ],
+} as const;

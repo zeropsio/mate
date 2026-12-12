@@ -561,7 +561,7 @@ export function MateAppBar({
               ? null
               : {
                   label: card.press.label,
-                  onPress: (from: HTMLElement) => run.onPress(card.press!, from),
+                  onPress: (from: HTMLElement) => run.onAct(card.press!, from),
                 },
         };
   const runTask = useCrewRunTask(environmentId, snapshot?.run ?? null);

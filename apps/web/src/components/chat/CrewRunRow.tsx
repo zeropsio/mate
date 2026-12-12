@@ -1,14 +1,15 @@
 /**
  * A crew's run that reports to this conversation as a card of its own (`crewRunsIn`): the run Give
  * it a task started for a Board task, at its chapter's foot whatever else the chapter holds. It is
- * the crew's run card from its start to its end, the lead's plan with Accept and a question's
- * answer on it, and what a Needs you row of the crew's lands on (`crewRunCardId`).
+ * the task's lifecycle card with the crew as its worker (`CrewRunChangeCard`), the lead's plan
+ * with Accept and a question's answer on it, and what a Needs you row of the crew's lands on (`crewRunCardId`).
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { use } from "react";
 
-import { CrewRunCardView, useCrewRunNow } from "../ask/CrewRunCard";
+import { CrewRunChangeCard, useCrewRunNow } from "../ask/CrewRunCard";
 import { useCrewReportFaces } from "../ask/CrewReport";
+import { useCrewTaskFrame } from "../ask/useCrewTaskCard";
 import { SightedCard } from "../ask/SightedCard";
 import { useCrewTask } from "../../zerops/crew/useCrewRunTask";
 import { usePanelDraws } from "./conversationWatch";
@@ -45,14 +46,16 @@ function CrewRunHere({
     runId: run.runId,
   });
   const { faces, onOpenChat } = useCrewReportFaces(environmentId, threadRef, run.crewId);
+  const frame = useCrewTaskFrame(environmentId);
   if (card === null) return null;
   return (
     <div className={TEXT_EDGE_OUT}>
       <SightedCard cardId={crewRunCardId(run.runId)}>
-        <CrewRunCardView
+        <CrewRunChangeCard
           {...actions}
           card={card}
           endedAt={endedAt}
+          frame={frame}
           faces={faces}
           onOpenChat={onOpenChat}
           title={title}

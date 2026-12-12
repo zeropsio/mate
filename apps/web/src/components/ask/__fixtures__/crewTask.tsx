@@ -1,0 +1,361 @@
+/**
+ * A crew's task drawn from made-up data, for the design harness: `CrewTaskStill` is the task's
+ * lifecycle card (`CrewChangeCard`) read from a crew's snapshot as a conversation reads it
+ * (`crewRunCard`, `crewOnCard`), and `CrewTaskScene` the app's picture around it at the owner's
+ * size — the left menu's ground, the Mate's answer with the card in it, and beside it the Crew tab
+ * (`CrewSection`) or the task's side panel (`CrewChangeSheet`). Fixtures only: nothing here ships.
+ */
+import {
+  crewLineUp,
+  type CrewLineUpReader,
+  type CrewLineUpSeat,
+} from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import type { CrewTabLine } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
+import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { UsersIcon } from "lucide-react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
+
+import { cn } from "~/lib/utils";
+import { ANSWER_CARD, ANSWER_CARD_EDGE, TEXT_EDGE } from "../../chat/runTray";
+import { Button } from "../../ui/button";
+import { Text } from "../../ui/text";
+import { type CrewCardPresses, CrewSection } from "../../zerops/crew/CrewSection";
+import { MateFace } from "../../zerops/primitives";
+import { useWorkSheetWide, WorkSheetCard } from "../../zerops/review/WorkSheet";
+import { CrewChangeCard, type CrewTaskChange } from "../CrewChangeCard";
+import { CrewChangeSheet } from "../CrewChangeSheet";
+import {
+  type CrewCopy,
+  type CrewOnCard,
+  type CrewProposal,
+  crewLineUpSeats,
+  crewOnCard,
+} from "../crewOnCard.logic";
+import type { CrewReportFace } from "../CrewReport";
+import { type CrewRunCard, type CrewRunCardInput, crewRunCard } from "../crewRunCard.logic";
+
+/** Who and what every still of a harness page is about. */
+export interface CrewTaskFrame {
+  readonly mate: ProcessMate;
+  readonly reader: ProcessReader;
+  readonly app: string;
+  /** The crew's own name, which the stills' snapshot is read under. */
+  readonly crewName: string;
+  /** The task, in its goal's own first words. */
+  readonly task: string;
+  /** The goal as the Mate wrote it for the crew. */
+  readonly brief: string;
+  /** Who reviews while no crewmate does. */
+  readonly you: CrewLineUpReader;
+  readonly faces: ReadonlyArray<CrewReportFace>;
+}
+
+/** What a still says of its task's card. */
+export interface CrewTaskCardState {
+  readonly title?: string;
+  /** The crew the card proposes. */
+  readonly proposal?: CrewProposal;
+  readonly pressed?: boolean;
+  readonly copies?: { readonly rows: ReadonlyArray<CrewCopy>; readonly since?: string };
+  /** The crew's run, as `crewRunCard` reads it from the crew's snapshot. */
+  readonly run?: CrewRunCardInput;
+  /** A run its host already read, in place of `run`. */
+  readonly card?: CrewRunCard | null;
+  readonly short?: { readonly handle: string; readonly words: string | null };
+  readonly removed?: boolean;
+  readonly putOff?: string;
+  /** When its run ended, as its report came. */
+  readonly endedWhen?: string;
+  readonly change?: CrewTaskChange;
+  readonly opening?: boolean;
+  readonly folded?: boolean;
+  readonly picked?: boolean;
+  readonly piecesOpen?: boolean;
+  readonly refused?: string;
+}
+
+/** The fixtures' run under the crew's own name. */
+function runOf(input: CrewRunCardInput, frame: CrewTaskFrame): CrewRunCard | null {
+  const crew =
+    input.crew === null
+      ? null
+      : {
+          ...input.crew,
+          crew: {
+            ...input.crew.crew,
+            name: frame.crewName,
+            briefTitle: frame.task,
+            briefVersion: 1,
+            briefExcerpt: "",
+          },
+        };
+  return crewRunCard({ ...input, crew });
+}
+
+function crewOf(state: CrewTaskCardState, frame: CrewTaskFrame): CrewOnCard | null {
+  return crewOnCard({
+    proposal: state.proposal ?? null,
+    pressed: state.pressed ?? false,
+    copies: state.copies ?? null,
+    run: state.card ?? (state.run === undefined ? null : runOf(state.run, frame)),
+    short: state.short ?? null,
+    removed: state.removed ?? false,
+    putOff: state.putOff ?? null,
+    endedWhen: state.endedWhen ?? null,
+    mateName: frame.mate.name,
+  });
+}
+
+/** The task's lifecycle card in a state, as a conversation draws it. */
+export function CrewTaskStill({
+  state,
+  frame,
+  crew: given,
+}: {
+  readonly state: CrewTaskCardState;
+  readonly frame: CrewTaskFrame;
+  /** The card's crew, where its scene already read it. */
+  readonly crew?: CrewOnCard | null;
+}) {
+  const crew = given === undefined ? crewOf(state, frame) : given;
+  if (crew === null) return null;
+  return (
+    <CrewChangeCard
+      app={frame.app}
+      change={state.change}
+      crew={crew}
+      faces={frame.faces}
+      folded={state.folded}
+      mate={frame.mate}
+      nowMs={frame.reader.now}
+      onAct={() => {}}
+      onOpen={() => {}}
+      onOpenChat={() => {}}
+      onPiece={() => {}}
+      onReply={() => {}}
+      opening={state.opening}
+      picked={state.picked}
+      piecesOpen={state.piecesOpen}
+      reader={frame.reader}
+      refused={state.refused}
+      title={state.title ?? frame.task}
+    />
+  );
+}
+
+/** The left menu's width at the owner's size. */
+const MENU = 435;
+
+/** One crew's card on the Crew tab beside the conversation. */
+export interface CrewTaskTabCrew {
+  readonly name: string;
+  readonly line: CrewTabLine;
+  /** Who sits in it; absent, the task's own crew at what the card says each is at. */
+  readonly seats?: ReadonlyArray<CrewLineUpSeat>;
+  /** The reader reviews: nobody sits in Reviews. */
+  readonly you?: boolean;
+  /** The task it works and how far its pieces are. */
+  readonly work?: {
+    readonly title: string;
+    readonly count: { readonly done: number; readonly total: number } | null;
+  };
+}
+
+export interface CrewTaskSceneProps {
+  readonly frame: CrewTaskFrame;
+  /** The Mate's words over the card. */
+  readonly said: string;
+  readonly card: CrewTaskCardState;
+  /** The Crew tab beside the conversation: the Mate's crews, in order. */
+  readonly tab?: ReadonlyArray<CrewTaskTabCrew>;
+  /** The task's side panel over the conversation: the card expanded. */
+  readonly panel?: boolean;
+  /** The Crew tab's task was pressed: its card stands rung, brought into view. */
+  readonly shown?: boolean;
+}
+
+const NO_PRESSES: Omit<CrewCardPresses, "work" | "mateName"> = {
+  busy: false,
+  give: {
+    limits: {
+      values: { budgetUsd: 20, timeLimitHours: 2, asksFirst: true },
+      spend: { kind: "none" },
+      onPick: () => {},
+    },
+    tasks: [],
+    giving: false,
+    onGive: () => {},
+    onOpenBoard: () => {},
+    held: null,
+  },
+  onPutBack: null,
+  onFix: () => {},
+  onNeed: () => {},
+  onEdit: () => {},
+  onDone: () => {},
+  onRemoveCrew: () => {},
+  onRemove: () => {},
+  onKeep: () => {},
+  onCreate: () => {},
+  onCancel: () => {},
+};
+
+/** The Crew tab: each of the Mate's crews as its card, then New crew. */
+function CrewTab({
+  crews,
+  crew,
+  frame,
+  onShow,
+}: {
+  readonly crews: ReadonlyArray<CrewTaskTabCrew>;
+  /** The task's crew as its card draws it, for a tab card that follows it. */
+  readonly crew: CrewOnCard | null;
+  readonly frame: CrewTaskFrame;
+  readonly onShow: () => void;
+}) {
+  return (
+    <aside
+      className="flex w-135 shrink-0 flex-col border-s border-border bg-background"
+      data-crew-tab=""
+    >
+      <div className="flex h-16 shrink-0 items-center px-2">
+        <span className="flex h-7 items-center gap-1.5 rounded-control bg-foreground/6 px-2 text-caption font-medium">
+          <UsersIcon aria-hidden="true" className="size-3.5" />
+          Crew
+        </span>
+      </div>
+      <div className="grid content-start gap-4 px-5 pb-6">
+        {crews.map((row) => (
+          <CrewSection
+            error={null}
+            ghostMenu={undefined}
+            key={row.name}
+            line={row.line}
+            lineUp={crewLineUp({
+              seats: row.seats ?? (crew === null ? [] : crewLineUpSeats(crew)),
+              you: row.you === true ? frame.you : null,
+              editing: row.line.kind === "create" || row.line.kind === "edit",
+              size: 44,
+            })}
+            lock={null}
+            name={row.name}
+            onFace={() => {}}
+            onName={() => {}}
+            onRemoveFace={undefined}
+            presses={{
+              ...NO_PRESSES,
+              mateName: frame.mate.name,
+              work: row.work === undefined ? null : { ...row.work, onOpen: onShow },
+            }}
+            removable={row.line.kind === "create" ? null : row.line.kind === "give"}
+          />
+        ))}
+        <div>
+          <Button size="sm" variant="secondary">
+            New crew
+          </Button>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+/** The task's side panel over the conversation: the card in its expanded mode. */
+function Panel({
+  card,
+  crew,
+  frame,
+}: {
+  readonly card: CrewTaskCardState;
+  readonly crew: CrewOnCard;
+  readonly frame: CrewTaskFrame;
+}) {
+  const title = card.title ?? frame.task;
+  const wide = useWorkSheetWide(title);
+  const run = card.run === undefined ? null : runOf(card.run, frame);
+  return (
+    <WorkSheetCard label={title} wide={wide}>
+      <CrewChangeSheet
+        actions={{
+          onPress: () => {},
+          onReply: () => {},
+          onMenu: () => {},
+          onPiece: () => {},
+          faces: frame.faces,
+          onOpenChat: () => {},
+        }}
+        app={frame.app}
+        brief={frame.brief}
+        change={card.change}
+        crew={crew}
+        mate={frame.mate}
+        nowMs={frame.reader.now}
+        onClose={() => {}}
+        reader={frame.reader}
+        title={title}
+        usage={card.change === undefined ? (run?.usage ?? []) : []}
+        you={frame.you}
+      />
+    </WorkSheetCard>
+  );
+}
+
+/**
+ * The app's picture at the owner's size: the left menu's ground, the conversation with the Mate's
+ * answer and the task's card in it, and beside it the Crew tab or the task's side panel.
+ */
+export function CrewTaskScene({
+  frame,
+  said,
+  card,
+  tab,
+  panel = false,
+  shown: shownAtFirst = false,
+}: CrewTaskSceneProps) {
+  const crew = crewOf(card, frame);
+  const [shown, setShown] = useState(shownAtFirst);
+  const cardRef = useRef<HTMLDivElement>(null);
+  // The Crew tab's task pressed: its card is brought into view and rung for a moment.
+  useEffect(() => {
+    if (!shown || shownAtFirst) return;
+    cardRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const timer = window.setTimeout(() => setShown(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [shown, shownAtFirst]);
+  return (
+    <div
+      className="flex h-dvh bg-background text-foreground"
+      style={{ "--menu": `${String(MENU)}px` } as CSSProperties}
+    >
+      <div className="w-(--menu) shrink-0 border-e border-border bg-sidebar" />
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className={cn("mx-auto w-full min-w-0 max-w-3xl py-10", TEXT_EDGE)}>
+          <div
+            className={cn("grid gap-3 py-3", ANSWER_CARD, ANSWER_CARD_EDGE)}
+            data-crew-task-answer=""
+          >
+            <div className="flex items-center gap-2">
+              <MateFace size={16} state="idle" tint={frame.mate.tint} />
+              <Text variant="heading">{frame.mate.name}</Text>
+              <Text variant="voice">wrote 8s</Text>
+            </div>
+            <p className="m-0 text-typed text-foreground">{said}</p>
+            <div
+              className={cn(
+                "rounded-card transition-shadow duration-200 ease-out",
+                shown && "ring-2 ring-ring ring-offset-2 ring-offset-run-tray",
+              )}
+              ref={cardRef}
+            >
+              <CrewTaskStill crew={crew} frame={frame} state={{ ...card, picked: panel }} />
+            </div>
+          </div>
+        </div>
+      </main>
+      {tab === undefined ? null : (
+        <CrewTab crew={crew} crews={tab} frame={frame} onShow={() => setShown(true)} />
+      )}
+      {!panel || crew === null ? null : <Panel card={card} crew={crew} frame={frame} />}
+    </div>
+  );
+}

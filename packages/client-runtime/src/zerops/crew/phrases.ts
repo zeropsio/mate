@@ -1321,7 +1321,6 @@ export const CREW_WORDS = {
   noCrew: "No crew yet",
   /** A ghost seat's menu: someone the Mate has no crewmate for yet. */
   newCrewmate: "New crewmate…",
-  createdRow: "Created",
   /** Under a crewmate the Mate proposes that it does not have yet. */
   proposedNew: "New",
   /**
@@ -1344,6 +1343,54 @@ export const CREW_WORDS = {
     copyFailed: "A copy failed",
     reading: "Reading…",
   },
+} as const;
+
+/**
+ * A task's card while a crew does it (`crewOnCard`): the presses that start it, what it says while
+ * the press is on its way, and the words no face, ring or meter can draw.
+ */
+export const CREW_TASK_WORDS = {
+  /** A crew the Mate proposes for the task: one press makes it and starts the task on it. */
+  createAndStart: "Create crew and start",
+  createAndStartTip: "Makes the crew, a working copy for each builder, and starts this task on it",
+  /** A crew that stands, offered for the task. */
+  startWith: (crew: string) => `Start with ${crew}`,
+  startWithTip: (crew: string) => `${crew} takes this task now`,
+  /** The same press on a crew that works: the task waits its turn. */
+  startWithNextTip: (crew: string) => `${crew} takes this task after the one it works on`,
+  /** Under the limits of a task offered to a crew at work. */
+  waitsTurn: (crew: string) => `${crew} starts it once the task it works on is done.`,
+  /** Opens the proposed crew in the Crew tab, where its seats and jobs are changed. */
+  editCrew: "Edit crew",
+  /** The press taken, before the crew answers. */
+  creating: (crew: string) => `Creating ${crew}`,
+  starting: (crew: string) => `Starting ${crew}`,
+  /** Its builders' copies of the code, while they are made: the card's progress. */
+  settingUp: "Setting up",
+  copyStep: (builder: string, index: number, total: number) =>
+    total === 1
+      ? `Making ${crewPossessive(builder)} copy of the code`
+      : `Making ${crewPossessive(builder)} copy of the code · ${String(index + 1)} of ${String(total)}`,
+  planning: "Planning",
+  /** A crew nobody builds in: its lead plans and builds nothing, so it is offered no task. */
+  noBuilder: "Nobody builds in this crew. Add a builder before it takes a task.",
+  /** A crew nobody leads: nobody plans the task or hands out its pieces. */
+  noLead: "Nobody leads this crew. Add a lead before it takes a task.",
+  /** The run stands with nobody at work and nothing asked: its lead's last words, quoted. */
+  stoppedShort: (lead: string, words: string) => `${lead}: “${words}”`,
+  stoppedShortBare: (lead: string) => `${lead} stopped without finishing the task.`,
+  tellField: (lead: string) => `Tell ${lead} what to do`,
+  tell: "Send",
+  /** A task its crew was removed from, on its ended row. */
+  crewRemoved: "Crew removed",
+  /** A run that ended with nothing to add, on its ended row. */
+  nothingToAdd: "Finished, nothing to add",
+  /** Folds the pieces open and closed from the meter. */
+  showPieces: "Show the pieces",
+  hidePieces: "Hide the pieces",
+  /** The panel's folds. */
+  pieces: "Pieces",
+  used: "Used",
 } as const;
 
 /** A Mate too old to name a new crew, in New crew's place: "Update Opal to make a new crew". */
@@ -1446,10 +1493,7 @@ export function crewRemoveAsk(
 /** The remove mark on a face while its crew is edited: "Remove Theo from the crew". */
 export const crewSeatRemoveTip = (name: string): string => `Remove ${name} from the crew`;
 
-/** The proposal's press for a crew that already stands: "Use Feature crew". */
-export const crewUseWord = (crewName: string): string => `Use ${crewName}`;
-
-/** Its quiet answer, the Mate doing the work without a crew: "Opal alone". */
+/** A standing crew offered for a task, its quiet other answer: the Mate alone, "Opal alone". */
 export const crewAloneWord = (mateName: string): string => `${mateName} alone`;
 
 /** What the Mate is asked when a builder's copy could not be made. */
@@ -1525,12 +1569,6 @@ export const CREWMATE_WORDS = {
   personaNoneLine: "It works its own way.",
   writeOwn: "Write your own…",
   add: (crewName: string | null): string => `Add to ${crewNamed(crewName)}`,
-} as const;
-
-/* ------------------------------------------------------------ no crew yet, setup */
-
-export const CREW_SETUP_WORDS = {
-  goal: "The goal",
 } as const;
 
 /**

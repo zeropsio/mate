@@ -1,44 +1,28 @@
 /**
- * A Mate's crew run ask (`crew-run` fence) as its card: the crew run's one card for its whole life
- * (`CrewRunCardView`), from the Mate's proposal — the run's title, the Mate's why, the crew it
- * starts and the limits it keeps — to how the run ended. Its press opens the run's limits right
- * here, in the conversation (`CrewRunDialog`); Start saves the goal as the crew's brief, starts the
- * crew from this conversation, which the run reports to when it ends, and tells its lead to plan
- * the goal (`crewRunTell`). The run names this card, so the card follows it (`crewRunCard`). A card
- * in a taken Board task's chapter says the run is for that task, and Start names it (`crewRunFrom`).
- * It is for the crew its fence names, and with several crews and none named the person picks
- * (`crewRunCrewOf`).
+ * A Mate's crew run ask (`crew-run` fence) as its task's lifecycle card (`CrewRunChangeCard`): the
+ * task in its goal's own words, the Mate's crew offered for it with what this task may use, and
+ * one press, Start with <crew>, which saves the goal as the crew's brief and starts the crew on it
+ * from this conversation, which the run reports to when it ends. The run names this card, so the
+ * card follows it in place (`crewRunCard`) to how it ended. A card in a taken Board task's chapter
+ * is that task's, and Start names it (`crewRunFrom`). It is for the crew its fence names, and with
+ * several crews and none named the person picks on the card (`crewRunCrewOf`).
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import {
-  CREW_BRIEF_FILE,
-  CREW_HOME_FILE,
-  parseCrewHome,
-  renderCrewHome,
-} from "@t3tools/shared/crewHome";
 import { type ReactNode, use, useMemo, useState } from "react";
 
 import { type ChapterTask, ChapterTaskContext, WordsItemContext } from "../chat/chapterTask";
 import { TimelineChangesLeftCtx } from "../chat/timelineContext";
 import { useCrew, useCrewOfRunAsk } from "~/zerops/crew/useCrew";
-import { withBrief } from "~/zerops/crew/crewHome";
-import type { UseCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
 import { useMateAppId } from "~/zerops/useTaskSession";
 import { useOpenReview } from "~/zerops/review";
 import { taskBeside } from "../zerops/board/boardAsk.logic";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
-import { InlineButton } from "../ui/button";
-import { CrewRunCardView, useCrewRunCard } from "./CrewRunCard";
-import { type CrewDraftLine, crewDraftLine } from "./crewAsk.logic";
+import { CrewRunChangeCard, useCrewRunCard } from "./CrewRunCard";
+import { saveCrewGoal, useCrewRunOffer, useCrewTaskFrame } from "./useCrewTaskCard";
+import { crewDraftLine } from "./crewAsk.logic";
 import { crewRunBase } from "@t3tools/client-runtime/zerops/crew/crewRunBase";
-import {
-  type CrewRunAsk,
-  crewRunBrief,
-  crewRunFrom,
-  crewRunTell,
-  parseCrewRunAsk,
-} from "./crewRunAsk.logic";
+import { type CrewRunAsk, crewRunFrom, parseCrewRunAsk } from "./crewRunAsk.logic";
 
 /** A fence's card once its words are whole; words that give the crew no work stay the code they are. */
 export function CrewRunAskFence({
@@ -65,22 +49,6 @@ export function CrewRunAskFence({
     </div>
   );
 }
-
-/** Start's first step: the goal saved as the crew's brief, which each crewmate reads next. */
-const saveGoal =
-  (ask: CrewRunAsk) =>
-  async (commands: UseCrewCommand): Promise<boolean> => {
-    const files = await commands.readFiles();
-    if (files === null) return false;
-    const definition = parseCrewHome("crew", files.files).definition;
-    if (definition === undefined) return false;
-    const brief = crewRunBrief(ask);
-    const written = renderCrewHome(withBrief(definition, brief.title, brief.text)).filter(
-      (file) => file.path === CREW_HOME_FILE || file.path === CREW_BRIEF_FILE,
-    );
-    if (!(await commands.writeFiles({ files: written }))) return false;
-    return (await commands.send({ _tag: "briefSave", apply: "nextTurn" })) !== null;
-  };
 
 function CrewRunAskCard({
   ask,
@@ -118,7 +86,7 @@ function CrewRunAskCard({
     openDrafts,
     ours?.lands,
   );
-  const { card, dialog, ...actions } = useCrewRunCard({
+  const { card, dialog, refused, ...actions } = useCrewRunCard({
     threadRef,
     crewId,
     picks: forCrew.kind === "pick",
@@ -129,63 +97,44 @@ function CrewRunAskCard({
       key: ask.key,
       from,
       ...(runsIn.draft === undefined ? {} : { draft: runsIn.draft }),
-      ...(runsIn.chosen && draft !== null ? { orMain: draft.words } : {}),
-      before: saveGoal(ask),
-      after: crewRunTell(ask),
+      before: saveCrewGoal(ask),
+      after: null,
     },
   });
-  if (card === null) return null;
+  const offer = useCrewRunOffer({
+    environmentId,
+    crewId,
+    ask,
+    from,
+    draft: runsIn.draft,
+    where: draft,
+  });
+  const frame = useCrewTaskFrame(environmentId);
   return (
     <>
-      <CrewRunCardView
+      <CrewRunChangeCard
         {...actions}
         card={card}
-        line={crewRunCardLine(
-          chapter?.title ?? null,
-          draft,
+        onOpen={
           opens === null
-            ? undefined
+            ? actions.onOpen
             : () => {
                 openReview({ kind: "task", ...opens });
-              },
-        )}
-        title={ask.title}
-        pick={forCrew.kind === "pick" ? { crews: forCrew.crews, onPick: setPicked } : undefined}
+              }
+        }
+        frame={frame}
+        onPropose={(act) => {
+          if (act.kind === "use") offer.start();
+          if (act.kind === "pick") setPicked(act.crewId);
+        }}
+        pick={forCrew.kind === "pick" ? forCrew.crews : undefined}
+        pressed={offer.pressed}
+        proposal={offer.proposal}
+        refused={offer.refused ?? refused}
+        // A task taken from the Board keeps its own title; a chat's is its goal's first words.
+        title={chapter?.title ?? offer.title}
       />
       {dialog}
-    </>
-  );
-}
-
-/**
- * A proposal's words after its limits: the Board task its run is for — its title the press that
- * opens its sheet over the conversation, where it is known — then where its work goes.
- */
-export function crewRunCardLine(
-  forTask: string | null,
-  draft: CrewDraftLine | null,
-  onOpenTask: (() => void) | undefined,
-): ReactNode {
-  const goes = draft?.words ?? null;
-  if (forTask === null) return goes ?? undefined;
-  const task =
-    onOpenTask === undefined ? (
-      `For “${forTask}”`
-    ) : (
-      <span>
-        For “
-        <InlineButton aria-label={`Open task ${forTask}`} onClick={onOpenTask} tone="plain">
-          {forTask}
-        </InlineButton>
-        ”
-      </span>
-    );
-  return goes === null ? (
-    task
-  ) : (
-    <>
-      {task}
-      <span>{goes}</span>
     </>
   );
 }

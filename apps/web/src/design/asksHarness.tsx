@@ -2,29 +2,18 @@
  * Mate Asks: every verb on the board ("Mate Asks", 2026-11-04) in every state, built from the ask
  * kit — approve on production, provide (the vault ask itself, and one for the Mate's own vault,
  * which only the Mate reads), connect as steps with the paste
- * fallback, reveal, an organization's proposal with "Only Juno", a crew to set up, and a schedule for
+ * fallback, reveal, an organization's proposal with "Only Juno", and a schedule for
  * the project's automated Mates — in the conversation's
  * column at the owner's size (1786 wide, the left menu at 435, `?menu=` for another), each as the
- * conversation draws it. `?theme=dark`, `?schedule=` for the schedule card's state, `?crewRun=` for
- * the crew run card's, from its proposal to how its run ended (`CREW_RUN_CARD_STATES`), `?crew=`
- * for the Mate's crew card (`CREW_ASK_STATES`: `job` with a face's job open, `edited` while the
- * Crew tab holds it), and `?crew=run` / `?crew=runReview` for its crew's first run.
+ * conversation draws it. `?theme=dark`, `?schedule=` for the schedule card's state. A task a crew
+ * takes has a flow of its own (`crew-task.flow.tsx`).
  *
  * Served by the dev server at `/design-asks.html`. Fixtures only: nothing here ships, and no
  * route imports this module.
  */
 import { deriveZeropsThreadModel, operationLineWords } from "@t3tools/client-runtime/zerops/model";
-import type { CrewLineUpSeat } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
-import { mateCrews } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
-import type { MateTintId } from "@t3tools/shared/brand";
-import { crewAloneWord } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { MateOpenDraft } from "@t3tools/client-runtime/zerops/projectFlow";
-import type {
-  CrewSetupProcess,
-  ProcessReader,
-} from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
-import { type OrchestrationThreadActivity, ThreadId, TurnId } from "@t3tools/contracts";
+import { type OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 import { type ReactNode, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -43,27 +32,6 @@ import {
   AskSteps,
 } from "~/components/ask/AskCard";
 import { AskRevealed } from "~/components/ask/AskSecret";
-import { CrewAskCardView } from "~/components/ask/CrewAsk";
-import {
-  crewCardHome,
-  crewCardJobs,
-  crewProposalSeats,
-  type CrewCardStep,
-} from "~/components/ask/crewCard.logic";
-import { ProcessLine } from "~/components/zerops/process/ProcessLine";
-import { crewRunCardLine } from "~/components/ask/CrewRunAsk";
-import { type CrewRunCardActions, CrewRunCardView } from "~/components/ask/CrewRunCard";
-import { type CrewRunCardInput, crewRunCard } from "~/components/ask/crewRunCard.logic";
-import {
-  type CrewAskAvailability,
-  crewAskMissing,
-  crewAskMissingWords,
-  crewAskRunsOn,
-  crewAskSeats,
-  crewDraftLine,
-  parseCrewAsk,
-} from "~/components/ask/crewAsk.logic";
-import { crewAskLimited, crewAskLimitedWords } from "~/components/zerops/crew/crewLimit.logic";
 import {
   ScheduleAskCardView,
   ScheduleFormSheet,
@@ -100,12 +68,6 @@ import {
 } from "~/components/zerops/vault/vaultRequest.logic";
 import type { GitMirrorApps } from "~/zerops/useGitMirrorApps";
 import "../index.css";
-import { crewLogin } from "./crew-logins.fixtures";
-import {
-  CREW_RUN_CARD_STATES,
-  type CrewRunCardStateId,
-  NEW_CREW_RUN_STATES,
-} from "./crew-run-card.fixtures";
 import { startAskFixtures } from "./startAsk.fixtures";
 
 const params = new URLSearchParams(location.search);
@@ -1137,425 +1099,6 @@ function OrganizationScope() {
   );
 }
 
-const CLAUDE_LOGIN = crewLogin("claudeAgent", "claudeAgent", "Claude Code", [
-  ["claude-opus-5-5", "Opus 5.5"],
-  ["claude-sonnet-5-5", "Sonnet 5.5"],
-]);
-const CODEX_LOGIN = crewLogin("codex", "codex", "Codex", [["gpt-6-sol", "GPT-6 Sol"]]);
-/** The harness's clock, and Claude Code's weekly plan used up until three days on. */
-const HARNESS_NOW = Date.now();
-const CLAUDE_USED_UP = {
-  ...CLAUDE_LOGIN,
-  usageLimits: {
-    checkedAt: new Date(HARNESS_NOW).toISOString(),
-    windows: [
-      {
-        id: "weekly",
-        kind: "weekly" as const,
-        label: "Weekly",
-        usedPercent: 100,
-        resetsAt: new Date(HARNESS_NOW + 3 * 86_400_000).toISOString(),
-      },
-    ],
-  },
-};
-/** Codex installed on the Mate but nobody signed in to it, as the agents' sign-in feed reads it. */
-const CODEX_SIGNED_OUT: CrewAskAvailability = new Map([
-  [CODEX_LOGIN.instanceId, { kind: "needs-sign-in", signInKind: "not-authorized" }],
-]);
-
-/** The board's Release crew: Ines leads, Theo and Pax build, nobody reviews, so it comes to you. */
-const CREW_ASK = parseCrewAsk(
-  JSON.stringify({
-    title: "Give the guestbook hearts, newest-first order and a README",
-    why: "This one touches the list, its order and the docs.",
-    goal: "Give the guestbook hearts, newest-first order and a README.\n\n## Binding decisions\n- Hearts are counted in the entries table.\n\n## Done when\n- A heart shows beside each entry and the newest entry stands first.",
-    crew: [
-      {
-        name: "Ines",
-        role: "lead",
-        part: "Plans the hearts, the order and the README, and reviews each part.",
-        agent: "claude-code",
-        model: "claude-opus-5-5",
-        effort: "high",
-      },
-      {
-        name: "Theo",
-        role: "builder",
-        part: "Builds each part in its own copy of the code, keeping to the files the lead names.",
-        agent: "claude-code",
-        model: "claude-opus-5-5",
-        effort: "high",
-      },
-      {
-        name: "Pax",
-        role: "builder",
-        part: "Writes the README.",
-        agent: "codex",
-        model: "gpt-6-sol",
-      },
-    ],
-  }),
-)!;
-
-type CrewAskState =
-  | "ready"
-  | "noSpend"
-  | "job"
-  | "edited"
-  | "main"
-  | "several"
-  | "signIn"
-  | "planUsedUp"
-  | "setup"
-  | "setupFailed"
-  | "created"
-  | "run"
-  | "runReview"
-  | "other"
-  | "notNow"
-  | "alone"
-  | "off";
-const CREW_ASK_STATES: ReadonlyArray<readonly [CrewAskState, string]> = [
-  ["ready", "Proposed"],
-  ["noSpend", "On an agent that reports no spend"],
-  ["job", "A face's job open"],
-  ["edited", "In the Crew tab (Edit)"],
-  ["main", "Builds on main"],
-  ["several", "Several dev services"],
-  ["signIn", "Not signed in to Codex"],
-  ["planUsedUp", "Claude Code's plan used up"],
-  ["setup", "Created, copies coming"],
-  ["setupFailed", "A copy failed"],
-  ["created", "Created, folded"],
-  ["run", "Its run at work"],
-  ["runReview", "Its run waits for review"],
-  ["other", "A standing crew offered"],
-  ["notNow", "Put off"],
-  ["alone", "The Mate alone"],
-  ["off", "Crews off"],
-];
-
-const CREW_PROVIDERS = [CLAUDE_LOGIN, CODEX_LOGIN];
-const providersOf = (state: CrewAskState) =>
-  state === "planUsedUp" ? [CLAUDE_USED_UP, CODEX_LOGIN] : CREW_PROVIDERS;
-const CREW_PLACES = { devHosts: ["appdev"], pools: [] };
-/** The crew the card proposes, as the crew home would hold it. */
-const crewHomeOf = (availability: CrewAskAvailability, providers = CREW_PROVIDERS) =>
-  crewCardHome({
-    ask: CREW_ASK,
-    seats: crewAskSeats(CREW_ASK, providers, availability, CREW_PLACES, HARNESS_NOW),
-    places: CREW_PLACES,
-    mateTint: "slate",
-  });
-/** Ines and Theo already sit in another of the Mate's crews: Pax is new to it. */
-const MATE_HAS: ReadonlySet<string> = new Set(["ines", "theo"]);
-/** The faces the board draws them in. */
-const CREW_TINT: Readonly<Record<string, MateTintId>> = {
-  ines: "coral",
-  theo: "amber",
-  pax: "sky",
-};
-const crewSeats = (availability: CrewAskAvailability, providers = CREW_PROVIDERS) =>
-  crewProposalSeats({
-    standing: null,
-    members: crewHomeOf(availability, providers).members.map((member) => ({
-      ...member,
-      tint: CREW_TINT[member.handle] ?? "slate",
-    })),
-    mateTint: "slate",
-    mateHas: MATE_HAS,
-  });
-/** The standing Guestbook crew the card offers: Ines leads, Theo builds, Mira reviews. */
-const GUESTBOOK_SEATS: ReadonlyArray<CrewLineUpSeat> = [
-  { handle: "ines", name: "Ines", tint: "coral", kind: "lead", state: "idle" },
-  { handle: "theo", name: "Theo", tint: "amber", kind: "writer", state: "idle" },
-  { handle: "mira", name: "Mira", tint: "olive", kind: "reader", state: "idle" },
-];
-const DANA = { id: "dana", name: "Dana Novak" };
-/** The set-up once Create crew was pressed: one copy ready, one coming, or one refused. */
-const crewSetup = (failed: boolean): CrewSetupProcess => ({
-  process: "crew-setup",
-  crew: {
-    name: "Release crew",
-    lead: { id: "ines", name: "Ines", tint: "coral" },
-    builders: [
-      { id: "theo", name: "Theo", tint: "amber" },
-      { id: "pax", name: "Pax", tint: "sky" },
-    ],
-  },
-  mate: { id: "mate", name: MATE, tint: "slate" },
-  created: { by: DANA },
-  builders: [
-    { mate: { id: "theo", name: "Theo", tint: "amber" }, state: "done" },
-    failed
-      ? {
-          mate: { id: "pax", name: "Pax", tint: "sky" },
-          state: "failed",
-          reason: "The pool has no free container.",
-        }
-      : { mate: { id: "pax", name: "Pax", tint: "sky" }, state: "running" },
-  ],
-  next: "plan",
-});
-const CREW_READER: ProcessReader = {
-  person: DANA,
-  now: Date.parse("2026-12-06T14:02:00Z"),
-  clock: (iso) => iso.slice(11, 16),
-};
-const CREW_STEP: Readonly<Record<Exclude<CrewAskState, "run" | "runReview">, CrewCardStep>> = {
-  ready: { kind: "propose" },
-  planUsedUp: { kind: "propose" },
-  noSpend: { kind: "propose" },
-  job: { kind: "propose" },
-  edited: { kind: "edited" },
-  main: { kind: "propose" },
-  several: { kind: "propose" },
-  signIn: { kind: "propose" },
-  setup: { kind: "setup" },
-  setupFailed: { kind: "setup" },
-  created: { kind: "created" },
-  other: { kind: "use" },
-  notNow: { kind: "told", words: "Not now" },
-  alone: { kind: "told", words: crewAloneWord(MATE) },
-  off: { kind: "told", words: `Crews are turned off for ${MATE}.` },
-};
-
-/** The crew card. */
-function CrewSetUp() {
-  const [state, setState] = useState<CrewAskState>(
-    () => CREW_ASK_STATES.find(([id]) => id === params.get("crew"))?.[0] ?? "ready",
-  );
-  const [opened, setOpened] = useState<string | null>(() => (state === "job" ? "theo" : null));
-  const availability = state === "signIn" ? CODEX_SIGNED_OUT : undefined;
-  const providers = providersOf(state);
-  const runsOn = CREW_ASK.crew.map((crewmate) => ({
-    crewmate,
-    runsOn: crewAskRunsOn(crewmate, providers, availability, HARNESS_NOW),
-  }));
-  const missing = crewAskMissing(runsOn);
-  const limited = crewAskLimited(runsOn);
-  const step = CREW_STEP[state === "run" || state === "runReview" ? "created" : state];
-  const proposed = crewSeats(availability, providers);
-  const seats = step.kind === "use" ? GUESTBOOK_SEATS : proposed;
-  // The Mate's crews once this one stands: the Guestbook crew, then the Release crew.
-  const { cluster } = mateCrews(
-    [GUESTBOOK_SEATS, ...(step.kind === "created" ? [proposed] : [])].map((rows) => ({
-      atWork: false,
-      seats: rows.map((row) => ({ ...row, state: "idle" as const })),
-    })),
-  );
-  return (
-    <Specimen
-      chips={<States label="Crew ask" onChange={setState} states={CREW_ASK_STATES} value={state} />}
-      name="Set up a crew"
-    >
-      {state === "run" || state === "runReview" ? (
-        <CrewRunCardView
-          {...CREW_RUN_ACTIONS}
-          card={crewRunCard(NEW_CREW_RUN_STATES[state])!}
-          title={CREW_ASK.title}
-        />
-      ) : (
-        <div className="max-w-[46rem]">
-          <CrewAskCardView
-            busy={false}
-            cluster={cluster}
-            createOff={state === "several"}
-            jobs={
-              step.kind === "propose"
-                ? crewCardJobs(crewHomeOf(availability, providers).members, providers)
-                : null
-            }
-            limits={{
-              values:
-                step.kind === "use"
-                  ? { budgetUsd: 20, timeLimitHours: 4, asksFirst: true }
-                  : { budgetUsd: "unlimited", timeLimitHours: 2, asksFirst: true },
-              spend:
-                state === "noSpend"
-                  ? { kind: "unkept", why: "Grok Build doesn't report what it spends." }
-                  : { kind: "pick" },
-              onPick: NOTHING,
-            }}
-            line={
-              state === "main"
-                ? crewDraftLine(undefined, [
-                    {
-                      repos: [{ repo: "app", hasHead: true }],
-                      number: 11,
-                      title: "Checkout setup",
-                    },
-                  ])?.words
-                : undefined
-            }
-            mateName={MATE}
-            missing={
-              state === "signIn"
-                ? missing.map((agent) => crewAskMissingWords(agent, MATE))
-                : state === "planUsedUp"
-                  ? limited.map((agent) =>
-                      crewAskLimitedWords(agent, (iso) =>
-                        new Date(iso).toLocaleString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                          hour: "numeric",
-                          minute: "2-digit",
-                        }),
-                      ),
-                    )
-                  : []
-            }
-            name={step.kind === "use" ? "Guestbook crew" : "Release crew"}
-            note={state === "several" ? "Choose where each builder works: Edit" : null}
-            onCreate={NOTHING}
-            onEdit={NOTHING}
-            onNotNow={NOTHING}
-            onOpen={setOpened}
-            onSignIn={NOTHING}
-            onUse={NOTHING}
-            opened={opened}
-            refused={null}
-            seats={seats}
-            setup={
-              state === "setup" || state === "setupFailed" ? (
-                <ProcessLine
-                  process={crewSetup(state === "setupFailed")}
-                  reader={CREW_READER}
-                  yours={null}
-                />
-              ) : null
-            }
-            signIns={state === "signIn" ? [{ agentId: "codex", name: "Codex" }] : []}
-            step={step}
-            you={{ name: DANA.name, picture: null }}
-          />
-        </div>
-      )}
-    </Specimen>
-  );
-}
-
-const CREW_RUN_ACTIONS: CrewRunCardActions = {
-  onPress: NOTHING,
-  onAnswer: NOTHING,
-  onMenu: NOTHING,
-  onPiece: NOTHING,
-  onOpen: NOTHING,
-  // Each crewmate with a conversation of its own, so Ask … to change it stands as it does in one.
-  faces: CREW_RUN_CARD_STATES.working.input.crew!.crewmates.map((crewmate) => ({
-    handle: crewmate.handle,
-    displayName: crewmate.displayName,
-    tint: crewmate.tint,
-    working: false,
-    chat: ThreadId.make(`chat-${crewmate.handle}`),
-  })),
-  onOpenChat: NOTHING,
-};
-
-const CREW_RUN_STATES = Object.entries(CREW_RUN_CARD_STATES).map(
-  ([id, { label }]) => [id as CrewRunCardStateId, label] as const,
-);
-
-/** The crew run card, from its proposal to how its run ended: drawn in the conversation only. */
-function CrewRun() {
-  const [state, setState] = useState<CrewRunCardStateId>(
-    () => CREW_RUN_STATES.find(([id]) => id === params.get("crewRun"))?.[0] ?? "proposed",
-  );
-  const shown = CREW_RUN_CARD_STATES[state];
-  return (
-    <Specimen
-      chips={<States label="Crew run" onChange={setState} states={CREW_RUN_STATES} value={state} />}
-      name="Run the crew"
-    >
-      {/* One card through every state, as a conversation keeps it. */}
-      <CrewRunSpecimen
-        input={shown.input}
-        line={
-          "forTask" in shown
-            ? crewRunCardLine(
-                shown.forTask,
-                crewDraftLine({ number: 11 }, [
-                  { repos: [{ repo: "app", hasHead: true }], number: 11, title: "catalogue" },
-                ]),
-                NOTHING,
-              )
-            : undefined
-        }
-        title={shown.title}
-        unfolded={"unfolded" in shown ? shown.unfolded : false}
-        endedAt={"endedAt" in shown ? shown.endedAt : null}
-      />
-    </Specimen>
-  );
-}
-
-/** One state of the run card, as the conversation draws it. */
-function CrewRunSpecimen({
-  input,
-  title,
-  line,
-  unfolded,
-  endedAt = null,
-}: {
-  readonly input: CrewRunCardInput;
-  readonly title: string;
-  readonly line?: ReactNode;
-  readonly unfolded?: boolean;
-  readonly endedAt?: string | null;
-}) {
-  const card = crewRunCard(input);
-  if (card === null) return null;
-  return (
-    <CrewRunCardView
-      {...CREW_RUN_ACTIONS}
-      card={card}
-      line={line}
-      endedAt={endedAt}
-      title={title}
-      unfolded={unfolded}
-    />
-  );
-}
-
-/** The title of the taken Board task a crew-run card's chapter is of. */
-const CREW_RUN_TASK = "Let shoppers save a cart for later";
-
-/**
- * The crew-run card for work in an open Draft, as HQ lists the Mate's Drafts, and in a taken
- * Board task's chapter.
- */
-const CREW_RUN_DRAFT_STATES: Readonly<
-  Record<string, { readonly open: ReadonlyArray<MateOpenDraft>; readonly forTask: string | null }>
-> = {
-  "Q-crew-run-draft": {
-    open: [{ repos: [{ repo: "app", hasHead: true }], number: 3, title: "First page" }],
-    forTask: null,
-  },
-  "Q-crew-run-closed": { open: [], forTask: null },
-  "Q-crew-run-task": {
-    open: [{ repos: [{ repo: "app", hasHead: true }], number: 3, title: "First page" }],
-    forTask: CREW_RUN_TASK,
-  },
-};
-
-function CrewRunInDraft({
-  open,
-  forTask,
-}: {
-  readonly open: ReadonlyArray<MateOpenDraft>;
-  readonly forTask: string | null;
-}) {
-  const draft = crewDraftLine({ number: 3 }, open);
-  return (
-    <CrewRunSpecimen
-      input={{ ...CREW_RUN_CARD_STATES.proposed.input, draftClosed: draft?.closed === true }}
-      line={crewRunCardLine(forTask, draft, forTask === null ? undefined : NOTHING)}
-      title={CREW_RUN_CARD_STATES.proposed.title}
-    />
-  );
-}
-
 const SCHEDULE_ASK = parseScheduleAsk(
   JSON.stringify({
     title: "Update the dependencies every night",
@@ -1652,28 +1195,22 @@ function ScheduleSetUp() {
 function Harness() {
   const state = params.get("state");
   const start = Object.entries(startAskFixtures).find(([key]) => key === state)?.[1];
-  const inDraft = state === null ? undefined : CREW_RUN_DRAFT_STATES[state];
-  if (start !== undefined || inDraft !== undefined) {
+  if (start !== undefined) {
     return (
       <div className="flex h-screen bg-background text-foreground" data-kit-state={`asks/${state}`}>
         <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
         <div className="min-w-0 flex-1 px-5 py-8">
           <div className="mx-auto w-full max-w-3xl">
-            {start === undefined ? null : (
-              <StartAsk
-                ask={start.ask}
-                askId={start.ask.id}
-                author={(id) => (id === "dana" ? "Dana" : "Ada")}
-                choices={startAskRows(start.ask, start.changes)}
-                clock={(iso) => iso.slice(11, 16)}
-                mateName="Wren"
-                onAnswer={() => undefined}
-                standing={{ kind: "open" }}
-              />
-            )}
-            {inDraft === undefined ? null : (
-              <CrewRunInDraft forTask={inDraft.forTask} open={inDraft.open} />
-            )}
+            <StartAsk
+              ask={start.ask}
+              askId={start.ask.id}
+              author={(id) => (id === "dana" ? "Dana" : "Ada")}
+              choices={startAskRows(start.ask, start.changes)}
+              clock={(iso) => iso.slice(11, 16)}
+              mateName="Wren"
+              onAnswer={() => undefined}
+              standing={{ kind: "open" }}
+            />
           </div>
         </div>
       </div>
@@ -1697,8 +1234,6 @@ function Harness() {
           <Choose />
           <Mirror />
           <OrganizationScope />
-          <CrewSetUp />
-          <CrewRun />
           <ScheduleSetUp />
         </div>
       </div>

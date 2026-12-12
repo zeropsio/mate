@@ -87,7 +87,6 @@ import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { Text } from "~/components/ui/text";
 import { CrewReportAnchor, CrewReportView, GoneCrewRunRow } from "~/components/ask/CrewReport";
 import { crewReportSaid } from "~/components/ask/crewReport.logic";
-import { CrewRunCardView } from "~/components/ask/CrewRunCard";
 import { crewRunCard, crewRunNow } from "~/components/ask/crewRunCard.logic";
 import { TEXT_EDGE } from "~/components/chat/runTray";
 import { crewGoalMarkdown } from "~/components/zerops/crew/CrewGoal.logic";
@@ -116,6 +115,8 @@ import type { HqPlacement } from "@t3tools/client-runtime/zerops/hq";
 import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 import "../index.css";
 import { PARTS_PILLS } from "./app-bar.fixtures";
+import { CrewTaskStill } from "~/components/ask/__fixtures__/crewTask";
+import { FRAME as CREW_TASK_FRAME } from "./crew-task.fixtures";
 import { CREW_AGENTS } from "./crew-logins.fixtures";
 import { CREW_RUN_CARD_STATES } from "./crew-run-card.fixtures";
 import {
@@ -1394,13 +1395,6 @@ const REPORTS: Readonly<
  * (the crew's current run, no card's press), and its report right under it: the crew's one line.
  */
 const TOLD = CREW_RUN_CARD_STATES.oneEnded;
-const TOLD_FACES = (TOLD.input.crew?.crewmates ?? []).map((crewmate) => ({
-  handle: crewmate.handle,
-  displayName: crewmate.displayName,
-  tint: crewmate.tint,
-  working: false,
-  chat: null,
-}));
 
 const COLUMN = STATES[STATE] ?? STATES.idle!;
 const SNAPSHOT = snapshotOf(COLUMN);
@@ -1600,6 +1594,17 @@ function Column() {
   );
 }
 
+/** A task its crew's report alone tells, as its lifecycle card. */
+function ReportedTask({
+  run,
+  title,
+}: {
+  readonly run: ReturnType<typeof crewRunCard>;
+  readonly title: string;
+}) {
+  return <CrewTaskStill frame={CREW_TASK_FRAME} state={{ card: run, title }} />;
+}
+
 /**
  * The app's row with the left menu, the conversation, and the Crew panel.
  * The maximized panel takes the conversation's room.
@@ -1615,19 +1620,7 @@ function Harness() {
         <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
         <main className="mx-auto w-full min-w-0 max-w-3xl px-6 py-10">
           <div className="grid gap-8" data-crew-report-rows="">
-            {card === null ? null : (
-              <CrewRunCardView
-                card={card}
-                faces={TOLD_FACES}
-                onAnswer={noop}
-                onPiece={noop}
-                onMenu={noop}
-                onOpen={noop}
-                onOpenChat={noop}
-                onPress={noop}
-                title={TOLD.title}
-              />
-            )}
+            {card === null ? null : <ReportedTask run={card} title={TOLD.title} />}
             <CrewReportAnchor
               crewName={TOLD.input.crew?.crew?.name ?? null}
               said={TOLD.input.report === null ? null : crewReportSaid(TOLD.input.report)}
@@ -1670,8 +1663,8 @@ function Harness() {
               {/* The card stands in the Mate's answer, on the words' edge, as the turn does: a run
                   a later run replaced, told by its report alone. */}
               <div className={TEXT_EDGE}>
-                <CrewRunCardView
-                  card={crewRunCard({
+                <ReportedTask
+                  run={crewRunCard({
                     key: REPORT_ASK,
                     proposal: null,
                     crew: null,
@@ -1687,14 +1680,7 @@ function Harness() {
                     nowMs: 0,
                     opensChanges: true,
                     openLogins: [],
-                  })!}
-                  faces={REPORT_FACES}
-                  onAnswer={noop}
-                  onPiece={noop}
-                  onMenu={noop}
-                  onOpen={noop}
-                  onOpenChat={noop}
-                  onPress={noop}
+                  })}
                   title="Build the shop's navigation"
                 />
               </div>

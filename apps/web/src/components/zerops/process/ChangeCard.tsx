@@ -11,6 +11,12 @@
  * tile per part (`ChangeSiteTiles`). No picture: one rarely stands for the work. A hover only
  * paints: nothing on the card moves or changes size.
  * Minimised, it is one row. What a press does is the caller's.
+ *
+ * A task a crew takes is this same card (`crew`, `crewOnCard`), from the crew proposed for it to
+ * Live: no stop lit while nobody has it, the crew under the path where solo work shows its Mate
+ * (proposed, its line-up; at work, its one line with who works and its pieces done of planned),
+ * and while the crew leads, its words and presses where the change's would stand. Ended with its
+ * crew and no Draft, it is the ended row.
  */
 import {
   CHANGE_CARD_WORDS,
@@ -61,6 +67,16 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
+import { type CrewCardActions, type CrewOnCard, crewHoldsPieces } from "../../ask/crewOnCard.logic";
+import { PiecesMeter } from "../../ask/EndedRunRow";
+import {
+  CrewLimits,
+  CrewLine,
+  CrewPieces,
+  CrewPresses,
+  CrewProposed,
+  CrewWords,
+} from "../../ask/CrewWorker";
 import { MateFace, PersonAvatar } from "../primitives";
 
 /** How long a finger rests on a press before it shows where the press takes the card. */
@@ -107,7 +123,25 @@ export interface ChangeCardProps {
   readonly picked?: boolean | undefined;
   /** The caller's clock, for a still picture of a run. */
   readonly nowMs?: number | undefined;
+  /**
+   * The crew that does the work (`crewOnCard`), from its proposal on: the card draws it under its
+   * path, and while it leads, its words and presses in place of the change's.
+   */
+  readonly crew?: CrewOnCard | undefined;
+  /** What the crew's presses do; a crew drawn with none is drawn only. */
+  readonly crewActions?: CrewCardActions | undefined;
+  /** The crew's pieces stand open from the first frame: a still picture of them. */
+  readonly piecesOpen?: boolean | undefined;
 }
+
+/** A crew drawn with no host for its presses: every press is drawn and does nothing. */
+const NO_CREW_ACTIONS: CrewCardActions = {
+  onPress: () => {},
+  onReply: () => {},
+  onMenu: () => {},
+  onPiece: () => {},
+  faces: [],
+};
 
 const glyphTone = (tone: ChangeCardModel["tone"]): StopGlyphTone =>
   tone === "failed" ? "failed" : "own";
@@ -149,6 +183,16 @@ export function ChangeCardActing({
 
 export function ChangeCard({ process, reader, facts, ...props }: ChangeCardProps) {
   const model = useChangeCard(process, reader, facts);
+  if (props.minimised && props.crew !== undefined && props.crew.ended !== null)
+    return (
+      <EndedCrewTask
+        crew={props.crew}
+        number={props.number}
+        onExpand={() => props.onMinimised(false)}
+        onOpen={props.onOpen}
+        title={props.title}
+      />
+    );
   return props.minimised ? (
     <MinimisedCard {...props} mate={process.mate} model={model} />
   ) : (
@@ -277,9 +321,15 @@ function MinimisedCard({
   said,
   waits,
   picked = false,
+  crew,
+  crewActions = NO_CREW_ACTIONS,
 }: DrawnProps) {
   const name = model.tips[model.at]?.name ?? "";
-  const press = picked ? undefined : model.rowPress;
+  // While its crew leads, the row says the crew's word and carries the crew's first press.
+  const leads = crew?.leads === true;
+  const press = picked || leads ? undefined : model.rowPress;
+  const crewPress =
+    picked || !leads ? undefined : crew.presses.find((candidate) => candidate.look === "primary");
   const held = press === undefined ? undefined : heldOf?.(press.act);
   const line = said ?? (held === undefined ? undefined : { line: held, failed: false });
   return (
@@ -288,14 +338,15 @@ function MinimisedCard({
         <span
           className={cn(
             "flex shrink-0",
-            (model.pulse || pressing) && "animate-status-pulse motion-reduce:animate-none",
+            ((leads ? crew.pulse : model.pulse) || pressing) &&
+              "animate-status-pulse motion-reduce:animate-none",
           )}
         >
           <StopGlyph
             label={name}
-            stop={(model.at + 1) as StopIndex}
-            tone={glyphTone(model.tone)}
-            waits={waits === true && !model.mateAtIt}
+            stop={(crew?.offered === true ? 0 : model.at + 1) as StopIndex}
+            tone={crew?.failed === true ? "failed" : glyphTone(model.tone)}
+            waits={leads ? crew.waits : waits === true && !model.mateAtIt}
           />
         </span>
         <HeadPress align="center" number={number} onOpen={onOpen}>
@@ -303,7 +354,25 @@ function MinimisedCard({
             {title}
           </Text>
         </HeadPress>
-        {model.word === undefined ? null : (
+        {leads ? (
+          <span className="hidden max-w-[45%] min-w-0 shrink-0 items-center gap-3 overflow-hidden sm:flex">
+            {crew.word === null || crew.end?.kind === "meter" ? null : (
+              <Text className="min-w-0" truncate variant="meta">
+                {crew.word}
+              </Text>
+            )}
+            {crew.end?.kind !== "meter" ? null : (
+              <PiecesMeter
+                meter={crew.end.meter}
+                words={
+                  crew.waits && crew.word !== null
+                    ? crew.word
+                    : `${String(crew.end.meter.done)} of ${String(crew.end.meter.total)}`
+                }
+              />
+            )}
+          </span>
+        ) : model.word === undefined ? null : (
           <Text
             className="hidden max-w-[45%] min-w-0 shrink-0 items-center gap-1.5 overflow-hidden sm:flex"
             render={<div />}
@@ -311,6 +380,23 @@ function MinimisedCard({
           >
             <CardWords mate={mate} onLatest={onLatest} words={model.word} />
           </Text>
+        )}
+        {crewPress === undefined ? null : (
+          <Tooltip disabled={crewPress.does === null}>
+            <TooltipTrigger
+              render={
+                <Button
+                  disabled={crewPress.disabled}
+                  onClick={(event) => crewActions.onPress(crewPress, event.currentTarget)}
+                  size="xs"
+                  variant="primary"
+                />
+              }
+            >
+              {crewPress.label}
+            </TooltipTrigger>
+            <TooltipPopup>{crewPress.does}</TooltipPopup>
+          </Tooltip>
         )}
         {press === undefined ? null : (
           <Tooltip disabled={press.tip === undefined}>
@@ -350,6 +436,66 @@ function MinimisedCard({
           <PressLine said={line} />
         </div>
       )}
+    </Card>
+  );
+}
+
+/**
+ * A task that ended with its crew and no Draft (stopped, finished with nothing to add, its crew
+ * removed), as the card folded to one row where it happened: its struck-through glyph, its dashed
+ * number and its title, which open its sheet, how far its pieces got, and how it ended with when.
+ * It opens to the card again while its crew stands; a removed crew leaves nothing to open.
+ */
+function EndedCrewTask({
+  crew,
+  number,
+  title,
+  onOpen,
+  onExpand,
+}: {
+  readonly crew: CrewOnCard;
+  readonly number: number | undefined;
+  readonly title: string;
+  readonly onOpen: () => void;
+  readonly onExpand: () => void;
+}) {
+  const word = crew.ended ?? "";
+  return (
+    <Card data-change-card="ended" variant="default">
+      <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
+        <StopGlyph ended label={word} stop={0} />
+        <HeadPress align="center" number={number} onOpen={onOpen}>
+          <Text className="min-w-0 flex-1" truncate variant="heading">
+            {title}
+          </Text>
+        </HeadPress>
+        {crew.end?.kind !== "meter" ? null : (
+          <PiecesMeter
+            meter={crew.end.meter}
+            words={`${String(crew.end.meter.done)} of ${String(crew.end.meter.total)}`}
+          />
+        )}
+        <Text className="shrink-0 ps-1 whitespace-nowrap" variant="meta">
+          {word}
+        </Text>
+        {crew.gone ? null : (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label={CHANGE_CARD_WORDS.expand}
+                  onClick={onExpand}
+                  size="icon-sm"
+                  variant="ghost"
+                />
+              }
+            >
+              <ChevronsUpDownIcon />
+            </TooltipTrigger>
+            <TooltipPopup>{CHANGE_CARD_WORDS.expand}</TooltipPopup>
+          </Tooltip>
+        )}
+      </div>
     </Card>
   );
 }
@@ -493,19 +639,36 @@ function OpenCard({
   nowMs,
   waits = false,
   picked = false,
+  crew,
+  crewActions = NO_CREW_ACTIONS,
+  piecesOpen = false,
 }: DrawnProps) {
   // The press hovered or long-pressed: the arrow and the band say where it takes the card.
   const [hovered, setHovered] = useState<ChangeCardPress | undefined>(undefined);
+  // The crew's pieces: a hand's choice stands; until one, open where the plan's Accept is for them.
+  const [pieces, setPieces] = useState<boolean | null>(piecesOpen ? true : null);
   const shown = pressing ? undefined : hovered;
-  const run = model.run;
-  const hasNext =
-    (model.line !== undefined && run === undefined) ||
-    model.relation !== undefined ||
-    model.mainFailed !== undefined ||
-    run !== undefined ||
-    model.presses.length > 0;
-  const held = model.presses.map((press) => heldOf?.(press.act)).find((why) => why !== undefined);
+  // While its crew leads, the crew's words, progress and presses stand where the change's would.
+  const leads = crew?.leads === true;
+  const run = leads ? (crew.progress ?? undefined) : model.run;
+  const piecesShown = crew !== undefined && (pieces ?? crew.unfolds);
+  const held = leads
+    ? undefined
+    : model.presses.map((press) => heldOf?.(press.act)).find((why) => why !== undefined);
   const line = said ?? (held === undefined ? undefined : { line: held, failed: false });
+  const hasNext =
+    (leads &&
+      (crew.notice !== null ||
+        crew.notes.length > 0 ||
+        crew.reply !== null ||
+        crew.presses.length > 0)) ||
+    line !== undefined ||
+    (!leads && model.line !== undefined && run === undefined) ||
+    (!leads && model.relation !== undefined) ||
+    (!leads && model.mainFailed !== undefined) ||
+    run !== undefined ||
+    (!leads && model.presses.length > 0);
+  const menu = crew?.menu ?? [];
   return (
     <Card className="@container" data-change-card={model.at} picked={picked} variant="default">
       <div className="grid min-w-0 gap-5 px-3 py-4 sm:px-4">
@@ -516,7 +679,8 @@ function OpenCard({
               <HeadPress align="start" number={number} onOpen={onOpen}>
                 <span className="line-clamp-2 min-w-0">
                   {title}
-                  {model.crewName === undefined ? null : (
+                  {/* Its crew stands on its own line under the path: the title names none. */}
+                  {model.crewName === undefined || crew !== undefined ? null : (
                     <>
                       {" "}
                       <span className="font-normal whitespace-nowrap text-muted-foreground">{`· ${model.crewName}`}</span>
@@ -542,24 +706,51 @@ function OpenCard({
                 </TooltipTrigger>
                 <TooltipPopup>{CHANGE_CARD_WORDS.minimise}</TooltipPopup>
               </Tooltip>
-              {number === undefined ? null : <CardMenu onCopyLink={onCopyLink} onDrop={onDrop} />}
+              {number === undefined && menu.length === 0 ? null : (
+                <CardMenu
+                  onCopyLink={number === undefined ? undefined : onCopyLink}
+                  onDrop={number === undefined ? undefined : onDrop}
+                  ways={menu.map((item) => ({
+                    label: item.label,
+                    onPress: () => crewActions.onMenu(item.action),
+                  }))}
+                />
+              )}
             </div>
           </div>
           <Path
-            at={model.at}
-            pulse={model.pulse || pressing}
+            at={crew?.offered === true ? null : model.at}
+            pulse={(leads ? crew.pulse : model.pulse) || pressing}
             tips={model.tips}
-            tone={model.tone}
+            tone={crew?.failed === true ? "failed" : model.tone}
             toward={shown?.toward}
-            waits={waits && !model.mateAtIt}
+            waits={leads ? crew.waits : waits && !model.mateAtIt}
           />
+          {/* Who does it, where solo work shows its Mate: the crew's one line, its pieces under it. */}
+          {/* A card with no crew to draw (none stands, the person has yet to pick) holds no room for one. */}
+          {crew === undefined ||
+          crew.lineUp !== null ||
+          (crew.seats.length === 0 && crew.end === null) ? null : (
+            <div className="grid min-w-0">
+              <CrewLine
+                crew={crew}
+                onFold={crewHoldsPieces(crew) ? () => setPieces(!piecesShown) : null}
+                open={piecesShown}
+              />
+              <CrewPieces actions={crewActions} crew={crew} open={piecesShown} />
+            </div>
+          )}
         </div>
+        {/* Who would do it, while it is proposed: the crew as a crew is drawn everywhere. */}
+        {crew === undefined || crew.lineUp === null ? null : <CrewProposed crew={crew} />}
+        {crew === undefined || crew.limits === null ? null : <CrewLimits crew={crew} />}
         {/* Where it runs, a group of its own: the parts to open, before what happens next. */}
         {model.sites === undefined ? null : <ChangeSiteTiles sites={model.sites} />}
         {/* What happens next, a group of its own. */}
         {!hasNext ? null : (
           <div className="grid min-w-0 content-start gap-2.5">
-            {model.line === undefined || run !== undefined ? null : (
+            {!leads ? null : <CrewWords crew={crew} />}
+            {leads || model.line === undefined || run !== undefined ? null : (
               <Text
                 className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5"
                 render={<div />}
@@ -568,10 +759,10 @@ function OpenCard({
                 <CardWords mate={mate} onLatest={onLatest} words={model.line} />
               </Text>
             )}
-            {model.relation === undefined ? null : (
+            {leads || model.relation === undefined ? null : (
               <RelationNote onRelated={onRelated} relation={model.relation} />
             )}
-            {model.mainFailed === undefined ? null : (
+            {leads || model.mainFailed === undefined ? null : (
               <MainFailedNote failed={model.mainFailed} onFix={onFixMain} />
             )}
             {/* One line as tall as the presses it takes the place of: the card keeps its height. */}
@@ -589,7 +780,7 @@ function OpenCard({
                   startedAtMs={run.startedAt === undefined ? null : Date.parse(run.startedAt)}
                   steps={run.steps}
                 />
-                {onStop === undefined || !model.stoppable ? null : (
+                {leads || onStop === undefined || !model.stoppable ? null : (
                   <Text className="flex shrink-0 items-center" render={<span />} variant="remark">
                     <InlineButton onClick={onStop} tone="muted">
                       <SquareIcon className="fill-current" /> {CHANGE_CARD_WORDS.stop}
@@ -598,7 +789,8 @@ function OpenCard({
                 )}
               </div>
             )}
-            {model.presses.length === 0 ? null : (
+            {!leads ? null : <CrewPresses actions={crewActions} crew={crew} />}
+            {leads || model.presses.length === 0 ? null : (
               <div className="flex flex-wrap gap-2">
                 <CardPresses
                   at={model.at}
@@ -620,14 +812,19 @@ function OpenCard({
   );
 }
 
+const NO_WAYS: ReadonlyArray<{ readonly label: string; readonly onPress: () => void }> = [];
+
 function CardMenu({
   onCopyLink,
   onDrop,
+  ways = NO_WAYS,
 }: {
   readonly onCopyLink?: (() => void) | undefined;
   readonly onDrop?: (() => void) | undefined;
+  /** Its crew's quiet ways on (Stop, Not now), before the change's own. */
+  readonly ways?: ReadonlyArray<{ readonly label: string; readonly onPress: () => void }>;
 }) {
-  if (onCopyLink === undefined && onDrop === undefined) return null;
+  if (onCopyLink === undefined && onDrop === undefined && ways.length === 0) return null;
   return (
     <Menu modal={false}>
       <MenuTrigger
@@ -636,6 +833,14 @@ function CardMenu({
         <EllipsisIcon aria-hidden="true" />
       </MenuTrigger>
       <MenuPopup align="end">
+        {ways.map((way) => (
+          <MenuItem key={way.label} onClick={way.onPress}>
+            {way.label}
+          </MenuItem>
+        ))}
+        {ways.length === 0 || (onCopyLink === undefined && onDrop === undefined) ? null : (
+          <MenuSeparator />
+        )}
         {onCopyLink === undefined ? null : (
           <MenuItem onClick={onCopyLink}>{CHANGE_CARD_WORDS.copyLink}</MenuItem>
         )}
