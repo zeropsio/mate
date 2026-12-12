@@ -157,6 +157,44 @@ type Write = <A>(call: () => Promise<A>) => Effect.Effect<A, StreamFault | Uncer
 
 const ACCOUNT_ENDED = "This Zerops sign-in has ended.";
 
+type HqCore = NonNullable<ReturnType<typeof hqProtocolOf>>;
+
+/**
+ * The organization's HQ Core declaration. A press made while the stream re-subscribes waits for
+ * the stream to declare it again; the link going away or the account closing ends the wait.
+ */
+const declaredCore = (store: AccountStore, orgId: string) =>
+  Effect.callback<HqCore, StreamFault>((resume) => {
+    let settled = false;
+    let stop = () => {};
+    let stopClose = () => {};
+    const end = (answer: Effect.Effect<HqCore, StreamFault>) => {
+      if (settled) return;
+      settled = true;
+      stop();
+      stopClose();
+      resume(answer);
+    };
+    const look = () => {
+      const read = readsOfState(store.state());
+      const core = hqProtocolOf(read, orgId);
+      if (core !== null) return end(Effect.succeed(core));
+      const away = hqAwayAnswer(hqLinkOf(read, orgId));
+      if (away !== null)
+        end(Effect.fail({ outcome: "definitive-refusal", message: away, writeNotSent: true }));
+    };
+    stop = store.subscribe(look);
+    stopClose = store.onClose(() =>
+      end(Effect.fail({ outcome: "definitive-refusal", message: ACCOUNT_ENDED })),
+    );
+    look();
+    return Effect.sync(() => {
+      settled = true;
+      stop();
+      stopClose();
+    });
+  });
+
 const receipt = (
   requestId: string,
   handle: string,
@@ -960,9 +998,7 @@ export function makeHqExecutor(ports: {
               message: HQ_NOT_OPEN,
             });
           const core =
-            ports.store === undefined
-              ? null
-              : hqProtocolOf(readsOfState(ports.store.state()), intent.orgId);
+            ports.store === undefined ? null : yield* declaredCore(ports.store, intent.orgId);
           if (core === null || !supportsHqCore(core))
             return yield* Effect.fail(HQ_PROTOCOL_MISMATCH);
           return yield* changePress(requestId, api, intent);

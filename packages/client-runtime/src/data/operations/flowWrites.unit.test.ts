@@ -9,6 +9,7 @@ import {
 import { HqEnvironmentId } from "@t3tools/contracts";
 import { HqChange, MergeVersionReceipt, type HqChangePress } from "@t3tools/shared/hqChanges";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import { AtomRegistry } from "effect/reactivity";
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
@@ -398,11 +399,7 @@ const pressIntents: Record<Press, ChangePressIntent> = {
   sendBack: { kind: "send-back-draft", ...reviewed, ...CHANGE_PRESSES.sendBack.pin },
 };
 
-function changeOperations(
-  store: AccountStore,
-  respond: (request: { method?: string; path: string; body: unknown }) => Response,
-  protocol = 2,
-) {
+function declareProtocol(store: AccountStore, protocol: number) {
   store.dispatch({
     kind: "delivery",
     via: "hq-stream",
@@ -418,6 +415,14 @@ function changeOperations(
     ],
     removals: [],
   });
+}
+
+function changeOperations(
+  store: AccountStore,
+  respond: (request: { method?: string; path: string; body: unknown }) => Response,
+  protocol: number | null = 2,
+) {
+  if (protocol !== null) declareProtocol(store, protocol);
   const expiresAt = "2026-11-29T10:00:00Z";
   const api = makeHqApi({
     orgId: ORG,
@@ -905,6 +910,31 @@ it.effect(
         code: "unreadable",
       });
       expect(writes).toEqual([]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | ports.store === undefined ? null : yield* declaredCore(ports.store, intent.orgId); → ports.store === undefined ? null : hqProtocolOf(readsOfState(ports.store.state()), intent.orgId);
+it.effect(
+  "OP-PROTOCOL-WAIT: A change press made before the stream declares HQ's Core again waits for that declaration and is then sent; breaks: a Merge pressed while the stream re-subscribes reads as HQ and this Mate disagreeing on changes",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const writes: unknown[] = [];
+      const operations = changeOperations(
+        store,
+        ({ body }) => {
+          writes.push(body);
+          return Response.json(CHANGE_PRESSES.merge.body, { status: CHANGE_PRESSES.merge.status });
+        },
+        null,
+      );
+      const press = yield* Effect.forkChild(operations.submit(pressIntents.merge));
+      yield* Effect.promise(() => new Promise((settle) => setTimeout(settle, 0)));
+      expect(writes).toEqual([]);
+      declareProtocol(store, 2);
+      const id = yield* Fiber.join(press);
+      expect(store.state().operations.get(id)?.receipt?.acceptance.kind).not.toBe("refused");
+      expect(writes).toHaveLength(1);
     }),
 );
 
