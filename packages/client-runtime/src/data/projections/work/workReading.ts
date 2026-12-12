@@ -29,7 +29,8 @@ export interface WorkSources {
 /**
  * One change from what the application reads: navigation's row with its current offers, and its
  * detail record at the same revision for who set it; once navigation drops an ended change, its
- * detail record says how it ended. `undefined` while HQ lists it nowhere.
+ * detail record says how it ended. Navigation drops it a moment before its detail record says it
+ * ended: in between it stands from that record, ending. `undefined` while HQ lists it nowhere.
  */
 function workChangeOf(own: number, sources: WorkSources): WorkChange | undefined {
   const same = (candidate: { readonly number: number }) => candidate.number === own;
@@ -47,7 +48,9 @@ function workChangeOf(own: number, sources: WorkSources): WorkChange | undefined
       : // A merged task's change keeps its card in the task's chapter: it goes out with the release.
         detail?.state === "merged" || (detail?.task == null && detail?.state === "closed")
         ? detail
-        : undefined;
+        : detail?.state === "open"
+          ? { ...detail, ending: true as const }
+          : undefined;
   // Its Work is the detail record's, the one the pill and the sheet read: navigation carries none.
   const work = change === undefined ? undefined : detail?.work;
   if (change === undefined) return undefined;

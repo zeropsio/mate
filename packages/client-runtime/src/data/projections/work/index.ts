@@ -71,6 +71,11 @@ export type WorkChange = (HqNavigationChange | HqChange) & {
   readonly named?: Readonly<Record<number, string>> | undefined;
   /** Its Mate is at work on it (`draftAtWork`), as the account holds the Mate's conversations. */
   readonly atWork?: true | undefined;
+  /**
+   * Navigation no longer lists it open while its detail record does not say it ended yet: its
+   * merge goes through, and it stands merging until the record says how it ended.
+   */
+  readonly ending?: true | undefined;
 };
 
 /** An application whose changes are placed. */

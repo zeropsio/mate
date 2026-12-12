@@ -112,6 +112,15 @@ it("CS28: An open change's card in the conversation stands where the Work verdic
   expect(cardStop(changes, 3)).toEqual({ stop: 2, stopName: "In review" });
 });
 
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts |         : detail?.state === "open" →         : detail?.state === "never"
+it("CS-ENDING: A checked change navigation stops listing while its detail record still says it is open stays on its card, its Merge running in place until the record says how it ended; breaks: the card leaves the conversation for a moment as Merge lands, or shows Merge again, and the turn jumps under the reader", () => {
+  const changes = handedOf([], [changeDetailLiteral(acceptedDraft)]);
+  const work = changeRow({ number: 3 }, changes)?.change?.work;
+  const process = work?.process;
+  expect(process?.at).toBe("checked");
+  expect(process?.at === "checked" ? process.merging : undefined).toBe(true);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeWork.ts |     step, →     step: { ...step, state: step.state ?? "making" },
 it("CS29: An open change whose Work verdict is not read yet draws no stop and no step on its card, never In progress; breaks: an accepted Draft reads In progress with an Accept nobody may press until its detail arrives", () => {
   expect(cardStop(handedOf([acceptedNavigation]), 3)).toBeNull();
