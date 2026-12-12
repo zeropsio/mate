@@ -10,6 +10,7 @@ import type { CrewMemberKind, MatePersona } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import {
   parseBrief,
+  renderCrewHome,
   type CrewDefinition,
   type CrewMemberSpec,
   type MateCrewmate,
@@ -235,3 +236,15 @@ export function crewHandleFor(name: string, taken: ReadonlySet<string>): string 
     if (!taken.has(handle)) return handle;
   }
 }
+
+/**
+ * The files an editor's save writes to a crew's home: none while its files are not read (an
+ * editor then holds a blank crew, and writing it would put a blank crew over the one there), all
+ * of them for a home never written, else the files the change touched.
+ */
+export const crewHomeWritten = (
+  home: { readonly read: boolean; readonly written: boolean },
+  next: CrewDefinition,
+  paths: ReadonlyArray<string>,
+): ReadonlyArray<string> | null =>
+  !home.read ? null : home.written ? paths : renderCrewHome(next).map((file) => file.path);

@@ -92,7 +92,7 @@ import { buildThreadRouteParams } from "../../../threadRoutes";
 
 import { requestConfirmDialog } from "../../../confirmDialog";
 import type { CrewTabView } from "../../../zerops/crew/crewTab";
-import { crewmateSeated, withMember } from "../../../zerops/crew/crewHome";
+import { crewHomeWritten, crewmateSeated, withMember } from "../../../zerops/crew/crewHome";
 import { useCrewValues } from "../../../zerops/crew/crewValues";
 import { useCrewCommand, useMateCrewmates } from "../../../zerops/crew/useCrewCommand";
 import { useCrewGive } from "../../../zerops/crew/useCrewGive";
@@ -263,10 +263,16 @@ export function CrewSectionHost({
       held.onChange(next);
       return true;
     }
-    return home.save(
+    const written = crewHomeWritten(
+      { read: home.read, written: home.definition !== null },
       next,
-      home.definition === null ? renderCrewHome(next).map((file) => file.path) : paths,
+      paths,
     );
+    if (written === null) {
+      setFailure(CREW_WORDS.homeReading);
+      return false;
+    }
+    return home.save(next, written);
   };
 
   // A view that changes the crew opens only for one who may change what it changes.

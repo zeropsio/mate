@@ -1204,6 +1204,8 @@ export const crewClosedWord = (title: string | null, mateName: string): string =
 export const CREW_WORDS = {
   /** A crew not named yet. */
   unnamed: "New crew",
+  /** A change pressed before the crew's files were read, which would write a blank crew. */
+  homeReading: "The crew's files are still being read: try again in a moment.",
   seats: { lead: "Leads", writer: "Builds", reader: "Reviews" },
   addSeat: { lead: "Add a lead", writer: "Add a builder", reader: "Add a reviewer" },
   /** A seat nobody holds, where it is not a press: what whoever sits there does. */

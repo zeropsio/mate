@@ -20,6 +20,8 @@ import type { UseCrewCommand } from "./useCrewCommand";
 export interface CrewHomeRead {
   /** `null` while reading, or when the read failed (the command's error says why). */
   readonly definition: CrewDefinition | null;
+  /** The files were read: until then `definition` is `null` though the crew may stand. */
+  readonly read: boolean;
   readonly issues: ReadonlyArray<CrewDefinitionIssue>;
   /** Writes `definition`'s files among `paths`; whether they were saved. */
   readonly save: (definition: CrewDefinition, paths: ReadonlyArray<string>) => Promise<boolean>;
@@ -52,5 +54,11 @@ export function useCrewHome(
     await readFiles();
   }, [readFiles]);
 
-  return { definition: read.definition, issues: read.issues, save, reload };
+  return {
+    definition: read.definition,
+    read: commands.files.state === "known",
+    issues: read.issues,
+    save,
+    reload,
+  };
 }
