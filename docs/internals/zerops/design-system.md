@@ -562,17 +562,20 @@ shows the change the moment it lands.
 - **Places** draws no grey inset block: a Mate's services read as plain rows, with few labels and
   headers and no figure repeated (d_f54a8f5e).
 
-## 9. Presses (proposed, not built)
+## 9. Acts: what a press causes, and where it shows (proposed, not built)
 
-Reported 2026-12-12: a press waits on something and it is not clear whether the action started. This
-section is the design for one owner of a press's life; nothing in the web follows it yet.
+Reported 2026-12-12: a press waits on something and it is not clear whether the action started.
+Behind it is no single bug but a missing concept: about 44 components keep their own "working" flag
+and 130 places raise a toast, each deciding alone what a person sees. This section names the
+situations a press can cause, gives each one place to show, and gives that state one owner in the
+data layer. Nothing in the web follows it yet.
 
 ### Today (inventory, 2026-12-12)
 
 Read from the code at `654b133274`. Waits are production's HQ rows of the last 30 days, every
-organization (`hq_operation` accepted to ended, `hq_preview_build` created to taken) and HQ's keyed
-read as measured on 2026-12-11; none was timed in a browser. Unsure marks a press that leaves the person
-unsure whether it started.
+organization (`hq_operation` accepted to ended, `hq_preview_build` created to taken), and HQ's keyed
+read as measured on 2026-12-11; none was timed in a browser. Unsure marks a press that leaves the
+person unsure whether it started.
 
 | Press                                                       | What it sends                 | First 100 ms                                                | While it waits                            | Done                    | Failed                                    | Second press                                                                   | Real wait                                               | Unsure                               |
 | ----------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------- | ----------------------------------------- | ----------------------- | ----------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------- | ------------------------------------ |
@@ -592,78 +595,161 @@ unsure whether it started.
 | Settings saved on choice (draft mode, mergers, keybindings) | HQ write or Mate config       | per page: a local `pending`                                 | per page                                  | the value               | a toast or a line, per page               | per page                                                                       | HQ write under 1 s                                      | sometimes                            |
 | A row, a pill, a link                                       | navigation                    | `RoutePending` at 0 ms                                      | the same                                  | the page                | the page's `Failure`                      | yes, harmless                                                                  | the page's read                                         | no                                   |
 
-The pattern behind the unsure ones: about 30 components keep their own `busy`, `pending` or
-`sending` in `useState`, lost on a remount and unseen by another surface of the same object; 84
-error toasts say a failure away from the press; and a press that sends a command whose end comes
-later as HQ's or the Mate's event (Accept, Merge, Stop, the Mate's verbs) has no state between its
-send and that event. The ask card (§4, its working state) and the composer's Stop already say their press at once; they are the model.
+Other measured waits: `mate_restart` 0.1 s; access, app rename and hand-over under 2 s; an
+environment 0.8-126 s; a Mate's birth 90-195 s.
 
-### One owner
+**Busy flags.** 38 components keep a `useState(false)` named `busy`, `pending`, `saving`, `sending`
+or the like, and 6 keep a keyed one (`busyKey`, `savingCommand`, `pending: Press | null`), with
+119 setter calls around them. Each is lost on a remount and unseen by another surface of the same
+object. `changeActs.ts` (188 lines) builds a request, acknowledged and settling machine of its own.
+`pressProgress` already derives the same from the operation record and no surface reads it.
 
-A press's life is drawn from one closed state, `PressState`, derived and never kept in a component.
-Its parts are three facts that already have owners, kept apart:
+**Toasts.** 130 `toastManager.add` calls outside tests and the kit (80 typed `error`, 17 `warning`,
+17 `success`, 7 `info`, 9 untyped). What they report:
 
-- **What the object offers now** (the change's acts from HQ's record, the Mate's verbs from
-  `mateMenuOffers`, an ask's presses from its source): ready, or held with its reason.
-- **The attempt**: its identity and evidence, the operation record written before the request
-  leaves and read through `pressProgress` (`data/projections/project/pressProgress.ts`, today read
-  by no surface): sending, refused in the owner's words, applied, or unconfirmed with whether the
-  owner took it and what it says to do next. A Mate command reads its own receipt the same way.
-- **The clock**: only how the wait is shown, never whether it ended.
+| Kind                                                            | Calls | Examples                                                                                                        | Where it belongs                                                                  |
+| --------------------------------------------------------------- | ----- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| A failure of a press the person is looking at                   | 55    | Could not stop, Unable to save keybinding, Failed to rename thread, Could not add provider instance             | under the press, `Failure size="line"`                                            |
+| The result of a copy                                            | 19    | Path copied, Failed to copy path, Mention copied                                                                | the press's own word for a moment ("Copied"), as `MessageCopyButton` already does |
+| A process's step or failure (the app's and a provider's update) | 15    | Could not download update, Could not install update, Could not check for updates                                | the update's own status, in the sidebar pill and its settings row                 |
+| A wrong input                                                   | 7     | Thread title cannot be empty, "x" isn't monospace, Folders can't be dropped into remote environments            | the field's line                                                                  |
+| The success of a press whose result is on screen                | 6     | Provider instance added, Invitation sent to …, Deleted action …, Appearance: Dark                               | nothing: the list or the screen shows it                                          |
+| An event with no place on screen                                | 28    | a new version, keybindings file reloaded, a deleted Mate's setup outcome, Started in background, Sent to {Mate} | a toast, with a link to its place                                                 |
 
-| State       | From                                                                 | The press                                                                                                      | Under it                                                                                             |
-| ----------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| ready       | the offer                                                            | its label                                                                                                      | nothing                                                                                              |
-| held        | the offer, or another press on the same object under way in this tab | disabled                                                                                                       | its reason in the tooltip                                                                            |
-| sending     | the click, in the same frame, before the request leaves              | its working word (Accepting…, Stopping…, Rebuilding…)                                                          | nothing in the first second, then what it waits on, from the act's words ("{Mate} starts the build") |
-| unconfirmed | the attempt: its answer lost, or out of sight                        | its label, or the recovery the executor has (ask HQ by the same id, send again only where the owner keeps ids) | what is known: "HQ may have taken it" and that recovery as its press                                 |
-| refused     | the attempt: refused, never taken, or taken and failed               | its label, or the retry the owner offers                                                                       | `Failure size="line"`: what failed, HQ's or the Mate's own words, its one action                     |
-| done        | the act's own end (below)                                            | gone: the object draws what it now is                                                                          | nothing; no toast where the object shows it                                                          |
+So 102 of 130 report something that has a place in view, and say it away from that place, in
+a box that leaves after a few seconds.
 
-- **Each act names its end.** Most end when the account holds what the receipt names (`applied`):
-  Accept and Merge when HQ's record of the change moves. An act whose answer is its only evidence
-  ends on its receipt: Reveal, the Preview's Stop, whose typed result says whether that build was
-  stopped or had already ended. A press that hands work to something with its own life ends at the
-  hand-over: Rebuild Preview ends when HQ holds the queued build, and the build's step says its two
-  minutes and offers its own Stop. Merge ends unconfirmed when HQ shows another attempt on the same
-  version, never on that attempt's result.
-- **Long is how it looks, not a state.** Past the act's bound (its p90 above, written with the act),
-  the line under the press adds how long and whose wait it is: "{Mate}'s computer · 2 min".
-- **Each act names its repeat.** One press at a time per object and act in one tab, by default; the
-  composer's Stop escalates instead: pressed again while Stopping…, it closes the turn's session.
-  Across tabs and devices, a press that must not run twice is refused by its writer (HQ, the Mate's
-  decider), never by the web.
-- **A press under way keeps its evidence.** While its attempt waits for `applied`, it holds the
-  read that will show it, also after its surface closes, until it is applied or ends unconfirmed.
-- **Asks keep §4.** An ask's state words, attribution and step recovery (an approved value whose
-  second restart failed retries only the rest) stay the ask's; the owner draws only its presses.
-- **Words come with the act.** Each act's word table has its label, its working word and its
-  waiting line; the type does not let an act exist without all three.
-- **The kit draws it.** `Button` takes `press={state}` and draws the working word, the stepped
-  spinner in its icon slot after 400 ms (R6) and the held reason; `PressLine` draws the line under
-  it. A surface writes no `disabled={busy}` and no working word of its own.
-- **Out of it:** a press that only opens something here (a menu, a dialog, a filled composer: Ask
-  {Mate} to fix it) and navigation, which the router already acknowledges (`defaultPendingMs: 0`).
+### The situations
 
-### How it is enforced
+A press is classed by what it causes and how long that takes on production (its p90 above), never by
+its component. The bounds are the three response limits: 0.1 s feels immediate, 1 s keeps the flow of
+thought, past 10 s attention leaves.
 
-- **The write capability.** Every way the web sends a write (`operations.submit`, `.run` and
-  `.press`; `useMateCommand`; the crew's `commands.send`) is exported to `apps/web/src/zerops/press.ts`
-  alone (`t3code/owner-map`), whose `usePress(act, key)` returns the state and the send. A
-  component cannot send without a press key, whether its handler awaits or fires and forgets, a
-  menu's `onSelect` included. A write nobody pressed (the automatic authorization, a page that
-  asks by itself) has its own named door with no press.
-- **The handler.** `t3code/press-through-owner` refuses, in the web outside the kit, a press
-  handler (`onClick`, `onSelect`, `onValueChange`) that is async, awaits, or calls `void f()`,
-  except what is no write (the browser's notification permission); its cases are proven on both
-  sides before a ledger is written, and today's sites go in it as a dated migration.
-- **The states.** Each act's sending, unconfirmed and refused are key states of its surface's flow
-  (R28), so the look of each is seen before it lands.
-- **Where it ends.** The migration moves the unsure presses first (the card's Stop, Rebuild Preview,
-  the Mate's verbs, the crew's Rebuild), then Accept and Merge, then the rest; each step deletes the
-  component's `busy` state and its toast. It ends when the write capability has no other caller and
-  the ledger is empty.
-- **Found on the way, each its writer's:** two tabs pressing the crew's Rebuild its copy can run
-  its setup twice over a copy already recovered (the crew's decider should refuse a recovery of a
-  failure already gone).
-- **Cost.** No request is added: one store entry per press under way, gone at its end.
+| Situation        | What the press causes                                                          | Examples (p90)                                                                                                                                     | 0 s (same frame)                                                  | 1 s                                                                                               | 10 s and after                                                                                                     | A failure shows                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| **1. Here**      | a change in this browser only                                                  | copy, a menu, a dialog, the appearance, Ask {Mate} to fix it, navigation (`RoutePending` at 0 ms)                                                  | the result itself                                                 | -                                                                                                 | -                                                                                                                  | at the press, its word for a moment                                                                               |
+| **2. Answered**  | a write whose answer is its end                                                | a setting, a rename, access, an invite, a Mate's restart, a Preview's Stop (all under 1 s, HQ's keyed read 0.8 s)                                  | the press takes its working word and holds                        | the stepped spinner in its icon slot                                                              | no answer: unconfirmed, with its one recovery                                                                      | under the press, a line; the press is ready again                                                                 |
+| **3. Followed**  | a write whose end arrives later as HQ's or the Mate's event, within about 10 s | Accept, Merge (HQ's record moves, 0.8 s), Stop a conversation, Stop a Mate (9 s), Drop it                                                          | as 2, and the object itself takes the act's word on every surface | as 2                                                                                              | the object's line adds whose wait it is and how long ("{Mate}'s computer · 12 s"); past the act's p90, unconfirmed | on the object, where the act's word stood                                                                         |
+| **4. A process** | work with its own life, past 10 s                                              | a Preview's build (125 s and more), a Mate's start (52 s), deletion (60 s), birth (195 s), Put live (59 s), a proposal's effect (216 s), an update | the press is acknowledged as 2 and ends at the hand-over          | the process is an object on screen where its owner lives, with its status, steps and its own Stop | its steps as they pass, how long so far, and the usual length when it is known; no percentage that is not measured | on the process object, which stays until it is read; if it is out of view when it fails, a toast that links to it |
+
+- **Why the place.** A failure is shown where its cause is: the press, the object, the process.
+  That is where the person's attention is when the cause is there, and it stays until it is read.
+  A toast is a fact away from its place that leaves on a timer, so it is only for something whose
+  place is not on screen.
+- **Why 1 s.** Under a second, the press's working word in the same frame is enough; a spinner that
+  flashes for 200 ms reads as a glitch. Past a second, the spinner says the wait is real. It is the
+  kit's stepped spinner (R6).
+- **Why a process becomes an object.** A wait of a minute is not a button's state: the person goes
+  elsewhere and comes back, on this tab or another device. A long-running operation is a resource with
+  its own name, status and cancel, read wherever it lives (the change card's build step, the Mate's row,
+  the release sheet), so the press that started it is free again at once.
+- **The bound is the act's.** Each act carries its expected end (its p90), and past it the object
+  says so and offers what can be done. Long is how it looks, never a state of its own.
+
+### The concept for toasts
+
+A toast says an event that has no place on screen, and links to that place. The rule is mechanical:
+an act's end, or an event, is drawn by every surface that shows its object; when no surface on screen
+shows it, the one door raises a toast with the place as its link. No component raises a toast of its
+own.
+
+- **Goes (102):** the 55 failures of a press in view, the 19 copy results, the 15 update steps, the 7
+  wrong inputs and the 6 successes already on screen.
+- **Stays (28), through the door:** a new version, the keybindings file reloaded or invalid, a
+  deleted Mate's setup outcome, the composer stash's lost entries, a task started in the background,
+  Sent to {Mate} from the jump box, slow requests, a provider's update notice, the undo after archive.
+
+### One owner: act state in the data layer
+
+```text
+the object's server state ──┐
+  (what it offers, its       │
+   operation in HQ)          ├─► actState(object, act) ─► Button act={…} · ActLine · ProcessStatus
+the attempt (pressProgress) ─┤      data layer              the kit only draws it
+the act's words and p90 ─────┘
+```
+
+`actState(object, act)` is a projection in `packages/client-runtime/src/data/projections`, derived,
+never kept in a component. It reads three facts that already have owners: what the object offers now
+(the change's acts from HQ's record, `mateMenuOffers`, an ask's source), the attempt through
+`pressProgress` (its operation record written before the request leaves), and the object's own
+operation in HQ for a process. A surface calls `useAct(object, act)` and gets the state and the
+press; it keeps no flag and writes no working word.
+
+| State       | The press                        | Under it, or on the object                                                                                        |
+| ----------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| ready       | its label                        | nothing                                                                                                           |
+| held        | disabled                         | why, from the offer or because the same act on the same object is under way                                       |
+| working     | its working word (Accepting…)    | after 1 s the spinner; after 10 s whose wait and how long; past the act's p90, that it takes longer than usual    |
+| unconfirmed | the recovery the writer offers   | what is known ("HQ may have taken it") and that recovery: ask HQ by the same id, or send again where ids are kept |
+| failed      | its label, or the writer's retry | `Failure size="line"`: what failed, in HQ's or the Mate's words, and its one action                               |
+
+Done is not a state of the press: the object draws what it now is.
+
+- **Each act is declared once:** its label, working word, waiting line, its situation, its end and
+  its p90. Its end is one of: the answer (2), the object's read holding what the receipt names (3:
+  Accept and Merge end when HQ's record moves), the hand-over to a process (4: Rebuild ends when HQ
+  holds the queued build).
+- **Each act names its repeat.** One at a time per object and act, by default. The composer's Stop
+  escalates instead: a second Stop while Stopping… closes the turn's session. Across tabs and
+  devices, an act that must not run twice is refused by its writer, never by the web.
+- **A press under way keeps its evidence**: its read stays subscribed until the act ends, also after
+  its surface closes, so the door can say its end.
+- **Asks keep §4.** An ask's words and step recovery stay the ask's; the owner draws its presses.
+
+**The doors.** Every way the web writes (`operations.submit`, `.run`, `.press`, `useMateCommand`,
+the crew's `commands.send`) is exported only to the act module (`t3code/owner-map`), so a write
+cannot be sent without an act, whether the handler awaits or fires and forgets. A write nobody pressed
+(the automatic authorization) has its own named door. `toastManager` is exported only to the toast
+door. `t3code/press-through-owner` refuses a press handler outside the kit that is async, awaits or
+calls `void f()` and is not one of the acts; each act's working, unconfirmed and failed are key states
+of its flow (R28).
+
+**Before and after**
+
+|                                       | Today                                                          | After                    |
+| ------------------------------------- | -------------------------------------------------------------- | ------------------------ |
+| Places that keep a press's state      | 44 components (38 boolean, 6 keyed), 119 setters               | 1 projection, `actState` |
+| Places that decide a working word     | each component                                                 | the act's declaration    |
+| Toast calls                           | 130 in 52 files                                                | 1 door, 28 events        |
+| Ways to send a write from a component | 3 (submit, `useMateCommand`, `commands.send`) at 80 call sites | 1, `useAct`              |
+
+Deleted on the way: the 44 flags with their `try/finally`, `changeActs.ts`'s own machine,
+`useMateActions`' `busyKey`, `useStopPreviewBuild`'s toast, 102 toast calls and the
+`disabled={busy}` conditions they guard. Added: one projection, one hook, one toast door, a
+`Button` prop, `ActLine` and `ProcessStatus`. No request is added.
+
+**Order.** The unsure ones first (the Preview's Stop, Rebuild Preview, the Mate's verbs, the crew's
+Rebuild), then Accept and Merge, then the settings; each step deletes its flag and its toast. It ends
+when the write doors have no other caller.
+
+**Found on the way, the writer's:** two tabs pressing the crew's Rebuild its copy can run its setup
+twice (the crew's decider should refuse a recovery of a failure already gone).
+
+### Left out on purpose
+
+- **Optimistic success for a server write.** The object shows the act's word, never its outcome,
+  until the writer says so; acceptance, reflection and completion stay separate states (data layer).
+- **A percentage** where the writer does not report one: steps and time so far, not an invented bar.
+- **An activity centre or a notification inbox.** A process is seen on its object; the door's toast
+  links there.
+- **Locking across tabs and devices in the web**; the writer refuses.
+- **Automatic retry** of a write; the person gets the writer's one recovery.
+- **A state per component.** A surface may choose where it draws the act, not what the act is.
+
+### Principles
+
+- Response limits 0.1 / 1 / 10 s (Miller 1968, Card et al. 1991, Nielsen 1993): the situations' bounds,
+  the same-frame acknowledgement, the spinner at 1 s, a process past 10 s.
+- Visibility of system status and error messages near their source (Nielsen's heuristics 1 and 9;
+  locus of attention, Raskin 2000): a failure at its cause, the working word at the press.
+- Progress indicators (Myers 1985; Harrison et al. 2007): a looped indicator for seconds, steps and
+  elapsed time for minutes, no false precision.
+- Long-running operations as resources with a status and a cancel (Google AIP-151): a process is an
+  object, not a button state.
+- Toasts and snackbars are brief, non-critical and leave on a timer (Material 3; WCAG 2.2.1 Timing
+  Adjustable, 4.1.3 Status Messages): so not for failures that need an action.
+- One source of truth, derived state, never a mirror in a component; commands apart from the reads
+  that show their effect (CQRS): `actState` derives, the read ends the act. The data layer's own rule:
+  record the intent before sending, keep acceptance and reflection apart.
+- This document's own R6 (stepped spinner), R17 (`Failure size="line"`), R28 (key states).
