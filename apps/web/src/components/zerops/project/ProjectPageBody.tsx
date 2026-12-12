@@ -1,6 +1,6 @@
 /**
- * A project's own page, in the place page's frame: the project's overview, a signpost. Going live
- * or its production and stage, its Mates (each card opens its detail; one *Add a Mate* for either
+ * A project's own page, in the place page's frame: the project's overview, a signpost. Its
+ * production and stage, its Mates (each card opens its detail; one *Add a Mate* for either
  * kind) and the one card of what is set up once: who has access, merging, spend, code; last, the
  * project's quiet verbs (rename, delete).
  * The work itself (what waits on the person, changes, the next release) is the Board's. It reads
@@ -9,16 +9,13 @@
  */
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
-import { GlobeIcon } from "lucide-react";
 import { Fragment, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import { Card } from "~/components/ui/card";
-import { cn } from "~/lib/utils";
 
 import type { CanonicalEnvironmentRow as EnvironmentRow } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentSlotRow, FirstDeploy } from "@t3tools/client-runtime/zerops";
 import { firstDeployLine, firstDeployTone } from "@t3tools/client-runtime/zerops";
-import { environmentDoorLabel } from "~/zerops/putLive.logic";
 import { usePlaceLines } from "../system/usePlaceLines";
 import { comingKeyOf } from "~/zerops/projectsInventory";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
@@ -27,13 +24,11 @@ import { Button, InlineButton } from "../../ui/button";
 import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../../ui/dialog";
 import { Skeleton } from "../../ui/skeleton";
-import { Spinner } from "../../ui/spinner";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
 import {
-  ENVIRONMENT_NOT_ADDED,
-  firstAddress,
-  PRODUCTION_SETTING_UP,
+  PRODUCTION_OUTSIDE_MATE,
   STAGE_SETTING_UP,
+  type ProductionOffer,
 } from "@t3tools/client-runtime/zerops";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { ComingMateFace, drawn, matesOf, type FlowMateEntry } from "../projects/flowSteps";
@@ -50,7 +45,6 @@ import type {
 } from "../projects/ZeropsProjectsFlow";
 import { NextRelease, nextReleaseView, PlaceLine } from "../system";
 import { OverviewAddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
-import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
@@ -62,30 +56,15 @@ import {
   productionFirst,
 } from "./projectPage.logic";
 import { SetupCard } from "./SetupCard";
-import {
-  ALREADY_LIVE_ELSEWHERE,
-  ProductionOutside,
-  OutsideProductionForm,
-  type OutsideControl,
-} from "./OutsideProduction";
+import { OutsideProductionForm, type OutsideControl } from "./OutsideProduction";
+import { useProductionSlot } from "~/zerops/putLive";
+import { ProductionRow } from "../ProductionRow";
 import { DRAFT_MODE_HASH, MERGING_TITLE } from "../projectMerging/projectMerging.logic";
 import { flowProjectIds } from "../projects/ProjectCards";
 import { ProjectCreditLine } from "../projects/ProjectCreditLine";
 import { RealName } from "~/components/ui/real-name";
-import {
-  HERO,
-  HERO_ICON,
-  HERO_TEXT,
-  HERO_WHY,
-  PAGE,
-  PAGE_COLS,
-  PAGE_GROUP,
-  PAGE_MAIN,
-  PAGE_SIDE,
-  PAGE_WORDS,
-} from "./pageLayout";
+import { PAGE, PAGE_COLS, PAGE_GROUP, PAGE_MAIN, PAGE_SIDE, PAGE_WORDS } from "./pageLayout";
 import { Text } from "~/components/ui/text";
-import { Separator } from "~/components/ui/separator";
 import { SectionHeader } from "~/components/ui/section";
 
 /** What the page reads beyond the overview's group: the project's environments and its release. */
@@ -101,10 +80,12 @@ export interface ProjectPageFacts {
   readonly release: ReleaseOffer;
   /** HQ or this account is setting up an environment of this application. */
   readonly addingBlocked?: boolean | undefined;
-  /** The tier being added, from its press on until HQ holds it: its row says so in place of Add. */
-  readonly adding?: Parameters<ProjectPageFacts["onAdd"]>[0] | undefined;
-  /** *Add stage* or *Put it live*, pressed on a missing tier. */
-  readonly onAdd: (tier: EnvironmentRow["tier"]) => void;
+  /** A stage is being added, from its press on until HQ holds it: its row says so in place of Add. */
+  readonly addingStage?: boolean | undefined;
+  /** *Add stage*, pressed on a missing stage. */
+  readonly onAddStage: () => void;
+  /** What production's slot offers the reader (`ProductionOffer`): its one row draws it. */
+  readonly productionOffer: ProductionOffer;
   /** *Finish setup*, pressed on a half-made environment, by its project. */
   readonly onFinish: (id: string) => void;
   /** An environment of this application is being finished now. */
@@ -125,8 +106,8 @@ export interface ProjectPageFacts {
   /** "Ask <Mate> to fix it" on a place that is not well, where the person has a Mate to ask. */
   readonly fixOf?: ((line: PlaceLineData) => PlaceFix | undefined) | undefined;
   /**
-   * Saying its production is deployed outside Mate, changing its address or
-   * taking it back (`useAppOutsideProduction`): who may, and the press. Absent outside an account.
+   * Changing the address of a production said to be deployed outside Mate, or taking it back
+   * (`useAppOutsideProduction`): who may, and the press. Absent outside an account.
    */
   readonly outside?: OutsideControl | undefined;
 }
@@ -287,13 +268,15 @@ export function ProjectPageBody<T>({
 }
 
 /**
- * One card per place, production first: its line (which opens it) ending in its Sites and its
- * Vault, and on a place that is not well the person's Mate to ask; on production what its live release brought, then what goes to it
- * next — the page's one *Review release*, ready, on its way or refused, whoever started it — or,
- * where nothing goes next, its own note and a Put it live run. A project not live yet has Going
- * live in their place (`GoingLive`), a missing stage its optional row; a half-made place offers
- * *Finish setup*. Until HQ has told which environments exist, the places are the group's own lines, their
- * room held while none is read, so Mates and Changes never move down.
+ * One card, Production and stage, the same for a project not live yet and a live one, so the page
+ * keeps its shape from the first press to live: one row per place, production first, its line
+ * (which opens it) ending in its Sites and its Vault, and on a place that is not well the person's
+ * Mate to ask; on production what its live release brought, then what goes to it next — the page's
+ * one *Review release*, ready, on its way or refused, whoever started it. Production not live yet,
+ * or under a Put it live, is its one row with its one slot (`ProductionRow`); said to run outside
+ * Mate, its quiet line with *Change* in that slot. A missing stage is its optional row; a half-made
+ * place offers *Finish setup*. Until HQ has told which environments exist, the places are the
+ * group's own lines, their room held while none is read, so Mates and Changes never move down.
  */
 function ProjectPlaces<T>({
   entry,
@@ -308,7 +291,7 @@ function ProjectPlaces<T>({
 }) {
   const groupId = entry.group.groupId;
   const { environments } = facts;
-  const productionLine = lines.find(({ kind }) => kind === "production");
+  const productionSlot = useProductionSlot(groupId, facts.productionOffer);
   const slots = facts.hasMatePreview
     ? facts.slots.filter((slot) => slot.kind !== "slot" || slot.tier !== "stage")
     : facts.slots;
@@ -319,9 +302,8 @@ function ProjectPlaces<T>({
     onStage: props.cardPlaces?.(entry).releaseOnStage,
   };
   const view = nextReleaseView(nextInput);
-  // A release ready to go is offered only where the page's door offers it: a Put it live run
-  // releases the production it makes. One on its way, or refused, is said from the flow, whoever
-  // started it.
+  // A release ready to go is offered only where the page's door offers it. One on its way, or
+  // refused, is said from the flow, whoever started it.
   const next =
     view.kind === "none" ||
     (view.kind === "ready" &&
@@ -340,10 +322,9 @@ function ProjectPlaces<T>({
         <Brought brought={facts.brought} version={liveVersion(entry)} />
       )}
       {progressOnLine(line) ? null : next === null ? (
-        <>
-          {note === undefined ? null : <p className={PAGE_WORDS}>{note}</p>}
-          {props.renderProductionRun?.(entry)}
-        </>
+        note === undefined ? null : (
+          <p className={PAGE_WORDS}>{note}</p>
+        )
       ) : view.kind === "ready" ? (
         // The release is work: the Board asks it. Production keeps the fact, quietly.
         <p className={PAGE_WORDS} data-zerops-release-waits="">
@@ -402,38 +383,47 @@ function ProjectPlaces<T>({
       </span>
     );
   };
-  // Not live yet: production's empty slot is the Going live card, an empty stage slot its
-  // optional row; every other place keeps its own card under Places.
-  const productionSlot = facts.declared
-    ? facts.slots.find((slot) => slot.kind === "slot" && slot.tier === "production")
-    : undefined;
-  const stageSlot =
-    productionSlot === undefined
-      ? undefined
-      : slots.find((slot) => slot.kind === "slot" && slot.tier === "stage");
-  const placeSlots = productionFirst(slots).filter(
-    (slot) => slot !== productionSlot && slot !== stageSlot,
+  const productionLine = lines.find(({ kind }) => kind === "production");
+  /** Production's one row while it is not live here, or a Put it live runs (`ProductionRow`). */
+  const productionRow = (key: string) => (
+    <PlaceCard data-zerops-place="production" key={key}>
+      {entry.flow.production.kind === "outside" && productionSlot.slot.kind === "place" ? (
+        <PlaceLine
+          density="row"
+          line={productionLine ?? OUTSIDE_LINE}
+          trailing={
+            facts.outside?.editable === true ? (
+              <OutsideProductionForm
+                control={facts.outside}
+                current={{ address: entry.flow.production.addresses[0]?.url ?? null }}
+                name={entry.group.name}
+              />
+            ) : undefined
+          }
+        />
+      ) : (
+        <ProductionRow density="page" slot={productionSlot} />
+      )}
+    </PlaceCard>
   );
   const placeCard = (slot: EnvironmentSlotRow) => {
+    const tier = slot.kind === "devstage" ? "stage" : slot.tier;
+    // A Put it live under way, stopped or at its review is production's one row, whatever stands.
+    if (tier === "production" && (slot.kind === "slot" || productionSlot.slot.kind !== "place"))
+      return productionRow(slot.kind === "slot" ? "production" : slot.id);
     if (slot.kind === "slot") {
       // Its press went: the slot says it is being set up from then on, never Add again.
-      const adding = facts.adding === slot.tier;
+      const adding = facts.addingStage === true;
       return (
-        <PlaceCard data-zerops-place={slot.tier} key={slot.tier}>
+        <PlaceCard data-zerops-place="stage" key="stage">
           <PlaceLine
             density="row"
             line={{
               projectId: undefined,
-              kind: slot.tier,
+              kind: "stage",
               name: slot.name,
               dot: adding ? "releasing" : "none",
-              words: [
-                adding
-                  ? settingUpWords(slot.tier)
-                  : slot.tier === "stage"
-                    ? STAGE_IS_FOR
-                    : slot.line,
-              ],
+              words: [adding ? STAGE_SETTING_UP : STAGE_IS_FOR],
               trouble: false,
               addresses: [],
             }}
@@ -441,23 +431,19 @@ function ProjectPlaces<T>({
               slot.add && !adding ? (
                 <Button
                   disabled={facts.addingBlocked}
-                  onClick={() => {
-                    facts.onAdd(slot.tier);
-                  }}
+                  onClick={facts.onAddStage}
                   size="sm"
                   variant="secondary"
                 >
-                  {environmentDoorLabel(slot.tier, slot.name)}
+                  Add {slot.name.toLocaleLowerCase()}
                 </Button>
               ) : undefined
             }
           />
-          {slot.tier === "production" ? props.renderProductionRun?.(entry) : null}
         </PlaceCard>
       );
     }
     if (slot.kind === "devstage" || slot.kind === "creating" || slot.kind === "half-made") {
-      const tier = slot.kind === "devstage" ? "stage" : slot.tier;
       return (
         <PlaceCard data-zerops-place={tier} key={slot.id}>
           <PlaceLine
@@ -486,9 +472,6 @@ function ProjectPlaces<T>({
               ) : undefined
             }
           />
-          {/* A Put it live run stands under the production it is making, its failure and
-              its one fixing verb included. */}
-          {tier === "production" ? props.renderProductionRun?.(entry) : null}
         </PlaceCard>
       );
     }
@@ -538,204 +521,53 @@ function ProjectPlaces<T>({
     );
   };
   return (
-    <>
-      {productionSlot?.kind === "slot" ? (
-        <GoingLive
-          addingBlocked={facts.addingBlocked}
-          addingStage={facts.adding === "stage"}
-          name={entry.group.name}
-          onAdd={facts.onAdd}
-          outside={facts.outside}
-          production={productionSlot}
-          run={props.renderProductionRun?.(entry)}
-          stage={stageSlot?.kind === "slot" ? stageSlot : undefined}
-          productionOutside={
-            entry.flow.production.kind === "outside"
-              ? {
-                  address: entry.flow.production.addresses[0]?.url ?? null,
-                  line: productionLine?.addressVersion?.line ?? [],
-                  offeredAddress:
-                    productionLine === undefined
-                      ? undefined
-                      : firstAddress(productionLine.addresses, { kind: "application" }),
-                }
-              : undefined
-          }
-        />
-      ) : null}
-      {facts.declared && placeSlots.length === 0 ? null : (
-        <section
-          aria-labelledby="pp-places"
-          className={PAGE_GROUP}
-          data-zerops-surface="project-places"
-        >
-          <SectionHeader id="pp-places" title="Production and stage" />
-          <Card>
-            {!facts.declared ? (
-              lines.length === 0 ? (
-                <PlaceCard aria-busy="true" data-zerops-places-held="">
-                  <PlaceHeld />
-                </PlaceCard>
-              ) : (
-                lines.map((line) => (
-                  <PlaceCard
-                    data-zerops-place={line.kind}
-                    key={`${line.kind}:${line.projectId ?? line.name}`}
-                  >
-                    <PlaceLine
-                      density="row"
-                      groupId={groupId}
-                      line={line}
-                      sites={placeSitesOf(line, groupId) !== undefined}
-                      trailing={placeEnd(line)}
-                    />
-                    {line.kind === "production" ? productionTail(line, undefined) : null}
-                  </PlaceCard>
-                ))
-              )
-            ) : (
-              placeSlots.map(placeCard)
-            )}
-          </Card>
-        </section>
-      )}
-    </>
-  );
-}
-
-/**
- * A project with no production here: what putting it live gives, and its one verb;
- * a Put it live run stands in the card while it goes. Once somebody said its production is
- * deployed outside Mate (`productionOutside`), the same card is production's quiet row (`ProductionOutside`).
- * Whoever may say so does from the section's own action, as a side row's *Manage*: *Already live
- * elsewhere*, then *Change*. Under either, quiet and optional, a stage to try a change on first.
- */
-function GoingLive({
-  addingBlocked,
-  addingStage,
-  name,
-  production,
-  stage,
-  run,
-  onAdd,
-  outside,
-  productionOutside,
-}: {
-  readonly addingBlocked: ProjectPageFacts["addingBlocked"];
-  /** Its stage is being added: the optional row says so in place of its Add. */
-  readonly addingStage: boolean;
-  readonly name: string;
-  readonly production: Extract<EnvironmentSlotRow, { kind: "slot" }>;
-  readonly stage: Extract<EnvironmentSlotRow, { kind: "slot" }> | undefined;
-  readonly run: ReactNode;
-  readonly onAdd: ProjectPageFacts["onAdd"];
-  readonly outside: OutsideControl | undefined;
-  readonly productionOutside:
-    | {
-        readonly address: string | null;
-        readonly line: ReadonlyArray<string>;
-        readonly offeredAddress: AppAddress | undefined;
-      }
-    | undefined;
-}) {
-  return (
     <section
-      aria-labelledby="pp-golive"
+      aria-labelledby="pp-places"
       className={PAGE_GROUP}
-      data-zerops-surface="project-going-live"
+      data-zerops-surface="project-places"
     >
-      <SectionHeader
-        action={
-          outside?.editable === true ? (
-            <OutsideProductionForm
-              control={outside}
-              current={productionOutside ?? null}
-              name={name}
-            >
-              {productionOutside === undefined ? ALREADY_LIVE_ELSEWHERE : "Change"}
-            </OutsideProductionForm>
-          ) : undefined
-        }
-        id="pp-golive"
-        title={productionOutside === undefined ? "Going live" : "Production"}
-      />
-      <Card className="overflow-hidden" data-zerops-place="production">
-        {productionOutside === undefined ? (
-          <div className={HERO}>
-            <span aria-hidden="true" className={cn(HERO_ICON, "bg-primary/14 text-primary")}>
-              <GlobeIcon className="size-5" />
-            </span>
-            <div className={HERO_TEXT}>
-              <p className={HERO_WHY}>
-                Putting it live gives {name} a production of its own: its own address, and every
-                release after it.
-                {production.line === ENVIRONMENT_NOT_ADDED ? null : ` ${production.line}.`}
-                {production.unlock === undefined ? null : ` ${production.unlock}`}
-              </p>
-            </div>
-            {production.add ? (
-              <Button
-                className="max-sm:col-start-2 max-sm:justify-self-start"
-                disabled={addingBlocked}
-                onClick={() => {
-                  onAdd("production");
-                }}
+      <SectionHeader id="pp-places" title="Production and stage" />
+      <Card>
+        {!facts.declared ? (
+          lines.length === 0 ? (
+            <PlaceCard aria-busy="true" data-zerops-places-held="">
+              <PlaceHeld />
+            </PlaceCard>
+          ) : (
+            lines.map((line) => (
+              <PlaceCard
+                data-zerops-place={line.kind}
+                key={`${line.kind}:${line.projectId ?? line.name}`}
               >
-                {environmentDoorLabel("production", production.name)}
-              </Button>
-            ) : null}
-          </div>
+                <PlaceLine
+                  density="row"
+                  groupId={groupId}
+                  line={line}
+                  sites={placeSitesOf(line, groupId) !== undefined}
+                  trailing={placeEnd(line)}
+                />
+                {line.kind === "production" ? productionTail(line, undefined) : null}
+              </PlaceCard>
+            ))
+          )
         ) : (
-          <ProductionOutside
-            address={productionOutside.offeredAddress}
-            line={productionOutside.line}
-          />
-        )}
-        {/* What is under way (a first deploy); nothing under way draws no strip. */}
-        {drawn(run) ? <div className="px-5 pb-4 empty:hidden max-sm:px-4">{run}</div> : null}
-        {stage === undefined ? null : (
-          // A stage, optional, under it.
-          <>
-            <Separator />
-            <Text
-              className="flex min-w-0 items-center justify-between gap-4 px-5 py-3 max-sm:px-4"
-              data-zerops-place="stage"
-              render={<div />}
-              variant="remark"
-            >
-              {addingStage ? (
-                <span className="flex min-w-0 items-center gap-2">
-                  <Spinner size="sm" tone="busy" />
-                  <span>
-                    <strong className="font-medium text-foreground">{stage.name}</strong> ·{" "}
-                    {settingUpWords("stage").toLocaleLowerCase()}
-                  </span>
-                </span>
-              ) : (
-                <span>
-                  <strong className="font-medium text-foreground">{stage.name}</strong> · optional ·{" "}
-                  {STAGE_IS_FOR.toLocaleLowerCase()}
-                </span>
-              )}
-              {stage.add && !addingStage ? (
-                <Button
-                  disabled={addingBlocked}
-                  onClick={() => {
-                    onAdd("stage");
-                  }}
-                  size="sm"
-                  variant="secondary"
-                >
-                  {environmentDoorLabel("stage", stage.name)}
-                </Button>
-              ) : null}
-            </Text>
-          </>
+          productionFirst(slots).map(placeCard)
         )}
       </Card>
     </section>
   );
 }
+
+/** Production said to run outside Mate, before its place's line is read. */
+const OUTSIDE_LINE: PlaceLineData = {
+  projectId: undefined,
+  kind: "production",
+  name: "production",
+  dot: "none",
+  words: [PRODUCTION_OUTSIDE_MATE],
+  trouble: false,
+  addresses: [],
+};
 
 /** A place's line held while none is read: its room, and nothing that will be taken back. */
 function PlaceHeld() {
@@ -748,10 +580,6 @@ function PlaceHeld() {
 
 /** What a stage is for, where the project has none yet. */
 const STAGE_IS_FOR = "A place to try a change before production";
-
-/** A tier's slot from its press on, until HQ holds what it adds. */
-const settingUpWords = (tier: NonNullable<ProjectPageFacts["adding"]>) =>
-  tier === "stage" ? STAGE_SETTING_UP : PRODUCTION_SETTING_UP;
 
 /** What production runs, as its version names it. */
 function liveVersion<T>(entry: ProjectsFlowGroup<T>): string | undefined {

@@ -14,7 +14,6 @@ import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { PRODUCTION_RELEASING } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
-import { environmentDoorLabel, PUT_LIVE_AFTER_CREATION } from "~/zerops/putLive.logic";
 import { ChevronLeftIcon, ChevronRightIcon, PackageIcon, PlusIcon } from "lucide-react";
 import {
   createContext,
@@ -61,6 +60,8 @@ import { PlaceLine } from "../system/PlaceLine";
 import { placeVaultOf, type PlaceVault } from "../vault/placeVault.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
 import { SectionAction } from "../system/SectionAction";
+import { useProductionSlot } from "~/zerops/putLive";
+import { ProductionRow } from "../ProductionRow";
 import { CardBoard } from "./CardBoard";
 import { CardMoreLink } from "./CardMoreLink";
 import type {
@@ -457,33 +458,18 @@ function settingUpLine(line: PlaceLineData, settingUp: StageSettingUp | undefine
   };
 }
 
-/**
- * Production's line while a release this tab sent is on its way: said once, with the clock of the
- * run that sent it.
- */
-function releaseClock(line: PlaceLineData, since: number | undefined): PlaceLineData {
-  return line.dot === "releasing" && since !== undefined ? { ...line, clock: { since } } : line;
-}
-
-/**
- * What a card says where a place is not there to open: "Not live yet", "No stage" — a hollow dot
- * and quiet words, in a place line's room. `verb` is the one press that makes the place (*Put it
- * live*), at the line's end: taller than the line, it overhangs it, so the line keeps a place
- * line's height and the card does not move when the place comes.
- */
-function QuietPlace({ children, verb }: { readonly children: string; readonly verb?: ReactNode }) {
+/** What a card says where a stage is not there to open: "No stage", a hollow dot, quiet words. */
+function QuietPlace({ children }: { readonly children: string }) {
   return (
     <Text
-      className="flex min-h-5 min-w-0 items-center gap-2"
+      // A place line's gap (`PlaceLine`): "No stage" stands on Production's edge.
+      className="flex min-h-5 min-w-0 items-center gap-1"
       render={<div />}
       variant="description"
       data-zerops-place-quiet=""
     >
       <PlaceDot dot="none" />
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {verb === undefined || verb === null ? null : (
-        <span className="-my-1 flex shrink-0">{verb}</span>
-      )}
     </Text>
   );
 }
@@ -735,8 +721,8 @@ function StopReads<T>({ entry }: { readonly entry: ProjectsFlowGroup<T> }) {
 
 /**
  * A project's card, top to bottom: its name, which opens its page, and its ···; production and
- * each stage, one line each, which open the place — or "Not live yet", with *Put it live* at its
- * end; what waits on the viewer, lifted; its Board's In progress and Backlog (`CardBoard`); and its
+ * each stage, one line each, which open the place — production's one slot holding *Put it live*,
+ * its run or its address (`ProductionRow`); what waits on the viewer, lifted; its Board's In progress and Backlog (`CardBoard`); and its
  * Mates. Its changes, its history and production's rarer verbs are on its pages and in its ··· (P2).
  */
 function ProjectCard<T>({
@@ -771,15 +757,12 @@ function ProjectCard<T>({
     (flow.creatingStages.length > 0 || settingUp !== undefined);
   const addMate = props.addMate?.(entry);
   const lines = usePlaceLines(flow, placeFacts, false).map((line) =>
-    line.kind === "stage" && settingUp !== undefined
-      ? settingUpLine(line, settingUp)
-      : line.kind === "production"
-        ? releaseClock(line, placeFacts?.releaseSince)
-        : line,
+    line.kind === "stage" && settingUp !== undefined ? settingUpLine(line, settingUp) : line,
   );
   const production = lines.find((line) => line.kind === "production");
   const notLive = flow.production.kind === "absent";
-  const putLive = notLive ? props.setUpProduction?.(entry) : undefined;
+  // Production's one slot (`ProductionRow`): Put it live and its run, or its own line.
+  const slot = useProductionSlot(group.groupId, props.productionOffer?.(entry) ?? "none");
   // A broken production first, the most urgent; then its Mates' asks; then its changes to review.
   const broken =
     production !== undefined && (production.dot === "down" || production.dot === "failed")
@@ -897,46 +880,11 @@ function ProjectCard<T>({
             className="mt-2 grid gap-0.5 px-1.5 pointer-coarse:gap-4 pointer-coarse:[&_[data-zerops-place-address]]:relative pointer-coarse:[&_[data-zerops-place-address]]:after:absolute pointer-coarse:[&_[data-zerops-place-address]]:after:-inset-x-1 pointer-coarse:[&_[data-zerops-place-address]]:after:-inset-y-2 pointer-coarse:[&_[data-zerops-place-name]]:relative pointer-coarse:[&_[data-zerops-place-name]]:after:absolute pointer-coarse:[&_[data-zerops-place-name]]:after:-inset-x-1 pointer-coarse:[&_[data-zerops-place-name]]:after:-inset-y-2"
             data-zerops-surface="card-places"
           >
-            {notLive || production === undefined ? (
-              <>
-                <QuietPlace
-                  verb={
-                    putLive === undefined ? undefined : (
-                      <Button
-                        aria-describedby={
-                          putLive === "busy" ? `${group.groupId}-put-live-why` : undefined
-                        }
-                        data-zerops-place-setup="production"
-                        disabled={putLive === "busy"}
-                        onClick={putLive === "busy" ? undefined : putLive}
-                        size="sm"
-                        variant="secondary"
-                      >
-                        {environmentDoorLabel("production", "production")}
-                      </Button>
-                    )
-                  }
-                >
-                  Not live yet
-                </QuietPlace>
-                {putLive === "busy" ? (
-                  // Why Put it live stands off, under the line that carries it, in from its dot.
-                  <Text
-                    className="m-0 ps-4"
-                    render={<p />}
-                    variant="note"
-                    id={`${group.groupId}-put-live-why`}
-                    role="status"
-                  >
-                    {PUT_LIVE_AFTER_CREATION}
-                  </Text>
-                ) : null}
-              </>
+            {notLive || production === undefined || slot.slot.kind !== "place" ? (
+              <ProductionRow density="card" slot={slot} />
             ) : (
               <CardPlace groupId={group.groupId} line={production} onVault={props.openPlaceVault} />
             )}
-            {/* A release or Put it live run is production's, never a Mate's conversation's. */}
-            {props.renderProductionRun?.(entry)}
             {lines
               .filter((line) => line.kind === "stage")
               .map((line) =>

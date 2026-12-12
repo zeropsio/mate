@@ -1,25 +1,17 @@
-import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 /**
- * *Put it live*: the one step from a Mate's first result to an app people can open (the golden
- * path's G6 → G7 → G8). One sheet says what goes live and where — what is merged — one press makes
- * the project's production and releases to it; one line on production says how far HQ got, on
- * every device, its words replacing each other in place; and it ends on the release it runs.
+ * *Put it live*: the one step from a Mate's first result to an app people can open. Two doors
+ * offer it, production's row on the overview card and on the project page, each from one slot at
+ * the row's end (`productionSlotOf`); its sheet is the release sheet's steps from ready to live
+ * (`putLiveSheetOf`), with one other answer, that production already runs elsewhere. HQ makes
+ * production and releases to it as its `put_live` operation, which every device reads alike.
  *
- * It replaces the path the onboarding run walked: a question after the merge (*Add stage* / *Add
- * production* / *Not now*) that left the conversation for the projects page, a two-page form
- * that asked again what it had been told, a checklist on the page, a *Review release* door offered
- * before production could take one, and a release sheet that ended on *Put it on your domain*.
- * Stage stays a later choice, from the project.
- *
- * Pure: what is offered, what the sheet says, and where HQ's run of it stands. The one start is
- * the host's (`PlaceSheetHost`); HQ makes production and releases to it as its `put_live` operation.
+ * Pure: what each door's slot holds, what the sheet says and offers, and where HQ's run stands.
  */
-import {
-  hqOperationOf,
-  operationFailureWords,
-  type WaitingWords,
-} from "@t3tools/client-runtime/data";
+import { hqOperationOf, operationFailureWords } from "@t3tools/client-runtime/data";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import type { ProductionOffer } from "@t3tools/client-runtime/zerops";
+import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import type { WaitingWords } from "@t3tools/client-runtime/data";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 import {
@@ -29,284 +21,8 @@ import {
   serviceTypeWords,
 } from "@t3tools/client-runtime/zerops";
 
-// ---------------------------------------------------------------------------
-// The offer
-// ---------------------------------------------------------------------------
-
-/** Why *Put it live* waits while another environment of the page is being set up. */
+/** Why a setup waits while another environment of the application is being set up. */
 export const PUT_LIVE_AFTER_CREATION = "Another environment is being set up first.";
-
-/**
- * What a project's door to an environment it lacks says: production's puts the app live, a stage's
- * adds it, each in one step over the page (`PlaceSheetHost`).
- */
-export function environmentDoorLabel(tier: "stage" | "production", name: string): string {
-  return tier === "production" ? "Put it live" : `Add ${name.toLocaleLowerCase()}`;
-}
-
-// ---------------------------------------------------------------------------
-// The sheet
-// ---------------------------------------------------------------------------
-
-export interface PutLiveSheetModel {
-  readonly title: string;
-  /**
-   * What goes live: the change's title and at most three plain lines of what it does; `undefined`
-   * while what is merged is read, the sheet standing in for it and its button waiting.
-   */
-  readonly what: { readonly title: string; readonly lines: ReadonlyArray<string> } | undefined;
-  readonly where: {
-    readonly name: string;
-    readonly line: string;
-    /**
-     * What production gets, from the project's setup files: each service the press creates,
-     * billed by Zerops — the press approves them, so the sheet names them (HQ refuses a release
-     * that creates services nobody saw). `undefined` while the setup files are read.
-     */
-    readonly creates: ReadonlyArray<PutLiveService> | undefined;
-    /**
-     * Who production is for, asked before anything is made: each answer with what it makes. Empty
-     * where there is nothing to make it from; `undefined` while the setup files are read.
-     */
-    readonly shapes: ReadonlyArray<PutLiveShapeChoice> | undefined;
-    /** The answer picked; none is picked for the person. */
-    readonly shape: ProductionShape | undefined;
-  };
-  /** Stage, offered for later — never asked now; none where the application holds one. */
-  readonly later: string | undefined;
-  readonly button: string;
-  /** Why the button waits, where it does: the setup files being read, or none to make it from. */
-  readonly hold: string | undefined;
-  /** Pressed here: the run is under way and the button says so (`putLiveSheetUnderWay`). */
-  readonly busy?: true | undefined;
-  /** Why HQ did not take the last press, said beside the button, which is pressed again. */
-  readonly refused?: string | undefined;
-  /** HQ holds production: the button leads to it, and nothing here starts another. */
-  readonly placed?: true | undefined;
-  /** Whether the project's own form for production is offered from the sheet. */
-  readonly setUpYourself?: boolean | undefined;
-  /** Whether the sheet offers saying production is already live elsewhere, instead of here. */
-  readonly alreadyLive?: boolean | undefined;
-}
-
-/** One answer to who production is for, and what it makes, in the person's words. */
-export interface PutLiveShapeChoice {
-  readonly shape: ProductionShape;
-  readonly title: string;
-  readonly line: string;
-  /** How many copies run and on which core package: the difference in what it costs, truly said. */
-  readonly meta: string;
-}
-
-/** A service the press creates in production: its hostname, and what it runs in people's words. */
-export interface PutLiveService {
-  readonly hostname: string;
-  /** "PostgreSQL 18", "Bun 1.4", "Object storage". */
-  readonly kind: string;
-}
-
-const MAX_LINES = 3;
-
-/**
- * At most three plain lines of what a change does, from its description: its bullets first — each
- * by the name it leads with ("Tea finder — pick a blend by mood…" → "Tea finder"), the
- * review saying the rest — else its sentences; no headings, pictures, code or Markdown marks.
- */
-export function putLiveLines(description: string | undefined): ReadonlyArray<string> {
-  if (description === undefined) return [];
-  const lines: Array<string> = [];
-  const bullets: Array<string> = [];
-  let fenced = false;
-  for (const raw of description.split(/\r?\n/u)) {
-    const line = raw.trim();
-    if (line.startsWith("```")) {
-      fenced = !fenced;
-      continue;
-    }
-    if (fenced || line === "" || line.startsWith("#") || line.startsWith(">")) continue;
-    if (/^!\[[^\]]*\]\([^)]*\)$/u.test(line)) continue;
-    const bullet = /^(?:[-*+]|\d+[.)])\s+(.*)$/u.exec(line);
-    const text = plain(bullet === null ? line : (bullet[1] ?? ""));
-    if (text === "") continue;
-    if (bullet === null) lines.push(text);
-    else bullets.push(/^(.{2,48}?)(?:\s[—–-]\s|:\s)/u.exec(text)?.[1] ?? text);
-  }
-  return (bullets.length > 0 ? bullets : lines).slice(0, MAX_LINES);
-}
-
-function plain(text: string): string {
-  return text
-    .replace(/!\[[^\]]*\]\([^)]*\)/gu, "")
-    .replace(/\[([^\]]*)\]\([^)]*\)/gu, "$1")
-    .replace(/(\*\*|__)(.*?)\1/gu, "$2")
-    .replace(/(^|\W)[*_](\S.*?\S|\S)[*_](?=\W|$)/gu, "$1$2")
-    .replace(/`([^`]*)`/gu, "$1")
-    .replace(/\s+/gu, " ")
-    .trim();
-}
-
-const PUT_LIVE_LATER = "Want somewhere to test first? Add a stage later from the project.";
-const RECIPE_READING = "Reading how the project runs…";
-export const CHOOSE_SHAPE = "Choose who it's for";
-const SETUP_MISSING =
-  "The project has no setup files for production yet: ask the Mate to add them.";
-const SETUP_UNREADABLE = "The project's setup files can't be read right now.";
-
-const NO_CHANGES = "No reviewed changes in this release.";
-
-const PUT_LIVE_WHERE = {
-  name: "Production",
-  line: "Its own address, ready in a few minutes.",
-};
-
-/**
- * The sheet lists the changes HQ offers for the first release. Its contents stay unknown until
- * the offer arrives. An offer can carry commits outside reviewed changes.
- */
-export function putLiveSheet(input: {
-  readonly project: string;
-  /** `undefined` while the offer is read. */
-  readonly changes:
-    | ReadonlyArray<{
-        readonly title: string;
-        readonly description?: string | undefined;
-      }>
-    | undefined;
-  /** The production recipe, as read (`useZeropsGroupRecipe`). */
-  readonly recipe: "loading" | "present" | "absent" | "unreadable";
-  /** The services the recipe creates in production; `undefined` while it is read. */
-  readonly creates?: ReadonlyArray<PutLiveService> | undefined;
-  /** Who production may be for, from the recipe (`putLiveShapes`); `undefined` while it is read. */
-  readonly shapes?: ReadonlyArray<PutLiveShapeChoice> | undefined;
-  readonly shape?: ProductionShape | undefined;
-  /** Whether the application holds a stage; `undefined` while its environments are read. */
-  readonly stageHeld: boolean | undefined;
-}): PutLiveSheetModel {
-  const { changes } = input;
-  const later = input.stageHeld === false ? PUT_LIVE_LATER : undefined;
-  const shapes = input.recipe === "loading" ? undefined : (input.shapes ?? []);
-  const where = {
-    ...PUT_LIVE_WHERE,
-    creates: input.recipe === "loading" ? undefined : (input.creates ?? []),
-    shapes,
-    shape: input.shape,
-  };
-  if (changes === undefined)
-    return {
-      title: `Put ${input.project} live`,
-      what: undefined,
-      where,
-      later,
-      button: "Put it live",
-      hold: undefined,
-    };
-  const [first] = changes;
-  const what =
-    first === undefined
-      ? { title: NO_CHANGES, lines: [] }
-      : changes.length === 1
-        ? { title: first.title, lines: putLiveLines(first.description) }
-        : {
-            title: `${changes.length} changes`,
-            lines: changes.slice(0, MAX_LINES).map((change) => change.title),
-          };
-  return {
-    title: `Put ${input.project} live`,
-    what,
-    where,
-    later,
-    button: "Put it live",
-    hold:
-      input.recipe === "present"
-        ? shapes !== undefined && shapes.length > 0 && input.shape === undefined
-          ? CHOOSE_SHAPE
-          : undefined
-        : input.recipe === "loading"
-          ? RECIPE_READING
-          : input.recipe === "absent"
-            ? SETUP_MISSING
-            : SETUP_UNREADABLE,
-  };
-}
-
-/**
- * The sheet while its project's run is under way: pressed here, its button says it is going live
- * for the moment the sheet stays; a run somebody started before the sheet opened is already on its
- * way, and its button waits.
- */
-export function putLiveSheetUnderWay(
-  model: PutLiveSheetModel,
-  input: { readonly pressedHere: boolean },
-): PutLiveSheetModel {
-  return input.pressedHere
-    ? { ...model, button: "Putting it live…", busy: true, hold: undefined }
-    : { ...model, hold: "It's already on its way." };
-}
-
-const OTHER_SETUP = "Another setup on this application is running.";
-const GIT_ONLY = "Production can be added here only as a Git branch.";
-
-/**
- * The sheet as HQ's answers stand now, on any device: pressed here, its run; HQ holding production,
- * the way to it, for a press elsewhere may have made it while this sheet stood open; else HQ's run,
- * another setup, what HQ offers, and why the button waits.
- */
-export function putLiveSheetNow(
-  model: PutLiveSheetModel,
-  input: {
-    readonly pressedHere: boolean;
-    /** HQ's `put_live` operation runs on the application. */
-    readonly going: boolean;
-    /** HQ holds a production of the application. */
-    readonly placed: boolean;
-    readonly otherSetup: boolean;
-    /** HQ offers a Zerops production; `undefined` before it says. */
-    readonly zeropsProduction: boolean | undefined;
-    /** HQ offers the project's own form for production. */
-    readonly setUpOffered: boolean;
-    /** The person may say production is deployed outside Mate (`useAppOutsideProduction`). */
-    readonly outsideOffered: boolean;
-    readonly waits: string | undefined;
-    readonly refused: string | undefined;
-  },
-): PutLiveSheetModel {
-  if (input.pressedHere)
-    return {
-      ...putLiveSheetUnderWay(model, { pressedHere: true }),
-      setUpYourself: false,
-      alreadyLive: false,
-    };
-  if (input.placed)
-    return {
-      ...model,
-      what: model.what ?? { title: "Production is made", lines: [] },
-      where: {
-        ...model.where,
-        line: "It's made. Its release shows on the project.",
-        creates: [],
-        shapes: [],
-      },
-      later: undefined,
-      button: "See progress",
-      hold: undefined,
-      refused: undefined,
-      placed: true,
-      setUpYourself: false,
-      alreadyLive: false,
-    };
-  if (input.going)
-    return {
-      ...putLiveSheetUnderWay(model, { pressedHere: false }),
-      setUpYourself: false,
-      alreadyLive: false,
-    };
-  const offers = { setUpYourself: input.setUpOffered, alreadyLive: input.outsideOffered };
-  if (input.otherSetup) return { ...model, hold: OTHER_SETUP, ...offers };
-  if (input.zeropsProduction === false) return { ...model, hold: GIT_ONLY, ...offers };
-  if (input.waits !== undefined && model.hold === undefined)
-    return { ...model, hold: input.waits, ...offers };
-  return { ...model, refused: input.refused, ...offers };
-}
 
 // ---------------------------------------------------------------------------
 // The run
@@ -317,7 +33,7 @@ export function putLiveSheetNow(
  * navigation shows it on the application to every device (`hqOperationOf`). Nothing of it runs or
  * is remembered in a tab.
  *
- * - `going` — HQ makes production, or, `releasing`, releases to it, since `since`.
+ * - `going` — HQ makes production, or, `releasing`, releases to it; started at `startedAt` by `by`.
  * - `review` — production is made, and its release creates something the press did not approve or
  *   reads a value production's vault lacks: the person decides it in the release's review.
  * - `waiting` — it waits for its maker: their Continue (`id`) carries it on.
@@ -328,7 +44,9 @@ export type PutLiveStanding =
   | {
       readonly kind: "going";
       readonly releasing: boolean;
-      readonly since: number | undefined;
+      readonly startedAt: number | undefined;
+      /** Its maker's Zerops user id (HQ's `madeBy`). */
+      readonly by: string | undefined;
     }
   | { readonly kind: "review" }
   | {
@@ -358,11 +76,12 @@ export function putLiveOf(operation: HqOperation | undefined): PutLiveStanding {
     case "none":
       return NOT_PUT_LIVE;
     case "going": {
-      const since = operation === undefined ? Number.NaN : Date.parse(operation.at);
+      const started = operation === undefined ? Number.NaN : Date.parse(operation.acceptedAt);
       return {
         kind: "going",
         releasing: operation !== undefined && RELEASING_PHASES.has(operation.phase),
-        since: Number.isNaN(since) ? undefined : since,
+        startedAt: Number.isNaN(started) ? undefined : started,
+        by: operation?.madeBy,
       };
     }
     case "needs":
@@ -387,42 +106,246 @@ export function putLiveOf(operation: HqOperation | undefined): PutLiveStanding {
   }
 }
 
-/** What production's line says of a *Put it live*: its title, and its step or why it stopped. */
-export function putLiveProgress(
-  project: string,
-  standing: Exclude<PutLiveStanding, { readonly kind: "none" }>,
-): { readonly title: string; readonly step: string } {
+/**
+ * How far a run is, as its row's meter counts it: the press and every step before production
+ * answers (setting production up, then its release's build, deploy and check), how many are done.
+ */
+export function putLiveMeter(
+  standing: Extract<PutLiveStanding, { readonly kind: "going" }>,
+  steps: ReadonlyArray<RolloutStep> | undefined,
+): { readonly done: number; readonly total: number } {
+  const own = (steps ?? []).filter((step) => step.name !== "live");
+  const released = own.filter((step) => step.state === "done").length;
+  return { done: 1 + (standing.releasing ? 1 + released : 0), total: 2 + Math.max(3, own.length) };
+}
+
+// ---------------------------------------------------------------------------
+// The doors
+// ---------------------------------------------------------------------------
+
+/**
+ * What production's row holds in its one slot, on the overview card and the project page alike:
+ *
+ * - `offer` — *Put it live*, which opens the sheet;
+ * - `who-can` — who may put it live, where HQ refuses the reader;
+ * - `nothing-yet` — nothing is merged to put live yet;
+ * - `run` — the run's step, its meter and its clock; the row opens the sheet;
+ * - `review` — its release waits for the reader's review, one press to it;
+ * - `waiting` — it waits for its maker, whose press is Continue;
+ * - `again` — it stopped: *Put it live again*, where the reader may, opens the sheet at the step
+ *   that stopped;
+ * - `place` — production's own line says the rest: live with its address, outside Mate, made with
+ *   nothing deployed, or not read yet; no offer stands in it.
+ */
+export type ProductionSlot =
+  | { readonly kind: "offer" }
+  | { readonly kind: "who-can" }
+  | { readonly kind: "nothing-yet" }
+  | {
+      readonly kind: "run";
+      /** Setting production up, or releasing to it. */
+      readonly step: "setting-up" | "releasing";
+      readonly meter: { readonly done: number; readonly total: number };
+      readonly since: number | undefined;
+    }
+  | { readonly kind: "review" }
+  | { readonly kind: "waiting"; readonly press: string | undefined }
+  | { readonly kind: "again"; readonly may: boolean }
+  | { readonly kind: "place" };
+
+/** The slot's words, the same on both doors. */
+export const PRODUCTION_SLOT_WORDS = {
+  notLive: "Not live yet",
+  putLive: "Put it live",
+  whoCan: "An Owner or Admin can put it live",
+  nothingYet: "Nothing to put live yet",
+  settingUp: "Setting up Production",
+  /** The same where the row already names Production. */
+  settingUpNamed: "Setting up",
+  releasing: "Putting it live",
+  review: "Waits for your review",
+  reviewPress: "Review release",
+  onHold: "On hold",
+  failed: "Didn't go live",
+  again: "Put it live again",
+} as const;
+
+/**
+ * The one rule for production's slot (`ProductionSlot`), read by both doors: a run HQ shows on the
+ * application first, whatever production stands as meanwhile; then, where production is not held,
+ * what HQ offers the reader (`ProductionOffer`); else production's own line.
+ */
+export function productionSlotOf(input: {
+  readonly standing: PutLiveStanding;
+  readonly offer: ProductionOffer;
+  /** Production's release steps in production, while the run releases to it. */
+  readonly steps?: ReadonlyArray<RolloutStep> | undefined;
+}): ProductionSlot {
+  const { standing } = input;
   switch (standing.kind) {
     case "going":
       return {
-        title: `Putting ${project} live`,
-        step: productionStanding(
-          standing.releasing ? { outcome: { kind: "releasing" } } : { chip: { state: "creating" } },
-        ).text,
+        kind: "run",
+        step: standing.releasing ? "releasing" : "setting-up",
+        meter: putLiveMeter(standing, input.steps),
+        since: standing.startedAt,
       };
     case "review":
-      return {
-        title: `Review ${project}'s first release`,
-        step: "Production is made. Its release waits for your review.",
-      };
+      return { kind: "review" };
     case "waiting":
-      return {
-        title: `Putting ${project} live is on hold`,
-        step: standing.yours
-          ? standing.line
-          : "It waits for the person who started it to continue it.",
-      };
+      return { kind: "waiting", press: standing.yours ? standing.press : undefined };
     case "failed":
-      return {
-        title: `Couldn't put ${project} live`,
-        step: operationFailureWords(standing.failure),
-      };
+      return { kind: "again", may: input.offer === "offered" };
+    case "none":
+      switch (input.offer) {
+        case "offered":
+          return { kind: "offer" };
+        case "refused":
+          return { kind: "who-can" };
+        case "nothing-yet":
+          return { kind: "nothing-yet" };
+        case "none":
+          return { kind: "place" };
+      }
   }
 }
 
 // ---------------------------------------------------------------------------
-// What the press approves
+// The sheet
 // ---------------------------------------------------------------------------
+
+/**
+ * Where the sheet stands, from ready to live: its steps stay the same rows throughout, so nothing
+ * moves; only their marks and the press's slot change.
+ */
+export type PutLiveAt = "ready" | "running" | "review" | "waiting" | "failed" | "live";
+
+export interface PutLiveSheetView {
+  readonly at: PutLiveAt;
+  readonly title: string;
+  /**
+   * The press on the reader's step: Put it live, or again; the review; the maker's Continue.
+   * `held` while it waits (who it is for not answered, or `hold`). None where nothing is theirs.
+   */
+  readonly press:
+    | {
+        readonly act: "put-live" | "review" | "continue";
+        readonly label: string;
+        readonly held: boolean;
+      }
+    | undefined;
+  /** Why the press waits, beyond who it is for, said once under the steps. */
+  readonly hold: string | undefined;
+  /** *Already live elsewhere…* stands beside the press: the sheet's one other answer. */
+  readonly elsewhere: boolean;
+  /** Who it is for may still be answered; once pressed, the answer stands as a fact. */
+  readonly shapeOpen: boolean;
+}
+
+/** The sheet's titles, by where it stands; a live one names its version. */
+const SHEET_TITLE: { readonly [At in Exclude<PutLiveAt, "live">]: string } = {
+  ready: "Put it live",
+  running: "Putting it live",
+  review: PRODUCTION_SLOT_WORDS.review,
+  waiting: PRODUCTION_SLOT_WORDS.onHold,
+  failed: PRODUCTION_SLOT_WORDS.failed,
+};
+
+/**
+ * What the sheet says and offers now, on any device: HQ's run first — under way (or pressed here,
+ * before HQ shows it), at its review, waiting for its maker, stopped; with no run, live where HQ
+ * holds production, else ready. The press is the reader's only where HQ offers them production
+ * (`offered`); it waits for who it is for where the setup files ask it (`shapes`), and for `hold`.
+ */
+export function putLiveSheetOf(input: {
+  readonly standing: PutLiveStanding;
+  /** Pressed here, and HQ has not answered yet. */
+  readonly pressedHere: boolean;
+  /** HQ holds the application's production. */
+  readonly placed: boolean;
+  /** The version production runs, once live. */
+  readonly version: string | undefined;
+  /** HQ offers the reader production (`ProductionOffer` `offered`, or offered before a stop). */
+  readonly offered: boolean;
+  /** How many answers to who it is for the setup files give; `undefined` while read. */
+  readonly shapes: number | undefined;
+  readonly shape: ProductionShape | undefined;
+  /** Why the press waits, where it does beyond who it is for. */
+  readonly hold: string | undefined;
+  /** The reader may say production runs elsewhere. */
+  readonly elsewhereOffered: boolean;
+}): PutLiveSheetView {
+  const { standing } = input;
+  const view = (at: PutLiveAt, rest: Partial<PutLiveSheetView> = {}): PutLiveSheetView => ({
+    at,
+    title: at === "live" ? liveTitle(input.version) : SHEET_TITLE[at],
+    press: undefined,
+    hold: undefined,
+    elsewhere: false,
+    shapeOpen: false,
+    ...rest,
+  });
+  const putLive = (label: string) => ({
+    press: {
+      act: "put-live" as const,
+      label,
+      held:
+        input.hold !== undefined ||
+        input.shapes === undefined ||
+        (input.shapes > 0 && input.shape === undefined),
+    },
+    hold: input.hold,
+    elsewhere: input.elsewhereOffered,
+    shapeOpen: true,
+  });
+  if (input.pressedHere || standing.kind === "going") return view("running");
+  switch (standing.kind) {
+    case "review":
+      return view("review", {
+        press: { act: "review", label: PRODUCTION_SLOT_WORDS.reviewPress, held: false },
+      });
+    case "waiting":
+      return view("waiting", {
+        press:
+          standing.yours && standing.press !== undefined
+            ? { act: "continue", label: standing.press, held: false }
+            : undefined,
+        hold: standing.yours ? standing.line : WAITS_FOR_MAKER,
+      });
+    case "failed":
+      return view("failed", input.offered ? putLive(PRODUCTION_SLOT_WORDS.again) : {});
+    case "none":
+      if (input.placed) return view("live");
+      return view("ready", input.offered ? putLive(PRODUCTION_SLOT_WORDS.putLive) : {});
+  }
+}
+
+const WAITS_FOR_MAKER = "It waits for the person who started it to continue it.";
+
+const liveTitle = (version: string | undefined) =>
+  version === undefined ? "It's live" : `${version} is live`;
+
+/** What stopped a run, on the step it stopped at: HQ's failure in plain words. */
+export const putLiveCause = (failure: HqOperationFailure): string => operationFailureWords(failure);
+
+// ---------------------------------------------------------------------------
+// Who it is for, and what the press approves
+// ---------------------------------------------------------------------------
+
+/** One answer to who production is for: its name, and the figures that tell it apart. */
+export interface PutLiveShapeChoice {
+  readonly shape: ProductionShape;
+  readonly title: string;
+  /** How many copies run, and whether Zerops bills for them: "3 copies · free". */
+  readonly figures: string;
+}
+
+/** A service the press creates in production: its hostname, and what it runs in people's words. */
+export interface PutLiveService {
+  readonly hostname: string;
+  /** "PostgreSQL 18", "Bun 1.4", "Object storage". */
+  readonly kind: string;
+}
 
 /**
  * The services production's recipe creates, as the sheet names them before the press: each type in
@@ -449,17 +372,15 @@ export function highlyAvailableCopies(type: string): number | undefined {
 }
 
 /**
- * The two answers to who production is for, from its setup files: each says what it makes and
- * how many copies run, and on which core package — the honest difference in cost, since no price
- * list the client can read exists (a resource's price depends on what autoscaling gives it).
- * Trying it out runs one copy of each part; for real customers the services the files make highly
- * available stay so, and each runtime runs on at least two copies.
+ * The two answers to who production is for, from its setup files, by their figures alone: how
+ * many copies run and whether they are paid — the honest difference in cost, since no price list
+ * the client can read exists. Trying it out runs one copy of each part on the free core package;
+ * for real customers the services the files make highly available stay so, and each runtime runs
+ * on at least two copies, on the paid one.
  */
 export function putLiveShapes(yaml: string): ReadonlyArray<PutLiveShapeChoice> {
   const running = recipeTierRunning(yaml) ?? [];
   if (running.length === 0) return [];
-  const kinds = new Map(putLiveServices(yaml).map(({ hostname, kind }) => [hostname, kind]));
-  const resilient = running.filter((service) => !service.runtime && service.highlyAvailable);
   const counted = running.map((service) =>
     service.runtime
       ? Math.max(service.copies, COPIES_FOR_CUSTOMERS)
@@ -469,28 +390,12 @@ export function putLiveShapes(yaml: string): ReadonlyArray<PutLiveShapeChoice> {
   );
   const forCustomers = counted.reduce<number>((sum, copies) => sum + (copies ?? 0), 0);
   const uncounted = counted.some((copies) => copies === undefined);
-  const runtimes = running.filter((service) => service.runtime).length;
-  const app =
-    runtimes === 0
-      ? undefined
-      : `${runtimes === 1 ? "the app runs" : "each part of the app runs"} on at least two copies that scale with traffic`;
-  const kept =
-    resilient.length === 0
-      ? undefined
-      : `${LIST.format(resilient.map(({ hostname }) => kinds.get(hostname) ?? hostname))} ${resilient.length === 1 ? "keeps" : "keep"} running if a server fails`;
-  const said = [kept, app].filter((part) => part !== undefined).join("; ");
   return [
-    {
-      shape: "small",
-      title: "Trying it out",
-      line: "One copy of each part, at the smallest size.",
-      meta: `${copies(running.length)} · free Lightweight package`,
-    },
+    { shape: "small", title: "Trying it out", figures: `${copies(running.length)} · free` },
     {
       shape: "available",
       title: "For real customers",
-      line: said === "" ? "As the project's setup files describe it." : `${capitalise(said)}.`,
-      meta: `${uncounted ? "At least " : ""}${copies(forCustomers)} · paid Serious package`,
+      figures: `${uncounted ? "At least " : ""}${copies(forCustomers)} · paid`,
     },
   ];
 }
@@ -499,9 +404,7 @@ export function putLiveShapes(yaml: string): ReadonlyArray<PutLiveShapeChoice> {
 export const putLiveCorePackage = (shape: ProductionShape): ZeropsCorePackage =>
   shape === "available" ? "SERIOUS" : "LIGHT";
 
-const LIST = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });
-const copies = (count: number) => `${count} running ${count === 1 ? "copy" : "copies"}`;
-const capitalise = (words: string) => words.charAt(0).toLocaleUpperCase("en-GB") + words.slice(1);
+const copies = (count: number) => `${count} ${count === 1 ? "copy" : "copies"}`;
 
 function putLiveServiceKind(type: string): string {
   const words = serviceTypeWords(type.replace(/^(?:alpine|ubuntu)\//u, ""));

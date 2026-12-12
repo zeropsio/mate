@@ -24,7 +24,6 @@ import type { ZeropsEnvironmentRole } from "./groups.ts";
 import { environmentKeyed } from "./deployToken.ts";
 import { deploymentReadFailed, type Deployment } from "./flow/deployment.ts";
 import type { Shown } from "./knowledge/known.ts";
-import type { FlowPullRequest } from "./projectFlow.ts";
 import { PRODUCTION_SETTING_UP } from "./groupFlow.ts";
 import { changesCountWords } from "./projectAttention.ts";
 import { STAGE_SETTING_UP } from "./stopComing.ts";
@@ -142,8 +141,6 @@ export function halfMadeGroupEnvironments(input: {
 export const ENVIRONMENT_NOT_ADDED = "Not added";
 /** A slot's line where the recipe on `main` does not hold the tier yet: the Mate composes it. */
 const ENVIRONMENT_AWAITS_RECIPE = "Waiting for the Mate's recipe";
-/** How *Put it live* unlocks where only a change to the app's code is missing. */
-const PUT_LIVE_NEEDS_CHANGE = "Put it live appears once a Mate opens a change to the app's code.";
 
 /** What the production row says beside its state, and whether *Review release* stands with it. */
 export interface ProductionNote {
@@ -236,12 +233,12 @@ export interface ApplicationEnvironmentFacts {
   readonly recipeRead: boolean;
   /** What HQ offers this person; `null` before it says, and nothing is offered on a guess. */
   readonly offered: EnvironmentOffers | null;
-  /** The application's changes landed on `main`: what *Put it live* would put live. */
-  readonly merged: ReadonlyArray<Pick<FlowPullRequest, "kind">>;
-  /** Its changes open, which *Put it live*'s one press merges. */
-  readonly pullRequests: ReadonlyArray<Pick<FlowPullRequest, "kind">>;
-  /** Whether HQ has told its changes: until then both lists are empty for want of an answer. */
-  readonly changesKnown?: boolean | undefined;
+  /**
+   * Whether `main` holds merged code a first release would carry, as HQ's navigation counts it
+   * (`releaseOffer.summary`, the setup files' repository left out): what *Put it live* puts live.
+   * `undefined` while HQ has not read it.
+   */
+  readonly codeMerged: boolean | undefined;
   /**
    * Its production is deployed outside Mate (its environment of the `outside` kind): no door offers
    * a production here, which would be a second one.
@@ -250,14 +247,12 @@ export interface ApplicationEnvironmentFacts {
 }
 
 /**
- * Whether there is something for *Put it live* to put live: the app's code merged, or a change of
- * it open that its one press merges. A Mate's setup files are no app.
+ * What production's slot offers the person reading, the one answer both doors draw (the overview
+ * card's Production row and the project page's): *Put it live*; who can, where HQ refuses this
+ * reader; nothing to put live yet, where `main` holds no merged code; or nothing, where production
+ * is held, said to run outside Mate, not in the setup files, or not read yet.
  */
-export function putLiveHasChange(
-  changes: Pick<ApplicationEnvironmentFacts, "merged" | "pullRequests">,
-): boolean {
-  return [...changes.merged, ...changes.pullRequests].some((pull) => pull.kind === "code");
-}
+export type ProductionOffer = "offered" | "refused" | "nothing-yet" | "none";
 
 /** What an application holds of each tier and what may be added to it: one answer, every surface. */
 interface ApplicationEnvironments {
@@ -265,16 +260,12 @@ interface ApplicationEnvironments {
   readonly held: ReadonlyArray<HeldEnvironment>;
   /** The held tiers, including creations and Mates that also serve as Stage. */
   readonly tiers: ReturnType<typeof heldTiers>;
-  /**
-   * Which tier may be added. Production is added by *Put it live*, so every door offers it only
-   * where there is a change to put live (`putLiveHasChange`), and never where production is said
-   * to be deployed outside Mate (`productionOutside`).
-   */
-  readonly addable: { readonly stage: boolean; readonly production: boolean };
-  /** What an absent tier's slot says: not added, or waiting for the recipe to hold it. */
-  readonly absentLine: { readonly stage: string; readonly production: string };
-  /** Production could be added, and HQ's read changes hold no code to put live. */
-  readonly productionAwaitsChange: boolean;
+  /** Whether a stage may be added. */
+  readonly stageAddable: boolean;
+  /** What production's slot offers (`ProductionOffer`): *Put it live* is how production is added. */
+  readonly production: ProductionOffer;
+  /** What an absent stage's slot says: not added, or waiting for the recipe to hold it. */
+  readonly stageAbsentLine: string;
   /** Mates that are also the stage, each with the line its Stage row says. */
   readonly devstages: ReadonlyArray<{ readonly id: string; readonly line: string }>;
 }
@@ -334,29 +325,42 @@ export function applicationEnvironments(
       gitOffered: offered.git === true,
       held: tiers,
     });
-  const absentLine = (tier: GroupEnvironmentTier) =>
-    offered?.git !== true && facts.recipeRead && !facts.recipeTiers.includes(tier)
-      ? ENVIRONMENT_AWAITS_RECIPE
-      : ENVIRONMENT_NOT_ADDED;
   return {
     held,
     tiers,
-    addable: {
-      stage: addable("stage"),
-      production:
-        facts.productionOutside !== true && addable("production") && putLiveHasChange(facts),
-    },
-    absentLine: { stage: absentLine("stage"), production: absentLine("production") },
-    productionAwaitsChange:
-      facts.changesKnown === true &&
-      facts.productionOutside !== true &&
-      addable("production") &&
-      !putLiveHasChange(facts),
+    stageAddable: addable("stage"),
+    production: productionOffer({ ...facts, held: tiers, addable: addable("production") }),
+    stageAbsentLine:
+      offered?.git !== true && facts.recipeRead && !facts.recipeTiers.includes("stage")
+        ? ENVIRONMENT_AWAITS_RECIPE
+        : ENVIRONMENT_NOT_ADDED,
     devstages: facts.devstages.map(({ id, name }) => ({
       id,
       line: `${name} — deployed by its agent`,
     })),
   };
+}
+
+/**
+ * The one rule for production's slot (`ProductionOffer`): none while it is held or said to run
+ * outside Mate; who can, once HQ refused this reader both a Zerops production and a branch of
+ * their repository; none while the setup files lack production or HQ has not said; then *Put it
+ * live* where `main` holds merged code, nothing to put live yet where it holds none.
+ */
+export function productionOffer(input: {
+  readonly held: ReturnType<typeof heldTiers>;
+  readonly productionOutside?: boolean | undefined;
+  readonly offered: EnvironmentOffers | null;
+  /** The tier may be added by the one rule (`environmentAddable`). */
+  readonly addable: boolean;
+  readonly codeMerged: boolean | undefined;
+}): ProductionOffer {
+  if (input.held.production || input.productionOutside === true || input.offered === null)
+    return "none";
+  const zerops = input.offered.zerops?.production ?? input.offered.production;
+  if (!zerops && input.offered.git !== true) return "refused";
+  if (!input.addable || input.codeMerged === undefined) return "none";
+  return input.codeMerged ? "offered" : "nothing-yet";
 }
 
 /**
@@ -402,10 +406,8 @@ export type EnvironmentSlotRow =
       readonly tier: GroupEnvironmentTier;
       readonly name: string;
       readonly line: string;
-      /** Whether *Add* stands on it (`environmentAddable`). */
+      /** Whether *Add* stands on it (`environmentAddable`): a stage's. */
       readonly add: boolean;
-      /** What unlocks *Put it live*, where only a code change is missing. */
-      readonly unlock?: string | undefined;
     };
 
 /** What production runs, as the section reads it. */
@@ -465,18 +467,18 @@ export function environmentSlots(
     ...halfMade.map(({ id }) => id),
   ]);
   const writing = [...pending, ...(input.listed ?? []).filter((entry) => !shown.has(entry.id))];
-  const { addable, absentLine, productionAwaitsChange, devstages } = applicationEnvironments({
+  const { stageAddable, stageAbsentLine, devstages } = applicationEnvironments({
     ...input,
     // A half-made project is the account's, placed as its tier.
     listed: [...(input.listed ?? []), ...halfMade],
   });
+  // Production's empty slot is put live from its own row (`ProductionOffer`), never added here.
   const slot = (tier: GroupEnvironmentTier): EnvironmentSlotRow => ({
     kind: "slot",
     tier,
     name: tier === "stage" ? "Stage" : "Production",
-    line: absentLine[tier],
-    add: addable[tier],
-    ...(tier === "production" && productionAwaitsChange ? { unlock: PUT_LIVE_NEEDS_CHANGE } : {}),
+    line: tier === "stage" ? stageAbsentLine : ENVIRONMENT_NOT_ADDED,
+    add: tier === "stage" && stageAddable,
   });
   const coming = (tier: GroupEnvironmentTier): ReadonlyArray<EnvironmentSlotRow> => [
     ...writing

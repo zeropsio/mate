@@ -71,8 +71,8 @@ import {
 } from "@t3tools/client-runtime/zerops/knowledge";
 import { heldCandidates, STILL_READING_HOLD_MS } from "@t3tools/client-runtime/zerops/projections";
 import { newMateView, useAddMate } from "~/zerops/newMate";
-import { environmentDoorLabel, PUT_LIVE_AFTER_CREATION, putLiveOf } from "~/zerops/putLive.logic";
-import { useOpenAddStage, useOpenPutLive } from "~/zerops/placeSheet";
+import { useOpenAddStage } from "~/zerops/placeSheet";
+import { PUT_LIVE_AFTER_CREATION } from "~/zerops/putLive.logic";
 import { useAccountFirstRun } from "~/zerops/firstRun";
 import { FirstRunScreen } from "./projects/FirstRun";
 import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
@@ -124,7 +124,6 @@ import { invalidateZerops } from "~/zerops/accountInvalidations";
 
 import { MateFace, STATUS_BADGE_TONE } from "./primitives";
 import { useOverviewSlots } from "./projects/overviewSlots";
-import { ProductionRun } from "./ProductionRun";
 import { OverviewCardMate } from "./projects/OverviewCardMate";
 import { ArrivalWelcome } from "./projects/ArrivalWelcome";
 import { signInSettled } from "./projects/arrival.logic";
@@ -1341,9 +1340,9 @@ export function ZeropsProjectsContent({
   // A Mate is asked for over whatever is on screen (`ZeropsNewMateHost`), from here as from the
   // left menu, and the person lands on it.
   const addMate = useAddMate();
-  // A Stage is added and production put live each in one step, over this page (`PlaceSheetHost`).
+  // A Stage is added in one step, over this page (`PlaceSheetHost`); production is put live from
+  // its card's own row (`ProductionRow`).
   const openAddStage = useOpenAddStage();
-  const openPutLive = useOpenPutLive();
   const setupGroups = useMemo(() => groupTree.groups.map(({ group }) => group), [groupTree.groups]);
   const stageSetups = useMemo(() => {
     const stages = new Map<
@@ -1805,12 +1804,8 @@ export function ZeropsProjectsContent({
       ? undefined
       : applicationEnvironments(environmentFacts(groupId, flow));
   };
-  const addableTiers = (group: Pick<CanonicalGroup, "groupId">) => {
-    const environments = environmentsOf(group);
-    return (["stage", "production"] as const).filter(
-      (tier) => environments?.addable[tier] === true,
-    );
-  };
+  const stageAddable = (group: Pick<CanonicalGroup, "groupId">) =>
+    environmentsOf(group)?.stageAddable === true;
 
   /**
    * A project's own quiet actions: its name, and the environments a person
@@ -1879,7 +1874,7 @@ export function ZeropsProjectsContent({
             },
           ]
         : []),
-      ...(addableTiers(group).includes("stage") && !groupIsEmpty(group)
+      ...(stageAddable(group) && !groupIsEmpty(group)
         ? [
             {
               id: "add-stage",
@@ -1887,19 +1882,6 @@ export function ZeropsProjectsContent({
               disabled: creationBlocked,
               onSelect: () => {
                 openAddStage(group.groupId);
-              },
-            },
-          ]
-        : []),
-      ...(addableTiers(group).includes("production") && !groupIsEmpty(group)
-        ? [
-            {
-              id: "add-production",
-              label: environmentDoorLabel("production", "production"),
-              disabled: creationBlocked,
-              ...(creationBlocked ? { why: PUT_LIVE_AFTER_CREATION } : {}),
-              onSelect: () => {
-                openPutLive(group.groupId);
               },
             },
           ]
@@ -2087,23 +2069,10 @@ export function ZeropsProjectsContent({
           const { tint, shape } = rowFace(mateFacts, candidate.project.id);
           return <MateFace shape={shape} size={size} state={mateFace(candidate)} tint={tint} />;
         }}
-        cardPlaces={(entry) => {
-          // HQ's Put it live, releasing: production's line says it once, counting from its step.
-          const run = putLiveOf(applicationOperations.get(entry.group.groupId));
-          return {
-            ...overview.cardPlaces(entry),
-            releaseSince: run.kind === "going" && run.releasing ? run.since : undefined,
-          };
-        }}
+        cardPlaces={overview.cardPlaces}
         renderHistory={overview.renderHistory}
-        setUpProduction={({ group }) =>
-          !addableTiers(group).includes("production") || groupIsEmpty(group)
-            ? undefined
-            : creationsBlocked.has(group.groupId)
-              ? "busy"
-              : () => {
-                  openPutLive(group.groupId);
-                }
+        productionOffer={({ group }) =>
+          groupIsEmpty(group) ? "none" : (environmentsOf(group)?.production ?? "none")
         }
         stageDevstage={(entry) => environmentsOf(entry.group)?.devstages[0]?.line}
         // A stage being added says how far it has got on its card's Stage line, where it stands.
@@ -2212,7 +2181,6 @@ export function ZeropsProjectsContent({
             },
           }))
         }
-        renderProductionRun={({ group }) => <ProductionRun groupId={group.groupId} />}
         renderReleaseVerb={({ group }) =>
           releaseOffers.has(group.groupId) ? (
             <ZeropsReleaseVerb groupId={group.groupId} label={REVIEW_RELEASE_LABEL} />

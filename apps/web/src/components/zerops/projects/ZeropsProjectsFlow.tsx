@@ -16,6 +16,7 @@ import type {
   GroupFlow,
   ZeropsEnvironmentRole,
   CanonicalGroup,
+  ProductionOffer,
 } from "@t3tools/client-runtime/zerops";
 import type { MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import type { MateTintId } from "@t3tools/shared/brand";
@@ -195,26 +196,15 @@ export interface ZeropsProjectsFlowProps<T> {
         readonly read?: Parameters<typeof placeLines>[0]["read"];
         /** The stage runs every change a release would carry; `undefined` while unread. */
         readonly releaseOnStage?: boolean | undefined;
-        /** When this tab's run began releasing (wall ms): production's line counts from it. */
-        readonly releaseSince?: number | undefined;
       })
     | undefined;
-  /**
-   * A release or *Put it live* run on the project's production (`ProductionRun`): under way, live
-   * for a while, or stopped with its one action — the project's, never a Mate's conversation's.
-   */
-  readonly renderProductionRun?: ((entry: ProjectsFlowGroup<T>) => ReactNode) | undefined;
   /** A project page's History: its releases, each with what it put live (`historyReleases`). */
   readonly renderHistory?: ((entry: ProjectsFlowGroup<T>) => ReactNode) | undefined;
   /**
-   * Sets up a project's production, where it has none and HQ offers it to this person: its card
-   * offers it where production is said (the owner, 2026-10-12: "why instead of 'no production'
-   * empty state not have a button to setup prod"). `"busy"` while another environment is being
-   * set up: the button stays, not to be pressed.
+   * What production's slot offers the reader, where the project has none (`ProductionOffer`): both
+   * doors draw the same row from it (`ProductionRow`), its run included.
    */
-  readonly setUpProduction?:
-    | ((entry: ProjectsFlowGroup<T>) => (() => void) | "busy" | undefined)
-    | undefined;
+  readonly productionOffer?: ((entry: ProjectsFlowGroup<T>) => ProductionOffer) | undefined;
   /**
    * The line of a Mate that is also the project's stage, where one is (`applicationEnvironments`):
    * its card's Stage says it, as the project's *Environments* does, and offers no second stage.

@@ -489,7 +489,7 @@ export type RollbackList =
     };
 
 /** Each row with its Mate's face, and under its title whose Mate it is and when it merged. */
-function reviewRowsOf(
+export function reviewRowsOf(
   rows: ReadonlyArray<ReleaseSheetChangeRow>,
   names: {
     readonly mates: ReadonlyMap<string, ZeropsReviewMate>;

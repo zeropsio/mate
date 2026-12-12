@@ -324,6 +324,34 @@ export interface ReleaseProcess {
   readonly cause?: string | undefined;
 }
 
+/**
+ * An application's first *Put it live*: the reader's press, production set up (HQ's `put_live`
+ * phases before its release), then its first release's steps in production, from ready to live.
+ * The steps stand the same from the press to live: rings, a spinner, then ticks.
+ */
+export interface PutLiveProcess {
+  readonly process: "put-live";
+  /** Who pressed it and when; absent before the press, and after a stop it can be pressed again. */
+  readonly started?: { readonly by: ProcessPerson; readonly at: string } | undefined;
+  /** The press is the reader's to make: Put it live, or again after it stopped. */
+  readonly mayPress: boolean;
+  /** Setting production up; `since` (wall ms) while it runs, HQ's words where it stopped. */
+  readonly setup:
+    | { readonly state: "next" | "done" }
+    | { readonly state: "now"; readonly since?: number | undefined }
+    | { readonly state: "failed"; readonly cause: string };
+  /** The services setting it up makes, by hostname. */
+  readonly parts: ReadonlyArray<string>;
+  /** Its first release's steps in production as HQ says them (`ReleaseRollout.steps`). */
+  readonly steps: ReadonlyArray<RolloutStep>;
+  /** The first release's version, which its deploy puts in production. */
+  readonly tag?: string | undefined;
+  /** Where production answers once it is live. */
+  readonly site?: { readonly host: string; readonly url: string } | undefined;
+  /** Why a step of its release failed, in HQ's words, where it said. */
+  readonly cause?: string | undefined;
+}
+
 /** A crew being set up: a working copy per builder, then its first task. */
 export interface CrewSetupProcess {
   readonly process: "crew-setup";
@@ -362,7 +390,12 @@ export interface PieceProcess {
   readonly tookMs?: number | undefined;
 }
 
-export type ProcessInput = WorkProcess | ReleaseProcess | CrewSetupProcess | PieceProcess;
+export type ProcessInput =
+  | WorkProcess
+  | ReleaseProcess
+  | PutLiveProcess
+  | CrewSetupProcess
+  | PieceProcess;
 
 /* ------------------------------------------------------------ answer */
 
@@ -465,6 +498,12 @@ export type ProcessStepView =
       readonly cause?: string | undefined;
       /** A quiet fact of the step, after who does it: the order a merge goes in. */
       readonly remark?: string | undefined;
+      /** The parts it acts on, as tags at its end: the services production is set up with. */
+      readonly parts?: ReadonlyArray<string> | undefined;
+      /** When a running step began (wall ms): its clock at its end ticks from it. */
+      readonly since?: number | undefined;
+      /** The address it reached, drawn as the place to open and copy, in the step's words' place. */
+      readonly site?: { readonly host: string; readonly url: string } | undefined;
       readonly presses: ReadonlyArray<ProcessPress>;
     }
   | {
@@ -1092,6 +1131,72 @@ function releaseStepViews(
   return [first, ...rest];
 }
 
+/** The words of a Put it live's own steps: production set up, then live at its address. */
+const PUT_LIVE_STEP = {
+  press: "Put it live",
+  started: "Started",
+  setup: {
+    next: "Set up Production",
+    now: "Setting up Production",
+    done: "Production set up",
+    failed: "Set-up failed",
+  },
+  liveAhead: "Live at its own address",
+  live: "Live",
+} as const;
+
+/**
+ * A first Put it live's steps as its sheet draws them: the reader's press (theirs while it is not
+ * pressed, or once it stopped) or who started it, or where it went live once it did; production
+ * set up; then its first release's steps in production (`releaseStepViews`' words), its deploy
+ * naming the version. A step that stopped says why on its line.
+ */
+function putLiveSteps(run: PutLiveProcess, reader: ProcessReader): ReadonlyArray<ProcessStepView> {
+  const failed = run.setup.state === "failed" || run.steps.some((fact) => fact.state === "failed");
+  const first: ReadonlyArray<ProcessStepView> =
+    (run.started === undefined || failed) && run.mayPress
+      ? [personsStep("put-live", PUT_LIVE_STEP.press, reader.person, reader, { presses: [] })]
+      : run.site !== undefined
+        ? [step("site", "done", run.site.host, { site: run.site })]
+        : run.started === undefined || failed
+          ? []
+          : [
+              step("put-live", "done", PUT_LIVE_STEP.started, {
+                actor: personActor(run.started.by, reader),
+                time: reader.clock(run.started.at),
+              }),
+            ];
+  const { setup } = run;
+  const parts = run.parts.length === 0 ? undefined : run.parts;
+  const setupStep =
+    setup.state === "failed"
+      ? step("setup", "failed", PUT_LIVE_STEP.setup.failed, { cause: setup.cause, parts })
+      : step(
+          "setup",
+          setup.state === "done" ? "done" : setup.state === "now" ? "running" : "waiting",
+          PUT_LIVE_STEP.setup[setup.state],
+          { parts, since: setup.state === "now" ? setup.since : undefined },
+        );
+  const rest = run.steps.map((fact): ProcessStepView => {
+    const time = fact.at === null ? undefined : reader.clock(fact.at);
+    if (fact.name === "live")
+      return fact.state === "failed"
+        ? step(fact.name, "failed", PROCESS_STEP.notLive, { cause: run.cause })
+        : fact.state === "done"
+          ? step(fact.name, "done", PUT_LIVE_STEP.live, { time })
+          : step(fact.name, "waiting", PUT_LIVE_STEP.liveAhead);
+    const act = PROCESS_STEP.rolloutStep(fact.name, fact.state);
+    if (fact.state === "failed") return step(fact.name, "failed", act, { cause: run.cause });
+    return step(
+      fact.name,
+      fact.state === "done" ? "done" : fact.state === "now" ? "running" : "waiting",
+      act,
+      { figure: fact.name === "deploy" && fact.state !== "now" ? run.tag : undefined, time },
+    );
+  });
+  return [...first, setupStep, ...rest];
+}
+
 function crewSetupSteps(
   setup: CrewSetupProcess,
   reader: ProcessReader,
@@ -1226,9 +1331,11 @@ export function processSteps(
       ? workSteps(process, reader)
       : process.process === "release"
         ? releaseStepViews(process, reader)
-        : process.process === "piece"
-          ? pieceSteps(process, reader)
-          : crewSetupSteps(process, reader);
+        : process.process === "put-live"
+          ? putLiveSteps(process, reader)
+          : process.process === "piece"
+            ? pieceSteps(process, reader)
+            : crewSetupSteps(process, reader);
   const shown = options.sheet === true ? sheetSteps(steps) : steps;
   const current = currentOf(shown);
   const waitsFor = waitingOn(shown[current], reader);

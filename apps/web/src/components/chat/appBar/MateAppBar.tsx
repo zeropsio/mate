@@ -86,6 +86,9 @@ import { useMateFaceFacts } from "~/zerops/useMateFace";
 import { useMateHeaderCues } from "~/zerops/useMateMoments";
 import { useMateReach, useMateWatching } from "~/zerops/useMateReadOnly";
 import { useOpenReview } from "~/zerops/review";
+import { useOpenPutLive } from "~/zerops/placeSheet";
+import { usePutLiveStanding } from "~/zerops/putLive";
+import { PRODUCTION_SLOT_WORDS, putLiveMeter } from "~/zerops/putLive.logic";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 
@@ -157,6 +160,13 @@ export interface AppBarSidePanel {
 }
 
 const NO_PRODUCTION = Atom.make<ProductionPlace | undefined>(undefined);
+/** A first Put it live that runs: the project's mark breathes with its steps (`ReleaseMark`). */
+const PUT_LIVE_PILL = {
+  word: PRODUCTION_SLOT_WORDS.releasing,
+  tone: "info",
+  pulse: true,
+  press: "release",
+} as const;
 /** Every change HQ sent was read, until a held detail says otherwise. */
 const ALL_READ = Atom.make(0);
 const NO_MARKS = Atom.make<Readonly<Record<string, DraftMark>>>({});
@@ -331,6 +341,10 @@ function useProjectParts(groupId: string | null) {
   const nowMs = useNowMs(false);
   const gateView = mergedGateView(gate, nowMs);
   const openReview = useOpenReview();
+  // A first Put it live that runs is the project's mark, as a release on its way is: its steps,
+  // and its sheet one press away.
+  const putLive = usePutLiveStanding(groupId ?? "");
+  const openPutLive = useOpenPutLive();
   // A roll back on its way opens its own sheet: the place door names where it goes back to. What
   // production runs is the same door's chip, as the menu and the project's places say it.
   const { rollsBackTo, production: productionChip } = useAtomValue(placeLineAtom(groupId ?? ""));
@@ -362,15 +376,21 @@ function useProjectParts(groupId: string | null) {
     live: productionChip?.version ?? null,
     // No application, nothing to release; otherwise unread until its Merged gate is.
     release:
-      groupId !== null && gateView === null
-        ? null
-        : {
-            pill: gateView?.pill ?? null,
-            said: gateView?.head ?? null,
-            progress: releaseMeter(
-              rolloutStepsOf(production?.release, gate.g === "releasing" ? gate.version : null),
-            ),
-          },
+      putLive.kind === "going"
+        ? {
+            pill: PUT_LIVE_PILL,
+            said: PRODUCTION_SLOT_WORDS.releasing,
+            progress: putLiveMeter(putLive, production?.release?.steps),
+          }
+        : groupId !== null && gateView === null
+          ? null
+          : {
+              pill: gateView?.pill ?? null,
+              said: gateView?.head ?? null,
+              progress: releaseMeter(
+                rolloutStepsOf(production?.release, gate.g === "releasing" ? gate.version : null),
+              ),
+            },
     onBoard: () => {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/board", params: { groupId } });
@@ -379,9 +399,10 @@ function useProjectParts(groupId: string | null) {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/settings", params: { groupId } });
     },
-    opens: projectPartOpens(gate.g, rollsBackTo),
+    opens: projectPartOpens(gate.g, rollsBackTo, putLive.kind === "going"),
     onRelease: (sheet: ProjectSheet, from: HTMLElement) => {
       if (groupId === null) return;
+      if (sheet.kind === "put-live") return openPutLive(groupId);
       openReview(
         sheet.kind === "release"
           ? { kind: "release", groupId }

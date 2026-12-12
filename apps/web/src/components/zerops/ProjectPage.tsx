@@ -2,6 +2,7 @@ import { unreadEnvironmentsWords } from "@t3tools/client-runtime/zerops/hq";
 import { accessAsksOf, appEnvironments, hqNavigation } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import {
+  applicationEnvironments,
   environmentSlots,
   productionRunsOf,
   releaseContentsSummary,
@@ -27,7 +28,7 @@ import {
 } from "~/zerops/projectFlows";
 import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
-import { useOpenAddStage, useOpenPutLive } from "~/zerops/placeSheet";
+import { useOpenAddStage } from "~/zerops/placeSheet";
 import { useProjectName } from "~/zerops/projectDoor";
 import { unreadFlowWords, type UnreadFlowWords } from "~/zerops/hqRead.logic";
 import { NO_MATE_ROWS, rowName } from "~/zerops/mateRowFallback";
@@ -167,7 +168,7 @@ function ProjectPage<T>({
   const facts = {
     ...useProjectPageFacts(groupId, flow, recipeFailure),
     fixOf: usePlaceFix(groupId),
-    // Whether its production is deployed outside Mate: the press that says so, on Going live.
+    // Its production said to be deployed outside Mate: Change, in production's slot.
     outside: useAppOutsideProduction(groupId),
     accessAsks: asks.length === 0 ? undefined : <HiddenEnvironmentAsks hidden={asks} />,
   };
@@ -281,13 +282,16 @@ function useProjectPageFacts(
   const environmentFacts = useApplicationEnvironmentFacts();
   const openAddStage = useOpenAddStage();
   const { blocked: creationsBlocked, adding } = useEnvironmentCreationActivity();
-  const openPutLive = useOpenPutLive();
   const { listing } = useZeropsCandidates();
   const { halfMade, finishing } = useEnvironmentSetup(
     useMemo(() => heldCandidates(listing).rows.map(({ project }) => project.id), [listing]),
   );
   const halfMadeHere = halfMade.filter((entry) => entry.groupId === groupId);
   const production = environments.find((entry) => entry.tier === "production");
+  const productionOffer =
+    flow === undefined
+      ? "none"
+      : applicationEnvironments(environmentFacts(groupId, flow)).production;
   const slots =
     flow === undefined || !flow.declarationsRead
       ? []
@@ -333,11 +337,9 @@ function useProjectPageFacts(
     slots,
     release,
     addingBlocked: creationsBlocked.has(groupId),
-    adding: adding.get(groupId),
-    onAdd: (tier) => {
-      if (tier === "production") openPutLive(groupId);
-      else openAddStage(groupId);
-    },
+    addingStage: adding.get(groupId) === "stage",
+    onAddStage: () => openAddStage(groupId),
+    productionOffer,
     onFinish: (projectId) => {
       const entry = halfMadeHere.find((candidate) => candidate.projectId === projectId);
       if (entry !== undefined) finishing.finish(entry);

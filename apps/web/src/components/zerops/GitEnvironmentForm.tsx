@@ -38,6 +38,11 @@ export interface GitEnvironmentFormProps {
   readonly offered: { readonly add: boolean; readonly connect: boolean; readonly replace: boolean };
   /** HQ’s own reason this person cannot add a Git environment. */
   readonly unavailableReason?: string | undefined;
+  /**
+   * The repository, where it was chosen before the form (Put it live's *Already live
+   * elsewhere…*): the form starts at its token, and its Back leaves the form (`onBack`).
+   */
+  readonly address?: string | undefined;
   readonly onBack?: () => void;
   readonly onCancel: () => void;
   readonly onAdded: (name: string) => void;
@@ -52,6 +57,7 @@ export function GitEnvironmentForm({
   setup,
   offered,
   unavailableReason,
+  address: chosen,
   onBack,
   onCancel,
   onAdded,
@@ -59,8 +65,10 @@ export function GitEnvironmentForm({
   const name =
     takenNames === undefined ? undefined : deriveEnvironmentName(defaultName, tier, takenNames);
   const id = useId();
-  const [step, setStep] = useState<"repository" | "token" | "branch">("repository");
-  const [address, setAddress] = useState("");
+  const [step, setStep] = useState<"repository" | "token" | "branch">(
+    chosen === undefined ? "repository" : "token",
+  );
+  const [address, setAddress] = useState(chosen ?? "");
   const [branch, setBranch] = useState(tier === "production" ? "main" : "staging");
   const [readBranch, setReadBranch] = useState(branch);
   const [preview, setPreview] = useState<{
@@ -466,8 +474,9 @@ export function GitEnvironmentForm({
             disabled={busy}
             onClick={() => {
               setToken("");
-              if (step === "repository") onBack?.();
-              else setStep("repository");
+              // A repository chosen before the form is changed where it was chosen.
+              if (step === "repository" || (step === "token" && chosen !== undefined)) onBack?.();
+              else setStep(chosen === undefined ? "repository" : "token");
             }}
           >
             Back

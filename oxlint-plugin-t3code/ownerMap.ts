@@ -402,6 +402,32 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "the web release and rollback surfaces read their application, flow, operations and prepared view through `useReleaseSheetRead`, `useReleaseSheetData` and `useRollbackSheetData`",
   },
   {
+    // Put it live's two doors (production's row on the card and the page) and its one sheet read
+    // HQ's `put_live` operation, production's offer and the first release through these owners.
+    concept: "put it live",
+    owner: [
+      `${WEB}/zerops/putLive.ts`,
+      `${WEB}/zerops/putLive.logic.ts`,
+      `${WEB}/components/zerops/usePutLiveSheet.ts`,
+    ],
+    answer: [
+      "ElsewhereRepositories",
+      "PRODUCTION_SLOT_WORDS",
+      "PUT_LIVE_AFTER_CREATION",
+      "ProductionSlot",
+      "PutLiveService",
+      "PutLiveShapeChoice",
+      "PutLiveSheetView",
+      "PutLiveStanding",
+      "putLiveMeter",
+      "useProductionSlot",
+      "usePutLiveSheet",
+      "usePutLiveStanding",
+    ],
+    derive: [],
+    read: "production's row reads `useProductionSlot`, the sheet `usePutLiveSheet`, and the app bar's mark `usePutLiveStanding` with `putLiveMeter`",
+  },
+  {
     concept: "HQ findings",
     owner: [`${RUNTIME}/hq/problems.ts`],
     answer: ["problemPresentation", "problemSaid", "problemsFix", "unverifiedStops"],

@@ -7,7 +7,7 @@ export const MATE_PLACES_INSTRUCTIONS = `<mate_places>When the person asks where
 - Values and secrets: a Mate's own on the *Vault* page of its side panel; stage's and production's from the *Vault* button on that environment's page.
 - Domains, zerops.app addresses, ports: the *Addresses* section of that environment's page, or a project card's ··· → *Manage addresses* (*Put it on your domain* while it has no domain of its own).
 - A second app beside the first (another server, a worker, a second site): a part of its own, never a second process on the same lease; a lease answers only on its part's dev server, so a second app started there is unreachable.
-- Putting the app live the first time: the project's card → *Put it live*.
+- Putting the app live the first time: *Production* on the project's card or its page → *Put it live*.
 - Merging a change: its page's *Merge*; the line at the page's top says why Merge is held.
 - Releasing merged work: *Review release* → *Release* vX.
 - Rolling production back: production's page → *Releases* → the version's *Roll back to* vX → the sheet's *Roll back to* vX.

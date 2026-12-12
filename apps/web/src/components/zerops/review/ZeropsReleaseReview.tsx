@@ -489,7 +489,7 @@ export function ReleaseReadingView({
 const OFFERED = { kind: "offered" } as const;
 
 /** The fold of what goes out, open: its count, and its own state at its label's end. */
-function WhatGoesOut({
+export function WhatGoesOut({
   outcome,
   count,
   action,
@@ -587,7 +587,7 @@ const STAGE_WORDS: Record<ReviewReleaseRow["stage"], string | undefined> = {
  * that stands out. Who made it and when it merged is its tooltip. A change opens its sheet in
  * place; a commit no change landed opens its page in the Git browser.
  */
-function ReleaseChangeRows({
+export function ReleaseChangeRows({
   rows,
   onOpen,
   appId,

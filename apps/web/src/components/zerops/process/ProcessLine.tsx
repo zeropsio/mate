@@ -20,18 +20,22 @@ import {
   CHANGE_CARD_WORDS,
   type ChangeCardRun,
 } from "@t3tools/client-runtime/zerops/work/changeCard";
-import { ChevronRightIcon, GlobeIcon, SquareIcon, XIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronRightIcon, GlobeIcon, SquareIcon, XIcon } from "lucide-react";
 import { createContext, use, useId, useMemo, type ReactNode } from "react";
 
 import { GitHubIcon } from "~/components/Icons";
+import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Chip } from "~/components/ui/chip";
+import { CopyLine } from "~/components/ui/copy-line";
+import { formatElapsed } from "~/components/ui/progress.logic";
 import { Progress } from "~/components/ui/progress";
 import { StepNumber } from "~/components/ui/step-number";
 import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
+import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { MateFace, PersonAvatar } from "../primitives";
 
 /** Runs a press; `press.target` names what it acts on. */
@@ -148,6 +152,8 @@ export interface ProcessLineProps {
   readonly yours: ReactNode | null;
   /** A write of the surface's is on its way: its acts wait, drawn disabled. */
   readonly writing?: boolean | undefined;
+  /** A step of the surface's own before the derived ones, in their grammar (`ProcessAsk`). */
+  readonly lead?: ReactNode;
 }
 
 /** The empty ring of a step still to come. */
@@ -351,6 +357,30 @@ function LineStep({
     own.filter(({ look }) => look !== "quiet"),
     onPress,
   );
+  // Where it went live: the address to open and copy, in the step's words' place.
+  if (item.site !== undefined)
+    return (
+      <li
+        aria-current={current ? "step" : undefined}
+        className={LINE_STEP}
+        data-process-mark="done"
+      >
+        <span className={LINE_MARK}>
+          <Badge aria-label="Live" dot tone="success" />
+        </span>
+        <span className="col-span-2 col-start-2 row-start-1 flex min-w-0 items-center gap-1">
+          <CopyLine className="min-w-0 flex-1" label="the address" value={item.site.host} />
+          <Button
+            aria-label={`Open ${item.site.host}`}
+            render={<a href={item.site.url} rel="noreferrer" target="_blank" />}
+            size="icon-sm"
+            variant="ghost-muted"
+          >
+            <ArrowUpRightIcon aria-hidden="true" />
+          </Button>
+        </span>
+      </li>
+    );
   // The check under way says itself once, in the card's own words, clock and bar.
   const running = item.mark === "running" && run !== undefined && item.key === "check";
   return (
@@ -395,7 +425,7 @@ function LineStep({
               <LineWho actor={item.actor} marked={item.mark === "running"} />
             )}
             {item.cause === undefined ? null : (
-              <Text render={<span />} variant="remark">
+              <Text render={<span />} variant={item.mark === "failed" ? "error" : "remark"}>
                 {item.cause}
               </Text>
             )}
@@ -403,6 +433,8 @@ function LineStep({
           </span>
           {item.meter === undefined &&
           item.figure === undefined &&
+          item.parts === undefined &&
+          item.since === undefined &&
           quiet === undefined &&
           item.time === undefined &&
           item.word === undefined ? null : (
@@ -410,7 +442,15 @@ function LineStep({
               {item.meter === undefined ? null : (
                 <span>{`${String(item.meter.done)}/${String(item.meter.total)}`}</span>
               )}
+              {item.parts === undefined ? null : (
+                <span className="flex items-center gap-1">
+                  {item.parts.map((part) => (
+                    <Badge key={part}>{part}</Badge>
+                  ))}
+                </span>
+              )}
               {item.figure === undefined ? null : <Text variant="code">{item.figure}</Text>}
+              {item.since === undefined ? null : <StepClock since={item.since} />}
               {quiet}
               {item.time === undefined ? null : <span>{item.time}</span>}
               {item.word === undefined ? null : (
@@ -423,6 +463,41 @@ function LineStep({
           )}
         </>
       )}
+    </li>
+  );
+}
+
+/** How long a running step has run: it ticks here alone, never the line. */
+function StepClock({ since }: { readonly since: number }) {
+  const nowMs = useSecondsNowMs(true);
+  return <span>{formatElapsed(nowMs - since)}</span>;
+}
+
+/**
+ * A question the surface asks on its own step, in the line's grammar: the reader's dot while it
+ * waits on them, a tick once answered, its words, and its answers under them (a Put it live's
+ * who it is for).
+ */
+export function ProcessAsk({
+  question,
+  answered,
+  children,
+}: {
+  readonly question: string;
+  readonly answered: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <li className={LINE_STEP} data-process-mark={answered ? "done" : "yours"}>
+      <span className={LINE_MARK}>
+        {answered ? (
+          <StepNumber n={0} state="done" />
+        ) : (
+          <Badge aria-label="Waits on you" dot tone="warning" />
+        )}
+      </span>
+      <span className={cn(LINE_WORDS, "text-body font-medium")}>{question}</span>
+      <span className={LINE_UNDER}>{children}</span>
     </li>
   );
 }
@@ -441,11 +516,13 @@ export function ProcessLine({
   onPress,
   yours,
   writing = false,
+  lead,
 }: ProcessLineProps) {
   const view = useProcessView(process, reader);
   return (
     <Writing value={writing}>
       <ol aria-label="Steps" className="m-0 grid min-w-0 list-none p-0" data-process-line="">
+        {lead}
         {view.steps.map((item, index) => (
           <LineStep
             current={index === view.current}

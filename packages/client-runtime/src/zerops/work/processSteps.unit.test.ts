@@ -6,6 +6,7 @@ import {
   type ProcessMate,
   type ProcessPerson,
   type ProcessReader,
+  type PutLiveProcess,
   type WorkProcess,
 } from "./processSteps.ts";
 import { stepPressOpens } from "./sheetPresses.ts";
@@ -347,4 +348,46 @@ it("WSA-SIGNIN: A hold whose press asks the work's Mate offers Sign in in its pl
     ["sign-in", "Sign in"],
   ]);
   expect(holdActs({ ...reader(dana), asks: false })).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | (run.started === undefined || failed) && run.mayPress → run.started === undefined && run.mayPress
+it("WSA-PUTLIVE-STEPS: A first Put it live keeps the same rows from ready to its stop: the reader's press, production set up, then the release's build, deploy, check and live; stopped, the step that failed says why and the press is the reader's again in the same slot; breaks: a stopped run hides where it stopped, or offers no way to put it live again", () => {
+  const ahead = (["build", "deploy", "check", "live"] as const).map((name) => ({
+    name,
+    state: "next" as const,
+    at: null,
+  }));
+  const ready: PutLiveProcess = {
+    process: "put-live",
+    mayPress: true,
+    setup: { state: "next" },
+    parts: ["app", "db"],
+    steps: ahead,
+    tag: "v0.1.0",
+  };
+  const keys = (process: PutLiveProcess) =>
+    processSteps(process, reader(dana)).steps.map(({ key }) => key);
+  expect(keys(ready)).toEqual(["put-live", "setup", "build", "deploy", "check", "live"]);
+  const running = processSteps(
+    { ...ready, started: { by: dana, at: minutesAgo(2) }, setup: { state: "now", since: now } },
+    reader(dana),
+  );
+  expect(running.steps.map(({ key }) => key)).toEqual(keys(ready));
+  expect(running.steps[0]?.kind).toBe("step");
+  expect(running.steps[running.current]?.key).toBe("setup");
+  const stopped = processSteps(
+    {
+      ...ready,
+      started: { by: dana, at: minutesAgo(2) },
+      setup: { state: "failed", cause: "Zerops refused: project limit reached" },
+    },
+    reader(dana),
+  );
+  expect(stopped.steps.map(({ key }) => key)).toEqual(keys(ready));
+  expect(stopped.steps[0]?.kind).toBe("person");
+  const setup = stopped.steps[1];
+  expect(setup?.kind === "step" ? [setup.mark, setup.cause] : undefined).toEqual([
+    "failed",
+    "Zerops refused: project limit reached",
+  ]);
 });

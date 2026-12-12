@@ -1,140 +1,388 @@
 /**
- * The *Put it live* sheet (G7), one content of the place sheet (`PlaceSheet`): what goes live, then
- * where. The change by its title and what it brings by name (the review reads it whole), with the
- * way to its code; production, what it gets, and the way to set it up yourself; stage left for
- * later, and one button. It asks nothing it already knows: production's name, its recipe and its
- * first version are decided, and HQ releases to production once it made it (`putLive.logic.ts`).
- * The press approves the services it names: HQ stops at the release's review for anything else.
- * What it cannot know it asks, once: who production is for — nothing picked for the person, the
- * button waiting for the answer. Where production already runs somewhere else, its Where says so
- * instead (*Already live elsewhere…*), leaving the sheet for that form.
+ * The *Put it live* sheet, in the release sheet's anatomy (`WorkCardSheet`, `ProcessLine`): its
+ * project over its title; who it is for, two tiles with their figures; the reader's step with the
+ * press and the sheet's one other answer, *Already live elsewhere…*; then production set up and its
+ * first release's steps (build, deploy, check, live), the same rows from ready to live — rings, a
+ * spinner, ticks — and under the rule what goes out. Stopped, the step that stopped says why and
+ * the press reads *Put it live again* in its slot; live, the address stands where the press stood.
+ *
+ * *Already live elsewhere…* is a face of the same sheet (`PutLiveElsewhere`): two answers, and the
+ * one field the answer takes.
  */
-import type { ProductionShape } from "@t3tools/shared/hqRelease";
-import { GitMergeIcon, GlobeIcon } from "lucide-react";
-import { useId } from "react";
+import type {
+  ProcessReader,
+  PutLiveProcess,
+} from "@t3tools/client-runtime/zerops/work/processSteps";
+import { ChevronRightIcon } from "lucide-react";
+import { useId, useState, type ReactNode, type Ref } from "react";
 
-import type { PutLiveSheetModel } from "~/zerops/putLive.logic";
+import type { PutLiveSheetView, PutLiveShapeChoice } from "~/zerops/putLive.logic";
+import type { ElsewhereRepositories, usePutLiveSheet } from "./usePutLiveSheet";
 
 import { Button } from "../ui/button";
-import { RadioCard, RadioGroup } from "../ui/radio-group";
+import { Failure } from "../ui/failure";
+import { Input } from "../ui/input";
+import { Label } from "../ui/label";
+import { RadioCard, RadioGroup, RadioRow } from "../ui/radio-group";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Skeleton } from "../ui/skeleton";
-import {
-  PlaceCreates,
-  PlaceSheet,
-  PlaceStop,
-  PlaceStopHead,
-  STOP_LINE,
-  STOP_TITLE,
-} from "./PlaceSheet";
-import { ALREADY_LIVE_ELSEWHERE } from "./project/OutsideProduction";
+import { Text } from "../ui/text";
+import { ProcessAsk, ProcessLine, StepPress } from "./process/ProcessLine";
+import type { OutsideControl } from "./project/OutsideProduction";
+import { ReleaseChangeRows, WhatGoesOut } from "./review/ZeropsReleaseReview";
+import { WorkCardSheet } from "./review/WorkSheet";
+import type { ReviewReleaseRow } from "./review/ZeropsReviewSurface";
 
-/** Who production is for, asked in its stop: its question over the kit's RadioCards. */
-const ASK = "mt-2.5 grid gap-2.5";
-const ASK_TITLE = "text-body font-medium leading-4.5 text-foreground";
+/** The sheet's one other answer, beside its press. */
+export const ALREADY_LIVE_ELSEWHERE = "Already live elsewhere";
+
+/** Its project over its title, which opens the project's page. */
+function ProjectTrail({ name, onOpen }: { readonly name: string; readonly onOpen: () => void }) {
+  return (
+    <Button onClick={onOpen} size="sm" variant="ghost-muted">
+      {name}
+      <ChevronRightIcon aria-hidden="true" />
+    </Button>
+  );
+}
 
 export function PutLiveSheet({
-  model,
-  onPutLive,
-  onSeeCode,
-  onSetUpYourself,
-  onAlreadyLive,
+  project,
+  view,
+  process,
+  reader,
+  shapes,
+  shape,
+  changes,
+  foot,
   onShape,
+  onPress,
+  onElsewhere,
+  onProject,
+  onClose,
+  headingRef,
 }: {
-  readonly model: PutLiveSheetModel;
-  readonly onPutLive: () => void;
-  /** The person's answer to who production is for. */
-  readonly onShape: (shape: ProductionShape) => void;
-  /** Opens the change's review, where its code is read. */
-  readonly onSeeCode: (() => void) | undefined;
-  /**
-   * The project's own form for production, for what this sheet decides for the person: its name,
-   * an agent in it, or a branch of their Git repository instead of a Zerops project.
-   */
-  readonly onSetUpYourself?: (() => void) | undefined;
-  /** The form that says production is deployed outside Mate, instead of putting it live here. */
-  readonly onAlreadyLive?: (() => void) | undefined;
+  readonly project: string;
+  readonly view: PutLiveSheetView;
+  /** Its steps from the press to live (`processSteps`' `put-live`). */
+  readonly process: PutLiveProcess;
+  readonly reader: ProcessReader;
+  /** Who production may be for, from the setup files; `undefined` while they are read. */
+  readonly shapes: ReadonlyArray<PutLiveShapeChoice> | undefined;
+  readonly shape: PutLiveShapeChoice["shape"] | undefined;
+  /** What goes out with its first release; `undefined` while HQ's offer is read. */
+  readonly changes: ReadonlyArray<ReviewReleaseRow> | undefined;
+  /** Under the steps, past why the press waits: what a stop left, or its End. */
+  readonly foot?: ReactNode;
+  readonly onShape: (shape: PutLiveShapeChoice["shape"]) => void;
+  /** The press on the reader's step (`view.press`). */
+  readonly onPress: () => void;
+  readonly onElsewhere: () => void;
+  readonly onProject: () => void;
+  readonly onClose: () => void;
+  /** Its title, which takes the focus as the sheet opens, so no press lights a ring unasked. */
+  readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
 }) {
   const asked = useId();
-  const { what, where } = model;
-  return (
-    <PlaceSheet
-      button={model.button}
-      description="What goes live, and where it goes."
-      held={model.hold !== undefined}
-      note={model.later}
-      onPress={onPutLive}
-      pressing={what === undefined || model.busy === true}
-      status={model.hold ?? model.refused}
-      surface="put-live-sheet"
-      title={model.title}
-    >
-      <PlaceStop icon={<GitMergeIcon />} label="What goes live" n={1}>
-        {what === undefined ? (
-          // What is merged, still read: its title's room held, no words it takes back.
-          <p aria-hidden="true" className={STOP_TITLE}>
-            <Skeleton className="my-0.75 h-3 w-48" shape="pill" />
-          </p>
-        ) : (
-          <>
-            <p className={`${STOP_TITLE} line-clamp-2`}>{what.title}</p>
-            {what.lines.length === 0 ? null : (
-              <p className={`${STOP_LINE} line-clamp-2`}>{what.lines.join(" · ")}</p>
-            )}
-          </>
-        )}
-        {onSeeCode === undefined ? null : (
-          <Button className="-ms-2 self-start" onClick={onSeeCode} size="xs" variant="link">
-            See the code
-          </Button>
-        )}
-      </PlaceStop>
-      <PlaceStop icon={<GlobeIcon />} label="Where" n={2}>
-        <PlaceStopHead
-          name={where.name}
-          setUpYourself={
-            onSetUpYourself === undefined
-              ? undefined
-              : { label: "Set up production yourself…", onPress: onSetUpYourself }
-          }
+  const { press } = view;
+  const yours =
+    press === undefined ? null : (
+      <>
+        <StepPress
+          onPress={press.held ? undefined : onPress}
+          press={{ act: "release", label: press.label, look: "primary" }}
         />
-        <p className={STOP_LINE}>{where.line}</p>
-        <PlaceCreates creates={where.creates} />
-        {onAlreadyLive === undefined ? null : (
-          <Button className="-ms-2 self-start" onClick={onAlreadyLive} size="xs" variant="link">
+        {view.elsewhere ? (
+          <Button onClick={onElsewhere} size="sm" variant="link">
             {ALREADY_LIVE_ELSEWHERE}…
           </Button>
-        )}
-        {where.shapes === undefined ? (
-          // Who it is for, still read: both answers' room held.
-          <div aria-hidden="true" className={ASK}>
-            <p className={ASK_TITLE}>Who is it for?</p>
-            <Skeleton className="h-23.5" shape="card" />
-            <Skeleton className="mt-0.5 h-32.5" shape="card" />
-          </div>
-        ) : where.shapes.length === 0 ? null : (
-          <div className={ASK}>
-            <p className={ASK_TITLE} id={asked}>
-              Who is it for?
-            </p>
+        ) : null}
+      </>
+    );
+  const askShown = shapes === undefined || shapes.length > 0;
+  return (
+    <WorkCardSheet
+      card={
+        <div className="grid min-w-0 gap-4 pt-2">
+          <ProcessLine
+            lead={
+              askShown ? (
+                <ProcessAsk
+                  answered={shape !== undefined || !view.shapeOpen}
+                  question="Who is it for?"
+                >
+                  {shapes === undefined ? (
+                    // Read from the setup files: both tiles' room held.
+                    <span aria-hidden="true" className="grid grid-cols-2 gap-2">
+                      <Skeleton className="h-16" shape="card" />
+                      <Skeleton className="h-16" shape="card" />
+                    </span>
+                  ) : (
+                    <RadioGroup
+                      aria-label="Who is it for?"
+                      disabled={!view.shapeOpen}
+                      id={asked}
+                      layout="row"
+                      onValueChange={(value) => {
+                        const chosen = shapes.find((choice) => choice.shape === value);
+                        if (chosen !== undefined) onShape(chosen.shape);
+                      }}
+                      value={shape ?? null}
+                    >
+                      {shapes.map((choice) => (
+                        <RadioCard key={choice.shape} title={choice.title} value={choice.shape}>
+                          <span className="tabular-nums">{choice.figures}</span>
+                        </RadioCard>
+                      ))}
+                    </RadioGroup>
+                  )}
+                </ProcessAsk>
+              ) : null
+            }
+            process={process}
+            reader={reader}
+            writing={press?.held === true}
+            yours={yours}
+          />
+        </div>
+      }
+      foot={
+        view.hold === undefined && foot === undefined ? undefined : (
+          <>
+            {view.hold === undefined ? null : (
+              <Text render={<p />} role="status" variant="remark">
+                {view.hold}
+              </Text>
+            )}
+            {foot}
+          </>
+        )
+      }
+      headingRef={headingRef}
+      onClose={onClose}
+      title={view.title}
+      trail={<ProjectTrail name={project} onOpen={onProject} />}
+    >
+      {changes === undefined || changes.length === 0 ? null : (
+        <WhatGoesOut
+          count={String(changes.length)}
+          outcome={view.at === "live" ? { kind: "released", at: undefined } : { kind: "offered" }}
+        >
+          <ReleaseChangeRows rows={changes} />
+        </WhatGoesOut>
+      )}
+    </WorkCardSheet>
+  );
+}
+
+/** The two answers to *Already live elsewhere…*. */
+export type ElsewhereAnswer = "outside" | "git";
+
+/**
+ * *Already live elsewhere…*, a face of the sheet: something else deploys production (no releases
+ * from Mate), or Mate pushes to a branch of the person's repository on every release; one field,
+ * which follows the answer — where it is, optional; or which repository, from the project's
+ * connected repositories where it has any, its address typed where it has none. Back returns to the
+ * sheet; Save says it, Continue goes on to the repository's token.
+ */
+export function PutLiveElsewhere({
+  project,
+  outside,
+  repositories,
+  addressOf,
+  onProject,
+  onBack,
+  onClose,
+  onContinue,
+  headingRef,
+}: {
+  readonly project: string;
+  /** Saying something else deploys it: who may, and the write; absent where the reader may not. */
+  readonly outside: OutsideControl | undefined;
+  /**
+   * The project's repositories Mate may push to, where the reader may add a branch of one: those
+   * with a remote by its address; `undefined` where the reader may not.
+   */
+  readonly repositories: ElsewhereRepositories | undefined;
+  /** What the address typed says: an address, none, or why it is none. */
+  readonly addressOf: ReturnType<typeof usePutLiveSheet>["elsewhere"]["addressOf"];
+  readonly onProject: () => void;
+  readonly onBack: () => void;
+  readonly onClose: () => void;
+  /** Goes on to the branch of the repository at `address`. */
+  readonly onContinue: (address: string) => void;
+  /** Its title, which takes the focus where the sheet opens on this face. */
+  readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
+}) {
+  const answers: ReadonlyArray<ElsewhereAnswer> = [
+    ...(outside === undefined ? [] : (["outside"] as const)),
+    ...(repositories === undefined ? [] : (["git"] as const)),
+  ];
+  const [answer, setAnswer] = useState<ElsewhereAnswer>(answers[0] ?? "outside");
+  const remotes = (repositories ?? []).flatMap((repo) =>
+    repo.remote == null ? [] : [shownAddress(repo.remote.url)],
+  );
+  const [typed, setTyped] = useState("");
+  const [repository, setRepository] = useState<string | null>(remotes[0] ?? null);
+  const id = useId();
+  const address = addressOf(typed);
+  const saving = outside?.press.kind === "saving";
+  const repositoryChosen = remotes.length > 0 ? repository : typed.trim() === "" ? null : typed;
+  const submit = () => {
+    if (answer === "outside") {
+      if (address.kind === "ok") outside?.save?.({ address: address.address }, onClose);
+    } else if (repositoryChosen !== null) onContinue(repositoryChosen);
+  };
+  return (
+    <form
+      className="contents"
+      data-zerops-surface="put-live-elsewhere"
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+    >
+      <WorkCardSheet
+        card={
+          <div className="grid min-w-0 gap-5 pt-1">
             <RadioGroup
-              aria-labelledby={asked}
-              disabled={model.busy === true}
+              aria-label={ALREADY_LIVE_ELSEWHERE}
+              layout="list"
               onValueChange={(value) => {
-                const chosen = where.shapes?.find((choice) => choice.shape === value);
-                if (chosen !== undefined) onShape(chosen.shape);
+                if (value === "outside" || value === "git") setAnswer(value);
               }}
-              value={where.shape ?? null}
+              value={answer}
             >
-              {where.shapes.map((choice) => (
-                <RadioCard key={choice.shape} title={choice.title} value={choice.shape}>
-                  <span>{choice.line}</span>
-                  <span className="mt-0.5 tabular-nums">{choice.meta}</span>
-                </RadioCard>
+              {answers.map((option) => (
+                <RadioRow
+                  key={option}
+                  meta={ELSEWHERE_WORDS[option].meta}
+                  title={ELSEWHERE_WORDS[option].title}
+                  value={option}
+                />
               ))}
             </RadioGroup>
+            {answer === "outside" ? (
+              <Field
+                id={id}
+                label={
+                  <>
+                    Address
+                    <span className="font-normal text-muted-foreground">optional</span>
+                  </>
+                }
+                said={
+                  outside?.press.kind === "refused" ? (
+                    <Failure cause={outside.press.words} role="alert" size="line" />
+                  ) : address.kind === "invalid" ? (
+                    address.why
+                  ) : undefined
+                }
+              >
+                <Input
+                  aria-invalid={address.kind === "invalid" ? true : undefined}
+                  autoComplete="off"
+                  disabled={saving}
+                  id={id}
+                  inputMode="url"
+                  nativeInput
+                  onChange={(event) => setTyped(event.target.value)}
+                  placeholder="https://"
+                  spellCheck={false}
+                  value={typed}
+                />
+              </Field>
+            ) : (
+              <Field id={id} label="Repository">
+                {remotes.length > 0 ? (
+                  <Select
+                    onValueChange={(value) => {
+                      if (value !== null) setRepository(value);
+                    }}
+                    value={repository}
+                  >
+                    <SelectTrigger id={id}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectPopup alignItemWithTrigger={false}>
+                      {remotes.map((remote) => (
+                        <SelectItem key={remote} value={remote}>
+                          {remote}
+                        </SelectItem>
+                      ))}
+                    </SelectPopup>
+                  </Select>
+                ) : (
+                  <Input
+                    autoComplete="off"
+                    id={id}
+                    nativeInput
+                    onChange={(event) => setTyped(event.target.value)}
+                    placeholder="github.com/acme/app"
+                    spellCheck={false}
+                    value={typed}
+                  />
+                )}
+              </Field>
+            )}
+            <div className="flex items-center justify-end gap-2">
+              <Button disabled={saving} onClick={onBack} size="sm" variant="ghost">
+                Back
+              </Button>
+              <Button
+                disabled={
+                  answer === "outside"
+                    ? saving || outside?.save === undefined || address.kind !== "ok"
+                    : repositoryChosen === null
+                }
+                size="sm"
+                type="submit"
+              >
+                {answer === "outside" ? (saving ? "Saving…" : "Save") : "Continue"}
+              </Button>
+            </div>
           </div>
-        )}
-      </PlaceStop>
-    </PlaceSheet>
+        }
+        headingRef={headingRef}
+        onClose={onClose}
+        title={ALREADY_LIVE_ELSEWHERE}
+        trail={<ProjectTrail name={project} onOpen={onProject} />}
+      />
+    </form>
+  );
+}
+
+const ELSEWHERE_WORDS: {
+  readonly [A in ElsewhereAnswer]: { readonly title: string; readonly meta: string };
+} = {
+  outside: { title: "Something else deploys it", meta: "no releases from Mate" },
+  git: { title: "Mate pushes to your repository", meta: "on every release" },
+};
+
+/** A repository's address as a person writes it: no scheme, no `.git`. */
+const shownAddress = (url: string) => url.replace(/^https?:\/\//iu, "").replace(/\.git\/?$/u, "");
+
+/** A field's label over it, and under it one line's room for what is said of it. */
+function Field({
+  id,
+  label,
+  said,
+  children,
+}: {
+  readonly id: string;
+  readonly label: ReactNode;
+  readonly said?: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      {children}
+      {said === undefined ? null : (
+        <Text render={<p />} variant="description">
+          {said}
+        </Text>
+      )}
+    </div>
   );
 }

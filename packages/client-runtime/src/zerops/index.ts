@@ -308,7 +308,6 @@ export {
 export {
   groupFlow,
   OUTSIDE_MATE,
-  OUTSIDE_MATE_MEANS,
   PRODUCTION_DEPLOYING,
   PRODUCTION_OUTSIDE_MATE,
   PRODUCTION_SETTING_UP,
@@ -501,7 +500,7 @@ export {
   type GroupEnvironmentTier,
   applicationEnvironments,
   listedEnvironmentsOf,
-  putLiveHasChange,
+  type ProductionOffer,
   type ApplicationEnvironmentFacts,
 } from "./groupEnvironments.ts";
 export {

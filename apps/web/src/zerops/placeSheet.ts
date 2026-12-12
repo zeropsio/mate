@@ -1,8 +1,8 @@
 /**
  * Adding a place to an application across the app: which application's sheet is open, and for
- * which place — *Put it live* (production, `putLive.logic.ts`) or *Add a Stage* (`addStage.logic.ts`).
- * Either sheet opens over whatever is on screen — the conversation, a review, Places, the
- * overview — and the address stays the page's; its press is one start at HQ, and how that run
+ * which place — *Put it live* (production, `putLive.logic.ts`), from production's row on the
+ * project's card and page, or *Add a Stage* (`addStage.logic.ts`). Either sheet opens over whatever
+ * is on screen, and the address stays the page's; its press is one start at HQ, and how that run
  * stands is the application's navigation operation, on every device. Nothing of it is kept in the
  * tab or the browser. None outlives its account: another account on the tab starts with no sheet
  * open.
@@ -37,7 +37,7 @@ onAccountLifetimeClose(() => {
   usePlaceSheet.setState({ asked: null });
 });
 
-/** Opens *Put it live* from a project's own door: what is merged goes live. */
+/** Opens *Put it live* from production's row: what is merged goes live. */
 export function useOpenPutLive(): (groupId: string) => void {
   const ask = usePlaceSheet((state) => state.ask);
   return useCallback((groupId) => ask({ groupId, place: "production" }), [ask]);

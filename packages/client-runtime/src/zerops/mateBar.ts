@@ -117,10 +117,14 @@ export interface MateBarRelease {
 /** The Release segment while it says nothing yet. */
 const RELEASE_UNSAID: MateBarRelease = { pill: null, said: null, progress: null };
 
-/** A release's own sheet: the release's, or the roll back's to the release `tag`. */
+/**
+ * A release's own sheet: the release's, the roll back's to the release `tag`, or a first Put it
+ * live's while it runs.
+ */
 export type ProjectSheet =
   | { readonly kind: "release" }
-  | { readonly kind: "rollback"; readonly tag: string };
+  | { readonly kind: "rollback"; readonly tag: string }
+  | { readonly kind: "put-live" };
 
 /**
  * What the project's part on the pill does: where its press goes (the project's page, or a
@@ -135,15 +139,18 @@ export interface ProjectPartOpens {
 export const PROJECT_PART_AT_REST: ProjectPartOpens = { press: { kind: "page" }, card: true };
 
 /**
- * What the project's part opens, one outcome per state of the Merged gate. A release on its way
- * opens its sheet at once, with no card in between (a roll back's sheet where the release on its
- * way rolls back to `rollsBackTo`); a release that failed opens its sheet at the failure, its card
- * still under the pointer; anything else opens the card, and the press goes to the project's page.
+ * What the project's part opens, one outcome per state of the Merged gate. A first Put it live
+ * that runs (`putLiveRuns`), and a release on its way, open their sheet at once, with no card in
+ * between (a roll back's sheet where the release on its way rolls back to `rollsBackTo`); a release
+ * that failed opens its sheet at the failure, its card still under the pointer; anything else opens
+ * the card, and the press goes to the project's page.
  */
 export function projectPartOpens(
   gate: MergedGateState["g"],
   rollsBackTo: string | undefined,
+  putLiveRuns = false,
 ): ProjectPartOpens {
+  if (putLiveRuns) return { press: { kind: "put-live" }, card: false };
   if (gate === "releasing")
     return {
       press:

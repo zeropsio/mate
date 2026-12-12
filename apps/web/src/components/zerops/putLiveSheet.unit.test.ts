@@ -1,19 +1,14 @@
 import { expect, it } from "vite-plus/test";
 
 import { stageSheet, stageSheetNow } from "../../zerops/addStage.logic.ts";
-import { putLiveOf, putLiveSheet, putLiveSheetNow } from "../../zerops/putLive.logic.ts";
+import {
+  productionSlotOf,
+  putLiveOf,
+  putLiveSheetOf,
+  type PutLiveStanding,
+} from "../../zerops/putLive.logic.ts";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic.ts";
-
-const sheet = (stageHeld: boolean | undefined) =>
-  putLiveSheet({
-    project: "Shop",
-    changes: [{ title: "Tea finder" }],
-    recipe: "present",
-    creates: [],
-    shapes: [],
-    stageHeld,
-  });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | : { unplacedProjectId: standing.unplacedProjectId }), → : {}),
 it("MN130: A failed Put it live keeps the project HQ says it could not place, and names none when HQ omits it; breaks: its production row cannot identify the project involved.", () => {
@@ -36,50 +31,69 @@ it("MN130: A failed Put it live keeps the project HQ says it could not place, an
   expect(putLiveOf(withoutProject)).not.toHaveProperty("unplacedProjectId");
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts | const later = input.stageHeld === false ? PUT_LIVE_LATER : undefined; → const later = input.stageHeld !== true ? PUT_LIVE_LATER : undefined;
-it("MN52: Put it live suggests adding a stage only once HQ's environments are read and hold none; breaks: an application with a stage is told to add one, or the suggestion paints and is taken back", () => {
-  expect(sheet(false).later).toBeDefined();
-  expect(sheet(true).later).toBeUndefined();
-  expect(sheet(undefined).later).toBeUndefined();
-});
-
-const standing = {
-  pressedHere: false,
-  going: false,
-  placed: false,
-  otherSetup: false,
-  zeropsProduction: false,
-  setUpOffered: true,
-  outsideOffered: false,
-  waits: undefined,
-  refused: undefined,
+const failed: PutLiveStanding = {
+  kind: "failed",
+  failure: {
+    step: "create",
+    code: "projectLimitReached",
+    origin: "zerops",
+    at: "2026-11-24T10:00:00Z",
+  },
+};
+const going: PutLiveStanding = {
+  kind: "going",
+  releasing: false,
+  startedAt: Date.parse("2026-11-24T10:00:00Z"),
+  by: "maker",
 };
 
-// witness: apps/web/src/zerops/putLive.logic.ts | if (input.placed) → if (input.placed && input.going)
-it("MN53: Once HQ holds the application's production, a sheet not pressed here leads to it and offers neither a start nor a second production, whether or not HQ's operation still runs; breaks: a second device proposes production 2 and HQ refuses it", () => {
-  for (const going of [true, false]) {
-    const now = putLiveSheetNow(sheet(false), { ...standing, going, placed: true });
-    expect(now.placed).toBe(true);
-    expect(now.setUpYourself).toBe(false);
-    expect(now.hold).toBeUndefined();
-  }
-  const absent = putLiveSheetNow(sheet(false), { ...standing, zeropsProduction: true });
-  expect(absent.placed).toBeUndefined();
-  expect(absent.setUpYourself).toBe(true);
+// witness: apps/web/src/zerops/putLive.logic.ts | return { kind: "again", may: input.offer === "offered" }; → return { kind: "again", may: true };
+it("MN-PRODUCTION-SLOT: Production's one slot holds a run HQ shows before any offer, Put it live again only for a reader HQ still offers production, and with no run what HQ offers the reader, the same on both doors; breaks: a reader HQ refuses is pressed into a sheet that cannot start, or a run is hidden behind Put it live", () => {
+  for (const offer of ["offered", "refused", "nothing-yet", "none"] as const)
+    expect(productionSlotOf({ standing: going, offer }).kind).toBe("run");
+  expect(productionSlotOf({ standing: failed, offer: "offered" })).toEqual({
+    kind: "again",
+    may: true,
+  });
+  expect(productionSlotOf({ standing: failed, offer: "refused" })).toEqual({
+    kind: "again",
+    may: false,
+  });
+  expect(productionSlotOf({ standing: { kind: "review" }, offer: "none" }).kind).toBe("review");
+  const none: PutLiveStanding = { kind: "none" };
+  expect(
+    (["offered", "refused", "nothing-yet", "none"] as const).map(
+      (offer) => productionSlotOf({ standing: none, offer }).kind,
+    ),
+  ).toEqual(["offer", "who-can", "nothing-yet", "place"]);
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts | const offers = { setUpYourself: input.setUpOffered, alreadyLive: input.outsideOffered }; → const offers = { setUpYourself: input.setUpOffered, alreadyLive: input.setUpOffered };
-it("MN513: Put it live offers Already live elsewhere to whoever may say production is deployed outside Mate, and to nobody once production is made or its run is under way; breaks: an Owner cannot say production runs elsewhere, or a reader is offered a form HQ refuses", () => {
-  const open = { ...standing, zeropsProduction: true, setUpOffered: false };
-  expect(putLiveSheetNow(sheet(false), { ...open, outsideOffered: true }).alreadyLive).toBe(true);
-  expect(
-    putLiveSheetNow(sheet(false), { ...open, setUpOffered: true, outsideOffered: false })
-      .alreadyLive,
-  ).toBe(false);
-  for (const under of [{ placed: true }, { going: true }, { pressedHere: true }])
-    expect(
-      putLiveSheetNow(sheet(false), { ...open, outsideOffered: true, ...under }).alreadyLive,
-    ).toBe(false);
+// witness: apps/web/src/zerops/putLive.logic.ts | (input.shapes > 0 && input.shape === undefined), → (input.shapes > 0 && input.shape !== undefined),
+it("MN-PUT-LIVE-SHEET: The sheet's press waits until who production is for is answered, stays held while the sheet says why, gives way to the run the moment it is pressed here, and after a stop is the reader's again; breaks: production is made for nobody's answer, a second press starts a second run, or a stopped run cannot be put live again", () => {
+  const ready = {
+    standing: { kind: "none" } as const,
+    pressedHere: false,
+    placed: false,
+    version: undefined,
+    offered: true,
+    shapes: 2,
+    shape: undefined,
+    hold: undefined,
+    elsewhereOffered: true,
+  };
+  expect(putLiveSheetOf(ready).press?.held).toBe(true);
+  expect(putLiveSheetOf({ ...ready, shape: "small" }).press?.held).toBe(false);
+  expect(putLiveSheetOf({ ...ready, shape: "small", hold: "Reading…" }).press?.held).toBe(true);
+  const pressed = putLiveSheetOf({ ...ready, shape: "small", pressedHere: true });
+  expect([pressed.at, pressed.press, pressed.elsewhere]).toEqual(["running", undefined, false]);
+  const stopped = putLiveSheetOf({ ...ready, standing: failed, shape: "small" });
+  expect([stopped.at, stopped.press?.act, stopped.press?.held]).toEqual([
+    "failed",
+    "put-live",
+    false,
+  ]);
+  expect(putLiveSheetOf({ ...ready, offered: false }).press).toBeUndefined();
+  expect(putLiveSheetOf({ ...ready, placed: true }).at).toBe("live");
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | ...(standing.endable === true ? { endable: true as const } : {}), → ...({}),

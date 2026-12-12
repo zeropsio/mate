@@ -287,8 +287,6 @@ export interface GroupFlow {
 export const PRODUCTION_OUTSIDE_MATE = "Production outside Mate";
 /** The same after the word Production, on a row that already names it. */
 export const OUTSIDE_MATE = "Outside Mate";
-/** What it means for the person here, in the one sentence its row says. */
-export const OUTSIDE_MATE_MEANS = "Something else deploys it, so Mate offers no release.";
 
 /** Production's line while its creation is under way. */
 export const PRODUCTION_SETTING_UP = "Setting up production…";

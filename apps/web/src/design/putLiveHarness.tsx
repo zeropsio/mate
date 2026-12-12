@@ -1,62 +1,72 @@
 /**
- * *Put it live*: HQ's run as one wait row, step by step; a run that stopped, or waits for its
- * review or its maker. `?sheet=1` opens the sheet over them: `&shape=small` or
- * `&shape=available` with who production is for answered, `&recipe=loading` while the setup files
- * are read, `&busy=1` pressed. `?sheet=stage` opens the same frame's *Add a Stage* content instead,
- * with `&recipe=loading` and `&busy=1` alike.
+ * *Put it live*: its two doors and its one sheet, every state.
+ *
+ * - Default: production's row on the overview card and on the project page, side by side, in each
+ *   state its slot holds (`ProductionSlot`), then the place lines a live, outside or empty
+ *   production stands as instead.
+ * - `?sheet=`: the sheet over them — `ready`, `answered`, `reading`, `running`, `releasing`,
+ *   `review`, `waiting`, `failed`, `failed-long` (a cause that wraps), `retained` (a stop that left
+ *   a project), `live`; `elsewhere` and `elsewhere-git` its other answer; `git` the Git form at its
+ *   repository's token; `stage` the Stage sheet, with `&recipe=loading` and `&busy=1`.
  *
  * Served by the dev server at `/design-put-live.html` (`?theme=dark`). Fixtures only: nothing
  * here ships, and no route imports this module.
  */
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
-import { hqOperationOf } from "@t3tools/client-runtime/data";
-import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
-import { StrictMode, useState } from "react";
+import { RepoListEntry } from "@t3tools/shared/hqChanges";
+import type {
+  ProcessReader,
+  PutLiveProcess,
+} from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import { RELEASE_STEPS_AHEAD } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import * as Schema from "effect/Schema";
+import { StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { PutLiveRow } from "~/components/zerops/ProductionRun";
-import { ZeropsEnvironmentCreation } from "~/components/zerops/ZeropsEnvironmentCreation";
-import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
-import { PutLiveSheet } from "~/components/zerops/PutLiveSheet";
-import { StageSheet } from "~/components/zerops/StageSheet";
-import { stageSheet, stageSheetNow } from "~/zerops/addStage.logic";
+import { Card } from "~/components/ui/card";
 import { TooltipProvider } from "~/components/ui/tooltip";
+import { GitEnvironmentForm } from "~/components/zerops/GitEnvironmentForm";
+import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
+import { ProductionRowView } from "~/components/zerops/ProductionRow";
+import { PutLiveElsewhere, PutLiveSheet } from "~/components/zerops/PutLiveSheet";
+import { StageSheet } from "~/components/zerops/StageSheet";
+import { ZeropsUnplacedProject } from "~/components/zerops/ZeropsUnplacedProject";
+import { OutsideProductionForm } from "~/components/zerops/project/OutsideProduction";
+import { outsideAddressOf } from "~/components/zerops/project/outsideProduction.logic";
+import type { PlaceLine as PlaceLineData } from "~/components/zerops/projects/projectCard.logic";
+import type { ReviewReleaseRow } from "~/components/zerops/review/ZeropsReviewSurface";
+import { PlaceLine } from "~/components/zerops/system";
+import { DialogPopup } from "~/components/ui/dialog";
+import { stageSheet, stageSheetNow } from "~/zerops/addStage.logic";
 import {
+  putLiveCause,
   putLiveServices,
-  putLiveOf,
   putLiveShapes,
-  putLiveSheet,
-  putLiveSheetUnderWay,
+  putLiveSheetOf,
+  type ProductionSlot,
   type PutLiveStanding,
 } from "~/zerops/putLive.logic";
+import { harnessPlaceVersion } from "./placeSitesFixtures";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
-const SHEET = params.get("sheet") === "1";
-const STAGE_SHEET = params.get("sheet") === "stage";
-const ASKED_SHAPE = params.get("shape");
-const SHAPE: ProductionShape | undefined =
-  ASKED_SHAPE === "small" || ASKED_SHAPE === "available" ? ASKED_SHAPE : undefined;
+const SHEET = params.get("sheet");
 const RECIPE_READING = params.get("recipe") === "loading";
 const BUSY = params.get("busy") === "1";
-const RETAINED_PROJECT = params.get("state") === "retained-project";
 
 /** An invented production tier, highly available as recipes write it. */
 const TIER = [
   "services:",
   "  - hostname: app",
-  "    type: bun@1.4",
+  "    type: nodejs@24",
   "    buildFromGit: https://hq.example.test/git/o-1/g-1/app.git",
   "    zeropsSetup: app",
   "    minContainers: 2",
-  "  - hostname: db",
-  "    type: postgresql:ha@18",
-  "    profile: oltp-staging",
-  "  - hostname: cache",
-  "    type: valkey:ha@7.2",
-  "  - hostname: storage",
-  "    type: object-storage",
-  "    objectStorageSize: 1",
+  "  - hostname: api",
+  "    type: nodejs@24",
+  "  - hostname: worker",
+  "    type: nodejs@24",
 ].join("\n");
 /** An invented stage tier: one copy of each part, as recipes write a stage. */
 const STAGE_TIER = [
@@ -67,188 +77,470 @@ const STAGE_TIER = [
   "    zeropsSetup: app",
   "  - hostname: db",
   "    type: postgresql@18",
-  "  - hostname: storage",
-  "    type: object-storage",
-  "    objectStorageSize: 1",
 ].join("\n");
 const NOW = Date.now();
+const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
+const noop = () => {};
 
-const TITLE = "Cookbook: add, browse and search dishes by ingredient";
+// ---- the doors ---------------------------------------------------------------------------------
 
-const ROWS: ReadonlyArray<{
-  readonly name: string;
-  readonly standing: Exclude<PutLiveStanding, { readonly kind: "none" }>;
-}> = [
+const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlot }> = [
+  { name: "Not live, you may", slot: { kind: "offer" } },
+  { name: "Not live, you may not", slot: { kind: "who-can" } },
+  { name: "Nothing merged yet", slot: { kind: "nothing-yet" } },
+  { name: "Not read yet", slot: { kind: "place" } },
   {
-    name: "Making production",
-    standing: { kind: "going", releasing: false, since: NOW - 133_000 },
-  },
-  { name: "Releasing", standing: { kind: "going", releasing: true, since: NOW - 40_000 } },
-  { name: "Its release waits for a review", standing: { kind: "review" } },
-  {
-    name: "Waiting for its maker",
-    standing: {
-      kind: "waiting",
-      id: "op-1",
-      yours: true,
-      press: "Continue",
-      line: "Your Zerops sign-in ran out before it finished.",
+    name: "Setting up",
+    slot: {
+      kind: "run",
+      step: "setting-up",
+      meter: { done: 1, total: 5 },
+      since: NOW - 136_000,
     },
   },
   {
-    name: "Stopped",
-    standing: {
-      kind: "failed",
-      failure: {
-        step: "create",
-        code: "projectLimitReached",
-        at: new Date(NOW).toISOString(),
-        origin: "zerops",
-      },
-    },
+    name: "Releasing",
+    slot: { kind: "run", step: "releasing", meter: { done: 3, total: 5 }, since: NOW - 220_000 },
+  },
+  { name: "Stops for your review", slot: { kind: "review" } },
+  { name: "Waits for its maker, you", slot: { kind: "waiting", press: "Continue" } },
+  { name: "Waits for its maker, someone else", slot: { kind: "waiting", press: undefined } },
+  { name: "Failed", slot: { kind: "again", may: true } },
+  { name: "Failed, you may not", slot: { kind: "again", may: false } },
+];
+
+const live = (over: Partial<PlaceLineData>): PlaceLineData => ({
+  projectId: "prj-prod",
+  kind: "production",
+  name: "prod",
+  dot: "running",
+  words: ["Running"],
+  trouble: false,
+  ...harnessPlaceVersion({
+    role: "production",
+    label: "v0.1.0",
+    at: at(60 * 26),
+    projectId: "prj-prod",
+    name: undefined,
+    versionKey: "v0.1.0",
+    addresses: [{ service: "app", url: "https://teashop-2ffd-3000.prg1.zerops.app" }],
+  }),
+  ...over,
+});
+
+const PLACES: ReadonlyArray<{ readonly name: string; readonly line: PlaceLineData }> = [
+  { name: "Live: the slot is the address", line: live({}) },
+  {
+    name: "Live outside Mate",
+    line: live({
+      projectId: undefined,
+      dot: "none",
+      words: ["Outside Mate"],
+      ...harnessPlaceVersion({
+        role: "production",
+        projectId: undefined,
+        name: undefined,
+        versionKey: undefined,
+        addresses: [{ service: "app", url: "https://teashop.example" }],
+      }),
+    }),
+  },
+  {
+    name: "Production made, nothing deployed",
+    line: live({
+      dot: "none",
+      words: ["Not released yet"],
+      addresses: [],
+      addressVersion: undefined,
+      nothingDeployed: true,
+    }),
   },
 ];
 
-const noop = () => {};
+const OUTSIDE_CONTROL = {
+  editable: true,
+  press: { kind: "idle" },
+  save: undefined,
+  reset: noop,
+} as const;
 
-/** The same application after a refused placement, with and without the project HQ lets us see. */
-function failedApplication(kind: "environment" | "put_live", showProject: boolean) {
-  const operation: HqOperation = {
-    id: `op-${kind}`,
-    kind,
-    phase: "project_requested",
-    at: new Date(NOW).toISOString(),
-    acceptedAt: new Date(NOW).toISOString(),
-    failure: {
-      step: "place",
-      code: "placed_or_production_taken",
-      at: new Date(NOW).toISOString(),
-      origin: "hq",
-    },
-    ...(showProject ? { unplacedProjectId: "f2a9271b8d2f43d9a8be50cf013772c1" } : {}),
-  };
-  return { name: "Cookbook", operation };
+function Frame({
+  name,
+  width,
+  children,
+}: {
+  readonly name: string;
+  readonly width: "card" | "page";
+  readonly children: ReactNode;
+}) {
+  return (
+    <section className="grid content-start gap-2">
+      <h3 className="text-caption text-muted-foreground">{name}</h3>
+      <div className={width === "card" ? "w-95" : "w-212"}>
+        <Card>
+          <div className={width === "card" ? "px-4.5 py-3" : "px-4 py-3"}>{children}</div>
+        </Card>
+      </div>
+    </section>
+  );
 }
 
-function RetainedProjectExamples() {
+function Doors() {
   return (
-    <main
-      className="mx-auto grid max-w-5xl gap-8 p-10 md:grid-cols-2"
-      data-retained-project-example
-    >
-      {[true, false].map((showProject) => {
-        const stage = failedApplication("environment", showProject);
-        const production = failedApplication("put_live", showProject);
-        const stageStanding = hqOperationOf(stage.operation, "environment");
-        const productionStanding = putLiveOf(production.operation);
-        if (stageStanding.kind === "none" || productionStanding.kind === "none") return null;
-        return (
-          <section className="grid content-start gap-6" key={String(showProject)}>
-            <h2 className="text-body font-semibold">
-              {showProject ? "Project ID visible" : "Project ID not sent"}
-            </h2>
-            <ZeropsEnvironmentCreation
-              kind={stage.operation.kind}
-              name={`${stage.name} - stage`}
-              nowMs={NOW}
-              onDismiss={noop}
-              onStartAgain={noop}
-              phase={stage.operation.phase}
-              standing={stageStanding}
-              startedAtMs={NOW - 120_000}
-            />
-            <PutLiveRow
-              onAgain={noop}
-              onContinue={undefined}
+    <main className="grid gap-x-10 gap-y-6 bg-background p-10 text-foreground lg:grid-cols-[auto_auto]">
+      {DOORS.map(({ name, slot }) => (
+        <div className="contents" key={name}>
+          <Frame name={`${name} · card`} width="card">
+            <ProductionRowView
+              density="card"
+              onContinue={noop}
+              onOpen={noop}
               onReview={noop}
-              project={production.name}
-              standing={productionStanding}
+              slot={slot}
             />
-          </section>
-        );
-      })}
+          </Frame>
+          <Frame name={`${name} · page`} width="page">
+            <ProductionRowView
+              density="page"
+              onContinue={noop}
+              onOpen={noop}
+              onReview={noop}
+              slot={slot}
+            />
+          </Frame>
+        </div>
+      ))}
+      {PLACES.map(({ name, line }) => (
+        <div className="contents" key={name}>
+          <Frame name={`${name} · card`} width="card">
+            <PlaceLine density="compact" line={line} />
+          </Frame>
+          <Frame name={`${name} · page`} width="page">
+            <PlaceLine
+              density="row"
+              line={line}
+              trailing={
+                line.words[0] === "Outside Mate" ? (
+                  <OutsideProductionForm
+                    control={OUTSIDE_CONTROL}
+                    current={{ address: "https://teashop.example" }}
+                    name="Tea shop"
+                  />
+                ) : undefined
+              }
+            />
+          </Frame>
+        </div>
+      ))}
     </main>
   );
 }
 
-function Harness() {
-  const [shape, setShape] = useState<ProductionShape | undefined>(SHAPE);
-  const model = putLiveSheet({
-    stageHeld: false,
-    project: "Cookbook",
-    changes: [
-      {
-        title: TITLE,
-        description: [
-          "A small, phone-friendly shop front backed by PostgreSQL.",
-          "",
-          "## What it does",
-          "- **Add** a recipe with a title, ingredients and steps",
-          "- **Browse** every recipe, listed A to Z",
-          "- **Search by ingredient**: several, separated with commas",
-          "- Tick off ingredients while you cook",
-        ].join("\n"),
-      },
-    ],
-    recipe: RECIPE_READING ? "loading" : "present",
-    creates: putLiveServices(TIER),
-    shapes: putLiveShapes(TIER),
+// ---- the sheet ---------------------------------------------------------------------------------
+
+const READER: ProcessReader = {
+  person: { id: "dana", name: "Dana" },
+  now: NOW,
+  clock: (iso) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }),
+};
+
+const CHANGES: ReadonlyArray<ReviewReleaseRow> = [
+  {
+    key: "#4",
+    title: "Pick a blend by mood, with a tasting note for each",
+    change: { number: 4 },
+    mateProjectId: "lark",
+    mergedAt: at(90),
+    stage: "none",
+    face: { tint: "coral", shape: "pentagon" },
+    mate: "Lark",
+    sub: "Lark · merged 1 hour ago",
+  },
+];
+
+const FAILED: PutLiveStanding = {
+  kind: "failed",
+  failure: {
+    step: "create",
+    code: "projectLimitReached",
+    at: at(2),
+    origin: "zerops",
+    zerops: { words: "project limit reached" },
+  },
+};
+const FAILED_LONG: PutLiveStanding = {
+  kind: "failed",
+  failure: {
+    step: "create",
+    code: "projectLimitReached",
+    at: at(2),
+    origin: "zerops",
+    zerops: {
+      words:
+        "the organization has reached the number of projects its plan allows; remove a project or raise the limit in Platform before trying again",
+    },
+  },
+};
+
+const steps = (states: ReadonlyArray<RolloutStep["state"]>): ReadonlyArray<RolloutStep> =>
+  (["build", "deploy", "check", "live"] as const).map((name, index) => ({
+    name,
+    state: states[index] ?? "next",
+    at: states[index] === "done" ? at(4 - index) : null,
+  }));
+
+/** Each sheet state: where HQ's run stands, and what its steps say. */
+function sheetState(name: string): {
+  readonly standing: PutLiveStanding;
+  readonly pressedHere?: boolean;
+  readonly placed?: boolean;
+  readonly shape?: ProductionShape;
+  readonly hold?: string;
+  readonly process: Omit<PutLiveProcess, "process" | "mayPress" | "parts">;
+} {
+  const started = { by: READER.person, at: at(3) };
+  switch (name) {
+    case "answered":
+      return {
+        standing: { kind: "none" },
+        shape: "small",
+        process: { setup: { state: "next" }, steps: RELEASE_STEPS_AHEAD, tag: "v0.1.0" },
+      };
+    case "reading":
+      return {
+        standing: { kind: "none" },
+        hold: "Reading how the project runs…",
+        process: { setup: { state: "next" }, steps: RELEASE_STEPS_AHEAD, tag: "v0.1.0" },
+      };
+    case "running":
+      return {
+        standing: { kind: "going", releasing: false, startedAt: NOW - 136_000, by: "dana" },
+        shape: "small",
+        process: {
+          started,
+          setup: { state: "now", since: NOW - 136_000 },
+          steps: RELEASE_STEPS_AHEAD,
+          tag: "v0.1.0",
+        },
+      };
+    case "releasing":
+      return {
+        standing: { kind: "going", releasing: true, startedAt: NOW - 260_000, by: "dana" },
+        shape: "small",
+        process: {
+          started,
+          setup: { state: "done" },
+          steps: steps(["done", "now"]),
+          tag: "v0.1.0",
+        },
+      };
+    case "review":
+      return {
+        standing: { kind: "review" },
+        shape: "small",
+        process: {
+          started,
+          setup: { state: "done" },
+          steps: RELEASE_STEPS_AHEAD,
+          tag: "v0.1.0",
+        },
+      };
+    case "waiting":
+      return {
+        standing: {
+          kind: "waiting",
+          id: "op-1",
+          yours: true,
+          press: "Continue",
+          line: "Your Zerops sign-in ran out before it finished.",
+        },
+        shape: "small",
+        process: {
+          started,
+          setup: { state: "now" },
+          steps: RELEASE_STEPS_AHEAD,
+          tag: "v0.1.0",
+        },
+      };
+    case "failed":
+    case "failed-long":
+    case "retained": {
+      const standing = name === "failed-long" ? FAILED_LONG : FAILED;
+      return {
+        standing,
+        shape: "small",
+        process: {
+          setup: {
+            state: "failed",
+            cause: standing.kind === "failed" ? putLiveCause(standing.failure) : "",
+          },
+          steps: RELEASE_STEPS_AHEAD,
+          tag: "v0.1.0",
+        },
+      };
+    }
+    case "live":
+      return {
+        standing: { kind: "none" },
+        placed: true,
+        shape: "small",
+        process: {
+          setup: { state: "done" },
+          steps: steps(["done", "done", "done", "done"]),
+          tag: "v0.1.0",
+          site: {
+            host: "teashop-9c1a-3000.prg1.zerops.app",
+            url: "https://teashop-9c1a-3000.prg1.zerops.app",
+          },
+        },
+      };
+    default:
+      return {
+        standing: { kind: "none" },
+        process: { setup: { state: "next" }, steps: RELEASE_STEPS_AHEAD, tag: "v0.1.0" },
+      };
+  }
+}
+
+const REPOS = Schema.decodeUnknownSync(Schema.Array(RepoListEntry))([
+  { name: "web", role: "project", remote: null, mainHead: null, updatedAt: at(60) },
+  {
+    name: "teashop",
+    role: "project",
+    remote: {
+      url: "https://github.com/acme/teashop",
+      repositoryId: "1",
+      keptAt: at(600),
+      keptBy: "dana",
+      expiresAt: null,
+      invalidSince: null,
+      via: "token",
+      githubAppId: null,
+    },
+    mainHead: null,
+    updatedAt: at(60),
+  },
+]);
+
+const GIT_SETUP = {
+  connect: () => Promise.resolve({ ok: false as const, reason: "A harness tests no token." }),
+  preview: () => Promise.resolve([]),
+  add: () => Promise.resolve(),
+};
+
+function Sheet() {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const state = sheetState(SHEET ?? "ready");
+  const [shape, setShape] = useState<ProductionShape | undefined>(state.shape);
+  const shapes = RECIPE_READING || SHEET === "reading" ? undefined : putLiveShapes(TIER);
+  const view = putLiveSheetOf({
+    standing: state.standing,
+    pressedHere: state.pressedHere === true,
+    placed: state.placed === true,
+    version: "v0.1.0",
+    offered: true,
+    shapes: shapes?.length,
     shape,
+    hold: state.hold,
+    elsewhereOffered: true,
   });
-  if (RETAINED_PROJECT)
+  // The other answer picked, as a press picks it.
+  useEffect(() => {
+    if (SHEET !== "elsewhere-git") return;
+    // Once the dialog has opened.
+    const pick = setTimeout(() => {
+      [...document.querySelectorAll<HTMLElement>("[role=radio]")].at(-1)?.click();
+    }, 400);
+    return () => clearTimeout(pick);
+  }, []);
+  const process: PutLiveProcess = {
+    process: "put-live",
+    mayPress: view.press?.act === "put-live",
+    parts: putLiveServices(TIER).map(({ hostname }) => hostname),
+    ...state.process,
+  };
+  if (SHEET === "stage")
     return (
-      <TooltipProvider>
-        <RetainedProjectExamples />
-      </TooltipProvider>
+      <StageSheet
+        model={stageSheetNow(
+          stageSheet({
+            project: "Cookbook",
+            recipe: RECIPE_READING ? "loading" : "present",
+            yaml: RECIPE_READING ? undefined : STAGE_TIER,
+          }),
+          {
+            pressedHere: BUSY,
+            going: false,
+            otherSetup: false,
+            zeropsStage: true,
+            waits: undefined,
+            refused: undefined,
+          },
+        )}
+        onAdd={noop}
+        onSetUpYourself={BUSY ? undefined : noop}
+      />
     );
   return (
+    <DialogPopup className="max-w-md" initialFocus={heading} showCloseButton={false}>
+      {SHEET === "git" ? (
+        <GitEnvironmentForm
+          address="github.com/acme/teashop"
+          defaultName="Tea shop - production"
+          groupName="Tea shop"
+          offered={{ add: true, connect: true, replace: true }}
+          onAdded={noop}
+          onBack={noop}
+          onCancel={noop}
+          repos={REPOS}
+          setup={GIT_SETUP}
+          takenNames={[]}
+          tier="production"
+        />
+      ) : SHEET === "elsewhere" || SHEET === "elsewhere-git" ? (
+        <PutLiveElsewhere
+          addressOf={outsideAddressOf}
+          headingRef={heading}
+          onBack={noop}
+          onClose={noop}
+          onContinue={noop}
+          onProject={noop}
+          outside={{ ...OUTSIDE_CONTROL, save: noop }}
+          project="Tea shop"
+          repositories={REPOS}
+        />
+      ) : (
+        <PutLiveSheet
+          changes={CHANGES}
+          headingRef={heading}
+          foot={
+            SHEET === "retained" ? (
+              <ZeropsUnplacedProject projectId="0f1e2d3c4b5a69788796a5b4c3d2e1f0" />
+            ) : undefined
+          }
+          onClose={noop}
+          onElsewhere={noop}
+          onPress={noop}
+          onProject={noop}
+          onShape={setShape}
+          process={process}
+          project="Tea shop"
+          reader={READER}
+          shape={shape}
+          shapes={shapes}
+          view={view}
+        />
+      )}
+    </DialogPopup>
+  );
+}
+
+function Harness() {
+  return (
     <TooltipProvider>
-      <div className="flex min-h-screen flex-col items-center gap-10 bg-background p-10 text-foreground">
-        {/* A run is its project's production's: drawn there, never above a composer. */}
-        {ROWS.map(({ name, standing }) => (
-          <section className="grid max-w-md gap-2" key={name}>
-            <h3 className="text-caption text-muted-foreground">{name}</h3>
-            <PutLiveRow
-              onAgain={noop}
-              onContinue={noop}
-              onReview={noop}
-              project="Cookbook"
-              standing={standing}
-            />
-          </section>
-        ))}
-      </div>
-      <PlaceSheetDialog onClose={noop} open={SHEET || STAGE_SHEET}>
-        {STAGE_SHEET ? (
-          <StageSheet
-            model={stageSheetNow(
-              stageSheet({
-                project: "Cookbook",
-                recipe: RECIPE_READING ? "loading" : "present",
-                yaml: RECIPE_READING ? undefined : STAGE_TIER,
-              }),
-              {
-                pressedHere: BUSY,
-                going: false,
-                otherSetup: false,
-                zeropsStage: true,
-                waits: undefined,
-                refused: undefined,
-              },
-            )}
-            onAdd={noop}
-            onSetUpYourself={BUSY ? undefined : noop}
-          />
-        ) : (
-          <PutLiveSheet
-            model={BUSY ? putLiveSheetUnderWay(model, { pressedHere: true }) : model}
-            onShape={setShape}
-            onSetUpYourself={noop}
-            onAlreadyLive={BUSY ? undefined : noop}
-            onPutLive={noop}
-            onSeeCode={noop}
-          />
-        )}
+      <Doors />
+      <PlaceSheetDialog onClose={noop} open={SHEET !== null}>
+        {SHEET === null ? null : <Sheet />}
       </PlaceSheetDialog>
     </TooltipProvider>
   );
