@@ -10,7 +10,8 @@
  *   verbs on its crew (`crewMateTools`), called under the thread's own
  *   approvals.
  * - **A crewmate whose stint is not live** — the deny-all profile: nothing
- *   runs, whatever is asked, and it only reads.
+ *   it asks for runs, and it only reads (on Codex, its plain commands still
+ *   read in the read-only sandbox).
  * - **A live crewmate** — its prompt (`crewSessionContext`), its Runs-on
  *   overrides, its budget and window, whether it only reads, the gate, its
  *   kind's tools, and for a writer its commands' lane form, which a driver

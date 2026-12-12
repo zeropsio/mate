@@ -34,13 +34,17 @@
  *   runs its one supervisor command exactly as its card names it; no other
  *   command drives the supervisor (`zcp-devsup`).
  *   The `zerops_dev_server` tool is closed to a crewmate in every turn.
- * - **Readers and the lead:** no `Write`, `Edit` or `Bash`.
+ * - **Readers and the lead:** no `Write`, `Edit` or `Bash`. They read with their
+ *   agent's own file tools, which reach this gate as `Read`, `Grep` and `Glob`;
+ *   on Codex, which reads through commands, their plain commands run in its
+ *   read-only sandbox and never reach this gate (`codexThreadProfile.ts`).
  * - **Inside the code:** a crewmate reads only under the Mate's tree, in its
  *   services' trees and the crewmates' copies there: never the tree's dot
  *   entries (the crew home, zcp's state), anything outside it (the agents'
  *   homes and logs, `/proc`, `/tmp`), or a `.git` internal. The one exception
  *   is Claude Code's saved output of a call in the caller's own session (`SAVED_OUTPUT`).
- * - **Deny-all:** a crew thread without a live stint gets nothing.
+ *   A Codex reader's sandboxed commands read outside the code too: its sandbox holds writes only.
+ * - **Deny-all:** a crew thread without a live stint gets nothing it asks for.
  *
  * `zerops_deploy` is refused: previews by `sha=` are phase D.
  *

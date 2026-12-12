@@ -54,8 +54,9 @@ export interface ThreadToolProfile {
   /** The effort option's value; applies only when a model is known. */
   readonly effort?: string;
   /**
-   * The thread never changes files. Its gate refuses every write either
-   * way; a driver with a sandbox also runs the thread in a read-only one.
+   * The thread never changes files, but reads all it needs. Its gate refuses
+   * every write either way; a driver with a sandbox also runs the thread in a
+   * read-only one, and lets the commands that sandbox holds run there unasked.
    */
   readonly readOnly?: boolean;
   /**

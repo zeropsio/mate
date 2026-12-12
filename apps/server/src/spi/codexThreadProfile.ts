@@ -6,7 +6,10 @@
  * other two it imports nothing from `provider/**`. From a thread's profile
  * it builds what the Codex driver runs that thread with. Codex has no hook,
  * so the gate is Codex's own approval request: every command and file change
- * is answered by the profile's `decideTool`. zcp's MCP server stays off, as
+ * it asks about is answered by the profile's `decideTool`. A read-only thread
+ * runs in Codex's read-only sandbox and asks only for what that sandbox would
+ * not hold, so its plain commands read without asking and can write nothing
+ * (`codexThreadSetup`). zcp's MCP server stays off, as
  * this file answers no MCP approval, and the profile's tools are served as
  * an MCP server of the thread's own, which Codex calls unasked: the crew
  * allows its own tools to every crewmate. A thread with no profile runs as
@@ -260,8 +263,18 @@ const unaskedMcpServer = (
  * off, the profile's tools as served for this session, and the context
  * window as the compaction limit, for this thread alone, the session
  * context as the thread's developer instructions, after the project's
- * guidance when Codex would not read it itself, and a read-only sandbox for
- * a thread that only reads.
+ * guidance when Codex would not read it itself.
+ *
+ * A thread that only reads runs in Codex's read-only sandbox, where a command
+ * reads anything and writes nothing, with network off. Under `untrusted`
+ * every command asks, and once the gate accepts one Codex retries it outside
+ * the sandbox when the sandbox refuses it, without asking again, so the gate
+ * alone would decide what may write. Under `on-request` a plain command runs
+ * in the sandbox unasked and is never retried outside it; Codex asks only for
+ * a command that wants out of the sandbox, a file change or a dangerous
+ * command, and the gate refuses those to a thread that only reads. Measured
+ * on a Mate's container (codex-cli 0.172.0): reads, `git log` included, ran
+ * in the read-only sandbox and a write failed on a read-only file system.
  * Codex has no spend cap, so `maxBudgetUsd` has nothing to become.
  */
 export function codexThreadSetup(
@@ -270,9 +283,10 @@ export function codexThreadSetup(
   projectGuidance?: string,
   tools?: ThreadToolsStdioServer,
 ): CodexThreadSetup {
+  const approvalPolicy = profile.readOnly ? "on-request" : "untrusted";
   return {
     thread: {
-      approvalPolicy: "untrusted",
+      approvalPolicy,
       approvalsReviewer: "user",
       sandbox: profile.readOnly ? "read-only" : "workspace-write",
       developerInstructions: [projectGuidance, profile.sessionContext, profile.exactCallsContext]
@@ -285,7 +299,7 @@ export function codexThreadSetup(
       },
     },
     turn: {
-      approvalPolicy: "untrusted",
+      approvalPolicy,
       approvalsReviewer: "user",
       sandboxPolicy: { type: profile.readOnly ? "readOnly" : "workspaceWrite" },
     },

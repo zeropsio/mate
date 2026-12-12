@@ -486,8 +486,8 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/spi/codexThreadProfile.ts | sandboxPolicy: { type: profile.readOnly ? "readOnly" : "workspaceWrite" }, → sandboxPolicy: { type: "workspaceWrite" },
-it("CD47: A crewmate's Codex thread and every turn run untrusted with the person as reviewer, without zcp's MCP server, with the crew's context window as its compaction limit, and in the read-only sandbox when the profile only reads", () => {
+// witness: apps/server/src/spi/codexThreadProfile.ts | const approvalPolicy = profile.readOnly ? "on-request" : "untrusted"; → const approvalPolicy = "untrusted";
+it("CD47: A crewmate's Codex thread and every turn run with the person as reviewer, without zcp's MCP server and with the crew's context window as its compaction limit: a writer untrusted in the workspace sandbox, asking the gate for every command, and a thread that only reads on-request in the read-only sandbox, so its plain commands read there unasked and are never retried outside it; breaks: a read-only lead or reviewer on Codex cannot read the code", () => {
   const setup = codexThreadSetup(PROFILE, ignoreWords);
   expect(setup.thread).toEqual({
     approvalPolicy: "untrusted",
@@ -505,16 +505,18 @@ it("CD47: A crewmate's Codex thread and every turn run untrusted with the person
     sandboxPolicy: { type: "workspaceWrite" },
   });
   const rows = [
-    [undefined, "workspace-write", "workspaceWrite"],
-    [false, "workspace-write", "workspaceWrite"],
-    [true, "read-only", "readOnly"],
+    [undefined, "untrusted", "workspace-write", "workspaceWrite"],
+    [false, "untrusted", "workspace-write", "workspaceWrite"],
+    [true, "on-request", "read-only", "readOnly"],
   ] as const;
-  for (const [readOnly, sandbox, sandboxPolicy] of rows) {
+  for (const [readOnly, approvalPolicy, sandbox, sandboxPolicy] of rows) {
     const readOnlySetup = codexThreadSetup(
       { ...PROFILE, ...(readOnly === undefined ? {} : { readOnly }) },
       ignoreWords,
     );
+    expect(readOnlySetup.thread.approvalPolicy).toBe(approvalPolicy);
     expect(readOnlySetup.thread.sandbox).toBe(sandbox);
+    expect(readOnlySetup.turn.approvalPolicy).toBe(approvalPolicy);
     expect(readOnlySetup.turn.sandboxPolicy).toEqual({ type: sandboxPolicy });
   }
 });
