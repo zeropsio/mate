@@ -63,6 +63,7 @@ import {
   crewDraftLine,
   parseCrewAsk,
 } from "~/components/ask/crewAsk.logic";
+import { crewAskLimited, crewAskLimitedWords } from "~/components/zerops/crew/crewLimit.logic";
 import {
   ScheduleAskCardView,
   ScheduleFormSheet,
@@ -1141,6 +1142,23 @@ const CLAUDE_LOGIN = crewLogin("claudeAgent", "claudeAgent", "Claude Code", [
   ["claude-sonnet-5-5", "Sonnet 5.5"],
 ]);
 const CODEX_LOGIN = crewLogin("codex", "codex", "Codex", [["gpt-6-sol", "GPT-6 Sol"]]);
+/** The harness's clock, and Claude Code's weekly plan used up until three days on. */
+const HARNESS_NOW = Date.now();
+const CLAUDE_USED_UP = {
+  ...CLAUDE_LOGIN,
+  usageLimits: {
+    checkedAt: new Date(HARNESS_NOW).toISOString(),
+    windows: [
+      {
+        id: "weekly",
+        kind: "weekly" as const,
+        label: "Weekly",
+        usedPercent: 100,
+        resetsAt: new Date(HARNESS_NOW + 3 * 86_400_000).toISOString(),
+      },
+    ],
+  },
+};
 /** Codex installed on the Mate but nobody signed in to it, as the agents' sign-in feed reads it. */
 const CODEX_SIGNED_OUT: CrewAskAvailability = new Map([
   [CODEX_LOGIN.instanceId, { kind: "needs-sign-in", signInKind: "not-authorized" }],
@@ -1188,6 +1206,7 @@ type CrewAskState =
   | "main"
   | "several"
   | "signIn"
+  | "planUsedUp"
   | "setup"
   | "setupFailed"
   | "created"
@@ -1205,6 +1224,7 @@ const CREW_ASK_STATES: ReadonlyArray<readonly [CrewAskState, string]> = [
   ["main", "Builds on main"],
   ["several", "Several dev services"],
   ["signIn", "Not signed in to Codex"],
+  ["planUsedUp", "Claude Code's plan used up"],
   ["setup", "Created, copies coming"],
   ["setupFailed", "A copy failed"],
   ["created", "Created, folded"],
@@ -1217,12 +1237,14 @@ const CREW_ASK_STATES: ReadonlyArray<readonly [CrewAskState, string]> = [
 ];
 
 const CREW_PROVIDERS = [CLAUDE_LOGIN, CODEX_LOGIN];
+const providersOf = (state: CrewAskState) =>
+  state === "planUsedUp" ? [CLAUDE_USED_UP, CODEX_LOGIN] : CREW_PROVIDERS;
 const CREW_PLACES = { devHosts: ["appdev"], pools: [] };
 /** The crew the card proposes, as the crew home would hold it. */
-const crewHomeOf = (availability: CrewAskAvailability) =>
+const crewHomeOf = (availability: CrewAskAvailability, providers = CREW_PROVIDERS) =>
   crewCardHome({
     ask: CREW_ASK,
-    seats: crewAskSeats(CREW_ASK, CREW_PROVIDERS, availability, CREW_PLACES),
+    seats: crewAskSeats(CREW_ASK, providers, availability, CREW_PLACES, HARNESS_NOW),
     places: CREW_PLACES,
     mateTint: "slate",
   });
@@ -1234,10 +1256,10 @@ const CREW_TINT: Readonly<Record<string, MateTintId>> = {
   theo: "amber",
   pax: "sky",
 };
-const crewSeats = (availability: CrewAskAvailability) =>
+const crewSeats = (availability: CrewAskAvailability, providers = CREW_PROVIDERS) =>
   crewProposalSeats({
     standing: null,
-    members: crewHomeOf(availability).members.map((member) => ({
+    members: crewHomeOf(availability, providers).members.map((member) => ({
       ...member,
       tint: CREW_TINT[member.handle] ?? "slate",
     })),
@@ -1283,6 +1305,7 @@ const CREW_READER: ProcessReader = {
 };
 const CREW_STEP: Readonly<Record<Exclude<CrewAskState, "run" | "runReview">, CrewCardStep>> = {
   ready: { kind: "propose" },
+  planUsedUp: { kind: "propose" },
   noSpend: { kind: "propose" },
   job: { kind: "propose" },
   edited: { kind: "edited" },
@@ -1305,14 +1328,15 @@ function CrewSetUp() {
   );
   const [opened, setOpened] = useState<string | null>(() => (state === "job" ? "theo" : null));
   const availability = state === "signIn" ? CODEX_SIGNED_OUT : undefined;
-  const missing = crewAskMissing(
-    CREW_ASK.crew.map((crewmate) => ({
-      crewmate,
-      runsOn: crewAskRunsOn(crewmate, CREW_PROVIDERS, availability),
-    })),
-  );
+  const providers = providersOf(state);
+  const runsOn = CREW_ASK.crew.map((crewmate) => ({
+    crewmate,
+    runsOn: crewAskRunsOn(crewmate, providers, availability, HARNESS_NOW),
+  }));
+  const missing = crewAskMissing(runsOn);
+  const limited = crewAskLimited(runsOn);
   const step = CREW_STEP[state === "run" || state === "runReview" ? "created" : state];
-  const proposed = crewSeats(availability);
+  const proposed = crewSeats(availability, providers);
   const seats = step.kind === "use" ? GUESTBOOK_SEATS : proposed;
   // The Mate's crews once this one stands: the Guestbook crew, then the Release crew.
   const { cluster } = mateCrews(
@@ -1340,7 +1364,7 @@ function CrewSetUp() {
             createOff={state === "several"}
             jobs={
               step.kind === "propose"
-                ? crewCardJobs(crewHomeOf(availability).members, CREW_PROVIDERS)
+                ? crewCardJobs(crewHomeOf(availability, providers).members, providers)
                 : null
             }
             limits={{
@@ -1367,7 +1391,20 @@ function CrewSetUp() {
             }
             mateName={MATE}
             missing={
-              state === "signIn" ? missing.map((agent) => crewAskMissingWords(agent, MATE)) : []
+              state === "signIn"
+                ? missing.map((agent) => crewAskMissingWords(agent, MATE))
+                : state === "planUsedUp"
+                  ? limited.map((agent) =>
+                      crewAskLimitedWords(agent, (iso) =>
+                        new Date(iso).toLocaleString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          hour: "numeric",
+                          minute: "2-digit",
+                        }),
+                      ),
+                    )
+                  : []
             }
             name={step.kind === "use" ? "Guestbook crew" : "Release crew"}
             note={state === "several" ? "Choose where each builder works: Edit" : null}

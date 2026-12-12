@@ -1,4 +1,4 @@
-import type { CrewRun } from "@t3tools/contracts";
+import { ProviderInstanceId, type CrewRun } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -9,6 +9,7 @@ import {
 } from "./crew/CrewRunDialog.logic";
 
 import { crewSetupApply } from "./crew/CrewSetup.logic";
+import { crewPlanUsedUp } from "./crew/crewLimit.logic";
 
 const lastRun = (budgetUsd: number | "unlimited") =>
   ({
@@ -30,12 +31,12 @@ it("MN141: The crew's run dialog starts a crew that can't keep a budget on No li
     crewDraftShown(first, true, false).budget,
     blocked.budget,
     crewDraftShown({ ...first, budget: "amount", budgetText: "5" }, true, true).budget,
-    crewStartBlocker(blocked, true, true),
-    crewStartBlocker(first, false, true),
-    crewStartBlocker({ ...blocked, budget: "amount", budgetText: "5" }, true, true),
-    crewStartBlocker({ ...first, budget: "amount", budgetText: "" }, false, true),
-    crewStartBlocker({ ...blocked, time: "amount", timeText: "" }, true, true),
-    crewStartBlocker(blocked, true, false),
+    crewStartBlocker(blocked, true, true, null),
+    crewStartBlocker(first, false, true, null),
+    crewStartBlocker({ ...blocked, budget: "amount", budgetText: "5" }, true, true, null),
+    crewStartBlocker({ ...first, budget: "amount", budgetText: "" }, false, true, null),
+    crewStartBlocker({ ...blocked, time: "amount", timeText: "" }, true, true, null),
+    crewStartBlocker(blocked, true, false, null),
   ]).toEqual([
     "unlimited",
     "unlimited",
@@ -73,4 +74,37 @@ it("MN392: A crew run started anywhere but on a card — the Crew tab's Start, i
     { _tag: "apply", start: { from: { conversationId: "main-chat" }, options } },
     { _tag: "apply", start: { options } },
   ]);
+});
+
+// witness: apps/web/src/components/zerops/crew/CrewRunDialog.logic.ts | if (planUsedUp !== null) return planUsedUp; → if (planUsedUp === "") return planUsedUp;
+it("MN-USEDUPSTART: Start says, before it is pressed, that a crewmate's plan is used up, and holds the run back while it is; a crew whose plans all have room starts; breaks: a run starts its lead straight into a weekly limit everyone could see", () => {
+  const ready = { ...crewRunDraft(null, true), budget: "unlimited" as const };
+  const crewmates = [
+    { displayName: "Lead", login: { id: "claudeAgent", label: "Claude" } },
+    { displayName: "Builder", login: { id: "codex", label: "Codex" } },
+  ];
+  const plan = (usedPercent: number) => ({
+    checkedAt: "2026-12-12T17:00:00.000Z",
+    windows: [
+      {
+        id: "weekly",
+        kind: "weekly" as const,
+        label: "Weekly",
+        usedPercent,
+        resetsAt: "2026-12-16T02:00:00.000Z",
+      },
+    ],
+  });
+  const startsAt = (usedPercent: number) =>
+    crewStartBlocker(
+      ready,
+      false,
+      true,
+      crewPlanUsedUp(
+        crewmates,
+        [{ instanceId: ProviderInstanceId.make("claudeAgent"), usageLimits: plan(usedPercent) }],
+        Date.parse("2026-12-12T17:20:00.000Z"),
+      ),
+    ) === null;
+  expect([startsAt(100), startsAt(40)]).toEqual([false, true]);
 });

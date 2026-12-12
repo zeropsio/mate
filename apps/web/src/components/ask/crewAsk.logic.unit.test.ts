@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   crewAskPlace,
+  crewAskRunsOn,
   crewAskSeats,
   crewAskStanding,
   crewAskState,
@@ -19,6 +20,8 @@ import {
 } from "./crewCard.logic";
 import { crewPressFailedWords } from "~/zerops/crew/useCrewCommand";
 import { crewStartRefused } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { CREW_AGENTS } from "~/design/crew-logins.fixtures";
+import type { ServerProvider } from "@t3tools/contracts";
 
 const stateOf = (
   mate: { readonly status: "off" | "none" | "applied" | null; readonly ask: string | undefined },
@@ -219,7 +222,7 @@ it("AK30: A crew card's builder starts with the check the card named for it, and
     ask,
     definition: crewCardHome({
       ask,
-      seats: crewAskSeats(ask, [], undefined, places),
+      seats: crewAskSeats(ask, [], undefined, places, 0),
       places,
       mateTint: undefined,
     }),
@@ -263,7 +266,7 @@ it("AK33: A crew card's builder starts with the setup the card named for it, and
     ask,
     definition: crewCardHome({
       ask,
-      seats: crewAskSeats(ask, [], undefined, places),
+      seats: crewAskSeats(ask, [], undefined, places, 0),
       places,
       mateTint: undefined,
     }),
@@ -324,7 +327,7 @@ it("AK41: A crew card marks as new exactly the proposed crewmates none of the Ma
   const places = { devHosts: ["appdev"], pools: [] };
   const members = crewCardHome({
     ask,
-    seats: crewAskSeats(ask, [], undefined, places),
+    seats: crewAskSeats(ask, [], undefined, places, 0),
     places,
     mateTint: undefined,
   }).members;
@@ -350,4 +353,49 @@ it("AK-CREATE-NEW: A crew card's Create crew and Edit write under the crew's id 
   expect(crewCardWrite("applied")).toBe("named");
   expect(crewCardWrite("none")).toBe("new");
   expect(crewCardWrite(null)).toBe("new");
+});
+
+// witness: apps/web/src/components/ask/crewAsk.logic.ts | runnable.filter((provider) => limitOf(provider) === null), → runnable,
+it("AK-USEDUP: A crew card never starts a crewmate on an agent whose plan is used up: it starts on another login the Mate runs, naming the used-up agent and when its plan lifts, and with nothing else to run on it starts on none; breaks: Create crew starts the lead straight into Claude's weekly limit, with no word of it", () => {
+  const [claude, codex] = CREW_AGENTS;
+  const lifts = "2026-12-16T02:00:00.000Z";
+  const usedUp = {
+    ...claude!,
+    usageLimits: {
+      checkedAt: "2026-12-12T17:00:00.000Z",
+      windows: [
+        {
+          id: "weekly",
+          kind: "weekly" as const,
+          label: "Weekly",
+          usedPercent: 100,
+          resetsAt: lifts,
+        },
+      ],
+    },
+  };
+  const leadOnClaude = {
+    name: "Lead",
+    kind: "lead" as const,
+    part: "Plans the README change.",
+    agent: "claude-code",
+    model: undefined,
+    effort: undefined,
+    host: undefined,
+    setup: undefined,
+    check: undefined,
+  };
+  const startsOn = (providers: ReadonlyArray<ServerProvider>) => {
+    const runsOn = crewAskRunsOn(
+      leadOnClaude,
+      providers,
+      undefined,
+      Date.parse("2026-12-12T17:20:00.000Z"),
+    );
+    return [runsOn.login?.id ?? null, runsOn.limited?.until ?? null, runsOn.missing];
+  };
+  expect([startsOn([usedUp, codex!]), startsOn([usedUp])]).toEqual([
+    ["codex", lifts, null],
+    [null, lifts, null],
+  ]);
 });

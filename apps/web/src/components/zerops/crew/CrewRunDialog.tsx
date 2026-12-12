@@ -85,6 +85,8 @@ import {
   type CrewRunDraft,
   type CrewRunSource,
 } from "./CrewRunDialog.logic";
+import { useAgentLimitClock } from "../../chat/agentUsageLimit";
+import { crewPlanUsedUp } from "./crewLimit.logic";
 
 /** What opens the dialog: a run to start or to keep going, and what follows once it is on. */
 export interface CrewRunDialogAsk {
@@ -129,6 +131,7 @@ export function CrewRunDialog({
   const from = crewRunFromMain(useMateMainConversation(environmentId));
   const fromMain = from === undefined ? {} : { from };
   const providers = useServerConfigs().get(environmentId)?.providers;
+  const limitClock = useAgentLimitClock();
   const { meter, plan } = useCrewMeter(environmentId, snapshot);
   const spend = crewSpendOf(
     meter,
@@ -179,6 +182,7 @@ export function CrewRunDialog({
                   mateName,
                   meter,
                   plan,
+                  planUsedUp: crewPlanUsedUp(snapshot.crewmates, providers ?? [], limitClock.now),
                   spendBlocker,
                   onCancel: onClose,
                   onStart: submit,
@@ -429,6 +433,8 @@ export function CrewStartBody(props: {
   readonly canAct: boolean;
   /** The crew as shown is the crew as it stands: a press acts on it. */
   readonly current: boolean;
+  /** A crewmate whose plan is used up, in Start's words (`crewPlanUsedUp`); `null`: none. */
+  readonly planUsedUp: string | null;
   readonly error: string | null;
   /** `onMain`: the person picked main over the Draft the card chose. */
   readonly onStart: (command: CrewCommand, onMain: boolean) => void;
@@ -438,7 +444,12 @@ export function CrewStartBody(props: {
   const [onMain, setOnMain] = useState(false);
   const orMain = props.orMain ?? null;
   const command = crewStartCommand(options.draft, props.hasLead, options.noBudget);
-  const blocker = crewStartBlocker(options.draft, options.noBudget, props.current);
+  const blocker = crewStartBlocker(
+    options.draft,
+    options.noBudget,
+    props.current,
+    props.planUsedUp,
+  );
   return (
     <>
       <DialogHeader>
@@ -483,7 +494,7 @@ export function CrewStartBody(props: {
           variant="ghost"
         />
         <CrewPress
-          disabled={!props.canAct || command === null}
+          disabled={!props.canAct || command === null || props.planUsedUp !== null}
           label={CREW_RUN_WORDS.start}
           onPress={() => {
             if (command !== null) props.onStart(command, orMain !== null && onMain);

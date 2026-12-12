@@ -106,6 +106,8 @@ import {
 } from "./crewCard.logic";
 import { crewRunBrief, crewRunFrom } from "./crewRunAsk.logic";
 import { WordsItemContext } from "../chat/chapterTask";
+import { useAgentLimitClock } from "../chat/agentUsageLimit";
+import { crewAskLimited, crewAskLimitedWords } from "../zerops/crew/crewLimit.logic";
 import { CrewRunCardView, useCrewRunCard } from "./CrewRunCard";
 
 const NO_PROVIDERS: ReadonlyArray<ServerProvider> = [];
@@ -152,6 +154,8 @@ function CrewAskCard({
   const catalog = useServerConfigs().get(environmentId)?.providers;
   const providers = catalog ?? NO_PROVIDERS;
   const agentAuth = useZeropsAgentAuth(environmentId);
+  // Whose plan is used up, and until when as the reader reads it.
+  const limitClock = useAgentLimitClock();
   // Which logins may run, as the model picker reads them: an installed agent signed out may not.
   const availability = useMemo(
     () =>
@@ -243,7 +247,7 @@ function CrewAskCard({
     follows ??
     crewCardHome({
       ask,
-      seats: crewAskSeats(ask, providers, availability, places),
+      seats: crewAskSeats(ask, providers, availability, places, limitClock.now),
       places: places ?? { devHosts: [] },
       mateTint: mate?.tint,
     });
@@ -328,12 +332,15 @@ function CrewAskCard({
       from: crewRunFrom(threadRef.threadId, null, item),
     });
   })();
-  const missing = crewAskMissing(
-    ask.crew.map((crewmate) => ({
-      crewmate,
-      runsOn: crewAskRunsOn(crewmate, providers, availability),
-    })),
-  );
+  const runsOn = ask.crew.map((crewmate) => ({
+    crewmate,
+    runsOn: crewAskRunsOn(crewmate, providers, availability, limitClock.now),
+  }));
+  const missing = crewAskMissing(runsOn);
+  // An agent whose plan is used up is said before Create, with whom its crewmates start on instead;
+  // with nothing to start on, Create waits: a crew never starts into a limit it already knows.
+  const limited = crewAskLimited(runsOn);
+  const limitedBlocks = limited.some((agent) => agent.instead === null);
 
   const createCrew = async () => {
     if (plan?.kind !== "ready") return;
@@ -407,7 +414,7 @@ function CrewAskCard({
             })),
           ).cluster
         }
-        createOff={plan?.kind !== "ready" || draft?.closed === true}
+        createOff={plan?.kind !== "ready" || draft?.closed === true || limitedBlocks}
         jobs={step.kind === "propose" ? crewCardJobs(definition.members, providers) : null}
         limits={{ values, spend, onPick: pickValues }}
         line={step.kind === "propose" ? crewCardLine({ kind: "waiting" }, draft) : undefined}
@@ -416,7 +423,10 @@ function CrewAskCard({
         opened={opened}
         missing={
           step.kind === "propose"
-            ? missing.map((agent) => crewAskMissingWords(agent, mateName))
+            ? [
+                ...missing.map((agent) => crewAskMissingWords(agent, mateName)),
+                ...limited.map((agent) => crewAskLimitedWords(agent, limitClock.until)),
+              ]
             : []
         }
         name={standingShown ? (snapshot?.crew?.name ?? definition.name) : definition.name}

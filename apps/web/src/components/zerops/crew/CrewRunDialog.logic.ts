@@ -123,14 +123,17 @@ function limitOf(kind: CrewLimitKind, typed: string): number | "unlimited" | nul
 
 /**
  * Why Start can't start the run yet, in the person's words, said beside it; `null` once it can.
- * It names exactly what `crewStartCommand` refuses, and a crew not read yet.
+ * It names exactly what `crewStartCommand` refuses, a crewmate whose plan is used up
+ * (`crewPlanUsedUp`, in its words), and a crew not read yet.
  */
 export function crewStartBlocker(
   draft: CrewRunDraft,
   spendBlocked: boolean,
   current: boolean,
+  planUsedUp: string | null,
 ): string | null {
   if (!current) return CREW_RUN_WORDS.reading;
+  if (planUsedUp !== null) return planUsedUp;
   if (draft.budget === null) return CREW_RUN_WORDS.chooseSpend;
   if (spendBlocked && draft.budget !== "unlimited") return CREW_RUN_WORDS.noBudget;
   if (limitOf(draft.budget, draft.budgetText) === null) return CREW_RUN_WORDS.typeSpend;

@@ -35,6 +35,7 @@ import {
   crewModelOptions,
 } from "../zerops/crew/CrewEditors.logic";
 import { type AskState, askKeyOf } from "./ask.logic";
+import { crewLoginLimitedUntil } from "../zerops/crew/crewLimit.logic";
 import { listWords } from "@t3tools/shared/listWords";
 
 /** The roles a fence names, as the crew's kinds: a builder changes files, a reviewer reads. */
@@ -246,17 +247,28 @@ export interface CrewAskRunsOn {
   readonly model: { readonly slug: string; readonly name: string } | null;
   readonly effort: { readonly id: string; readonly label: string } | null;
   readonly missing: CrewAskMissingAgent | null;
+  /**
+   * The agent the Mate named, signed in here but at its plan's usage limit until `until`: the
+   * crewmate starts on `login` instead, and never on that agent while its limit holds.
+   */
+  readonly limited: (CrewAskMissingAgent & { readonly until: string }) | null;
 }
 
 export function crewAskRunsOn(
   crewmate: CrewAskCrewmate,
   providers: ReadonlyArray<ServerProvider>,
   availability: CrewAskAvailability,
+  nowMs: number,
 ): CrewAskRunsOn {
   const driverOfLogin = (id: string) =>
     providers.find((provider) => provider.instanceId === id)?.driver;
+  const runnable = providers.filter((provider) =>
+    isZeropsInstanceRunnable(availability, provider.instanceId),
+  );
+  // A login whose plan is used up starts nothing: its first turn would only meet the limit.
+  const limitOf = (provider: (typeof providers)[number]) => crewLoginLimitedUntil(provider, nowMs);
   const logins = crewLoginOptions(
-    providers.filter((provider) => isZeropsInstanceRunnable(availability, provider.instanceId)),
+    runnable.filter((provider) => limitOf(provider) === null),
     crewmate.kind === "lead",
   );
   const driver = crewmate.agent === undefined ? undefined : driverOf(crewmate.agent);
@@ -265,18 +277,20 @@ export function crewAskRunsOn(
   const login = named ?? logins[0];
   const loginOf = (id: string, label: string) => ({ id, label, driver: driverOfLogin(id) });
   if (login === undefined || named === undefined) {
+    const agent =
+      crewmate.agent === undefined || driver === undefined
+        ? null
+        : { name: agentName(crewmate.agent), driver, agentId: agentIdForDriverKind(driver) };
+    const atLimit = runnable.find(
+      (provider) => provider.driver === driver && limitOf(provider) !== null,
+    );
+    const until = atLimit === undefined ? null : limitOf(atLimit);
     return {
       login: login === undefined ? null : loginOf(login.id, login.label),
       model: null,
       effort: null,
-      missing:
-        crewmate.agent === undefined || driver === undefined
-          ? null
-          : {
-              name: agentName(crewmate.agent),
-              driver,
-              agentId: agentIdForDriverKind(driver),
-            },
+      missing: until === null ? agent : null,
+      limited: agent === null || until === null ? null : { ...agent, until },
     };
   }
   const wanted = crewmate.model?.toLowerCase();
@@ -299,6 +313,7 @@ export function crewAskRunsOn(
     model: model ?? null,
     effort: effort ?? null,
     missing: null,
+    limited: null,
   };
 }
 
@@ -335,9 +350,10 @@ export function crewAskSeats(
   providers: ReadonlyArray<ServerProvider>,
   availability: CrewAskAvailability,
   places: CrewPlaces | null,
+  nowMs: number,
 ): ReadonlyArray<CrewAskSeat> {
   return ask.crew.map((crewmate) => {
-    const runsOn = crewAskRunsOn(crewmate, providers, availability);
+    const runsOn = crewAskRunsOn(crewmate, providers, availability, nowMs);
     const place = crewAskPlace(crewmate, places);
     return {
       name: crewmate.name,
