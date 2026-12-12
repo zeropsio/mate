@@ -1702,24 +1702,45 @@ it("WSA-STAGECHECK: A Draft whose Mate checks how its stage builds shows the che
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |     ...(review === undefined ? {} : { also: review }), →     ...({}),
-it("WSA-REVIEW-OPEN: A change GitHub's reviewer asked changes of holds with Open the review beside it, opening the review's page on GitHub, on its card and its sheet alike; breaks: the hold says Changes requested on GitHub and draws no way to read who asked and why", () => {
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |     presses: block.presses?.filter(opensPage) ?? [], →     presses: [],
+it("WSA-REVIEW-OPEN: A change GitHub's reviewer asked changes of draws Open the review on its hold, opening the review's page on GitHub, though the hold is its Mate's to clear; breaks: the hold says Changes requested on GitHub with no way to read who asked and why", () => {
   const url = "https://github.com/acme/shop/pull/12#pullrequestreview-7";
-  const hold = workHold(
-    {
-      cell: "C6b",
-      word: "Changes requested on GitHub",
-      tone: "failed",
-      waits: false,
-      primary: { id: "open-review", label: "Open the review", action: { kind: "open", url } },
+  const literal = {
+    ...standingLiterals.githubWaitReview,
+    standing: {
+      change: {
+        kind: "github-wait",
+        reason: "review",
+        githubReview: { state: "changes_requested", said: "Use capitals.", url },
+      },
     },
-    null,
-    { mateName: "Lark", who: { kind: "person", person: dana } },
+  } as Parameters<typeof navigationStandingLiteral>[2];
+  const change = navigationStandingLiteral(22, "Show opening hours", literal);
+  const standingReader = { mateName: "Opal", userId: "dana", person: () => "Dana" };
+  const step = changeWorkStep(change, standingReader);
+  const named = changeWorkPeople(
+    change,
+    { accept: false, merge: false, waits: step.waits },
+    standingReader,
   );
-  expect(hold?.also).toEqual({
-    act: "open-review",
-    label: "Open the review",
-    look: "secondary",
-    url,
-  });
+  const process = workMoment(
+    { mate: lark, owner: named.owner },
+    {
+      number: 22,
+      step,
+      record: { acceptedVersion: { acceptedAt: "2026-12-06T12:38:00Z" } },
+      check: [{ name: "Preview", state: "done" }],
+      merger: named.merger,
+      hold: workHold(step, change.work?.ask, { mateName: "Opal", who: named.holder }),
+    },
+  );
+  if (process === null) throw new Error("no moment");
+  const hold = processSteps(process, reader(named.reader)).steps.find(
+    (item) => item.key === "hold",
+  );
+  const presses = hold?.kind === "step" || hold?.kind === "person" ? hold.presses : [];
+  expect([step.cell, presses.map(({ act, url: opens }) => [act, opens])]).toEqual([
+    "C6b",
+    [["open-review", url]],
+  ]);
 });

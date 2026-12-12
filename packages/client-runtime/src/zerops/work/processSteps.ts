@@ -659,6 +659,9 @@ function holdTitle(hold: ProcessHold): string {
  * the `title` that says what is wrong), their presses, the main one naming the act; for anyone
  * else, a row that names the act and who it waits on, with no presses.
  */
+/** A press that opens a page (the review on GitHub) only reads: anyone may press it, whoever the step waits on. */
+const opensPage = (press: ProcessPress) => press.url !== undefined;
+
 function personsStep(
   key: string,
   act: string,
@@ -673,6 +676,7 @@ function personsStep(
     return step(key, block.tone === "failed" ? "failed" : "waiting", block.title ?? act, {
       actor: personActor(owner, reader),
       remark: block.remark,
+      presses: (block.presses ?? []).filter(opensPage),
     });
   const { title = PROCESS_STEP.you, tone = "attention", ...rest } = block;
   return { kind: "person", key, title, person: reader.person, tone, ...rest };
@@ -691,6 +695,7 @@ function whoseStep(
   return step(key, block.tone === "failed" ? "failed" : "waiting", title, {
     actor: whoActor(who, mate, reader),
     remark: block.remark,
+    presses: block.presses?.filter(opensPage) ?? [],
   });
 }
 
