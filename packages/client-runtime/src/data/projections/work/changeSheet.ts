@@ -267,7 +267,7 @@ export function changeSheetOf(
     // "Not on the Preview yet", a clash, GitHub's lost connection), so under the steps stands only
     // why.
     heading: steps.some((item) => item.key === "hold") ? undefined : words.title,
-    footPresses: sheetFootPresses(writes, { unmapped, steps }),
+    footPresses: sheetFootPresses(writes, { unmapped, steps, signIn: reader.signIn }),
     /** What its path says of the changes it was built on or clashes with, each once. */
     relations: mergeNotes(baseNote(change)),
     /** Its check phase by phase for the Checks fold; none while the check shows its progress under Now. */

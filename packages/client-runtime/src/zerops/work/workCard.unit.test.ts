@@ -1552,3 +1552,33 @@ it("WSA-PREVIEWSEAT: An accepted change's preview tiles stand from its Accept on
     );
   expect([tiles(checking), tiles(checked)]).toEqual([["app busy"], ["app busy"]]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   return holdPresses(reader, press).map(({ act, label }) => ({ act, label, look: "primary" })); →   return [press].map(({ act, label }) => ({ act, label, look: "primary" }));
+it("WSA-CARDSIGNIN: A failed check's card offers Sign in in place of the ask that would wake its Mate where that Mate needs the reader's sign-in, as its steps do; breaks: the change's sheet asks a signed-out Mate to fix it over its own Sign in", () => {
+  const record = brokenOnMain("fix");
+  const step = changeWorkStep(record, { mateName: "Opal", userId: "dana", person: () => "Dana" });
+  const hold = workHold(step, record.work.ask, {
+    mateName: "Opal",
+    who: { kind: "person", person: dana },
+  });
+  const process = workMoment(
+    { mate: lark, owner: dana },
+    {
+      number: 9,
+      step: { ...step, state: "making" },
+      record: { acceptedVersion: { acceptedAt: "2026-12-06T12:38:00Z" } },
+      check: [{ name: "Preview", state: "failed" }],
+      merger: { kind: "person", person: dana },
+      hold,
+    },
+  );
+  if (process === null) throw new Error("no moment");
+  const presses = (who: ProcessReader) =>
+    changeCard(process, who, { number: 9, app: "web", production: true }).presses.map(
+      ({ act }) => act,
+    );
+  expect([presses(reader(dana)), presses({ ...reader(dana), asks: false, signIn: true })]).toEqual([
+    ["ask-to-fix"],
+    ["sign-in"],
+  ]);
+});

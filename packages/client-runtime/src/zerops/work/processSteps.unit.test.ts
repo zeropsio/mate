@@ -319,7 +319,7 @@ it("WSA-WAITSFOR: A line waits for a colleague only where the step under way is 
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts | ? [{ act: "sign-in", label: SIGN_IN_WORDS.press, look: press.look }] → ? []
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |     return [{ act: "sign-in", label: SIGN_IN_WORDS.press, look: press.look }]; →     return [];
 it("WSA-SIGNIN: A hold whose press asks the work's Mate offers Sign in in its place where the Mate needs the reader's sign-in first, and nothing to a reader who cannot ask it; breaks: a signed-out Mate is offered Ask it to fix it, a press that cannot wake it", () => {
   const held: WorkProcess = {
     process: "work",

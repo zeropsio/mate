@@ -356,6 +356,7 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import {
   engineSendWaiting,
   engineWordsBack,
+  matesWaitingForSignIn,
   mateRow,
   mateSigners,
   readerReach,
@@ -502,6 +503,7 @@ const NO_READER_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
   conversation: { read: false, write: false, live: false },
 });
 const NO_SIGNERS = Atom.make<ReturnType<typeof mateSigners.derive>>(undefined);
+const NO_MATES_SIGNING_IN = Atom.make<ReturnType<typeof matesWaitingForSignIn.derive>>({});
 const EMPTY_ACTIVITIES: OrchestrationThreadActivity[] = [];
 const EMPTY_PROVIDERS: ServerProvider[] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
@@ -2017,6 +2019,14 @@ function ConversationView(props: ChatViewProps) {
     activeThreadKey !== null && dockedDraftHeroThreadKey === activeThreadKey;
   const signInStanding = useMateSignIn(
     openingMate.kind === "mate" ? openingMate.mate.projectId : undefined,
+  );
+  // The Mates whose sign-in waits on the reader: theirs has no effort or access to choose yet.
+  const matesSigningIn = useProjection(
+    matesWaitingForSignIn,
+    admissionSignersOrgId === null || zeropsViewerSubject === undefined
+      ? null
+      : { orgId: admissionSignersOrgId, viewer: zeropsViewerSubject },
+    NO_MATES_SIGNING_IN,
   );
   const mateSignIn = timelineEntries.length === 0 && mateSignInNeeded(signInStanding);
   const isDraftHeroState =
@@ -6161,6 +6171,11 @@ function ConversationView(props: ChatViewProps) {
                               onProviderModelSelect={onProviderModelSelect}
                               onOpenProviderSetup={openProviderSetup}
                               agentStatus={admission.providerStatus}
+                              mateSignsIn={
+                                openingMate.kind === "mate" &&
+                                openingMate.mate.projectId !== undefined &&
+                                matesSigningIn[openingMate.mate.projectId] === true
+                              }
                               getModelDisabledReason={getModelDisabledReason}
                               handleRuntimeModeChange={handleRuntimeModeChange}
                               scheduleComposerFocus={scheduleComposerFocus}

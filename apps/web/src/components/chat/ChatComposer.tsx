@@ -530,6 +530,11 @@ interface ChatComposerProps {
   onOpenProviderSetup: (instanceId: ProviderInstanceId) => void;
   /** The status of the agent the conversation runs on, as admission reads it (the model control's dot). */
   agentStatus: ServerProvider | null;
+  /**
+   * The Mate's sign-in waits on the reader (`mateSignInWaitsOnViewer`): its agent has no effort or
+   * access to choose until they sign it in.
+   */
+  mateSignsIn?: boolean | undefined;
   getModelDisabledReason: (instanceId: ProviderInstanceId, model: string) => string | null;
   handleRuntimeModeChange: (mode: RuntimeMode) => void;
 
@@ -617,6 +622,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onProviderModelSelect,
     onOpenProviderSetup,
     agentStatus,
+    mateSignsIn = false,
     getModelDisabledReason,
     handleRuntimeModeChange,
     scheduleComposerFocus,
@@ -1538,9 +1544,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // control of its own. A catalog still read is a beat before the menu opens,
   // not a place of its own: the toolbar keeps the one look it will have
   // (pass 30), where a "Full access" control stood for that beat and went.
-  const accessInToolbar = showsAccessControl(runtimeMode, {
-    modelMenuOpens: !(showProviderUnavailable && !zeropsSignInRequired),
-  });
+  // An agent that needs a sign-in has no effort or access to choose yet: neither its menu's
+  // choices nor a control of its own.
+  const signInFirst = zeropsSignInRequired || mateSignsIn;
+  const accessInToolbar =
+    !signInFirst &&
+    showsAccessControl(runtimeMode, {
+      modelMenuOpens: !(showProviderUnavailable && !zeropsSignInRequired),
+    });
   const pendingPrimaryAction = useMemo(
     () =>
       activePendingProgress
@@ -3600,8 +3611,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             descriptors: composerTraits.descriptors,
                             ultrathinkPromptControlled: composerTraits.ultrathinkPromptControlled,
                           },
-                          // An agent that needs a sign-in has no effort or access to choose yet.
-                          choices: zeropsSignInRequired ? null : (
+                          choices: signInFirst ? null : (
                             <ComposerModelChoices
                               traits={composerTraitsInput}
                               runtimeMode={runtimeMode}

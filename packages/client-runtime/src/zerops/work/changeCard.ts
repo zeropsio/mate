@@ -21,6 +21,7 @@ import {
 } from "../phaseWords.ts";
 import {
   draftAcceptor,
+  holdPresses,
   processSteps,
   whoIsReader,
   type ProcessAct,
@@ -29,6 +30,7 @@ import {
   type ProcessNamedDraft,
   type ProcessPart,
   type ProcessPerson,
+  type ProcessPress,
   type ProcessReader,
   type WorkProcess,
 } from "./processSteps.ts";
@@ -736,6 +738,11 @@ function draftWords(
   return said(words.line, words.word);
 }
 
+/** A hold's press on the card, as its steps offer it (`holdPresses`): the card's one primary. */
+function cardHoldPresses(reader: ProcessReader, press: ProcessPress): ChangeCardPress[] {
+  return holdPresses(reader, press).map(({ act, label }) => ({ act, label, look: "primary" }));
+}
+
 /**
  * A failed check: its cause first, in the failed ink. Its Mate pushing to it again, it is fixing
  * it, its face at work and no press. Otherwise, where HQ asks the reader for its next step, their
@@ -778,7 +785,7 @@ function failedModel(
   }
   return own(
     { line: { cause: failed.line }, word: { cause: failed.word } },
-    !asked ? {} : { presses: [{ act: press.act, label: press.label, look: "primary" }] },
+    !asked ? {} : { presses: cardHoldPresses(reader, press) },
   );
 }
 
@@ -787,5 +794,8 @@ function holdModel(base: CardState, hold: ProcessHold, reader: ProcessReader): C
   const press = hold.press;
   return press === undefined || !whoIsReader(hold.who, reader)
     ? base
-    : { ...base, presses: [{ act: press.act, label: press.label, look: "primary" }] };
+    : {
+        ...base,
+        presses: cardHoldPresses(reader, press),
+      };
 }

@@ -79,13 +79,25 @@ function askable(reader: ProcessReader, press: ProcessPress): boolean {
   return reader.asks !== false || (press.act !== "ask-to-change" && press.act !== "ask-to-fix");
 }
 
-/** A hold's press: its own where the reader may press it, Sign in where its Mate needs one first. */
-function holdPresses(reader: ProcessReader, press: ProcessPress | undefined): ProcessPress[] {
+/** The acts that wake the work's Mate: one that needs the reader's sign-in takes none of them. */
+const MATE_WAKING_ACTS: ReadonlySet<ProcessAct> = new Set<ProcessAct>([
+  "ask-to-change",
+  "ask-to-fix",
+  "ask-mate",
+]);
+
+/**
+ * A hold's press, wherever it is drawn (the sheet's step, the work's card): Sign in where its Mate
+ * needs the reader's sign-in before it can be woken, else its own where the reader may press it.
+ */
+export function holdPresses(
+  reader: ProcessReader,
+  press: ProcessPress | undefined,
+): ProcessPress[] {
   if (press === undefined) return [];
-  if (askable(reader, press)) return [press];
-  return reader.signIn === true
-    ? [{ act: "sign-in", label: SIGN_IN_WORDS.press, look: press.look }]
-    : [];
+  if (reader.signIn === true && MATE_WAKING_ACTS.has(press.act))
+    return [{ act: "sign-in", label: SIGN_IN_WORDS.press, look: press.look }];
+  return askable(reader, press) ? [press] : [];
 }
 
 export interface ProcessCheckPart {
