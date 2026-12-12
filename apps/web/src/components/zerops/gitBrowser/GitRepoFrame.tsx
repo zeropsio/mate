@@ -45,14 +45,6 @@ import { Text } from "~/components/ui/text";
 import { GitBrowserLink } from "./GitBrowserLink";
 import { InPhoneBar } from "../system/PhoneBar";
 
-/** How HQ follows GitHub, in one line. */
-const mirrorLine = (mirror: NonNullable<GitHomeAbout["mirror"]>) =>
-  mirror.divergedSince !== null
-    ? `GitHub's main and Mate's main differ since ${mirror.divergedSince.slice(0, 10)}`
-    : mirror.syncedAt === null
-      ? "Not synced with GitHub yet"
-      : `Synced with GitHub ${agoWords(mirror.syncedAt, Date.now(), { style: "compact" }) ?? ""}`;
-
 /** Facts supplied by the held home read; storage keeps its own existing control. */
 export function GitRepoFacts({
   about,
@@ -64,12 +56,6 @@ export function GitRepoFacts({
   /** While the repository's home is read its facts keep their place, so the storage under them stays put. */
   readonly reading?: boolean;
 }) {
-  const where =
-    about?.remote === null
-      ? "Only in Mate"
-      : about?.mirror
-        ? mirrorLine(about.mirror)
-        : "On GitHub";
   return (
     <Card size="md" variant="sheet">
       <div className="flex min-w-0 flex-col gap-4">
@@ -91,13 +77,6 @@ export function GitRepoFacts({
           ) : null
         ) : (
           <>
-            <Text variant="note">
-              {about.remote !== null && about.mirror?.syncedAt ? (
-                <GitWhen at={about.mirror.syncedAt}>{where}</GitWhen>
-              ) : (
-                where
-              )}
-            </Text>
             <Facts>
               <Fact label="Updated">
                 <GitWhen at={about.updatedAt}>

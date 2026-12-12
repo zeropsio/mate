@@ -105,6 +105,14 @@ Pending the maintainer's answer, the recommended split of addresses:
   state on every surface; a design adds no state word. V: **Lifecycle state**.
 - A platform error and the application's state are two separate states, each shown as itself.
   V: **Zerops platform error**.
+- Work the Mate did not make is told as someone else's, with its next step: a person's push to a
+  Draft's branch (HQ `draftReason` `pushed_by_person`, `draftBy`) is that person's push the Mate
+  takes in (cell D11), a commit on a change's GitHub branch (sending, diverged) is GitHub work the
+  Mate brings in (C7). A draft reason this client does not know reads as changed outside the Mate,
+  never as the Mate's own newer version. A remote HQ marks archived, gone or paused
+  (`githubState`, `pauseReason`) is said so on the repository page with its remedy (Disconnect
+  beside archived or gone) and never as In sync; an unknown state or reason reads as stopped, never
+  as synced (`repoState`). Merge on the card follows HQ's change standing alone, never the remote.
 - A sign-in made outside Mate, with no person recorded, counts as not signed in.
 - Optional next steps are one quiet line, never pushed.
 - Help sits behind a press, in a tooltip, or is built in. It never tracks what a user has already

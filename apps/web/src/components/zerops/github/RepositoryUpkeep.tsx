@@ -456,6 +456,7 @@ export function RepositoryUpkeepView({
         onFix={(from) => open("fix", from)}
         onToken={(from) => open("token", from)}
         onSetUpGithub={onSetUpGithub}
+        onDisconnect={(from) => open("disconnect", from)}
       />
       {said === null ? null : (
         <Text render={<p />} variant="error" role="status">
@@ -548,6 +549,8 @@ export function FixButton({
   readonly onFix: (from: HTMLElement) => void;
   readonly onToken: (from: HTMLElement) => void;
   readonly onSetUpGithub: () => void;
+  /** Absent where the surface does not disconnect: the repository's own page does. */
+  readonly onDisconnect?: ((from: HTMLElement) => void) | undefined;
 }) {
   const press = (label: string, onClick: (from: HTMLElement) => void) => (
     <Button onClick={(event) => onClick(event.currentTarget)} size="sm" variant="secondary">
@@ -567,6 +570,10 @@ export function FixButton({
       return input.writes ? press("Reconnect", input.onConnect) : null;
     case "replace-token":
       return input.writes ? press("Replace token", input.onToken) : null;
+    case "disconnect":
+      return input.writes && input.onDisconnect !== undefined
+        ? press("Disconnect…", input.onDisconnect)
+        : null;
   }
 }
 

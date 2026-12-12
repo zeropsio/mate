@@ -78,6 +78,59 @@ const shortDay = (iso: string) => SHORT_DAY.format(Date.parse(iso));
 
 const TWO_WEEKS = 14 * 24 * 60 * 60 * 1_000;
 
+/**
+ * GitHub's answer about the repository a remote records (HQ's `githubState`), where it holds the
+ * code no longer: archived, gone, or a class this client does not know, never "In sync".
+ */
+function githubLost(state: string | undefined): string | undefined {
+  switch (state) {
+    case undefined:
+    case "present":
+      return undefined;
+    case "archived":
+      return "Archived on GitHub · Mate can't push or merge there. Unarchive it on GitHub, or disconnect and keep working in Mate";
+    case "gone":
+      return "GitHub repo gone · deleted or out of the app's reach. Disconnect it and keep working in Mate";
+    default:
+      return "GitHub no longer takes Mate's pushes here · disconnect it and keep working in Mate";
+  }
+}
+
+/**
+ * Why HQ's mirror stands still without diverged mains (HQ's `pauseReason`), with its fix; a reason
+ * this client does not know still says the mirror stopped. `main_diverged` is said from its since.
+ */
+function pausedWords(
+  reason: string | null | undefined,
+): Pick<RepoState, "line" | "tone" | "fix"> | undefined {
+  switch (reason) {
+    case undefined:
+    case null:
+    case "main_diverged":
+      return undefined;
+    case "main_refused":
+      return {
+        line: "Paused · GitHub refused Mate's push of main (branch rules). Allow the app on main, or merge by hand",
+        tone: "warn",
+        fix: null,
+      };
+    case "github_unreachable":
+      return {
+        line: "Paused · Can't reach GitHub right now; Mate retries",
+        tone: "warn",
+        fix: null,
+      };
+    case "github_refused":
+      return {
+        line: "Paused · GitHub refused Mate's request. Check the app's access to this repository",
+        tone: "warn",
+        fix: "reconnect",
+      };
+    default:
+      return { line: "Paused · Mate stopped pushing to GitHub", tone: "warn", fix: null };
+  }
+}
+
 /** What a row's one button does for its state: the fix for it, or nothing. */
 export type RepoFix =
   | "connect"
@@ -85,6 +138,7 @@ export type RepoFix =
   | "reconnect"
   | "replace-token"
   | "set-up-github"
+  | "disconnect"
   | null;
 
 /** A code repository's state as its row, the dialog and the ask card say it. */
@@ -150,6 +204,8 @@ export function repoState(
   const destination = remoteDestination(remote.url);
   if (press === "disconnecting")
     return { destination, line: "Disconnecting…", tone: "busy", fix: null };
+  const lost = githubLost(remote.githubState);
+  if (lost !== undefined) return { destination, line: lost, tone: "bad", fix: "disconnect" };
   const diverged = mirrorDivergedSince(repo);
   if (diverged !== undefined)
     return {
@@ -217,6 +273,8 @@ export function repoState(
       tone: "bad",
       fix: "replace-token",
     };
+  const paused = pausedWords(remote.pauseReason);
+  if (paused !== undefined) return { destination, ...paused };
   const synced = remoteSyncedAt(repo);
   if (synced === null) return { destination, line: "Pushing main…", tone: "busy", fix: null };
   const age = agoWords(synced, now, { style: "sentence" });

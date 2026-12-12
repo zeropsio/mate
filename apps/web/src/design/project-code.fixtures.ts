@@ -85,3 +85,32 @@ export const gitStageAccess = {
     { repo: tokenRefused.name, access: "unavailable", readers: [] },
   ],
 } as const satisfies HqGitStageAccess;
+
+const lostRemote = { ...remote, via: "app", githubAppId: 7, invalidSince: syncedAt } as const;
+
+export const archived = {
+  ...synced,
+  name: "harbor-legacy",
+  remote: {
+    ...lostRemote,
+    url: "https://github.com/acme/harbor-legacy.git",
+    githubState: "archived",
+  },
+} satisfies RepoListEntry;
+
+export const gone = {
+  ...synced,
+  name: "harbor-old",
+  remote: { ...lostRemote, url: "https://github.com/acme/harbor-old.git", githubState: "gone" },
+} satisfies RepoListEntry;
+
+export const mainRefused = {
+  ...synced,
+  name: "harbor-site",
+  remote: {
+    ...remote,
+    url: "https://github.com/acme/harbor-site.git",
+    githubState: "present",
+    pauseReason: "main_refused",
+  },
+} satisfies RepoListEntry;

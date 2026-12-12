@@ -58,3 +58,46 @@ it("PJ331: A project's repositories list one whose sync stopped before the healt
     one: undefined,
   });
 });
+
+const viaApp = (name: string, extra: Partial<NonNullable<RepoListEntry["remote"]>>) => {
+  const repo = synced(name);
+  return { ...repo, remote: { ...repo.remote!, via: "app", githubAppId: 7, ...extra } } as const;
+};
+const healthy = (name: string) => repositoryLinesOf([synced(name)], context).lines[0]?.text;
+const said = (repo: RepoListEntry & { readonly github: string }) => {
+  const [line] = repositoryLinesOf([repo], context).lines;
+  return { tone: line?.tone, fix: line?.fix?.kind, inSync: line?.text === healthy(repo.name) };
+};
+
+// witness: packages/client-runtime/src/zerops/repoState.ts | if (lost !== undefined) return { destination, line: lost, tone: "bad", fix: "disconnect" }; → if (lost !== undefined && remote.invalidSince === null) return { destination, line: lost, tone: "bad", fix: "disconnect" };
+it("PJ-GITHUB-GONE: A repository GitHub archived, deleted or put out of the app's reach, or names in a way this client does not know, stops reading In sync and offers Disconnect; breaks: an archived or deleted repository reads as a refused token to reconnect", () => {
+  const lost = { invalidSince: syncedAt } as const;
+  expect({
+    archived: said(viaApp("a", { ...lost, githubState: "archived" })),
+    gone: said(viaApp("b", { ...lost, githubState: "gone" })),
+    later: said(viaApp("c", { ...lost, githubState: "frozen" })),
+    present: said(viaApp("d", { githubState: "present" })),
+  }).toEqual({
+    archived: { tone: "danger", fix: "disconnect", inSync: false },
+    gone: { tone: "danger", fix: "disconnect", inSync: false },
+    later: { tone: "danger", fix: "disconnect", inSync: false },
+    present: { tone: undefined, fix: undefined, inSync: true },
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/repoState.ts | const paused = pausedWords(remote.pauseReason); → const paused = pausedWords(remote.divergedSince);
+it("PJ-MIRROR-PAUSED: A mirror HQ says stands still for a refused main, an unreachable or refusing GitHub, or a reason this client does not know is never In sync, and only GitHub's refusal of the app offers Reconnect; breaks: a paused mirror reads In sync", () => {
+  expect({
+    refusedMain: said(viaApp("a", { pauseReason: "main_refused" })),
+    unreachable: said(viaApp("b", { pauseReason: "github_unreachable" })),
+    refused: said(viaApp("c", { pauseReason: "github_refused" })),
+    later: said(viaApp("d", { pauseReason: "rate_limited" })),
+    following: said(viaApp("e", { pauseReason: null })),
+  }).toEqual({
+    refusedMain: { tone: "warning", fix: undefined, inSync: false },
+    unreachable: { tone: "warning", fix: undefined, inSync: false },
+    refused: { tone: "warning", fix: "reconnect", inSync: false },
+    later: { tone: "warning", fix: undefined, inSync: false },
+    following: { tone: undefined, fix: undefined, inSync: true },
+  });
+});

@@ -5,8 +5,11 @@ import { SettingsNext } from "~/components/settingsNext/SettingsNext";
 
 import { defineFlow, type EvidenceFixture } from "./mount";
 import {
+  archived,
   diverged,
   emptyRepository,
+  gone,
+  mainRefused,
   gitStageAccess,
   nearlyFull,
   sized,
@@ -155,6 +158,7 @@ export default defineFlow(states, {
       { ...weather, name: "harbor-infra" },
     ]),
     "syncing-and-diverged": fixture(harbor, harborName, [syncing, diverged]),
+    "github-lost": fixture(harbor, harborName, [archived, gone, mainRefused, synced]),
     "github-return": {
       ...owner,
       props: { groupId: wizzard, search: { tab: "code", mirror: wizzard, repo: weather.name } },
