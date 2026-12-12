@@ -369,15 +369,18 @@ export function mateRowView(
       }
       // Its turn over, its work running on: what that work is, where its row names it (Eli,
       // 2026-10-14: "Waiting for its helpers" over its own jobs); else its card's own words. Its
-      // clock stopped with its turn.
+      // clock is that work's (`runSince`).
       if (activity.waitsOnHelpers === true) {
-        return view({
-          kind: "live",
-          words:
-            activity.backgroundWork === undefined
-              ? nowLineWords({ kind: "after" })
-              : backgroundWorkWords(activity.backgroundWork),
-        });
+        return view(
+          {
+            kind: "live",
+            words:
+              activity.backgroundWork === undefined
+                ? nowLineWords({ kind: "after" })
+                : backgroundWorkWords(activity.backgroundWork),
+          },
+          clock,
+        );
       }
       // No step relayed: its last words where they came after the latest ask (a run nobody asked
       // for, a crew's report, a wake, still has the Mate's word last), else words still to come.

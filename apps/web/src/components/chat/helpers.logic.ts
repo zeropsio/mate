@@ -127,14 +127,14 @@ export function helperRecord(input: {
 }
 
 /**
- * What it is doing this moment, as a step of the Mate's says it: its call in
- * flight, else what its driver says it does, else the tool in its hands.
+ * What it is doing this moment, as a step of the Mate's says it: its latest
+ * call, else what its driver says it does, else the tool in its hands.
  * Null once it settled.
  */
 export function helperNowWords(helper: RuntimeSubagent): string | null {
   if (!isActiveSubagentStatus(helper.status)) return null;
-  if (helper.liveCall !== null) {
-    const [entry] = deriveWorkLogEntries(helperStepActivities([helper.liveCall], helper));
+  if (helper.latestCall !== null) {
+    const [entry] = deriveWorkLogEntries(helperStepActivities([helper.latestCall], helper));
     if (entry !== undefined) {
       const step = stepOf(entry);
       const words = step.words ?? (step.phrase === null ? null : phraseWords(step.phrase));

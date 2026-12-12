@@ -131,3 +131,40 @@ it("CS34: After a turn the conversation's tray stands only for helpers still at 
   expect(after(false)).toHaveLength(0);
   expect(after(true)).toHaveLength(1);
 });
+
+function helperCall(
+  helper: string,
+  callId: string,
+  time: string,
+  kind: "tool.started" | "tool.completed",
+): OrchestrationThreadActivity {
+  const path = "src/pages/faq.js";
+  return {
+    id: EventId.make(`${callId}-${kind}`),
+    tone: "tool",
+    kind,
+    summary: "Write",
+    payload: {
+      itemType: "file_change",
+      toolCallId: callId,
+      status: kind === "tool.started" ? "inProgress" : "completed",
+      detail: path,
+      data: { toolName: "Write", input: { file_path: path, content: "<h1>FAQ</h1>" } },
+      agentId: helper,
+    },
+    turnId,
+    createdAt: at(time),
+  };
+}
+
+// witness: packages/client-runtime/src/state/subagentRuntime.ts |         if (open && !isTerminalSubagentStatus(agent.status)) agent.latestCall = activity; →         agent.latestCall = open && !isTerminalSubagentStatus(agent.status) ? activity : null;
+it("CS-HELPER-NOW: The one helper at work after its turn says what it does now on the tray, from its latest call, also between two calls; breaks: a helper that works for minutes reads only as its task's title", () => {
+  const working = [
+    activity("rewrite", "09:11"),
+    helperCall("rewrite", "write-faq", "09:12", "tool.started"),
+  ];
+  const ended = [...working, helperCall("rewrite", "write-faq", "09:12", "tool.completed")];
+  expect(dockFor(working, false)?.helpers?.now).toContain("faq.js");
+  expect(dockFor(ended, false)?.helpers?.now).toContain("faq.js");
+  expect(dockFor([...ended, activity("tests", "09:13")], false)?.helpers?.now).toBeNull();
+});

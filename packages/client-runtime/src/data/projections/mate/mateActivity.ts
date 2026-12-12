@@ -246,7 +246,9 @@ const ON_A_RUN: ReadonlySet<ThreadStatusKind> = new Set([
 /**
  * The first start reported for the run this row shows, held across readings of that run,
  * including its waits. Attention may say a Mate is working before the conversation reports
- * a start, or while another conversation is working.
+ * a start, or while another conversation is working. Its turn over and its helpers or jobs
+ * working on, the clock is that work's, from when the engine says it went on alone (R10: a Mate
+ * whose helper worked twelve minutes showed no clock where every working Mate shows one).
  */
 function runClockOf(
   activity: ZeropsAgentActivity,
@@ -256,7 +258,13 @@ function runClockOf(
 ): Pick<ZeropsAgentActivity, "runSince" | "clockRunId"> {
   if (!ON_A_RUN.has(activity.kind)) return {};
   const runningTurn = turn?.state === "running" ? turn : undefined;
-  const runId = row === undefined ? runningTurn?.turnId : row.activeRunId;
+  const onItsOwn = row?.state.kind === "working" && row.state.waitsOnHelpers;
+  const runId =
+    row === undefined
+      ? runningTurn?.turnId
+      : onItsOwn
+        ? `${row.latestRun?.id ?? row.conversationId}#on`
+        : row.activeRunId;
   if (runId == null) return {};
   if (
     previous?.runSince !== undefined &&
@@ -268,7 +276,7 @@ function runClockOf(
   const startedAt =
     row === undefined
       ? runningTurn?.startedAt
-      : row.state.kind === "working" && !row.state.waitsOnHelpers
+      : row.state.kind === "working"
         ? DateTime.formatIso(DateTime.makeUnsafe(row.state.since))
         : undefined;
   return startedAt == null ? {} : { runSince: startedAt, clockRunId: runId };

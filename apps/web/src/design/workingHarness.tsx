@@ -405,6 +405,7 @@ const BUSY_DOCK: DockModel = {
     rowId: "h2",
     clock: { startedAt: ago(40), endedAt: null },
     away: false,
+    now: null,
   },
   background: {
     tasks: [

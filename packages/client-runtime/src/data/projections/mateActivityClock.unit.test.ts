@@ -157,3 +157,16 @@ it("PJ215: Later readings of the same run keep its first reported start and a di
   expect(report(1, { main: mainTurn }, continuing)?.runSince).toBe(START);
   expect(report(1, { main: mainTurn })?.runSince).toBe(newer);
 });
+
+// witness: packages/client-runtime/src/data/projections/mate/mateActivity.ts |       : row.state.kind === "working" →       : row.state.kind === "working" && !row.state.waitsOnHelpers
+it("PJ-HELPERS-CLOCK: A Mate whose turn ended while its helpers work on keeps a clock, dated from when the engine says that work went on alone; breaks: a Mate working for minutes on its helpers shows no clock", () => {
+  const running = report(1, { conversations: [workingRow] });
+  const alone = "2026-11-29T15:40:30.000Z";
+  const helpersRow: ConversationRow = {
+    ...workingRow,
+    state: { kind: "working", since: Date.parse(alone), waitsOnHelpers: true },
+    activeRunId: null,
+    latestRun: { id: RUN, end: { kind: "completed" }, endedAt: Date.parse(alone) },
+  };
+  expect(report(1, { conversations: [helpersRow] }, running)?.runSince).toBe(alone);
+});

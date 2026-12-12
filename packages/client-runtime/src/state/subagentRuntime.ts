@@ -87,11 +87,12 @@ export interface RuntimeSubagent {
   /** The helper that started it; null for one the Mate started. */
   readonly spawnedBy: string | null;
   /**
-   * Its call in flight — what it is doing now — as the row the call started
-   * with; null between calls, once settled, and for a driver that forwards no
-   * helper's calls.
+   * Its latest call — the one in flight, else the last it started, so its
+   * line holds between two calls — as the row the call started with; null
+   * before its first, once settled, and for a driver that forwards no helper's
+   * calls.
    */
-  readonly liveCall: OrchestrationThreadActivity | null;
+  readonly latestCall: OrchestrationThreadActivity | null;
   /** First retained observation, used as the roster's stable display order. */
   readonly firstSeenAt: string;
   readonly startedAt: string | null;
@@ -269,7 +270,7 @@ interface MutableAgent {
   prompt: string | null;
   toolUseId: string | null;
   spawnedBy: string | null;
-  liveCall: OrchestrationThreadActivity | null;
+  latestCall: OrchestrationThreadActivity | null;
   firstSeenAt: string;
   startedAt: string | null;
   completedAt: string | null;
@@ -290,12 +291,6 @@ function kindFromPayload(
     return "workflow_agent";
   }
   return "subagent";
-}
-
-function callIdOf(activity: OrchestrationThreadActivity): string | undefined {
-  return typeof activity.payload === "object" && activity.payload !== null
-    ? asString((activity.payload as Record<string, unknown>).toolCallId)
-    : undefined;
 }
 
 /** The helper a call's launch started, by the launch's call id. */
@@ -359,7 +354,7 @@ function getOrCreate(
     prompt: null,
     toolUseId: null,
     spawnedBy: null,
-    liveCall: null,
+    latestCall: null,
     firstSeenAt: at,
     startedAt: null,
     completedAt: null,
@@ -483,7 +478,7 @@ function applyStatus(agent: MutableAgent, status: RuntimeSubagentStatus, at: str
   if (isTerminal && agent.completedAt === null) {
     agent.completedAt = at;
   }
-  if (isTerminal) agent.liveCall = null;
+  if (isTerminal) agent.latestCall = null;
   agent.status = status;
 }
 
@@ -694,7 +689,7 @@ export function foldSubagentActivities(
           launchNames.set(launchId, launchName);
         }
         // A helper's own call, tagged with its task — or its launch, while the
-        // server did not know its task yet: the open one is what it does now.
+        // server did not know its task yet: the latest it opened is what it is at.
         const tag = asString(payload.agentId);
         const ownerId =
           tag === undefined ? undefined : agents.has(tag) ? tag : helperOfLaunch(agents, tag);
@@ -704,11 +699,7 @@ export function foldSubagentActivities(
         const open =
           activity.kind !== "tool.completed" &&
           (payload.status === undefined || payload.status === "inProgress");
-        if (open) {
-          if (!isTerminalSubagentStatus(agent.status)) agent.liveCall = activity;
-        } else if (agent.liveCall !== null && callIdOf(agent.liveCall) === toolCallId) {
-          agent.liveCall = null;
-        }
+        if (open && !isTerminalSubagentStatus(agent.status)) agent.latestCall = activity;
         break;
       }
       case "tool.progress": {
@@ -756,7 +747,7 @@ export function foldSubagentActivities(
         continue;
       }
       member.status = agent.status === "completed" ? "completed" : "interrupted";
-      member.liveCall = null;
+      member.latestCall = null;
       member.completedAt = member.completedAt ?? agent.completedAt ?? agent.updatedAt;
       member.updatedAt = agent.updatedAt;
     }
@@ -770,7 +761,7 @@ export function foldSubagentActivities(
       if (isActiveSubagentStatus(agent.status)) {
         agent.status = "interrupted";
         agent.completedAt = agent.completedAt ?? agent.updatedAt;
-        agent.liveCall = null;
+        agent.latestCall = null;
       }
     }
   }

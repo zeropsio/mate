@@ -302,7 +302,7 @@ function HelpersLine({
   const count = `${line.count} ${line.count === 1 ? "helper" : "helpers"}`;
   const prefix = [count, ...helpersLineStates(line), ...(line.done ? ["done"] : [])].join(" · ");
   const names = line.names.join(", ");
-  const label = names ? `${prefix} · ${names}` : prefix;
+  const label = [prefix, names, line.now ?? ""].filter(Boolean).join(" · ");
   const tone = helpersLineTone(line);
   const title = (
     <span
@@ -365,6 +365,7 @@ function HelpersLine({
         )
       }
       meta={line.clock === null ? null : spanOf(line.clock.startedAt, line.clock.endedAt)}
+      line={line.now ?? undefined}
       onClick={
         opens
           ? () => {

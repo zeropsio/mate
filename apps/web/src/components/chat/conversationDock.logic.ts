@@ -17,7 +17,7 @@ import { INERT_TASK_TYPES, type OrchestrationThreadActivity } from "@t3tools/con
 import type { ActivePlanState, TimelineEntry } from "../../session-logic";
 import { splitBatchDeploy, timelineEntryTurnId } from "./conversation.logic";
 import { jobLost, type LiveJobs } from "~/zerops/runSteps/liveJobs";
-import { helperSpan } from "./helpers.logic";
+import { beyondTitle, helperNowWords, helperSpan } from "./helpers.logic";
 
 /** Operations that run long enough to watch: a pipeline, a multi-step setup, a stand-up's builds. */
 const DOCKED_KINDS: ReadonlySet<ZeropsOperation["kind"]> = new Set([
@@ -44,6 +44,12 @@ export interface DockHelpersLine {
   readonly rowId: string;
   readonly clock: { readonly startedAt: string; readonly endedAt: string | null } | null;
   readonly away: boolean;
+  /**
+   * What the one helper at work does now (`helperNowWords`), where it says more than its title;
+   * null while several work, one needs a look, or it says nothing yet (R10: twelve minutes and
+   * fourteen commits under a line that only named its task).
+   */
+  readonly now: string | null;
 }
 
 /** A task the Mate runs in the background — a shell, a watch loop — not a helper. */
@@ -371,6 +377,8 @@ export function helpersLineOf(
   const cutOff = ordered.filter((agent) => agent.status === "interrupted");
   const noteworthy = [...waiting, ...failed, ...cutOff];
   const done = agents.every((agent) => agent.status === "completed");
+  const atWork = ordered.filter((agent) => isActiveSubagentStatus(agent.status));
+  const only = noteworthy.length === 0 && atWork.length === 1 ? atWork[0] : undefined;
   const named =
     noteworthy.length === 1
       ? noteworthy
@@ -402,6 +410,7 @@ export function helpersLineOf(
     rowId: (noteworthy[0] ?? ordered[0] ?? first).id,
     clock,
     away: awaySince !== null,
+    now: only === undefined ? null : beyondTitle(helperTitle(only), helperNowWords(only)),
   };
 }
 

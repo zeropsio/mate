@@ -54,6 +54,7 @@ const running: DockHelpersLine = {
   rowId: "research",
   clock: { startedAt: ago(48), endedAt: null },
   away: false,
+  now: "Reading docs/payments.md",
 };
 
 const waiting: DockHelpersLine = {
@@ -65,6 +66,7 @@ const waiting: DockHelpersLine = {
   helperId: "tests",
   rowId: "tests",
   clock: null,
+  now: null,
 };
 
 const tasks: DockModel["tasks"] = {

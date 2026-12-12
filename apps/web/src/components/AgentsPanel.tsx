@@ -41,7 +41,7 @@ import {
   type HelperGroup,
   type HelperTarget,
 } from "~/components/chat/helperGroups.logic";
-import { beyondTitle, helperNowWords, helperRowLine } from "~/components/chat/helpers.logic";
+import { beyondTitle, helperRowLine } from "~/components/chat/helpers.logic";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { Badge, type BadgeTone } from "~/components/ui/badge";
@@ -92,12 +92,11 @@ const STATE_WORDS: Record<RuntimeSubagent["status"], string | null> = {
   interrupted: "Cut off",
 };
 
-/** Live, what the helper does now. Settled, the first line of its report. */
+/** Live, what the helper does now, else its task's first line. Settled, the first line of its report. */
 function helperLine(agent: RuntimeSubagent): string | null {
-  if (isActiveSubagentStatus(agent.status) && helperNowWords(agent) === null) {
-    return beyondTitle(agent.title, agent.prompt?.split("\n")[0] ?? null);
-  }
-  return helperRowLine(agent);
+  const line = helperRowLine(agent);
+  if (line !== null || !isActiveSubagentStatus(agent.status)) return line;
+  return beyondTitle(agent.title, agent.prompt?.split("\n")[0] ?? null);
 }
 
 interface MapState {
