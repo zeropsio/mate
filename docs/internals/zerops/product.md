@@ -129,4 +129,6 @@ Pending the maintainer's answer, the recommended split of addresses:
 
 Draft · Preview · Dev, Stage, Production · Mate computer · In progress, In review, Merged, Live ·
 Backlog · change · #N: each as the vocabulary and the copy glossary define it. Engineering words
-such as pool, lease, appdev and appstage never appear in the UI.
+such as pool, lease, appdev and appstage never appear in the UI. The interface is English for every
+person, whatever language they write in, and these words stay as they are: neither is a defect to
+fix (Karel, 2026-12-12). The Mate answers in the person's own language.
