@@ -339,12 +339,7 @@ function productionChip(input: {
   const { production } = input;
   if (production.kind === "creating") return chipOf("prod", "creating");
   // A production deployed outside Mate has no state anyone here read: no chip says one.
-  if (
-    production.kind === "absent" ||
-    production.kind === "gone" ||
-    production.kind === "unread" ||
-    production.kind === "outside"
-  )
+  if (production.kind === "absent" || production.kind === "unread" || production.kind === "outside")
     return NONE;
   if (production.stop.git !== undefined)
     return { kind: "chip", chip: gitChip("prod", production.stop.git) };

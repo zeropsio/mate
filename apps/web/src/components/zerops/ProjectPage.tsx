@@ -12,7 +12,7 @@ import { useFixMates } from "~/zerops/fixMates";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useProjection } from "~/zerops/accountData";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
@@ -92,8 +92,11 @@ import { PAGE, PAGE_COLS, PAGE_MAIN, PAGE_SIDE } from "./project/pageLayout";
 export function ProjectPageContent({
   groupId,
   connectReturned = null,
+  general,
 }: {
   readonly groupId: string;
+  /** The project itself (rename, delete): its page places it (`ProjectPageBody`). */
+  readonly general?: ReactNode;
   /**
    * Back from GitHub's install page, which the connect dialog left for: it opens again, for the
    * code repository it was open for (`repo`; absent: asked first).
@@ -112,15 +115,18 @@ export function ProjectPageContent({
           addMateWhy={addMateWhy}
           entry={entry}
           groupId={groupId}
+          general={general}
           onAddMate={() => {
             addMate(groupId);
           }}
           props={props}
         />
       ),
-      unread: (undrawn: boolean) => <UnreadGroupDetail groupId={groupId} undrawn={undrawn} />,
+      unread: (undrawn: boolean) => (
+        <UnreadGroupDetail general={general} groupId={groupId} undrawn={undrawn} />
+      ),
     }),
-    [addMate, groupId],
+    [addMate, general, groupId],
   );
   return (
     <>
@@ -149,8 +155,10 @@ function ProjectPage<T>({
   props,
   addMateWhy,
   onAddMate,
+  general,
 }: {
   readonly groupId: string;
+  readonly general: ReactNode;
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
   readonly addMateWhy: string | null;
@@ -206,6 +214,7 @@ function ProjectPage<T>({
       automated={automated}
       entry={entry}
       facts={facts}
+      general={general}
       onAddAutomated={() => addAutomatedMates(groupId)}
       onAddMate={onAddMate}
       props={props}
@@ -368,8 +377,10 @@ const NO_ENVIRONMENTS: ProjectPageFacts["environments"] = [];
 function UnreadGroupDetail({
   groupId,
   undrawn,
+  general,
 }: {
   readonly groupId: string;
+  readonly general: ReactNode;
   /** The tree leaves the project out for good (`ProjectPageSlot.unread`). */
   readonly undrawn: boolean;
 }) {
@@ -399,6 +410,7 @@ function UnreadGroupDetail({
         </div>
         <div className={PAGE_SIDE} />
       </div>
+      {general}
     </div>
   );
 }

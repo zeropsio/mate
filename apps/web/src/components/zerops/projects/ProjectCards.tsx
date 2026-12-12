@@ -760,7 +760,7 @@ function ProjectCard<T>({
     line.kind === "stage" && settingUp !== undefined ? settingUpLine(line, settingUp) : line,
   );
   const production = lines.find((line) => line.kind === "production");
-  const notLive = flow.production.kind === "absent" || flow.production.kind === "gone";
+  const notLive = flow.production.kind === "absent";
   // Production's one slot (`ProductionRow`): Put it live and its run, or its own line.
   const slot = useProductionSlot(group.groupId, props.productionOffer?.(entry) ?? "none");
   // A broken production first, the most urgent; then its Mates' asks; then its changes to review.
@@ -881,7 +881,7 @@ function ProjectCard<T>({
             data-zerops-surface="card-places"
           >
             {notLive || production === undefined || slot.slot.kind !== "place" ? (
-              <ProductionRow density="card" gone={flow.production.kind === "gone"} slot={slot} />
+              <ProductionRow density="card" slot={slot} />
             ) : (
               <CardPlace groupId={group.groupId} line={production} onVault={props.openPlaceVault} />
             )}

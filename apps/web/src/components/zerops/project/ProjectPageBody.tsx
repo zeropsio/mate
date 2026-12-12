@@ -193,6 +193,11 @@ interface ProjectPageBodyProps<T> {
   readonly automated?: ProjectPageAutomated | undefined;
   readonly facts: ProjectPageFacts;
   readonly setup: ProjectPageSetup;
+  /**
+   * The project itself, its rename and deletion: last, or under Production and stage while it has
+   * no Mate, where deleting it is what is left to do and stands in view (Karel 12-12).
+   */
+  readonly general?: ReactNode;
 }
 
 export function ProjectPageBody<T>({
@@ -205,8 +210,10 @@ export function ProjectPageBody<T>({
   automated,
   facts,
   setup,
+  general,
 }: ProjectPageBodyProps<T>) {
   const { flow } = entry;
+  const mateLess = flow.mates.length === 0 && (props.setUpMate?.(entry) ?? []).length === 0;
   const placeFacts = props.cardPlaces?.(entry);
   const lines = linesProductionFirst(usePlaceLines(flow, placeFacts));
   const hash = useRouterState({ select: (state) => state.location.hash });
@@ -221,6 +228,7 @@ export function ProjectPageBody<T>({
           {facts.accessAsks}
           <ProjectCreditLine projectIds={flowProjectIds(entry.flow)} />
           <ProjectPlaces entry={entry} facts={facts} lines={lines} props={props} />
+          {mateLess ? general : null}
           <ProjectMates
             addMateHidden={addMateHidden}
             addMateWhy={addMateWhy}
@@ -244,6 +252,7 @@ export function ProjectPageBody<T>({
           </SetupCard>
         </div>
       </div>
+      {mateLess ? null : general}
       <SetupDialog
         label="Who has access"
         onClose={() => {
@@ -402,11 +411,7 @@ function ProjectPlaces<T>({
           }
         />
       ) : (
-        <ProductionRow
-          density="page"
-          gone={entry.flow.production.kind === "gone"}
-          slot={productionSlot}
-        />
+        <ProductionRow density="page" slot={productionSlot} />
       )}
     </PlaceCard>
   );

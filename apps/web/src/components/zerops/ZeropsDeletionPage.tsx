@@ -2,8 +2,9 @@
 import { BoxIcon, GitBranchIcon, GlobeIcon } from "lucide-react";
 import { mateServicesRead, orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { NO_MATE_ROWS, rowTint } from "~/zerops/mateRowFallback";
-import { useEffect, useRef, useState } from "react";
-import { useCanGoBack, useNavigate } from "@tanstack/react-router";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useCanGoBack, useNavigate } from "@tanstack/react-router";
+import { ChevronLeftIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import {
   appEnvironments,
@@ -30,11 +31,13 @@ import { useCandidateHolding, useZeropsCandidates } from "~/zerops/useZeropsCand
 import { writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
+import { ProjectPagePill } from "./ProjectPagePill";
+import { useProjectName } from "~/zerops/projectDoor";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Fact, Facts } from "~/components/ui/facts";
 import { Failure } from "~/components/ui/failure";
@@ -116,6 +119,7 @@ export function ZeropsDeletionPage({
   onConfirm,
   onAgain,
   initial,
+  back,
 }: {
   readonly state: ReturnType<typeof deletionPageState>;
   /** The Mate the page was opened from, which the project's deletion names; absent: none. */
@@ -153,6 +157,8 @@ export function ZeropsDeletionPage({
   readonly onConfirm: (review: ReturnType<typeof deletionReview>) => void;
   readonly onAgain: () => void;
   readonly initial?: DeletionChoice | undefined;
+  /** Its way back to the project's page, over its title, as a part of the project's page has it. */
+  readonly back?: ReactNode;
 }) {
   const [choice, setChoice] = useState<DeletionChoice>(
     () => initial ?? { fates: {}, repoFates: {}, slid: {}, projectName: "" },
@@ -184,6 +190,7 @@ export function ZeropsDeletionPage({
         <PageHeader
           line={standing.failed || waiting !== undefined ? undefined : standing.line}
           title={standing.failed ? page.title : page.runningTitle}
+          trail={back}
         />
         <div className="flex flex-col gap-6">
           {standing.failed ? (
@@ -332,7 +339,7 @@ export function ZeropsDeletionPage({
   const canDelete = review.ready && !pending;
   return (
     <div className="contents" data-zerops-surface="delete-page-form">
-      <PageHeader line={page.line} title={page.title} />
+      <PageHeader line={page.line} title={page.title} trail={back} />
       {failed === undefined ? null : (
         <Failure
           cause={failed.line}
@@ -448,6 +455,7 @@ export function ZeropsDeletionPageContainer({
 }) {
   const navigate = useNavigate();
   const canGoBack = useCanGoBack();
+  const projectName = useProjectName(appId);
   const operations = useAccountOperations();
   const { activeOrganization } = useZeropsSession();
   const orgId = activeOrganization?.id;
@@ -720,8 +728,23 @@ export function ZeropsDeletionPageContainer({
     else sendStart(chain.review, chain.formId);
   }, [back, chain, chainStanding, sendStart]);
   return (
-    <ZeropsHostedFrame bar={false} width="column">
+    <ZeropsHostedFrame
+      pill={<ProjectPagePill groupId={appId} page="delete" projectName={projectName} />}
+      width="column"
+    >
       <ZeropsDeletionPage
+        back={
+          state.kind === "gone" ? undefined : (
+            <InlineButton
+              data-zerops-surface="project-back"
+              render={<Link params={{ groupId: appId }} to="/group/$groupId/settings" />}
+              tone="muted"
+            >
+              <ChevronLeftIcon aria-hidden="true" />
+              {projectName ?? "Project"}
+            </InlineButton>
+          )
+        }
         key={failedFormId === undefined ? `past:${past ?? "first"}` : `failed:${failedFormId}`}
         state={state}
         mate={mate}

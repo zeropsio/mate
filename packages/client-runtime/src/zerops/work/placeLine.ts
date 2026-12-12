@@ -51,7 +51,6 @@ export interface ProductionStandingInput {
 export interface ProductionStanding {
   readonly kind:
     | "none"
-    | "gone"
     | "offered"
     | "live"
     | "releasing"
@@ -89,7 +88,6 @@ function productionChipEvidence(
 ): ProductionChipEvidence | undefined {
   switch (production.kind) {
     case "absent":
-    case "gone":
     case "outside":
       return undefined;
     case "unread":
@@ -139,7 +137,6 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
   if (production !== undefined && "stop" in production && production.stop.git !== undefined)
     return { kind: "unknown", text: production.stop.git.line };
   if (production?.kind === "absent") return { kind: "none", text: WORK_PLACE_WORDS.none };
-  if (production?.kind === "gone") return { kind: "gone", text: WORK_PLACE_WORDS.gone };
   const unavailable =
     chip?.state === "down" || chip?.state === "stopped"
       ? { kind: chip.state, text: chip.state === "down" ? "Down" : "Stopped" }

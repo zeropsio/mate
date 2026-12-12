@@ -2,21 +2,22 @@
  * Which pill a project's page off the chat stands (navigation I1, I6): the current Mate's pill where
  * the project has one, else the project's own pill with no Mate part, and the level the person
  * stands on for that page. The project's own page (every tab, a Mate's settings) stands on the
- * project, and the Board's page on the Board, which lights the project's part. A place's page and a
- * change's page stand on none of them, so every part's press goes to its page.
+ * project, and the Board's page on the Board, which lights the project's part. A place's page, a
+ * change's page and its Delete page stand on none of them, so every part's press goes to its page.
  *
  * Pure: `ProjectPagePill` mounts this answer.
  */
 import type { PillHere } from "@t3tools/client-runtime/zerops/pillParts";
 
 /** A project's page off the chat that stands the pill. */
-export type ProjectPage = "project" | "board" | "place" | "change";
+export type ProjectPage = "project" | "board" | "place" | "change" | "delete";
 
 const HERE: Readonly<Record<ProjectPage, PillHere>> = {
   project: "project",
   board: "board",
   place: null,
   change: null,
+  delete: null,
 };
 
 export type ProjectPagePillAnswer<M> =

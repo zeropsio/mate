@@ -111,10 +111,13 @@ function ProjectSettings({
       )}
       {tab === "overview" ? (
         <>
-          <ProjectPageContent groupId={groupId} />
-          {/* The project itself, last and quiet: its rename and deletion (Karel 12-10: the title
-              row went; the overview is a signpost). */}
-          <GeneralSection actions={offers.actions} groupId={groupId} name={groupName} />
+          {/* The project itself: its rename and deletion, last and quiet (Karel 12-10: the title
+              row went; the overview is a signpost), under Production and stage while it has no
+              Mate, where the way to delete stands in view (Karel 12-12). */}
+          <ProjectPageContent
+            general={<GeneralSection actions={offers.actions} groupId={groupId} name={groupName} />}
+            groupId={groupId}
+          />
         </>
       ) : null}
       {tab === "places" ? (

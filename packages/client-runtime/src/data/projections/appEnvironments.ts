@@ -8,7 +8,7 @@
  */
 import type { HqEnvironmentId } from "@t3tools/contracts";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
-import type { HqGoneEnvironment, HqNavigationRollout } from "@t3tools/shared/hqStream";
+import type { HqNavigationRollout } from "@t3tools/shared/hqStream";
 import type { UnreadEnvironment, HqDeliveryEnvironment } from "../../zerops/hq/environments.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
@@ -22,8 +22,6 @@ export interface AppEnvironmentsRead {
   readonly rollouts?: ReadonlyArray<HqNavigationRollout>;
   /** Its production where it is deployed outside Mate; absent where none stands, or while untold. */
   readonly outside?: HqOutsideEnvironment;
-  /** Its production deleted in Zerops while HQ still records it; absent where none, or while untold. */
-  readonly gone?: HqGoneEnvironment;
 }
 
 const UNTOLD: AppEnvironmentsRead = {
@@ -38,8 +36,7 @@ const isOutside = (
 function environmentsRead(read: ProjectionReads, appId: string): AppEnvironmentsRead {
   const fact = read.fact("hqApp", appId);
   if (fact.kind !== "known") return UNTOLD;
-  const { environments, unreadEnvironments, rollouts, goneEnvironments } = fact.value;
-  const gone = goneEnvironments?.find(({ tier }) => tier === "production");
+  const { environments, unreadEnvironments, rollouts } = fact.value;
   if (environments === undefined) return UNTOLD;
   const delivered: HqDeliveryEnvironment[] = [];
   let outside: HqOutsideEnvironment | undefined;
@@ -52,7 +49,6 @@ function environmentsRead(read: ProjectionReads, appId: string): AppEnvironments
     unread: unreadEnvironments ?? [],
     ...(outside === undefined ? {} : { outside }),
     ...(rollouts === undefined ? {} : { rollouts }),
-    ...(gone === undefined ? {} : { gone }),
   };
 }
 

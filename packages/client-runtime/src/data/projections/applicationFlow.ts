@@ -230,7 +230,6 @@ export const applicationFlow: Projection<ApplicationFlowKey, ApplicationFlow> = 
     if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return UNREAD_APPLICATION_FLOW;
     const flow = read.derived(projectFlow, { orgId, appId, hqAddress, viewer });
     const outside = flow?.outside;
-    const { gone } = read.derived(appEnvironments, { orgId, appId });
     const { places } = read.derived(applicationPlaces, { orgId, appId });
     // A stop's addresses are its place's doors: HQ says which places exist, the projection where each answers.
     const placeDoors = (environmentId: string | undefined) =>
@@ -262,7 +261,6 @@ export const applicationFlow: Projection<ApplicationFlowKey, ApplicationFlow> = 
       mainHead: undefined,
       unread: flow?.unreadEnvironments ?? [],
       outside: outside === undefined ? undefined : { addresses: placeDoors(outside.id) },
-      ...(gone === undefined ? {} : { gone: { since: gone.since } }),
     };
   },
   equals: sameValue,

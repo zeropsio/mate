@@ -787,17 +787,6 @@ export const HqHiddenEnvironment = Schema.Struct({
 export type HqHiddenEnvironment = typeof HqHiddenEnvironment.Type;
 
 /**
- * A production Zerops no longer has while HQ still records its application: by its project id and
- * since when HQ saw it gone, until a new production replaces it (spec/live.md, `goneEnvironments`).
- */
-export const HqGoneEnvironment = Schema.Struct({
-  id: Schema.String,
-  tier: Schema.Literal("production"),
-  since: Schema.String,
-});
-export type HqGoneEnvironment = typeof HqGoneEnvironment.Type;
-
-/**
  * When HQ recorded a navigation birth — one of an application's `births`, or the `birth:<id>`
  * record of a birth in no application — UTC at millisecond precision; its Mate's `bornAt` is the
  * same value. The birth's other fields are read by the client's navigation family.
@@ -880,8 +869,6 @@ export const HqNavigationApp = Schema.Struct({
   rollouts: Schema.optionalKey(Schema.Array(HqNavigationRollout)),
   /** Its stages and productions the person's token does not reach; absent: none. */
   hiddenEnvironments: Schema.optionalKey(Schema.Array(HqHiddenEnvironment)),
-  /** Its production deleted in Zerops while HQ still records it; absent: none. */
-  goneEnvironments: Schema.optionalKey(Schema.Array(HqGoneEnvironment)),
 });
 export type HqNavigationApp = typeof HqNavigationApp.Type;
 export const HqNavigationProject = Schema.Struct({

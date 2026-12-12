@@ -28,17 +28,13 @@ import { Text } from "../ui/text";
 export function ProductionRow({
   slot,
   density,
-  gone = false,
 }: {
   readonly slot: ReturnType<typeof useProductionSlot>;
   readonly density: ProductionRowDensity;
-  /** Its production was deleted in Zerops (the flow's `gone`): it says so where it would say not live yet. */
-  readonly gone?: boolean;
 }) {
   return (
     <ProductionRowView
       density={density}
-      gone={gone}
       onContinue={slot.onContinue}
       onOpen={slot.onOpen}
       onReview={slot.onReview}
@@ -60,11 +56,9 @@ export function ProductionRowView({
   onOpen,
   onReview,
   onContinue,
-  gone = false,
 }: {
   readonly slot: ProductionSlot;
   readonly density: ProductionRowDensity;
-  readonly gone?: boolean;
   /** Opens the sheet: Put it live, again, or the run in it. */
   readonly onOpen: () => void;
   readonly onReview: (from: HTMLElement) => void;
@@ -86,7 +80,7 @@ export function ProductionRowView({
       {words}
     </Text>
   );
-  const view = rowParts(slot, page, gone, {
+  const view = rowParts(slot, page, {
     putLive: () => press(WORDS.putLive, onOpen),
     again: () => press(WORDS.again, onOpen),
     review: () => press(WORDS.reviewPress, onReview),
@@ -150,8 +144,6 @@ function rowParts(
   slot: ProductionSlot,
   /** The row names Production itself (the page's). */
   named: boolean,
-  /** Its production was deleted in Zerops: gone, never not live yet. */
-  gone: boolean,
   presses: {
     readonly putLive: () => ReactNode;
     readonly again: () => ReactNode;
@@ -160,22 +152,17 @@ function rowParts(
     readonly quiet: (words: string) => ReactNode;
   },
 ): { readonly mark: ReactNode; readonly words: string; readonly end: ReactNode } {
-  const hollow = gone ? (
-    <Badge aria-label={WORDS.gone} dot tone="warning" />
-  ) : (
-    <Badge aria-label={WORDS.notLive} dot hollow />
-  );
-  const notLive = gone ? WORDS.gone : WORDS.notLive;
+  const hollow = <Badge aria-label={WORDS.notLive} dot hollow />;
   const waits = <Badge aria-label={WORDS.onHold} dot tone="warning" />;
   switch (slot.kind) {
     case "offer":
-      return { mark: hollow, words: notLive, end: presses.putLive() };
+      return { mark: hollow, words: WORDS.notLive, end: presses.putLive() };
     case "who-can":
-      return { mark: hollow, words: notLive, end: presses.quiet(WORDS.whoCan) };
+      return { mark: hollow, words: WORDS.notLive, end: presses.quiet(WORDS.whoCan) };
     case "nothing-yet":
-      return { mark: hollow, words: notLive, end: presses.quiet(WORDS.nothingYet) };
+      return { mark: hollow, words: WORDS.notLive, end: presses.quiet(WORDS.nothingYet) };
     case "place":
-      return { mark: hollow, words: notLive, end: null };
+      return { mark: hollow, words: WORDS.notLive, end: null };
     case "run":
       return {
         mark: <Spinner aria-hidden="true" size="xs" tone="busy" />,

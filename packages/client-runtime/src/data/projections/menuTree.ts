@@ -314,8 +314,6 @@ export const menuTree: Projection<string, MenuTree> = {
       if (
         members.length === 0 &&
         hiddenEnvironments.length === 0 &&
-        // A production deleted in Zerops keeps its project in the menu, to say it is gone.
-        (app.goneEnvironments ?? []).length === 0 &&
         app.operation?.kind !== "app_deletion"
       )
         return [];

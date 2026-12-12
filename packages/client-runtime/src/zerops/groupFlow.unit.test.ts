@@ -39,22 +39,6 @@ const base: GroupFlowInput = {
   },
 };
 
-// witness: packages/client-runtime/src/zerops/groupFlow.ts | return input.gone == null ? { kind: "absent" } : { kind: "gone", since: input.gone.since }; → return { kind: "absent" };
-it("ZV-GONE: A production HQ says was deleted in Zerops stands as gone, with since when, never as not added; a production here or outside Mate stands over it; breaks: a deleted production reads Production not added", () => {
-  const gone = { since: "2026-12-12T17:50:55.000Z" };
-  expect([
-    groupFlow({ ...base, stops: [], gone }).production,
-    groupFlow({ ...base, stops: [] }).production.kind,
-    groupFlow({ ...base, stops: [], gone, outside: { addresses: [] } }).production.kind,
-    groupFlow({ ...base, gone }).production.kind,
-  ]).toEqual([
-    { kind: "gone", since: "2026-12-12T17:50:55.000Z" },
-    "absent",
-    "outside",
-    "ready-to-release",
-  ]);
-});
-
 // witness: packages/client-runtime/src/zerops/groupFlow.ts | if (stop.state === "deploying") return { kind: "deploying", stop, line: PRODUCTION_DEPLOYING }; → if (stop.state === "deploying" && candidate === undefined) return { kind: "deploying", stop, line: PRODUCTION_DEPLOYING };
 it("ZV139: Release is not offered while a release is in flight, while the platform builds production, or for a production still being created", () => {
   const building = known({
