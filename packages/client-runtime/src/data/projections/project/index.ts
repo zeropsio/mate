@@ -13,6 +13,8 @@ import type { HqOperation } from "../../../zerops/hq/client.ts";
 import type { HqAppDetailValue } from "../../families/hqAppDetail.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
+import type { DetailDemand } from "../../demand.ts";
+import { historyIn, type BoardHistoryChange, type BoardHistoryRelease } from "./boardHistory.ts";
 import type { HqAppKey } from "../hqAppDetail.ts";
 import { projectPlacesOf } from "./places.ts";
 import { listOfProjects, type ProjectListRead } from "./projectList.ts";
@@ -253,4 +255,43 @@ export const projectSites: Projection<ApplicationFlowKey, ProjectSitesRead> = {
   derive: sitesOfApplication,
   equals: sameValue,
   demand: (read, key) => applicationFlow.demand?.(read, key) ?? [],
+};
+
+export interface BoardHistoryKey {
+  readonly orgId: string;
+  readonly appId: string;
+  /** How many pages of live work the reader asked for: 1 as the Board opens. */
+  readonly livePages: number;
+  /** The release whose live work Live holds; `null`: none picked. */
+  readonly since: string | null;
+  /** How many pages of releases older than the detail's the reader asked for. */
+  readonly releasePages: number;
+}
+
+export interface BoardHistory {
+  /** The live changes the pages read, each once, in the pages' order (latest merge first). */
+  readonly changes: ReadonlyArray<BoardHistoryChange>;
+  /** HQ's count of the live changes and, by release tag, of what each brought; until read, none. */
+  readonly live?: { readonly count: number; readonly brought: Readonly<Record<string, number>> };
+  /** How many live changes HQ holds that neither the detail nor a page read here holds. */
+  readonly unread: number;
+  /** Another page of live work follows the last one read. */
+  readonly liveMore: boolean;
+  /** The releases older than the detail's that the pages read, newest first. */
+  readonly releases: ReadonlyArray<BoardHistoryRelease>;
+  /** Older releases may follow: another page reads them. */
+  readonly releasesMore: boolean;
+}
+
+/**
+ * What a project's Board holds of its history beyond its detail (`boardHistoryOf`): its live work a
+ * page at a time, every page of a picked release's, and its releases older than the detail's.
+ */
+export const projectBoardHistory: Projection<BoardHistoryKey, BoardHistory> = {
+  name: "projectBoardHistory",
+  keyOf: (key) => JSON.stringify(key),
+  derive: (read, key) => historyIn(read, key).history,
+  equals: sameValue,
+  demand: (read, key): ReadonlyArray<DetailDemand> =>
+    historyIn(read, key).owners.map((ownerId) => ({ family: "hqLiveWork", ownerId })),
 };

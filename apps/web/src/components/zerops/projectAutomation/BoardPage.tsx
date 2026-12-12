@@ -11,10 +11,15 @@
  * stays where the project page's tabs were. Esc closes the sheet and gives the keyboard back to
  * its row.
  */
-import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import {
+  projectBoardHistory,
+  projectRepositories,
+  type BoardHistory,
+} from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { Atom } from "effect/reactivity";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { liveVersions } from "@t3tools/client-runtime/zerops";
 import { unreadChangesWords } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -47,6 +52,14 @@ import { useProjectName } from "~/zerops/projectDoor";
 
 /** The one value of the head's Task sources segment. */
 const SOURCES_VALUE = "sources";
+/** The Board's history before its pages are read: nothing beyond the detail. */
+const NO_BOARD_HISTORY = Atom.make<BoardHistory>({
+  changes: [],
+  unread: 0,
+  liveMore: false,
+  releases: [],
+  releasesMore: false,
+});
 
 /** The page's column: the project page's (`Page`'s `page` width less its gutters). */
 const COLUMN = "max-w-[calc(var(--container-4xl)_-_3rem)]";
@@ -83,17 +96,53 @@ export function BoardPage({
   // The Merged lane's heading offers the next release while one waits or is on its way, or says
   // in HQ's words why none is offered.
   const release = useReleaseOffer(groupId, flow?.productionRelease);
-  // Live's heading picks among the versions production ran, from the release history.
+  const detail = useHqAppDetail(groupId);
+  // The version Live holds, and what the Board reads of Live beyond the detail: every live change,
+  // a page at a time, and the versions older than its newest ten, as many pages as the reader asked.
+  const [pickedVersion, setPickedVersion] = useState<string | null>(null);
+  const [livePages, setLivePages] = useState(1);
+  const [releasePages, setReleasePages] = useState(0);
   const releases = flow?.releases;
+  const history = useProjection(
+    projectBoardHistory,
+    orgId === null
+      ? null
+      : { orgId, appId: groupId, livePages, since: pickedVersion, releasePages },
+    NO_BOARD_HISTORY,
+  );
+  const brought = useMemo(
+    () => (history.live === undefined ? undefined : new Map(Object.entries(history.live.brought))),
+    [history.live],
+  );
+  // Live's heading picks among the versions production ran, from the release history.
   const nowMs = useNowMs(false);
   const versions = useMemo(
-    () => (releases === undefined ? undefined : liveVersions(releases, nowMs)),
-    [releases, nowMs],
+    () =>
+      releases === undefined
+        ? undefined
+        : liveVersions(
+            [
+              ...releases,
+              ...history.releases.map((release) => ({
+                tag: release.tag,
+                verdict: release.state,
+                standing: undefined,
+                taggedAt: release.at,
+              })),
+            ],
+            nowMs,
+          ),
+    [releases, history.releases, nowMs],
   );
-  const detail = useHqAppDetail(groupId);
   const openReview = useOpenReview();
   const navigate = useNavigate();
-  const { read, stages, mateOf } = useAppChanges(groupId, detail, waits, board.faceOf);
+  const { read, stages, mateOf } = useAppChanges(
+    groupId,
+    detail,
+    waits,
+    board.faceOf,
+    history.changes,
+  );
   // Until HQ's navigation says the application, its releases and where its work ends are read, and
   // the changes with them.
   const navigationRead = flow !== undefined || groupsRead;
@@ -119,6 +168,19 @@ export function BoardPage({
     },
     ...(release.offered || release.releasing || release.reason !== undefined ? { release } : {}),
     ...(!navigationRead || versions === undefined || versions.length === 0 ? {} : { versions }),
+    history: {
+      picked: pickedVersion,
+      onPick: setPickedVersion,
+      brought,
+      unread: history.unread,
+      onShowEarlier: () => {
+        if (history.liveMore) setLivePages((pages) => pages + 1);
+      },
+      versionsMore: history.releasesMore,
+      onShowEarlierVersions: () => {
+        if (history.releasesMore) setReleasePages((pages) => pages + 1);
+      },
+    },
   };
   const changes: BoardChangesView = {
     read:

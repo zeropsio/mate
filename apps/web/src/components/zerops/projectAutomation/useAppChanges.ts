@@ -4,6 +4,7 @@ import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
 import { flowChange } from "@t3tools/client-runtime/zerops";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { draftMarks, type DraftMark } from "@t3tools/client-runtime/data/projections/work";
+import type { BoardHistory } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
 import { useProjection } from "~/zerops/accountData";
 import { NO_MATE_ROWS, rowName } from "~/zerops/mateRowFallback";
@@ -24,17 +25,20 @@ import type { BoardView } from "./boardView";
 import { boardStagesOf } from "./taskBoard.logic";
 
 const NO_MARKS = Atom.make<Readonly<Record<string, DraftMark>>>({});
+const NO_CHANGES: BoardHistory["changes"] = [];
 
 /**
  * The application's changes for this reader, as the Board draws them: HQ's standing of each
  * (`read`: reading until HQ said the changes and the Work they stand in) and the Mate each
- * is by (`mateOf`).
+ * is by (`mateOf`). `earlier` are the live changes the Board read beyond the detail's
+ * (`useBoardHistory`), each drawn as a change the detail holds.
  */
 export function useAppChanges(
   groupId: string,
   detail: HqAppDetailRead,
   waits: ReadonlyArray<NeedsYouItem>,
   faceOf?: BoardView["faceOf"],
+  earlier: BoardHistory["changes"] = NO_CHANGES,
 ) {
   const address = useHqAddress();
   const placement = useChangePlacement(groupId);
@@ -78,7 +82,12 @@ export function useAppChanges(
     );
     return (projectId: string) => mates.get(projectId);
   }, [faceOf, mateRows, members]);
-  const changes = detail.changes;
+  const held = detail.changes;
+  const changes = useMemo(() => {
+    if (held === undefined || earlier.length === 0) return held;
+    const numbers = new Set(held.map(({ number }) => number));
+    return [...held, ...earlier.filter(({ number }) => !numbers.has(number))];
+  }, [held, earlier]);
   // The Board's own read holds the application's Work (`useTaskBoard`): its rows say which build
   // of a change runs or failed.
   const work = useHeldAppWork(groupId);

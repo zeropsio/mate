@@ -44,7 +44,9 @@ export function classifyHqCall(cause: unknown): StreamFault {
 
 export function makeHqWire(
   api: Pick<HqApi, "openScopeSocket"> &
-    Partial<Pick<HqApi, "picture" | "changeMetadata" | "changeCommits" | "reviewRelease">>,
+    Partial<
+      Pick<HqApi, "picture" | "changeMetadata" | "changeCommits" | "reviewRelease" | "liveWorkPage">
+    >,
   wakes?: PlatformSignals["listen"],
 ): HqWire {
   return {
@@ -89,6 +91,15 @@ export function makeHqWire(
               }),
             });
           },
+        }),
+    ...(api.liveWorkPage === undefined
+      ? {}
+      : {
+          liveWorkPage: (path: string) =>
+            Effect.tryPromise({
+              try: (signal) => api.liveWorkPage!(path, signal),
+              catch: classifyHqCall,
+            }),
         }),
     ...(api.changeCommits === undefined
       ? {}

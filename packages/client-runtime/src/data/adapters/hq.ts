@@ -115,6 +115,8 @@ export interface HqWire {
     request: import("../families/hqReleaseReview.ts").ReleaseReviewRequest,
   ) => Effect.Effect<import("@t3tools/shared/hqRelease").ReleaseServicePlan, StreamFault>;
   readonly picture?: (link: HqPictureLink) => Effect.Effect<Blob, StreamFault>;
+  /** A page of an application's live work or releases, at its family's path (`hqLiveWorkFamily`). */
+  readonly liveWorkPage?: (path: string) => Effect.Effect<unknown, StreamFault>;
 }
 
 /** How an HQ socket's ending classifies, its planned segment end aside. */
@@ -970,6 +972,15 @@ export function hqNavigationLink(options: {
                   message: "HQ cannot read change metadata.",
                 }),
             ),
+          ),
+        liveWorkPage: (path) =>
+          readChange(
+            () =>
+              wire.liveWorkPage?.(path) ??
+              Effect.fail({
+                outcome: "definitive-refusal",
+                message: "This HQ cannot read live work.",
+              }),
           ),
         commits: (request) =>
           readChange(

@@ -109,6 +109,29 @@ export interface BoardView {
    * application, the changes' read (`BoardChangesView.read`) stands reading.
    */
   readonly versions?: ReadonlyArray<LiveVersion> | undefined;
+  /**
+   * Live beyond what the application's detail holds (`useBoardHistory`): the version picked, HQ's
+   * count of what each version brought, the live work not read yet and the reads of more, and of
+   * older versions. Absent: the view reads none (the project page's short Board), and Live holds
+   * what the detail holds, no version picked.
+   */
+  readonly history?: BoardLiveHistory | undefined;
+}
+
+/** Live's history as the Board's page reads it (`useBoardHistory`). */
+export interface BoardLiveHistory {
+  /** The version Live holds; `null`: every one. */
+  readonly picked: string | null;
+  readonly onPick: (tag: string | null) => void;
+  /** How many live changes each version brought, as HQ counts them; absent until read. */
+  readonly brought?: ReadonlyMap<string, number> | undefined;
+  /** How many live changes HQ holds that the Board has not read. */
+  readonly unread: number;
+  /** Reads the next page of live work. */
+  readonly onShowEarlier: () => void;
+  /** Older versions may follow the ones offered: the menu offers to read them. */
+  readonly versionsMore: boolean;
+  readonly onShowEarlierVersions: () => void;
 }
 
 /** What an Owner or Admin does with the sources, on the Board's page. */

@@ -69,6 +69,7 @@ import { mateBrowserFrameFamily } from "./mateBrowserFrame.ts";
 import { mateMacViewFamily } from "./mateMacView.ts";
 import { hqChangeMetadataFamily } from "./hqChangeMetadata.ts";
 import { hqChangeCommitsFamily } from "./hqChangeCommits.ts";
+import { hqLiveWorkFamily } from "./hqLiveWork.ts";
 import type { Family, MemberState, ScopeKey } from "../model.ts";
 import {
   hqAppFamily,
@@ -244,6 +245,7 @@ export const FAMILIES = defineFamilies([
   hqProtocolFamily,
   hqPictureFamily,
   hqChangeCommitsFamily,
+  hqLiveWorkFamily,
   hqChangeMetadataFamily,
   hqReleaseReviewFamily,
   projectVariablesFamily,

@@ -1077,6 +1077,7 @@ function BoardHoldPress({
 }
 
 const ALL_VERSIONS = "All versions";
+const SHOW_EARLIER_VERSIONS = "Show earlier";
 
 /**
  * Live's version, beside its count: the one whose changes the lane holds, else all of them,
@@ -1086,11 +1087,16 @@ const ALL_VERSIONS = "All versions";
 function LiveVersionPicker({
   versions,
   brought,
+  more,
+  onMore,
   picked,
   onPick,
 }: {
   readonly versions: ReadonlyArray<LiveVersion>;
   readonly brought: ReadonlyMap<string, number>;
+  /** Older versions may follow the ones listed: its last item reads them (`onMore`). */
+  readonly more: boolean;
+  readonly onMore: () => void;
   /** `null`: none picked, Live holds every change that is live. */
   readonly picked: string | null;
   readonly onPick: (tag: string | null) => void;
@@ -1140,6 +1146,15 @@ function LiveVersionPicker({
             </Tooltip>
           ))}
         </MenuRadioGroup>
+        {more ? (
+          // Older versions, read into the menu where it stands open.
+          <MenuItem closeOnClick={false} onClick={onMore}>
+            <span className="flex items-center gap-2.5">
+              <span aria-hidden="true" className="size-2" />
+              <span className="min-w-0 flex-1">{SHOW_EARLIER_VERSIONS}</span>
+            </span>
+          </MenuItem>
+        ) : null}
       </MenuPopup>
     </Menu>
   );
@@ -1256,7 +1271,8 @@ export function BoardLanes({
           },
         };
   // The version Live holds: the one the reader picked; none picked, every change that is live.
-  const [pickedTag, setPickedTag] = useState<string | null>(null);
+  const history = board.history;
+  const pickedTag = history?.picked ?? null;
   const versions = board.versions ?? NO_VERSIONS;
   const version = useMemo(() => livePick(versions, pickedTag), [versions, pickedTag]);
   const { lanes, hold, brought, standing } = boardLanes(
@@ -1267,6 +1283,7 @@ export function BoardLanes({
     changes?.stages,
     version,
     changes?.failure,
+    history,
   );
   // Primed from the lanes' first paint, placeholders or rows: as the read lands, its rows arrive in
   // their lanes' places and the headings below glide to theirs.
@@ -1397,10 +1414,12 @@ export function BoardLanes({
               action={
                 !known ? undefined : lane.id === "merged" && board.release !== undefined ? (
                   <ReleaseOfferPress offer={board.release} />
-                ) : lane.id === "live" && versions.length > 0 ? (
+                ) : lane.id === "live" && versions.length > 0 && history !== undefined ? (
                   <LiveVersionPicker
                     brought={brought}
-                    onPick={setPickedTag}
+                    more={history.versionsMore}
+                    onMore={history.onShowEarlierVersions}
+                    onPick={history.onPick}
                     picked={version?.tag ?? null}
                     versions={versions}
                   />
@@ -1444,20 +1463,30 @@ export function BoardLanes({
               // in the rows' line ink, so it reads as the list going on rather than a link of its own.
               <Text className={MORE} render={<div />} variant="remark">
                 <InlineButton
-                  aria-expanded={lane.open}
+                  aria-expanded={lane.open && lane.unread === 0}
                   onClick={() => {
+                    // Open, it reads what HQ holds beyond its rows while any is unread; shut, it
+                    // opens; open with nothing left to read, it shuts.
+                    const fewer = lane.open && lane.unread === 0;
                     setOpened((was) => {
                       const next = new Set(was);
-                      if (!next.delete(lane.id)) next.add(lane.id);
+                      if (fewer) next.delete(lane.id);
+                      else next.add(lane.id);
                       return next;
                     });
+                    if (!fewer && lane.unread > 0) history?.onShowEarlier();
                   }}
                   tone="muted"
                 >
-                  {lane.open ? "Show fewer" : `Show ${String(lane.earlier)} earlier`}
+                  {lane.open && lane.unread === 0
+                    ? "Show fewer"
+                    : `Show ${String(lane.earlier)} earlier`}
                   <ChevronDownIcon
                     aria-hidden="true"
-                    className={cn("transition-transform duration-150", lane.open && "rotate-180")}
+                    className={cn(
+                      "transition-transform duration-150",
+                      lane.open && lane.unread === 0 && "rotate-180",
+                    )}
                   />
                 </InlineButton>
               </Text>

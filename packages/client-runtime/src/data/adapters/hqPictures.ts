@@ -10,6 +10,7 @@ import { changeReadId, changeReadRequest } from "../families/hqChangeRead.ts";
 import type { ChangeReadRequest } from "../families/hqChangeRead.ts";
 import { hqChangeMetadataFamily } from "../families/hqChangeMetadata.ts";
 import { hqChangeCommitsFamily } from "../families/hqChangeCommits.ts";
+import { hqLiveWorkFamily, liveWorkId, liveWorkPageAsk } from "../families/hqLiveWork.ts";
 import type { ChangeMetadataResponse, ChangeCommitsResponse } from "@t3tools/shared/hqChanges";
 import type { HqPictureLink } from "@t3tools/shared/taskPictures";
 import * as Clock from "effect/Clock";
@@ -36,6 +37,7 @@ export const makeHqPictureReads = (options: {
   readonly commits?: (
     request: ChangeReadRequest,
   ) => Effect.Effect<ChangeCommitsResponse, StreamFault>;
+  readonly liveWorkPage?: (path: string) => Effect.Effect<unknown, StreamFault>;
   readonly signal: (scope: ScopeKey, event: StreamEvent) => Effect.Effect<unknown>;
   readonly wake: () => void;
   readonly refresh?: Set<ScopeKey>;
@@ -54,6 +56,7 @@ export const makeHqPictureReads = (options: {
             hqReleaseReviewFamily.scope.suffix,
             hqChangeMetadataFamily.scope.suffix,
             hqChangeCommitsFamily.scope.suffix,
+            hqLiveWorkFamily.scope.suffix,
           ].includes(scope.split(":")[2]!),
         ),
       );
@@ -88,15 +91,20 @@ export const makeHqPictureReads = (options: {
               ? hqChangeMetadataFamily
               : suffix === hqChangeCommitsFamily.scope.suffix
                 ? hqChangeCommitsFamily
-                : hqPictureFamily;
+                : suffix === hqLiveWorkFamily.scope.suffix
+                  ? hqLiveWorkFamily
+                  : hqPictureFamily;
         const isReview = spec === hqReleaseReviewFamily;
         const isChange = spec === hqChangeMetadataFamily || spec === hqChangeCommitsFamily;
+        const isLive = spec === hqLiveWorkFamily;
         const family = spec.family;
         const link = isReview
           ? releaseReviewRequest(owner)
           : isChange
             ? changeReadRequest(owner)
-            : pictureLink(owner);
+            : isLive
+              ? liveWorkPageAsk(owner)
+              : pictureLink(owner);
         if (link === null) {
           yield* signal(scope, {
             kind: "fault",
@@ -110,8 +118,10 @@ export const makeHqPictureReads = (options: {
         }
         const id = isReview
           ? releaseReviewId(options.orgId, owner)
-          : isChange
-            ? changeReadId(options.orgId, owner)
+          : isChange || isLive
+            ? isLive
+              ? liveWorkId(options.orgId, owner)
+              : changeReadId(options.orgId, owner)
             : pictureId({ orgId: options.orgId, link: link as HqPictureLink });
         if (isReview && [...active.values()].some(({ reviewId }) => reviewId === id)) continue;
         yield* signal(scope, { kind: "attempt" });
@@ -127,21 +137,29 @@ export const makeHqPictureReads = (options: {
         store.dispatch({ kind: "baseline-begin", scope, generation });
         const readChange = spec === hqChangeMetadataFamily ? options.metadata : options.commits;
         const request: Effect.Effect<
-          Blob | ChangeMetadataResponse | ChangeCommitsResponse | ReleaseServicePlan,
+          Blob | ChangeMetadataResponse | ChangeCommitsResponse | ReleaseServicePlan | unknown,
           StreamFault
-        > = isReview
-          ? (options.releaseReview?.(link as ReleaseReviewRequest) ??
+        > = isLive
+          ? (options.liveWorkPage?.(
+              hqLiveWorkFamily.sampled!.path({ orgId: options.orgId, ownerId: owner }),
+            ) ??
             Effect.fail({
               outcome: "definitive-refusal",
-              message: "HQ cannot review production operations yet.",
+              message: "HQ cannot read live work.",
             }))
-          : isChange
-            ? (readChange?.(link as ChangeReadRequest) ??
+          : isReview
+            ? (options.releaseReview?.(link as ReleaseReviewRequest) ??
               Effect.fail({
                 outcome: "definitive-refusal",
-                message: "HQ cannot read this change.",
+                message: "HQ cannot review production operations yet.",
               }))
-            : options.read(link as HqPictureLink);
+            : isChange
+              ? (readChange?.(link as ChangeReadRequest) ??
+                Effect.fail({
+                  outcome: "definitive-refusal",
+                  message: "HQ cannot read this change.",
+                }))
+              : options.read(link as HqPictureLink);
         const read = request.pipe(
           Effect.flatMap((blob) =>
             Effect.gen(function* () {
@@ -161,15 +179,20 @@ export const makeHqPictureReads = (options: {
                   outcome: "definitive-refusal",
                   message: "The release candidate changed. Review it again.",
                 });
-              const value = reviewed === undefined ? blob : { request: reviewed, plan: blob };
-              if (spec.sampled!.decode(value) === null)
+              const answered = reviewed === undefined ? blob : { request: reviewed, plan: blob };
+              // A page of live work is held as its family reads it; the others as answered.
+              const decoded = spec.sampled!.decode(answered as never);
+              const value = isLive ? decoded : answered;
+              if (decoded === null)
                 return yield* Effect.fail<StreamFault>({
                   outcome: "definitive-refusal",
                   message: isReview
                     ? "HQ returned an invalid release plan."
-                    : isChange
-                      ? "HQ returned an invalid change."
-                      : "HQ returned no picture bytes.",
+                    : isLive
+                      ? "HQ returned an invalid page of live work."
+                      : isChange
+                        ? "HQ returned an invalid change."
+                        : "HQ returned no picture bytes.",
                 });
               store.dispatch({
                 kind: "baseline-commit",
@@ -185,7 +208,7 @@ export const makeHqPictureReads = (options: {
                     revision: {
                       kind: "hq",
                       incarnation:
-                        isReview || spec === hqChangeMetadataFamily
+                        isReview || isLive || spec === hqChangeMetadataFamily
                           ? `${id}/${generation}`
                           : isChange
                             ? [
@@ -197,7 +220,9 @@ export const makeHqPictureReads = (options: {
                                 ).change.repos
                                   .map(({ head }) => head ?? "")
                                   .join(","),
-                                "mainHead" in blob ? blob.mainHead : null,
+                                "mainHead" in (blob as ChangeCommitsResponse)
+                                  ? (blob as ChangeCommitsResponse).mainHead
+                                  : null,
                               ].join("/")
                             : id,
                       revision: 0,

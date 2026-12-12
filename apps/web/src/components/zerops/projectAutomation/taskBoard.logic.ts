@@ -922,7 +922,9 @@ const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row
  * Live holds every change HQ's Work answers live. With a version picked (`version`), it holds what
  * HQ says that release brought live (`stands.since`), whole: its changes and the tasks they came
  * from; one that brought none the Board lists says so. `brought` counts, by version, the rows Live
- * holds with that version picked, for the picker to show beside each. How the Board stands over all
+ * holds with that version picked, for the picker to show beside each: HQ's counts over all its live
+ * work where the Board reads them (`history`). Live work HQ holds that the Board has not read
+ * (`history.unread`) counts in Live's heading and in its fold's "Show N earlier", which reads it. How the Board stands over all
  * of its reads is one answer beside the lanes (`BoardStanding`).
  */
 export function boardLanes(
@@ -935,6 +937,10 @@ export function boardLanes(
   stages?: BoardStages,
   version?: PickedVersion,
   failure?: string,
+  history?: {
+    readonly unread: number;
+    readonly brought?: ReadonlyMap<string, number> | undefined;
+  },
 ) {
   // What a lane holds is decided only once the tasks and the changes have both answered.
   const known = read.state !== "reading" && changeRead?.state !== "reading";
@@ -1063,6 +1069,7 @@ export function boardLanes(
           rest: [],
           open: false,
           earlier: 0,
+          unread: 0,
           placeholders,
           more: false,
         },
@@ -1071,7 +1078,9 @@ export function boardLanes(
     const rows = items.map((item) =>
       item.kind === "change" && heldByIt(item) ? { ...item, heldOnBoard: true as const } : item,
     );
-    if (items.length === 0 && picked === undefined) return [];
+    // Live work HQ holds that no read here holds yet: it waits behind Live's fold.
+    const unread = lane.id === "live" && picked === undefined ? (history?.unread ?? 0) : 0;
+    if (items.length === 0 && picked === undefined && unread === 0) return [];
     const endedRows = [...tasks, ...landed.map(({ at }) => ({ endedAt: at }))];
     // An ended lane holds what ended this week, and never fewer than its latest few: one that ended
     // nothing this week still shows its last, never a heading over a Show more; what it folds is
@@ -1081,7 +1090,8 @@ export function boardLanes(
         ? null
         : countRecent(endedRows, nowMs);
     const fold = week === null ? null : Math.max(week, RECENT_SHOWN);
-    const more = fold !== null && items.length > fold;
+    const folds = fold !== null && items.length > fold;
+    const more = folds || unread > 0;
     // Merged and Live count every change they hold. HQ's read holds only the tasks that ended last,
     // so Done's and Stopped's headings never count their rows once they fold: they say how many
     // ended this week, or nothing.
@@ -1094,14 +1104,16 @@ export function boardLanes(
             ? endedThisWeek > 0
               ? `${String(endedThisWeek)} this week`
               : undefined
-            : items.length === 0
+            : items.length + unread === 0
               ? undefined
-              : String(items.length),
-        items: more ? rows.slice(0, fold) : rows,
+              : String(items.length + unread),
+        items: folds ? rows.slice(0, fold) : rows,
         // Past its latest few, the rest, opened in place while the reader asked for them (`open`).
-        rest: more ? rows.slice(fold) : [],
+        rest: folds ? rows.slice(fold) : [],
         open: opened.has(lane.id),
-        earlier: more && fold !== null ? items.length - fold : 0,
+        // What "Show N earlier" shows: the rest folded here, and what it reads beyond them.
+        earlier: (folds && !opened.has(lane.id) ? items.length - fold : 0) + unread,
+        unread,
         placeholders: 0,
         more,
         ...(picked !== undefined && items.length === 0
@@ -1118,7 +1130,7 @@ export function boardLanes(
     lanes: listed,
     // Said once over the lanes, only once the Board stands read: its rows then hold it.
     ...(known && hold !== undefined ? { hold } : {}),
-    brought: brought as ReadonlyMap<string, number>,
+    brought: history?.brought ?? (brought as ReadonlyMap<string, number>),
     standing: boardStanding(read.state, known, listed.length > 0, failures),
   };
 }

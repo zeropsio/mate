@@ -1366,6 +1366,11 @@ export interface HqApi {
   /** A picture of a change or of a task's brief, read as the person (`hqPicturePath`). */
   readonly picture: (link: HqPictureLink, signal?: AbortSignal) => Promise<Blob>;
   /**
+   * One page of an application's live work or releases, at the path its family names
+   * (`hqLiveWorkFamily`), as HQ answered it: the family reads it.
+   */
+  readonly liveWorkPage: (path: string, signal?: AbortSignal) => Promise<unknown>;
+  /**
    * The Mate tier, as the person (`GET /api/apps/:appId/recipe/mate`): read on demand only where
    * HQ's stream does not carry it — a Core from before it did, or one that could not read it —
    * or while the stream is down.
@@ -2665,6 +2670,8 @@ export function makeHqApi(input: {
           signal === undefined ? {} : { signal },
         ),
       ),
+    liveWorkPage: async (path, signal) =>
+      (await authorized(path, signal === undefined ? {} : { signal })).json(),
     changeCommits: async (link, signal, snapshot = {}) =>
       readChangeCommits(
         await authorized(

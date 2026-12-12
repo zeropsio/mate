@@ -34,6 +34,7 @@ import {
   boardStagesOf,
   changeRowAsk,
   livePick,
+  RECENT_SHOWN,
   rowHeading,
   rowLook,
   sharedTitleParts,
@@ -675,6 +676,64 @@ it("MN550: A change on Production with no release attribution is listed under Li
       .map(({ items, note }) => ({ keys: items.map(({ key }) => key), note }));
   expect(liveLane(null)).toEqual([{ keys: ["#37", "#12"], note: undefined }]);
   expect(liveLane("v0.1.29")).toEqual([{ keys: ["#12"], note: undefined }]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |         earlier: (folds && !opened.has(lane.id) ? items.length - fold : 0) + unread, →         earlier: folds && !opened.has(lane.id) ? items.length - fold : 0,
+it("MN-LIVEUNREAD: Live counts every change HQ holds live, the ones the Board has not read yet among them, and its fold says how many it shows earlier, those folded and those to read, until all are read and shown; a picked version holds what HQ says it brought, its counts HQ's; breaks: each new merge pushes the oldest live task out of Live without a word, or the version menu counts only what the Board happens to hold", () => {
+  const [, change] = literals.author;
+  const mergedAt = "2026-12-01T10:00:00Z";
+  const live = (number: number) => ({
+    ...flowChange({ ...change, number, mergedAt, state: "merged" as const }, "https://hq.example"),
+    work: {
+      key: `c:${String(number)}`,
+      title: "Work title",
+      state: "live" as const,
+      stands: { stage: true, release: null, reason: null, liveIn: "v0.1.30", since: "v0.1.30" },
+    },
+  });
+  const sections = overviewSections({
+    changes: Array.from({ length: 6 }, (_, at) => live(40 - at)),
+    reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+  });
+  const board = { state: "known", board: boardOf([], 0, {}) } as const;
+  // A week later: Live shows its latest few and folds the rest.
+  const nowMs = Date.parse("2026-12-09T10:00:00Z");
+  const brought = new Map([["v0.1.30", 29]]);
+  const lane = (opened: boolean, unread: number) => {
+    const read = boardLanes(
+      board,
+      { state: "known", sections },
+      new Set(opened ? (["live"] as const) : []),
+      nowMs,
+      undefined,
+      undefined,
+      undefined,
+      { unread, brought },
+    );
+    const found = read.lanes.find(({ id }) => id === "live");
+    return {
+      count: found?.count,
+      shown: found?.items.length,
+      earlier: found?.earlier,
+      unread: found?.unread,
+      brought: read.brought.get("v0.1.30"),
+    };
+  };
+  expect({
+    folded: lane(false, 23),
+    opened: lane(true, 23),
+    allRead: lane(true, 0),
+  }).toEqual({
+    folded: {
+      count: "29",
+      shown: RECENT_SHOWN,
+      earlier: 6 - RECENT_SHOWN + 23,
+      unread: 23,
+      brought: 29,
+    },
+    opened: { count: "29", shown: RECENT_SHOWN, earlier: 23, unread: 23, brought: 29 },
+    allRead: { count: "6", shown: RECENT_SHOWN, earlier: 0, unread: 0, brought: 29 },
+  });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | : [item.row.liveSince, ...(item.row.changeKeys ?? []).map((key) => since.get(key))]; → : [...(item.row.changeKeys ?? []).map((key) => since.get(key))];
