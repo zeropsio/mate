@@ -402,7 +402,11 @@ function ProjectPlaces<T>({
           }
         />
       ) : (
-        <ProductionRow density="page" slot={productionSlot} />
+        <ProductionRow
+          density="page"
+          gone={entry.flow.production.kind === "gone"}
+          slot={productionSlot}
+        />
       )}
     </PlaceCard>
   );

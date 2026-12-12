@@ -40,11 +40,13 @@ function OtherProject<T>({
       <span className="flex w-37.5 flex-none font-medium *:font-medium">
         <GroupName entry={entry} />
       </span>
-      {held === undefined ? (
-        line === undefined ? null : (
-          <PlaceLine density="compact" groupId={entry.group.groupId} line={line} />
-        )
-      ) : (
+      {/* HQ's word on what it holds stands for production's line, but a production deleted in
+          Zerops is said beside it: the project's one fact that its place is gone. */}
+      {line === undefined ||
+      (held !== undefined && entry.flow.production.kind !== "gone") ? null : (
+        <PlaceLine density="compact" groupId={entry.group.groupId} line={line} />
+      )}
+      {held === undefined ? null : (
         <span className="min-w-0 truncate text-muted-foreground tabular-nums">{held}</span>
       )}
       <span className="ms-auto flex opacity-0 transition-opacity duration-150 ease-out-strong group-hover/other:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 motion-reduce:transition-none">

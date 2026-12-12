@@ -156,6 +156,8 @@ export type ProductionSlot =
 /** The slot's words, the same on both doors. */
 export const PRODUCTION_SLOT_WORDS = {
   notLive: "Not live yet",
+  /** Its production was deleted in Zerops; Put it live makes a new one. */
+  gone: "Deleted in Zerops",
   putLive: "Put it live",
   whoCan: "An Owner or Admin can put it live",
   nothingYet: "Nothing to put live yet",

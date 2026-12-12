@@ -881,7 +881,7 @@ function ProjectCard<T>({
             data-zerops-surface="card-places"
           >
             {notLive || production === undefined || slot.slot.kind !== "place" ? (
-              <ProductionRow density="card" slot={slot} />
+              <ProductionRow density="card" gone={flow.production.kind === "gone"} slot={slot} />
             ) : (
               <CardPlace groupId={group.groupId} line={production} onVault={props.openPlaceVault} />
             )}
