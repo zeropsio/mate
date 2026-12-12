@@ -1811,6 +1811,7 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
           onKeep: noop,
           onCreate: noop,
           onCancel: noop,
+          asksFirst: null,
         }}
       />
     </div>

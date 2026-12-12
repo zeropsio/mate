@@ -5,8 +5,9 @@
  * would lose is said in full, wrapping, never cut off.
  *
  * Edit turns the card into its editing state where it stands: the name a field, a ghost seat after
- * each seat group's faces, a remove mark on each face, *Remove crew* and Done on the line. *Remove
- * crew* asks on that same line. A new crew is this editing state with *Create crew* and Cancel.
+ * each seat group's faces, a remove mark on each face, *Remove crew* and Done on the line, which
+ * opens with the crew's *Lead asks before building* where it has a lead. *Remove crew* asks on that
+ * same line. A new crew is this editing state with *Create crew* and Cancel.
  *
  * Not at work, a crew that waits on the reader ends its line in one ghost press: the needs-you dot,
  * then what waits (`CrewTabNeed`), and a quiet "+N" for the rest.
@@ -46,6 +47,7 @@ import { Meter } from "../../ui/meter";
 import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
 import { Spinner } from "../../ui/spinner";
 import { StopGlyph } from "../../ui/stops";
+import { Switch } from "../../ui/switch";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { TAKEN_TASK_PRESSES } from "../projectAutomation/taskBoard.logic";
@@ -107,6 +109,11 @@ export interface CrewCardPresses {
   /** Creates the new crew under the name its field holds. */
   readonly onCreate: (name: string) => void;
   readonly onCancel: () => void;
+  /**
+   * The crew's *Lead asks before building* (its home's `leadAsksFirst`), on its line while it is
+   * edited or made; `null` for a crew nobody leads.
+   */
+  readonly asksFirst: { readonly on: boolean; readonly onChange: (on: boolean) => void } | null;
 }
 
 export function CrewSection({
@@ -390,9 +397,12 @@ function Line({
     }
     case "edit":
       return (
-        <Button className="ms-auto" onClick={presses.onDone} size="sm">
-          {WORK_ENDED_WORD}
-        </Button>
+        <>
+          <AsksFirstSwitch presses={presses} />
+          <Button className="ms-auto" onClick={presses.onDone} size="sm">
+            {WORK_ENDED_WORD}
+          </Button>
+        </>
       );
     case "remove":
       return (
@@ -431,18 +441,47 @@ function CreateLine({
   );
   return (
     <>
-      {live ? (
-        <Tooltip>
-          <TooltipTrigger render={create} />
-          <TooltipPopup>{CREW_WORDS.createTip}</TooltipPopup>
-        </Tooltip>
-      ) : (
-        <Off tip={crewCreateOff(missing)}>{create}</Off>
-      )}
-      <Button disabled={presses.busy} onClick={presses.onCancel} size="sm" variant="ghost">
-        {CREW_WORDS.cancel}
-      </Button>
+      <AsksFirstSwitch presses={presses} />
+      <span className="ms-auto flex items-center gap-2">
+        {live ? (
+          <Tooltip>
+            <TooltipTrigger render={create} />
+            <TooltipPopup>{CREW_WORDS.createTip}</TooltipPopup>
+          </Tooltip>
+        ) : (
+          <Off tip={crewCreateOff(missing)}>{create}</Off>
+        )}
+        <Button disabled={presses.busy} onClick={presses.onCancel} size="sm" variant="ghost">
+          {CREW_WORDS.cancel}
+        </Button>
+      </span>
     </>
+  );
+}
+
+/** The crew's *Lead asks before building*, at its line's start; nothing for a crew nobody leads. */
+function AsksFirstSwitch({ presses }: { readonly presses: CrewCardPresses }) {
+  const { asksFirst } = presses;
+  if (asksFirst === null) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <label
+            className="inline-flex min-w-0 cursor-pointer items-center gap-2 text-line text-foreground"
+            data-crew-asks-first=""
+          />
+        }
+      >
+        <Switch
+          checked={asksFirst.on}
+          disabled={presses.busy}
+          onCheckedChange={asksFirst.onChange}
+        />
+        <span className="min-w-0 truncate">{CREW_WORDS.asksFirst}</span>
+      </TooltipTrigger>
+      <TooltipPopup>{CREW_WORDS.asksFirstTip}</TooltipPopup>
+    </Tooltip>
   );
 }
 

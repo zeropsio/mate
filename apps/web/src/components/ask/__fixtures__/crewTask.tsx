@@ -193,6 +193,7 @@ const NO_PRESSES: Omit<CrewCardPresses, "work" | "mateName"> = {
   onKeep: () => {},
   onCreate: () => {},
   onCancel: () => {},
+  asksFirst: null,
 };
 
 /** The Crew tab: each of the Mate's crews as its card, then New crew. */

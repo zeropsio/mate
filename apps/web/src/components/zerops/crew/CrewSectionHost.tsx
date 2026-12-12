@@ -322,6 +322,7 @@ export function CrewSectionHost({
     leaving: onlyHere.map((handle) => seats.find((seat) => seat.handle === handle)?.name ?? handle),
     drops: crewDrops,
   });
+  const hasLead = seats.some((seat) => seat.kind === "lead");
   // The Mate's crewmates, from every crew: a ghost seat offers those this crew does not seat yet.
   // `null` until the files are read: a ghost seat then offers someone new only.
   const mateCrewmates = useMateCrewmates(environmentId, crewmatesFrom);
@@ -379,6 +380,17 @@ export function CrewSectionHost({
 
   const rename = async (name: string) => {
     if ((await save({ ...definition, name }, [CREW_HOME_FILE])) && created) {
+      await commands.send({ _tag: "apply" }, CREW_ORIGIN.run);
+    }
+  };
+
+  /**
+   * *Lead asks before building*, the crew's own setting: written to its home as its name is (off
+   * is `leadAsksFirst: false`, on leaves it out), then applied; the Mate's next run reads it.
+   */
+  const setAsksFirst = async (on: boolean) => {
+    const { leadAsksFirst: _was, ...rest } = definition;
+    if ((await save(on ? rest : { ...rest, leadAsksFirst: false }, [CREW_HOME_FILE])) && created) {
       await commands.send({ _tag: "apply" }, CREW_ORIGIN.run);
     }
   };
@@ -728,6 +740,12 @@ export function CrewSectionHost({
           onKeep: () => onMode("shown"),
           onCreate: (name) => void create(name),
           onCancel: () => void cancel(),
+          asksFirst: hasLead
+            ? {
+                on: definition.leadAsksFirst !== false,
+                onChange: (on) => void setAsksFirst(on),
+              }
+            : null,
         }}
       />
     </div>
