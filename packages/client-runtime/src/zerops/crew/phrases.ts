@@ -1385,6 +1385,8 @@ export const CREW_TASK_WORDS = {
   crewRemoved: "Crew removed",
   /** A run that ended with nothing to add, on its ended row. */
   nothingToAdd: "Finished, nothing to add",
+  /** The task on its crew's card in the Crew tab: the press that brings the task's card into view. */
+  showCard: "Show its card",
   /** Folds the pieces open and closed from the meter. */
   showPieces: "Show the pieces",
   hidePieces: "Hide the pieces",

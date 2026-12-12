@@ -21,6 +21,7 @@ import type {
 import type { CrewLineUpModel, CrewSeatOpen } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { upNextWork } from "@t3tools/client-runtime/zerops/work/workCard";
 import {
+  CREW_TASK_WORDS,
   CREW_WORDS,
   crewCreateOff,
   crewRemoveAsk,
@@ -90,7 +91,7 @@ export interface CrewCardPresses {
   readonly work: {
     readonly title: string;
     readonly count: { readonly done: number; readonly total: number } | null;
-    /** Shows its card; `null` where the run names nothing to show. */
+    /** Brings the task's card into view in its conversation; `null` where it has none to show. */
     readonly onOpen: (() => void) | null;
   } | null;
   /** Put back on the task up next; `null` where it names no Board task to put back. */
@@ -301,21 +302,30 @@ function Line({
               {lead}
             </Text>
           ) : (
-            <Button
-              className="-ms-2.5 min-w-0 shrink"
-              onClick={work.onOpen}
-              size="sm"
-              variant="ghost"
-            >
-              {lead}
-            </Button>
+            // The task is a press wherever its card can be shown, and says so.
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    className="-ms-2.5 min-w-0 shrink"
+                    data-crew-task=""
+                    onClick={work.onOpen}
+                    size="sm"
+                    variant="ghost"
+                  />
+                }
+              >
+                {lead}
+              </TooltipTrigger>
+              <TooltipPopup>{CREW_TASK_WORDS.showCard}</TooltipPopup>
+            </Tooltip>
           )}
           {work?.count == null ? null : (
             <span className="ms-auto flex shrink-0 items-center gap-2 text-line text-muted-foreground tabular-nums">
               <span className="w-10">
                 <Meter tone="primary" value={work.count.done / work.count.total} />
               </span>
-              {`${work.count.done}/${work.count.total}`}
+              {`${String(work.count.done)} of ${String(work.count.total)}`}
             </span>
           )}
         </>
