@@ -9,6 +9,7 @@ import { settle } from "./__fixtures__/zeropsWire.ts";
 import { makeMateFeeds, type MateFeedEvent } from "./adapters/mateFeeds.ts";
 import type { MateFeedKey } from "./families/mateFeeds.ts";
 import { mateFeedReadsAtom, readMateFeed } from "./mateFeedReads.ts";
+import { crewSnapshotFixture } from "../zerops/crew/testing/fixtures.ts";
 import { makeAccountStore } from "./store.ts";
 import type { StreamFault } from "./streamMachine.ts";
 
@@ -73,5 +74,43 @@ it.effect(
         home("Add a second credits line."),
         home("Add a second credits line."),
       ]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/mateFeedReads.ts |               (read.freshness.kind === "settled" || read.freshness.kind === "live") →               read.freshness.kind === "settled"
+it.effect(
+  "ST-PRESSLIVE: A press that reads a Mate's crew feed answers with the crew as the feed has it now; breaks: when HQ refuses a Board task's take, the crew never lets go of the task, because the read of its run waits for ever, and the take never settles",
+  () =>
+    Effect.gen(function* () {
+      const registry = AtomRegistry.make();
+      const store = makeAccountStore(registry);
+      const crew = crewSnapshotFixture({ crewId: "crew5", seq: 7 });
+      const feeds = makeMateFeeds({
+        store,
+        wire: {
+          open: () =>
+            Stream.concat(
+              Stream.make<readonly MateFeedEvent[]>(
+                { kind: "session" },
+                { kind: "value", value: crew },
+              ),
+              Stream.never,
+            ),
+        },
+      });
+      registry.set(mateFeedReadsAtom, { data: store.data, ...feeds });
+      const read = yield* Effect.forkChild(
+        readMateFeed(registry, {
+          family: "mateCrew",
+          environmentId: "mate",
+          input: { crewId: "crew5" },
+        }),
+      );
+      yield* settle;
+      const answered = read.pollUnsafe();
+      if (answered === undefined) yield* Fiber.interrupt(read);
+      expect(
+        answered !== undefined && Exit.isSuccess(answered) ? answered.value : "unanswered",
+      ).toEqual(crew);
     }),
 );

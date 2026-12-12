@@ -128,7 +128,11 @@ export function readMateFeed<F extends MateFeedFamily>(
             const phase = read.evidence?.stream.phase;
             // Its own asking is under way: a refusal or value held from before is no answer.
             if (phase === "connecting" || phase === "baselining") return;
-            if (read.state === "known" && read.freshness.kind === "settled")
+            // A feed read once answers settled; a realtime feed's current value is live.
+            if (
+              read.state === "known" &&
+              (read.freshness.kind === "settled" || read.freshness.kind === "live")
+            )
               resume(Effect.succeed(read.value));
             else if (read.state === "failed") resume(Effect.fail(mateFeedFailure(read.failure)));
             else if (read.state === "known" && read.freshness.kind === "stale")
