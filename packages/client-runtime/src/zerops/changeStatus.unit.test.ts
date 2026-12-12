@@ -314,12 +314,14 @@ it("ZV489: An accepted change stands at its preview only while HQ's open is that
   expect(changeWorkStatus({ ...acceptedChange, open: null }, reader).place).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | mergeable && change.open !== undefined ? (onPreview ? ON_PREVIEW : OFF_PREVIEW) : undefined; → mergeable && change.open !== undefined ? ON_PREVIEW : undefined;
-it("ZV490: A mergeable accepted version away from its Preview keeps its merge standing and says where it no longer runs", () => {
-  const status = changeWorkStatus({ ...acceptedChange, open: null }, reader);
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | mergeable && change.open != null ? (onPreview ? ON_PREVIEW : OFF_PREVIEW) : undefined; → mergeable && change.open !== undefined ? (onPreview ? ON_PREVIEW : OFF_PREVIEW) : undefined;
+it("ZV490: A mergeable accepted version HQ offers to open somewhere else than its Preview keeps its merge standing and says it no longer runs there; with nothing to open, as after a passed check before its Mate reports the preview, it says nothing of it; breaks: a check that just passed reads as not on the Preview", () => {
+  const status = changeWorkStatus({ ...acceptedChange, open: devOpen }, reader);
   expect(status.place).toBeUndefined();
   expect(status.word).toBe(changeWorkStatus(acceptedChange, reader).word);
   expect(status.previewNote).not.toBe(changeWorkStatus(acceptedChange, reader).previewNote);
+  expect(status.previewNote).toBeDefined();
+  expect(changeWorkStatus({ ...acceptedChange, open: null }, reader).previewNote).toBeUndefined();
   const { open: _open, ...unsaid } = acceptedChange;
   expect(changeWorkStatus(unsaid, reader).previewNote).toBeUndefined();
 });

@@ -309,7 +309,12 @@ it("RV47: An earlier Accepted version the sheet shows names the version its chan
     `This version is no longer on the Preview. Version ${latest} is there now.`,
   ]);
   expect(sheet({ ...change, versions }).notes).toEqual([]);
-  expect(sheet({ ...older, versions, open: null }).notes).toEqual([
+  const devOpen = {
+    slot: "dev",
+    address: "https://webpool-2.example.test",
+    state: "running",
+  } as const;
+  expect(sheet({ ...older, versions, open: devOpen }).notes).toEqual([
     "This version is not on the Preview now.",
   ]);
 });

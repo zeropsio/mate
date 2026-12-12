@@ -378,9 +378,10 @@ function workStatus(
   const draft = facts?.draft || (facts === undefined && version === undefined);
   const onPreview = version !== undefined && previewOpen(change);
   const place = draft ? "draft" : onPreview ? "preview" : undefined;
-  // Where HQ said what the change offers to open: whether that is its preview.
+  // Where HQ names what the change offers to open: whether that is its preview. Nothing to open
+  // says nothing: a passed check's preview is offered once its Mate reports it runs.
   const previewNote =
-    mergeable && change.open !== undefined ? (onPreview ? ON_PREVIEW : OFF_PREVIEW) : undefined;
+    mergeable && change.open != null ? (onPreview ? ON_PREVIEW : OFF_PREVIEW) : undefined;
   const kind =
     step.state === "ended" ? "stopped" : step.tone === "failed" ? "stuck" : asks ? "asks" : "open";
   return {
