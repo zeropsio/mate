@@ -1084,12 +1084,15 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const mates =
       environments.filter(({ item }) => hasMate(item) && (shown?.(item) ?? true)).length +
       entry.group.pending.filter((member) => member.kind === "mate").length;
+    const held =
+      environments.some(({ item }) => hasMate(item)) ||
+      entry.group.pending.some((member) => member.kind === "mate");
     const active = activeSettings?.groupId === entry.group.groupId;
     return {
       ...entry,
       key: entry.group.groupId,
       environments,
-      stands: projectShownInScope(scope, { mates, active }),
+      stands: projectShownInScope(scope, { mates, held, active }),
     };
   });
   if (!byActivity) drawnOrders.current.delete(PROJECTS_LIST);

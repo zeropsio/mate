@@ -51,18 +51,22 @@ export function shownInScope(
 }
 
 /**
- * Whether the menu stands a project's row: *Everyone* stands them all, a project with no Mate too;
- * *Mine* only one holding a Mate it lists (`shownInScope`) or one the viewer is making in it, and
- * the one whose page is open.
+ * Whether the menu and the overview's *Mine* stand a project: *Everyone* stands them all; *Mine*
+ * one holding a Mate it lists (`shownInScope`) or one the viewer is making in it, one no Mate
+ * holds at all — nobody's Mate is hidden there, and its production still runs (the owner,
+ * 2026-12-12: "ti lidé by pořád nějak někde měli vidět, že ta produkce k tomu běží") — and the one
+ * whose page is open.
  */
 export function projectShownInScope(
   scope: MateScope,
   project: {
     /** Its Mates the menu lists, and those the viewer is making in it. */
     readonly mates: number;
+    /** A Mate holds it, anyone's, or one is being made in it. */
+    readonly held: boolean;
     /** Its page is open. */
     readonly active: boolean;
   },
 ): boolean {
-  return scope === "everyone" || project.active || project.mates > 0;
+  return scope === "everyone" || project.active || project.mates > 0 || !project.held;
 }

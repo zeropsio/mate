@@ -24,6 +24,7 @@ import {
   type ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
 import { CHECKING_WHAT_RUNS, NOTHING_DEPLOYED } from "@t3tools/client-runtime/zerops/flow";
+import { projectShownInScope } from "~/zerops/mateScope";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
@@ -70,9 +71,17 @@ export function overviewKeeps(input: {
   readonly waits: boolean;
   /** A Mate of it is the viewer's, as HQ records it. */
   readonly mine: boolean;
+  /** A Mate holds it, anyone's. */
+  readonly held: boolean;
 }): boolean {
   if (input.show === "waiting") return input.waits;
-  if (input.show === "mine") return input.mine;
+  if (input.show === "mine") {
+    return projectShownInScope("mine", {
+      mates: input.mine ? 1 : 0,
+      held: input.held,
+      active: false,
+    });
+  }
   return true;
 }
 

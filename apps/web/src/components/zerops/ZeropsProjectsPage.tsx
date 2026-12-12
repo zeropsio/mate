@@ -1503,6 +1503,7 @@ export function ZeropsProjectsContent({
         show: search.show,
         waits: filterFacts.waits.has(entry.group.groupId),
         mine: filterFacts.mine.has(entry.group.groupId),
+        held: entry.flow.mates.length > 0,
       }),
     ),
     (entry) => ({
@@ -1998,7 +1999,16 @@ export function ZeropsProjectsContent({
       ) : null}
       {project === undefined && flowGroups.some((entry) => entry.flow.mates.length > 0) ? (
         <OverviewFilters
-          mine={flowGroups.filter((entry) => filterFacts.mine.has(entry.group.groupId)).length}
+          mine={
+            flowGroups.filter((entry) =>
+              overviewKeeps({
+                show: "mine",
+                waits: false,
+                mine: filterFacts.mine.has(entry.group.groupId),
+                held: entry.flow.mates.length > 0,
+              }),
+            ).length
+          }
           onShow={onShow}
           ownsMates={newProjectDoor.kind === "offered"}
           show={search.show}
