@@ -1048,10 +1048,10 @@ function ReleaseGateWords({ words }: { readonly words: string }) {
 }
 
 /**
- * What holds two or more of the Board's changes, said once beside its first lane's count (`boardHold`): the cause in its
- * few words and the one press that frees them all.
+ * What holds two or more of the Board's changes, said once over its lanes (`boardHold`), whichever
+ * lanes they stand in: the cause in its few words and the one press that frees them all.
  */
-function LaneHoldPress({
+function BoardHoldPress({
   hold,
   changes,
 }: {
@@ -1059,7 +1059,7 @@ function LaneHoldPress({
   readonly changes: BoardChangesView;
 }) {
   return (
-    <span className="flex items-center gap-2">
+    <div className={LINE} data-zerops-board-hold="">
       <Text render={<span />} variant="remark">
         {hold.cause}
       </Text>
@@ -1072,7 +1072,7 @@ function LaneHoldPress({
       >
         {hold.press}
       </Button>
-    </span>
+    </div>
   );
 }
 
@@ -1259,7 +1259,7 @@ export function BoardLanes({
   const [pickedTag, setPickedTag] = useState<string | null>(null);
   const versions = board.versions ?? NO_VERSIONS;
   const version = useMemo(() => livePick(versions, pickedTag), [versions, pickedTag]);
-  const { lanes, brought, standing } = boardLanes(
+  const { lanes, hold, brought, standing } = boardLanes(
     read,
     changes?.read,
     opened,
@@ -1381,6 +1381,9 @@ export function BoardLanes({
           </div>
         ),
       )}
+      {hold === undefined || changes === undefined ? null : (
+        <BoardHoldPress changes={changes} hold={hold} />
+      )}
       {lanes.map((lane) => {
         const heading = `${ids}-${lane.id}`;
         return (
@@ -1392,9 +1395,7 @@ export function BoardLanes({
           >
             <LaneHeading
               action={
-                !known ? undefined : lane.hold !== undefined && changes !== undefined ? (
-                  <LaneHoldPress changes={changes} hold={lane.hold} />
-                ) : lane.id === "merged" && board.release !== undefined ? (
+                !known ? undefined : lane.id === "merged" && board.release !== undefined ? (
                   <ReleaseOfferPress offer={board.release} />
                 ) : lane.id === "live" && versions.length > 0 ? (
                   <LiveVersionPicker

@@ -1011,8 +1011,8 @@ it("MN571: A change on the Board marks its phase glyph where HQ asks the reader 
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |       item.kind === "change" && heldByIt(item) ? { ...item, heldByLane: true as const } : item, →       item.kind === "change" && waitsOnSomeone(item) && hold !== undefined ? { ...item, heldByLane: true as const } : item,
-it("MN570: Where two or more of the Board's changes wait for the one press that frees them all, in one repository, the Board's first lane holding them says the cause and that press once and those rows drop the words, whatever else waits beside them; a different wait, or a change that waits alone, keeps its own words; breaks: changes GitHub's lost connection holds each end in the same words, or a different wait loses its word to the heading", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |       item.kind === "change" && heldByIt(item) ? { ...item, heldOnBoard: true as const } : item, →       item.kind === "change" && waitsOnSomeone(item) && hold !== undefined ? { ...item, heldOnBoard: true as const } : item,
+it("MN570: Where two or more of the Board's changes wait for the one press that frees them all, in one repository, the Board says the cause and that press once over its lanes and those rows drop the words, whatever else waits beside them; a different wait, or a change that waits alone, keeps its own words; breaks: changes GitHub's lost connection holds each end in the same words, or a different wait loses its word to the heading", () => {
   const [, accepted] = literals.author;
   const held = { ...accepted, ...standingLiterals.blockedGitHubDisconnected };
   const lane = (asks: ReadonlyArray<readonly [number, HqWorkAsk["kind"]]>) => {
@@ -1030,11 +1030,10 @@ it("MN570: Where two or more of the Board's changes wait for the one press that 
       reader: { userId: "dana", person: () => undefined, clock: (at) => at },
     });
     const board = { state: "known", board: boardOf([], 0, {}) } as const;
-    const review = boardLanes(board, { state: "known", sections: sections }, new Set()).lanes.find(
-      ({ id }) => id === "review",
-    );
+    const lanes = boardLanes(board, { state: "known", sections: sections }, new Set());
+    const review = lanes.lanes.find(({ id }) => id === "review");
     return {
-      hold: review?.hold === undefined ? null : review.hold.repo,
+      hold: lanes.hold === undefined ? null : lanes.hold.repo,
       words: (review?.items ?? []).map((item) =>
         item.kind === "change" ? (rowLook({ item, age: "" }).word?.text ?? null) : null,
       ),

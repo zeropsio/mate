@@ -841,7 +841,7 @@ export interface BoardChangeItem {
   readonly age?: string;
   readonly stage?: ChangeStatus | undefined;
   /** The Board says what it waits for (`boardHold`): its row keeps its mark, not the words. */
-  readonly heldByLane?: true;
+  readonly heldOnBoard?: true;
 }
 
 /**
@@ -878,8 +878,9 @@ const holdOf = (item: BoardItem): SharedHold | undefined => {
 /**
  * The hold the Board says once (`SharedHold`): where two or more of its changes wait for the one
  * press that frees them all, in one repository, whatever lane each stands in and whatever else
- * waits beside them. Its first lane's heading says the cause and the press; its rows keep their
- * mark and drop the words. A change that waits alone for it, or for anything else, says its own.
+ * waits beside them. The Board says the cause and the press over its lanes, so it stands over
+ * every lane its rows are in; its rows keep their mark and drop the words. A change that waits
+ * alone for it, or for anything else, says its own.
  */
 export function boardHold(items: ReadonlyArray<BoardItem>): SharedHold | undefined {
   const holds = items.flatMap((item) => holdOf(item) ?? []);
@@ -1041,7 +1042,6 @@ export function boardLanes(
     const its = holdOf(item);
     return hold !== undefined && its !== undefined && sameHold(its, hold);
   };
-  let holdSaid = false;
   const listed = LANES.flatMap((lane) => {
     const tasks = taskItems.filter((row) => row.lane === lane.id);
     const landed = ended.filter((change) => change.lane === lane.id);
@@ -1082,11 +1082,8 @@ export function boardLanes(
       ];
     }
     const rows = items.map((item) =>
-      item.kind === "change" && heldByIt(item) ? { ...item, heldByLane: true as const } : item,
+      item.kind === "change" && heldByIt(item) ? { ...item, heldOnBoard: true as const } : item,
     );
-    // The first lane that holds a change it holds says it, once for the Board.
-    const saysHold = !holdSaid && rows.some((item) => item.kind === "change" && item.heldByLane);
-    if (saysHold) holdSaid = true;
     if (items.length === 0 && picked === undefined) return [];
     const endedRows = [...tasks, ...landed.map(({ at }) => ({ endedAt: at }))];
     // An ended lane holds what ended this week, and never fewer than its latest few: one that ended
@@ -1120,7 +1117,6 @@ export function boardLanes(
         earlier: more && fold !== null ? items.length - fold : 0,
         placeholders: 0,
         more,
-        ...(saysHold && hold !== undefined ? { hold } : {}),
         ...(picked !== undefined && items.length === 0
           ? { note: WORK_EMPTY_WORDS.offBoard(picked.tag) }
           : {}),
@@ -1133,6 +1129,8 @@ export function boardLanes(
   ];
   return {
     lanes: listed,
+    // Said once over the lanes, only once the Board stands read: its rows then hold it.
+    ...(known && hold !== undefined ? { hold } : {}),
     brought: brought as ReadonlyMap<string, number>,
     standing: boardStanding(read.state, known, listed.length > 0, failures),
   };
@@ -1402,7 +1400,7 @@ export function rowLook(input: {
         /** HQ's ask of the reader on the task's Work (`BoardRow.need`). */
         readonly need?: BoardRow["need"];
       }
-    | Pick<BoardChangeItem, "kind" | "change" | "task" | "work" | "stage" | "heldByLane">;
+    | Pick<BoardChangeItem, "kind" | "change" | "task" | "work" | "stage" | "heldOnBoard">;
   /** Merged, its changes' Stage build in a line's words (`taskStageWords`); none: not said. */
   readonly stage?: { readonly words: string; readonly failed: boolean } | null | undefined;
   readonly age: string;
@@ -1433,7 +1431,7 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
     const standing =
       failedTask !== null
         ? FAILED_WORD
-        : item.heldByLane === true || (landed && item.stage === undefined && !failed)
+        : item.heldOnBoard === true || (landed && item.stage === undefined && !failed)
           ? null
           : failed
             ? capitalized(workWordWithoutTurn(status.word))
