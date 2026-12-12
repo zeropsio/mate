@@ -107,7 +107,7 @@ const MAIN_PREVIEW_DOT: Readonly<Record<string, PlaceDot>> = {
 
 /** A project's main's previews as `projectMainPreviews` answers them. */
 interface MainPreviewsRead {
-  readonly sites: ReadonlyArray<{ readonly url: string; readonly state: string }>;
+  readonly sites: ReadonlyArray<{ readonly url: string | undefined; readonly state: string }>;
   readonly failure: { readonly parts: ReadonlyArray<string> } | undefined;
 }
 
@@ -149,7 +149,7 @@ export function missingStageRow(input: {
       words: [failure === undefined ? MAIN_PREVIEW_WORDS.runs : MAIN_PREVIEW_WORDS.failed(failure)],
       trouble: failure !== undefined,
     },
-    urls: serving.map((site) => site.url),
+    urls: serving.flatMap((site) => (site.url === undefined ? [] : [site.url])),
     add: false,
   };
 }

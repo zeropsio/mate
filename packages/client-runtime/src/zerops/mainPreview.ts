@@ -24,25 +24,24 @@ export function mainPreviewFailure(
   return parts.size === 0 ? undefined : { parts: [...parts] };
 }
 
-/** A part's main's preview with the address zcp reports it serves at, and how its run stands. */
+/** A part's main's preview, the address zcp reports it serves at (none while it reports none), and how its run stands. */
 export interface MainPreviewSite {
   readonly part: string;
-  readonly url: string;
+  readonly url: string | undefined;
   readonly state: HqRun["state"];
 }
 
 /**
- * The main's previews its Mates' runs reports give an address: what merged work runs on while the
- * project has no Stage of its own (product.md: each part's stage is its main's preview). Read from
- * the runs report alone, never from a service's name.
+ * The main's previews its Mates' runs reports name: what merged work runs on while the project has
+ * no Stage of its own (product.md: each part's stage is its main's preview), with or without a
+ * public address (zcp reports a main run without one when its service has none, as R3's and R9's
+ * did on 2026-12-12). Read from the runs report alone, never from a service's name.
  */
 export function mainPreviewSites(
   runs: ReadonlyArray<Pick<HqRun, "slot" | "part" | "address" | "state">>,
 ): ReadonlyArray<MainPreviewSite> {
   return runs.flatMap((run) =>
-    run.slot === "main" && run.address !== undefined
-      ? [{ part: partName(run.part), url: run.address, state: run.state }]
-      : [],
+    run.slot === "main" ? [{ part: partName(run.part), url: run.address, state: run.state }] : [],
   );
 }
 
