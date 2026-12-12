@@ -344,6 +344,8 @@ export const placeRefusalWords = (
     readonly crewmate: string;
     /** The tasks a commit the tree holds was landed by. */
     readonly taskOf: (commit: string) => string | undefined;
+    /** A start on main: the crew's own landings the tree holds are work still to ship. */
+    readonly onMain?: boolean;
   },
 ): string | undefined => {
   switch (answer.kind) {
@@ -352,6 +354,11 @@ export const placeRefusalWords = (
     case "reset":
       return undefined;
     case "holds-work": {
+      const landed = [...new Set(answer.commits.flatMap((commit) => facts.taskOf(commit) ?? []))];
+      // Nothing of it is dropped: it goes into a Draft from the conversation, as a run's report says.
+      if (facts.onMain === true && landed.length > 0) {
+        return `The crew's last work isn't in a Draft yet (${landed.join(", ")}). Ask your Mate to ship it, then start again.`;
+      }
       const work = new Set(
         answer.commits.map((commit) => facts.taskOf(commit) ?? `commit ${commit.slice(0, 7)}`),
       );

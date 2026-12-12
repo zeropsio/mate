@@ -569,6 +569,8 @@ export interface AttentionRecord {
   readonly at: number;
   /** A start's row: the card that pressed it, which says it in place. */
   readonly ask?: string;
+  /** A start on main a copy refused for the crew's earlier landings no Draft has yet. */
+  readonly unshipped?: true;
   /** The work it stands for, as an operation the person can continue or drop. */
   readonly operation?: OperationFacts;
   /**

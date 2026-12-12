@@ -32,6 +32,8 @@ import {
   crewGoneDependency,
   crewJobSentence,
   crewPreviewRecovery,
+  crewShipAsk,
+  crewShipAskPress,
   crewReworkMessage,
   crewRowVerbLine,
   crewServedWord,
@@ -301,6 +303,16 @@ export function crewNeedActions(
       return handle === null
         ? []
         : [
+            // The crew's last work in no Draft yet: the Mate ships it, and nothing is dropped.
+            ...(row.unshipped === true && row.text !== null
+              ? [
+                  {
+                    kind: "ask" as const,
+                    ...crewShipAskPress(mateName),
+                    ask: crewShipAsk(row.text),
+                  },
+                ]
+              : []),
             {
               kind: "command",
               ...labelled("leaveRow", mateName),

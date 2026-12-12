@@ -635,6 +635,8 @@ it("CD133: A landing into the Mate's own checkout waits while a chat of the Mate
     newTask(w, "backend", "First");
     w.start("backend");
     run(w, "check");
+    // A pool writer's tree is brought to main's head as the run starts.
+    w.settleAll("crew.tree.start", () => true, { kind: "already-there" });
     mateRun(w, 1, "RunAdmitted");
     finish(w, "backend");
     return [w.task(1).state, w.pending("crew.land", "backend") !== undefined];
@@ -1158,6 +1160,7 @@ it("CD25: Remove the crew takes every crewmate off as Remove from crew does, a p
 it("CD26: Remove the crew is refused while a run is on or a crewmate's copy holds work not landed, and nothing changes", () => {
   const w = new CrewWorld().apply(home(bobOnPool));
   w.press({ _tag: "start", ...OPTIONS });
+  w.settleAll("crew.tree.start", () => true, { kind: "already-there" });
   const running = w.state;
   w.press({ _tag: "removeCrew" });
   expect(w.rejection()).toBe("wrong-state");
@@ -1683,6 +1686,7 @@ it.effect(
           snapshotRefs: unused,
           police: unused,
           treeBranch: unused,
+          fetchedHead: unused,
           placeTree: unused,
           followCopy: unused,
           catchUpTree: unused,
@@ -2007,6 +2011,8 @@ interface DraftRig {
   readonly tree: { head: string; outside: ReadonlyArray<string>; unsaved: ReadonlyArray<string> };
   readonly moves: Array<string>;
   readonly zcp: Array<ReadonlyArray<string>>;
+  /** The head a fetch of a branch brings, read back as `FETCH_HEAD`. */
+  fetched?: string;
 }
 
 const draftRig = (tree: Partial<DraftRig["tree"]> = {}): DraftRig => ({
@@ -2046,11 +2052,13 @@ const runDraftEffect = (
         }
         const stdout = move
           ? "moved\tyes\n"
-          : [
-              `tree\t${rig.tree.head}`,
-              ...rig.tree.outside.map((commit) => `outside\t${commit}`),
-              ...rig.tree.unsaved.map((commit) => `unsaved\t${commit}`),
-            ].join("\n");
+          : body.includes("FETCH_HEAD") && rig.fetched !== undefined
+            ? `head\t${rig.fetched}\n`
+            : [
+                `tree\t${rig.tree.head}`,
+                ...rig.tree.outside.map((commit) => `outside\t${commit}`),
+                ...rig.tree.unsaved.map((commit) => `unsaved\t${commit}`),
+              ].join("\n");
         return { stdout, stderr: "", code: 0, timedOut: false };
       }),
   });
@@ -2131,7 +2139,7 @@ const unusedStore = CrewStore.of(
 
 const rows = (w: CrewWorld) => w.state.attention.map(({ id, text }) => [id, text]);
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (decided.kind === "no-draft") { → if (decided.kind === "no-draft" || source.goal !== undefined) {
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |       : { ...run, draft: withoutTitle(decided.draft) }; →       : run;
 it.effect(
   "CD101: A run that names a Draft starts each pool builder's tree at that Draft's head before its first task",
   () =>
@@ -2735,6 +2743,69 @@ const setupFailed = (cause: string) =>
     setup: { command: "npm install", cause },
   }) as const;
 const NO_PACKAGE = setupFailed("no package.json in this copy");
+
+const MAIN_HEAD = "a".repeat(40);
+const startOnMain = (w: CrewWorld) =>
+  w.tell({ _tag: "Press", press: { _tag: "start", ...OPTIONS }, door: { refusal: null } });
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |     ([, member]) => based.draft !== undefined || member.pool !== null, →     ([, member]) => based.draft !== undefined,
+it.effect(
+  "CD-MAINBASE: A run on main brings each pool builder's tree to main's head as its fetch brings it before the run begins, so a tree an earlier run left on a Draft's code works on main; breaks: a run on main builds on an old Draft's code and its work drags that Draft along",
+  () =>
+    Effect.gen(function* () {
+      const w = new CrewWorld().apply(home(lead(), poolWriter("backend")));
+      startOnMain(w);
+      const asked = w.effects.flatMap(({ payload }) =>
+        payload.kind === "crew.tree.start" ? [[payload.host, payload.branch, payload.head]] : [],
+      );
+      expect([w.state.run, asked]).toEqual([null, [["apppool-1", "main", null]]]);
+      // The tree stands on a Draft's head, which the origin holds: it goes to main's head.
+      const onDraft = { ...draftRig({ head: HEAD, outside: [HEAD] }), fetched: MAIN_HEAD };
+      const answer = yield* runDraftEffect(w, "crew.tree.start", "backend", onDraft);
+      expect([answer, onDraft.moves, onDraft.zcp[0]]).toEqual([
+        { kind: "reset" },
+        ["reset --keep"],
+        ["git", "apppool-1", "fetch", "origin", "refs/heads/main"],
+      ]);
+      w.settle("crew.tree.start", "apppool-1", { kind: "reset" });
+      expect(w.state.run?.state).toBe("running");
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/crewDraft.ts |       if (facts.onMain === true && landed.length > 0) { →       if (facts.onMain === false && landed.length > 0) {
+it("CD-MAINUNSHIPPED: A run on main whose pool builder's tree holds the crew's earlier landings that no Draft has yet does not start, drops none of them, and says the work isn't in a Draft yet and to ask the Mate to ship it; breaks: a run on main resets the tree and the crew's last work is lost, or the person is told to land work that already landed", () => {
+  const w = new CrewWorld().apply(home(lead(), poolWriter("backend")));
+  startOnMain(w);
+  w.settle("crew.tree.start", "apppool-1", { kind: "already-there" });
+  newTask(w, "backend", "Endpoint");
+  w.start("backend");
+  finish(w, "backend");
+  landIt(w, 1);
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  startOnMain(w);
+  w.settle("crew.tree.start", "apppool-1", {
+    kind: "holds-work",
+    commits: [w.task(1).landedCommit!],
+    dirty: false,
+  });
+  const refused = crewSnapshotOf(w.state, VIEW).attention.filter(
+    (row) => row.kind === "draft-refused",
+  );
+  expect([
+    w.state.run?.state,
+    w.state.starting,
+    refused.map((row) => [row.text, row.unshipped]),
+  ]).toEqual([
+    "stopped",
+    null,
+    [
+      [
+        "The crew's last work isn't in a Draft yet (Endpoint). Ask your Mate to ship it, then start again.",
+        true,
+      ],
+    ],
+  ]);
+});
 
 /** A first run in a Draft pressed from its card, on a pool builder whose copy failed its setup. */
 const failedCopyThenDraft = () => {

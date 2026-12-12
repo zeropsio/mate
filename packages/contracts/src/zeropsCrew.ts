@@ -505,14 +505,14 @@ export const CrewRunDraftKey = Schema.Struct({
 export type CrewRunDraftKey = typeof CrewRunDraftKey.Type;
 
 /**
- * A run its Start recorded that waits for its builders' copies to hold its Draft's code: the card
- * its press came from, the Draft, and how many builders' copies are still on their way there.
+ * A run its Start recorded that waits for its builders' copies to hold its code: the card its press
+ * came from, the Draft (absent: main), and how many builders' copies are still on their way there.
  */
 export const CrewRunStarting = Schema.Struct({
   /** Its id: *Stop* on a start still waiting names it. */
   run: Schema.optionalKey(TrimmedNonEmptyString),
   ask: Schema.optionalKey(TrimmedNonEmptyString),
-  draft: CrewRunDraftKey,
+  draft: Schema.optionalKey(CrewRunDraftKey),
   waiting: NonNegativeInt,
 });
 export type CrewRunStarting = typeof CrewRunStarting.Type;
@@ -654,6 +654,11 @@ export const CrewAttention = Schema.Struct({
   host: Schema.NullOr(TrimmedNonEmptyString),
   /** A start's `draft-refused` row: the card whose press it was, which says it in place. */
   ask: Schema.optionalKey(TrimmedNonEmptyString),
+  /**
+   * A start's `draft-refused` row a builder's copy refused because it holds the crew's earlier
+   * landings that no Draft has yet: the Mate ships them, and nothing of them is dropped.
+   */
+  unshipped: Schema.optionalKey(Schema.Literal(true)),
   /**
    * A `usage-limit` row's limit: the login whose plan refused the turn and when the plan lifts
    * (`null`: its provider named no time).

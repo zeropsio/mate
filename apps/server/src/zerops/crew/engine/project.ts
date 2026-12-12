@@ -447,6 +447,7 @@ const crewAttention = (state: CrewState): ReadonlyArray<CrewAttention> => [
       // A usage limit's words are the client's, from its facts.
       text: entry.limit === undefined ? entry.text : null,
       ...(entry.ask === undefined ? {} : { ask: entry.ask }),
+      ...(entry.unshipped === undefined ? {} : { unshipped: entry.unshipped }),
       ...(entry.redeliver === undefined ? {} : { retry: true as const }),
       ...(entry.limit === undefined
         ? {}
@@ -779,7 +780,7 @@ const startingOf = (state: CrewState, starting: StartingRun): CrewRunStarting =>
   return {
     run: run.id,
     ...(run.ask === undefined ? {} : { ask: run.ask }),
-    draft: { number: run.draft!.number },
+    ...(run.draft === undefined ? {} : { draft: { number: run.draft.number } }),
     waiting: starting.hosts.length + coming,
   };
 };

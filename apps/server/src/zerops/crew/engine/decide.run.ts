@@ -32,6 +32,7 @@ import {
   mateCopyWords,
   placeRefusalWords,
   startRefusalWords,
+  type OpenDraft,
   type PlaceDraftAnswer,
   type TreeHandBackAnswer,
 } from "../crewDraft.ts";
@@ -531,25 +532,41 @@ export const startRun = (
         }),
   };
   const as = source.as ?? b.envelope.principal;
-  if (decided.kind === "no-draft") {
-    setUpFailedCopies(b, () => true);
-    if (lands.length === 0) return beginRun(b, run, as);
+  if (decided.kind === "no-draft" && lands.length > 0) {
     b.emit({ _tag: "LeadUpdated", set: { landsOn: landsWords(lands) } });
-    return beginRun(b, { ...run, lands }, as);
   }
-  const { title: _title, ...draft } = decided.draft;
+  const based: RunRecord =
+    decided.kind === "no-draft"
+      ? lands.length === 0
+        ? run
+        : { ...run, lands }
+      : { ...run, draft: withoutTitle(decided.draft) };
+  // The trees a run brings to its code first: every builder's in a Draft; on main, the pool
+  // copies' own trees, which an earlier run may have left on a Draft's code. A dev service's tree
+  // is the Mate's checkout, which a run on main lands into as it stands (`landsVerdict`).
+  const trees = [...builderHosts(b.state)].filter(
+    ([, member]) => based.draft !== undefined || member.pool !== null,
+  );
+  // A copy whose tree moves first is set up again once it is there (`treeStarted`); a lease refused
+  // before is asked for again, and the start waits for it as for any copy coming.
+  setUpFailedCopies(
+    b,
+    (member) => member.host === null || !trees.some(([host]) => host === member.host),
+  );
+  if (based.draft === undefined && trees.length === 0) return beginRun(b, based, as);
   const starting: StartingRun = {
-    run: { ...run, draft },
-    hosts: [...builderHosts(b.state).keys()],
+    run: based,
+    hosts: trees.map(([host]) => host),
     as,
     goal: source.goal ?? null,
   };
-  // A lease refused before is asked for again: the start waits for it as for any copy coming.
-  setUpFailedCopies(b, (member) => member.host === null);
   if (beganOnceThere(b, starting) !== undefined) return;
   b.arm(RUN_START_WAKE, run.id, b.now + RUN_START_WAIT_MS, as);
-  for (const [host, member] of builderHosts(b.state)) startTree(b, starting, host, member);
+  for (const [host, member] of trees) startTree(b, starting, host, member);
 };
+
+const withoutTitle = ({ title: _title, ...draft }: OpenDraft): NonNullable<RunRecord["draft"]> =>
+  draft;
 
 /** The branches builders' dev services have checked out and the Mate's changes, as last read. */
 export interface LandsRead {
@@ -624,7 +641,25 @@ const landsWords = (
  * the Draft when the run begins is there (`dependencyWait`).
  */
 const startTree = (b: Builder, starting: StartingRun, host: string, member: MemberRecord): void => {
-  const draft = starting.run.draft!;
+  const { draft } = starting.run;
+  if (draft === undefined) {
+    // On main: its head as the fetch brings it, and no landing of an earlier run counts as in it.
+    b.effect(
+      {
+        kind: "crew.tree.start",
+        handle: member.handle,
+        host,
+        pool: true,
+        branch: MAIN_BRANCH,
+        head: null,
+        landed: [],
+      },
+      member.handle,
+      { handle: member.handle, host },
+      { run: starting.run.id, title: MAIN_BRANCH },
+    );
+    return;
+  }
   const owed = owedAtStart(b.state, starting, host, member);
   if (owed.length > 0) return handToDraft(b, starting.run.id, draft, member, owed);
   b.effect(
@@ -651,8 +686,9 @@ const owedAtStart = (
   member: MemberRecord,
 ): ReadonlyArray<string> => {
   const last = state.run;
-  const draft = starting.run.draft!;
-  if (member.pool === null || poolTrees(state) < 2 || last?.draft === undefined) return [];
+  const draft = starting.run.draft;
+  if (draft === undefined || member.pool === null || poolTrees(state) < 2) return [];
+  if (last?.draft === undefined) return [];
   if (last.draft.number !== draft.number) return [];
   const handed = new Set(draft.handed);
   return unhandedOn(state, last, host).filter((commit) => !handed.has(commit));
@@ -718,7 +754,7 @@ export const startStillWaits = (b: Builder, runId: string): void => {
       ? `${member.displayName}'s copy is still being made`
       : busy
         ? `${member.displayName}'s copy is still busy with earlier work`
-        : `${member.displayName}'s copy is still getting the Draft's code`;
+        : `${member.displayName}'s copy is still getting ${starting.run.draft === undefined ? "main's" : "the Draft's"} code`;
   });
   b.emit({
     _tag: "AttentionRaised",
@@ -856,6 +892,8 @@ const raiseDraftRow = (
   text: string,
   /** The card whose start it refused: the card says it in place. */
   card?: string,
+  /** The crew's earlier landings, in no Draft yet, refused it (`unshippedOf`). */
+  unshipped?: true,
 ): void =>
   b.emit({
     _tag: "AttentionRaised",
@@ -866,6 +904,7 @@ const raiseDraftRow = (
       text,
       at: b.now,
       ...(card === undefined ? {} : { ask: card }),
+      ...(unshipped === undefined ? {} : { unshipped }),
     },
   });
 
@@ -884,10 +923,10 @@ export const treeStarted = (
     treeFollowed(b, asked, answer);
     return undefined;
   }
-  const words = placeWords(b, asked, answer);
+  const words = placeWords(b, asked, answer, starting.run.draft === undefined);
   if (words !== undefined) {
     stopStart(b, starting);
-    raiseDraftRow(b, "start", asked, words, starting.run.ask);
+    raiseDraftRow(b, "start", asked, words, starting.run.ask, unshippedOf(b, answer, starting));
     return undefined;
   }
   if (asked.pool) treeAt(b, asked.host, asked.head);
@@ -899,13 +938,32 @@ export const treeStarted = (
   });
 };
 
+/**
+ * A start on main a pool tree refused because it holds the crew's own earlier landings no Draft
+ * has: nothing of them is dropped, and the Mate ships them (`unshipped`).
+ */
+const unshippedOf = (
+  b: Builder,
+  answer: PlaceDraftAnswer,
+  starting: StartingRun,
+): true | undefined =>
+  starting.run.draft === undefined &&
+  answer.kind === "holds-work" &&
+  answer.commits.some((commit) =>
+    tasksInOrder(b.state).some((task) => task.landedCommit === commit),
+  )
+    ? true
+    : undefined;
+
 /** The row's words for a tree its Draft's code did not reach; `undefined` where it did. */
 const placeWords = (
   b: Builder,
   asked: { readonly title: string; readonly host: string; readonly handle: string },
   answer: PlaceDraftAnswer,
+  onMain = false,
 ): string | undefined =>
   placeRefusalWords(answer, {
+    onMain,
     title: asked.title,
     host: asked.host,
     // A copy on the tree that holds work is that crewmate's; else the tree's builder.
@@ -1198,10 +1256,10 @@ const treeFollowed = (
   raiseDraftRow(b, "follow", asked, words);
 };
 
-/** Your tree on a host stands at `head`, as the crew moved it. */
-const treeAt = (b: Builder, host: string, head: string): void => {
+/** Your tree on a host stands at `head`, as the crew moved it; `null`: a head it fetched itself. */
+const treeAt = (b: Builder, host: string, head: string | null): void => {
   const integration = b.state.hosts[host]?.integration ?? null;
-  if (integration?.head === head) return;
+  if (head === null || integration?.head === head) return;
   b.emit({
     _tag: "HostUpdated",
     host,

@@ -159,6 +159,8 @@ export interface RefChange {
 export interface CrewIntegrationService {
   /** The branch your tree is on; `null` while it is on none. */
   readonly treeBranch: (host: string) => Effect.Effect<string | null, CrewIntegrationError>;
+  /** The commit a builder's tree last fetched (`FETCH_HEAD`); `null` where it fetched none. */
+  readonly fetchedHead: (host: string) => Effect.Effect<string | null, CrewIntegrationError>;
   /**
    * A builder's own tree moved to a Draft's head its objects hold, under its landing lock; a tree
    * holding work no branch of the origin has is left as it is. File contents of the head the tree's
@@ -548,6 +550,14 @@ export const make = Effect.gen(function* () {
         `printf 'branch\\t%s\\n' "\${ref#refs/heads/}"\n`,
     ).pipe(Effect.map((out) => field(out, "branch") ?? null));
 
+  const fetchedHead: CrewIntegrationService["fetchedHead"] = (host) =>
+    run(
+      host,
+      "fetchedHead",
+      `D=$(${git("integration", ["rev-parse", "-q", "--verify", "FETCH_HEAD^{commit}"])}) || exit 0\n` +
+        `printf 'head\\t%s\\n' "$D"\n`,
+    ).pipe(Effect.map((out) => field(out, "head") ?? null));
+
   const readTree = (host: string, head: string) => {
     const listed = (name: string, args: ReadonlyArray<string>) =>
       `out=$(${git("integration", args)}) || exit 1\n` +
@@ -789,6 +799,7 @@ export const make = Effect.gen(function* () {
   return CrewIntegration.of({
     pieceHead,
     treeBranch,
+    fetchedHead,
     placeTree,
     followCopy,
     catchUpTree,

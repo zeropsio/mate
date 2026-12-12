@@ -1469,6 +1469,19 @@ export const crewLandingRefusal = (refusal: string): string => clause(refusal);
 /** Its press, beside the refusal under Give it a task. */
 export const crewLandingAskPress = (mateName: string): string => `Ask ${mateName} to move it`;
 
+/**
+ * The ask to the Mate where a start on main is refused because a builder's copy holds the crew's
+ * last work, which no Draft has yet: the Mate ships it from the conversation, and nothing is lost.
+ */
+export const crewShipAsk = (refusal: string): string =>
+  `The crew can't start on main: ${clause(refusal)} Ship the crew's last work into a Draft from this conversation, then tell me so I can start the crew again.`;
+
+/** That ask's press, and what it does. */
+export const crewShipAskPress = (mateName: string) => ({
+  label: `Ask ${mateName} to ship it`,
+  line: `${mateName} puts the crew's last work into a Draft, so the crew can start on main.`,
+});
+
 /** A crew as a crewmate's page names it: by its name, or "the crew" while a new one has none. */
 const crewNamed = (crewName: string | null): string => crewName ?? "the crew";
 

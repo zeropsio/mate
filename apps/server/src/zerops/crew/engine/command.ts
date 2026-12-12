@@ -329,8 +329,8 @@ export type CrewEffectPayload =
       readonly principal: Principal;
     }
   /**
-   * A builder's tree brought to the Draft its run works in, before any task is sent there, and
-   * again as the run goes where builders' pool trees share the Draft.
+   * A builder's tree brought to the code its run works on, before any task is sent there: its
+   * Draft's, and again as the run goes where builders' pool trees share the Draft; or main's.
    */
   | {
       readonly kind: "crew.tree.start";
@@ -339,7 +339,8 @@ export type CrewEffectPayload =
       /** A leased copy's own tree; otherwise the Mate's checkout, which the engine never switches. */
       readonly pool: boolean;
       readonly branch: string;
-      readonly head: string;
+      /** `null`: the branch's head as its fetch brings it (main's, for a run on main). */
+      readonly head: string | null;
       /** The last run's landings there, when it worked in the same Draft; none as the run goes. */
       readonly landed: ReadonlyArray<string>;
     }
