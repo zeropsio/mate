@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { projectWaitWords } from "./projects/projectCard.logic";
+import { projectWaits, projectWaitWords } from "./projects/projectCard.logic";
 
 // witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | : `${name}'s ${work.words}: ${wait.change.title}`, → : `${name}'s change: ${wait.change.title}`,
 it("MN442: The Overview card calls a Draft a draft", () => {
@@ -34,4 +34,58 @@ it("MN442: The Overview card calls a Draft a draft", () => {
       }).text,
     ).toBe(words);
   }
+});
+
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | else if (entry.groupId === input.flow.groupId) → else if (entry.groupId !== input.flow.groupId)
+it("MN-CARDHOLD: The Overview card says the hold one press frees across its changes once, counted, as Needs you does; breaks: the card repeats Reconnect GitHub on every held change", () => {
+  const mate = (projectId: string, name: string, number: number) =>
+    ({
+      kind: "change",
+      key: `m:${projectId}:${String(number)}`,
+      mate: {
+        projectId,
+        name,
+        tint: "olive",
+        shape: "hexagon",
+        face: "needs",
+        kind: "change",
+        change: {
+          groupId: "tea",
+          appName: "Tea",
+          repository: "shop",
+          number,
+          title: `Change ${String(number)}`,
+          need: "reconnect",
+        },
+      },
+    }) as const;
+  const waits = projectWaits({
+    items: [
+      {
+        kind: "question",
+        key: "q:juno",
+        mate: {
+          projectId: "juno",
+          name: "Juno",
+          tint: "olive",
+          shape: "hexagon",
+          face: "needs",
+          kind: "question",
+        },
+      },
+      mate("tess", "Tess", 21),
+      mate("wren", "Wren", 22),
+      mate("wren", "Wren", 23),
+    ],
+    flow: {
+      groupId: "tea",
+      mates: [{ projectId: "juno" }, { projectId: "tess" }, { projectId: "wren" }],
+    },
+  });
+  expect(
+    waits.map((wait) => [wait.kind, wait.kind === "hold" ? wait.entry.items.length : null]),
+  ).toEqual([
+    ["ask", null],
+    ["hold", 3],
+  ]);
 });

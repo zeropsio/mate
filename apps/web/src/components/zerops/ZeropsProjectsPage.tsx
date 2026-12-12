@@ -143,6 +143,8 @@ import { environmentSetupStep } from "./ZeropsEnvironmentCreation";
 import { Failure } from "../ui/failure";
 import { ZeropsProjectMenu, type ZeropsMenuEntry } from "./ZeropsProjectMenu";
 import { GitMirrorDialog } from "./GitMirrorDialog";
+import { githubConnectLocation } from "./gitMirror.logic";
+import { GitHubIcon } from "../Icons";
 import { useEnableRoute } from "~/zerops/useEnableRoute";
 import { useMateActions } from "./mateActions/useMateActions";
 import { useMateStates } from "./mateActions/useMateStates";
@@ -2170,15 +2172,22 @@ export function ZeropsProjectsContent({
         cardWaits={(entry) =>
           projectWaits({ items: waiting.items, flow: entry.flow }).map((wait) => ({
             wait,
-            face: (
-              <MateFace
-                shape={wait.mate.shape}
-                size={24}
-                state={wait.mate.face}
-                tint={wait.mate.tint}
-              />
-            ),
+            face:
+              wait.kind === "hold" ? (
+                <GitHubIcon className="size-4" />
+              ) : (
+                <MateFace
+                  shape={wait.mate.shape}
+                  size={24}
+                  state={wait.mate.face}
+                  tint={wait.mate.tint}
+                />
+              ),
             onVerb: (from) => {
+              if (wait.kind === "hold") {
+                void navigate(githubConnectLocation(entry.group.groupId, wait.entry.hold.repo));
+                return;
+              }
               if (wait.kind === "review") {
                 const { change } = wait;
                 if (change === undefined) {

@@ -831,7 +831,7 @@ function ProjectCard<T>({
           },
         ]),
     ...mateWaits.filter((wait) => wait.kind === "ask"),
-    ...mateWaits.filter((wait) => wait.kind === "review"),
+    ...mateWaits.filter((wait) => wait.kind !== "ask"),
   ];
   if (!board.answered)
     return (

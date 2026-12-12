@@ -50,6 +50,7 @@ import { NO_CONTAINER_LINE, NOT_IN_HQ_LINE } from "../ZeropsProjectRow.logic";
 import {
   changeNeedPhrase,
   isMateWait,
+  needsYouList,
   reviewWork,
   waitingKindOf,
   waitLabel,
@@ -64,8 +65,8 @@ import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
 
 /**
  * One thing in a project that waits on the viewer, beside its release: a Mate of theirs that asks
- * (a question, a plan, a run stopped on an error, its agent's sign-in), or its changes waiting for
- * their review.
+ * (a question, a plan, a run stopped on an error, its agent's sign-in), its changes waiting for
+ * their review, or the changes one press frees together (`SharedHold`), said once and counted.
  */
 export type ProjectWait =
   | {
@@ -80,28 +81,47 @@ export type ProjectWait =
       readonly mate: WaitingMate;
       /** The change its Mate names, which *Review* opens. */
       readonly change: WaitingChange | undefined;
+    }
+  | {
+      readonly kind: "hold";
+      readonly key: string;
+      /** Needs you's row of it: its hold, its press and the changes it holds. */
+      readonly entry: Extract<
+        ReturnType<typeof needsYouList>["work"][number],
+        { readonly kind: "hold" }
+      >;
     };
 
 /**
- * What waits on the viewer in one project, read off the one list (`useViewerWaits`) so the menu,
- * the overview card and the project page say the same: its Mates' asks first, the most urgent,
- * then their changes to review. Its release is an offer, said where production is.
+ * What waits on the viewer in one project, read off Needs you's own list (`needsYouList`) so the
+ * menu, the overview card and the project page say the same: its Mates' asks first, the most
+ * urgent, then their changes to review, where the changes one press frees together stand as one
+ * wait in the place of the first. Its release is an offer, said where production is.
  */
 export function projectWaits(input: {
   readonly items: ReadonlyArray<WaitingItem>;
-  /** The project's flow: its Mates. */
-  readonly flow: Pick<GroupFlow, "mates">;
+  /** The project's flow: its id and its Mates. */
+  readonly flow: Pick<GroupFlow, "groupId"> & {
+    readonly mates: ReadonlyArray<{ readonly projectId: string }>;
+  };
 }): ReadonlyArray<ProjectWait> {
   const mates = new Set(input.flow.mates.map((mate) => mate.projectId));
   const asks: Array<ProjectWait> = [];
   const reviews: Array<ProjectWait> = [];
-  for (const item of input.items) {
+  const list = needsYouList(input.items);
+  const one = (item: (typeof input.items)[number]) => {
     // A project's card says what its Mates' conversations wait for; their crews say their own.
-    if (!isMateWait(item) || !mates.has(item.mate.projectId)) continue;
+    if (!isMateWait(item) || !mates.has(item.mate.projectId)) return;
     if (item.kind === "change")
       reviews.push({ kind: "review", key: item.key, mate: item.mate, change: item.mate.change });
     else asks.push({ kind: "ask", key: item.key, ask: item.kind, mate: item.mate });
+  };
+  for (const entry of list.work) {
+    if (entry.kind === "one") one(entry.item);
+    else if (entry.groupId === input.flow.groupId)
+      reviews.push({ kind: "hold", key: entry.key, entry });
   }
+  for (const { item } of [...list.signIns.shown, ...list.signIns.folded]) one(item);
   return [...asks, ...reviews];
 }
 
@@ -116,7 +136,7 @@ export function signInAsked(items: ReadonlyArray<WaitingItem>, projectId: string
 }
 
 /** A project wait as the one list's item, for its words (`waitingPhrase`, `waitLabel`). */
-function waitingItemOf(wait: ProjectWait): WaitingMateItem {
+function waitingItemOf(wait: Exclude<ProjectWait, { readonly kind: "hold" }>): WaitingMateItem {
   return wait.kind === "review"
     ? { kind: "change", key: wait.key, mate: wait.mate }
     : { kind: wait.ask, key: wait.key, mate: wait.mate };
@@ -131,6 +151,12 @@ export function projectWaitWords(wait: ProjectWait): {
   readonly text: string;
   readonly verb: string;
 } {
+  // The card is the project: the hold says its cause and what it holds, its press frees them all.
+  if (wait.kind === "hold")
+    return {
+      text: `${wait.entry.hold.cause} · ${String(wait.entry.items.length)} changes wait`,
+      verb: wait.entry.word,
+    };
   const item = waitingItemOf(wait);
   const { name, text } = wait.mate;
   const verb = waitLabel(item);
@@ -165,6 +191,7 @@ export function projectWaitWords(wait: ProjectWait): {
 
 /** A wait's verb named for a screen reader: whose, and in which project. */
 export function projectWaitLabel(wait: ProjectWait, project: string): string {
+  if (wait.kind === "hold") return wait.entry.phrase;
   const { name } = wait.mate;
   if (wait.kind === "review") {
     const work = reviewWork(wait.mate.reviewCounts);
