@@ -48,7 +48,6 @@ import {
   crewWorkDroppedWith,
   crewWorkDroppedWithCrew,
 } from "@t3tools/client-runtime/zerops/crew/crews";
-import { crewmatesOfMate } from "@t3tools/client-runtime/data";
 import { crewStartOf } from "@t3tools/client-runtime/zerops/crew/crewValues";
 import {
   CREW_LOCK_ACTION,
@@ -95,7 +94,7 @@ import { requestConfirmDialog } from "../../../confirmDialog";
 import type { CrewTabView } from "../../../zerops/crew/crewTab";
 import { crewmateSeated, withMember } from "../../../zerops/crew/crewHome";
 import { useCrewValues } from "../../../zerops/crew/crewValues";
-import { useCrewCommand } from "../../../zerops/crew/useCrewCommand";
+import { useCrewCommand, useMateCrewmates } from "../../../zerops/crew/useCrewCommand";
 import { useCrewGive } from "../../../zerops/crew/useCrewGive";
 import { useCrewHome } from "../../../zerops/crew/useCrewHome";
 import type { CrewMeterRead } from "../../../zerops/crew/useCrewMeter";
@@ -166,6 +165,11 @@ interface CrewSectionHostProps {
   readonly onMode: (mode: Exclude<CrewCardMode, "new">) => void;
   /** A new crew the page holds; `null` for a crew whose home the Mate has. */
   readonly held: CrewHeld | null;
+  /**
+   * The crew whose files are read for the Mate's crewmates (`crewmates.yaml`, which each crew's files
+   * carry): this crew's own once it stands, a standing one for a new crew; `null` for none.
+   */
+  readonly crewmatesFrom: string | null;
   /** No crew yet: New crew adds one card in the editing state. */
   readonly onNew: (() => void) | null;
   /** The crew went: removed, or a new one cancelled. */
@@ -196,6 +200,7 @@ export function CrewSectionHost({
   mode,
   onMode,
   held,
+  crewmatesFrom,
   onNew,
   onGone,
   inView,
@@ -325,7 +330,7 @@ export function CrewSectionHost({
   const hasLead = seats.some((seat) => seat.kind === "lead");
   // The Mate's crewmates, from every crew: a ghost seat offers those this crew does not seat yet.
   // `null` until the files are read: a ghost seat then offers someone new only.
-  const mateCrewmates = crewmatesOfMate(editorCommands.files);
+  const mateCrewmates = useMateCrewmates(environmentId, crewmatesFrom);
   const candidates =
     mateCrewmates === null
       ? []

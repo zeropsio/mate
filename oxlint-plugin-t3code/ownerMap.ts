@@ -710,6 +710,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useCrewGone` from `zerops/crew/useCrew.ts`: a crew run's report stands as the crew's card or a gone crew's ended row once the Mate's list of its crews is read",
   },
   {
+    concept: "the Mate's crewmates",
+    owner: [`${WEB}/zerops/crew/useCrewCommand.ts`],
+    answer: ["useMateCrewmates"],
+    derive: [],
+    read: "`useMateCrewmates` from `zerops/crew/useCrewCommand.ts`: a crew's empty seat offers the Mate's crewmates it does not seat, read through a crew that stands",
+  },
+  {
     concept: "how a crew run's report says it ended",
     owner: [`${WEB}/components/ask/crewReport.logic.ts`],
     answer: ["crewReportEnd", "crewReportSaid", "crewReportRow"],

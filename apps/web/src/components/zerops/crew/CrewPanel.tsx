@@ -278,6 +278,7 @@ export function CrewPanelBody({
   // A crewmate shown in place of the crews is of the crew it names, else the Mate's first.
   const crewmateAsked = asked?.kind === "crewmate" ? asked : null;
   const viewed = crewmateAsked === null ? null : (crewmateAsked.crew ?? first.crewId);
+  const standing = crews.find(created)?.crewId ?? null;
   const heldOf = (crewId: string) =>
     draft?.id === crewId
       ? {
@@ -298,6 +299,9 @@ export function CrewPanelBody({
         .map((row) => row.crew.snapshot?.crewmates.map((crewmate) => crewmate.handle) ?? [])}
       environmentId={environmentId}
       held={heldOf(crewId)}
+      // A new crew has no files on the Mate yet: the Mate's crewmates are read through the first
+      // crew that stands.
+      crewmatesFrom={heldOf(crewId) === null ? crewId : standing}
       otherNames={crews
         .filter((row) => row.crewId !== crewId)
         .map((row) => row.crew.snapshot?.crew?.name ?? "")}

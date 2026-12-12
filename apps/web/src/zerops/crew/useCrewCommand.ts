@@ -1,6 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Known } from "@t3tools/client-runtime/zerops/knowledge";
 import { Atom } from "effect/reactivity";
+import { crewmatesOfMate } from "@t3tools/client-runtime/data";
+import type { MateCrewmate } from "@t3tools/shared/crewHome";
 /**
  * Presses on a crew surface, and the crew home's files for its editors.
  *
@@ -205,6 +207,24 @@ export function useCrewRequests(): (environmentId: EnvironmentId, crewId: string
       };
     },
     [runCommand, runFilesGet, runFilesPut],
+  );
+}
+
+/**
+ * The Mate's crewmates (`crewmates.yaml`), which every crew's files carry, as `crewId`'s files read
+ * them; `null` while unread or for no crew to read them from. A new crew the page holds has no files
+ * on the Mate: it reads them through a crew that stands.
+ */
+export function useMateCrewmates(
+  environmentId: EnvironmentId | null,
+  crewId: string | null,
+): ReadonlyArray<MateCrewmate> | null {
+  return crewmatesOfMate(
+    useAtomValue(
+      environmentId === null || crewId === null
+        ? UNREAD_FILES
+        : crewFilesAtom(environmentId)(crewId),
+    ),
   );
 }
 
