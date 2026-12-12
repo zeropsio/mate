@@ -27,4 +27,4 @@ an Accept's, through zcp; neither the Mate server nor zcp keeps a check of its o
   ([zcp-check-relay.md](zcp-check-relay.md)) still reads and tells it, and a zcp at 4 writes none,
   so the two never both speak. The relay's check part is cut once that zcp is released.
 
-HQ's side: `spec/changes.md`, _Stage checks (`describe`)_.
+HQ's side: the changes spec in HQ's repository, _Stage checks (`describe`)_.
