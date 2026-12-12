@@ -28,6 +28,36 @@ each option on its way to the agent, and the Claude Code facts that path relies 
   its next message (`apps/server/src/resumedInstructions.ts`). Each resend therefore means the
   current text differs from the session's system prompt.
 
+## Context size and compaction
+
+- **What a long context costs.** A warm request's time does not grow with its context: on Opus
+  and Haiku, the median time to the first answer block stayed at 1.4 to 1.6 s from 25,000 to
+  400,000 tokens, and a cold prompt cache added about 0.5 s, once. What grows is price and plan
+  usage: every request reads the whole context, cached at a tenth of the input price or less, and
+  the first request after the cache expired writes it again at twice the input price (Claude Code
+  in a Mate writes the one-hour cache; the cached share of input stayed at 98 % for gaps up to 60
+  minutes and fell to a third after 70). Compacting itself costs about 120,000 input-equivalent
+  tokens (a summary of about 16,000 output tokens and the new context written), so on a cold
+  200,000-token context it pays back only after seven or more further requests. Compaction is a
+  cost and focus decision, never a speed one.
+- **The compaction point has one owner: the person's choice.** It is the Claude setting
+  `autoCompactWindow` ("Auto-compact after"; empty is 400,000) or a crew profile's
+  `contextWindow`, capped by the chosen model window in `resolveClaudeRunWindows`; Claude Code
+  compacts at that window less 33,000 tokens. Every other part that compacts or offers to (the
+  engine's compaction between turns, the offer below) reads that same answer and holds no number
+  of its own. The setting is the person's, so it is stored per person, not per Mate.
+- **The offer to summarise a resumed conversation** is made only when compaction is near anyway
+  and cheapest now: the cache has expired (the latest request is more than 70 minutes old) and
+  the context is at least three quarters of the run's compaction point (275,000 tokens at the
+  default). It is the Context pie's dot and the Summarise action in its popover, and its words
+  name usage and loss (summarising uses tokens now, saves them if the person keeps working here,
+  and may drop details), never speed.
+- **One mechanism.** Claude Code's own `resume_return` dialog is not declared in
+  `supportedDialogKinds`: the web offer is the only one, and "don't offer again" is the
+  person's stored preference, not a browser's.
+- **The meter** shows the point where Claude Code will compact, as the adapter reads it
+  (`getContextUsage().autoCompactThreshold`), and links to the setting that moves it.
+
 ## Claude Code facts this relies on (CLI 2.1.346, SDK 0.3.276)
 
 - Auto-compaction fires at `autoCompactWindow` less 33,000 tokens (200,000 → 167,000, 400,000 →
