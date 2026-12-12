@@ -430,11 +430,16 @@ function crewRunLook(
   };
 }
 
-/** The one open Draft an end report says the run's work went into; `null` for none or several. */
-function reportedDraft(report: CrewRunCardInput["report"]): number | null {
-  if (report?.end.kind !== "draft") return null;
+/**
+ * The Draft that holds a reported run's work: the one open Draft the report says it went into,
+ * else the Draft the run worked in (`worked`); none where the report says nothing was added, or
+ * names several.
+ */
+function reportedDraft(report: CrewRunCardInput["report"], worked: number | null): number | null {
+  if (report === null || report.end.kind === "no-draft") return null;
+  if (report.end.kind !== "draft") return worked;
   const [only, ...more] = report.end.drafts;
-  return more.length === 0 ? (only?.number ?? null) : null;
+  return more.length === 0 ? (only?.number ?? worked) : null;
 }
 
 /** The card as its standing says it, before its look (`crewRunLook`). */
@@ -514,8 +519,10 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     standing: null,
     end: null,
     watch,
-    // The Draft its run worked in, else the one Draft its report says its work went into.
-    draftNumber: ownRun?.draft?.number ?? (standing.reported ? reportedDraft(report) : null),
+    // The Draft its run worked in, or once its report came, the Draft the report says it is in.
+    draftNumber: standing.reported
+      ? reportedDraft(report, ownRun?.draft?.number ?? null)
+      : (ownRun?.draft?.number ?? null),
   };
   // A reader who may not run the crew is offered no press.
   const press = (

@@ -147,8 +147,8 @@ it("AK-REPORTCREW: A crew run card its report settles names the crew the report 
   }).toEqual({ phase: "ended", crew: "Catalogue crew", faces: 0 });
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |   return more.length === 0 ? (only?.number ?? null) : null; →   return null;
-it("AK-REPORTDRAFT: A crew run card names the Draft that holds its work by the one its run worked in, or, once its crew is on another task, by the one open Draft its report says the work went into; a report of work in a tree of its own, or in several Drafts, names none; breaks: a finished task whose crew took another task loses its way to its Draft", () => {
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |   return more.length === 0 ? (only?.number ?? worked) : null; →   return null;
+it("AK-REPORTDRAFT: A crew run card names the Draft that holds its work by the one its run worked in, or, once its crew is on another task, by the one open Draft its report says the work went into; a report of work in a tree of its own, in several Drafts, or of nothing added, names none; breaks: a finished task whose crew took another task loses its way to its Draft, or a run that added nothing stands numbered as its Draft", () => {
   const ended = (drafts: ReadonlyArray<{ readonly number?: number }>) => {
     const [first, ...rest] = drafts.map((draft) => ({
       host: "webdev",
@@ -166,11 +166,21 @@ it("AK-REPORTDRAFT: A crew run card names the Draft that holds its work by the o
     const crew = crewOn({ run: { ...RUN, id: "run-9", ask: "card-b" } });
     return crewRunCard(input(crew, { report }))?.draft ?? null;
   };
-  expect([ended([{ number: 12 }]), ended([{}]), ended([{ number: 12 }, { number: 13 }])]).toEqual([
-    12,
-    null,
-    null,
-  ]);
+  // Its run worked in Draft 11 and added nothing there.
+  const nothing = crewRunCard(
+    input(
+      crewOn({ run: { ...RUN, state: "finished", draft: { number: 11, branch: "catalogue" } } }),
+      {
+        report: { run: RUN.id, ask: KEY, end: { kind: "no-draft" }, landed: [] },
+      },
+    ),
+  )?.draft;
+  expect([
+    ended([{ number: 12 }]),
+    ended([{}]),
+    ended([{ number: 12 }, { number: 13 }]),
+    nothing,
+  ]).toEqual([12, null, null, null]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (Date.parse(task.createdAt) >= start) return true; → if (Date.parse(task.createdAt) >= 0) return true;
