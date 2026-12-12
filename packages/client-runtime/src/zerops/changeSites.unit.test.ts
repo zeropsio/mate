@@ -80,3 +80,36 @@ it("ZV-TURNPARTS: A turn's report draws the services it left running as parts, e
     ["appdev", "running", "Deployed · 4b7e21a", undefined],
   ]);
 });
+
+const decodeRun = Schema.decodeUnknownSync(HqRun);
+const mainRun = (commit: string | null, state: HqRun["state"]) =>
+  decodeRun({
+    slot: "main",
+    repo: "app",
+    part: "appstage",
+    host: "appstage",
+    commit,
+    address: "https://appstage-1df2-3000.prg1.zerops.app",
+    state,
+  });
+const landing = "d".repeat(40);
+const later = "e".repeat(40);
+const older = "f".repeat(40);
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | return known.length > 0 && !known.includes(run.commit); → return known.length > 0 && known.includes(run.commit);
+it("ZV-MAINBEHIND: A merged change's main's preview is building it while it still runs an older main, and runs it once it runs the change's landing or main's head since; one whose build failed stays failed; breaks: the card says a merged change runs on main's preview before that preview has built it", () => {
+  const merged = {
+    ...change,
+    mergedAt: "2026-12-12T18:30:00Z",
+    repos: [{ repo: "app", mergedSha: landing }],
+  };
+  const mark = (commit: string | null, state: HqRun["state"] = "running") =>
+    changeSites([mainRun(commit, state)], merged, new Map([["app", later]]))?.changed[0]?.mark;
+  expect([mark(older), mark(landing), mark(later), mark(null), mark(older, "failed")]).toEqual([
+    "busy",
+    "running",
+    "running",
+    "running",
+    "failed",
+  ]);
+});

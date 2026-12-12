@@ -53,6 +53,12 @@ export default {
     { id: "failed", label: "Its check failed: Ask to fix" },
     { id: "failed-told", label: "Its check failed, its Mate told: no press" },
     { id: "merged", label: "Merged, no next release known: the next release" },
+    { id: "merged-main-building", label: "Merged, no Production: going onto main's preview" },
+    { id: "merged-main-runs", label: "Merged, no Production: it runs on main's preview" },
+    {
+      id: "merged-main-failed",
+      label: "Merged, no Production: main's preview didn't build, Ask to fix it",
+    },
     { id: "merged-next", label: "Merged: it goes out in the next release's version, dashed" },
     { id: "live", label: "Live: the version it runs in, solid" },
     { id: "minimised", label: "Minimised to one row: merged, its short words" },

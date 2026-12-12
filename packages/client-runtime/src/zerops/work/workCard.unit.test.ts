@@ -28,7 +28,7 @@ import {
   type WorkChangeRecord,
   previewCheck,
 } from "./workCard.ts";
-import { changeCard } from "./changeCard.ts";
+import { CHANGE_CARD_WORDS, changeCard } from "./changeCard.ts";
 import { readStageCheck } from "../activity/checkProgress.ts";
 import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
 import { changeWorkStep } from "./workStep.ts";
@@ -1248,8 +1248,8 @@ it("WSA175: A ready Draft whose Mate is at work on it reads that its Mate is cha
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (process.at !== "draft" && process.at !== "checking" && process.at !== "checked") →   if (process.at === "planning")
-it("WSA205: A change's card says its Mate's main's preview did not build while it is a Draft or accepted short of its merge, never once merged, and offers its Mate's fix only to the person whose Mate it is; breaks: merged work keeps a broken-main line no press of its own can act on, or a colleague is offered to write in a conversation that is not theirs", () => {
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | const tried = process.at === "draft" || process.at === "checking" || process.at === "checked"; → const tried = process.at !== "planning";
+it("WSA205: A change's card says its Mate's main's preview did not build while it is a Draft or accepted short of its merge, never once merged where a Production follows, and offers its Mate's fix only to the person whose Mate it is; breaks: merged work keeps a broken-main line no press of its own can act on, or a colleague is offered to write in a conversation that is not theirs", () => {
   const facts = { number: 11, app: "web", production: true, mainFailed: { parts: ["api"] } };
   const checked: WorkProcess = {
     ...draft,
@@ -1544,6 +1544,34 @@ it("WSA-NOPROD: A merged change of an application with no Production yet says it
   const keys = (noProduction: boolean) =>
     processSteps(merged(noProduction), reader(dana)).steps.map(({ key }) => key);
   expect([keys(true), keys(false)]).toEqual([["in-main"], ["in-main", "goes-out"]]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (marks.includes("busy")) return "going"; → if (marks.includes("busy")) return "runs";
+it("WSA-NOPROD-MAIN: A merged change of an application with no Production says it is going onto its main's preview while that preview builds it, that it runs there once it does, and only that it was added beside the preview's failure where it did not build; breaks: the card claims the change runs where main's preview has not built it, or still runs an older main whose build failed", () => {
+  const merged: WorkProcess = {
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: { state: "merged", word: "", tone: "quiet", waits: false },
+    at: "merged",
+    noProduction: true,
+  };
+  const card = (mark: "busy" | "running" | "failed") => {
+    const model = changeCard(merged, reader(dana), {
+      number: 7,
+      app: "web",
+      production: false,
+      sites: { changed: [{ key: "appstage", name: "app", mark }], unchanged: [] },
+      ...(mark === "failed" ? { mainFailed: { parts: ["app"] } } : {}),
+    });
+    return [model.line?.said, model.mainFailed !== undefined];
+  };
+  const words = CHANGE_CARD_WORDS.mergedNoProduction;
+  expect([card("busy"), card("running"), card("failed")]).toEqual([
+    [words.going.line, false],
+    [words.runs.line, false],
+    [words.added.line, true],
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | (facts.sites ?? previewToCome(process)); → facts.sites;

@@ -53,6 +53,14 @@ const ASLEEP = { mark: "asleep", words: "Asleep" } as const;
 const BUILDING = { mark: "busy", words: "Building" } as const;
 const WAKING = { mark: "busy", words: "Waking" } as const;
 const FAILED = { mark: "failed", words: "Didn’t build" } as const;
+/** Merged into an application with no Production: it runs on its main's preview. */
+const noProduction: WorkProcess = {
+  ...work,
+  step: hqStep("merged", "in main"),
+  at: "merged",
+  inMainAt: at("16:31"),
+  noProduction: true,
+};
 /** A colleague who merges. */
 const jana = { id: "jana", name: "Jana" } as const;
 /** Parts a change changed, with none running as on main beside them. */
@@ -411,6 +419,21 @@ export default defineFlow(states, {
     },
     merged: {
       process: { ...work, step: hqStep("merged", "in main"), at: "merged", inMainAt: at("16:31") },
+    },
+    "merged-main-building": {
+      process: noProduction,
+      facts: facts({ sites: changed(part("app", "appstage-1df2-3000.prg1.zerops.app", BUILDING)) }),
+    },
+    "merged-main-runs": {
+      process: noProduction,
+      facts: facts({ sites: changed(part("app", "appstage-1df2-3000.prg1.zerops.app")) }),
+    },
+    "merged-main-failed": {
+      process: noProduction,
+      facts: facts({
+        sites: changed(part("app", "appstage-1df2-3000.prg1.zerops.app", FAILED)),
+        mainFailed: { parts: ["app"] },
+      }),
     },
     "merged-next": {
       process: {

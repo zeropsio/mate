@@ -3,7 +3,8 @@
  * §2.8e): its Draft's dev copies, or its previews, whichever HQ's `open` says the change offers
  * (one, never both), and none where it offers none (merged, closed, nothing running); from an HQ
  * that names no `open`, its dev copies until it has an Accepted version; once merged, the main's
- * previews of its repositories, where main now carries it. A preview names the parts
+ * previews of its repositories, which carry it only once they run main as it stands since: one
+ * that still runs an older main is building it. A preview names the parts
  * the change changed and those that run as on main beside them (`caller`). Its card and its sheet
  * list them, each opening where every address opens, where opening an asleep one wakes it.
  */
@@ -71,11 +72,26 @@ export function changeSites(
   change: Pick<HqChange, "appId" | "mateProjectId" | "number" | "open"> & {
     readonly acceptedVersion?: { readonly number: number } | undefined;
     readonly mergedAt?: HqChange["mergedAt"] | undefined;
-    readonly repos?: ReadonlyArray<{ readonly repo: string }> | undefined;
+    readonly repos?:
+      | ReadonlyArray<{ readonly repo: string; readonly mergedSha?: string | null }>
+      | undefined;
   },
+  /** Each repository's `main` head as HQ records it, by the repository's name. */
+  mainHeads?: ReadonlyMap<string, string>,
 ): ChangeSites | undefined {
   // Main took it (`mergedAt`): it runs where main runs.
   const merged = change.mergedAt != null;
+  // A main's preview runs the commit its active version was deployed from (zcp `spec-mate.md`
+  // §2.8e): neither the change's landing nor main's head since is an older main, which zcp builds
+  // again from main. A commit zcp cannot tell, or nothing to tell it by, leaves its state alone.
+  const olderMain = (run: HqRun): boolean => {
+    if (!merged || run.commit === null) return false;
+    const known = [
+      change.repos?.find(({ repo }) => repo === run.repo)?.mergedSha,
+      mainHeads?.get(run.repo),
+    ].filter((sha): sha is string => typeof sha === "string");
+    return known.length > 0 && !known.includes(run.commit);
+  };
   if (!merged && (change.open === null || change.open?.slot === "main")) return undefined;
   const slot = merged
     ? "main"
@@ -89,7 +105,12 @@ export function changeSites(
   for (const run of runs ?? []) {
     if (run.slot !== slot || !ours(run)) continue;
     const host = run.address === undefined ? undefined : hostOf(run.address);
-    const { mark, words } = MARK[run.state];
+    const { mark, words } =
+      MARK[
+        run.state === "failed" || run.state === "building" || !olderMain(run)
+          ? run.state
+          : "building"
+      ];
     // A run with no address that is not on its way to one offers nothing to try.
     if (host === undefined && (mark === "running" || mark === "unknown")) continue;
     (run.role === "caller" ? unchanged : changed).push({

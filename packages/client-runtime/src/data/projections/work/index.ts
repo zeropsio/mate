@@ -187,7 +187,8 @@ export interface ChangeSitesKey {
 
 /**
  * Where a change runs, part by part (`changeSites`): its record in the application's detail says
- * which runs it offers, its Mate's runs report (its parts) what runs. Its card and its sheet read this one
+ * which runs it offers, its Mate's runs report (its parts) what runs, and the detail's repositories
+ * where main stands, which a merged change's main's previews must run to carry it. Its card and its sheet read this one
  * answer; none until both are read. Holds the application's detail.
  */
 export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> = {
@@ -195,12 +196,16 @@ export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> 
   keyOf: ({ orgId, appId, mateProjectId, number }) =>
     JSON.stringify([orgId, appId, mateProjectId, number]),
   derive: (read, { orgId, appId, mateProjectId, number }) => {
-    const change = read
-      .derived(hqAppDetail, { orgId, appId })
-      .changes?.find((candidate) => candidate.number === number);
+    const detail = read.derived(hqAppDetail, { orgId, appId });
+    const change = detail.changes?.find((candidate) => candidate.number === number);
     const parts = read.fact("mateParts", mateProjectId);
     if (change === undefined || parts.kind !== "known") return undefined;
-    return changeSites(parts.value.runs?.runs, change);
+    const mainHeads = new Map(
+      (detail.repos ?? []).flatMap(({ name, mainHead }) =>
+        mainHead === null ? [] : [[name, mainHead] as const],
+      ),
+    );
+    return changeSites(parts.value.runs?.runs, change, mainHeads);
   },
   equals: sameValue,
   demand: (_read, { appId }) => [{ family: "hqAppDetail", ownerId: appId }],

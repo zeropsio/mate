@@ -284,10 +284,21 @@ export const CHANGE_CARD_WORDS = {
     line: "Added to the code. Your users get it with the next release.",
     word: "Goes out with the next release",
   },
-  /** Merged where the application has no Production yet: where it runs now. */
+  /**
+   * Merged where the application has no Production yet: where it runs now, as its main's preview
+   * stands (`onMainPreview`). Where that is not read, or it did not build, only that it was added:
+   * a preview that did not build says so in its own note.
+   */
   mergedNoProduction: {
-    line: `Added to the code. It runs on ${PLACE_WORDS.main}.`,
-    word: `On ${PLACE_WORDS.main}`,
+    going: {
+      line: `Added to the code. It's going onto ${PLACE_WORDS.main}.`,
+      word: `Going onto ${PLACE_WORDS.main}`,
+    },
+    runs: {
+      line: `Added to the code. It runs on ${PLACE_WORDS.main}.`,
+      word: `On ${PLACE_WORDS.main}`,
+    },
+    added: { line: "Added to the code.", word: "Added to the code" },
   },
   /** Merged, before the version of the release that carries it. */
   goesOutIn: "Goes out in",
@@ -441,8 +452,9 @@ type CardState = Omit<ChangeCardModel, "tips" | "rowPress" | "mateAtIt" | "mainF
 
 /**
  * Main's preview failing, said on a Draft and on an accepted change short of its merge: each is
- * tried and checked against main's previews. Merged work no longer is, and work before its Draft
- * not yet. Its Mate is asked only by the person whose Mate it is.
+ * tried and checked against main's previews; and on merged work with no Production, which runs only
+ * there. Other merged work no longer is, and work before its Draft not yet. Its Mate is asked only
+ * by the person whose Mate it is.
  */
 function mainFailedLine(
   process: WorkProcess,
@@ -450,12 +462,24 @@ function mainFailedLine(
   failure: MainPreviewFailure | undefined,
 ): ChangeCardMainFailed | undefined {
   if (failure === undefined) return undefined;
-  if (process.at !== "draft" && process.at !== "checking" && process.at !== "checked")
-    return undefined;
+  const tried = process.at === "draft" || process.at === "checking" || process.at === "checked";
+  if (!tried && !(process.at === "merged" && process.noProduction === true)) return undefined;
   const words = MAIN_PREVIEW_WORDS.failed(failure);
   return process.owner.id === reader.person.id
     ? { words, ask: PROCESS_PRESS_WORDS.askToFix(process.mate.name).label }
     : { words };
+}
+
+/**
+ * Where a merged change's main's previews stand with it, as their tiles mark them (`changeSites`):
+ * one did not build; one is building it; all run it, awake or asleep; else unknown.
+ */
+function onMainPreview(sites: ChangeSites | undefined): "failed" | "going" | "runs" | undefined {
+  const marks = sites?.changed.map(({ mark }) => mark) ?? [];
+  if (marks.length === 0) return undefined;
+  if (marks.includes("failed")) return "failed";
+  if (marks.includes("busy")) return "going";
+  return marks.every((mark) => mark === "running" || mark === "asleep") ? "runs" : undefined;
 }
 
 /**
@@ -628,10 +652,15 @@ export function changeCard(
         );
       }
       case "merged": {
-        // No Production yet: no user gets it, and it runs where its Mate's main runs.
+        // No Production yet: no user gets it, and it runs where its Mate's main runs, once that
+        // has built it.
         if (process.noProduction === true) {
-          const words = CHANGE_CARD_WORDS.mergedNoProduction;
-          return own(said(words.line, words.word));
+          const stands = onMainPreview(facts.sites);
+          const words =
+            CHANGE_CARD_WORDS.mergedNoProduction[
+              stands === "going" || stands === "runs" ? stands : "added"
+            ];
+          return own(said(words.line, words.word), stands === "going" ? { pulse: true } : {});
         }
         // The release that carries it, named where the application's releases say it.
         if (process.release === undefined)
