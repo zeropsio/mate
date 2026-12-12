@@ -9,8 +9,9 @@
  * opens with the crew's *Lead asks before building* where it has a lead. *Remove crew* asks on that
  * same line. A new crew is this editing state with *Create crew* and Cancel.
  *
- * Not at work, a crew that waits on the reader ends its line in one ghost press: the needs-you dot,
- * then what waits (`CrewTabNeed`), and a quiet "+N" for the rest.
+ * A crew that waits on the reader ends its line in one ghost press: the needs-you dot, then what
+ * waits (`CrewTabNeed`), and a quiet "+N" for the rest. At work it stands in the meter's place and
+ * does what its task's press does: brings the task's card, where it is answered, into view.
  *
  * Presentational: every press is a callback, so the host (`CrewSectionHost`) owns the commands.
  */
@@ -325,7 +326,10 @@ function Line({
               <TooltipPopup>{CREW_TASK_WORDS.showCard}</TooltipPopup>
             </Tooltip>
           )}
-          {work?.count == null ? null : (
+          {line.need !== null ? (
+            // What waits on the reader, where the count stood: the task's card answers it.
+            <WorkNeedPress need={line.need} onOpen={work?.onOpen ?? null} />
+          ) : work?.count == null ? null : (
             <span className="ms-auto flex shrink-0 items-center gap-2 text-line text-muted-foreground tabular-nums">
               <span className="w-10">
                 <Meter tone="primary" value={work.count.done / work.count.total} />
@@ -485,6 +489,19 @@ function AsksFirstSwitch({ presses }: { readonly presses: CrewCardPresses }) {
   );
 }
 
+/** What waits, as a press says it: the needs-you dot, the first need's words, "+N" for the rest. */
+function NeedWords({ need }: { readonly need: { readonly words: string; readonly more: number } }) {
+  return (
+    <>
+      <Dot tone="warning" />
+      <span className="min-w-0 truncate">{need.words}</span>
+      {need.more === 0 ? null : (
+        <span className="shrink-0 text-muted-foreground tabular-nums">{`+${String(need.more)}`}</span>
+      )}
+    </>
+  );
+}
+
 /**
  * What waits on the reader, at the line's end: the needs-you dot, the first need's words in the
  * press's own ink, and a quiet "+N" for the rest. It opens where the need is answered.
@@ -508,12 +525,49 @@ export function NeedPress({
       size="sm"
       variant="ghost"
     >
-      <Dot tone="warning" />
-      <span className="min-w-0 truncate">{need.words}</span>
-      {need.more === 0 ? null : (
-        <span className="shrink-0 text-muted-foreground tabular-nums">{`+${String(need.more)}`}</span>
-      )}
+      <NeedWords need={need} />
     </Button>
+  );
+}
+
+/**
+ * What of a crew's run waits on the reader while it works, at the line's end: the task's press,
+ * bringing its card into view where the need is answered; words alone where it has none to show.
+ */
+function WorkNeedPress({
+  need,
+  onOpen,
+}: {
+  readonly need: { readonly words: string; readonly more: number };
+  readonly onOpen: (() => void) | null;
+}) {
+  if (onOpen === null)
+    return (
+      <Text
+        className="ms-auto flex min-w-0 items-center gap-1.5"
+        render={<span />}
+        variant="remark"
+      >
+        <NeedWords need={need} />
+      </Text>
+    );
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            className="-me-2.5 ms-auto min-w-0 shrink"
+            data-crew-need=""
+            onClick={onOpen}
+            size="sm"
+            variant="ghost"
+          />
+        }
+      >
+        <NeedWords need={need} />
+      </TooltipTrigger>
+      <TooltipPopup>{CREW_TASK_WORDS.showCard}</TooltipPopup>
+    </Tooltip>
   );
 }
 

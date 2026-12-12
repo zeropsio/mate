@@ -3,10 +3,11 @@
  * each face's corner says.
  *
  * The line is one line in every state, so the card keeps its height: free, *Give it a task* (off
- * while nobody leads); at work, its task and its meter; its task waiting while another of the
- * Mate's crews works, that task, Up next; its builders' copies being made, Setting up; a copy that
- * could not be made, *Ask <Mate> to fix it*. Not at work, a crew that waits on the reader ends that
- * line in one press for what waits (`CrewTabNeed`). Being edited it holds *Remove crew* (off while
+ * while nobody leads); at work, its task and its meter, or in the meter's place what of its run
+ * waits on the reader; its task waiting while another of the Mate's crews works,
+ * that task, Up next; its builders' copies being made, Setting up; a copy that could not be made,
+ * *Ask <Mate> to fix it*. Not at work, a crew that waits on the reader ends that line in one press
+ * for what waits (`CrewTabNeed`). Being edited it holds *Remove crew* (off while
  * the crew has a task) and Done; *Remove crew* asks on that same line; a new crew holds *Create
  * crew*, off until a lead and a builder sit.
  *
@@ -85,8 +86,12 @@ export interface CrewTabNeed {
 export type CrewTabLine =
   /** Free: *Give it a task*; `off` says why it cannot be pressed (nobody leads). */
   | { readonly kind: "give"; readonly off: "no-lead" | null; readonly need: CrewTabNeed | null }
-  /** At work: its task and its meter. */
-  | { readonly kind: "work" }
+  /**
+   * At work: its task, then its meter, or in the meter's place what of its run waits on the reader
+   * (`CrewTabNeed`'s words and count): its press is the task's own, the task's card brought into
+   * view where the need is answered.
+   */
+  | { readonly kind: "work"; readonly need: Pick<CrewTabNeed, "words" | "more"> | null }
   /** Its task waits while another of the Mate's crews works (`null`: untitled). */
   | { readonly kind: "up-next"; readonly task: string | null; readonly need: CrewTabNeed | null }
   /** Its builders' copies are being made. */
@@ -198,9 +203,10 @@ export function crewTabLine(card: CrewTabLineInput): CrewTabLine {
   if (card.mode === "removing" && crewRemovable(card))
     return { kind: "remove", leaving: card.leaving ?? [], drops: card.drops ?? [] };
   if (card.mode === "editing") return { kind: "edit" };
-  // At work, what waits stands in the conversation's cards, and the faces wear the dot.
-  if (card.atWork) return { kind: "work" };
   const need = crewTabNeed(card);
+  // At work, what waits is answered on the task's card: the line says it, and its press shows it.
+  if (card.atWork)
+    return { kind: "work", need: need === null ? null : { words: need.words, more: need.more } };
   if (card.upNext !== undefined) return { kind: "up-next", task: card.upNext, need };
   if (card.copies.kind === "failed")
     return { kind: "setup-failed", handle: card.copies.handle, need };

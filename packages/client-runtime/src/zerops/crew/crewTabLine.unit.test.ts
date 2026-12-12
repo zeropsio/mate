@@ -12,6 +12,7 @@ import {
   crewCopies,
   crewRemovable,
   crewmateNeed,
+  crewNeedOf,
   type CrewTabLineInput,
 } from "./crewTabLine.ts";
 import { CREWMATE_WORDS } from "./phrases.ts";
@@ -91,7 +92,7 @@ it("CA62: A standing crew's line is its task while it works, its task up next wh
     }),
     shown({ seats: [builder, reviewer] }),
   ]).toEqual([
-    { kind: "work" },
+    { kind: "work", need: null },
     { kind: "up-next", task: "Write the README", need: null },
     { kind: "setup-failed", handle: "pax", need: null },
     { kind: "setup", need: null },
@@ -202,7 +203,7 @@ it("CA66: A new crew the page holds is spent once the Mate makes it, and only th
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |   const need = crewTabNeed(card); →   const need = null;
-it("CA67: A crew's card not at work, with something of it waiting on the reader, ends its line in one press: the first need in the words the menu's Needs you says it in, naming the crewmate it stands on (the lead where it names nobody), the count of the rest, opening that crewmate's conversation in this crew or its page where it has none there yet; at work its line holds no such press; breaks: a stopped crew whose lead's plan waits says only Give it a task, and nothing leads to the plan", () => {
+it("CA67: A crew's card not at work, with something of it waiting on the reader, ends its line in one press: the first need in the words the menu's Needs you says it in, naming the crewmate it stands on (the lead where it names nobody), the count of the rest, opening that crewmate's conversation in this crew or its page where it has none there yet; breaks: a stopped crew whose lead's plan waits says only Give it a task, and nothing leads to the plan", () => {
   const crewmates = [
     { handle: "ines", kind: "lead" as const, displayName: "Ines", currentThreadId: "thread-ines" },
     { handle: "theo", kind: "writer" as const, displayName: "Theo", currentThreadId: null },
@@ -215,7 +216,6 @@ it("CA67: A crew's card not at work, with something of it waiting on the reader,
   expect([
     shown({ crewmates, needs: [plan] }),
     shown({ crewmates, needs: [question, plan], upNext: "Write the README" }),
-    shown({ crewmates, needs: [plan], atWork: true }),
   ]).toEqual([
     {
       kind: "give",
@@ -235,7 +235,25 @@ it("CA67: A crew's card not at work, with something of it waiting on the reader,
         opens: { kind: "page", handle: "theo", crewId: "guestbook" },
       },
     },
-    { kind: "work" },
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |     return { kind: "work", need: need === null ? null : { words: need.words, more: need.more } }; →     return { kind: "work", need: null };
+it("CA-WORKNEED: A crew's card at work ends its line, in place of its pieces count, with what of its run waits on the reader: the first need in the words the menu's Needs you says it in and the count of the rest; with nothing waiting the count stands there again; breaks: the lead's plan waits while the Crew tab shows only the crew at work, and nobody finds the plan", () => {
+  const crewmates = [
+    { handle: "ines", kind: "lead" as const, displayName: "Ines", currentThreadId: null },
+    { handle: "theo", kind: "writer" as const, displayName: "Theo", currentThreadId: null },
+  ];
+  const needs = [
+    { kind: "plan" as const, handle: null },
+    { kind: "question" as const, handle: "theo" },
+  ];
+  expect([
+    shown({ crewmates, needs, atWork: true }),
+    shown({ crewmates, needs: [], atWork: true }),
+  ]).toEqual([
+    { kind: "work", need: { words: crewNeedOf(needs, crewmates), more: 1 } },
+    { kind: "work", need: null },
   ]);
 });
 

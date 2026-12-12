@@ -164,6 +164,11 @@ export default {
       group: "Crew tab",
       label: "Planning: the task on the crew's card is a press",
     },
+    {
+      id: "tab-plan",
+      group: "Crew tab",
+      label: "The plan waits: the crew's line says so in its count's place, and shows the card",
+    },
     { id: "tab-building", group: "Crew tab", label: "Building: the task and its count" },
     { id: "tab-shown", group: "Crew tab", label: "The task pressed: its card brought into view" },
     { id: "tab-review", group: "Crew tab", label: "A piece waits: the dot on its builder" },

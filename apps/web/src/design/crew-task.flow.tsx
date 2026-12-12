@@ -55,7 +55,7 @@ const signedIn = (props: CrewTaskSceneProps) => ({
   evidence: organizationEvidence,
   props,
 });
-const WORKING = { kind: "work" } as const;
+const WORKING = { kind: "work", need: null } as const;
 const FREE = { kind: "give", off: null, need: null } as const;
 const SERVICES = "List this project's services and what each runs";
 
@@ -170,6 +170,15 @@ export default defineFlow(states, {
     }),
     "tab-planning": scene(CARD.planning, {
       tab: [GUESTBOOK, onTab(WORKING, { title: TASK, count: null })],
+    }),
+    "tab-plan": scene(CARD.plan, {
+      tab: [
+        GUESTBOOK,
+        onTab(
+          { kind: "work", need: { words: "Accept Nell's plan", more: 0 } },
+          { title: TASK, count: { done: 0, total: 17 } },
+        ),
+      ],
     }),
     "tab-building": scene(CARD.building, {
       tab: [GUESTBOOK, onTab(WORKING, { title: TASK, count: { done: 2, total: 17 } })],
