@@ -699,7 +699,7 @@ clock for the 1 s and 10 s words stays in the surface (§1's motion rule).
 Done is not a state of the press: the object draws what it now is. A process's own status and an
 ask's steps stay with their owners (§4); the owner draws only their presses.
 
-**Each act is declared once**: label, working word, waiting line, situation, end, failure words, and
+**Each act is declared once**: label, working word, waiting line, its end (one discriminated value: the browser, the answer, a later fact, a hand-over; its situation is read from it), failure words, and
 which decisions on its subject it excludes (Continue and Delete on a waiting access change exclude each
 other; one press of an act at a time by default).
 
@@ -718,7 +718,7 @@ the engine refuses a stale one (today a delayed second Stop can reach the next t
 queued behind it). The crew's decider refuses a Rebuild whose copy is no longer failed.
 
 **The door.** Every mutation capability (`operations.submit`, `.run`, `.press`, `useMateCommand`,
-the crew's `commands.send`, mutating `useAtomCommand`) is exported only to the act module
+the crew's `commands.send`, the atom mutation factories and `runAtomCommand` themselves, with reads and writes in separate exports) is exported only to the act module
 (`t3code/owner-map`), so a write cannot be sent without an act, awaited or not. A write nobody pressed
 (the automatic authorization, a draft hint's acknowledgement) has its own named door. No handler lint:
 the import boundary is the rule. Each act's working, unconfirmed and failed are key states of its flow
@@ -740,6 +740,22 @@ door, a stepped wait cue, `Button act`, `ActLine`.
 **Order.** The Preview's Stop first (answered, typed result), then the Mate's verbs, then Accept and
 Merge once the change operation keeps its attempt, then the crew's Rebuild after its decider's fix, then
 settings. It ends when the mutation capabilities have no other caller.
+
+### How it would regrow, and the guard
+
+A premortem: a year on, each scattered class is back. How, and what stops it.
+
+| Class          | How it regrows                                                                                            | Guard                                                                                                                                                                           |
+| -------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Busy flags     | an awaitable `press` invites a `try/finally` with a flag around it                                        | `press` returns nothing (a dispatch, not a promise); `Button act` alone owns disabled, the working word and the dispatch                                                        |
+| Failure words  | a hook flattens a typed uncertainty into a message and the caller records failed                          | the act's executor consumes every typed result exhaustively, uncertainty included, before control returns; a surface never sees a raw error or a rejected promise               |
+| Notices        | a generic notice call, or showing a warning counted as its acknowledgement                                | the door takes only typed eligible events; `toastManager`, `anchoredToastManager` and `stackedThreadToast` are private to it; acknowledgement is a separate act confirmed by HQ |
+| The 0/1/10 s   | a sheet opened at 11 s restarts its own clock and says something else than the card                       | one display function over the act's end, its state and the time since the attempt was recorded; surfaces supply only the clock                                                  |
+| The write door | a new tool calls an executor or `runAtomCommand` directly; a hook name sits in the owner map's free names | the owner map restricts the mutation factories and executors, not hook names; `useMateCommand` leaves the free names; a fixture proves a direct import is refused               |
+
+Each guard has its check: a fake clock mounting the sheet at 11 s next to the card (both agree, one
+send); a lost answer to a Mate tool's Add (one send, unconfirmed, nothing recorded as failed); a
+deletion warning whose first tab closes before acknowledgement (the other device still shows it).
 
 ### Left out on purpose
 
