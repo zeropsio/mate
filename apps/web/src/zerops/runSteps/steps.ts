@@ -203,7 +203,7 @@ export function commandShown(command: string): string {
 }
 
 /** Programs that print a file, and so read it. */
-const READS_FILE: ReadonlySet<string> = new Set(["cat", "head", "tail", "sed", "nl", "less", "wc"]);
+const READS_FILE: ReadonlySet<string> = new Set(["cat", "head", "tail", "sed", "nl", "less"]);
 /** Programs that search the code. */
 const SEARCHES: ReadonlySet<string> = new Set(["grep", "rg", "ag", "egrep"]);
 /** A word that ends one command and starts another. */
@@ -214,7 +214,7 @@ const LISTS: ReadonlySet<string> = new Set(["ls", "find", "tree", "fd"]);
 /**
  * A command that said nothing of itself, said plainly by the program it runs (its code stays
  * behind the words, as a command that described itself keeps it): "Read index.html", "Used git",
- * "Searched the code", else "Ran a command". Codex and Grok describe no command.
+ * "Searched the code", "Counted lines", else "Ran a command". Codex and Grok describe no command.
  */
 export function commandWords(shown: string, running: boolean): string {
   const say = (now: string, then: string) => (running ? now : then);
@@ -224,6 +224,8 @@ export function commandWords(shown: string, running: boolean): string {
   if (program === "git") return say("Using git", "Used git");
   if (SEARCHES.has(program)) return say("Searching the code", "Searched the code");
   if (LISTS.has(program)) return say("Looking for files", "Looked for files");
+  // It counts what files hold, never reads them to the Mate.
+  if (program === "wc") return say("Counting lines", "Counted lines");
   if (READS_FILE.has(program)) {
     // The file it reads: its last word naming one, before any pipe or chain.
     const chain = words.findIndex((word, index) => index > 0 && CHAIN.test(word));

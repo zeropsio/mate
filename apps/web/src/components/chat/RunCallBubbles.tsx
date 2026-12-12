@@ -218,7 +218,8 @@ function CommandCode({
 /**
  * A call the Mate made, as its row of the ledger: led by what kind of call it
  * was, its time and a chevron on the card's right edge. A command says what
- * it was for, then one line of its code; pressed, the row opens its code
+ * it was for, then one line of its code (one said by its program, its words
+ * alone); pressed, the row opens its code
  * whole in place, and what it printed under it. In the working row it stands
  * with its body — its code, six lines of it — and a spinner at its line's
  * end, with the call's elapsed time.
@@ -246,9 +247,11 @@ export function StepBubble({
   // past the row, opens onto the whole of it.
   const [linesPast, setLinesPast] = useState(false);
   const [linePast, watchLine] = useRunsPast(false, true);
-  // In a folded row's list it is its words alone: its code is all behind its press.
+  // In a folded row's list it is its words alone: its code is all behind its press. So is a
+  // command said by its program (`commandWords`): its code says no more than its words.
   const listed = use(ListedContext);
-  const codeCut = !inSlot && showsCode && (listed || linesPast || linePast);
+  const behind = listed || (!inSlot && step.kind === "command" && step.phrase !== null);
+  const codeCut = !inSlot && showsCode && (behind || linesPast || linePast);
   const opens = opensOnto({ control: "step", step, codeCut });
   const title = step.words ?? step.code ?? "A command";
   const headline = (
@@ -273,8 +276,8 @@ export function StepBubble({
       ) : null}
     </Headline>
   );
-  // Its code stands under its line: in a folded row's list only once it is opened.
-  const code = showsCode && (!listed || disclosure.open);
+  // Its code stands under its line: behind its press only once it is opened.
+  const code = showsCode && (!behind || disclosure.open);
   return (
     <CallRow
       failure={failure}
