@@ -3,7 +3,13 @@ import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing
 import type { CrewRun, CrewRunEndReceipt, CrewSnapshot } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { type CrewOnCardInput, crewAtRest, crewCardSheet, crewOnCard } from "./crewOnCard.logic";
+import {
+  type CrewOnCardInput,
+  type CrewProposal,
+  crewAtRest,
+  crewCardSheet,
+  crewOnCard,
+} from "./crewOnCard.logic";
 import {
   type CrewRunCard,
   type CrewRunCardInput,
@@ -227,4 +233,58 @@ it("AK-PLANWAITS: The lead's plan waits on the task's one card — its pieces op
     drawn(taken(standing), read(standing, { key, proposal: { why: null, goal: "Add a map." } })),
     drawn(crewRunsIn(choice(given), conversation).length === 1, read(given, null)),
   ]).toEqual([waits, waits, waits, waits, waits]);
+});
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |         ...(stop === undefined ? [] : [stop]), →         ...[],
+it("AK-ONEPRESS: A card that offers a crew has one filled press, Create crew and start or Start with it, Edit crew beside it for a new and a standing crew alike, and the ways to put it off, Not now or the Mate alone, behind ···; a run whose crew stopped short keeps the field for its lead, with Finish and Stop behind ···; breaks: the card counts several start verbs side by side, or Stop stands beside the field as a press", () => {
+  const proposal = (kind: "create" | "use"): CrewProposal => ({
+    name: "Catalogue crew",
+    kind,
+    atWork: false,
+    seats: [
+      { handle: "nell", name: "Nell", tint: "violet", kind: "lead", state: "idle" },
+      { handle: "theo", name: "Theo", tint: "sky", kind: "writer", state: "idle" },
+    ],
+    you: null,
+    jobs: null,
+    held: null,
+    where: null,
+    missing: [],
+    signIns: [],
+    mateName: "Fen",
+    acts: true,
+  });
+  const drawn = (card: ReturnType<typeof crewOnCard>) => ({
+    presses: (card?.presses ?? []).map((press) => `${press.act.kind}:${press.look}`),
+    menu: (card?.menu ?? []).map((item) =>
+      item.action.kind === "command" ? item.action.command._tag : item.action.kind,
+    ),
+    reply: card?.reply?.kind ?? null,
+  });
+  const offered = (kind: "create" | "use") =>
+    crewOnCard({
+      proposal: proposal(kind),
+      pressed: false,
+      copies: null,
+      run: null,
+      short: null,
+      removed: false,
+      endedWhen: null,
+      mateName: "Fen",
+    });
+  const short = crewOnCard({
+    proposal: null,
+    pressed: false,
+    copies: null,
+    run: runOf({ state: "running" }, null),
+    short: { handle: "lead", words: null },
+    removed: false,
+    endedWhen: null,
+    mateName: "Fen",
+  });
+  expect([drawn(offered("create")), drawn(offered("use")), drawn(short)]).toEqual([
+    { presses: ["create:primary", "edit:secondary"], menu: ["notNow"], reply: null },
+    { presses: ["use:primary", "edit:secondary"], menu: ["alone"], reply: null },
+    { presses: [], menu: ["finish", "stop"], reply: "tell" },
+  ]);
 });

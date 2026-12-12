@@ -27,7 +27,7 @@ export default {
     {
       id: "propose-standing",
       group: "Proposed",
-      label: "A standing crew offered: Start with it, or the Mate alone",
+      label: "A standing crew offered: Start with it, Edit crew, the Mate alone behind ···",
     },
     {
       id: "propose-busy",
@@ -69,10 +69,14 @@ export default {
     {
       id: "short",
       group: "At work",
-      label: "The crew stopped short: the lead's last words, tell it, Finish, Stop",
+      label: "The crew stopped short: the lead's last words, tell it; Finish and Stop behind ···",
     },
     { id: "near", group: "At work", label: "A limit at 80 %: it comes up, alone" },
-    { id: "limit", group: "At work", label: "A limit reached: Keep going, Stop" },
+    {
+      id: "limit",
+      group: "At work",
+      label: "At its usage stop: Keep going its one press, Stop behind ···",
+    },
     { id: "opening", group: "Draft to Live", label: "Every piece in: the Mate opens its Draft" },
     { id: "draft", group: "Draft to Live", label: "The Draft opened: its number, Accept" },
     { id: "checking", group: "Draft to Live", label: "Accepted: its check runs in the card" },

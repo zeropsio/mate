@@ -14,7 +14,12 @@ import {
 import { CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
-import type { CrewRunDraftKey, CrewRunFrom, EnvironmentId } from "@t3tools/contracts";
+import type {
+  CrewRunDraftKey,
+  CrewRunFrom,
+  EnvironmentId,
+  ScopedThreadRef,
+} from "@t3tools/contracts";
 import {
   CREW_BRIEF_FILE,
   CREW_HOME_FILE,
@@ -22,10 +27,12 @@ import {
   renderCrewHome,
 } from "@t3tools/shared/crewHome";
 import { useMemo, useState } from "react";
+import { create } from "zustand";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { useServerConfigs } from "~/state/entities";
 import { withBrief } from "~/zerops/crew/crewHome";
+import { openCrewView } from "~/zerops/crew/crewTab";
 import { useCrew } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import {
@@ -210,3 +217,19 @@ export function useCrewRunOffer({
     start: () => void start(),
   };
 }
+
+/**
+ * The task cards the person put off (Not now, or the Mate alone instead of the crew offered), by
+ * Mate and card, while the page stays: each host of a card that offers a crew reads it.
+ */
+export const useCrewCardNotNow = create<{
+  readonly put: ReadonlySet<string>;
+  readonly putOff: (key: string) => void;
+}>()((set) => ({
+  put: new Set(),
+  putOff: (key) => set((state) => ({ put: new Set(state.put).add(key) })),
+}));
+
+/** Edit crew on a card that offers a standing crew: that crew, as it stands, in the Crew tab. */
+export const editStandingCrew = (threadRef: ScopedThreadRef, crewId: string): void =>
+  openCrewView(threadRef, { kind: "crew", crew: crewId });

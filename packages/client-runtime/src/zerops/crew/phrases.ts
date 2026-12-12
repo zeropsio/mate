@@ -275,10 +275,6 @@ export const CREW_RUN_PRESS = {
   startAgain: "Start again",
   startLine: "Opens how the run works; Start there begins it.",
   stop: "Stop",
-  stopLine: "Ends the run; what the builders made stays in their copies.",
-  /** Stop on a run for a Board task: HQ ends the task at the stop. */
-  stopTaskLine: "Ends the run and moves its Board task to Stopped; what the builders made stays.",
-  stopStartLine: "Ends the start; nothing was built yet.",
   /** On a run that stopped or ended with pieces left: a new run on them, how it works picked first. */
   finish: "Start again on what's left…",
   finishLine: "Starts the crew again on what is left; work in the builders' copies carries on.",

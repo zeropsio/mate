@@ -5,7 +5,8 @@
  * drawn everywhere, its name over its line-up at 44, each face at what it is at; then what the
  * card says and offers the reader, word for word and press for press; and under a rule the folds:
  * Pieces, every piece of the plan with who builds it and where it stands, Used, what the task used
- * of what it may use, and Brief, the task as its Mate wrote it for the crew. Once a Draft holds the
+ * of what it may use, and Brief, the task as its Mate wrote it for the crew. Its ··· holds the
+ * card's own quiet ways (Stop, Finish, Not now, the Mate alone). Once a Draft holds the
  * work, the change's own steps stand where the crew's words did (`change`).
  */
 import type { CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
@@ -151,6 +152,11 @@ export function CrewChangeSheet({
           <NumberChip number={change.number} size="sheet" />
         )
       }
+      // The card's ··· ways, the same in the card expanded.
+      menu={crew.menu.map((item) => ({
+        label: item.label,
+        onPress: () => actions.onMenu(item.action),
+      }))}
       onClose={onClose}
       title={title}
     >

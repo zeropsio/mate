@@ -30,6 +30,7 @@ import type { ThreadId, ZeropsAgentId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 
 import { TAKEN_TASK_PRESSES } from "../zerops/projectAutomation/taskBoard.logic";
+import { NOT_NOW } from "./ask.logic";
 import type { TaskHeadWay } from "../zerops/taskChapter.logic";
 import type { CrewCardJob } from "./crewCard.logic";
 import type { CrewReportFace } from "./CrewReport";
@@ -407,13 +408,6 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
     look: unfit === null ? "secondary" : "primary",
     disabled: false,
   };
-  const alone: CrewCardPress = {
-    act: { kind: "alone" },
-    label: crewAloneWord(proposal.mateName),
-    does: null,
-    look: "quiet",
-    disabled: false,
-  };
   const card: CrewOnCard = {
     ...base(name),
     offered: !pressed,
@@ -451,23 +445,27 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
     ...card,
     waits: true,
     notice: held === null ? null : { tone: "held", words: held, face: null },
+    // One filled press starts it; Edit crew, which starts nothing, beside it; the ways to put it
+    // off behind ···: Not now, or the Mate alone instead of the crew that stands.
     presses:
       unfit !== null
         ? [edit]
-        : proposal.kind === "create"
-          ? [
-              start,
-              edit,
-              ...proposal.signIns.map((agent): CrewCardPress => ({
-                act: { kind: "signIn", agentId: agent.agentId },
-                label: `Sign in to ${agent.name}…`,
-                does: null,
-                look: "secondary",
-                disabled: false,
-              })),
-            ]
-          : [start, alone],
-    menu: proposal.kind === "create" ? [{ label: "Not now", action: { kind: "notNow" } }] : [],
+        : [
+            start,
+            edit,
+            ...proposal.signIns.map((agent): CrewCardPress => ({
+              act: { kind: "signIn", agentId: agent.agentId },
+              label: `Sign in to ${agent.name}…`,
+              does: null,
+              look: "secondary",
+              disabled: false,
+            })),
+          ],
+    menu: [
+      proposal.kind === "create"
+        ? { label: NOT_NOW, action: { kind: "notNow" } }
+        : { label: crewAloneWord(proposal.mateName), action: { kind: "alone" } },
+    ],
   };
 }
 
@@ -689,27 +687,11 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
         choices: [],
         placeholder: CREW_TASK_WORDS.tellField(leadName),
       },
-      presses: [
-        {
-          act: finish?.action ?? { kind: "finish" },
-          label: CREW_PROCESS_WORDS.finishRun,
-          does: CREW_PROCESS_WORDS.finishRunTip(input.mateName),
-          look: "secondary",
-          disabled: false,
-        },
-        ...(stop === undefined
-          ? []
-          : [
-              {
-                act: stop.action,
-                label: CREW_RUN_PRESS.stop,
-                does: CREW_RUN_PRESS.stopLine,
-                look: "quiet" as const,
-                disabled: false,
-              },
-            ]),
+      // The field tells the lead how to go on; Finish and Stop stand behind ···.
+      menu: [
+        { label: CREW_PROCESS_WORDS.finishRun, action: finish?.action ?? { kind: "finish" } },
+        ...(stop === undefined ? [] : [stop]),
       ],
-      menu: [],
       word: CREW_TASK_WORDS.stoppedShortBare(leadName).replace(/\.$/u, ""),
     };
   }

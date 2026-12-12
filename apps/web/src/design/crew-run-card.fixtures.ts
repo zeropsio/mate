@@ -494,7 +494,7 @@ export const CREW_RUN_CARD_STATES = {
     }),
   ),
   limit: state(
-    "Paused at a limit: Keep going, Stop",
+    "Paused at a limit: Keep going, Stop behind ···",
     crew({
       run: { ...RUN, state: "paused", reason: "usage", usagePercent: 80, pausedAt: at("09:42") },
       board: tasks(pieces(1, 8, "landed"), pieces(9, 17, "queued")),

@@ -371,24 +371,32 @@ it("AK35: A crew run card counts the lead's own question for the person as what 
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     if (stops !== null && input.stops) →     if (stops !== null && !input.stops)
-it("AK42: A crew run card offers Stop while its run waits, paused or at a limit, beside Keep going, as its menu offers it while it runs, and none once the run is over; breaks: a run that paused itself because a login it needs is not signed in offers only Resume, and the person cannot end it", () => {
-  const menu = (run: CrewRun) => {
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |           ...stopOf(on.id), →           ...(phase === "running" ? stopOf(on.id) : []),
+it("AK-STOPMENU: A crew run card offers Stop behind ··· wherever its run can be stopped — at work, paused, or at its usage stop, where Keep going is its one press — never as a press beside another, and none once the run is over; breaks: Stop stands beside Keep going as a second press, or a run that paused itself offers only Keep going and the person cannot end it", () => {
+  const drawn = (run: CrewRun) => {
     const card = crewRunCard(input(crewOn({ run })));
-    return [
-      ...(card?.menu.map((item) => item.label) ?? []),
-      ...(card?.beside === null || card?.beside === undefined ? [] : [card.beside.label]),
-    ];
+    return {
+      menu: card?.menu.map((item) => item.label) ?? [],
+      beside: card?.beside ?? null,
+    };
   };
   // What a running run's menu holds is its Stop.
-  const [stop] = menu(RUN);
-  const stops = (run: CrewRun) => stop !== undefined && menu(run).includes(stop);
+  const [stop] = drawn(RUN).menu;
+  const stops = (run: CrewRun) => {
+    const { menu, beside } = drawn(run);
+    return { menu: stop !== undefined && menu.includes(stop), beside };
+  };
   expect({
-    running: crewRunCard(input(crewOn({ run: RUN })))?.menu.length,
+    running: drawn(RUN).menu.length,
     paused: stops({ ...RUN, state: "paused", reason: "person" }),
     atLimit: stops({ ...RUN, state: "paused", reason: "usage" }),
-    over: stops({ ...RUN, state: "stopped" }),
-  }).toEqual({ running: 1, paused: true, atLimit: true, over: false });
+    over: stops({ ...RUN, state: "stopped" }).menu,
+  }).toEqual({
+    running: 1,
+    paused: { menu: true, beside: null },
+    atLimit: { menu: true, beside: null },
+    over: false,
+  });
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |     return { handle: need.handle, taskId: need.taskId, choices: need.choices ?? [] }; →     return { handle: need.handle, taskId: need.taskId, choices: [] };

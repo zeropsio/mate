@@ -4,8 +4,9 @@
  * crew the Mate proposes for it — its name, its line-up (a face opens that crewmate's job), what
  * this task may use — and one press, *Create crew and start*, with Edit crew (the crew in the Crew
  * tab, which the card follows; while the tab holds it the card offers nothing the tab offers) and
- * Not now. Where one of the Mate's crews stands the card offers it instead (*Start with* it,
- * `crewToUse`): a free one first, else a busy one, whose task then waits as its Up next. The press
+ * Not now behind ···. Where one of the Mate's crews stands the card offers it instead (*Start with*
+ * it, `crewToUse`): a free one first, else a busy one, whose task then waits as its Up next; its
+ * Edit crew opens that crew in the Crew tab, and the Mate alone stands behind ···. The press
  * turns the card into the task's own where it stands: the builders' copies being made, the lead's
  * plan, the pieces, and on as every piece of work goes. A crew is never a card of its own.
  */
@@ -28,8 +29,6 @@ import {
   type CrewPlaces,
 } from "@t3tools/shared/crewHome";
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
-
-import { create } from "zustand";
 
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import { useServerConfigs } from "~/state/entities";
@@ -78,7 +77,7 @@ import { SightedCard } from "./SightedCard";
 import { TaskHeadWays, type TaskWaysRead } from "../zerops/MateTaskCard";
 import { crewTaskCardId } from "../chat/conversationCards.logic";
 import type { CrewProposal } from "./crewOnCard.logic";
-import { useCrewTaskFrame } from "./useCrewTaskCard";
+import { editStandingCrew, useCrewCardNotNow, useCrewTaskFrame } from "./useCrewTaskCard";
 
 const NO_PROVIDERS: ReadonlyArray<ServerProvider> = [];
 
@@ -265,6 +264,14 @@ function CrewAskCard({
         seated: (follows?.members.length ?? 0) > 0,
       }) === "written" && crewTabShown,
   });
+  // The crew this card made stands, its start never taken: it is offered as any standing crew is.
+  const made = hold.kind === "made" && step.kind !== "setup";
+  const offers =
+    made ||
+    (hold.kind === "offer" &&
+      (step.kind === "propose" || step.kind === "use" || step.kind === "edited"));
+  // A crew that stands is what the card offers: its Start with, and Edit opens it as it stands.
+  const offersStanding = made || step.kind === "use";
   // The standing crew where it is this card's or the one offered; else the crew it proposes.
   const standingShown = step.kind === "use" || ours;
   // Every crewmate the Mate's crews seat: one the card proposes beyond them is new to the Mate.
@@ -325,9 +332,16 @@ function CrewAskCard({
     if (!created) setRefused(crewPressFailedWords(commands.lastFailure()));
   };
 
-  /** Edit: this card's crew in the crew home, then the Crew tab on it; the card follows it. */
+  /**
+   * Edit: a standing crew offered opens in the Crew tab as it stands; a crew proposed is written
+   * into the crew home first, and the card follows it there.
+   */
   const edit = async () => {
     setRefused(null);
+    if (offersStanding) {
+      editStandingCrew(threadRef, crewId);
+      return;
+    }
     if (follows === null) {
       const files = { files: renderCrewHome(definition) };
       const written =
@@ -383,18 +397,12 @@ function CrewAskCard({
     });
   };
 
-  // The crew this card made stands, its start never taken: it is offered as any standing crew is.
-  const made = hold.kind === "made" && step.kind !== "setup";
-  const offers =
-    made ||
-    (hold.kind === "offer" &&
-      (step.kind === "propose" || step.kind === "use" || step.kind === "edited"));
   const proposal: CrewProposal | null = !offers
     ? null
     : {
         name: standingShown ? (snapshot?.crew?.name ?? definition.name) : definition.name,
-        kind: made || step.kind === "use" ? "use" : "create",
-        atWork: (made || step.kind === "use") && crewRunActive(snapshot?.run ?? null),
+        kind: offersStanding ? "use" : "create",
+        atWork: offersStanding && crewRunActive(snapshot?.run ?? null),
         seats,
         you: reviewer,
         jobs: step.kind === "propose" ? crewCardJobs(definition.members, providers) : null,
@@ -510,12 +518,3 @@ function CrewAskCard({
     </>
   );
 }
-
-/** Cards the person put off with Not now, by Mate and card, while the page stays. */
-const useCrewCardNotNow = create<{
-  readonly put: ReadonlySet<string>;
-  readonly putOff: (key: string) => void;
-}>()((set) => ({
-  put: new Set(),
-  putOff: (key) => set((state) => ({ put: new Set(state.put).add(key) })),
-}));

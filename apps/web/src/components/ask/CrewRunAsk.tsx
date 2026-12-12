@@ -1,12 +1,14 @@
 /**
  * A Mate's crew run ask (`crew-run` fence) as its task's lifecycle card (`CrewRunChangeCard`): the
  * task in its goal's own words, the Mate's crew offered for it with what this task may use, and
- * one press, Start with <crew>, which saves the goal as the crew's brief and starts the crew on it
+ * one press, Start with <crew>, with Edit crew (that crew in the Crew tab) beside it and the Mate
+ * alone behind ···; Start with saves the goal as the crew's brief and starts the crew on it
  * from this conversation, which the run reports to when it ends. The run names this card, so the
  * card follows it in place (`crewRunCard`) to how it ended. A card in a taken Board task's chapter
  * is that task's, and Start names it (`crewRunFrom`). It is for the crew its fence names, and with
  * several crews and none named the person picks on the card (`crewRunCrewOf`).
  */
+import { crewAloneWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { type ReactNode, use, useMemo, useState } from "react";
 
@@ -19,7 +21,13 @@ import { CrewRunChangeCard, useCrewRunCard, useCrewTaskCardHold } from "./CrewRu
 import { SightedCard } from "./SightedCard";
 import { TaskHeadWays, type TaskWaysRead } from "../zerops/MateTaskCard";
 import { crewTaskCardId } from "../chat/conversationCards.logic";
-import { saveCrewGoal, useCrewRunOffer, useCrewTaskFrame } from "./useCrewTaskCard";
+import {
+  editStandingCrew,
+  saveCrewGoal,
+  useCrewCardNotNow,
+  useCrewRunOffer,
+  useCrewTaskFrame,
+} from "./useCrewTaskCard";
 import { crewDraftLine } from "./crewAsk.logic";
 import { crewRunBase } from "@t3tools/client-runtime/zerops/crew/crewRunBase";
 import { type CrewRunAsk, crewRunBrief, crewRunFrom, parseCrewRunAsk } from "./crewRunAsk.logic";
@@ -81,7 +89,8 @@ function CrewRunAskCard({
   const offers = held.hold.kind === "offer";
   const crewId = offers ? offered.feed : held.feed;
   const pick = offers && offered.crew.kind === "pick" ? offered.crew.crews : undefined;
-  const run = useCrew(environmentId, crewId).snapshot?.run;
+  const shown = useCrew(environmentId, crewId).snapshot;
+  const run = shown?.run;
   const ours = run?.ask === ask.key ? run : undefined;
   const draft = crewDraftLine(
     ours === undefined
@@ -116,6 +125,9 @@ function CrewRunAskCard({
     where: draft,
   });
   const frame = useCrewTaskFrame(environmentId);
+  // Put off with the Mate alone: the card settles to its row and offers nothing.
+  const putOffKey = `${environmentId}:${ask.key}`;
+  const putOff = useCrewCardNotNow((state) => state.put.has(putOffKey));
   const drawn = (taskWays: TaskWaysRead | undefined) => (
     <CrewRunChangeCard
       {...actions}
@@ -125,10 +137,15 @@ function CrewRunAskCard({
       onPropose={(act) => {
         if (act.kind === "use") offer.start();
         if (act.kind === "pick") setPicked(act.crewId);
+        // The crew offered, as it stands, in the Crew tab.
+        if (act.kind === "edit" && shown?.crewId !== undefined)
+          editStandingCrew(threadRef, shown.crewId);
+        if (act.kind === "alone") useCrewCardNotNow.getState().putOff(putOffKey);
       }}
       pick={pick}
       pressed={offer.pressed}
       proposal={offers ? offer.proposal : null}
+      putOff={offers && putOff ? crewAloneWord(frame.mate.name) : null}
       refused={offer.refused ?? refused}
       removed={held.removed}
       // A task taken from the Board keeps its own title; a chat's is its goal's first words.

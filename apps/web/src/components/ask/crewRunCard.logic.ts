@@ -594,19 +594,12 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
         menu: stopOf(ownStart?.run ?? ownRun?.id),
       };
     case "late":
+      // Its Stop stands behind ···, as every run's does.
       return {
         ...base,
         waits,
         say: waits === null ? notice(standing.say, "held") : null,
-        press:
-          ownStart?.run === undefined
-            ? null
-            : press(
-                CREW_RUN_PRESS.stop,
-                CREW_RUN_PRESS.stopStartLine,
-                { kind: "command", command: { _tag: "stop", runId: ownStart.run } },
-                "secondary",
-              ),
+        menu: stopOf(ownStart?.run),
       };
     default:
       return ownRun === null ? null : runCard(ownRun);
@@ -719,11 +712,10 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
             )
           : null;
     // A run that waits can be stopped as one that runs can: paused by a person, at a limit, or
-    // because a login it needs is not signed in, Resume must never be its only way on.
+    // because a login it needs is not signed in, Resume must never be its only way on. Stop and
+    // Finish stand behind ··· in every state, never as a press beside another.
     const stoppable =
       phase === "running" || phase === "planning" || phase === "paused" || phase === "limit";
-    // Stop stands beside Keep going where the run waits at a limit or a pause, never twice.
-    const stopsBeside = (phase === "paused" || phase === "limit") && waits !== null;
     const menu: ReadonlyArray<CrewRunMenuItem> = stoppable
       ? [
           // Should its lead be about to finish a run with every piece in, the reader may first; a
@@ -731,7 +723,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           ...((allIn && !standing.finishIsReaders && runs) || (waits?.kind === "idle" && runs)
             ? [{ label: CREW_PROCESS_WORDS.finishRun, action: finishRun }]
             : []),
-          ...(stopsBeside ? [] : stopOf(on.id)),
+          ...stopOf(on.id),
         ]
       : finish !== null
         ? [{ label: finish.label, action: { kind: "finish" } }]
@@ -764,7 +756,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
       say,
       waits,
       press: thePress,
-      beside: besidePress(stopsBeside ? on.id : null),
+      beside: besidePress(),
       reply: replyOf(),
       menu,
       fold: placed.length === 0 ? "crew" : "pieces",
@@ -778,16 +770,9 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
 
   /**
    * What stands beside the press: Not now beside Show it, Drop it beside a stopped run's piece
-   * to review, Ask the lead to change its plan, Stop beside Keep going.
+   * to review, Ask the lead to change its plan.
    */
-  function besidePress(stops: string | null): CrewRunPress | null {
-    if (stops !== null && input.stops)
-      return press(
-        CREW_RUN_PRESS.stop,
-        ownRun?.from?.task === undefined ? CREW_RUN_PRESS.stopLine : CREW_RUN_PRESS.stopTaskLine,
-        { kind: "command", command: { _tag: "stop", runId: stops } },
-        "secondary",
-      );
+  function besidePress(): CrewRunPress | null {
     if (
       waits?.kind === "review" &&
       waits.taskId !== null &&
