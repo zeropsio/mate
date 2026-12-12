@@ -51,6 +51,7 @@ import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Chip } from "~/components/ui/chip";
 import { Dot } from "~/components/ui/dot";
+import { Failure } from "~/components/ui/failure";
 import { Group } from "~/components/ui/group";
 import {
   Menu,
@@ -66,6 +67,7 @@ import { StopGlyph, type StopGlyphTone, type StopIndex } from "~/components/ui/s
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
+import type { ActView } from "~/zerops/act";
 import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
 import {
   type CrewCardAct,
@@ -94,6 +96,8 @@ export interface ChangeCardProps {
   readonly onOpen: () => void;
   readonly onPress: (act: ProcessAct) => void;
   readonly onStop?: (() => void) | undefined;
+  /** The Stop as an act (`actView`): its words, its hold, its wait cue and the line under it. */
+  readonly stopAct?: ActView | undefined;
   readonly onCopyLink?: (() => void) | undefined;
   /** Drop's confirmation, where HQ offers the reader Drop. */
   readonly onDrop?: (() => void) | undefined;
@@ -661,6 +665,7 @@ function OpenCard({
   onOpen,
   onPress,
   onStop,
+  stopAct,
   onCopyLink,
   onDrop,
   onRelated,
@@ -816,12 +821,23 @@ function OpenCard({
                 />
                 {leads || onStop === undefined || !model.stoppable ? null : (
                   <Text className="flex shrink-0 items-center" render={<span />} variant="remark">
-                    <InlineButton onClick={onStop} tone="muted">
-                      <SquareIcon className="fill-current" /> {CHANGE_CARD_WORDS.stop}
+                    <InlineButton disabled={stopAct?.busy} onClick={onStop} tone="muted">
+                      <SquareIcon
+                        className={cn("fill-current", stopAct?.cue && "animate-clock-breathe")}
+                      />{" "}
+                      {stopAct?.word ?? CHANGE_CARD_WORDS.stop}
                     </InlineButton>
                   </Text>
                 )}
               </div>
+            )}
+            {/* The Stop's own line: its failure where it was pressed, or what is known of it. */}
+            {leads || stopAct === undefined ? null : stopAct.failure !== null ? (
+              <Failure cause={stopAct.failure} role="status" size="line" />
+            ) : stopAct.line === null ? null : (
+              <Text role="status" variant="remark">
+                {stopAct.line}
+              </Text>
             )}
             {!leads ? null : <CrewPresses actions={crewActions} crew={crew} />}
             {leads || model.presses.length === 0 ? null : (

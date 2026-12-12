@@ -53,7 +53,7 @@ import { crewOfReportedDraft } from "@t3tools/client-runtime/zerops/crew/crewTas
 import { type CrewOnCard, crewAtRest } from "../ask/crewOnCard.logic";
 import { useWorkChange } from "../../zerops/useAppWork";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
-import { useStopPreviewBuild } from "../../zerops/useStopPreviewBuild";
+import { usePreviewStop } from "../../zerops/previewStop";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { changeCardId } from "../ask/askReveal";
 import { SightedCard } from "../ask/SightedCard";
@@ -239,7 +239,8 @@ function useChangePresses({
   const askMate = useAskMate();
   const navigate = useNavigate();
   const mateSettings = useMateSettingsLocation(link.appId, mateProjectId);
-  const stop = useStopPreviewBuild();
+  const pin = change.status.stop;
+  const stop = usePreviewStop(link, pin);
   const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
   const review = useChangeReviewRead(link);
   const work = useWorkChange(link.appId, link);
@@ -310,15 +311,14 @@ function useChangePresses({
     unarchives && repoOrgId !== null ? { orgId: repoOrgId, appId: link.appId } : null,
     UNREAD_REPOSITORIES,
   );
-  const pin = change.status.stop;
   const onAct = (act: ProcessPress["act"]) => {
     const opens = stepPressOpens(act, link.appId);
     if (opens !== undefined) return openReview(opens);
     if (CARD_PRESSES[act] !== undefined) return write(act);
     switch (act) {
       case "stop-check":
-        if (stop === undefined || pin === undefined) return openReview(target);
-        return void stop(link, pin);
+        if (stop === undefined) return openReview(target);
+        return stop.press();
       case "drop":
         return openReview(target, { confirmDrop: true });
       case "ask-to-change":
@@ -358,7 +358,8 @@ function useChangePresses({
     mayDrop: reviewed?.actions.some((action) => action.press === "drop") === true,
     onAct,
     fixMain,
-    canStop: stop !== undefined && pin !== undefined,
+    canStop: stop !== undefined,
+    stopView: stop?.view,
   };
 }
 
@@ -555,7 +556,7 @@ function PressingChatChangeCard({
   const openReview = useOpenReview();
   const hqAddress = useHqAddress();
   const { copyToClipboard } = useCopyToClipboard({ target: "link" });
-  const { pressing, heldOf, said, mayDrop, onAct, fixMain, canStop } = useChangePresses({
+  const { pressing, heldOf, said, mayDrop, onAct, fixMain, canStop, stopView } = useChangePresses({
     card,
     change,
     mateProjectId,
@@ -577,6 +578,7 @@ function PressingChatChangeCard({
       onOpen={() => openReview(target)}
       onPress={onAct}
       onStop={canStop ? () => onAct("stop-check") : undefined}
+      stopAct={stopView}
       heldOf={heldOf}
       pressing={pressing !== undefined}
       process={process}

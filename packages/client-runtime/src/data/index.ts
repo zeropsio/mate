@@ -348,6 +348,7 @@ export { readProposalDecisions } from "./adapters/hqProposalDecisions.ts";
 export { readVaultOffers } from "./adapters/hqVaultOffers.ts";
 export { recordedEnvironment } from "./projections/recordedEnvironment.ts";
 export { operationProgress } from "./projections/operation.ts";
+export { actState, type ActEnd, type ActState } from "./projections/act.ts";
 export type { OperationProgress } from "../zerops/operationProgress.ts";
 export { operationResult } from "./model.ts";
 export { operationEnd, type OperationEnd } from "./projections/operationEnd.ts";

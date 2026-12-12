@@ -15,6 +15,9 @@ import {
   waitForOperationApplied,
   repositoryPress,
   type RepositoryPressRead,
+  actState,
+  type ActEnd,
+  type ActState,
   type AccountStore,
   type CreationRead,
   type HqGitCandidateIntent,
@@ -86,6 +89,12 @@ export interface AccountOperations {
    * It is the owner's reading (`repositoryPress`), so no row keeps its own idea of "working".
    */
   readonly progressOf: (intent: PressIntent) => Atom.Atom<RepositoryPressRead | null>;
+  /**
+   * Where this intent's last press stands as an act that ends on `end` (`actState`); `null`
+   * before any, or once another body was pressed on its subject. The one state a surface draws a
+   * press from.
+   */
+  readonly actOf: (intent: PressIntent, end: ActEnd) => Atom.Atom<ActState | null>;
   /**
    * Asks the owner again after a lost answer — by its facts where it keeps no ids: never a send.
    * What it cannot tell yet stays uncertain.
@@ -204,13 +213,16 @@ export function accountOperations(
       readonly projectId?: string;
       readonly appId?: string;
       readonly repo?: string;
+      readonly link?: { readonly appId: string; readonly number: number };
     };
     return JSON.stringify([
       currentAccountEpoch(),
       body.kind,
       body.orgId ?? null,
-      body.projectId ?? body.appId ?? null,
+      body.projectId ?? body.appId ?? body.link?.appId ?? null,
       ...(body.repo === undefined ? [] : [body.repo]),
+      // A change's press acts on that change, not on its whole application.
+      ...(body.link === undefined ? [] : [body.link.number]),
     ]);
   };
   const attempts = Atom.family((subject: string) =>
@@ -247,8 +259,21 @@ export function accountOperations(
       return get(store.data.project(repositoryPress, { requestId: attempt.id, orgId }));
     }),
   );
+  const actOf = Atom.family((key: string) =>
+    Atom.make((get): ActState | null => {
+      const [subject, end, body] = JSON.parse(key) as [string, ActEnd, string];
+      const attempt = get(attempts(subject));
+      // Only this intent's own press: another body on the subject is another act's.
+      if (attempt === null || attempt.body !== body) return null;
+      const { orgId } = JSON.parse(attempt.body) as { readonly orgId?: string };
+      if (orgId === undefined) return null;
+      return get(store.data.project(actState, { requestId: attempt.id, orgId, end }));
+    }),
+  );
   return {
     pressId,
+    actOf: (intent, end) =>
+      actOf(JSON.stringify([subjectOf(intent), end, JSON.stringify(bodyOf(intent))])),
     press: async (intent) => {
       const { requestId } = pressId(intent);
       if (stageOf(requestId) === "unknown")
