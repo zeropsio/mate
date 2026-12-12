@@ -782,15 +782,23 @@ const refusedUsageTry = (run: RunRecord): boolean =>
 
 /**
  * Where a usage limit cut a card's work and the card went on, one wait each: from the run the limit
- * ended to the run that went on, the tries the limit refused again inside it.
+ * ended to the run that went on, the tries the limit refused again inside it, and the agent it went
+ * on with where that was another agent than the one the limit held (`RunAgent.switched`).
  */
 function limitWaitsOf(runs: ReadonlyArray<RunRecord>): ReadonlyArray<EngineLimitWait> {
   return runs.flatMap((run, index) => {
     if (refusedUsageTry(run) || run.end?.kind !== "usage-limit" || run.endedAt === null) return [];
     const next = runs.slice(index + 1).find((later) => !refusedUsageTry(later));
-    return next?.startedAt == null
-      ? []
-      : [{ runId: next.id, from: run.endedAt, to: next.startedAt }];
+    if (next?.startedAt == null) return [];
+    const on = next.agent?.switched === true ? agentNameOf(next.agent.driver) : null;
+    return [
+      {
+        runId: next.id,
+        from: run.endedAt,
+        to: next.startedAt,
+        ...(on === null ? {} : { on }),
+      },
+    ];
   });
 }
 
@@ -1627,6 +1635,8 @@ export interface EngineLimitWait {
   readonly runId: string;
   readonly from: number;
   readonly to: number;
+  /** The agent the work went on with, by its name, where it was not the one the limit held. */
+  readonly on?: string;
 }
 
 /** A card's typed runs, and the conversation verdict when the row names that card. */
@@ -1638,8 +1648,10 @@ export interface EngineRunCard {
   readonly liveCalls: ReadonlyArray<EngineLiveCall>;
   readonly openerMessageId?: string;
   /**
-   * The agent its runs ran on, by its name ("Grok"), where they ran on another agent than the run
-   * before them (`RunAgent.switched`), as the engine says it whichever runs are loaded.
+   * The agent its latest run ran on, by its name ("Grok"), where one of its runs ran on another
+   * agent than the run before it (`RunAgent.switched`), as the engine says it whichever runs are
+   * loaded: a card a usage limit held on one agent and that went on with another names the one
+   * that ran.
    */
   readonly agent?: string;
   readonly state?: ConversationRow["state"];
@@ -1738,8 +1750,9 @@ export const engineRunCards: Projection<
         }));
       if (card.runs.at(-1)?.state === "ended" && helpers + commands > 0)
         card.waitsOn = { helpers, commands };
-      const ranOn = card.runs.find((run) => run.agent !== undefined)?.agent;
-      const agent = ranOn?.switched === true ? agentNameOf(ranOn.driver) : null;
+      const ranOn = card.runs.findLast((run) => run.agent !== undefined)?.agent;
+      const switched = card.runs.some((run) => run.agent?.switched === true);
+      const agent = ranOn !== undefined && switched ? agentNameOf(ranOn.driver) : null;
       if (agent !== null) card.agent = agent;
       const first = card.runs[0];
       if (first?.trigger.kind !== "person") continue;

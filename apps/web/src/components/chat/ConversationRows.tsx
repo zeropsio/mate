@@ -1057,7 +1057,7 @@ export function PauseBlock({
     return (
       <div data-conversation-pause={pause} role="status">
         <EventShell at={row.resumedAt!} icon={<CheckIcon />} timestampFormat={timestampFormat}>
-          {`${speaker.name} picked the work up ${spokenMoment(row.resumedAt!, timestampFormat)}`}
+          {`${speaker.name} picked the work up${row.resumedOn === undefined ? "" : ` on ${row.resumedOn}`} ${spokenMoment(row.resumedAt!, timestampFormat)}`}
         </EventShell>
       </div>
     );

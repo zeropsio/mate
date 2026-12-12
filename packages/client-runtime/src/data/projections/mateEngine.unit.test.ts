@@ -608,7 +608,7 @@ it("PJ-FOLLOW-UP-NAMED: A note that went to another Mate as a later follow-up to
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |       const agent = ranOn?.switched === true ? agentNameOf(ranOn.driver) : null; →       const agent = ranOn !== undefined ? agentNameOf(ranOn.driver) : null;
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |       const agent = ranOn !== undefined && switched ? agentNameOf(ranOn.driver) : null; →       const agent = ranOn !== undefined ? agentNameOf(ranOn.driver) : null;
 it("PJ-RUNAGENT: A run's card names the agent its runs ran on only where they ran on another agent than the run before them, as their record says, whichever runs are loaded; a card on the same agent, or whose runs name none, names none; breaks: after a reload a turn written on Claude Code reads only its time, and after Load earlier turns the same turn reads on Claude Code", () => {
   const state = held({
     runs: [
@@ -644,4 +644,30 @@ it('PJ-SENDWAITS: A message sent while a run works waits behind it, queued from 
   expect(
     cases.map(([standing, attachments, own]) => engineSendWaits(standing, { attachments, own })),
   ).toEqual(cases.map((row) => row[3]));
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |       const ranOn = card.runs.findLast((run) => run.agent !== undefined)?.agent; →       const ranOn = card.runs.find((run) => run.agent !== undefined)?.agent;
+it("PJ-RANON: A card a usage limit held on one agent that went on with another names the agent that ran, and its wait names it too; breaks: Codex answers under a head that reads on Claude Code, and the limit reads as waited out", () => {
+  const state = held({
+    runs: [
+      engineRun("thread-ada", 1, {
+        agent: { driver: "claudeAgent", switched: true },
+        endedAt: ms(1_000),
+        end: { kind: "usage-limit", resetsAt: 9 },
+      }),
+      engineRun("thread-ada", 2, {
+        agent: { driver: "codex", switched: true },
+        trigger: { kind: "wake", cause: "usage-resume", wakeId: null },
+        joins: run1 as RunRecord["joins"],
+        startedAt: ms(4_000),
+        endedAt: ms(9_000),
+      }),
+    ],
+    items: [personItem(run1, 1, "Greet me")],
+  });
+  const card = engineRunCards.derive(readsOfState(state), key)?.[run1];
+  expect([card?.agent, card?.limitWaits]).toEqual([
+    "Codex",
+    [{ runId: "thread-ada/r/2", from: 1_000, to: 4_000, on: "Codex" }],
+  ]);
 });

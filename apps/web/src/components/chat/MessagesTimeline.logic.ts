@@ -809,6 +809,8 @@ type MessagesTimelineRowBody =
       window?: string;
       /** When the Mate picked up again, once it has. */
       resumedAt: string | null;
+      /** The agent it picked the work up on, where that was not the one the limit held. */
+      resumedOn?: string;
       /** Attempts the same limit refused after this one. */
       held: number;
       /** The limit refused the turn before it did anything: it never started. */
@@ -2222,6 +2224,8 @@ export function thoughtParagraphs(text: string): string[] {
 function stretchRecord(input: {
   stretch: Stretch;
   answer: MessageEntry | null;
+  /** The entries that say a usage limit in the provider's own words: its pause tells them. */
+  limitTold: ReadonlySet<object>;
   /** The card's earlier runs' answers: drawn under it, never lines of its chat. */
   earlierAnswers: ReadonlyArray<MessageEntry>;
   writing: MessageEntry | null;
@@ -2441,7 +2445,9 @@ function stretchRecord(input: {
         continue;
       }
       flush(entry.createdAt);
-      if (!saysNothing(entry.message)) {
+      // A provider's own words of its usage limit are its pause's to tell, in the person's time:
+      // never a line of the work as well.
+      if (!saysNothing(entry.message) && !input.limitTold.has(entry)) {
         push({
           kind: "note",
           key: `note:${entry.id}`,
@@ -2900,6 +2906,7 @@ function batchReads(
 function recordReads(input: {
   stretch: Stretch;
   answer: MessageEntry | null;
+  limitTold: ReadonlySet<object>;
   earlierAnswers: ReadonlyArray<MessageEntry>;
   writing: MessageEntry | null;
   brokeOffEntryId: string | null;
@@ -2914,6 +2921,7 @@ function recordReads(input: {
     stretch.startedAt,
     stretch.endedAt,
     input.answer,
+    ...input.limitTold,
     ...input.earlierAnswers,
     input.writing,
     input.brokeOffEntryId,
@@ -3388,6 +3396,26 @@ export function deriveMessagesTimelineRows(input: {
       if (value.row === openPause) pauseByTurnKey.set(key, { row: resumed });
     openPause = null;
   };
+  // The card the limit held went on by itself, its own runs after the limit (a resume, a probe,
+  // or the person's Continue on another agent): picked up when that run started, on the agent it
+  // ran on, never only once a later turn runs.
+  const settleWithinCard = (turn: (typeof structure.turns)[number]) => {
+    if (openPause === null) return;
+    const card = input.runCards[turn.turnId ?? ""];
+    const wait = card?.limitWaits.at(-1);
+    if (card === undefined || wait === undefined || card.runs.at(-1)?.end?.kind === "usage-limit")
+      return;
+    const index = pauseRows.indexOf(openPause);
+    const resumed = {
+      ...openPause,
+      resumedAt: new Date(wait.to).toISOString(),
+      ...(wait.on === undefined ? {} : { resumedOn: wait.on }),
+    };
+    pauseRows[index] = resumed;
+    for (const [key, value] of pauseByTurnKey)
+      if (value.row === openPause) pauseByTurnKey.set(key, { row: resumed });
+    openPause = null;
+  };
   for (const turn of structure.turns) {
     if (turn.limit === null) {
       const didWork = turn.stretches.some((stretch) => stretch.entries.length > 0) || turn.live;
@@ -3409,6 +3437,7 @@ export function deriveMessagesTimelineRows(input: {
         if (value.row === openPause) pauseByTurnKey.set(key, { row: grown });
       openPause = grown;
       if (turn.span.opener === null) foldedTurnKeys.add(turn.key);
+      settleWithinCard(turn);
       continue;
     }
     const provider = turn.limit.provider;
@@ -3427,6 +3456,7 @@ export function deriveMessagesTimelineRows(input: {
     pauseRows.push(row);
     pauseByTurnKey.set(turn.key, { row });
     openPause = row;
+    settleWithinCard(turn);
   }
 
   const landedByTurnKey = new Map<
@@ -3841,7 +3871,14 @@ export function deriveMessagesTimelineRows(input: {
         ? null
         : turn.answer;
     const pause = pauseByTurnKey.get(turn.key)?.row ?? null;
-    const pausedHere = pause !== null || turn.limitOnly;
+    // A card the limit held that went on by its own runs (`settleWithinCard`) is no pause here: it
+    // ran, its head says on what, and its pause, picked up, stands before it.
+    const heldCard = input.runCards[turn.turnId ?? ""];
+    const wentOn =
+      heldCard !== undefined &&
+      heldCard.limitWaits.length > 0 &&
+      heldCard.runs.at(-1)?.end?.kind !== "usage-limit";
+    const pausedHere = !wentOn && (pause !== null || turn.limitOnly);
 
     // What the person sent into the run while it went on stands on the page,
     // in the order it was sent, and the run's card stays whole under it, as a
@@ -3888,6 +3925,7 @@ export function deriveMessagesTimelineRows(input: {
       const recordInput = {
         stretch,
         answer: turn.answer,
+        limitTold: turn.limitTold,
         earlierAnswers: turn.earlierAnswers,
         writing: turn.writing,
         brokeOffEntryId: turn.brokeOff?.entryId ?? null,
@@ -3920,6 +3958,8 @@ export function deriveMessagesTimelineRows(input: {
       const from = new Date(wait.from).toISOString();
       const to = new Date(wait.to).toISOString();
       limitWaitMs += Math.max(0, wait.to - wait.from);
+      // Gone on with another agent, it waited for nothing: its pause says where it went on.
+      if (wait.on !== undefined) return;
       const at = items.findIndex((item) => Date.parse(item.at) >= wait.to);
       items.splice(at === -1 ? items.length : at, 0, {
         kind: "event",
@@ -4028,6 +4068,9 @@ export function deriveMessagesTimelineRows(input: {
     const named = placement.drafts
       .get(turn.key)
       ?.filter((draft) => runWoke?.kind !== "notice" || draft.number !== runWoke.about.number);
+    // The pause a card went on from says where it was picked up, over the card that went on.
+    const pauseRow = pause !== null && !(carded && chatted && !refusedOnly) ? pause : null;
+    if (wentOn && pauseRow !== null) rows.push(pauseRow);
     rows.push(...exchanges);
     const { personMs, ...waited } = waitedOn(turn);
     const engineRan = engineCard === undefined ? undefined : engineRanSoFar(engineCard.runs);
@@ -4307,11 +4350,12 @@ export function deriveMessagesTimelineRows(input: {
           };
     // A provider pause owns its stage where the limit refused the turn before it did anything; a
     // card the limit cut holds its pause itself (B5).
-    if (pause !== null && !(carded && chatted && !refusedOnly)) rows.push(pause);
+    if (!wentOn && pauseRow !== null) rows.push(pauseRow);
     // What the Mate published for the person stands right above its answer, outside the card.
     for (const page of pages) rows.push(page);
     // Each earlier run's answer stays under the card where it stood; the latest follows them.
-    for (const earlier of turn.earlierAnswers)
+    for (const earlier of turn.earlierAnswers) {
+      if (turn.limitTold.has(earlier)) continue;
       rows.push({
         kind: "message",
         id: earlier.id,
@@ -4322,6 +4366,7 @@ export function deriveMessagesTimelineRows(input: {
         imageOnly: false,
         showAssistantMeta: true,
       });
+    }
     const turnIds = new Set([turn.turnId, ...turn.stretches.map((stretch) => stretch.turnId)]);
     // What it asked the person for, in the order it asked: each its own card under the answer,
     // where it stays through its life — answered, put off or replaced, only its presses turn into

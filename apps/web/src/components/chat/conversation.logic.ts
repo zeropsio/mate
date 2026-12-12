@@ -541,6 +541,8 @@ export interface ConversationTurn {
   readonly answerIsRefusal: boolean;
   /** Nothing but a usage-limit notice: a turn a limit refused before it did anything. */
   readonly limitOnly: boolean;
+  /** Its entries that say a usage limit in the provider's own words: its pause tells them. */
+  readonly limitTold: ReadonlySet<object>;
   /**
    * When its engine first ran it, null off the engine: a message the usage limit held is picked
    * up then, not when the person sent it (Milo's run 4: sent at 8:47, picked up at 10:20).
@@ -1064,6 +1066,7 @@ export function deriveConversationStructure(given: {
       latest: isLatestTurn,
       limit,
       limitOnly,
+      limitTold: new Set<object>(refusal.told),
       answerIsRefusal,
       ranFrom: cardRuns.reduce<string | null>(
         (first, each) =>

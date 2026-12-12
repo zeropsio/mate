@@ -297,8 +297,10 @@ export function projectLimitHistory(input: {
   let error: HistoricalLimit | null = null;
   let record: HistoricalLimit | null = null;
   let onlyRefusals = true;
+  const told: LimitHistoryEntry[] = [];
   for (const entry of entries) {
     const evidence = entry === input.answer ? terminalLimit : projectLimitEntry(entry, driver);
+    if (evidence !== null) told.push(entry);
     if (entry.kind === "work" && evidence !== null) {
       if (entry.entry?.usageLimit !== undefined) structured = evidence;
       if (entry.entry?.tone === "error") error = evidence;
@@ -337,6 +339,8 @@ export function projectLimitHistory(input: {
     limitOnly: limit !== null && onlyRefusals,
     answerIsRefusal: answerLimit !== null,
     hasRefusal: error !== null || terminalLimit !== null,
+    /** The entries that say a limit (the provider's own words of it): its pause tells them. */
+    told,
   };
 }
 
