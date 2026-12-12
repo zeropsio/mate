@@ -19,7 +19,6 @@ import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
 import { StatePill } from "~/components/ui/status-mark";
-import { RealName } from "~/components/ui/real-name";
 import { Text } from "~/components/ui/text";
 import { Version } from "~/components/ui/version";
 import { AddressLink } from "~/components/zerops/addresses/AddressLink";
@@ -210,7 +209,6 @@ export function PlacePageView({
   // What runs and since when: short parts, each kept whole, so a wrapped line opens on a part.
   const line = [
     row.version === undefined ? undefined : <Version key="version">{row.version}</Version>,
-    work?.commit === undefined ? undefined : <RealName key="commit">{work.commit}</RealName>,
     when(row.when),
   ].filter((part) => part !== undefined);
   // What it brought, or why it stands where it does: sentences, on their own line.

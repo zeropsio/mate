@@ -90,7 +90,6 @@ const services = (slots: ReadonlyArray<string>) => (
 
 export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> = {
   releases: {
-    commit: "4a1b2c3",
     verdict: null,
     next: (
       <PlaceNextCard
@@ -115,7 +114,6 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     services: null,
   },
   "deploy-failed": {
-    commit: "9f3e2d1",
     verdict: (
       <Failure
         action={
@@ -144,7 +142,6 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     services: null,
   },
   "stage-running": {
-    commit: "3c2b1a0",
     verdict: null,
     next: (
       <>
@@ -158,7 +155,6 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     services: services(["worker"]),
   },
   inside: {
-    commit: undefined,
     verdict: null,
     next: null,
     history: null,

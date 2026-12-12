@@ -141,8 +141,6 @@ import {
 
 /** What the place page draws of what its place does, each in its own place on the page. */
 export interface PlaceWorkParts {
-  /** The commit what it runs was built from, beside its version in the head line. */
-  readonly commit: string | undefined;
   /** Its failure with the verb that fixes it; none where nothing failed or is under way. */
   readonly verdict: ReactNode;
   /** What needs the person, at the page's top: what runs now and what goes next. */
@@ -987,7 +985,6 @@ function usePlaceWork({
     void route.enable(projectId, serviceId);
   };
   return {
-    commit: view.version?.commit,
     verdict: verdictNode,
     next: (
       <>

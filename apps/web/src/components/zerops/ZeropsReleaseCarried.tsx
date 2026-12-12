@@ -3,8 +3,8 @@
  * service's hostname over its changes; a repository it moved nothing in is not listed.
  *
  * Everything hangs from the row's title column and ends at the edge its age ends at, on the list's
- * own grid (`ReleaseList`): the hostname, each change's title and who made it, the commit's id at
- * the end. A change's marker stands in the gutter before the title, and a title too long for a
+ * own grid (`ReleaseList`): the hostname, each change's title and who made it, its number at the
+ * end — a commit no change landed, its id. A change's marker stands in the gutter before the title, and a title too long for a
  * narrow column wraps: a change's row is as tall as it needs. No time is said here: the release's
  * own row says when.
  */
@@ -213,11 +213,14 @@ function Change({
             {WORK_CARD_WORDS.number(change.number)}
           </span>
         )}
-        <span className="shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
-          <GitBrowserLink to={gitCommitLink(at, entry.sha)} tone="muted">
-            {entry.shortSha}
-          </GitBrowserLink>
-        </span>
+        {change !== null ? null : (
+          // A commit no change landed has no other name: its id, out to its page.
+          <span className="shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
+            <GitBrowserLink to={gitCommitLink(at, entry.sha)} tone="muted">
+              {entry.shortSha}
+            </GitBrowserLink>
+          </span>
+        )}
       </span>
       {who === undefined ? null : (
         <Text truncate variant="note">
