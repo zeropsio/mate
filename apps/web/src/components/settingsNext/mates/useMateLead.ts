@@ -154,7 +154,6 @@ export function useMateLead({
     onStopHeld: stopHeld,
     onUpdate: server == null ? undefined : () => void askToUpdate(server),
     primary,
-    recovery,
     version,
   } as const;
 }

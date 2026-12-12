@@ -319,7 +319,8 @@ export default function Sidebar() {
   // projects screen reads too (`mateActivity.ts`), so a Mate says the same
   // thing in both places.
   const zeropsAgentActivity = useMatesActivity(true);
-  const getZeropsMateActions = useSidebarMateActions(threads);
+  const { actionsOf: getZeropsMateActions, dialogs: zeropsMateDialogs } =
+    useSidebarMateActions(threads);
   // What a Mate's row says (`useMateRowActivity`): its attention, at rest
   // while that word is not of now.
   const zeropsRowActivity = useMateRowActivity(zeropsAgentActivity);
@@ -684,6 +685,7 @@ export default function Sidebar() {
           only the normal list-to-footer gutter remains. */}
       {zeropsSignedIn ? <AccountVoiceLine /> : null}
       <SidebarChromeFooter />
+      {zeropsMateDialogs}
     </SidebarStage>
   );
 }

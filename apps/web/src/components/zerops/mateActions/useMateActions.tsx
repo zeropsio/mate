@@ -91,6 +91,7 @@ import type { ZeropsMenuEntry } from "../ZeropsProjectMenu";
 import { ZeropsAssignMateDialog } from "../ZeropsAssignMateDialog";
 import { ZeropsChangeFaceDialog } from "../ZeropsChangeFaceDialog";
 import { ZeropsDeleteMateDialog } from "../ZeropsDeleteMateDialog";
+import { mateDeletionInFlightWords } from "../ZeropsDeleteMateDialog.logic";
 import { mateDeletionLine } from "../SidebarMateRow.logic";
 import {
   deletionOffer,
@@ -146,6 +147,7 @@ import { useProjection } from "~/zerops/ZeropsAccountData";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { submitZeropsWrite, writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
+import { useZeropsContainers } from "~/zerops/zeropsContainers";
 import { sharedBirthsAtom } from "@t3tools/client-runtime/data";
 import { useBirthActions } from "~/zerops/useBirthActions";
 import { useSharedBirths } from "~/zerops/sharedBirths";
@@ -294,13 +296,18 @@ export interface MateActions {
   readonly trouble: string | null;
 }
 
-/** The read a caller already holds, handed over rather than taken again here. */
+/**
+ * The read a caller already holds, handed over rather than taken again here; without it, the
+ * account's containers (`useZeropsContainers`).
+ */
 interface MateActionsInput {
   /** `candidate.key →` its container machine's level, from `useZeropsContainers`. */
   readonly levels: ReadonlyMap<string, MateContainerLevel>;
 }
 
-export function useMateActions({ levels }: MateActionsInput): MateActions {
+export function useMateActions(input?: MateActionsInput): MateActions {
+  const containers = useZeropsContainers();
+  const levels = input?.levels ?? containers.levels;
   const { activeOrganization, user } = useZeropsSession();
   const operations = useAccountOperations();
   const atomRegistry = useContext(RegistryContext);
@@ -853,7 +860,17 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
       setPress({ pending: true, error: null });
       void (async () => {
         const { progress, evidence } = await operations.press((id) => ({ ...start, id }));
-        const trouble = writeTrouble(progress, evidence);
+        const trouble =
+          progress.stage === "refused" && progress.code === "operation_in_flight"
+            ? mateDeletionInFlightWords(
+                candidate.project.hq?.operation === undefined
+                  ? undefined
+                  : {
+                      kind: candidate.project.hq.operation.kind,
+                      stopped: candidate.project.hq.operation.failure !== undefined,
+                    },
+              )
+            : writeTrouble(progress, evidence);
         if (trouble !== null) throw new Error(trouble);
       })()
         .finally(() => {

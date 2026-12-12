@@ -29,6 +29,8 @@ export interface MatePageRecord {
   readonly version: MateVersionRow;
   /** Its How it works rows open: a Reader's tab does not reach the Mate. */
   readonly reached: boolean;
+  /** Its stopped operation's line, drawn in its alert with HQ's End and Continue. */
+  readonly operation?: string;
 }
 
 const RUNNING: MateCardState = {
@@ -95,11 +97,19 @@ export type MatePageRecordKey =
   | "xyz-mate-gael"
   | "p2many-mate-bea"
   | "mateweb-mate-dax-rolled-back"
-  | "mateweb-mate-dax-update-held";
+  | "mateweb-mate-dax-update-held"
+  | "p2git-mate-move-stopped";
 
 export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRecord>> = {
   "mateweb-mate-dax": dax,
   "mateweb-developer-mate-dax": { ...dax, menu: ["stop"], held: [] },
+  // A move HQ stopped when the maker's Zerops sign-in ran out: its alert offers End and Continue.
+  "p2git-mate-move-stopped": {
+    ...dax,
+    name: "Git",
+    state: RUNNING,
+    operation: "Moving stopped: your Zerops sign-in ran out",
+  },
   // zcp's in-place updater rolled 0.16.112 back: the row as mateVersionStanding answers it.
   "mateweb-mate-dax-rolled-back": {
     ...dax,

@@ -76,8 +76,6 @@ export interface MateWhereItRuns {
   /** Its reach on Stage and Production, where the reader reads it. */
   readonly reach: ReactNode;
   readonly version: MateVersionRow;
-  /** A stopped operation's End and Continue, which take the version row's press. */
-  readonly recovery: ReadonlyArray<MatePagePress & { readonly id: string }>;
   /** The version's press is the page's primary: nothing above it carries one. */
   readonly primary: boolean;
   readonly onCheck?: (() => void) | undefined;
@@ -106,6 +104,18 @@ export interface MatePageViewProps {
   readonly fixedBy: string | undefined;
   /** Its ⋯ menu's groups (`matePageMenu`); none draws no ⋯. */
   readonly menu: ReadonlyArray<MatePageMenuGroup<MatePagePress & { readonly id: string }>>;
+  /**
+   * Its stopped operation (`mateOperationPresses`): why it stopped, with HQ's offered End and
+   * Continue beside it in the alert; it takes the alert's place of its cause and fix.
+   */
+  readonly operation?:
+    | {
+        readonly cause: string;
+        readonly presses: ReadonlyArray<
+          MatePagePress & { readonly id: string; readonly word: "End" | "Continue" }
+        >;
+      }
+    | undefined;
   /** A press that refused, in its own words. */
   readonly trouble?: string | null | undefined;
   /** Its own Drafts, started tasks and Previews (`devWork` for this Mate); none while read or not reached. */
@@ -158,7 +168,29 @@ export function MatePageView(props: MatePageViewProps) {
         title={props.name}
       />
 
-      {state.cause === undefined ? null : (
+      {props.operation !== undefined ? (
+        <Failure
+          action={
+            <span className="flex gap-2">
+              {props.operation.presses.map((press) => (
+                <Button
+                  aria-label={press.label}
+                  disabled={press.disabled}
+                  key={press.id}
+                  onClick={press.onSelect}
+                  size="sm"
+                  variant={press.word === "Continue" ? "primary" : "secondary"}
+                >
+                  {press.word}
+                </Button>
+              ))}
+            </span>
+          }
+          cause={props.operation.cause}
+          data-mate-operation=""
+          size="inline"
+        />
+      ) : state.cause === undefined ? null : (
         <Failure
           action={
             fix === undefined ? undefined : (
@@ -365,34 +397,12 @@ const LINE_INK = {
 } as const;
 
 /** The Mate's version and its update: one row that keeps its height and press width in every state. */
-function MateVersion({
-  version,
-  recovery,
-  primary,
-  onCheck,
-  onUpdate,
-  onStopHeld,
-}: MateWhereItRuns) {
+function MateVersion({ version, primary, onCheck, onUpdate, onStopHeld }: MateWhereItRuns) {
   const { press } = version;
   return (
     <Row
       control={
-        recovery.length > 0 ? (
-          <span className="flex gap-2">
-            {recovery.map((action) => (
-              <Button
-                aria-label={action.label}
-                disabled={action.disabled}
-                key={action.id}
-                onClick={action.onSelect}
-                size="sm"
-                variant={action.id.startsWith("continue-") ? "primary" : "secondary"}
-              >
-                {action.id.startsWith("continue-") ? "Continue" : "End"}
-              </Button>
-            ))}
-          </span>
-        ) : press === undefined ? undefined : (
+        press === undefined ? undefined : (
           <Button
             className="w-36"
             data-mate-update-press=""

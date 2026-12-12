@@ -42,7 +42,7 @@ export function MatesFlowView({ record }: { readonly record: MatesRecord }) {
     <Page>
       <MatesView
         kind="list"
-        cards={record.cards.map(({ name, face, card, state }) => (
+        cards={record.cards.map(({ name, face, card, state, operation }) => (
           <MateCard
             automated={card.automated}
             cost={card.costCents}
@@ -50,6 +50,14 @@ export function MatesFlowView({ record }: { readonly record: MatesRecord }) {
             key={card.key}
             name={name}
             onFix={noop}
+            operation={
+              operation === true
+                ? [
+                    { id: "end-move", word: "End", label: "End", onSelect: noop },
+                    { id: "continue-move", word: "Continue", label: "Continue", onSelect: noop },
+                  ]
+                : undefined
+            }
             state={state}
             whose={record.whoseTogether === undefined ? card.whose : undefined}
             work={card.work}

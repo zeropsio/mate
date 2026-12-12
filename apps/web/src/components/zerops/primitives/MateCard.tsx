@@ -83,6 +83,7 @@ export function MateCard({
   render,
   platformHref,
   onFix,
+  operation = [],
 }: {
   readonly name: string;
   readonly face: Face;
@@ -101,6 +102,18 @@ export function MateCard({
   /** Its project on Zerops, where the reader may open it there. */
   readonly platformHref?: string | undefined;
   readonly onFix?: (() => void) | undefined;
+  /**
+   * Its stopped operation's End and Continue as HQ offers them (`mateOperationPresses`), beside
+   * the red line that says it stopped; they take the fix's place.
+   */
+  readonly operation?:
+    | ReadonlyArray<{
+        readonly id: string;
+        readonly word: "End" | "Continue";
+        readonly label: string;
+        readonly onSelect?: (() => void) | undefined;
+      }>
+    | undefined;
 }) {
   const fix = state.fix?.offered === true ? state.fix : undefined;
   const nested = useContext(MateGridNested);
@@ -145,7 +158,21 @@ export function MateCard({
                 <MoneyRow usd={cost / 100} />
               </Text>
             )}
-            {fix === undefined ? null : (
+            {operation.length > 0 ? (
+              <span className="relative z-10 flex gap-1.5" data-mate-card-operation="">
+                {operation.map((press) => (
+                  <Button
+                    aria-label={press.label}
+                    key={press.id}
+                    onClick={press.onSelect}
+                    size="xs"
+                    variant={press.word === "Continue" ? "primary" : "secondary"}
+                  >
+                    {press.word}
+                  </Button>
+                ))}
+              </span>
+            ) : fix === undefined ? null : (
               <span className="relative z-10">
                 <Button onClick={onFix} size="xs" variant="secondary">
                   {fix.label}

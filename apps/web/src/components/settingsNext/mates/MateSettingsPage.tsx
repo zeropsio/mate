@@ -43,7 +43,6 @@ import { useProjectDevWork } from "~/components/zerops/system/useProjectDevWork"
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useHeldZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
-import { useZeropsContainers } from "~/zerops/zeropsContainers";
 
 import { MatePageLink, SettingsSubPage } from "../SettingsSubPage";
 import { usePlaceFacts } from "../places/PlacePage";
@@ -174,7 +173,7 @@ function ComingMatePage({
   const navigate = useNavigate();
   const openMate = useOpenMate();
   const { name, face, chip, line, birthId } = useComingMateReading(member);
-  const actions = useMateActions(useZeropsContainers());
+  const actions = useMateActions();
   const offers = matePageOffers(birthId === undefined ? [] : actions.birthActionsFor(birthId));
   const { projectId } = member;
   return (
@@ -188,13 +187,18 @@ function ComingMatePage({
       groupId={groupId}
       menu={matePageMenu(offers)}
       name={name}
+      operation={
+        offers.recovery.length === 0
+          ? undefined
+          : { cause: actions.trouble ?? line ?? "Setting up stopped.", presses: offers.recovery }
+      }
       openConversation={() => {
         if (projectId === null) void navigate(newProjectView(member.key));
         else openMate({ projectId });
       }}
       readsConversation={false}
       state={{ word: chip.label, tone: chip.tone, cause: undefined, fix: undefined }}
-      trouble={actions.trouble}
+      trouble={offers.recovery.length === 0 ? actions.trouble : null}
       whereItRuns={{
         costCents: undefined,
         services: undefined,
@@ -204,7 +208,6 @@ function ComingMatePage({
           line: line ?? "Setting up…",
           ...(chip.needsAttention && { tone: "failed" }),
         },
-        recovery: offers.recovery,
         primary: false,
       }}
       whose={undefined}
@@ -263,7 +266,7 @@ function ExistingMatePage({
   );
   const navigate = useNavigate();
   const { signIn: standing, connection, operationLine } = reading;
-  const actions = useMateActions(useZeropsContainers());
+  const actions = useMateActions();
   const offers = matePageOffers(
     candidate === undefined ? [] : actions.actionsFor(candidate).entries,
   );
@@ -452,6 +455,11 @@ function ExistingMatePage({
       }
       menu={matePageMenu(offers)}
       name={name}
+      operation={
+        recoveryReason === undefined
+          ? undefined
+          : { cause: recoveryReason, presses: offers.recovery }
+      }
       openConversation={
         reach.openConversation ? () => openMate(candidate ?? { projectId }) : undefined
       }
@@ -469,7 +477,6 @@ function ExistingMatePage({
               },
         reach: reach.live ? <ObserveLine projectId={projectId} /> : undefined,
         version: lead.version,
-        recovery: lead.recovery,
         primary: lead.primary === "version",
         onCheck: lead.onCheck,
         onUpdate: lead.onUpdate,

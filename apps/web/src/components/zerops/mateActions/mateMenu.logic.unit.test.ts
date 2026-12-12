@@ -2,7 +2,7 @@ import type { MateDeletion, SharedBirth } from "@t3tools/client-runtime/data";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 import { expect, it } from "vite-plus/test";
 
-import { mateMenuOffers } from "./mateMenu.logic";
+import { mateMenuOffers, mateOperationPresses } from "./mateMenu.logic";
 
 const mate: ZeropsCandidatePresentation = {
   key: "mate",
@@ -168,4 +168,36 @@ it("MMO4: A Mate keeps Restart and Stop visible but disabled while a restart run
     ["version"],
     ["server-version", true],
   ]);
+});
+
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | !entry.disabled && → true &&
+it("MMO-PRESS: A stopped move's offered End and Continue are the presses beside its line, End first, and none while a press of the Mate is busy", () => {
+  const candidate: ZeropsCandidatePresentation = {
+    ...mate,
+    project: {
+      ...mate.project,
+      hq: {
+        ...app,
+        operation: {
+          id: "move-1",
+          kind: "project_move",
+          phase: "moving",
+          at,
+          acceptedAt: at,
+          failure: { step: "move", code: "token_expired", at, origin: "hq" },
+          continueBy: "maker",
+          offers: ["continue", "end"],
+        },
+      },
+    },
+  };
+  const presses = (busy: string | null) =>
+    mateOperationPresses(
+      mateMenuOffers(candidate, tags, noDeletion, noBirths, busy, viewer, row).entries,
+    ).map(({ id, word }) => [id, word]);
+  expect(presses(null)).toEqual([
+    ["end-move", "End"],
+    ["continue-move", "Continue"],
+  ]);
+  expect(presses(candidate.key)).toEqual([]);
 });

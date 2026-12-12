@@ -1,22 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
-import { Link, useNavigate } from "@tanstack/react-router";
-import {
-  mateCardState,
-  type MateCardRead,
-  type MateCardsRead,
-} from "@t3tools/client-runtime/data/mateCard";
+import type { MateCardsRead } from "@t3tools/client-runtime/data/mateCard";
 import {
   projectMatesInOrder,
   type ProjectMate,
 } from "@t3tools/client-runtime/data/projections/mate";
 import { mateCards } from "@t3tools/client-runtime/data/projections/work";
 import type { ApplicationLadder } from "@t3tools/client-runtime/zerops";
-import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
 import type { ReactElement } from "react";
 
 import { AddCard, AddCardStandIn } from "~/components/ui/add-card";
-import { MateCard } from "~/components/zerops/primitives/MateCard";
 import { useAccountDataOptional, useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { menuTreeAtom } from "~/zerops/menuRows";
@@ -24,10 +17,10 @@ import { useAddMate } from "~/zerops/newMate";
 import { useAppMergers } from "~/zerops/useAppMergers";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
+import { MateCardItem } from "./MateCardItem";
 import { MatesDraftRule } from "./MatesDraftRule";
 import { MatesView } from "./MatesView";
-import { mateSettingsLocation, mateTabOffers } from "./mates.logic";
-import { MateRowReading } from "./useMateConfigurationReading";
+import { mateTabOffers } from "./mates.logic";
 
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 const NO_CARDS = Atom.make<MateCardsRead>({ read: "reading", cards: [], whoseTogether: undefined });
@@ -165,48 +158,5 @@ export function AddMateCard({
       title="Add a Mate"
       wide={wide}
     />
-  );
-}
-
-/**
- * One Mate's card: its answer (`mateCards`) joined with its one state (`MateRowReading`'s
- * `canWork`) through `mateCardState`. Its fix opens the Mate's page, which carries the same fix
- * as its primary with the verb's own dialog.
- */
-export function MateCardItem({
-  groupId,
-  member,
-  card,
-  whose,
-}: {
-  readonly groupId: string;
-  readonly member: ProjectMate;
-  readonly card: MateCardRead;
-  readonly whose: boolean;
-}) {
-  const navigate = useNavigate();
-  const page = mateSettingsLocation(groupId, member.key);
-  return (
-    <MateRowReading member={member}>
-      {(read) =>
-        read === undefined ? null : (
-          <MateCard
-            automated={card.automated}
-            cost={card.costCents}
-            face={card.opens || read.coming ? read.face : { ...read.face, state: "idle" }}
-            name={read.name}
-            onFix={card.opens ? () => void navigate(page) : undefined}
-            // The reader who opens its page reads its project, on Zerops too.
-            platformHref={
-              card.opens && card.projectId !== null ? zeropsProjectUrl(card.projectId) : undefined
-            }
-            render={card.opens ? <Link {...page} /> : undefined}
-            state={mateCardState(card, read.chip)}
-            whose={whose ? card.whose : undefined}
-            work={card.work}
-          />
-        )
-      }
-    </MateRowReading>
   );
 }

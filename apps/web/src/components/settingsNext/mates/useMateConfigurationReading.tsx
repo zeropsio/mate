@@ -238,7 +238,11 @@ export function useSettingsMateRowReading(
 
 /** A Mate as its Mates row reads it: its name, its face and its row's reading, placed or coming. */
 type MateRowRead =
-  | ({ readonly coming: false } & ReturnType<typeof useSettingsMateRowReading>)
+  | ({
+      readonly coming: false;
+      /** Its held row, whose menu offers its stopped operation's presses. */
+      readonly candidate: ReturnType<typeof useHeldCandidate>;
+    } & ReturnType<typeof useSettingsMateRowReading>)
   | ({ readonly coming: true } & Pick<
       ReturnType<typeof useComingMateReading>,
       "name" | "face" | "chip" | "reading"
@@ -277,6 +281,11 @@ function ComingMateRowReading({
   return <>{children({ coming: true, name, face, chip, reading })}</>;
 }
 
+/** The project's held row, as every Mate surface reads it. */
+function useHeldCandidate(projectId: string) {
+  return useHeldZeropsDetailCandidates().find((row) => row.project.id === projectId);
+}
+
 function PlacedMateRowReading({
   member,
   projectId,
@@ -286,9 +295,9 @@ function PlacedMateRowReading({
   readonly projectId: string;
   readonly children: (read: MateRowRead) => ReactNode;
 }) {
-  const candidate = useHeldZeropsDetailCandidates().find((row) => row.project.id === projectId);
+  const candidate = useHeldCandidate(projectId);
   const read = useSettingsMateRowReading(member, projectId, candidate);
-  return <>{children({ coming: false, ...read })}</>;
+  return <>{children({ coming: false, candidate, ...read })}</>;
 }
 
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);

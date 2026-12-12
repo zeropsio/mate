@@ -1,5 +1,9 @@
 import { expect, it } from "vite-plus/test";
-import { confirmNameWords, deleteMateConfirmed } from "./ZeropsDeleteMateDialog.logic.ts";
+import {
+  confirmNameWords,
+  deleteMateConfirmed,
+  mateDeletionInFlightWords,
+} from "./ZeropsDeleteMateDialog.logic.ts";
 
 // witness: apps/web/src/components/zerops/ZeropsDeleteMateDialog.logic.ts | return trimmed.length > 0 && trimmed === name; → return trimmed.length > 0 && trimmed.replace(/\s+/gu, "") === name.replace(/\s+/gu, "");
 it("MN8: Deleting a Mate is confirmed only by its name typed as spelled, spaces inside included", () => {
@@ -56,4 +60,22 @@ it("MN106: The name block says exactly one state: nothing typed, not the same ye
       line,
     });
   }
+});
+
+// witness: apps/web/src/components/zerops/ZeropsDeleteMateDialog.logic.ts | if (noun === "deletion") → if (noun !== "")
+it("MN-INFLIGHT: A deletion refused for another operation says it is already being deleted only when a deletion runs, and a stopped one differs from a running one", () => {
+  const deleting = mateDeletionInFlightWords({ kind: "mate_deletion", stopped: false });
+  expect(mateDeletionInFlightWords({ kind: "birth_deletion", stopped: false })).toBe(deleting);
+  for (const operation of [
+    { kind: "mate_deletion", stopped: true },
+    { kind: "project_move", stopped: false },
+    { kind: "project_move", stopped: true },
+    { kind: "mate_restart", stopped: false },
+    { kind: "something_new", stopped: false },
+    undefined,
+  ])
+    expect(mateDeletionInFlightWords(operation)).not.toBe(deleting);
+  expect(mateDeletionInFlightWords({ kind: "project_move", stopped: true })).not.toBe(
+    mateDeletionInFlightWords({ kind: "project_move", stopped: false }),
+  );
 });

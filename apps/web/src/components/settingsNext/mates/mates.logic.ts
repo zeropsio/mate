@@ -4,6 +4,7 @@ import type { MateReachReading } from "@t3tools/client-runtime/data/projections/
 import type { MateChip, MateListLine } from "@t3tools/client-runtime/data/mateStatus";
 import type { McpServerEntry } from "@t3tools/contracts";
 
+import { mateOperationPresses } from "~/components/zerops/mateActions/mateMenu.logic";
 import type { ZeropsMenuSeparator } from "~/components/zerops/ZeropsProjectMenu";
 import type { AddMateDoor } from "~/zerops/addMateDoor";
 
@@ -90,16 +91,8 @@ export function matePageOffers<Action extends OfferedAction>(
     stop: action("stop"),
     handOver: action("assign"),
     delete: action("delete"),
-    // End, then Continue: the version row's pair ends on its primary.
-    recovery: actions
-      .filter(
-        (entry) =>
-          !entry.disabled && (entry.id.startsWith("continue-") || entry.id.startsWith("end-")),
-      )
-      .sort(
-        (left, right) =>
-          Number(left.id.startsWith("continue-")) - Number(right.id.startsWith("continue-")),
-      ),
+    // Its stopped operation's End and Continue, which its alert draws.
+    recovery: mateOperationPresses(actions),
   };
 }
 

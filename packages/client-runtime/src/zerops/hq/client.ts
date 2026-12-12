@@ -2417,7 +2417,8 @@ export function makeHqApi(input: {
     startMateDeletion: (projectId, start) =>
       startWithCommit(`/api/projects/${encodeURIComponent(projectId)}/deletion`, start, {
         signIn: "Sign in with your Zerops account to delete this Mate.",
-        inFlight: "This Mate is already being deleted.",
+        // HQ's refusal names no kind: the web words it from the operation it reads.
+        inFlight: "HQ is still finishing another change to this Mate. Delete it once that ends.",
       }),
     approveProposal: (proposalId, approval) =>
       startOperation(

@@ -10,6 +10,8 @@ export interface MateCardFixture {
   readonly face: { readonly tint: MateTintId; readonly shape: MateShapeId };
   readonly card: MateCardRead;
   readonly state: MateCardState;
+  /** Its stopped operation's End and Continue, as HQ offers them. */
+  readonly operation?: boolean;
 }
 
 export interface MatesRecord {
@@ -129,6 +131,21 @@ const p2team: MatesRecord = {
         },
       },
     ),
+    {
+      ...mate(
+        "Git",
+        "olive",
+        "gem",
+        { whose: "Yours", costCents: 0, reach: OPERATE },
+        {
+          word: "Running",
+          tone: "success",
+          cause: "Moving stopped: your Zerops sign-in ran out",
+          fix: undefined,
+        },
+      ),
+      operation: true,
+    },
     mate(
       "P2git",
       "violet",

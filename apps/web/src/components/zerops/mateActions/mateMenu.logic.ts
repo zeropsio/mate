@@ -362,3 +362,27 @@ export function mateMenuOffers(
   }
   return { setupOnly: false, entries };
 }
+
+/**
+ * The presses HQ offers for a Mate's stopped operation (`offerOperation`), out of its menu's entries:
+ * End, then Continue, a held one left out. The Mate's page, its card and its menu row draw these
+ * beside the stopped line, so every line that says an operation stopped carries what HQ offers for it.
+ */
+export function mateOperationPresses<
+  Action extends { readonly id: string; readonly disabled?: boolean | undefined },
+>(
+  entries: ReadonlyArray<Action | ZeropsMenuSeparator>,
+): ReadonlyArray<Action & { readonly word: "End" | "Continue" }> {
+  return entries
+    .filter(
+      (entry): entry is Action =>
+        !("separator" in entry) &&
+        !entry.disabled &&
+        (entry.id.startsWith("continue-") || entry.id.startsWith("end-")),
+    )
+    .map((entry) => ({
+      ...entry,
+      word: entry.id.startsWith("continue-") ? ("Continue" as const) : ("End" as const),
+    }))
+    .sort((left, right) => Number(left.word === "Continue") - Number(right.word === "Continue"));
+}

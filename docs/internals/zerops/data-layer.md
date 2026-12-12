@@ -133,6 +133,15 @@ Zerops revokes anyway (a sign-out, a rotation elsewhere, a lapse) stops the oper
 `token_expired`, and it waits for the person it names (`continueBy`), its maker: their Continue hands
 a fresh token the same way, and no surface continues a birth otherwise.
 
+A Mate's operation that stopped (a birth, move, restart, rename, stop, start, hand-over or deletion
+waiting on its maker) carries HQ's offered presses wherever the web says it stopped: the Mate page's
+alert, its card on the Mates tab and its row in the menu each draw the End and Continue that
+`mateOperationPresses` takes from the Mate's menu (`mateMenuOffers`), so a stopped line never stands
+without what HQ offers for it, and no surface decides them on its own. A Mate deletion HQ refuses with
+`operation_in_flight` (a running operation, or a waiting one the deletion may not supersede: another
+person's, a deletion's, an effect's) is worded from that operation's kind and whether it stopped
+(`mateDeletionInFlightWords`), never as already being deleted unless a deletion runs.
+
 - The menu, Mate page and Projects page join the same arrival evidence through `mateComingInputOf`.
   HQ's complete navigation establishes whether it holds an open birth. For a Mate outside a birth,
   Zerops owns the first build. Its history must answer before an empty process list can support Remove.

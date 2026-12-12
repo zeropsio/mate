@@ -510,6 +510,7 @@ function Menu({ candidates }: { readonly candidates: ReadonlyArray<Candidate> })
             getCrew={() => NO_CREW}
             getMateActions={(_item, live) => ({
               muted: false,
+              operation: [],
               ...(live?.face === "working" ? { stop: () => {} } : {}),
             })}
             getOwner={(item) => OWNERS.get(item.project.id)}

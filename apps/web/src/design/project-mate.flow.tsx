@@ -86,6 +86,17 @@ export function MateFlowView({ record }: { readonly record: MatePageRecord }) {
             })),
         ).filter((group) => group.length > 0)}
         name={record.name}
+        operation={
+          record.operation === undefined
+            ? undefined
+            : {
+                cause: record.operation,
+                presses: [
+                  { id: "end-move", word: "End", label: "End", onSelect: noop },
+                  { id: "continue-move", word: "Continue", label: "Continue", onSelect: noop },
+                ],
+              }
+        }
         openConversation={noop}
         readsConversation={record.readsConversation}
         state={state}
@@ -108,7 +119,6 @@ export function MateFlowView({ record }: { readonly record: MatePageRecord }) {
             />
           ),
           version: record.version,
-          recovery: [],
           primary: fix === undefined,
           onCheck: noop,
           onUpdate: noop,

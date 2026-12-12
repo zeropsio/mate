@@ -193,3 +193,38 @@ export function openBirthLeft(
   const birth = births.find((birth) => birth.id === birthId);
   return birth === undefined ? undefined : (birth.left ?? []);
 }
+
+/** What each operation is called in a sentence, by HQ's operation kind. */
+const OPERATION_NOUNS: Readonly<Record<string, readonly [running: string, noun: string]>> = {
+  mate_deletion: ["deleting", "deletion"],
+  birth_deletion: ["deleting", "deletion"],
+  project_move: ["moving", "move"],
+  mate_restart: ["restarting", "restart"],
+  mate_stop: ["stopping", "stop"],
+  mate_start: ["starting", "start"],
+  mate_rename: ["renaming", "rename"],
+  mate_handover: ["handing over", "handover"],
+};
+
+/**
+ * Why HQ refused a Mate's deletion with `operation_in_flight`, from the operation its project
+ * carries: a running one, or one that stopped and waits that this deletion may not end (another
+ * person's, a deletion's, an effect's). A deletion says it is already under way only when the
+ * operation is a deletion; a stopped one points at its End. An operation the web does not know,
+ * or none read, says another change.
+ */
+export function mateDeletionInFlightWords(
+  operation: { readonly kind: string; readonly stopped: boolean } | undefined,
+): string {
+  const words = operation === undefined ? undefined : OPERATION_NOUNS[operation.kind];
+  if (operation === undefined || words === undefined)
+    return "HQ is still finishing another change to this Mate. Delete it once that ends.";
+  const [running, noun] = words;
+  if (noun === "deletion")
+    return operation.stopped
+      ? "This Mate's deletion stopped. Continue or end it from the Mate's page."
+      : "This Mate is already being deleted.";
+  return operation.stopped
+    ? `This Mate's ${noun} stopped and still waits. End it, then delete the Mate.`
+    : `HQ is still ${running} this Mate. Delete it once the ${noun} ends.`;
+}

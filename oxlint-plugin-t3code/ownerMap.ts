@@ -710,6 +710,18 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Every line that says a Mate's operation stopped draws HQ's offered End and Continue beside it:
+    // the Mate page's alert, its Mates-tab card and its menu row take them from its verbs.
+    concept: "a Mate's verbs and its stopped operation's presses",
+    owner: [
+      `${WEB}/components/zerops/mateActions/useMateActions.tsx`,
+      `${WEB}/components/zerops/mateActions/mateMenu.logic.ts`,
+    ],
+    answer: ["useMateActions", "mateOperationPresses"],
+    derive: [],
+    read: "`mateOperationPresses(useMateActions(…).actionsFor(candidate).entries)`: the End and Continue HQ offers for a Mate's stopped operation, which every surface drawing its stopped line draws",
+  },
+  {
     concept: "Mate version row",
     owner: [`${WEB}/components/settingsNext/mates/mateLead.logic.ts`],
     answer: ["mateUpdateAnswer", "mateUpdateOffer", "mateVersionStanding", "mateVersionRow"],

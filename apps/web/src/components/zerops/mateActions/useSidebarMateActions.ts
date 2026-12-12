@@ -12,11 +12,27 @@ import { NO_MATE_ROWS, rowName } from "~/zerops/mateRowFallback";
 import { useMutedMates } from "~/zerops/mutedMates";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
+import { mateOperationPresses } from "./mateMenu.logic";
+import { useMateActions } from "./useMateActions";
+
+/** A stopped operation's press on the row (`mateOperationPresses`). */
+export interface SidebarOperationPress {
+  readonly id: string;
+  readonly word: "End" | "Continue";
+  readonly label: string;
+  readonly onSelect: () => void;
+}
+
 export interface SidebarMateActions {
   readonly muted: boolean;
+  /** Its stopped operation's End and Continue, beside its stopped line. */
+  readonly operation: ReadonlyArray<SidebarOperationPress>;
   readonly toggleUnread?: (() => void) | undefined;
   readonly stop?: (() => void) | undefined;
 }
+
+const pressIds = (presses: ReadonlyArray<SidebarOperationPress>) =>
+  presses.map(({ id }) => id).join(" ");
 
 /** Memoised rows keep their callbacks while the same presses are offered. */
 function createActionReader() {
@@ -30,7 +46,8 @@ function createActionReader() {
       held !== undefined &&
       held.handed.muted === latest.muted &&
       (held.handed.toggleUnread === undefined) === (latest.toggleUnread === undefined) &&
-      (held.handed.stop === undefined) === (latest.stop === undefined)
+      (held.handed.stop === undefined) === (latest.stop === undefined) &&
+      pressIds(held.handed.operation) === pressIds(latest.operation)
     ) {
       held.latest = latest;
       return held.handed;
@@ -51,6 +68,12 @@ function createActionReader() {
             : () => {
                 current.latest.stop?.();
               },
+        operation: latest.operation.map((press) => ({
+          ...press,
+          onSelect: () => {
+            current.latest.operation.find(({ id }) => id === press.id)?.onSelect();
+          },
+        })),
       },
     };
     built.set(candidate, current);
@@ -76,6 +99,10 @@ function createCompletedAtReader(): (
   };
 }
 
+/**
+ * Each Mate row's quick presses (`actionsOf`), and the dialogs its operation's End opens, which the
+ * sidebar mounts once.
+ */
 export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadShell>) {
   const { muted } = useMutedMates();
   const markThreadUnread = useUiStateStore((store) => store.markThreadUnread);
@@ -86,8 +113,10 @@ export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadSh
   const [completedAtOf] = useState(createCompletedAtReader);
   const completedAt = useMemo(() => completedAtOf(threads), [completedAtOf, threads]);
   const [readActions] = useState(createActionReader);
+  const mateActions = useMateActions();
+  const { actionsFor } = mateActions;
 
-  return useCallback(
+  const actionsOf = useCallback(
     (candidate: ZeropsCandidatePresentation, activity: ZeropsAgentActivity | undefined) => {
       const target = targets[candidate.project.id];
       const environmentId = candidate.environmentId ?? target?.environmentId;
@@ -98,6 +127,9 @@ export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadSh
             (target?.threadId === activity.threadId ? target.completedAt : undefined));
       return readActions(candidate, {
         muted: environmentId !== undefined && muted.includes(environmentId),
+        operation: mateOperationPresses(actionsFor(candidate).entries).map(
+          ({ id, word, label, onSelect }) => ({ id, word, label, onSelect }),
+        ),
         toggleUnread:
           activity === undefined || finished === undefined
             ? undefined
@@ -129,6 +161,7 @@ export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadSh
       });
     },
     [
+      actionsFor,
       completedAt,
       markThreadUnread,
       markThreadVisited,
@@ -139,4 +172,5 @@ export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadSh
       targets,
     ],
   );
+  return { actionsOf, dialogs: mateActions.dialogs };
 }

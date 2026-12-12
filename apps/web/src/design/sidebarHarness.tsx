@@ -1953,6 +1953,7 @@ function SidebarFrame({
               getCrew={(item) => (FIXTURES.crews ?? CREWS).get(item.project.id)}
               getMateActions={(item, live) => ({
                 muted: item.project.id === "notes-iris",
+                operation: [],
                 toggleUnread: () => {},
                 ...(live?.face === "working" ? { stop: () => {} } : {}),
               })}
