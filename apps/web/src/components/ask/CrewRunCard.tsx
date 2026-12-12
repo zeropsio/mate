@@ -47,6 +47,7 @@ import { type CrewTaskPanelRead, useCrewTaskPanelFeed } from "./crewTaskPanel";
 import { useCrewReportFaces } from "./CrewReport";
 import { endedWhen } from "./EndedRunRow";
 import type { CrewTaskFrameRead } from "./useCrewTaskCard";
+import type { TaskWaysRead } from "../zerops/MateTaskCard";
 import {
   type CrewRunCard,
   type CrewRunNowInput,
@@ -89,6 +90,7 @@ export function CrewRunChangeCard({
   frame,
   title,
   task,
+  taskWays,
   card,
   proposal = null,
   pressed = false,
@@ -109,6 +111,8 @@ export function CrewRunChangeCard({
   readonly frame: CrewTaskFrameRead;
   readonly title: string;
   readonly task: CrewRunCardTask;
+  /** Its Board task's press and ways, where it is that task's one card in its chapter. */
+  readonly taskWays?: TaskWaysRead | undefined;
   readonly card: CrewRunCard | null;
   readonly proposal?: CrewProposal | null | undefined;
   /** The proposal's press was taken and the crew has not answered yet. */
@@ -142,6 +146,7 @@ export function CrewRunChangeCard({
         pick,
         endedWhen: endedWhen(endedAt, nowMs),
         mateName: frame.mate.name,
+        task: taskWays === undefined ? undefined : { done: taskWays.done, ways: taskWays.ways },
       }),
     [
       card,
@@ -155,10 +160,15 @@ export function CrewRunChangeCard({
       proposal,
       putOff,
       removed,
+      taskWays,
     ],
   );
   const act = (pressed: CrewCardAct, from: HTMLElement | null) =>
-    isCrewOfferAct(pressed) ? onPropose?.(pressed) : onAct(pressed, from);
+    pressed.kind === "task"
+      ? taskWays?.onWay(pressed.way)
+      : isCrewOfferAct(pressed)
+        ? onPropose?.(pressed)
+        : onAct(pressed, from);
   // Its head opens the task's side panel: its Board task's, its Draft's, else its own.
   const openReview = useOpenReview();
   const sheet = crewCardSheet({

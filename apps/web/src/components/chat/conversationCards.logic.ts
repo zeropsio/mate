@@ -85,19 +85,25 @@ export function rowCardAnchors(row: MessagesTimelineRow): ReadonlyArray<string> 
     case "mirror-request":
       return [row.requestId];
     case "message":
-      // A turn's answer draws the work cards its run left under its words (`AnswerWork`).
-      return (row.report?.cards ?? []).map((change) => changeAnchor(change.number));
+      // A crew's card in a task's chapter is that task's card; a turn's answer draws the work
+      // cards its run left under its words (`AnswerWork`).
+      return [
+        ...(row.taskCard === true && row.chapterTask !== undefined
+          ? [taskCardId(row.chapterTask.taskId)]
+          : []),
+        ...(row.report?.cards ?? []).map((change) => changeAnchor(change.number)),
+      ];
     case "outcome":
       // A run that said nothing: its result row draws them.
       return (row.outcome.cards ?? []).map((change) => changeAnchor(change.number));
     case "start-request":
       return [row.ask.requestId];
     case "task-ask":
-      return row.taskId === null ? [] : [taskCardId(row.taskId)];
+      return row.taskId === null || row.crewCard === true ? [] : [taskCardId(row.taskId)];
     case "crew-run":
       return [crewRunCardId(row.run.runId)];
     case "board-request":
-      return row.task === undefined
+      return row.task === undefined || row.crewCard === true
         ? [row.requestId]
         : [row.requestId, taskCardId(row.task.taskId)];
     default:

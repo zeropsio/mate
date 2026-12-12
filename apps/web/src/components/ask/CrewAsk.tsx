@@ -68,13 +68,14 @@ import {
   crewCardWrite,
 } from "./crewCard.logic";
 import { crewRunBrief, crewRunFrom } from "./crewRunAsk.logic";
-import { WordsItemContext } from "../chat/chapterTask";
+import { ChapterTaskContext, WordsItemContext } from "../chat/chapterTask";
 import { TimelineChangesLeftCtx } from "../chat/timelineContext";
 import { crewRunBase } from "@t3tools/client-runtime/zerops/crew/crewRunBase";
 import { useAgentLimitClock } from "../chat/agentUsageLimit";
 import { crewAskLimited, crewAskLimitedWords } from "../zerops/crew/crewLimit.logic";
 import { CrewRunChangeCard, useCrewRunCard, useCrewTaskCardHold } from "./CrewRunCard";
 import { SightedCard } from "./SightedCard";
+import { TaskHeadWays, type TaskWaysRead } from "../zerops/MateTaskCard";
 import { crewTaskCardId } from "../chat/conversationCards.logic";
 import type { CrewProposal } from "./crewOnCard.logic";
 import { useCrewTaskFrame } from "./useCrewTaskCard";
@@ -121,6 +122,8 @@ function CrewAskCard({
   const { environmentId } = threadRef;
   // The conversation's item the card stands in: a run it starts names it, which keeps it in view.
   const item = use(WordsItemContext);
+  // The taken Board task whose chapter it stands in: the card is that task's, and Start names it.
+  const chapter = use(ChapterTaskContext);
   const whoLivesHere = useZeropsMate(environmentId);
   const catalog = useServerConfigs().get(environmentId)?.providers;
   const providers = catalog ?? NO_PROVIDERS;
@@ -200,7 +203,7 @@ function CrewAskCard({
     draftClosed: false,
     start: {
       key: ask.key,
-      from: crewRunFrom(threadRef.threadId, null, item),
+      from: crewRunFrom(threadRef.threadId, chapter, item),
       ...(runsIn.draft === undefined ? {} : { draft: runsIn.draft }),
       before: async () => true,
       after: null,
@@ -293,7 +296,7 @@ function CrewAskCard({
       definition,
       places,
       options,
-      from: crewRunFrom(threadRef.threadId, null, item),
+      from: crewRunFrom(threadRef.threadId, chapter, item),
     });
   })();
   const runsOn = ask.crew.map((crewmate) => ({
@@ -356,7 +359,7 @@ function CrewAskCard({
       (await commands.send({
         ...startOf(),
         ask: ask.key,
-        from: crewRunFrom(threadRef.threadId, null, item),
+        from: crewRunFrom(threadRef.threadId, chapter, item),
         ...(runsIn.draft === undefined ? {} : { draft: runsIn.draft }),
         // The lead is told to plan it as the run begins: now, or once the crew at work is done.
         goal: goal.title,
@@ -432,62 +435,77 @@ function CrewAskCard({
         // While the Crew tab holds the crew, the card offers nothing the tab offers.
         acts: step.kind !== "edited" && access.reach({ kind: "crew" }) === null,
       };
+  const drawn = (taskWays: TaskWaysRead | undefined) => (
+    <CrewRunChangeCard
+      {...runActions}
+      taskWays={taskWays}
+      card={run}
+      copies={
+        step.kind === "setup" && hold.kind !== "ended" && snapshot !== null
+          ? {
+              rows: setup.builders.map((copy) => ({
+                handle:
+                  snapshot.crewmates.find((row) => row.displayName === copy.mate.name)?.handle ??
+                  copy.mate.id,
+                name: copy.mate.name,
+                state: copy.state,
+                reason: copy.reason,
+                gone: copy.gone,
+              })),
+              ...(snapshot.crew?.createdAt === undefined ? {} : { since: snapshot.crew.createdAt }),
+            }
+          : null
+      }
+      endedAt={endedAt}
+      frame={frame}
+      onPropose={(act) => {
+        switch (act.kind) {
+          case "create":
+            return void createCrew();
+          case "use":
+            return void useStanding();
+          case "edit":
+            return void edit();
+          case "notNow":
+          case "alone":
+            return useCrewCardNotNow.getState().putOff(notNowKey);
+          case "fixCopy":
+            return fixCopy(act.handle);
+          case "signIn":
+            return signIn?.(act.agentId);
+        }
+      }}
+      pressed={commands.pending}
+      proposal={proposal}
+      // A press refused, or a start its Draft refused after it answered: said in place.
+      refused={refused ?? crewStartRefused(snapshot, ask.key) ?? runRefused}
+      // A task whose report names a crew that is gone: its card outlives the crew.
+      removed={taken.removed}
+      putOff={hold.kind === "offer" && step.kind === "told" ? step.words : null}
+      // A task taken from the Board keeps its own title; a chat's is its goal's first words.
+      title={chapter?.title ?? goal.title}
+      task={{
+        key: `${environmentId}:${ask.key}`,
+        chapterTask: chapter?.taskId ?? null,
+        brief: goal.text,
+      }}
+    />
+  );
   return (
     <>
-      <CrewRunChangeCard
-        {...runActions}
-        card={run}
-        copies={
-          step.kind === "setup" && hold.kind !== "ended" && snapshot !== null
-            ? {
-                rows: setup.builders.map((copy) => ({
-                  handle:
-                    snapshot.crewmates.find((row) => row.displayName === copy.mate.name)?.handle ??
-                    copy.mate.id,
-                  name: copy.mate.name,
-                  state: copy.state,
-                  reason: copy.reason,
-                  gone: copy.gone,
-                })),
-                ...(snapshot.crew?.createdAt === undefined
-                  ? {}
-                  : { since: snapshot.crew.createdAt }),
-              }
-            : null
-        }
-        endedAt={endedAt}
-        frame={frame}
-        onPropose={(act) => {
-          switch (act.kind) {
-            case "create":
-              return void createCrew();
-            case "use":
-              return void useStanding();
-            case "edit":
-              return void edit();
-            case "notNow":
-            case "alone":
-              return useCrewCardNotNow.getState().putOff(notNowKey);
-            case "fixCopy":
-              return fixCopy(act.handle);
-            case "signIn":
-              return signIn?.(act.agentId);
-          }
-        }}
-        pressed={commands.pending}
-        proposal={proposal}
-        // A press refused, or a start its Draft refused after it answered: said in place.
-        refused={refused ?? crewStartRefused(snapshot, ask.key) ?? runRefused}
-        // A task whose report names a crew that is gone: its card outlives the crew.
-        removed={taken.removed}
-        putOff={hold.kind === "offer" && step.kind === "told" ? step.words : null}
-        title={goal.title}
-        task={{
-          key: `${environmentId}:${ask.key}`,
-          chapterTask: null,
-          brief: goal.text,
-        }}
-      />
+      {/* In a taken Board task's chapter it is that task's one card: the task's ways are its. */}
+      {chapter === null ? (
+        drawn(undefined)
+      ) : (
+        <TaskHeadWays
+          conversationId={threadRef.threadId}
+          environmentId={environmentId}
+          task={chapter.source}
+          taskId={chapter.taskId}
+        >
+          {drawn}
+        </TaskHeadWays>
+      )}
       {dialog}
     </>
   );

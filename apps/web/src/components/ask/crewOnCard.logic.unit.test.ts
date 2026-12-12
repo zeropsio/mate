@@ -34,14 +34,13 @@ it("AK-DRAFTROW: The ended row a task's card becomes once a Draft holds its work
 });
 
 /** A card's run, read off the fixture crew as its host reads it, with its end report. */
-const runOf = (run: Partial<CrewRun>, report: CrewRunEndReceipt | null) =>
+const runOf = (run: Partial<CrewRun>, report: CrewRunEndReceipt | null, waits = false) =>
   crewRunCard({
     key: "card-a",
     proposal: null,
-    // Nothing of it waits on the reader: no piece to review, nothing asked.
+    // Nothing of it waits on the reader (no piece to review, nothing asked), unless `waits`.
     crew: crewSnapshotFixture({
-      attention: [],
-      board: { ...crewSnapshotFixture().board, tasks: [] },
+      ...(waits ? {} : { attention: [], board: { ...crewSnapshotFixture().board, tasks: [] } }),
       run: { ...crewSnapshotFixture().run!, ask: "card-a", ...run },
     }),
     report,
@@ -121,4 +120,36 @@ it("AK-ATREST: The Draft's own card draws the crew that built it on the crew's l
     ],
     presses: 0,
   });
+});
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |       task.done && bare →       task.done
+it("AK-TASKWAYS: A crew's card that is its Board task's one card in its chapter carries the task's ways behind ···, and Mark done as its press only where the task is done by hand and the card offers nothing else, else behind ···; breaks: Mark done stands beside the plan's Accept as a second press, or the chapter's ways vanish with its heading", () => {
+  const ended = runOf({ state: "finished" }, null);
+  // Its pieces wait for the reader's review: the card offers that press.
+  const asking = runOf({ state: "running" }, null, true);
+  const drawn = (run: ReturnType<typeof runOf>) => {
+    const card = crewOnCard({
+      proposal: null,
+      pressed: false,
+      copies: null,
+      run,
+      short: null,
+      removed: false,
+      endedWhen: "11:42 AM",
+      mateName: "Fen",
+      task: { done: true, ways: [{ label: "Open on the Board", way: { kind: "board" } }] },
+    });
+    return {
+      // Mark done as the card's press, beside however many of the crew's.
+      done: (card?.presses ?? []).some((press) => press.act.kind === "task"),
+      presses: (card?.presses ?? []).length,
+      menu: (card?.menu ?? []).flatMap((item) =>
+        item.action.kind === "task" ? [item.action.way.kind] : [],
+      ),
+    };
+  };
+  expect([drawn(ended), drawn(asking)]).toEqual([
+    { done: true, presses: 1, menu: ["board"] },
+    { done: false, presses: 2, menu: ["done", "board"] },
+  ]);
 });

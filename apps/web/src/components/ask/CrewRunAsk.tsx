@@ -17,6 +17,7 @@ import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { CrewRunChangeCard, useCrewRunCard, useCrewTaskCardHold } from "./CrewRunCard";
 import { SightedCard } from "./SightedCard";
+import { TaskHeadWays, type TaskWaysRead } from "../zerops/MateTaskCard";
 import { crewTaskCardId } from "../chat/conversationCards.logic";
 import { saveCrewGoal, useCrewRunOffer, useCrewTaskFrame } from "./useCrewTaskCard";
 import { crewDraftLine } from "./crewAsk.logic";
@@ -115,29 +116,45 @@ function CrewRunAskCard({
     where: draft,
   });
   const frame = useCrewTaskFrame(environmentId);
+  const drawn = (taskWays: TaskWaysRead | undefined) => (
+    <CrewRunChangeCard
+      {...actions}
+      taskWays={taskWays}
+      card={card}
+      frame={frame}
+      onPropose={(act) => {
+        if (act.kind === "use") offer.start();
+        if (act.kind === "pick") setPicked(act.crewId);
+      }}
+      pick={pick}
+      pressed={offer.pressed}
+      proposal={offers ? offer.proposal : null}
+      refused={offer.refused ?? refused}
+      removed={held.removed}
+      // A task taken from the Board keeps its own title; a chat's is its goal's first words.
+      title={chapter?.title ?? offer.title}
+      task={{
+        key: `${environmentId}:${ask.key}`,
+        chapterTask: chapter?.taskId ?? null,
+        brief: crewRunBrief(ask).text,
+      }}
+    />
+  );
   return (
     <>
-      <CrewRunChangeCard
-        {...actions}
-        card={card}
-        frame={frame}
-        onPropose={(act) => {
-          if (act.kind === "use") offer.start();
-          if (act.kind === "pick") setPicked(act.crewId);
-        }}
-        pick={pick}
-        pressed={offer.pressed}
-        proposal={offers ? offer.proposal : null}
-        refused={offer.refused ?? refused}
-        removed={held.removed}
-        // A task taken from the Board keeps its own title; a chat's is its goal's first words.
-        title={chapter?.title ?? offer.title}
-        task={{
-          key: `${environmentId}:${ask.key}`,
-          chapterTask: chapter?.taskId ?? null,
-          brief: crewRunBrief(ask).text,
-        }}
-      />
+      {/* In a taken Board task's chapter it is that task's one card: the task's ways are its. */}
+      {chapter === null ? (
+        drawn(undefined)
+      ) : (
+        <TaskHeadWays
+          conversationId={threadRef.threadId}
+          environmentId={environmentId}
+          task={chapter.source}
+          taskId={chapter.taskId}
+        >
+          {drawn}
+        </TaskHeadWays>
+      )}
       {dialog}
     </>
   );

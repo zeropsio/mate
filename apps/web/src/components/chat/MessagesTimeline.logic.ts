@@ -514,6 +514,10 @@ export type AskRow =
        * task's head here, and no chapter heading is drawn for it.
        */
       task?: { readonly taskId: string; readonly source: MateTaskSource };
+      /** The task it put, wherever it was taken. */
+      putTaskId?: string;
+      /** A crew's card stands for the task it put here (`crewCardTasks`): it draws nothing. */
+      crewCard?: true;
     }
   | {
       /**
@@ -568,6 +572,11 @@ type MessagesTimelineRowBody =
       underTask?: true;
       /** The Board task whose chapter its words stand in (`ChapterTaskContext`). */
       chapterTask?: ChapterTask;
+      /**
+       * Its words hold a crew's card (a `crew-run` or `crew-ask` fence) in its task's chapter: that
+       * card is the task's one card here (`crewCardTasks`).
+       */
+      taskCard?: true;
       /** Its chapter is followed by a newer one: the work cards it left fold to one row. */
       olderChapter?: true;
       /**
@@ -748,6 +757,8 @@ type MessagesTimelineRowBody =
       taskId: string | null;
       /** The pictures its brief's message carries, in order: a brief's pictures, by their labels. */
       images: ReadonlyArray<ChatImageAttachment>;
+      /** A crew's card stands for the task here (`crewCardTasks`): this heading draws nothing. */
+      crewCard?: true;
     }
   /** A line the crew engine drew across a crewmate's chat (`crew.seam`), `words` its words. */
   | { kind: "crew-seam"; id: string; createdAt: string; seam: CrewSeam; words: string }
@@ -886,7 +897,14 @@ type MessagesTimelineRowBody =
    */
   | { kind: "crew-run"; id: string; createdAt: string; run: CrewRunHere }
   /** A task the person put from here as written (`boardPutsHere`): its trace card, where it was put. */
-  | { kind: "board-put"; id: string; createdAt: string; taskId: string }
+  | {
+      kind: "board-put";
+      id: string;
+      createdAt: string;
+      taskId: string;
+      /** A crew's card stands for the task here (`crewCardTasks`): it draws nothing. */
+      crewCard?: true;
+    }
   | {
       kind: "queued-message";
       id: string;
@@ -3073,6 +3091,32 @@ interface AttachedRow {
   readonly live?: boolean;
 }
 
+/** Words that hold a crew's card: a `crew-run` or `crew-ask` fence (`ChatMarkdown`). */
+const CREW_FENCE = /^\s*```\s*crew-(?:run|ask)\b/mu;
+
+/**
+ * Which taken Board tasks a crew's card stands for in the conversation, decided from its rows so
+ * it holds after the run ended: a task whose chapter holds the Mate's words with a crew fence
+ * (those rows: `cards`), or whose crew run stands as its own row here. That card is the task's
+ * one card, titled by it; its chapter's heading and its Board card draw nothing.
+ */
+function crewCardTasks(
+  rows: ReadonlyArray<MessagesTimelineRow>,
+  chapters: ReadonlyMap<number, ChapterTask>,
+): { readonly tasks: ReadonlySet<string>; readonly cards: ReadonlySet<number> } {
+  const tasks = new Set<string>();
+  const cards = new Set<number>();
+  for (const [index, chapter] of chapters) {
+    const row = rows[index];
+    if (row?.kind !== "message" || !CREW_FENCE.test(row.message.text)) continue;
+    tasks.add(chapter.taskId);
+    cards.add(index);
+  }
+  for (const row of rows)
+    if (row.kind === "crew-run" && row.run.taskId !== null) tasks.add(row.run.taskId);
+  return { tasks, cards };
+}
+
 /**
  * The row that draws the item by that id: its own row, or the card that holds it among its run's
  * record (a note the Mate wrote mid-run, a message sent into the run).
@@ -4432,6 +4476,7 @@ export function deriveMessagesTimelineRows(input: {
         id: boardAskRowId(ask.requestId),
         createdAt: ask.createdAt,
         requestId: ask.requestId,
+        ...(ask.taskId === null ? {} : { putTaskId: ask.taskId }),
         ...(ask.taskId === null ||
         source === undefined ||
         askHeads.get(ask.taskId) !== ask.requestId
@@ -4798,9 +4843,12 @@ export function deriveMessagesTimelineRows(input: {
     underTask.add(index);
     const { taskId, source } = chapter.task;
     if (taskId === null) return;
-    chapters.set(index, { taskId, title: source.title });
+    chapters.set(index, { taskId, title: source.title, source });
     if (index < lastHeading) older.add(index);
   });
+  const { tasks: crewTasks, cards: taskCards } = crewCardTasks(rows, chapters);
+  const heldByCrew = (taskId: string | null | undefined) =>
+    taskId != null && crewTasks.has(taskId) ? { crewCard: true as const } : {};
   const { told: toldByRunCard, restated } = runReports(
     rows,
     new Set((input.crewRuns ?? []).map((run) => run.runId)),
@@ -4830,6 +4878,7 @@ export function deriveMessagesTimelineRows(input: {
         ...(worded.has(index) ? { cardWords: true as const } : {}),
         ...(underTask.has(index) ? { underTask: true as const } : {}),
         ...(chapters.has(index) ? { chapterTask: chapters.get(index)! } : {}),
+        ...(taskCards.has(index) ? { taskCard: true as const } : {}),
         ...(older.has(index) ? { olderChapter: true as const } : {}),
         ...(index < lastAsk && askedSince !== undefined ? { askedSince } : {}),
       };
@@ -4848,6 +4897,10 @@ export function deriveMessagesTimelineRows(input: {
       ...(chapters.has(index) && row.kind === "message"
         ? { chapterTask: chapters.get(index)! }
         : {}),
+      ...(taskCards.has(index) && row.kind === "message" ? { taskCard: true as const } : {}),
+      ...(row.kind === "task-ask" ? heldByCrew(row.taskId) : {}),
+      ...(row.kind === "board-request" ? heldByCrew(row.task?.taskId ?? row.putTaskId) : {}),
+      ...(row.kind === "board-put" ? heldByCrew(row.taskId) : {}),
       ...(older.has(index) && row.kind === "message" ? { olderChapter: true as const } : {}),
       ...(index < lastAsk && askedSince !== undefined && isMateProse(row) && row.kind === "message"
         ? { askedSince }
@@ -4950,6 +5003,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.cutByStop === bm.cutByStop &&
         a.chapterTask?.taskId === bm.chapterTask?.taskId &&
         a.chapterTask?.title === bm.chapterTask?.title &&
+        a.taskCard === bm.taskCard &&
         sameValue(a.report, bm.report)
       );
     }

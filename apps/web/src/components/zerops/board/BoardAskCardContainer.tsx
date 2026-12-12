@@ -23,7 +23,6 @@ import { type ReactNode, useMemo, useState } from "react";
 import { ArrowUpRightIcon } from "lucide-react";
 
 import { useOpenReview, type OpenReview } from "~/zerops/review";
-import { useCrewHoldsTaskHere } from "~/zerops/crew/useCrew";
 import { hqPlacementsAtom } from "~/state/zerops";
 import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
@@ -73,7 +72,10 @@ export function BoardAskCardContainer({
   environmentId,
   threadRef,
   head,
+  crewCard,
 }: {
+  /** A crew's card stands for the task it put here (`crewCard` of its row): it draws nothing. */
+  readonly crewCard: boolean;
   readonly requestId: string;
   readonly environmentId: EnvironmentId | null;
   readonly threadRef: ScopedThreadRef | null;
@@ -99,7 +101,15 @@ export function BoardAskCardContainer({
         threadRef={threadRef}
       />
     );
-  return <BoardAsk ask={ask} environmentId={environmentId} head={head} threadRef={threadRef} />;
+  return (
+    <BoardAsk
+      ask={ask}
+      crewCard={crewCard}
+      environmentId={environmentId}
+      head={head}
+      threadRef={threadRef}
+    />
+  );
 }
 
 /** Who answered the ask and when, as its told line says them. */
@@ -121,7 +131,9 @@ function BoardAsk({
   environmentId,
   threadRef,
   head,
+  crewCard,
 }: {
+  readonly crewCard: boolean;
   readonly ask: BoardAskPayload;
   readonly environmentId: EnvironmentId;
   readonly threadRef: ScopedThreadRef;
@@ -135,7 +147,6 @@ function BoardAsk({
   const [putTaskId, setPutTaskId] = useState<string | null>(null);
   const taskId = ask.taskId ?? putTaskId;
   const place = useTaskCardPlace(environmentId, taskId);
-  const crewHolds = useCrewHoldsTaskHere(environmentId, threadRef.threadId, taskId);
   const { mate, location, mateProjectId, appId, writes, task, opens, faces } = place;
   const mateName = mate?.name ?? "Your Mate";
   const answered = useBoardAnswered(ask, location?.orgId ?? undefined);
@@ -227,8 +238,8 @@ function BoardAsk({
       title={title.trim() === "" ? ask.title : title}
     />
   );
-  // A crew holds the task by a run whose card stands here: that card is the task's.
-  if (crewHolds) return null;
+  // A crew's card stands for the task here: that card is the task's.
+  if (crewCard) return null;
   // Taken here, the card heads the task: its press and ··· are the head's.
   if (!headed) return view(null);
   const heading = <TaskAskHead {...head}>{(presses) => view(presses)}</TaskAskHead>;
@@ -249,7 +260,10 @@ function BoardAsk({
 export function BoardPutCard({
   taskId,
   threadRef,
+  crewCard,
 }: {
+  /** A crew's card stands for the task here (`crewCard` of its row): it draws nothing. */
+  readonly crewCard: boolean;
   readonly taskId: string;
   readonly threadRef: ScopedThreadRef;
 }) {
@@ -257,9 +271,8 @@ export function BoardPutCard({
   const { task, opens } = place;
   const { row, life, mark, holder } = useTaskCardFace(place, null);
   const openReview = useOpenReview();
-  const crewHolds = useCrewHoldsTaskHere(threadRef.environmentId, threadRef.threadId, taskId);
-  // A crew holds the task by a run whose card stands here: that card is the task's.
-  if (task === null || row === null || crewHolds) return null;
+  // A crew's card stands for the task here: that card is the task's.
+  if (task === null || row === null || crewCard) return null;
   return (
     <BoardAskCardView
       brief=""

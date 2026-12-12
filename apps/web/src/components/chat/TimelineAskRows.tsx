@@ -133,6 +133,7 @@ function AskOfRow({ row }: { row: AskRow }) {
             };
       return (
         <BoardAskCardContainer
+          crewCard={row.crewCard === true}
           environmentId={ctx.activeThreadEnvironmentId}
           head={head}
           requestId={row.requestId}

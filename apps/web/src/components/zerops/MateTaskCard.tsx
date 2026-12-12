@@ -26,8 +26,8 @@ import {
   SquareKanbanIcon,
 } from "lucide-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { Link } from "@tanstack/react-router";
-import { type ReactNode, use, useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { Fragment, type ReactNode, use, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import {
@@ -47,7 +47,7 @@ import { zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
 import { useMateRow } from "~/zerops/useMateRow";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { putOrigin, TAKEN_TASK_PRESSES } from "./projectAutomation/taskBoard.logic";
-import { taskChapterPress } from "./taskChapter.logic";
+import { type TaskHeadWay, taskChapterPress, taskHeadWays } from "./taskChapter.logic";
 import {
   taskMessageOrigin,
   taskMessageWords,
@@ -195,8 +195,7 @@ export function TaskHeadingEnd({
   const [asking, setAsking] = useState(false);
   const { board, onStop, onDone, onRelease } = acts;
   const press = taskChapterPress(session, onDone !== undefined);
-  const link = mateTaskSourceLink(task);
-  const { pullRequest } = session;
+  const ways = taskWaysOf(task, session, acts, origin, press);
   const stopAsk =
     asking && onStop !== undefined ? (
       <span
@@ -237,44 +236,55 @@ export function TaskHeadingEnd({
           <EllipsisIcon aria-hidden="true" />
         </MenuTrigger>
         <MenuPopup align="end">
-          {onDone === undefined || press?.kind === "done" ? null : (
-            <MenuItem onClick={onDone}>{TAKEN_TASK_PRESSES.done}</MenuItem>
-          )}
-          {onRelease === undefined ? null : (
-            <MenuItem aria-label={TAKEN_TASK_PRESSES.releaseName} onClick={onRelease}>
-              {TAKEN_TASK_PRESSES.release}
-            </MenuItem>
-          )}
-          {onStop === undefined ? null : <MenuItem onClick={() => setAsking(true)}>Stop…</MenuItem>}
-          {onDone === undefined && onRelease === undefined && onStop === undefined ? null : (
-            <MenuSeparator />
-          )}
-          {board === null ? null : (
-            <MenuItem
-              render={
-                <Link
-                  params={{ groupId: board.groupId }}
-                  search={{ work: taskWorkKey(board.taskId) }}
-                  to="/group/$groupId/board"
-                />
+          {ways.map(({ label, way }, index) => {
+            // The task's own acts, then a rule, then where it is read elsewhere.
+            const rule =
+              index > 0 && ACTS.has(ways[index - 1]!.way.kind) && !ACTS.has(way.kind) ? (
+                <MenuSeparator />
+              ) : null;
+            const item = (() => {
+              switch (way.kind) {
+                case "done":
+                  return <MenuItem onClick={onDone}>{label}</MenuItem>;
+                case "release":
+                  return (
+                    <MenuItem aria-label={TAKEN_TASK_PRESSES.releaseName} onClick={onRelease}>
+                      {label}
+                    </MenuItem>
+                  );
+                case "stop":
+                  return <MenuItem onClick={() => setAsking(true)}>{label}</MenuItem>;
+                case "board":
+                  return board === null ? null : (
+                    <MenuItem
+                      render={
+                        <Link
+                          params={{ groupId: board.groupId }}
+                          search={{ work: taskWorkKey(board.taskId) }}
+                          to="/group/$groupId/board"
+                        />
+                      }
+                    >
+                      {label}
+                    </MenuItem>
+                  );
+                case "chat":
+                  return <MenuItem onClick={origin?.onOpen}>{label}</MenuItem>;
+                case "link":
+                  return (
+                    <MenuItem render={<a href={way.url} rel="noreferrer" target="_blank" />}>
+                      {label}
+                    </MenuItem>
+                  );
               }
-            >
-              Open on the Board
-            </MenuItem>
-          )}
-          {origin?.onOpen === undefined ? null : (
-            <MenuItem onClick={origin.onOpen}>Open the chat</MenuItem>
-          )}
-          {link === null ? null : (
-            <MenuItem render={<a href={link.url} rel="noreferrer" target="_blank" />}>
-              {link.words}
-            </MenuItem>
-          )}
-          {pullRequest === null ? null : (
-            <MenuItem render={<a href={pullRequest.url} rel="noreferrer" target="_blank" />}>
-              {`${pullRequestName(pullRequest)} on GitHub`}
-            </MenuItem>
-          )}
+            })();
+            return (
+              <Fragment key={label}>
+                {rule}
+                {item}
+              </Fragment>
+            );
+          })}
         </MenuPopup>
       </Menu>
     </span>
@@ -287,6 +297,85 @@ export function TaskHeadingEnd({
       {menu}
     </span>
   );
+}
+
+/** The task's own acts among its ways: a rule stands between them and the rest. */
+const ACTS: ReadonlySet<TaskHeadWay["kind"]> = new Set(["done", "release", "stop"]);
+
+/** A task's ways behind ··· (`taskHeadWays`), from its session, its acts and where it came from. */
+function taskWaysOf(
+  task: MateTaskSource,
+  session: TaskSession,
+  acts: TaskActs,
+  origin: TaskCardOrigin | undefined,
+  press: ReturnType<typeof taskChapterPress>,
+) {
+  const link = mateTaskSourceLink(task);
+  const { pullRequest } = session;
+  return taskHeadWays({
+    press,
+    done: acts.onDone !== undefined,
+    release: acts.onRelease !== undefined,
+    stop: acts.onStop !== undefined,
+    board: acts.board !== null,
+    chat: origin?.onOpen !== undefined,
+    links: [
+      ...(link === null ? [] : [link]),
+      ...(pullRequest === null
+        ? []
+        : [{ url: pullRequest.url, words: `${pullRequestName(pullRequest)} on GitHub` }]),
+    ],
+  });
+}
+
+/** A taken task's head, as a crew's card in its chapter carries it (`TaskHeadWays`). */
+export interface TaskWaysRead {
+  /** Mark done is the head's one press: done by hand, its Mate replied without a change. */
+  readonly done: boolean;
+  /** Its ways behind ···, but Stop, which asks first on the task's own head and sheet. */
+  readonly ways: ReadonlyArray<{ readonly label: string; readonly way: TaskHeadWay }>;
+  readonly onWay: (way: TaskHeadWay) => void;
+}
+
+/**
+ * A taken task's press and ways, for a crew's card in its chapter that is the task's one card
+ * there (`crewCardTasks`): its chapter's heading draws nothing, so the card carries them.
+ */
+export function TaskHeadWays({
+  children,
+  ...props
+}: TaskHeadOf & { readonly children: (ways: TaskWaysRead) => ReactNode }) {
+  const head = useTaskHead(props);
+  const navigate = useNavigate();
+  const { acts, origin, session } = head;
+  const press = taskChapterPress(session, acts.onDone !== undefined);
+  const ways = taskWaysOf(props.task, session, acts, origin, press).filter(
+    ({ way }) => way.kind !== "stop",
+  );
+  const onWay = (way: TaskHeadWay) => {
+    switch (way.kind) {
+      case "done":
+        return acts.onDone?.();
+      case "release":
+        return acts.onRelease?.();
+      case "stop":
+        return;
+      case "board":
+        if (acts.board !== null)
+          void navigate({
+            to: "/group/$groupId/board",
+            params: { groupId: acts.board.groupId },
+            search: { work: taskWorkKey(acts.board.taskId) },
+          });
+        return;
+      case "chat":
+        return origin?.onOpen?.();
+      case "link":
+        window.open(way.url, "_blank", "noreferrer");
+        return;
+    }
+  };
+  return children({ done: press?.kind === "done", ways, onWay });
 }
 
 /**

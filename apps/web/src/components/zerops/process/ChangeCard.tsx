@@ -67,7 +67,12 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
-import { type CrewCardActions, type CrewOnCard, crewHoldsPieces } from "../../ask/crewOnCard.logic";
+import {
+  type CrewCardAct,
+  type CrewCardActions,
+  type CrewOnCard,
+  crewHoldsPieces,
+} from "../../ask/crewOnCard.logic";
 import { PiecesMeter } from "../../ask/EndedRunRow";
 import { CrewLine, CrewPieces, CrewPresses, CrewProposed, CrewWords } from "../../ask/CrewWorker";
 import { MateFace, PersonAvatar } from "../primitives";
@@ -180,6 +185,7 @@ export function ChangeCard({ process, reader, facts, ...props }: ChangeCardProps
     return (
       <EndedCrewTask
         crew={props.crew}
+        crewActions={props.crewActions ?? NO_CREW_ACTIONS}
         number={props.number}
         onExpand={() => props.onMinimised(false)}
         onOpen={props.onOpen}
@@ -441,14 +447,20 @@ function MinimisedCard({
  * number and its title, which open its sheet, how far its pieces got, and how it ended with when.
  * It opens to the card again while its crew stands; a removed crew leaves nothing to open.
  */
+/** A press or way of the card's Board task's, the one thing its ended row still offers. */
+const ofTask = (item: { readonly act: CrewCardAct } | { readonly action: CrewCardAct }): boolean =>
+  ("act" in item ? item.act : item.action).kind === "task";
+
 function EndedCrewTask({
   crew,
+  crewActions,
   number,
   title,
   onOpen,
   onExpand,
 }: {
   readonly crew: CrewOnCard;
+  readonly crewActions: CrewCardActions;
   readonly number: number | undefined;
   readonly title: string;
   readonly onOpen: () => void;
@@ -473,6 +485,25 @@ function EndedCrewTask({
         <Text className="shrink-0 ps-1 whitespace-nowrap" variant="meta">
           {word}
         </Text>
+        {/* Its Board task's Mark done, where it is that task's one card and done by hand. */}
+        {crew.presses.filter(ofTask).map((press) => (
+          <Button
+            key={press.label}
+            onClick={(event) => crewActions.onPress(press, event.currentTarget)}
+            size="sm"
+            variant="secondary"
+          >
+            {press.label}
+          </Button>
+        ))}
+        {!crew.menu.some(ofTask) ? null : (
+          <CardMenu
+            ways={crew.menu.filter(ofTask).map((item) => ({
+              label: item.label,
+              onPress: () => crewActions.onMenu(item.action),
+            }))}
+          />
+        )}
         {/* Its crew gone, or its work in a Draft whose card stands for it, nothing opens here. */}
         {crew.gone || crew.draft !== null ? null : (
           <Tooltip>

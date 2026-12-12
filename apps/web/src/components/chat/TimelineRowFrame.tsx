@@ -422,7 +422,7 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       {row.kind === "crew-card" ? <CrewCardTimelineRow row={row} /> : null}
       {/* A task opens its conversation as its card; what is said of it after its Mate took it
           follows as its authors'. Its brief draws no row. */}
-      {row.kind === "task-ask" ? (
+      {row.kind === "task-ask" && row.crewCard !== true ? (
         <TaskCardTimelineRow
           images={row.images}
           source={row.source}
@@ -464,7 +464,11 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       {/* A task the person put from here as written: its trace card, where it was put. */}
       {row.kind === "board-put" && ctx.threadRef !== null ? (
         <div className="min-w-0 py-0.5 empty:hidden" data-board-put={row.taskId}>
-          <BoardPutCard taskId={row.taskId} threadRef={ctx.threadRef} />
+          <BoardPutCard
+            crewCard={row.crewCard === true}
+            taskId={row.taskId}
+            threadRef={ctx.threadRef}
+          />
         </div>
       ) : null}
       {row.kind === "page" ? <PageTimelineRow row={row} /> : null}

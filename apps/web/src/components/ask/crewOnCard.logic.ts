@@ -29,6 +29,8 @@ import type { ProcessCrew, ProcessMate } from "@t3tools/client-runtime/zerops/wo
 import type { ThreadId, ZeropsAgentId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 
+import { TAKEN_TASK_PRESSES } from "../zerops/projectAutomation/taskBoard.logic";
+import type { TaskHeadWay } from "../zerops/taskChapter.logic";
 import type { CrewCardJob } from "./crewCard.logic";
 import type { CrewReportFace } from "./CrewReport";
 import type { CrewReportEnd } from "./crewReport.logic";
@@ -118,6 +120,16 @@ export interface CrewOnCardInput {
   /** When its run ended, as the reader's clock says it; `null` before its report. */
   readonly endedWhen: string | null;
   readonly mateName: string;
+  /**
+   * The Board task whose chapter the card stands in, the card being its one card there: Mark
+   * done is its press where it is done by hand (`done`), and its ways stand behind ···.
+   */
+  readonly task?:
+    | {
+        readonly done: boolean;
+        readonly ways: ReadonlyArray<{ readonly label: string; readonly way: TaskHeadWay }>;
+      }
+    | undefined;
 }
 
 /** What a press of the crew's on the card does. */
@@ -137,7 +149,12 @@ export type CrewCardAct =
   /** Signs the Mate in to an agent a proposed crewmate runs on. */
   | { readonly kind: "signIn"; readonly agentId: ZeropsAgentId }
   /** Names the crew the task is for, where the card cannot tell among the Mate's crews. */
-  | { readonly kind: "pick"; readonly crewId: string };
+  | { readonly kind: "pick"; readonly crewId: string }
+  /**
+   * One of its Board task's ways (Mark done, Put back, Open on the Board), where the card is the
+   * task's one card in its chapter.
+   */
+  | { readonly kind: "task"; readonly way: TaskHeadWay };
 
 /** The offer's own presses, which the card's host does: every act that is no press of a run's. */
 export type CrewOfferAct = Exclude<CrewCardAct, CrewRunPressAction>;
@@ -151,6 +168,7 @@ const OFFER_ACTS: ReadonlySet<string> = new Set([
   "fixCopy",
   "signIn",
   "pick",
+  "task",
 ] satisfies ReadonlyArray<CrewOfferAct["kind"]>);
 
 export const isCrewOfferAct = (act: CrewCardAct): act is CrewOfferAct => OFFER_ACTS.has(act.kind);
@@ -474,10 +492,44 @@ function rowWord(run: CrewRunCard, notice: CrewRunSay | null): string | null {
 
 export function crewOnCard(input: CrewOnCardInput): CrewOnCard | null {
   const card = crewStands(input);
-  if (card === null || card.gone) return card;
+  if (card === null) return card;
   // The reader's seat: Reviews, while no crewmate sits there.
   const reviewed = card.seats.some((seat) => seat.kind === "reader");
-  return { ...card, you: reviewed ? null : (input.you ?? input.proposal?.you ?? null) };
+  const seated = card.gone
+    ? card
+    : { ...card, you: reviewed ? null : (input.you ?? input.proposal?.you ?? null) };
+  const { task } = input;
+  if (task === undefined) return seated;
+  // Its task's Mark done is a press only where the work is done by hand and the card offers
+  // nothing else; its task's ways stand behind ··· after the crew's.
+  const bare = card.presses.length === 0 && card.reply === null && card.progress === null;
+  return {
+    ...seated,
+    presses:
+      task.done && bare
+        ? [
+            {
+              act: { kind: "task", way: { kind: "done" } },
+              label: TAKEN_TASK_PRESSES.done,
+              does: null,
+              look: "secondary",
+              disabled: false,
+            },
+          ]
+        : card.presses,
+    menu: [
+      ...card.menu,
+      ...(task.done && !bare
+        ? [
+            {
+              label: TAKEN_TASK_PRESSES.done,
+              action: { kind: "task" as const, way: { kind: "done" as const } },
+            },
+          ]
+        : []),
+      ...task.ways.map(({ label, way }) => ({ label, action: { kind: "task" as const, way } })),
+    ],
+  };
 }
 
 function crewStands(input: CrewOnCardInput): CrewOnCard | null {

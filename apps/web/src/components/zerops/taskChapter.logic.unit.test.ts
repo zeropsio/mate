@@ -7,7 +7,7 @@ import { expect, it } from "vite-plus/test";
 
 import { chapterTaskKey } from "~/zerops/automatedMate.logic";
 import { taskSession } from "~/zerops/taskSession.logic";
-import { taskAskHeads, taskChapterPress } from "./taskChapter.logic.ts";
+import { taskAskHeads, taskChapterPress, taskHeadWays } from "./taskChapter.logic.ts";
 
 // witness: apps/web/src/components/zerops/taskChapter.logic.ts | return session.answered === true && canMarkDone ? { kind: "done" } : null; → return session.answered === true ? { kind: "done" } : null;
 it("MN290: A task its Mate answered without a change offers its taker Mark done on its heading, and nobody else; breaks: a question task stays In progress with its only way to finish behind a hover menu, or a watcher is offered a press HQ refuses", () => {
@@ -99,4 +99,22 @@ it("MN383: The task a conversation's run works on is the one whose brief opened 
     olderServer: chapterTaskKey([{ role: "user", task: FIRST }]),
     none: chapterTaskKey([{ role: "user" }, { role: "assistant" }]),
   }).toEqual({ second: TAKEN.id, olderServer: FIRST.title, none: null });
+});
+
+// witness: apps/web/src/components/zerops/taskChapter.logic.ts |     ...(input.done && input.press?.kind !== "done" →     ...(input.done
+it("MN-HEADWAYS: A taken task's ways behind ··· are, each only where offered, Mark done unless it is the head's one press, Put back, Stop, Open on the Board, the chat it was put from, then where it came from and its pull request; breaks: Mark done stands twice on one card, or a way nobody may take is offered", () => {
+  const ways = (press: "done" | null, offered: boolean) =>
+    taskHeadWays({
+      press: press === null ? null : { kind: press },
+      done: true,
+      release: offered,
+      stop: false,
+      board: true,
+      chat: offered,
+      links: [{ url: "https://github.com/shop/web/pull/14", words: "PR #14 on GitHub" }],
+    }).map(({ way }) => way.kind);
+  expect([ways(null, true), ways("done", false)]).toEqual([
+    ["done", "release", "board", "chat", "link"],
+    ["board", "link"],
+  ]);
 });

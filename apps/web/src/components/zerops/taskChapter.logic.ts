@@ -6,6 +6,8 @@
  */
 import type { TaskSession } from "~/zerops/taskSession.logic";
 
+import { TAKEN_TASK_PRESSES } from "./projectAutomation/taskBoard.logic";
+
 /**
  * The heading's one press: Mark done, once HQ asks the reader, its taker, for it (its Mate replied
  * without a change) and offers it. A task with code has its card in the chapter, which carries
@@ -37,4 +39,46 @@ export function taskAskHeads(
   for (const { requestId, taskId } of asks)
     if (taskId !== null && here.has(taskId) && !heads.has(taskId)) heads.set(taskId, requestId);
   return heads;
+}
+
+/** One of a taken task's ways on behind its head's ··· (`taskHeadWays`). */
+export type TaskHeadWay =
+  | { readonly kind: "done" }
+  | { readonly kind: "release" }
+  | { readonly kind: "stop" }
+  | { readonly kind: "board" }
+  | { readonly kind: "chat" }
+  | { readonly kind: "link"; readonly url: string };
+
+/**
+ * A taken task's ways on behind ···, in their order, whichever card heads it (its chapter's own,
+ * the board ask's, or a crew's card in its chapter): Mark done unless it is the head's one press
+ * (`taskChapterPress`), Put back, Stop, its sheet on the Board, the chat it was put from, where it
+ * came from, its pull request; each only where it is offered.
+ */
+export function taskHeadWays(input: {
+  readonly press: TaskChapterPress;
+  readonly done: boolean;
+  readonly release: boolean;
+  readonly stop: boolean;
+  readonly board: boolean;
+  readonly chat: boolean;
+  /** Where it came from (`mateTaskSourceLink`), and its pull request, each in its own words. */
+  readonly links: ReadonlyArray<{ readonly url: string; readonly words: string }>;
+}): ReadonlyArray<{ readonly label: string; readonly way: TaskHeadWay }> {
+  return [
+    ...(input.done && input.press?.kind !== "done"
+      ? [{ label: TAKEN_TASK_PRESSES.done, way: { kind: "done" as const } }]
+      : []),
+    ...(input.release
+      ? [{ label: TAKEN_TASK_PRESSES.release, way: { kind: "release" as const } }]
+      : []),
+    ...(input.stop ? [{ label: "Stop…", way: { kind: "stop" as const } }] : []),
+    ...(input.board ? [{ label: "Open on the Board", way: { kind: "board" as const } }] : []),
+    ...(input.chat ? [{ label: "Open the chat", way: { kind: "chat" as const } }] : []),
+    ...input.links.map((link) => ({
+      label: link.words,
+      way: { kind: "link" as const, url: link.url },
+    })),
+  ];
 }

@@ -808,18 +808,29 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useCrewOnTask` from `zerops/crew/useBoardCrewGive.ts`: the crew that holds a task, for its Board row, its sheet and its folded Up next row",
   },
   {
-    concept: "a Board task's one card in its conversation",
-    owner: [`${RUNTIME}/crew/crews.ts`, `${WEB}/zerops/crew/useCrew.ts`],
-    answer: ["crewHoldsTaskHere", "useCrewHoldsTaskHere"],
-    derive: [],
-    read: "`useCrewHoldsTaskHere` from `zerops/crew/useCrew.ts`: a Board card draws nothing while a crew's run card stands for its task",
-  },
-  {
     concept: "the crew a crew-run card is for",
     owner: [`${RUNTIME}/crew/crews.ts`, `${WEB}/zerops/crew/useCrew.ts`],
     answer: ["crewRunCrewOf", "CrewRunCrew", "useCrewOfRunAsk"],
     derive: [],
     read: "`useCrewOfRunAsk` from `zerops/crew/useCrew.ts`: a crew-run card nobody holds offers the crew its pick or its fence names, or asks the person to pick",
+  },
+  {
+    concept: "a taken task's head in its conversation",
+    owner: [
+      `${WEB}/components/zerops/taskChapter.logic.ts`,
+      `${WEB}/components/zerops/MateTaskCard.tsx`,
+    ],
+    answer: [
+      "taskChapterPress",
+      "TaskChapterPress",
+      "taskHeadWays",
+      "TaskHeadWay",
+      "TaskHeadWays",
+      "TaskWaysRead",
+      "TaskHeadOf",
+    ],
+    derive: [],
+    read: "`TaskHeadWays` from `components/zerops/MateTaskCard.tsx`: a task's chapter heading, the board ask that heads it, or a crew's card that is its one card there offer its press and its ways from `taskHeadWays`",
   },
   {
     concept: "where a crew's task's card stands",

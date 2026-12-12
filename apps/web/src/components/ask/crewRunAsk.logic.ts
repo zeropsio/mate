@@ -82,7 +82,7 @@ export function crewRunBrief(ask: Pick<CrewRunAsk, "goal">): {
  */
 export function crewRunFrom(
   conversationId: string,
-  chapter: ChapterTask | null,
+  chapter: Pick<ChapterTask, "taskId"> | null,
   /** The conversation's item the card stands in (`WordsItemContext`), which it keeps in view. */
   item: string | null,
 ): CrewRunFrom {

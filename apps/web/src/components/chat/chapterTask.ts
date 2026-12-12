@@ -5,11 +5,15 @@
  */
 import { createContext } from "react";
 
+import type { TaskHeadOf } from "../zerops/MateTaskCard";
+
 export interface ChapterTask {
   /** HQ's id of the task taken into this conversation. */
   readonly taskId: string;
   /** Its title, as its source gave it. */
   readonly title: string;
+  /** Where it came from: its chapter's head reads its ways (Mark done, Open on the Board) by it. */
+  readonly source: TaskHeadOf["task"];
 }
 
 /** `null`: words in no task's chapter, or outside a conversation's timeline. */

@@ -342,3 +342,51 @@ it("CS-TASKCARD: A crew's task is shown on its run's own row where the run has o
     null,
   ]);
 });
+
+/** The Mate's answer in its own turn, its words as given. */
+const answer = (id: string, time: string, turn: string, text: string): TimelineEntry => ({
+  id,
+  kind: "message",
+  createdAt: at(time),
+  message: {
+    id: MessageId.make(id),
+    role: "assistant",
+    text,
+    turnId: TurnId.make(turn),
+    streaming: false,
+    createdAt: at(time),
+    updatedAt: at(time),
+  },
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | const CREW_FENCE = /^\s*```\s*crew-(?:run|ask)\b/mu; → const CREW_FENCE = /^\s*```\s*crew-ask\b/mu;
+it("CS-CREWCHAPTER: In a taken Board task's chapter, the Mate's answer holding a crew-run or crew-ask card is that task's one card, found by the task's anchor, and the chapter's own heading draws nothing, whatever the crew says now; a chapter whose answers hold no crew card keeps its heading; breaks: a chapter shows the task's own card with a lone Mark done and, under the Mate's answer, the crew's card for the same task", () => {
+  const fence = (kind: string) =>
+    `Catalogue crew can take it.\n\n\`\`\`${kind}\n{"goal":"Show opening hours"}\n\`\`\``;
+  const timelineEntries = [
+    message("brief-hours", "10:00", { task: hours }),
+    answer("answer-hours", "10:05", "turn-hours", fence("crew-run")),
+    message("brief-tips", "11:00", { task: tips }),
+    answer("answer-tips", "11:05", "turn-tips", "Care tips now stand on each plant's page."),
+  ];
+  const rows = deriveMessagesTimelineRows({
+    runCards: turnRunCards(timelineEntries),
+    isWorking: false,
+    activeTurnStartedAt: null,
+    mate: { name: "Lark", projectId: "p-lark" },
+    timelineEntries,
+  });
+  const drawn = rows.flatMap((row) =>
+    row.kind === "task-ask"
+      ? [`${row.taskId ?? ""}:${row.crewCard === true ? "none" : "heading"}`]
+      : row.kind === "message" && row.message.role === "assistant"
+        ? [`${row.id}:${rowCardAnchors(row).join(",")}`]
+        : [],
+  );
+  expect(drawn).toEqual([
+    "t-hours:none",
+    "answer-hours:task:t-hours",
+    "t-tips:heading",
+    "answer-tips:",
+  ]);
+});
