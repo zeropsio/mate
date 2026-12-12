@@ -7,6 +7,7 @@
 import type { CrewLineUpSeat } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import type { CrewSpend } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import type { CrewValues } from "@t3tools/client-runtime/zerops/crew/crewValues";
+import type { ChangePart, ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type {
   ProcessMate,
@@ -309,11 +310,46 @@ export const CHANGES = {
   },
 } as const satisfies Record<string, WorkProcess>;
 
+/** Where a part runs for it, at a made-up address of its Mate's. */
+const part = (name: string, host: string): ChangePart => ({
+  key: `${name}:${host}`,
+  name,
+  mark: "running",
+  words: "Running",
+  address: { url: `https://${host}`, host, groupId: "plant-shop", mateProjectId: JUNO.id },
+});
+
+/**
+ * Where the change runs right now, as its card is handed it (`ChangeCardFacts.sites`): the card
+ * only keeps the place for it, under the crew's line, and draws what it is given.
+ */
+export const SITES = {
+  /** Before Accept: its Draft's dev copy. */
+  dev: {
+    place: "draft",
+    changed: [part("web", "webpool-2-1df2-3000.prg1.zerops.app")],
+    unchanged: [],
+  },
+  /** After a passing Accept: its preview. */
+  preview: {
+    place: "preview",
+    changed: [
+      part("api", "apic12-1df2-3000.prg1.zerops.app"),
+      part("web", "webc12-1df2-3000.prg1.zerops.app"),
+    ],
+    unchanged: [],
+  },
+} as const satisfies Record<string, ChangeSites>;
+
 const press = () => {};
-export const changeOf = (process: WorkProcess, waits = false): CrewTaskChange => ({
+export const changeOf = (
+  process: WorkProcess,
+  waits = false,
+  sites?: ChangeSites,
+): CrewTaskChange => ({
   process,
   number: NUMBER,
-  facts: FACTS,
+  facts: sites === undefined ? FACTS : { ...FACTS, sites },
   waits,
   onPress: press,
 });

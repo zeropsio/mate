@@ -7,6 +7,7 @@ import {
   type CrewTaskTabCrew,
 } from "~/components/ask/__fixtures__/crewTask";
 
+import { organizationEvidence } from "./add-mate.fixtures";
 import {
   CARD,
   CHANGES,
@@ -14,6 +15,7 @@ import {
   FRAME,
   GUESTBOOK,
   PROPOSALS,
+  SITES,
   TASK,
   WRITTEN,
   changeOf,
@@ -40,6 +42,12 @@ const onTab = (line: CrewTabLine, work?: CrewTaskTabCrew["work"]): CrewTaskTabCr
   name: CREW_NAME,
   line,
   ...(work === undefined ? {} : { work }),
+});
+/** A part's address opens beside the conversation through the viewer's session. */
+const signedIn = (props: CrewTaskSceneProps) => ({
+  kind: "evidence" as const,
+  evidence: organizationEvidence,
+  props,
 });
 const WORKING = { kind: "work" } as const;
 const FREE = { kind: "give", off: null, need: null } as const;
@@ -96,9 +104,11 @@ export default defineFlow(states, {
     near: scene({ run: run("near") }),
     limit: scene({ run: run("limit") }),
     opening: scene({ ...CARD.built, opening: true }),
-    draft: scene({ ...CARD.built, change: changeOf(CHANGES.draft, true) }),
+    draft: signedIn(scene({ ...CARD.built, change: changeOf(CHANGES.draft, true, SITES.dev) })),
     checking: scene({ ...CARD.built, change: changeOf(CHANGES.checking) }),
-    checked: scene({ ...CARD.built, change: changeOf(CHANGES.checked, true) }),
+    checked: signedIn(
+      scene({ ...CARD.built, change: changeOf(CHANGES.checked, true, SITES.preview) }),
+    ),
     merging: scene({ ...CARD.built, change: changeOf(CHANGES.merging) }),
     merged: scene({ ...CARD.built, change: changeOf(CHANGES.merged) }),
     live: scene({ ...CARD.built, change: changeOf(CHANGES.live) }),
@@ -122,7 +132,9 @@ export default defineFlow(states, {
     "panel-proposed": scene({ proposal: PROPOSALS.metered }, { panel: true }),
     "panel-plan": scene(CARD.plan, { panel: true }),
     "panel-building": scene(CARD.building, { panel: true }),
-    "panel-draft": scene({ ...CARD.built, change: changeOf(CHANGES.draft, true) }, { panel: true }),
+    "panel-draft": signedIn(
+      scene({ ...CARD.built, change: changeOf(CHANGES.draft, true, SITES.dev) }, { panel: true }),
+    ),
     "tab-proposed": scene({ proposal: PROPOSALS.metered }, { tab: [GUESTBOOK] }),
     "tab-edited": scene({ proposal: PROPOSALS.edited }, { tab: [GUESTBOOK, WRITTEN] }),
     "tab-setup": scene(CARD.setup, { tab: [GUESTBOOK, onTab({ kind: "setup", need: null })] }),
