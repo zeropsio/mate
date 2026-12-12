@@ -52,7 +52,7 @@ const PERMISSION_WORDS: { readonly [R in Reason]: string } = {
   held_as_environment: "This Zerops project is its project's stage or production, not a Mate.",
   not_a_mate: "HQ holds this Zerops project as no Mate.",
   mate_not_in_app: "This Mate is in no project in HQ yet.",
-  not_your_change: "A Mate words only its own change.",
+  not_your_change: "Only the change's author, or its own Mate, can do this.",
   not_your_app: "A Mate reaches only its own project's repositories.",
   changes_not_seen:
     "You need more than Read access to one of this project's Zerops projects to see its changes.",
@@ -395,6 +395,59 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
 };
 
 /**
+ * Why HQ refused a press on a change (`mate-hq spec/changes.md`, the person change presses: accept,
+ * stop, rebuild, merge, not-now, try-again, merge-ask, ask-mate, send-back and close, with their common
+ * refusals), where no table above words it: keyed by HQ's reason, or by its code where it sends the
+ * code alone.
+ */
+const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
+  revision_moved: "It changed since you opened it, so nothing was done. Look at it again.",
+  revision_not_ready: "There is nothing new to build: its Preview already matches this version.",
+  acceptance_open: "It is accepted already, and its Preview is on its way.",
+  build_open: "Its Preview is building already. Wait for it to finish.",
+  change_merging: "It is being merged right now.",
+  mate_gone: "Its Mate is gone, so nothing can build it.",
+  mate_cannot_preview: "Its Mate does not build Previews, so it cannot be accepted here.",
+  mate_needs_update: "Its Mate needs an update before it can take this change.",
+  base_not_accepted: "Its base has not been accepted. Accept that change first.",
+  base_dropped: "Its base was dropped, so it cannot go on.",
+  base_first: "Its base has to merge first.",
+  holds_other_work: "It holds work from other changes. Settle those first.",
+  held_work_dropped: "It holds work from a change that was dropped.",
+  held_by_combination: "Its work is held in a combined change. Accept that change instead.",
+  repo_unavailable: "HQ could not reach the repository. Try again.",
+  not_author_or_admin: "Only its author or an admin can stop this.",
+  build_not_found: "That Preview build is gone.",
+  build_not_passed: "Its Preview build has not passed.",
+  github_disconnected: "GitHub is disconnected, so nothing was merged.",
+  github_branch_not_in_step: "Its branch on GitHub is not at the accepted version.",
+  github_checks_required: "GitHub's required checks have not passed.",
+  github_check_failed: "GitHub's checks failed.",
+  github_review_required: "GitHub needs an approving review.",
+  automatic_steps_off: "Automatic steps are turned off.",
+  recipe_validation_invalid: "The recipe did not pass its validation.",
+  recipe_validation_unavailable: "The recipe could not be validated right now. Try again.",
+  too_large: "It is too large for HQ to take.",
+  not_author_or_merger: "Only its author or a person who merges can do this.",
+  automatic_merge_not_waiting: "It is no longer waiting to merge automatically.",
+  not_your_mate: "Only the person who owns its Mate can do this.",
+  rule_not_stopped: "Its automatic merge has not stopped, so there is nothing to try again.",
+  ask_not_needed: "You can merge it yourself, so there is nobody to ask.",
+  recipient_cannot_merge: "The person you asked cannot merge it.",
+  conflict_not_current: "It no longer conflicts with main.",
+  mate_unavailable: "Its Mate is not available right now. Try again later.",
+  notice_kept: "Its Mate has been asked already.",
+  draft_not_ready: "The Draft is not ready yet.",
+  invalid: "HQ could not read this request, so nothing was done.",
+  session_required: "Your sign-in ran out. Sign in again.",
+  app_not_found: "This project is gone, or you can no longer reach it.",
+  change_not_found: "This change is gone, or you can no longer reach it.",
+};
+
+/** What a refusal says when this build has no words for HQ's code or reason: never the bare code. */
+const HQ_REFUSED_UNWORDED = "HQ refused this for a reason this version of Mate cannot name yet.";
+
+/**
  * Why HQ refused a setting of automated Mates' sources — an intake, the organization's Slack app or
  * Discord application, its GitHub app, an application's channel, webhooks and schedules, the limits
  * on each task (`AutomationRefused` in
@@ -614,6 +667,8 @@ type Said = {
   /** The release and the services HQ names beside `release_creation_unresolved`. */
   readonly tag?: string | undefined;
   readonly services?: ReadonlyArray<string> | undefined;
+  /** What to say where this build has no words for it; the composer's own sentence otherwise. */
+  readonly unworded?: string;
 };
 
 function refusalWords(refusal: Said): string | undefined {
@@ -646,10 +701,11 @@ function refusalWords(refusal: Said): string | undefined {
     if (words !== undefined) return words;
     if (isAutomationRefusal(reason)) return AUTOMATION_WORDS[reason];
   }
-  return undefined;
+  const act = reason ?? refusal.code;
+  return Object.hasOwn(CHANGE_ACT_WORDS, act) ? CHANGE_ACT_WORDS[act] : undefined;
 }
 
-/** What HQ's refusal says to the person: its words, else what failed, named by its reason or code. */
+/** What HQ's refusal says to the person: its words, else what failed, never as a bare code. */
 export function hqRefusalWords(refusal: Parameters<typeof knownRefusalWords>[0]): string {
   const words = knownRefusalWords(refusal);
   if (words !== undefined) return words;
@@ -657,7 +713,7 @@ export function hqRefusalWords(refusal: Parameters<typeof knownRefusalWords>[0])
     return "Mate could not change this repository connection. Review its settings and try again.";
   if (refusal.gitSetup)
     return "Mate could not complete Git setup. Review the settings and try again.";
-  return `HQ refused this (${refusal.reason ?? refusal.code}).`;
+  return refusal.unworded ?? HQ_REFUSED_UNWORDED;
 }
 
 /**

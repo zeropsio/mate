@@ -81,8 +81,7 @@ export function useHqAppDetails(
  */
 function hqAppFailureWords({ code, message }: HqAppFailure): string {
   if (code === undefined) return message;
-  const words = hqRefusalWords({ code, reason: message });
-  return words === `HQ refused this (${message}).` ? message : words;
+  return hqRefusalWords({ code, reason: message, unworded: message });
 }
 
 /**
