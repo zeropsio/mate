@@ -554,8 +554,8 @@ export const WORK_CELLS = {
     if (requested === undefined)
       return quiet("waits for a GitHub review", "GitHub needs an approving review first.");
     return failed(
-      "a reviewer asked for changes",
-      `A reviewer asked for changes on GitHub${requested.said === "" ? "." : `: “${requested.said}”`} It can merge once a review approves it.`,
+      "changes requested on GitHub",
+      `Changes requested on GitHub${requested.said === "" ? "." : `: “${requested.said}”`} It can merge once a review approves it.`,
     );
   },
   C6c: ({ title, baseDropped }) =>

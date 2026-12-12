@@ -652,7 +652,7 @@ function standingSheetWords(
     case "C6":
     case "C6b": {
       const asked = requestedChangesOf(side);
-      if (asked !== undefined) return { title, detail: pr("A reviewer asked for changes") };
+      if (asked !== undefined) return { title, detail: pr("Changes requested on GitHub") };
       if (side?.kind === "merge-waits") {
         const statusDetail = changeStatusWord(status);
         return { title, detail: pr(statusDetail), statusDetail, button: "Not now" };
