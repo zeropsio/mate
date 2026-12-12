@@ -129,6 +129,27 @@ it.effect(
     }).pipe(Effect.provide(engine)),
 );
 
+// witness: apps/server/src/engine/read/conversationView.ts | { kind: "person", opening: true, fromPerson: true, kept: true, ...where }, → { kind: "person", opening: true, fromPerson: true, ...where },
+it.effect(
+  "RS-ASK-WITHDRAWN: A message its person took back while it waited is no ask of theirs: the conversation's latest ask stays the message before it; breaks: the menu row keeps showing words the person took back",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const working = yield* drive(
+        store,
+        initialState(conversation),
+        [send("Fix the footer"), prepared(1), opened(1), sent(1), send("Keep it short")],
+        T0,
+      );
+      yield* drive(store, working.state, [{ _tag: "Withdraw", runId: r(2) }], T0 + 1_000);
+      const view = yield* readConversationView(conversation);
+      expect({
+        lastPerson: view?.lastPerson?.text,
+        latestAsk: view?.latestAsk?.text,
+      }).toStrictEqual({ lastPerson: "Fix the footer", latestAsk: "Fix the footer" });
+    }).pipe(Effect.provide(engine)),
+);
+
 /** The running turn asks the person to approve a command: the run waits on their answer. */
 const approvalAsked = signal({
   kind: "request-opened",

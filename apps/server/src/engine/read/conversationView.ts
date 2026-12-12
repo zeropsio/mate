@@ -321,6 +321,11 @@ export const readConversationView = (conversationId: ConversationId) =>
         readonly typed?: true;
         /** Leave out another Mate's message: never the person's words. */
         readonly fromPerson?: true;
+        /**
+         * Leave out a message its person took back while it waited: its run ended stopped before
+         * any agent had it, which leaves its delivery refused, and its words went back to them.
+         */
+        readonly kept?: true;
       },
       limit = 1,
     ) =>
@@ -332,6 +337,7 @@ export const readConversationView = (conversationId: ConversationId) =>
           ${where.opening === undefined ? sql`` : sql`AND json_extract(body_json, '$.delivery.state') IS NOT 'steered'`}
           ${where.typed === undefined ? sql`` : sql`AND json_extract(body_json, '$.from.panel') IS NULL AND json_extract(body_json, '$.from.kind') IS NOT 'task-message'`}
           ${where.fromPerson === undefined ? sql`` : sql`AND json_extract(body_json, '$.from.kind') IS NOT 'mate'`}
+          ${where.kept === undefined ? sql`` : sql`AND NOT (json_extract(body_json, '$.delivery.state') = 'refused' AND EXISTS (SELECT 1 FROM engine_run r WHERE r.run_id = engine_item.run_id AND json_extract(r.end_json, '$.kind') = 'stopped'))`}
         ORDER BY opened_seq DESC LIMIT ${limit}
       `;
     const item = (where: Parameters<typeof items>[0]) =>
@@ -357,7 +363,7 @@ export const readConversationView = (conversationId: ConversationId) =>
     const lastAskOf = (where: { readonly typed?: true }) =>
       Effect.gen(function* () {
         const rows = yield* items(
-          { kind: "person", opening: true, fromPerson: true, ...where },
+          { kind: "person", opening: true, fromPerson: true, kept: true, ...where },
           ASK_WINDOW,
         );
         for (const row of rows) {
