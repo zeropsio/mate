@@ -210,7 +210,39 @@ it("MN-LIVE-UNENDED: A release card whose release HQ calls live says it is live 
   expect([live.state.kind, failed.state.kind, rolling.state.kind]).toEqual([
     "done",
     "reading",
-    "working",
+    "reading",
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts |     if (went.tag === input.releases[0]?.tag && live?.inFlight !== went.tag) →     if (went.tag === "never")
+it("MN-ROLLOUT-WORD: A release card says its release goes live only while HQ's rollout carries it; breaks: a finished release card says v0.1.1 goes live while production's standing is still unread", () => {
+  const offer = (inFlight: string | undefined) => ({
+    head: "f".repeat(40),
+    suggestion: "v0.1.1",
+    gate: { allowed: false },
+    permission: { allowed: true },
+    inFlight,
+    waiting: 0,
+    git: false,
+  });
+  const input = {
+    params: { head: "f".repeat(40), suggestion: "v0.1.1" },
+    askedAt: "2026-12-12T15:30:00.000Z",
+    ended: [],
+    releases: [{ tag: "v0.1.1", taggedAt: "2026-12-12T15:39:33.000Z" }],
+    releasesRead: true,
+    newerAsk: false,
+    decision: undefined,
+    decisionKnown: true,
+    host: undefined,
+    by: null,
+    at: null,
+  };
+  const unread = releaseOfferView({ ...input, live: offer(undefined) });
+  const rolling = releaseOfferView({ ...input, live: offer("v0.1.1") });
+  expect([unread.state.kind, rolling.state]).toEqual([
+    "reading",
+    { kind: "working", words: expect.stringContaining("v0.1.1"), pressed: null },
   ]);
 });
 

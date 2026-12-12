@@ -163,7 +163,10 @@ export function releaseOfferView(input: {
         },
         { suggestion: went.tag },
       );
-    // The newest release with no end yet is on its way; an earlier one production moved past.
+    // The newest release with no end yet is on its way where HQ's rollout says so, else not known
+    // yet; an earlier one production moved past.
+    if (went.tag === input.releases[0]?.tag && live?.inFlight !== went.tag)
+      return view({ kind: "reading" });
     return went.tag === input.releases[0]?.tag
       ? view(
           {

@@ -124,7 +124,8 @@ export function ReleaseOfferAsk({
           },
     ended,
     releases: flow?.releases ?? [],
-    releasesRead: flow !== undefined && flow.releasesRead !== "unread",
+    // Production's environments say which release runs: a release's standing needs both.
+    releasesRead: flow !== undefined && flow.releasesRead !== "unread" && flow.declarationsRead,
     newerAsk,
     decision,
     decisionKnown: ask.known,
