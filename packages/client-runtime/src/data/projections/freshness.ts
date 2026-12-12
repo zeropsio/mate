@@ -15,6 +15,10 @@ const CONNECTED: ReadonlySet<StreamState["phase"]> = new Set(["baselining", "liv
 /** A scope asked on its connection and not answered yet. */
 const WAITING: ReadonlySet<StreamState["phase"]> = new Set(["connecting", "baselining"]);
 
+/** Catching up, or connecting again after a failed attempt (`failures`): a retry under way. */
+const retrying = (stream: StreamState): boolean =>
+  CATCHING_UP.has(stream.phase) || (stream.phase === "connecting" && stream.failures > 0);
+
 /** The connection a scope is a child of: `zerops:org` of `zerops:org:projects`. */
 const linkOf = (scope: ScopeKey): LinkKey => scope.split(":").slice(0, 2).join(":") as LinkKey;
 
@@ -24,11 +28,11 @@ export function scopeFreshness(read: ProjectionReads, scope: ScopeKey): ScopeFre
   const refusal = [link, stream].find((candidate) => candidate.phase === "refused");
   // Catching up is the streams' own word — a link retrying or repairing its session, a scope
   // retrying its own failed read, a scope an attempt already registered left stale — whether or
-  // not anything was read before; the first connect is not.
+  // not anything was read before; the first connect is not. A retry's own attempt, connecting
+  // again after a failure, still catches up: the word holds through every attempt, not off for
+  // the moment each one takes.
   const catchingUp =
-    CATCHING_UP.has(link.phase) ||
-    CATCHING_UP.has(stream.phase) ||
-    (stream.phase === "stale" && stream.generation > 0);
+    retrying(link) || retrying(stream) || (stream.phase === "stale" && stream.generation > 0);
   const live = (liveOrHeld(link) || CONNECTED.has(link.phase)) && liveOrHeld(stream);
   const lost = [link.lostAt, stream.lostAt].filter((at) => at !== undefined);
   return {

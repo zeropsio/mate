@@ -82,3 +82,24 @@ it("PJ109: A scope retrying its own failed read while its connection is open is 
     reconnecting: true,
   });
 });
+
+// witness: packages/client-runtime/src/data/projections/freshness.ts | (stream.phase === "connecting" && stream.failures > 0) → (stream.phase === "connecting" && stream.failures < 0)
+it("PJ-RETRYSTEADY: A link that failed is catching up through each attempt it makes again, until it is live; its first connect is not; breaks: Reconnecting to HQ blinks off for the moment of every retry", () => {
+  const link = linkKeys.hq(ORG);
+  const scope = hqAppsScope(ORG);
+  const first = apply(emptyAccount, [
+    event(link, { kind: "demand", demanded: true }),
+    event(scope, { kind: "demand", demanded: true }),
+  ]);
+  const failed = apply(first, [
+    event(link, { kind: "fault", fault: { outcome: "transient", message: "closed" }, jitter: 0 }),
+  ]);
+  const again = apply(failed, [event(link, { kind: "retry-due" })]);
+  const reads = readsOfState(again);
+  expect(reads.stream(link).phase).toBe("connecting");
+  expect({
+    first: scopeFreshness(readsOfState(first), scope).reconnecting,
+    failed: scopeFreshness(readsOfState(failed), scope).reconnecting,
+    again: scopeFreshness(reads, scope).reconnecting,
+  }).toEqual({ first: false, failed: true, again: true });
+});
