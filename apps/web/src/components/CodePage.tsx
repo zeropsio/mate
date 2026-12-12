@@ -322,6 +322,7 @@ export function CodeChangesEmpty({
 
 export function CodePage({
   top,
+  changes: hasChanges,
   toolbar,
   notices,
   commits,
@@ -340,6 +341,11 @@ export function CodePage({
 }: {
   /** Where the work is: the project and each repository's change. */
   readonly top: ReactNode;
+  /**
+   * What changed has a place: none while no repository holds code here, which the top says (no
+   * repository yet, or the code lives in a dev pool this chat has taken no workspace of).
+   */
+  readonly changes: boolean;
   readonly toolbar: ReactNode;
   /** What the diff could not be: cut at the preview limit, a read again that failed. */
   readonly notices: ReactNode;
@@ -420,17 +426,19 @@ export function CodePage({
           <div className="pb-2.5">
             <MatePanelColumn>
               {top}
-              <section
-                className="flex min-w-0 scroll-mt-0 flex-col gap-2.5"
-                data-code-section="changes"
-                ref={setChanges}
-              >
-                <SectionHeader size="panel" title="What changed" />
-                {toolbar}
-                {notices}
-                {commits}
-                {state}
-              </section>
+              {hasChanges ? (
+                <section
+                  className="flex min-w-0 scroll-mt-0 flex-col gap-2.5"
+                  data-code-section="changes"
+                  ref={setChanges}
+                >
+                  <SectionHeader size="panel" title="What changed" />
+                  {toolbar}
+                  {notices}
+                  {commits}
+                  {state}
+                </section>
+              ) : null}
             </MatePanelColumn>
           </div>
         )}

@@ -727,6 +727,7 @@ function HarnessCode({ scenario, top }: { readonly scenario: Scenario; readonly 
     });
   return (
     <CodePage
+      changes={scenario.changes !== "no-code"}
       changesAsked={false}
       commits={
         scenario.repositories[0]?.block.pullRequestNumber === undefined || shown === null ? null : (
@@ -751,8 +752,6 @@ function HarnessCode({ scenario, top }: { readonly scenario: Scenario; readonly 
       state={
         scenario.changes === "reading" ? (
           <DiffPanelLoadingState label="The changes" />
-        ) : scenario.changes === "no-code" ? (
-          <CodeChangesEmpty title="No code here yet." />
         ) : scenario.changes === "nothing" ? (
           <CodeChangesEmpty title="Nothing in shopdev is outside main." />
         ) : null
