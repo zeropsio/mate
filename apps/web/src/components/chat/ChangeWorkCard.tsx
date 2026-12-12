@@ -22,6 +22,7 @@ import {
 } from "@t3tools/client-runtime/zerops/mainPreview";
 import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
+import { changePressSaid } from "@t3tools/client-runtime/zerops/work/changePress";
 import type {
   ProcessPart,
   ProcessPress,
@@ -51,7 +52,7 @@ import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { changeCardId } from "../ask/askReveal";
 import { SightedCard } from "../ask/SightedCard";
 import { githubConnectLocation } from "../zerops/gitMirror.logic";
-import { ChangeCard, EndedChangeCard } from "../zerops/process/ChangeCard";
+import { ChangeCard, ChangeCardActing, EndedChangeCard } from "../zerops/process/ChangeCard";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
 import { useProjectName } from "../../zerops/projectDoor";
 import { useApplicationAddresses } from "../zerops/system/useApplicationAddresses";
@@ -232,14 +233,25 @@ function useChangePresses({
   }, [addresses, detail, work]);
   const conversation = timeline?.threadRef;
   const live = reviewed?.sites.live;
-  const write = (offered: ReadonlyArray<HqChangePress>) => {
+  // The write HQ's record of the change offers for one of the card's HQ acts.
+  const writeOf = (act: ProcessPress["act"]) => {
+    const offered = CARD_PRESSES[act];
     const action = reviewed?.actions.find(
-      (candidate) => offered.includes(candidate.press as HqChangePress) && "write" in candidate,
+      (candidate) =>
+        offered?.includes(candidate.press as HqChangePress) === true && "write" in candidate,
     );
-    if (action === undefined || !("write" in action) || operation.blocked) {
-      openReview(target);
-      return;
-    }
+    return action !== undefined && "write" in action ? action : undefined;
+  };
+  // An HQ act's press is enabled exactly when it can be sent (`changePressState`): held, it
+  // stands disabled with its reason, never a press that opens the sheet instead or does nothing.
+  const heldOf = (act: ProcessPress["act"]) => {
+    if (CARD_PRESSES[act] === undefined) return undefined;
+    const state = operation.stateOf(writeOf(act) !== undefined);
+    return state.kind === "held" ? state.why : undefined;
+  };
+  const write = (act: ProcessPress["act"]) => {
+    const action = writeOf(act);
+    if (action === undefined || operation.stateOf(true).kind !== "ready") return;
     void operation.press(action);
   };
   // The live site opens beside the chat as every address does; its review while it is not known.
@@ -267,8 +279,7 @@ function useChangePresses({
   const onAct = (act: ProcessPress["act"]) => {
     const opens = stepPressOpens(act, link.appId);
     if (opens !== undefined) return openReview(opens);
-    const offered = CARD_PRESSES[act];
-    if (offered !== undefined) return write(offered);
+    if (CARD_PRESSES[act] !== undefined) return write(act);
     switch (act) {
       case "stop-check":
         if (stop === undefined || pin === undefined) return openReview(target);
@@ -293,6 +304,8 @@ function useChangePresses({
   };
   return {
     pressing,
+    heldOf,
+    said: operation.outcome === undefined ? undefined : changePressSaid(operation.outcome),
     // HQ offers the reader Drop.
     mayDrop: reviewed?.actions.some((action) => action.press === "drop") === true,
     onAct,
@@ -330,18 +343,38 @@ function ChatChangeCard({
   // HQ asks the reader for its next step: the stop it stands at wears their mark.
   const { appId, number } = change.link;
   const waits = useProjection(changeWaitsOnYou, { appId, number }, NOT_WAITING);
-  const props = { card, change, mateProjectId, reader, minimised, onMinimised, waits, picked };
-  // Folded, it reads no review of the change unless its row carries the reader's press.
-  return !session || (minimised && !waits) ? (
-    <SettledChatChangeCard {...props} />
-  ) : (
-    <PressingChatChangeCard {...props} />
+  const facts = useChangeCardFacts(change, mateProjectId);
+  const props = {
+    card,
+    change,
+    facts,
+    mateProjectId,
+    reader,
+    minimised,
+    onMinimised,
+    waits,
+    picked,
+  };
+  if (!session) return <SettledChatChangeCard {...props} />;
+  // Folded, it reads no review of the change unless its row carries the reader's press: the press
+  // it draws is always one it can send.
+  return (
+    <ChangeCardActing
+      acting={<PressingChatChangeCard {...props} />}
+      facts={facts}
+      minimised={minimised}
+      picked={picked}
+      process={card.process}
+      reader={reader}
+      settled={<SettledChatChangeCard {...props} />}
+    />
   );
 }
 
 interface ChatCardProps {
   readonly card: WorkCardInput;
   readonly change: ChangeOfRow;
+  readonly facts: ChangeCardFacts;
   readonly mateProjectId: string | undefined;
   readonly reader: ProcessReader;
   readonly minimised: boolean;
@@ -396,7 +429,7 @@ function useChangeCardFacts(
 function SettledChatChangeCard({
   card,
   change,
-  mateProjectId,
+  facts,
   reader,
   minimised,
   onMinimised,
@@ -405,7 +438,6 @@ function SettledChatChangeCard({
 }: ChatCardProps) {
   const openReview = useOpenReview();
   const target = targetOf(change);
-  const facts = useChangeCardFacts(change, mateProjectId);
   const jumpToLatest = use(JumpToLatestContext) ?? undefined;
   return (
     <ChangeCard
@@ -436,6 +468,7 @@ function SettledChatChangeCard({
 function PressingChatChangeCard({
   card,
   change,
+  facts,
   mateProjectId,
   reader,
   minimised,
@@ -448,13 +481,12 @@ function PressingChatChangeCard({
   const openReview = useOpenReview();
   const hqAddress = useHqAddress();
   const { copyToClipboard } = useCopyToClipboard({ target: "link" });
-  const { pressing, mayDrop, onAct, fixMain, canStop } = useChangePresses({
+  const { pressing, heldOf, said, mayDrop, onAct, fixMain, canStop } = useChangePresses({
     card,
     change,
     mateProjectId,
   });
   const process = useMemo(() => mergePressed(card.process, pressing), [card.process, pressing]);
-  const facts = useChangeCardFacts(change, mateProjectId);
   const { mainFailed } = facts;
   const jumpToLatest = use(JumpToLatestContext) ?? undefined;
   return (
@@ -470,8 +502,10 @@ function PressingChatChangeCard({
       onOpen={() => openReview(target)}
       onPress={onAct}
       onStop={canStop ? () => onAct("stop-check") : undefined}
+      heldOf={heldOf}
       pressing={pressing !== undefined}
       process={process}
+      said={said}
       reader={reader}
       onRelated={(number) =>
         openReview({

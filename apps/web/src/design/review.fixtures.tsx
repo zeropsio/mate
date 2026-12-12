@@ -22,6 +22,9 @@ import type { EvidenceFixture } from "./mount";
 import type states from "./review.states";
 import { NOW } from "./time.fixtures";
 
+/** Its presses can be sent: the record is read and HQ answers. */
+const READY = { kind: "ready" } as const;
+
 const noop = () => {};
 const NO_DIFF: ReviewDiffState = { kind: "read", file: undefined, cut: false };
 
@@ -71,7 +74,7 @@ export function KitChangeSheet({
       onSelect={noop}
       onViewBase={noop}
       openFold={openFold}
-      operation={{ blocked: false, moved, reason: undefined }}
+      operation={{ stateOf: () => READY, moved, outcome: undefined }}
       previewVersions={previewVersions}
       queue={queue}
       sources={sources}

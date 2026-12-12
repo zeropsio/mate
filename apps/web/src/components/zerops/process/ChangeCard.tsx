@@ -91,6 +91,13 @@ export interface ChangeCardProps {
   readonly onLatest?: (() => void) | undefined;
   /** A press under way: its stop breathes and the presses wait. */
   readonly pressing?: boolean | undefined;
+  /**
+   * Why a press of an act cannot be sent now, where it cannot (`changePressState`): it stands
+   * disabled and the card says why, so a press is enabled exactly when it can be sent.
+   */
+  readonly heldOf?: ((act: ProcessAct) => string | undefined) | undefined;
+  /** What came of the reader's last press (`changePressSaid`), said on the card until the next. */
+  readonly said?: PressSaid | undefined;
   /** HQ asks the reader for its next step: the stop it stands at wears their mark. */
   readonly waits?: boolean | undefined;
   /**
@@ -112,6 +119,32 @@ function useChangeCard(
   facts: ChangeCardFacts,
 ): ChangeCardModel {
   return useMemo(() => changeCard(process, reader, facts), [facts, process, reader]);
+}
+
+/**
+ * Which of a card's two drawings stands: `acting`, which reads what sends its presses, wherever the
+ * card draws a press (open, or folded with the reader's press on its row), else `settled`, which
+ * reads nothing more. One model decides both what the card draws and whether it can send it.
+ */
+export function ChangeCardActing({
+  process,
+  reader,
+  facts,
+  minimised,
+  picked = false,
+  acting,
+  settled,
+}: {
+  readonly process: WorkProcess;
+  readonly reader: ProcessReader;
+  readonly facts: ChangeCardFacts;
+  readonly minimised: boolean;
+  readonly picked?: boolean | undefined;
+  readonly acting: ReactNode;
+  readonly settled: ReactNode;
+}) {
+  const model = useChangeCard(process, reader, facts);
+  return minimised && (picked || model.rowPress === undefined) ? settled : acting;
 }
 
 export function ChangeCard({ process, reader, facts, ...props }: ChangeCardProps) {
@@ -240,11 +273,15 @@ function MinimisedCard({
   onPress,
   onLatest,
   pressing = false,
+  heldOf,
+  said,
   waits,
   picked = false,
 }: DrawnProps) {
   const name = model.tips[model.at]?.name ?? "";
   const press = picked ? undefined : model.rowPress;
+  const held = press === undefined ? undefined : heldOf?.(press.act);
+  const line = said ?? (held === undefined ? undefined : { line: held, failed: false });
   return (
     <Card data-change-card="minimised" picked={picked} variant="default">
       <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
@@ -280,7 +317,7 @@ function MinimisedCard({
             <TooltipTrigger
               render={
                 <Button
-                  disabled={pressing}
+                  disabled={pressing || held !== undefined}
                   onClick={() => onPress(press.act)}
                   size="xs"
                   variant={press.look === "quiet" ? "ghost" : press.look}
@@ -308,6 +345,11 @@ function MinimisedCard({
           <TooltipPopup>{CHANGE_CARD_WORDS.expand}</TooltipPopup>
         </Tooltip>
       </div>
+      {line === undefined ? null : (
+        <div className="-mt-1.5 px-3 pb-2.5 sm:px-4">
+          <PressLine said={line} />
+        </div>
+      )}
     </Card>
   );
 }
@@ -383,6 +425,23 @@ function MainFailedNote({
   );
 }
 
+/** What a surface says of the reader's press: why it cannot be sent, or what came of it. */
+export type PressSaid = { readonly line: string; readonly failed: boolean };
+
+/** The card's one line about the reader's press, read out as it changes. */
+function PressLine({ said }: { readonly said: PressSaid }) {
+  return (
+    <Text
+      className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"
+      render={<div role="status" />}
+      variant="note"
+    >
+      {said.failed ? <Dot tone="danger" /> : null}
+      <span>{said.line}</span>
+    </Text>
+  );
+}
+
 /** The Draft it includes or waits on, in main's relation words; each opens that Draft. */
 function RelationNote({
   relation,
@@ -429,6 +488,8 @@ function OpenCard({
   onFixMain,
   onLatest,
   pressing = false,
+  heldOf,
+  said,
   nowMs,
   waits = false,
   picked = false,
@@ -443,6 +504,8 @@ function OpenCard({
     model.mainFailed !== undefined ||
     run !== undefined ||
     model.presses.length > 0;
+  const held = model.presses.map((press) => heldOf?.(press.act)).find((why) => why !== undefined);
+  const line = said ?? (held === undefined ? undefined : { line: held, failed: false });
   return (
     <Card className="@container" data-change-card={model.at} picked={picked} variant="default">
       <div className="grid min-w-0 gap-5 px-3 py-4 sm:px-4">
@@ -541,6 +604,7 @@ function OpenCard({
                   at={model.at}
                   names={model.tips.map((tip) => tip.name)}
                   disabled={pressing}
+                  heldOf={heldOf}
                   number={number}
                   onHover={setHovered}
                   onPress={(press) => onPress(press.act)}
@@ -548,6 +612,7 @@ function OpenCard({
                 />
               </div>
             )}
+            {line === undefined ? null : <PressLine said={line} />}
           </div>
         )}
       </div>
@@ -597,6 +662,7 @@ function CardPresses({
   names,
   number,
   disabled,
+  heldOf,
   onHover,
   onPress,
 }: {
@@ -606,14 +672,16 @@ function CardPresses({
   readonly names: ReadonlyArray<string>;
   readonly number: number | undefined;
   readonly disabled: boolean;
+  readonly heldOf?: ((act: ProcessAct) => string | undefined) | undefined;
   readonly onHover: (press: ChangeCardPress | undefined) => void;
   readonly onPress: (press: ChangeCardPress) => void;
 }) {
+  const heldPress = (press: ChangeCardPress) => disabled || heldOf?.(press.act) !== undefined;
   const destinations = presses.filter((press) => press.toward !== undefined);
   const [lead] = destinations;
   const pathPress = (press: ChangeCardPress) => (
     <PathPress
-      disabled={disabled}
+      disabled={heldPress(press)}
       key={press.act}
       onHover={onHover}
       onPress={onPress}
@@ -635,7 +703,12 @@ function CardPresses({
         >
           <MenuTrigger
             render={
-              <Button aria-label={howFar} disabled={disabled} size="icon-md" variant="primary" />
+              <Button
+                aria-label={howFar}
+                disabled={destinations.every(heldPress)}
+                size="icon-md"
+                variant="primary"
+              />
             }
           >
             <ChevronDownIcon />
@@ -646,6 +719,7 @@ function CardPresses({
               {destinations.map((destination) => (
                 <MenuItem
                   className="items-start"
+                  disabled={heldPress(destination)}
                   key={destination.act}
                   onClick={() => onPress(destination)}
                   onFocus={() => onHover(destination)}

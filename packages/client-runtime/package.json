@@ -139,6 +139,10 @@
       "types": "./src/zerops/index.ts",
       "default": "./src/zerops/index.ts"
     },
+    "./zerops/work/changePress": {
+      "types": "./src/zerops/work/changePress.ts",
+      "default": "./src/zerops/work/changePress.ts"
+    },
     "./zerops/work/changeCard": {
       "types": "./src/zerops/work/changeCard.ts",
       "default": "./src/zerops/work/changeCard.ts"

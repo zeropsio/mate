@@ -1,0 +1,131 @@
+/**
+ * What a press of a change's act that HQ writes (Accept, Accept and merge, Merge, Ask its Mate,
+ * Try again) can do now, and what came of the last one: one answer for every place that draws the
+ * act (the change card, its folded row, its sheet), so a press is enabled exactly when it can be
+ * sent and every press has one visible outcome.
+ *
+ * A press is pinned to the change's own HQ record (`changeReviewActions`), so it can be sent only
+ * once that record is read and still offers it; until then the act stands disabled with its
+ * reason, never a press that does something else (opens the sheet) or nothing.
+ */
+
+/** The change's own HQ record as the tab holds it (`hqChangeMetadata`). */
+export type ChangePressRead =
+  | { readonly kind: "reading" }
+  | {
+      readonly kind: "read";
+      /** Its stream is connecting again: what it holds may be behind HQ. */
+      readonly refreshing: boolean;
+      /** HQ stopped answering it. */
+      readonly unavailable: boolean;
+    }
+  | { readonly kind: "gone" }
+  | { readonly kind: "refused" | "unavailable"; readonly reason: string };
+
+/** Why a press cannot be sent now. */
+export type ChangePressHeld =
+  /** The tab has no account connection to send it on yet. */
+  | "connecting"
+  /** The change's record is being read. */
+  | "reading"
+  /** Its record's stream is connecting again. */
+  | "reconnecting"
+  /** HQ is not answering. */
+  | "not-answering"
+  /** HQ no longer has the change. */
+  | "gone"
+  /** HQ refused to read the change, or could not. */
+  | "unreadable"
+  /** HQ's record no longer offers the act: the change moved since the card was drawn. */
+  | "not-offered";
+
+export type ChangePressState =
+  | { readonly kind: "ready" }
+  /** A press of this change is on its way to HQ, or HQ's answer is being read back. */
+  | { readonly kind: "on-its-way" }
+  | { readonly kind: "held"; readonly cause: ChangePressHeld; readonly why: string };
+
+/** What came of the last press, until the next one. */
+export type ChangePressOutcome =
+  /** HQ refused it, with its reason where it gave one. */
+  | { readonly kind: "refused"; readonly reason: string | undefined }
+  /** The change moved under the press: nothing was done. */
+  | { readonly kind: "moved" }
+  /** HQ did not confirm it: it may or may not have arrived. */
+  | { readonly kind: "unanswered"; readonly reason: string | undefined }
+  /** HQ accepted it; the change's new state has not arrived yet. */
+  | { readonly kind: "accepted" };
+
+export const CHANGE_PRESS_WORDS = {
+  connecting: "Connecting to your account…",
+  reading: "Reading it from HQ…",
+  reconnecting: "Reconnecting to HQ…",
+  notAnswering: "HQ is not answering right now. The press comes back when it does.",
+  gone: "HQ no longer has this change.",
+  unreadable: (reason: string) => `HQ could not read it: ${reason}`,
+  notOffered: "This is no longer offered: it changed since. Its new state is on its way.",
+  refused: (reason: string | undefined) =>
+    reason === undefined ? "HQ refused the request." : `HQ refused the request: ${reason}`,
+  moved: "It changed since you saw it, so nothing was done.",
+  unanswered: (reason: string | undefined) =>
+    reason === undefined
+      ? "HQ did not confirm the request."
+      : `HQ did not confirm the request: ${reason}`,
+  accepted: "HQ accepted the request. Its new state is on its way.",
+} as const;
+
+const READY: ChangePressState = { kind: "ready" };
+const ON_ITS_WAY: ChangePressState = { kind: "on-its-way" };
+
+const held = (cause: ChangePressHeld, why: string): ChangePressState => ({
+  kind: "held",
+  cause,
+  why,
+});
+
+/**
+ * Whether a press of one act can be sent now. `connected`: the tab can send on the account;
+ * `underWay`: a press of this change is on its way; `offered`: the change's record holds a
+ * write for the act.
+ */
+export function changePressState(
+  read: ChangePressRead,
+  {
+    connected,
+    underWay,
+    offered,
+  }: { readonly connected: boolean; readonly underWay: boolean; readonly offered: boolean },
+): ChangePressState {
+  if (underWay) return ON_ITS_WAY;
+  if (!connected) return held("connecting", CHANGE_PRESS_WORDS.connecting);
+  switch (read.kind) {
+    case "reading":
+      return held("reading", CHANGE_PRESS_WORDS.reading);
+    case "gone":
+      return held("gone", CHANGE_PRESS_WORDS.gone);
+    case "refused":
+    case "unavailable":
+      return held("unreadable", CHANGE_PRESS_WORDS.unreadable(read.reason));
+    case "read":
+      if (read.refreshing) return held("reconnecting", CHANGE_PRESS_WORDS.reconnecting);
+      if (read.unavailable) return held("not-answering", CHANGE_PRESS_WORDS.notAnswering);
+      return offered ? READY : held("not-offered", CHANGE_PRESS_WORDS.notOffered);
+  }
+}
+
+/** What a surface says of a press's outcome: its line, and whether it says something failed. */
+export function changePressSaid(outcome: ChangePressOutcome): {
+  readonly line: string;
+  readonly failed: boolean;
+} {
+  switch (outcome.kind) {
+    case "refused":
+      return { line: CHANGE_PRESS_WORDS.refused(outcome.reason), failed: true };
+    case "unanswered":
+      return { line: CHANGE_PRESS_WORDS.unanswered(outcome.reason), failed: true };
+    case "moved":
+      return { line: CHANGE_PRESS_WORDS.moved, failed: false };
+    case "accepted":
+      return { line: CHANGE_PRESS_WORDS.accepted, failed: false };
+  }
+}

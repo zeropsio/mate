@@ -38,6 +38,11 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/u
 import { Button, InlineButton } from "~/components/ui/button";
 import { Stops } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
+import {
+  changePressSaid,
+  type ChangePressOutcome,
+  type ChangePressState,
+} from "@t3tools/client-runtime/zerops/work/changePress";
 import { Textarea } from "~/components/ui/textarea";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { PressWithSentence } from "../PressWithSentence";
@@ -387,13 +392,15 @@ export interface ChangeReviewViewProps {
   readonly confirmsDrop?: boolean | undefined;
   readonly operation?:
     | {
-        readonly blocked: boolean;
+        /** Whether a press of what HQ offers can be sent now (`changePressState`). */
+        readonly stateOf: (offered: boolean) => ChangePressState;
+        /** What came of the reader's last press. */
+        readonly outcome: ChangePressOutcome | undefined;
         readonly changing?: boolean;
         /** The press on its way to HQ. */
         readonly request?: { readonly action: Pick<WriteAction, "press"> } | undefined;
         readonly moved: boolean;
         readonly movedPress?: WriteAction["press"] | undefined;
-        readonly reason: string | undefined;
       }
     | undefined;
   readonly commits?: Commits | undefined;
@@ -580,7 +587,25 @@ export function ChangeReviewView({
   }
 
   const { change } = detail;
-  const refused = baseRefusal ?? props.operation?.reason;
+  // Its writes are pressed through the one answer the card's are (`changePressState`): HQ's
+  // offers are its presses, so only the record's own state holds them.
+  const pressState = props.operation?.stateOf(true);
+  const outcome = props.operation?.outcome;
+  // A moved press says so in its own words below; an accepted one is no failure.
+  const said =
+    outcome === undefined || outcome.kind === "moved" ? undefined : changePressSaid(outcome);
+  const failure =
+    baseRefusal !== undefined
+      ? { what: "HQ could not complete the request.", reason: baseRefusal }
+      : outcome?.kind === "refused"
+        ? { what: "HQ refused the request.", reason: outcome.reason ?? "It gave no reason." }
+        : outcome?.kind === "unanswered"
+          ? {
+              what: "HQ did not confirm the request.",
+              reason: outcome.reason ?? "It may or may not have arrived.",
+            }
+          : undefined;
+  const refused = failure?.reason;
   const pressWrite = (action: WriteAction) => {
     setBaseRefusal(undefined);
     props.onPress?.(action);
@@ -647,7 +672,9 @@ export function ChangeReviewView({
   const dropConfirmation = drop === undefined ? undefined : verdict.dropConfirmation(drop);
   const readout = props.files?.readout ?? verdict.readout;
   const repoAt = props.code;
-  const writeDisabled = props.operation?.blocked === true;
+  const writeDisabled = pressState !== undefined && pressState.kind !== "ready";
+  const pressLine =
+    pressState?.kind === "held" ? pressState.why : said?.failed === false ? said.line : undefined;
   const selected = props.selectedVersion;
   const latest = props.onSelect === undefined ? undefined : () => props.onSelect?.(undefined);
   const onProcessPress = (press: ProcessPress) => {
@@ -850,10 +877,15 @@ export function ChangeReviewView({
           }}
         />
       )}
-      {refused === undefined ? null : (
+      {pressLine === undefined ? null : (
+        <Text render={<p role="status" />} variant="description">
+          {pressLine}
+        </Text>
+      )}
+      {failure === undefined ? null : (
         <ReviewFailed
-          what="HQ could not complete the request."
-          reason={refused}
+          what={failure.what}
+          reason={failure.reason}
           onRetry={baseRefusal === undefined ? (props.onRetry ?? props.onReadAgain) : undefined}
         />
       )}
