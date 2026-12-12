@@ -26,8 +26,10 @@ or test machinery.
   reader is a test or its witness. A behaviour that can be tested only end to end is a design
   defect: move the decision into a function the product itself calls.
 - **Inputs and expectations.** Literals or recordings go in; expected values come from the spec or
-  the task, never from running the code. Never assert copy, pixels, class names, mock call counts,
-  unread state, harness glue, or the behaviour of a library or the platform.
+  the task, not from running the code, which would only restate what it does. Avoid incidental
+  wording and implementation call counts; assert contractual text (a legal or consent line) and
+  how many times an effect happens (one email sent). Pixels, class names, harness glue and the
+  behaviour of a library or the platform change without a bug of ours, so no case asserts them.
 - **Where a test lives follows the code:** a decision is tested on literals, a decision over
   closed sets on one table over their product, where a bug adds a row; our own store on the
   repository's one store fixture; a seam to something we do not own on recordings of the real
@@ -42,15 +44,15 @@ or test machinery.
 - **Recordings** are written only against the real system, carry the steps that reproduce them and
   are decoded through the consumer's real schema. One that no longer decodes is recorded again,
   never edited.
-- **Where checks run.** A ship runs on the laptop only the cheap checks scoped to its diff that
-  catch what CI would otherwise turn red for everyone (sentences, touched files, ownership and
-  guard ledgers, replay of new or changed witnesses). The whole suite, typecheck, builds, whole-tree lint, vet,
-  static analysis, the lockfile policy and release smoke run only in CI on `main`, fixed forward by
-  whoever broke them. No stage runs twice for one change: no laptop copy of a CI stage, no second
-  gate when `main` moved. While developing, run the cases of the units the change reaches, when
-  needed, never the whole suite.
-- **A bug** first fixes the missing or wrong sentence. A test the bug slipped past is replaced, not
-  joined.
+- **Where checks run.** A ship runs on the laptop the cheap checks scoped to its diff that catch
+  what CI would otherwise turn red for everyone (sentences, touched files, ownership and guard
+  ledgers, replay of new or changed witnesses). A cheap local check that catches bugs stays even
+  when CI repeats it; per-repo placement lives in that repo's testing contract (its `AGENTS.md`
+  and testing guide). The whole suite, the builds, whole-tree static analysis, the lockfile policy
+  and release smoke run in CI on `main`, fixed forward by whoever broke them. While developing, run
+  the cases of the units the change reaches, not the whole suite, whose cost belongs to CI.
+- **A bug** first fixes the missing or wrong sentence. Replace a wrong test; add a distinct missing
+  behaviour as its own case.
 - **A removed test is named** in a commit trailer: `Drops-test-file: <path>` for a whole file, or
   `Drops-test: <title> — <class>` with the class one of `copy`, `duplicate`, `fake-input`, `mock`,
   `dead`, `library`, `trivia`, `harness` or `reworded`; `reworded` also needs a replacement case

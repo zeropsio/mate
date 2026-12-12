@@ -11,8 +11,10 @@ A problem that fits none gets its pattern named here, in the same change, before
   never sampled scenarios.
 - **A role or access answer, or what a surface offers:** one pure decision function over its
   inputs, tested on a table of literals; surfaces render its answer.
-- **An asynchronous flow:** events with typed receipts; a waiter waits on the receipt, never
-  sleeps or polls.
+- **An asynchronous flow:** events with typed receipts; a waiter waits on the receipt. Where the
+  other side sends no trustworthy completion event (a platform or provider that offers only a
+  status read), the waiter polls with a bound, a cancel and an explicit timeout outcome, never an
+  open-ended loop.
 - **A fact another part needs:** read from its one owner on one data path, which names its need
   (the sentence that reads it), that owner, the trigger that starts it and its bound, each
   gesture's crossings counted in the repository's data-path ledger; a link event never triggers a

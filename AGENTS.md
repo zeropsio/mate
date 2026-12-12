@@ -13,8 +13,8 @@ before the first edit: they bind every change. Claude Code loads them through `C
   or stopping one by hand, read [Dev server](docs/internals/dev-server.md). Stop only a server
   you started, by its PID, and treat the live `~/.t3/userdata` as read-only.
 - **While building:** `node scripts/gate-changed.ts --item` (the sentences, the touched files, the
-  owner map, typecheck of the touched packages, T1's cases of the units the diff reaches). Format
-  Markdown tables with `vp fmt <file>`.
+  owner map, typecheck of the touched packages, T1's cases of the units the diff reaches). The
+  commit hook formats the staged files.
 - **Tests:** T1, typecheck and the builds run in CI on every push to `main`, never in the landing's
   gate; other suites and test machinery run only at a maintainer's request (`--tests`). Before test work, read the [shared testing rules](docs/testing-rules.md)
   and the [repository testing guide](docs/internals/testing.md).
@@ -106,7 +106,7 @@ Get consent before using the person's desktop.
   Effect read `.repos/effect-smol/LLMS.md`: `.repos/` holds read-only Effect and Alchemy
   references, fetched at the pinned versions with `vp run sync:repos` (again after bumping their dependencies).
 - What reaches an agent run from the composer, and the context meter →
-  `docs/architecture/agent-run-options.md`. Terminal renderers → `docs/architecture/terminal-renderers.md`. Instrumentation rules →
+  `docs/architecture/agent-run-options.md`. Terminal renderers → `docs/architecture/terminal-renderers.md`. What the web says about a change's GitHub side → `docs/architecture/github-surface.md`. Instrumentation rules →
   `docs/operations/observability.md`. Runbooks → `docs/operations/`.
 - `apps/web/src/styles/` holds foundation styles and `motion-*.css` keyframes; draw surfaces with
   the kit and utilities in the component (design system R13). Levels, lowest first:

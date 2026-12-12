@@ -8,9 +8,10 @@ Shared principles and words for every client surface. Domain meanings live in [t
 - A list has an explicit order. Background arrivals do not rearrange the order the person chose.
 - Related words share a text edge; related actions share an end edge.
 - Say a state once in a row. Its mark and words belong together.
-- Space goes to what matters: nothing shows twice on a screen, a control that cannot work now
-  stays in its place, disabled, with its reason, and what matters less recedes; the layout follows
-  the visual hierarchy (d_7ea75c07).
+- Space goes to what matters, and what matters less recedes; the layout follows the visual
+  hierarchy. Nothing repeats on a screen: one action has one press, and a fact stands once; a count
+  or summary that opens its detail is no repeat. A control that cannot work now stays in its place,
+  disabled, with its reason, so the layout stays stable and a hand finds each press where it was.
 - Draw a fact before writing it: who is a face or an avatar, how much a `Meter` with its figures,
   where work stands its place on its line, what is going on its mark's tone and motion. Words stay
   for what cannot be drawn: a name, a title, someone's own words, a cause, a press's label, the one
@@ -18,18 +19,19 @@ Shared principles and words for every client surface. Domain meanings live in [t
 - A row does not string facts together with separators. A fact with no mark or seat of its own on
   the row waits in its tooltip or in the view the row opens.
 - The interface does not explain itself in sentences. A press says by its own name what it does;
-  one line saying what follows stands beside it only where the name cannot carry it (d_19188bbf),
+  one line saying what follows stands beside it only where the name cannot carry it,
   and anything more is its tooltip. An empty place says what goes there and offers the press that
   fills it.
-- Help sits on a press or in its tooltip, or the design needs none: no first-time hint, no mode and
-  no record of which help a person has seen (d_c20c1863).
+- Help stays available where it is useful: on a press, in its tooltip, or built into the design. Do
+  not hide normal controls or help because a person has visited before: one person uses several
+  devices, and help that disappeared once seen confused people.
 - A tooltip says where its press leads or what it does, or its key; never the press's label again
   (`t3code/no-tooltip-repeat`). A press whose label says it all has none. Words cut or folded away
   where they stand are said whole by `TooltipWhole`, only while they are.
 - Drawn means literal and compact: a count is one meter, never a mark per item, and no area is
   spent on structure one line can say.
-- An optional next step is offered in one quiet line: visible, never pushed at people and never
-  taking half a screen (d_36d94324).
+- An optional next step is offered in one quiet line, visible and never taking half a screen: the
+  step is the person's choice, so the screen offers it without pushing it.
 - A problem gives its cause and the action that can fix it. Do not offer an action the source refused.
 - An action's label says what it opens or changes. A different decision needs a separate press.
 - A command's label, tooltip, menu wording and accessible name describe the same action on the
@@ -65,11 +67,11 @@ One word for each thing:
   workspace of its own and one conversation you come back to." Never "the agent" for a Mate.
 - **coding agent** — Claude, Codex and the others, only where a Mate is signed in. Source: provider, agent. Say
   "Sign {Mate} in with Claude or ChatGPT", or "Sign this Mate in"; never "Sign in an agent". Every agent sign-in
-  uses the one sign-in modal (d_72287aaa).
+  uses the one sign-in modal.
 - **helpers** — a Mate's own sub-agents; on a crew they are crewmates.
 - **persona** — how a Mate works and talks in every chat: a name and instructions its coding agents follow.
   It starts from a template, **from Zerops** or **{organization}'s**, or is written by hand. Persona is the chat's
-  own control beside the model picker, never in its menu (d_89187f1d).
+  own control beside the model picker, never in its menu.
 - **Dev** — the personal phase: each Mate's own project with its Drafts, its changes' previews and its main's previews.
   Phases read Dev → Stage → Production.
 - **Draft** — its author's working revision, running at its own address, which anyone with access may open; only its
@@ -88,14 +90,13 @@ One word for each thing:
   **Live**; never "On main".
 - **Accept**, **Stop**, **Merge**, **Rebuild Preview**, **Ask to merge**, **Drop it** — the change presses.
 - **In progress**, **In review**, **Merged**, **Live** — the four ladder stops, in that order; **Backlog** is a
-  lane, not a stop (d_5f85dd16). HQ's Work states keep their concept names. Their one owner is `STOP_WORDS` in
+  lane, not a stop. HQ's Work states keep their concept names. Their one owner is `STOP_WORDS` in
   client-runtime's `zerops/phaseWords.ts`.
 - **#N** — a change's number, from its first Draft through Live wherever one change is named (`showsWorkNumber`);
   Production names its release's version and lists the #N it carries ([primer](primer.md#task-and-change-vocabulary)).
 - **Needs you** — the one name of what blocks the person: asks, and a release they pressed that failed. An offer
   (a ready release, a merge another merger may do) is never in it: a release that is only possible is a press on
-  Merged and a quiet tag in the menu, never counted as waiting, and a failed release asks whoever pressed it
-  (d_bd08dfe7).
+  Merged and a quiet tag in the menu, never counted as waiting, and a failed release asks whoever pressed it.
 - **Accept** is the one yes, for a plan, a piece and a Draft; **Ask {maker} to change it** the one not-yet;
   **Open its site** the one look. **Open the Draft's site** shows the Draft's address in the side panel's
   browser. **Drop** lives in the work's ··· menu.
@@ -104,8 +105,7 @@ One word for each thing:
 - A step is named by its act, in the past once done: Plan, Planned; Build, Built; Open a Draft, Draft opened.
 - **Side panel** — the app bar's last press opens pages for a conversation's work. The Mate's
   settings page owns its version, computer, agents and workspace.
-- **pill** — the app bar's navigation. The pill reads Mate · Board · Project · Release from every entry
-  (navigation N1-N6, accepted 2026-12-07 18:46 CET).
+- **pill** — the app bar's navigation. The pill reads Mate · Board · Project · Release from every entry.
 - **PR #n** — only for the GitHub pull request a change is mirrored to, linked to it ("PR #2 on GitHub"); Mate's
   own object stays a **change**.
 - **release** — "Putting {version} live", "{service} gets {version}". No commit hash names a release.
@@ -137,7 +137,7 @@ One word for each thing:
   there is one.
 - **page** — what the side panel opens; never surface.
 - **Mate computer** — a Mate's zcp service, led by the Mate logo; its hostname `zcp` and Zerops Control Plane
-  stand only as a quiet addition or in its tooltip (d_899b1717).
+  stand only as a quiet addition or in its tooltip.
 
 Source words and the product words that replace them:
 
@@ -322,134 +322,46 @@ numbered steps of these. Every ask is the same card, in two densities, both comp
 
 ## 5. Rules — machine-checked
 
+Each rule is held by a lint rule, a script or the typechecker; which one, and what it matches, is
+listed beside the checks in [`oxlint-plugin-t3code/RULES.md`](../../../oxlint-plugin-t3code/RULES.md).
+
 - **R1** — `client-runtime/src/zerops/**` is UI-free and platform-free
-  - _Enforced by:_ `t3code/zerops-runtime-zones` (import prefixes, layer direction, account constructor ownership) +
-    `t3code/no-platform-globals` (resolved globals)
 - **R2** — Protected roots render only
-  - _Enforced by:_ `t3code/protected-roots-render-only` (module-graph walk over the protected roots + explicit `WS_METHODS`
-    read/allowed-command sets)
 - **R3** — Tokens only
-  - _Enforced by:_ `t3code/no-theme-escape-hatches` (semantic sinks) + `scripts/check-css-tokens.ts`
-    (parser over declarations)
 - **R4** — No legacy vocabulary in user-facing copy
-  - _Enforced by:_ `t3code/no-legacy-vocabulary` (closed sink list, word boundaries)
 - **R5** — One status resolver, one phrase producer
-  - _Enforced by:_ `packages/shared/src/threadStatus.ts` + the vector test + `t3code/owner-map`
-    (only the resolver reads a thread's status inputs)
-  - _Test(s):_ `packages/shared/src/shared.unit.test.ts` (the one-resolver sentence: every vector
-    through the resolver and its awareness phase)
 - **R6** — No continuous repaint
-  - _Enforced by:_ `scripts/check-css-motion.ts` (`animation`/`animation-iteration-count` with
-    `infinite` ⇒ stepped helper or exception) + `t3code/no-infinite-motion` (`withRepeat(-1)`
-    resolved to its import; `Spinner` by binding in the protected roots)
 - **R7** — The theme is complete and legible
-  - _Enforced by:_ a `packages/shared` test over `ZEROPS_THEME` × `THEME_COLOR_ROLES`
-  - _Test(s):_ `packages/shared/src/shared.unit.test.ts` (the theme sentence: exact key equality both
-    appearances; alpha 1; the named contrast pairs)
 - **R8** — Generated copies are current
-  - _Enforced by:_ `scripts/generate-theme-tokens.ts --check` in CI's `Check Guards` job
 - **R9** — UI kit exports are used, not restyled
-  - _Enforced by:_ `t3code/no-restyle` — `@shadcn/lint`'s no-restyle run as a fork guard through
-    `oxlint-plugin-t3code/shadcnGuard.ts` (a `CollapsibleTrigger` is exempt); its ledger is reconciled by
-    `scripts/check-guard-exceptions.ts` at every landing and in CI's `Check Guards` job
 - **R10** — Class names are known and static
-  - _Enforced by:_ `t3code/no-unknown-classes` + `t3code/require-static-classes` — `@shadcn/lint`
-    against `apps/web/src/index.css` and its imports; both ledgers are reconciled the same way
 - **R11** — Scale values, not arbitrary ones
-  - _Enforced by:_ `t3code/no-arbitrary-values` (Tailwind arbitrary values where the theme has a
-    token: `text-2xs`/`text-3xs`, `ease-drawer`, the gutters); its ledger is reconciled the same
-    way; hand-written CSS sizes, corners and transition lengths between the scale's steps are held
-    to a budget that only shrinks (`scripts/check-css-tokens.ts`)
-
 - **R12** — Presses, links and fields are the kit's
-  - _Enforced by:_ `t3code/no-raw-controls` (a `<button>`, `<a>`, `<input>`, `<textarea>` or `<select>`
-    in the web client outside `components/ui`, the kit and the design harness, also one handed to a
-    `render` prop that carries its own `className`); its ledger only shrinks
-
 - **R13** — A surface draws with the kit and utilities, not a stylesheet
-  - _Enforced by:_ `scripts/check-css-tokens.ts` (`WEB_STYLESHEETS`: the foundation, tokens, base,
-    document, rendered markdown, fonts, the boot frame's geometry, the Mate face's drawing and the
-    few rules no utility can say; a list that only shrinks); a surface's keyframes go in
-    `apps/web/src/styles/motion-*.css`, which holds `@keyframes` only
-
 - **R14** — Words in a `Text` variant's look are `Text`
-  - _Enforced by:_ `t3code/prefer-text` (a plain element whose class string is exactly one variant's
-    step, ink and weight, beside only what `Text` takes in `className`); its ledger only shrinks
-
 - **R15** — An icon in a kit slot takes the slot's size
-  - _Enforced by:_ `t3code/no-sized-slot-icon` (a lucide icon with a `size-*` class as a `Row`'s
-    `lead` or directly inside a `Button`, `InlineButton`, `Badge` or menu item); its ledger only
-    shrinks
-
 - **R16** — A pressable item lights on `bg-item-hover` (a disclosure stays lit while open) and
   the one its list shows stands on `bg-item-picked`; a chosen value says itself in its own mark
   (`RadioRow`, `RadioCard`, a check box), never in a ground
-  - _Enforced by:_ `t3code/prefer-item-grounds` (a theme ground or a step of the ink behind a
-    `hover` variant, in a class string with no resting ground of its own); its ledger only shrinks
-
 - **R17** — A failure is said in one form: an action's refusal is `Failure size="line"` (what
   failed, why, its one action, the source's words under Details), a value's error is `Text
   variant="error"`, a place that failed is `Failure`; a notice across a panel's edge is `Alert
   surface="band"`
-  - _Enforced by:_ `t3code/prefer-failure` (a plain element whose class string is a failure's ink
-    with a type step or an alert/status role, beside only its place); its ledger only shrinks
-
 - **R18** — Machine text is the kit's: a block is `CodeBlock`, arriving lines `LogView`, one value to
   copy `CopyLine`, a change's size `DiffStat`
-  - _Enforced by:_ `t3code/prefer-code-block` (a `<pre>` in the web client outside `components/ui`,
-    the kit and the design harness); its ledger only shrinks
-
 - **R19** — What floats is the kit's: a popup tied to a press or a point is `Popover`, `Tooltip` or
   `Menu` (a point is a virtual `anchor`), a layer over a surface is `Overlay`, a press over
   scrolling content is `FloatingAction`
-  - _Enforced by:_ `t3code/no-hand-popup` (a plain element that is `fixed` or `absolute`, stacked
-    with `z-*`, on a popup's ground: `bg-popover`, `popup-surface` or `shadow-popup`); its ledger
-    only shrinks
-
 - **R20** — A box is a kit piece: a `Card` form, a `ComposerFrame`, a `PictureFrame`, a
   `CodeFrame`, a `Toolbar`, a `MessageBubble`
-  - _Enforced by:_ `t3code/no-hand-drawn-box` (a plain element whose class string holds, at rest, a
-    box's radius and a ground); its ledger holds only drawings of their own, and only shrinks
-
 - **R21** — A dot is a `Dot`, a count is a `Badge` count
-  - _Enforced by:_ `t3code/prefer-marks` (a plain element that always draws `rounded-full` with a
-    fill and a dot's size, 4 to 10 px, or with even figures in a dense step and a height); its
-    ledger only shrinks
-
 - **R22** — Dividers are a `List`'s or a `Separator`
-  - _Enforced by:_ `t3code/no-hand-drawn-rules` (on a plain element in the web client: `divide-y`
-    without `divide-x`, an item ruling itself by its place (`border-t first:border-t-0`, a
-    `not-first:before:h-px` hairline), an unpositioned one-pixel element in the border's or the
-    rule's ink, an empty element that only draws a rule); its ledger only shrinks
-
 - **R23** — A quantity drawn as a shape is the kit's
-  - _Enforced by:_ `t3code/prefer-meter` (a plain element whose inline style sizes a fill from data,
-    a width in percent or a scale or slide along x, on a ground; or paints a small round swatch from
-    data: `Meter`, `ShareBar`, `SeriesSwatch`); its ledger only shrinks
-
 - **R24** — A page's title is its `PageHeader`'s
-  - _Enforced by:_ `t3code/page-title-is-page-header` (an `<h1>` outside the kit, written or passed
-    as a `render`); its ledger holds the heroes and bars that are not a page's head, and only shrinks
-
 - **R25** — Every kit module has its section and its playground
-  - _Enforced by:_ `t3code/kit-module-shown` (a module of `apps/web/src/components/ui` that no file of
-    `apps/web/src/kit/sections` imports, or none of `apps/web/src/kit/playground`); its ledger only shrinks
-
 - **R26** — Every surface has a flow
-  - _Enforced by:_ `t3code/surface-in-flow` (a component module outside the kit that no flow reaches through
-    value imports, or one a route imports that no flow imports itself) and `scripts/check-guard-exceptions.ts`
-    refuses a diff that changes a listed surface and keeps its entry; its ledger only shrinks
-
 - **R27** — A flow names a component and its fixtures, and decides nothing
-  - _Enforced by:_ `t3code/flow-renders-only` (in `apps/web/src/design` outside the mount and the page: a module
-    that is not a flow, its states or its fixtures; in those, a value import of a product function, hook or
-    atom, a mount of its own, a read of the address or of a `window` global); its ledger holds the pages written
-    before the rule, and only shrinks. A flow names its decision's closed set (`shows`) by a type import
-    from the decision's own module, never through a re-export the product keeps for the kit
-
 - **R28** — A key state has one name
-  - _Enforced by:_ the typechecker (`defineFlow` in `apps/web/src/design/mount.tsx`: a state without a fixture, a
-    fixture without a state, a kind of the surface's closed set that no state shows)
 
 ## 6. Exceptions
 
@@ -460,9 +372,8 @@ The machine ledgers own the entries and fingerprints; do not copy their counts i
 - Keep each exception on one line in its rule's JSON array. Use an empty array when the last
   exception goes.
 - The landing installs the exception merge driver and its attributes for every worktree in the
-  clone. Before the board's first rebase onto a target that predates the ledger conversion, run
-  `node scripts/merge-exception-ledgers.ts --configure` from the reviewed conversion checkout.
-  After the conversion lands, the same command from main prepares a new clone for rebases.
+  clone; `node scripts/merge-exception-ledgers.ts --configure` from main prepares a new clone for
+  rebases.
 
 ## 7. Building with the kit
 
@@ -490,7 +401,7 @@ shows the change the moment it lands.
   its literal `id` from the commit. When a brief names a screen key, use it as the `id`.
   Its address is `/design-<id>.html?state=<state>` (`&theme=dark`). A state the product gains
   lands with its key state in the same change. Open the state's address to see it. Every design page with
-  more than one state offers a state switch, from the harness page and never from the flow (d_fb5e2ee9):
+  more than one state offers a state switch, from the harness page and never from the flow:
   a flow page's rail beside the frame, a legacy harness's chip in the window's corner; nothing of the
   harness covers the frame. A person clicks between the states without editing the address, and each pick
   keeps the address in step. A capture adds `&bare=1` to leave the switch out. A press that records
@@ -532,19 +443,14 @@ shows the change the moment it lands.
 
 ## 8. Surfaces
 
-- **The base is the earlier surface.** Each surface keeps its earlier look and behaviour as its
-  base; the changes on it are bug fixes, the Mate bar, work in the side panel, hiding repeated
-  addresses and states, and a card's guidance by its phase (d_993e958d).
 - **One work flow.** One person and a team work in one model of the flow; the steps a team needs
-  appear by its settings, never as a separate mode (d_8df63467). Whose work it is (mine, ours)
-  frames the flow's design and never becomes words on screen; one Mate serves one person and a
-  team alike, and a change to the flow starts from its model and the canvases of its flows before
-  any build (d_1ee11c36).
+  appear by its settings, never as a separate mode. Whose work it is (mine, ours) frames the flow's
+  design and never becomes words on screen; one Mate serves one person and a team alike.
 - **Every event of the flow is drawn once per surface.** Each event from Draft to Production has
   one defined display on every key surface: the menu, the chat, the pills, the dropdowns, review,
-  the detail and the Board (d_2d52cda9).
+  the detail and the Board.
 - **Every version has its address.** Each version of a change a person can open has its own URL;
-  with several Drafts open, each says what it builds on (d_4713c8a1).
+  with several Drafts open, each says what it builds on.
 - **Every address has one home.** The project's Overview lists every open address once, by phase,
   seen from the Mates: under each Mate its open Drafts (number, title, where each stands, its
   address), its changes' previews and its main's previews, then each Stage and the Production with its state in
@@ -554,13 +460,13 @@ shows the change the moment it lands.
   Live step the Production. Every address is one element (`AddressLink`): its host in link ink
   opens it beside the conversation in the Mate browser, its one quiet ↗ in a new window.
 - **The Board** keeps its waiting box, draws no beads and no Mates lane, and its strip puts the
-  title first (d_99f652f3).
-- **The menu.** A row says a Mate's state in words only, never with a lit icon; a Mate's own press
-  opens that Mate's settings, for one Mate and in a group (d_02c24b58). A row keeps its marks (a
-  Mate's settings, its project's page) as drawn for a group and for one Mate, on its title line
-  (d_7e73bd10).
+  title first.
+- **The menu.** A row says a Mate's state in words and lights no icon for attention, since a mark
+  that stays lit stops meaning a state; a Mate's own press opens that Mate's settings, for one Mate
+  and in a group. A row keeps its marks (a Mate's settings, its project's page) as drawn for a group
+  and for one Mate, on its title line.
 - **Places** draws no grey inset block: a Mate's services read as plain rows, with few labels and
-  headers and no figure repeated (d_f54a8f5e).
+  headers and no figure repeated.
 
 ## 9. Acts: what a press causes, and where it shows (proposed, not built)
 

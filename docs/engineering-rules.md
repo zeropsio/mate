@@ -28,9 +28,11 @@ whole.
 
 ## 2. One name, one owner, one source
 
-**Correct by construction.** Build so that an error cannot happen, never so that it is detected or
-coped with: a check or a coping caller covers the cases someone thought of, a construction covers
-all of them.
+**Correct by construction.** Build so that an invalid state of our own cannot happen, rather than
+detecting it or coping with it: a check or a coping caller covers the cases someone thought of, a
+construction covers all of them. What comes from outside (a request, a provider's answer, a
+person's data) is validated where it enters, and a failure no construction prevents (a network, a
+platform outage) is handled as its contract says.
 
 - Start from the invariants, the facts that must always hold, and hold each by one mechanism that
   makes breaking it impossible: a type or closed state set that cannot express the bad state, a
@@ -41,8 +43,9 @@ all of them.
   several instances the database enforces the one writer (a constraint, a row lock in one
   transaction), never an in-process lock
   (`zeropsio/mate-hq:docs/architecture/multiple-instances.md`).
-- A patch for an edge case shows the construction is wrong: fix the construction and delete the
-  patch.
+- A patch for an edge case usually shows the construction is wrong. Ask what the case exposes: a
+  missing invariant (fix the construction and delete the patch), a legitimate exception (handle it
+  where it enters and say why) or a defect outside our code (handle it at the boundary and report it).
 - Every part, layer, dependency, process, state and mechanism is a place to fail: one the problem
   does not need is a defect, and fewer parts beat more guards.
 - **One name and one type per concept**, used by code, tests and docs, defined where its owner
@@ -53,8 +56,9 @@ all of them.
   change. A new concept lands with its vocabulary line, and only on evidence in the task or the
   existing code.
 - **One owner per fact.** Before storing anything, find who already owns that fact. A second
-  table, column, file or cache for an owned fact is a defect, in whichever system it sits; readers
-  go through the owner. A fact lives on the object whose lifetime equals its own: one that must be
+  table, column, file or cache for an owned fact is a defect, in whichever system it sits, because
+  two copies drift; readers go through the owner. The exception is a derived copy the owner's
+  changes invalidate, kept for a cost the change measures (§3). A fact lives on the object whose lifetime equals its own: one that must be
   copied out to survive has the wrong owner.
 - **Nothing derivable is committed.** What a check can compute from the tree or its merge base (a
   number, a count, a copy, a list) it computes at both commits and compares; it stores only a
@@ -88,7 +92,9 @@ all of them.
     proven by one test over every state, event and crash point; never a state implied by flags.
   - A role or access answer, or what a surface offers: one pure decision function, tested on a
     table of literals.
-  - An asynchronous flow: events with typed receipts; a waiter never sleeps or polls.
+  - An asynchronous flow: events with typed receipts; a waiter waits on a trustworthy completion
+    event. Where the other side offers none, it polls with a bound, a cancel and an explicit
+    timeout outcome.
   - A fact another part needs: one data path from its one owner, in the data-path ledger; no copy
     is kept in sync.
   - A read across a boundary: the value, absent or unreadable; unreadable is refused where it
@@ -117,7 +123,8 @@ all of them.
   times the target (10,000 Mates and their people).
 - **Root cause first.** Name the cause, the invariant it broke and the single place that owns the
   fix; repair that owner and remove the patches callers grew around it. A UI defect is fixed in
-  the model or owner that let it happen, never where it shows.
+  the owner that let it happen: a wrong fact in its model, a rendering defect (an overflow, a
+  clipped label) in the component that owns the layout.
 - **A design that cannot work by its nature stops.** When a source or credential the behaviour
   needs does not exist, say so and let a maintainer choose: provide it, solve it another way or
   drop the case. Never ship a mechanism that is right only sometimes, and never move the duty
