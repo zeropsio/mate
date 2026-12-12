@@ -232,6 +232,21 @@ const DRAFTS_LATER: MateBar = {
   inReview: [{ ...NEWS_ROW, stop: 2 }],
 };
 const DRAFTS_WORDS = { [NEWS_ROW.key]: "Running its tests · 1 of 3" };
+/** GitHub's lost connection holds two of Lark's Drafts In review: the list says it once. */
+const GITHUB_HOLD_BAR: MateBar = {
+  ...QUIET_BAR,
+  inProgress: [quiet(NEWS_ROW)],
+  inReview: [
+    { ...HOURS_ROW, stop: 2, held: true },
+    { ...DATE_ROW, stop: 2, held: true },
+  ],
+  hold: {
+    need: "reconnect",
+    cause: "GitHub disconnected",
+    press: "Reconnect GitHub…",
+    repo: "shop",
+  },
+};
 const DRAFTS_LATER_WORDS = {
   [HOURS_ROW.key]: "Running its tests · 2 of 3",
   [DATE_ROW.key]: "Lark is changing it",
@@ -330,7 +345,7 @@ const groupsOf = (
     ...(row.failed === undefined ? {} : { failed: row.failed }),
     ...(row.number === undefined ? {} : { number: row.number }),
     words: (() => {
-      const said = words[row.key] ?? row.word;
+      const said = row.held === true ? undefined : (words[row.key] ?? row.word);
       return said === undefined ? null : <WorkRowWords words={said} />;
     })(),
     onOpen: nothing,
@@ -727,6 +742,11 @@ const draftsStage = (bar: MateBar, words: Readonly<Record<string, string>>, open
     matePopover: (
       <MatePopover
         groups={groupsOf(bar, words)}
+        hold={
+          bar.hold === undefined
+            ? undefined
+            : { cause: bar.hold.cause, press: bar.hold.press, onPress: nothing }
+        }
         mateName={LARK.name}
         queued={bar.queued}
         unread={bar.unread}
@@ -751,6 +771,7 @@ export const appBarFixtures = {
   "p129-drafts-later": draftsStage(DRAFTS_LATER, DRAFTS_LATER_WORDS, false),
   "p130-drafts-later-list": draftsStage(DRAFTS_LATER, DRAFTS_LATER_WORDS, true),
   "p131-draft-at-work-list": draftsStage(AT_WORK_BAR, AT_WORK_WORDS, true),
+  "p133-github-hold-list": draftsStage(GITHUB_HOLD_BAR, DRAFTS_WORDS, true),
   "p132-unread-changes-list": draftsStage(
     {
       ...THREE_DRAFTS,

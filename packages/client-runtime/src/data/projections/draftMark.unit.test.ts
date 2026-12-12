@@ -36,3 +36,22 @@ it("PJ303: A Draft's mark stands where its card stands for the reader, its stop,
     undefined,
   ]);
 });
+
+// witness: packages/client-runtime/src/data/projections/work/draftMark.ts |     action.kind === "reconnect" && → action.kind === "places" &&
+it("PJ-DRAFT-HOLD: A Draft's mark carries what holds it where the reader's one press frees every Draft its repository holds alike (GitHub's lost connection, its Reconnect), and none for any other step; breaks: a list of several Drafts held by GitHub's lost connection cannot say it once, and repeats it on every row", () => {
+  const rows = [
+    navigationStandingLiteral(1, "Menu", standingLiterals.blockedGitHubDisconnected),
+    navigationStandingLiteral(2, "FAQ", standingLiterals.mergeableAuthor),
+  ];
+  const reading = handedReading({
+    rows,
+    ended: rows.map((row) => changeDetailLiteral(row)),
+    mate: { id: "mate", name: "Opal", tint: "violet" },
+    userId: "ada",
+    people: { ada: "Ada" },
+  });
+  expect([draftMarkOf(reading, 1)?.hold, draftMarkOf(reading, 2)?.hold]).toEqual([
+    { need: "reconnect", cause: "GitHub disconnected", press: "Reconnect GitHub…", repo: "web" },
+    undefined,
+  ]);
+});

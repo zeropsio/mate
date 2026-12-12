@@ -53,6 +53,7 @@ import {
 import { useCrewRunNow } from "~/components/ask/CrewRunCard";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 import { crewCopies } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
+import { githubConnectLocation } from "~/components/zerops/gitMirror.logic";
 import { useCrewReviewer } from "~/components/zerops/crew/useCrewReader";
 import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
 import { useProjectMarkFaces } from "~/components/zerops/useProjectMarkFaces";
@@ -199,7 +200,13 @@ const listed = (
       waits: row.waits,
       ...(row.failed === undefined ? {} : { failed: row.failed }),
       ...(row.number === undefined ? {} : { number: row.number }),
-      words: row.word === undefined ? wordsOf(row) : <WorkRowWords words={row.word} />,
+      // A row the list's hold line speaks for keeps its mark alone (`MateBar.hold`).
+      words:
+        row.held === true ? null : row.word === undefined ? (
+          wordsOf(row)
+        ) : (
+          <WorkRowWords words={row.word} />
+        ),
       onOpen,
       ...(row.open.kind === "task" ? { onBoard: true as const } : {}),
     })),
@@ -698,6 +705,18 @@ export function MateAppBar({
         matePopover={
           <MatePopover
             groups={listed(groups, draftWordsOf(groupId))}
+            hold={
+              bar.hold === undefined || groupId === null
+                ? undefined
+                : {
+                    cause: bar.hold.cause,
+                    press: bar.hold.press,
+                    onPress: () => {
+                      if (bar.hold !== undefined)
+                        void navigate(githubConnectLocation(groupId, bar.hold.repo));
+                    },
+                  }
+            }
             mateName={mate.name}
             queued={bar.queued}
             unread={bar.unread}

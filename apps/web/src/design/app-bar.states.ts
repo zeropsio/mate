@@ -18,6 +18,11 @@ export default {
       label: "Two ready Drafts ask the reader; Lark is at work on one again, its list open",
     },
     {
+      id: "p133-github-hold-list",
+      label:
+        "GitHub disconnected holds two Drafts: the Mate's card says it once, its rows keep their mark",
+    },
+    {
       id: "p132-unread-changes-list",
       label:
         "Two of the project's changes could not be read: the count says so, and the list under it",

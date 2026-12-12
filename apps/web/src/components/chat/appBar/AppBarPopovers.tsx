@@ -264,11 +264,19 @@ export function ProjectCard({
 export function MatePopover({
   mateName,
   groups,
+  hold,
   queued,
   unread,
 }: {
   readonly mateName: string;
   readonly groups: ReadonlyArray<MatePopoverGroup>;
+  /**
+   * What holds two or more of its Drafts, freed by one press (`MateBar.hold`): said once over the
+   * rows, which keep their mark alone.
+   */
+  readonly hold?:
+    | { readonly cause: string; readonly press: string; readonly onPress: () => void }
+    | undefined;
   /** The tasks taken into the Mate that wait their turn, said under its rows. */
   readonly queued: number;
   /** HQ sent changes this build could not read: the list is not whole, said under it. */
@@ -285,6 +293,16 @@ export function MatePopover({
         anyRow && "w-max min-w-72 max-w-140",
       )}
     >
+      {hold === undefined ? null : (
+        <p className="col-span-full mx-3 flex items-center justify-between gap-3 px-2 py-1">
+          <Text render={<span />} variant="remark">
+            {hold.cause}
+          </Text>
+          <PopoverClose onClick={hold.onPress} render={<Button size="xs" variant="secondary" />}>
+            {hold.press}
+          </PopoverClose>
+        </p>
+      )}
       {groups.map((group) => {
         if (group.rows.length === 0) return null;
         const name = WORK_PHASE_WORDS[group.stop];

@@ -21,7 +21,7 @@ import {
   type WorkNextRelease,
   type WorkStanding,
 } from "../../../zerops/work/workCard.ts";
-import { workStep } from "../../../zerops/work/workStep.ts";
+import { type SharedHold, workStep } from "../../../zerops/work/workStep.ts";
 import { workTitleOf } from "../../../zerops/work/workTitle.ts";
 import { draftAtWork } from "../../../zerops/work/turnSubject.ts";
 import type { WorkRungTone } from "../../../zerops/work/workLadder.ts";
@@ -494,6 +494,11 @@ export interface DraftMark {
   readonly word?: string;
   /** Its Mate is at work on it (`draftAtWork`): its card holds its Accept until the turn stops. */
   readonly atWork?: true;
+  /**
+   * What holds it where the reader's one press frees every Draft the same hold holds
+   * (`SharedHold`): a list of several says it once, and their rows keep their mark alone.
+   */
+  readonly hold?: SharedHold;
 }
 
 /**

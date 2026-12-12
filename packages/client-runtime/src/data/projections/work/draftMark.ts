@@ -12,6 +12,7 @@ import { workPhaseLine } from "../../../zerops/phaseWords.ts";
 import { changeCard } from "../../../zerops/work/changeCard.ts";
 import { changeWorkProcess } from "../../../zerops/work/changeWork.ts";
 import { cardStanding } from "../../../zerops/work/workCard.ts";
+import { changeHoldRepo, sharedHold } from "../../../zerops/work/workStep.ts";
 import { standingRungTone } from "../../../zerops/work/workLadder.ts";
 import type { DraftMark, WorkReading } from "./index.ts";
 
@@ -59,6 +60,17 @@ export function draftMarkOf(reading: WorkReading, own: number): DraftMark | unde
   // Where the step is the reader's, an open card says it with its press alone: the mark, which has
   // no press, says where it stands in the step's shortest words (Ready to accept, Ready to merge).
   const word = said === "" && open ? workPhaseLine(line.step) : said;
+  // Its step's press is the reader's and frees every Draft its repository holds alike.
+  const action = line.step.primary?.action;
+  const repo = changeHoldRepo(change);
+  const hold =
+    open &&
+    action !== undefined &&
+    "kind" in action &&
+    action.kind === "reconnect" &&
+    repo !== undefined
+      ? sharedHold(action.kind, repo)
+      : undefined;
   return {
     title: line.title,
     stop,
@@ -67,5 +79,6 @@ export function draftMarkOf(reading: WorkReading, own: number): DraftMark | unde
     waits,
     ...(word === "" ? {} : { word }),
     ...(change.atWork === true ? { atWork: true as const } : {}),
+    ...(hold === undefined ? {} : { hold }),
   };
 }

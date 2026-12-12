@@ -287,6 +287,55 @@ describe("mateBar", () => {
     ]);
   });
 
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | (each, index) => holds.findIndex((other) => sameHold(other, each)) !== index, → (each, index) => holds.findIndex((other) => sameHold(other, each)) === index,
+  it("ZV-HOLDONCE: A Mate's app bar says the hold two or more of its Drafts share once, and those rows keep their mark without its words; a Draft held alone says its own; breaks: the Mate's card repeats GitHub disconnected on every row, as Needs you and the Board no longer do", () => {
+    const disconnected = {
+      need: "reconnect",
+      cause: "GitHub disconnected",
+      press: "Reconnect GitHub…",
+      repo: "shop",
+    } as const;
+    const work = [
+      held("menu", { change: 44, title: "Menu" }),
+      held("faq", { change: 45, title: "FAQ", state: "checked" }),
+      held("footer", { change: 46, title: "Footer" }),
+    ];
+    const heldRows = (bar: ReturnType<typeof mateBar>) =>
+      [...(bar.inProgress ?? []), ...(bar.inReview ?? [])].map(({ title, held }) => [
+        title,
+        held === true,
+      ]);
+    const shared = mateBar(
+      input({
+        openWork: work,
+        marks: {
+          "c:44": { tone: "ok", hold: disconnected },
+          "c:45": { tone: "ok", hold: disconnected },
+          "c:46": { tone: "busy" },
+        },
+      }),
+    );
+    expect({ hold: shared.hold, rows: heldRows(shared) }).toEqual({
+      hold: disconnected,
+      rows: [
+        ["Menu", true],
+        ["Footer", false],
+        ["FAQ", true],
+      ],
+    });
+    const alone = mateBar(
+      input({ openWork: work, marks: { "c:44": { tone: "ok", hold: disconnected } } }),
+    );
+    expect({ hold: alone.hold, rows: heldRows(alone) }).toEqual({
+      hold: undefined,
+      rows: [
+        ["Menu", false],
+        ["Footer", false],
+        ["FAQ", false],
+      ],
+    });
+  });
+
   // witness: packages/client-runtime/src/zerops/mateBar.ts |       .sort((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind]) →       .sort(() => 0)
   it("ZV546: A Mate's app bar lists its crews in the order they were made whatever each does, each crewmate in seat order (lead, builders, reviewers) and working where its crew's run or its own piece works, and stands them all as one cluster, the crew at work first and each crewmate once, its corner asking over working; breaks: the crew at work jumps to the top of the popover, a reviewer stands before the lead, a crewmate seated in two crews takes two faces, or a builder at its own piece rests on the pill", () => {
     const bar = mateBar(

@@ -27,7 +27,7 @@ import { WORK_CARD_WORDS } from "./phaseWords.ts";
 import type { MergedGatePill, MergedGateState } from "./work/mergedGate.ts";
 import { answeredByItsMate, recordStatus, taskInHand, taskNotStarted } from "./work/taskWork.ts";
 import type { WorkStanding } from "./work/workCard.ts";
-import { workStep, type WorkStepRow } from "./work/workStep.ts";
+import { sameHold, workStep, type SharedHold, type WorkStepRow } from "./work/workStep.ts";
 
 /** A step's ink names nobody: whether a task's row failed reads no name. */
 const STEP_READER = { mateName: "", userId: undefined, person: () => undefined };
@@ -179,7 +179,15 @@ export interface MateBarInput {
    * until it stops, as its card holds its Accept. A Draft not yet marked has not failed.
    */
   readonly marks?:
-    | Readonly<Record<string, Pick<WorkStanding, "tone"> & { readonly atWork?: true }>>
+    | Readonly<
+        Record<
+          string,
+          Pick<WorkStanding, "tone"> & {
+            readonly atWork?: true;
+            readonly hold?: SharedHold | undefined;
+          }
+        >
+      >
     | undefined;
   /** Its builders' own pieces on their way to a Draft and those its open Drafts carry. */
   readonly builderWork: ReadonlyArray<MateBarBuilderPiece>;
@@ -218,6 +226,8 @@ export interface MateBarRow {
   readonly word?: string | undefined;
   readonly failed?: boolean | undefined;
   readonly number?: number | undefined;
+  /** The list says what holds it once (`MateBar.hold`): its row keeps its mark, not the words. */
+  readonly held?: true;
   readonly open: MateBarOpen;
 }
 
@@ -258,6 +268,11 @@ export interface MateBar {
   readonly release: MateBarRelease;
   /** The stops' counts are not whole: HQ's changes this build could not read, in words; none: all read. */
   readonly unread?: string | undefined;
+  /**
+   * What holds two or more of the Mate's Drafts where the reader's one press frees them all
+   * (`SharedHold`, as each Draft's mark says it): its list says the cause and the press once.
+   */
+  readonly hold?: SharedHold | undefined;
 }
 
 /** Where HQ's Work state stands a work on the pill. */
@@ -401,7 +416,7 @@ export function mateBar(input: MateBarInput): MateBar {
   const runTask = mine.find((task) => runDoing?.task.id != null && task.id === runDoing.task.id);
   // The Mate's Drafts and changes are the open Work rows HQ lists as its own, at their state's stop,
   // with HQ's ask of the reader.
-  const drafted = (input.openWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
+  const listed = (input.openWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
     const stop = STOP_OF[work.state];
     const change = work.change;
     if (stop === undefined || change === null || work.mate !== mateProjectId) return [];
@@ -419,6 +434,20 @@ export function mateBar(input: MateBarInput): MateBar {
     if (sameChange(runTask?.change, change)) return [runRow(row, waits)];
     return [{ ...row, waits }];
   });
+  // The hold two or more of its Drafts share is said once: their rows keep their mark alone.
+  const holdOf = (row: MateBarRow) =>
+    row.number === undefined ? undefined : input.marks?.[changeWorkKey(row.number)]?.hold;
+  const holds = listed.flatMap((row) => holdOf(row) ?? []);
+  const hold = holds.find(
+    (each, index) => holds.findIndex((other) => sameHold(other, each)) !== index,
+  );
+  const drafted =
+    hold === undefined
+      ? listed
+      : listed.map((row) => {
+          const its = holdOf(row);
+          return its !== undefined && sameHold(its, hold) ? { ...row, held: true as const } : row;
+        });
   // HQ holds a task taken into the Mate as its Work in making before it starts; it waits its turn
   // (`queued`), never as a row.
   const upNext = tasks === null ? [] : upNextOnMate(tasks, mateProjectId);
@@ -532,6 +561,7 @@ export function mateBar(input: MateBarInput): MateBar {
     crew: whole ? crew : null,
     version: input.live,
     ...(input.unread === undefined ? {} : { unread: input.unread }),
+    ...(whole && hold !== undefined ? { hold } : {}),
     release: (whole ? input.release : null) ?? RELEASE_UNSAID,
   };
 }
