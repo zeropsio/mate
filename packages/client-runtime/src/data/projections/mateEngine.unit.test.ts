@@ -357,8 +357,8 @@ it("PJ107: A message queued behind a working run leaves the working run the turn
   expect(engineStopTarget(readsOfState(state), key, run1)).toBe(run1);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const root = continues === undefined || answered.has(continues.id) ? run : continues; → const root = continues === undefined || (answered.has(continues.id) && behind === undefined) ? run : continues;
-it("PJ187: A message queued behind a working run draws its run on that run's card until that run ends with an answer; then its run is a card of its own under the answer, and the message stays a line of the card it was sent into; breaks: the working card stands above a finished answer and its asks, or the person's message jumps below that answer", () => {
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |       const storyAt = iso(ownTurnAt(item.runId) ?? personStoryAt({ ...item, delivery }) ?? item.at); →       const storyAt = iso(personStoryAt({ ...item, delivery }) ?? item.at);
+it("PJ187: A message queued behind a working run draws its run on that run's card until that run ends with an answer; then its run is a card of its own under the answer, and the message heads that card where its turn begins; breaks: the working card stands above a finished answer and its asks, or the message stands above an answer that never read it while its own turn's head stands alone below", () => {
   const run2 = "thread-ada/r/2";
   const first = engineRun("thread-ada", 1);
   const items = [
@@ -394,17 +394,19 @@ it("PJ187: A message queued behind a working run draws its run on that run's car
       card,
       held.runs.map((run) => run.id),
     ]);
-  const placed = (state: AccountState) =>
-    thread(state)?.messages.map((message) => [message.text, message.turnId]);
   expect(cards(working)).toEqual([[run1, [run1, run2]]]);
   expect(cards(answered)).toEqual([
     [run1, [run1]],
     [run2, [run2]],
   ]);
-  expect(placed(answered)).toEqual([
+  const story = (state: AccountState) =>
+    [...(thread(state)?.messages ?? [])]
+      .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
+      .map((message) => [message.text, message.turnId]);
+  expect(story(answered)).toEqual([
     ["Look into the component catalogue", run1],
-    ["Add some state tracking too", run1],
     ["Here is the analysis.", run1],
+    ["Add some state tracking too", run2],
   ]);
   expect(thread(answered)?.session?.activeTurnId).toBe(run2);
 });

@@ -282,6 +282,7 @@ function messageOf(
     itemId: string,
   ) => { readonly to: MateMessageFrom; readonly followUp: boolean } | undefined = () => undefined,
   runStartedAt: (runId: string) => number | null = () => null,
+  ownTurnAt: (runId: string | null) => number | null = () => null,
 ): EngineMessage | null {
   const base = {
     turnId: cardOf(item.runId) as OrchestrationMessage["turnId"],
@@ -303,7 +304,8 @@ function messageOf(
         item.delivery.state === "queued" && started !== null
           ? ({ state: "delivered", at: started } as const)
           : item.delivery;
-      const storyAt = iso(personStoryAt({ ...item, delivery }) ?? item.at);
+      // Queued behind a card that answered without it, it heads its own turn under that answer.
+      const storyAt = iso(ownTurnAt(item.runId) ?? personStoryAt({ ...item, delivery }) ?? item.at);
       return {
         ...base,
         createdAt: storyAt,
@@ -1226,10 +1228,10 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   // so queued as the next run), is part of that work as a steered one is: it stands above the
   // working card, a line of it, and its run goes on in that card (the owner, 2026-10-13: the same
   // for every agent and every message) — until a run on that card ended with an answer. Then its run
-  // goes on as any continuation does, on its own card under that answer, and the message stays a
-  // line of the card it was sent into: the working card is the conversation's bottom (the owner,
-  // 2026-10-14), never a long answer and its asks under it. A task's brief is not: it is a turn of
-  // its own where its run took it (`personStoryAt`).
+  // goes on as any continuation does, on its own card under that answer, and the message goes with
+  // it: it stands where its turn begins (`ownTurnAt`), never above an answer that did not read it
+  // while its own turn's head stands alone under that answer. A task's brief is a turn of its own
+  // where its run took it (`personStoryAt`).
   const briefRuns = new Set(
     valuesOf(read, "mateEngineItem", "engineItemsIn", conversationKey).flatMap((item) =>
       item.kind === "person" && item.runId !== null && isBrief(item.from)
@@ -1238,9 +1240,13 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     ),
   );
   const roots = new Map<string, RunRecord>();
-  /** The card a queued message was sent into, by its run, where that run draws a card of its own. */
-  const sentInto = new Map<string, string>();
-  const answered = new Set<string>();
+  /**
+   * Where the turn of a queued message begins, by its run, where the card it was sent into answered
+   * before its run took it: the run's start, else that answer's end.
+   */
+  const ownTurns = new Map<string, number>();
+  /** When each card's first answer ended, by its root run. */
+  const answered = new Map<string, number>();
   for (const run of every) {
     if (hidden(run)) {
       const joined = run.joins === null ? undefined : roots.get(run.joins);
@@ -1253,11 +1259,19 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
         : undefined;
     const behind = queued === undefined ? undefined : (roots.get(queued.id) ?? queued);
     const continues = behind ?? (run.joins === null ? undefined : roots.get(run.joins));
-    const root = continues === undefined || answered.has(continues.id) ? run : continues;
-    if (behind !== undefined && root === run) sentInto.set(run.id, behind.id);
+    const answeredAt = continues === undefined ? undefined : answered.get(continues.id);
+    const root = continues === undefined || answeredAt !== undefined ? run : continues;
+    if (behind !== undefined && answeredAt !== undefined)
+      ownTurns.set(run.id, run.startedAt ?? answeredAt);
     roots.set(run.id, root);
     // A run still working may name its words so far its answer: only its end answers the card.
-    if (run.state === "ended" && run.summary.answerItemId !== null) answered.add(root.id);
+    if (
+      run.state === "ended" &&
+      run.summary.answerItemId !== null &&
+      run.endedAt !== null &&
+      !answered.has(root.id)
+    )
+      answered.set(root.id, run.endedAt);
   }
   const rootOf = (run: RunRecord): RunRecord => roots.get(run.id) ?? run;
   const cardOf: CardOf = (runId) => {
@@ -1266,12 +1280,12 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     return run === undefined ? runId : rootOf(run).id;
   };
   /**
-   * The card a person's message stands in: the one it was sent into, else its run's. A message
-   * folded into a later run's turn stands where that run's message does (`turnRunOf`).
+   * Where a queued message's own turn begins (`ownTurns`); none while it is a line of the card it
+   * was sent into. A message folded into a later run's turn goes with that run (`turnRunOf`).
    */
-  const messageCardOf: CardOf = (runId) => {
+  const ownTurnAt = (runId: string | null): number | null => {
     const turnRun = turnRunOf(runId);
-    return (turnRun === null ? null : sentInto.get(turnRun)) ?? cardOf(turnRun);
+    return turnRun === null ? null : (ownTurns.get(turnRun) ?? null);
   };
   // The turn is the live run; a queued run is a message waiting its turn (behind a working run, or
   // held by a usage-limit pause), never the work Stop ends.
@@ -1307,7 +1321,7 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     runs,
     rootOf,
     cardOf,
-    messageCardOf,
+    ownTurnAt,
     turnRunOf,
     latest,
     turn: compacting ? { ...turn, status: "ready" as const } : turn,
@@ -1380,7 +1394,7 @@ export function engineThreadOf(
   if (conversation.kind !== "known") return null;
   const { header } = conversation.value;
   const conversationKey = engineConversationId(key);
-  const { runs, rootOf, cardOf, messageCardOf, turnRunOf, latest, turn, withdrawn } = cardsOf(
+  const { runs, rootOf, cardOf, ownTurnAt, turnRunOf, latest, turn, withdrawn } = cardsOf(
     read,
     conversationKey,
     header,
@@ -1442,13 +1456,14 @@ export function engineThreadOf(
     if (item.runId !== null && refusedTries.has(item.runId)) continue;
     const message = messageOf(
       item,
-      item.kind === "person" ? messageCardOf : cardOf,
+      cardOf,
       neverStarted,
       (runId) => runById.get(runId)?.state === "queued",
       wentBack,
       mateNamesOf,
       (itemId) => answers.get(itemId),
       (runId) => runById.get(turnRunOf(runId) ?? runId)?.startedAt ?? null,
+      ownTurnAt,
     );
     if (message !== null) messages.push(message);
     switch (item.kind) {

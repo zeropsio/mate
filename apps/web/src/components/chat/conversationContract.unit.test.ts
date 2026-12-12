@@ -343,7 +343,7 @@ it('CS-QUEUED-UNREAD: A message still waiting in the queue behind the working ru
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | answerItemId !== null) answered.add → answerItemId === undefined) answered.add
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |       run.summary.answerItemId !== null && →       run.summary.answerItemId === undefined &&
 it("CS-WOKEN-CARD: A run woken after its turn answered, by a background command it started, is a card of its own under that answer; breaks: a woken run continues a card that already answered, above its answer", () => {
   expect(Object.fromEntries(["woken"].map((name) => [name, shapeOfState(name)]))).toEqual({
     woken: [
