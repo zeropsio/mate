@@ -38,6 +38,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAtomCommand } from "../../state/use-atom-command";
 import { crewCommands, crewFilesAtom } from "./crewCommands";
+import { createCrewOn } from "./crewCreate";
 
 const isCrewCommandError = Schema.is(CrewCommandError);
 const isEnvironmentAuthorizationError = Schema.is(EnvironmentAuthorizationError);
@@ -107,7 +108,8 @@ export interface UseCrewCommand {
   readonly writeNewCrew: (files: CrewFilesWritten, origin?: string) => Promise<string | null>;
   /**
    * Writes a new crew's home (`writeNewCrew`), applies it under its id with `apply` (a bare Apply
-   * unless given), and answers it; `null` where either was refused or never answered.
+   * unless given), and answers it; `null` where either was refused or never answered. A refused
+   * Apply takes the home back (`createCrewOn`).
    */
   readonly createCrew: (
     files: CrewFilesWritten,
@@ -340,15 +342,28 @@ export function useCrewCommand(
       apply: Extract<CrewCommand, { _tag: "apply" }> = { _tag: "apply" },
     ) => {
       if (environmentId === null) return null;
-      const made = await writeNewCrew(written, origin);
-      if (made === null) return null;
-      const input = crewCommandInput(apply, made, mateTint);
-      const applied = await track(
-        "apply",
-        () => runCommand({ environmentId, input }),
-        origin ?? null,
-      );
-      return applied.ok ? made : null;
+      return createCrewOn({
+        write: () => writeNewCrew(written, origin),
+        apply: async (made) => {
+          const input = crewCommandInput(apply, made, mateTint);
+          const applied = await track(
+            "apply",
+            () => runCommand({ environmentId, input }),
+            origin ?? null,
+          );
+          // Refused only by the crew's own refusal (a reason): any other failure may have come
+          // after the Mate made the crew.
+          if (applied.ok) return "made";
+          return lastCause.current?.reason == null ? "unanswered" : "refused";
+        },
+        // Untracked: the Apply's refusal stays the one shown.
+        remove: async (made) => {
+          await runCommand({
+            environmentId,
+            input: crewCommandInput({ _tag: "removeCrew" }, made),
+          });
+        },
+      });
     },
     [environmentId, mateTint, runCommand, track, writeNewCrew],
   );
