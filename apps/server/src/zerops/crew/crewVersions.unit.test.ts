@@ -86,7 +86,7 @@ it("CM82: A saved persona, given, changed or taken away, bumps only that crewmat
   ]).toEqual([bumped, bumped, bumped]);
 });
 
-// witness: apps/server/src/zerops/crew/crewVersions.ts | old.login !== member.login || old.kind !== member.kind → old.kind !== member.kind
+// witness: apps/server/src/zerops/crew/crewVersions.ts | old.login !== member.login || → false ||
 it("CM27: A crewmate whose login, Read only switch or host changed needs a fresh conversation instead of being marked behind", () => {
   const next = crew([member("backend", { login: "claudeAgent-work" }), reader("frontend")]);
   expect(versionsAfterSave(saved, versions, next)).toEqual({
