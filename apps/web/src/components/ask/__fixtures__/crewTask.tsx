@@ -75,6 +75,8 @@ export interface CrewTaskCardState {
   readonly picked?: boolean;
   readonly piecesOpen?: boolean;
   readonly refused?: string;
+  /** Its start on main the crew's last work held back, in the crew's words. */
+  readonly unshipped?: string;
   /** The Mate's crews to pick among, where the card cannot tell which the task is for. */
   readonly pick?: ReadonlyArray<{ readonly crewId: string; readonly name: string }>;
   /** Its Board task's press and ways, the card being that task's one card in its chapter. */
@@ -107,6 +109,7 @@ function crewOf(state: CrewTaskCardState, frame: CrewTaskFrame): CrewOnCard | nu
     run: state.card ?? (state.run === undefined ? null : runOf(state.run, frame)),
     short: state.short ?? null,
     removed: state.removed ?? false,
+    unshipped: state.unshipped ?? null,
     putOff: state.putOff ?? null,
     pick: state.pick,
     endedWhen: state.endedWhen ?? null,

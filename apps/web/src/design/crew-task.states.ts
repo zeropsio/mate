@@ -58,9 +58,19 @@ export default {
     {
       id: "setup-failed",
       group: "Started",
-      label: "A copy failed: its cause, Ask the Mate to fix it",
+      label: "A copy failed: its cause on the code it held, Try again; the Mate's fix behind ···",
     },
     { id: "refused", group: "Started", label: "Could not start: the reason, Start again" },
+    {
+      id: "refused-update",
+      group: "Started",
+      label: "A Mate not yet updated refused the start: it needs its update",
+    },
+    {
+      id: "unshipped",
+      group: "Started",
+      label: "Refused on main, the crew's last work in no Draft: Ask the Mate to ship it",
+    },
     { id: "planning", group: "At work", label: "The lead plans: a ring on the lead" },
     { id: "plan", group: "At work", label: "The plan waits on you: its pieces open, Accept" },
     {
@@ -82,6 +92,16 @@ export default {
       group: "At work",
       label: "At its usage stop: Keep going its one press, Stop behind ···",
     },
+    {
+      id: "ended-time",
+      group: "At work",
+      label: "A past run paused at the hours it was given: why, Resume",
+    },
+    {
+      id: "cant-start",
+      group: "At work",
+      label: "A piece couldn't start, its copy not set up: Try again",
+    },
     { id: "opening", group: "Draft to Live", label: "Every piece in: the Mate opens its Draft" },
     { id: "draft", group: "Draft to Live", label: "The Draft opened: its number, Accept" },
     { id: "checking", group: "Draft to Live", label: "Accepted: its check runs in the card" },
@@ -94,6 +114,12 @@ export default {
       group: "Draft to Live",
       label:
         "Its Draft opened: the proposal is the work's row, the Draft's card under a later answer",
+    },
+    {
+      id: "draft-derived",
+      group: "Draft to Live",
+      label:
+        "Built on main: the Draft the Mate opened in the turn its report woke numbers the row, and its card draws the crew",
     },
     { id: "stopped", group: "Ended", label: "Stopped: one row where it happened" },
     { id: "stopped-open", group: "Ended", label: "Stopped, its row opened" },

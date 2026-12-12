@@ -186,12 +186,7 @@ export const COPIES = {
   failed: {
     rows: [
       copy("backend", "Theo", "done"),
-      copy(
-        "frontend",
-        "Pax",
-        "failed",
-        "npm ci stopped: the lockfile names a package that is gone.",
-      ),
+      copy("frontend", "Pax", "failed", "npm install failed on main: no package.json in this copy"),
       copy("erik", "Edda", "done"),
     ],
   },
@@ -353,6 +348,14 @@ export const CREWS = [
 
 const proposed = CREW_RUN_CARD_STATES.proposed.input;
 
+const paused = run("limit");
+const building = run("working");
+const added = run("added");
+/** The first piece still to start in the building run, and whose it is. */
+const queued = building.crew!.board.tasks.find((task) => task.state === "queued")!;
+/** The building run as it reports to its card on main: its run in no Draft. */
+const { draft: _inDraft, ...onMain } = added.crew!.run!;
+
 /** The task's run as the card reads it where the Mate has no crew yet, or which crew is unknown. */
 export const RUNS = {
   noCrew: {
@@ -360,7 +363,40 @@ export const RUNS = {
     crew: { ...proposed.crew!, status: "none" as const, crew: null, crewmates: [] },
   },
   pick: { ...proposed, crew: null, picks: true as const },
-} as const;
+  /** A run started before runs lost their limits, paused at the hours it was given. */
+  pastTime: { ...paused, crew: { ...paused.crew!, run: { ...paused.crew!.run!, reason: "time" } } },
+  /** A piece that couldn't start: its builder's copy isn't set up. */
+  cantStart: {
+    ...building,
+    crew: {
+      ...building.crew!,
+      attention: [
+        {
+          id: `cant-start:${queued.id}`,
+          kind: "cant-start" as const,
+          handle: queued.owner,
+          taskId: queued.id,
+          text: "its copy isn't set up (npm install failed on main: no package.json in this copy)",
+          paths: [],
+          host: null,
+          at: at("09:50"),
+        },
+      ],
+    },
+  },
+  /**
+   * Its run built on main and its report names no Draft: the Mate opened Draft #14 for its work in
+   * the turn the report woke.
+   */
+  onMain: { ...added, crew: { ...added.crew!, run: onMain }, answered: new Set([14]) },
+} as const satisfies Record<string, CrewTaskCardState["run"]>;
+
+/** The Mate's words for a start a Mate not yet updated refused. */
+export const NEEDS_UPDATE = "Juno needs its update to start this; it updates when idle.";
+
+/** A start on main refused: the crew's last work is in no Draft yet. */
+export const UNSHIPPED =
+  "The crew's last work isn't in a Draft yet (Pax's copy holds Catalogue grid). Ask your Mate to ship it, then start again.";
 
 /** The card's states the Crew tab and the side panel stand beside. */
 export const CARD = {

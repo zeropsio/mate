@@ -18,9 +18,11 @@ import {
   RUNS,
   FRAME,
   GUESTBOOK,
+  NEEDS_UPDATE,
   PROPOSALS,
   SITES,
   TASK,
+  UNSHIPPED,
   WRITTEN,
   changeOf,
   run,
@@ -95,6 +97,14 @@ export default defineFlow(states, {
     setup: scene(CARD.setup),
     "setup-failed": scene(CARD.setupFailed),
     refused: scene({ proposal: PROPOSALS.standing, run: run("refused") }, { said: SAID.standing }),
+    "refused-update": scene(
+      { proposal: PROPOSALS.standing, refused: NEEDS_UPDATE },
+      { said: SAID.standing },
+    ),
+    unshipped: scene(
+      { proposal: PROPOSALS.standing, unshipped: UNSHIPPED },
+      { said: SAID.standing },
+    ),
     planning: scene(CARD.planning),
     plan: scene(CARD.plan),
     building: scene(CARD.building),
@@ -110,6 +120,8 @@ export default defineFlow(states, {
     }),
     near: scene({ run: run("near") }),
     limit: scene({ run: run("limit") }),
+    "ended-time": scene({ run: RUNS.pastTime }),
+    "cant-start": scene({ run: RUNS.cantStart }),
     opening: scene({ ...CARD.built, opening: true }),
     draft: signedIn(scene({ ...CARD.built, change: changeOf(CHANGES.draft, true, SITES.dev) })),
     checking: scene({ ...CARD.built, change: changeOf(CHANGES.checking) }),
@@ -126,6 +138,17 @@ export default defineFlow(states, {
           later: {
             said: "Every piece is in: I opened Draft #11 for them.",
             change: changeOf(CHANGES.draft, true, SITES.dev, 11),
+          },
+        },
+      ),
+    ),
+    "draft-derived": signedIn(
+      scene(
+        { run: RUNS.onMain, endedWhen: "9:36 AM" },
+        {
+          later: {
+            said: "I shipped the crew's work into Draft #14 for you to accept.",
+            change: changeOf(CHANGES.draft, true, SITES.dev, 14),
           },
         },
       ),
