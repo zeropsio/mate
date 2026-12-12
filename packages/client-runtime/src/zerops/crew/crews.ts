@@ -1,7 +1,8 @@
 /**
  * Choices among a Mate's several crews: the id a new crew is written under, the crewmates a seat
- * may take from the Mate's other crews, the crew the Mate's card offers for a task, how a crew
- * holds a Board task, and the crews' runs a conversation draws as cards of their own.
+ * may take from the Mate's other crews, the crew the Mate's card offers for a task, the crew a
+ * crew-run card is for, how a crew holds a Board task, and the crews' runs a conversation draws as
+ * cards of their own.
  *
  * Pure: every fact arrives from the crews' snapshots and the Mate's crewmates.
  */
@@ -127,6 +128,62 @@ export function crewmatesOnlyHere(
 export function crewToUse(crews: ReadonlyArray<CrewChoice>): string | null {
   const takers = crews.filter((crew) => crew.hasLead && !crew.upNext);
   return (takers.find((crew) => !crew.atWork) ?? takers[0])?.id ?? null;
+}
+
+/** A crew of the Mate as a crew-run card chooses among them: its feed's snapshot, by its id. */
+export interface CrewRunChoice {
+  readonly crewId: string;
+  readonly snapshot: Pick<CrewSnapshot, "status" | "crew" | "run" | "starting"> | null;
+}
+
+/** The crew a crew-run card is for (`crewRunCrewOf`). */
+export type CrewRunCrew =
+  | { readonly kind: "crew"; readonly crewId: string }
+  /** No crew of the Mate stands: the card says so. */
+  | { readonly kind: "none" }
+  /** The card cannot tell: it names the crews that stand, and the person picks one. */
+  | {
+      readonly kind: "pick";
+      readonly crews: ReadonlyArray<{ readonly crewId: string; readonly name: string }>;
+    };
+
+/**
+ * The crew a crew-run card is for: the crew whose run or start its press began, whatever it is
+ * called since; else the one the person picked on it; else the one its fence names, by the name
+ * the person sees (any case); a fence that names none is for the crew at work, else the Mate's only
+ * crew that stands. With none standing it is for none; with several, or none called as the fence
+ * names, the person picks among those that stand. A home never made is no crew to pick.
+ */
+export function crewRunCrewOf(
+  crews: ReadonlyArray<CrewRunChoice>,
+  ask: { readonly key: string; readonly crew: string | undefined },
+  picked: string | null,
+): CrewRunCrew {
+  const own = crews.find(
+    ({ snapshot }) => snapshot?.run?.ask === ask.key || snapshot?.starting?.ask === ask.key,
+  );
+  if (own !== undefined) return { kind: "crew", crewId: own.crewId };
+  const standing = crews.flatMap(({ crewId, snapshot }) =>
+    snapshot?.status === "applied" && snapshot.crew !== null
+      ? [
+          {
+            crewId,
+            name: snapshot.crew.name,
+            atWork: crewRunActive(snapshot.run) || snapshot.starting !== undefined,
+          },
+        ]
+      : [],
+  );
+  if (standing.length === 0) return { kind: "none" };
+  const named = ask.crew?.trim().toLowerCase();
+  const chosen =
+    standing.find((crew) => crew.crewId === picked) ??
+    (named === undefined
+      ? (standing.find((crew) => crew.atWork) ?? (standing.length === 1 ? standing[0] : undefined))
+      : standing.find((crew) => crew.name.trim().toLowerCase() === named));
+  return chosen !== undefined
+    ? { kind: "crew", crewId: chosen.crewId }
+    : { kind: "pick", crews: standing.map(({ crewId, name }) => ({ crewId, name })) };
 }
 
 /** A crew's run as the conversation it reports to draws it: a card of its own. */

@@ -27,6 +27,8 @@ export interface CrewRunAsk {
   readonly goal: string;
   /** The open Draft its fence names; none leaves it to the conversation's own (`crewRunDraftOf`). */
   readonly draft: CrewRunDraftKey | undefined;
+  /** The crew its fence names, by the name the person sees; none leaves it to `crewRunCrewOf`. */
+  readonly crew: string | undefined;
 }
 
 function text(value: unknown, longest: number): string | undefined {
@@ -52,7 +54,14 @@ export function parseCrewRunAsk(source: string): CrewRunAsk | null {
   const goal = text(fields.goal, LONGEST_TEXT);
   const draft = crewAskDraftOf(fields.draft);
   if (title === undefined || goal === undefined || draft === null) return null;
-  return { key: askKeyOf(source.trim()), title, why: text(fields.why, LONGEST_TEXT), goal, draft };
+  return {
+    key: askKeyOf(source.trim()),
+    title,
+    why: text(fields.why, LONGEST_TEXT),
+    goal,
+    draft,
+    crew: text(fields.crew, LONGEST_TITLE),
+  };
 }
 
 /**

@@ -556,6 +556,12 @@ export interface CrewRunCardActions {
  * — the pieces folding, an answer box leaving, the row opening to the card — is one eased step
  * that keeps pace with the conversation's list (`useRowHeightSteps`).
  */
+/** A crew-run card's choice among the Mate's crews (`crewRunCrewOf`'s `pick`). */
+export interface CrewRunPick {
+  readonly crews: ReadonlyArray<{ readonly crewId: string; readonly name: string }>;
+  readonly onPick: (crewId: string) => void;
+}
+
 export function CrewRunCardView(props: Parameters<typeof CrewRunCardBody>[0]) {
   const boxRef = useRef<HTMLDivElement>(null);
   useRowHeightSteps(boxRef, true);
@@ -580,6 +586,7 @@ function CrewRunCardBody({
   onOpen,
   faces,
   onOpenChat,
+  pick,
 }: CrewRunCardActions & {
   readonly title: string;
   readonly card: CrewRunCard;
@@ -591,6 +598,8 @@ function CrewRunCardBody({
   readonly refused?: string | null | undefined;
   /** When the run ended, as its report came; `null` before the report. */
   readonly endedAt?: string | null | undefined;
+  /** The crews the person picks among, at the card's end, while it cannot tell which is meant. */
+  readonly pick?: CrewRunPick | undefined;
 }) {
   // A hand's choice stands; until one, the pieces stand open where the plan's Accept is for them.
   const [own, setOwn] = useState<boolean | null>(unfolded ? true : null);
@@ -625,7 +634,18 @@ function CrewRunCardBody({
   return (
     <ConversationCard
       end={
-        card.reply !== null ? (
+        pick !== undefined ? (
+          pick.crews.map((crew) => (
+            <Button
+              key={crew.crewId}
+              onClick={() => pick.onPick(crew.crewId)}
+              size="md"
+              variant="ghost"
+            >
+              {crew.name}
+            </Button>
+          ))
+        ) : card.reply !== null ? (
           <Reply disabled={card.press?.disabled === true} onAnswer={onAnswer} reply={card.reply} />
         ) : press === null && beside === null ? null : (
           <>
@@ -971,12 +991,18 @@ function useCrewRunSurface({
  */
 export function useCrewRunCard({
   threadRef,
+  crewId,
+  picks = false,
   ask,
   proposal,
   draftClosed,
   start,
 }: {
   readonly threadRef: ScopedThreadRef;
+  /** The crew, as its feed is read; by default the Mate's crew at work. */
+  readonly crewId?: string;
+  /** The card cannot tell which crew it is for: it offers no Start and draws no crew. */
+  readonly picks?: boolean;
   readonly ask: string;
   readonly proposal: { readonly why: string | null; readonly goal: string } | null;
   readonly draftClosed: boolean;
@@ -994,11 +1020,20 @@ export function useCrewRunCard({
   const { after, ...card } = start;
   const surface = useCrewRunSurface({
     environmentId: threadRef.environmentId,
+    ...(crewId === undefined ? {} : { crewId }),
     threadRef,
     ask,
     start: { card, after },
     opensTab: usePanelDraws({ kind: "crew" }),
-    derive: (input) => crewRunCard({ ...input, key: ask, proposal, report, draftClosed }),
+    derive: (input) =>
+      crewRunCard({
+        ...input,
+        ...(picks ? { crew: null, picks: true as const } : {}),
+        key: ask,
+        proposal,
+        report,
+        draftClosed,
+      }),
   });
   return { ...surface, faces, onOpenChat, endedAt: ended?.at ?? null };
 }

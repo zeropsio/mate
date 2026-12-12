@@ -92,6 +92,8 @@ export interface CrewRunDetail {
     readonly ask: string;
     readonly proposes: boolean;
     readonly report?: Pick<CrewRunEndReceipt, "run">;
+    /** A proposal that cannot tell which of the Mate's crews it is for: the person picks first. */
+    readonly picks?: true;
   };
   readonly mateName: string;
   readonly nowMs: number;
@@ -778,6 +780,9 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   } else if (ownRun !== null) {
     phase = isReadying ? "starting" : crewRunPhase(ownRun, total > 0);
     if (isReadying) say = bringing(copyInProgress.length);
+  } else if (card?.proposes === true && card.picks === true) {
+    phase = "unavailable";
+    say = `Which of ${crewPossessive(mateName)} crews is this for?`;
   } else if (card?.proposes === true && snapshot !== null) {
     if (refused?.text != null) {
       phase = "refused";

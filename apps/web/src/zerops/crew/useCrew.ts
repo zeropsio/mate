@@ -43,7 +43,9 @@ import { crewOfDraft } from "@t3tools/client-runtime/zerops/crew/crewWork";
 import {
   crewGone,
   crewHoldsTaskHere,
+  crewRunCrewOf,
   crewRunsIn,
+  type CrewRunCrew,
   type CrewRunHere,
 } from "@t3tools/client-runtime/zerops/crew/crews";
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -351,6 +353,30 @@ export function useCrewsOfMate(environmentId: EnvironmentId | null): ReadonlyArr
       },
     }));
   }, [activities, environmentId, reads, shells]);
+}
+
+/**
+ * The crew a crew-run card is for (`crewRunCrewOf`) among the Mate's crews, each from its own feed,
+ * and the feed the card reads it at (`useCrewFeedKey`): `""`, the crew the Mate shows, while it is
+ * for none or the person picks.
+ */
+export function useCrewOfRunAsk(
+  environmentId: EnvironmentId,
+  ask: { readonly key: string; readonly crew: string | undefined },
+  picked: string | null,
+): { readonly crew: CrewRunCrew; readonly feed: string } {
+  const reads = useAtomValue(crewsOfMateAtom(environmentId));
+  const crew = useMemo(
+    () =>
+      crewRunCrewOf(
+        reads.map(({ crewId, crew: read }) => ({ crewId, snapshot: read.snapshot })),
+        ask,
+        picked,
+      ),
+    [ask, picked, reads],
+  );
+  const feed = useCrewFeedKey(environmentId, crew.kind === "crew" ? crew.crewId : null);
+  return { crew, feed };
 }
 
 /** Whether the environment has a crew surface: a crew applied, or none yet to set up. */

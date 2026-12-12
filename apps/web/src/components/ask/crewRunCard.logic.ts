@@ -63,6 +63,11 @@ export interface CrewRunCardInput {
    * run of its own (the "New crew" card), which draws only a run its press started.
    */
   readonly proposal: { readonly why: string | null; readonly goal: string } | null;
+  /**
+   * The proposal cannot tell which of the Mate's crews it is for (`crewRunCrewOf`): it offers no
+   * Start, and `crew` is none of them.
+   */
+  readonly picks?: true;
   /** `null` while the crew is unread. */
   readonly crew: CrewSnapshot | null;
   /** The newest end report in the card's conversation that names the card; `null` before one. */
@@ -442,6 +447,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
               ask: key,
               proposes: input.proposal !== null,
               ...(report === null ? {} : { report }),
+              ...(input.picks === undefined ? {} : { picks: input.picks }),
             },
           }),
       mateName,

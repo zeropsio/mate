@@ -78,6 +78,15 @@ it("CA12: A card can propose its run while the crew read is still arriving", () 
   expect(crewRunStanding(detail(null, { card: proposal }), null).phase).toBe("proposed");
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   } else if (card?.proposes === true && card.picks === true) { →   } else if (card?.proposes === true && card.picks === undefined) {
+it("CA-RUNPICKS: A crew-run card that cannot tell which of the Mate's crews it is for offers no Start until the person picks one, read or not; breaks: Start gives the task to a crew the Mate never meant", () => {
+  const picks = { ...proposal, picks: true as const };
+  expect([
+    crewRunStanding(detail(null, { card: picks }), null).phase,
+    crewRunStanding(detail(crew(), { card: picks }), null).phase,
+  ]).toEqual(["unavailable", "unavailable"]);
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | snapshot.status === "off" || snapshot.status === "none" → snapshot.status === "none"
 it("CA13: A proposal is unavailable once the Mate says its crew mode is turned off", () => {
   const snapshot = crewSnapshotFixture({ ...crew(), status: "off" });

@@ -778,6 +778,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useCrewHoldsTaskHere` from `zerops/crew/useCrew.ts`: a Board card draws nothing while a crew's run card stands for its task",
   },
   {
+    concept: "the crew a crew-run card is for",
+    owner: [`${RUNTIME}/crew/crews.ts`, `${WEB}/zerops/crew/useCrew.ts`],
+    answer: ["crewRunCrewOf", "CrewRunCrew", "useCrewOfRunAsk"],
+    derive: [],
+    read: "`useCrewOfRunAsk` from `zerops/crew/useCrew.ts`: a crew-run card follows the crew its run, its pick or its fence names, or asks the person to pick",
+  },
+  {
     concept: "a crew a report names that is gone",
     owner: [`${RUNTIME}/crew/crews.ts`, `${WEB}/zerops/crew/useCrew.ts`],
     answer: ["crewGone", "useCrewGone"],

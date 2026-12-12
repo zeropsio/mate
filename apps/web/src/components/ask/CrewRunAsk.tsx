@@ -6,6 +6,8 @@
  * crew from this conversation, which the run reports to when it ends, and tells its lead to plan
  * the goal (`crewRunTell`). The run names this card, so the card follows it (`crewRunCard`). A card
  * in a taken Board task's chapter says the run is for that task, and Start names it (`crewRunFrom`).
+ * It is for the crew its fence names, and with several crews and none named the person picks
+ * (`crewRunCrewOf`).
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
@@ -14,11 +16,11 @@ import {
   parseCrewHome,
   renderCrewHome,
 } from "@t3tools/shared/crewHome";
-import { type ReactNode, use, useMemo } from "react";
+import { type ReactNode, use, useMemo, useState } from "react";
 
 import { type ChapterTask, ChapterTaskContext, WordsItemContext } from "../chat/chapterTask";
 import { TimelineChangesLeftCtx } from "../chat/timelineContext";
-import { useCrew } from "~/zerops/crew/useCrew";
+import { useCrew, useCrewOfRunAsk } from "~/zerops/crew/useCrew";
 import { withBrief } from "~/zerops/crew/crewHome";
 import type { UseCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
@@ -102,7 +104,10 @@ function CrewRunAskCard({
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const openDrafts = useMateOpenDrafts(mate);
   const runsIn = crewRunDraftOf(ask.draft, openDrafts, use(TimelineChangesLeftCtx));
-  const run = useCrew(environmentId).snapshot?.run;
+  // The crew it is for: its run's, the one picked on it, its fence's, else the one it can only be.
+  const [picked, setPicked] = useState<string | null>(null);
+  const { crew: forCrew, feed: crewId } = useCrewOfRunAsk(environmentId, ask, picked);
+  const run = useCrew(environmentId, crewId).snapshot?.run;
   const ours = run?.ask === ask.key ? run : undefined;
   const draft = crewDraftLine(
     ours === undefined
@@ -115,6 +120,8 @@ function CrewRunAskCard({
   );
   const { card, dialog, ...actions } = useCrewRunCard({
     threadRef,
+    crewId,
+    picks: forCrew.kind === "pick",
     ask: ask.key,
     proposal: { why: ask.why ?? null, goal: ask.goal },
     draftClosed: draft?.closed === true,
@@ -143,6 +150,7 @@ function CrewRunAskCard({
               },
         )}
         title={ask.title}
+        pick={forCrew.kind === "pick" ? { crews: forCrew.crews, onPick: setPicked } : undefined}
       />
       {dialog}
     </>

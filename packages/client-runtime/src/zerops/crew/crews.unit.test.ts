@@ -1,4 +1,4 @@
-import type { CrewTask } from "@t3tools/contracts";
+import type { CrewRun, CrewTask } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -7,6 +7,7 @@ import {
   crewHoldsTaskHere,
   crewNameFor,
   crewOnTask,
+  crewRunCrewOf,
   crewSeatCandidates,
   crewToUse,
   crewWorkDroppedWith,
@@ -202,4 +203,53 @@ it("CA-GONEUNREAD: A crew a report names is gone only once the Mate's list of it
     crewGone(["crew-1", "crew-2"], "crew-2"),
     crewGone([], "crew-2"),
   ]).toEqual([null, true, false, false]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crews.ts |       : standing.find((crew) => crew.name.trim().toLowerCase() === named)); →       : standing[0]);
+it("CA-RUNCREW: A crew-run card is for the crew whose run its press began, else the crew the person picked, else the crew its fence names, in any case; one naming none is for the crew at work, else the only crew that stands; with none standing it is for none, and with several, or none of that name, the person picks among those that stand, never a home that was never made; breaks: the card offers a crew the Mate never meant, or says the Mate has no crew while one stands", () => {
+  const idle: CrewRun = { ...crewSnapshotFixture().run!, state: "finished" };
+  const crew = (crewId: string, name: string, run = idle) => ({
+    crewId,
+    snapshot: crewSnapshotFixture({ crewId, crew: { ...crewSnapshotFixture().crew!, name }, run }),
+  });
+  // A Mate's crews as found live: crew4 a home whose Create was refused, crew5 made.
+  const ghost = {
+    crewId: "crew4",
+    snapshot: crewSnapshotFixture({ crewId: "crew4", status: "none", crew: null, run: null }),
+  };
+  const credits = crew("crew5", "Release Notes");
+  const docs = crew("crew6", "Docs");
+  const docsAtWork = crew("crew6", "Docs", { ...idle, state: "running" });
+  const docsRanThis = crew("crew6", "Docs", { ...idle, ask: "card" });
+  const of = (
+    crews: Parameters<typeof crewRunCrewOf>[0],
+    named: string | undefined,
+    picked: string | null = null,
+  ) => {
+    const answer = crewRunCrewOf(crews, { key: "card", crew: named }, picked);
+    return answer.kind === "crew"
+      ? answer.crewId
+      : answer.kind === "pick"
+        ? answer.crews.map((each) => each.name)
+        : null;
+  };
+  expect([
+    of([ghost, docs, credits], "release notes"),
+    of([ghost, credits], undefined),
+    of([ghost, credits, docsAtWork], undefined),
+    of([credits, docsRanThis], "Release Notes"),
+    of([credits, docs], undefined, "crew6"),
+    of([ghost, credits, docs], undefined),
+    of([credits, docs], "Gone crew"),
+    of([ghost], undefined),
+  ]).toEqual([
+    "crew5",
+    "crew5",
+    "crew6",
+    "crew6",
+    "crew6",
+    ["Release Notes", "Docs"],
+    ["Release Notes", "Docs"],
+    null,
+  ]);
 });
