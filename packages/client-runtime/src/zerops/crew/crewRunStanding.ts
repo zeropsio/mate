@@ -959,7 +959,13 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   const phaseWords = phase === null ? null : PHASE_WORDS[phase];
   const progressWords = phaseWords ?? (building === 0 ? null : `${building} building`);
   const stoppedWords = ownRun?.state === "paused" ? crewStoppedWords(ownRun, nowMs, plan) : null;
-  if (phase === "limit" || (phase === "paused" && ownRun?.reason === "refused")) say = stoppedWords;
+  // Paused at its usage stop, by a refused turn, or at a limit a past run was started with: the
+  // card says why; a person's own pause needs no saying.
+  if (
+    phase === "limit" ||
+    (phase === "paused" && ownRun?.reason != null && ownRun.reason !== "person")
+  )
+    say = stoppedWords;
   if (
     phase === "finishing" ||
     ((phase === "stopped" || phase === "ended") && total === 0 && !reported)

@@ -255,6 +255,11 @@ const runStopWords = (reason: CrewRunReason, stopAtUsagePercent: number | null):
   switch (reason) {
     case "person":
       return "when you stopped it";
+    // A past run's limits, which no run started now has: said without the figure it had.
+    case "budget":
+      return "when the money it could spend ran out";
+    case "time":
+      return "when its time ran out";
     case "usage":
       return stopAtUsagePercent === null
         ? "when it neared your Claude plan's limit"

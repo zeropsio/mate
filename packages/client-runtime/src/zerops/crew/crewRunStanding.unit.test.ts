@@ -1,5 +1,7 @@
-import type { CrewAttention, CrewRun, CrewTask } from "@t3tools/contracts";
+import { type CrewAttention, CrewRun, type CrewTask } from "@t3tools/contracts";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
+import * as Exit from "effect/Exit";
+import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -146,6 +148,30 @@ it("CA20: A person's pause keeps the run paused at its recorded time", () => {
   );
   expect(standing.phase).toBe("paused");
   expect(standing.limits.elapsedMs).toBe(120_000);
+});
+
+const encodeRun = Schema.encodeUnknownExit(CrewRun);
+const decodeRun = Schema.decodeUnknownExit(CrewRun);
+
+// witness: packages/contracts/src/zeropsCrew.ts | Schema.Literals(["person", "budget", "time", "usage", "refused"]) → Schema.Literals(["person", "usage", "refused"])
+it("CA-PASTLIMIT: A past run paused at the spend or time limit it was started with still crosses the wire and reads as paused, saying why, with Resume its way on; breaks: a Mate whose last run stopped at a limit no run has any more shows no crew until a new run starts", () => {
+  const read = (["budget", "time"] as const).map((reason) => {
+    const sent = encodeRun(run("paused", { reason }));
+    const back = Exit.isSuccess(sent) ? decodeRun(sent.value) : sent;
+    if (!Exit.isSuccess(back)) return { reason, reads: false };
+    const standing = crewRunStanding(detail(crew()), back.value);
+    return {
+      reason,
+      reads: true,
+      phase: standing.phase,
+      waits: standing.waits?.kind,
+      saysWhy: standing.waits?.detail != null,
+    };
+  });
+  expect(read).toEqual([
+    { reason: "budget", reads: true, phase: "paused", waits: "paused", saysWhy: true },
+    { reason: "time", reads: true, phase: "paused", waits: "paused", saysWhy: true },
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return "finishing"; → return "planning";

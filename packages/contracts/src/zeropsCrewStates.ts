@@ -79,7 +79,8 @@ export type CrewStintState = typeof CrewStintState.Type;
  * - `cleared`: *Clear its conversation* or *Start fresh*;
  * - `job`: a saved brief or job applied fresh or at once;
  * - `login`: it runs on another login;
- * - `budget`: a run's cap changed (the session resumes);
+ * - `budget`: a run's spending cap changed (the session resumed). A reason past sessions opened
+ *   with; no session opened now can open with it, since a run has no spending cap any more;
  * - `task`: its next task starts clean (unrelated work, someone else's, a second rework);
  * - `chief`: the organisation's Chief mark moved, so the session resumes under the new Chief.
  *

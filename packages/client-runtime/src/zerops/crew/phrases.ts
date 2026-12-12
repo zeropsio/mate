@@ -231,6 +231,11 @@ export function crewStoppedWords(
   const when = stoppedAt(run.pausedAt, nowMs);
   const stopped = when === null ? "Stopped" : `Stopped ${when}`;
   switch (run.reason) {
+    // A past run's limits, which no run started now has: said without the figure it had.
+    case "budget":
+      return `${stopped}: its money ran out`;
+    case "time":
+      return `${stopped}: its time ran out`;
     case "usage": {
       const percent = Math.round(run.usagePercent ?? run.options.stopAtUsagePercent ?? 0);
       return `${stopped}: ${crewPlanLabel(plan)} at ${percent} %`;

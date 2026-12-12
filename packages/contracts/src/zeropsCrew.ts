@@ -110,7 +110,10 @@ export const CrewStint = Schema.Struct({
 });
 export type CrewStint = typeof CrewStint.Type;
 
-/** Why a session opened, as the snapshot says it. */
+/**
+ * Why a session opened, as the snapshot says it. `budget` is a reason past sessions opened with,
+ * at a run's spending cap; no session opened now can open with it (`CREW_SESSION_REASONS`).
+ */
 export const CrewSessionReason = Schema.Literals([...CREW_SESSION_REASONS, "unknown"]);
 export type CrewSessionReason = typeof CrewSessionReason.Type;
 
@@ -465,8 +468,12 @@ export const CrewRunOptions = Schema.Struct({
 });
 export type CrewRunOptions = typeof CrewRunOptions.Type;
 
-/** Why a run is paused or over: your press, the plan's usage it stops at, or a refused dispatch. */
-export const CrewRunReason = Schema.Literals(["person", "usage", "refused"]);
+/**
+ * Why a run is paused or over: your press, the plan's usage it stops at, or a refused dispatch.
+ * `budget` and `time` are reasons past runs ended with, at the spend or time limit they were
+ * started with; no run started now can end with them, since a run has no such limit any more.
+ */
+export const CrewRunReason = Schema.Literals(["person", "budget", "time", "usage", "refused"]);
 export type CrewRunReason = typeof CrewRunReason.Type;
 
 /**
