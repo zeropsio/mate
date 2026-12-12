@@ -175,3 +175,33 @@ it.effect(
       });
     }).pipe(Effect.provide(engine)),
 );
+
+// witness: apps/server/src/engine/read/conversationView.ts | : state.runs[activeRun.id]?.stopAsked != null → : state.closing?.reason === "stop"
+it.effect(
+  "RS-STOP-NEXT: A Stop is in force on the run it was asked of, never on the next run a message starts while the stopped session still closes; breaks: the next turn opens reading Stopping",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const stopping = yield* drive(
+        store,
+        initialState(conversation),
+        [
+          send("Fix the footer"),
+          prepared(1),
+          opened(1),
+          sent(1),
+          { _tag: "Stop" },
+          { _tag: "Stop" },
+        ],
+        T0,
+      );
+      expect(stopping.state.closing?.reason).toBe("stop");
+      const asked = yield* readConversationView(conversation);
+      yield* drive(store, stopping.state, [ended(1), send("Now the header")], T0 + 1_000);
+      const next = yield* readConversationView(conversation);
+      expect({ asked: asked?.stopping, next: next?.stopping }).toStrictEqual({
+        asked: true,
+        next: undefined,
+      });
+    }).pipe(Effect.provide(engine)),
+);

@@ -469,8 +469,13 @@ export const readConversationView = (conversationId: ConversationId) =>
         ? { runDue: true as const }
         : {}),
       ...(usageResumes.length === 0 ? {} : { usageResumes }),
-      ...(state.closing?.reason === "stop" ||
-      (activeRun !== null && state.runs[activeRun.id]?.stopAsked != null)
+      // A Stop is in force on the run it was asked of, or, with no run at work, on the session it
+      // closes; a later run admitted while that session still closes is not stopping.
+      ...((
+        activeRun === null
+          ? state.closing?.reason === "stop"
+          : state.runs[activeRun.id]?.stopAsked != null
+      )
         ? { stopping: true as const }
         : {}),
     };

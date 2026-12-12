@@ -1307,10 +1307,15 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
           ),
         ),
       stop: (input, caller) =>
-        command(input.protocol, input.conversationId, input.commandId, caller, {
-          _tag: "Stop",
-          ...(input.runId === undefined ? {} : { runId: input.runId }),
-        }),
+        command(
+          input.protocol,
+          input.conversationId,
+          input.commandId,
+          caller,
+          input.withdraw === true && input.runId !== undefined
+            ? { _tag: "Withdraw", runId: input.runId }
+            : { _tag: "Stop", ...(input.runId === undefined ? {} : { runId: input.runId }) },
+        ),
       continue: (input, caller) =>
         command(input.protocol, input.conversationId, input.commandId, caller, {
           _tag: "Continue",

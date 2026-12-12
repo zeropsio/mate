@@ -32,7 +32,7 @@ import { rotateSession, switchModel, setRuntimeMode, chooseAgent } from "./decid
 import { steer } from "./decide.steer.ts";
 import { armWake, wakeFired } from "./decide.wakes.ts";
 import { limitGone, tryPastLimit } from "./decide.usage.ts";
-import { releaseTaskTake, send, stop } from "./decide.send.ts";
+import { releaseTaskTake, send, stop, withdraw } from "./decide.send.ts";
 import { answer, dismiss } from "./decide.questions.ts";
 import { askLeaseRelease, bindLease, reuseLease } from "./decide.lease.ts";
 import { effectSettled } from "./decide.effects.ts";
@@ -107,6 +107,8 @@ const handle = (b: StepBuilder, command: Command): void => {
       }
       return stop(b, command.runId);
     }
+    case "Withdraw":
+      return withdraw(b, command.runId);
     case "Continue":
       return tryPastLimit(b, "the person asked to continue");
     case "ProviderUsage":

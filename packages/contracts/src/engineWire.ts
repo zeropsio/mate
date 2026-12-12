@@ -493,8 +493,15 @@ export type EngineSendInput = typeof EngineSendInput.Type;
 export const EngineContinueInput = Schema.Struct({ ...call });
 export type EngineContinueInput = typeof EngineContinueInput.Type;
 
-/** Stop the run on (or the named one). */
-export const EngineStopInput = Schema.Struct({ ...call, runId: Schema.optionalKey(RunId) });
+/**
+ * Stop the run on (or the named one). `withdraw`: the person takes back their message still
+ * waiting in the named run; refused once an agent has it, never a Stop of the agent's work.
+ */
+export const EngineStopInput = Schema.Struct({
+  ...call,
+  runId: Schema.optionalKey(RunId),
+  withdraw: Schema.optionalKey(Schema.Literal(true)),
+});
 export type EngineStopInput = typeof EngineStopInput.Type;
 
 /** The person's answer to a request, as its kind takes it. */

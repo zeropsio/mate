@@ -222,7 +222,7 @@ it("ED36: A turn's end that arrives late never ends the next run, and an item af
   const first = play([
     ...proofRunning,
     send("next"),
-    stop(),
+    stop(1),
     settled(r(1), "provider.interrupt", { kind: "ok" }),
     ended(1, { kind: "interrupted" }, "stop-confirmed"),
     prepared(2),
@@ -234,7 +234,7 @@ it("ED36: A turn's end that arrives late never ends the next run, and an item af
   const stopped = play([
     ...proofRunning,
     send("next"),
-    stop(),
+    stop(1),
     settled(r(1), "provider.interrupt", { kind: "failed", reason: "timeout" }),
     turnEnded,
   ]);

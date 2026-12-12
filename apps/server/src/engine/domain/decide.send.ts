@@ -170,12 +170,50 @@ const stopWork = (b: StepBuilder): void => {
   closeSession(b, "stop");
 };
 
+/**
+ * A person's own message still waiting in the queue (no agent has it): typed or sent by a press, by
+ * a person, never a task's brief, another Mate's message or the crew's.
+ */
+const waitingWords = (run: RunRecord): boolean =>
+  run.state === "queued" &&
+  run.trigger.kind === "person" &&
+  run.principal.kind === "person" &&
+  !run.maintenance &&
+  (run.personBody?.from.kind === "person" || run.personBody?.from.kind === "aimed");
+
+/** Ends a waiting message's run before any agent has it: the person took it back. */
+const withdrawRun = (b: StepBuilder, run: RunRecord): void => {
+  b.emit({ _tag: "RunStopAsked", runId: run.id, by: b.envelope.principal, effectId: null });
+  endRun(b, b.run(run.id), { kind: "stopped", by: b.envelope.principal }, "stop-asked");
+};
+
+/**
+ * The person takes back their message while it still waits: its run ends before any agent has
+ * it. Once an agent has it, taking it back is no Stop of the agent's work: it is refused.
+ */
+export const withdraw = (b: StepBuilder, target: RunId): void => {
+  const run = b.state.runs[target];
+  if (run === undefined) throw new Rejected("unknown-run");
+  if (!waitingWords(run)) throw new Rejected("run-not-running", "Its agent has the message.");
+  b.result = { ...b.result, runId: run.id };
+  withdrawRun(b, run);
+  admitNext(b);
+};
+
 export const stop = (b: StepBuilder, target: RunId | undefined): void => {
   const id = target ?? b.state.activeRunId;
   if (id === null) return stopWork(b);
   const run = b.state.runs[id];
   if (run === undefined) throw new Rejected("unknown-run");
   if (run.state === "ended") throw new Rejected("run-ended");
+  // The person's Stop of the conversation stops it whole: their words still waiting behind the
+  // turn are taken back with it, before the next run could be admitted, never run after the Stop.
+  if (target === undefined) {
+    for (const queued of b.state.queue) {
+      const waiting = b.state.runs[queued];
+      if (waiting !== undefined && waitingWords(waiting)) withdrawRun(b, waiting);
+    }
+  }
   if (run.stopAsked !== null) {
     // A second Stop on a turn whose first was not confirmed closes its session.
     const session = b.state.session;

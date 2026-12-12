@@ -150,6 +150,7 @@ export const ended = (
 export const turnEnded = ended(1);
 export const stop = (run?: number): Command =>
   run === undefined ? { _tag: "Stop" } : { _tag: "Stop", runId: r(run) };
+export const withdraw = (run: number): Command => ({ _tag: "Withdraw", runId: r(run) });
 export const note = (key: string) =>
   ({ kind: "note", text: `note ${key}`, streaming: true, answer: false }) as const;
 

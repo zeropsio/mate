@@ -300,6 +300,8 @@ export type Command =
       /** Settles the notice in place if its run is still queued when the Stop is applied. */
       readonly settledConflict: MateSettledConflictNoticeItem;
     }
+  /** The person takes back their message while it still waits: refused once an agent has it. */
+  | { readonly _tag: "Withdraw"; readonly runId: RunId }
   /** The person asks the work a usage limit holds to try the provider now. */
   | { readonly _tag: "Continue" }
   /** What the provider reports now of the usage of the account the agent is signed in to. */
