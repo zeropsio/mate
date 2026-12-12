@@ -201,7 +201,7 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
     progress: { phase: "project-created", next: { kind: "wait", for: "hq" }, reason: null },
     state: "waiting_for_maker",
     failure: { step: "access", code: "access_lost", at: "2026-11-01T10:00:00Z", origin: "hq" },
-  } as const satisfies Omit<SharedBirth, "offers">;
+  } as const satisfies Omit<SharedBirth, "offers" | "deletes">;
   const roles = [
     { role: "OWNER", visibility: "open", offers: offering, handsOver: true, orgAdmin: true },
     { role: "ADMIN", visibility: "open", offers: offering, handsOver: true, orgAdmin: true },
@@ -223,12 +223,12 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
     },
   ] as const satisfies ReadonlyArray<MateViewerFacts & { readonly orgAdmin: boolean }>;
   const comingOffers = [
-    ["delete"],
-    ["delete"],
-    ["continue", "delete"],
-    [],
-    [],
-  ] as const satisfies ReadonlyArray<SharedBirth["offers"]>;
+    { offers: [], deletes: "birth" },
+    { offers: [], deletes: "birth" },
+    { offers: ["continue"], deletes: "birth" },
+    { offers: [], deletes: null },
+    { offers: [], deletes: null },
+  ] as const satisfies ReadonlyArray<Pick<SharedBirth, "offers" | "deletes">>;
   const lives = ["running", "stopped", "coming"] as const;
   // Add, Restart, Hand over, Stop (only while it runs), Delete intent.
   const expected = [
@@ -285,12 +285,7 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
       const orgId = "growers";
       const entries =
         life === "coming"
-          ? mateBirthMenuOffers(
-              { ...birth, offers: comingOffers[roleIndex]! },
-              candidate,
-              null,
-              orgId,
-            )
+          ? mateBirthMenuOffers({ ...birth, ...comingOffers[roleIndex]! }, candidate, null, orgId)
           : mateMenuOffers(
               candidate,
               { groupId: "orchard" },

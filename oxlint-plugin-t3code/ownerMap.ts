@@ -768,6 +768,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    concept: "the Delete a person is offered on a birth",
+    owner: [`${PROJECTIONS}/birthProgress.ts`, `${WEB}/zerops/sharedBirths.ts`],
+    answer: ["birthDeleteOf", "SharedBirth.deletes", "appBirthDeletes", "useAppBirthDeletes"],
+    derive: [],
+    inputs: { reader: `${PROJECTIONS}/birthProgress.ts`, fields: ["HqBirth.offers"] },
+  },
+  {
     concept: "crew run standing",
     owner: [`${RUNTIME}/crew/crewRunStanding.ts`],
     answer: ["crewRunStanding", "crewRunActive", "crewPieceOrdinal"],

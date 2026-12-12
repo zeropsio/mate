@@ -148,7 +148,7 @@ import { useAccountOperations } from "~/zerops/accountOperations";
 import { submitZeropsWrite, writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
-import { sharedBirthsAtom } from "@t3tools/client-runtime/data";
+import { appBirthDeletes, sharedBirthsAtom } from "@t3tools/client-runtime/data";
 import { useBirthActions } from "~/zerops/useBirthActions";
 import { useSharedBirths } from "~/zerops/sharedBirths";
 import { ZeropsOperationEndDialog } from "../ZeropsOperationEnd";
@@ -405,6 +405,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         groupId,
         hqOperationOf(operation, "app_deletion"),
         groupId === deleteAppId ? deleteEnvironments : EMPTY_ENVIRONMENTS,
+        appBirthDeletes(births, groupId),
       );
       return {
         project,
@@ -414,7 +415,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         }),
       };
     },
-    [activeOrganization?.id, deleteAppId, deleteEnvironments, hqStructure, mateRows],
+    [activeOrganization?.id, births, deleteAppId, deleteEnvironments, hqStructure, mateRows],
   );
   /**
    * Where a Mate may be moved, as HQ answered when the move opened (`moveTo`) and as it offers its
@@ -1358,7 +1359,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
             const current = atomRegistry
               .get(sharedBirthsAtom(user.id))
               .open.find((birth) => birth.id === open.birthId);
-            if (current === undefined || !current.offers.includes("delete")) {
+            if (current?.deletes !== "birth") {
               setPress({ pending: false, error: "The birth or your access has changed." });
               return;
             }

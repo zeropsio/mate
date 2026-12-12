@@ -8,7 +8,6 @@ import {
   type HqAppDetailRead,
   type HqOperationStanding,
 } from "@t3tools/client-runtime/data";
-import { readBirthIntent } from "@t3tools/client-runtime/zerops";
 import type {
   ProjectRepositories,
   RepositoryRole,
@@ -99,7 +98,7 @@ export interface DeletionBirth {
   readonly projectId: string | null;
   /** The Mate's name its plan carries; absent where HQ's plan is unreadable. */
   readonly name: string | undefined;
-  /** The Delete HQ offers on it: the birth's own, its project's, or none while HQ is busy with it. */
+  /** The Delete the person is offered on it now (`birthDeleteOf`): the birth's own, its project's, or none. */
   readonly deletes: "birth" | "project" | null;
 }
 
@@ -390,12 +389,16 @@ export function deletionPageState(input: {
   return { kind: "form", project, offer: formOffer(offer) };
 }
 
-/** HQ's structure of the project, as `deletionOffer` reads it; `undefined` where it holds none. */
+/**
+ * HQ's structure of the project, as `deletionOffer` reads it, with its births as the person's
+ * shared births answer them (`appBirthDeletes`, the menu's own verdict); `undefined` where it holds none.
+ */
 export function deletionProjectOf(
   structure: Pick<HqStructure, "can" | "apps"> | null | undefined,
   appId: string | undefined,
   deletion: HqOperationStanding,
   read: AppEnvironmentsRead,
+  births: ReadonlyArray<DeletionBirth>,
 ): DeletionProject | undefined {
   const app = structure?.apps.find(({ id }) => id === appId);
   if (app === undefined) return undefined;
@@ -423,16 +426,7 @@ export function deletionProjectOf(
       deletable: hqOffer(can, "delete_project").kind === "allowed",
       ...(MATE_KINDS.has(kind) ? { mateDeletion: hqOperationOf(operation, "mate_deletion") } : {}),
     })),
-    births: (app.births ?? []).map((birth) => ({
-      id: birth.id,
-      projectId: birth.projectId ?? null,
-      name: readBirthIntent(birth.intent)?.placement.name,
-      deletes: birth.offers.includes("delete")
-        ? "birth"
-        : birth.offers.includes("delete_project")
-          ? "project"
-          : null,
-    })),
+    births: [...births],
     deleteApp: hqOffer(structure?.can, "delete_app").kind === "allowed",
     environments: [
       ...(app.environments ?? []).flatMap((environment): DeletionEnvironment[] => {

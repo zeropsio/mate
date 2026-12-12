@@ -21,7 +21,7 @@ export function useBirthActions() {
         registry.get(accountReadsAtom)?.orgId === orgId
           ? registry.get(sharedBirthsAtom(user.id)).open.find((entry) => entry.id === birthId)
           : undefined;
-      if (birth === undefined || birth.deletion !== undefined || !birth.offers.includes("delete"))
+      if (birth?.deletes !== "birth")
         throw new Error("The birth changed before it could be deleted.");
       const { progress, evidence } = await operations.submit({
         kind: "delete-birth",

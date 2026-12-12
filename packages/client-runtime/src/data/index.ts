@@ -259,6 +259,7 @@ export { HQ_SLOW } from "../zerops/hqSlow.ts";
 export { projectCreations } from "./projections/creation.ts";
 export { creationImports } from "./projections/creationImports.ts";
 export {
+  appBirthDeletes,
   birthStopped,
   birthPresentation,
   mateBirthReadOf,

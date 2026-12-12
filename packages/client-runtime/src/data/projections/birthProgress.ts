@@ -68,7 +68,7 @@ export const birthStopped = (state: HqBirthState): boolean =>
  * the birth alone where they may add a Mate to its application (`addMate`); its project's deletion
  * where HQ offers them the Mate's record (`editRecord`). Each permission is read live, else false.
  */
-export function birthOffersFor(
+function birthOffersFor(
   offers: ReadonlyArray<HqBirthOffer>,
   person: { readonly addMate: boolean; readonly editRecord: boolean },
 ): ReadonlyArray<HqBirthOffer> {
@@ -81,22 +81,67 @@ export function birthOffersFor(
 }
 
 /**
- * Whether a birth's Delete is drawn and not pressable: its operation runs, HQ offers no Delete
- * meanwhile, and the person holds the Mate's record, so its project's deletion comes to them when
- * the operation ends or waits for its maker.
+ * The Delete a person is offered on a birth, the one answer the menu, the birth's row and the
+ * project's deletion page read: of the birth alone (`birth`), of its project (`project`), drawn
+ * and not pressable (`held`: its operation runs, HQ offers no Delete meanwhile, and the person
+ * holds the Mate's record, so its project's deletion comes to them when the operation ends or
+ * waits for its maker), or none (`null`: HQ offers none to this person, or a deletion of it runs).
  */
-export function birthDeleteHeld(
+export type BirthDelete = "birth" | "project" | "held" | null;
+
+/**
+ * An application's births as its deletion reads them: each the Delete the person is offered on it
+ * now (`deletes`, the menu's own verdict), one drawn and held offering none yet.
+ */
+export function appBirthDeletes(
+  births: ReadonlyArray<SharedBirth>,
+  appId: string | undefined,
+): ReadonlyArray<{
+  readonly id: string;
+  readonly projectId: string | null;
+  readonly name: string | undefined;
+  readonly deletes: "birth" | "project" | null;
+}> {
+  return births
+    .filter((birth) => birth.appId === appId)
+    .map((birth) => ({
+      id: birth.id,
+      projectId: birth.projectId,
+      name: birth.intent?.placement.name,
+      deletes: birth.deletes === "held" ? null : birth.deletes,
+    }));
+}
+
+/** A request on a running or stopped birth itself, offered as HQ names its reader. */
+export type BirthStep = Extract<HqBirthOffer, "continue" | "end">;
+const isBirthStep = (offer: HqBirthOffer): offer is BirthStep =>
+  offer === "continue" || offer === "end";
+
+/** The Continue and End a person is offered on a birth (`birthOffersFor`). */
+export function birthStepsFor(
+  offers: ReadonlyArray<HqBirthOffer>,
+  person: { readonly addMate: boolean; readonly editRecord: boolean },
+): ReadonlyArray<BirthStep> {
+  return birthOffersFor(offers, person).filter(isBirthStep);
+}
+
+export function birthDeleteOf(
   birth: { readonly state: HqBirthState; readonly offers: ReadonlyArray<HqBirthOffer> },
-  editRecord: boolean,
+  person: { readonly addMate: boolean; readonly editRecord: boolean },
   phase: BirthProgress["phase"],
-): boolean {
-  return (
-    birth.state === "running" &&
+  deleting: boolean,
+): BirthDelete {
+  if (deleting) return null;
+  const offers = birthOffersFor(birth.offers, person);
+  if (offers.includes("delete")) return "birth";
+  if (offers.includes("delete_project")) return "project";
+  return birth.state === "running" &&
     phase !== "deleting-project" &&
-    editRecord &&
+    person.editRecord &&
     !birth.offers.includes("delete") &&
     !birth.offers.includes("delete_project")
-  );
+    ? "held"
+    : null;
 }
 
 export interface SharedBirth {
@@ -120,10 +165,10 @@ export interface SharedBirth {
   readonly progress: BirthProgress;
   /** Its lifecycle state, HQ's. */
   readonly state: HqBirthState;
-  /** HQ's Continue and End offers, and its Delete offers this person's live permission allows. */
-  readonly offers: ReadonlyArray<HqBirthOffer>;
-  /** Delete is drawn and not pressable until HQ offers it (`birthDeleteHeld`). */
-  readonly deleteHeld?: true;
+  /** HQ's Continue and End as HQ names its reader; its Delete is `deletes`. */
+  readonly offers: ReadonlyArray<BirthStep>;
+  /** The Delete this person is offered on it (`birthDeleteOf`). */
+  readonly deletes: BirthDelete;
   /** Its operation's failure as HQ sent it; absent while it has none. */
   readonly failure?: NonNullable<HqBirth["operation"]["failure"]>;
   /** Its deletion while HQ still runs it, including a wait for its maker. */
@@ -246,10 +291,13 @@ export const sharedBirths: Projection<
           startedAt: Date.parse(birth.operation.acceptedAt),
           progress,
           state: birth.state,
-          offers: birthOffersFor(birth.offers, { addMate: authorized, editRecord }),
-          ...(birthDeleteHeld(birth, editRecord, progress.phase)
-            ? { deleteHeld: true as const }
-            : {}),
+          offers: birthStepsFor(birth.offers, { addMate: authorized, editRecord }),
+          deletes: birthDeleteOf(
+            birth,
+            { addMate: authorized, editRecord },
+            progress.phase,
+            deletion !== undefined,
+          ),
           ...(birth.operation.failure === undefined ? {} : { failure: birth.operation.failure }),
           ...(deletion === undefined ? {} : { deletion }),
         };
@@ -406,9 +454,7 @@ export function birthPresentation(birth: SharedBirth): {
     actions: [
       ...(continues ? ["continue-operation" as const] : []),
       ...(birth.offers.includes("end") ? ["end-operation" as const] : []),
-      ...(birth.offers.includes("delete") || birth.offers.includes("delete_project")
-        ? ["delete" as const]
-        : []),
+      ...(birth.deletes === "birth" || birth.deletes === "project" ? ["delete" as const] : []),
     ],
   };
 }

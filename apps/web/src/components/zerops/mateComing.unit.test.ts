@@ -28,6 +28,7 @@ it("MN20: A Mate's coming line and clock are its HQ birth's from the press to th
     progress: { phase: "import-accepted", next: { kind: "wait", for: "container" }, reason: null },
     state: "awaiting_link",
     offers: [],
+    deletes: null,
   };
   // Every device reads this one birth from HQ: its row says the birth's own row line and counts
   // from HQ's acceptance, not from anything of its own.
@@ -96,6 +97,7 @@ it("MN59: A coming Mate's page hands over to its own conversation's route in pla
 // witness: packages/client-runtime/src/data/projections/mateArrival.ts | shown.waitsOnMaker ? { waitsOnMaker: true } : {} → false ? { waitsOnMaker: true } : {}
 it("MN68: A birth HQ holds for its maker's Continue says it waits for its maker, not for you, to whoever HQ does not offer that Continue, and still waits for you to the maker it offers it to; breaks: an Owner or member is told a Mate waits for them when nothing they can press moves it", () => {
   const birth = (offers: SharedBirth["offers"]): SharedBirth => ({
+    deletes: "project",
     id: "birth-1",
     appId: "shop",
     appName: "Shop",
@@ -115,7 +117,7 @@ it("MN68: A birth HQ holds for its maker's Continue says it waits for its maker,
     const { dot } = mateComingRowView(mateRowView(undefined, "idle"), coming);
     return dot === undefined ? mateBornLine(coming).words : mateDotLabel(dot);
   };
-  expect([words(["delete_project"]), words([]), words(["continue", "delete_project"])]).toEqual([
+  expect([words([]), words([]), words(["continue"])]).toEqual([
     "Waiting for its maker",
     "Waiting for its maker",
     NEEDS_YOU_WORD,

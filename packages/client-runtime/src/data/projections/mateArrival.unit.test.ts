@@ -218,6 +218,7 @@ it("PJ183: A Mate HQ's open birth brings reads as coming from HQ's steps until i
     progress,
     state: "running",
     offers: [],
+    deletes: null,
   });
   const hq = { phase: "project-created", next: { kind: "wait", for: "hq" }, reason: null } as const;
   const noService = {

@@ -446,6 +446,7 @@ function openBirth(birth: NonNullable<BirthMoment["birth"]>): SharedBirth {
     progress: birth.progress,
     state: "running",
     offers: [],
+    deletes: null,
   };
 }
 
@@ -1071,7 +1072,8 @@ const REFUSED_BIRTH: SharedBirth = {
   startedAt: Date.parse("2026-11-09T11:04:30.000Z"),
   progress: { phase: "creating-project", next: { kind: "wait", for: "hq" }, reason: null },
   state: "failed",
-  offers: ["delete"],
+  offers: [],
+  deletes: "birth",
   failure: {
     step: "create",
     code: "insufficientPermissions",

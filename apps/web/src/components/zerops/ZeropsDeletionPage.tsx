@@ -26,6 +26,7 @@ import { useAccountOperations } from "~/zerops/accountOperations";
 import { useProjection } from "~/zerops/accountData";
 import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { useHqStructure } from "~/zerops/useHqOffers";
+import { useAppBirthDeletes } from "~/zerops/sharedBirths";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useCandidateHolding, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { writeTrouble } from "~/zerops/zeropsWrite";
@@ -471,7 +472,13 @@ export function ZeropsDeletionPageContainer({
   const identities = useAtomValue(shownHqMateIdentitiesAtom);
   const { listing } = useZeropsCandidates();
   const candidates = heldCandidates(listing).rows;
-  const project = deletionProjectOf(structure, appId, deletion, environmentRead);
+  const births = useAppBirthDeletes(appId);
+  const project = deletionProjectOf(structure, appId, deletion, environmentRead, births);
+  // The births as they stand now, so each Delete sent after the review still meets its offer.
+  const birthsNow = useRef(births);
+  useEffect(() => {
+    birthsNow.current = births;
+  }, [births]);
   const mateId = deletionPageMate({ project, address });
   const candidate = candidates.find((row) => row.project.id === mateId);
   const holding = useCandidateHolding(mateId);
@@ -638,9 +645,17 @@ export function ZeropsDeletionPageContainer({
             });
             continue;
           }
+          const { body } = mate;
+          if (
+            body.kind === "delete-birth" &&
+            birthsNow.current.find((birth) => birth.id === body.birthId)?.deletes !== "birth"
+          )
+            throw new Error(
+              `${mate.name} can no longer be deleted on its own. ${state.project.name} stays.`,
+            );
           const id = randomUUID();
           try {
-            await submit({ ...mate.body, orgId, id });
+            await submit({ ...body, orgId, id });
           } catch (cause) {
             throw new Error(
               `${mate.name} was not deleted · ${zeropsErrorMessage(cause)} ${state.project.name} stays.`,

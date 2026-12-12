@@ -10,9 +10,9 @@ import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { makeAccountStore } from "../store.ts";
 import {
-  birthDeleteHeld,
-  birthOffersFor,
+  birthDeleteOf,
   birthPresentation,
+  birthStepsFor,
   birthProgressOf,
   sharedBirths,
   type SharedBirth,
@@ -53,7 +53,7 @@ const answeredOffers = (name: string): ReadonlyArray<HqBirthOffer> =>
     .flatMap((v) => decodeBirths(v.value).births)
     .flatMap((b) => b.offers);
 
-// witness: packages/client-runtime/src/data/projections/birthProgress.ts | offer === "continue" || → (offer === "continue" && person.editRecord) ||
+// witness: packages/client-runtime/src/data/projections/birthProgress.ts |       offer === "continue" || → (offer === "continue" && person.editRecord) ||
 it("PJ135: A birth offers Continue, Delete or its project's deletion only where HQ offers it and the person's live permission allows it; breaks: a bound birth offers its maker a Delete HQ refuses, or a person without the right is offered one", () => {
   const nobody = { addMate: false, editRecord: false };
   const everyone = { addMate: true, editRecord: true };
@@ -89,9 +89,20 @@ it("PJ135: A birth offers Continue, Delete or its project's deletion only where 
       offered: ["continue", "delete_project"],
     },
   ] as const;
-  expect(examples.map(({ offers, person }) => birthOffersFor(offers, person))).toEqual(
+  const offeredOf = (offers: ReadonlyArray<HqBirthOffer>, person: typeof nobody) => {
+    const deletes = birthDeleteOf({ state: "failed", offers }, person, "creating-project", false);
+    return [
+      ...birthStepsFor(offers, person),
+      ...(deletes === "birth" ? ["delete"] : deletes === "project" ? ["delete_project"] : []),
+    ];
+  };
+  expect(examples.map(({ offers, person }) => offeredOf(offers, person))).toEqual(
     examples.map(({ offered }) => offered),
   );
+  // A birth HQ deletes now offers no Delete, whatever HQ's list still says.
+  expect(
+    birthDeleteOf({ state: "failed", offers: ["delete"] }, everyone, "creating-project", true),
+  ).toBe(null);
 });
 
 // witness: packages/client-runtime/src/data/projections/birthProgress.ts | birth.state === "running" && → birth.state !== "failed" &&
@@ -106,8 +117,14 @@ it("PJ144: A running birth HQ offers no Delete holds Delete, drawn and not press
     { state: "awaiting_link", offers: ["delete_project"], editRecord: true, held: false },
   ] as const;
   expect(
-    examples.map((birth) =>
-      birthDeleteHeld(birth, birth.editRecord, "phase" in birth ? birth.phase : "creating-project"),
+    examples.map(
+      (birth) =>
+        birthDeleteOf(
+          birth,
+          { addMate: true, editRecord: birth.editRecord },
+          "phase" in birth ? birth.phase : "creating-project",
+          false,
+        ) === "held",
     ),
   ).toEqual(examples.map(({ held }) => held));
 });
@@ -163,9 +180,9 @@ it("PJ134: A bound birth HQ ended with a failure offers Delete of its project on
   });
   const read = store.data.project(sharedBirths, { orgId: ORG, personId: "ada" });
   const stop = registry.subscribe(read, () => registry.get(read), { immediate: true });
-  expect(registry.get(read).open).toMatchObject([{ state: "failed", offers: [] }]);
+  expect(registry.get(read).open).toMatchObject([{ state: "failed", deletes: null }]);
   membershipInputs("ADMIN", false, 2).forEach(store.dispatch);
-  expect(registry.get(read).open).toMatchObject([{ state: "failed", offers: ["delete_project"] }]);
+  expect(registry.get(read).open).toMatchObject([{ state: "failed", deletes: "project" }]);
   stop();
   store.close();
   registry.dispose();
@@ -213,9 +230,7 @@ it("PJ67: An adopted birth is marked adopted, so deleting it leaves its existing
   });
   const read = store.data.project(sharedBirths, { orgId: ORG, personId: "ada" });
   const stop = registry.subscribe(read, () => registry.get(read), { immediate: true });
-  expect(registry.get(read).open).toMatchObject([
-    { id: "birth", adopted: true, offers: ["delete"] },
-  ]);
+  expect(registry.get(read).open).toMatchObject([{ id: "birth", adopted: true, deletes: "birth" }]);
   stop();
   store.close();
   registry.dispose();
@@ -267,19 +282,19 @@ it("PJ96: A birth offers Delete only while its person's role is read live and al
   });
   const read = store.data.project(sharedBirths, { orgId: ORG, personId: "ada" });
   const stop = registry.subscribe(read, () => registry.get(read), { immediate: true });
-  const actions = () => registry.get(read).open.map(({ offers }) => offers);
-  expect(actions()).toEqual([["delete"]]);
+  const actions = () => registry.get(read).open.map(({ deletes }) => deletes);
+  expect(actions()).toEqual(["birth"]);
   membershipInputs("READ_ONLY", false, 2).forEach(store.dispatch);
-  expect(actions()).toEqual([[]]);
+  expect(actions()).toEqual([null]);
   membershipInputs("OWNER", false, 3).forEach(store.dispatch);
-  expect(actions()).toEqual([["delete"]]);
+  expect(actions()).toEqual(["birth"]);
   store.dispatch({
     kind: "stream",
     key: `zerops:${ORG}:organization-user:${ORG}`,
     now: 4,
     event: { kind: "fault", fault: { outcome: "transient", message: "disconnected" }, jitter: 0 },
   });
-  expect(actions()).toEqual([[]]);
+  expect(actions()).toEqual([null]);
   stop();
   store.close();
   registry.dispose();
@@ -324,7 +339,7 @@ it("PJ159: A Chief cleanup reads each deletion phase and failure in one row and 
           phase,
           ...(failure === undefined ? {} : { failure }),
         };
-        const offers = birthOffersFor(offered ? ["end"] : [], nobody);
+        const offers = birthStepsFor(offered ? ["end"] : [], nobody);
         const birth: SharedBirth = {
           id: "birth",
           appId: "app",
@@ -337,6 +352,7 @@ it("PJ159: A Chief cleanup reads each deletion phase and failure in one row and 
           progress: birthProgressOf({ birth: { operation }, service: undefined }),
           state: failure === undefined ? "running" : "failed",
           offers,
+          deletes: null,
           ...(failure === undefined ? {} : { failure }),
         };
         const shown = birthPresentation(birth);
@@ -363,6 +379,7 @@ it("PJ159: A Chief cleanup reads each deletion phase and failure in one row and 
     progress: { phase: "deleting-project", next: { kind: "wait", for: "hq" }, reason: null },
     state: "waiting_for_maker",
     offers: ["continue", "end"],
+    deletes: null,
     failure: { step: "delete", code: "token_expired", at: failedAt, origin: "hq" },
   };
   expect(birthPresentation(waiting)).toMatchObject({
@@ -430,6 +447,7 @@ it("PJ161: A birth HQ stopped is its own card, and one HQ runs or finished never
     progress: { phase: "import-accepted", next: { kind: "wait", for: "container" }, reason: null },
     state: "running",
     offers: [],
+    deletes: null,
   };
   const troubled = {
     phase: "container-starting",
@@ -438,11 +456,11 @@ it("PJ161: A birth HQ stopped is its own card, and one HQ runs or finished never
   } as const;
   // Each state with the offers HQ makes its maker in it (mate-hq spec/protocol.md, births).
   const states = [
-    { state: "running", offers: [] },
-    { state: "waiting_for_maker", offers: ["continue", "delete_project"] },
-    { state: "failed", offers: ["delete_project"] },
-    { state: "awaiting_link", offers: ["delete_project"] },
-    { state: "awaiting_registration", offers: [] },
+    { state: "running", offers: [], deletes: null },
+    { state: "waiting_for_maker", offers: ["continue"], deletes: "project" },
+    { state: "failed", offers: [], deletes: "project" },
+    { state: "awaiting_link", offers: [], deletes: "project" },
+    { state: "awaiting_registration", offers: [], deletes: null },
   ] as const;
   const examples = states.flatMap((held) =>
     [false, true].map((trouble) => ({

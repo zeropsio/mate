@@ -105,7 +105,7 @@ it("MMO2: End for a waiting restart in the Mate's menu targets that restart on t
   expect(entries.some(({ id }) => id === "continue-restart")).toBe(false);
 });
 
-// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | birth.offers.includes("delete_project") && candidate !== undefined → birth.offers.includes("delete") && candidate !== undefined
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | birth.deletes === "project" && candidate !== undefined → birth.deletes === "birth" && candidate !== undefined
 it("MMO3: A birth's offered project deletion opens the bound project's deletion from the Mate's menu", () => {
   const birth: SharedBirth = {
     id: "birth-1",
@@ -122,7 +122,8 @@ it("MMO3: A birth's offered project deletion opens the bound project's deletion 
       reason: null,
     },
     state: "failed",
-    offers: ["delete_project"],
+    offers: [],
+    deletes: "project",
   };
   const menu = mateMenuOffers(
     mate,

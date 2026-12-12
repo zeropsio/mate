@@ -1,9 +1,11 @@
 import {
+  appBirthDeletes,
   sharedBirthsAtom,
   type SharedBirth,
   type SharedBirthState,
 } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
+import { useMemo } from "react";
 import { useZeropsSession } from "./ZeropsSessionProvider";
 
 export { birthPresentation as sharedBirthPresentation } from "@t3tools/client-runtime/data";
@@ -25,4 +27,10 @@ export function useOwnChiefBirth(): SharedBirth | undefined {
   return user == null
     ? undefined
     : open.find((birth) => birth.chief === true && birth.madeBy === user.id);
+}
+
+/** An application's births as its deletion offers them to this person (`appBirthDeletes`). */
+export function useAppBirthDeletes(appId: string | undefined) {
+  const births = useSharedBirths();
+  return useMemo(() => appBirthDeletes(births, appId), [births, appId]);
 }

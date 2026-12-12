@@ -125,6 +125,13 @@ const WORK: RecordKind = {
   ]),
   producers: new Set(["appWorkRows"]),
 };
+// Offers is a generic name: an operation, a placement and a page offer too. Restrict it to reads of
+// a birth's own, which only the birth's projection answers for a person.
+const BIRTH: RecordKind = {
+  name: /^(?:birth|[\w$]+Birth)$/u,
+  collection: /^(?:births|[\w$]+Births)$/u,
+  types: new Set(["HqBirth"]),
+};
 // The generic names an input field may have, and the records a read of one must identify.
 const GENERIC_FIELDS: ReadonlyMap<string, ReadonlyArray<RecordKind>> = new Map([
   ["state", [CHANGE]],
@@ -132,6 +139,7 @@ const GENERIC_FIELDS: ReadonlyMap<string, ReadonlyArray<RecordKind>> = new Map([
   ["failed", [WORK]],
   // A release, a place and a crew run have a standing too: only a change's or a work's is HQ's.
   ["standing", [CHANGE, WORK]],
+  ["offers", [BIRTH]],
 ]);
 // Types that hold their first argument's fields: `Pick<HqWorkRow, "failed">` is a Work row.
 const RECORD_WRAPPERS = new Set(["Pick", "Omit", "Readonly", "Partial", "Required", "NonNullable"]);

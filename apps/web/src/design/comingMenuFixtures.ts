@@ -315,7 +315,8 @@ const quinnStopped = birthPresentation({
   startedAt: BORN_AT,
   progress: { phase: "creating-project", next: { kind: "wait", for: "hq" }, reason: null },
   state: QUINN_STOPPED_BIRTH.state,
-  offers: QUINN_STOPPED_BIRTH.offers,
+  offers: [],
+  deletes: null,
   failure: QUINN_STOPPED_BIRTH.operation.failure,
 });
 const QUINN_STOPPED: SharedBirthRow = {

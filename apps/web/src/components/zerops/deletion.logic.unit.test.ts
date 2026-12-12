@@ -1,4 +1,9 @@
-import { hqOperationOf, type AppEnvironmentsRead } from "@t3tools/client-runtime/data";
+import {
+  appBirthDeletes,
+  hqOperationOf,
+  type AppEnvironmentsRead,
+  type SharedBirth,
+} from "@t3tools/client-runtime/data";
 import type { HqOperation, HqStructure } from "@t3tools/client-runtime/zerops/hq";
 import type { RepositoryRole } from "@t3tools/client-runtime/data/projections/project";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
@@ -840,7 +845,7 @@ it("MN87: What HQ's structure says of a project becomes the deletion's facts one
       },
     ],
   } as unknown as Pick<HqStructure, "can" | "apps">;
-  const project = deletionProjectOf(structure, "app", { kind: "none" }, NO_ENVIRONMENTS)!;
+  const project = deletionProjectOf(structure, "app", { kind: "none" }, NO_ENVIRONMENTS, [])!;
   expect(project.deleteApp).toBe(true);
   expect(project.environmentRecordsRead).toBe(false);
   expect(project.hidden).toEqual(["production"]);
@@ -878,6 +883,7 @@ it("MN87: What HQ's structure says of a project becomes the deletion's facts one
       "app",
       { kind: "none" },
       NO_ENVIRONMENTS,
+      [],
     )?.deleteApp,
   ).toBe(false);
 });
@@ -907,6 +913,7 @@ it("MN112: an unreadable Stage keeps the project in the menu, as does an unreada
         environments: [],
         unread: [{ id: "environment", name: "unread", tier }],
       },
+      [],
     )!;
     const result = review(project, MATE);
     expect(project.environmentRecordsRead).toBe(true);
@@ -939,7 +946,7 @@ it("MN112: an unreadable Stage keeps the project in the menu, as does an unreada
       },
     ],
   } as unknown as Pick<HqStructure, "can" | "apps">;
-  const project = deletionProjectOf(readable, "app", { kind: "none" }, NO_ENVIRONMENTS)!;
+  const project = deletionProjectOf(readable, "app", { kind: "none" }, NO_ENVIRONMENTS, [])!;
   expect(review(project, undefined).rows.filter((row) => row.kind === "stage")).toHaveLength(1);
   const hidden = {
     apps: [
@@ -952,7 +959,7 @@ it("MN112: an unreadable Stage keeps the project in the menu, as does an unreada
       },
     ],
   } as unknown as Pick<HqStructure, "can" | "apps">;
-  const hiddenProject = deletionProjectOf(hidden, "app", { kind: "none" }, NO_ENVIRONMENTS)!;
+  const hiddenProject = deletionProjectOf(hidden, "app", { kind: "none" }, NO_ENVIRONMENTS, [])!;
   const hiddenReview = review(hiddenProject, undefined);
   expect(hiddenReview.rows.filter((row) => row.kind === "stage")).toHaveLength(1);
   expect(hiddenReview.becomes.place).toBe("menu");
@@ -1587,6 +1594,7 @@ it("MN101: What the person set says what the project becomes, and the summary ag
         "app-bakery",
         { kind: "none" },
         variant.read as unknown as AppEnvironmentsRead,
+        [],
       )!;
       const result = review(project, MATE, row.selected);
       for (const id of variant.ids) {
@@ -2211,4 +2219,59 @@ it("MN-NOTHINGLEFT: An application with nothing left to list (its projects delet
   expect(done.missing).toBeNull();
   expect(done.becomes.place).toBe("gone");
   expect(done.start?.kind).toBe("start-app-deletion");
+});
+
+// witness: packages/client-runtime/src/data/projections/birthProgress.ts | deletes: birth.deletes === "held" ? null : birth.deletes, → deletes: birth.deletes === "held" ? "birth" : birth.deletes,
+it("MN-DELETE-ALIKE: A project's deletion page offers each birth's Delete exactly as the person's menu does, from the one verdict their births carry, and none for a birth of another project or one whose Delete is held; breaks: the page sends a Delete the menu withholds, or deletes another project's Mate being set up.", () => {
+  const structure = {
+    can: { delete_app: { allow: true } },
+    apps: [
+      {
+        id: "app-bakery",
+        name: "bakery",
+        projects: [{ projectId: "Z_RYE", kind: "mate", name: "Rye" }],
+        environments: [],
+      },
+    ],
+  } as unknown as Pick<HqStructure, "can" | "apps">;
+  const shared = (id: string, appId: string, deletes: SharedBirth["deletes"]) =>
+    ({ id, appId, projectId: null, intent: undefined, deletes }) as unknown as SharedBirth;
+  const births = appBirthDeletes(
+    [
+      shared("held", "app-bakery", "held"),
+      shared("own", "app-bakery", "birth"),
+      shared("withheld", "app-bakery", null),
+      shared("elsewhere", "app-other", "birth"),
+    ],
+    "app-bakery",
+  );
+  const project = deletionProjectOf(
+    structure,
+    "app-bakery",
+    { kind: "none" },
+    NO_ENVIRONMENTS,
+    births,
+  )!;
+  expect(project.births.map(({ id, deletes }) => [id, deletes])).toEqual([
+    ["held", null],
+    ["own", "birth"],
+    ["withheld", null],
+  ]);
+  // A birth whose Delete the person is not offered now holds the project's deletion, as its menu does.
+  const held = review(project, MATE);
+  expect(held.missing).toBe(
+    "HQ is setting up or deleting A Mate being set up. Delete opens once it is done.",
+  );
+  expect(held.start).toBeUndefined();
+  const own = review(
+    { ...project, births: project.births.filter((birth) => birth.id === "own") },
+    MATE,
+  );
+  expect(own.first).toEqual([
+    {
+      id: "birth:own",
+      name: "A Mate being set up",
+      body: { kind: "delete-birth", appId: "app-bakery", birthId: "own" },
+    },
+  ]);
 });

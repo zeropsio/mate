@@ -129,8 +129,7 @@ export function mateBirthMenuOffers(
             },
     });
   }
-  if (birth.deletion !== undefined) return entries;
-  if (birth.offers.includes("delete")) {
+  if (birth.deletes === "birth") {
     entries.push({
       id: "delete",
       label: "Delete",
@@ -142,13 +141,23 @@ export function mateBirthMenuOffers(
       },
     });
   }
-  if (birth.offers.includes("delete_project") && candidate !== undefined) {
+  if (birth.deletes === "project" && candidate !== undefined) {
     entries.push({
       id: "delete",
       label: "Delete",
       variant: "destructive",
       disabled,
       intent: { kind: "delete-birth-project", candidate },
+    });
+  }
+  if (birth.deletes === "held") {
+    entries.push({
+      id: "delete-held",
+      label: "Delete",
+      variant: "destructive",
+      disabled: true,
+      why: "Available once its setup finishes or stops",
+      intent: { kind: "none" },
     });
   }
   return entries;
@@ -223,16 +232,6 @@ export function mateMenuOffers(
         (entry) => entry.project.id === birth.projectId,
       );
       entries.push(...mateBirthMenuOffers(birth, birthCandidate, busyKey, orgId));
-      if (birth.deleteHeld === true) {
-        entries.push({
-          id: "delete-held",
-          label: "Delete",
-          variant: "destructive",
-          disabled: true,
-          why: "Available once its setup finishes or stops",
-          intent: { kind: "none" },
-        });
-      }
     }
     return { setupOnly: true, entries };
   }
