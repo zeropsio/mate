@@ -99,6 +99,7 @@ import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { subscribeUpdateChanges } from "../../../update/subscribeChanges.ts";
 import { CrewEngine, type CrewEngineService } from "../CrewEngine.ts";
 import { CrewHome, nextCrewId, refusalOf } from "../CrewHome.ts";
+import { copyHeldOnlyAcquired } from "./copyHeld.ts";
 import { crewWriteRefusal, recordedCrewIds, takenCrewIds } from "./crewIds.ts";
 import { parsePieceDiff } from "../crewPieceDiff.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
@@ -1022,27 +1023,33 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             });
             if (lease.outcome !== "acquired")
               return { _tag: "failed", detail: lease.detail } as const;
-            const current = yield* state;
-            const member = current.members[handle];
-            const definition = current.applied?.definition;
-            const spec = definition?.members.find((entry) => entry.handle === handle);
-            if (member === undefined || definition === undefined || spec === undefined)
-              return { _tag: "failed", detail: `@${handle} left the crew` } as const;
-            const placed = { ...spec, host: lease.alias, leaseId: lease.leaseId };
-            yield* checkHosts({ ...definition, members: [placed] }, yield* mountedServices);
-            const read = (yield* hostReads({ ...definition, members: [placed] }))[lease.alias];
-            return {
-              _tag: "acquired",
-              host: lease.alias,
-              leaseId: lease.leaseId,
-              container: lease.container,
-              read: read ?? { crewPorts: [], integration: null },
-            } as const;
-          }).pipe(
-            Effect.catch((error) =>
-              Effect.succeed({ _tag: "failed", detail: error.detail ?? error.reason } as const),
-            ),
-          );
+            const placedCopy = Effect.gen(function* () {
+              const current = yield* state;
+              const member = current.members[handle];
+              const definition = current.applied?.definition;
+              const spec = definition?.members.find((entry) => entry.handle === handle);
+              if (member === undefined || definition === undefined || spec === undefined)
+                return { _tag: "failed", detail: `@${handle} left the crew` } as const;
+              const placed = { ...spec, host: lease.alias, leaseId: lease.leaseId };
+              yield* checkHosts({ ...definition, members: [placed] }, yield* mountedServices);
+              const read = (yield* hostReads({ ...definition, members: [placed] }))[lease.alias];
+              return {
+                _tag: "acquired",
+                host: lease.alias,
+                leaseId: lease.leaseId,
+                container: lease.container,
+                read: read ?? { crewPorts: [], integration: null },
+              } as const;
+            }).pipe(
+              Effect.catch((error) =>
+                Effect.succeed({ _tag: "failed", detail: error.detail ?? error.reason } as const),
+              ),
+            );
+            return yield* copyHeldOnlyAcquired(
+              placedCopy,
+              cli.leaseReleaseCopy({ leaseId: lease.leaseId }),
+            );
+          });
 
         const admitAt = (logins: ReadonlyArray<string>, principal: TurnPrincipal) =>
           logins.length === 0
