@@ -39,8 +39,9 @@ const key: MateFeedKey<"mateAgentAuth"> = {
 
 // witness: packages/client-runtime/src/data/adapters/mateFeeds.ts | if (next.epoch !== last.epoch) return next.epoch > last.epoch; → if (next.epoch !== last.epoch) return next.seq > last.seq;
 it("AD37: A Mate's feed takes a frame only when it is newer: its revision's epoch first, then its sequence", () => {
-  const v1 = (seq: number) => ({ seq });
+  const v1 = (seq: number) => ({ crewId: "main", seq });
   const engine = (epoch: number, seq: number, wallSeq = 0, view?: number) => ({
+    crewId: "main",
     seq: wallSeq,
     revision: { epoch, seq, ...(view === undefined ? {} : { view }) },
   });
@@ -63,6 +64,24 @@ it("AD37: A Mate's feed takes a frame only when it is newer: its revision's epoc
   expect(newer(engine(2, 7), engine(3, 0))).toBe(true);
   expect(newer(engine(3, 0), engine(2, 9))).toBe(false);
   expect(newer(engine(2, 7, 900), engine(2, 8, 100))).toBe(true);
+});
+
+// witness: packages/client-runtime/src/data/adapters/mateFeeds.ts |   if (last === null || frame.crewId !== last.crewId) return true; →   if (last === null) return true;
+it("AD-CREWSWITCH: A Mate's crew feed that moves on to another crew takes that crew's first frame whatever the last crew's record counted to, then orders that crew's frames by its own; breaks: a crew just created never appears where the feed held a removed crew with a longer record, and its card and run stay unseen", () => {
+  const frame = (crewId: string, epoch: number, seq: number) => ({
+    crewId,
+    seq,
+    revision: { epoch, seq },
+  });
+  type Frame = Parameters<typeof crewFrameMark>[0];
+  const newer = (last: Frame, next: Frame) => isNewerCrewFrame(crewFrameMark(last), next);
+
+  const removed = frame("main", 1_795_196_644_603, 1015);
+  expect(newer(removed, frame("crew2", 0, 327))).toBe(true);
+  expect(newer(removed, frame("crew2", 1_795_196_644_603, 3))).toBe(true);
+  expect(newer(frame("crew2", 0, 327), removed)).toBe(true);
+  expect(newer(frame("crew2", 0, 327), frame("crew2", 0, 326))).toBe(false);
+  expect(newer(frame("crew2", 0, 327), frame("crew2", 0, 328))).toBe(true);
 });
 
 // witness: packages/client-runtime/src/data/adapters/mateFeeds.ts | retry: (key: MateFeedKey) => held.get(mateFeedScope(key))?.retry() → retry: (key: MateFeedKey) => held.get(mateFeedScope(key))?.refresh()

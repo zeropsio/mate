@@ -85,27 +85,31 @@ const crewInput = (input: Readonly<Record<string, unknown>> | null): { crewId?: 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 /**
- * Where a crew frame stands: the engine's revision (the crew owner's gapless seq under the Mate's
- * epoch, then the view of that step it shows), or V1's wall-clock `seq` where the frame carries none.
+ * Where a crew frame stands in its crew's record: the engine's revision (the crew owner's gapless
+ * seq under its epoch, then the view of that step it shows), or V1's wall-clock `seq` where the
+ * frame carries none. Each crew's record counts on its own.
  */
-type CrewFrameMark =
+type CrewFrameMark = { readonly crewId: string } & (
   | {
       readonly kind: "revision";
       readonly epoch: number;
       readonly seq: number;
       readonly view: number;
     }
-  | { readonly kind: "seq"; readonly seq: number };
+  | { readonly kind: "seq"; readonly seq: number }
+);
 
 export function crewFrameMark(frame: {
+  readonly crewId: string;
   readonly seq: number;
   readonly revision?:
     | { readonly epoch: number; readonly seq: number; readonly view?: number | undefined }
     | undefined;
 }): CrewFrameMark {
   return frame.revision === undefined
-    ? { kind: "seq", seq: frame.seq }
+    ? { crewId: frame.crewId, kind: "seq", seq: frame.seq }
     : {
+        crewId: frame.crewId,
         kind: "revision",
         epoch: frame.revision.epoch,
         seq: frame.revision.seq,
@@ -113,12 +117,16 @@ export function crewFrameMark(frame: {
       };
 }
 
-/** A crew frame is taken only when newer than the last: epoch first, then its sequence, its view. */
+/**
+ * A crew frame is taken only when newer than the last of its crew: epoch first, then its
+ * sequence, its view. The Mate's own feed follows its crew at work, else its first, so a frame of
+ * another crew is that crew's baseline, never ranked against the last one's record.
+ */
 export function isNewerCrewFrame(
   last: CrewFrameMark | null,
   frame: Parameters<typeof crewFrameMark>[0],
 ): boolean {
-  if (last === null) return true;
+  if (last === null || frame.crewId !== last.crewId) return true;
   const next = crewFrameMark(frame);
   if (next.kind === "revision" && last.kind === "revision") {
     if (next.epoch !== last.epoch) return next.epoch > last.epoch;

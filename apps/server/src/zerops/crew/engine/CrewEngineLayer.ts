@@ -167,6 +167,25 @@ export const crewEpochOf = (sql: SqlClient.SqlClient, ownerId: string) =>
     SELECT at FROM engine_event WHERE conversation_id = ${ownerId} AND seq = 1
   `.pipe(Effect.map((rows) => rows[0]?.at ?? 0));
 
+/**
+ * The epoch a crew's frames carry at its log's head: none (0) while the log is empty, else its
+ * first event's time, read again until it is written. A crew born while the Mate runs has its
+ * front made before its first event, and keeps no stand-in 0 once it has one.
+ */
+export const crewEpochReader = (sql: SqlClient.SqlClient, ownerId: string) =>
+  Effect.map(
+    Effect.flatMap(crewEpochOf(sql, ownerId), (first) => Ref.make(first)),
+    (known) => (headSeq: number) =>
+      Effect.gen(function* () {
+        if (headSeq === 0) return 0;
+        const epoch = yield* Ref.get(known);
+        if (epoch !== 0) return epoch;
+        const read = yield* crewEpochOf(sql, ownerId);
+        yield* Ref.set(known, read);
+        return read;
+      }),
+  );
+
 /** What the crew's front answers the engine's hooks once it runs. */
 export interface CrewFront {
   /** A crewmate's conversation's workspace; none for any other. */
@@ -717,7 +736,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
         const landsRead = yield* SubscriptionRef.make(Option.none<LandsRead>());
         // Unread, refused as the crew's state is: never a stand-in epoch.
-        const epoch = yield* crewEpochOf(sql, ownerId).pipe(Effect.orDie);
+        const epochOf = yield* crewEpochReader(sql, ownerId).pipe(Effect.orDie);
 
         /**
          * The branches the writers' dev services have checked out and the Mate's changes, read now
@@ -753,7 +772,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             return {
               crews: yield* SubscriptionRef.get(crewList),
               nowMs: yield* Clock.currentTimeMillis,
-              epoch: current.headSeq === 0 ? 0 : epoch,
+              epoch: yield* epochOf(current.headSeq).pipe(Effect.orDie),
               logins: loginsByHandle,
               devHosts: yield* SubscriptionRef.get(devHosts),
               memory: yield* memoryCounts,
