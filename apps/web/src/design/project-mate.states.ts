@@ -7,6 +7,10 @@ export default {
     { id: "mateweb-mate-dax", label: "Mate Web: Dax's work stopped, an admin's page" },
     { id: "mateweb-developer-mate-dax", label: "Mate Web: Dax as a Developer sees it" },
     { id: "mateweb-mate-dax-rolled-back", label: "Mate Web: Dax's update rolled back" },
+    {
+      id: "mateweb-mate-dax-update-held",
+      label: "Mate Web: Dax's update waits on a crewmate's turn",
+    },
     { id: "xyz-reader-mate-toby", label: "xyz as a Reader: no fix, no menu, who fixes it" },
     { id: "kanboard-mate-tam", label: "Kanboard: Tam running with a Draft and a Preview" },
     { id: "mateweb-mate-fia", label: "Mate Web · Fia: its disk is nearly full, Ales's" },

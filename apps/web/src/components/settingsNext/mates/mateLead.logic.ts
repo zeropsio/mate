@@ -1,5 +1,6 @@
 import {
   operationFailureWords,
+  updateHeld,
   type HqOperationStanding,
   type MateProjectChange,
   type MateRestartTarget,
@@ -13,13 +14,16 @@ import { mateUpdateRunning } from "~/zerops/mateMoments.logic";
 type UpdateWord = ExecutionEnvironmentUpdate | null | undefined;
 
 export type MateLeadLink = "ready" | "waiting" | "stopped" | "away";
-type UpdatePress = "check" | "update" | "retry-check" | "retry-update";
+/** `stop-held`: stops the run the Mate's update waits on (`updateHeld`). */
+type UpdatePress = "check" | "update" | "retry-check" | "retry-update" | "stop-held";
 
 export interface MateVersionStanding {
   readonly line?: string | undefined;
   readonly tone?: "update" | "failed" | "muted";
   readonly dot?: boolean;
   readonly press?: UpdatePress | undefined;
+  /** With `stop-held`: the conversation whose run the update waits on. */
+  readonly stops?: string | undefined;
   readonly busy?: boolean;
 }
 
@@ -122,6 +126,15 @@ export function mateVersionStanding({
     reportedOffer.mate === state.to &&
     reportedOffer.restart?.zcp === state.zcp;
   const offer = tookReportedOffer ? null : reportedOffer;
+  // The Mate said not now to its update: the work it waited on, and the press that ends it.
+  const held = offer === null || state.phase === "checking" ? undefined : updateHeld(answer);
+  const heldStanding: MateVersionStanding | undefined = held && {
+    line: `Not updated: ${held.words}`,
+    tone: "update",
+    ...(held.conversationId === undefined
+      ? { press: "update" }
+      : { press: "stop-held", stops: held.conversationId }),
+  };
   if (state.phase === "failed") {
     if (state.action === "check") {
       return {
@@ -131,6 +144,7 @@ export function mateVersionStanding({
         press: "retry-check",
       };
     }
+    if (heldStanding !== undefined) return heldStanding;
     return {
       line: [`Update failed: ${state.message}`, offer?.available].filter(Boolean).join(" · "),
       tone: "failed",
@@ -178,6 +192,7 @@ export function mateVersionStanding({
       press: "retry-update",
     };
   }
+  if (heldStanding !== undefined) return heldStanding;
   if (offer !== null) {
     return {
       line: offer.available

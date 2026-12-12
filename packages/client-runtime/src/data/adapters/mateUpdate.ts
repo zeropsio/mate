@@ -259,6 +259,7 @@ export function makeMateUpdates(options: {
             from: server.serverVersion,
             bootId: server.bootId,
             to,
+            pressedAt: Effect.runSync(Clock.currentTimeMillis),
             ...(restart === undefined ? {} : { restart }),
           },
           requestId,

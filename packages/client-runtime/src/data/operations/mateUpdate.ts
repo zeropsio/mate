@@ -20,6 +20,8 @@ declare module "../model.ts" {
       readonly from: string;
       readonly bootId?: string | undefined;
       readonly to: string;
+      /** When it was pressed, by this client's clock: a refusal of the Mate's after it ends it. */
+      readonly pressedAt?: number | undefined;
       /**
        * Only a container restart gets the Mate current: what it installs, zcp's version and the
        * mate's when that moves too. Its next boot reading them is the proof.
@@ -45,11 +47,35 @@ export interface UpdateServer {
 interface Pressed {
   readonly from: string;
   readonly bootId?: string | undefined;
+  readonly pressedAt?: number | undefined;
   /** What the press's own check said a restart would install. */
   readonly restart?: MateRestartTarget | undefined;
 }
 /** `unconfirmed`: the Mate is back but its reading cannot say yet, for a bounded wait to end. */
 type UpdateVerdict = Settlement | "unconfirmed" | null;
+
+/**
+ * What holds the Mate's update back, while zcp keeps it postponed: the Mate's own words from the
+ * drain it refused, and the conversation whose run it waited on when they lead with its id and
+ * `: ` (the Mate's `updateHeldWhy`), so that run can be stopped. Since: when it last refused.
+ */
+export interface UpdateHeld {
+  readonly words: string;
+  readonly since: string;
+  readonly conversationId?: string;
+}
+
+export function updateHeld(update: ExecutionEnvironmentUpdate | null | undefined) {
+  const automatic = update?.automatic;
+  const why = automatic?.postponedWhy;
+  if (automatic?.phase !== "postponed" || why === undefined || why === "") return undefined;
+  const named = /^([\w-]{8,}): (.+)$/u.exec(why);
+  return {
+    words: named?.[2] ?? why,
+    since: automatic.postponedSince ?? "",
+    ...(named === null ? {} : { conversationId: named[1]! }),
+  } satisfies UpdateHeld;
+}
 
 /** zcp writes `v9.226.0`; the press named `9.226.0`. */
 const zcpVersionText = (version: string) => version.replace(/^v(?=\d)/u, "");
@@ -120,6 +146,14 @@ export function updateVerdict(
   answer?: MateUpdateAnswer,
 ): UpdateVerdict {
   if (server === null) return null;
+  // The Mate refused the drain this press asked for: it says what its work held it on.
+  const held = updateHeld(server.update);
+  if (
+    held !== undefined &&
+    pressed.pressedAt !== undefined &&
+    Date.parse(held.since) >= pressed.pressedAt
+  )
+    return { kind: "failed", reason: held.words };
   if (pressed.restart !== undefined)
     return restartVerdict(pressed.restart, pressed, server, answer);
   if (server.serverVersion !== pressed.from) return { kind: "succeeded" };

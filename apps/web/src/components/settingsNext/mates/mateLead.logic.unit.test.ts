@@ -160,3 +160,37 @@ it("SNM-BACKWORD: A Mate that updated itself while its page stayed open is read 
   expect(mateVersionStanding({ ...idle, answer: away }).press).toBeUndefined();
   expect(mateVersionStanding({ ...idle, answer: returned })).toMatchObject({ press: "check" });
 });
+
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | : { press: "stop-held", stops: held.conversationId }), → : { press: "update", stops: held.conversationId }),
+it("SNM-HELD: Mate settings says in the version row what an update the Mate answered not now waits on, with the press that stops that turn, or Update again when its words name no turn; breaks: the row quietly offers the update again, and the person cannot tell or end what holds it", () => {
+  const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
+  const postponed = (why: string) =>
+    ({
+      ...mateBehind,
+      automatic: {
+        protocol: 2,
+        phase: "postponed",
+        runningVersion: mateBehind.installed,
+        postponedSince: "2026-12-12T09:41:37Z",
+        postponedWhy: why,
+      },
+    }) as const;
+  expect(
+    [
+      postponed("crew-crew2-theo-1: Theo's turn hasn't finished"),
+      postponed("mate did not prove idle before drain deadline"),
+    ].map((answer) => mateVersionStanding({ ...idle, answer })),
+  ).toEqual([
+    {
+      line: "Not updated: Theo's turn hasn't finished",
+      tone: "update",
+      press: "stop-held",
+      stops: "crew-crew2-theo-1",
+    },
+    {
+      line: "Not updated: mate did not prove idle before drain deadline",
+      tone: "update",
+      press: "update",
+    },
+  ]);
+});

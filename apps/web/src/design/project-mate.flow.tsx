@@ -112,6 +112,7 @@ export function MateFlowView({ record }: { readonly record: MatePageRecord }) {
           primary: fix === undefined,
           onCheck: noop,
           onUpdate: noop,
+          onStopHeld: noop,
         }}
         whose={record.whose}
         work={record.work}

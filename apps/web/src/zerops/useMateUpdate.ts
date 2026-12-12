@@ -2,6 +2,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { EnvironmentRegistry } from "@t3tools/client-runtime/connection";
 import {
+  mateEngineHostAtom,
   makeMateUpdates,
   makeMateUpdateWire,
   mateUpdate,
@@ -37,6 +38,8 @@ export interface MateUpdate {
       it installs. */
   readonly update: (to: string, restart?: MateRestartTarget) => void;
   readonly check: () => Promise<ExecutionEnvironmentUpdate | null | undefined>;
+  /** Stops the run of the conversation the Mate's update waits on (`updateHeld`). */
+  readonly stop: (conversationId: string) => void;
 }
 const registryAtom = connectionAtomRuntime.atom(
   Effect.map(EnvironmentRegistry, (registry) => registry),
@@ -53,6 +56,7 @@ export function useMateUpdate(
 ): MateUpdate {
   const store = useContext(AccountStoreContext);
   const registry = Option.getOrUndefined(AsyncResult.value(useAtomValue(registryAtom)));
+  const engine = useAtomValue(mateEngineHostAtom);
   const host = useMemo(() => {
     if (store === null || registry === undefined) return null;
     let held = hosts.get(store);
@@ -98,5 +102,9 @@ export function useMateUpdate(
     check: () =>
       (environmentId === null ? undefined : host?.check(environmentId)) ??
       Promise.resolve(undefined),
+    stop: (conversationId) => {
+      if (engine !== null && environmentId !== null)
+        void engine.operations.stop({ environmentId, conversationId });
+    },
   };
 }

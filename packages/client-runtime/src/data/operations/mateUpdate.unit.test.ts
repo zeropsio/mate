@@ -34,3 +34,31 @@ it("OP14: A press answered during a reboot waits for the boot after the one that
     updateOutcome(restart, { serverVersion: "1", bootId: "new", update: line(current) }, during),
   ).toEqual({ kind: "succeeded" });
 });
+
+// witness: packages/client-runtime/src/data/operations/mateUpdate.ts | Date.parse(held.since) >= pressed.pressedAt → Date.parse(held.since) > 0
+it("OP-HELD: A press the Mate answered not now ends with the Mate's words for the work it waited on, its conversation's id left off; a not now from before the press ends nothing; breaks: the row says Updating for minutes, then quietly offers the update again with no word why", () => {
+  const postponed = (since: string): ExecutionEnvironmentUpdate => ({
+    installed: "1",
+    latest: "2",
+    available: true,
+    checkedAt: since,
+    automatic: {
+      protocol: 2,
+      phase: "postponed",
+      runningVersion: "1",
+      postponedSince: since,
+      postponedFor: "mate 2",
+      postponedWhy: "crew-crew2-theo-1: Theo's turn hasn't finished",
+    },
+  });
+  const press = { ...pressed, pressedAt: Date.parse("2026-12-12T09:29:00Z") };
+  const server = (since: string) => ({
+    serverVersion: "1",
+    bootId: "old",
+    update: postponed(since),
+  });
+  expect([
+    updateOutcome(press, server("2026-12-12T09:41:37Z")),
+    updateOutcome(press, server("2026-12-12T09:21:19Z")),
+  ]).toEqual([{ kind: "failed", reason: "Theo's turn hasn't finished" }, null]);
+});

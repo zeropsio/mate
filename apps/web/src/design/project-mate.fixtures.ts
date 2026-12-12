@@ -94,7 +94,8 @@ export type MatePageRecordKey =
   | "mateweb-mate-fia"
   | "xyz-mate-gael"
   | "p2many-mate-bea"
-  | "mateweb-mate-dax-rolled-back";
+  | "mateweb-mate-dax-rolled-back"
+  | "mateweb-mate-dax-update-held";
 
 export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRecord>> = {
   "mateweb-mate-dax": dax,
@@ -108,6 +109,16 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
       tone: "failed",
       dot: true,
       press: "check",
+    },
+  },
+  // The Mate said not now to 0.16.112: its words name the crewmate's turn, and the press stops it.
+  "mateweb-mate-dax-update-held": {
+    ...dax,
+    version: {
+      title: "Mate 0.16.111",
+      line: "Not updated: Theo's turn hasn't finished",
+      tone: "update",
+      press: "stop-held",
     },
   },
   "xyz-reader-mate-toby": {

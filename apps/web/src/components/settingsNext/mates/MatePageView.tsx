@@ -82,6 +82,8 @@ export interface MateWhereItRuns {
   readonly primary: boolean;
   readonly onCheck?: (() => void) | undefined;
   readonly onUpdate?: (() => void) | undefined;
+  /** Stops the run the Mate's update waits on. */
+  readonly onStopHeld?: (() => void) | undefined;
 }
 
 export interface MatePageViewProps {
@@ -353,6 +355,7 @@ const UPDATE_LABELS = {
   update: "Update…",
   "retry-check": "Try again",
   "retry-update": "Try again",
+  "stop-held": "Stop it",
 } as const;
 
 const LINE_INK = {
@@ -362,7 +365,14 @@ const LINE_INK = {
 } as const;
 
 /** The Mate's version and its update: one row that keeps its height and press width in every state. */
-function MateVersion({ version, recovery, primary, onCheck, onUpdate }: MateWhereItRuns) {
+function MateVersion({
+  version,
+  recovery,
+  primary,
+  onCheck,
+  onUpdate,
+  onStopHeld,
+}: MateWhereItRuns) {
   const { press } = version;
   return (
     <Row
@@ -387,7 +397,13 @@ function MateVersion({ version, recovery, primary, onCheck, onUpdate }: MateWher
             className="w-36"
             data-mate-update-press=""
             disabled={version.disabled || version.busy}
-            onClick={press === "check" || press === "retry-check" ? onCheck : onUpdate}
+            onClick={
+              press === "check" || press === "retry-check"
+                ? onCheck
+                : press === "stop-held"
+                  ? onStopHeld
+                  : onUpdate
+            }
             size="sm"
             variant={
               // Checking is no step: a quiet press in the text's own ink.

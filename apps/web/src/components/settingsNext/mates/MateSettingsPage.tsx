@@ -473,6 +473,7 @@ function ExistingMatePage({
         primary: lead.primary === "version",
         onCheck: lead.onCheck,
         onUpdate: lead.onUpdate,
+        onStopHeld: lead.onStopHeld,
       }}
       whose={card?.whose}
       addresses={<MateSitesList groupId={groupId} mateProjectId={projectId} />}
