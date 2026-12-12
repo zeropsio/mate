@@ -127,11 +127,15 @@ export function projectWaits(input: {
 
 /**
  * Whether a Mate's sign-in stands among what waits on the viewer, so its project's card asks it in
- * Needs you with its press (`projectWaits`): the Mate's own row then says nothing of it.
+ * Needs you with its press (`projectWaits`): its own, or a change of its whose press is its Sign in.
+ * The Mate's own row then says nothing of it.
  */
 export function signInAsked(items: ReadonlyArray<WaitingItem>, projectId: string): boolean {
   return items.some(
-    (item) => isMateWait(item) && item.kind === "sign-in" && item.mate.projectId === projectId,
+    (item) =>
+      isMateWait(item) &&
+      item.mate.projectId === projectId &&
+      (item.kind === "sign-in" || item.mate.change?.signIn === true),
   );
 }
 

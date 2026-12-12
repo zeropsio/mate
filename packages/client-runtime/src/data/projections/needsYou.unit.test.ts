@@ -358,7 +358,7 @@ it("PJ209: Needs you never lists a ready release, and lists a failed release for
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |     items.sort(newestFirst); →     items.sort((left, right) => newestFirst(right, left));
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |     asked.sort(newestFirst); →     asked.sort((left, right) => newestFirst(right, left));
 it("PJ216: Needs you lists what waits newest first, by when each began to ask; breaks: a Mate's oldest Draft leads its rows while the pill leads with its newest", () => {
   const { store, read } = account();
   app(store, {
@@ -831,4 +831,77 @@ it("PJ-SIGNIN: A change whose ask would wake its Mate waits on the reader's Sign
     item.kind === "work" ? [[item.sourceKey, item.signIn === true]] : [],
   );
   expect(Object.fromEntries(work)).toEqual({ "c:1": true, "c:2": false });
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | (item) => item.kind !== "sign-in" || !signedInByWork.has(item.projectId), → (item) => item.kind !== "sign-in" || !signedInByWork.has(""),
+it("PJ-SIGNONCE: A Mate whose sign-in waits on the reader is asked it once: by its own row, or by its change's row where that change's ask ends in its Sign in; breaks: Needs you asks the same sign-in twice", () => {
+  const { store, read } = account();
+  for (const input of membershipInputs("OWNER")) store.dispatch(input);
+  seedHqNavigation(store, orgId, {
+    mates: {
+      [projectId]: {
+        presence,
+        identity: {
+          environmentId: EnvironmentId.make("wren-environment"),
+          serverVersion: "0.16.400",
+          signIn: "needed",
+          runsWithoutSignIn: false,
+        },
+        logins: {
+          codex: { state: "needs-reauth", signedInBy: null, present: true, token: false },
+        },
+      },
+    },
+    person,
+  });
+  const apps = hqAppsScope(orgId);
+  const commit = (
+    generationOf: number,
+    asks: Record<string, { readonly kind: "fix" | "merge"; readonly since: string }>,
+  ) => {
+    store.dispatch({ kind: "stream", key: apps, event: { kind: "attempt" }, now: 0 });
+    store.dispatch({ kind: "stream", key: apps, event: { kind: "handshake" }, now: 0 });
+    store.dispatch({
+      kind: "baseline-commit",
+      scope: apps,
+      generation: store.state().streams.get(apps)?.generation ?? 0,
+      via: "hq-stream",
+      members: [appId],
+      rows: [
+        {
+          family: "hqApp",
+          id: appId,
+          revision: { ...revision, revision: generationOf },
+          value: {
+            id: appId,
+            asks,
+            changes: [1, 2].map((number) => ({
+              repos: [{ repo: "api", hasHead: true }],
+              number,
+              title: `Change ${String(number)}`,
+              mateProjectId: projectId,
+              state: "open" as const,
+              standing: { draft: { kind: "ready" as const }, change: null },
+              asks: true,
+              may: ["review" as const, "accept" as const],
+              updatedAt: at,
+            })),
+          },
+        },
+      ],
+    });
+    store.dispatch({ kind: "stream", key: apps, event: { kind: "baseline-committed" }, now: 0 });
+    return read().items.map((item) =>
+      item.kind === "work"
+        ? `${item.sourceKey}${item.signIn === true ? ":sign-in" : ""}`
+        : item.kind,
+    );
+  };
+  expect(commit(1, { "c:2": { kind: "merge", since: at } }).toSorted()).toEqual(["c:2", "sign-in"]);
+  expect(
+    commit(2, {
+      "c:1": { kind: "fix", since: at },
+      "c:2": { kind: "merge", since: at },
+    }).toSorted(),
+  ).toEqual(["c:1:sign-in", "c:2"]);
 });

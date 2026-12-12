@@ -354,17 +354,29 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       if (failed !== undefined)
         items.push({ kind: "release-failed", appId, sourceKey: failed.key, tag: failed.tag });
     }
-    items.sort(newestFirst);
+    // A Mate's sign-in is asked once: where a work's row already ends in its Sign in, the Mate's own
+    // row is not asked again.
+    const signedInByWork = new Set(
+      items.flatMap((item) =>
+        item.kind === "work" && item.signIn === true && item.projectId !== null
+          ? [item.projectId]
+          : [],
+      ),
+    );
+    const asked = items.filter(
+      (item) => item.kind !== "sign-in" || !signedInByWork.has(item.projectId),
+    );
+    asked.sort(newestFirst);
     const byMate = new Map<string, Array<NeedsYouItem>>();
-    for (const item of items) {
+    for (const item of asked) {
       if (!("projectId" in item) || item.projectId === null) continue;
       const waits = byMate.get(item.projectId) ?? [];
       waits.push(item);
       byMate.set(item.projectId, waits);
     }
     return {
-      items,
-      count: items.length,
+      items: asked,
+      count: asked.length,
       byMate: Object.fromEntries(
         [...byMate].map(([projectId, waits]) => [
           projectId,
