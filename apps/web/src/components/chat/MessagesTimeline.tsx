@@ -176,6 +176,8 @@ function pacedRow(row: MessagesTimelineRow): boolean {
 interface MessagesTimelineProps {
   releasesEnded?: ReadonlyArray<ReleaseEndedEvent>;
   changesLeft?: ReadonlySet<number>;
+  /** The changes each turn left, by turn (`changesLeftByTurn`): what a crew's report woke opened. */
+  turnsLeft?: ReadonlyMap<string, ReadonlySet<number>>;
   agentPanelModel?: AgentPanelModel;
   helperGroups?: ReadonlyMap<string, HelperGroup>;
   helpersWaitOn?: string | null;
@@ -332,6 +334,7 @@ interface MessagesTimelineProps {
 
 const ENTRY_NOT_ARRIVED: ArrivalOffer = { write: undefined, ownerName: undefined };
 const NO_CHANGES_LEFT: ReadonlySet<number> = new Set();
+const NO_CHANGES_BY_TURN: ReadonlyMap<string, ReadonlySet<number>> = new Map();
 
 export const MessagesTimeline = memo(function MessagesTimeline({
   isWorking,
@@ -356,6 +359,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   timelineEntries,
   releasesEnded,
   changesLeft = NO_CHANGES_LEFT,
+  turnsLeft = NO_CHANGES_BY_TURN,
   latestTurn,
   runningTurnId,
   routeThreadKey,
@@ -619,7 +623,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     return stableRows.filter((row) => !held.has(row.id));
   }, [stableRows, rowsHeldKey]);
   const newestReleaseAsk = useTimelineProposals(stableRows);
-  const crewEnds = useCrewRunEnds(stableRows);
+  const crewEnds = useCrewRunEnds(stableRows, turnsLeft);
 
   const {
     onLoadEarlier,

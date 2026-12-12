@@ -27,6 +27,7 @@ import type {
   Crewmate,
 } from "@t3tools/contracts";
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { crewTaskDraft } from "@t3tools/client-runtime/zerops/crew/crewTaskDraft";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
 import { createSharer } from "@t3tools/shared/structuralSharing";
@@ -72,6 +73,11 @@ export interface CrewRunCardInput {
   readonly crew: CrewSnapshot | null;
   /** The newest end report in the card's conversation that names the card; `null` before one. */
   readonly report: CrewRunEndReceipt | null;
+  /**
+   * The changes the Mate's run that the report woke left (`changesLeftByTurn`): where a run on main
+   * put its work (`crewTaskDraft`). Empty before the report, or where that run is not read.
+   */
+  readonly answered: ReadonlySet<number>;
   /** The crewmates whose turn runs now, by handle (`CrewmateView.working`). */
   readonly working: ReadonlySet<string>;
   readonly mateName: string;
@@ -286,8 +292,9 @@ export interface CrewRunCard {
    */
   readonly row: boolean;
   /**
-   * The Draft that holds the run's work, by number: the one it worked in, or the one its report
-   * says its work went into; `null` for none (a run on main, whose Draft its Mate opens after).
+   * The Draft that holds the run's work, by number (`crewTaskDraft`): the one it worked in, the one
+   * its report says its work went into, or for a run on main the one the Mate opened in the turn
+   * its report woke; `null` for none.
    */
   readonly draft: number | null;
   /** A limit the run under way nears (`crewLimitNearWords`); `null` while every one is far. */
@@ -298,31 +305,42 @@ type Placed = CrewDetailedStanding["pieces"][number];
 
 const KIND_ORDER: ReadonlyArray<Crewmate["kind"]> = ["lead", "writer", "reader"];
 
+const NONE_ANSWERED: ReadonlySet<number> = new Set();
+
 /** What a run is read from where no card stands: the card's input without a card's own. */
-export type CrewRunNowInput = Omit<CrewRunCardInput, "key" | "proposal" | "report" | "draftClosed">;
+export type CrewRunNowInput = Omit<
+  CrewRunCardInput,
+  "key" | "proposal" | "report" | "answered" | "draftClosed"
+>;
 
 /**
  * The crew's current run as a card would draw it, whichever card named it, for a surface that
  * stands for no card (the conversation's header, a run's own card in the conversation): its start,
  * its count, its sentence, what waits on the reader and its press; `null` while the crew has no run
- * and none is starting. `report`: the run's end report, where one came: a run its feed no longer
+ * and none is starting. `ended`: the run's end report, where one came: a run its feed no longer
  * counts (its plan gone with its stop) counts what its report says, as its ended row does from its
- * report alone (`crewReportRow`).
+ * report alone (`crewReportRow`), and its work is in the Draft the report leads to
+ * (`crewTaskDraft`).
  */
 export function crewRunNow(
   input: CrewRunNowInput,
-  report: CrewRunCardInput["report"] = null,
+  ended: Pick<CrewRunCardInput, "report" | "answered"> | null = null,
 ): CrewRunCard | null {
   const card = crewRunCard({
     ...input,
     key: null,
     proposal: null,
     report: null,
+    answered: NONE_ANSWERED,
     draftClosed: false,
   });
-  return card === null || card.meter !== null || report === null
-    ? card
-    : { ...card, meter: crewReportRow(report).meter };
+  if (card === null || ended?.report == null) return card;
+  const { report, answered } = ended;
+  return {
+    ...card,
+    meter: card.meter ?? crewReportRow(report).meter,
+    draft: crewTaskDraft({ worked: card.draft, report, answered }),
+  };
 }
 
 /**
@@ -430,18 +448,6 @@ function crewRunLook(
   };
 }
 
-/**
- * The Draft that holds a reported run's work: the one open Draft the report says it went into,
- * else the Draft the run worked in (`worked`); none where the report says nothing was added, or
- * names several.
- */
-function reportedDraft(report: CrewRunCardInput["report"], worked: number | null): number | null {
-  if (report === null || report.end.kind === "no-draft") return null;
-  if (report.end.kind !== "draft") return worked;
-  const [only, ...more] = report.end.drafts;
-  return more.length === 0 ? (only?.number ?? worked) : null;
-}
-
 /** The card as its standing says it, before its look (`crewRunLook`). */
 type StandingCard = Omit<CrewRunCard, "seats" | "meter" | "row" | "near" | "draft"> & {
   /** The Draft its run works in, by number; `null` for a run in none. */
@@ -519,10 +525,12 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     standing: null,
     end: null,
     watch,
-    // The Draft its run worked in, or once its report came, the Draft the report says it is in.
-    draftNumber: standing.reported
-      ? reportedDraft(report, ownRun?.draft?.number ?? null)
-      : (ownRun?.draft?.number ?? null),
+    // The Draft its run works in, or once its report came, the one its work went into.
+    draftNumber: crewTaskDraft({
+      worked: ownRun?.draft?.number ?? null,
+      report: standing.reported ? report : null,
+      answered: input.answered,
+    }),
   };
   // A reader who may not run the crew is offered no press.
   const press = (

@@ -56,6 +56,7 @@ const runOf = (run: Partial<CrewRun>, report: CrewRunEndReceipt | null, waits = 
       run: { ...crewSnapshotFixture().run!, ask: "card-a", ...run },
     }),
     report,
+    answered: new Set(),
     working: new Set(),
     mateName: "Fen",
     viewer: { kind: "runs" },
@@ -191,7 +192,7 @@ it("AK-PLANWAITS: The lead's plan waits on the task's one card — its pieces op
     };
     return card === null
       ? crewRunNow(shared)
-      : crewRunCard({ ...shared, ...card, report: null, draftClosed: false });
+      : crewRunCard({ ...shared, ...card, report: null, answered: new Set(), draftClosed: false });
   };
   const drawn = (
     held: boolean,

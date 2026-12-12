@@ -233,6 +233,23 @@ export function handoverForRefusal(
 
 const NO_CHANGES: ReadonlySet<number> = new Set();
 
+/** The change one entry of a run left for the person: a push's, a handover's, a refused one's. */
+function changeLeftBy(entry: ZeropsTimelineEntry): number | null {
+  if (entry.kind === "operation" && entry.operation.changeRefused?.work !== undefined) {
+    return entry.operation.changeRefused.work.number;
+  }
+  const change =
+    entry.kind === "operation"
+      ? entry.operation.pullRequest
+      : handedChangeOfCall({
+          toolName: entry.call.toolName,
+          input: entry.call.input,
+          completed: entry.call.status === "completed",
+          resultText: entry.call.resultText,
+        });
+  return change === undefined || change === null ? null : change.number;
+}
+
 /**
  * The changes a conversation's own runs left for the person, by number: each one a push
  * carried, and each Draft zcp's handover named (`handedChangeOfCall`). A conversation places their
@@ -245,19 +262,28 @@ export function changesLeftIn(
   const since = acquiredAt === undefined ? undefined : Date.parse(acquiredAt);
   const left = entries.flatMap((entry) => {
     if (since !== undefined && Date.parse(entry.anchorAt) < since) return [];
-    if (entry.kind === "operation" && entry.operation.changeRefused?.work !== undefined) {
-      return [entry.operation.changeRefused.work.number];
-    }
-    const change =
-      entry.kind === "operation"
-        ? entry.operation.pullRequest
-        : handedChangeOfCall({
-            toolName: entry.call.toolName,
-            input: entry.call.input,
-            completed: entry.call.status === "completed",
-            resultText: entry.call.resultText,
-          });
-    return change === undefined || change === null ? [] : [change.number];
+    const number = changeLeftBy(entry);
+    return number === null ? [] : [number];
   });
   return left.length === 0 ? NO_CHANGES : new Set(left);
+}
+
+/**
+ * The changes each of a conversation's turns left for the person, by its turn (`changesLeftIn`'s
+ * rule, turn by turn): what a turn a crew's end report woke opened is that report's work's Draft
+ * (`crewTaskDraft`).
+ */
+export function changesLeftByTurn(
+  entries: ReadonlyArray<ZeropsTimelineEntry>,
+): ReadonlyMap<string, ReadonlySet<number>> {
+  const byTurn = new Map<string, Set<number>>();
+  for (const entry of entries) {
+    const turn = entry.kind === "operation" ? entry.operation.turnId : entry.call.turnId;
+    const number = changeLeftBy(entry);
+    if (turn === null || number === null) continue;
+    const left = byTurn.get(turn) ?? new Set<number>();
+    left.add(number);
+    byTurn.set(turn, left);
+  }
+  return byTurn;
 }

@@ -862,6 +862,24 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useCrewTaskCardHold` from `components/ask/CrewRunCard.tsx`: a crew-ask and a crew-run card follow the crew whose run or start names them, settle on their end report, offer the crew they made, or offer",
   },
   {
+    concept: "the Draft a crew's task's work is in",
+    owner: [
+      `${RUNTIME}/crew/crewTaskDraft.ts`,
+      `${RUNTIME}/model/handedChange.ts`,
+      `${WEB}/components/chat/useCrewRunEnds.ts`,
+    ],
+    answer: [
+      "crewTaskDraft",
+      "crewOfReportedDraft",
+      "CrewTaskDraftInput",
+      "changesLeftByTurn",
+      "useChangesLeftByTurn",
+      "CrewRunEnded",
+    ],
+    derive: [],
+    read: "`crewTaskDraft` from `@t3tools/client-runtime/zerops/crew/crewTaskDraft`: a task's card numbers its ended row by the Draft its run worked in, its report names, or the Mate opened in the turn its report woke (`useCrewRunEnds`); a Draft's card draws the crew a report leads there (`crewOfReportedDraft`)",
+  },
+  {
     concept: "the code a crew's run builds on",
     owner: [`${RUNTIME}/crew/crewRunBase.ts`],
     answer: ["crewRunBase", "crewFenceBaseOf", "CrewFenceBase"],

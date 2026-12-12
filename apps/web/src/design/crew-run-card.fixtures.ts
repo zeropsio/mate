@@ -185,6 +185,7 @@ const state = (
       },
       crew: crewOf,
       report: null,
+      answered: new Set(),
       working: new Set(),
       mateName: "Juno",
       viewer: OWNER,

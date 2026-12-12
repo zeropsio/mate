@@ -495,6 +495,7 @@ export function useCrewRunCard({
         key: ask,
         proposal,
         report,
+        answered: ended?.answered ?? NONE_ANSWERED,
         draftClosed,
       }),
   });
@@ -534,7 +535,11 @@ export function useCrewRunNow({
     threadRef,
     ask: null,
     start: null,
-    derive: (input) => crewRunNow(input, ended?.receipt ?? null),
+    derive: (input) =>
+      crewRunNow(
+        input,
+        ended === null ? null : { report: ended.receipt, answered: ended.answered },
+      ),
   });
   return {
     ...surface,
@@ -550,6 +555,8 @@ export function useCrewRunNow({
 export function useCrewTaskCardHold(environmentId: EnvironmentId, key: string) {
   return useCrewTaskHold(environmentId, key, useRunEnded(key)?.receipt ?? null);
 }
+
+const NONE_ANSWERED: ReadonlySet<number> = new Set();
 
 /** A run's end report in the conversation, by its card's key or its run's (`useCrewRunEnds`). */
 function useRunEnded(key: string | null) {

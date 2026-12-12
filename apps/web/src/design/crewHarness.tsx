@@ -1639,6 +1639,7 @@ function Harness() {
                     proposal: null,
                     crew: null,
                     report: report.receipt,
+                    answered: new Set(),
                     working: new Set(),
                     mateName: "Wren",
                     viewer: { kind: "runs" },

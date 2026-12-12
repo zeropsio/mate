@@ -49,6 +49,7 @@ import { openSiteInPanel } from "../../zerops/openInMatePanel";
 import { useOpenReview, useReviewShows, type ReviewTarget } from "../../zerops/review";
 import { useAskMate } from "../../zerops/useAskMate";
 import { useCrewOfDraft } from "../../zerops/crew/useCrew";
+import { crewOfReportedDraft } from "@t3tools/client-runtime/zerops/crew/crewTaskDraft";
 import { type CrewOnCard, crewAtRest } from "../ask/crewOnCard.logic";
 import { useWorkChange } from "../../zerops/useAppWork";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
@@ -69,7 +70,11 @@ import { useProjectName } from "../../zerops/projectDoor";
 import { useApplicationAddresses } from "../zerops/system/useApplicationAddresses";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import type { ResultRow } from "./runResult.logic";
-import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
+import {
+  TimelineCrewEndsCtx,
+  TimelineRowCtx,
+  type TimelineRowSharedState,
+} from "./timelineContext";
 import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/mate";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 
@@ -125,8 +130,17 @@ export function ChangeWorkCard({
   const [now] = useState(() => Date.now());
   const session = useZeropsSessionOptional();
   const { work, link } = change;
-  // A Draft its Mate's crew worked in names the crew on its Built row.
-  const crew = useCrewOfDraft(timeline?.threadRef?.environmentId ?? null, link);
+  // A Draft its Mate's crew worked in, or put the work of a run on main into, draws that crew.
+  const ends = use(TimelineCrewEndsCtx);
+  const builtBy = useMemo(
+    () =>
+      crewOfReportedDraft(
+        [...ends.values()].map(({ receipt, answered }) => ({ report: receipt, answered })),
+        link.number,
+      ),
+    [ends, link.number],
+  );
+  const crew = useCrewOfDraft(timeline?.threadRef?.environmentId ?? null, link, builtBy);
   const title = workTitleOf(link, useWorkChange(link.appId, link));
   const card = useMemo((): WorkCardInput | null => {
     const moment = work.process;

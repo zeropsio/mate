@@ -709,6 +709,8 @@ type MessagesTimelineRowBody =
        * crew's one line, which the Mate's next turn answers; absent, the report is a card.
        */
       toldByRunCard?: true;
+      /** The Mate's turn its message opened: for a run's end report, the turn the report woke. */
+      turnId?: string;
     }
   /**
    * Something said about the task after its Mate took it: its author's, never the viewer's; with
@@ -3669,12 +3671,14 @@ export function deriveMessagesTimelineRows(input: {
         task.typed?.kind === "task" &&
         task.typed.taskId !== null &&
         input.leadHandOuts?.has(task.typed.taskId) === true;
+      const turnId = entry.message.turnId;
       return {
         kind: "crew-card",
         id: entry.id,
         createdAt: entry.createdAt,
         task,
         ...(handOut ? { handOut: true as const } : {}),
+        ...(turnId === null ? {} : { turnId }),
       };
     }
     if (isResumePrompt(entry.message.text)) {

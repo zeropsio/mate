@@ -178,33 +178,42 @@ export function useCrewValue(
 }
 
 /**
- * The crew that built a Draft (`crewOfDraft`), of every crew of the Mate, by `repo#number`, the
- * same object while it is the same crew: a Draft's card reads it and is not drawn again on every
- * frame of the crew's run.
+ * The crew that built a Draft (`crewOfDraft`), of every crew of the Mate, by its number and the
+ * crew its conversation's reports lead to it (`""` for none), the same object while it is the same
+ * crew: a Draft's card reads it and is not drawn again on every frame of the crew's run.
  */
 const crewOfDraftAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.family((number: number) =>
-    Atom.make((get): ProcessCrew | undefined =>
-      crewOfDraft(
-        get(crewsOfMateAtom(environmentId)).flatMap(({ crew }) =>
-          crew.snapshot === null ? [] : [crew.snapshot],
+    Atom.family((builtBy: string) =>
+      Atom.make((get): ProcessCrew | undefined =>
+        crewOfDraft(
+          get(crewsOfMateAtom(environmentId)).flatMap(({ crew }) =>
+            crew.snapshot === null ? [] : [crew.snapshot],
+          ),
+          { number },
+          builtBy === "" ? undefined : builtBy,
         ),
-        { number },
-      ),
-    ).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:crew-of-draft")),
+      ).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:crew-of-draft")),
+    ),
   ),
 );
 const NO_CREW_OF_DRAFT_ATOM = Atom.make<ProcessCrew | undefined>(undefined).pipe(
   Atom.withLabel("zerops:crew-of-draft-empty"),
 );
 
-/** The crew whose run worked in a Draft; `undefined` for a Draft the Mate built alone. */
+/**
+ * The crew whose run worked in a Draft, or whose report in this conversation leads to it
+ * (`builtBy`); `undefined` for a Draft the Mate built alone.
+ */
 export function useCrewOfDraft(
   environmentId: EnvironmentId | null,
   draft: { readonly number: number },
+  builtBy: string | undefined,
 ): ProcessCrew | undefined {
   return useAtomValue(
-    environmentId === null ? NO_CREW_OF_DRAFT_ATOM : crewOfDraftAtom(environmentId)(draft.number),
+    environmentId === null
+      ? NO_CREW_OF_DRAFT_ATOM
+      : crewOfDraftAtom(environmentId)(draft.number)(builtBy ?? ""),
   );
 }
 

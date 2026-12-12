@@ -1,5 +1,6 @@
 import type { ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 import { changesLeftIn, type ZeropsTimelineEntry } from "@t3tools/client-runtime/zerops/model";
+import type { CrewRunEnded } from "./useCrewRunEnds";
 import type { MateLimit } from "@t3tools/client-runtime/data";
 /**
  * What every row of the conversation reads from the list around it: shared
@@ -11,7 +12,6 @@ import type { MateLimit } from "@t3tools/client-runtime/data";
  * without importing each other.
  */
 import type {
-  CrewRunEndReceipt,
   EnvironmentId,
   ScopedThreadRef,
   ServerProviderSkill,
@@ -193,9 +193,7 @@ export const TimelineNoticesCtx = createContext<ReadonlyMap<string, Conversation
  * The crew's end reports in the conversation, by the crew-run card each names and by its run, with
  * when each came: a card reads how and when its run ended from here (`useCrewRunEnds`).
  */
-export const TimelineCrewEndsCtx = createContext<
-  ReadonlyMap<string, { readonly receipt: CrewRunEndReceipt; readonly at: string }>
->(new Map());
+export const TimelineCrewEndsCtx = createContext<ReadonlyMap<string, CrewRunEnded>>(new Map());
 /**
  * The changes the conversation's runs left, by number in the order they were first left
  * (`changesLeftIn`): a crew-run card that names no Draft builds in the conversation's own
@@ -207,6 +205,7 @@ export function useChangesLeft(entries: ReadonlyArray<ZeropsTimelineEntry>): Rea
   const key = useMemo(() => [...changesLeftIn(entries)].join(","), [entries]);
   return useMemo(() => new Set(key === "" ? [] : key.split(",").map(Number)), [key]);
 }
+
 export const TimelineRowActivityCtx = createContext<TimelineRowActivityState>(null!);
 /** What runs now, for the Mate at work: its own context, so a pipeline stepping on re-renders that row alone. */
 export const TimelineWorkingCtx = createContext<DockModel | null>(null);

@@ -37,6 +37,7 @@ const input = (
   proposal: { why: "Two builders can do it at once.", goal: "Add a map." },
   crew,
   report: null,
+  answered: new Set(),
   working: new Set(["backend"]),
   mateName: "Fen",
   viewer: OWNER,
@@ -147,7 +148,7 @@ it("AK-REPORTCREW: A crew run card its report settles names the crew the report 
   }).toEqual({ phase: "ended", crew: "Catalogue crew", faces: 0 });
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |   return more.length === 0 ? (only?.number ?? worked) : null; →   return null;
+// witness: packages/client-runtime/src/zerops/crew/crewTaskDraft.ts |     return more.length === 0 ? (only.number ?? worked) : null; →     return null;
 it("AK-REPORTDRAFT: A crew run card names the Draft that holds its work by the one its run worked in, or, once its crew is on another task, by the one open Draft its report says the work went into; a report of work in a tree of its own, in several Drafts, or of nothing added, names none; breaks: a finished task whose crew took another task loses its way to its Draft, or a run that added nothing stands numbered as its Draft", () => {
   const ended = (drafts: ReadonlyArray<{ readonly number?: number }>) => {
     const [first, ...rest] = drafts.map((draft) => ({
@@ -747,12 +748,13 @@ it("AK-NEARLIMIT: A crew run under way comes up on its card with its plan's stop
   }).toEqual({ far: false, plan: true, over: false });
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     : { ...card, meter: crewReportRow(report).meter }; →     : card;
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     meter: card.meter ?? crewReportRow(report).meter, →     meter: card.meter,
 it("AK-ROWMETER: A run's own card in the conversation whose feed no longer counts its pieces counts what its end report says, as the row of a run whose crew is gone does; breaks: the same stopped run reads as a row with no meter where its card stands and 0 of 1 where its crew is gone", () => {
   const {
     key: _key,
     proposal: _proposal,
     report: _report,
+    answered: _answered,
     draftClosed: _closed,
     ...now
   } = input(
@@ -765,10 +767,10 @@ it("AK-ROWMETER: A run's own card in the conversation whose feed no longer count
     end: { kind: "not-finished", holding: [{ task: "Footer line", copy: "Bram" }] },
     landed: [],
   };
-  expect([crewRunNow(now)?.meter ?? null, crewRunNow(now, stopped)?.meter ?? null]).toEqual([
-    null,
-    { segments: ["left"], done: 0, total: 1 },
-  ]);
+  expect([
+    crewRunNow(now)?.meter ?? null,
+    crewRunNow(now, { report: stopped, answered: new Set() })?.meter ?? null,
+  ]).toEqual([null, { segments: ["left"], done: 0, total: 1 }]);
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts | const held = crew?.attention.find((each) => each.id === waits.needId); → const held = crew?.attention.find((each) => each.id === waits.face);

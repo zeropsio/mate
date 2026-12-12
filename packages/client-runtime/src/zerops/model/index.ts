@@ -31,6 +31,7 @@ export {
 export { deriveZeropsThreadModel } from "./deriveThreadModel.ts";
 export {
   changeRefusalNotice,
+  changesLeftByTurn,
   changesLeftIn,
   handedChangeOfCall,
   readyDraftOfCall,

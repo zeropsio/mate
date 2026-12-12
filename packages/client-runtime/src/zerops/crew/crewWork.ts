@@ -24,16 +24,17 @@ function crewOf(snapshot: CrewSnapshot): ProcessCrew {
 
 /**
  * The crew that built a Draft: of the Mate's crews, the one whose last run worked in it, by its
- * change's number; `undefined` for a Draft no crew's run names (a run that opened its own records
- * none).
+ * change's number, else the one whose report leads to it (`builtBy`, `crewOfReportedDraft`: a run
+ * on main whose work the Mate put in it); `undefined` for a Draft neither names.
  */
 export function crewOfDraft(
   crews: ReadonlyArray<CrewSnapshot>,
   draft: { readonly number: number },
+  builtBy?: string,
 ): ProcessCrew | undefined {
-  const built = crews.find((snapshot) => {
-    const worked = snapshot.run?.draft;
-    return snapshot.crew !== null && worked !== undefined && worked.number === draft.number;
-  });
+  const standing = crews.filter((snapshot) => snapshot.crew !== null);
+  const built =
+    standing.find((snapshot) => snapshot.run?.draft?.number === draft.number) ??
+    (builtBy === undefined ? undefined : standing.find((snapshot) => snapshot.crewId === builtBy));
   return built === undefined ? undefined : crewOf(built);
 }
