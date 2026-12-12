@@ -258,10 +258,18 @@ function runClockOf(
 ): Pick<ZeropsAgentActivity, "runSince" | "clockRunId"> {
   if (!ON_A_RUN.has(activity.kind)) return {};
   const runningTurn = turn?.state === "running" ? turn : undefined;
-  const onItsOwn = row?.state.kind === "working" && row.state.waitsOnHelpers;
+  // The followed conversation's shell says the same as the row: its turn ended, its work went on
+  // alone when that turn completed.
+  const rowOnItsOwn = row?.state.kind === "working" && row.state.waitsOnHelpers;
+  const onItsOwn =
+    row === undefined ? activity.waitsOnHelpers === true && turn?.state !== "running" : rowOnItsOwn;
   const runId =
     row === undefined
-      ? runningTurn?.turnId
+      ? onItsOwn
+        ? turn == null
+          ? undefined
+          : `${turn.turnId}#on`
+        : runningTurn?.turnId
       : onItsOwn
         ? `${row.latestRun?.id ?? row.conversationId}#on`
         : row.activeRunId;
@@ -275,7 +283,9 @@ function runClockOf(
   }
   const startedAt =
     row === undefined
-      ? runningTurn?.startedAt
+      ? onItsOwn
+        ? turn?.completedAt
+        : runningTurn?.startedAt
       : row.state.kind === "working"
         ? DateTime.formatIso(DateTime.makeUnsafe(row.state.since))
         : undefined;

@@ -201,7 +201,12 @@ export type MateRowReply =
       /** Muted at rest, the second ink unread, full ink as a question, red as an error. */
       readonly tone: "muted" | "ink-2" | "ink" | "failed" | "attention";
     }
-  | { readonly kind: "live"; readonly words: string }
+  | {
+      readonly kind: "live";
+      readonly words: string;
+      /** Its turn over, what still runs for it (`backgroundWorkWords`): the menu line says it. */
+      readonly runsOn?: true;
+    }
   | { readonly kind: "pending" }
   /**
    * The line told as holding words still to come, drawn at rest: its place kept, so a socket
@@ -374,6 +379,7 @@ export function mateRowView(
         return view(
           {
             kind: "live",
+            runsOn: true,
             words:
               activity.backgroundWork === undefined
                 ? nowLineWords({ kind: "after" })

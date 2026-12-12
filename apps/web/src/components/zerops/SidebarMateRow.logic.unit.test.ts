@@ -470,6 +470,39 @@ it("MN-RUNWORDS: A Mate at work with no step relayed says its own last words whe
   ).toEqual({ kind: "pending" });
 });
 
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts |   if (reply?.kind === "live" && reply.runsOn === true) return { kind: "reply", tone: undefined }; →   if (reply?.kind === "live" && reply.runsOn === true && askLine === undefined) return { kind: "reply", tone: undefined };
+it("MN-RUNSON: A Mate whose turn ended while its helper works on names that helper's work on its menu line, from the same server words the conversation's band reads, with the work's clock; breaks: the row reads the person's own ask for the minutes a helper works (R10, Lux 12-12)", () => {
+  const helping = lineActivity({
+    kind: "working",
+    face: "working",
+    waitsOnHelpers: true,
+    runSince: "2026-12-12T19:30:08.000Z",
+    backgroundWork: {
+      items: [
+        { title: "Per-file review", of: "helper", since: Date.parse("2026-12-12T19:30:08.000Z") },
+      ],
+      count: 1,
+      helpers: 1,
+    },
+  });
+  const view = mateRowView(helping, "working");
+  expect(view.reply).toEqual({
+    kind: "live",
+    runsOn: true,
+    words: "Waiting for its helper: Per-file review",
+  });
+  expect(view.slot).toEqual({ kind: "clock", since: "2026-12-12T19:30:08.000Z" });
+  expect(
+    mateLineOf({
+      outsideHq: false,
+      noContainer: false,
+      mine: true,
+      view,
+      askLine: { kind: "ask", text: "Make the header blue", by: "You" },
+    }),
+  ).toEqual({ kind: "reply", tone: undefined });
+});
+
 // witness: apps/web/src/components/zerops/mateFaceLine.logic.ts |   if (askLine?.kind === "ask" && askLine.sent === true) return { kind: "ask" }; →   if (askLine?.kind === "ask" && askLine.sent === true && reply === undefined) return { kind: "ask" };
 it("MN-SENTLAST: What this browser just sent stands as the menu line over the reply it answers, before its conversation catches up; breaks: on each send the line flashes back to the Mate's previous reply", () => {
   const row = { outsideHq: false, noContainer: false, mine: true } as const;

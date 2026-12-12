@@ -52,6 +52,13 @@ export interface DockHelpersLine {
   readonly now: string | null;
 }
 
+/** The server's names for the work that outlived the turn, as the menu row reads them. */
+type WorkItems = ReadonlyArray<{
+  readonly title: string | null;
+  readonly of: "helper" | "mate";
+  readonly since: number;
+}>;
+
 /** A task the Mate runs in the background — a shell, a watch loop — not a helper. */
 export interface DockBackgroundTask {
   readonly id: string;
@@ -306,6 +313,26 @@ function backgroundRunning(
   );
 }
 
+/**
+ * The jobs its helpers left running after their own end: a helper's job outlives the helper that
+ * started it (a helper started a four-minute wait and reported at once), and no helper stands for
+ * it. The Mate's own jobs stand on the run that sent them (CS34).
+ */
+function helperJobsBand(work: WorkItems): DockModel["background"] {
+  return backgroundGroup(
+    work
+      .filter((item) => item.of === "helper")
+      .map((job, index) => ({
+        id: `helper-job-${index}-${job.since}`,
+        title: job.title ?? "A helper's job",
+        state: "running",
+        turnId: null,
+        startedAt: new Date(job.since).toISOString(),
+        endedAt: null,
+      })),
+  );
+}
+
 function backgroundGroup(tasks: ReadonlyArray<DockBackgroundTask>): DockModel["background"] {
   return tasks.length === 0
     ? null
@@ -461,6 +488,8 @@ export function deriveDock(input: {
   readonly backgroundTasks?: ReadonlyArray<DockBackgroundTask>;
   /** The server's word on work that outlived the turn. */
   readonly backgroundLiveness?: "working" | "monitoring" | null;
+  /** What that work is, in the server's words the menu row reads (`backgroundWork`'s items). */
+  readonly work?: WorkItems | undefined;
   /** The jobs the server holds live (`~/zerops/runSteps/liveJobs`): a running one it does not is lost. */
   readonly liveJobs?: LiveJobs | null;
   /** The thread is held by a usage limit: when it resets, if known. */
@@ -501,7 +530,8 @@ export function deriveDock(input: {
       operations: [],
       helpers,
       tasks: null,
-      background: null,
+      background:
+        helpers === null && afterTurn === "working" ? helperJobsBand(input.work ?? []) : null,
       pause: null,
     };
   }

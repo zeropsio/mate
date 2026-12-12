@@ -168,3 +168,25 @@ it("CS-HELPER-NOW: The one helper at work after its turn says what it does now o
   expect(dockFor(ended, false)?.helpers?.now).toContain("faq.js");
   expect(dockFor([...ended, activity("tests", "09:13")], false)?.helpers?.now).toBeNull();
 });
+
+// witness: apps/web/src/components/chat/conversationDock.logic.ts |       .filter((item) => item.of === "helper") →       .filter((item) => item.of !== null)
+it("CS-HELPER-JOB: After its turn, a job a finished helper left running stands in the tray as running, by the server's name for it, while the Mate's own jobs stay on their run; breaks: the tray is empty and the conversation reads only \"Background job finished\" while the helper's wait still runs (Lux 12-12)", () => {
+  const since = Date.parse(at("09:12"));
+  const after = (of: "helper" | "mate") =>
+    deriveDock({
+      timelineEntries: [],
+      isWorking: false,
+      runningTurnId: null,
+      turnStartedAt,
+      plan: null,
+      pause: null,
+      agentPanelModel: deriveAgentPanelModel({ agents: foldSubagentActivities([], {}) }),
+      backgroundLiveness: "working",
+      work: [{ title: "Wait 240 seconds", of, since }],
+    })?.background ?? null;
+  expect(after("helper")).toMatchObject({
+    running: 1,
+    tasks: [{ title: "Wait 240 seconds", state: "running", startedAt: at("09:12") }],
+  });
+  expect(after("mate")).toBeNull();
+});

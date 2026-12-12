@@ -210,7 +210,9 @@ export function mateLineOf(input: {
  * message — the Mate's own words plain, the person's led by whose they are (`mateAsker`), an unsent
  * draft led by the unsent mark — unless it cannot answer at all, when the line says that: its sign-in, or
  * its usage limit. Never its Work, a step, a status or a cue to the reader: the face, the dot and
- * Needs you say those.
+ * Needs you say those. Its turn over and its helpers or jobs running on, it says what runs: its last
+ * message is read, and nothing else on the menu names that work (R10: twelve minutes of a helper's work under
+ * the person's own ask).
  */
 function mateLastMessage(input: {
   readonly view: Pick<MateRowView, "state" | "reply" | "slot">;
@@ -247,6 +249,7 @@ function mateLastMessage(input: {
     return { kind: "reply", tone };
   }
   if (reply?.kind === "held") return { kind: "reply", tone: undefined };
+  if (reply?.kind === "live" && reply.runsOn === true) return { kind: "reply", tone: undefined };
   // The person wrote last, its answer still to come: their words.
   if (askLine !== undefined) return { kind: "ask" };
   // A new Mate setting up says so in the person's words: nobody asked it anything.

@@ -4268,6 +4268,7 @@ function ConversationView(props: ChatViewProps) {
   const latestTurnStartedAt = activeLatestTurn?.startedAt ?? activeLatestTurn?.requestedAt ?? null;
   const dockTurnStartedAt = (isWorking ? activeWorkStartedAt : null) ?? latestTurnStartedAt;
   const helpersAwaySince = mateAway?.since ?? null;
+  const afterTurnWork = activeThreadShell?.backgroundWork?.items;
   // What runs while the Mate works — deploys, helpers, the task list — shown
   // in the conversation's working component, under the live line it belongs to.
   const dockModel = useMemo(
@@ -4283,6 +4284,7 @@ function ConversationView(props: ChatViewProps) {
         plan: activePlan ?? null,
         backgroundTasks,
         backgroundLiveness: afterTurnLiveness,
+        work: afterTurnWork,
         liveJobs,
         // The server's own pause when it keeps one; the thread's last words otherwise.
         pause: limit.kind === "limited" ? { resetsAt: limit.resetsAt } : null,
@@ -4301,6 +4303,7 @@ function ConversationView(props: ChatViewProps) {
       activePlan,
       backgroundTasks,
       afterTurnLiveness,
+      afterTurnWork,
       limit,
     ],
   );
