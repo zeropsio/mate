@@ -853,6 +853,12 @@ export function LimitContinue({
   );
 }
 
+/** Another agent the work a usage limit holds can go on with now, and the press that does it. */
+export interface ContinueOn {
+  readonly agent: string;
+  readonly press: () => void;
+}
+
 /**
  * A usage limit as one calm pause, quiet once the Mate picked up again — however many attempts
  * the limit refused. While it holds the thread it is a box across the conversation's column, as
@@ -868,7 +874,7 @@ export function PauseBlock({
   serverPause,
   limit = NO_MATE_LIMIT,
   onContinue = null,
-  onSwitchAccount = null,
+  continueOn = null,
   triesBeforeReset = false,
   blockedByAnswer = false,
   stage = true,
@@ -884,10 +890,11 @@ export function PauseBlock({
   readonly limit?: MateLimit;
   readonly onContinue?: (() => void) | null;
   /**
-   * Opens the Mate's page, whose agents sign in to another account, while the limit holds: the
-   * way on before the reset (Karel 12-10). Null where the person may not change its agents.
+   * The way on before the reset: "Continue on Codex" switches the conversation to
+   * that agent and continues the work on it, in one press. Null where no other agent would
+   * answer, or the person may not change its agent.
    */
-  readonly onSwitchAccount?: (() => void) | null;
+  readonly continueOn?: ContinueOn | null;
   /**
    * The Mate's engine tries the provider itself and pauses again if it still refuses: Continue
    * asks it before a known reset too (the limit may be gone early: another account signed in).
@@ -935,11 +942,11 @@ export function PauseBlock({
                 : autoResume
                   ? `${speaker.name} will try again automatically at ${resetWords}.`
                   : `It resets ${resetWords}. Automatic continuation is off.`;
-  // The way on before the reset: the Mate's agents, where another agent or account signs in.
-  const switchAccount =
-    history || onSwitchAccount === null ? null : (
-      <Button onClick={onSwitchAccount} size="sm" variant="ghost">
-        Use another agent
+  // The way on before the reset: the same work, on another agent.
+  const continueOnPress =
+    history || continueOn === null ? null : (
+      <Button onClick={continueOn.press} size="sm" variant="ghost">
+        {`Continue on ${continueOn.agent}`}
       </Button>
     );
   const actions = !resumed ? (
@@ -949,14 +956,14 @@ export function PauseBlock({
           Respond to {speaker.name}'s pending request before continuing.
         </Text>
       ) : null}
-      {onContinue === null && !blockedByAnswer && switchAccount === null ? null : (
+      {onContinue === null && !blockedByAnswer && continueOnPress === null ? null : (
         <div className="flex flex-wrap items-center justify-center gap-2">
           {onContinue === null && !blockedByAnswer ? null : (
             <Button size="sm" variant="ghost" disabled={blockedByAnswer} onClick={press}>
               Continue
             </Button>
           )}
-          {switchAccount}
+          {continueOnPress}
         </div>
       )}
     </div>
@@ -1036,9 +1043,9 @@ export function PauseBlock({
                 </Text>
               ) : null}
             </div>
-            {onContinue === null && !blockedByAnswer && switchAccount === null ? null : (
+            {onContinue === null && !blockedByAnswer && continueOnPress === null ? null : (
               <div className="flex min-w-0 flex-wrap justify-end gap-2">
-                {switchAccount}
+                {continueOnPress}
                 {onContinue === null && !blockedByAnswer ? null : (
                   <Button disabled={blockedByAnswer} onClick={press} size="sm" variant="secondary">
                     Continue

@@ -1529,7 +1529,7 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
               timestampFormat="24-hour"
               serverPause={{ resetsAt: "2026-10-08T12:00:00Z", autoResume: false }}
               onContinue={() => go("conversation")}
-              onSwitchAccount={() => go("signin")}
+              continueOn={{ agent: "Codex", press: () => go("conversation") }}
             />
           </div>
         ) : state.id === "limit-card" ? (
@@ -1543,7 +1543,7 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
               }}
               nowMs={Date.parse("2026-10-08T08:00:00Z")}
               onContinue={() => undefined}
-              onSwitchAccount={() => undefined}
+              continueOn={{ agent: "Codex", press: () => undefined }}
               row={{
                 kind: "pause",
                 id: "limit-card",

@@ -1,7 +1,7 @@
 /**
  * Whether an agent's account is at its usage limit, until when, and how a person reads it: the
- * composer's model control and its menu, the picker's rail and the agents' settings rows read
- * these answers. The fact is the account's, as its
+ * composer's model control and its menu, the picker's rail, the agents' settings rows and the limit
+ * pause's way on with another agent all read these answers. The fact is the account's, as its
  * provider reports its windows (`usageLimitedUntil`); a conversation's pause, which lifts when its
  * work goes on with another agent, never stands in for it.
  *
@@ -13,6 +13,7 @@ import { useMemo } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatUpcomingTimestamp } from "~/timestampFormat";
+import { isProviderInstancePickerReady, type ProviderInstanceEntry } from "../../providerInstances";
 
 /** The reader's clock for a limit: now, and a reset written as they read a coming moment. */
 export interface AgentLimitClock {
@@ -61,4 +62,27 @@ export function agentUsageLimitLines(
   return Object.fromEntries(
     [...limits].map(([agent, until]) => [agent, `At its usage limit until ${clock.until(until)}`]),
   );
+}
+
+/**
+ * The agent work a usage limit holds goes on with, on its default model: the first, in the
+ * picker's order, that is not the one the conversation runs on, that the picker offers and the
+ * reader can run, and whose own account is not at its limit too. None where no other agent would
+ * answer: then the pause offers no such press.
+ */
+export function continueOnAgent(
+  entries: ReadonlyArray<ProviderInstanceEntry>,
+  current: string | null,
+  runnable: (entry: ProviderInstanceEntry) => boolean,
+  now: number,
+) {
+  for (const entry of entries) {
+    if (entry.instanceId === current || !isProviderInstancePickerReady(entry) || !runnable(entry))
+      continue;
+    if (usageLimitedUntil(entry.snapshot.usageLimits, now) !== null) continue;
+    const model = (entry.models.find((each) => each.isDefault) ?? entry.models[0])?.slug;
+    if (model !== undefined)
+      return { instanceId: entry.instanceId, name: entry.displayName, model } as const;
+  }
+  return null;
 }

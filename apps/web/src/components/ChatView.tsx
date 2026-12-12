@@ -13,7 +13,6 @@ import {
   type AgentRefusalSource,
 } from "@t3tools/client-runtime/data";
 import { useAgentAdmissionPlacement } from "../zerops/AgentAdmissionComposition";
-import { useMateSettingsLocation } from "./settingsNext/mates/useMateSettingsLocation";
 import { AgentAdmissionExplanation } from "./chat/AgentAdmissionExplanation";
 import { RUN_END_PRESSES } from "./chat/runCard.logic";
 import {
@@ -277,6 +276,7 @@ import {
   NO_PROVIDER_MODEL_SELECTION,
   sortProviderInstanceEntries,
 } from "../providerInstances";
+import { continueOnAgent } from "./chat/agentUsageLimit";
 import {
   useClientSettings,
   useClientSettingsHydrated,
@@ -2904,11 +2904,6 @@ function ConversationView(props: ChatViewProps) {
       ? undefined
       : zeropsMateAt(zeropsMates, activeThreadEnvironmentId);
   const viewGroupId = chromeMate?.kind === "mate" ? chromeMate.mate.groupId : undefined;
-  // Where a limit card sends the person to sign the Mate's agent in to another account.
-  const mateSettings = useMateSettingsLocation(
-    viewGroupId,
-    chromeMate?.kind === "mate" ? chromeMate.mate.projectId : undefined,
-  );
   const resolveDraftAddress = useDraftAddresses(
     activeThreadRef,
     viewGroupId,
@@ -5194,6 +5189,29 @@ function ConversationView(props: ChatViewProps) {
     }
     sendAsPerson(activeThreadKey, "Continue the work that was paused.");
   };
+  // The pause's other way on: the conversation switches to another agent the reader can run whose
+  // account has room, and the work the limit holds goes on with it, in one press.
+  const continueOnTarget = continueOnAgent(
+    providerInstanceEntries,
+    activeThread?.modelSelection.instanceId ?? null,
+    (entry) => zeropsIsAgentRunnable(entry.instanceId),
+    Date.now(),
+  );
+  const usageContinueOn = async (target: NonNullable<typeof continueOnTarget>) => {
+    if (activeThread === undefined) return;
+    const assigned = await updateThreadMetadata({
+      environmentId: activeThread.environmentId,
+      input: {
+        threadId: activeThread.id,
+        modelSelection: { instanceId: target.instanceId, model: target.model },
+      },
+    });
+    if (!AsyncResult.isSuccess(assigned)) return;
+    void continueAfterLimit({
+      environmentId: activeThread.environmentId,
+      input: { threadId: activeThread.id },
+    });
+  };
   // A run that broke off, tried again: the person's message asking for it, sent as a press.
   const tryAgain = () => {
     if (activeThreadKey === null) return;
@@ -5212,6 +5230,7 @@ function ConversationView(props: ChatViewProps) {
   const handed = useStableHandlers({
     restartContinue,
     usageContinue,
+    usageContinueOn,
     withdrawHeldMessage: onWithdrawHeldMessage,
     tryAgain,
     aimMessage,
@@ -5826,10 +5845,18 @@ function ConversationView(props: ChatViewProps) {
                         watching || isWorking || isSendBusy || queueBlockedByPendingRequest
                           ? null
                           : handed.usageContinue,
-                      onSwitchAccount:
-                        watching || mateSettings === null
+                      continueOn:
+                        watching ||
+                        isWorking ||
+                        isSendBusy ||
+                        queueBlockedByPendingRequest ||
+                        !engineConversation ||
+                        continueOnTarget === null
                           ? null
-                          : () => void navigate(mateSettings),
+                          : {
+                              agent: continueOnTarget.name,
+                              press: () => void handed.usageContinueOn(continueOnTarget),
+                            },
                       usageContinueTries: engineConversation,
                       onWithdrawHeldMessage:
                         !watching && engineConversation ? handed.withdrawHeldMessage : null,

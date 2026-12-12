@@ -541,7 +541,7 @@ function PauseTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "pause" }
         mate={ctx.pauseStage?.mate ?? null}
         nowMs={Date.now()}
         onContinue={row.id === ctx.livePauseId ? (ctx.onUsageContinue ?? null) : null}
-        onSwitchAccount={row.id === ctx.livePauseId ? (ctx.onSwitchAccount ?? null) : null}
+        continueOn={row.id === ctx.livePauseId ? (ctx.continueOn ?? null) : null}
         triesBeforeReset={ctx.usageContinueTries === true}
         limit={row.id === ctx.livePauseId ? (ctx.limit ?? NO_MATE_LIMIT) : NO_MATE_LIMIT}
         blockedByAnswer={row.id === ctx.livePauseId && ctx.queueBlockedByAnswer === true}

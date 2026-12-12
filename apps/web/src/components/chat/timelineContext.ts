@@ -22,7 +22,12 @@ import type { AgentPanelModel } from "@t3tools/client-runtime/state/subagentRunt
 import { createContext, useMemo } from "react";
 import type { ConversationNotice } from "./ConversationRows";
 
-import type { ConversationSpeaker, ServerUsagePause, PauseBlock } from "./ConversationRows";
+import type {
+  ContinueOn,
+  ConversationSpeaker,
+  ServerUsagePause,
+  PauseBlock,
+} from "./ConversationRows";
 import type { DockModel } from "./conversationDock.logic";
 import type { HelperGroup } from "./helperGroups.logic";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
@@ -114,8 +119,8 @@ export interface TimelineRowSharedState {
     | ((interruption: import("@t3tools/contracts").MateInterruption) => void)
     | null;
   onUsageContinue?: (() => void) | null;
-  /** Opens the Mate's page, where its agents sign in to another account; null where it may not. */
-  onSwitchAccount?: (() => void) | null;
+  /** The live pause's other way on: its work on another agent (`PauseBlock`'s `continueOn`). */
+  continueOn?: ContinueOn | null;
   /** The Mate's engine tries the provider on Continue before a known reset too. */
   usageContinueTries?: boolean;
   /** Sends the person's "Try again" (a broke-off latest run's press); null where they may not send. */

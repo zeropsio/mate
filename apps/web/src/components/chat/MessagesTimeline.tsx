@@ -134,6 +134,7 @@ import type { HelperGroup } from "./helperGroups.logic";
 import {
   NoticeAnnouncer,
   type ConversationNotice,
+  type ContinueOn,
   type ServerUsagePause,
 } from "./ConversationRows";
 import { CrewTimelineContext } from "../zerops/crew/CrewTaskCard";
@@ -300,7 +301,7 @@ interface MessagesTimelineProps {
     | ((interruption: import("@t3tools/contracts").MateInterruption) => void)
     | null;
   onUsageContinue?: (() => void) | null;
-  onSwitchAccount?: (() => void) | null;
+  continueOn?: ContinueOn | null;
   usageContinueTries?: boolean;
   onWithdrawHeldMessage?: ((messageId: string, runId: string) => void) | null;
   /** Who the person's messages are headed with (`TimelineRowSharedState.asker`). */
@@ -392,7 +393,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   interruption = null,
   onRestartContinue = null,
   onUsageContinue = null,
-  onSwitchAccount = null,
+  continueOn = null,
   usageContinueTries = false,
   onWithdrawHeldMessage = null,
   onTryAgain = null,
@@ -983,7 +984,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       interruption,
       onRestartContinue,
       onUsageContinue,
-      onSwitchAccount,
+      continueOn,
       usageContinueTries,
       onWithdrawHeldMessage,
       onTryAgain,
@@ -1035,7 +1036,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       interruption,
       onRestartContinue,
       onUsageContinue,
-      onSwitchAccount,
+      continueOn,
       usageContinueTries,
       onWithdrawHeldMessage,
       onTryAgain,

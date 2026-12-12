@@ -1,7 +1,8 @@
 import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { agentUsageLimitLines, type AgentLimitClock } from "./agentUsageLimit";
+import { deriveProviderInstanceEntries } from "../../providerInstances";
+import { agentUsageLimitLines, continueOnAgent, type AgentLimitClock } from "./agentUsageLimit";
 
 const now = Date.parse("2026-12-12T10:00:00.000Z");
 const clock: AgentLimitClock = { now, until: (iso) => `<${iso}>` };
@@ -40,6 +41,22 @@ const agent = (driver: string, patch: Partial<ServerProvider> = {}): ServerProvi
   slashCommands: [],
   skills: [],
   ...patch,
+});
+
+// witness: apps/web/src/components/chat/agentUsageLimit.ts |     if (usageLimitedUntil(entry.snapshot.usageLimits, now) !== null) continue; →     if (false) continue;
+it("CS-CONTINUEON: Work a usage limit holds goes on with the first other agent the picker offers and the reader can run whose account has room, on its default model, and with none where no other agent would answer; breaks: Use another agent leads to a page where nothing runs the work, or onto an agent at its limit too", () => {
+  const entries = deriveProviderInstanceEntries([
+    agent("claudeAgent", { usageLimits: usedUp }),
+    agent("cursor", { usageLimits: usedUp }),
+    agent("grok"),
+    agent("opencode", { enabled: false }),
+    agent("codex"),
+  ]);
+  const runnable = (entry: { readonly instanceId: string }) => entry.instanceId !== "grok";
+  expect([
+    continueOnAgent(entries, "claudeAgent", runnable, now)?.model,
+    continueOnAgent(entries.slice(0, 2), "claudeAgent", runnable, now),
+  ]).toEqual(["codex-default", null]);
 });
 
 // witness: apps/web/src/components/chat/agentUsageLimit.ts |   if (pause !== undefined && !limits.has(pause.agent)) limits.set(pause.agent, pause.until); →   if (false) limits.set(pause.agent, pause.until);
