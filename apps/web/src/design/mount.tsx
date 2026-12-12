@@ -454,7 +454,6 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
     registry.set(mateFeedReadsAtom, {
       data: store.data,
       hold: holdNothing,
-      revalidate: ignore,
       retry: ignore,
       onClose: store.onClose,
     });

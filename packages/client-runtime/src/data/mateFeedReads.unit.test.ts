@@ -1,0 +1,77 @@
+import type { CrewFiles } from "@t3tools/contracts";
+import { expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Stream from "effect/Stream";
+import { AtomRegistry } from "effect/reactivity";
+import { settle } from "./__fixtures__/zeropsWire.ts";
+import { makeMateFeeds, type MateFeedEvent } from "./adapters/mateFeeds.ts";
+import type { MateFeedKey } from "./families/mateFeeds.ts";
+import { mateFeedReadsAtom, readMateFeed } from "./mateFeedReads.ts";
+import { makeAccountStore } from "./store.ts";
+import type { StreamFault } from "./streamMachine.ts";
+
+const crewFiles: MateFeedKey<"mateCrewFiles"> = {
+  family: "mateCrewFiles",
+  environmentId: "mate",
+  input: { crewId: "crew5" },
+};
+const home = (brief: string): CrewFiles => ({
+  crewId: "crew5",
+  files: [{ path: "brief.md", content: brief }],
+});
+
+/** A Mate whose files read answers `answer` each time it is asked. */
+const mateAnswering = () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const mate: { answer: CrewFiles | StreamFault } = { answer: home("") };
+  const feeds = makeMateFeeds({
+    store,
+    wire: {
+      open: () =>
+        Stream.concat(
+          Stream.make<readonly MateFeedEvent[]>({ kind: "session" }),
+          "outcome" in mate.answer
+            ? Stream.fail(mate.answer)
+            : Stream.make<readonly MateFeedEvent[]>({ kind: "value", value: mate.answer }),
+        ),
+    },
+  });
+  registry.set(mateFeedReadsAtom, { data: store.data, ...feeds });
+  return { registry, mate };
+};
+
+/** One press's read, as far as it got once the Mate answered. */
+const press = (registry: AtomRegistry.AtomRegistry) =>
+  Effect.gen(function* () {
+    const read = yield* Effect.forkChild(readMateFeed(registry, crewFiles));
+    yield* settle;
+    const answered = read.pollUnsafe();
+    if (answered === undefined) {
+      yield* Fiber.interrupt(read);
+      return "unanswered";
+    }
+    return Exit.isSuccess(answered) ? answered.value : "failed";
+  });
+
+// witness: packages/client-runtime/src/data/mateFeedReads.ts |       host.retry(key); →       host.revalidate(key);
+it.effect(
+  "ST-PRESSREAD: A press that reads a Mate's crew home asks the Mate again, so a refusal the Mate gave an earlier press is never this press's answer; breaks: after one refused read (a socket closing at a Mate's reload), every later Start of a crew run fails at once without asking, the crew's brief is never saved, and the press says the Mate went away",
+  () =>
+    Effect.gen(function* () {
+      const { registry, mate } = mateAnswering();
+      mate.answer = home("Add a Credits section.");
+      expect(yield* press(registry)).toEqual(home("Add a Credits section."));
+
+      mate.answer = { outcome: "authoritative-denial", message: "Missing required scope." };
+      expect(yield* press(registry)).toBe("failed");
+
+      mate.answer = home("Add a second credits line.");
+      expect([yield* press(registry), yield* press(registry)]).toEqual([
+        home("Add a second credits line."),
+        home("Add a second credits line."),
+      ]);
+    }),
+);

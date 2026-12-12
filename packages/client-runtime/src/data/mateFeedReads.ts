@@ -12,7 +12,6 @@ import type { FailureReason, StaleReason } from "../zerops/knowledge/index.ts";
 interface MateFeedReads {
   readonly data: AccountStore["data"];
   readonly hold: ReturnType<typeof makeMateFeeds>["hold"];
-  readonly revalidate: ReturnType<typeof makeMateFeeds>["revalidate"];
   readonly onClose: ReturnType<typeof makeMateFeeds>["onClose"];
   readonly retry: ReturnType<typeof makeMateFeeds>["retry"];
 }
@@ -93,7 +92,11 @@ function mateFeedFailure(failure: FailureReason | StaleReason): MateFeedReadFail
           : "The Mate could not report this detail.",
   });
 }
-/** Reads through the same demanded family. Refusals remain final until explicit retry. */
+/**
+ * A person's press reading the Mate through the same demanded family: the person's again, so it
+ * asks the Mate again over a refusal the feed keeps (`retry`), and answers with what that asking
+ * got, never with what the feed held while it asked.
+ */
 export function readMateFeed<F extends MateFeedFamily>(
   registry: AtomRegistry.AtomRegistry,
   key: MateFeedKey<F>,
@@ -105,7 +108,7 @@ export function readMateFeed<F extends MateFeedFamily>(
         return yield* Effect.fail(new MateFeedReadFailed({ message: "The account is not ready." }));
       const release = host.hold(key);
       yield* Effect.addFinalizer(() => Effect.sync(release));
-      host.revalidate(key);
+      host.retry(key);
       let unlisten = () => {};
       let unlistenClose = () => {};
       yield* Effect.addFinalizer(() =>
@@ -122,6 +125,9 @@ export function readMateFeed<F extends MateFeedFamily>(
         unlisten = registry.subscribe(
           atom,
           (read) => {
+            const phase = read.evidence?.stream.phase;
+            // Its own asking is under way: a refusal or value held from before is no answer.
+            if (phase === "connecting" || phase === "baselining") return;
             if (read.state === "known" && read.freshness.kind === "settled")
               resume(Effect.succeed(read.value));
             else if (read.state === "failed") resume(Effect.fail(mateFeedFailure(read.failure)));
