@@ -135,7 +135,7 @@ const started: ReadonlyArray<Command> = [
 ];
 
 // witness: apps/server/src/engine/domain/decide.settings.ts | const keepsThread = carried && current.driver === command.driver && command.resumes; → const keepsThread = carried && command.resumes;
-it("ED90: Before the conversation starts a person may pick any agent; after it started, another driver, or an instance whose sessions do not resume the old one's, takes it over: a line marks where, and its next run opens a session on a new thread", () => {
+it("ED90: Before the conversation starts a person may pick any agent; after it started, another driver, or an instance whose sessions do not resume the old one's, takes it over, and its next run opens a session on a new thread", () => {
   const before = play([
     { _tag: "AssignAgent", agent: mate },
     choose("codex", "codex"),
@@ -155,18 +155,6 @@ it("ED90: Before the conversation starts a person may pick any agent; after it s
         agent: { instanceId: pick._tag === "ChooseAgent" ? pick.instanceId : "" },
         brief: true,
       },
-      {
-        _tag: "ItemOpened",
-        runId: null,
-        body: {
-          kind: "marker",
-          marker: {
-            kind: "agent-switched",
-            driver: pick._tag === "ChooseAgent" ? pick.driver : "",
-          },
-        },
-      },
-      { _tag: "ItemClosed" },
     ]);
     expect(taken.state.threadGeneration).toBe(2);
   }
@@ -194,6 +182,35 @@ const turnEndedOn = (session: string, run: number): Command => ({
   _tag: "ProviderSignals",
   sessionId: SessionId.make(session),
   signals: [{ kind: "turn-ended", turn: T(run), outcome: { kind: "completed" }, source: "agent" }],
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts |   const switched = state.lastRunDriver !== null && state.lastRunDriver !== session.driver; →   const switched = state.lastRunDriver !== session.driver;
+it("ED-RUNAGENT: Each run records the agent it ran on, its session's driver, and says it switched where the run before it ran on another; the first run and a run on the same agent do not; breaks: a turn's head names the agent it ran on only while the turn before it is loaded", () => {
+  const again = play([...started, send("again"), prepared(2), sentTurn(2)]);
+  expect([again.state.runs[r(1)]?.agent, again.state.runs[r(2)]?.agent]).toEqual([
+    { driver: "claude", switched: false },
+    { driver: "claude", switched: false },
+  ]);
+  const taken = play([
+    ...started,
+    choose("codex", "codex"),
+    send("next"),
+    prepared(2),
+    sessionClosed(),
+    settled(r(2), "session.open", {
+      kind: "ok",
+      value: {
+        sessionId: "s2",
+        driver: "codex",
+        model: "m2",
+        nativeRef: "native-2",
+        capabilities: { steer: false },
+        requestedModel: "m2",
+        instanceId: "codex",
+      },
+    }),
+  ]);
+  expect(taken.state.runs[r(2)]?.agent).toEqual({ driver: "codex", switched: true });
 });
 
 // witness: apps/server/src/engine/domain/decide.runs.ts | delivery === "delivered" && → delivery === "steered" &&

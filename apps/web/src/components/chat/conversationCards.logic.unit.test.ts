@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { TimelineEntry } from "../../session-logic";
 import { changeAnchor, rowCardAnchors } from "./conversationCards.logic";
-import { agentSwitchTurns, deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
+import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
 import { turnRunCards } from "./__fixtures__/runCards";
 
 const at = (time: string) => `2026-03-02T${time}:00.000Z`;
@@ -123,19 +123,27 @@ it("CS33: A release the Mate offers mid-run stands in the conversation only once
   expect(offerRows(false)).toContain("offer-v0.1.1");
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | const first = starts.find((turn) => turn.at >= from && turn.at < until); → const first = starts.find((turn) => turn.at < until);
-it("CS-SWITCHLINE: An agent switch is named on the first turn that began after it and before the next switch, so a pick changed again before sending, or never sent, names no turn; breaks: the turn at 10:02 reads as written on Claude Code, a pick the person changed before sending", () => {
-  const named = agentSwitchTurns(
-    [
-      { id: "to-claude", createdAt: at("10:00") },
-      { id: "to-opencode", createdAt: at("10:01") },
-      { id: "to-codex", createdAt: at("10:05") },
-    ],
-    [
-      { key: "before", startedAt: at("09:30") },
-      { key: "after", startedAt: at("10:02") },
-      { key: "later", startedAt: at("10:03") },
-    ],
-  );
-  expect([...named]).toEqual([["after", "to-opencode"]]);
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |       const name = input.runCards[turn.turnId ?? ""]?.agent; →       const name = input.runCards[turn.turnId ?? ""]?.openerMessageId;
+it("CS-RUNAGENT: A turn's line names the agent its run's card names (`EngineRunCard.agent`), and a turn whose card names none says none; breaks: after a reload a turn written on Grok reads only its time, and after Load earlier turns the same turn reads on Grok", () => {
+  const inTurn = (id: string, time: string, turn: string, text: string): TimelineEntry => {
+    const entry = said(id, time, "assistant", text);
+    return entry.kind === "message"
+      ? { ...entry, message: { ...entry.message, turnId: TurnId.make(turn) } }
+      : entry;
+  };
+  const timelineEntries = [
+    said("ask-1", "10:00", "user", "Add a footer."),
+    inTurn("answer-1", "10:01", "turn-1", "The footer is in."),
+    said("ask-2", "10:02", "user", "Make it darker."),
+    inTurn("answer-2", "10:03", "turn-2", "It is darker now."),
+  ];
+  const cards = turnRunCards(timelineEntries);
+  const agents = deriveMessagesTimelineRows({
+    runCards: { ...cards, "turn-2": { ...cards["turn-2"]!, agent: "Grok" } },
+    isWorking: false,
+    activeTurnStartedAt: null,
+    mate: { name: "Lark", projectId: "p-lark" },
+    timelineEntries,
+  }).flatMap((row) => ("agent" in row && row.agent !== undefined ? [row.agent] : []));
+  expect(agents).toEqual(["Grok"]);
 });

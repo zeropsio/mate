@@ -48,7 +48,6 @@ import {
   isCardAsk,
   type ThreadMessagePreview,
 } from "@t3tools/contracts";
-import { agentNameOf } from "@t3tools/shared/threadStatus";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 
@@ -86,6 +85,7 @@ import {
 } from "../../zerops/work/turnSubject.ts";
 import { rowInterruption } from "./mate/agentActivity.ts";
 import { placedMateName } from "./mate/mateName.ts";
+import { agentNameOf } from "@t3tools/shared/threadStatus";
 import { sameValue } from "./equal.ts";
 import { liveRunActivity } from "../liveRunActivity.ts";
 import { drawnItemId } from "@t3tools/shared/engineItems";
@@ -600,8 +600,6 @@ function workActivities(
 /** A marker in a run, as V1 draws the same event: a compaction, an error, a capture's gap. */
 /** The activity kind of the line where the history import cut a conversation's earlier turns. */
 export const HISTORY_CUT_KIND = "history.cut";
-/** The activity kind of the line where another agent took the conversation over. */
-export const AGENT_SWITCHED_KIND = "agent.switched";
 /** A Draft could not take the task of the run working on it. */
 export const CHANGE_REFUSED_KIND = "change.refused";
 
@@ -698,12 +696,6 @@ function markerActivity(
         item.at,
         item.seq,
       );
-    case "agent-switched": {
-      // Its words are the agent's name alone, which the first turn it writes says on its line
-      // ("Opal on Antigravity · worked 12s"); empty where the record names no agent we know.
-      const name = marker.driver === undefined ? null : agentNameOf(marker.driver);
-      return activity(item.id, AGENT_SWITCHED_KIND, name ?? "", {}, card, item.at, item.seq);
-    }
     case "history-cut":
       // Drawn by the timeline as a line at the conversation's top, never a step of its run.
       return activity(
@@ -1589,6 +1581,11 @@ export interface EngineRunCard {
   /** Calls the active run is waiting on, straight from its open items. */
   readonly liveCalls: ReadonlyArray<EngineLiveCall>;
   readonly openerMessageId?: string;
+  /**
+   * The agent its runs ran on, by its name ("Grok"), where they ran on another agent than the run
+   * before them (`RunAgent.switched`), as the engine says it whichever runs are loaded.
+   */
+  readonly agent?: string;
   readonly state?: ConversationRow["state"];
   /** Its run is at work (`conversationAtWork` of `state`): only the latest run's card can be. */
   readonly atWork?: true;
@@ -1635,6 +1632,7 @@ export const engineRunCards: Projection<
         limitWaits: ReadonlyArray<EngineLimitWait>;
         liveCalls: EngineLiveCall[];
         openerMessageId?: string;
+        agent?: string;
         state?: ConversationRow["state"];
         atWork?: true;
         holdsWork?: true;
@@ -1684,6 +1682,9 @@ export const engineRunCards: Projection<
         }));
       if (card.runs.at(-1)?.state === "ended" && helpers + commands > 0)
         card.waitsOn = { helpers, commands };
+      const ranOn = card.runs.find((run) => run.agent !== undefined)?.agent;
+      const agent = ranOn?.switched === true ? agentNameOf(ranOn.driver) : null;
+      if (agent !== null) card.agent = agent;
       const first = card.runs[0];
       if (first?.trigger.kind !== "person") continue;
       const opener = read.fact(

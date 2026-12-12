@@ -10,7 +10,7 @@ import type { Command } from "./command.ts";
 import { Rejected, type StepBuilder } from "./decide.step.ts";
 import { workLives } from "./decide.lostWork.ts";
 import { misfit } from "./decide.sessions.ts";
-import { rotate, redispatch, actsForSomeone, recordLoose } from "./decide.runs.ts";
+import { rotate, redispatch, actsForSomeone } from "./decide.runs.ts";
 
 /**
  * Why a setting a run needs a new session for waits (V1's words, for every driver): the session it
@@ -84,8 +84,9 @@ export const setRuntimeMode = (b: StepBuilder, runtimeMode: RuntimeMode): void =
 /**
  * A person's pick of another agent. Before the conversation has started, any instance. After, an
  * instance of its driver whose sessions resume the current one's carries the thread over, and the
- * next session resumes it; any other agent takes the conversation over: a line marks where, and
- * its first session is handed a brief of the record as it opens (`AgentAssigned.brief`).
+ * next session resumes it; any other agent takes the conversation over, and its first session is
+ * handed a brief of the record as it opens (`AgentAssigned.brief`). The first run it answers says
+ * so (`RunAgent.switched`).
  */
 export const chooseAgent = (
   b: StepBuilder,
@@ -113,10 +114,4 @@ export const chooseAgent = (
     by: b.envelope.principal,
     ...(keepsThread ? { keepsThread: true } : carried ? { brief: true } : {}),
   });
-  if (carried && !keepsThread) {
-    recordLoose(b, {
-      kind: "marker",
-      marker: { kind: "agent-switched", driver: command.driver, model: command.model },
-    });
-  }
 };

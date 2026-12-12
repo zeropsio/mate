@@ -604,3 +604,25 @@ it("PJ-FOLLOW-UP-NAMED: A note that went to another Mate as a later follow-up to
     ["finished", "Ugo", true],
   ]);
 });
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |       const agent = ranOn?.switched === true ? agentNameOf(ranOn.driver) : null; →       const agent = ranOn !== undefined ? agentNameOf(ranOn.driver) : null;
+it("PJ-RUNAGENT: A run's card names the agent its runs ran on only where they ran on another agent than the run before them, as their record says, whichever runs are loaded; a card on the same agent, or whose runs name none, names none; breaks: after a reload a turn written on Claude Code reads only its time, and after Load earlier turns the same turn reads on Claude Code", () => {
+  const state = held({
+    runs: [
+      engineRun("thread-ada", 1, { agent: { driver: "claudeAgent", switched: false } }),
+      engineRun("thread-ada", 2, { agent: { driver: "claudeAgent", switched: true } }),
+      engineRun("thread-ada", 3),
+    ],
+    items: [
+      personItem(run1, 1, "Add a footer"),
+      personItem("thread-ada/r/2", 1, "Make it darker", { seq: 2 }),
+      personItem("thread-ada/r/3", 1, "And the header", { seq: 3 }),
+    ],
+  });
+  const cards = engineRunCards.derive(readsOfState(state), key) ?? {};
+  expect(Object.entries(cards).map(([card, held]) => [card, held.agent])).toEqual([
+    [run1, undefined],
+    ["thread-ada/r/2", "Claude Code"],
+    ["thread-ada/r/3", undefined],
+  ]);
+});

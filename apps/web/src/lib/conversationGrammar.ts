@@ -21,15 +21,14 @@ export function panelSenderOf(text: string): {
 export type EngineEvent =
   | { readonly kind: "compacted" }
   | { readonly kind: "session-rotated" }
-  | { readonly kind: "agent-switched" }
   | { readonly kind: "history-cut" }
   | { readonly kind: "imported" }
   | { readonly kind: "crew-seam"; readonly seam: string };
 
 /**
  * Whether an engine event says nothing to the person and draws nothing: the engine condensing its
- * context and a session starting afresh are its housekeeping. Another agent taking over, earlier
- * turns from elsewhere and the crew's own seams are facts the person reads.
+ * context and a session starting afresh are its housekeeping. Earlier turns from elsewhere and the
+ * crew's own seams are facts the person reads.
  */
 export function drawsNothing(event: EngineEvent): boolean {
   switch (event.kind) {

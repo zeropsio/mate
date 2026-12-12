@@ -15,6 +15,7 @@ interface FixtureCard {
   readonly liveCalls: ReadonlyArray<never>;
   readonly atWork?: true;
   readonly openerMessageId?: string;
+  readonly agent?: string;
 }
 
 type RunCards = Readonly<Record<string, FixtureCard>>;

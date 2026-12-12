@@ -19,6 +19,7 @@ import type {
   RequestAsk,
   RequestId,
   RotateSessionReason,
+  RunAgent,
   RunEnd,
   RunEndSource,
   RunId,
@@ -66,6 +67,8 @@ export interface RunRecord {
   readonly text: string;
   readonly state: RunState;
   readonly sessionId: SessionId | null;
+  /** The agent it ran on (`RunAgent`): set once, when its message went to a session or the agent opened its turn. */
+  readonly agent: RunAgent | null;
   readonly providerTurnId: string | null;
   /** The turn the run lives in, once it is sending or started. */
   readonly turn: TurnHandle | null;
@@ -391,6 +394,8 @@ export interface ConversationState {
   readonly brief?: { readonly text: string } | "due" | null;
   /** The native thread of the last session, so the next one resumes it. */
   readonly lastNativeRef: string | null;
+  /** The driver the latest run that reached an agent ran on: whether the next one switched. */
+  readonly lastRunDriver: string | null;
   /**
    * The task whose work the agent's session holds: the last task's run sent on it, kept through a
    * person's, none once a fresh session opens on a thread of its own. Another task's run starts
@@ -466,6 +471,7 @@ export const initialState = (conversationId: ConversationId): ConversationState 
   rotation: null,
   brief: null,
   lastNativeRef: null,
+  lastRunDriver: null,
   sessionTask: null,
   takes: [],
   pausedUntil: null,

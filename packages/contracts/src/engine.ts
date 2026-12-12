@@ -377,6 +377,14 @@ export type RunTurnState = typeof RunTurnState.Type;
 /** The current run's existing session presentation, excluding queued messages and background jobs. */
 export const ConversationRunStatus = forwardCompatibleLiterals(["running", "error", "ready"]);
 
+/**
+ * The agent a run ran on, as the engine set it when the run's message went to a session or the
+ * agent opened its turn: the session's driver, and whether it is another than the one the run
+ * before it ran on (`switched`), which the engine knows of every run however few a client holds.
+ */
+export const RunAgent = Schema.Struct({ driver: Schema.String, switched: Schema.Boolean });
+export type RunAgent = typeof RunAgent.Type;
+
 /** A run as the engine projects it. */
 export const Run = Schema.Struct({
   id: RunId,
@@ -405,6 +413,8 @@ export const Run = Schema.Struct({
   endedAt: Schema.NullOr(Millis),
   /** "unresponsive": a mark, never an end. */
   unresponsiveSince: Schema.NullOr(Millis),
+  /** The agent it ran on; absent until it reached one, and on a run recorded before the engine kept it. */
+  agent: Schema.optionalKey(RunAgent),
 });
 export type Run = typeof Run.Type;
 
@@ -842,8 +852,6 @@ const itemBodyFields = {
       kind: Schema.String,
       reason: Schema.optionalKey(Schema.String),
       model: Schema.optionalKey(Schema.String),
-      /** The driver another agent took the conversation over on, on a marker of kind `agent-switched`. */
-      driver: Schema.optionalKey(Schema.String),
       /** A crew seam's facts, on a marker of kind `crew.seam`. */
       seam: Schema.optionalKey(RecordedCrewSeam),
       /**

@@ -833,3 +833,25 @@ it.effect(
       ]);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
+
+// witness: apps/server/src/engine/wire/records.ts | ...(row.agent_json === null ? {} : { agent: parse(row.agent_json) }), → ...{},
+it.effect(
+  "ES-RUN-AGENT: A run's record carries the agent it ran on to every client, as the engine set it, and a run that has not reached one carries none; breaks: a turn's head names its agent only while the turn before it is loaded",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      yield* drive(store, initialState(conversation), [
+        send("Fix the footer"),
+        prepared(1),
+        opened(1),
+        sent(1),
+        send("and the header"),
+      ]);
+      const records = yield* makeRecords;
+      const { runs } = yield* records.changedSince(conversation, 0);
+      expect(runs.map((run) => [run.id, run.agent])).toEqual([
+        [r(1), { driver: "claude", switched: false }],
+        [r(2), undefined],
+      ]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);

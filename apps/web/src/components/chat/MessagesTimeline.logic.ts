@@ -7,11 +7,7 @@ import type {
   MateLimit,
 } from "@t3tools/client-runtime/data";
 import { isUsageLimitError } from "@t3tools/client-runtime/data";
-import {
-  AGENT_SWITCHED_KIND,
-  CHANGE_REFUSED_KIND,
-  HISTORY_CUT_KIND,
-} from "@t3tools/client-runtime/data";
+import { CHANGE_REFUSED_KIND, HISTORY_CUT_KIND } from "@t3tools/client-runtime/data";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { changeRoutePath } from "@t3tools/shared/hqChanges";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
@@ -3199,30 +3195,6 @@ function runReports(
   return { told, restated };
 }
 
-/**
- * The turns an agent switch is named on, by turn key → the switch's entry id: the first turn that
- * began after it and before the next switch says which agent wrote it. A pick the person changed
- * again before sending, or never sent a turn on, names none.
- */
-export function agentSwitchTurns(
-  switches: ReadonlyArray<{ readonly id: string; readonly createdAt: string }>,
-  turns: ReadonlyArray<{ readonly key: string; readonly startedAt: string }>,
-): ReadonlyMap<string, string> {
-  const starts = turns
-    .map((turn) => ({ key: turn.key, at: Date.parse(turn.startedAt) }))
-    .filter((turn) => !Number.isNaN(turn.at))
-    .sort((a, b) => a.at - b.at);
-  const ordered = [...switches].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-  const named = new Map<string, string>();
-  ordered.forEach((each, index) => {
-    const from = Date.parse(each.createdAt);
-    const until = Date.parse(ordered[index + 1]?.createdAt ?? "") || Infinity;
-    const first = starts.find((turn) => turn.at >= from && turn.at < until);
-    if (first !== undefined) named.set(first.key, each.id);
-  });
-  return named;
-}
-
 export function deriveMessagesTimelineRows(input: {
   readonly mate?: Pick<ZeropsMateIdentity, "name" | "projectId"> | undefined;
   /**
@@ -3356,30 +3328,12 @@ export function deriveMessagesTimelineRows(input: {
     ...(input.nowMs === undefined ? {} : { nowMs: input.nowMs }),
   });
   const turnByKey = new Map(structure.turns.map((turn) => [turn.key, turn]));
-  // Where another agent took the conversation over: a line between turns.
-  const isAgentSwitch = (entry: (typeof entries)[number]): boolean =>
-    entry.kind === "work" && entry.entry.sourceActivityKind === AGENT_SWITCHED_KIND;
-  // Which agent wrote a turn, named on its line where the agent changed before it.
-  const agentNames = new Map(
-    entries.flatMap((entry) =>
-      entry.kind === "work" && isAgentSwitch(entry) && entry.entry.label !== ""
-        ? [[entry.id, entry.entry.label] as const]
-        : [],
-    ),
-  );
+  // Which agent wrote a turn, named on its line where it ran on another agent than the turn
+  // before it (`EngineRunCard.agent`).
   const agentByTurnKey = new Map(
-    [
-      ...agentSwitchTurns(
-        entries.flatMap((entry) =>
-          isAgentSwitch(entry) ? [{ id: entry.id, createdAt: entry.createdAt }] : [],
-        ),
-        structure.turns.flatMap((turn) =>
-          turn.stretches.slice(0, 1).map((each) => ({ key: turn.key, startedAt: each.startedAt })),
-        ),
-      ),
-    ].flatMap(([turnKey, switchId]) => {
-      const name = agentNames.get(switchId);
-      return name === undefined ? [] : [[turnKey, name] as const];
+    structure.turns.flatMap((turn) => {
+      const name = input.runCards[turn.turnId ?? ""]?.agent;
+      return name === undefined ? [] : [[turn.key, name] as const];
     }),
   );
   // Which turn each change's card, and the work no Draft holds yet, stands under.
@@ -3725,7 +3679,6 @@ export function deriveMessagesTimelineRows(input: {
         isTaskActivityKind(candidate.entry.sourceActivityKind)) &&
       candidate.entry.questionAnswer === undefined &&
       candidate.entry.sourceActivityKind !== "context-compaction" &&
-      candidate.entry.sourceActivityKind !== AGENT_SWITCHED_KIND &&
       candidate.entry.crewSeam === undefined &&
       // A command's own task is told on its command's card (`jobs:`), never loose.
       !tracked.trackers.has(candidate.entry.id)
@@ -4563,9 +4516,6 @@ export function deriveMessagesTimelineRows(input: {
       } else if (entry.kind === "work" && entry.entry.crewSeam !== undefined) {
         if (!drawsNothing({ kind: "crew-seam", seam: entry.entry.crewSeam.seam }))
           rows.push(crewSeamRow(entry.id, entry.entry, entry.entry.crewSeam));
-      } else if (entry.kind === "work" && isAgentSwitch(entry)) {
-        // Said on the line of the first turn its agent wrote (`agentByTurnKey`), never a line.
-        continue;
       } else if (entry.kind === "work" && isErrorEntry(entry)) {
         rows.push({ kind: "error", id: entry.id, createdAt: entry.createdAt, entry: entry.entry });
       } else if (entry.kind === "operation" && entry.operation.changeRefused == null) {

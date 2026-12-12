@@ -14,7 +14,6 @@
  */
 import { type VaultAsk, vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import {
-  AGENT_SWITCHED_KIND,
   projectLimitHistory,
   type HistoricalLimit,
   type EngineRunCard,
@@ -809,12 +808,6 @@ export function deriveConversationStructure(given: {
   const turnIdByCall = callTurns(entries);
   const turnIdOf = (entry: TimelineEntry): TurnId | null => entryTurnId(entry, turnIdByCall);
   for (const [index, entry] of entries.entries()) {
-    // Where another agent took the conversation over is a line between turns, even when the
-    // person picked it while a turn ran: it stands after that turn, before the next.
-    if (entry.kind === "work" && entry.entry.sourceActivityKind === AGENT_SWITCHED_KIND) {
-      looseIndexes.add(index);
-      continue;
-    }
     let span: TurnSpan | undefined;
     if (isUserMessageEntry(entry)) {
       // A message the engine names a card for stands in that card, by the record and never by the

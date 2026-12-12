@@ -23,18 +23,17 @@ it("WL12: A message a panel sent names whom it stands for as its head wrote it, 
 });
 
 // witness: apps/web/src/lib/conversationGrammar.ts | return event.seam === "stint"; → return false;
-it("WL13: The engine condensing its context and a session starting afresh draw nothing, a crewmate's new session included, while another agent taking over, turns brought over from elsewhere and the crew's own seams are drawn; breaks: housekeeping lines the person cannot act on fill the conversation, or a fact they need disappears", () => {
+it("WL13: The engine condensing its context and a session starting afresh draw nothing, a crewmate's new session included, while turns brought over from elsewhere and the crew's own seams are drawn; breaks: housekeeping lines the person cannot act on fill the conversation, or a fact they need disappears", () => {
   expect(
     [
       { kind: "compacted" },
       { kind: "session-rotated" },
       { kind: "crew-seam", seam: "stint" },
-      { kind: "agent-switched" },
       { kind: "history-cut" },
       { kind: "imported" },
       { kind: "crew-seam", seam: "landed" },
     ].map((event) => drawsNothing(event as Parameters<typeof drawsNothing>[0])),
-  ).toEqual([true, true, true, false, false, false, false]);
+  ).toEqual([true, true, true, false, false, false]);
 });
 
 // witness: apps/web/src/lib/conversationGrammar.ts | open.last === index - 1 && → open.last < index &&

@@ -13,6 +13,7 @@ import {
   type KnownEngineEvent,
   type RunEnd,
   type RunId,
+  type SessionId,
   type TurnHandle,
   taskIdFrom,
 } from "@t3tools/contracts";
@@ -58,6 +59,27 @@ const withRun = (
   if (id === null) return state;
   const run = state.runs[id];
   return run === undefined ? state : { ...state, runs: { ...state.runs, [id]: update(run) } };
+};
+
+/**
+ * A run reaches its agent on the session it is sent on or the agent opened its turn on: it ran on
+ * that session's driver, switched where the run before it that reached one ran on another. Set
+ * once; a run whose session the state no longer holds keeps none.
+ */
+const ranOn = (
+  state: ConversationState,
+  id: RunId,
+  sessionId: SessionId | null,
+): ConversationState => {
+  const run = state.runs[id];
+  const session = state.session;
+  if (run === undefined || run.agent !== null || session === null || session.id !== sessionId)
+    return state;
+  const switched = state.lastRunDriver !== null && state.lastRunDriver !== session.driver;
+  return {
+    ...withRun(state, id, (each) => ({ ...each, agent: { driver: session.driver, switched } })),
+    lastRunDriver: session.driver,
+  };
 };
 
 const without = <V>(record: Readonly<Record<string, V>>, key: string): Record<string, V> => {
@@ -130,6 +152,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         text: event.text,
         state: RUN_MOVES.RunQueued.to,
         sessionId: null,
+        agent: null,
         providerTurnId: null,
         turn: null,
         waitingOn: null,
@@ -194,12 +217,17 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       const sent = state.runs[event.runId];
       const chaptered: ConversationState =
         sent === undefined ? holding : { ...holding, takes: takesOnSend(holding, sent) };
-      return withRun(withTurn(chaptered, event.runId, event.runId), event.runId, (run) => ({
-        ...run,
-        state: RUN_MOVES.RunSending.to,
-        sessionId: event.sessionId,
-        turn: run.turn ?? (event.runId as string as TurnHandle),
-      }));
+      const sending = withRun(
+        withTurn(chaptered, event.runId, event.runId),
+        event.runId,
+        (run) => ({
+          ...run,
+          state: RUN_MOVES.RunSending.to,
+          sessionId: event.sessionId,
+          turn: run.turn ?? (event.runId as string as TurnHandle),
+        }),
+      );
+      return ranOn(sending, event.runId, event.sessionId);
     }
     case "RunStarted": {
       const started = state.runs[event.runId];
@@ -209,7 +237,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           ? { ...state, reportsDue: Math.max(0, state.reportsDue - 1) }
           : state;
       const turned = event.turn === null ? took : withTurn(took, event.turn, event.runId);
-      return withRun(turned, event.runId, (run) => ({
+      const running = withRun(turned, event.runId, (run) => ({
         ...run,
         state: RUN_MOVES.RunStarted.to,
         startedAt: event.at,
@@ -218,6 +246,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         sessionId: run.sessionId ?? state.session?.id ?? null,
         lastActivityAt: event.at,
       }));
+      return ranOn(running, event.runId, running.runs[event.runId]?.sessionId ?? null);
     }
     case "TaskTakeHeld":
       return state;
