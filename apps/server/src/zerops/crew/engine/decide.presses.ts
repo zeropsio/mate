@@ -50,15 +50,8 @@ import {
 } from "./decide.step.ts";
 import { deliver, sendTurn, rotateSession, startTask, continueTask } from "./decide.turns.ts";
 import { reviewTask, landPress, landNow } from "./decide.land.ts";
-import {
-  applyHome,
-  copyFailed,
-  portsAtStart,
-  removeLane,
-  requireRemovable,
-  saveHome,
-  setUpCopyAgain,
-} from "./decide.home.ts";
+import { applyHome, portsAtStart, removeLane, requireRemovable, saveHome } from "./decide.home.ts";
+import { copyFailed, setUpCopyAgain } from "./decide.copies.ts";
 import {
   pauseRun,
   runFrom,

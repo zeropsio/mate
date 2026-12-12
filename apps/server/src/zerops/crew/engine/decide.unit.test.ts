@@ -2822,7 +2822,7 @@ const failedCopyThenDraft = () => {
   return w;
 };
 
-// witness: apps/server/src/zerops/crew/engine/decide.home.ts |     return `Draft #${draft.number}`; →     return MAIN_BRANCH;
+// witness: apps/server/src/zerops/crew/engine/decide.copies.ts |     return `Draft #${draft.number}`; →     return MAIN_BRANCH;
 it("CD-SETUPBASE: A builder's copy whose setup failed says its command, whose code the copy held and why: main's for a copy cut from the pool, the Draft's once a run brought it there; breaks: a copy cut from main fails on \"no package.json\" and nobody sees that it holds main, not the Draft the work lives on", () => {
   const w = failedCopyThenDraft();
   const before = copyOf(w, "backend")[2];
@@ -4534,7 +4534,7 @@ it("CD168: A crew says when it was created, its first apply, and a later apply o
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.home.ts | member.lane?.state === "creating" ? (member.lane.startedAt ?? b.now) : b.now; → b.now;
+// witness: apps/server/src/zerops/crew/engine/decide.copies.ts | member.lane?.state === "creating" ? (member.lane.startedAt ?? b.now) : b.now; → b.now;
 it("CD169: Each builder's copy says when its making started and when it stood, a pool copy from when its lease was asked for, so the set-up's time is how long the copies took; breaks: a pool copy counts only from its lease, and the set-up reads as quicker than it was", () => {
   const w = new CrewWorld();
   const applied = w.now;

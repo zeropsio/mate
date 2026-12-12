@@ -96,7 +96,7 @@ import {
   continueTask,
   tellLanded,
 } from "./decide.turns.ts";
-import { copyFailed, setUpCopyAgain } from "./decide.home.ts";
+import { copyFailed, setUpCopyAgain } from "./decide.copies.ts";
 
 /** The lead's wakes per run, and the least time between two of the engine's own. */
 export const LEAD_WAKES_MAX = 30;

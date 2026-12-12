@@ -47,7 +47,8 @@ import {
   treeStarted,
 } from "./decide.run.ts";
 import { queueAfresh, tellGoal } from "./decide.presses.ts";
-import { copyAcquired, copyBaseWords, setupFailedWords } from "./decide.home.ts";
+import { copyAcquired } from "./decide.home.ts";
+import { copyBaseWords, setupFailedWords } from "./decide.copies.ts";
 
 const isConversationId = Schema.is(ConversationId);
 
