@@ -290,6 +290,7 @@ export const workCardStates = {
   },
   // A piece the lead handed Pax: one card of the run, Accept where it waits on the reader.
   "handed-building": { rows: [handed("slip", wrapSlip, handedPiece("building", 95_000), true)] },
+  "handed-stopped": { rows: [handed("slip", wrapSlip, handedPiece("stopped", 95_000), true)] },
   "handed-review": { rows: [handed("slip", wrapSlip, handedPiece("review", 410_000), true)] },
   "handed-reviewing": {
     rows: [

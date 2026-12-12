@@ -84,7 +84,7 @@ it("CA51: A piece a builder was handed has its card in the builder's own convers
   expect(
     handed.map((task) => [
       task.id,
-      handedPieceProcess({ task, builder: lark, owner: dana, nowMs: 0 }).at,
+      handedPieceProcess({ task, builder: lark, owner: dana, nowMs: 0, run: null }).at,
     ]),
   ).toEqual([
     ["task-1", "building"],
@@ -92,6 +92,20 @@ it("CA51: A piece a builder was handed has its card in the builder's own convers
     ["task-3", "done"],
   ]);
   expect(handedPieces(tasks, { handle: builder.handle, kind: "lead" })).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts |   const at = handed === "building" && input.run?.state === "stopped" ? "stopped" : handed; →   const at = handed;
+it("CA-PIECESTOP: A handed piece its crew's run stopped before it was built reads Stopped, while one built still waits on its owner's Accept; breaks: the builder's page says it is building a piece nobody works on since the person stopped the crew", () => {
+  const tasks = [piece("task-1", "working", false), piece("task-2", "ready", false)];
+  const at = (state: "running" | "stopped") =>
+    handedPieces(tasks, builder).map(
+      (task) =>
+        handedPieceProcess({ task, builder: lark, owner: dana, nowMs: 0, run: { state } }).at,
+    );
+  expect([at("running"), at("stopped")]).toEqual([
+    ["building", "review"],
+    ["stopped", "review"],
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/builderWork.ts | (draft) => draft.mateProjectId === mateProjectId && draft.branch === on, → (draft) => draft.branch === on,

@@ -345,7 +345,8 @@ export interface PieceProcess {
   readonly builder: ProcessMate;
   /** Who accepts it: the task's owner. */
   readonly owner: ProcessPerson;
-  readonly at: "building" | "review" | "done";
+  /** `stopped`: its run stopped before it was built. */
+  readonly at: "building" | "stopped" | "review" | "done";
   readonly tookMs?: number | undefined;
 }
 
@@ -1154,9 +1155,17 @@ function crewSetupSteps(
 
 /**
  * A piece's own steps: Work by its builder, with the owner's Review ahead of it, then the owner's
- * Review with Accept once built.
+ * Review with Accept once built; Stopped alone where its run stopped before it was built.
  */
 function pieceSteps(piece: PieceProcess, reader: ProcessReader): ReadonlyArray<ProcessStepView> {
+  // Its run stopped before it was built: its builder works on it no more, and nothing waits.
+  if (piece.at === "stopped")
+    return [
+      step("build", "stopped", STOPPED_WORD, {
+        actor: mateActor(piece.builder),
+        time: tookOf(piece.tookMs),
+      }),
+    ];
   if (piece.at === "building")
     return [
       step("build", "running", PROCESS_STEP.build, {

@@ -13,6 +13,7 @@
 import {
   CREW_FINISHED_TASK_STATES,
   CREW_NO_CODE_TASK_STATES,
+  type CrewRun,
   type CrewSnapshot,
   type CrewTask,
   type Crewmate,
@@ -219,9 +220,12 @@ export function handedPieceProcess(input: {
   readonly builder: ProcessMate;
   readonly owner: ProcessPerson;
   readonly nowMs: number;
+  /** Its crew's run, whose stop ends a piece not built yet (the Mate settles its needs too). */
+  readonly run: Pick<CrewRun, "state"> | null;
 }): PieceProcess {
   const { task } = input;
-  const at = handedAt(task.state);
+  const handed = handedAt(task.state);
+  const at = handed === "building" && input.run?.state === "stopped" ? "stopped" : handed;
   const started = task.startedAt === undefined ? Number.NaN : Date.parse(task.startedAt);
   const until =
     at === "building"

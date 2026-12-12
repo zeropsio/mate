@@ -25,7 +25,7 @@ import {
   crewAcceptWaitsWords,
   crewTaskName,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { STOPPED_WORD, WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type {
   PieceProcess,
   ProcessReader,
@@ -217,6 +217,7 @@ export function BuilderPieceRow({
             builder: { id: builder.handle, name: builder.displayName, tint: builder.tint },
             owner: you,
             nowMs,
+            run: snapshot?.run ?? null,
           })}
           owner={owner?.name ?? null}
           // Named as the Mate's card names the piece.
@@ -352,6 +353,10 @@ export function HandedPieceCard({
         face={{ tint: builder.tint, shape: builder.shape }}
         words={CREW_PROCESS_WORDS.pieceBuilding(builder.name)}
       />
+    ) : at === "stopped" ? (
+      <Text render={<p />} variant="remark">
+        {STOPPED_WORD}
+      </Text>
     ) : reviewer !== null ? (
       <WhoIsAt face={reviewer} words={CREW_PROCESS_WORDS.pieceReviewing(reviewer.name)} />
     ) : acceptWaits !== null ? (

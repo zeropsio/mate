@@ -19,6 +19,7 @@ export default {
     { id: "own-piece-built", label: "A builder's own piece built: its Mate opens its Draft" },
     { id: "own-piece-failed", label: "A builder's own piece fails its check" },
     { id: "handed-building", label: "A handed piece builds in its builder's conversation" },
+    { id: "handed-stopped", label: "A handed piece its crew's run stopped before it was built" },
     { id: "handed-review", label: "A handed piece built, the reader's to accept" },
     { id: "handed-reviewing", label: "A handed piece built, the crew's reviewer has it" },
     { id: "handed-watcher", label: "A handed piece built, read along: its owner accepts" },
