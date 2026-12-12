@@ -22,6 +22,7 @@ import type {
 import type { CrewTaskChange } from "~/components/ask/CrewChangeCard";
 import type { CrewCardJob } from "~/components/ask/crewCard.logic";
 import type { CrewCopy, CrewProposal } from "~/components/ask/crewOnCard.logic";
+import type { CrewRunCardInput } from "~/components/ask/crewRunCard.logic";
 
 import { CREW_RUN_CARD_STATES } from "./crew-run-card.fixtures";
 import { hqStep } from "./work.fixtures";
@@ -121,7 +122,7 @@ export const PROPOSALS = {
   /** A crew of a lead alone: nobody builds, so it is offered no task. */
   leadOnly: proposal({
     name: "Gate test crew",
-    seats: [seat("lead", "Gil", "violet", "lead", "New")],
+    seats: [seat("lead", "Gil", "violet", "lead", "GPT-6 Sol")],
     jobs: null,
   }),
   /** Several dev services: the person places each builder in the Crew tab first. */
@@ -194,6 +195,14 @@ export const COPIES = {
 
 /** A fixture run's input by its state's name: the card reads it as a conversation would. */
 export const run = (id: keyof typeof CREW_RUN_CARD_STATES) => CREW_RUN_CARD_STATES[id].input;
+
+/** The same run built on main: no Draft holds its work. */
+export const withNoDraft = (id: keyof typeof CREW_RUN_CARD_STATES): CrewRunCardInput => {
+  const input = run(id);
+  if (input.crew === null || input.crew.run === null) return input;
+  const { draft: _draft, ...built } = input.crew.run;
+  return { ...input, crew: { ...input.crew, run: built } };
+};
 
 const work = {
   process: "work",
@@ -404,7 +413,9 @@ export const CARD = {
   plan: { run: run("plan") },
   building: { run: run("working") },
   review: { run: run("review") },
-  stopped: { run: run("stopped"), endedWhen: "11:42 AM" },
+  stopped: { run: withNoDraft("stopped"), endedWhen: "11:42 AM" },
+  /** The same stop with its work in a Draft: the row is numbered, and opens while work is left. */
+  stoppedInDraft: { run: run("stopped"), endedWhen: "11:42 AM" },
   setup: { proposal: PROPOSALS.fresh, copies: COPIES.coming },
   setupFailed: { proposal: PROPOSALS.fresh, copies: COPIES.failed },
   /** Every piece in and its run over: what the Draft's stops stand on. */

@@ -26,6 +26,7 @@ import {
   WRITTEN,
   changeOf,
   run,
+  withNoDraft,
 } from "./crew-task.fixtures";
 import { defineFlow } from "./mount";
 import states from "./crew-task.states";
@@ -155,7 +156,8 @@ export default defineFlow(states, {
     ),
     stopped: scene(CARD.stopped),
     "stopped-open": scene(CARD.stopped),
-    "stopped-review": scene({ run: run("stoppedReview"), endedWhen: "11:42 AM" }),
+    "stopped-review": scene({ run: withNoDraft("stoppedReview"), endedWhen: "11:42 AM" }),
+    "stopped-draft": scene(CARD.stoppedInDraft),
     nothing: scene(
       { run: run("nothing"), endedWhen: "11:42 AM", title: SERVICES },
       { said: SAID.small },

@@ -128,6 +128,11 @@ export default {
       group: "Ended",
       label: "Stopped with a piece built: Review it, Drop it",
     },
+    {
+      id: "stopped-draft",
+      group: "Ended",
+      label: "Stopped with its work in a Draft: the numbered row, which opens while work is left",
+    },
     { id: "nothing", group: "Ended", label: "Finished with nothing to add" },
     { id: "removed-mid", group: "Ended", label: "Its crew removed mid-task" },
     {
@@ -161,7 +166,7 @@ export default {
     {
       id: "panel-proposed",
       group: "Side panel",
-      label: "The proposal expanded: the crew, the limits, the Brief",
+      label: "The proposal expanded: the crew, what each runs on, the Brief",
     },
     {
       id: "panel-plan",
