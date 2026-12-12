@@ -6,7 +6,12 @@
  *
  * Pure: every fact arrives from the crews' snapshots and the Mate's crewmates.
  */
-import { CREW_FINISHED_TASK_STATES, type CrewSnapshot, type CrewTask } from "@t3tools/contracts";
+import {
+  CREW_FINISHED_TASK_STATES,
+  type CrewRunEndReceipt,
+  type CrewSnapshot,
+  type CrewTask,
+} from "@t3tools/contracts";
 
 import { crewRunActive } from "./crewRunStanding.ts";
 import { crewNeedOf } from "./crewTabLine.ts";
@@ -130,7 +135,7 @@ export function crewToUse(crews: ReadonlyArray<CrewChoice>): string | null {
   return (takers.find((crew) => !crew.atWork) ?? takers[0])?.id ?? null;
 }
 
-/** A crew of the Mate as a crew-run card chooses among them: its feed's snapshot, by its id. */
+/** A crew of the Mate as a task's card reads it: its feed's snapshot, by its id. */
 export interface CrewRunChoice {
   readonly crewId: string;
   readonly snapshot: Pick<CrewSnapshot, "status" | "crew" | "run" | "starting"> | null;
@@ -148,21 +153,62 @@ export type CrewRunCrew =
     };
 
 /**
- * The crew a crew-run card is for: the crew whose run or start its press began, whatever it is
- * called since; else the one the person picked on it; else the one its fence names, by the name
- * the person sees (any case); a fence that names none is for the crew at work, else the Mate's only
- * crew that stands. With none standing it is for none; with several, or none called as the fence
- * names, the person picks among those that stand. A home never made is no crew to pick.
+ * What holds a task's card in a conversation (a `crew-ask` or a `crew-run` fence's), by the card's
+ * key, one answer for every host that draws one (`crewTaskCardHold`). A task's card is the task's
+ * for good: once a crew took it, it never offers again, whatever the crew says of itself now.
+ */
+export type CrewTaskCardHold =
+  /**
+   * An end report in the conversation names the card: the report alone settles it, whatever crews
+   * stand, were removed or renamed, or took other tasks since. `crewId`: the crew it names, which
+   * may be gone; `null` for a report that names none.
+   */
+  | { readonly kind: "ended"; readonly crewId: string | null }
+  /** One of the Mate's crews has a run or a start that names the card: the card follows that crew. */
+  | { readonly kind: "taken"; readonly crewId: string }
+  /**
+   * The crew the card created stands, with no run, start or report naming the card: its start
+   * never took, so the crew is a standing crew the card offers (Start with it), never Create again.
+   */
+  | { readonly kind: "made"; readonly crewId: string }
+  /** No crew and no report names the card: it is an offer, by its fence's own rules. */
+  | { readonly kind: "offer" };
+
+/**
+ * What holds a task's card: a start that names it, else a run that names it and is not the run its
+ * report already ended (a new run on what was left follows the card again), else its end report,
+ * else the crew it created, else nothing. A crew with a task cannot be removed, so a card taken
+ * with no report always still has its crew.
+ */
+export function crewTaskCardHold(
+  crews: ReadonlyArray<CrewRunChoice>,
+  key: string,
+  report: Pick<CrewRunEndReceipt, "run" | "crew"> | null,
+): CrewTaskCardHold {
+  const starts = crews.find(({ snapshot }) => snapshot?.starting?.ask === key);
+  if (starts !== undefined) return { kind: "taken", crewId: starts.crewId };
+  const runs = crews.find(({ snapshot }) => snapshot?.run?.ask === key);
+  if (runs !== undefined && (report === null || runs.snapshot?.run?.id !== report.run))
+    return { kind: "taken", crewId: runs.crewId };
+  if (report !== null) return { kind: "ended", crewId: report.crew ?? runs?.crewId ?? null };
+  const made = crews.find(
+    ({ snapshot }) => snapshot?.status === "applied" && snapshot.crew?.ask === key,
+  );
+  return made === undefined ? { kind: "offer" } : { kind: "made", crewId: made.crewId };
+}
+
+/**
+ * The crew a crew-run card nobody holds yet (`crewTaskCardHold`) offers: the one the person picked
+ * on it; else the one its fence names, by the name the person sees (any case); a fence that names
+ * none is for the crew at work, else the Mate's only crew that stands. With none standing it is for
+ * none; with several, or none called as the fence names, the person picks among those that stand.
+ * A home never made is no crew to pick.
  */
 export function crewRunCrewOf(
   crews: ReadonlyArray<CrewRunChoice>,
-  ask: { readonly key: string; readonly crew: string | undefined },
+  ask: { readonly crew: string | undefined },
   picked: string | null,
 ): CrewRunCrew {
-  const own = crews.find(
-    ({ snapshot }) => snapshot?.run?.ask === ask.key || snapshot?.starting?.ask === ask.key,
-  );
-  if (own !== undefined) return { kind: "crew", crewId: own.crewId };
   const standing = crews.flatMap(({ crewId, snapshot }) =>
     snapshot?.status === "applied" && snapshot.crew !== null
       ? [

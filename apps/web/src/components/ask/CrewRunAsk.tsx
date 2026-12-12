@@ -18,7 +18,7 @@ import { useMateAppId } from "~/zerops/useTaskSession";
 import { useOpenReview } from "~/zerops/review";
 import { taskBeside } from "../zerops/board/boardAsk.logic";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
-import { CrewRunChangeCard, useCrewRunCard } from "./CrewRunCard";
+import { CrewRunChangeCard, useCrewRunCard, useCrewTaskCardHold } from "./CrewRunCard";
 import { saveCrewGoal, useCrewRunOffer, useCrewTaskFrame } from "./useCrewTaskCard";
 import { crewDraftLine } from "./crewAsk.logic";
 import { crewRunBase } from "@t3tools/client-runtime/zerops/crew/crewRunBase";
@@ -72,9 +72,14 @@ function CrewRunAskCard({
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const openDrafts = useMateOpenDrafts(mate);
   const runsIn = crewRunBase(ask.draft, openDrafts, use(TimelineChangesLeftCtx));
-  // The crew it is for: its run's, the one picked on it, its fence's, else the one it can only be.
+  // The crew it is for: the one that holds it, else the one it offers (picked on it, its fence's,
+  // else the one it can only be). A card a crew took is never an offer again.
   const [picked, setPicked] = useState<string | null>(null);
-  const { crew: forCrew, feed: crewId } = useCrewOfRunAsk(environmentId, ask, picked);
+  const held = useCrewTaskCardHold(environmentId, ask.key);
+  const offered = useCrewOfRunAsk(environmentId, ask, picked);
+  const offers = held.hold.kind === "offer";
+  const crewId = offers ? offered.feed : held.feed;
+  const pick = offers && offered.crew.kind === "pick" ? offered.crew.crews : undefined;
   const run = useCrew(environmentId, crewId).snapshot?.run;
   const ours = run?.ask === ask.key ? run : undefined;
   const draft = crewDraftLine(
@@ -89,7 +94,7 @@ function CrewRunAskCard({
   const { card, dialog, refused, ...actions } = useCrewRunCard({
     threadRef,
     crewId,
-    picks: forCrew.kind === "pick",
+    picks: pick !== undefined,
     ask: ask.key,
     proposal: { why: ask.why ?? null, goal: ask.goal },
     draftClosed: draft?.closed === true,
@@ -127,10 +132,11 @@ function CrewRunAskCard({
           if (act.kind === "use") offer.start();
           if (act.kind === "pick") setPicked(act.crewId);
         }}
-        pick={forCrew.kind === "pick" ? forCrew.crews : undefined}
+        pick={pick}
         pressed={offer.pressed}
-        proposal={offer.proposal}
+        proposal={offers ? offer.proposal : null}
         refused={offer.refused ?? refused}
+        removed={held.removed}
         // A task taken from the Board keeps its own title; a chat's is its goal's first words.
         title={chapter?.title ?? offer.title}
       />

@@ -812,7 +812,18 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     owner: [`${RUNTIME}/crew/crews.ts`, `${WEB}/zerops/crew/useCrew.ts`],
     answer: ["crewRunCrewOf", "CrewRunCrew", "useCrewOfRunAsk"],
     derive: [],
-    read: "`useCrewOfRunAsk` from `zerops/crew/useCrew.ts`: a crew-run card follows the crew its run, its pick or its fence names, or asks the person to pick",
+    read: "`useCrewOfRunAsk` from `zerops/crew/useCrew.ts`: a crew-run card nobody holds offers the crew its pick or its fence names, or asks the person to pick",
+  },
+  {
+    concept: "what holds a task's card in its conversation",
+    owner: [
+      `${RUNTIME}/crew/crews.ts`,
+      `${WEB}/zerops/crew/useCrew.ts`,
+      `${WEB}/components/ask/CrewRunCard.tsx`,
+    ],
+    answer: ["crewTaskCardHold", "CrewTaskCardHold", "useCrewTaskHold", "useCrewTaskCardHold"],
+    derive: [],
+    read: "`useCrewTaskCardHold` from `components/ask/CrewRunCard.tsx`: a crew-ask and a crew-run card follow the crew whose run or start names them, settle on their end report, offer the crew they made, or offer",
   },
   {
     concept: "the code a crew's run builds on",

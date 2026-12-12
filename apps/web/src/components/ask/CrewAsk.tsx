@@ -73,7 +73,7 @@ import { TimelineChangesLeftCtx } from "../chat/timelineContext";
 import { crewRunBase } from "@t3tools/client-runtime/zerops/crew/crewRunBase";
 import { useAgentLimitClock } from "../chat/agentUsageLimit";
 import { crewAskLimited, crewAskLimitedWords } from "../zerops/crew/crewLimit.logic";
-import { CrewRunChangeCard, useCrewRunCard } from "./CrewRunCard";
+import { CrewRunChangeCard, useCrewRunCard, useCrewTaskCardHold } from "./CrewRunCard";
 import type { CrewProposal } from "./crewOnCard.logic";
 import { useCrewTaskFrame } from "./useCrewTaskCard";
 
@@ -134,9 +134,12 @@ function CrewAskCard({
       }),
     [agentAuth, providers],
   );
-  // The crew this card set up, else the one it offers among the Mate's crews.
+  // The crew that holds this card (its run's, its start's, its report's, the one it made), else
+  // the one it offers among the Mate's crews: a card a crew took is never an offer again.
   const crews = useCrewsOfMate(environmentId);
-  const crewId =
+  const taken = useCrewTaskCardHold(environmentId, ask.key);
+  const { hold } = taken;
+  const offered =
     crews.find((row) => row.crew.snapshot?.crew?.ask === ask.key)?.crewId ??
     crewToUse(
       crews.map((row) => ({
@@ -148,6 +151,7 @@ function CrewAskCard({
     ) ??
     crews[0]?.crewId ??
     "";
+  const crewId = hold.kind === "offer" || taken.removed ? offered : (hold.crewId ?? offered);
   const crew = useCrew(environmentId, crewId);
   // Until the Mate's own crew reads, the crew HQ holds of it, at rest.
   const projectId = useMateOfEnvironment(environmentId)?.projectId ?? null;
@@ -185,6 +189,7 @@ function CrewAskCard({
     ...runActions
   } = useCrewRunCard({
     threadRef,
+    crewId,
     ask: ask.key,
     proposal: null,
     draftClosed: false,
@@ -370,13 +375,18 @@ function CrewAskCard({
     });
   };
 
-  const offers = step.kind === "propose" || step.kind === "use" || step.kind === "edited";
+  // The crew this card made stands, its start never taken: it is offered as any standing crew is.
+  const made = hold.kind === "made" && step.kind !== "setup";
+  const offers =
+    made ||
+    (hold.kind === "offer" &&
+      (step.kind === "propose" || step.kind === "use" || step.kind === "edited"));
   const proposal: CrewProposal | null = !offers
     ? null
     : {
         name: standingShown ? (snapshot?.crew?.name ?? definition.name) : definition.name,
-        kind: step.kind === "use" ? "use" : "create",
-        atWork: step.kind === "use" && crewRunActive(snapshot?.run ?? null),
+        kind: made || step.kind === "use" ? "use" : "create",
+        atWork: (made || step.kind === "use") && crewRunActive(snapshot?.run ?? null),
         seats,
         you: reviewer,
         jobs: step.kind === "propose" ? crewCardJobs(definition.members, providers) : null,
@@ -417,15 +427,13 @@ function CrewAskCard({
         // While the Crew tab holds the crew, the card offers nothing the tab offers.
         acts: step.kind !== "edited" && access.reach({ kind: "crew" }) === null,
       };
-  // The crew this card made, its run not told yet, is the task's already: never an offer again.
-  const taken = commands.pending || (ours && run === null);
   return (
     <>
       <CrewRunChangeCard
         {...runActions}
         card={run}
         copies={
-          step.kind === "setup" && snapshot !== null
+          step.kind === "setup" && hold.kind !== "ended" && snapshot !== null
             ? {
                 rows: setup.builders.map((copy) => ({
                   handle:
@@ -461,13 +469,13 @@ function CrewAskCard({
               return signIn?.(act.agentId);
           }
         }}
-        pressed={taken}
+        pressed={commands.pending}
         proposal={proposal}
         // A press refused, or a start its Draft refused after it answered: said in place.
         refused={refused ?? crewStartRefused(snapshot, ask.key) ?? runRefused}
-        // A task whose run ended with a crew that no longer names it: its card outlives the crew.
-        removed={endedAt !== null && !ours}
-        putOff={step.kind === "told" ? step.words : null}
+        // A task whose report names a crew that is gone: its card outlives the crew.
+        removed={taken.removed}
+        putOff={hold.kind === "offer" && step.kind === "told" ? step.words : null}
         title={goal.title}
       />
       {dialog}

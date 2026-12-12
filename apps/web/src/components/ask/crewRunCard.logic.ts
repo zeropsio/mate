@@ -332,8 +332,14 @@ export const crewRunCardSharer = (): ((card: CrewRunCard | null) => CrewRunCard 
   createSharer<CrewRunCard | null>();
 
 export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
-  const card = crewRunStandingCard(input);
-  return card === null ? null : { ...card, ...crewRunLook(card, input.crew) };
+  // A report that names another crew than the one read settles the card alone: nothing of the crew
+  // read (its name, its faces, its run) is the card's.
+  const own =
+    input.report?.crew === undefined || input.crew?.crewId === input.report.crew
+      ? input
+      : { ...input, crew: null };
+  const card = crewRunStandingCard(own);
+  return card === null ? null : { ...card, ...crewRunLook(card, own.crew) };
 }
 
 /** What the card draws over its standing: its seats, its meter, and whether it is a row. */
@@ -535,7 +541,14 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           end.tone === "added" ? "ok" : end.tone === "stopped" ? "held" : "quiet",
         );
   if (end !== null && (ownRun === null || standing.progress === null)) {
-    return { ...base, say: endNotice, fold: crewReportSaysMore(end) ? "report" : null, end };
+    return {
+      ...base,
+      // The crew as it was called when the run ended: its report keeps the name.
+      crewName: report?.crewName ?? base.crewName,
+      say: endNotice,
+      fold: crewReportSaysMore(end) ? "report" : null,
+      end,
+    };
   }
   switch (phase) {
     case "proposed":

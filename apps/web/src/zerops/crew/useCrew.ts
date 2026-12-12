@@ -21,6 +21,7 @@ import {
 import { statusLabel } from "@t3tools/client-runtime/zerops/statusPresentation";
 import {
   FIRST_CREW_ID,
+  type CrewRunEndReceipt,
   type CrewSnapshot,
   type CrewStatus,
   EnvironmentId,
@@ -45,8 +46,10 @@ import {
   crewHoldsTaskHere,
   crewRunCrewOf,
   crewRunsIn,
+  crewTaskCardHold,
   type CrewRunCrew,
   type CrewRunHere,
+  type CrewTaskCardHold,
 } from "@t3tools/client-runtime/zerops/crew/crews";
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { zeropsFeeds } from "../../state/zerops";
@@ -356,13 +359,40 @@ export function useCrewsOfMate(environmentId: EnvironmentId | null): ReadonlyArr
 }
 
 /**
- * The crew a crew-run card is for (`crewRunCrewOf`) among the Mate's crews, each from its own feed,
- * and the feed the card reads it at (`useCrewFeedKey`): `""`, the crew the Mate shows, while it is
- * for none or the person picks.
+ * What holds a task's card among the Mate's crews (`crewTaskCardHold`), each from its own feed, by
+ * the card's key and the end report in its conversation that names it, and the feed the crew that
+ * holds it is read at (`useCrewFeedKey`); `""` while nothing does. A report's crew that is gone
+ * (`crewGone`) is `removed`, once the Mate's list of its crews says so.
+ */
+export function useCrewTaskHold(
+  environmentId: EnvironmentId,
+  key: string,
+  report: Pick<CrewRunEndReceipt, "run" | "crew"> | null,
+): { readonly hold: CrewTaskCardHold; readonly feed: string; readonly removed: boolean } {
+  const reads = useAtomValue(crewsOfMateAtom(environmentId));
+  const hold = useMemo(
+    () =>
+      crewTaskCardHold(
+        reads.map(({ crewId, crew }) => ({ crewId, snapshot: crew.snapshot })),
+        key,
+        report,
+      ),
+    [key, reads, report],
+  );
+  const holder = hold.kind === "offer" ? null : hold.crewId;
+  const feed = useCrewFeedKey(environmentId, holder);
+  const gone = useCrewGone(environmentId, hold.kind === "ended" ? hold.crewId : null);
+  return { hold, feed, removed: hold.kind === "ended" && (hold.crewId === null || gone === true) };
+}
+
+/**
+ * The crew a crew-run card nobody holds yet offers (`crewRunCrewOf`) among the Mate's crews, each
+ * from its own feed, and the feed the card reads it at (`useCrewFeedKey`): `""`, the crew the Mate
+ * shows, while it is for none or the person picks.
  */
 export function useCrewOfRunAsk(
   environmentId: EnvironmentId,
-  ask: { readonly key: string; readonly crew: string | undefined },
+  ask: { readonly crew: string | undefined },
   picked: string | null,
 ): { readonly crew: CrewRunCrew; readonly feed: string } {
   const reads = useAtomValue(crewsOfMateAtom(environmentId));

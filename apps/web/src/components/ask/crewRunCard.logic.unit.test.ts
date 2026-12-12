@@ -128,6 +128,25 @@ it("AK23: A crew run card, once its run's end report arrived in the conversation
   });
 });
 
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     input.report?.crew === undefined || input.crew?.crewId === input.report.crew →     true
+it("AK-REPORTCREW: A crew run card its report settles names the crew the report names, as it was called when the run ended, and draws none of another crew read in its place, whose faces and run are not the card's; breaks: a task whose crew was removed draws the next crew's name and faces on its ended row", () => {
+  const report: CrewRunEndReceipt = {
+    run: RUN.id,
+    ask: KEY,
+    crew: "catalogue",
+    crewName: "Catalogue crew",
+    end: { kind: "no-draft" },
+    landed: ["Health endpoint for the load balancer"],
+  };
+  const other = crewOn({ crewId: "docs", run: { ...RUN, id: "run-9", ask: "card-b" } });
+  const card = crewRunCard(input(other, { report }));
+  expect({
+    phase: card?.phase,
+    crew: card?.crewName,
+    faces: card?.roster.length,
+  }).toEqual({ phase: "ended", crew: "Catalogue crew", faces: 0 });
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (Date.parse(task.createdAt) >= start) return true; → if (Date.parse(task.createdAt) >= 0) return true;
 it("AK38: A crew run card counts each piece of its own run once — in the Mate's code, being built, and on the plan in all — and leaves out the pieces of an earlier run, pieces taken off the plan and pieces closed with nothing to add; breaks: the card counts another run's work, or a dropped piece, as work left to do", () => {
   const later = { createdAt: "2026-09-27T09:30:00.000Z" };

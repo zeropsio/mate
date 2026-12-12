@@ -11,7 +11,7 @@ import type { CrewCommand, EnvironmentId, ScopedThreadRef } from "@t3tools/contr
 import { type ReactNode, use, useMemo, useState } from "react";
 
 import { openCrewTab } from "~/zerops/crew/crewTab";
-import { useCrew } from "~/zerops/crew/useCrew";
+import { useCrew, useCrewTaskHold } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { useCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useCrewMeter } from "~/zerops/crew/useCrewMeter";
@@ -481,6 +481,14 @@ export function useCrewRunNow({
     derive: (input) => crewRunNow(input, ended?.receipt ?? null),
   });
   return { ...surface, endedAt: ended?.at ?? null };
+}
+
+/**
+ * What holds a task's card in its conversation (`useCrewTaskHold`), by the card's key and the end
+ * report there that names it: every host of a task's card reads it before it reads its crew.
+ */
+export function useCrewTaskCardHold(environmentId: EnvironmentId, key: string) {
+  return useCrewTaskHold(environmentId, key, useRunEnded(key)?.receipt ?? null);
 }
 
 /** A run's end report in the conversation, by its card's key or its run's (`useCrewRunEnds`). */

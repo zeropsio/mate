@@ -9,6 +9,7 @@ import {
   crewOnTask,
   crewRunCrewOf,
   crewSeatCandidates,
+  crewTaskCardHold,
   crewToUse,
   crewWorkDroppedWith,
   crewWorkDroppedWithCrew,
@@ -206,7 +207,7 @@ it("CA-GONEUNREAD: A crew a report names is gone only once the Mate's list of it
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts |       : standing.find((crew) => crew.name.trim().toLowerCase() === named)); →       : standing[0]);
-it("CA-RUNCREW: A crew-run card is for the crew whose run its press began, else the crew the person picked, else the crew its fence names, in any case; one naming none is for the crew at work, else the only crew that stands; with none standing it is for none, and with several, or none of that name, the person picks among those that stand, never a home that was never made; breaks: the card offers a crew the Mate never meant, or says the Mate has no crew while one stands", () => {
+it("CA-RUNCREW: A crew-run card nobody holds yet offers the crew the person picked, else the crew its fence names, in any case; one naming none is for the crew at work, else the only crew that stands; with none standing it is for none, and with several, or none of that name, the person picks among those that stand, never a home that was never made; breaks: the card offers a crew the Mate never meant, or says the Mate has no crew while one stands", () => {
   const idle: CrewRun = { ...crewSnapshotFixture().run!, state: "finished" };
   const crew = (crewId: string, name: string, run = idle) => ({
     crewId,
@@ -220,13 +221,12 @@ it("CA-RUNCREW: A crew-run card is for the crew whose run its press began, else 
   const credits = crew("crew5", "Release Notes");
   const docs = crew("crew6", "Docs");
   const docsAtWork = crew("crew6", "Docs", { ...idle, state: "running" });
-  const docsRanThis = crew("crew6", "Docs", { ...idle, ask: "card" });
   const of = (
     crews: Parameters<typeof crewRunCrewOf>[0],
     named: string | undefined,
     picked: string | null = null,
   ) => {
-    const answer = crewRunCrewOf(crews, { key: "card", crew: named }, picked);
+    const answer = crewRunCrewOf(crews, { crew: named }, picked);
     return answer.kind === "crew"
       ? answer.crewId
       : answer.kind === "pick"
@@ -237,7 +237,6 @@ it("CA-RUNCREW: A crew-run card is for the crew whose run its press began, else 
     of([ghost, docs, credits], "release notes"),
     of([ghost, credits], undefined),
     of([ghost, credits, docsAtWork], undefined),
-    of([credits, docsRanThis], "Release Notes"),
     of([credits, docs], undefined, "crew6"),
     of([ghost, credits, docs], undefined),
     of([credits, docs], "Gone crew"),
@@ -247,9 +246,77 @@ it("CA-RUNCREW: A crew-run card is for the crew whose run its press began, else 
     "crew5",
     "crew6",
     "crew6",
-    "crew6",
     ["Release Notes", "Docs"],
     ["Release Notes", "Docs"],
     null,
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crews.ts |   if (runs !== undefined && (report === null || runs.snapshot?.run?.id !== report.run)) →   if (runs !== undefined)
+it("CA-TASKHOLD: A task's card is held by a crew's start or run that names it, else settled by its end report whatever crews stand or took other tasks since, else, made by the card with nothing naming it, offers that crew to start, else it is an offer; a new run on what was left follows the card past its old report; breaks: a card whose crew took another task, or was removed, offers itself again, or one whose start never took spins forever", () => {
+  const done: CrewRun = { ...crewSnapshotFixture().run!, state: "finished" };
+  const crew = (
+    crewId: string,
+    fields: {
+      readonly run?: Partial<CrewRun> | null;
+      readonly made?: string;
+      readonly starts?: string;
+    } = {},
+  ) => ({
+    crewId,
+    snapshot: crewSnapshotFixture({
+      crewId,
+      crew: {
+        ...crewSnapshotFixture().crew!,
+        ...(fields.made === undefined ? {} : { ask: fields.made }),
+      },
+      run: fields.run === null || fields.run === undefined ? null : { ...done, ...fields.run },
+      ...(fields.starts === undefined
+        ? {}
+        : { starting: { ask: fields.starts, draft: { number: 4 }, waiting: 1 } }),
+    }),
+  });
+  const hold = (
+    crews: Parameters<typeof crewTaskCardHold>[0],
+    report: Parameters<typeof crewTaskCardHold>[2] = null,
+  ) => {
+    const answer = crewTaskCardHold(crews, "card", report);
+    return answer.kind === "offer" ? "offer" : `${answer.kind}:${String(answer.crewId)}`;
+  };
+  expect([
+    // Its run, on the crew at work for it among others.
+    hold([crew("docs"), crew("catalogue", { run: { id: "r1", ask: "card", state: "running" } })]),
+    // Its start, waiting on its copies.
+    hold([crew("catalogue", { starts: "card" })]),
+    // Ended, and its crew took another task since.
+    hold([crew("catalogue", { run: { id: "r2", ask: "other" } })], {
+      run: "r1",
+      crew: "catalogue",
+    }),
+    // Ended, and its crew was removed.
+    hold([crew("docs")], { run: "r1", crew: "catalogue" }),
+    // Ended, its crew's run still the one its report ended.
+    hold([crew("catalogue", { run: { id: "r1", ask: "card", state: "stopped" } })], {
+      run: "r1",
+      crew: "catalogue",
+    }),
+    // A new run on what was left, after its report.
+    hold([crew("catalogue", { run: { id: "r3", ask: "card", state: "running" } })], {
+      run: "r1",
+      crew: "catalogue",
+    }),
+    // The crew it created stands, its start never took.
+    hold([crew("docs"), crew("catalogue", { made: "card", run: null })]),
+    // Nobody names it.
+    hold([crew("docs", { run: { id: "r4", ask: "other", state: "running" } })]),
+  ]).toEqual([
+    "taken:catalogue",
+    "taken:catalogue",
+    "ended:catalogue",
+    "ended:catalogue",
+    "ended:catalogue",
+    "taken:catalogue",
+    "made:catalogue",
+    "offer",
   ]);
 });
