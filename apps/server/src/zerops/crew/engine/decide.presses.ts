@@ -319,6 +319,16 @@ export const pressed = (
         if (press._tag === "planAccept") step(b, task, { type: "accept" }, { acceptedAt: b.now });
         else step(b, task, { type: "discard" });
       }
+      // A dropped plan that leaves the crew nothing to work on ends its run: nobody works, so a run
+      // left on would say Planning and hold its Board task with nothing coming.
+      const run = runOn(b.state);
+      if (
+        press._tag === "planDiscard" &&
+        run !== undefined &&
+        Object.values(b.state.tasks).every((task) => CREW_FINISHED_TASK_STATES.has(task.state))
+      ) {
+        stopRun(b, run.id, "plan-dropped");
+      }
       return;
     }
     case "review": {

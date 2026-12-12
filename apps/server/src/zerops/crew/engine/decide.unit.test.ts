@@ -4373,3 +4373,29 @@ it("CD-STOPSETTLES: A run the person stopped settles what its pieces asked, a cr
     ["ready-to-land"],
   ]);
 });
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |         press._tag === "planDiscard" && →         press._tag === "planAccept" &&
+it("CD-PLANDROP: Dropping a run's whole plan, the crew left nothing to work on, ends the run as stopped and its report names the task it was for and that its plan was dropped, while dropping one line of the plan leaves the run on; breaks: the run says Planning with nobody working while the Board says the crew is at work", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, goal: "Hide flagged entries", from: FOR_TASK }, OTHER);
+  w.quiet();
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: [
+      { owner: "backend", title: "Build the filter", brief: "Build it." },
+      { owner: "backend", title: "Hide the rows", brief: "Hide them." },
+    ],
+  });
+  w.press({ _tag: "planDiscard", taskIds: [w.task(1).id] }, OTHER);
+  const oneLine = w.state.run?.state;
+  w.press({ _tag: "planDiscard", taskIds: [w.task(2).id] }, OTHER);
+  const report = toMate(w).at(-1)?.text ?? "";
+  expect([
+    oneLine,
+    w.state.run?.state,
+    report.includes("“Space shooter”"),
+    report.includes("dropped its plan"),
+  ]).toEqual(["running", "stopped", true, true]);
+});
