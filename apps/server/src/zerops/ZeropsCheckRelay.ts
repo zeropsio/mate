@@ -32,6 +32,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
@@ -54,6 +55,9 @@ export const CHECK_RELAY_LIMIT = Duration.hours(2);
 
 /** How often a followed call is read again without a change of the file: its process may have died. */
 export const CHECK_PROCESS_LOOK = Duration.seconds(20);
+
+/** How often a refused wake is asked again, `CHECK_PROCESS_LOOK` apart: ten minutes of an update. */
+const WAKE_ASKS = 30;
 
 /** The wake kind a check's outcome arrives under. */
 export const CHECK_WAKE_KIND = "check";
@@ -305,14 +309,34 @@ export const make = Effect.gen(function* () {
       }
       const wakeId = deriveWakeId(conversationId, CHECK_WAKE_KIND, owed.key);
       if ((yield* engine.runOf({ wakeId })) !== undefined) return;
-      yield* engine.wake({
-        conversationId,
-        kind: CHECK_WAKE_KIND,
-        key: owed.key,
-        principal: run.principal,
-        text: owed.text,
-        dueAt: yield* Clock.currentTimeMillis,
-      });
+      // A wake refused (an update's boot holds admission until zcp commits it) is asked again
+      // apart from the pass, for as long as the relay follows a check: the check is over either way.
+      yield* Effect.forkIn(
+        Effect.suspend(() =>
+          Effect.flatMap(Clock.currentTimeMillis, (dueAt) =>
+            engine.wake({
+              conversationId,
+              kind: CHECK_WAKE_KIND,
+              key: owed.key,
+              principal: run.principal,
+              text: owed.text,
+              dueAt,
+            }),
+          ),
+        ).pipe(
+          Effect.retry({
+            schedule: Schedule.spaced(CHECK_PROCESS_LOOK),
+            times: WAKE_ASKS,
+          }),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("zerops check relay: a check's end was not told", {
+              key: owed.key,
+              cause,
+            }),
+          ),
+        ),
+        scope,
+      );
     });
 
   /** A stand-up pass: whether its MCP process is provably gone, which leaves the last write. */

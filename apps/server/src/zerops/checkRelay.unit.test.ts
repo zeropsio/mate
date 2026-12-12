@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import { MateEngine, type MateEngineService } from "../engine/MateEngine.ts";
+import { MateEngine, WakeRefused, type MateEngineService } from "../engine/MateEngine.ts";
 import { inertMateEngine } from "../engine/testing/inertEngine.ts";
 import { ProviderRuntimeEventBus } from "../spi/ProviderRuntimeEventBus.ts";
 import {
@@ -155,15 +155,25 @@ it("RH-CHECKWAKE: A Draft check wakes its conversation once it ends with an outc
   }
 });
 
+/** A second passes, a step at a time: a fiber the relay forks runs within it. */
+const settle = Effect.gen(function* () {
+  for (let step = 0; step < 10; step++) {
+    yield* TestClock.adjust("100 millis");
+    yield* Effect.yieldNow;
+  }
+});
+
 /** The relay over fakes: zcp's file holds `entry`, the record holds its call, made before this server. */
 const relayOver = (input: {
   readonly check: Record<string, unknown>;
   readonly gone: (look: number) => boolean;
+  readonly refused?: number;
 }) =>
   Effect.gen(function* () {
     yield* TestClock.setTime(Date.parse("2026-12-12T15:30:00.000Z"));
     const wakes: Array<{ readonly key: string; readonly text: string }> = [];
     let looks = 0;
+    let asks = 0;
     const conversationId = ConversationId.make("conversation-1");
     const engine: MateEngineService = {
       ...inertMateEngine,
@@ -180,10 +190,14 @@ const relayOver = (input: {
             : undefined,
         ),
       wake: (request) =>
-        Effect.sync(() => {
-          wakes.push({ key: request.key, text: request.text });
-          return { wakeId: "w" as never };
-        }),
+        asks++ < (input.refused ?? 0)
+          ? Effect.fail(
+              new WakeRefused({ message: "Update ready; waiting for your work to finish." }),
+            )
+          : Effect.sync(() => {
+              wakes.push({ key: request.key, text: request.text });
+              return { wakeId: "w" as never };
+            }),
     };
     const status = statusOf({ ...entry, ...input.check });
     yield* make.pipe(
@@ -212,7 +226,7 @@ it.effect(
           check: { state: "running", told: false },
           gone: () => true,
         });
-        yield* TestClock.adjust("1 second");
+        yield* settle;
         expect(dead.wakes.map((wake) => wake.key)).toEqual([key]);
         expect(dead.wakes[0]?.text).toContain("Draft #3");
         // Alive at boot, gone a while later with no write: read again on its own, then told once.
@@ -220,14 +234,20 @@ it.effect(
           check: { state: "running", told: false },
           gone: (look) => look >= 2,
         });
-        yield* TestClock.adjust("1 second");
+        yield* settle;
         expect(later.wakes).toEqual([]);
-        for (let second = 0; second < 45; second++) yield* TestClock.adjust("1 second");
+        for (let second = 0; second < 45; second++) yield* settle;
         expect(later.wakes.map((wake) => wake.key)).toEqual([key]);
         // Its end ends the timer: the process is not looked at again.
         const looked = later.looks();
-        for (let second = 0; second < 45; second++) yield* TestClock.adjust("1 second");
+        for (let second = 0; second < 45; second++) yield* settle;
         expect(later.looks()).toBe(looked);
+        // Ended, not told, its wake refused by an update's boot: asked again until it is armed.
+        const refused = yield* relayOver({ check: {}, gone: () => false, refused: 2 });
+        yield* settle;
+        expect(refused.wakes).toEqual([]);
+        for (let second = 0; second < 45; second++) yield* settle;
+        expect(refused.wakes).toEqual([{ key, text: entry.outcome }]);
         // A check whose call returned its outcome is not taken up.
         const told = yield* relayOver({ check: { told: true }, gone: () => true });
         yield* TestClock.adjust(CHECK_PROCESS_LOOK);
