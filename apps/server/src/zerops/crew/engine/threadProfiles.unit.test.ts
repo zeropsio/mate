@@ -37,6 +37,7 @@ import {
   type ThreadToolProfile,
   type ToolDecision,
 } from "../../../spi/threadToolPolicy.ts";
+import { decideCrewTool, type LiveGateContext } from "../CrewPolicy.ts";
 
 const CWD = "/var/www/.crew/backend";
 
@@ -183,6 +184,58 @@ it.effect(
     }),
 );
 
+/** Where a read-only crewmate works: the Mate's tree, its code below it (`workspaceOf`). */
+const READER_CWD = "/var/www";
+
+/** The crew's own gate as a lead meets it, the code under the Mate's tree. */
+const readerProfile: ThreadToolProfile = {
+  sessionContext: "",
+  contextWindow: 1,
+  readOnly: true,
+  decideTool: (call) =>
+    Effect.sync(() =>
+      decideCrewTool(
+        {
+          kind: "live",
+          member: { crew: "main", handle: "lead", kind: "lead", env: {} },
+          foreignMigrations: [],
+          codeRoot: READER_CWD,
+          realpath: (path) => path,
+          workspaceRoot: READER_CWD,
+          turn: "work",
+          holdsClaim: false,
+          payloadTimeoutSeconds: 600,
+        } satisfies LiveGateContext,
+        call,
+      ),
+    ),
+  tools: [],
+};
+
+// witness: apps/server/src/spi/acpThreadProfile.ts | return each("Read"); → return each("Edit");
+it.effect(
+  "CD-ACPREADS: A read-only crewmate on Grok Build or Antigravity reads the code with its agent's own tools: a file read, relative or absolute, and a search in a service's tree pass the crew's gate, while a command and an edit are declined; breaks: a lead or reviewer on an ACP agent cannot read the code",
+  () =>
+    Effect.gen(function* () {
+      const rows: ReadonlyArray<readonly [AcpCall, string]> = [
+        [{ kind: "read", locations: [{ path: "/var/www/appdev/README.md" }] }, "once"],
+        [{ kind: "read", rawInput: { path: "appdev/src/app.ts" } }, "once"],
+        [{ kind: "search", rawInput: { path: "/var/www/appdev" } }, "once"],
+        [{ kind: "execute", rawInput: { command: "ls /var/www/appdev" } }, "no"],
+        [{ kind: "edit", locations: [{ path: "/var/www/appdev/README.md" }] }, "no"],
+      ];
+      for (const [call, expected] of rows) {
+        const { outcome } = yield* decideAcpPermission(
+          readerProfile,
+          acpRequest(call),
+          READER_CWD,
+          ignoreWords,
+        );
+        expect(outcome.outcome === "selected" ? outcome.optionId : "cancelled").toBe(expected);
+      }
+    }),
+);
+
 // witness: apps/server/src/spi/threadToolPolicy.ts | profiled ? "approval-required" : mode; → profiled && mode !== "full-access" ? "approval-required" : mode;
 it("CD41: A crewmate on an agent whose gate is its own permission ask runs in the asking mode whatever mode its thread names, and a person's thread keeps its own", () => {
   const modes: ReadonlyArray<RuntimeMode> = [
@@ -302,6 +355,36 @@ it.effect(
       ];
       for (const [given, call, expected] of rows) {
         const answer = yield* decideOpenCodePermission(openCodeProfile, given, call, CWD, SERVER);
+        expect(answer.reply).toBe(expected);
+      }
+    }),
+);
+
+// witness: apps/server/src/spi/openCodeThreadProfile.ts | toolName: ask.permission === "grep" ? "Grep" : "Glob", → toolName: ask.permission === "grep" ? "Grep" : "Bash",
+it.effect(
+  "CD-OPENCODEREADS: A read-only crewmate on OpenCode reads the code with OpenCode's own tools: a read, a listing, a glob and a grep in a service's tree pass the crew's gate, while a command and an edit are rejected; breaks: a lead or reviewer on OpenCode cannot list the code",
+  () =>
+    Effect.gen(function* () {
+      const rows: ReadonlyArray<OpenCodeRow> = [
+        [ask({ permission: "read", patterns: ["/var/www/appdev/README.md"] }), undefined, "once"],
+        [ask({ permission: "list" }), toolCall("list", { path: "/var/www/appdev" }), "once"],
+        [ask({ permission: "glob" }), toolCall("glob", { path: "appdev/src" }), "once"],
+        [ask({ permission: "grep" }), toolCall("grep", { path: "/var/www/appdev" }), "once"],
+        [ask({ permission: "bash" }), toolCall("bash", { command: "ls appdev" }), "reject"],
+        [
+          ask({ permission: "edit", metadata: { filepath: "/var/www/appdev/README.md" } }),
+          undefined,
+          "reject",
+        ],
+      ];
+      for (const [given, call, expected] of rows) {
+        const answer = yield* decideOpenCodePermission(
+          readerProfile,
+          given,
+          call,
+          READER_CWD,
+          SERVER,
+        );
         expect(answer.reply).toBe(expected);
       }
     }),
