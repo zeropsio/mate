@@ -2728,6 +2728,82 @@ it("CD110: Start the crew answers before any builder's copy exists: a pool build
   ]);
 });
 
+const setupFailed = (cause: string) =>
+  ({
+    _tag: "failed",
+    detail: `npm install: ${cause}`,
+    setup: { command: "npm install", cause },
+  }) as const;
+const NO_PACKAGE = setupFailed("no package.json in this copy");
+
+/** A first run in a Draft pressed from its card, on a pool builder whose copy failed its setup. */
+const failedCopyThenDraft = () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), comingWriter("backend")));
+  w.settle("crew.copy.acquire", "backend", acquired("apppool-1"));
+  w.settle("crew.lane.create", "backend", NO_PACKAGE);
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "start", ...OPTIONS, draft: { number: 3 } },
+    door: { refusal: null },
+    changes: [DRAFT],
+  });
+  return w;
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.home.ts |     return `Draft #${draft.number}`; →     return MAIN_BRANCH;
+it("CD-SETUPBASE: A builder's copy whose setup failed says its command, whose code the copy held and why: main's for a copy cut from the pool, the Draft's once a run brought it there; breaks: a copy cut from main fails on \"no package.json\" and nobody sees that it holds main, not the Draft the work lives on", () => {
+  const w = failedCopyThenDraft();
+  const before = copyOf(w, "backend")[2];
+  w.settle("crew.tree.start", "apppool-1", { kind: "fast-forwarded" });
+  w.settle("crew.lane.create", "backend", setupFailed("pnpm: not found"));
+  expect([before, copyOf(w, "backend")[2]]).toEqual([
+    "npm install failed on main: no package.json in this copy",
+    "npm install failed on Draft #3: pnpm: not found",
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   setUpFailedCopies(b, (member) => member.host === asked.host); →
+it("CD-SETUPAGAIN: A run that starts in a Draft sets up again each builder's copy whose setup failed, once its tree holds the Draft's code, and never before; breaks: \"Use crew\" brings the copy to the Draft and its pieces still wait forever on a copy marked failed on main's code", () => {
+  const w = failedCopyThenDraft();
+  const before = w.pending("crew.lane.create", "backend");
+  w.settle("crew.tree.start", "apppool-1", { kind: "fast-forwarded" });
+  expect([before, copyOf(w, "backend")[1], w.pending("crew.lane.create", "backend")?.kind]).toEqual(
+    [undefined, "creating", "crew.lane.create"],
+  );
+  w.settle("crew.lane.create", "backend", { _tag: "ready" });
+  expect([w.state.run?.state, copyOf(w, "backend")[1]]).toEqual(["running", "ready"]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/project.ts |       if (copy?.state === "failed") { →       if (copy?.state === "missing") {
+it("CD-COPYWAIT: A piece queued on a copy whose setup failed says it can't start and why, its Try again sets the copy up again, and it starts once the copy stands; breaks: accepted pieces sit queued for ten minutes on a dead copy with no word and no way on", () => {
+  const w = new CrewWorld();
+  w.press({ _tag: "apply" }, PERSON, home(writer("backend", { setup: "npm install" })));
+  w.quiet();
+  w.settle("crew.lane.create", "backend", NO_PACKAGE);
+  newTask(w, "backend", "Catalogue shell");
+  const needs = () =>
+    crewSnapshotOf(w.state, VIEW)
+      .attention.filter((row) => row.taskId === w.task(1).id)
+      .map((row) => [row.kind, row.text]);
+  expect([w.task(1).state, needs()]).toEqual([
+    "queued",
+    [
+      [
+        "cant-start",
+        "its copy isn't set up (npm install failed on main: no package.json in this copy)",
+      ],
+    ],
+  ]);
+  expect(w.press({ _tag: "taskRetry", taskId: w.task(1).id })._tag).toBe("Accept");
+  expect([copyOf(w, "backend")[1], w.pending("crew.lane.reset", "backend")]).toEqual([
+    "creating",
+    undefined,
+  ]);
+  w.settle("crew.lane.create", "backend", { _tag: "ready" });
+  expect([needs(), w.pending("crew.lane.reset", "backend")?.kind]).toEqual([[], "crew.lane.reset"]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.home.ts | const port = assignCrewPorts(ownContainerPorts(answer.read.crewPorts), [ → const port = assignCrewPorts(answer.read.crewPorts, [
 it("CD139: A pool builder's copy takes a crew port on its own container even when the pool declares none, and its app answers at that container's private address; breaks: every pool builder's app has \"no crew port\", so neither its reviewer nor its own browser ever opens it", () => {
   const w = new CrewWorld();

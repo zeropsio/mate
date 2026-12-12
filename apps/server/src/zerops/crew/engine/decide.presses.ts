@@ -51,13 +51,13 @@ import {
 import { deliver, sendTurn, rotateSession, startTask, continueTask } from "./decide.turns.ts";
 import { reviewTask, landPress, landNow } from "./decide.land.ts";
 import {
-  acquireCopy,
   applyHome,
-  createLane,
+  copyFailed,
   portsAtStart,
   removeLane,
   requireRemovable,
   saveHome,
+  setUpCopyAgain,
 } from "./decide.home.ts";
 import {
   pauseRun,
@@ -311,7 +311,12 @@ export const pressed = (
     case "taskRetry": {
       const task = b.task(press.taskId);
       requireFreeCopy(b, task.owner);
-      if (task.state === "queued" && task.cantStart !== null) {
+      const owner = b.state.members[task.owner];
+      // A piece that waits on a copy whose setup failed: its copy is set up again, and the piece
+      // starts once it stands (`pump`).
+      if (task.state === "queued" && owner !== undefined && copyFailed(owner)) {
+        setUpCopyAgain(b, owner);
+      } else if (task.state === "queued" && task.cantStart !== null) {
         b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { cantStart: null } });
       } else if (task.state === "parked") {
         stepOrRefuse(b, task, { type: "retry" }, { wait: null, started: false });
@@ -450,7 +455,7 @@ export const pressed = (
         throw wrongState(`${member.displayName} has no copy of the code`);
       }
       requireFreeCopy(b, member.handle);
-      return member.host === null ? acquireCopy(b, member) : createLane(b, member);
+      return setUpCopyAgain(b, member);
     }
     case "continueOn": {
       const member = b.member(press.handle);

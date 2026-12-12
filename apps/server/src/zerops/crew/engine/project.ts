@@ -230,6 +230,12 @@ const settledByStop = (state: CrewState, task: TaskRecord): boolean =>
   task.state !== "ready" &&
   task.state !== "waiting-on-you";
 
+/** Why a piece waits on its crewmate's copy that failed, in the copy's own words. */
+const copyNotSetUpWords = (detail: string | null): string =>
+  detail === null || detail.trim() === ""
+    ? "its copy isn't set up"
+    : `its copy isn't set up (${detail.trim()})`;
+
 /** One *Needs you* row per task that needs the person, in board order. */
 const taskAttention = (
   state: CrewState,
@@ -313,6 +319,11 @@ const taskAttention = (
       );
       if (elsewhere !== undefined) {
         return row("dependency-elsewhere", { text: state.tasks[elsewhere]?.title ?? null });
+      }
+      // Its copy could not be made or set up: it waits for *Try again* to make it again.
+      const copy = state.members[task.owner]?.lane;
+      if (copy?.state === "failed") {
+        return row("cant-start", { text: copyNotSetUpWords(copy.detail) });
       }
       return task.cantStart === null
         ? undefined

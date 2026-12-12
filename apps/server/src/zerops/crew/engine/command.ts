@@ -547,7 +547,12 @@ export interface CrewEffectValues {
     | { readonly _tag: "failed"; readonly detail: string };
   readonly "crew.lane.create":
     | { readonly _tag: "ready" }
-    | { readonly _tag: "failed"; readonly detail: string };
+    | {
+        readonly _tag: "failed";
+        readonly detail: string;
+        /** The copy stands, but its setup did not pass: its command and why (`setupCause`). */
+        readonly setup?: { readonly command: string; readonly cause: string };
+      };
   readonly "crew.lane.reset":
     | { readonly _tag: "ready"; readonly resetTo: string | null; readonly stats?: LaneStatsValue }
     | { readonly _tag: "dirty" | "frozen" | "lane-missing" | "moved" };

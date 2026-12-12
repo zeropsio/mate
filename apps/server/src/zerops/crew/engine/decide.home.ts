@@ -15,6 +15,7 @@ import { savedSeamWords } from "../crewCards.ts";
 import { assignCrewPorts, ownContainerPorts } from "../crewPorts.ts";
 import { versionsAfterSave } from "../crewVersions.ts";
 import { CREW_ROTATE_AFTER_DEFAULT, type RotationReason } from "../rotationDecision.ts";
+import { MAIN_BRANCH } from "../../ZeropsRepositorySource.ts";
 import type { CrewEffectValues, HostRead } from "./command.ts";
 import {
   DEFAULT_CREW_LOGIN,
@@ -24,6 +25,7 @@ import {
   isAtWork,
   membersInOrder,
   openTaskOf,
+  runOn,
   type CrewState,
   type MemberRecord,
   type StartingRun,
@@ -196,6 +198,39 @@ export const createLane = (b: Builder, member: MemberRecord): void => {
     member.handle,
     { handle: member.handle, host: member.host },
   );
+};
+
+/**
+ * Whose code a builder's copy holds, as its setup's failure names it: the Draft its run works in
+ * once its tree stands there, else the branch its dev service has checked out, else main, where a
+ * pool's copies are cut.
+ */
+export const copyBaseWords = (state: CrewState, member: MemberRecord): string => {
+  const draft = (state.starting?.run ?? runOn(state))?.draft;
+  const tree = member.host === null ? null : (state.hosts[member.host]?.integration ?? null);
+  if (draft !== undefined && (tree?.head === draft.head || tree?.branch === draft.branch)) {
+    return `Draft #${draft.number}`;
+  }
+  return member.pool === null && tree?.branch != null ? tree.branch : MAIN_BRANCH;
+};
+
+/** A setup that did not pass, in the person's words: its command, whose code, and why. */
+export const setupFailedWords = (
+  failed: { readonly command: string; readonly cause: string },
+  base: string,
+): string => `${failed.command} failed on ${base}: ${failed.cause}`;
+
+/** A builder's copy that could not be made or set up: nothing starts on it until it is again. */
+export const copyFailed = (member: MemberRecord): boolean => member.lane?.state === "failed";
+
+/**
+ * A builder's copy whose setup failed, or whose lease was refused, made again: the copy is set up
+ * once more where it stands, a lease is asked for again. *Rebuild copy*, *Try again* on a piece
+ * that waits on it and a run's start each do it.
+ */
+export const setUpCopyAgain = (b: Builder, member: MemberRecord): void => {
+  if (member.host === null) acquireCopy(b, member);
+  else createLane(b, member);
 };
 
 /**

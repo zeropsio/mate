@@ -71,13 +71,19 @@ export const laneEnvironment = (
     .map((line) => `${line}\n`)
     .join("");
 
-/** 124 is `timeout`'s own; 128 + n is death by signal n. */
+/** The highest signal number a shell reports as 128 + n (Linux's `SIGRTMAX`). */
+const HIGHEST_SIGNAL = 64;
+
+/**
+ * 124 is `timeout`'s own; 128 + n is death by signal n. A code past the signals is the command's
+ * own failure: npm ends with 254 when it finds no `package.json`.
+ */
 export const classifyExit = (code: number, tail: string): CheckOutcome =>
   code === 0
     ? { _tag: "passed", tail }
     : code === 124
       ? { _tag: "timed-out", tail }
-      : code > 128
+      : code > 128 && code <= 128 + HIGHEST_SIGNAL
         ? { _tag: "killed", signal: code - 128, tail }
         : { _tag: "failed", code, tail };
 

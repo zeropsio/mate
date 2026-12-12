@@ -95,6 +95,7 @@ import {
   continueTask,
   tellLanded,
 } from "./decide.turns.ts";
+import { copyFailed, setUpCopyAgain } from "./decide.home.ts";
 
 /** The lead's wakes per run, and the least time between two of the engine's own. */
 export const LEAD_WAKES_MAX = 30;
@@ -531,6 +532,7 @@ export const startRun = (
   };
   const as = source.as ?? b.envelope.principal;
   if (decided.kind === "no-draft") {
+    setUpFailedCopies(b, () => true);
     if (lands.length === 0) return beginRun(b, run, as);
     b.emit({ _tag: "LeadUpdated", set: { landsOn: landsWords(lands) } });
     return beginRun(b, { ...run, lands }, as);
@@ -542,6 +544,8 @@ export const startRun = (
     as,
     goal: source.goal ?? null,
   };
+  // A lease refused before is asked for again: the start waits for it as for any copy coming.
+  setUpFailedCopies(b, (member) => member.host === null);
   if (beganOnceThere(b, starting) !== undefined) return;
   b.arm(RUN_START_WAKE, run.id, b.now + RUN_START_WAIT_MS, as);
   for (const [host, member] of builderHosts(b.state)) startTree(b, starting, host, member);
@@ -729,6 +733,19 @@ export const startStillWaits = (b: Builder, runId: string): void => {
   });
 };
 
+/**
+ * Each builder's copy that could not be made or set up, made again as a run starts, once its tree
+ * stands on the run's code (`where`): a run never leaves its pieces queued on a copy that failed
+ * on older code.
+ */
+const setUpFailedCopies = (b: Builder, where: (member: MemberRecord) => boolean): void => {
+  for (const member of membersInOrder(b.state)) {
+    if (member.kind === "writer" && copyFailed(member) && where(member)) {
+      setUpCopyAgain(b, member);
+    }
+  }
+};
+
 /** The person stops a start still waiting for its copies: nothing of it begins. */
 const stopStart = (b: Builder, starting: StartingRun): void => {
   b.cancel(RUN_START_WAKE, starting.run.id, "the start was stopped");
@@ -874,6 +891,8 @@ export const treeStarted = (
     return undefined;
   }
   if (asked.pool) treeAt(b, asked.host, asked.head);
+  // A copy whose setup failed is set up again on the code its tree now holds.
+  setUpFailedCopies(b, (member) => member.host === asked.host);
   return beganOnceThere(b, {
     ...starting,
     hosts: starting.hosts.filter((host) => host !== asked.host),

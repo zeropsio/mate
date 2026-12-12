@@ -47,7 +47,7 @@ import {
   treeStarted,
 } from "./decide.run.ts";
 import { queueAfresh, tellGoal } from "./decide.presses.ts";
-import { copyAcquired } from "./decide.home.ts";
+import { copyAcquired, copyBaseWords, setupFailedWords } from "./decide.home.ts";
 
 const isConversationId = Schema.is(ConversationId);
 
@@ -111,7 +111,14 @@ export const settled = (
           lane:
             created._tag === "ready"
               ? { ...member.lane, state: "ready", detail: null, stoodAt: b.now }
-              : { ...member.lane, state: "failed", detail: created.detail },
+              : {
+                  ...member.lane,
+                  state: "failed",
+                  detail:
+                    created.setup === undefined
+                      ? created.detail
+                      : setupFailedWords(created.setup, copyBaseWords(b.state, member)),
+                },
         },
       });
       return;

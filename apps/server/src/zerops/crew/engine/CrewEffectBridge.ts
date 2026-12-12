@@ -29,7 +29,7 @@ import { Conversations } from "../../../engine/Conversations.ts";
 import type { Command } from "../../../engine/domain/command.ts";
 import type { EffectRow } from "../../../engine/outbox/EffectOutbox.ts";
 import type { EffectHandler, HandlerResult } from "../../../engine/outbox/EffectWorker.ts";
-import type { CheckOutcome } from "../CrewChecks.ts";
+import { setupCause } from "../crewSetupWords.ts";
 import { ZeropsCli } from "../../ZeropsCli.ts";
 import { ZeropsRepositorySource } from "../../ZeropsRepositorySource.ts";
 import { CrewReads } from "../CrewReads.ts";
@@ -119,11 +119,6 @@ const environmentOf = (lane: LaneEnvironment) => ({
   ...(lane.crewPort === null ? {} : { crewPort: lane.crewPort }),
   env: lane.env,
 });
-
-const setupWords = (command: string, setup: CheckOutcome): string => {
-  const last = "tail" in setup ? setup.tail.trimEnd().split("\n").at(-1) : undefined;
-  return `setup (${command}) ${setup._tag}${last ? `: ${last}` : ""}`;
-};
 
 /**
  * How one kind of the crew's reaches its handler: the handler's payload for the crew's, or a
@@ -285,11 +280,15 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
       verdict: (value, asked) => {
         switch (value._tag) {
           case "created":
-            return Effect.succeed(
-              value.setup === undefined || value.setup._tag === "passed"
-                ? { _tag: "ready" }
-                : { _tag: "failed", detail: setupWords(asked.setup ?? "", value.setup) },
-            );
+            if (value.setup === undefined || value.setup._tag === "passed") {
+              return Effect.succeed({ _tag: "ready" });
+            }
+            const setup = { command: asked.setup ?? "", cause: setupCause(value.setup) };
+            return Effect.succeed({
+              _tag: "failed",
+              detail: `${setup.command}: ${setup.cause}`,
+              setup,
+            });
           case "no-head":
             return Effect.succeed({
               _tag: "failed",
