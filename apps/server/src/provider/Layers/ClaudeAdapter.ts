@@ -20,7 +20,6 @@ import { parseCliArgs } from "@t3tools/shared/cliArgs";
 import type { ClaudeScopedLimitNames } from "./claudeUsageLimits.ts";
 import {
   ApprovalRequestId,
-  CLAUDE_DEFAULT_AUTO_COMPACT_WINDOW,
   type ClaudeSettings,
   EventId,
   ProviderInstanceId,
@@ -81,6 +80,7 @@ import {
   resolveClaudeCatalogApiModelId,
   resolveClaudeCatalogEffort,
   resolveClaudeModelSlug,
+  resolveClaudeRunWindows,
   scopeClaudeModelCatalog,
 } from "../ClaudeModelCatalog.ts";
 import {
@@ -107,7 +107,6 @@ import {
   type ClaudeAdapterKit,
 } from "../claude/ClaudeSessionState.ts";
 import { encodeJsonStringForDiagnostics } from "../claude/ClaudeSdkMessages.ts";
-import { selectedClaudeContextWindow } from "../claude/ClaudeTokenUsage.ts";
 import { toMessage, toRequestError } from "../claude/ClaudeFailures.ts";
 import { makeClaudeResumeCursor, readClaudeResumeState } from "../claude/ClaudeResumeCursor.ts";
 import { buildUserMessageEffect } from "../claude/ClaudeUserMessage.ts";
@@ -372,7 +371,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       const apiModelId = modelSelection
         ? resolveClaudeCatalogApiModelId(modelCatalog, modelSelection)
         : undefined;
-      const initialContextWindow = selectedClaudeContextWindow(modelCatalog, modelSelection);
+      const runWindows = resolveClaudeRunWindows(
+        modelCatalog,
+        modelSelection,
+        claudeSettings.autoCompactWindow,
+      );
       const rawEffort = getModelSelectionStringOptionValue(modelSelection, "effort");
       const effort =
         resolveClaudeCatalogEffort(modelCatalog, modelSelection?.model, rawEffort) ?? null;
@@ -420,9 +423,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         ...(requestThinkingSummaries ? { showThinkingSummaries: true } : {}),
         ...(fastMode ? { fastMode: true } : {}),
         ...(ultracode ? { ultracode: true } : {}),
-        autoCompactWindow: claudeSettings.autoCompactWindow
-          ? Number(claudeSettings.autoCompactWindow)
-          : CLAUDE_DEFAULT_AUTO_COMPACT_WINDOW,
+        autoCompactWindow: runWindows.autoCompactWindow,
       };
       if (requestThinkingSummaries && extraArgs["thinking-display"] === undefined) {
         extraArgs["thinking-display"] = "summarized";
@@ -649,12 +650,12 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           workflowMemberFingerprints,
           liveTaskIds,
           turnState: undefined,
-          selectedContextWindow: initialContextWindow,
+          selectedContextWindow: runWindows.contextWindow,
           autoCompactWindow:
             typeof queryOptions.settings === "object"
               ? queryOptions.settings.autoCompactWindow
               : undefined,
-          lastKnownContextWindow: initialContextWindow,
+          lastKnownContextWindow: runWindows.contextWindow,
           lastKnownTokenUsage: undefined,
           lastKnownTotalProcessedTokens: undefined,
           lastAssistantUuid: resumeState?.resumeSessionAt,
@@ -812,10 +813,14 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       };
       // A different model is a different window, and the person is shown that
       // number before the next turn reports anything.
-      const changedContextWindow = selectedClaudeContextWindow(modelCatalog, modelSelection);
-      context.selectedContextWindow = changedContextWindow;
-      if (changedContextWindow !== undefined) {
-        context.lastKnownContextWindow = changedContextWindow;
+      const runWindows = resolveClaudeRunWindows(
+        modelCatalog,
+        modelSelection,
+        claudeSettings.autoCompactWindow,
+      );
+      context.selectedContextWindow = runWindows.contextWindow;
+      if (runWindows.contextWindow !== undefined) {
+        context.lastKnownContextWindow = runWindows.contextWindow;
       }
       const turnEffort = resolveClaudeCatalogEffort(
         modelCatalog,

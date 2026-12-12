@@ -239,6 +239,11 @@ export interface ClaudeSessionContext {
    * catalog cannot say, and then the SDK's own report stands in.
    */
   selectedContextWindow: number | undefined;
+  /**
+   * The window Claude Code compacts at, fixed when the session starts: Claude Code takes no
+   * `autoCompactWindow` from `applyFlagSettings` (CLI 2.1.346), and a change of model or window
+   * opens a new session (the adapter keeps only `effort` in session).
+   */
   readonly autoCompactWindow: number | undefined;
   lastKnownContextWindow: number | undefined;
   lastKnownTokenUsage: ThreadTokenUsageSnapshot | undefined;
@@ -265,6 +270,7 @@ export interface ClaudeQueryRuntime extends AsyncIterable<SDKMessage>, ClaudeMcp
   readonly setPermissionMode: (mode: PermissionMode) => Promise<void>;
   readonly setMaxThinkingTokens: (maxThinkingTokens: number | null) => Promise<void>;
   readonly applyFlagSettings: ClaudeSdkQuery["applyFlagSettings"];
+  readonly getContextUsage: ClaudeSdkQuery["getContextUsage"];
   readonly usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: ClaudeSdkQuery["usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET"];
   /** SDK Query.supportedCommands — present on real queries; optional for test doubles. */
   readonly supportedCommands?: ClaudeSdkQuery["supportedCommands"];

@@ -538,6 +538,9 @@ it.effect(
             setPermissionMode: async () => {},
             setMaxThinkingTokens: async () => {},
             applyFlagSettings: async () => {},
+            getContextUsage: async () => {
+              throw new Error("not read at start");
+            },
             close: () => {},
             [Symbol.asyncIterator]: () => ({
               next: async () => ({ done: true as const, value: undefined }),

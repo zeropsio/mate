@@ -105,7 +105,8 @@ Get consent before using the person's desktop.
   and thin transports → `docs/internals/effect-services.md`; read before adding server code. For
   Effect read `.repos/effect-smol/LLMS.md`: `.repos/` holds read-only Effect and Alchemy
   references, fetched at the pinned versions with `vp run sync:repos` (again after bumping their dependencies).
-- Terminal renderers → `docs/architecture/terminal-renderers.md`. Instrumentation rules →
+- What reaches an agent run from the composer, and the context meter →
+  `docs/architecture/agent-run-options.md`. Terminal renderers → `docs/architecture/terminal-renderers.md`. Instrumentation rules →
   `docs/operations/observability.md`. Runbooks → `docs/operations/`.
 - `apps/web/src/styles/` holds foundation styles and `motion-*.css` keyframes; draw surfaces with
   the kit and utilities in the component (design system R13). Levels, lowest first:

@@ -19,6 +19,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { probeClaudeWorkspaceSnapshot } from "../Layers/ClaudeProvider.ts";
+import { compactBoundaryTokenUsageSnapshot } from "../claude/ClaudeTokenUsage.ts";
 
 import { routeCodexChildNotification } from "../Layers/CodexSessionRuntime.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
@@ -379,3 +380,20 @@ it.effect(
       ),
     ),
 );
+
+// witness: apps/server/src/provider/claude/ClaudeTokenUsage.ts | activeTokens: heldTokens, → activeTokens: postTokens,
+it("PA-COMPACTED: Right after a Claude compaction the context counts what Claude Code holds, system prompt and tools included, never the summary alone, and counts nothing when that read failed", () => {
+  // A manual compaction of a Haiku conversation set to 200k, Claude Code 2.1.346: Claude Code held
+  // 18,018 tokens and its next request carried 20,614.
+  const boundary = {
+    type: "system",
+    subtype: "compact_boundary",
+    compact_metadata: { trigger: "manual", pre_tokens: 38_278, post_tokens: 5_363 },
+  };
+  expect(compactBoundaryTokenUsageSnapshot(boundary, 18_018, 200_000)).toMatchObject({
+    usedTokens: 18_018,
+    lastUsedTokens: 38_278,
+    maxTokens: 200_000,
+  });
+  expect(compactBoundaryTokenUsageSnapshot(boundary, undefined, 200_000)).toBeUndefined();
+});

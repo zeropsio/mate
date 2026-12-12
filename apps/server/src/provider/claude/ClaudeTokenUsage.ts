@@ -1,9 +1,5 @@
 import type { ModelUsage } from "@anthropic-ai/claude-agent-sdk";
-import {
-  type ClaudeModelCatalog,
-  resolveClaudeCatalogContextWindowTokens,
-} from "../ClaudeModelCatalog.ts";
-import type { ModelSelection, ThreadTokenUsageSnapshot } from "@t3tools/contracts";
+import type { ThreadTokenUsageSnapshot } from "@t3tools/contracts";
 import type { ClaudeSessionContext } from "./ClaudeSessionState.ts";
 
 /**
@@ -71,13 +67,6 @@ export function claudeContextWindowForModel(
     names.find((candidate) => candidate.startsWith(`${wanted}-`)) ??
     names.find((candidate) => candidate.includes(wanted));
   return name === undefined ? undefined : finitePositiveInteger(modelUsage[name]?.contextWindow);
-}
-
-export function selectedClaudeContextWindow(
-  catalog: ClaudeModelCatalog,
-  modelSelection: ModelSelection | undefined,
-): number | undefined {
-  return resolveClaudeCatalogContextWindowTokens(catalog, modelSelection);
 }
 
 export function finiteNonNegativeInteger(value: unknown): number | undefined {
@@ -198,8 +187,15 @@ export function normalizeClaudeActiveTokenUsage(
   });
 }
 
+/**
+ * The context right after a compaction. `post_tokens` counts the summary and the kept messages
+ * alone; the next request also carries the system prompt and tools (66k of 88k in one Mate's
+ * conversation), so the size is the count Claude Code itself holds (`getContextUsage`), and
+ * `post_tokens` only says that the compaction happened.
+ */
 export function compactBoundaryTokenUsageSnapshot(
   message: Record<string, unknown>,
+  heldTokens: number | undefined,
   contextWindow?: number,
   totalProcessedTokens?: number,
 ): ThreadTokenUsageSnapshot | undefined {
@@ -210,13 +206,13 @@ export function compactBoundaryTokenUsageSnapshot(
 
   const compactMetadata = metadata as Record<string, unknown>;
   const postTokens = finiteNonNegativeInteger(compactMetadata.post_tokens);
-  if (postTokens === undefined || postTokens <= 0) {
+  if (postTokens === undefined || postTokens <= 0 || heldTokens === undefined) {
     return undefined;
   }
 
   const preTokens = finiteNonNegativeInteger(compactMetadata.pre_tokens);
   const snapshot = makeClaudeTokenUsageSnapshot({
-    activeTokens: postTokens,
+    activeTokens: heldTokens,
     ...(preTokens !== undefined ? { lastUsedTokens: preTokens } : {}),
     ...(contextWindow !== undefined ? { contextWindow } : {}),
     ...(totalProcessedTokens !== undefined ? { totalProcessedTokens } : {}),

@@ -1,4 +1,5 @@
 import {
+  CLAUDE_DEFAULT_AUTO_COMPACT_WINDOW,
   type CustomModelSetting,
   type ModelCapabilities,
   type ModelSelection,
@@ -292,4 +293,33 @@ export function resolveClaudeCatalogContextWindowTokens(
   if (entry.runtime.fixedContextWindowTokens) return entry.runtime.fixedContextWindowTokens;
   const contextWindow = resolveClaudeCatalogContextWindow(catalog, modelSelection);
   return contextWindow ? entry.runtime.contextWindowTokens?.[contextWindow] : undefined;
+}
+
+export interface ClaudeRunWindows {
+  /** The window the person chose for the model, in tokens; undefined when the catalog cannot say. */
+  readonly contextWindow: number | undefined;
+  /** The window Claude Code compacts at (`settings.autoCompactWindow`). */
+  readonly autoCompactWindow: number;
+}
+
+/**
+ * The windows a Claude run holds, the one answer its settings and the context meter both read.
+ * Claude Code compacts at the configured window (400,000 when none is configured), and never past
+ * the window the person chose: with 200k chosen and 400k configured it used to run on to 400k
+ * while the meter stood at 100% of 200k.
+ */
+export function resolveClaudeRunWindows(
+  catalog: ClaudeModelCatalog,
+  modelSelection: ModelSelection | undefined,
+  configuredAutoCompactWindow: string | undefined,
+): ClaudeRunWindows {
+  const contextWindow = resolveClaudeCatalogContextWindowTokens(catalog, modelSelection);
+  const configured = configuredAutoCompactWindow
+    ? Number(configuredAutoCompactWindow)
+    : CLAUDE_DEFAULT_AUTO_COMPACT_WINDOW;
+  return {
+    contextWindow,
+    autoCompactWindow:
+      contextWindow === undefined ? configured : Math.min(configured, contextWindow),
+  };
 }

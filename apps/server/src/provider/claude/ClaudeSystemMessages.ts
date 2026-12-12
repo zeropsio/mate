@@ -220,8 +220,23 @@ export const makeClaudeSystemMessages = (
           context.turnState.latestAssistantUsage = undefined;
           context.turnState.compactedSinceLatestAssistantUsage = true;
         }
+        // What Claude Code holds now, the system prompt and tools included: a read of its own
+        // count from the last response and local estimates, with no model request.
+        const heldTokens = yield* Effect.tryPromise(() =>
+          context.query.getContextUsage({ detail: "summary" }),
+        ).pipe(
+          Effect.map((usage) => usage.totalTokens),
+          Effect.timeout("5 seconds"),
+          Effect.catch((cause) =>
+            Effect.logWarning("claude.context-usage.unread", {
+              threadId: context.session.threadId,
+              cause: toMessage(cause, "getContextUsage failed"),
+            }).pipe(Effect.as(undefined)),
+          ),
+        );
         const compactedUsage = compactBoundaryTokenUsageSnapshot(
           message as unknown as Record<string, unknown>,
+          heldTokens,
           context.lastKnownContextWindow,
           context.lastKnownTotalProcessedTokens,
         );

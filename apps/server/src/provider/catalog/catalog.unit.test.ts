@@ -24,6 +24,7 @@ import {
   resolveClaudeModelCatalog,
   resolveClaudeModelsForVersion,
   resolveClaudeModelSlug,
+  resolveClaudeRunWindows,
   scopeClaudeModelCatalog,
 } from "../ClaudeModelCatalog.ts";
 import {
@@ -171,6 +172,60 @@ it("MC1: A Claude model whose minimum Claude Code version is above the installed
   const hint = formatClaudeVersionUpgradeMessage(catalog, "3.1.9");
   assert.include(hint, "Claude Synthetic Next");
   assert.include(hint, "v3.2.0");
+});
+
+// witness: apps/server/src/provider/ClaudeModelCatalog.ts | contextWindow === undefined ? configured : Math.min(configured, contextWindow), → contextWindow === undefined ? configured : Math.max(configured, contextWindow),
+it("MC-WINDOW: A Claude run compacts within the window the person chose when it is smaller than the configured compaction window, and at the configured one (400,000 when none is) otherwise", () => {
+  const base = claudeManifest();
+  const catalog = resolveClaudeModelCatalog({
+    ...base,
+    providers: {
+      claudeAgent: {
+        ...base.providers!.claudeAgent!,
+        profiles: {
+          synthetic: {
+            capabilities: {
+              optionDescriptors: [
+                {
+                  id: "contextWindow",
+                  label: "Context Window",
+                  type: "select",
+                  options: [
+                    { id: "small", label: "Small" },
+                    { id: "large", label: "Large", isDefault: true },
+                  ],
+                },
+              ],
+            },
+            adapter: {
+              claudeCode: { contextWindowTokens: { small: 200_000, large: 1_000_000 } },
+            },
+          },
+        },
+      },
+    },
+  });
+  const chosen = (window: string) => ({
+    instanceId: ProviderInstanceId.make("claudeAgent"),
+    model: "claude-synthetic-next",
+    options: [{ id: "contextWindow", value: window }],
+  });
+  assert.deepStrictEqual(resolveClaudeRunWindows(catalog, chosen("small"), ""), {
+    contextWindow: 200_000,
+    autoCompactWindow: 200_000,
+  });
+  assert.deepStrictEqual(resolveClaudeRunWindows(catalog, chosen("large"), ""), {
+    contextWindow: 1_000_000,
+    autoCompactWindow: 400_000,
+  });
+  assert.deepStrictEqual(resolveClaudeRunWindows(catalog, chosen("small"), "300000"), {
+    contextWindow: 200_000,
+    autoCompactWindow: 200_000,
+  });
+  assert.deepStrictEqual(resolveClaudeRunWindows(catalog, chosen("large"), "300000"), {
+    contextWindow: 1_000_000,
+    autoCompactWindow: 300_000,
+  });
 });
 
 // witness: apps/server/src/provider/ClaudeModelCatalog.ts | return effortMap[effort] ?? undefined; → return effort;
