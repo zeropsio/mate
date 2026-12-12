@@ -561,3 +561,109 @@ shows the change the moment it lands.
   (d_7e73bd10).
 - **Places** draws no grey inset block: a Mate's services read as plain rows, with few labels and
   headers and no figure repeated (d_f54a8f5e).
+
+## 9. Presses (proposed, not built)
+
+Reported 2026-12-12: a press waits on something and it is not clear whether the action started. This
+section is the design for one owner of a press's life; nothing in the web follows it yet.
+
+### Today (inventory, 2026-12-12)
+
+Read from the code at `654b133274`. Waits are production's HQ rows of the last 30 days, every
+organization (`hq_operation` accepted to ended, `hq_preview_build` created to taken) and HQ's keyed
+read as measured on 2026-12-11; none was timed in a browser. Unsure marks a press that leaves the person
+unsure whether it started.
+
+| Press                                                       | What it sends                 | First 100 ms                                                | While it waits                            | Done                    | Failed                                    | Second press                                                                   | Real wait                                               | Unsure                               |
+| ----------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------- | ----------------------------------------- | ----------------------- | ----------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------- | ------------------------------------ |
+| Accept, Merge (change card, sheet)                          | HQ change write, then a build | the card's mark pulses, the press disables; its label stays | the pulse, until HQ's read holds the move | the card's next step    | a line under the card (`changePressSaid`) | no, in this card; the sheet keeps its own request                              | HQ read p50 0.6 s, p90 0.8 s; build taken p50 0.5-0.9 s | yes: the word does not change        |
+| Rebuild Preview                                             | HQ change write, a build      | as Accept                                                   | the card says what queued it              | the build's step        | as Accept                                 | as Accept                                                                      | build taken p50 91-111 s, p90 125 s and more            | yes: two minutes with no owner named |
+| Stop (a Preview's build, card)                              | HQ `stop-preview-build`       | nothing                                                     | nothing                                   | the build reads stopped | a toast, "Could not stop"                 | yes                                                                            | not recorded                                            | yes                                  |
+| Drop it…                                                    | a confirmation, then HQ       | the dialog                                                  | the dialog                                | the ended row           | in the dialog                             | no                                                                             | not recorded                                            | no                                   |
+| Stop (composer, menu, key)                                  | Mate interrupt                | "Stopping…"                                                 | the same, on every device                 | "Stopped"               | given back with why                       | yes, on purpose: a second Stop closes the session when the interrupt timed out | not recorded                                            | no: today's model                    |
+| Send (composer)                                             | Mate turn                     | the message stands, send turns into Stop                    | the conversation works                    | the turn                | in the conversation                       | held                                                                           | not recorded                                            | no                                   |
+| Summarise                                                   | Mate turn (`/compact`)        | the composer works                                          | the conversation works                    | the summary line        | in the conversation                       | held while working                                                             | not recorded                                            | no                                   |
+| Ask {Mate} to fix it                                        | nothing: fills the composer   | the composer filled                                         | none                                      | none                    | none                                      | yes, harmless                                                                  | none                                                    | no                                   |
+| Main press of an ask (Let it, a value, a proposal)          | HQ or Zerops write            | the press spins, the others hold                            | the same                                  | the done line           | the source's sentence and the retry       | no                                                                             | `proposal_effect` 25-216 s                              | no: today's model                    |
+| Start, Stop, Restart a Mate (menu)                          | HQ `mate_*` operation         | the menu closes; the row's word comes with HQ's operation   | the row's word                            | the row's state         | a toast                                   | held by a key in this component only                                           | stop 9 s, start 16-52 s                                 | yes, until HQ's word arrives         |
+| Delete {Mate}…                                              | HQ `mate_deletion`            | the dialog stays                                            | "Deleting…" on the row                    | the row goes            | in the dialog                             | no                                                                             | p50 15-46 s, p90 60 s                                   | no                                   |
+| Put live                                                    | HQ `put_live`                 | the release sheet                                           | the sheet's steps                         | Live                    | `releaseFailure`                          | no                                                                             | p50 34-43 s, p90 45-59 s                                | no                                   |
+| Rebuild its copy (crew)                                     | crew command                  | nothing                                                     | nothing                                   | the crew's line         | none                                      | yes                                                                            | not recorded                                            | yes                                  |
+| Settings saved on choice (draft mode, mergers, keybindings) | HQ write or Mate config       | per page: a local `pending`                                 | per page                                  | the value               | a toast or a line, per page               | per page                                                                       | HQ write under 1 s                                      | sometimes                            |
+| A row, a pill, a link                                       | navigation                    | `RoutePending` at 0 ms                                      | the same                                  | the page                | the page's `Failure`                      | yes, harmless                                                                  | the page's read                                         | no                                   |
+
+The pattern behind the unsure ones: about 30 components keep their own `busy`, `pending` or
+`sending` in `useState`, lost on a remount and unseen by another surface of the same object; 84
+error toasts say a failure away from the press; and a press that sends a command whose end comes
+later as HQ's or the Mate's event (Accept, Merge, Stop, the Mate's verbs) has no state between its
+send and that event. The ask card (§4, its working state) and the composer's Stop already say their press at once; they are the model.
+
+### One owner
+
+A press's life is drawn from one closed state, `PressState`, derived and never kept in a component.
+Its parts are three facts that already have owners, kept apart:
+
+- **What the object offers now** (the change's acts from HQ's record, the Mate's verbs from
+  `mateMenuOffers`, an ask's presses from its source): ready, or held with its reason.
+- **The attempt**: its identity and evidence, the operation record written before the request
+  leaves and read through `pressProgress` (`data/projections/project/pressProgress.ts`, today read
+  by no surface): sending, refused in the owner's words, applied, or unconfirmed with whether the
+  owner took it and what it says to do next. A Mate command reads its own receipt the same way.
+- **The clock**: only how the wait is shown, never whether it ended.
+
+| State       | From                                                                 | The press                                                                                                      | Under it                                                                                             |
+| ----------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| ready       | the offer                                                            | its label                                                                                                      | nothing                                                                                              |
+| held        | the offer, or another press on the same object under way in this tab | disabled                                                                                                       | its reason in the tooltip                                                                            |
+| sending     | the click, in the same frame, before the request leaves              | its working word (Accepting…, Stopping…, Rebuilding…)                                                          | nothing in the first second, then what it waits on, from the act's words ("{Mate} starts the build") |
+| unconfirmed | the attempt: its answer lost, or out of sight                        | its label, or the recovery the executor has (ask HQ by the same id, send again only where the owner keeps ids) | what is known: "HQ may have taken it" and that recovery as its press                                 |
+| refused     | the attempt: refused, never taken, or taken and failed               | its label, or the retry the owner offers                                                                       | `Failure size="line"`: what failed, HQ's or the Mate's own words, its one action                     |
+| done        | the act's own end (below)                                            | gone: the object draws what it now is                                                                          | nothing; no toast where the object shows it                                                          |
+
+- **Each act names its end.** Most end when the account holds what the receipt names (`applied`):
+  Accept and Merge when HQ's record of the change moves. An act whose answer is its only evidence
+  ends on its receipt: Reveal, the Preview's Stop, whose typed result says whether that build was
+  stopped or had already ended. A press that hands work to something with its own life ends at the
+  hand-over: Rebuild Preview ends when HQ holds the queued build, and the build's step says its two
+  minutes and offers its own Stop. Merge ends unconfirmed when HQ shows another attempt on the same
+  version, never on that attempt's result.
+- **Long is how it looks, not a state.** Past the act's bound (its p90 above, written with the act),
+  the line under the press adds how long and whose wait it is: "{Mate}'s computer · 2 min".
+- **Each act names its repeat.** One press at a time per object and act in one tab, by default; the
+  composer's Stop escalates instead: pressed again while Stopping…, it closes the turn's session.
+  Across tabs and devices, a press that must not run twice is refused by its writer (HQ, the Mate's
+  decider), never by the web.
+- **A press under way keeps its evidence.** While its attempt waits for `applied`, it holds the
+  read that will show it, also after its surface closes, until it is applied or ends unconfirmed.
+- **Asks keep §4.** An ask's state words, attribution and step recovery (an approved value whose
+  second restart failed retries only the rest) stay the ask's; the owner draws only its presses.
+- **Words come with the act.** Each act's word table has its label, its working word and its
+  waiting line; the type does not let an act exist without all three.
+- **The kit draws it.** `Button` takes `press={state}` and draws the working word, the stepped
+  spinner in its icon slot after 400 ms (R6) and the held reason; `PressLine` draws the line under
+  it. A surface writes no `disabled={busy}` and no working word of its own.
+- **Out of it:** a press that only opens something here (a menu, a dialog, a filled composer: Ask
+  {Mate} to fix it) and navigation, which the router already acknowledges (`defaultPendingMs: 0`).
+
+### How it is enforced
+
+- **The write capability.** Every way the web sends a write (`operations.submit`, `.run` and
+  `.press`; `useMateCommand`; the crew's `commands.send`) is exported to `apps/web/src/zerops/press.ts`
+  alone (`t3code/owner-map`), whose `usePress(act, key)` returns the state and the send. A
+  component cannot send without a press key, whether its handler awaits or fires and forgets, a
+  menu's `onSelect` included. A write nobody pressed (the automatic authorization, a page that
+  asks by itself) has its own named door with no press.
+- **The handler.** `t3code/press-through-owner` refuses, in the web outside the kit, a press
+  handler (`onClick`, `onSelect`, `onValueChange`) that is async, awaits, or calls `void f()`,
+  except what is no write (the browser's notification permission); its cases are proven on both
+  sides before a ledger is written, and today's sites go in it as a dated migration.
+- **The states.** Each act's sending, unconfirmed and refused are key states of its surface's flow
+  (R28), so the look of each is seen before it lands.
+- **Where it ends.** The migration moves the unsure presses first (the card's Stop, Rebuild Preview,
+  the Mate's verbs, the crew's Rebuild), then Accept and Merge, then the rest; each step deletes the
+  component's `busy` state and its toast. It ends when the write capability has no other caller and
+  the ledger is empty.
+- **Found on the way, each its writer's:** two tabs pressing the crew's Rebuild its copy can run
+  its setup twice over a copy already recovered (the crew's decider should refuse a recovery of a
+  failure already gone).
+- **Cost.** No request is added: one store entry per press under way, gone at its end.
