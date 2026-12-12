@@ -54,6 +54,7 @@ import {
   BROUGHT_SHOWN,
   linesProductionFirst,
   productionFirst,
+  missingStageRow,
 } from "./projectPage.logic";
 import { SetupCard } from "./SetupCard";
 import { OutsideProductionForm, type OutsideControl } from "./OutsideProduction";
@@ -74,7 +75,8 @@ export interface ProjectPageFacts {
   /** Its repositories, as a git place's delivery names them. */
   readonly repos: ZeropsProjectFlow["repos"];
   readonly environments: ReadonlyArray<EnvironmentRow>;
-  readonly hasMatePreview: boolean;
+  /** Its Mates' main's previews (`projectMainPreviews`): a project with no Stage shows them in its place. */
+  readonly mainPreviews: Parameters<typeof missingStageRow>[0]["mainPreviews"];
   /** Its places: what exists, and a slot for each tier that does not (`environmentSlots`). */
   readonly slots: ReadonlyArray<EnvironmentSlotRow>;
   readonly release: ReleaseOffer;
@@ -292,9 +294,7 @@ function ProjectPlaces<T>({
   const groupId = entry.group.groupId;
   const { environments } = facts;
   const productionSlot = useProductionSlot(groupId, facts.productionOffer);
-  const slots = facts.hasMatePreview
-    ? facts.slots.filter((slot) => slot.kind !== "slot" || slot.tier !== "stage")
-    : facts.slots;
+  const { slots } = facts;
   const lineOf = (projectId: string) => lines.find((line) => line.projectId === projectId);
   const nextInput = {
     release: facts.release,
@@ -417,22 +417,31 @@ function ProjectPlaces<T>({
       return productionRow(slot.kind === "slot" ? "production" : slot.id);
     if (slot.kind === "slot") {
       // Its press went: the slot says it is being set up from then on, never Add again.
-      const adding = facts.addingStage === true;
+      const row = missingStageRow({
+        name: slot.name,
+        adding: facts.addingStage === true,
+        mainPreviews: facts.mainPreviews,
+        settingUp: STAGE_SETTING_UP,
+        isFor: STAGE_IS_FOR,
+      });
       return (
         <PlaceCard data-zerops-place="stage" key="stage">
           <PlaceLine
             density="row"
-            line={{
-              projectId: undefined,
-              kind: "stage",
-              name: slot.name,
-              dot: adding ? "releasing" : "none",
-              words: [adding ? STAGE_SETTING_UP : STAGE_IS_FOR],
-              trouble: false,
-              addresses: [],
-            }}
+            line={row.line}
             trailing={
-              slot.add && !adding ? (
+              row.urls.length > 0 ? (
+                <span className="flex flex-wrap items-center gap-2">
+                  {row.urls.map((url) => (
+                    <InlineButton
+                      key={url}
+                      render={<a href={url} rel="noreferrer" target="_blank" />}
+                    >
+                      {hostOf(url)} ↗
+                    </InlineButton>
+                  ))}
+                </span>
+              ) : slot.add && row.add ? (
                 <Button
                   disabled={facts.addingBlocked}
                   onClick={facts.onAddStage}
@@ -580,6 +589,15 @@ function PlaceHeld() {
       <Skeleton className="h-4 w-48" />
     </div>
   );
+}
+
+/** An address as people read it: its host. */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
 }
 
 /** What a stage is for, where the project has none yet. */

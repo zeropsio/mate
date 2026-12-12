@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
+import { missingStageRow } from "./project/projectPage.logic";
 import { projectPagePill } from "./projectPagePill.logic";
 import { pageTrail } from "./system/Crumbs.logic";
 
@@ -34,4 +35,25 @@ it("MN508: A place's or a change's page with no current Mate stands the project'
     expect(barOf(projectPagePill<typeof dag>(page, undefined))).toEqual({ bar: "project" });
     expect(barOf(projectPagePill(page, dag))).toEqual({ bar: "mate", current: dag });
   }
+});
+
+// witness: apps/web/src/components/zerops/project/projectPage.logic.ts |   if (mainPreviews === undefined) →   if (mainPreviews === undefined || mainPreviews.failure === undefined)
+it("MN-STAGE-MAIN: A project with no Stage whose Mate's main's preview runs shows that preview's address in the stage's place and offers no Add stage; with none it offers Add stage, and one that did not build is said as trouble; breaks: the page offers Add stage while the Mate tells the person the app runs on its stage", () => {
+  const words = { name: "stage", adding: false, settingUp: "setting up", isFor: "for" };
+  const url = "https://appstage-3cde-3000.prg1.zerops.app";
+  const runs = missingStageRow({
+    ...words,
+    mainPreviews: { sites: [{ url, state: "running" }], failure: undefined },
+  });
+  expect(runs).toMatchObject({ add: false, urls: [url], line: { dot: "running", trouble: false } });
+  expect(missingStageRow({ ...words, mainPreviews: undefined })).toMatchObject({
+    add: true,
+    urls: [],
+  });
+  expect(
+    missingStageRow({
+      ...words,
+      mainPreviews: { sites: [{ url, state: "failed" }], failure: { parts: ["app"] } },
+    }),
+  ).toMatchObject({ add: false, urls: [], line: { dot: "failed", trouble: true } });
 });

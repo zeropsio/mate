@@ -6,11 +6,17 @@
 import type { AppWorkRead } from "@t3tools/client-runtime/data";
 import type { EnvironmentSlotRow, GroupFlow } from "@t3tools/client-runtime/zerops";
 import { listWords } from "@t3tools/shared/listWords";
+import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
 import { costWords } from "../projectAutomation/taskBoard.logic";
-import { cardChanges, type CardChange, type PlaceLine } from "../projects/projectCard.logic";
+import {
+  cardChanges,
+  type CardChange,
+  type PlaceDot,
+  type PlaceLine,
+} from "../projects/projectCard.logic";
 
 /** How many recent changes the page holds for *All changes*. */
 export const CHANGES_HELD = 40;
@@ -89,4 +95,58 @@ export function mateSpent(
 ): string | undefined {
   const usd = spent?.get(projectId);
   return spent === undefined || usd === null ? undefined : automatedMateSpent(usd ?? 0);
+}
+
+/** A main's preview's run, as its dot says it. */
+const MAIN_PREVIEW_DOT: Readonly<Record<string, PlaceDot>> = {
+  running: "running",
+  building: "releasing",
+  waking: "releasing",
+  asleep: "none",
+};
+
+/** A project's main's previews as `projectMainPreviews` answers them. */
+interface MainPreviewsRead {
+  readonly sites: ReadonlyArray<{ readonly url: string; readonly state: string }>;
+  readonly failure: { readonly parts: ReadonlyArray<string> } | undefined;
+}
+
+/**
+ * The stage row of a project that has no Stage: being set up once its press went; while its
+ * Mates' main's previews run (`projectMainPreviews`), those previews with their addresses and no
+ * *Add*, as product.md's Stage row says (the agent and the person both called that the stage while
+ * the row offered *Add stage*: F06, R3 and R9 of 2026-12-12); else what a Stage is for, with *Add*.
+ */
+export function missingStageRow(input: {
+  readonly name: string;
+  readonly adding: boolean;
+  readonly mainPreviews: MainPreviewsRead | undefined;
+  readonly settingUp: string;
+  readonly isFor: string;
+}): { readonly line: PlaceLine; readonly urls: ReadonlyArray<string>; readonly add: boolean } {
+  const { name, adding, mainPreviews } = input;
+  const base = {
+    projectId: undefined,
+    kind: "stage",
+    name,
+    trouble: false,
+    addresses: [],
+  } as const;
+  if (adding)
+    return { line: { ...base, dot: "releasing", words: [input.settingUp] }, urls: [], add: false };
+  if (mainPreviews === undefined)
+    return { line: { ...base, dot: "none", words: [input.isFor] }, urls: [], add: true };
+  const { sites, failure } = mainPreviews;
+  const serving = sites.filter((site) => site.state !== "failed");
+  return {
+    line: {
+      ...base,
+      dot:
+        failure === undefined ? (MAIN_PREVIEW_DOT[serving[0]?.state ?? ""] ?? "unknown") : "failed",
+      words: [failure === undefined ? MAIN_PREVIEW_WORDS.runs : MAIN_PREVIEW_WORDS.failed(failure)],
+      trouble: failure !== undefined,
+    },
+    urls: serving.map((site) => site.url),
+    add: false,
+  };
 }

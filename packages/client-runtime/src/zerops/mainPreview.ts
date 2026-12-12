@@ -24,11 +24,35 @@ export function mainPreviewFailure(
   return parts.size === 0 ? undefined : { parts: [...parts] };
 }
 
+/** A part's main's preview with the address zcp reports it serves at, and how its run stands. */
+export interface MainPreviewSite {
+  readonly part: string;
+  readonly url: string;
+  readonly state: HqRun["state"];
+}
+
+/**
+ * The main's previews its Mates' runs reports give an address: what merged work runs on while the
+ * project has no Stage of its own (product.md: each part's stage is its main's preview). Read from
+ * the runs report alone, never from a service's name.
+ */
+export function mainPreviewSites(
+  runs: ReadonlyArray<Pick<HqRun, "slot" | "part" | "address" | "state">>,
+): ReadonlyArray<MainPreviewSite> {
+  return runs.flatMap((run) =>
+    run.slot === "main" && run.address !== undefined
+      ? [{ part: partName(run.part), url: run.address, state: run.state }]
+      : [],
+  );
+}
+
 const andList = new Intl.ListFormat("en", { type: "conjunction" });
 
 export const MAIN_PREVIEW_WORDS = {
   failed: ({ parts }: MainPreviewFailure) =>
     `Main's preview of ${andList.format(parts)} didn't build`,
+  /** Where a project without a Stage runs its merged work. */
+  runs: "Merged work runs on main's preview",
   /** What "Ask <Mate> to fix it" leaves in its Mate's composer. */
   ask: (failure: MainPreviewFailure) =>
     `${MAIN_PREVIEW_WORDS.failed(failure)}. Find out why and fix it.`,
