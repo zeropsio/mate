@@ -1,6 +1,6 @@
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { ArchiveIcon, Minimize2Icon } from "lucide-react";
-import { memo } from "react";
+import { memo, useMemo, useState } from "react";
 
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { type ContextWindowSnapshot, formatContextWindowTokens } from "~/lib/contextWindow";
@@ -13,7 +13,11 @@ import { Popover, PopoverClose, PopoverPopup, PopoverTrigger } from "../ui/popov
 import { Separator } from "../ui/separator";
 import { Sheet, SheetClose, SheetPanel, SheetPopup, SheetTrigger } from "../ui/sheet";
 import { Text } from "../ui/text";
-import { formatContextWindowCompactionMessage } from "./ContextWindowMeter.logic";
+import {
+  formatContextWindowCompactionMessage,
+  resumeCompactionHint,
+  type ResumeCompactionInput,
+} from "./ContextWindowMeter.logic";
 
 const TOKEN_VALUE = "block text-right tabular-nums";
 const focusOnKeyboardOpen = (openType: string) => openType === "keyboard";
@@ -30,7 +34,23 @@ function formatPercentage(value: number | null): string | null {
 
 export interface ResumeCompactionHint {
   readonly mateName: string;
-  readonly onKeepFullHistory: () => void;
+  readonly showDot: boolean;
+  readonly onOpened: () => void;
+}
+
+/** Held by the conversation view across thread switches and changes of composer layout. */
+export function useResumeCompactionHint(input: ResumeCompactionInput): ResumeCompactionHint | null {
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
+  return useMemo(() => {
+    const hint = resumeCompactionHint(input, seen);
+    return (
+      hint && {
+        mateName: hint.mateName,
+        showDot: hint.showDot,
+        onOpened: () => setSeen(hint.opened),
+      }
+    );
+  }, [input, seen]);
 }
 
 interface ContextWindowMeterProps {
@@ -51,6 +71,9 @@ interface ContextWindowMeterProps {
 export const ContextWindowMeter = memo(function ContextWindowMeter(props: ContextWindowMeterProps) {
   const { usage, compaction, onStartFresh } = props;
   const hint = compaction?.hint;
+  const onOpenChange = (open: boolean) => {
+    if (open) hint?.onOpened();
+  };
   const touch = useMediaQuery({ pointer: "coarse" });
   const Close = touch ? SheetClose : PopoverClose;
   const actionSize = touch ? "md" : "sm";
@@ -72,7 +95,7 @@ export const ContextWindowMeter = memo(function ContextWindowMeter(props: Contex
     <Button
       size={props.compact ? "icon-md" : "sm"}
       variant="ghost"
-      aria-label={hint ? `${label}. Suggestion to summarise this conversation` : label}
+      aria-label={hint?.showDot ? `${label}. Suggestion to summarise this conversation` : label}
     >
       {/* Let the number grow to the left so the pie and Send stay put. */}
       {props.compact ? null : (
@@ -103,7 +126,7 @@ export const ContextWindowMeter = memo(function ContextWindowMeter(props: Contex
             )}
           />
         </svg>
-        {hint ? <Dot corner="top-end" tone="info" /> : null}
+        {hint?.showDot ? <Dot corner="top-end" tone="info" /> : null}
       </span>
     </Button>
   );
@@ -111,25 +134,15 @@ export const ContextWindowMeter = memo(function ContextWindowMeter(props: Contex
   // Summarise is the usual compact action, brought up to the suggestion while it stands.
   const compact = compaction ? (
     <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <Close
-          aria-description={compaction.unavailable ?? undefined}
-          disabled={compaction.unavailable !== null}
-          onClick={compaction.onCompact}
-          render={<Button className="grow" size={actionSize} variant="secondary" />}
-        >
-          <Minimize2Icon aria-hidden="true" />
-          {hint ? "Summarise" : "Compact context"}
-        </Close>
-        {hint ? (
-          <Close
-            onClick={hint.onKeepFullHistory}
-            render={<Button className="grow" size={actionSize} variant="ghost-muted" />}
-          >
-            Keep full history
-          </Close>
-        ) : null}
-      </div>
+      <Close
+        aria-description={compaction.unavailable ?? undefined}
+        disabled={compaction.unavailable !== null}
+        onClick={compaction.onCompact}
+        render={<Button size={actionSize} variant="secondary" />}
+      >
+        <Minimize2Icon aria-hidden="true" />
+        {hint ? "Summarise" : "Compact context"}
+      </Close>
       {compaction.unavailable ? <Text variant="note">{compaction.unavailable}</Text> : null}
     </div>
   ) : null;
@@ -219,7 +232,7 @@ export const ContextWindowMeter = memo(function ContextWindowMeter(props: Contex
   );
 
   return touch ? (
-    <Sheet defaultOpen={props.defaultOpen}>
+    <Sheet defaultOpen={props.defaultOpen} onOpenChange={onOpenChange}>
       <SheetTrigger render={trigger} />
       <SheetPopup
         aria-label="Context window"
@@ -233,7 +246,7 @@ export const ContextWindowMeter = memo(function ContextWindowMeter(props: Contex
       </SheetPopup>
     </Sheet>
   ) : (
-    <Popover defaultOpen={props.defaultOpen}>
+    <Popover defaultOpen={props.defaultOpen} onOpenChange={onOpenChange}>
       <PopoverTrigger openOnHover delay={150} closeDelay={150} render={trigger} />
       <PopoverPopup
         aria-label="Context window"

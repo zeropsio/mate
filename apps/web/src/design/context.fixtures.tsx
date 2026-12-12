@@ -1,12 +1,12 @@
-import type { ComponentProps } from "react";
+import type { ReactElement } from "react";
 
 import { ComposerFoldedPromptRow } from "~/components/chat/ComposerFoldedPromptRow";
 import { ComposerStandInDock } from "~/components/chat/ComposerStandIn";
-import { ContextWindowMeter } from "~/components/chat/ContextWindowMeter";
+import { ContextWindowMeter, useResumeCompactionHint } from "~/components/chat/ContextWindowMeter";
 import { tryAnswerConversation } from "./conversation.fixtures";
 
 const ignore = () => undefined;
-export const contextUsage = {
+const contextUsage = {
   updatedAt: "2026-11-20T09:14:00.000Z",
   usedTokens: 177_000,
   usedPercentage: 44.25,
@@ -20,21 +20,41 @@ export const contextUsage = {
   autoCompactThreshold: null,
 };
 
+export const returningToConversation = {
+  mateName: "Nova",
+  threadId: "inventory",
+  usage: contextUsage,
+  provider: "claudeAgent",
+  now: "2026-11-20T10:24:00.000Z",
+  phase: "ready",
+  sending: false,
+  pendingUserInputs: 0,
+  detailLoading: false,
+  readAlong: false,
+  permanentlyDismissed: false,
+  nativeDismissed: false,
+} as const;
+
 const plain = {
   usage: contextUsage,
   autoCompactSetting: "Settings → Providers → Claude",
   compaction: { hint: null, onCompact: ignore, unavailable: null },
   onStartFresh: ignore,
 };
-const suggestion = {
+const seen = {
   ...plain,
   compaction: {
     ...plain.compaction,
-    hint: { mateName: "Nova", onKeepFullHistory: ignore },
+    hint: { mateName: returningToConversation.mateName, showDot: false, onOpened: ignore },
   },
 };
 
-function withContext(meter: ComponentProps<typeof ContextWindowMeter>) {
+function ReturningContext() {
+  const hint = useResumeCompactionHint(returningToConversation);
+  return <ContextWindowMeter {...plain} compaction={{ ...plain.compaction, hint }} />;
+}
+
+function withContext(meter: ReactElement) {
   return {
     kind: "route",
     route: { path: "/conversation", entry: "/conversation" },
@@ -50,7 +70,7 @@ function withContext(meter: ComponentProps<typeof ContextWindowMeter>) {
               onExpand={ignore}
               tasksBadge={null}
               stashBadge={null}
-              contextMeter={<ContextWindowMeter {...meter} />}
+              contextMeter={meter}
               sendDisabled
               onSend={ignore}
             />
@@ -62,13 +82,16 @@ function withContext(meter: ComponentProps<typeof ContextWindowMeter>) {
 }
 
 export const contextStates = {
-  context: withContext(plain),
-  "context-open": withContext({ ...plain, defaultOpen: true }),
-  "context-hint": withContext(suggestion),
-  "context-hint-open": withContext({ ...suggestion, defaultOpen: true }),
-  "context-unavailable": withContext({
-    ...suggestion,
-    defaultOpen: true,
-    compaction: { ...suggestion.compaction, unavailable: "Compacting is unavailable right now" },
-  }),
+  context: withContext(<ContextWindowMeter {...plain} />),
+  "context-open": withContext(<ContextWindowMeter {...plain} defaultOpen />),
+  "context-hint": withContext(<ReturningContext />),
+  "context-hint-open": withContext(<ContextWindowMeter {...seen} defaultOpen />),
+  "context-hint-seen": withContext(<ContextWindowMeter {...seen} />),
+  "context-unavailable": withContext(
+    <ContextWindowMeter
+      {...seen}
+      defaultOpen
+      compaction={{ ...seen.compaction, unavailable: "Compacting is unavailable right now" }}
+    />,
+  ),
 };

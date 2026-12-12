@@ -1,58 +1,89 @@
+// @vitest-environment happy-dom
+
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { assert, expect, it } from "vite-plus/test";
 
-import { contextUsage } from "../../design/context.fixtures";
-import { resumeCompactionOfferKey } from "./ContextWindowMeter.logic";
+import { returningToConversation as reading } from "../../design/context.fixtures";
+import conversation from "../../design/conversation.flow";
+import { stateElement } from "../../design/mount";
+import { resumeCompactionHint, type ResumeCompactionInput } from "./ContextWindowMeter.logic";
 
-// witness: apps/web/src/components/chat/ContextWindowMeter.logic.ts | input.dismissed.has(key) → input.dismissed.has(input.threadId)
-it("CS-KEEP-HISTORY: Context offers Summarise on returning to a long Claude conversation and Keep full history dismisses only that conversation's current snapshot", () => {
-  const reading = {
-    threadId: "inventory",
-    usage: contextUsage,
-    provider: "claudeAgent",
-    now: "2026-11-20T10:24:00.000Z",
-    phase: "ready",
-    sending: false,
-    pendingUserInputs: 0,
-    detailLoading: false,
-    readAlong: false,
-    permanentlyDismissed: false,
-    nativeDismissed: false,
-    dismissed: new Set<string>(),
-  } satisfies Parameters<typeof resumeCompactionOfferKey>[0];
+// witness: apps/web/src/components/chat/ContextWindowMeter.tsx | if (open) hint?.onOpened(); → if (!open) hint?.onOpened();
+it("CS-CONTEXT-SEEN: Opening Context clears the dot only for this conversation and snapshot and keeps Summarise on every opening", async () => {
+  const unseen = new Set<string>();
+  const hint = resumeCompactionHint(reading, unseen);
+  assert.isNotNull(hint);
+  expect(hint.showDot).toBe(true);
+  const seen = hint.opened(unseen);
+  expect(resumeCompactionHint(reading, seen)?.showDot).toBe(false);
 
-  const key = resumeCompactionOfferKey(reading);
-  assert.isNotNull(key);
-  const dismissed = new Set([key]);
-  const cases: ReadonlyArray<[Partial<Parameters<typeof resumeCompactionOfferKey>[0]>, boolean]> = [
-    [{ dismissed }, false],
-    [{ dismissed, threadId: "checkout" }, true],
-    [
-      {
-        dismissed,
-        usage: { ...contextUsage, updatedAt: "2026-11-20T09:15:00.000Z" },
-        now: "2026-11-20T10:25:00.000Z",
-      },
-      true,
-    ],
+  const other = resumeCompactionHint({ ...reading, threadId: "checkout" }, seen);
+  assert.isNotNull(other);
+  expect(other.showDot).toBe(true);
+  const both = other.opened(seen);
+  expect(resumeCompactionHint(reading, both)?.showDot).toBe(false);
+  const later = {
+    ...reading,
+    usage: { ...reading.usage, updatedAt: "2026-11-20T09:15:00.000Z" },
+    now: "2026-11-20T10:25:00.000Z",
+  };
+  expect(resumeCompactionHint(later, both)?.showDot).toBe(true);
+
+  // False means the hint stays without its dot. Undefined means there is no hint.
+  const cases: ReadonlyArray<[Partial<ResumeCompactionInput>, boolean | undefined]> = [
     [{ permanentlyDismissed: true }, false],
     [{ nativeDismissed: true }, false],
-    [{ sending: true }, false],
-    [{ phase: "running" }, false],
-    [{ pendingUserInputs: 1 }, false],
-    [{ detailLoading: true }, false],
-    [{ readAlong: true }, false],
-    [{ provider: "codex" }, false],
-    [{ threadId: undefined }, false],
-    [{ usage: null }, false],
-    [{ usage: { ...contextUsage, usedTokens: 99_999 } }, false],
-    [{ usage: { ...contextUsage, usedTokens: 100_000 } }, true],
-    [{ now: "2026-11-20T10:23:59.999Z" }, false],
-    [{ now: "unknown" }, false],
+    [{ sending: true }, undefined],
+    [{ phase: "running" }, undefined],
+    [{ pendingUserInputs: 1 }, undefined],
+    [{ detailLoading: true }, undefined],
+    [{ readAlong: true }, undefined],
+    [{ provider: "codex" }, undefined],
+    [{ threadId: undefined }, undefined],
+    [{ usage: null }, undefined],
+    [{ usage: { ...reading.usage, usedTokens: 99_999 } }, undefined],
+    [{ usage: { ...reading.usage, usedTokens: 100_000 } }, true],
+    [{ now: "2026-11-20T10:23:59.999Z" }, undefined],
+    [{ now: "unknown" }, undefined],
   ];
-  for (const [changes, offered] of cases) {
+  for (const [changes, showDot] of cases) {
     expect(
-      resumeCompactionOfferKey({ ...reading, ...changes }) !== null,
+      resumeCompactionHint({ ...reading, ...changes }, unseen)?.showDot,
       JSON.stringify(changes),
-    ).toBe(offered);
+    ).toBe(showDot);
+  }
+
+  const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
+    configurable: true,
+    value: true,
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  try {
+    await act(() => root.render(stateElement(conversation, "context-hint")));
+    const trigger = container.querySelector<HTMLButtonElement>(
+      '[data-chat-composer-collapsed-controls] button[aria-haspopup="dialog"]',
+    );
+    assert.isNotNull(trigger);
+    const openContext = async () => {
+      await act(() => trigger.click());
+      expect(trigger.querySelector('[data-slot="dot"]')).toBeNull();
+      const dialog = document.querySelector('[role="dialog"]');
+      expect(dialog?.textContent).toContain(reading.mateName);
+      // The suggestion brings the compact action ahead of usage.
+      expect(dialog?.querySelector('button, [role="meter"]')).toBeInstanceOf(HTMLButtonElement);
+    };
+    expect(trigger.querySelector('[data-slot="dot"]')).not.toBeNull();
+    await openContext();
+    await act(() => trigger.click());
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await openContext();
+  } finally {
+    await act(() => root.unmount());
+    container.remove();
+    if (actFlag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actFlag);
+    else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   }
 });

@@ -61,8 +61,8 @@ export function hasDismissedResumeCompaction(
   });
 }
 
-/** Context offers Summarise for this snapshot. Keeping the full history dismisses just its key. */
-export function resumeCompactionOfferKey(input: {
+export interface ResumeCompactionInput {
+  readonly mateName: string;
   readonly threadId: string | undefined;
   readonly usage: { readonly usedTokens: number; readonly updatedAt: string } | null;
   readonly provider: string;
@@ -72,10 +72,13 @@ export function resumeCompactionOfferKey(input: {
   readonly pendingUserInputs: number;
   readonly phase: SessionPhase;
   readonly sending: boolean;
-  readonly dismissed: ReadonlySet<string>;
   readonly permanentlyDismissed: boolean;
   readonly nativeDismissed: boolean;
-}): string | null {
+}
+
+/** Opening Context clears this snapshot's dot. Claude's “Don't ask again” silences future
+ * dots too. Either way, Summarise stays at the top of Context. */
+export function resumeCompactionHint(input: ResumeCompactionInput, seen: ReadonlySet<string>) {
   if (
     input.threadId === undefined ||
     input.usage === null ||
@@ -86,9 +89,7 @@ export function resumeCompactionOfferKey(input: {
     input.pendingUserInputs > 0 ||
     // Hide it from the send itself, including the gap before the turn starts.
     input.sending ||
-    input.phase === "running" ||
-    input.permanentlyDismissed ||
-    input.nativeDismissed
+    input.phase === "running"
   ) {
     return null;
   }
@@ -96,7 +97,11 @@ export function resumeCompactionOfferKey(input: {
   const age = Date.parse(input.now) - Date.parse(input.usage.updatedAt);
   if (!Number.isFinite(age) || age < CLAUDE_RESUME_COMPACTION_MINUTES * 60_000) return null;
   const key = `${input.threadId}:${input.usage.updatedAt}`;
-  return input.dismissed.has(key) ? null : key;
+  return {
+    mateName: input.mateName,
+    showDot: !input.permanentlyDismissed && !input.nativeDismissed && !seen.has(key),
+    opened: (keys: ReadonlySet<string>) => (keys.has(key) ? keys : new Set(keys).add(key)),
+  };
 }
 
 export function resolveContextWindowModelDisplayName(

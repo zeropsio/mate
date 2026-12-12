@@ -397,10 +397,10 @@ import { deriveDock, foldBackgroundTasks } from "./chat/conversationDock.logic";
 import { liveJobsOf } from "~/zerops/runSteps/liveJobs";
 import { useLiveJobs } from "./chat/useLiveJobs";
 import { environmentRetryFailureToast } from "./chat/EnvironmentConnectionBanner";
+import { useResumeCompactionHint } from "./chat/ContextWindowMeter";
 import {
   hasAvailableCompactionProvider,
   hasDismissedResumeCompaction,
-  resumeCompactionOfferKey,
 } from "./chat/ContextWindowMeter.logic";
 import { deriveLatestContextWindowSnapshot } from "../lib/contextWindow";
 import { ThreadSyncStatusPill } from "./chat/ThreadSyncStatusPill";
@@ -3889,11 +3889,8 @@ function ConversationView(props: ChatViewProps) {
   // final run, G10).
   const activeThreadArchived = activeServerThread?.archivedAt != null;
   const [restoringThreadKey, setRestoringThreadKey] = useState<string | null>(null);
-  // Keep each dismissal when switching away from a conversation and back in this session.
-  const [dismissedResumeCompactionKeys, setDismissedResumeCompactionKeys] = useState<
-    ReadonlySet<string>
-  >(new Set());
-  const resumeCompactionKey = resumeCompactionOfferKey({
+  const resumeCompaction = useResumeCompactionHint({
+    mateName: pageMateName ?? "This Mate",
     threadId: activeThread?.id,
     usage: activeContextWindow,
     provider: selectedProvider,
@@ -3903,21 +3900,9 @@ function ConversationView(props: ChatViewProps) {
     pendingUserInputs: pendingUserInputs.length,
     phase,
     sending: isSendBusy,
-    dismissed: dismissedResumeCompactionKeys,
     permanentlyDismissed: resumeCompactionPermanentlyDismissed,
     nativeDismissed: nativeResumeCompactionDismissed,
   });
-  const resumeCompaction = useMemo(
-    () =>
-      resumeCompactionKey === null
-        ? null
-        : {
-            mateName: pageMateName ?? "This Mate",
-            onKeepFullHistory: () =>
-              setDismissedResumeCompactionKeys((keys) => new Set(keys).add(resumeCompactionKey)),
-          },
-    [pageMateName, resumeCompactionKey],
-  );
   const activeThreadHasCompactableConversation =
     activeThread?.messages.some(
       (message) => message.role === "user" && !isCompactCommandMessage(message),
