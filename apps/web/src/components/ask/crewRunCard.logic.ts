@@ -170,7 +170,7 @@ export interface CrewRunPiece {
   readonly opens: { readonly kind: "review"; readonly taskId: string } | null;
   /** A piece of work, counted on the meter; a review of one is drawn, never counted. */
   readonly counts: boolean;
-  /** It is in the Mate's code. */
+  /** It is in the Mate's code, or finished with nothing of its own to add (a review given). */
   readonly done: boolean;
   /** It was taken off the plan: its work is not added. */
   readonly dropped: boolean;
@@ -831,26 +831,20 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     return crewRunPieceWords(piece, crew!, mateName, input.nowMs, owner, stopped);
   }
 
-  /** Every piece as a row: what waits on this reader first, then by where it stands. */
+  /**
+   * Every piece as a row, in the plan's order, each review under the piece it reviews: a row
+   * keeps its place as its piece moves on, and what waits on the reader is told by its mark.
+   */
   function pieceRows(stopped: boolean): ReadonlyArray<CrewRunPiece> {
-    const order = (piece: Placed): number =>
-      piece.lane === "off"
-        ? 9
-        : piece.kind === "ready" || piece.kind === "asks" || piece.kind === "broke"
-          ? 0
-          : piece.kind === "theirs"
-            ? 1
-            : piece.kind === "checking"
-              ? 2
-              : piece.kind === "builds"
-                ? 3
-                : piece.kind === "waits"
-                  ? 4
-                  : piece.kind === "next"
-                    ? 5
-                    : 6;
-    return placed
-      .toSorted((a, b) => order(a) - order(b))
+    const inPlan = placed.toSorted((a, b) => a.task.number - b.task.number);
+    const shown = new Set(inPlan.map((piece) => piece.task.id));
+    const reviewsOf = (id: string) => inPlan.filter((piece) => piece.task.reviews === id);
+    return inPlan
+      .flatMap((piece) =>
+        piece.task.reviews !== undefined && shown.has(piece.task.reviews)
+          ? []
+          : [piece, ...reviewsOf(piece.task.id)],
+      )
       .map((piece) => {
         const { name, title } = crewReportPiece(piece.task.title);
         return {
@@ -872,7 +866,9 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
                     : null,
           opens: piece.kind === "ready" && runs ? { kind: "review", taskId: piece.task.id } : null,
           counts: crewCountsAsPiece(piece.task),
-          done: piece.lane === "code",
+          // In the Mate's code, or off the plan finished with nothing of its own to add: a review
+          // given.
+          done: piece.lane === "code" || (piece.lane === "off" && piece.task.state !== "discarded"),
           dropped: piece.lane === "off" && piece.task.state === "discarded",
         };
       });

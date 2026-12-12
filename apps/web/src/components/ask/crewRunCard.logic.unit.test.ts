@@ -603,6 +603,43 @@ it("AK-REVIEWROW: A crew run card counts only the pieces of work, never a review
   ]);
 });
 
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     const inPlan = placed.toSorted((a, b) => a.task.number - b.task.number); →     const inPlan = placed.toSorted((a, b) => b.task.number - a.task.number);
+it("AK-PIECEORDER: A crew run card lists its pieces in the plan's order, each review under the piece it reviews, whatever each stands at, and a review given reads done; breaks: the rows reorder on every move of a piece, and a review given keeps an empty mark", () => {
+  const piece = (id: string, number: number, fields: Partial<CrewTask>): CrewTask => ({
+    ...taskOf("task-12"),
+    id,
+    number,
+    ...fields,
+  });
+  const clock = piece("clock", 1, { state: "ready" });
+  const weather = piece("weather", 2, { state: "blocked", question: "Rain in winter?" });
+  const reviewsWeather = piece("reviews-weather", 3, {
+    owner: "erik",
+    state: "queued",
+    reviews: "weather",
+  });
+  const reviewsClock = piece("reviews-clock", 4, {
+    owner: "erik",
+    state: "reviewed",
+    reviews: "clock",
+    verdict: { verdict: "reject", note: "The sky jumps." },
+  });
+  const card = crewRunCard(
+    input(
+      crewOn({
+        board: { tasks: [reviewsClock, weather, reviewsWeather, clock] },
+        attention: [],
+      }),
+    ),
+  );
+  expect(card?.pieces.map((row) => [row.id, row.done])).toEqual([
+    ["clock", false],
+    ["reviews-clock", true],
+    ["weather", false],
+    ["reviews-weather", false],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (showFailed !== null) return showFailed; →     if (false) return showFailed;
 it("AK-SHOWFAILED: A crew run card says, on the row of the piece a builder works on, why its copy did not start on dev at its last Show on dev, until its next ask; breaks: Show on dev fails and the card says nothing while Try it waits", () => {
   const built: CrewTask = { ...taskOf("task-12"), state: "ready" };
