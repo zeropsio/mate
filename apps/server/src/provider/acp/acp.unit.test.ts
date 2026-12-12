@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import {
+  callStep,
   EventId,
   ProviderDriverKind,
   RuntimeRequestId,
@@ -21,6 +22,7 @@ import {
   makeAcpToolCallEvent,
 } from "./AcpCoreRuntimeEvents.ts";
 import {
+  canonicalItemTypeFromAcpToolKind,
   mergeToolCallState,
   parseSessionUpdateEvent,
   permissionAnswerDeclines,
@@ -1166,4 +1168,14 @@ it("AP-CONTEXTGAUGE: Each context reading an ACP agent sends, as its session ope
     { usedTokens: 9525, maxTokens: 1_048_576 },
     { usedTokens: 9586, maxTokens: 1_048_576 },
   ]);
+});
+
+// witness: apps/server/src/provider/acp/AcpRuntimeModel.ts | case "fetch": → case "search":
+it("AP-SEARCH-KIND: An ACP call of kind search counts as a code search and one of kind fetch as a web search; breaks: a Grok turn's code searches read as web searches", () => {
+  const stepOf = (kind: string) =>
+    callStep(canonicalItemTypeFromAcpToolKind(kind), { shows: { kind } }, "Search");
+  expect({ search: stepOf("search"), fetch: stepOf("fetch") }).toStrictEqual({
+    search: "search",
+    fetch: "web",
+  });
 });

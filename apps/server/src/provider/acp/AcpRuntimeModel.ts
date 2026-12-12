@@ -503,7 +503,9 @@ function normalizeToolKind(kind: unknown): string | undefined {
 
 /**
  * Map an ACP tool kind onto the canonical runtime item type used by the
- * thread activity model. Unknown kinds fall back to a generic tool call.
+ * thread activity model. Unknown kinds fall back to a generic tool call. ACP's
+ * `search` is a search of the workspace (grep, glob, a code search): a generic
+ * call whose kind names its step, a code search; only `fetch` reaches the web.
  */
 export function canonicalItemTypeFromAcpToolKind(kind: string | undefined): ToolLifecycleItemType {
   switch (kind) {
@@ -513,7 +515,6 @@ export function canonicalItemTypeFromAcpToolKind(kind: string | undefined): Tool
     case "delete":
     case "move":
       return "file_change";
-    case "search":
     case "fetch":
       return "web_search";
     default:
