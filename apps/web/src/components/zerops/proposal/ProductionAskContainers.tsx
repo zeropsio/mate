@@ -123,6 +123,7 @@ export function ReleaseOfferAsk({
           },
     ended,
     releases: flow?.releases ?? [],
+    releasesRead: flow !== undefined && flow.releasesRead !== "unread",
     newerAsk,
     decision,
     decisionKnown: ask.known,

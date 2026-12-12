@@ -108,6 +108,7 @@ function Offer(fixture: (typeof OFFERS)[number]) {
     live: fixture.live ?? LIVE,
     ended: fixture.ended ?? [],
     releases: fixture.releases ?? [],
+    releasesRead: true,
     newerAsk: fixture.newerAsk ?? false,
     decision: fixture.decision,
     decisionKnown: true,

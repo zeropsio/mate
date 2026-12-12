@@ -124,6 +124,67 @@ it("MN-BACK-AGAIN: A release that puts a Mate's work back live after a roll back
   expect(told.map(({ tag }) => tag)).toEqual(["v0.1.18", "v0.1.17"]);
 });
 
+// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts |   if (!input.releasesRead || !input.decisionKnown) return view({ kind: "reading" }); →   if (!input.decisionKnown) return view({ kind: "reading" });
+it("MN-ENDED-UNREAD: A release card whose releases HQ has not answered yet offers no Review release and says no waiting, and once HQ answers it says its release went live; breaks: an ended release card flashes Reading what waits for production with a greyed Review release on a cold load", () => {
+  const event = {
+    key: "release-ended:v0.1.1:live",
+    tag: "v0.1.1",
+    taggedAt: "2026-12-12T15:39:33.000Z",
+    outcome: "live",
+    endedAt: "2026-12-12T15:41:00.000Z",
+    cause: undefined,
+    stillRuns: undefined,
+  } as const;
+  const base = {
+    params: { head: "f".repeat(40), suggestion: "v0.1.1" },
+    askedAt: "2026-12-12T15:30:00.000Z",
+    newerAsk: false,
+    decision: undefined,
+    decisionKnown: true,
+    host: undefined,
+    by: null,
+    at: null,
+  };
+  // HQ's offer answered first: it still offers the release whose rollout the releases read ends.
+  const offer = {
+    head: "f".repeat(40),
+    suggestion: "v0.1.1",
+    gate: { allowed: true },
+    permission: { allowed: true },
+    inFlight: undefined,
+    waiting: 2,
+    git: false,
+  };
+  const cold = releaseOfferView({
+    ...base,
+    live: offer,
+    releases: [],
+    ended: [],
+    releasesRead: false,
+  });
+  const read = releaseOfferView({
+    ...base,
+    live: undefined,
+    releases: [event],
+    ended: [event],
+    releasesRead: true,
+  });
+  const offerUnread = releaseOfferView({
+    ...base,
+    live: undefined,
+    releases: [],
+    ended: [],
+    releasesRead: true,
+  });
+  expect([
+    cold.state.kind,
+    cold.blocked,
+    read.state.kind,
+    offerUnread.state.kind,
+    offerUnread.blocked,
+  ]).toEqual(["reading", undefined, "done", "reading", undefined]);
+});
+
 // witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts | outcome.historical === true || outcome.rollbackOf !== undefined → outcome.rollbackOf !== undefined
 it("MN275: A release ask describes a previous success in the past tense and names a rollback as a rollback", () => {
   const taggedAt = "2026-11-30T08:30:00.000Z";
@@ -141,6 +202,7 @@ it("MN275: A release ask describes a previous success in the past tense and name
     askedAt: "2026-11-30T08:00:00.000Z",
     live: undefined,
     releases: [event],
+    releasesRead: true,
     newerAsk: false,
     decision: undefined,
     decisionKnown: true,

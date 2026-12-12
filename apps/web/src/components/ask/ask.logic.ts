@@ -2,7 +2,7 @@
  * An ask: one thing a Mate needs from a person, raised in the conversation — approve a prepared
  * change, provide a value only they have, connect a sign-in, reveal what the agent cannot see,
  * choose an answer. Every kind maps its own source (the vault, the engine's request record, HQ's
- * decision record, the MCP list) onto these seven states, so every card says a state in the same
+ * decision record, the MCP list) onto these eight states, so every card says a state in the same
  * words, and a reload draws what the source says: nothing here is remembered by a card.
  */
 
@@ -14,9 +14,10 @@ import { listWords } from "@t3tools/shared/listWords";
  * a line while something outside the card finishes (`null`: a device to confirm on, a sign-in
  * tab). `done`: the real result and who; `told` is what the Mate hears of it. `notNow`: who and
  * when. `failed`: the source's own sentence. `othersToAnswer`: who can, by name. `replaced`: what
- * took its place.
+ * took its place. `reading`: its source has not answered yet, so it offers nothing and says nothing.
  */
 export type AskState =
+  | { readonly kind: "reading" }
   | { readonly kind: "waiting" }
   | {
       readonly kind: "working";
@@ -45,6 +46,7 @@ export function askStanding(state: AskStateKind): AskStanding {
     case "waiting":
     case "working":
       return "asking";
+    case "reading":
     case "failed":
     case "othersToAnswer":
       return "open";

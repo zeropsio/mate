@@ -89,7 +89,8 @@ function liveWords(tag: string, host: string | undefined): string {
  * (done), on its way (working), or not live with the cause the flow knows (failed, *Review
  * release* again). Else Not now as HQ records it; replaced where a newer ask stands in the
  * conversation or nothing waits any more; someone else's where HQ does not offer the viewer the
- * release; else waiting — re-read against the live offer where `main` moved on.
+ * release; reading, with no press and no line, while HQ has not answered what it needs to know
+ * any of these; else waiting — re-read against the live offer where `main` moved on.
  */
 export function releaseOfferView(input: {
   readonly params: { readonly head: string; readonly suggestion: string };
@@ -100,6 +101,8 @@ export function releaseOfferView(input: {
   readonly ended: ReadonlyArray<ReleaseEndedEvent>;
   /** The releases made, newest first: their names and when HQ made them. */
   readonly releases: ReadonlyArray<{ readonly tag: string; readonly taggedAt: string }>;
+  /** HQ answered the read of the releases (`releases` and `ended` say how it came out). */
+  readonly releasesRead: boolean;
   /** A newer release ask stands in the conversation. */
   readonly newerAsk: boolean;
   readonly decision: ProposalDecision | undefined;
@@ -123,6 +126,8 @@ export function releaseOfferView(input: {
     ...more,
   });
   const mayReview = live?.permission?.allowed !== false;
+  // Until HQ answers, the card cannot know it ended: it says nothing rather than wait.
+  if (!input.releasesRead || !input.decisionKnown) return view({ kind: "reading" });
 
   // What was released after the ask says how it came out: the first release that did not fail,
   // else the newest that did.
@@ -204,13 +209,10 @@ export function releaseOfferView(input: {
       kind: "othersToAnswer",
       words: WORK_CARD_WORDS.waitsOn(PROCESS_STEP_WORDS.releaser(live.git)),
     });
-  const blocked = !input.decisionKnown
-    ? "Reading what was decided…"
-    : live === undefined || live.gate === undefined
-      ? "Reading what waits for production…"
-      : live.gate.allowed
-        ? undefined
-        : (live.gate.reason ?? "Release is not offered now.");
+  if (live === undefined || live.gate === undefined) return view({ kind: "reading" });
+  const blocked = live.gate.allowed
+    ? undefined
+    : (live.gate.reason ?? "Release is not offered now.");
   return view(
     { kind: "waiting" },
     {

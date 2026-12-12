@@ -318,7 +318,7 @@ function RunQuestion({ item }: { readonly item: Extract<RecordItem, { kind: "que
             {question}
           </span>
         ))}
-        {told.kind === "waiting" ? null : (
+        {told.kind === "waiting" || told.kind === "reading" ? null : (
           <Text render={<span />} variant="remark">
             {told.words}
           </Text>
