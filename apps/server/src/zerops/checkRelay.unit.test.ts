@@ -1,7 +1,26 @@
 import { expect, it } from "@effect/vitest";
+import { ConversationId } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
-import { checkOf, checkWakeOf, checkProgressOf } from "./ZeropsCheckRelay.ts";
-import { parseZcpStatus, type ZcpCheck, type ZcpStatus } from "./ZeropsZcpStatus.ts";
+import { MateEngine, type MateEngineService } from "../engine/MateEngine.ts";
+import { inertMateEngine } from "../engine/testing/inertEngine.ts";
+import { ProviderRuntimeEventBus } from "../spi/ProviderRuntimeEventBus.ts";
+import {
+  CHECK_PROCESS_LOOK,
+  checkOf,
+  checkWakeOf,
+  checkProgressOf,
+  make,
+} from "./ZeropsCheckRelay.ts";
+import { ZeropsSetup } from "./ZeropsSetup.ts";
+import {
+  parseZcpStatus,
+  ZeropsZcpStatus,
+  type ZcpCheck,
+  type ZcpStatus,
+} from "./ZeropsZcpStatus.ts";
 
 /** One entry of zcp's `checks`, as zcp-b25's sample writes it. */
 const entry = {
@@ -135,3 +154,80 @@ it("RH-CHECKWAKE: A Draft check wakes its conversation once it ends with an outc
     if (expected === "own") expect(owed?.text, label).not.toBe(entry.outcome);
   }
 });
+
+/** The relay over fakes: zcp's file holds `entry`, the record holds its call, made before this server. */
+const relayOver = (input: {
+  readonly check: Record<string, unknown>;
+  readonly gone: (look: number) => boolean;
+}) =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(Date.parse("2026-12-12T15:30:00.000Z"));
+    const wakes: Array<{ readonly key: string; readonly text: string }> = [];
+    let looks = 0;
+    const conversationId = ConversationId.make("conversation-1");
+    const engine: MateEngineService = {
+      ...inertMateEngine,
+      callsOf: ({ from, to }) =>
+        Effect.succeed(
+          [Date.parse(entry.callStartedAt) - 40]
+            .filter((at) => at >= from && at <= to)
+            .map((at) => ({ conversationId, itemId: "item-1", at, providerTurnId: "turn-1" })),
+        ),
+      runOf: (find) =>
+        Effect.succeed(
+          "providerTurnId" in find && find.providerTurnId === "turn-1"
+            ? ({ principal: { kind: "mate" } } as never)
+            : undefined,
+        ),
+      wake: (request) =>
+        Effect.sync(() => {
+          wakes.push({ key: request.key, text: request.text });
+          return { wakeId: "w" as never };
+        }),
+    };
+    const status = statusOf({ ...entry, ...input.check });
+    yield* make.pipe(
+      Effect.provideService(MateEngine, engine),
+      Effect.provideService(ZeropsZcpStatus, {
+        named: true,
+        current: Effect.succeed(status),
+        changes: Effect.succeed({ next: Effect.never }),
+      } as never),
+      Effect.provideService(ZeropsSetup, {
+        processGone: () => Effect.sync(() => input.gone(looks++)),
+      } as never),
+      Effect.provideService(ProviderRuntimeEventBus, { events: Stream.never } as never),
+    );
+    return { wakes };
+  });
+
+// witness: apps/server/src/zerops/ZeropsCheckRelay.ts | yield* Effect.raceFirst(changes.next, Effect.sleep(CHECK_PROCESS_LOOK)); → yield* changes.next;
+it.effect(
+  "RH-CHECKRESTART: A Draft check a restart of the Mate server left behind is taken up at its boot from the record's call, and its conversation is woken once its process is gone, even when zcp never writes the file again; breaks: a check whose zcp died with the agent's CLI (a Mate update mid-check) stays 'running' and its Mate is never told",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const key = `app-1/3/${entry.head}`;
+        const dead = yield* relayOver({
+          check: { state: "running", told: false },
+          gone: () => true,
+        });
+        yield* TestClock.adjust("1 second");
+        expect(dead.wakes.map((wake) => wake.key)).toEqual([key]);
+        expect(dead.wakes[0]?.text).toContain("Draft #3");
+        // Alive at boot, gone a while later with no write: read again on its own, then told once.
+        const later = yield* relayOver({
+          check: { state: "running", told: false },
+          gone: (look) => look >= 2,
+        });
+        yield* TestClock.adjust("1 second");
+        expect(later.wakes).toEqual([]);
+        for (let second = 0; second < 45; second++) yield* TestClock.adjust("1 second");
+        expect(later.wakes.map((wake) => wake.key)).toEqual([key]);
+        // A check whose call returned its outcome is not taken up.
+        const told = yield* relayOver({ check: { told: true }, gone: () => true });
+        yield* TestClock.adjust(CHECK_PROCESS_LOOK);
+        expect(told.wakes).toEqual([]);
+      }),
+    ),
+);

@@ -132,6 +132,12 @@ export interface ProgressItem {
   readonly itemId: string;
 }
 
+/** A call as the record opened it: its item, when, and the provider turn that made it. */
+export interface CallOpened extends ProgressItem {
+  readonly at: number;
+  readonly providerTurnId: string | undefined;
+}
+
 export interface MateEngineService {
   readonly updateDrain?: MateUpdateDrain;
   /**
@@ -228,6 +234,16 @@ export interface MateEngineService {
     conversationId: ConversationId,
     find: { readonly itemIds: ReadonlyArray<string> } | { readonly naming: string },
   ) => Effect.Effect<ReadonlyArray<CallData>>;
+  /**
+   * The calls of a tool opened between `from` and `to` (epoch ms), in every conversation: each
+   * with its item, when it opened and the provider turn of the run that made it; the oldest first.
+   * None where the record cannot be read.
+   */
+  readonly callsOf: (find: {
+    readonly toolName: string;
+    readonly from: number;
+    readonly to: number;
+  }) => Effect.Effect<ReadonlyArray<CallOpened>>;
   /**
    * The conversation whose `zerops_message_mate` call sent the message HQ names `messageId` (its
    * result carries the id), crewmates' included: where that message's answer goes. None when no

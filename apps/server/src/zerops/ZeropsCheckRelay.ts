@@ -15,8 +15,11 @@
  * an outcome the call did not return (`told: false`), or a check whose process died, wakes the
  * conversation that made the call, once per Draft revision: the engine's wake id
  * (`check`, `<app>/<number>/<head>`) is the persisted mark, so neither a second reader nor a
- * restart wakes it twice. A restart of this server ends the agent's CLI and zcp's process with it:
- * the engine's own restart continuation carries that conversation on.
+ * restart wakes it twice. A restart of this server (an update) loses what it followed, while the
+ * check may run on or have died with the agent's CLI: at its boot it takes up every check whose
+ * call the record opened before it started, from the record's call (`MateEngine.callsOf`), and
+ * follows it to its end or its process's death. A process can die without a write, so a followed
+ * check is read again every `CHECK_PROCESS_LOOK` besides at each change of the file.
  *
  * @module ZeropsCheckRelay
  */
@@ -31,8 +34,9 @@ import * as Layer from "effect/Layer";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
-import { MateEngine, type ProgressItem } from "../engine/MateEngine.ts";
+import { MateEngine, type CallOpened, type ProgressItem } from "../engine/MateEngine.ts";
 import { ProviderRuntimeEventBus } from "../spi/ProviderRuntimeEventBus.ts";
+import { afterBoot } from "../spi/serverCommandReadiness.ts";
 import { ZeropsSetup } from "./ZeropsSetup.ts";
 import { ZeropsZcpStatus, type ZcpCheck, type ZcpStatus } from "./ZeropsZcpStatus.ts";
 import { SECTION_SKEW_MS } from "./zeropsSetupSteps.ts";
@@ -46,6 +50,9 @@ export const CHECK_ACTION = "describe-change";
 
 /** The longest a call is followed: past zcp's own limit for a stand-up or a check. */
 export const CHECK_RELAY_LIMIT = Duration.hours(2);
+
+/** How often a followed call is read again without a change of the file: its process may have died. */
+export const CHECK_PROCESS_LOOK = Duration.seconds(20);
 
 /** The wake kind a check's outcome arrives under. */
 export const CHECK_WAKE_KIND = "check";
@@ -137,6 +144,27 @@ export const checkOf = (
     if (found === undefined || off < found.off) found = { check, off };
   }
   return found?.check;
+};
+
+/**
+ * The record's call a check stamped with its start belongs to: the nearest within seconds of it,
+ * opened before this server started (a later one this server follows from its start). None where
+ * the record holds no such call.
+ */
+export const callOfCheck = (
+  check: ZcpCheck,
+  calls: ReadonlyArray<CallOpened>,
+  serverStartedAt: number,
+): CallOpened | undefined => {
+  const callStarted = Date.parse(check.callStartedAt);
+  if (!Number.isFinite(callStarted)) return undefined;
+  let found: { readonly call: CallOpened; readonly off: number } | undefined;
+  for (const call of calls) {
+    const off = Math.abs(call.at - callStarted);
+    if (!(off <= SECTION_SKEW_MS) || !(call.at < serverStartedAt)) continue;
+    if (found === undefined || off < found.off) found = { call, off };
+  }
+  return found?.call;
 };
 
 export const checkProgressOf = (check: ZcpCheck): CheckProgress => ({
@@ -252,7 +280,7 @@ export const make = Effect.gen(function* () {
               toolName: call.kind === "standup" ? STAND_UP_TOOL_NAME : CHECK_TOOL_NAME,
             });
       if (target === undefined) return;
-      call.item = yield* engine.callProgress(target, progress);
+      call.item = (yield* engine.callProgress(target, progress)) ?? call.item;
     });
 
   /** The conversation that made the call, woken with the check's outcome once per revision. */
@@ -344,7 +372,8 @@ export const make = Effect.gen(function* () {
     Effect.scoped(
       Effect.gen(function* () {
         const changes = yield* zcpStatus.changes;
-        while (!(yield* pass(call))) yield* changes.next;
+        while (!(yield* pass(call)))
+          yield* Effect.raceFirst(changes.next, Effect.sleep(CHECK_PROCESS_LOOK));
       }),
     ).pipe(
       Effect.timeout(CHECK_RELAY_LIMIT),
@@ -429,7 +458,52 @@ export const make = Effect.gen(function* () {
       );
     });
 
+  /**
+   * At boot: every check zcp's file holds that its call did not hear the end of, made by a call
+   * the record opened before this server started — what a restart left — followed from there.
+   */
+  const startedAt = yield* Clock.currentTimeMillis;
+  const takeUp = Effect.gen(function* () {
+    const status = yield* zcpStatus.current;
+    for (const check of status?.checks ?? []) {
+      if (check.told === true) continue;
+      const callStarted = Date.parse(check.callStartedAt);
+      if (!Number.isFinite(callStarted)) continue;
+      const opened = callOfCheck(
+        check,
+        yield* engine.callsOf({
+          toolName: CHECK_TOOL_NAME,
+          from: callStarted - SECTION_SKEW_MS,
+          to: callStarted + SECTION_SKEW_MS,
+        }),
+        startedAt,
+      );
+      if (opened === undefined) continue;
+      const call: Followed = {
+        kind: "check",
+        callId: `record:${opened.itemId}`,
+        threadId: "",
+        turnId: opened.providerTurnId,
+        startedAt: check.callStartedAt,
+        last: undefined,
+        item: { conversationId: opened.conversationId, itemId: opened.itemId },
+        seen: false,
+        callEnded: true,
+      };
+      if (checks.has(call.callId)) continue;
+      checks.set(call.callId, call);
+      call.fiber = yield* Effect.forkIn(follow(call), scope);
+    }
+  });
+
   yield* Effect.forkScoped(Stream.runForEach(bus.events, handle));
+  yield* Effect.forkScoped(
+    afterBoot(takeUp).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("zerops check relay: the checks a restart left were not taken up", cause),
+      ),
+    ),
+  );
   return {
     nextPass: Effect.suspend(passes.next),
     finished: Effect.suspend(() =>

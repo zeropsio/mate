@@ -24,6 +24,13 @@ for every long check; a new check kind is a new section it reads, never a second
   call returned (`told: false`) wakes the conversation that made the call with zcp's outcome, once
   per Draft revision: the wake's key is the application, the Draft's number and its head, kept in
   the engine's persisted wakes, so a restart of the Mate server never wakes twice.
+- **A dead process is noticed without a write.** A process can die without writing again (zcp
+  ended with the agent's CLI), so a followed check is read again every 20 seconds besides at each
+  change of the file; a running check whose process is gone wakes its conversation as unfinished.
+- **A restart forgets nothing it owed.** The Mate server follows checks in memory, and an update
+  restarts it while a check runs. At its boot it reads the file once more: every check not
+  `told: true` whose `describe-change` call the engine's record opened before this server started
+  is followed again from that call (its conversation, its item, the run's principal) to its end.
 - **The relay follows a check for at most two hours**; a check longer than that is told by its
   own call or not at all.
 
