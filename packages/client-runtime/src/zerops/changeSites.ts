@@ -2,7 +2,8 @@
  * Where a change runs, part by part, as its Mate's runs report says (zcp `docs/spec-mate.md`
  * §2.8e): its Draft's dev copies, or its previews, whichever HQ's `open` says the change offers
  * (one, never both), and none where it offers none (merged, closed, nothing running); from an HQ
- * that names no `open`, its dev copies until it has an Accepted version. A preview names the parts
+ * that names no `open`, its dev copies until it has an Accepted version; once merged, the main's
+ * previews of its repositories, where main now carries it. A preview names the parts
  * the change changed and those that run as on main beside them (`caller`). Its card and its sheet
  * list them, each opening where every address opens, where opening an asleep one wakes it.
  */
@@ -41,6 +42,7 @@ export interface ChangeSites {
 
 export const CHANGE_SITES_WORDS = {
   wakeAndOpen: "Wakes and opens beside the chat",
+  building: "Building",
   unchanged: (count: number) => `+${count} unchanged`,
 } as const;
 
@@ -51,7 +53,7 @@ const MARK: Readonly<
   unknown: { mark: "unknown" },
   asleep: { mark: "asleep", words: "Asleep" },
   waking: { mark: "busy", words: "Waking" },
-  building: { mark: "busy", words: "Building" },
+  building: { mark: "busy", words: CHANGE_SITES_WORDS.building },
   failed: { mark: "failed", words: "Didn't build" },
 };
 
@@ -68,14 +70,24 @@ export function changeSites(
   runs: ReadonlyArray<HqRun> | undefined,
   change: Pick<HqChange, "appId" | "mateProjectId" | "number" | "open"> & {
     readonly acceptedVersion?: { readonly number: number } | undefined;
+    readonly mergedAt?: HqChange["mergedAt"] | undefined;
+    readonly repos?: ReadonlyArray<{ readonly repo: string }> | undefined;
   },
 ): ChangeSites | undefined {
-  if (change.open === null || change.open?.slot === "main") return undefined;
-  const slot = change.open?.slot ?? (change.acceptedVersion === undefined ? "dev" : "preview");
+  // Main took it (`mergedAt`): it runs where main runs.
+  const merged = change.mergedAt != null;
+  if (!merged && (change.open === null || change.open?.slot === "main")) return undefined;
+  const slot = merged
+    ? "main"
+    : (change.open?.slot ?? (change.acceptedVersion === undefined ? "dev" : "preview"));
+  const ours = (run: HqRun) =>
+    merged
+      ? change.repos?.some(({ repo }) => repo === run.repo) === true
+      : run.change === change.number;
   const changed: Array<ChangePart> = [];
   const unchanged: Array<ChangePart> = [];
   for (const run of runs ?? []) {
-    if (run.slot !== slot || run.change !== change.number) continue;
+    if (run.slot !== slot || !ours(run)) continue;
     const host = run.address === undefined ? undefined : hostOf(run.address);
     const { mark, words } = MARK[run.state];
     // A run with no address that is not on its way to one offers nothing to try.

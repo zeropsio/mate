@@ -172,6 +172,8 @@ type WorkMoment =
       readonly pullRequest?: ProcessPullRequest | undefined;
       readonly checkTookMs?: number | undefined;
       readonly checkParts: number;
+      /** The parts its check built, by name: its preview's, until its Mate reports where they run. */
+      readonly checkNames?: ReadonlyArray<string> | undefined;
       /**
        * HQ's latest check of its accepted version did not pass (`rebuild-failed`): it failed, the
        * build service did not answer, or it was brought over before the Preview existed and never
@@ -213,6 +215,8 @@ type WorkMoment =
       readonly onGithub?: boolean | undefined;
       readonly stage?: ProcessStage | undefined;
       readonly stageBuildMs?: number | undefined;
+      /** The application has no Production yet: it runs on its Mate's main's preview alone. */
+      readonly noProduction?: true | undefined;
       /** The release that carries it next, where the application's releases say it. */
       readonly release?: {
         readonly tag: string;
@@ -961,7 +965,8 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           }),
         ];
       const { release } = work;
-      if (release === undefined) return head;
+      // No Production yet: no release takes it anywhere, its card says where it runs.
+      if (release === undefined || work.noProduction === true) return head;
       return [
         ...head,
         {

@@ -1477,3 +1477,78 @@ it("WSA-VERSIONCHIP: A merged change's card names the version of the release tha
     null,
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |         if (process.noProduction === true) { →         if (process.noProduction === false) {
+it("WSA-NOPROD: A merged change of an application with no Production yet says it runs on its Mate's main's preview, with that preview's tiles and no release version, while one with Production keeps its release words and no tile; breaks: a project with no Production tells the person their users get it with the next release", () => {
+  const base = { process: "work", mate: lark, owner: dana } as const;
+  const merged = (noProduction: boolean): WorkProcess => ({
+    ...base,
+    step: { state: "merged", word: "", tone: "quiet", waits: false },
+    at: "merged",
+    release: { tag: "v0.1.0", state: "ready" },
+    ...(noProduction ? { noProduction: true } : {}),
+  });
+  const sites = {
+    changed: [{ key: "appstage", name: "app", mark: "running" }],
+    unchanged: [],
+  } as const;
+  const card = (noProduction: boolean) => {
+    const model = changeCard(merged(noProduction), reader(dana), {
+      number: 7,
+      app: "web",
+      production: true,
+      sites,
+    });
+    return [model.line?.said, model.line?.version?.tag ?? null, model.sites?.changed.length ?? 0];
+  };
+  expect([card(true), card(false)]).toEqual([
+    ["Added to the code. It runs on Main's preview.", null, 1],
+    ["Goes out in", "v0.1.0", 0],
+  ]);
+  const keys = (noProduction: boolean) =>
+    processSteps(merged(noProduction), reader(dana)).steps.map(({ key }) => key);
+  expect([keys(true), keys(false)]).toEqual([["in-main"], ["in-main", "goes-out"]]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | (facts.sites ?? previewToCome(process)); → facts.sites;
+it("WSA-PREVIEWSEAT: An accepted change's preview tiles stand from its Accept on, each part its check builds marked building, until its Mate reports where they run, and once checked keep their place until that report arrives; breaks: the preview tile pops in under the card's path when the check passes and pushes everything below it down", () => {
+  const record: WorkChangeRecord = {
+    acceptedVersion: { acceptedAt: "2026-12-09T21:45:16Z" },
+    previewBuild: {
+      id: "b",
+      number: 7,
+      repos: [{ repo: "shop", head: "a".repeat(40) }],
+      origin: "accept",
+      at: "2026-12-09T21:45:16Z",
+      state: "building",
+      steps: [{ part: "appstage", phase: "build", state: "started" }],
+    },
+  };
+  const checking = workMoment(
+    { mate: lark, owner: dana },
+    {
+      number: 7,
+      step: hq("checked"),
+      record,
+      check: previewCheck(record.previewBuild),
+      merger: { kind: "role", words: "a merger" },
+    },
+  );
+  const checked: WorkProcess = {
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: hq("checked"),
+    at: "checked",
+    accepted: {},
+    checkParts: 1,
+    checkNames: ["app"],
+    merger: { kind: "role", words: "a merger" },
+  };
+  if (checking === null) throw new Error("no moment");
+  const tiles = (work: WorkProcess) =>
+    changeCard(work, reader(dana), { number: 7, app: "shop", production: true }).sites?.changed.map(
+      ({ name, mark }) => `${name} ${mark}`,
+    );
+  expect([tiles(checking), tiles(checked)]).toEqual([["app busy"], ["app busy"]]);
+});

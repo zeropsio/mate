@@ -555,7 +555,7 @@ export interface WorkChangeRecord {
 
 /** The application's next release, which carries a merged change, and how far its run is. */
 export interface WorkNextRelease {
-  readonly release?: Pick<HqWork["release"], "tag" | "inFlight"> | undefined;
+  readonly release?: Pick<HqWork["release"], "tag" | "inFlight" | "reason"> | undefined;
   readonly meter?: { readonly done: number; readonly total: number } | null | undefined;
 }
 
@@ -706,6 +706,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         accepted: accepted ?? {},
         ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
         checkParts: change.check.length,
+        checkNames: change.check.map(({ name }) => name),
         ...(record.standing?.change?.kind === "rebuild-failed" ? { checkNotPassed: true } : {}),
         merger: change.merger,
         mergeSays: change.mergeSays,
@@ -727,6 +728,8 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
         ...(stage === undefined ? {} : { stage }),
         ...(release === undefined ? {} : { release }),
+        // HQ's release gate says the application has no Production yet (`first-setup`).
+        ...(change.nextRelease?.release?.reason === "first-setup" ? { noProduction: true } : {}),
       };
     case "live":
       return change.live === undefined

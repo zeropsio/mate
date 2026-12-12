@@ -9,7 +9,7 @@
  * stood and the stop `cardStanding` gave it; the card draws this answer and decides nothing.
  */
 import { changePressWords } from "../applicationLadder.ts";
-import type { ChangeSites } from "../changeSites.ts";
+import { CHANGE_SITES_WORDS, type ChangeSites } from "../changeSites.ts";
 import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
 import {
   CHECK_NOT_PASSED_WORD,
@@ -121,7 +121,11 @@ export interface ChangeCardModel {
   readonly relation?: ChangeCardRelation | undefined;
   /** Its Mate's main's preview did not build: a line under its own (`mainFailedLine`). */
   readonly mainFailed?: ChangeCardMainFailed | undefined;
-  /** Where it runs, part by part, each to open beside the chat or in a new tab (`changeSites`). */
+  /**
+   * Where it runs, part by part, each to open beside the chat or in a new tab (`changeSites`): its
+   * preview's parts building from its Accept, and once merged where no Production follows, its
+   * main's preview.
+   */
   readonly sites?: ChangeSites | undefined;
   /**
    * Who built it, named after the title: the crew whose work it is (`crewNameOf`), or the builder
@@ -261,6 +265,11 @@ export const CHANGE_CARD_WORDS = {
   merged: {
     line: "Added to the code. Your users get it with the next release.",
     word: "Goes out with the next release",
+  },
+  /** Merged where the application has no Production yet: where it runs now. */
+  mergedNoProduction: {
+    line: `Added to the code. It runs on ${PLACE_WORDS.main}.`,
+    word: `On ${PLACE_WORDS.main}`,
   },
   /** Merged, before the version of the release that carries it. */
   goesOutIn: "Goes out in",
@@ -601,6 +610,11 @@ export function changeCard(
         );
       }
       case "merged": {
+        // No Production yet: no user gets it, and it runs where its Mate's main runs.
+        if (process.noProduction === true) {
+          const words = CHANGE_CARD_WORDS.mergedNoProduction;
+          return own(said(words.line, words.word));
+        }
         // The release that carries it, named where the application's releases say it.
         if (process.release === undefined)
           return own(said(CHANGE_CARD_WORDS.merged.line, CHANGE_CARD_WORDS.merged.word));
@@ -623,13 +637,42 @@ export function changeCard(
   })();
   const rowPress = model.presses.find((press) => press.look === "primary");
   const mainFailed = mainFailedLine(process, reader, facts.mainFailed);
+  // Merged, it runs where main runs: said by its main's preview where no Production follows it.
+  const sites =
+    process.at === "merged" && process.noProduction !== true
+      ? undefined
+      : (facts.sites ?? previewToCome(process));
   return {
     ...model,
     ...(rowPress === undefined ? {} : { rowPress }),
     ...(mainFailed === undefined ? {} : { mainFailed }),
-    ...(facts.sites === undefined ? {} : { sites: facts.sites }),
+    ...(sites === undefined ? {} : { sites }),
     tips: phaseTips(process, at, facts, model.presses),
     mateAtIt: process.at === "draft" && process.changing === true && process.hold === undefined,
+  };
+}
+
+/**
+ * Its preview, part by part, from its Accept until its Mate reports where it runs: each part its
+ * check builds, building. Its tiles stand from the Accept on and only their state changes once the
+ * report names them, so nothing pops in under its path when the check passes.
+ */
+function previewToCome(process: WorkProcess): ChangeSites | undefined {
+  const names =
+    process.at === "checking" && process.hold === undefined
+      ? process.check.map(({ name }) => name)
+      : process.at === "checked" && process.hold === undefined && process.merging !== true
+        ? process.checkNames
+        : undefined;
+  if (names === undefined || names.length === 0) return undefined;
+  return {
+    changed: names.map((name) => ({
+      key: name,
+      name,
+      mark: "busy",
+      words: CHANGE_SITES_WORDS.building,
+    })),
+    unchanged: [],
   };
 }
 
