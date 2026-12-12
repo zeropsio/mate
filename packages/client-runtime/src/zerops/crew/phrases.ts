@@ -1247,8 +1247,11 @@ export const CREW_WORDS = {
   createdRow: "Created",
   /** Under a crewmate the Mate proposes that it does not have yet. */
   proposedNew: "New",
-  /** Over the three values a task given to a crew holds: the proposal's, Give it a task's. */
-  mayUse: "This task may use",
+  /**
+   * Over the values every task the crew takes holds, wherever they are set: the crew takes many
+   * tasks, and each one stops at its own spend and hours.
+   */
+  mayUse: "Each task may use",
   /** What each task holds, as the values row says it. */
   noLimit: "No limit",
   /** What it asks first, said on its switch: the lead's plan waits for the person's Accept. */
