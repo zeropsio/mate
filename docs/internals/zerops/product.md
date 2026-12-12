@@ -114,6 +114,9 @@ Pending the maintainer's answer, the recommended split of addresses:
   (`githubState`, `pauseReason`) is said so on the repository page with its remedy (Disconnect
   beside archived or gone) and never as In sync; an unknown state or reason reads as stopped, never
   as synced (`repoState`). Merge on the card follows HQ's change standing alone, never the remote.
+  A pull request whose text people edited on GitHub (`textEditedSince`) says that text is theirs and
+  Mate no longer writes it. Drop says whether the change's GitHub branch stays or is deleted, as the
+  app's `dropDeletesBranch` setting reads; only who HQ's `may` allows changes that setting.
 - What GitHub holds a change for is said as GitHub said it (`githubWait.ts`): a wait for checks
   names the required checks HQ lists (`requiredChecks`) and reads as failed only when one of them
   failed, never for an optional check; a review that asked for changes (`githubReview`) says so with
