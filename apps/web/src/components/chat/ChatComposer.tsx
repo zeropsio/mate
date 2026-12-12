@@ -239,6 +239,7 @@ import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { toastManager } from "~/lib/toasts";
 import { CircleAlertIcon } from "lucide-react";
 import { providerAvailability, providerNameOf } from "./providerAvailability.logic";
+import { useAgentLimitClock } from "./agentUsageLimit";
 import { useModelListPanel } from "./ModelListPanel";
 import { UnavailableAgentControl } from "./AgentAvailability";
 import {
@@ -829,7 +830,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // The agent's availability, wherever this person can act on the agent (S6). A colleague's
   // read-along footer and a held footer replace these controls and say none of it: that viewer
   // cannot act on the agent.
-  const agentAvailability = providerAvailability(agentStatus);
+  // An agent at its usage limit says so, its reset in the reader's own time.
+  const limitClock = useAgentLimitClock();
+  const agentAvailability = providerAvailability(agentStatus, limitClock);
   const unavailableAgent = showProviderUnavailable
     ? (agentAvailability ?? providerAvailability(providerSetupSnapshot))
     : null;

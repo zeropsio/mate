@@ -141,6 +141,16 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Whether an agent's account is at its usage limit and until when, as its provider reports its
+    // windows: the composer's model control, the picker's rail and the agents' settings rows read
+    // these answers, never a conversation's pause, which lifts when its work goes on with another
+    // agent.
+    concept: "agent usage limit",
+    owner: [`${WEB}/components/chat/agentUsageLimit.ts`],
+    answer: ["useAgentLimitClock", "AgentLimitClock", "agentLimitTitle", "agentUsageLimitLines"],
+    derive: [],
+  },
+  {
     // Whether a Mate's terminals are listed for a new terminal to take an id beside them, or were
     // waited for long enough: the list's reader alone says so.
     concept: "terminal list standing",

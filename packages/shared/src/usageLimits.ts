@@ -407,6 +407,24 @@ function resetMillis(window: ServerProviderUsageWindow): number | null {
   return Number.isFinite(at) ? at : null;
 }
 
+/**
+ * Until when an agent's account refuses new work, as its provider reports its windows: the latest
+ * reset among the windows it used up (100 %, a reset still ahead). Null while none is: a window
+ * with room proves nothing, since a provider can refuse on a limit no window shows.
+ */
+export function usageLimitedUntil(
+  limits: ServerProviderUsageLimits | undefined,
+  now: number,
+): string | null {
+  let latest: ServerProviderUsageWindow | null = null;
+  for (const window of limits?.windows ?? []) {
+    const resetsAt = resetMillis(window);
+    if (window.usedPercent < 100 || resetsAt === null || resetsAt <= now) continue;
+    if (latest === null || resetsAt > (resetMillis(latest) ?? 0)) latest = window;
+  }
+  return latest?.resetsAt ?? null;
+}
+
 /** Elapsed share of the window, 0..1, or null when its length or reset is unknown. */
 export function elapsedShare(window: ServerProviderUsageWindow, now: number): number | null {
   const resetsAt = resetMillis(window);

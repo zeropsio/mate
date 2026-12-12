@@ -28,6 +28,7 @@ import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
+import { useAgentLimitClock, agentUsageLimitLines } from "../chat/agentUsageLimit";
 import { AgentSettingsRow } from "./AgentSettingsRow";
 import { OpenCodeAgentKeys } from "./OpenCodeAgentKeys";
 import { ZeropsAgentAuthCard, type AgentSettingsActions } from "./ZeropsAgentAuthCard";
@@ -42,7 +43,6 @@ const ARRIVING_ROWS = { writable: 3, reading: 6 } as const;
 
 const NO_SIGNERS = Atom.make<ReturnType<typeof mateSigners.derive>>(undefined);
 const EMPTY = Atom.make(() => undefined);
-const RESET_TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
 /** Hooks are scoped to this Mate. An HQ digest can name a signer before its own feed answers. */
 export function ZeropsAgentSettings({
@@ -108,6 +108,7 @@ export function ZeropsAgentSettings({
       environment?.serverConfig?.providers.find(({ instanceId }) => instanceId === mainInstance)
         ?.driver,
     ) ?? agentIdForProviderInstance(mainInstance);
+  const limitClock = useAgentLimitClock();
   const activity = projectId === undefined ? EMPTY : mateActivityAtom(projectId);
   const limitedProvider = useAtomValue(activity, (answer) => answer?.limitProvider);
   const pausedUntil = useAtomValue(activity, (answer) => answer?.pausedUntil);
@@ -117,13 +118,14 @@ export function ZeropsAgentSettings({
     : providerName === "claude" || providerName === "claude code"
       ? "claude-code"
       : agentIdForDriverKind(limitedProvider);
-  const usageLimit =
-    limitedAgent !== undefined && pausedUntil !== undefined
-      ? {
-          agent: limitedAgent,
-          line: `At its usage limit until ${RESET_TIME.format(new Date(pausedUntil))}`,
-        }
-      : undefined;
+  // Each agent at its usage limit says so, its reset in the reader's own time.
+  const usageLimit = agentUsageLimitLines(
+    environment?.serverConfig?.providers ?? [],
+    limitedAgent === undefined || pausedUntil === undefined
+      ? undefined
+      : { agent: limitedAgent, until: new Date(pausedUntil).toISOString() },
+    limitClock,
+  );
   const actions: AgentSettingsActions | undefined =
     writable && environmentId !== null
       ? {

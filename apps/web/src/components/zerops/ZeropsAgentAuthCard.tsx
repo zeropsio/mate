@@ -82,7 +82,8 @@ export function ZeropsAgentAuthCard({
   readonly signInDemanded?: boolean;
   readonly conversationAgentId?: ZeropsAgentId | undefined;
   readonly actions?: AgentSettingsActions | undefined;
-  readonly usageLimit?: { readonly agent: ZeropsAgentId; readonly line: string } | undefined;
+  /** Each agent at its usage limit, by agent: the line its row says it in. */
+  readonly usageLimit?: Partial<Record<ZeropsAgentId, string>> | undefined;
   readonly embedded?: boolean;
   readonly children?: ReactNode;
 }) {
@@ -99,7 +100,7 @@ export function ZeropsAgentAuthCard({
       canSignOut: actions?.signOut !== undefined,
       canAddLogin: actions?.addLogin !== undefined,
       signOutError: status?.error,
-      usageLimit: usageLimit?.agent === id ? usageLimit.line : undefined,
+      usageLimit: usageLimit?.[id],
     };
     return {
       id,

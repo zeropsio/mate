@@ -11,6 +11,8 @@ import {
   type ProviderInstanceEntry,
 } from "../../providerInstances";
 import { resolveModelPickerRailButtonState } from "./ModelPickerSidebar.logic";
+import { AvailabilityDot } from "./AgentAvailability";
+import { agentLimitTitle, useAgentLimitClock } from "./agentUsageLimit";
 import { Separator } from "~/components/ui/separator";
 
 /**
@@ -72,6 +74,7 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
     props.onSelectInstance(instanceId);
   };
   const showFavorites = props.showFavorites ?? true;
+  const limitClock = useAgentLimitClock();
   const [hoveredInstanceId, setHoveredInstanceId] = useState<ProviderInstanceId | null>(null);
   const sidebarContentRef = useRef<HTMLDivElement>(null);
   const [selectedIndicatorTop, setSelectedIndicatorTop] = useState<number | null>(null);
@@ -164,15 +167,34 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
             const isHovered = hoveredInstanceId === entry.instanceId;
             const showNewBadge = props.newBadgeInstanceIds?.has(entry.instanceId) ?? false;
             const showInstanceBadge = shouldShowInstanceBadge(entry, props.instanceEntries);
+            // An agent offered while its account is at its usage limit wears the warning dot, and
+            // its tooltip says until when.
+            const limited = isUnavailable
+              ? null
+              : agentLimitTitle(
+                  { name: entry.displayName, usageLimits: entry.snapshot.usageLimits },
+                  limitClock,
+                );
+            const availability =
+              limited === null
+                ? null
+                : {
+                    instanceId: entry.instanceId,
+                    tone: "warning" as const,
+                    title: limited,
+                    message: null,
+                  };
 
             const tooltip =
               tooltipKind === "unavailable"
                 ? describeUnavailableInstance(entry)
-                : tooltipKind === "continue"
-                  ? `Continue with ${entry.displayName}`
-                  : showNewBadge
-                    ? `${entry.displayName} — New`
-                    : entry.displayName;
+                : availability !== null
+                  ? availability.title
+                  : tooltipKind === "continue"
+                    ? `Continue with ${entry.displayName}`
+                    : showNewBadge
+                      ? `${entry.displayName} — New`
+                      : entry.displayName;
 
             const button = (
               <Toolbar.Button
@@ -195,7 +217,7 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
                 aria-pressed={isSelected}
                 type="button"
                 aria-label={
-                  isUnavailable || tooltipKind === "continue"
+                  isUnavailable || tooltipKind === "continue" || availability !== null
                     ? tooltip
                     : showNewBadge
                       ? `${entry.displayName}, new`
@@ -218,7 +240,9 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
                   }
                   {...(entry.accentColor ? { badgeClassName: "h-3 min-w-3 px-0.5 text-5xs" } : {})}
                 />
-                {showNewBadge ? (
+                {availability !== null ? (
+                  <AvailabilityDot availability={availability} corner />
+                ) : showNewBadge ? (
                   <span className={NEW_BADGE_CLASS} aria-hidden>
                     <SparklesIcon className="size-2" />
                   </span>

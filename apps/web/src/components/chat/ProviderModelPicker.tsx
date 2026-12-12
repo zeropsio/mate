@@ -31,6 +31,7 @@ import {
 import { shortcutLabelForCommand } from "../../keybindings";
 import { composerControl, type ComposerControlLook } from "@t3tools/client-runtime/data";
 import { providerAvailability } from "./providerAvailability.logic";
+import { useAgentLimitClock } from "./agentUsageLimit";
 import { AvailabilityDot, AvailabilityNote, availabilityName } from "./AgentAvailability";
 
 /**
@@ -161,7 +162,8 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     pending: props.catalogPending === true,
   });
   const look = control.kind === "known" ? control.look : null;
-  const availabilityOfAgent = providerAvailability(props.agentStatus ?? null);
+  const limitClock = useAgentLimitClock();
+  const availabilityOfAgent = providerAvailability(props.agentStatus ?? null, limitClock);
   const availability =
     availabilityOfAgent?.instanceId === activeInstanceId ? availabilityOfAgent : null;
 

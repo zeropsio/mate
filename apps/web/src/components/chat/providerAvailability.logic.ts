@@ -1,4 +1,5 @@
 import type { ProviderInstanceId, ServerProvider } from "@t3tools/contracts";
+import { agentLimitTitle, type AgentLimitClock } from "./agentUsageLimit";
 import { formatProviderDriverKindLabel } from "../../providerModels";
 import { modelListState } from "./modelListState";
 
@@ -43,8 +44,15 @@ export function getProviderStatusMessage(status: ServerProvider): string {
       : `${providerName} has limited availability.`;
 }
 
-/** What the agent's status says of its availability, or null when it says nothing is wrong. */
-export function providerAvailability(status: ServerProvider | null): ProviderAvailability | null {
+/**
+ * What the agent's status says of its availability, or null when it says nothing is wrong. An
+ * agent whose account its provider reports used up (`agentLimitTitle`) says so, with its reset,
+ * wherever it is offered, whichever conversation it was last offered in.
+ */
+export function providerAvailability(
+  status: ServerProvider | null,
+  clock?: AgentLimitClock,
+): ProviderAvailability | null {
   if (!status || status.status === "disabled") return null;
   // Its own words, as the picker says them: what went wrong is the Mate's to retry, not the person's.
   if (modelListState(status) === "unreachable") {
@@ -56,7 +64,15 @@ export function providerAvailability(status: ServerProvider | null): ProviderAva
     };
   }
   const incompatible = getIncompatibleVersion(status);
-  if (incompatible === null && status.status === "ready") return null;
+  if (incompatible === null && status.status === "ready") {
+    const limited =
+      clock === undefined
+        ? null
+        : agentLimitTitle({ name: providerNameOf(status), usageLimits: status.usageLimits }, clock);
+    return limited === null
+      ? null
+      : { instanceId: status.instanceId, tone: "warning", title: limited, message: null };
+  }
   const providerName = providerNameOf(status);
   const tone =
     incompatible?.status === "broken" || (incompatible === null && status.status === "error")
