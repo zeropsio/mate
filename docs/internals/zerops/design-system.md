@@ -4,12 +4,22 @@ Shared principles and words for every client surface. Domain meanings live in [t
 
 ## 1. Shared principles
 
+Apply these by judgement to the screen in hand, each for its reason: an example shows one case,
+never a form to copy, so what one place does with a mark another does with a word, a place or a
+motion.
+
+- A person can follow what happened. Whatever appears, changes or disappears does so where the
+  person is looking, with its cause or result visible there, because a Mate and colleagues change
+  things while the person looks elsewhere and an unexplained change reads as a fault. How depends
+  on the case: a mark that drew the eye leads to what says what it meant, a change that moves from
+  In review to Merged keeps its #N so it reads as the same work, and a fact its owner ended (a
+  Production deleted in Zerops) is simply gone.
 - Content does not move by itself. Transient state stays in a fixed frame.
 - A list has an explicit order. Background arrivals do not rearrange the order the person chose.
 - Related words share a text edge; related actions share an end edge.
 - Say a state once in a row. Its mark and words belong together.
-- Space goes to what matters: nothing shows twice on a screen, nothing shows where it cannot work,
-  and what matters less recedes; the layout follows the visual hierarchy (d_7ea75c07).
+- Space goes to what matters: nothing shows twice on a screen, a control that cannot work
+  now stays in its place, disabled, with its reason, and what matters less recedes; the layout follows the visual hierarchy (d_7ea75c07).
 - Draw a fact before writing it: who is a face or an avatar, how much a `Meter` with its figures,
   where work stands its place on its line, what is going on its mark's tone and motion. Words stay
   for what cannot be drawn: a name, a title, someone's own words, a cause, a press's label, the one
@@ -33,8 +43,7 @@ Shared principles and words for every client surface. Domain meanings live in [t
 - An action's label says what it opens or changes. A different decision needs a separate press.
 - A command's label, tooltip, menu wording and accessible name describe the same action on the
   same object. Icon-only controls retain that meaning. Completed feedback keeps the same target.
-- Wording may differ across platforms when the meaning agrees. Contextual labels are sufficient
-  when the target is unambiguous. Clipboard transport and error reporting are separate concerns.
+- Wording may differ across platforms when the meaning agrees.
 - Use `@t3tools/shared/timeWords` for relative ages and elapsed durations. The surface supplies
   its clock and any action text around the time.
 - Condensed text never quotes credentials.
