@@ -636,6 +636,8 @@ export function crewAskWords(
       return on(`${name} asks you`, "about");
     case "show-on-dev":
       return crewShowOnDevAsk(name);
+    case "nothing-planned":
+      return on(`${name} planned nothing`, "for");
     default:
       return on(`${name} needs help`, "with");
   }

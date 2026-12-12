@@ -283,6 +283,20 @@ export const CREW_RUN_CARD_STATES = {
       ],
     }),
   ),
+  plannedNothing: state(
+    "The lead planned nothing: its last words, your reply",
+    crew({
+      attention: [
+        row(
+          "nothing-planned",
+          "lead",
+          null,
+          "09:48",
+          "I couldn't verify the README's first heading because the read-only command was denied.",
+        ),
+      ],
+    }),
+  ),
   plan: state(
     "The plan waits on you: open, Accept under its pieces",
     crew({

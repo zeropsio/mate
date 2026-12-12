@@ -165,6 +165,12 @@ export const CrewAttentionKind = Schema.Literals([
    * where it can go again (`retry`), *Not now* lets it go.
    */
   "delivery-failed",
+  /**
+   * A running run with no piece, nobody at work and nothing else waiting on the person, after its
+   * lead was woken to plan it and planned nothing: the lead's last words (`text`). The person tells
+   * the lead how to go on, or finishes or stops the run.
+   */
+  "nothing-planned",
 ]);
 export type CrewAttentionKind = typeof CrewAttentionKind.Type;
 

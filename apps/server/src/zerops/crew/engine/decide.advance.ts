@@ -13,6 +13,7 @@ import {
   openTaskOf,
   runningRun,
   tasksOf,
+  type CrewState,
   type MemberRecord,
   type TaskRecord,
 } from "./state.ts";
@@ -149,11 +150,15 @@ export const advanceMember = (b: Builder, handle: string): void => {
   carryOn(b, b.state.members[handle]!, open);
 };
 
-/** The run's clock follows its crew's work, its limits are checked, and the crew advances. */
-export const settle = (b: Builder): void => {
+/**
+ * The run's clock follows its crew's work, its limits are checked, the crew advances, and its lead
+ * is woken for what is its to do, knowing whether anything of the crew waits on the person
+ * (`crewNeedsYou`, which the caller reads).
+ */
+export const settle = (b: Builder, waitsOnPerson: (state: CrewState) => boolean): void => {
   checkLimits(b);
   settleReviews(b);
   for (const member of membersInOrder(b.state)) advanceMember(b, member.handle);
-  wakeLead(b);
+  wakeLead(b, waitsOnPerson(b.state));
   followClock(b);
 };

@@ -213,6 +213,16 @@ it("CA27: A builder's question takes the run's person to that builder before a q
   );
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (running && leftIdle?.handle != null) → if (running && leftIdle?.handle == null)
+it("CA-NOTHINGPLANNED: A run whose lead planned nothing, with nothing else under way, waits on the person at its lead with the lead's last words; breaks: the run card says the crew is planning forever while its lead waits for the person", () => {
+  const idle = need("nothing-planned", {
+    handle: lead.handle,
+    text: "The read-only command was denied.",
+  });
+  const standing = crewRunStanding(detail(crew([], [idle])), run());
+  expect(standing.waits).toMatchObject({ kind: "idle", face: lead.handle, needId: idle.id });
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | failure.need?.kind === "check-failed" ? "fails" : "stuck" → failure.need?.kind === "check-failed" ? "stuck" : "fails"
 it("CA28: A failing check with a way forward asks about the failed piece", () => {
   const piece = task(12, "checking");

@@ -442,11 +442,12 @@ export interface UpNext {
 
 /**
  * A wake the lead was given, by its key; the lead's next run serves it: a piece to review, a
- * crewmate's question, or the run's planned work all landed (`finish`), which is about no task.
+ * crewmate's question, the run's planned work all landed (`finish`), or the run with nothing
+ * planned and nothing under way (`plan`); the last two are about no task.
  */
 export type LeadWake =
   | { readonly key: string; readonly kind: "review" | "question"; readonly taskId: string }
-  | { readonly key: string; readonly kind: "finish"; readonly taskId: null };
+  | { readonly key: string; readonly kind: "finish" | "plan"; readonly taskId: null };
 
 export interface LeadRecord {
   /** The engine's last wake of the lead; a person's Start or Resume clears it. */

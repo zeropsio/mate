@@ -909,6 +909,8 @@ export function crewNeedAct(
     case "landing-wait":
     case "review-wait":
       return { phrase: `Help ${name}`, word: "Accept" };
+    case "nothing-planned":
+      return { phrase: `Tell ${name} what to do next`, word: "Reply" };
     default:
       return { phrase: `Help ${name}`, word: "Fix" };
   }
@@ -957,6 +959,11 @@ export function crewNeedSentence(
       return crewReadyWords(mateName);
     case "plan":
       return "The lead has a plan.";
+    case "nothing-planned":
+      // The lead's own last words say why it planned nothing.
+      return row.text === null || row.text.trim() === ""
+        ? "Planned nothing, and nothing else is happening."
+        : `Planned nothing: ${clause(row.text)}`;
     case "show-on-dev": {
       const claim = crew.hosts.find((host) => host.host === row.host)?.claim;
       if (claim?.refusal === "missing-server")
@@ -1021,6 +1028,9 @@ export const CREW_ROW_VERBS = {
   useCrewCopy: "Use crew copy",
   thawHost: "Thaw it",
   answer: "Answer",
+  reply: "Reply",
+  finishRun: "Finish",
+  stopRun: "Stop",
   review: "Accept",
   reviewWhatItHas: "Review what it has",
   reviewItYourself: "Review it yourself",
@@ -1063,6 +1073,12 @@ export function crewRowVerbLine(
       return "Its crew copies thaw and carry on. Only if the redeploy ended.";
     case "answer":
       return "Write your answer right here.";
+    case "reply":
+      return "Write to the lead right here. It plans again from your words.";
+    case "finishRun":
+      return "Ends the run as done.";
+    case "stopRun":
+      return "Ends the run without finishing it.";
     case "review":
       return `See what changed, then add it to ${mate} code.`;
     case "reviewWhatItHas":

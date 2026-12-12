@@ -143,6 +143,8 @@ type WaitAbout =
   | { readonly kind: "plan" | "fails" | "stuck" | "copy" | "paused" | "limit" | "late" }
   | { readonly kind: "review"; readonly pieces: number }
   | { readonly kind: "asks"; readonly who: string }
+  /** The lead planned nothing and nothing else moves the run: its last words wait on the reader. */
+  | { readonly kind: "idle"; readonly who: string }
   /** A crewmate asks to show its work on the shared dev site; no piece needs to stand for it. */
   | { readonly kind: "dev"; readonly who: string }
   /** A builder at work with no crew port: its service's crew ports are all held. */
@@ -375,6 +377,8 @@ function waitWords(wait: WaitAbout): string {
       return `${wait.pieces} to review`;
     case "asks":
       return `${wait.who} asks`;
+    case "idle":
+      return `${wait.who} planned nothing`;
     case "dev":
       return crewShowOnDevAsk(wait.who);
     case "port":
@@ -792,6 +796,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   const leadAsks = attention.find(
     (need) => need.kind === "question" && need.taskId === null && need.handle === lead?.handle,
   );
+  // The lead planned nothing and nothing else moves the run: the reader tells it how to go on.
+  const leftIdle = attention.find((need) => need.kind === "nothing-planned");
   const asks = onPlan.filter(
     (piece) => piece.lane === "build" && (piece.kind === "asks" || piece.kind === "theirs"),
   );
@@ -849,6 +855,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       asks.length +
       Number(builderQuestion !== undefined) +
       Number(leadAsks !== undefined) +
+      Number(leftIdle !== undefined) +
       failures.length +
       Number(brokenCopy !== undefined) +
       Number(devAsk !== undefined) +
@@ -882,6 +889,11 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     // A question waits on the reader before a piece to review: its asker is held until answered.
     if (running && question !== undefined && question.face !== null)
       return wait({ kind: "asks", who: nameOf(question.face) }, question);
+    if (running && leftIdle?.handle != null)
+      return wait(
+        { kind: "idle", who: nameOf(leftIdle.handle) },
+        { face: leftIdle.handle, need: leftIdle },
+      );
     // So does an ask to show on the shared dev site: it lapses unanswered, a piece to review waits.
     if (running && devAsk !== undefined)
       return wait(
@@ -930,6 +942,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   if (running) {
     if (question?.face != null && question.need?.text != null) {
       say = `${nameOf(question.face)} asks: ${question.need.text.trim()}`;
+    } else if (leftIdle?.handle != null && leftIdle.text != null) {
+      say = `${nameOf(leftIdle.handle)} planned nothing: ${leftIdle.text.trim()}`;
     } else if (failure !== undefined && snapshot !== null) {
       say = failedPieceWords(failure, snapshot, mateName);
     } else if (brokenCopy !== undefined) {

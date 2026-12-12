@@ -600,8 +600,10 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
                 command: { _tag: "planAccept", taskIds: [first, ...rest] },
               });
         }
-        // A question is answered by its own reply, in the press's place.
+        // A question is answered by its own reply, in the press's place; so is a lead that planned
+        // nothing, which the reader tells how to go on.
         case "asks":
+        case "idle":
           return null;
         // Let it, its row's first act; Not now stands beside it (`besidePress`).
         case "dev": {
@@ -676,8 +678,9 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     const stopsBeside = (phase === "paused" || phase === "limit") && waits !== null;
     const menu: ReadonlyArray<CrewRunMenuItem> = stoppable
       ? [
-          // Should its lead be about to finish a run with every piece in, the reader may first.
-          ...(allIn && !standing.finishIsReaders && runs
+          // Should its lead be about to finish a run with every piece in, the reader may first; a
+          // lead that planned nothing leaves the finish to the reader too.
+          ...((allIn && !standing.finishIsReaders && runs) || (waits?.kind === "idle" && runs)
             ? [{ label: CREW_PROCESS_WORDS.finishRun, action: finishRun }]
             : []),
           ...(stopsBeside ? [] : stopOf(on.id)),
@@ -779,9 +782,9 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     return `${by} sent ${nameOf(back.owner)}'s piece back${note === "" ? "" : `: ${note.charAt(0).toLowerCase()}${note.slice(1)}`}`;
   }
 
-  /** The question that waits on this reader, as its reply answers it. */
+  /** The question, or the lead that planned nothing, that waits on this reader's reply. */
   function replyOf(): CrewRunReply | null {
-    if (waits?.kind !== "asks") return null;
+    if (waits?.kind !== "asks" && waits?.kind !== "idle") return null;
     const need = crew?.attention.find((row) => row.id === waits.needId);
     if (need?.handle == null) return null;
     return { handle: need.handle, taskId: need.taskId, choices: need.choices ?? [] };

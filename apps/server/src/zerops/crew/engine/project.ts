@@ -44,6 +44,7 @@ import {
   isCopyRow,
   isDraftRow,
   landsVerdict,
+  leftWithNothing,
   type LandsRead,
 } from "./decide.run.ts";
 import { attemptsOf } from "./decide.step.ts";
@@ -611,13 +612,14 @@ export const nextCrewFrame = (
 /** One frame of the crew feed. */
 /**
  * What the crew waits on its person for at `nowMs`, one row each, in board order: its tasks', its
- * lead's, its dev-address claims', its own. The frame's *Needs you* and the run's progress on its
+ * lead's, its dev-address claims', its own; with none of these, a running run its lead left with
+ * nothing planned (`leftWithNothing`). The frame's *Needs you* and the run's progress on its
  * Board task (`runProgress`) both read this list, so the Board never says a crew is at work while
  * the menu says it waits on you.
  */
 export const crewNeedsYou = (state: CrewState, nowMs: number): ReadonlyArray<CrewAttention> => {
   const all = tasksInOrder(state);
-  return [
+  const needs: ReadonlyArray<CrewAttention> = [
     ...all.flatMap((task) => taskAttention(state, task, nowMs) ?? []),
     ...leadAttention(state, all),
     ...Object.entries(state.claims)
@@ -633,6 +635,24 @@ export const crewNeedsYou = (state: CrewState, nowMs: number): ReadonlyArray<Cre
         at: iso(claim.requestedAt),
       })),
     ...crewAttention(state),
+  ];
+  if (needs.length > 0) return needs;
+  // With nothing else waiting on the person, a run its lead left with nothing planned does: the
+  // lead's last words, which the person answers, or the run ends.
+  const left = leftWithNothing(state);
+  if (left === undefined) return needs;
+  const note = left.lead.lastNote?.text.trim() ?? "";
+  return [
+    {
+      id: `nothing-planned:${left.lead.handle}`,
+      kind: "nothing-planned",
+      handle: left.lead.handle,
+      taskId: null,
+      text: note === "" ? null : note,
+      paths: [],
+      host: null,
+      at: iso(left.at),
+    },
   ];
 };
 

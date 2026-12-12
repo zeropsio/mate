@@ -235,6 +235,25 @@ export const finishCard = (landed: ReadonlyArray<string>): SentCard => {
   };
 };
 
+/**
+ * The lead's wake while its run has no piece, nobody at work and nothing waiting on the person:
+ * the run goes on only by its plan or its finish, so the lead makes one of them.
+ */
+export const nothingPlannedCard = (): SentCard => {
+  const title = "Nothing is planned or under way";
+  const why =
+    "The run is on, but it has no piece, nobody is at work and nothing waits on the person.";
+  return {
+    text: lines(title, [
+      why,
+      "Plan the brief's work as pieces for your crewmates with crew_propose. If the brief needs " +
+        "no piece, finish the run with crew_finish. If you cannot do either, end your turn saying " +
+        "why in one or two sentences: the person reads them and tells you how to go on.",
+    ]),
+    card: { kind: "message", taskId: null, number: null, title, why, doneWhen: null, links: [] },
+  };
+};
+
 /** An answer to a crewmate's question: the lead's reply, or the person's. */
 export const answerCard = (task: TaskRecord, from: string | null, answer: string): SentCard => ({
   text: lines(

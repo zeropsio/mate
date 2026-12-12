@@ -683,8 +683,8 @@ it("CD14: A turn's end never commits edits on a checked copy: its task stops", (
 it("CD15: A crewmate's question goes to the lead first; the lead's reply is its answer", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), reader("reviewer")));
-  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
   newTask(w, "reviewer", "Prices");
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
   w.run("reviewer");
   asks(w, "reviewer", "CZK or EUR?");
   w.end("reviewer");
@@ -704,8 +704,8 @@ it("CD15: A crewmate's question goes to the lead first; the lead's reply is its 
 it("CD134: A crewmate that reports blocked again after the lead answered its question waits on the person: its question is on Needs you at once, the lead is not woken for it again, and the crewmate gets no turn until the person answers; breaks: a builder told to wait asks the lead again every two minutes", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), reader("reviewer")));
-  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
   newTask(w, "reviewer", "Prices");
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
   w.run("reviewer");
   asks(w, "reviewer", "May I use the Draft's prices?");
   w.end("reviewer");
@@ -787,13 +787,20 @@ const planned = (w: CrewWorld, ...titles: ReadonlyArray<string>) => {
   w.press({ _tag: "planAccept", taskIds: [first!, ...rest] });
 };
 
-/** A led crew's run whose pieces the person accepts: its lead reviews nothing. */
+/**
+ * A led crew's run whose pieces the person accepts: its lead, woken by the start to plan, plans
+ * them in that turn and reviews nothing.
+ */
 const personAccepts = (...titles: ReadonlyArray<string>) => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
   w.press({ _tag: "start", ...OPTIONS }, OTHER);
   w.quiet();
+  w.run("lead");
   planned(w, ...titles);
+  // Its plan took the lead longer than the engine's wakes stand apart.
+  w.advance(LEAD_WAKE_SPACING_MS);
+  w.end("lead");
   return w;
 };
 
@@ -818,7 +825,7 @@ it("CD176: A run whose pieces the person accepts wakes its free lead to finish i
   later(w);
   const open = w.turns("lead").length;
   builtAndLanded(w, 2);
-  expect([open, w.turns("lead").length, w.state.lead.serving?.kind]).toEqual([0, 1, "finish"]);
+  expect([open, w.turns("lead").length, w.state.lead.serving?.kind]).toEqual([1, 2, "finish"]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |     key: `finish:${run.id}:${pieces.length}`, →     key: `finish:${run.id}`,
@@ -832,7 +839,7 @@ it("CD177: A lead that ended its finish turn without finishing is not woken for 
   const planning = w.turns("lead").length;
   builtAndLanded(w, 2);
   later(w);
-  expect([planning, w.turns("lead").length]).toEqual([1, 2]);
+  expect([planning, w.turns("lead").length]).toEqual([2, 3]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |     allLanded(state)?.key, →     undefined,
@@ -851,16 +858,71 @@ it("CD178: The lead's wake to finish a run whose work all landed is never sent w
   w.end("lead");
   restarted(w);
   later(w);
-  expect([paused, resumed, w.turns("lead").length]).toEqual([1, 2, 3]);
+  expect([paused, resumed, w.turns("lead").length]).toEqual([2, 3, 4]);
+});
+
+/** The lead's last words in the live run that sat on: its own piece refused, its read declined. */
+const COULD_NOT =
+  "I couldn't verify the README's first heading because the read-only command was denied.";
+
+/**
+ * A new crew's first run, started from its card on a goal, whose lead plans nothing in its turn:
+ * the piece it gives itself is refused, and it ends saying why (the live run's shape).
+ */
+const plansNothing = () => {
+  const w = new CrewWorld();
+  const definition = home(lead(), writer("backend"));
+  w.press({ _tag: "apply", start: { options: OPTIONS } }, OTHER, definition);
+  w.quiet();
+  w.settle("crew.lane.create", "backend", { _tag: "ready" });
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "lead", title: "Read the README", brief: "Read the root README." }],
+  });
+  const refused = w.reply()?.isError;
+  w.says("lead", COULD_NOT);
+  w.end("lead");
+  return { w, refused };
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (membersInOrder(state).some((member) => !isFree(state, member.handle))) return undefined; → if (membersInOrder(state).some((member) => isFree(state, member.handle))) return undefined;
+it("CD-PLANWAKE: A running run whose lead ends its turn with no piece planned, nobody at work and nothing waiting on the person wakes the lead once more, to plan the run or finish it; breaks: the run says Planning forever while nothing happens and nobody is told", () => {
+  const { w, refused } = plansNothing();
+  expect([refused, w.turns("lead"), w.state.lead.serving?.kind]).toEqual([
+    true,
+    ["goal", "message"],
+    "plan",
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/project.ts | text: note === "" ? null : note, → text: null,
+it("CD-PLANNEDNOTHING: A lead woken to plan its run that again ends its turn with nothing planned is not woken for it again: the run waits on the person, whose Needs you holds one row on the lead with its last words, until the person's words to the lead start its next turn; breaks: the run sits on with nothing happening and the person never sees why", () => {
+  const { w } = plansNothing();
+  w.run("lead");
+  w.says("lead", COULD_NOT);
+  w.end("lead");
+  later(w);
+  const needs = crewNeedsYou(w.state, w.now).map(({ kind, handle, text }) => ({
+    kind,
+    handle,
+    text,
+  }));
+  w.press({ _tag: "answer", handle: "lead", taskId: null, text: "Plan it for the backend." });
+  expect([w.turns("lead").length, needs, crewNeedsYou(w.state, w.now)]).toEqual([
+    3,
+    [{ kind: "nothing-planned", handle: "lead", text: COULD_NOT }],
+    [],
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.turns.ts | review: task.review?.verdict === "accept" ? null : task.review → review: task.review
 it("CD16: A task back from rework is reviewed afresh, its earlier accept gone", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
+  newTask(w, "backend", "First");
   w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
   w.quiet();
-  newTask(w, "backend", "First");
   w.start("backend");
   finish(w, "backend");
   w.run("lead");
@@ -1246,9 +1308,9 @@ it("CD81: A reader gives its verdict only on the task its own task reviews: one 
 it("CD82: A reader's task that reviews another starts only once that task is in review, and the lead is woken for that task only once the reader reported", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend"), reader("reviewer")));
+  newTask(w, "backend", "First");
   w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
   w.quiet();
-  newTask(w, "backend", "First");
   w.start("backend");
   reviewPlanned(w, "#1");
   const early = w.turns("reviewer").length;
@@ -2910,7 +2972,7 @@ it("CD-STOPWAIT: A stopped run's progress on its Board task waits on its person 
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.ts | tellTaskProgress(b, state, (at) => crewNeedsYou(at, now).length > 0); → tellTaskProgress(b, state, (at) => at.attention.length > 0);
+// witness: apps/server/src/zerops/crew/engine/decide.ts | const waitsOnPerson = (at: CrewState) => crewNeedsYou(at, now).length > 0; → const waitsOnPerson = (at: CrewState) => at.attention.length > 0;
 it("CD-NEEDS: A run for a Board task tells HQ it waits on its person once a piece waits for the person's Accept, the same row the crew's Needs you shows; breaks: the Board row says the crew works, no needs-you mark, while the menu says Accept the builder's work", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));
@@ -3655,19 +3717,22 @@ it("CD146: Once the Mate's copy stands at the head a landing brought the Draft a
   });
   w.settle("crew.tree.start", "backend", { kind: "already-there" });
   w.settle("crew.tree.start", "frontend", { kind: "already-there" });
+  // The run begins with nothing planned: its lead's turn plans while the person adds a piece.
+  w.run("lead");
   newTask(w, "backend", "Endpoint");
+  w.end("lead");
   w.start("backend");
   finish(w, "backend");
   landIt(w, 1);
   w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
-  expect(w.turns("lead")).toEqual([]);
+  expect(w.turns("lead")).toEqual(["message"]);
   w.settle("crew.draft.copy", undefined, MATE_COPIES);
   const card = w.delivered.findLast(({ handle }) => handle === "lead")?.command;
   expect([
     w.state.run?.draft?.copies,
     w.turns("lead"),
     card?._tag === "Send" ? card.card?.links : undefined,
-  ]).toEqual([["apppool-9"], ["describe"], [{ kind: "host", host: "apppool-9" }]]);
+  ]).toEqual([["apppool-9"], ["message", "describe"], [{ kind: "host", host: "apppool-9" }]]);
 });
 const deliveryView = {
   crews: [],
@@ -3875,7 +3940,6 @@ it("CD157: A run started in no Draft names the branch each builder's dev service
   start("next-page");
   const onOther = [w.rejection(), w.state.run];
   start("main");
-  goOn(w, "lead");
   expect([
     onDraft,
     onOther,

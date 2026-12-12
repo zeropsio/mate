@@ -179,7 +179,7 @@ const labelled = (verb: keyof typeof CREW_ROW_VERBS, mateName: string): Labelled
  */
 export function crewNeedActions(
   row: CrewAttention,
-  crew: Pick<CrewSnapshot, "crewmates" | "hosts" | "board" | "revision">,
+  crew: Pick<CrewSnapshot, "crewmates" | "hosts" | "board" | "revision" | "run">,
   mateName: string,
 ): ReadonlyArray<CrewRowAction> {
   const { taskId, handle } = row;
@@ -322,6 +322,25 @@ export function crewNeedActions(
       return handle === null
         ? []
         : [{ kind: "answer", ...labelled("answer", mateName), handle, taskId }];
+    case "nothing-planned": {
+      // The lead planned nothing: your words are its next turn, or the run ends as done or not.
+      const run = crew.run;
+      return handle === null || run === null
+        ? []
+        : [
+            { kind: "answer", ...labelled("reply", mateName), handle, taskId: null },
+            {
+              kind: "command",
+              ...labelled("finishRun", mateName),
+              command: { _tag: "finish", runId: run.id },
+            },
+            {
+              kind: "command",
+              ...labelled("stopRun", mateName),
+              command: { _tag: "stop", runId: run.id },
+            },
+          ];
+    }
     case "landing-wait":
       return [
         {
