@@ -223,6 +223,16 @@ export const standingLiterals = {
     ...change({ kind: "blocked", reason: "GitHub disconnected" }, review, true),
     next: { who: "structure-writers", move: "reconnect" },
   },
+  /** GitHub deleted the repository (or put it out of the app's reach): disconnect it. */
+  blockedGitHubGone: {
+    ...change({ kind: "blocked", reason: "GitHub disconnected" }, review, true),
+    next: { who: "structure-writers", move: "disconnect" },
+  },
+  /** GitHub archived the repository: unarchive it there, or disconnect it. */
+  blockedGitHubArchived: {
+    ...change({ kind: "blocked", reason: "GitHub disconnected" }, review, true),
+    next: { who: "structure-writers", move: "unarchive" },
+  },
 } as const;
 
 /** A failed Draft whose Mate took HQ's notice of that failure. */
@@ -263,6 +273,8 @@ export function navigationStandingLiteral(
     move === "merge" ||
     move === "rebuild" ||
     move === "reconnect" ||
+    move === "disconnect" ||
+    move === "unarchive" ||
     move === "ask-mate"
       ? move
       : "review";

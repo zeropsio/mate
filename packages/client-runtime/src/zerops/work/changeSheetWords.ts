@@ -37,9 +37,9 @@ import type { PreviewBuildPart } from "../partLook.ts";
 import type { WorkCellId } from "../phaseWords.ts";
 import {
   ACCEPTANCE_MODE_WORDS,
-  changeReconnect,
+  changeGithubFree,
   notMergedReasonWords,
-  WAIT_FOR_GITHUB_RECONNECT,
+  WAIT_FOR_GITHUB,
 } from "../standingTable.ts";
 import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
 import { changeHoldRepo } from "./workStep.ts";
@@ -258,7 +258,7 @@ export function changeSheetVerdict(
   const mergeableNotes = changeSide?.kind === "mergeable" ? (changeSide.notes ?? []) : [];
   // The repository whose GitHub connection a reconnect is about: the one that merges there.
   const repo = changeHoldRepo(change) ?? "";
-  const reconnect = changeReconnect(change);
+  const freeing = changeGithubFree(change);
   const ladder = delivery?.ladder;
   const revising = workRevisionInProgress(change.standing, change.work);
   const { firstAccept, writes } = changeReviewWriteOffers(change, look, {
@@ -323,7 +323,7 @@ export function changeSheetVerdict(
     kindLabel: work === "draft" ? ("Draft" as const) : ("Change" as const),
     basePresses: offeredBases,
     writes,
-    reconnect: reconnect === "reconnect" ? repo : undefined,
+    reconnect: freeing?.move === "reconnect" && freeing.mine ? repo : undefined,
     firstAccept,
   });
   const acceptedAt =
@@ -363,7 +363,10 @@ export function changeSheetVerdict(
     return undefined;
   };
   if (cell === "C13") {
-    return sheet({ body: reconnect === "wait" ? WAIT_FOR_GITHUB_RECONNECT : "", whySaid: true });
+    return sheet({
+      body: freeing !== undefined && !freeing.mine ? WAIT_FOR_GITHUB[freeing.move] : "",
+      whySaid: true,
+    });
   }
   if (revising && look.draft) return sheet({ body: step.explain ?? "", whySaid: true });
   if (

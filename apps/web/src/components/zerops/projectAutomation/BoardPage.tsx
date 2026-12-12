@@ -36,7 +36,7 @@ import { Text } from "../../ui/text";
 import { Toggle, ToggleGroup } from "../../ui/toggle-group";
 import { StatusPage } from "../../ui/status-page";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
-import { githubConnectLocation } from "../gitMirror.logic";
+import { githubHoldLocation } from "../gitMirror.logic";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
 import { NewBoardTask } from "./NewBoardTask";
@@ -193,7 +193,7 @@ export function BoardPage({
     reconnecting: detail.reconnecting,
     mateOf,
     onOpenChange: ({ number }, from) => openReview({ kind: "change", groupId, number }, { from }),
-    onReconnectGithub: (repo) => void navigate(githubConnectLocation(groupId, repo)),
+    onReconnectGithub: (hold) => void navigate(githubHoldLocation(groupId, hold)),
   };
   const pill = <ProjectPagePill groupId={groupId} page="board" projectName={name} />;
   // HQ refuses this project to the reader: the page says so, and draws no Board under it.

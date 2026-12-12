@@ -566,6 +566,10 @@ const HqChangeNext = Schema.Struct({
     HqChangePress,
     Schema.Literals([
       "reconnect",
+      // A disconnected remote whose repository GitHub deleted (or put out of the app's reach), and
+      // one GitHub archived: the organisation's Owner and Admins disconnect it, or unarchive it.
+      "disconnect",
+      "unarchive",
       "describe",
       "merge-main",
       "build-preview",

@@ -437,6 +437,8 @@ export interface ProcessHold {
   readonly who: ProcessWho;
   /** What they press, where HQ asks it of them. */
   readonly press?: ProcessPress | undefined;
+  /** The other way out beside it (Disconnect beside Unarchive on GitHub), drawn after it. */
+  readonly also?: ProcessPress | undefined;
   /** Why its check failed, where its build says. */
   readonly reason?: string | undefined;
   /** The repository whose check failed, where the Preview builds several. */
@@ -463,6 +465,8 @@ export type ProcessAct =
   | "open-log"
   | "open-release"
   | "reconnect-github"
+  | "disconnect-github"
+  | "unarchive-github"
   | "rebuild-copy"
   | "sign-in";
 
@@ -926,7 +930,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           whoseStep("hold", holdTitle(hold), hold.who, work.mate, reader, {
             title: holdTitle(hold),
             tone: hold.failed ? "failed" : "attention",
-            presses: holdPresses(reader, hold.press),
+            presses: [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)],
           }),
           step("merge", "waiting", merge.label, {
             actor:

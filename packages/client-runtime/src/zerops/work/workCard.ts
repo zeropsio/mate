@@ -19,7 +19,12 @@ import { firstAcceptOf, offeredPressWords } from "./changeReviewOffers.ts";
 import { chatDraftlessWork, type MateWorkLine } from "../mateWork.ts";
 import type { StandingReader } from "../standingReader.ts";
 import { taskWorkStep, taskWorkWord, type TaskStatus } from "./taskWork.ts";
-import { WORK_ASK_PRESSES, workBuildFailed, type WorkStep } from "./workStep.ts";
+import {
+  WORK_ASK_PRESSES,
+  workBuildFailed,
+  type WorkStep,
+  type WorkStepPress,
+} from "./workStep.ts";
 
 import {
   FAILED_WORD,
@@ -299,6 +304,21 @@ const ASK_ACTS: Partial<Record<HqWorkAsk["kind"], ProcessPress["act"]>> = {
   "ask-mate": "ask-mate",
 };
 
+/** The acts that free a change GitHub holds (C13), by the step's press. */
+const GITHUB_HOLD_ACTS: Readonly<Record<string, ProcessPress["act"]>> = {
+  reconnect: "reconnect-github",
+  disconnect: "disconnect-github",
+  unarchive: "unarchive-github",
+};
+
+function holdGithubPress(
+  press: WorkStepPress | undefined,
+  look: ProcessPress["look"],
+): ProcessPress | undefined {
+  const act = press === undefined ? undefined : GITHUB_HOLD_ACTS[press.id];
+  return act === undefined || press === undefined ? undefined : { act, label: press.label, look };
+}
+
 /**
  * What stops an accepted change short of its merge, from HQ's record: its standing line's step
  * (`changeWorkStep`, the step the strip and Needs you read) where that is a failure, a merge
@@ -309,7 +329,7 @@ const ASK_ACTS: Partial<Record<HqWorkAsk["kind"], ProcessPress["act"]>> = {
  * that runs, a merge to press).
  */
 export function workHold(
-  step: Pick<WorkStep, "cell" | "word" | "tone" | "waits" | "primary">,
+  step: Pick<WorkStep, "cell" | "word" | "tone" | "waits" | "primary" | "secondary">,
   ask: HqWorkAsk | null | undefined,
   {
     mateName,
@@ -330,14 +350,14 @@ export function workHold(
 ): ProcessHold | undefined {
   const word = workWordWithoutTurn(step.word);
   if (step.cell === "C13") {
-    const reconnect = step.primary?.id === "reconnect" ? step.primary : undefined;
+    const press = holdGithubPress(step.primary, "primary");
+    const also = holdGithubPress(step.secondary, "secondary");
     return {
       word,
       failed: false,
       who,
-      ...(reconnect === undefined
-        ? {}
-        : { press: { act: "reconnect-github", label: reconnect.label, look: "primary" } }),
+      ...(press === undefined ? {} : { press }),
+      ...(also === undefined ? {} : { also }),
     };
   }
   const act = ask == null || !step.waits ? undefined : ASK_ACTS[ask.kind];

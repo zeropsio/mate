@@ -21,6 +21,8 @@ const GitSearch = Schema.Struct({
   q: Schema.optionalKey(Schema.String),
   scope: Schema.optionalKey(Schema.Literals(["name", "content"])),
   mode: Schema.optionalKey(Schema.Literals(["fixed", "regex"])),
+  /** A repository's upkeep opened on arrival: Disconnect, where a GitHub hold sends a person. */
+  upkeep: Schema.optionalKey(Schema.Literals(["disconnect"])),
 });
 export type GitSearch = typeof GitSearch.Type;
 

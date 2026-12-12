@@ -56,7 +56,13 @@ import { useStopPreviewBuild } from "../../zerops/useStopPreviewBuild";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { changeCardId } from "../ask/askReveal";
 import { SightedCard } from "../ask/SightedCard";
-import { githubConnectLocation } from "../zerops/gitMirror.logic";
+import {
+  githubConnectLocation,
+  githubSettingsOf,
+  repoPageLocation,
+} from "../zerops/gitMirror.logic";
+import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { ChangeCard, ChangeCardActing, EndedChangeCard } from "../zerops/process/ChangeCard";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
 import { useProjectName } from "../../zerops/projectDoor";
@@ -217,6 +223,7 @@ function targetOf(change: ChangeOfRow): ChangeTarget {
  * An open change's presses, as its review sheet acts: Accept and Merge through HQ (`CARD_PRESSES`
  * maps each act to HQ's), Stop, Drop, "Ask <Mate> to change it", its live site and Reconnect GitHub.
  */
+
 function useChangePresses({
   card,
   change,
@@ -294,6 +301,15 @@ function useChangePresses({
       threadId: timeline?.threadRef?.threadId,
     });
   const hold = "hold" in card.process ? card.process.hold : undefined;
+  // Unarchiving happens on GitHub: its settings page, from the repository's remote, read only
+  // while the card offers it.
+  const unarchives = hold?.press?.act === "unarchive-github";
+  const repoOrgId = useAccountOrgId();
+  const { all: githubRepos } = useProjection(
+    projectRepositories,
+    unarchives && repoOrgId !== null ? { orgId: repoOrgId, appId: link.appId } : null,
+    UNREAD_REPOSITORIES,
+  );
   const pin = change.status.stop;
   const onAct = (act: ProcessPress["act"]) => {
     const opens = stepPressOpens(act, link.appId);
@@ -315,6 +331,14 @@ function useChangePresses({
         return openReview(target, { openFold: "what-changed" });
       case "reconnect-github":
         return void navigate(githubConnectLocation(link.appId, change.repository));
+      case "disconnect-github":
+        return void navigate(repoPageLocation(link.appId, change.repository, "disconnect"));
+      case "unarchive-github": {
+        const settings = githubSettingsOf(githubRepos, change.repository);
+        if (settings === null)
+          return void navigate(repoPageLocation(link.appId, change.repository));
+        return void window.open(settings, "_blank", "noopener,noreferrer");
+      }
       case "sign-in":
         return mateSettings === null ? openReview(target) : void navigate(mateSettings);
       default:

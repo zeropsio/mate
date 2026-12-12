@@ -31,7 +31,6 @@ import {
   type ProcessNamedDraft,
   type ProcessPart,
   type ProcessPerson,
-  type ProcessPress,
   type ProcessReader,
   type WorkProcess,
 } from "./processSteps.ts";
@@ -777,8 +776,10 @@ function draftWords(
 }
 
 /** A hold's press on the card, as its steps offer it (`holdPresses`): the card's one primary. */
-function cardHoldPresses(reader: ProcessReader, press: ProcessPress): ChangeCardPress[] {
-  return holdPresses(reader, press).map(({ act, label }) => ({ act, label, look: "primary" }));
+function cardHoldPresses(reader: ProcessReader, hold: ProcessHold): ChangeCardPress[] {
+  return [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)].map(
+    ({ act, label }, index) => ({ act, label, look: index === 0 ? "primary" : "secondary" }),
+  );
 }
 
 /**
@@ -823,7 +824,7 @@ function failedModel(
   }
   return own(
     { line: { cause: failed.line }, word: { cause: failed.word } },
-    !asked ? {} : { presses: cardHoldPresses(reader, press) },
+    !asked ? {} : { presses: cardHoldPresses(reader, hold) },
   );
 }
 
@@ -834,6 +835,6 @@ function holdModel(base: CardState, hold: ProcessHold, reader: ProcessReader): C
     ? base
     : {
         ...base,
-        presses: cardHoldPresses(reader, press),
+        presses: cardHoldPresses(reader, hold),
       };
 }

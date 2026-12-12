@@ -34,7 +34,23 @@ const withoutTone = new Set<ItemStanding["kind"]>(["working", "merged", "dropped
 
 export const GITHUB_DISCONNECTED = "GitHub disconnected";
 export const RECONNECT_GITHUB = "Reconnect GitHub";
-export const WAIT_FOR_GITHUB_RECONNECT = "Waits for an Owner or Admin to reconnect GitHub";
+export const DISCONNECT_GITHUB = "Disconnect GitHub";
+export const UNARCHIVE_ON_GITHUB = "Unarchive on GitHub";
+
+/** HQ's moves that free a change its GitHub remote holds, by what GitHub last told of it. */
+export type GithubFreeMove = "reconnect" | "disconnect" | "unarchive";
+
+/** The move HQ names to free a change its GitHub remote holds; none for any other. */
+export function githubFreeMove(move: string | undefined): GithubFreeMove | undefined {
+  return move === "reconnect" || move === "disconnect" || move === "unarchive" ? move : undefined;
+}
+
+/** Who a held change waits for where the reader may not free it, by HQ's move. */
+export const WAIT_FOR_GITHUB: Readonly<Record<GithubFreeMove, string>> = {
+  reconnect: "Waits for an Owner or Admin to reconnect GitHub",
+  disconnect: "Waits for an Owner or Admin to disconnect GitHub",
+  unarchive: "Waits for an Owner or Admin to unarchive it on GitHub or disconnect it",
+};
 
 const notMergedWords: Readonly<Record<HqNotMergedReason, string>> = {
   conflict: "It conflicts with main.",
@@ -197,14 +213,17 @@ function isReaderMove(move: string): move is ReaderMove {
   return (READER_MOVES as ReadonlyArray<string>).includes(move);
 }
 
-/** HQ's ask on a reconnect is the reader's structure permission for this change. */
-export function changeReconnect(change: {
+/**
+ * HQ's ask to free a change its GitHub remote holds (reconnect, disconnect, unarchive) is the
+ * reader's structure permission for this change: the move, and whether the reader may make it.
+ */
+export function changeGithubFree(change: {
   readonly next?: HqChangeNext | null | undefined;
   readonly asks?: boolean | undefined;
-}) {
-  if (change.next?.who !== "structure-writers" || change.next.move !== "reconnect")
-    return undefined;
-  return change.asks === true ? "reconnect" : "wait";
+}): { readonly move: GithubFreeMove; readonly mine: boolean } | undefined {
+  const move = githubFreeMove(change.next?.move);
+  if (change.next?.who !== "structure-writers" || move === undefined) return undefined;
+  return { move, mine: change.asks === true };
 }
 
 /**
@@ -221,7 +240,7 @@ export function readerMove(
 ): ReaderMove | undefined {
   const who = change.next?.who;
   const move = change.next?.move;
-  if (move === "reconnect") return undefined;
+  if (githubFreeMove(move) !== undefined) return undefined;
   if (
     userId !== undefined &&
     typeof who === "object" &&

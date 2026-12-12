@@ -5,7 +5,7 @@ import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { GitHomeAbout } from "@t3tools/shared/hqGitBrowse/home";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowUpRightIcon,
   KeyRoundIcon,
@@ -14,7 +14,7 @@ import {
   Trash2Icon,
   UnlinkIcon,
 } from "lucide-react";
-import { Fragment, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Dialog, DialogPopup as StoragePopup } from "~/components/ui/dialog";
@@ -101,6 +101,12 @@ export function RepositoryUpkeep({
   const needsApps = entry?.remote?.via === "app" && entry.remote.invalidSince !== null;
   const mirror = useGitMirrorApps(needsApps);
   const pressState = useRepoPress(git.orgId, appId, repo, entry);
+  // A GitHub hold sends a person here to disconnect: its Disconnect opens on arrival.
+  const arrival = useSearch({
+    strict: false,
+    select: (search) =>
+      "upkeep" in search && search.upkeep === "disconnect" ? "disconnect" : null,
+  });
   if (entry === undefined || flow === undefined)
     return children({ menu: null, status: null, storage: storage.view, limit: null });
   return (
@@ -124,6 +130,7 @@ export function RepositoryUpkeep({
       storage={storage}
       homeStorage={homeStorage}
       pressState={pressState}
+      arrival={arrival}
       onSetUpGithub={() => {
         void navigate({ to: "/settings/automation" });
       }}
@@ -158,6 +165,7 @@ export function RepositoryUpkeepView({
   storage,
   homeStorage,
   pressState,
+  arrival,
   onSetUpGithub,
   children,
 }: {
@@ -175,6 +183,8 @@ export function RepositoryUpkeepView({
   readonly storage: ReturnType<typeof useRepoStorage>;
   readonly homeStorage?: GitHomeAbout["storage"];
   readonly pressState: PressState;
+  /** The panel the page opened with, where a link asked for one. */
+  readonly arrival?: "disconnect" | null | undefined;
   readonly onSetUpGithub: () => void;
   readonly children: (slots: Slots) => ReactNode;
 }) {
@@ -200,6 +210,13 @@ export function RepositoryUpkeepView({
     setPanel(next);
   };
   const remote = entry.remote;
+  // Opened once on arrival, after its menu is drawn to anchor it.
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current || arrival !== "disconnect" || remote == null) return;
+    arrived.current = true;
+    open("disconnect", null);
+  });
   const disconnect = () => {
     if (actions.sendDisconnect === undefined) return;
     setPanel(null);

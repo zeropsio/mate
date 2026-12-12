@@ -841,6 +841,41 @@ it("WSA119: A checked change GitHub's lost connection holds draws that hold on i
   }
 });
 
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | const also = holdGithubPress(step.secondary, "secondary"); → const also = undefined;
+it("WSA-UNARCHIVE: A checked change an archived GitHub repository holds gives the reader HQ asks Unarchive on GitHub and Disconnect on its hold, a gone one Disconnect alone; breaks: the card offers only Unarchive and no way to keep working in Mate", () => {
+  const acts = (literal: Parameters<typeof navigationStandingLiteral>[2]) => {
+    const change = navigationStandingLiteral(22, "Show opening hours", { ...literal, asks: true });
+    const standingReader = { mateName: "Opal", userId: "dana", person: () => "Dana" };
+    const step = changeWorkStep(change, standingReader);
+    const named = changeWorkPeople(
+      change,
+      { accept: false, merge: false, waits: step.waits },
+      standingReader,
+    );
+    const process = workMoment(
+      { mate: lark, owner: named.owner },
+      {
+        number: 22,
+        step,
+        record: { acceptedVersion: { acceptedAt: "2026-12-06T12:38:00Z" } },
+        check: [{ name: "Preview", state: "done" }],
+        merger: named.merger,
+        hold: workHold(step, change.work?.ask, { mateName: "Opal", who: named.holder }),
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    const hold = processSteps(process, reader(named.reader)).steps.find(
+      (item) => item.key === "hold",
+    );
+    return hold?.kind === "person" ? hold.presses.map(({ act }) => act) : [];
+  };
+  expect(acts(standingLiterals.blockedGitHubArchived)).toEqual([
+    "unarchive-github",
+    "disconnect-github",
+  ]);
+  expect(acts(standingLiterals.blockedGitHubGone)).toEqual(["disconnect-github"]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |       if (work.merging === true) →       if (work.merging === false)
 it("WSA136: A change whose merge is under way, pressed or HQ merging it, stands checked with Merge running and no press, and one HQ already calls merged stands In main before its change says when; breaks: pressing Merge swaps the sheet's steps for its prose until HQ's record catches up", () => {
   const facts = {
@@ -1554,7 +1589,7 @@ it("WSA-PREVIEWSEAT: An accepted change's preview tiles stand from its Accept on
   expect([tiles(checking), tiles(checked)]).toEqual([["app busy"], ["app busy"]]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   return holdPresses(reader, press).map(({ act, label }) => ({ act, label, look: "primary" })); →   return [press].map(({ act, label }) => ({ act, label, look: "primary" }));
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | return [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)].map( → return [hold.press!].map(
 it("WSA-CARDSIGNIN: A failed check's card offers Sign in in place of the ask that would wake its Mate where that Mate needs the reader's sign-in, as its steps do; breaks: the change's sheet asks a signed-out Mate to fix it over its own Sign in", () => {
   const record = brokenOnMain("fix");
   const step = changeWorkStep(record, { mateName: "Opal", userId: "dana", person: () => "Dana" });

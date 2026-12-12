@@ -167,5 +167,6 @@ export interface BoardChangesView {
   readonly mateOf: BoardChangeMateOf;
   readonly onOpenChange: OpenLineChange;
   /** Opens where GitHub is connected again for a repository (`boardHold`'s press). */
-  readonly onReconnectGithub: (repo: string) => void;
+  /** Frees a change GitHub holds: reconnect, or the repository's page to disconnect or unarchive. */
+  readonly onReconnectGithub: (hold: { readonly need: string; readonly repo: string }) => void;
 }

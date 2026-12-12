@@ -188,6 +188,7 @@ export const projectRepositories: Projection<HqAppKey, ProjectRepositories> = {
     };
   },
   equals: sameValue,
+  demand: (_read, { appId }) => [{ family: "hqAppDetail", ownerId: appId }],
 };
 
 /**

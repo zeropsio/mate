@@ -142,7 +142,7 @@ import { environmentSetupStep } from "./ZeropsEnvironmentCreation";
 import { Failure } from "../ui/failure";
 import { ZeropsProjectMenu, type ZeropsMenuEntry } from "./ZeropsProjectMenu";
 import { GitMirrorDialog } from "./GitMirrorDialog";
-import { githubConnectLocation } from "./gitMirror.logic";
+import { githubHoldLocation } from "./gitMirror.logic";
 import { GitHubIcon } from "../Icons";
 import { useEnableRoute } from "~/zerops/useEnableRoute";
 import { useMateActions } from "./mateActions/useMateActions";
@@ -2164,7 +2164,7 @@ export function ZeropsProjectsContent({
               ),
             onVerb: (from) => {
               if (wait.kind === "hold") {
-                void navigate(githubConnectLocation(entry.group.groupId, wait.entry.hold.repo));
+                void navigate(githubHoldLocation(entry.group.groupId, wait.entry.hold));
                 return;
               }
               if (wait.kind === "review") {

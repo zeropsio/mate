@@ -38,12 +38,12 @@ import {
   ACCEPTANCE_MODE_WORDS,
   acceptanceMode,
   changeNumberLabel,
-  changeReconnect,
+  changeGithubFree,
   MERGED_AUTOMATICALLY,
   notMergedReasonWords,
   readerMove,
   standingFacts,
-  WAIT_FOR_GITHUB_RECONNECT,
+  WAIT_FOR_GITHUB,
   type StandingFacts,
 } from "./standingTable.ts";
 import { changeWorkStep, type WorkChangeEvidence, type WorkStep } from "./work/workStep.ts";
@@ -165,8 +165,8 @@ export function changeNextWords(
 ): string | undefined {
   const { next } = change;
   if (next == null) return undefined;
-  const reconnect = changeReconnect(change);
-  if (reconnect !== undefined) return reconnect === "wait" ? WAIT_FOR_GITHUB_RECONNECT : undefined;
+  const freeing = changeGithubFree(change);
+  if (freeing !== undefined) return freeing.mine ? undefined : WAIT_FOR_GITHUB[freeing.move];
   if (next.who === "mergers" && next.move === "merge") return "Waits for a merger";
   const actor = workNamed(next, reader);
   const move = moveWords[next.move];

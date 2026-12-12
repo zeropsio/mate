@@ -72,6 +72,36 @@ export function mirrorAuthorityLine(offer: HqOfferState): string | null {
   }
 }
 
+/** The repository's page in Mate, its Disconnect open where a GitHub hold asks for it. */
+export function repoPageLocation(appId: string, repo: string, upkeep?: "disconnect") {
+  return {
+    to: "/git",
+    search: { appId, repo, ...(upkeep === undefined ? {} : { upkeep }) },
+  } as const;
+}
+
+/**
+ * Where a change GitHub holds is freed, by HQ's ask: a gone repository's page with Disconnect
+ * open, an archived one's page (its line says how), else the reconnect picker.
+ */
+export function githubHoldLocation(
+  appId: string,
+  hold: { readonly need: string; readonly repo: string },
+) {
+  if (hold.need === "disconnect") return repoPageLocation(appId, hold.repo, "disconnect");
+  if (hold.need === "unarchive") return repoPageLocation(appId, hold.repo);
+  return githubConnectLocation(appId, hold.repo);
+}
+
+/** A repository's GitHub settings page, where it is unarchived; none for one not on GitHub. */
+export function githubSettingsOf(
+  repos: ReadonlyArray<{ readonly name: string; readonly github: string | null }> | undefined,
+  repo: string,
+): string | null {
+  const github = repos?.find((entry) => entry.name === repo)?.github ?? null;
+  return github === null ? null : `https://github.com/${github}/settings`;
+}
+
 /** The project's Code settings with the named repository's GitHub picker open. */
 export function githubConnectLocation(appId: string, repo: string) {
   return {

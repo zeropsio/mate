@@ -47,7 +47,7 @@ import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { changeCardId, showAskInConversation } from "../ask/askReveal";
 import { changeAnchor, rowCardAnchors } from "../chat/conversationCards.logic";
-import { githubConnectLocation } from "./gitMirror.logic";
+import { githubHoldLocation } from "./gitMirror.logic";
 import { BOARD_ROW } from "./projectAutomation/BoardList";
 import { RailTip } from "./SidebarRailTip";
 import { useNeedsYouRowSaid } from "./useNeedsYouRowSaid";
@@ -331,7 +331,7 @@ function WaitingList({
                 key={entry.key}
                 onFree={() => {
                   onClose();
-                  void navigate(githubConnectLocation(entry.groupId, entry.hold.repo));
+                  void navigate(githubHoldLocation(entry.groupId, entry.hold));
                 }}
                 onOpen={open}
               />

@@ -16,9 +16,12 @@ import {
 } from "../phaseWords.ts";
 import {
   acceptanceMode,
+  DISCONNECT_GITHUB,
   GITHUB_DISCONNECTED,
+  githubFreeMove,
   notMergedReasonWords,
   RECONNECT_GITHUB,
+  UNARCHIVE_ON_GITHUB,
 } from "../standingTable.ts";
 import { mergedInWords } from "../mergeRefusal.ts";
 import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
@@ -105,6 +108,21 @@ export const WORK_ASK_PRESSES = {
     word: RECONNECT_GITHUB,
     label: () => `${RECONNECT_GITHUB}…`,
     phrase: (what: string) => `${RECONNECT_GITHUB} for ${what}`,
+    cause: GITHUB_DISCONNECTED,
+  },
+  // GitHub deleted the repository or put it out of the app's reach: an Owner or Admin disconnects
+  // it, and the work goes on in Mate.
+  disconnect: {
+    word: DISCONNECT_GITHUB,
+    label: () => `${DISCONNECT_GITHUB}…`,
+    phrase: (what: string) => `${DISCONNECT_GITHUB} for ${what}`,
+    cause: GITHUB_DISCONNECTED,
+  },
+  // GitHub archived the repository: an Owner or Admin unarchives it there, or disconnects it.
+  unarchive: {
+    word: UNARCHIVE_ON_GITHUB,
+    label: () => UNARCHIVE_ON_GITHUB,
+    phrase: (what: string) => `Unarchive the GitHub repository of ${what}`,
     cause: GITHUB_DISCONNECTED,
   },
 } as const satisfies Record<
@@ -211,6 +229,8 @@ export type WorkStepAction =
   | WorkRecovery
   | { readonly kind: "task"; readonly verb: TaskWorkVerb }
   | { readonly kind: "reconnect" }
+  | { readonly kind: "disconnect" }
+  | { readonly kind: "unarchive" }
   | { readonly kind: "places" }
   | { readonly kind: "open"; readonly url: string }
   | { readonly kind: "open-base"; readonly repo: string; readonly number: number }
@@ -590,17 +610,29 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       }
       return step;
     }
+    const freeing = githubFreeMove(ask);
     if (
-      ask === "reconnect" ||
+      freeing !== undefined ||
       (change?.kind === "blocked" && change.reason === GITHUB_DISCONNECTED)
     ) {
-      const canReconnect = !watcher && ask === "reconnect";
+      // What frees it, by what GitHub last told of the repository: HQ's ask, else its next move.
+      const move = freeing ?? githubFreeMove(evidence?.next?.move) ?? "reconnect";
+      const canReconnect = !watcher && freeing !== undefined;
       const press = canReconnect
-        ? offered("reconnect", WORK_ASK_PRESSES.reconnect.label(), { kind: "reconnect" })
+        ? offered(move, WORK_ASK_PRESSES[move].label(), { kind: move })
         : undefined;
+      // Unarchiving happens on GitHub; Disconnect stands beside it, the way on in Mate.
+      const secondary =
+        canReconnect && move === "unarchive"
+          ? offered("disconnect", WORK_ASK_PRESSES.disconnect.label(), { kind: "disconnect" })
+          : undefined;
       // The repository that merges on GitHub, where HQ's route says one does.
       const github = repos.find((entry) => entry.mergeRoute?.via === "github") ?? repos[0];
-      return cell("C13", { canReconnect, repo: github?.repo }, { ...primary(press), menu: [] });
+      return cell(
+        "C13",
+        { canReconnect, move, repo: github?.repo },
+        { ...primary(press), ...(secondary === undefined ? {} : { secondary }), menu: [] },
+      );
     }
     if (row.selectedVersion !== undefined && look?.draft !== true && draft != null)
       return checked();

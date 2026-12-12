@@ -53,7 +53,7 @@ import {
 import { useCrewRunNow } from "~/components/ask/CrewRunCard";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 import { crewCopies } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
-import { githubConnectLocation } from "~/components/zerops/gitMirror.logic";
+import { githubHoldLocation } from "~/components/zerops/gitMirror.logic";
 import { useCrewReviewer } from "~/components/zerops/crew/useCrewReader";
 import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
 import { useProjectMarkFaces } from "~/components/zerops/useProjectMarkFaces";
@@ -730,7 +730,7 @@ export function MateAppBar({
                     press: bar.hold.press,
                     onPress: () => {
                       if (bar.hold !== undefined)
-                        void navigate(githubConnectLocation(groupId, bar.hold.repo));
+                        void navigate(githubHoldLocation(groupId, bar.hold));
                     },
                   }
             }

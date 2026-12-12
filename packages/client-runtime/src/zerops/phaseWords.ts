@@ -397,6 +397,8 @@ interface CellEvidence {
   readonly watcher?: boolean | undefined;
   readonly canMerge?: boolean | undefined;
   readonly canReconnect?: boolean | undefined;
+  /** What frees a change GitHub holds (C13), by what GitHub last told of its repository. */
+  readonly move?: "reconnect" | "disconnect" | "unarchive" | undefined;
   readonly observed?: CellText | undefined;
 }
 
@@ -592,13 +594,27 @@ export const WORK_CELLS = {
     running("merging", repo === undefined ? "Merging into main." : `Merging ${repo}…`),
   C12: ({ stage }) =>
     quiet(stage?.word ?? DROPPED_WORD, stage?.text ?? "Dropped. Its code is kept."),
-  C13: ({ repo, canReconnect }) =>
-    quiet(
-      "can’t merge · GitHub disconnected",
-      canReconnect
-        ? `GitHub is disconnected for ${repo}; its repository page says why. Reconnect it there, or disconnect it to merge in Mate.`
-        : "Waits for an organisation owner or admin to reconnect GitHub.",
-    ),
+  C13: ({ repo, canReconnect, move }) =>
+    move === "disconnect"
+      ? quiet(
+          "can’t merge · GitHub repo gone",
+          canReconnect
+            ? `GitHub no longer has ${repo}. Disconnect it to keep working and merge in Mate.`
+            : "Waits for an organisation owner or admin to disconnect GitHub.",
+        )
+      : move === "unarchive"
+        ? quiet(
+            "can’t merge · archived on GitHub",
+            canReconnect
+              ? `${repo} is archived on GitHub. Unarchive it there, or disconnect it to merge in Mate.`
+              : "Waits for an organisation owner or admin to unarchive it on GitHub or disconnect it.",
+          )
+        : quiet(
+            "can’t merge · GitHub disconnected",
+            canReconnect
+              ? `GitHub is disconnected for ${repo}; its repository page says why. Reconnect it there, or disconnect it to merge in Mate.`
+              : "Waits for an organisation owner or admin to reconnect GitHub.",
+          ),
   M1: ({ stage }) => running(stage?.word ?? "going to Stage", "Merged. Stage is building it."),
   M1g: ({ stage }) =>
     stage?.tone === "busy"

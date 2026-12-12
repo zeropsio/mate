@@ -796,7 +796,7 @@ it("WSA77: HQ rebuild keeps the admitted rebuild write pinned to its accepted ve
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | const canReconnect = !watcher && ask === "reconnect"; → const canReconnect = !watcher && (ask === "reconnect" || change?.kind === "blocked");
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | const canReconnect = !watcher && freeing !== undefined; → const canReconnect = !watcher;
 it("WSA78: HQ reconnect leaves the right to reconnect with the admitted reader", () => {
   const detail = { ...accepted, ...standingLiterals.blockedGitHubDisconnected };
   check({ ...change, detail, ask: ask("reconnect") }, { cell: "C13", primary: "reconnect" });
@@ -804,6 +804,21 @@ it("WSA78: HQ reconnect leaves the right to reconnect with the admitted reader",
     { ...change, detail, ask: null },
     { cell: "C13", primary: null, waits: false, explains: "organisation owner or admin" },
   );
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | const move = freeing ?? githubFreeMove(evidence?.next?.move) ?? "reconnect"; → const move = "reconnect";
+it("WSA-DISCONNECT: HQ's disconnect and unarchive moves give the reader it asks their own press on C13, Unarchive with Disconnect beside it, and anyone else none; breaks: a gone or archived repository's change offers Reconnect, which cannot free it", () => {
+  const gone = { ...accepted, ...standingLiterals.blockedGitHubGone };
+  const archived = { ...accepted, ...standingLiterals.blockedGitHubArchived };
+  check(
+    { ...change, detail: gone, ask: ask("disconnect") },
+    { cell: "C13", primary: "disconnect", waits: true },
+  );
+  check(
+    { ...change, detail: archived, ask: ask("unarchive") },
+    { cell: "C13", primary: "unarchive", secondary: "disconnect", waits: true },
+  );
+  check({ ...change, detail: archived, ask: null }, { cell: "C13", primary: null, waits: false });
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | decision.tone !== "busy" && → true &&

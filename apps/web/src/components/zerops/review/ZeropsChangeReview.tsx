@@ -69,7 +69,11 @@ import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
 import { sheetFilesOpen, sheetFoldsOpen, versionTime } from "./ZeropsChangeReview.logic";
 import { stepPressOpens, stepPressWrite } from "@t3tools/client-runtime/zerops/work/sheetPresses";
-import { githubConnectLocation } from "../gitMirror.logic";
+import { githubConnectLocation, githubSettingsOf, repoPageLocation } from "../gitMirror.logic";
+import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { changeHoldRepo } from "@t3tools/client-runtime/zerops/work/workStep";
 import { useOpenReview } from "~/zerops/review";
 import type { ReviewFrame } from "./ZeropsReview.logic";
 import { useReviewWide, WorkSheetChecksPassed } from "./WorkSheet";
@@ -178,6 +182,14 @@ function AdmittedChangeReview({
   const navigate = useNavigate();
   // Sign in, for a Mate that needs one before it can be asked, opens its agents page.
   const mateSettings = useMateSettingsLocation(detail.change.appId, detail.change.mateProjectId);
+  // Unarchiving happens on GitHub: the repositories' remotes, read only while HQ asks for it.
+  const unarchives = detail.change.next?.move === "unarchive";
+  const orgId = useAccountOrgId();
+  const { all: githubRepos } = useProjection(
+    projectRepositories,
+    unarchives && orgId !== null ? { orgId, appId: detail.change.appId } : null,
+    UNREAD_REPOSITORIES,
+  );
   const side = useChangeSheetSide({
     target,
     detail,
@@ -218,6 +230,7 @@ function AdmittedChangeReview({
         ) : undefined
       }
       mateNameOf={side.mateNameOf}
+      githubSettingsOf={(each) => githubSettingsOf(githubRepos, each)}
       onAskMate={side.onAskMate}
       onFixMain={side.onFixMain}
       onAskChange={side.onAskChange}
@@ -387,6 +400,8 @@ export interface ChangeReviewViewProps {
   readonly onFixMain?: (() => void) | undefined;
   /** Sign in, where its Mate needs the reader's sign-in before it can be asked: its agents page. */
   readonly onSignIn?: (() => void) | undefined;
+  /** A repository's GitHub settings page, where the sheet holds it (Unarchive on GitHub opens it). */
+  readonly githubSettingsOf?: ((repo: string) => string | null) | undefined;
   readonly now?: number | undefined;
   readonly code?: (GitRepoAt & { readonly sha: string }) | undefined;
   readonly confirmsDrop?: boolean | undefined;
@@ -711,6 +726,24 @@ export function ChangeReviewView({
         props.onClose?.();
         void navigate(reconnect);
         return;
+      // A gone repository is disconnected on its page; an archived one unarchived on GitHub.
+      case "disconnect-github":
+      case "unarchive-github": {
+        const repo = changeHoldRepo(change);
+        if (repo === undefined) return;
+        const settings =
+          press.act === "unarchive-github" ? (props.githubSettingsOf?.(repo) ?? null) : null;
+        if (settings !== null) return void window.open(settings, "_blank", "noopener,noreferrer");
+        props.onClose?.();
+        void navigate(
+          repoPageLocation(
+            change.appId,
+            repo,
+            press.act === "disconnect-github" ? "disconnect" : undefined,
+          ),
+        );
+        return;
+      }
       default:
         return;
     }

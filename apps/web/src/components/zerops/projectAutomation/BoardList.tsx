@@ -1057,7 +1057,7 @@ function BoardHoldPress({
       </Text>
       <Button
         onClick={() => {
-          changes.onReconnectGithub(hold.repo);
+          changes.onReconnectGithub(hold);
         }}
         size="xs"
         variant="secondary"

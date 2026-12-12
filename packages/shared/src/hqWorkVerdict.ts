@@ -27,6 +27,8 @@ export const HqWorkAskKind = Schema.Literals([
   "try-again",
   "rebuild",
   "reconnect",
+  "disconnect",
+  "unarchive",
 ]);
 export const HqWorkAsk = Schema.Struct({ kind: HqWorkAskKind, since: Schema.String });
 export type HqWorkAsk = typeof HqWorkAsk.Type;
