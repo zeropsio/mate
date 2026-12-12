@@ -261,6 +261,18 @@ jobs:
           path: ${{ runner.temp }}/node-pty-linux-x64
           key: ${{ steps.node_pty.outputs.cache-primary-key }}
 
+      # Check Build saves one per main run; the newest main holds is kept and the rest pruned.
+      - name: Look up React Compiler cache
+        id: compiler
+        uses: actions/cache/restore@v4
+        with:
+          # The path is part of the cache version: Check Build names the same one.
+          path: &react_compiler_cache node_modules/.cache/react-compiler
+          key: &react_compiler_key react-compiler-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: &react_compiler_restore_keys |
+            react-compiler-v1-${{ runner.os }}-${{ runner.arch }}-
+          lookup-only: true
+
       - name: Prune superseded main caches
         shell: bash
         env:
@@ -269,6 +281,7 @@ jobs:
             ${{ steps.store.outputs.cache-primary-key }}
             ${{ steps.metadata.outputs.cache-primary-key }}
             ${{ steps.installed.outputs.cache-primary-key }}
+            ${{ steps.compiler.outputs.cache-matched-key }}
         run: |
           set -euo pipefail
           caches=$(gh api "repos/${GITHUB_REPOSITORY}/actions/caches?per_page=100" --paginate --slurp)
@@ -286,7 +299,10 @@ jobs:
             ' <<< "$caches")
             while IFS= read -r id; do
               [[ -n "$id" ]] || continue
-              gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${id}"
+              # An overlapping main run may have deleted it already; any other failure stays red.
+              if ! out=$(gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${id}" 2>&1); then
+                grep -q "HTTP 404" <<< "$out" || { echo "$out" >&2; exit 1; }
+              fi
             done <<< "$ids"
           done <<< "$CACHE_KEYS"
 
@@ -459,17 +475,29 @@ jobs:
     if: ${{ !cancelled() && needs.verification.outputs.hq_ref_valid == 'success' && needs.selection.result == 'success' && contains(fromJSON(needs.selection.outputs.jobs), 'check_build') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # The React Compiler's per-file cache (`apps/web/scripts/reactCompilerCache.ts`), the one the
+      # hosted build keeps (`zerops.yml`): a run compiles only the files main's newest run lacks.
+      MATE_REACT_COMPILER_CACHE: *react_compiler_cache
     steps:
+      # Its stages read no git history: the build names only HEAD.
       - name: Checkout
         uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
 
       - *restore_dependencies
 
       - *install_dependencies
 
       - *save_dependencies
+
+      # Restored after the installed dependencies were saved, so their cache never holds it.
+      - name: Restore React Compiler cache
+        id: compiler
+        uses: actions/cache/restore@v4
+        with:
+          path: *react_compiler_cache
+          key: *react_compiler_key
+          restore-keys: *react_compiler_restore_keys
 
       - name: Build server bundle
         run: node scripts/gate-changed.ts --stage server-build
@@ -478,6 +506,15 @@ jobs:
       # after this run is green, and no ship builds it on the laptop.
       - name: Build web client
         run: node scripts/gate-changed.ts --stage web-build
+
+      # Each main run saves its own; Check cache prunes all but main's newest.
+      - name: Save React Compiler cache
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.compiler.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: *react_compiler_cache
+          key: ${{ steps.compiler.outputs.cache-primary-key }}
 
       - name: Setup Rust
         if: needs.changes.outputs.resource_monitor != 'false'
