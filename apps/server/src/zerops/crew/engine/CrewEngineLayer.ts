@@ -76,7 +76,7 @@ import { WindowPins, WorkspaceUnavailable, type WorkspaceSetup } from "../../../
 import { ClaudeThreadExtensionRegistry } from "../../../spi/claudeThreadProfile.ts";
 import { ProviderInstances } from "../../../spi/providerInstances.ts";
 import { ThreadToolPolicyRegistry } from "../../../spi/threadToolPolicy.ts";
-import { leaseBranch, unseatedLeaseBranches, type CrewSeat } from "../crewLanes.ts";
+import { leaseBranch, unseatedLeases, type CrewSeat } from "../crewLanes.ts";
 import { ZeropsCli } from "../../ZeropsCli.ts";
 import { engineShellOf } from "../../engineOverview.ts";
 import { ZeropsMateState } from "../../ZeropsMateState.ts";
@@ -2097,8 +2097,8 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         for (const member of Object.values(current.members))
           if (member.pool !== null) seated.push({ crew, handle: member.handle });
       }
-      for (const branch of unseatedLeaseBranches(read.lines, seated)) {
-        const released = yield* cli.leaseReleaseBranch({ branch });
+      for (const { pool, branch } of unseatedLeases(read.lines, seated)) {
+        const released = yield* cli.leaseReleaseHeld({ pool, branch });
         yield* Effect.logInfo("crew lease no seat holds", { branch, outcome: released.outcome });
       }
     }).pipe(Effect.forkIn(scope));

@@ -422,10 +422,13 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           });
           if (cleaned._tag !== "removed") return done({ _tag: "unlanded-commits" });
         }
-        if (asked.lease || asked.pool) {
-          const result = asked.lease
-            ? yield* cli.leaseReleaseCopy({ leaseId: asked.lease.id })
-            : yield* cli.leaseReleaseBranch({ branch: leaseBranch(seat) });
+        const releasing = asked.lease
+          ? cli.leaseReleaseCopy({ leaseId: asked.lease.id })
+          : asked.pool !== undefined
+            ? cli.leaseReleaseHeld({ pool: asked.pool, branch: leaseBranch(seat) })
+            : undefined;
+        if (releasing !== undefined) {
+          const result = yield* releasing;
           if (result.outcome === "ended") return done({ _tag: "lease-ended" });
           if (result.outcome === "failed")
             return done({ _tag: "lease-kept", detail: result.reason });

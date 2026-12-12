@@ -6,7 +6,7 @@ import {
   laneDirectory,
   leaseBranch,
   unlandedCount,
-  unseatedLeaseBranches,
+  unseatedLeases,
 } from "./crewLanes.ts";
 import { showEntryName } from "./crewShowOnDev.ts";
 
@@ -44,20 +44,21 @@ it("CM-UNLANDED: A copy's unlanded work is its commits on no branch but the crew
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/crewLanes.ts | !held.has(line.branch), → true,
-it("CM-UNSEATED: a crew lease no seat holds now is let go by its branch, a seated writer's and every other lease kept", () => {
+// witness: apps/server/src/zerops/crew/crewLanes.ts | !held.has(line.branch) && → true &&
+it("CM-UNSEATED: a crew lease no seat holds now is let go with the pool its alias names, a seated writer's and every other lease kept", () => {
   const lines = [
-    { kind: "lease", branch: "crewtree/crew2-bea" },
-    { kind: "lease", branch: "crewtree/crew2-bo" },
-    { kind: "lease", branch: "crewtree/crew2-bo" },
-    { kind: "lease", branch: "task-comments" },
+    { kind: "lease", branch: "crewtree/crew2-bea", alias: "apppool-8" },
+    { kind: "lease", branch: "crewtree/crew2-bo", alias: "apppool-7" },
+    { kind: "lease", branch: "crewtree/crew2-bo", alias: "apppool-7" },
+    { kind: "lease", branch: "crewtree/crew3-al" },
+    { kind: "lease", branch: "task-comments", alias: "apppool-2" },
     { kind: "worktree", branch: "crewtree/crew9-old" },
   ];
-  expect(unseatedLeaseBranches(lines, [{ crew: "crew2", handle: "bea" }])).toEqual([
-    "crewtree/crew2-bo",
+  expect(unseatedLeases(lines, [{ crew: "crew2", handle: "bea" }])).toEqual([
+    { pool: "apppool", branch: "crewtree/crew2-bo" },
   ]);
   expect(
-    unseatedLeaseBranches(lines, [
+    unseatedLeases(lines, [
       { crew: "crew2", handle: "bea" },
       { crew: "crew2", handle: "bo" },
     ]),

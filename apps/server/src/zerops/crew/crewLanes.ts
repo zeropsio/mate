@@ -25,27 +25,27 @@ export const leaseBranch = (seat: CrewSeat): string =>
   `${CREW_LEASE_BRANCH_PREFIX}${laneName(seat)}`;
 
 /**
- * The crew leases zcp holds that no seat of this Mate's crews has now: a writer removed, or a crew
- * gone, whose release never ran or found no lease id recorded. Each is the branch for
- * `zcp lease release --branch`, so the Mate, the one owner of a crew lease, lets it go.
+ * The crew leases zcp holds for the Mate that no seat holds now: a lane removed or a crew
+ * gone, whose release never ran or found no lease id recorded. Each comes with its pool (the
+ * alias `<pool>-<n>`), so the Mate, the one owner of a crew lease, reads its id again and lets it go.
  */
-export const unseatedLeaseBranches = (
-  lines: ReadonlyArray<{ readonly kind: string; readonly branch: string }>,
+export const unseatedLeases = (
+  lines: ReadonlyArray<{ readonly kind: string; readonly branch: string; readonly alias?: string }>,
   seated: ReadonlyArray<CrewSeat>,
-): ReadonlyArray<string> => {
+): ReadonlyArray<{ readonly pool: string; readonly branch: string }> => {
   const held = new Set(seated.map(leaseBranch));
-  return [
-    ...new Set(
-      lines
-        .filter(
-          (line) =>
-            line.kind === "lease" &&
-            line.branch.startsWith(CREW_LEASE_BRANCH_PREFIX) &&
-            !held.has(line.branch),
-        )
-        .map((line) => line.branch),
-    ),
-  ];
+  const out = new Map<string, { readonly pool: string; readonly branch: string }>();
+  for (const line of lines) {
+    const pool = /^(.+)-\d+$/.exec(line.alias ?? "")?.[1];
+    if (
+      line.kind === "lease" &&
+      line.branch.startsWith(CREW_LEASE_BRANCH_PREFIX) &&
+      !held.has(line.branch) &&
+      pool !== undefined
+    )
+      out.set(line.branch, { pool, branch: line.branch });
+  }
+  return [...out.values()];
 };
 
 /** The seat a lane row of the store names: its crew and its crewmate (`CrewLaneRow`). */
