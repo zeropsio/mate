@@ -1,4 +1,5 @@
 import type { UpdateIdleFacts } from "../update/MateUpdateDrain.ts";
+import { overridableBlocker } from "../update/NativeResume.ts";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,9 @@ export const MATE_UPDATE_DRAIN_DEADLINE = Duration.minutes(MATE_UPDATE_DRAIN_MIN
  * person reads the answer, and may answer it, before the Mate goes away for its update.
  */
 export const MATE_UPDATE_QUIET = Duration.minutes(1);
+
+/** The blocker an automatic update waits on through that quiet minute. */
+const QUIET = "a quiet minute after the last turn";
 
 /** What an automatic update waits on before it closes admission. */
 interface UpdateQuietFacts extends UpdateIdleFacts {
@@ -94,7 +98,7 @@ export function drainMateUpdate(
           quietMs,
         });
         if (wait === 0) return true;
-        yield* waitOn({ idle: false, blockers: ["a quiet minute after the last turn"] });
+        yield* waitOn({ idle: false, blockers: [QUIET] });
         // A timed wake: nothing else may happen before the minute is up.
         yield* Effect.raceFirst(ports.changed, Effect.sleep(Duration.millis(wait)));
       }
@@ -181,8 +185,10 @@ const UPDATE_WHY_BYTES = 300;
  * A refused drain's `why`: one line, in the person's words, of the work it waited on, which zcp
  * keeps as the update's `postponedWhy` for the version row. A conversation's turn, else its
  * question to the person, leads, after its conversation id and `: ` (the seam's leading `<id>: `),
- * so a client can stop that conversation's run; any other work is said once, plainly. None for a
- * drain that waited on nothing (the organisation's word, not the Mate's work).
+ * so a client can stop that conversation's run. Any other work is said once, by its crewmate when
+ * one is named, else plainly; a session a restart would not resume (the only blocker left once no
+ * work is) is said as the conversation lost. None for a drain that waited on nothing (the
+ * organisation's word, not the Mate's work).
  */
 export function updateHeldWhy(
   waitedOn: ReadonlyArray<string>,
@@ -195,14 +201,29 @@ export function updateHeldWhy(
   });
   const turn = held.find(({ reason }) => reason === "active run" || reason === "accepted run");
   const asks = held.find(({ reason }) => reason === "open request");
+  // Other work, then a session a restart would not resume, named by its crewmate where it has
+  // one; neither leads with its id, since no Stop ends a step under way or an idle session.
+  const work = waitedOn.filter((blocker) => !overridableBlocker(blocker) && blocker !== QUIET);
+  const crewmateWork = held
+    .filter(({ reason }) => !overridableBlocker(reason))
+    .map(({ id }) => nameOf(id))
+    .find((name) => name !== undefined);
+  const resume = held.find(({ reason }) => overridableBlocker(reason));
+  const resumeName = resume === undefined ? undefined : nameOf(resume.id);
   const words =
     turn !== undefined
       ? `${turn.id}: ${possessive(nameOf(turn.id))} turn hasn't finished`
       : asks !== undefined
         ? `${asks.id}: ${possessive(nameOf(asks.id))} question waits for an answer`
-        : waitedOn.every((blocker) => blocker === "a quiet minute after the last turn")
-          ? "A turn ended less than a minute ago"
-          : "Work the Mate started hasn't finished";
+        : crewmateWork !== undefined
+          ? `${crewmateWork}'s work hasn't finished`
+          : work.length > 0
+            ? "Work the Mate started hasn't finished"
+            : waitedOn.some(overridableBlocker)
+              ? resumeName === undefined
+                ? "The Mate would lose track of a conversation"
+                : `${resumeName} would lose track of the conversation`
+              : "A turn ended less than a minute ago";
   const bytes = new TextEncoder().encode(words);
   return bytes.length <= UPDATE_WHY_BYTES
     ? words

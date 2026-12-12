@@ -57,3 +57,24 @@ it("RH-HELDWHY: A drain refused for work tells zcp which work in one line: a con
     undefined,
   ]);
 });
+
+// witness: apps/server/src/zerops/mateUpdateDrain.ts | .filter(({ reason }) => !overridableBlocker(reason)) → .filter(({ reason }) => overridableBlocker(reason))
+it("RH-HELDWHOSE: A drain refused for no turn and no question names the crewmate whose other work holds it, else says that work plainly; a session a restart would not resume, once nothing else holds, is said as the conversation its crewmate or the Mate would lose track of; neither leads with an id, since no Stop ends it; breaks: the version row blames unfinished work for an idle session, or names nobody while a crewmate's work holds the update", () => {
+  const names = new Map([["crew-main-mira-1", "Mira"]]);
+  const nameOf = (id: string) => names.get(id);
+  expect(
+    [
+      ["crew-main-mira-1: native resume is unsupported", "crew-main-mira-1: unsettled effect"],
+      ["crew-main-mira-1: native resume is unsupported", "unsettled worker receipt"],
+      ["crew-main-mira-1: native resume binding is missing or disagrees"],
+      ["mate-thread: native resume cursor is missing or disagrees"],
+      ["a quiet minute after the last turn", "mate-thread: native resume is unsupported"],
+    ].map((waitedOn) => updateHeldWhy(waitedOn, nameOf)),
+  ).toEqual([
+    "Mira's work hasn't finished",
+    "Work the Mate started hasn't finished",
+    "Mira would lose track of the conversation",
+    "The Mate would lose track of a conversation",
+    "The Mate would lose track of a conversation",
+  ]);
+});
