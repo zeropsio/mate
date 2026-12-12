@@ -8,8 +8,8 @@ const turn = (key: string, changedFiles: boolean, left: ReadonlyArray<string> = 
 const task = (key: string, changedFiles: boolean, left: ReadonlyArray<string> = []) =>
   ({ ...turn(key, changedFiles, left), opensTask: true }) satisfies PlacementTurn;
 
-// witness: packages/client-runtime/src/zerops/work/workPlacement.ts | changes.set(key, turns[lastLeft.get(key)!]!.key); → changes.set(key, turns[start]!.key);
-it("WSA159: A change's card stands at the turn that last left it, under the Mate's latest words about it, and its work counts from the earliest turn that changed files after the previous work began, from the latest task's opening on; work with no Draft yet stands at the latest turn; breaks: a Draft's Accept stands above the message that says it is ready, or a card stays under an earlier turn while the Mate works on it again", () => {
+// witness: packages/client-runtime/src/zerops/work/workPlacement.ts | index < first && turn.left.length > 0 → index < first && turn.left.length < 0
+it("WSA159: A change's card stands at the turn that last left it, under the Mate's latest words about it, and its work counts from the earliest turn that changed files after the latest earlier turn that left a change, from the latest task's opening on; work with no Draft yet stands at the latest turn; breaks: a Draft's Accept stands above the message that says it is ready, or a card stays under an earlier turn while the Mate works on it again, or a later Draft's Worked time counts the turns that fixed an earlier one", () => {
   const cases = [
     // Worked in one turn, the Draft opened in the next: the card follows the Draft.
     {
@@ -46,6 +46,25 @@ it("WSA159: A change's card stands at the turn that last left it, under the Mate
         ["web#12", "second"],
       ],
       draftless: "open",
+    },
+    // #11 fixed after it opened, then #12 made: #12's work is its own turn alone.
+    {
+      turns: [
+        turn("work", true),
+        turn("open", false, ["web#11"]),
+        turn("fix", true, ["web#11"]),
+        turn("next", true),
+        turn("open12", false, ["web#12"]),
+      ],
+      changes: [
+        ["web#11", "fix"],
+        ["web#12", "open12"],
+      ],
+      began: [
+        ["web#11", "work"],
+        ["web#12", "next"],
+      ],
+      draftless: "open12",
     },
     // Back on #11 before the task: the task's work begins in its own turns.
     {

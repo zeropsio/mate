@@ -4,8 +4,9 @@
  * turn that last left it (opened, pushed or described its Draft): a later turn that works on it
  * again carries it down, talk about something else leaves it where it is. The card of work with no
  * Draft yet stands at the latest turn: the work stays open there until a Draft holds it or it is
- * dropped. A change's work began at the earliest turn that changed files after the previous
- * change's began, from the latest task's opening on: its Worked time counts from there.
+ * dropped. A change's work began at the earliest turn that changed files after the latest turn
+ * before it that left a change, from the latest task's opening on: its Worked time counts from
+ * there, so a turn that worked on an earlier Draft is never counted to a later one.
  * Whether a card exists is HQ's to say; placing only says where.
  */
 
@@ -48,12 +49,11 @@ export function placeWork(turns: ReadonlyArray<PlacementTurn>): WorkPlacement {
   };
   const changes = new Map<string, string>();
   const began = new Map<string, string>();
-  let previous = -1;
   for (const [key, first] of firstLeft) {
-    const start = beganIn(previous, first);
+    // The latest turn before its first that left a change: the work up to it was that change's.
+    const left = turns.findLastIndex((turn, index) => index < first && turn.left.length > 0);
     changes.set(key, turns[lastLeft.get(key)!]!.key);
-    began.set(key, turns[start]!.key);
-    previous = Math.max(previous, start);
+    began.set(key, turns[beganIn(left, first)]!.key);
   }
   return { changes, began, draftless: turns.at(-1)?.key ?? null };
 }
