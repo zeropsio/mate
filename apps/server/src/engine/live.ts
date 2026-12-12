@@ -245,24 +245,31 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         ),
       );
 
-    const callProgress: MateEngineService["callProgress"] = (providerThread, toolName, progress) =>
+    const callProgress: MateEngineService["callProgress"] = (call, progress) =>
       Effect.gen(function* () {
-        const conversation = TurnPumpModule.conversationOfThread(providerThread);
-        if (conversation === undefined) return;
-        // Progress goes onto the call while it runs; it is cleared (`null`) from the latest such
-        // call whatever its state, since the record may have closed it first.
-        const [call] = yield* sql<{ readonly item_id: string }>`
+        if ("itemId" in call) {
+          yield* live.progress(call.conversationId, call.itemId, progress);
+          return call;
+        }
+        const conversation = TurnPumpModule.conversationOfThread(call.providerThread);
+        if (conversation === undefined) return undefined;
+        // Progress first goes onto the call while it runs; it is cleared (`null`) from the latest
+        // such call whatever its state, since the record may have closed it first.
+        const [open] = yield* sql<{ readonly item_id: string }>`
           SELECT item_id FROM engine_item
           WHERE conversation_id = ${conversation} AND kind = 'call'
             ${progress === null ? sql`` : sql`AND state = 'open'`}
-            AND json_extract(body_json, '$.tool.name') = ${toolName}
+            AND json_extract(body_json, '$.tool.name') = ${call.toolName}
           ORDER BY opened_seq DESC LIMIT 1
         `;
-        if (call === undefined) return;
-        yield* live.progress(conversation, call.item_id, progress);
+        if (open === undefined) return undefined;
+        yield* live.progress(conversation, open.item_id, progress);
+        return { conversationId: conversation, itemId: open.item_id };
       }).pipe(
         Effect.catchCause((cause) =>
-          Effect.logWarning("Mate engine: a call's progress could not be shown", cause),
+          Effect.logWarning("Mate engine: a call's progress could not be shown", cause).pipe(
+            Effect.as(undefined),
+          ),
         ),
       );
 

@@ -43,6 +43,7 @@ import type { ProviderUsageReport } from "./domain/command.ts";
  */
 export type WakeKind =
   | "standup"
+  | "check"
   | "usage-resume"
   | "restart-continuation"
   | "report"

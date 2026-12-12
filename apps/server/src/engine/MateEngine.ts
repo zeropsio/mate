@@ -126,6 +126,12 @@ export interface RunOutcome {
   readonly source: RunEndSource;
 }
 
+/** The record's item a call's progress shows on. */
+export interface ProgressItem {
+  readonly conversationId: ConversationId;
+  readonly itemId: string;
+}
+
 export interface MateEngineService {
   readonly updateDrain?: MateUpdateDrain;
   /**
@@ -194,14 +200,15 @@ export interface MateEngineService {
     agent: ConversationAgent,
   ) => Effect.Effect<boolean>;
   /**
-   * A call's progress (the stand-up's, from zcp's status file), live on the call's item in the
-   * conversation a provider thread belongs to; never stored. `null` clears it.
+   * A call's progress (zcp's long checks, from its status file), live on the call's item; never
+   * stored. `null` clears it. The call is named by its item, or, while it runs, as the latest open
+   * call of `toolName` in the conversation its provider thread belongs to. Answers the item it
+   * landed on, so a check that outlives its call goes on showing there; none where it found none.
    */
   readonly callProgress: (
-    providerThread: string,
-    toolName: string,
+    call: { readonly providerThread: string; readonly toolName: string } | ProgressItem,
     progress: unknown,
-  ) => Effect.Effect<void>;
+  ) => Effect.Effect<ProgressItem | undefined>;
   /**
    * The record's item a provider's call made: the conversation its provider thread belongs to and
    * the item the call of that native id opened there. None for a thread or a call the record does

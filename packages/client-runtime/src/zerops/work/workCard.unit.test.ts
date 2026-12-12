@@ -29,6 +29,7 @@ import {
   previewCheck,
 } from "./workCard.ts";
 import { changeCard } from "./changeCard.ts";
+import { readStageCheck } from "../activity/checkProgress.ts";
 import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
 import { changeWorkStep } from "./workStep.ts";
 import { PROCESS_STEP_WORDS } from "../phaseWords.ts";
@@ -1580,5 +1581,42 @@ it("WSA-CARDSIGNIN: A failed check's card offers Sign in in place of the ask tha
   expect([presses(reader(dana)), presses({ ...reader(dana), asks: false, signIn: true })]).toEqual([
     ["ask-to-fix"],
     ["sign-in"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   const run = model.run ?? stageCheckRun(facts.stageCheck); →   const run = model.run;
+it("WSA-STAGECHECK: A Draft whose Mate checks how its stage builds shows the check on its card while it runs, each part at its step, the clock from the check's start, and nothing once the relay says it ended; breaks: the card stands silent for the minutes the check takes, or a finished check reads running", () => {
+  const relayed = (state: string) => ({
+    check: {
+      number: 11,
+      head: "abc1234",
+      state,
+      startedAt: "2026-12-12T15:00:00Z",
+      parts: [
+        { hostname: "apistage", phase: "deploy", state: "passed", at: "2026-12-12T15:03:00Z" },
+        { hostname: "webstage", phase: "build", state: "running", at: "2026-12-12T15:04:00Z" },
+      ],
+    },
+  });
+  const runOf = (state: string) =>
+    changeCard(draft, reader(dana), {
+      number: 11,
+      app: "web",
+      production: true,
+      stageCheck: readStageCheck(relayed(state)),
+    }).run;
+  const running = runOf("running");
+  expect([
+    running?.label,
+    running?.steps,
+    running?.at,
+    running?.startedAt,
+    runOf("passed"),
+  ]).toEqual([
+    "Checking its stage",
+    ["apistage · Deploying", "webstage · Building"],
+    1,
+    "2026-12-12T15:00:00Z",
+    undefined,
   ]);
 });

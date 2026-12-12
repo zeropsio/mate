@@ -49,7 +49,7 @@ export const ENGINE_WIRING_FILES: ReadonlySet<string> = new Set([
   "apps/server/src/zerops/ZeropsMateMessages.ts",
   "apps/server/src/zerops/ZeropsSetup.ts",
   "apps/server/src/zerops/ZeropsSignOut.ts",
-  "apps/server/src/zerops/ZeropsStandUpRelay.ts",
+  "apps/server/src/zerops/ZeropsCheckRelay.ts",
   "apps/server/src/zerops/ZeropsTakenTasks.ts",
   "apps/server/src/zerops/ZeropsTasks.ts",
   "apps/server/src/zerops/engineAdapters.ts",

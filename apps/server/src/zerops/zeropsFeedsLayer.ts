@@ -65,7 +65,7 @@ import * as ZeropsSetupModule from "./ZeropsSetup.ts";
 import * as ZeropsSignerStandingModule from "./ZeropsSignerStanding.ts";
 import * as ZeropsSignInsModule from "./zeropsSignIns.ts";
 import * as ZeropsSignOutModule from "./ZeropsSignOut.ts";
-import * as ZeropsStandUpRelayModule from "./ZeropsStandUpRelay.ts";
+import * as ZeropsCheckRelayModule from "./ZeropsCheckRelay.ts";
 import * as ZeropsZcpStatusModule from "./ZeropsZcpStatus.ts";
 import * as ZeropsStandUpReceiptModule from "./ZeropsStandUpReceipt.ts";
 import * as ZeropsCommitAuthorModule from "./ZeropsCommitAuthor.ts";
@@ -394,8 +394,9 @@ const liveLayer = Layer.mergeAll(
   MateEngineLive,
   // A new Mate's setup, reported at `/setup.json`, and its stand-up started
   // here once its asker has an agent to run — admitted through the same gate.
-  // …and a running stand-up's progress, relayed from zcp's status file to its run card.
-  ZeropsStandUpRelayModule.layer.pipe(
+  // …and zcp's long checks (a stand-up, a Draft's stage check), relayed from its status file
+  // to their call's card, and a check's end the call did not return to its conversation.
+  ZeropsCheckRelayModule.layer.pipe(
     Layer.provide(MateEngineLive),
     Layer.provide(ZeropsZcpStatusModule.layer),
     Layer.provideMerge(ZeropsSetupLive),

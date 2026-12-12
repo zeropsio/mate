@@ -8,6 +8,7 @@
  * has no line; a failure's cause stands first. One derivation over the moment `changeWorkProcess`
  * stood and the stop `cardStanding` gave it; the card draws this answer and decides nothing.
  */
+import type { StageCheck, StageCheckPart } from "../activity/checkProgress.ts";
 import { changePressWords } from "../applicationLadder.ts";
 import { CHANGE_SITES_WORDS, type ChangeSites } from "../changeSites.ts";
 import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
@@ -163,10 +164,23 @@ export interface ChangeCardFacts {
   readonly mainFailed?: MainPreviewFailure | undefined;
   /** Where it runs, part by part (`changeSitesOf`); none before its record and runs are read. */
   readonly sites?: ChangeSites | undefined;
+  /**
+   * The check its Mate runs on its stage before the Draft is ready (`draftStageCheck`), while it
+   * runs: the card's run where HQ's own check runs none.
+   */
+  readonly stageCheck?: StageCheck | undefined;
 }
 
 const numbersOf = (drafts: ReadonlyArray<ProcessNamedDraft>): string =>
   drafts.map(({ number }) => `#${String(number)}`).join(", ");
+
+/** A stage part's phase while its Mate checks it, in the words a build's steps use. */
+const STAGE_PHASE_WORDS = {
+  pending: "Waiting",
+  build: "Building",
+  deploy: "Deploying",
+  health: "Checking it answers",
+} as const;
 
 export const CHANGE_CARD_WORDS = {
   openBeside: "Opens beside the chat",
@@ -187,6 +201,11 @@ export const CHANGE_CARD_WORDS = {
   /** Under the panel's running check; the chat card's compact check says none. */
   leaveRuns: "It goes on if you leave.",
   checkingLabel: CHECKING_WORD,
+  /** Its Mate's check of how its stage builds, before the Draft is ready. */
+  stageCheckLabel: "Checking its stage",
+  /** One stage part's step while its Mate checks it: "webstage · Deploying". */
+  stageCheckStep: (part: StageCheckPart) =>
+    `${part.hostname} · ${STAGE_PHASE_WORDS[part.state === "pending" ? "pending" : part.phase]}`,
   /**
    * The check as the person names what it builds: the Preview, never one part's service; parts
    * by name, counted, only where there are several to tell apart. A recheck HQ started because a
@@ -642,13 +661,32 @@ export function changeCard(
     process.at === "merged" && process.noProduction !== true
       ? undefined
       : (facts.sites ?? previewToCome(process));
+  const run = model.run ?? stageCheckRun(facts.stageCheck);
   return {
     ...model,
+    ...(run === undefined ? {} : { run }),
     ...(rowPress === undefined ? {} : { rowPress }),
     ...(mainFailed === undefined ? {} : { mainFailed }),
     ...(sites === undefined ? {} : { sites }),
     tips: phaseTips(process, at, facts, model.presses),
     mateAtIt: process.at === "draft" && process.changing === true && process.hold === undefined,
+  };
+}
+
+/**
+ * Its Mate's stage check as the card's run: one step per part, at the part it is on (the first
+ * not yet passed), its clock from the check's start.
+ */
+function stageCheckRun(check: StageCheck | undefined): ChangeCardRun | undefined {
+  if (check === undefined || check.parts.length === 0) return undefined;
+  const steps = check.parts.map(CHANGE_CARD_WORDS.stageCheckStep);
+  const running = check.parts.findIndex((part) => part.state !== "passed");
+  return {
+    label: CHANGE_CARD_WORDS.stageCheckLabel,
+    steps,
+    at: running === -1 ? steps.length - 1 : running,
+    ...(check.startedAt === "" ? {} : { startedAt: check.startedAt }),
+    meter: steps.length > 1,
   };
 }
 

@@ -3,7 +3,7 @@
  * service, the step each is on — build, deploy, verify — its state and the
  * platform process running it, into its status file, and the Mate's server
  * relays every change as the call's one `tool.progress` row
- * (`apps/server/src/zerops/ZeropsStandUpRelay.ts`, `payload.zeropsStandUp`).
+ * (`apps/server/src/zerops/ZeropsCheckRelay.ts`, `payload.zeropsStandUp`).
  *
  * zcp's own word, so it is preferred over the reading the client pieces
  * together from the project's topology and processes (`standupReading.ts`),
@@ -56,7 +56,8 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ""
 /** `payload.zeropsStandUp` of a progress row, read tolerantly; `undefined` when it is none. */
 export function readStandUpProgress(payload: unknown): StandUpProgress | undefined {
   const progress = record(record(payload)?.["zeropsStandUp"]);
-  if (progress === undefined) return undefined;
+  // A Draft's stage check rides the same relay (`checkProgress.ts`): no stand-up of its own.
+  if (progress === undefined || "check" in progress) return undefined;
   const services = Array.isArray(progress["services"]) ? progress["services"] : [];
   return {
     phase: text(progress["phase"]),
