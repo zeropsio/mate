@@ -35,7 +35,7 @@ const facts = (fields: Partial<PlaceRowsFacts>): PlaceRowsFacts => ({
   stages: [],
   hidden: [],
   asked: new Set(),
-  offers: { putLive: false, addStage: false },
+  offers: { addStage: false },
   ...fields,
 });
 
@@ -168,18 +168,6 @@ it("PJ312: A place the reader cannot reach says it has no access and offers Ask 
     "production",
   );
   expect(asked?.action).toMatchObject({ kind: "askRead", offered: false });
-});
-
-// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | const putLive: PlaceRowAction | undefined = facts.offers.putLive → const putLive: PlaceRowAction | undefined = true
-it("PJ313: A Production outside Mate says so and offers Put it live only where HQ offers it; breaks: a reader HQ does not offer Put it live is shown it", () => {
-  const outside = { kind: "outside" as const, open: openAddresses([site("mate.zerops.io")]) };
-  const offered = rowOf(
-    placeRowsOf(facts({ production: outside, offers: { putLive: true, addStage: false } })),
-    "production",
-  );
-  expect(offered?.state?.word).toBe("Outside Mate");
-  expect(offered?.action?.kind).toBe("putLive");
-  expect(rowOf(placeRowsOf(facts({ production: outside })), "production")?.action).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts | ...open.filter(({ ownDomain }) => ownDomain === true), → ...open.filter(({ ownDomain }) => ownDomain === false),

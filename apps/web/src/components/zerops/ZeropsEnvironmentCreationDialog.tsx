@@ -3,8 +3,8 @@
  *
  * A Mate is somebody: its dialog asks who — a name, a colour, a shape — and
  * decides the rest (`ZeropsNewMateForm`), its project named in full after its application. A
- * stage can choose its name, agent and published recipe. Production reserves its project and
- * access; its services arrive with the first approved release.
+ * stage can choose its name, agent and published recipe. Production is put live from its own row
+ * (`PutLiveSheet`), never added here.
  */
 import type {
   EnvironmentRecipeChoice,
@@ -53,10 +53,11 @@ import { Text } from "~/components/ui/text";
 
 interface ZeropsEnvironmentCreationFormProps {
   readonly groupName: string;
-  readonly role: ZeropsEnvironmentRole;
+  /** A Mate, or a stage. */
+  readonly role: Extract<ZeropsEnvironmentRole, "dev" | "stage">;
   /**
-   * The name the form starts with: a Mate's own, or a stage's or a
-   * production's suggested after its project and role (`proposedEnvironmentName`).
+   * The name the form starts with: a Mate's own, or a stage's suggested after its project
+   * (`proposedEnvironmentName`).
    */
   readonly defaultName: string;
   /** The name an Add started over was asked with (`ZeropsNewMateForm`). */
@@ -145,11 +146,10 @@ function CreationForm(props: ZeropsEnvironmentCreationFormProps) {
 }
 
 /**
- * A stage or a production, as one sheet: what it is for in one line, where it goes, one button —
- * asking nothing the project already says. A stage takes its recipe; production reserves its
- * project for the first approved release. Its own form and a branch of the person's Git repository are
- * the sheet's quiet ways out (the owner delegated the call on 2026-10-15: adding an environment is
- * one sheet, like putting it live).
+ * A stage, as one sheet: what it is for in one line, where it goes, one button — asking nothing
+ * the project already says, its recipe its own. Its own form and a branch of the person's Git
+ * repository are the sheet's quiet ways out (the owner delegated the call on 2026-10-15: adding an
+ * environment is one sheet, like putting it live).
  */
 function EnvironmentDestinationForm(props: ZeropsEnvironmentCreationFormProps) {
   const [view, setView] = useState<"sheet" | "form" | "git">("sheet");
@@ -159,7 +159,7 @@ function EnvironmentDestinationForm(props: ZeropsEnvironmentCreationFormProps) {
         {...props.git}
         groupName={props.groupName}
         defaultName={props.defaultName}
-        tier={props.role === "prod" ? "production" : "stage"}
+        tier="stage"
         onBack={() => setView("sheet")}
         onCancel={props.onCancel}
       />
@@ -184,7 +184,6 @@ function EnvironmentSheet(
   const what = environmentWord(role);
   const options = recipeOptions({ roleLabel: what, tier, services: tierServices, recipe });
   const submit = environmentSheetSubmit({
-    role,
     name: defaultName,
     withAgent: props.defaultWithAgent,
     options,
@@ -203,13 +202,9 @@ function EnvironmentSheet(
       }}
     >
       <DialogHeader>
-        <DialogTitle>
-          {role === "prod" ? `Set up production for ${groupName}` : `Add a stage to ${groupName}`}
-        </DialogTitle>
+        <DialogTitle>{`Add a stage to ${groupName}`}</DialogTitle>
         <DialogDescription>
-          {role === "prod"
-            ? "Reserve production and its access. Its services arrive with the first approved release."
-            : "A place to try merged changes before releasing them to Production."}
+          A place to try merged changes before releasing them to Production.
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
@@ -224,14 +219,12 @@ function EnvironmentSheet(
             <Text render={<p />} variant="description">
               {/* The person's project is the application: this is a copy of it, never a second
                   project (the run's owner read "a new Zerops project" as another in the menu). */}
-              {role === "prod"
-                ? `A production environment for ${groupName}, reserved for its first release.`
-                : `A separate copy of ${groupName} with its own address, ready in a few minutes.`}
+              {`A separate copy of ${groupName} with its own address, ready in a few minutes.`}
             </Text>
           </section>
           <div className="flex flex-col gap-1">
             <Button className={SHEET_LINK} onClick={props.onYourself} size="sm" variant="link">
-              {role === "prod" ? "Change its name…" : "Change its name or services…"}
+              Change its name or services…
             </Button>
             {props.git === undefined ? null : (
               <>
@@ -270,7 +263,7 @@ function EnvironmentSheet(
           </div>
         )}
         <Button disabled={held !== undefined} type="submit">
-          {role === "prod" ? "Set up production" : "Add stage"}
+          Add stage
         </Button>
       </DialogFooter>
     </form>
@@ -301,8 +294,7 @@ function EnvironmentForm({
     () => recipeOptions({ roleLabel: what, tier, services: tierServices, recipe }),
     [what, tier, tierServices, recipe],
   );
-  // A stage imports its recipe now; production reserves its project without reading one.
-  const held = role === "prod" ? undefined : creationRecipeHold(recipe);
+  const held = creationRecipeHold(recipe);
   const [name, setName] = useState(defaultName);
   const [withAgent, setWithAgent] = useState(defaultWithAgent);
   // The best option on offer is the default, and it improves the moment the
@@ -313,7 +305,7 @@ function EnvironmentForm({
 
   const errors: CreationFormErrors = validateCreationForm(
     { name, withAgent, recipeId },
-    { options, recipe, role },
+    { options, recipe },
   );
   const showErrors = submitted;
 
@@ -329,8 +321,8 @@ function EnvironmentForm({
         if (option === undefined) return;
         onCreate({
           name: name.trim(),
-          withAgent: role === "prod" ? false : withAgent,
-          recipe: role === "prod" ? { kind: "none" } : option.choice,
+          withAgent,
+          recipe: option.choice,
           ...(userRoles.length === 0 ? {} : { userRoles }),
         });
       }}
@@ -340,9 +332,7 @@ function EnvironmentForm({
             Carrying one string in both said nothing twice. */}
         <DialogTitle>{`New ${what} environment`}</DialogTitle>
         <DialogDescription>
-          {role === "prod"
-            ? "Reserve production and its access. Its services arrive with the first approved release."
-            : `A separate copy of ${groupName}. It takes a few minutes to come up.`}
+          {`A separate copy of ${groupName}. It takes a few minutes to come up.`}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
@@ -364,69 +354,62 @@ function EnvironmentForm({
             ) : null}
           </div>
 
-          {role === "prod" ? null : (
-            <>
-              <div className="space-y-3">
-                <label
-                  className="flex items-center justify-between gap-3 text-body"
-                  htmlFor={`${id}-agent`}
-                >
-                  <span className="flex flex-col gap-0.5">
-                    <span>Has its own Mate</span>
-                    <Text variant="note">{agentSwitchNote(role)}</Text>
-                  </span>
-                  <Switch
-                    checked={withAgent}
-                    id={`${id}-agent`}
-                    onCheckedChange={(checked) => {
-                      setWithAgent(checked);
-                    }}
-                  />
-                </label>
-              </div>
+          <div className="space-y-3">
+            <label
+              className="flex items-center justify-between gap-3 text-body"
+              htmlFor={`${id}-agent`}
+            >
+              <span className="flex flex-col gap-0.5">
+                <span>Has its own Mate</span>
+                <Text variant="note">{agentSwitchNote(role)}</Text>
+              </span>
+              <Switch
+                checked={withAgent}
+                id={`${id}-agent`}
+                onCheckedChange={(checked) => {
+                  setWithAgent(checked);
+                }}
+              />
+            </label>
+          </div>
 
-              <div className="space-y-2">
-                <span className="text-body">Starts with</span>
-                <RadioGroup
-                  aria-label="Starts with"
-                  onValueChange={(value) => {
-                    setChosenRecipeId(String(value));
-                  }}
-                  value={recipeId}
-                >
-                  {options.map((option) => (
-                    <RadioCard key={option.id} title={option.label} value={option.id}>
-                      {option.detail}
-                    </RadioCard>
-                  ))}
-                  {held === undefined ? null : (
-                    <div
-                      className="flex items-center justify-between gap-3 px-3 py-2.5"
-                      role="status"
+          <div className="space-y-2">
+            <span className="text-body">Starts with</span>
+            <RadioGroup
+              aria-label="Starts with"
+              onValueChange={(value) => {
+                setChosenRecipeId(String(value));
+              }}
+              value={recipeId}
+            >
+              {options.map((option) => (
+                <RadioCard key={option.id} title={option.label} value={option.id}>
+                  {option.detail}
+                </RadioCard>
+              ))}
+              {held === undefined ? null : (
+                <div className="flex items-center justify-between gap-3 px-3 py-2.5" role="status">
+                  <Text variant="note">{held}</Text>
+                  {recipe === "unreadable" && onRecipeRetry !== undefined ? (
+                    <Button
+                      aria-busy={recipeRereading === true || undefined}
+                      disabled={recipeRereading === true}
+                      onClick={onRecipeRetry}
+                      type="button"
+                      variant="secondary"
                     >
-                      <Text variant="note">{held}</Text>
-                      {recipe === "unreadable" && onRecipeRetry !== undefined ? (
-                        <Button
-                          aria-busy={recipeRereading === true || undefined}
-                          disabled={recipeRereading === true}
-                          onClick={onRecipeRetry}
-                          type="button"
-                          variant="secondary"
-                        >
-                          Try again
-                        </Button>
-                      ) : null}
-                    </div>
-                  )}
-                </RadioGroup>
-                {showErrors && held === undefined && errors.recipe !== undefined ? (
-                  <FieldError match role="alert">
-                    {errors.recipe}
-                  </FieldError>
-                ) : null}
-              </div>
-            </>
-          )}
+                      Try again
+                    </Button>
+                  ) : null}
+                </div>
+              )}
+            </RadioGroup>
+            {showErrors && held === undefined && errors.recipe !== undefined ? (
+              <FieldError match role="alert">
+                {errors.recipe}
+              </FieldError>
+            ) : null}
+          </div>
 
           {access === undefined ? null : access(setUserRoles)}
           {forecast}

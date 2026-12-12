@@ -25,8 +25,8 @@ const failed: HqOperation = {
   failure: { step: "create", origin: "hq", code: "refused", at },
 };
 
-// witness: apps/web/src/components/zerops/environmentCreationCard.logic.ts | requestedName === undefined || hqOperationOf(operation, "environment").kind !== "failed" → requestedName === undefined || operation.kind !== "environment"
-it("MN25: A stage or a production submitted from Projects in this account offers Start again at its own tier when HQ reports it failed, and never while it runs, for a deploy key, or for an operation started elsewhere; breaks: a failed stage's card offers only Dismiss, or a running one offers a second start", () => {
+// witness: apps/web/src/components/zerops/environmentCreationCard.logic.ts | hqOperationOf(operation, "environment").kind === "failed" && → operation.kind === "environment" &&
+it("MN25: A stage submitted from Projects in this account offers Start again when HQ reports it failed, and never while it runs, for a production, for a deploy key, or for an operation started elsewhere; breaks: a failed stage's card offers only Dismiss, a running one offers a second start, or a failed production opens a form other than its own", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   store.dispatch({
@@ -43,12 +43,12 @@ it("MN25: A stage or a production submitted from Projects in this account offers
     const names = environmentCreationNames.derive(readsOfState(store.state()), [operation.id]);
     return creationStartAgain(operation, names[operation.id]);
   };
-  expect(again(failed)).toBe("stage");
-  expect(again({ ...failed, tier: "production" })).toBe("prod");
-  expect(again(stage)).toBeUndefined();
-  expect(again({ ...failed, continueBy: "requester" })).toBeUndefined();
-  expect(again({ ...failed, kind: "deploy_key" })).toBeUndefined();
-  expect(again({ ...failed, id: "started-elsewhere" })).toBeUndefined();
+  expect(again(failed)).toBe(true);
+  expect(again({ ...failed, tier: "production" })).toBe(false);
+  expect(again(stage)).toBe(false);
+  expect(again({ ...failed, continueBy: "requester" })).toBe(false);
+  expect(again({ ...failed, kind: "deploy_key" })).toBe(false);
+  expect(again({ ...failed, id: "started-elsewhere" })).toBe(false);
   registry.dispose();
 });
 

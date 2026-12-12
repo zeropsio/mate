@@ -51,8 +51,6 @@ const NOT_LIVE = row({
   kind: "production",
   name: "Production",
   state: { word: "Not live yet", tone: "neutral", moving: false },
-  why: "Putting it live gives it its own address",
-  action: { kind: "putLive", label: "Put it live…", offered: true },
 });
 
 const rows = (...placeRows: ReadonlyArray<PlaceRowRead>): PlaceRowsRead => ({
@@ -100,7 +98,6 @@ export const placeRowsFixtures = {
       why: "Mate puts nothing live here",
       addresses: [site("mate.zerops.io")],
       addressCount: 1,
-      action: { kind: "putLive", label: "Put it live…", offered: true },
     }),
     NO_STAGE,
   ),

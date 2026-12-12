@@ -13,7 +13,7 @@ import type { ApplicationPlaces } from "~/components/zerops/system/useApplicatio
 import { useProjectDevWork } from "~/components/zerops/system/useProjectDevWork";
 import { DevLine } from "~/components/zerops/primitives/DraftRow";
 import { placeRowsAtom } from "~/zerops/applicationFlow";
-import { useOpenAddStage, useOpenPutLive } from "~/zerops/placeSheet";
+import { useOpenAddStage } from "~/zerops/placeSheet";
 import { useProjectOffers } from "~/zerops/projectDoor";
 
 import { useProjectMateCards } from "../mates/MatesSection";
@@ -26,7 +26,8 @@ import { PlaceFooterLine, PlacesView } from "./PlacesView";
 /**
  * The Places tab: every place as one card (`PlacesView`), a place's own page (`PlacePage`), or
  * one of its Addresses and Vault pages (`PlaceSubPage`). Each place's action runs where HQ offers
- * it: Put it live and Add a Stage open their sheet over Places.
+ * it: Add a Stage opens its sheet over Places. Put it live is production's own row's, on the
+ * project's card and page.
  */
 export function PlacesSection({
   application,
@@ -97,15 +98,13 @@ function PlacesCards({
   readonly rows: PlaceRowsRead;
   readonly when: (at: string | undefined) => string | undefined;
 }) {
-  const openPutLive = useOpenPutLive();
   const openAddStage = useOpenAddStage();
   const offers = useProjectOffers(groupId);
   const mates = useProjectMateCards(groupId, true);
   // Dev's cost is a sum only of two Mates or more: one Mate's card already says its own.
   const devSums = mates.read === "known" && mates.cards.length > 1;
   const onAction = (action: PlaceRowAction) => {
-    if (action.kind === "putLive") openPutLive(groupId);
-    else if (action.kind === "addStage") openAddStage(groupId);
+    if (action.kind === "addStage") openAddStage(groupId);
     else if (action.environmentId !== undefined) askRead(action.environmentId);
   };
   return (

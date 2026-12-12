@@ -48,7 +48,6 @@ import {
   type CanonicalEnvironmentRow as EnvironmentRow,
   type MateLineStanding,
   type GroupFlow,
-  type GroupEnvironmentTier,
   type GroupFlowStop,
   type ZeropsEnvironmentRole,
   type CanonicalGroup,
@@ -302,9 +301,6 @@ export interface SidebarProjectFlow {
    * built in interface for PR" (the owner, 2026-09-19).
    */
   readonly onOpenChange?: ((change: { readonly number: number }) => void) | undefined;
-  /** Whether the group's recipe is read, and the tiers it holds: the project menu's *Add* offers. */
-  readonly recipeRead?: boolean | undefined;
-  readonly recipeTiers?: ReadonlyArray<GroupEnvironmentTier> | undefined;
 }
 
 export interface SidebarZeropsTreeProps<T extends RosterCandidate> {

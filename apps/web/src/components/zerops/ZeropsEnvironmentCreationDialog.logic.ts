@@ -7,7 +7,6 @@ import {
   ZEROPS_BOT_NAME_MAX_LENGTH,
   type EnvironmentRecipeChoice,
   type ZeropsMateFace,
-  type ZeropsEnvironmentRole,
 } from "@t3tools/client-runtime/zerops";
 import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
@@ -151,13 +150,10 @@ export function validateCreationForm(
     readonly options: ReadonlyArray<RecipeOption>;
     /** Where the recipe stands (`creationRecipe`). */
     readonly recipe: CreationRecipe;
-    readonly role?: ZeropsEnvironmentRole | undefined;
   },
 ): CreationFormErrors {
   const errors: { name?: string; recipe?: string } = {};
   if (form.name.trim().length === 0) errors.name = "Give the environment a name.";
-
-  if (context.role === "prod") return errors;
 
   // What is created comes from this read: a recipe not read yet, or not read at all, holds it.
   const held = creationRecipeHold(context.recipe);
@@ -205,13 +201,11 @@ export const READING_PEOPLE = "Reading who can see the project…";
 export const PEOPLE_UNREADABLE = "Who can see the project can't be read right now.";
 
 /**
- * What a stage's or a production's one sheet sends, or why its button waits. It asks nothing the
- * project already says: its name, a stage's setup, and the people who reach the project now, at
- * their level there (`draftPeople`) — a Developer or a Guest on the project sees the new
- * environment too.
+ * What a stage's one sheet sends, or why its button waits. It asks nothing the project already
+ * says: its name, its setup, and the people who reach the project now, at their level there
+ * (`draftPeople`) — a Developer or a Guest on the project sees the new stage too.
  */
 export function environmentSheetSubmit(input: {
-  readonly role?: ZeropsEnvironmentRole | undefined;
   readonly name: string;
   readonly withAgent: boolean;
   readonly options: ReadonlyArray<RecipeOption>;
@@ -235,13 +229,12 @@ export function environmentSheetSubmit(input: {
       };
     } {
   const option = input.options[0];
-  // The stage needs services now; production reserves its project for the first release.
   const errors = validateCreationForm(
     { name: input.name, withAgent: input.withAgent, recipeId: option?.id ?? "" },
-    { options: input.options, recipe: input.recipe, role: input.role },
+    { options: input.options, recipe: input.recipe },
   );
   const reason = errors.recipe ?? errors.name;
-  if (reason !== undefined || (option === undefined && input.role !== "prod"))
+  if (reason !== undefined || option === undefined)
     return {
       kind: "held",
       reason: reason ?? "Choose what goes in the environment.",
@@ -257,8 +250,8 @@ export function environmentSheetSubmit(input: {
     kind: "create",
     choice: {
       name: input.name,
-      withAgent: input.role === "prod" ? false : input.withAgent,
-      recipe: input.role === "prod" ? { kind: "none" } : (option?.choice ?? { kind: "none" }),
+      withAgent: input.withAgent,
+      recipe: option.choice,
       ...(userRoles.length === 0 ? {} : { userRoles }),
     },
   };

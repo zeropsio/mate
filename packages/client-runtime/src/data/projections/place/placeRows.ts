@@ -53,7 +53,7 @@ export interface PlaceRowChange {
 }
 
 export interface PlaceRowAction {
-  readonly kind: "putLive" | "addStage" | "askRead";
+  readonly kind: "addStage" | "askRead";
   readonly label: string;
   /**
    * The reader may press it now. An action HQ does not offer is absent; one the reader asked
@@ -126,7 +126,6 @@ const PLACE_ROW_WORDS = {
   notDeployed: "Not deployed yet",
   notReleased: "Not released yet",
   notLive: "Not live yet",
-  notLiveWhy: "Putting it live gives it its own address",
   noStage: "No Stage",
   noStageWhy: "A copy of Production to try changes on before they go live",
   outside: "Outside Mate",
@@ -136,7 +135,6 @@ const PLACE_ROW_WORDS = {
   runsMerged: "Runs what is merged",
   noAddress: "No public address yet",
   notReachable: "Address not reachable from outside yet",
-  putLive: "Put it live…",
   addStage: "Add a Stage…",
   askRead: "Ask for read access",
   readAsked: "Read access asked",
@@ -202,7 +200,7 @@ export interface PlaceRowsFacts {
   /** The places the reader asked to read, by HQ's id (`readAccess`). */
   readonly asked: ReadonlySet<string>;
   /** HQ's offers on the application (`projectOffers`). */
-  readonly offers: { readonly putLive: boolean; readonly addStage: boolean };
+  readonly offers: { readonly addStage: boolean };
 }
 
 /** A place's state from its chip: one word per state, its tone, and its cause where one is said. */
@@ -351,18 +349,16 @@ function emptyRow(id: string, kind: PlaceRowRead["kind"]): PlaceRowRead {
 }
 
 /**
- * Every place of an application as one row: Production (live, failed, not live yet with Put it
- * live, outside Mate, or out of the reader's reach with Ask for read access), each Stage (or none,
- * with Add a Stage), then Dev. Each action is offered only where HQ offers it.
+ * Every place of an application as one row: Production (live, failed, not live yet, outside Mate,
+ * or out of the reader's reach with Ask for read access), each Stage (or none, with Add a Stage),
+ * then Dev. Each action is offered only where HQ offers it. Put it live is production's own row's
+ * on the project's card and page, never offered here.
  */
 export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
   // Production's line waits for what its release brought, so the row does not grow when it lands.
   if (!facts.told || facts.broughtUnread === true)
     return { read: "reading", rows: [], failed: false };
   // An action HQ does not offer is not drawn; one asked already is drawn as asked.
-  const putLive: PlaceRowAction | undefined = facts.offers.putLive
-    ? { kind: "putLive", label: PLACE_ROW_WORDS.putLive, offered: true }
-    : undefined;
   const hiddenProduction = facts.hidden.find(({ tier }) => tier === "production");
   const production: ReadonlyArray<PlaceRowRead> =
     hiddenProduction !== undefined
@@ -384,15 +380,12 @@ export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
                   why: PLACE_ROW_WORDS.outsideWhy,
                   addresses: facts.production.open.slice(0, PLACE_ROW_ADDRESSES),
                   addressCount: facts.production.open.length,
-                  action: putLive,
                 },
               ]
             : [
                 {
                   ...emptyRow("production", "production"),
                   state: word(PLACE_ROW_WORDS.notLive, "neutral"),
-                  why: PLACE_ROW_WORDS.notLiveWhy,
-                  action: putLive,
                 },
               ];
   const hiddenStages = facts.hidden.filter(({ tier }) => tier === "stage");
@@ -549,6 +542,6 @@ export function placeRowsOfApplication(
     asked: new Set(
       requests.state === "known" ? requests.requests.map(({ projectId }) => projectId) : [],
     ),
-    offers: { putLive: offers.putLive, addStage: offers.addStage },
+    offers: { addStage: offers.addStage },
   });
 }

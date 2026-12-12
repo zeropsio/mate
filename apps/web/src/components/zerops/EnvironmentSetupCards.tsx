@@ -5,7 +5,7 @@ import { useState, type ComponentProps } from "react";
 
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useAccountOperations } from "~/zerops/accountOperations";
-import { useOpenAddStage, useOpenPutLive } from "~/zerops/placeSheet";
+import { useOpenAddStage } from "~/zerops/placeSheet";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { writeTrouble } from "~/zerops/zeropsWrite";
@@ -111,7 +111,6 @@ function ShownSetupCard({
   readonly standing: ComponentProps<typeof ZeropsEnvironmentCreation>["standing"];
 }) {
   const operations = useAccountOperations();
-  const openPutLive = useOpenPutLive();
   const openAddStage = useOpenAddStage();
   const [trouble, setTrouble] = useState<string | null>(null);
   const creationName = useProjection(environmentCreationNames, [operation.id], NO_CREATION_NAMES)[
@@ -141,13 +140,7 @@ function ShownSetupCard({
         }
         nowMs={nowMs}
         onDismiss={onDismiss}
-        onStartAgain={
-          again === undefined
-            ? undefined
-            : again === "prod"
-              ? () => openPutLive(group.groupId)
-              : () => openAddStage(group.groupId)
-        }
+        onStartAgain={again ? () => openAddStage(group.groupId) : undefined}
         {...(standing.kind !== "waiting" || orgId === null
           ? {}
           : {

@@ -20,14 +20,14 @@ export const environmentCreationNames: Projection<
     ),
 };
 
-/** The failed Add can reopen its form. HQ's waiting operation keeps its Continue instead. */
-export function creationStartAgain(
-  operation: HqOperation,
-  requestedName: string | undefined,
-): "stage" | "prod" | undefined {
-  if (requestedName === undefined || hqOperationOf(operation, "environment").kind !== "failed")
-    return undefined;
-  if (operation.tier === "stage") return "stage";
-  if (operation.tier === "production") return "prod";
-  return undefined;
+/**
+ * A failed Add a Stage can reopen its sheet: this account asked it, by its name. HQ's waiting
+ * operation keeps its Continue instead, and a production is put live again from its own row.
+ */
+export function creationStartAgain(operation: HqOperation, requestedName: string | undefined) {
+  return (
+    requestedName !== undefined &&
+    hqOperationOf(operation, "environment").kind === "failed" &&
+    operation.tier === "stage"
+  );
 }

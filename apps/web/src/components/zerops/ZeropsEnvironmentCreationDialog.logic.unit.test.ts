@@ -19,7 +19,6 @@ const seeing = [
 // witness: apps/web/src/components/zerops/ZeropsEnvironmentCreationDialog.logic.ts | ...(userRoles.length === 0 ? {} : { userRoles }), → ...(userRoles.length === 0 ? { userRoles } : {}),
 it("MN9: A new stage keeps the people who could see its project", () => {
   const sent = environmentSheetSubmit({
-    role: "stage",
     name: "bakery-stage",
     withAgent: true,
     options: [empty],
@@ -31,7 +30,6 @@ it("MN9: A new stage keeps the people who could see its project", () => {
 
   expect(
     environmentSheetSubmit({
-      role: "stage",
       name: "bakery-stage",
       withAgent: true,
       options: [empty],

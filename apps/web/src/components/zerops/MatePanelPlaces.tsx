@@ -8,7 +8,6 @@ import type { GroupFlow } from "@t3tools/client-runtime/zerops";
 import { ChevronRightIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 
-import { Button } from "~/components/ui/button";
 import { panelPlaces, possessive } from "./MatePanelPlaces.logic";
 import type { PlaceLine as PlaceLineModel } from "./projects/projectCard.logic";
 import { NextRelease, type NextReleaseInput } from "./system/NextRelease";
@@ -72,8 +71,8 @@ function MatePlaces({ project }: { readonly project: MatePanelProject }) {
  * The project a Mate works in, atop its Code page: a small overview card — whose
  * project and its name with the way to its page; its places, one compact line each (production
  * with its version and address, a stage or that there is none); and what goes to production next,
- * with *Review release* where one waits. A project nothing went live in yet says so in one line,
- * with the way to put it live.
+ * with *Review release* where one waits. A project nothing went live in yet says so in one line;
+ * putting it live is production's own row's, on the project's card and page.
  */
 export function MateProjectCard({
   project,
@@ -113,9 +112,6 @@ export function MateProjectCard({
           data-zerops-surface="panel-not-live"
         >
           <Text variant="description">Not live yet</Text>
-          <Button onClick={project.onOpenProject} size="sm" variant="secondary">
-            Put it live
-          </Button>
         </div>
       ) : (
         <div className="px-4 pt-1 pb-3">

@@ -159,8 +159,6 @@ export default function Sidebar() {
   const zeropsMenuComing = useAtomValue(menuComingAtom);
   // Whose each Mate is, for the badge on the corner of its face.
   const zeropsMateOwner = useZeropsMateOwners();
-  // Each container's health, as the container store holds it — the tree's
-  // "some Mate in the group is up" part of *Put it live*'s gate.
   // Until the listing may say "none", the tree says what it can instead.
   const zeropsNowMs = useNowMs();
   const zeropsPatient = useListingPatience(zeropsListing);
@@ -217,9 +215,6 @@ export default function Sidebar() {
         releaseOffered: releaseApps.has(groupId),
         // How many changes it carries, HQ's one count of a release.
         releaseCarries: releaseApps.get(groupId),
-        // What the project menu's *Add stage* and *Put it live* are offered from.
-        recipeRead: flow.recipeRead,
-        recipeTiers: flow.recipeTiers,
       };
     },
     [releaseApps, zeropsProjectFlows],

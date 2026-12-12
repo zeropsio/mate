@@ -49,8 +49,8 @@ it("SNL2: Places offers Stage setup only to people who can change the project st
   expect(offered).toBe(true);
 });
 
-// witness: apps/web/src/components/settingsNext/places/PlacesSection.tsx | onSelect={() => openAddStage(groupId)} → onSelect={() => openPutLive(groupId)}
-it("SNL30: Add a Stage asks for that project's Stage sheet over Places, and Places stays open behind it; breaks: the press opens Put it live, another project's sheet, or leaves Places", async () => {
+// witness: apps/web/src/components/settingsNext/places/PlacesSection.tsx | onSelect={() => openAddStage(groupId)} → onSelect={() => openAddStage("")}
+it("SNL30: Add a Stage asks for that project's Stage sheet over Places, and Places stays open behind it; breaks: the press opens another project's sheet, or leaves Places", async () => {
   let asked: unknown;
   let stays = false;
   const groupId = await wizzardPlaces(async (container) => {

@@ -961,8 +961,6 @@ const FLOWS = new Map<string, FlowFixture>([
       ]),
       releaseOffered: false,
       releasesRead: "answered",
-      recipeRead: true,
-      recipeTiers: ["stage", "production"],
     },
   ],
   [
@@ -1003,8 +1001,6 @@ const FLOWS = new Map<string, FlowFixture>([
       environments: new Map(),
       releaseOffered: false,
       releasesRead: "answered",
-      recipeRead: true,
-      recipeTiers: ["stage", "production"],
     },
   ],
   [
@@ -1018,8 +1014,6 @@ const FLOWS = new Map<string, FlowFixture>([
       environments: new Map(),
       releaseOffered: false,
       releasesRead: "answered",
-      recipeRead: true,
-      recipeTiers: ["stage", "production"],
     },
   ],
 ]);
