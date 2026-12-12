@@ -184,7 +184,7 @@ it("PJ247: A Mate whose run a restart cut and left waiting for its person reads 
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     held?.latestTurn?.state === "running"; →     held?.latestTurn?.state === "never";
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |   if (turn.turnId === than.turnId) return ended(turn) > ended(than); →   if (turn.turnId === than.turnId) return false;
 it("PJ-HELPERS-ROW-FIRST: A followed conversation whose engine row says its run ended and its helpers work on reads as waiting on them while its own records still say the run is on; breaks: between the row and the records the menu row read the Mate's reply again, its clock restarted (Lux 12-12, event order: row before records)", () => {
   const onItsOwn: ConversationRow = {
     ...engineRow,
@@ -225,4 +225,49 @@ it("PJ-HELPERS-ROW-FIRST: A followed conversation whose engine row says its run 
     "ready",
     true,
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |   return ordinal(turn) > ordinal(than); →   return false;
+it("PJ-WAKE-RUN-ROW-FIRST: A followed conversation whose engine row names the wake run on while its own records still hold the run before it ended reads that run on, its clock with it; breaks: between the helper's end and the records catching up the menu row read idle with the old reply (Lux 12-12, r/49 ended, r/50 on)", () => {
+  const wakeRun: ConversationRow = {
+    ...engineRow,
+    state: { kind: "working", since, waitsOnHelpers: false },
+    activeRunId: RunId.make("conversation/r/50"),
+    runStatus: "running",
+    latestRun: {
+      id: RunId.make("conversation/r/50"),
+      end: null,
+      endedAt: null,
+      turnState: "running",
+    },
+  };
+  const lastEnded = {
+    latestTurn: {
+      ...chat.latestTurn,
+      turnId: TurnId.make("conversation/r/49"),
+      state: "completed" as const,
+      completedAt: startedAt,
+      assistantMessageId: null,
+    },
+    status: "ready" as const,
+    activeTurnId: null,
+    sessionAt: startedAt,
+  };
+  const overlaid = overlayEngineRow(
+    chat as unknown as OrchestrationThreadShell,
+    wakeRun,
+    lastEnded,
+  );
+  expect([
+    overlaid.latestTurn?.turnId,
+    overlaid.latestTurn?.state,
+    overlaid.session?.status,
+    overlaid.session?.activeTurnId,
+  ]).toEqual(["conversation/r/50", "running", "running", "conversation/r/50"]);
+  // The records caught up and moved on: they are the newer now, and decide.
+  const recordsAhead = overlayEngineRow(chat as unknown as OrchestrationThreadShell, wakeRun, {
+    ...lastEnded,
+    latestTurn: { ...lastEnded.latestTurn, turnId: TurnId.make("conversation/r/51") },
+  });
+  expect(recordsAhead.latestTurn?.turnId).toBe("conversation/r/51");
 });
