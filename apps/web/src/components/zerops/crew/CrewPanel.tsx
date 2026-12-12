@@ -32,6 +32,7 @@ import {
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { crewHeldAfter, type CrewCardMode } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
+import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import type {
   CrewSnapshot,
   EnvironmentId,
@@ -279,6 +280,9 @@ export function CrewPanelBody({
   const crewmateAsked = asked?.kind === "crewmate" ? asked : null;
   const viewed = crewmateAsked === null ? null : (crewmateAsked.crew ?? first.crewId);
   const standing = crews.find(created)?.crewId ?? null;
+  // The crew a task's ask that names none is for: the one at work, else the first.
+  const atWork =
+    crews.find((row) => crewRunActive(row.crew.snapshot?.run ?? null))?.crewId ?? first.crewId;
   const heldOf = (crewId: string) =>
     draft?.id === crewId
       ? {
@@ -306,6 +310,7 @@ export function CrewPanelBody({
         .filter((row) => row.crewId !== crewId)
         .map((row) => row.crew.snapshot?.crew?.name ?? "")}
       inView={asked?.kind === "crew" && asked.crew === crewId}
+      showsTask={asked?.kind === "task" && (asked.crew ?? atWork) === crewId}
       key={crewId}
       mate={mate}
       mode={moded?.crewId === crewId ? moded.mode : "shown"}

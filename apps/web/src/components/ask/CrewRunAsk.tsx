@@ -19,6 +19,8 @@ import { useOpenReview } from "~/zerops/review";
 import { taskBeside } from "../zerops/board/boardAsk.logic";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { CrewRunChangeCard, useCrewRunCard, useCrewTaskCardHold } from "./CrewRunCard";
+import { SightedCard } from "./SightedCard";
+import { crewTaskCardId } from "../chat/conversationCards.logic";
 import { saveCrewGoal, useCrewRunOffer, useCrewTaskFrame } from "./useCrewTaskCard";
 import { crewDraftLine } from "./crewAsk.logic";
 import { crewRunBase } from "@t3tools/client-runtime/zerops/crew/crewRunBase";
@@ -45,7 +47,10 @@ export function CrewRunAskFence({
   return (
     // The card sits in an answer's words; it keeps its own rhythm, not the answer's paragraphs.
     <div className="chat-markdown-island my-4">
-      <CrewRunAskCard ask={ask} chapter={chapter} item={item} threadRef={threadRef} />
+      {/* Found by its key where a crew's task is shown (`crewTaskCardOf`). */}
+      <SightedCard cardId={crewTaskCardId(ask.key)}>
+        <CrewRunAskCard ask={ask} chapter={chapter} item={item} threadRef={threadRef} />
+      </SightedCard>
     </div>
   );
 }

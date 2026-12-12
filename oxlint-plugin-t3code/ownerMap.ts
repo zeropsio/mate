@@ -815,6 +815,22 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useCrewOfRunAsk` from `zerops/crew/useCrew.ts`: a crew-run card nobody holds offers the crew its pick or its fence names, or asks the person to pick",
   },
   {
+    concept: "where a crew's task's card stands",
+    owner: [
+      `${WEB}/components/chat/conversationCards.logic.ts`,
+      `${WEB}/components/zerops/crew/useShowCrewTask.ts`,
+    ],
+    answer: [
+      "crewTaskCardOf",
+      "CrewTaskCardPlace",
+      "crewTaskCardId",
+      "useShowCrewTask",
+      "openCrewTask",
+    ],
+    derive: [],
+    read: "`useShowCrewTask` from `components/zerops/crew/useShowCrewTask.ts`: the Crew tab's task and a crew's Needs you row show the task's card where its run reports, its run's own row or the card that started it",
+  },
+  {
     concept: "what holds a task's card in its conversation",
     owner: [
       `${RUNTIME}/crew/crews.ts`,

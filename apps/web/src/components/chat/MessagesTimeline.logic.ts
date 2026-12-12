@@ -3077,7 +3077,7 @@ interface AttachedRow {
  * The row that draws the item by that id: its own row, or the card that holds it among its run's
  * record (a note the Mate wrote mid-run, a message sent into the run).
  */
-function holdsItem(row: MessagesTimelineRow, itemId: string): boolean {
+export function holdsItem(row: MessagesTimelineRow, itemId: string): boolean {
   if (row.id === itemId || (row.kind === "message" && row.message.id === itemId)) return true;
   return (
     row.kind === "record" &&

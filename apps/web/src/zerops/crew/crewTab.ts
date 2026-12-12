@@ -24,8 +24,15 @@ export type CrewTabView = {
   readonly crew?: string;
 };
 
-/** What the Crew tab is asked to show: a crewmate (`CrewTabView`), or one crew in full. */
-export type CrewTabAsk = CrewTabView | { readonly kind: "crew"; readonly crew: string };
+/**
+ * What the Crew tab is asked to show: a crewmate (`CrewTabView`), one crew in full, or a crew's
+ * task's card in the conversation its run reports to (a crew's Needs you row; `crew` `null`: the
+ * crew at work).
+ */
+export type CrewTabAsk =
+  | CrewTabView
+  | { readonly kind: "crew"; readonly crew: string }
+  | { readonly kind: "task"; readonly crew: string | null };
 
 /** The crew a crewmate's conversation is of (`crew-<crew>-<handle>-<n>`); none for another's. */
 export const crewOfThread = (threadId: string): string | undefined =>

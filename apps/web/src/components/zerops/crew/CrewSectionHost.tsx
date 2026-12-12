@@ -60,13 +60,12 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { CrewView } from "@t3tools/client-runtime/zerops/projections/crew";
-import {
-  ThreadId,
-  type CrewDevHost,
-  type CrewMemberKind,
-  type CrewSnapshot,
-  type EnvironmentId,
-  type ServerProvider,
+import type {
+  CrewDevHost,
+  CrewMemberKind,
+  CrewSnapshot,
+  EnvironmentId,
+  ServerProvider,
 } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import {
@@ -85,6 +84,8 @@ import { useEffect, useRef, useState, type ComponentProps } from "react";
 
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { buildThreadRouteParams } from "../../../threadRoutes";
+import { crewTaskCardOf } from "../../chat/conversationCards.logic";
+import { useShowCrewTask } from "./useShowCrewTask";
 
 import { requestConfirmDialog } from "../../../confirmDialog";
 import type { CrewTabView } from "../../../zerops/crew/crewTab";
@@ -95,7 +96,6 @@ import { useCrewHome } from "../../../zerops/crew/useCrewHome";
 import type { CrewMeterRead } from "../../../zerops/crew/useCrewMeter";
 import { useCrewPools } from "../../../zerops/crew/useCrewPools";
 import { useCrewRunTask } from "../../../zerops/crew/useCrewRunTask";
-import { useOpenAskedTask } from "../../../zerops/useBoardTasks";
 import { useTaskPutBack } from "../../../zerops/crew/useTaskPutBack";
 import { useMateAppId } from "../../../zerops/useTaskSession";
 import { Button } from "../../ui/button";
@@ -171,6 +171,8 @@ interface CrewSectionHostProps {
   readonly onGone: () => void;
   /** The app bar asked for this crew: its card is brought into view. */
   readonly inView: boolean;
+  /** A Needs you row of this crew's asked for its task's card (`CrewTabAsk` `task`). */
+  readonly showsTask: boolean;
 }
 
 export function CrewSectionHost({
@@ -199,6 +201,7 @@ export function CrewSectionHost({
   onNew,
   onGone,
   inView,
+  showsTask,
 }: CrewSectionHostProps) {
   const navigate = useNavigate();
   const commands = useCrewCommand(environmentId, mate?.tint, crewId);
@@ -208,7 +211,6 @@ export function CrewSectionHost({
   const pools = useCrewPools(environmentId);
   const give = useCrewGive(environmentId, crewId, commands);
   const appId = useMateAppId(environmentId);
-  const openTask = useOpenAskedTask();
   const putBack = useTaskPutBack(appId);
   // Put back on the task up next is on its way: the line's presses wait.
   const [puttingBack, setPuttingBack] = useState(false);
@@ -221,6 +223,16 @@ export function CrewSectionHost({
   useEffect(() => {
     if (inView) card.current?.scrollIntoView({ block: "nearest" });
   }, [inView]);
+  // The card of the task its run works, in the conversation the run reports to.
+  const taskCard = run === null ? null : crewTaskCardOf(run);
+  const showTask = useShowCrewTask(environmentId);
+  // A Needs you row of this crew's asked for its task's card: shown once the crew is read, then
+  // the ask is spent.
+  useEffect(() => {
+    if (!showsTask || snapshot === null) return;
+    if (taskCard !== null) showTask(taskCard);
+    setView(null);
+  }, [setView, showTask, showsTask, snapshot, taskCard]);
   const mateName = mate?.name ?? "the Mate";
   const created = crew !== null;
   const atWork = crewRunActive(run);
@@ -631,9 +643,7 @@ export function CrewSectionHost({
     failure ??
     commands.errorAt(CREW_ORIGIN.run) ??
     (snapshot?.lastError == null ? null : crewNamingTheMate(snapshot.lastError, mateName));
-  const workFrom = run?.from;
   const landingRefusal = snapshot?.landing?.refusal;
-  const workTask = workFrom?.task;
 
   /** A ghost seat's menu: the Mate's crewmates not in this crew, then someone new. */
   const seatMenu = (kind: CrewMemberKind) => (
@@ -713,21 +723,8 @@ export function CrewSectionHost({
                   title: runTask?.title ?? snapshot?.crew?.briefTitle ?? "",
                   count:
                     progress == null ? null : crewPiecesCounted(progress.inCode, progress.total),
-                  onOpen:
-                    workTask !== undefined && appId !== null
-                      ? () => openTask({ taskId: workTask, appId })
-                      : workFrom === undefined
-                        ? null
-                        : () =>
-                            void navigate({
-                              to: "/$environmentId/$threadId",
-                              params: buildThreadRouteParams(
-                                scopeThreadRef(
-                                  environmentId,
-                                  ThreadId.make(workFrom.conversationId),
-                                ),
-                              ),
-                            }),
+                  // Its task's card where it stands; a run that names no conversation is words.
+                  onOpen: taskCard === null ? null : () => showTask(taskCard),
                 }
               : null,
           onPutBack: upNextTask === undefined ? null : () => void putUpNextBack(upNextTask),

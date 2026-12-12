@@ -77,8 +77,7 @@ import {
 } from "../zerops/platformProjects";
 import { SidebarScopeButton } from "./zerops/SidebarScopeButton";
 import { SidebarJumpButton } from "./zerops/SidebarJumpButton";
-import { openCrewTab } from "../zerops/crew/crewTab";
-import { showAskInConversation } from "./ask/askReveal";
+import { openCrewTask } from "./zerops/crew/useShowCrewTask";
 import { useOpenMate as useOpenMateAction } from "../zerops/useOpenMate";
 import { overviewProjectsOf, useMenuProjects, useOverviewKey } from "./zerops/SidebarOverview";
 import { overviewHeadline } from "./zerops/SidebarOverview.logic";
@@ -455,15 +454,14 @@ export default function Sidebar() {
         if (isMobile) setOpenMobile(false);
         openMate(candidate, then);
       },
-      // A crew's ask is answered on the card its run stands as in the conversation it reports to
-      // (`crewRunsIn`): the conversation scrolls there and rings it, beside the Crew tab.
-      onOpenCrew: (projectId: string) => {
+      // A crew's ask is answered on its task's card, in the conversation its run reports to: the
+      // Crew tab opens with the Mate and shows that card (`crewTaskCardOf`), scrolled to and rung.
+      onOpenCrew: (projectId: string, crewId: string | null) => {
         const candidate = zeropsCandidates.find((item) => item.project.id === projectId);
         if (candidate === undefined) return;
         if (isMobile) setOpenMobile(false);
         openMate(candidate, (conversation) => {
-          openCrewTab(conversation);
-          showAskInConversation({ askId: "crew-run", holds: (row) => row.kind === "crew-run" });
+          openCrewTask(conversation, crewId);
         });
       },
       onOpenAskedTask: openAskedTask,

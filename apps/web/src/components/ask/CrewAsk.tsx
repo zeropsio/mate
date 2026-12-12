@@ -74,6 +74,8 @@ import { crewRunBase } from "@t3tools/client-runtime/zerops/crew/crewRunBase";
 import { useAgentLimitClock } from "../chat/agentUsageLimit";
 import { crewAskLimited, crewAskLimitedWords } from "../zerops/crew/crewLimit.logic";
 import { CrewRunChangeCard, useCrewRunCard, useCrewTaskCardHold } from "./CrewRunCard";
+import { SightedCard } from "./SightedCard";
+import { crewTaskCardId } from "../chat/conversationCards.logic";
 import type { CrewProposal } from "./crewOnCard.logic";
 import { useCrewTaskFrame } from "./useCrewTaskCard";
 
@@ -101,7 +103,10 @@ export function CrewAskFence({
   return (
     // The card sits in an answer's words; it keeps its own rhythm, not the answer's paragraphs.
     <div className="chat-markdown-island my-4">
-      <CrewAskCard ask={ask} threadRef={threadRef} />
+      {/* Found by its key where a crew's task is shown (`crewTaskCardOf`). */}
+      <SightedCard cardId={crewTaskCardId(ask.key)}>
+        <CrewAskCard ask={ask} threadRef={threadRef} />
+      </SightedCard>
     </div>
   );
 }

@@ -69,7 +69,8 @@ export interface WaitLabels {
   ) => void;
   /** An application's Board, the task of the viewer's that waits on them open in its panel. */
   readonly onOpenBoard: (appId: string, taskId: string) => void;
-  readonly onOpenCrew: (projectId: string) => void;
+  /** A crew's row: its task's card where its run reports (the crew named, else the one at work). */
+  readonly onOpenCrew: (projectId: string, crewId: string | null) => void;
 }
 
 /**
@@ -264,7 +265,10 @@ function WaitingList({
         openReview({ kind: "change", ...item.change });
         return;
       case "crew":
-        verbs.onOpenCrew(item.crew.projectId);
+        verbs.onOpenCrew(
+          item.crew.projectId,
+          item.crew.need.kind === "row" ? (item.crew.need.crewId ?? null) : null,
+        );
         return;
       case "task":
         if (item.task.put === true) verbs.onOpenAskedTask(item.task);

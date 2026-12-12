@@ -4,7 +4,12 @@ import { MessageId, TurnId, type CrewSnapshot } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import type { TimelineEntry } from "../../session-logic";
-import { crewRunCardId, rowCardAnchors } from "./conversationCards.logic";
+import {
+  crewRunCardId,
+  crewTaskCardId,
+  crewTaskCardOf,
+  rowCardAnchors,
+} from "./conversationCards.logic";
 import { deriveMessagesTimelineRows, headedTask } from "./MessagesTimeline.logic";
 import { turnRunCards } from "./__fixtures__/runCards";
 
@@ -293,5 +298,47 @@ it("CS-RELAND: A run reported again, as a stopped run's piece accepted afterward
   expect(reports).toEqual([
     { id: "stop", told: false, landed: ["Footer line"] },
     { id: "landed", told: true, landed: ["Footer line"] },
+  ]);
+});
+
+// witness: apps/web/src/components/chat/conversationCards.logic.ts |     holds: (row) => item !== undefined && holdsItem(row, item), →     holds: (row) => row.kind === "crew-run",
+it("CS-TASKCARD: A crew's task is shown on its run's own row where the run has one, else on the card that started it, in the answer the run names, in the conversation the run reports to; a run that names no conversation has no card to show; breaks: the Crew tab's task press lands on another run's row, or on nothing while the task's card stands in the answer above", () => {
+  const timelineEntries = [
+    message("brief-hours", "10:00", { task: hours }),
+    message("answer-hours", "10:05", { turn: "turn-hours" }),
+    message("answer-tips", "11:05", { turn: "turn-tips" }),
+  ];
+  const own = crew("main", hours.id);
+  const rows = deriveMessagesTimelineRows({
+    runCards: turnRunCards(timelineEntries),
+    isWorking: false,
+    activeTurnStartedAt: null,
+    mate: { name: "Lark", projectId: "p-lark" },
+    timelineEntries,
+    crewRuns: crewRunsIn([{ crewId: "", snapshot: own }], "main"),
+  });
+  const shown = (run: Parameters<typeof crewTaskCardOf>[0]) => {
+    const place = crewTaskCardOf(run);
+    return place === null
+      ? null
+      : {
+          conversation: place.conversationId,
+          card: place.cardId,
+          rows: rows.filter(place.holds).map((row) => row.id),
+        };
+  };
+  const byCard = {
+    id: "run-card",
+    ask: "card-tips",
+    from: { conversationId: "main", item: "answer-tips" },
+  };
+  expect([shown(own.run!), shown(byCard), shown({ id: "run-lone" })]).toEqual([
+    {
+      conversation: "main",
+      card: crewRunCardId("run-t-hours"),
+      rows: ["crew-run:run-t-hours"],
+    },
+    { conversation: "main", card: crewTaskCardId("card-tips"), rows: ["answer-tips"] },
+    null,
   ]);
 });

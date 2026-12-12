@@ -2,8 +2,10 @@
  * Where the conversation draws the cards that wait on the person: each row's cards as anchors, in
  * the rows' order. A Needs you row goes to the row that holds the card.
  */
+import type { CrewRun } from "@t3tools/contracts";
+
 import { vaultAskAnchor, vaultAskOf } from "../zerops/vault/vaultRequest.logic";
-import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import { holdsItem, type MessagesTimelineRow } from "./MessagesTimeline.logic";
 
 const CHANGE_ANCHOR = "change:";
 
@@ -27,6 +29,46 @@ export function taskCardId(taskId: string): string {
 /** A crew's run's own card in the conversation it reports to (`crewRunsIn`). */
 export function crewRunCardId(runId: string): string {
   return `crew-run:${runId}`;
+}
+
+/** A task's card a fence drew in the conversation (`crew-ask`, `crew-run`), by the fence's key. */
+export function crewTaskCardId(key: string): string {
+  return `crew-task:${key}`;
+}
+
+/** Where a crew's task's card stands in the conversation its run reports to (`crewTaskCardOf`). */
+export interface CrewTaskCardPlace {
+  /** The conversation the run reports to (`CrewRun.from`). */
+  readonly conversationId: string;
+  /** The card, as a reveal finds it in its row (`SightedCard`). */
+  readonly cardId: string;
+  /** Whether a conversation row holds the card. */
+  readonly holds: (row: MessagesTimelineRow) => boolean;
+}
+
+/**
+ * Where a crew's run shows its task's card: in the conversation it reports to, the run's own row
+ * where it has one (a run no card started: Give it a task, the Board's Take), else the card that
+ * started it, in the item the run names (`run.from.item`); `null` for a run that names no
+ * conversation, whose task is said in words.
+ */
+export function crewTaskCardOf(
+  run: Pick<CrewRun, "id" | "ask" | "from">,
+): CrewTaskCardPlace | null {
+  const { from, ask } = run;
+  if (from === undefined) return null;
+  if (ask === undefined)
+    return {
+      conversationId: from.conversationId,
+      cardId: crewRunCardId(run.id),
+      holds: (row) => row.kind === "crew-run" && row.run.runId === run.id,
+    };
+  const { item } = from;
+  return {
+    conversationId: from.conversationId,
+    cardId: crewTaskCardId(ask),
+    holds: (row) => item !== undefined && holdsItem(row, item),
+  };
 }
 
 /** The cards a row draws that may wait on the person, as anchors, in their order inside it. */
