@@ -38,7 +38,6 @@ import { claimRead, claimReadFailed } from "./decide.claims.ts";
 import { type Ending, turnEnded } from "./decide.observed.ts";
 import { frozenWords, timingOf, recovering, recover, thaw } from "./decide.host.ts";
 import {
-  boardTaskStopped,
   draftEffectFailed,
   handLanding,
   isRunReport,
@@ -460,18 +459,7 @@ export const settled = (
       const recovered = valueOf("crew.recover", value);
       return thaw(b, pending.host!, recovered.lost, recovered.losses ?? []);
     }
-    case "crew.taskProgress": {
-      // HQ refused the run's start: its Mate never got the task (a take whose answer was lost), so
-      // the crew lets go of it as HQ's stop does, and works nothing the Board does not give it.
-      const payload = pending.payload;
-      if (
-        valueOf("crew.taskProgress", value).notHeld === true &&
-        payload.kind === "crew.taskProgress"
-      ) {
-        boardTaskStopped(b, payload.taskId, "not-given");
-      }
-      return;
-    }
+    case "crew.taskProgress":
     case "crew.host.freeze":
       return;
     case "crew.sweep": {

@@ -618,8 +618,8 @@ export interface CrewEffectValues {
     readonly losses?: ReadonlyArray<string>;
   };
   readonly "crew.host.freeze": unknown;
-  /** `notHeld`: HQ refused the run's start, its Mate never given the task; else HQ's answer. */
-  readonly "crew.taskProgress": { readonly notHeld?: true };
+  /** HQ's answer, a refusal included: the crew reads nothing of it. */
+  readonly "crew.taskProgress": unknown;
   readonly "crew.sweep": {
     readonly swept: boolean;
     readonly stats?: LaneStatsValue;

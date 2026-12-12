@@ -1292,10 +1292,10 @@ export const stopRunOfNobody = (b: Builder): void => {
 };
 
 /**
- * Why a run stopped that the person's own Stop did not stop, as its report says it: the Board never
- * gave its Mate the task it was for, or the person dropped its whole plan.
+ * Why a run stopped that the person's own Stop did not stop, as its report says it: the person
+ * dropped its whole plan.
  */
-export type RunStopWhy = "not-given" | "plan-dropped";
+export type RunStopWhy = "plan-dropped";
 
 export const stopRun = (b: Builder, runId: string, why?: RunStopWhy): void => {
   const starting = b.state.starting;
@@ -1436,12 +1436,12 @@ export const heldBoardTasks = (state: CrewState): ReadonlyArray<readonly [string
  * up next for it is dropped. A run already finishing ends on its own, and a task the crew does
  * not hold, or no longer holds (HQ telling its stop again), changes nothing.
  */
-export const boardTaskStopped = (b: Builder, task: string, why?: RunStopWhy): void => {
+export const boardTaskStopped = (b: Builder, task: string): void => {
   const starting = b.state.starting;
-  if (starting?.run.from?.task === task) stopRun(b, starting.run.id, why);
+  if (starting?.run.from?.task === task) stopRun(b, starting.run.id);
   const run = b.state.run;
   if (run?.from?.task === task && runTransition(runFrom(run), { type: "stop" }).kind === "moved") {
-    stopRun(b, run.id, why);
+    stopRun(b, run.id);
   }
   if (b.state.upNext?.press.from?.task === task) {
     b.emit({ _tag: "UpNextUpdated", upNext: null });

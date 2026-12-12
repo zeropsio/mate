@@ -156,7 +156,6 @@ const boardTaskLine = (task: string): string =>
 
 /** Why a run stopped without the person's Stop, as its report says it. */
 const STOP_WHY = {
-  "not-given": "HQ never gave this Mate the Board task it was for",
   "plan-dropped": "the person dropped its plan",
 } as const;
 
@@ -173,7 +172,7 @@ export const crewRunReport = (
     /** What the run was for: the crew's brief title. */
     readonly goal?: string | undefined;
     /** Why a run stopped that no Stop of the person's stopped. */
-    readonly why?: "not-given" | "plan-dropped" | undefined;
+    readonly why?: "plan-dropped" | undefined;
   },
 ): { readonly text: string; readonly card: CrewCard } => {
   const { end, landed } = run;

@@ -8,9 +8,7 @@
  * It settles `ok` with HQ's answer, a refusal included (the task no longer taken here, or an HQ
  * from before the route, which answers it `404`: telling it again says no again), logged; HQ not
  * answering is told again, as a replay-safe effect is. A word told twice changes nothing: HQ keeps
- * a word only above the `seq` it holds. A start HQ refuses because the Mate does not hold the task
- * settles `notHeld`: the crew lets go of a task HQ never gave its Mate (a take whose answer was
- * lost), as HQ's stop of it does.
+ * a word only above the `seq` it holds.
  *
  * @module zerops/crew/engine/effects/taskProgress
  */
@@ -21,9 +19,6 @@ import type { EffectHandler } from "../../../../engine/outbox/EffectWorker.ts";
 import { TakenTasks } from "../../../../engine/ports.ts";
 import type { CrewEffectPayload } from "../command.ts";
 import { CREW_EFFECT_KINDS, done, payloadOf } from "./shared.ts";
-
-/** HQ's codes for a start of a task the Mate does not hold: never taken here, or gone. */
-const NOT_HELD: ReadonlySet<string> = new Set(["not_taken_here", "task_not_found"]);
 
 export type TaskProgressPayload = Extract<
   CrewEffectPayload,
@@ -52,7 +47,6 @@ export const makeTaskProgress = Effect.map(
                 status: start.status,
                 code: start.code,
               });
-              if (start.code !== null && NOT_HELD.has(start.code)) return done({ notHeld: true });
             }
           }
           const answer = yield* Effect.interruptible(port.value.progress(word));
