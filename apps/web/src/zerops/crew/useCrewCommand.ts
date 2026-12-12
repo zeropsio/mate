@@ -99,11 +99,19 @@ export interface UseCrewCommand {
   /** Writes the files listed and leaves the rest; whether it saved. */
   readonly writeFiles: (files: CrewFilesWritten) => Promise<boolean>;
   /**
-   * Writes a new crew's home under an id the Mate picks (a put naming no crew), applies it under
-   * that id, and answers it; `null` where either was refused (the failure shows at `origin`) or
-   * never answered.
+   * Writes a new crew's home under an id the Mate picks (a put naming no crew) and answers that id;
+   * `null` where it was refused (the failure shows at `origin`) or never answered.
    */
-  readonly createCrew: (files: CrewFilesWritten, origin?: string) => Promise<string | null>;
+  readonly writeNewCrew: (files: CrewFilesWritten, origin?: string) => Promise<string | null>;
+  /**
+   * Writes a new crew's home (`writeNewCrew`), applies it under its id with `apply` (a bare Apply
+   * unless given), and answers it; `null` where either was refused or never answered.
+   */
+  readonly createCrew: (
+    files: CrewFilesWritten,
+    origin?: string,
+    apply?: Extract<CrewCommand, { _tag: "apply" }>,
+  ) => Promise<string | null>;
   /** Anything of this caller's is in flight. */
   readonly pending: boolean;
   readonly isPending: (tag: CrewCommandTag | "filesGet" | "filesPut") => boolean;
@@ -291,7 +299,7 @@ export function useCrewCommand(
     [crewId, environmentId, runFilesPut, track],
   );
 
-  const createCrew = useCallback(
+  const writeNewCrew = useCallback(
     async (written: CrewFilesWritten, origin?: string) => {
       if (environmentId === null) return null;
       const put = await track(
@@ -300,9 +308,21 @@ export function useCrewCommand(
         origin ?? null,
       );
       // A Mate that answers no crew made none: Create is offered only where it names one.
-      if (!put.ok || put.value === undefined) return null;
-      const { crewId: made } = put.value;
-      const input = crewCommandInput({ _tag: "apply" }, made, mateTint);
+      return put.ok && put.value !== undefined ? put.value.crewId : null;
+    },
+    [environmentId, runFilesPut, track],
+  );
+
+  const createCrew = useCallback(
+    async (
+      written: CrewFilesWritten,
+      origin?: string,
+      apply: Extract<CrewCommand, { _tag: "apply" }> = { _tag: "apply" },
+    ) => {
+      if (environmentId === null) return null;
+      const made = await writeNewCrew(written, origin);
+      if (made === null) return null;
+      const input = crewCommandInput(apply, made, mateTint);
       const applied = await track(
         "apply",
         () => runCommand({ environmentId, input }),
@@ -310,7 +330,7 @@ export function useCrewCommand(
       );
       return applied.ok ? made : null;
     },
-    [environmentId, mateTint, runCommand, runFilesPut, track],
+    [environmentId, mateTint, runCommand, track, writeNewCrew],
   );
 
   const readFailure =
@@ -326,6 +346,7 @@ export function useCrewCommand(
     send,
     readFiles,
     writeFiles,
+    writeNewCrew,
     createCrew,
     pending: inFlight.size > 0,
     isPending: (key) => inFlight.has(key),

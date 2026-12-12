@@ -102,6 +102,7 @@ import {
   crewProposalSeats,
   crewCardStart,
   crewCardStep,
+  crewCardWrite,
 } from "./crewCard.logic";
 import { crewRunBrief, crewRunFrom } from "./crewRunAsk.logic";
 import { WordsItemContext } from "../chat/chapterTask";
@@ -337,18 +338,29 @@ function CrewAskCard({
   const createCrew = async () => {
     if (plan?.kind !== "ready") return;
     setRefused(null);
+    const files = { files: renderCrewHome(plan.definition) };
+    // A crew that stands is written under its id; any other is new, and the Mate names it: the id
+    // the card holds then is only a placeholder, which may be a removed crew's.
     const created =
-      (await commands.writeFiles({ files: renderCrewHome(plan.definition) })) &&
-      (await commands.send(plan.apply)) !== null;
+      crewCardWrite(crew.status) === "named"
+        ? (await commands.writeFiles(files)) && (await commands.send(plan.apply)) !== null
+        : (await commands.createCrew(files, undefined, plan.apply)) !== null;
     if (!created) setRefused(crewPressFailedWords(commands.lastFailure()));
   };
 
   /** Edit: this card's crew in the crew home, then the Crew tab on it; the card follows it. */
   const edit = async () => {
     setRefused(null);
-    if (follows === null && !(await commands.writeFiles({ files: renderCrewHome(definition) }))) {
-      setRefused(crewPressFailedWords(commands.lastFailure()));
-      return;
+    if (follows === null) {
+      const files = { files: renderCrewHome(definition) };
+      const written =
+        crewCardWrite(crew.status) === "named"
+          ? await commands.writeFiles(files)
+          : (await commands.writeNewCrew(files)) !== null;
+      if (!written) {
+        setRefused(crewPressFailedWords(commands.lastFailure()));
+        return;
+      }
     }
     openCrewTab(threadRef);
   };

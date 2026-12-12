@@ -216,6 +216,15 @@ export function crewCardStart(input: {
 }
 
 /**
+ * How the card's Create crew writes its crew: under the id it holds only where that crew stands
+ * (applied); any other crew is new, and the Mate names it. The id the card holds for a Mate with no
+ * crew standing is a placeholder the Mate's view names, which can be a removed crew's, and a write
+ * naming a removed crew is refused.
+ */
+export const crewCardWrite = (status: "off" | "none" | "applied" | null): "named" | "new" =>
+  status === "applied" ? "named" : "new";
+
+/**
  * The line under the card's head: where its own Create crew would build (`crewDraftLine`), said
  * only while it can still be pressed. A card whose crew is created has no press, and its crew's
  * runs say where they build themselves, so it has no line.

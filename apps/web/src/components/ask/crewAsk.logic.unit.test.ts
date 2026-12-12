@@ -15,6 +15,7 @@ import {
   crewProposalSeats,
   crewCardStart,
   crewCardStep,
+  crewCardWrite,
 } from "./crewCard.logic";
 import { crewPressFailedWords } from "~/zerops/crew/useCrewCommand";
 import { crewStartRefused } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
@@ -342,4 +343,11 @@ it("AK41: A crew card marks as new exactly the proposed crewmates none of the Ma
     ["ines", true],
     ["pax", true],
   ]);
+});
+
+// witness: apps/web/src/components/ask/crewCard.logic.ts |   status === "applied" ? "named" : "new"; →   status === "off" ? "new" : "named";
+it("AK-CREATE-NEW: A crew card's Create crew and Edit write under the crew's id only where that crew stands; a Mate with no crew standing gets a new crew the Mate names, never the placeholder id its view holds, which can be a removed crew's; breaks: Create crew on a Mate whose crew was removed is refused as a write to the removed crew", () => {
+  expect(crewCardWrite("applied")).toBe("named");
+  expect(crewCardWrite("none")).toBe("new");
+  expect(crewCardWrite(null)).toBe("new");
 });
