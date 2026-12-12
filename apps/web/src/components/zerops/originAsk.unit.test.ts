@@ -1,11 +1,14 @@
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 
-import { originAskAnswer, originAskState, originCopied } from "./origin/originAsk.logic";
+import { originAskAnswer, originAskState, originOutcome } from "./origin/originAsk.logic";
 
 const ASK = { url: "https://github.com/acme/docs", repo: "docs" };
 
-function listed(syncedAt: string | null): ReadonlyArray<RepoListEntry> {
+function listed(
+  syncedAt: string | null,
+  split: { readonly divergedSince?: string; readonly invalidSince?: string } = {},
+): ReadonlyArray<RepoListEntry> {
   return [
     {
       name: "docs",
@@ -15,36 +18,62 @@ function listed(syncedAt: string | null): ReadonlyArray<RepoListEntry> {
         keptAt: "2026-12-01T00:33:14Z",
         keptBy: "u-ada",
         expiresAt: null,
-        invalidSince: null,
-        githubAppId: 1,
+        invalidSince: split.invalidSince ?? null,
+        githubAppId: null,
+        ...(split.divergedSince === undefined ? {} : { divergedSince: split.divergedSince }),
       },
-      mirror: { syncedAt, divergedSince: null },
+      mirror: { syncedAt, divergedSince: split.divergedSince ?? null },
       mainHead: null,
       updatedAt: "2026-12-01T00:33:14Z",
     } as RepoListEntry,
   ];
 }
 
-// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | return originConnected(ask, repos) && entry?.mirror?.syncedAt != null; → return originConnected(ask, repos);
-it("MN296: Kept on GitHub reaches the Mate only once HQ holds the repository's main from GitHub, never the moment it is mounted; the card says the code is being brought in meanwhile; breaks: the Mate wakes to an empty repository and tells the person a person made it empty", () => {
-  expect(originCopied(ASK, listed(null))).toBe(false);
-  expect(originAskAnswer("open", null, originCopied(ASK, listed(null)))).toBe(null);
-  expect(originCopied(ASK, listed("2026-12-01T00:33:38Z"))).toBe(true);
-  expect(originAskAnswer("open", null, originCopied(ASK, listed("2026-12-01T00:33:38Z")))).toBe(
-    "connected",
-  );
-  const copying = originAskState({
-    state: "open",
+const stateOf = (state: "open" | "connected", repos: ReadonlyArray<RepoListEntry>) =>
+  originAskState({
+    state,
     pending: null,
-    connected: true,
-    copied: false,
+    outcome: originOutcome(ASK, repos),
+    url: ASK.url,
     mateName: "Ezra",
-    by: null,
-    at: null,
+    by: state === "connected" ? "Ada" : null,
+    at: state === "connected" ? "15:44" : null,
   });
-  expect(copying).toEqual({
+
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | return entry.mirror?.syncedAt != null ? { kind: "copied" } : { kind: "copying" }; → return { kind: "copied" };
+it("MN296: Kept on GitHub reaches the Mate only once HQ holds the repository's main from GitHub, never the moment it is mounted; the card says the code is being brought in meanwhile; breaks: the Mate wakes to an empty repository and tells the person a person made it empty", () => {
+  const copying = originOutcome(ASK, listed(null));
+  expect(originAskAnswer("open", null, copying)).toBe(null);
+  const copied = originOutcome(ASK, listed("2026-12-01T00:33:38Z"));
+  expect(originAskAnswer("open", null, copied)).toBe("connected");
+  expect(stateOf("open", listed(null))).toEqual({
     kind: "working",
     words: "Bringing the code in from GitHub…",
     pressed: null,
+  });
+});
+
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | if ((entry.remote.divergedSince ?? entry.mirror?.divergedSince ?? null) !== null) → if ((entry.remote.divergedSince ?? entry.mirror?.divergedSince ?? null) === null)
+it("MN-ORIGIN-OUTCOME: An origin HQ mounted on GitHub ends copied, paused on mains that differ or refused, and the card never waits on a copy the pause or the refusal rules out: paused, the Mate hears Kept on GitHub so it wakes to the realignment, and the card says to ask it to bring them in step until HQ reports the copy; refused, the card says why and the Mate hears nothing; breaks: the card spins on Bringing the code in forever and the Mate sleeps", () => {
+  const split = { divergedSince: "2026-12-12T14:47:58Z" };
+  const paused = originOutcome(ASK, listed(null, split));
+  expect(paused).toEqual({ kind: "paused" });
+  expect(originAskAnswer("open", null, paused)).toBe("connected");
+  const words =
+    "Paused: GitHub's main and Mate's differ. Ask Ezra to bring them in step: one change that holds both, merged in Mate.";
+  expect(stateOf("open", listed(null, split))).toEqual({ kind: "done", words, told: null });
+  expect(stateOf("connected", listed(null, split))).toEqual({ kind: "done", words, told: null });
+  expect(stateOf("connected", listed("2026-12-12T16:10:00Z"))).toMatchObject({
+    kind: "done",
+    told: null,
+  });
+  expect(stateOf("connected", listed("2026-12-12T16:10:00Z"))).not.toMatchObject({ words });
+  const refused = originOutcome(ASK, listed(null, { invalidSince: "2026-12-12T15:00:00Z" }));
+  expect(refused.kind).toBe("refused");
+  expect(originAskAnswer("open", null, refused)).toBe(null);
+  expect(stateOf("open", listed(null, { invalidSince: "2026-12-12T15:00:00Z" }))).toEqual({
+    kind: "failed",
+    words:
+      "Stopped: HQ can't reach github.com/acme/docs any more. Reconnect it from the project's Code, and Ezra starts from its code.",
   });
 });

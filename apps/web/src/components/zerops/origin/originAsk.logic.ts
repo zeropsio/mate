@@ -42,17 +42,49 @@ export interface OriginAskPlace {
 export type OriginAskSaid = "connected" | "declined";
 
 /**
+ * Where HQ's keeping of the asked origin stands (`originOutcome`): not mounted yet; mounted and its
+ * `main` still being brought in; brought in (`copied`); or ended without the copy: paused, the two
+ * mains each holding commits the other lacks, until one change holding both merges in Mate; or
+ * refused, HQ no longer reaching it.
+ */
+export type OriginOutcome =
+  | { readonly kind: "mounting" }
+  | { readonly kind: "copying" }
+  | { readonly kind: "copied" }
+  | { readonly kind: "paused" }
+  | { readonly kind: "refused" };
+
+/**
+ * HQ's outcome for the asked origin, as its repository list says it: every outcome HQ can reach
+ * is one, so the card never waits on a copy a divergence or a refusal rules out.
+ */
+export function originOutcome(
+  ask: Pick<OriginAsk, "url" | "repo">,
+  repos: ReadonlyArray<RepoListEntry> | undefined,
+): OriginOutcome {
+  const entry = repos?.find(({ name }) => name === ask.repo);
+  if (entry?.remote == null || !originConnected(ask, repos)) return { kind: "mounting" };
+  // Either record of the split pauses it, as the repository's line reads it (`repoState`).
+  if ((entry.remote.divergedSince ?? entry.mirror?.divergedSince ?? null) !== null)
+    return { kind: "paused" };
+  if (entry.remote.invalidSince !== null) return { kind: "refused" };
+  return entry.mirror?.syncedAt != null ? { kind: "copied" } : { kind: "copying" };
+}
+
+/**
  * The card's state: the engine's record of the pick (kept on GitHub or in Mate, who and when, or
- * closed some other way); while it is open, kept on GitHub once HQ mounts the origin — however the
- * person mounted it —, the person's pick still on its way, or waiting on them.
+ * closed some other way), on GitHub paused while HQ's outcome is; while it is open, HQ's outcome
+ * once it mounts the origin — however the person mounted it —, the person's pick still on its
+ * way, or waiting on them.
  */
 export function originAskState(input: {
   readonly state: OriginAskActivityPayload["state"];
   /** The pick pressed here that the engine has not recorded yet. */
   readonly pending: OriginAskSaid | null;
-  readonly connected: boolean;
-  /** HQ holds the repository's `main` from GitHub, as its mirror's first sync says (`originCopied`). */
-  readonly copied: boolean;
+  /** HQ's outcome for the asked origin (`originOutcome`). */
+  readonly outcome: OriginOutcome;
+  /** The asked address, which a refusal names. */
+  readonly url: string;
   readonly mateName: string;
   /** Who picked, by name, and when, as the engine's record says. */
   readonly by: string | null;
@@ -64,17 +96,35 @@ export function originAskState(input: {
     words: answeredWords(`Kept ${where}`, recorded ? input.by : null, recorded ? input.at : null),
     told: null,
   });
+  // The told line alone: the next step is the person's, through the Mate.
+  const paused: AskState = {
+    kind: "done",
+    words: `Paused: GitHub's main and Mate's differ. Ask ${input.mateName} to bring them in step: one change that holds both, merged in Mate.`,
+    told: null,
+  };
   switch (input.state) {
     case "connected":
-      return kept("on GitHub", true);
+      return input.outcome.kind === "paused" ? paused : kept("on GitHub", true);
     case "declined":
       return kept("in Mate", true);
     case "closed":
       return { kind: "replaced", words: `${input.mateName} isn't waiting on this any more.` };
     case "open":
-      if (input.connected && input.copied) return kept("on GitHub", false);
-      if (input.connected)
-        return { kind: "working", words: "Bringing the code in from GitHub…", pressed: null };
+      switch (input.outcome.kind) {
+        case "copied":
+          return kept("on GitHub", false);
+        case "paused":
+          return paused;
+        case "refused":
+          return {
+            kind: "failed",
+            words: `Stopped: HQ can't reach ${originAddress(input.url)} any more. Reconnect it from the project's Code, and ${input.mateName} starts from its code.`,
+          };
+        case "copying":
+          return { kind: "working", words: "Bringing the code in from GitHub…", pressed: null };
+        case "mounting":
+          break;
+      }
       if (input.pending === null) return { kind: "waiting" };
       return {
         kind: "working",
@@ -89,15 +139,20 @@ export function originAskState(input: {
 
 /**
  * What the engine is still to hear of an open ask the person picked nothing on here: connected,
- * once HQ mounts the origin — from the card's sheet, or anywhere else — and holds its `main`
- * (`copied`): the Mate wakes to code it can build on, never to a repository still being copied.
+ * once HQ mounts the origin — from the card's sheet, or anywhere else — and its outcome is one
+ * the Mate acts on: `main` brought in, so it wakes to code it can build on, never to a repository
+ * still being copied; or paused, so it wakes and is told the realignment only it can make.
  */
 export function originAskAnswer(
   state: OriginAskActivityPayload["state"],
   said: OriginAskSaid | null,
-  copied: boolean,
+  outcome: OriginOutcome,
 ): OriginAskSaid | null {
-  return state === "open" && said === null && copied ? "connected" : null;
+  return state === "open" &&
+    said === null &&
+    (outcome.kind === "copied" || outcome.kind === "paused")
+    ? "connected"
+    : null;
 }
 
 /**
@@ -137,18 +192,6 @@ export function originConnected(
 ): boolean {
   const remote = repos?.find((entry) => entry.name === ask.repo)?.remote;
   return remote?.via === "app" && sameAddress(remote.url, ask.url);
-}
-
-/**
- * Whether HQ holds the asked origin's code: mounted (`originConnected`), and its mirror has synced
- * from GitHub once, so `main` is GitHub's. `false` until HQ says so.
- */
-export function originCopied(
-  ask: Pick<OriginAsk, "url" | "repo">,
-  repos: ReadonlyArray<RepoListEntry> | undefined,
-): boolean {
-  const entry = repos?.find(({ name }) => name === ask.repo);
-  return originConnected(ask, repos) && entry?.mirror?.syncedAt != null;
 }
 
 /**
@@ -385,8 +428,8 @@ export function originAsksFromKey(key: string): ReadonlyArray<OriginAskOfRequest
  * One card for the asks it stands for (`originAskPlaces`): the question its first ask put, the
  * first why any gave, open while any is; the asks its answer goes to — those still open — and the
  * HQ repositories they name, each wired to the one address: an ask closed already, answered or
- * settled by its Mate, names none. Kept on GitHub once HQ mounts every one of them through the
- * GitHub app.
+ * settled by its Mate, names none. HQ's outcome is read of those, or once none is open of those
+ * kept on GitHub.
  */
 export function originAskGroup(asks: ReadonlyArray<OriginAskOfRequest>): {
   readonly ask: OriginAsk;
@@ -394,15 +437,21 @@ export function originAskGroup(asks: ReadonlyArray<OriginAskOfRequest>): {
   readonly answered: { readonly by: string | null; readonly at: number | null };
   readonly open: ReadonlyArray<string>;
   readonly repos: ReadonlyArray<string>;
-  readonly connected: (repos: ReadonlyArray<RepoListEntry> | undefined) => boolean;
-  /** Every one of them mounted and its `main` brought in from GitHub (`originCopied`). */
-  readonly copied: (repos: ReadonlyArray<RepoListEntry> | undefined) => boolean;
+  /**
+   * HQ's outcome over them (`originOutcome`): a refusal or a pause of any one is the card's, then
+   * any not mounted or still copying; copied once every one is.
+   */
+  readonly outcome: (repos: ReadonlyArray<RepoListEntry> | undefined) => OriginOutcome;
 } {
   const [first] = asks;
   const url = first?.url ?? "";
   const live = asks.filter((ask) => ask.state === "open");
   const open = live.map((ask) => ask.requestId);
   const repos = [...new Set(live.map((ask) => ask.repo))];
+  const kept =
+    repos.length > 0
+      ? repos
+      : [...new Set(asks.filter((ask) => ask.state === "connected").map((ask) => ask.repo))];
   return {
     ask: {
       url,
@@ -416,10 +465,16 @@ export function originAskGroup(asks: ReadonlyArray<OriginAskOfRequest>): {
     })(),
     open,
     repos,
-    connected: (listed) =>
-      repos.length > 0 && repos.every((repo) => originConnected({ url, repo }, listed)),
-    copied: (listed) =>
-      repos.length > 0 && repos.every((repo) => originCopied({ url, repo }, listed)),
+    outcome: (listed) => {
+      const each = kept.map((repo) => originOutcome({ url, repo }, listed));
+      return (
+        each.find((one) => one.kind === "refused") ??
+        each.find((one) => one.kind === "paused") ??
+        each.find((one) => one.kind === "mounting") ??
+        each.find((one) => one.kind === "copying") ??
+        each[0] ?? { kind: "mounting" }
+      );
+    },
   };
 }
 

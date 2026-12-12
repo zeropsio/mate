@@ -140,6 +140,13 @@ Each row names one element. "New" marks an answer this build adds in an existing
 | Repository row          | name, size, line or its state mark, its fix          | `repositoryLines` (S5), `hqKeptGit`                   | `Reconnect GitHub` / `Connect to GitHub…` by the remotes offer (PCO8) | PCO2, PCO9                                            | the row opens its repository page (PCO7) |
 | Project                 | name, Rename…, Delete project…                       | `projectList`, org offers `rename_app` / `delete_app` | as offered. Otherwise "Only an Owner or Admin renames or deletes it"  | none                                                  | rename dialog; delete page (SNP8)        |
 
+- **Connecting GitHub ends in an outcome.** A repository HQ mounts on GitHub ends copied (its
+  `main` brought in), paused on mains that differ (`divergedSince`) until one change holding
+  both merges in Mate, or refused (`invalidSince`); nothing waits on a copy a pause or a refusal
+  rules out. The Mate's origin ask (`originOutcome`) hears "connected" once the repository is
+  copied or paused, so a paused Mate wakes to the realignment, and the card says the pause and
+  its next step until HQ reports the copy; a refusal says why and points to reconnecting.
+
 ## 5. Today's settings code: what is replaced and deleted
 
 | Today                                                                                                                                                                                                                                                    | Replaced by                                                                                                                                        | Deleted in                                              |

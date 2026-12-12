@@ -753,6 +753,8 @@ const CHOOSE_STATES = [
   ["open", "Needs you"],
   ["pending", "Working"],
   ["copying", "Bringing the code in"],
+  ["paused", "Paused: mains differ"],
+  ["refused", "Can't reach it"],
   ["connected", "Kept on GitHub"],
   ["declined", "Kept in Mate"],
   ["closed", "Replaced"],
@@ -791,10 +793,18 @@ function Choose() {
         mateName={MATE}
         onAnswer={async () => null}
         state={originAskState({
-          state: state === "pending" || state === "copying" ? "open" : state,
+          state:
+            state === "pending" || state === "copying" || state === "paused" || state === "refused"
+              ? "open"
+              : state,
           pending: state === "pending" ? "declined" : null,
-          connected: state === "copying",
-          copied: false,
+          outcome:
+            state === "copying" || state === "paused"
+              ? { kind: state }
+              : state === "refused"
+                ? { kind: "refused" }
+                : { kind: "mounting" },
+          url: ORIGIN.url,
           mateName: MATE,
           by: state === "connected" || state === "declined" ? "Ada" : null,
           at: state === "connected" || state === "declined" ? "15:44" : null,
