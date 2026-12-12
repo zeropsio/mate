@@ -100,7 +100,12 @@ export function releaseOfferView(input: {
   /** How the application's releases ended, as the flow says (`releaseEndedEvents`). */
   readonly ended: ReadonlyArray<ReleaseEndedEvent>;
   /** The releases made, newest first: their names and when HQ made them. */
-  readonly releases: ReadonlyArray<{ readonly tag: string; readonly taggedAt: string }>;
+  readonly releases: ReadonlyArray<{
+    readonly tag: string;
+    readonly taggedAt: string;
+    /** HQ's word on the release: `live` stands even before its end is read from production. */
+    readonly standing?: "live" | "deploy-failed" | undefined;
+  }>;
   /** HQ answered the read of the releases (`releases` and `ended` say how it came out). */
   readonly releasesRead: boolean;
   /** A newer release ask stands in the conversation. */
@@ -138,6 +143,14 @@ export function releaseOfferView(input: {
   const went = after.find((release) => endOf(release.tag)?.outcome !== "failed");
   if (went !== undefined) {
     const outcome = endOf(went.tag);
+    // HQ already says how it ended; production's jobs only date it: no "goes live" meanwhile.
+    if (outcome === undefined && went.standing === "live")
+      return view(
+        { kind: "done", words: liveWords(went.tag, input.host), told: null },
+        { suggestion: went.tag },
+      );
+    if (outcome === undefined && went.standing === "deploy-failed")
+      return view({ kind: "reading" });
     if (outcome?.outcome === "live")
       return view(
         {

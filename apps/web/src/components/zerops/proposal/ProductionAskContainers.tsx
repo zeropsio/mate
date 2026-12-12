@@ -112,7 +112,8 @@ export function ReleaseOfferAsk({
         : {
             head: offer.groupHead,
             suggestion: release?.tag ?? "",
-            gate: { allowed: release?.gate === "open" },
+            // Work unread: the gate is not known, so the card offers nothing yet.
+            gate: work.answer === undefined ? undefined : { allowed: release?.gate === "open" },
             permission:
               ask.notTheirs !== undefined
                 ? { allowed: false, reason: ask.notTheirs }

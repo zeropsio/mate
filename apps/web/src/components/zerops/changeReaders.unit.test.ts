@@ -185,6 +185,35 @@ it("MN-ENDED-UNREAD: A release card whose releases HQ has not answered yet offer
   ]).toEqual(["reading", undefined, "done", "reading", undefined]);
 });
 
+// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts |     if (outcome === undefined && went.standing === "live") →     if (outcome === undefined && went.standing === "never")
+it("MN-LIVE-UNENDED: A release card whose release HQ calls live says it is live before production's jobs date its end, never that it goes live; breaks: a finished release card flashes v0.1.1 goes live on a cold load at 390", () => {
+  const base = {
+    params: { head: "f".repeat(40), suggestion: "v0.1.1" },
+    askedAt: "2026-12-12T15:30:00.000Z",
+    live: undefined,
+    ended: [],
+    releasesRead: true,
+    newerAsk: false,
+    decision: undefined,
+    decisionKnown: true,
+    host: undefined,
+    by: null,
+    at: null,
+  };
+  const release = { tag: "v0.1.1", taggedAt: "2026-12-12T15:39:33.000Z" };
+  const live = releaseOfferView({ ...base, releases: [{ ...release, standing: "live" }] });
+  const failed = releaseOfferView({
+    ...base,
+    releases: [{ ...release, standing: "deploy-failed" }],
+  });
+  const rolling = releaseOfferView({ ...base, releases: [release] });
+  expect([live.state.kind, failed.state.kind, rolling.state.kind]).toEqual([
+    "done",
+    "reading",
+    "working",
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts | outcome.historical === true || outcome.rollbackOf !== undefined → outcome.rollbackOf !== undefined
 it("MN275: A release ask describes a previous success in the past tense and names a rollback as a rollback", () => {
   const taggedAt = "2026-11-30T08:30:00.000Z";
