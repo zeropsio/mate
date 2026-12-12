@@ -17,6 +17,7 @@ import {
   workStep,
   type WorkStepRow,
 } from "./workStep.ts";
+import { reviewGithubRecovery } from "./changeSheetWords.ts";
 
 const reader = {
   mateName: "Wren",
@@ -950,4 +951,84 @@ it("WSA-FAILEDREPO: A change's failed check names the repository that did not pa
     previewFailedRepo(build([part("api", "ok"), part("web", "failed")])),
     previewFailedRepo(build([part("web", "failed")])),
   ]).toEqual(["web", undefined]);
+});
+
+const GITHUB_PR = {
+  number: 25,
+  url: "https://github.example/postcards/web/pull/25",
+  state: "open",
+} as const;
+const waitingOnGithub = (
+  side: NonNullable<NonNullable<HqChange["standing"]>["change"]>,
+  checks: "failing" | "pending" | "passing",
+) => ({
+  ...accepted,
+  standing: { draft: null, change: side },
+  repos: accepted.repos.map((entry) => ({ ...entry, pullRequest: { ...GITHUB_PR, checks } })),
+});
+const stepOf = (detail: HqChange) =>
+  workStep({ ...change, detail, standing: detail.standing }, reader);
+
+// witness: packages/client-runtime/src/zerops/phaseWords.ts | return required.failed.length > 0 → return required.failed.length >= 0
+it("WSA-REQUIRED-CHECKS: A wait for GitHub checks reads as failed only when a required check HQ names failed, and names the check it waits on; breaks: an optional check's failure reads as GitHub checks failed while the required one never reported", () => {
+  const never = { repo: "web", name: "never-reports", state: "waiting" };
+  const waiting = stepOf(
+    waitingOnGithub({ kind: "github-wait", reason: "checks", requiredChecks: [never] }, "failing"),
+  );
+  expect({ cell: waiting.cell, tone: waiting.tone }).toEqual({ cell: "C6", tone: "busy" });
+  expect(waiting.explain).toContain(never.name);
+  const failing = stepOf(
+    waitingOnGithub(
+      { kind: "github-wait", reason: "checks", requiredChecks: [{ ...never, state: "failed" }] },
+      "failing",
+    ),
+  );
+  expect({ cell: failing.cell, tone: failing.tone }).toEqual({ cell: "C6", tone: "failed" });
+  expect(failing.explain).toContain(never.name);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | const requested = requestedChangesOf(change); → const requested = undefined;
+it("WSA-REVIEW-ASKED: A wait for review where a GitHub reviewer asked for changes says so with the reviewer's words and opens the review's own page; breaks: a request for changes reads the same as a review not yet given", () => {
+  const review = {
+    state: "changes_requested",
+    said: "Please say draft G in capitals.",
+    url: "https://github.example/postcards/web/pull/25#pullrequestreview-1",
+  };
+  const asked = stepOf(
+    waitingOnGithub({ kind: "github-wait", reason: "review", githubReview: review }, "passing"),
+  );
+  expect({ cell: asked.cell, tone: asked.tone, primary: asked.primary?.id }).toEqual({
+    cell: "C6b",
+    tone: "failed",
+    primary: "open-review",
+  });
+  expect(asked.explain).toContain(review.said);
+  const notYet = stepOf(waitingOnGithub({ kind: "github-wait", reason: "review" }, "passing"));
+  expect({ tone: notYet.tone, primary: notYet.primary?.id }).toEqual({
+    tone: "quiet",
+    primary: "open-pr",
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | if (requested !== undefined) return { ...requested, branch: change.branch }; → if (requested === null) return { ...requested, branch: change.branch };
+it("WSA-REVIEW-TO-MATE: The Mate's ask for a change a GitHub reviewer asked to change carries the reviewer's words and the review's page; breaks: the request for changes never reaches the Mate", () => {
+  const review = {
+    state: "changes_requested",
+    said: "Please say draft G in capitals.",
+    url: "https://github.example/postcards/web/pull/25#pullrequestreview-1",
+  };
+  const detail = waitingOnGithub(
+    { kind: "merge-waits", reason: "review", githubReview: review },
+    "passing",
+  );
+  const ask = reviewGithubRecovery(detail, undefined);
+  expect(ask?.branch).toBe(detail.branch);
+  expect(ask?.prompt).toContain(review.said);
+  expect(ask?.prompt).toContain(review.url);
+  expect(
+    reviewGithubRecovery(
+      waitingOnGithub({ kind: "merge-waits", reason: "review" }, "passing"),
+      undefined,
+    ),
+  ).toBeUndefined();
 });

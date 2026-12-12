@@ -9,6 +9,7 @@ const andList = new Intl.ListFormat("en", { type: "conjunction" });
 /** HQ's merge reasons (its protocol, Merge), each said once. */
 const reasonWords: Readonly<Record<string, (changes: string, many: boolean) => string>> = {
   change_not_open: () => "The change is no longer open.",
+  main_moved: () => "Other work reached main since its check.",
   build_not_passed: () => "Its Preview build has not passed.",
   conflict: () => "It conflicts with main.",
   empty: () => "It adds nothing to main.",
@@ -105,6 +106,10 @@ export function mergeRefusalWords(
     .filter(Boolean)
     .join(" ");
 }
+
+/** One HQ merge reason in plain words; undefined for a reason this client does not know. */
+export const mergeReasonWords = (reason: string): string | undefined =>
+  own(reasonWords, reason)?.("another change", false);
 
 /**
  * Where a Merge across several repositories stopped (HQ's protocol, Merge): the repository that

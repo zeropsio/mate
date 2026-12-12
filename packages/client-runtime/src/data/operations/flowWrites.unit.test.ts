@@ -929,7 +929,7 @@ it.effect(
         null,
       );
       const press = yield* Effect.forkChild(operations.submit(pressIntents.merge));
-      yield* Effect.promise(() => new Promise((settle) => setTimeout(settle, 0)));
+      yield* Effect.yieldNow;
       expect(writes).toEqual([]);
       declareProtocol(store, 2);
       const id = yield* Fiber.join(press);

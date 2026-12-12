@@ -391,6 +391,12 @@ interface CellEvidence {
   readonly moved?: string | undefined;
   readonly taken?: boolean | undefined;
   readonly checksFailed?: boolean | undefined;
+  /** The required GitHub checks HQ names as not passed (C6): failed, and running or unreported. */
+  readonly required?:
+    | { readonly failed: ReadonlyArray<string>; readonly waiting: ReadonlyArray<string> }
+    | undefined;
+  /** A GitHub review that asked for changes (C6b): its words. */
+  readonly requested?: { readonly said: string } | undefined;
   readonly baseDropped?: boolean | undefined;
   /** The merged change a conflicting change clashes with (HQ's `standing.change.with`). */
   readonly clashWith?: number | undefined;
@@ -522,14 +528,36 @@ export const WORK_CELLS = {
       actor === undefined ? checked : `${actor} asks you to merge`,
       `${actor ?? "The person who accepted it"} asks you to merge.`,
     ),
-  C6: ({ taken, checksFailed }) =>
-    checksFailed
+  C6: ({ taken, checksFailed, required }) => {
+    if (required !== undefined) {
+      const failedNames = repoListWords(required.failed);
+      const waitingNames = repoListWords(required.waiting);
+      const plural = (names: ReadonlyArray<string>) => (names.length > 1 ? "checks" : "check");
+      return required.failed.length > 0
+        ? failed(
+            `required ${plural(required.failed)} ${failedNames} failed`,
+            `GitHub needs ${repoListWords([...required.failed, ...required.waiting])} to pass before this can merge.`,
+          )
+        : running(
+            `waits for ${waitingNames}`,
+            `GitHub needs the required ${plural(required.waiting)} ${waitingNames} to pass before this can merge. It is running or has not reported yet.`,
+          );
+    }
+    return checksFailed
       ? failed("GitHub checks failed", "GitHub needs passing checks before this can merge.")
       : running(
           taken ? "GitHub checks running" : "waits for GitHub checks",
           "GitHub runs its checks before this can merge.",
-        ),
-  C6b: () => quiet("waits for a GitHub review", "GitHub needs an approving review first."),
+        );
+  },
+  C6b: ({ requested }) => {
+    if (requested === undefined)
+      return quiet("waits for a GitHub review", "GitHub needs an approving review first.");
+    return failed(
+      "a reviewer asked for changes",
+      `A reviewer asked for changes on GitHub${requested.said === "" ? "." : `: “${requested.said}”`} It can merge once a review approves it.`,
+    );
+  },
   C6c: ({ title, baseDropped }) =>
     baseDropped
       ? failed("base was dropped", "It still contains the dropped work.")
@@ -599,7 +627,7 @@ export const WORK_CELLS = {
       ? quiet(
           "can’t merge · GitHub repo gone",
           canReconnect
-            ? `GitHub no longer has ${repo}. Disconnect it to keep working and merge in Mate.`
+            ? `${repo} was deleted on GitHub, or is out of the app's reach: give the app access to it again, or disconnect it and keep working in Mate.`
             : "Waits for an organisation owner or admin to disconnect GitHub.",
         )
       : move === "unarchive"

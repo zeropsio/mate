@@ -114,6 +114,11 @@ Pending the maintainer's answer, the recommended split of addresses:
   (`githubState`, `pauseReason`) is said so on the repository page with its remedy (Disconnect
   beside archived or gone) and never as In sync; an unknown state or reason reads as stopped, never
   as synced (`repoState`). Merge on the card follows HQ's change standing alone, never the remote.
+- What GitHub holds a change for is said as GitHub said it (`githubWait.ts`): a wait for checks
+  names the required checks HQ lists (`requiredChecks`) and reads as failed only when one of them
+  failed, never for an optional check; a review that asked for changes (`githubReview`) says so with
+  its words, opens the review's page and goes to the Mate as its ask; a Merge HQ refused for the
+  version that still stands says it did not happen, and why, while the recheck runs.
 - A sign-in made outside Mate, with no person recorded, counts as not signed in.
 - Optional next steps are one quiet line, never pushed.
 - Help sits behind a press, in a tooltip, or is built in. It never tracks what a user has already

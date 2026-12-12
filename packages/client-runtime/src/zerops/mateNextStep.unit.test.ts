@@ -17,6 +17,7 @@ import {
   taskStandingLiterals,
 } from "./standingLiterals.ts";
 import { readerMove, standingFacts } from "./standingTable.ts";
+import { missedMergeOf } from "./githubWait.ts";
 
 const reader = {
   mateName: "Theo",
@@ -228,4 +229,33 @@ it("ZV403: The reader's move on a change is the press HQ names them for next, el
   ] as const) {
     expect(readerMove(change, me)).toBe(move);
   }
+});
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | return { title, detail: missedFirst(status.sentence), button: "Review" }; → return { title, detail: status.sentence, button: "Review" };
+it("ZV-MERGE-MISSED: A Merge the reader pressed that HQ refused for the version that still stands says, on the change's line, that it did not happen, while a refusal of an older version says nothing; breaks: a pressed Merge that did not happen is silent and the line only asks for a new check", () => {
+  const { acceptedVersion } = taskStandingLiterals.mergeableMerger;
+  const presser = { ...reader, userId: "ada" };
+  const refused = (version: number) =>
+    ({
+      ...standingLiterals.mainMoved,
+      number: 7,
+      title: "Colours",
+      acceptedVersion,
+      merge: {
+        id: "merge-1",
+        version,
+        by: "ada",
+        state: "refused",
+        reason: "main_moved",
+        repos: [],
+      },
+    }) as const;
+  const side = standingLiterals.mainMoved.standing.change;
+  const missed = missedMergeOf(refused(acceptedVersion.number), side, presser);
+  expect(missed).toBeDefined();
+  expect(missed?.why).toBeDefined();
+  expect(changeStandingLine(refused(acceptedVersion.number), presser)?.review?.detail).toContain(
+    missed!.pressed.replace(/\.$/, ""),
+  );
+  expect(missedMergeOf(refused(acceptedVersion.number + 1), side, presser)).toBeUndefined();
 });

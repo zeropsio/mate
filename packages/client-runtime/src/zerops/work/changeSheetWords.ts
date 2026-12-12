@@ -33,6 +33,12 @@ import {
   standingTitle,
 } from "../mateNextStep.ts";
 import { repoListWords } from "../mergeRefusal.ts";
+import {
+  missedMergeOf,
+  requestedChangesOf,
+  requestedChangesPrompt,
+  requiredChecksOf,
+} from "../githubWait.ts";
 import type { PreviewBuildPart } from "../partLook.ts";
 import type { WorkCellId } from "../phaseWords.ts";
 import {
@@ -79,6 +85,16 @@ export function reviewGithubCheck(change: HqChange, look: ChangeReviewLook) {
   const side = change.standing?.change;
   const required =
     (side?.kind === "github-wait" || side?.kind === "merge-waits") && side.reason === "checks";
+  // HQ names the required checks not passed: an optional check's failure fails nothing here.
+  const named = requiredChecksOf(side);
+  if (named !== undefined)
+    return named.failed.length > 0
+      ? ({ required, words: `Failed: ${repoListWords(named.failed)}`, tone: "failed" } as const)
+      : ({
+          required,
+          words: `Waiting for ${repoListWords(named.waiting)}`,
+          tone: "busy",
+        } as const);
   switch (githubChecksOf(change)) {
     case "pending":
       return { required, words: "Running", tone: "busy" } as const;
@@ -103,6 +119,8 @@ export function reviewGithubRecovery(
   pausedRepo: string | undefined,
 ) {
   const side = change.standing?.change;
+  const requested = requestedChangesPrompt(change, side);
+  if (requested !== undefined) return { ...requested, branch: change.branch };
   if (side?.kind !== "sending") return undefined;
   switch (side.reason) {
     case "diverged": {
@@ -305,6 +323,10 @@ export function changeSheetVerdict(
       };
     });
   const notice = changeNoticeWords(look.row?.notice, mateName);
+  // A pressed Merge HQ refused while the change waits for its recheck: said, with HQ's reason.
+  const missed = missedMergeOf(change, changeSide, reader);
+  const missedNotes =
+    missed === undefined ? [] : [[missed.pressed, missed.why].filter(Boolean).join(" ")];
   const sheet = (words: Omit<ReviewSheetWords, "title">, offeredBases = basePresses) => ({
     ...words,
     title,
@@ -319,7 +341,7 @@ export function changeSheetVerdict(
           body: [words.body, `${notice}.`].filter(Boolean).join(" "),
           whySaid: true as const,
         }),
-    notes: words.notes ?? [],
+    notes: [...missedNotes, ...(words.notes ?? [])],
     kindLabel: work === "draft" ? ("Draft" as const) : ("Change" as const),
     basePresses: offeredBases,
     writes,
@@ -589,6 +611,16 @@ export function changeSheetVerdict(
     }
     case "C6":
     case "C6b":
+      // A review that asked for changes, or a named required check, says what GitHub waits on.
+      if (
+        requestedChangesOf(changeSide) !== undefined ||
+        requiredChecksOf(changeSide) !== undefined
+      )
+        return sheet({
+          body: step.explain ?? "",
+          ...(step.tone === "failed" ? { tone: "failed" as const } : {}),
+          ...(changeSide?.kind === "merge-waits" ? { statusDetail: changeStatusWord(status) } : {}),
+        });
       return changeSide?.kind === "merge-waits"
         ? sheet({
             body: "It merges by itself once GitHub allows it.",

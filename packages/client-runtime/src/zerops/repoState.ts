@@ -90,7 +90,7 @@ function githubLost(state: string | undefined): string | undefined {
     case "archived":
       return "Archived on GitHub · Mate can't push or merge there. Unarchive it on GitHub, or disconnect and keep working in Mate";
     case "gone":
-      return "GitHub repo gone · deleted or out of the app's reach. Disconnect it and keep working in Mate";
+      return "GitHub repo gone · deleted, or out of the app's reach: give the app access to it again, or disconnect it and keep working in Mate";
     default:
       return "GitHub no longer takes Mate's pushes here · disconnect it and keep working in Mate";
   }

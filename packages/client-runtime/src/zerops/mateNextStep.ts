@@ -19,6 +19,8 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { blockingHolds, changeReference } from "./baseNote.ts";
 import { failureWords } from "./buildWords.ts";
 import { workPhaseLine } from "./phaseWords.ts";
+import { missedMergeOf, requestedChangesOf, requiredChecksOf } from "./githubWait.ts";
+import { repoListWords } from "./mergeRefusal.ts";
 import {
   changePastActor,
   changeStatusWord,
@@ -423,6 +425,12 @@ function standingSheetWords(
     github === undefined
       ? (after ?? "")
       : { github, ...(after === undefined ? {} : { after: ` · ${after}` }) };
+  // A pressed Merge HQ refused while the change waits for its recheck says so before the rest.
+  const missed = missedMergeOf(change, side, reader);
+  const missedFirst = (sentence: string) =>
+    missed === undefined
+      ? sentence
+      : [missed.pressed.replace(/\.$/, ""), sentence].filter(Boolean).join(" · ");
   const failure = (onPreviewBuild: boolean) => {
     const { build } = status;
     const failed = build?.kind === "failed" ? build : undefined;
@@ -506,7 +514,7 @@ function standingSheetWords(
         return { title, detail: `Putting ${label} on the Preview`, button: "Stop" };
       return {
         title,
-        detail: status.sentence,
+        detail: missedFirst(status.sentence),
         button: status.press === "Stop" ? status.press : "View",
       };
     case "D6":
@@ -515,7 +523,7 @@ function standingSheetWords(
     case "C10-unavailable":
       return failure(false);
     case "C10-main-moved":
-      return { title, detail: status.sentence, button: "Review" };
+      return { title, detail: missedFirst(status.sentence), button: "Review" };
     case "D7":
       return {
         title,
@@ -643,25 +651,39 @@ function standingSheetWords(
     }
     case "C6":
     case "C6b": {
+      const asked = requestedChangesOf(side);
+      if (asked !== undefined) return { title, detail: pr("A reviewer asked for changes") };
       if (side?.kind === "merge-waits") {
         const statusDetail = changeStatusWord(status);
         return { title, detail: pr(statusDetail), statusDetail, button: "Not now" };
       }
       if (step.cell === "C6b") return { title, detail: pr() };
-      const failed = pullRequestChecks(change) === "failing";
+      const required = requiredChecksOf(side);
+      const failed =
+        required === undefined
+          ? pullRequestChecks(change) === "failing"
+          : required.failed.length > 0;
       const handoff = change.checksGivenUp != null && readerWords.isAuthor;
       return failed
         ? {
             title,
-            detail: pr(handoff ? `Tell ${mateName} what to change` : undefined),
+            detail: pr(
+              handoff
+                ? `Tell ${mateName} what to change`
+                : required === undefined
+                  ? undefined
+                  : `${repoListWords(required.failed)} failed`,
+            ),
             ...(handoff ? { button: "Review" as const } : {}),
           }
         : {
             title,
             detail: pr(
-              pullRequestChecks(change) === "pending"
-                ? "required checks running"
-                : "required checks have not passed",
+              required !== undefined
+                ? `waiting for ${repoListWords(required.waiting)}`
+                : pullRequestChecks(change) === "pending"
+                  ? "required checks running"
+                  : "required checks have not passed",
             ),
           };
     }

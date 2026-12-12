@@ -24,6 +24,7 @@ import {
   UNARCHIVE_ON_GITHUB,
 } from "../standingTable.ts";
 import { mergedInWords } from "../mergeRefusal.ts";
+import { requestedChangesOf, requiredChecksOf } from "../githubWait.ts";
 import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
 import { gitStageForMerge, stageLine, type StageStanding } from "./stageLine.ts";
 import { workAftermath, type ChangeWrite } from "./workDrop.ts";
@@ -831,16 +832,21 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     // The pull request of the change's first repository that has one, as HQ's task fields say.
     const pullRequest = repos.find((entry) => entry.pullRequest !== undefined)?.pullRequest;
     const url = pullRequest?.url;
-    if (waiting === "review")
+    if (waiting === "review") {
+      // A review that asked for changes opens on its own page, where GitHub names who asked.
+      const requested = requestedChangesOf(change);
       return cell(
         "C6b",
-        {},
+        { requested },
         primary(
-          url === undefined
-            ? undefined
-            : offered("open-pr", "Open the pull request", { kind: "open", url }),
+          requested?.url !== undefined
+            ? offered("open-review", "Open the review", { kind: "open", url: requested.url })
+            : url === undefined
+              ? undefined
+              : offered("open-pr", "Open the pull request", { kind: "open", url }),
         ),
       );
+    }
     if (waiting === "base") {
       // A change with a base touches one repository, its base's (HQ's `base_one_repo`).
       const repo = repos[0]?.repo;
@@ -863,9 +869,16 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     }
     if (waiting === "checks") {
       const checks = new Set(repos.map((entry) => entry.pullRequest?.checks));
+      // HQ names the required checks not passed: only a failed one of them is a failure, never an
+      // optional check's; without the names the pull requests' aggregate speaks.
+      const required = requiredChecksOf(change);
       return cell(
         "C6",
-        { taken: checks.has("pending"), checksFailed: checks.has("failing") },
+        {
+          taken: checks.has("pending"),
+          checksFailed: required === undefined ? checks.has("failing") : required.failed.length > 0,
+          ...(required === undefined ? {} : { required }),
+        },
         writesWith(),
       );
     }

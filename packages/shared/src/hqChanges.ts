@@ -390,6 +390,31 @@ export const HqMergeRefusal = Schema.Struct({
 });
 export type HqMergeRefusal = typeof HqMergeRefusal.Type;
 
+/**
+ * A GitHub review that asked for changes at the published head (HQ's `githubReview` on a wait for
+ * review): `said` is the latest such review's words ("" when it had none), `url` its page on
+ * GitHub, which names who wrote it. Absent while no review was given.
+ * The state stays an open string, so a newer HQ's word keeps the change readable.
+ */
+const HqGithubReview = Schema.Struct({
+  state: Schema.String,
+  said: Schema.String,
+  url: Schema.optionalKey(Schema.String),
+});
+export type HqGithubReview = typeof HqGithubReview.Type;
+
+/**
+ * A required GitHub check that has not passed at the head a Merge would merge (HQ's
+ * `requiredChecks` on a wait for checks): `failed` where GitHub reports it failed, `waiting` where
+ * it runs or never reported. Optional checks are never listed.
+ */
+const HqRequiredCheck = Schema.Struct({
+  repo: RepoName,
+  name: Schema.String,
+  state: Schema.String,
+});
+export type HqRequiredCheck = typeof HqRequiredCheck.Type;
+
 const UnknownStanding = Schema.Struct({ kind: Schema.Literal("unknown") });
 // Keep the change readable when HQ introduces a standing this client cannot act on.
 const UnrecognizedStanding = Schema.Struct({ kind: Schema.String }).pipe(
@@ -505,10 +530,14 @@ export const HqAcceptedChangeStanding = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("github-wait"),
     reason: Schema.Literals(["checks", "review"]),
+    githubReview: Schema.optionalKey(HqGithubReview),
+    requiredChecks: Schema.optionalKey(Schema.Array(HqRequiredCheck)),
   }),
   Schema.Struct({
     kind: Schema.Literal("merge-waits"),
     reason: Schema.Literals(["checks", "review", "base"]),
+    githubReview: Schema.optionalKey(HqGithubReview),
+    requiredChecks: Schema.optionalKey(Schema.Array(HqRequiredCheck)),
   }),
   Schema.Struct({ kind: Schema.Literal("not-merged"), reason: Schema.String, notice: Notice }),
   Schema.Struct({
