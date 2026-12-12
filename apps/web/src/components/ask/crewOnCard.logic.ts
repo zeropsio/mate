@@ -246,8 +246,14 @@ export interface CrewOnCard {
   /** Its short word on the card's folded row. */
   readonly word: string | null;
   /**
-   * The task ended with the crew and no Draft: the card is its ended row, saying how in a word
-   * (Stopped, Finished, Crew removed).
+   * Its run is over and no Draft carries the task on: how it ended and when ("Stopped 11:42 AM").
+   * Nobody has the task, so no stop of its path is lit, folded or open; the words stand under the
+   * path behind the struck glyph.
+   */
+  readonly over: string | null;
+  /**
+   * Over with nothing left for the reader: the card is its ended row, saying `over` (Stopped,
+   * Finished, Crew removed, Not now).
    */
   readonly ended: string | null;
   /** Its crew was removed: nothing of the crew is left to open or press. */
@@ -322,6 +328,7 @@ const base = (name: string): CrewOnCard => ({
   unfolds: false,
   report: null,
   word: null,
+  over: null,
   ended: null,
   gone: false,
 });
@@ -498,6 +505,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
       gone: true,
       end: run?.meter == null ? null : { kind: "meter", meter: run.meter },
       report: run?.end ?? null,
+      over: ended,
       ended,
       word: ended,
     };
@@ -508,6 +516,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
       ...base(proposal?.name ?? ""),
       leads: false,
       gone: true,
+      over: input.putOff,
       ended: input.putOff,
       word: input.putOff,
     };
@@ -656,9 +665,11 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
   }
   const waits = run.waits !== null || run.reply !== null;
   const leads = !over || waits || run.phase === "stopped";
-  const ended = run.row
-    ? dated(run.standing ?? run.end?.verdict ?? run.phaseWords ?? "", input.endedWhen)
-    : null;
+  // Over, it says how it ended and when, whether or not something of it still waits on the reader.
+  const how = run.standing ?? run.end?.verdict ?? run.phaseWords ?? "";
+  const ended = over ? dated(how, input.endedWhen) : null;
+  // Said once: a notice that only repeats how it ended is not said again under it.
+  const said = notice !== null && notice.words.replace(/\.$/u, "") === how ? null : notice;
   const presses = [
     quiet(run.press, "primary"),
     quiet(run.beside, "secondary"),
@@ -682,8 +693,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
       (run.phase === "running" && !waits),
     waits,
     failed: notice?.tone === "failed",
-    // An ended task opened again says how it ended where its presses stood.
-    notice: notice ?? (ended === null ? null : { tone: "quiet", words: `${ended}.`, face: null }),
+    notice: ended === null ? notice : said,
     presses,
     reply:
       run.reply === null
@@ -697,8 +707,9 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
     menu: run.menu,
     unfolds: run.unfolds,
     word: rowWord(run, notice),
+    over: ended,
     // Over with nothing left for the reader: the task's ended row, where no Draft carries it on.
-    ended,
+    ended: run.row ? ended : null,
   };
 }
 

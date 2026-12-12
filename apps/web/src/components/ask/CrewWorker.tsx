@@ -28,6 +28,7 @@ import { Dot } from "../ui/dot";
 import { Input } from "../ui/input";
 import { Kbd } from "../ui/kbd";
 import { Spinner } from "../ui/spinner";
+import { StopGlyph } from "../ui/stops";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewFace } from "../zerops/crew/CrewFace";
@@ -216,11 +217,25 @@ const NOTICE_INK: Readonly<Record<CrewRunTone, string>> = {
   near: "text-status-attention-text",
 };
 
-/** The crew's one line of words, and under it what the card says quietly. */
+/**
+ * The crew's words: how its run ended, behind the struck glyph a task nobody has wears; its one
+ * line where words add something; and under it what the card says quietly.
+ */
 export function CrewWords({ crew }: { readonly crew: CrewOnCard }) {
-  if (crew.notice === null && crew.notes.length === 0) return null;
+  if (crew.over === null && crew.notice === null && crew.notes.length === 0) return null;
   return (
     <div className="grid min-w-0 gap-1">
+      {crew.over === null ? null : (
+        <Text
+          className="flex min-w-0 items-center gap-1.5"
+          data-crew-over=""
+          render={<p />}
+          variant="remark"
+        >
+          <StopGlyph ended label={crew.over} stop={0} />
+          <span className="min-w-0 truncate">{crew.over}</span>
+        </Text>
+      )}
       {crew.notice === null ? null : (
         <p
           className={cn("line-clamp-3 min-w-0 text-body", NOTICE_INK[crew.notice.tone])}

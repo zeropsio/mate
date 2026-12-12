@@ -343,7 +343,9 @@ function MinimisedCard({
           )}
         >
           <StopGlyph
-            label={name}
+            // Over with its crew, it wears the struck glyph its ended row does.
+            ended={crew !== undefined && crew.over !== null}
+            label={crew?.over ?? name}
             stop={(crew?.offered === true ? 0 : model.at + 1) as StopIndex}
             tone={crew?.failed === true ? "failed" : glyphTone(model.tone)}
             waits={leads ? crew.waits : waits === true && !model.mateAtIt}
@@ -658,7 +660,8 @@ function OpenCard({
   const line = said ?? (held === undefined ? undefined : { line: held, failed: false });
   const hasNext =
     (leads &&
-      (crew.notice !== null ||
+      (crew.over !== null ||
+        crew.notice !== null ||
         crew.notes.length > 0 ||
         crew.reply !== null ||
         crew.presses.length > 0)) ||
@@ -719,7 +722,8 @@ function OpenCard({
             </div>
           </div>
           <Path
-            at={crew?.offered === true ? null : model.at}
+            // Nobody has it, proposed or over with its crew: no stop is lit.
+            at={crew !== undefined && (crew.offered || crew.over !== null) ? null : model.at}
             pulse={(leads ? crew.pulse : model.pulse) || pressing}
             tips={model.tips}
             tone={crew?.failed === true ? "failed" : model.tone}

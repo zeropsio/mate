@@ -79,6 +79,7 @@ export function CrewChangeSheet({
   const run = crew.progress;
   // What the card says and offers; with nothing of either, no room is held for it.
   const says =
+    crew.over !== null ||
     crew.notice !== null ||
     crew.notes.length > 0 ||
     crew.limits !== null ||
@@ -113,7 +114,7 @@ export function CrewChangeSheet({
           <>
             <WorkPath
               app={app}
-              at={crew.offered ? null : 0}
+              at={crew.offered || crew.over !== null ? null : 0}
               failed={crew.failed}
               mate={mate}
               pulse={crew.pulse}

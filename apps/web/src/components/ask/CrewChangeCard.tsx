@@ -102,6 +102,7 @@ export function CrewChangeCard({
   const shown = useMemo(
     (): CrewOnCard => ({
       ...crew,
+      over: carried ? null : crew.over,
       ended: carried ? null : crew.ended,
       // With no Draft to lead it, the card says only what its crew does.
       leads: crew.leads || !carried,
