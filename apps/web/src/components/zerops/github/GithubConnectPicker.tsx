@@ -69,6 +69,7 @@ import {
   freshNames,
   type GithubTrip,
   githubTrip,
+  heldOutOfReach,
   heldRepository,
   installWay,
   NEW_REPOSITORY,
@@ -669,6 +670,7 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
     ({ body, foot, card } = pickStep({
       ...props,
       accounts,
+      outOfReach: heldOutOfReach(accounts, entry?.remote == null ? null : held),
       account,
       rows,
       picked,
@@ -820,6 +822,8 @@ function pickStep(
     readonly onAdd: () => void;
     readonly onToken: () => void;
     readonly onConnect: () => void;
+    /** A reconnect whose repository no account reaches any more (`heldOutOfReach`). */
+    readonly outOfReach: ReturnType<typeof heldOutOfReach>;
   },
 ): StepParts {
   const { apps, accounts, account, rows, picked, repo, orgName, nameOf, actions } = input;
@@ -971,6 +975,25 @@ function pickStep(
     body: (
       <>
         {returnedNote}
+        {/* A reconnect whose repository no account reaches any more says it first, with its way back. */}
+        {input.outOfReach === null ? null : (
+          <Alert surface="tint" variant="warning">
+            <span>
+              {repo} goes to {input.outOfReach.repository}, which Mate can't reach any more.{" "}
+              {input.outOfReach.account === null ? (
+                <InlineButton disabled={input.authority !== null} onClick={input.onAdd}>
+                  Add {input.outOfReach.repository.split("/")[0]} on GitHub
+                </InlineButton>
+              ) : (
+                <span onClickCapture={actions.leaving}>
+                  <OutLink href={input.outOfReach.account.installation.manageUrl}>
+                    Let Mate reach it again on GitHub
+                  </OutLink>
+                </span>
+              )}
+            </span>
+          </Alert>
+        )}
         {freshHere === 0 || account === null ? null : (
           <Alert surface="tint" variant="success">
             {account.account} is added ·{" "}

@@ -221,7 +221,34 @@ export function pickerRepositories(input: {
   );
 }
 
-/** The account the picker opens on: the one holding the suggestion or new arrivals, else the first. */
+/**
+ * The repository a reconnect is about where none of the accounts' installations reaches it any
+ * more (GitHub's lost connection: its account took the app's access away, or never added the app),
+ * with the account that holds it where the picker lists that account. The picker says it first,
+ * and where to give Mate's app its access again; `null` where nothing is held or a listed account
+ * reaches it.
+ */
+export function heldOutOfReach(
+  accounts: ReadonlyArray<PickerAccount>,
+  held: string | null,
+): { readonly repository: string; readonly account: PickerAccount | null } | null {
+  if (held === null) return null;
+  const name = held.toLowerCase();
+  const reached = accounts.some((each) =>
+    each.reach.some(({ repository }) => repository.fullName.toLowerCase() === name),
+  );
+  if (reached) return null;
+  const owner = name.split("/")[0];
+  return {
+    repository: held,
+    account: accounts.find((each) => each.account.toLowerCase() === owner) ?? null,
+  };
+}
+
+/**
+ * The account the picker opens on: the one holding the suggestion, else the account the held
+ * repository is on where none reaches it (`heldOutOfReach`), else new arrivals, else the first.
+ */
 export function openingAccount(
   accounts: ReadonlyArray<PickerAccount>,
   input: {
@@ -236,6 +263,7 @@ export function openingAccount(
     (input.held === null
       ? undefined
       : has((repository) => repository.fullName.toLowerCase() === input.held!.toLowerCase())) ??
+    heldOutOfReach(accounts, input.held)?.account?.account ??
     has((repository) => input.fresh.has(repository.fullName.toLowerCase())) ??
     has(
       (repository) =>

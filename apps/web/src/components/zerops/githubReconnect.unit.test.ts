@@ -1,0 +1,61 @@
+import { expect, it } from "vite-plus/test";
+
+import { heldOutOfReach, openingAccount, pickerAccounts } from "./github/githubConnect.logic";
+
+const app = {
+  appId: 7,
+  name: "Mate",
+  slug: "mate",
+  owner: "tea-co",
+  ownerType: "Organization",
+  botLogin: "mate[bot]",
+  setUpBy: "u-dana",
+  setUpAt: "2026-11-01T08:00:00.000Z",
+  public: true,
+  installUrl: "https://github.com/apps/mate/installations/new",
+  appUrl: "https://github.com/apps/mate",
+  installTrip: true,
+  unanswered: 0,
+} as const;
+
+const installation = (account: string, repositories: ReadonlyArray<string>) =>
+  ({
+    installationId: account.length,
+    appId: 7,
+    account,
+    accountType: "Organization",
+    standing: "accepted",
+    addedBy: "u-dana",
+    manageUrl: `https://github.com/organizations/${account}/settings/installations/1`,
+    createsRepositories: false,
+    repositories: repositories.map((name, id) => ({
+      id,
+      fullName: `${account}/${name}`,
+      private: true,
+      defaultBranch: "main",
+      usedBy: null,
+    })),
+  }) as const;
+
+// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts |   if (reached) return null; →   if (!reached) return null;
+it("MN-REACHAGAIN: Reconnecting a repository whose account no longer gives Mate's app access to it opens on that account and says the repository first, with where to give access again; one an account still reaches is listed as ever; breaks: Reconnect GitHub opens a picker that never mentions the repository that was connected", () => {
+  const accounts = pickerAccounts(
+    {
+      kind: "ready",
+      apps: [app],
+      installations: [installation("bakery", ["site"]), installation("tea-co", ["noola"])],
+    },
+    "u-dana",
+    [],
+  );
+  const lost = "tea-co/shop";
+  expect({
+    opens: openingAccount(accounts, { repo: "appdev", held: lost, fresh: new Set() }),
+    says: heldOutOfReach(accounts, lost)?.account?.installation.manageUrl ?? null,
+    reached: heldOutOfReach(accounts, "tea-co/noola"),
+  }).toEqual({
+    opens: "tea-co",
+    says: "https://github.com/organizations/tea-co/settings/installations/1",
+    reached: null,
+  });
+});
