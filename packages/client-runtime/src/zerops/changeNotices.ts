@@ -1,14 +1,14 @@
 import type { ChangeLink, HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
 import { buildProgress } from "./buildProgress.ts";
 import { isRecipeChange } from "./projectFlow.ts";
-import type { BuildState } from "./buildWords.ts";
+import type { BuildState, PreviewBuildOrigin } from "./buildWords.ts";
 import { unnamedStandingReader } from "./standingReader.ts";
 import { changeWorkStep } from "./work/workStep.ts";
 
 type FailedBuild = Extract<BuildState, { kind: "failed" }>;
 
 interface PreviewFailure {
-  readonly origin: "accept" | "rebuild";
+  readonly origin: PreviewBuildOrigin;
   readonly state: FailedBuild;
 }
 
@@ -18,7 +18,7 @@ export function previewBuildFailure(build: NonNullable<HqChange["previewBuild"]>
   const step = part ?? buildProgress(build.steps).find((result) => result.state === "failed");
   const reason = part?.reason ?? build.reason;
   return {
-    origin: build.origin === "rebuild" ? "rebuild" : "accept",
+    origin: build.origin,
     state: {
       kind: "failed",
       ...(step === undefined

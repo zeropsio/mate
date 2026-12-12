@@ -646,7 +646,8 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     if (
       (change?.kind === "rebuild-failed" || ask === "rebuild") &&
       draft?.kind !== "ready" &&
-      draft?.kind !== "accepting"
+      draft?.kind !== "accepting" &&
+      draft?.kind !== "checking"
     ) {
       const again = write("rebuild");
       const unavailable = build?.origin === "rebuild" && build.state === "unavailable";
@@ -665,7 +666,12 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       }
       return cell("C10", {}, writesWith(fix ?? (ask === "rebuild" ? again : undefined)));
     }
-    if (busy.includes("preview") || draft?.kind === "accepting" || change?.kind === "rebuilding") {
+    if (
+      busy.includes("preview") ||
+      draft?.kind === "accepting" ||
+      draft?.kind === "checking" ||
+      change?.kind === "rebuilding"
+    ) {
       const index = build?.steps?.findIndex(({ state }) => state === "started") ?? -1;
       const progress =
         index < 0 || build?.steps === undefined

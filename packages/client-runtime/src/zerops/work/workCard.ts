@@ -671,7 +671,12 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   const release = carryingRelease(record.work, change.nextRelease);
   // A check runs where HQ says one does (the Accept's answer, an open build) or one of its parts is
   // under way; with no build at all its one part only waits, and nothing runs.
-  const checking = checkRuns || change.check.some((part) => part.state === "running");
+  // HQ's stage check of a described revision is the Draft's, never an accepted version's check.
+  const stageChecking = record.standing?.draft?.kind === "checking";
+  const { checkFrom } = runningCheck(record);
+  const describing = stageChecking || record.previewBuild?.origin === "describe";
+  const checking =
+    checkRuns || (!describing && change.check.some((part) => part.state === "running"));
   switch (state) {
     // A work HQ has not stood anywhere draws no stop and no step.
     case undefined:
@@ -714,6 +719,15 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
               ? {}
               : { includes: change.includes }),
             ...(change.hold?.failed === true ? { hold: change.hold } : {}),
+            ...(stageChecking
+              ? {
+                  stageCheck: {
+                    check: change.check,
+                    ...(checkFrom === undefined ? {} : { checkFrom }),
+                    ...(change.mayStop === true ? { mayStop: true } : {}),
+                  },
+                }
+              : {}),
           };
     case "checked":
       // HQ calls a work checked from its Accept on: while its Preview check runs it stands at
@@ -907,8 +921,11 @@ function runningCheck(change: WorkChangeRecord): { checkFrom?: string; mainMoved
   };
 }
 
+/** Whether its Accept's or a Rebuild's check runs: never HQ's stage check of a Draft (`describe`). */
 function previewRuns(change: WorkChangeRecord): boolean {
-  const state = change.previewBuild?.state;
+  const build = change.previewBuild;
+  if (build?.origin === "describe") return change.standing?.draft?.kind === "accepting";
+  const state = build?.state;
   return change.standing?.draft?.kind === "accepting" || state === "queued" || state === "building";
 }
 

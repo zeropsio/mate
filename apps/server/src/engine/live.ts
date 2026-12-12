@@ -289,45 +289,6 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         return itemId === undefined ? undefined : { conversationId: conversation, itemId };
       }).pipe(Effect.orElseSucceed(() => undefined));
 
-    const admitted: MateEngineService["admitted"] = Effect.scoped(
-      Effect.gen(function* () {
-        const admission = conversations.updateAdmission;
-        if (admission === undefined) return;
-        // Subscribed before the first read: an opening between the two is not missed.
-        const { changes } = yield* admission.subscribeChanges;
-        if (!(yield* admission.closed)) return;
-        yield* changes.pipe(
-          Stream.mapEffect(() => admission.closed),
-          Stream.takeUntil((closed) => !closed),
-          Stream.runDrain,
-        );
-      }),
-    );
-
-    const callsOf: MateEngineService["callsOf"] = (find) =>
-      sql<{
-        readonly item_id: string;
-        readonly conversation_id: string;
-        readonly at: number;
-        readonly provider_turn_id: string | null;
-      }>`
-        SELECT i.item_id, i.conversation_id, i.at, r.provider_turn_id FROM engine_item i
-        LEFT JOIN engine_run r ON r.run_id = i.run_id
-        WHERE i.kind = 'call' AND i.at BETWEEN ${find.from} AND ${find.to}
-          AND json_extract(i.body_json, '$.tool.name') = ${find.toolName}
-        ORDER BY i.at
-      `.pipe(
-        Effect.map((rows) =>
-          rows.map((row) => ({
-            conversationId: ConversationId.make(row.conversation_id),
-            itemId: row.item_id,
-            at: row.at,
-            providerTurnId: row.provider_turn_id ?? undefined,
-          })),
-        ),
-        Effect.orElseSucceed(() => []),
-      );
-
     const callData: MateEngineService["callData"] = (conversationId, find) =>
       ("itemIds" in find
         ? find.itemIds.length === 0
@@ -668,8 +629,6 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       callProgress,
       itemOfCall,
       callData,
-      callsOf,
-      admitted,
       askedIn,
       lastDrawn,
       runOf,

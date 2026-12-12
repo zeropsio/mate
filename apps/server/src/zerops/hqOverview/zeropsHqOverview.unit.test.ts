@@ -371,6 +371,23 @@ it("HO51: The overview says the Mate builds previews at protocol 3 while its zcp
   }).toStrictEqual({ pools: 3, noWake: 1 });
 });
 
+// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | if (pools && capabilities.includes("previews-check")) return MATE_PREVIEWS_PROTOCOL.check; → if (pools) return MATE_PREVIEWS_PROTOCOL.check;
+it("HO-STAGECHECK: The overview says the Mate builds previews at protocol 4 only while its zcp lists previews-check beside previews, previews-wake and pools-sleep; breaks: HQ queues a stage check of a described revision for a Mate whose zcp cannot run it, or never queues one, so a Draft that breaks its stage reads ready", () => {
+  const protocolOf = (capabilities: ReadonlyArray<string>) =>
+    zcpPreviewsProtocol({
+      installed: "1.0.0",
+      latest: "1.0.0",
+      contract: 2,
+      updateAvailable: false,
+      checkedAt: "2026-12-12T10:00:00Z",
+      capabilities,
+    });
+  expect({
+    check: protocolOf(["previews", "previews-wake", "pools-sleep", "previews-check"]),
+    pools: protocolOf(["previews", "previews-wake", "pools-sleep"]),
+  }).toStrictEqual({ check: 4, pools: 3 });
+});
+
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | ({ role, count }) → ({ role, count: 1 })
 it("HO39: HQ is told how many connections are open in the Mate by the role each holds and how many entries the Mate itself refused by code with the last one's time, eight rows of each at most, and never who; breaks: HQ's operator cannot see that people are in a Mate or that it turns them away, or a person's id leaves the Mate in a report", () => {
   const cases = [
@@ -1134,7 +1151,6 @@ type ZcpStandUp = NonNullable<ZcpStatus["standup"]>;
 
 const zcpStandUp = (state: ZcpStandUp["state"], extra: Partial<ZcpStandUp> = {}): ZcpStatus => ({
   runtimes: undefined,
-  checks: [],
   standup: {
     state,
     phase: "",
@@ -1246,7 +1262,7 @@ it("HO36: HQ is told how zcp's stand-up of the Mate stands, running, done or fai
     { label: "unreadable", status: null, expected: null },
     {
       label: "no stand-up",
-      status: { runtimes: undefined, standup: undefined, checks: [] },
+      status: { runtimes: undefined, standup: undefined },
       expected: null,
     },
     { label: "idle", status: zcpStandUp("idle"), expected: null },

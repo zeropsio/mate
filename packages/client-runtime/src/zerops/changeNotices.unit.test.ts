@@ -43,7 +43,7 @@ it("ZV282: A conversation can only show notices from its own reader-visible HQ c
   expect(changeNoticeRows([{ ...N.merged, ...L.unknownChange }], "mate")).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeNotices.ts | origin: build.origin === "rebuild" ? "rebuild" : "accept", → origin: build.origin === "accept" ? "rebuild" : "accept",
+// witness: packages/client-runtime/src/zerops/changeNotices.ts |     origin: build.origin, →     origin: "accept",
 it("ZV429: A failed build points chat to the current main only when it was a try on today's main.", () => {
   const { previewBuild } = failedTryOnMain;
   for (const [origin, expected] of [

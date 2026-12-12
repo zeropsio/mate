@@ -512,6 +512,8 @@ function standingSheetWords(
     case "C2":
       if (draft?.kind === "accepting")
         return { title, detail: `Putting ${label} on the Preview`, button: "Stop" };
+      if (draft?.kind === "checking")
+        return { title, detail: `Checking ${label} on the Preview`, button: "Stop" };
       return {
         title,
         detail: missedFirst(status.sentence),

@@ -56,7 +56,7 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ""
 /** `payload.zeropsStandUp` of a progress row, read tolerantly; `undefined` when it is none. */
 export function readStandUpProgress(payload: unknown): StandUpProgress | undefined {
   const progress = record(record(payload)?.["zeropsStandUp"]);
-  // A Draft's stage check rides the same relay (`checkProgress.ts`): no stand-up of its own.
+  // A Draft's stage check once rode the same relay (HQ's now): an old row of one is no stand-up.
   if (progress === undefined || "check" in progress) return undefined;
   const services = Array.isArray(progress["services"]) ? progress["services"] : [];
   return {

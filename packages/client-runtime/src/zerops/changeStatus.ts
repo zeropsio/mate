@@ -3,7 +3,7 @@ import type { HqChange, StopBuildPin } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import { buildProgress, previewBuildInProgress } from "./buildProgress.ts";
-import { buildWords, type BuildState } from "./buildWords.ts";
+import { buildWords, type BuildState, type PreviewBuildOrigin } from "./buildWords.ts";
 import { stopPreviewBuildPin } from "./changeAct.ts";
 import type { HqDeliveryEnvironment } from "./hq/environments.ts";
 import {
@@ -219,7 +219,7 @@ function previewBuildState(
   facts: StandingFacts | undefined,
   reader: StandingReader,
 ):
-  | { readonly origin: "accept" | "rebuild"; readonly state: Exclude<BuildState, { kind: "live" }> }
+  | { readonly origin: PreviewBuildOrigin; readonly state: Exclude<BuildState, { kind: "live" }> }
   | undefined {
   const { cell } = step;
   const draft = change.standing?.draft;
@@ -231,8 +231,11 @@ function previewBuildState(
   const rebuildFailed = cell === "C10" || cell === "C10-unavailable";
   const unstated = draft == null && side == null;
   const rebuild = rebuilding || rebuildFailed || (unstated && build?.origin === "rebuild");
-  const origin = rebuild ? "rebuild" : "accept";
-  const accepting = draft?.kind === "accepting";
+  // HQ's stage check of a described revision runs as a build of its own origin, and stands its
+  // Draft at checking while it is open, as an Accept's stands it at accepting.
+  const describe = !rebuild && (draft?.kind === "checking" || build?.origin === "describe");
+  const origin: PreviewBuildOrigin = rebuild ? "rebuild" : describe ? "describe" : "accept";
+  const accepting = draft?.kind === "accepting" || draft?.kind === "checking";
   if (
     cell === "D6" ||
     draft?.kind === "failed" ||

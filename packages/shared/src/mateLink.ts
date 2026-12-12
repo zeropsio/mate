@@ -107,9 +107,10 @@ export type UpValueKind = "summary" | "operator" | "health" | "attention" | "inv
  * builds them; from `wake` it also relays HQ's `wake`, and its zcp puts unused previews to sleep and
  * wakes them on it (zcp `docs/spec-mate.md` §2.8e); from `pools` its zcp also puts unused dev pools
  * to sleep, waking a Draft's dev copies on a wake of its change, and the Mate says in its state
- * file whether a turn runs (§2.8f).
+ * file whether a turn runs (§2.8f); from `check` it also runs HQ's stage check of a described
+ * revision (a Preview build of origin `describe`) and keeps no check of its own.
  */
-export const MATE_PREVIEWS_PROTOCOL = { build: 1, wake: 2, pools: 3 } as const;
+export const MATE_PREVIEWS_PROTOCOL = { build: 1, wake: 2, pools: 3, check: 4 } as const;
 /**
  * The changes protocols of the Mate's server and its zcp: `numbers` (1) while they name a change by its
  * application's number alone (zcp lists `change-numbers`), and HQ serves them every route of a change

@@ -48,8 +48,6 @@ import { mateTurnsAtWork } from "./atWork.ts";
 import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
-import { stageCheckOf } from "./stageCheck.ts";
-import type { StageCheck } from "../../../zerops/activity/checkProgress.ts";
 import { setupChangeOf, workChangesOf } from "./workReading.ts";
 import {
   changeSheetSourcesOf,
@@ -648,21 +646,6 @@ export const previewCheckUsual: Projection<PreviewRepoKey, number | undefined> =
     previewCheckUsualMs(read.derived(hqAppDetail, { orgId, appId }).changes, repo),
   equals: (before, after) => before === after,
   demand: (_read, { appId }) => [{ family: "hqAppDetail", ownerId: appId }],
-};
-
-/**
- * The check a Draft's Mate runs on its stage before the Draft is ready, live from the conversation
- * whose call started it (`stageCheckOf`); `undefined` while none runs there.
- */
-export const draftStageCheck: Projection<
-  { readonly environmentId: string; readonly conversationId: string; readonly number: number },
-  StageCheck | undefined
-> = {
-  name: "draftStageCheck",
-  keyOf: ({ environmentId, conversationId, number }) =>
-    JSON.stringify([environmentId, conversationId, number]),
-  derive: stageCheckOf,
-  equals: sameValue,
 };
 
 /** Whether a Mate's current Work (HQ's selection) failed, as every surface of the Mate says it. */

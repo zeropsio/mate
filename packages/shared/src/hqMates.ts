@@ -39,7 +39,7 @@ export const MateSummaryIdentity = Schema.Struct({
   board: OverviewIdentity.fields.board,
   /**
    * The previews it builds, by protocol: from `MATE_PREVIEWS_PROTOCOL.wake` it wakes asleep ones,
-   * from `pools` asleep dev copies too.
+   * from `pools` asleep dev copies too, from `check` HQ's stage checks of described revisions.
    */
   previews: OverviewIdentity.fields.previews,
 });

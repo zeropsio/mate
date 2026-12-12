@@ -305,7 +305,11 @@ const HqPreviewBuild = Schema.Struct({
    * taken.
    */
   repos: Schema.Array(Schema.Struct({ repo: RepoName, head: Sha, main: Schema.optionalKey(Sha) })),
-  origin: Schema.Literals(["accept", "rebuild"]),
+  /**
+   * What queued it: an Accept, a Rebuild, or HQ's stage check of a described revision that changes
+   * a stage definition (`describe`: no Acceptance, no version).
+   */
+  origin: Schema.Literals(["accept", "rebuild", "describe"]),
   version: Schema.optionalKey(HqAcceptedVersionNumber),
   state: HqPreviewBuildState,
   /** The Zerops user who stopped this build, when recorded. */
@@ -451,6 +455,19 @@ export const HqDraftStanding = Schema.Union([
     reason: Schema.Literal("unavailable"),
     retryAt: Instant,
     note: AcceptanceNote,
+  }),
+  // HQ's stage check of this revision (a Preview build of origin `describe`) is queued or building:
+  // Accept waits for it.
+  Schema.Struct({ kind: Schema.Literal("checking"), reason: Schema.Literal("building") }),
+  Schema.Struct({
+    kind: Schema.Literal("checking"),
+    reason: Schema.Literal("waiting"),
+    wait: Schema.Literal("offline"),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("checking"),
+    reason: Schema.Literal("unavailable"),
+    retryAt: Instant,
   }),
   // HQ transfers open code changes with a personal Mate. Blocked describes included work.
   Schema.Struct({

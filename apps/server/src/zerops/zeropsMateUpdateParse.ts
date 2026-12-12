@@ -36,13 +36,16 @@ export interface MateStatusResult {
  * The previews protocol zcp's capabilities allow (spec-mate §2.8e, "Who builds previews"): it
  * builds a change's previews in services of its own (`previews`), also puts them to sleep and
  * wakes them (`previews-wake` beside it), and also its dev pools (`pools-sleep` beside both,
- * §2.8f), which this server feeds the state file's `turn`; none where it lists no `previews`.
+ * §2.8f), which this server feeds the state file's `turn`, and also HQ's stage checks
+ * (`previews-check` beside all three), which leave the Mate no check of its own; none where it
+ * lists no `previews`.
  */
 export const zcpPreviewsProtocol = (status: MateStatusResult | undefined): number | undefined => {
   const capabilities = status?.capabilities ?? [];
   if (!capabilities.includes("previews")) return undefined;
-  if (capabilities.includes("previews-wake") && capabilities.includes("pools-sleep"))
-    return MATE_PREVIEWS_PROTOCOL.pools;
+  const pools = capabilities.includes("previews-wake") && capabilities.includes("pools-sleep");
+  if (pools && capabilities.includes("previews-check")) return MATE_PREVIEWS_PROTOCOL.check;
+  if (pools) return MATE_PREVIEWS_PROTOCOL.pools;
   return capabilities.includes("previews-wake")
     ? MATE_PREVIEWS_PROTOCOL.wake
     : MATE_PREVIEWS_PROTOCOL.build;

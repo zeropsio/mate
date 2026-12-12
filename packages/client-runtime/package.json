@@ -243,10 +243,6 @@
       "types": "./src/zerops/activity/attribution.ts",
       "default": "./src/zerops/activity/attribution.ts"
     },
-    "./zerops/activity/checkProgress": {
-      "types": "./src/zerops/activity/checkProgress.ts",
-      "default": "./src/zerops/activity/checkProgress.ts"
-    },
     "./zerops/activity/runningNow": {
       "types": "./src/zerops/activity/runningNow.ts",
       "default": "./src/zerops/activity/runningNow.ts"
