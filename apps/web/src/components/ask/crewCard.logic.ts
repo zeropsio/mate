@@ -181,7 +181,8 @@ export function crewCardHome(input: {
     body: ask.goal,
     title: crewGoalTitleOf(ask.goal),
   });
-  return withBuildersPlaced(withBrief(crew, goal.title, goal.text), input.places);
+  const named = ask.name === undefined ? crew : { ...crew, name: ask.name };
+  return withBuildersPlaced(withBrief(named, goal.title, goal.text), input.places);
 }
 
 /**

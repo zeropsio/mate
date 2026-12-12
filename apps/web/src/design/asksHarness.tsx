@@ -1182,6 +1182,7 @@ const CREW_ASK = parseCrewAsk(
 
 type CrewAskState =
   | "ready"
+  | "noSpend"
   | "job"
   | "edited"
   | "main"
@@ -1198,6 +1199,7 @@ type CrewAskState =
   | "off";
 const CREW_ASK_STATES: ReadonlyArray<readonly [CrewAskState, string]> = [
   ["ready", "Proposed"],
+  ["noSpend", "On an agent that reports no spend"],
   ["job", "A face's job open"],
   ["edited", "In the Crew tab (Edit)"],
   ["main", "Builds on main"],
@@ -1281,6 +1283,7 @@ const CREW_READER: ProcessReader = {
 };
 const CREW_STEP: Readonly<Record<Exclude<CrewAskState, "run" | "runReview">, CrewCardStep>> = {
   ready: { kind: "propose" },
+  noSpend: { kind: "propose" },
   job: { kind: "propose" },
   edited: { kind: "edited" },
   main: { kind: "propose" },
@@ -1345,7 +1348,10 @@ function CrewSetUp() {
                 step.kind === "use"
                   ? { budgetUsd: 20, timeLimitHours: 4, asksFirst: true }
                   : { budgetUsd: "unlimited", timeLimitHours: 2, asksFirst: true },
-              spend: { kind: "pick" },
+              spend:
+                state === "noSpend"
+                  ? { kind: "unkept", why: "Grok Build doesn't report what it spends." }
+                  : { kind: "pick" },
               onPick: NOTHING,
             }}
             line={

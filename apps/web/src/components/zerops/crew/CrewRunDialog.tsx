@@ -347,11 +347,9 @@ export function useCrewStartOptions(
 
 export function CrewStartFields(props: {
   readonly options: ReturnType<typeof useCrewStartOptions>;
-  /** A crewmate's agent doesn't report its spend: only *No limit* starts. */
-  readonly spendBlocker: string | null;
   /** The plan the usage stop watches (`crewPlanOf`). */
   readonly plan: string;
-  /** Whether money means anything for this crew (`crewMetered`): a plan crew has no spend row. */
+  /** The crew's logins as they bill (`crewMetered`): a plan's usage stop is offered by it. */
   readonly meter: CrewMeter;
   readonly hasLead: boolean;
   readonly mateName: string;
@@ -360,18 +358,15 @@ export function CrewStartFields(props: {
   return (
     <div className="flex flex-col">
       <div className="flex flex-col gap-2">
-        {crewShowsMoney(props.meter) ? (
-          <>
-            <LimitField
-              kind={draft.budget}
-              label={CREW_RUN_WORDS.spent}
-              onChange={chooseBudget}
-              prefix="$"
-              text={draft.budgetText}
-            />
-            <SpendBlocker words={props.spendBlocker} />
-          </>
-        ) : null}
+        {props.options.noBudget ? null : (
+          <LimitField
+            kind={draft.budget}
+            label={CREW_RUN_WORDS.spent}
+            onChange={chooseBudget}
+            prefix="$"
+            text={draft.budgetText}
+          />
+        )}
         <LimitField
           kind={draft.time}
           label={CREW_RUN_WORDS.after}
@@ -472,7 +467,6 @@ export function CrewStartBody(props: {
           meter={props.meter}
           options={options}
           plan={props.plan}
-          spendBlocker={props.spendBlocker}
         />
       </DialogPanel>
       <Foot error={props.error}>

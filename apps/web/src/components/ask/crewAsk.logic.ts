@@ -72,6 +72,8 @@ export interface CrewAsk {
   readonly key: string;
   /** A verb and its subject: "Set up a crew for the checkout". */
   readonly title: string;
+  /** The crew's own name, as its card and the Crew tab head it: "Checkout crew". */
+  readonly name: string | undefined;
   readonly why: string | undefined;
   /** What the crew builds and why, as the setup's goal says it. */
   readonly goal: string;
@@ -188,6 +190,7 @@ export function parseCrewAsk(source: string): CrewAsk | null {
   return {
     key: askKeyOf(source.trim()),
     title,
+    name: line(fields.name, LONGEST_NAME),
     why: text(fields.why, LONGEST_TEXT),
     goal,
     crew: crew as ReadonlyArray<CrewAskCrewmate>,
