@@ -443,6 +443,86 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (request.snapshot?.version === undefined && next === undefined) { → if (request.snapshot?.version === undefined && next?.revision === undefined) {
+it.effect(
+  "AD-ACCEPTKEEPS: A Draft's open read keeps its record while HQ's Accepted version that replaced it is read again, and then shows that version; breaks: a sheet blanks to Reading change… the moment its check passes",
+  () =>
+    Effect.gen(function* () {
+      const version = {
+        number: 1,
+        title: DRAFT_CHANGE.title,
+        heads: { web: HEAD },
+        acceptedAt: "2026-11-28T11:00:00Z",
+      };
+      const { branch: _branch, revision: _revision, ...published } = DRAFT_CHANGE;
+      const accepted = {
+        ...published,
+        ...standingLiterals.mergeableAuthor,
+        acceptedVersion: {
+          ...version,
+          repos: [
+            {
+              repo: "web",
+              head: HEAD,
+              main: "c".repeat(40),
+              builtTree: "d".repeat(40),
+              headRef: "refs/accepted/1",
+              builtRef: "refs/accepted/1/built",
+            },
+          ],
+          body: DRAFT_CHANGE.body,
+          text: DRAFT_CHANGE.revision.text,
+          buildId: "build-1",
+          latestBuildId: "build-1",
+          snapshot: { services: [], vaultDigest: "vault" },
+        },
+        updatedAt: version.acceptedAt,
+        versions: [version],
+      };
+      const decode = Schema.decodeUnknownEffect(ChangeMetadataResponse);
+      const review = {
+        mergeBase: null,
+        files: [],
+        filesTruncated: false,
+        conflictPaths: [],
+        commits: [],
+        commitsTruncated: false,
+      };
+      const draftAnswer = yield* decode({ change: DRAFT_CHANGE, review });
+      const acceptedAnswer = yield* decode({ change: accepted, review });
+      let metadata: Effect.Effect<ChangeMetadataResponse> = Effect.succeed(draftAnswer);
+      const orgId = "org";
+      const owner = changeReadOwner({ link: CHANGE_LINK });
+      const { store, fixture, link } = yield* opened(orgId, { metadata: () => metadata });
+      const release = link.demandDetail({ family: "hqChangeMetadata", ownerId: owner });
+      const read = () => hqChangeMetadata.derive(readsOfState(store.state()), { orgId, owner });
+      yield* settle;
+      yield* fixture.send(scopeReady(NAVIGATION));
+      yield* fixture.send(draftFrame([DRAFT_CHANGE]));
+      yield* fixture.send(scopeReady(APPLICATION_DETAIL));
+      yield* settle;
+      expect(read()).toMatchObject({
+        kind: "read",
+        detail: { change: { title: DRAFT_CHANGE.title } },
+      });
+
+      const answered = yield* Deferred.make<ChangeMetadataResponse>();
+      metadata = Deferred.await(answered);
+      yield* fixture.send(draftFrame([accepted], 2));
+      yield* settle;
+      expect(read()).toMatchObject({ kind: "read", refreshing: true });
+      yield* Deferred.succeed(answered, acceptedAnswer);
+      yield* settle;
+      expect(read()).toMatchObject({
+        kind: "read",
+        refreshing: false,
+        detail: { change: { acceptedVersion: { number: 1 } } },
+      });
+      release();
+      link.stop();
+    }),
+);
+
 // witness: packages/shared/src/hqChanges.ts | ? { ...change, may: [], asks: false, ...("next" in change ? { next: null } : {}) } → ? change
 it.effect(
   "AD96: An unknown standing remains readable as unknown with no presses or Needs you entry; breaks: a later Core can offer a press the page does not understand",

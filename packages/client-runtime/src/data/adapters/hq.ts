@@ -425,9 +425,10 @@ export function hqNavigationLink(options: {
       // A read still under way as the list first arrives was sent after it (`changesListed`).
       if (before === undefined && streamOf(store.state(), scope).phase === "baselining") continue;
 
-      // HQ can replace a visible Draft with an Accepted version or omit it when access ends.
-      // Discard the old private detail in the same publication as that change.
-      if (request.snapshot?.version === undefined && next?.revision === undefined) {
+      // HQ omits a change when the reader's access to it ends: discard its private detail in the
+      // same publication. A Draft HQ replaces with its Accepted version stays drawn while its
+      // record is read again, so its sheet never blanks to a read between the two.
+      if (request.snapshot?.version === undefined && next === undefined) {
         const held = read.fact("hqChangeMetadata", changeReadId(orgId, owner));
         if (held.kind === "known" && held.value.change.revision !== undefined)
           store.dispatch({ kind: "forget", scopes: [scope] });
