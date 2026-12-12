@@ -52,6 +52,7 @@ import {
   crewPieceWords,
   crewPossessive,
   crewReadyWords,
+  crewPlanLabel,
   crewRunKeepsWords,
   crewRunLimitParts,
   crewStoppedWords,
@@ -956,7 +957,10 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
             ? { kind: "money" as const, words: `$${options.budgetUsd}` }
             : null,
           crewShowsPlan(meter) && options.stopAtUsagePercent !== null
-            ? { kind: "plan" as const, words: `${options.stopAtUsagePercent} % of plan` }
+            ? {
+                kind: "plan" as const,
+                words: `${options.stopAtUsagePercent} % of ${crewPlanLabel(plan)}`,
+              }
             : null,
           options.timeLimitHours !== "unlimited"
             ? { kind: "time" as const, words: `${options.timeLimitHours} h` }

@@ -34,7 +34,7 @@ export function crewPlanOf(
 
 export interface CrewMeterRead {
   readonly meter: CrewMeter;
-  /** The plan the usage stop watches: "your Claude plan", else "your plan". */
+  /** The plan the usage stop watches: "your Claude plan", else "your AI subscription". */
   readonly plan: string;
 }
 

@@ -149,8 +149,11 @@ export interface CrewRunLimitPart {
 
 const LIMIT_LABEL = { money: "Spent", time: "Time" } as const;
 
-/** A plan as a limit's label names it: "your Claude plan" is "Claude plan", "your plan" "Plan". */
-const crewPlanLabel = (plan: string): string => {
+/**
+ * A plan as a limit's label names it: "your Claude plan" is "Claude plan", "your AI subscription"
+ * "AI subscription" — never "Plan" alone, which reads as the crew's plan of pieces beside it.
+ */
+export const crewPlanLabel = (plan: string = NEUTRAL_PLAN): string => {
   const bare = plan.replace(/^your /u, "");
   return bare.charAt(0).toUpperCase() + bare.slice(1);
 };
@@ -490,12 +493,12 @@ export const CREW_RUN_WORDS = {
   reading: "Reading the crew…",
 } as const;
 
-const NEUTRAL_PLAN = "your plan";
+const NEUTRAL_PLAN = "your AI subscription";
 
 /**
  * The plan whose limit the usage stop watches, by the crewmates' drivers: the one plan they all
  * run on — Claude's, ChatGPT's for Codex, Cursor's — else, across agents or for an agent that names
- * no plan, "your plan". `undefined`: a crewmate whose agent is not read yet.
+ * no plan, "your AI subscription". `undefined`: a crewmate whose agent is not read yet.
  */
 export function crewPlanWords(drivers: ReadonlyArray<string | undefined>): string {
   const [first, ...rest] = drivers;
@@ -1246,10 +1249,11 @@ export const CREW_WORDS = {
   mayUse: "This task may use",
   /** What each task holds, as the values row says it. */
   noLimit: "No limit",
-  asksFirst: "Asks first",
-  asksFirstTip: "The lead asks you before it starts a plan",
-  /** *Asks first* off, where the values are said rather than set (the Board's Take). */
-  startsWithoutAsking: "Starts without asking",
+  /** What it asks first, said on its switch: the lead's plan waits for the person's Accept. */
+  asksFirst: "Lead asks before building",
+  asksFirstTip: "The lead shows you its plan and builds once you accept it",
+  /** *Lead asks before building* off, where the values are said rather than set (the Board's Take). */
+  startsWithoutAsking: "Builds without asking",
   /** Beside a crew Take cannot give the task to now, why in a word or two. */
   takeOff: {
     atWork: "At work",
