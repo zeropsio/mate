@@ -974,11 +974,30 @@ export function tileRatio(ratio: number | null): number {
 /** A picture as the result shows it, with what it is in words: its tooltip's and the viewer's. */
 export type ResultPicture = OutcomePicture & { readonly label: string };
 
-/** "/status in the browser", "/ on iPhone 16", "/admin in the browser, failed", "home-mobile.png". */
+/** A platform subdomain, `<service>-<id>[-<port>].<region>.zerops.app`: its service names the site. */
+const ZEROPS_SUBDOMAIN = /^([a-z][a-z0-9]*)-[0-9a-f]{4}(?:-\d+)?\.[a-z0-9-]+\.zerops\.app$/u;
+
+/** The site a page is on, as a person names it: a platform address by its service, else its host. */
+function siteOf(picture: Extract<OutcomePicture, { kind: "check" }>): string | null {
+  if (!picture.page.endsWith(picture.caption)) return null;
+  const host = picture.page.slice(0, picture.page.length - picture.caption.length).split(":")[0]!;
+  if (host === "") return null;
+  return ZEROPS_SUBDOMAIN.exec(host)?.[1] ?? host.replace(/^www\./u, "");
+}
+
+/**
+ * "The home page of docs in the browser", "/status on docs on iPhone 16", "/admin on docs in the
+ * browser, failed", "home-mobile.png": the page and its site, never a bare path.
+ */
 function pictureLabel(picture: OutcomePicture): string {
   if (picture.kind === "file") return picture.name;
+  const site = siteOf(picture);
+  const page =
+    picture.caption !== "/"
+      ? `${picture.caption}${site === null ? "" : ` on ${site}`}`
+      : `The home page${site === null ? "" : ` of ${site}`}`;
   const where = picture.device === null ? "in the browser" : `on ${picture.device}`;
-  return `${picture.caption} ${where}${picture.failed ? ", failed" : ""}`;
+  return `${page} ${where}${picture.failed ? ", failed" : ""}`;
 }
 
 /**
