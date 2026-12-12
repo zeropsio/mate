@@ -38,6 +38,19 @@ export const leftToRestart = (
   return request !== undefined && isAskedAgainByMessage(request);
 };
 
+/**
+ * Whether a restart would close a native session the conversation's next one resumes: a session
+ * open now, the engine's own or one the provider still holds, on the thread its next session opens
+ * on. Only such a session's resume is the update's to prove. One already closed opens the next
+ * from its stored binding whether or not the Mate restarts in between, so a restart loses nothing
+ * of it: an archived conversation, or one on a driver this Mate no longer runs, holds no update.
+ */
+export const restartClosesSession = (
+  state: Pick<ConversationState, "session">,
+  thread: string,
+  providerHolds: boolean,
+): boolean => state.session?.nativeRef === thread || providerHolds;
+
 const hasAcceptedRun = (state: IdleState): boolean => {
   const { queue, runs, pausedUntil, wakes } = state;
   if (queue.length > 0) {

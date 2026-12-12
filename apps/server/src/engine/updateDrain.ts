@@ -22,7 +22,12 @@ import { Conversations } from "./Conversations.ts";
 import { EngineSignals } from "./EngineSignals.ts";
 import { providerThreadOf, TurnPump } from "./pump/TurnPump.ts";
 import { isEngineStoreError } from "./store/EngineStore.ts";
-import { engineStateBlockers, lastRunEndedAt, leftToRestart } from "./updateIdle.ts";
+import {
+  engineStateBlockers,
+  lastRunEndedAt,
+  leftToRestart,
+  restartClosesSession,
+} from "./updateIdle.ts";
 
 export const makeEngineUpdateDrain = Effect.gen(function* () {
   const conversations = yield* Conversations;
@@ -52,15 +57,14 @@ export const makeEngineUpdateDrain = Effect.gen(function* () {
       const thread = providerThreadOf(state.conversationId, state.threadGeneration);
       const left = leftToRestart(state);
       if (left) leftToRestartThreads.add(thread);
-      // Only the thread the next session opens on is resumed; one no session has run on yet (a new
-      // agent, a fresh rotation) starts fresh after an update just as it would without one.
-      if (state.session?.nativeRef !== thread && state.lastNativeRef !== thread) continue;
+      sessions ??= yield* provider.listSessions();
+      const live = sessions.find((session) => session.threadId === thread);
+      if (!restartClosesSession(state, thread, live !== undefined && live.status !== "closed"))
+        continue;
       const driver = state.session?.driver ?? state.agent?.driver;
       const [binding] = yield* sql<ResumeBinding>`
         SELECT provider_name, provider_instance_id, resume_cursor_json FROM provider_session_runtime WHERE thread_id = ${thread}
       `;
-      sessions ??= yield* provider.listSessions();
-      const live = sessions.find((session) => session.threadId === thread);
       // A turn left to the restart keeps its session open, so its live cursor runs ahead of the
       // binding. The restart's stop writes it there (ProviderService's stopAll finalizer); the
       // stored binding is what the next session resumes from without it, so it alone must hold.
