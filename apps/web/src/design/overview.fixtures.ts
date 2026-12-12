@@ -214,10 +214,6 @@ export const overviewFixtures = {
     evidence: withEmptyBoards(projectPageFixtures["once-full"].evidence, [tea.id]),
   },
   "works-cannot-create": overview({ ...listed, roleCode: "BASIC_USER" }),
-  "O-kept": overview({
-    ...listed,
-    apps: [...listed.apps, projectApp("archive", "Archive")],
-  }),
   "O-outside": outsideContainers(["Field Notes"]),
   "arrival-developer": newTeammate(true),
   "arrival-guest": newTeammate(false),

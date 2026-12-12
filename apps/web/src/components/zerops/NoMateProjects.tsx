@@ -1,7 +1,7 @@
 /**
  * The projects HQ holds with no Mate, said where a person stands without asking: one quiet line and
- * the way to Git's Kept code, where each is and what may be done with it. Under the Overview's title
- * and on the first run's screen, which replaces it.
+ * the way to Git's Kept code, where each is and what may be done with it, on the first run's
+ * screen.
  */
 import { Link } from "@tanstack/react-router";
 

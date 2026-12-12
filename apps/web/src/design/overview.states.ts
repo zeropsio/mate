@@ -15,7 +15,6 @@ export default {
       shows: "known",
     },
     { id: "works-cannot-create", label: "Works on projects, cannot create one", shows: "known" },
-    { id: "O-kept", label: "Projects with no Mate", shows: "known" },
     { id: "O-outside", label: "Mate outside this HQ", shows: "known" },
     { id: "arrival-developer", label: "Welcome for a developer", shows: "known" },
     { id: "arrival-guest", label: "Welcome for a guest", shows: "known" },

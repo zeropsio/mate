@@ -11,7 +11,7 @@ export function noMateProjects(
   return appIds.filter((appId) => standingOf(appId).kind === "kept").length;
 }
 
-/** What the Overview and the first run say of them; nothing where there is none. */
+/** What the first run says of them; nothing where there is none. */
 export function noMateLine(count: number): string | undefined {
   if (count === 0) return undefined;
   return count === 1 ? "1 project has no Mate" : `${String(count)} projects have no Mate`;
