@@ -304,11 +304,11 @@ function ChatChangeCard({
     readonly minimised: boolean;
     readonly askedSince: string | undefined;
   }>();
-  // While its side panel is open it stays open where it stands, on the picked ground.
+  // While its side panel is open it keeps its size and stands on the picked ground: the panel
+  // overlays the conversation and moves nothing in it.
   const picked = useReviewShowsChange({ groupId: change.link.appId, number: change.link.number });
   const minimised =
-    !picked &&
-    (own !== undefined && own.askedSince === askedSince ? own.minimised : askedSince !== undefined);
+    own !== undefined && own.askedSince === askedSince ? own.minimised : askedSince !== undefined;
   const onMinimised = (next: boolean) => setOwn({ minimised: next, askedSince });
   // HQ asks the reader for its next step: the stop it stands at wears their mark.
   const { appId, number } = change.link;
