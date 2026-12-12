@@ -150,9 +150,14 @@ type ChangeRowProps = ChangeRowSubject & {
 export function ChangeRow(props: ChangeRowProps) {
   const { title, pull, open = false, line, tone, at, by, face, bead, onOpen, verb } = props;
   const Icon = open ? GitPullRequestIcon : GitMergeIcon;
-  const github = (pull?.repos ?? []).flatMap(({ repo, pullRequest }) =>
-    pullRequest === undefined ? [] : [{ repo, pullRequest }],
-  );
+  // A change is named by its own number, never GitHub's: a row that opens the change leaves its
+  // pull requests to the change's sheet, so "PR #20" never stands beside change #16.
+  const github =
+    onOpen !== undefined
+      ? []
+      : (pull?.repos ?? []).flatMap(({ repo, pullRequest }) =>
+          pullRequest === undefined ? [] : [{ repo, pullRequest }],
+        );
   const page = use(PageRows);
   const ledger = use(LedgerRows);
   const look = use(ChangeLookRows);
@@ -336,16 +341,15 @@ export function ChangeRow(props: ChangeRowProps) {
           {verb}
         </span>
       )}
-      {/* Its pull requests on GitHub, one per repository it is mirrored in: in the column before
-          when it last moved, on the title's line. A phone's row opens the change, its pull requests
-          one press away there; a row that opens nothing keeps the links, its only way to them. */}
+      {/* Its pull requests on GitHub, one per repository it is mirrored in, on a row that opens
+          nothing — its only way to them: in the column before when it last moved, on the title's
+          line. */}
       {github.length === 0 ? null : (
         <span
           className={cn(
             "z-1 col-start-3 row-start-1 ms-(--change-gap) mt-[calc(var(--row-pad-y)+2px)] inline-flex items-center gap-2 self-start justify-self-end text-caption leading-4.5 tabular-nums",
             open && "mt-0 self-center",
             ledger && "col-start-4 ms-4 mt-0 self-center",
-            onOpen !== undefined && "max-sm:hidden",
           )}
         >
           <PullRequestLinks pullRequests={github} />
