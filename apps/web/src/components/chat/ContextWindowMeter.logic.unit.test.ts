@@ -10,7 +10,7 @@ import { stateElement } from "../../design/mount";
 import { resumeCompactionHint, type ResumeCompactionInput } from "./ContextWindowMeter.logic";
 
 // witness: apps/web/src/components/chat/ContextWindowMeter.tsx | if (open) hint?.onOpened(); → if (!open) hint?.onOpened();
-it("CS-CONTEXT-SEEN: Opening Context clears the dot only for this conversation and snapshot and keeps Summarise on every opening", async () => {
+it("CS-CONTEXT-SEEN: Opening Context clears the pie's dot only for this conversation and snapshot and keeps Summarise and the hint's dot on every opening", async () => {
   const unseen = new Set<string>();
   const hint = resumeCompactionHint(reading, unseen);
   assert.isNotNull(hint);
@@ -72,6 +72,8 @@ it("CS-CONTEXT-SEEN: Opening Context clears the dot only for this conversation a
       expect(trigger.querySelector('[data-slot="dot"]')).toBeNull();
       const dialog = document.querySelector('[role="dialog"]');
       expect(dialog?.textContent).toContain(reading.mateName);
+      // The pie's dot stands again beside the hint it pointed to.
+      expect(dialog?.querySelector('[data-slot="dot"]')).not.toBeNull();
       // The suggestion brings the compact action ahead of usage.
       expect(dialog?.querySelector('button, [role="meter"]')).toBeInstanceOf(HTMLButtonElement);
     };

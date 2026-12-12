@@ -29,6 +29,10 @@ Shared principles and words for every client surface. Domain meanings live in [t
   spent on structure one line can say.
 - An optional next step is offered in one quiet line: visible, never pushed at people and never
   taking half a screen (d_36d94324).
+- A signal explains itself where it leads. A mark that calls attention (a dot, a badge, a colour)
+  appears again beside the thing it points to, in the same form, so the person connects the two;
+  it disappears only after an act the person sees (opening, reading, acting), never silently.
+  (Norman: feedback and mapping; Nielsen 1, visibility of system status.) (Karel, 12-12)
 - A problem gives its cause and the action that can fix it. Do not offer an action the source refused.
 - An action's label says what it opens or changes. A different decision needs a separate press.
 - A command's label, tooltip, menu wording and accessible name describe the same action on the

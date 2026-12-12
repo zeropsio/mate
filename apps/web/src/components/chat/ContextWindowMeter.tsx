@@ -153,7 +153,11 @@ export const ContextWindowMeter = memo(function ContextWindowMeter(props: Contex
       {hint ? (
         <>
           <div className="flex flex-col gap-0.5 wrap-anywhere">
-            <Text variant="heading">This conversation is long.</Text>
+            {/* The pie's dot again, beside what it meant: opening clears the pie's, never this one. */}
+            <span className="flex items-center gap-1.5">
+              <Dot tone="info" />
+              <Text variant="heading">This conversation is long.</Text>
+            </span>
             <Text variant="remark">{hint.mateName} answers faster after summarising it.</Text>
           </div>
           {compact}
