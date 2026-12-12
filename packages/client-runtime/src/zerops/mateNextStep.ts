@@ -4,6 +4,7 @@
  * @module mateNextStep
  */
 
+import { acceptedTime } from "./acceptedTime.ts";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import type { OrchestrationThreadShell } from "@t3tools/contracts";
 import {
@@ -495,7 +496,7 @@ function standingSheetWords(
             detail: `${newerWorkTitle(change.next, reader)}${
               change.acceptedVersion === undefined
                 ? ""
-                : ` · you see the version accepted at ${reader.clock(change.acceptedVersion.acceptedAt)}`
+                : ` · you see the version accepted at ${reader.clock(acceptedTime({ acceptedVersion: change.acceptedVersion, previewBuild: change.previewBuild }))}`
             }`,
           }
         : { title, detail: "" };

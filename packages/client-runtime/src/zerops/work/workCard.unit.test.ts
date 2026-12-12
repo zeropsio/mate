@@ -1336,7 +1336,7 @@ it("WSA-NEWHEAD: A change whose recheck failed, and whose Mate then pushed a new
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | build?.origin === "accept" && version.number !== undefined && build.version === version.number → false
+// witness: packages/client-runtime/src/zerops/acceptedTime.ts |   return build?.origin === "accept" && →   return false &&
 it("WSA-ACCEPTEDAT: An accepted change's Accepted step reads when its Accept was pressed, by the build that press made, not when that build passed and HQ recorded the version; breaks: Accepted reads the check's end, a minute after the press", () => {
   const moment = (version: number) =>
     workMoment(

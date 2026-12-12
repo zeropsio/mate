@@ -36,6 +36,7 @@ import {
 } from "../phaseWords.ts";
 import { BUILD_PHASE_WORDS } from "../buildWords.ts";
 import { partName } from "../recipeTier.ts";
+import { acceptedTime } from "../acceptedTime.ts";
 import { standingRungTone, workLiveStop, type WorkRungTone } from "./workLadder.ts";
 import type {
   ProcessAccept,
@@ -808,12 +809,7 @@ function acceptedOf(
   const version = change.acceptedVersion;
   const build = change.previewBuild;
   if (version !== undefined) {
-    // The Accept's own time: the build its press made, made at the press, while it is this
-    // version's. HQ's `acceptedAt` is when that build passed and the version was recorded.
-    const at =
-      build?.origin === "accept" && version.number !== undefined && build.version === version.number
-        ? build.at
-        : version.acceptedAt;
+    const at = acceptedTime({ acceptedVersion: version, previewBuild: build });
     return version.acceptedBy === undefined || version.byRule === true
       ? { at }
       : { by: namedPerson(version.acceptedBy, names), at };

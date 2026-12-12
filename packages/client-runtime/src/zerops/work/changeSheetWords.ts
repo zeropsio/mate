@@ -5,6 +5,7 @@
  *
  * @module zerops/work/changeSheetWords
  */
+import { acceptedTime as acceptTime } from "../acceptedTime.ts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { agoWords } from "@t3tools/shared/timeWords";
 
@@ -325,7 +326,10 @@ export function changeSheetVerdict(
     reconnect: reconnect === "reconnect" ? repo : undefined,
     firstAccept,
   });
-  const acceptedAt = change.acceptedVersion?.acceptedAt;
+  const acceptedAt =
+    change.acceptedVersion === undefined
+      ? undefined
+      : acceptTime({ acceptedVersion: change.acceptedVersion, previewBuild: change.previewBuild });
   const acceptedTime = acceptedAt === undefined ? undefined : CLOCK.format(Date.parse(acceptedAt));
   const build = change.previewBuild;
   const note = look.row?.noteKey;

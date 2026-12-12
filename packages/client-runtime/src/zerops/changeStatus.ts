@@ -1,3 +1,4 @@
+import { acceptedTime } from "./acceptedTime.ts";
 import type { HqChange, StopBuildPin } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
@@ -20,11 +21,14 @@ import { standingFacts, type StandingFacts } from "./standingTable.ts";
 import { changePastActor, unnamedStandingReader, type StandingReader } from "./standingReader.ts";
 export { changePastActor, unnamedStandingReader, type StandingReader } from "./standingReader.ts";
 
-/** The accepted version's receipt, in the reader's words and clock. */
+/** The accepted version's receipt, in the reader's words and clock (`acceptedTime`). */
 export function changeAcceptedWords(
-  version: NonNullable<ChangeFacts["acceptedVersion"]>,
+  change: Pick<ChangeFacts, "previewBuild"> & {
+    readonly acceptedVersion: NonNullable<ChangeFacts["acceptedVersion"]>;
+  },
   reader: StandingReader,
 ): string {
+  const version = change.acceptedVersion;
   const by = changePastActor(version.acceptedBy, reader);
   const accepted =
     version.byRule === true
@@ -32,7 +36,7 @@ export function changeAcceptedWords(
       : by === undefined
         ? "Accepted"
         : `Accepted by ${by}`;
-  return `${accepted} ${reader.clock(version.acceptedAt)}`;
+  return `${accepted} ${reader.clock(acceptedTime(change))}`;
 }
 
 /** Who merged a change, as HQ recorded it: "you" for that person, none where it named no one. */
@@ -386,7 +390,12 @@ function workStatus(
     word,
     ...(step.summary === undefined ? {} : { summary: step.summary }),
     ...(mergeable && change.acceptedVersion !== undefined
-      ? { accepted: changeAcceptedWords(change.acceptedVersion, reader) }
+      ? {
+          accepted: changeAcceptedWords(
+            { acceptedVersion: change.acceptedVersion, previewBuild: change.previewBuild },
+            reader,
+          ),
+        }
       : {}),
     sentence: word === "" ? `"${title}"` : `"${title}" · ${word}`,
     ...(previewNote === undefined ? {} : { previewNote }),

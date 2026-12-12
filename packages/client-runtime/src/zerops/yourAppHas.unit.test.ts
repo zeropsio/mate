@@ -86,3 +86,24 @@ it("ZV588: A change's preview names the change's latest Accepted version, from i
     }),
   ).toBeUndefined();
 });
+
+// witness: packages/client-runtime/src/zerops/yourAppHas.ts | at: acceptedTime({ acceptedVersion: version, previewBuild: record.previewBuild }), → at: version.acceptedAt,
+it("ZV-ACCEPTEDAT: A preview's Accepted version is dated by its Accept's press, the build that press made, as its card dates it, and by HQ's record once a later build replaced that one; breaks: the Mate's page reads accepted 6:25 for an Accept pressed at 6:23", () => {
+  const input = { runs: undefined, mateProjectId: change.mateProjectId, change: change.number };
+  const build = (version: number) => ({
+    id: "b-4",
+    number: change.number,
+    repos: [{ repo: "web", head: latest.heads.web }],
+    origin: "accept" as const,
+    version,
+    state: "passed" as const,
+    at: "2026-01-15T08:58:30Z",
+  });
+  const at = (version: number) =>
+    yourAppHas({ ...input, changes: [{ ...change, previewBuild: build(version) }], history: [] })
+      ?.at;
+  expect([at(latest.number), at(latest.number + 1)]).toEqual([
+    "2026-01-15T08:58:30Z",
+    latest.acceptedAt,
+  ]);
+});

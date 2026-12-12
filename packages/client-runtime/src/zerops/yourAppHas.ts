@@ -1,3 +1,4 @@
+import { acceptedTime } from "./acceptedTime.ts";
 import type { HqChange, HqRun } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
@@ -29,9 +30,14 @@ export function yourAppHas(
 ): YourAppHas | undefined {
   const matches = (record: Pick<HqChange, "number" | "mateProjectId">) =>
     record.number === input.change && record.mateProjectId === input.mateProjectId;
-  const version =
-    input.changes?.find(matches)?.acceptedVersion ?? input.history?.find(matches)?.acceptedVersion;
-  return version === undefined
+  const listed = input.changes?.find(matches);
+  const record = listed?.acceptedVersion === undefined ? input.history?.find(matches) : listed;
+  const version = record?.acceptedVersion;
+  return record === undefined || version === undefined
     ? undefined
-    : { version: version.number, title: version.title, at: version.acceptedAt };
+    : {
+        version: version.number,
+        title: version.title,
+        at: acceptedTime({ acceptedVersion: version, previewBuild: record.previewBuild }),
+      };
 }
