@@ -37,6 +37,7 @@ import { VcsProcess } from "../vcs/VcsProcess.ts";
 import { ZCP_COMMAND } from "./ZeropsGitRemoteProbe.ts";
 import {
   isLeaseRepository,
+  MAIN_BRANCH,
   ZeropsRepositorySource,
   type ZeropsRepository,
 } from "./ZeropsRepositorySource.ts";
@@ -45,9 +46,6 @@ import {
 const STEP_TIMEOUT_MS = 30_000;
 /** How long a fetch from HQ's git may take, asked through `zcp git` in this container. */
 const FETCH_TIMEOUT_MS = 120_000;
-
-/** The branch every task's change lands on, as HQ's git holds it. */
-const MAIN = "main";
 
 /**
  * Where a task's work starts: HQ's `main`, or its change's branch on HQ's git, one name in each
@@ -156,7 +154,7 @@ export const make = Effect.gen(function* () {
     return Effect.gen(function* () {
       const branch = (yield* git(["symbolic-ref", "-q", "--short", "HEAD"])).stdout.trim();
       if (branch === "") return yield* Effect.fail("detached");
-      yield* fetched(MAIN);
+      yield* fetched(MAIN_BRANCH);
       // A change's branch lives in the git of each repository it touches: a working copy of
       // another starts from `main` (a branch of the same name there is no part of the change).
       const origin = yield* vcs.run({
@@ -171,7 +169,7 @@ export const make = Effect.gen(function* () {
       const onChange =
         base.kind === "change" && originRepo !== undefined && base.repos.includes(originRepo);
       if (onChange) yield* fetched(base.branch);
-      const ref = onChange ? base.branch : MAIN;
+      const ref = onChange ? base.branch : MAIN_BRANCH;
       const target = yield* commitOf(`refs/remotes/origin/${ref}`);
       if (target === undefined) return yield* Effect.fail("no base");
       // Written whole, not by `--track`: the fetch above names its refspec, which `origin` may lack.

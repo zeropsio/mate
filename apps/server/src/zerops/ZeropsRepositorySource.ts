@@ -15,6 +15,9 @@ import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 /** Where zcp mounts every sibling service on the container. */
 export const ZEROPS_WORKSPACE_ROOT = "/var/www";
 
+/** The branch every task's change lands on, as HQ's git holds it. */
+export const MAIN_BRANCH = "main";
+
 /** Where the repository lives on the service itself - always the same path. */
 export const ZEROPS_REMOTE_REPOSITORY_PATH = "/var/www";
 

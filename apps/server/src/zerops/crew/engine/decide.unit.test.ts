@@ -3812,8 +3812,8 @@ it("CD156: Resuming a run with another landing mode changes how it lands from th
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts |     if (branch === null || draft === undefined) continue; →     if (branch === null || draft !== undefined) continue;
-it("CD157: A run started in no Draft names the branch each builder's dev service has checked out, on the run and in its lead's next turn, and one whose dev service stands on an open Draft's branch is refused; breaks: the run lands into a Draft nobody chose, or into a branch nobody named", () => {
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |     if (branch === null || branch === MAIN_BRANCH) continue; →     if (branch === null || branch !== MAIN_BRANCH) continue;
+it("CD157: A run started in no Draft names the branch each builder's dev service has checked out, on the run and in its lead's next turn, and starts only while that branch is main: one on an open Draft's branch or on any other is refused; breaks: the run lands into a Draft nobody chose, or into a branch the Mate works on, two writers on one dev service", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
   const start = (branch: string) =>
@@ -3828,14 +3828,22 @@ it("CD157: A run started in no Draft names the branch each builder's dev service
       OTHER,
     );
   start("first-page");
-  const refused = [w.rejection(), w.state.run];
+  const onDraft = [w.rejection(), w.state.run];
+  start("next-page");
+  const onOther = [w.rejection(), w.state.run];
   start("main");
   goOn(w, "lead");
   expect([
-    refused,
+    onDraft,
+    onOther,
     w.state.run?.lands,
     leadTurnWords(w).map((text) => text.includes("appdev's tree on branch main")),
-  ]).toEqual([["wrong-state", null], [{ host: "appdev", branch: "main" }], [true]]);
+  ]).toEqual([
+    ["wrong-state", null],
+    ["wrong-state", null],
+    [{ host: "appdev", branch: "main" }],
+    [true],
+  ]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/project.ts | return { hosts: [...verdict.lands], refusal: verdict.refusal }; → return { hosts: [...verdict.lands], refusal: null };

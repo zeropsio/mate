@@ -35,6 +35,7 @@ import {
   type TreeHandBackAnswer,
 } from "../crewDraft.ts";
 import { runTransition } from "../crewMachines.ts";
+import { MAIN_BRANCH } from "../../ZeropsRepositorySource.ts";
 import {
   answerCard,
   describeCard,
@@ -483,9 +484,10 @@ export interface LandsRead {
 
 /**
  * Where a run in no Draft lands: each builder's dev service and the branch it has checked out, as
- * `read` holds it (else as Apply read it). One standing on an open Draft's branch refuses the
- * start (`refusal`): what the run lands would go into that Draft, though the run works in none.
- * The start press and the crew's snapshot read this one verdict.
+ * `read` holds it (else as Apply read it). One writer at a time on a dev service: one standing on
+ * any branch but main refuses the start (`refusal`), an open Draft's (what the run lands would go
+ * into that Draft, though the run works in none) or any other the Mate works on. One whose branch
+ * could not be read is not refused. The start press and the crew's snapshot read this one verdict.
  */
 export const landsVerdict = (
   state: CrewState,
@@ -504,13 +506,14 @@ export const landsVerdict = (
           : (state.hosts[host]?.integration?.branch ?? null),
     }));
   for (const { host, branch } of lands) {
+    if (branch === null || branch === MAIN_BRANCH) continue;
     const draft = read.changes?.find(
       (change) => change.state === "open" && change.branch === branch,
     );
-    if (branch === null || draft === undefined) continue;
     return {
       lands,
-      refusal: `What the crew lands would go into ${draftTitle(draft, read.changes)}, since ${host} is on that Draft. Ask your Mate to move ${host} off it first`,
+      refusal:
+        draft === undefined ? `${host} isn't on main` : `${host} is on Draft #${draft.number}`,
     };
   }
   return { lands, refusal: null };
