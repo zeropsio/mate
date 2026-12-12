@@ -53,6 +53,12 @@ export const WORK_ASK_PRESSES = {
     label: () => "Drop the need",
     phrase: (what: string) => `Drop the need of ${what}`,
   },
+  // A task the reader took whose Mate replied without a change: they mark it done.
+  "mark-done": {
+    word: "Mark done",
+    label: () => "Mark done",
+    phrase: (what: string) => `Mark ${what} done`,
+  },
   // A task from outside the team: an Owner or Admin accepts it onto the queue, or dismisses it.
   approve: {
     word: NEED_WORDS.accept,
@@ -694,7 +700,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       press("stop", WORK_PRESS_WORDS.stop),
       press("drop-need", WORK_ASK_PRESSES["broken-need"].label()),
       press("put-back", "Put back"),
-      press("done", "Mark done"),
+      press("done", WORK_ASK_PRESSES["mark-done"].label()),
     ].filter((value) => value !== undefined);
     if (task?.run === "stopping") return cell("T14");
     if (task?.run === "approval" || ask === "approve") return cell("T3", {}, { composer: "none" });

@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 export const HqWorkState = Schema.Literals([
@@ -16,6 +17,8 @@ export const HqWorkAskKind = Schema.Literals([
   "answer",
   "broken-need",
   "approve",
+  // A task the reader took whose Mate replied without a change: Mark done is their step.
+  "mark-done",
   "accept",
   "accept-merge",
   "merge",
@@ -27,6 +30,13 @@ export const HqWorkAskKind = Schema.Literals([
 ]);
 export const HqWorkAsk = Schema.Struct({ kind: HqWorkAskKind, since: Schema.String });
 export type HqWorkAsk = typeof HqWorkAsk.Type;
+/**
+ * A Work ask as a row or verdict carries it: one of a kind this build does not know reads as none,
+ * so a kind HQ adds later never takes the row, the verdict or the list that holds it away.
+ */
+export const HqWorkAskOrNone = Schema.NullOr(HqWorkAsk).pipe(
+  Schema.catchDecoding(() => Effect.succeedSome(null)),
+);
 
 export const HqWorkStands = Schema.Struct({
   stage: Schema.Boolean,
@@ -78,7 +88,7 @@ export const HqWorkVerdict = Schema.Struct({
   title: Schema.String,
   state: Schema.Union([HqWorkState, Schema.Literal("unknown")]),
   stands: Schema.NullOr(HqWorkKeyStands),
-  ask: Schema.optionalKey(Schema.NullOr(HqWorkAsk)),
+  ask: Schema.optionalKey(HqWorkAskOrNone),
   mine: Schema.optionalKey(Schema.Boolean),
   busy: Schema.optionalKey(HqWorkActivity),
   failed: Schema.optionalKey(HqWorkFailures),

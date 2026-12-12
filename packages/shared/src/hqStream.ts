@@ -674,6 +674,27 @@ export const HqNavigationAsk = Schema.Struct({
   title: Schema.optionalKey(Schema.String),
 });
 export type HqNavigationAsk = typeof HqNavigationAsk.Type;
+const AskEntries = Schema.Record(Schema.String, Schema.Unknown);
+const readAsk = Schema.decodeUnknownOption(HqNavigationAsk);
+/**
+ * The reader's asks by Work key: an ask this build cannot read (a kind HQ added later) is left out,
+ * never the other asks with it.
+ */
+export const HqNavigationAsks = AskEntries.pipe(
+  Schema.decodeTo(
+    Schema.Record(Schema.String, HqNavigationAsk),
+    SchemaTransformation.transform({
+      decode: (entries) =>
+        Object.fromEntries(
+          Object.entries(entries).flatMap(([key, raw]) => {
+            const ask = readAsk(raw);
+            return Option.isSome(ask) ? [[key, ask.value] as const] : [];
+          }),
+        ),
+      encode: (asks) => asks,
+    }),
+  ),
+);
 /** Compact navigation offer; review contents and service entries remain in detail. */
 export const HqNavigationReleaseOffer = Schema.Struct({
   problems: Schema.optionalKey(Schema.Array(HqProblem)),
@@ -834,7 +855,7 @@ export const HqNavigationApp = Schema.Struct({
    */
   boardRevision: Schema.optionalKey(Schema.Int),
   /** The reader's asks by Work key, each naming its work (`HqNavigationAsk`). */
-  asks: Schema.optionalKey(Schema.Record(Schema.String, HqNavigationAsk)),
+  asks: Schema.optionalKey(HqNavigationAsks),
   /**
    * Who merges its changes, present only where it limits that (`HqMergers`): the organization's
    * Owner and Admins, and the people it names. Absent, or null: whoever may push merges.

@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import { HqChangeStanding } from "./hqChanges.ts";
 import {
   HqWorkActivity,
-  HqWorkAsk,
+  HqWorkAskOrNone,
   HqWorkFailures,
   HqWorkHolder,
   HqWorkReach,
@@ -28,7 +28,7 @@ export const HqWorkRow = Schema.Struct({
   state: HqWorkState,
   at: Schema.optionalKey(Schema.String),
   standing: Schema.NullOr(HqChangeStanding),
-  ask: Schema.NullOr(HqWorkAsk),
+  ask: HqWorkAskOrNone,
   acceptedBy: Schema.optionalKey(Schema.String),
   askedOf: Schema.optionalKey(Schema.String),
   mine: Schema.Boolean,
