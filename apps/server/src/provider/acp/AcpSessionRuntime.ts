@@ -157,10 +157,20 @@ export interface AcpSessionRuntimeOptions {
 export interface AcpSessionRequestLogEvent {
   readonly method: string;
   readonly payload: unknown;
-  readonly status: "started" | "succeeded" | "failed";
+  readonly status: "started" | "succeeded" | "failed" | "interrupted";
   readonly result?: unknown;
   readonly cause?: Cause.Cause<EffectAcpErrors.AcpError>;
 }
+
+/**
+ * How a request that got no answer ended: `interrupted` when only an interruption cut it off — the
+ * driver stopped waiting because something else finished first, as Grok Build's
+ * `_x.ai/session/prompt_complete` ends a turn before its `session/prompt` answers — and `failed`
+ * when the agent or the transport failed it.
+ */
+export const requestEndStatus = (
+  cause: Cause.Cause<EffectAcpErrors.AcpError>,
+): "failed" | "interrupted" => (Cause.hasInterruptsOnly(cause) ? "interrupted" : "failed");
 
 export interface AcpSessionRuntimeStartResult {
   readonly sessionId: string;
@@ -504,7 +514,7 @@ export const make = (
               logRequest({
                 method,
                 payload,
-                status: "failed",
+                status: requestEndStatus(cause),
                 cause,
               }),
             ),
@@ -936,7 +946,7 @@ export const make = (
                 logRequest({
                   method: "session/load",
                   payload: loadPayload,
-                  status: "failed",
+                  status: requestEndStatus(cause),
                   cause,
                 }),
               ),

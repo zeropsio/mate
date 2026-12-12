@@ -31,6 +31,7 @@ import {
 } from "./AcpRuntimeModel.ts";
 import { grokSignedInFromInitialize } from "../Layers/GrokProvider.ts";
 import { mapAcpToAdapterError } from "./AcpAdapterSupport.ts";
+import { requestEndStatus } from "./AcpSessionRuntime.ts";
 import { sanitizeAcpStderrExcerpt } from "./AcpStderr.ts";
 import {
   antigravityApprovalOptions,
@@ -305,6 +306,30 @@ it('AP-SIGNED-OUT: Grok Build\'s refusal of a session for want of a sign-in (rec
   expect(startFailure({ code: -32601, message: "Method not found" })).toBe("Method not found");
   expect(startFailure({ code: -32602, message: "Invalid params" })).toBe("Invalid params");
 });
+
+// witness: apps/server/src/provider/acp/AcpSessionRuntime.ts | ): "failed" | "interrupted" => (Cause.hasInterruptsOnly(cause) ? "interrupted" : "failed"); → ): "failed" | "interrupted" => "failed";
+it.effect(
+  "AP-PROMPT-ENDED: A request the driver stops waiting for because the turn ended another way, as Grok Build's session/prompt once its _x.ai/session/prompt_complete arrives first, ends interrupted, and one the agent refuses (recorded, 2.0.15) ends failed; breaks: every Grok Build turn that ended well logs its session/prompt as failed",
+  () =>
+    Effect.gen(function* () {
+      const ends: Array<string> = [];
+      const request = (answer: Effect.Effect<string, EffectAcpErrors.AcpError>) =>
+        answer.pipe(
+          Effect.onError((cause) => Effect.sync(() => ends.push(requestEndStatus(cause)))),
+        );
+      // The turn ends on the completion notification while session/prompt has not answered yet.
+      yield* Effect.raceFirst(request(Effect.never), Effect.succeed("prompt_complete"));
+      yield* request(
+        Effect.fail(
+          EffectAcpErrors.AcpRequestError.fromProtocolError(
+            decodeWireError(grokBuildWire.sessionNewSignedOut.error),
+            { method: "session/prompt" },
+          ),
+        ),
+      ).pipe(Effect.ignore);
+      expect(ends).toEqual(["interrupted", "failed"]);
+    }),
+);
 
 // witness: apps/server/src/provider/Layers/GrokProvider.ts | return typeof named === "string" && named.length > 0; → return named !== undefined;
 it("AP-GROK-SIGNED-IN: Grok Build reads as signed in only when its initialize names a default sign-in method, as it does signed in through Cursor (recorded, 2.0.15), and as signed out when it names none, as it does with no sign-in or only a legacy Grok login; breaks: the card says Authenticated while every session is refused", () => {
