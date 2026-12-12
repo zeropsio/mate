@@ -51,7 +51,7 @@ import { makeTreeHandBack } from "./effects/treeHandBack.ts";
 import { makeTreeStart } from "./effects/treeStart.ts";
 import { stampCrewEvents } from "./events.ts";
 import { evolveCrew } from "./evolve.ts";
-import { crewSnapshotOf } from "./project.ts";
+import { crewNeedsYou, crewSnapshotOf } from "./project.ts";
 import {
   appAddressOf,
   appToOpen,
@@ -4348,3 +4348,28 @@ it.effect(
       ]);
     }),
 );
+
+// witness: apps/server/src/zerops/crew/engine/project.ts |   state.run?.state === "stopped" && →   state.run?.state === "paused" &&
+it("CD-STOPSETTLES: A run the person stopped settles what its pieces asked, a crewmate's question no longer waits on them, while a built piece still waits for their Accept; breaks: Needs you keeps asking for help with a piece of a crew the person stopped, and nothing clears it", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, from: FOR_TASK }, OTHER);
+  newTask(w, "backend", "Build it");
+  const base = w.state;
+  const piece = base.tasks["task-1"]!;
+  const tasks = {
+    asking: {
+      ...piece,
+      id: "asking",
+      state: "blocked",
+      report: { status: "blocked", summary: "Stuck.", question: "Which?" },
+    },
+    built: { ...piece, id: "built", state: "ready" },
+  } as const;
+  const needs = (state: CrewState["run"]) =>
+    crewNeedsYou({ ...base, tasks, run: state }, w.now).map((row) => row.kind);
+  expect([needs(base.run), needs({ ...base.run!, state: "stopped" })]).toEqual([
+    ["question", "ready-to-land"],
+    ["ready-to-land"],
+  ]);
+});

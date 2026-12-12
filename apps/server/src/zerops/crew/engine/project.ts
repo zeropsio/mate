@@ -212,12 +212,23 @@ const attemptStart = (task: TaskRecord): Pick<CrewTask, "startedAt"> => {
 const choicesOf = (choices: ReadonlyArray<string> | undefined): Pick<CrewAttention, "choices"> =>
   choices === undefined || choices.length === 0 ? {} : { choices };
 
+/**
+ * The run the person stopped settles what its pieces asked: a crewmate's question, a piece stopped
+ * mid-way or sent back, a review waited on. Only a built piece still waits on them, for its Accept.
+ */
+const settledByStop = (state: CrewState, task: TaskRecord): boolean =>
+  state.run?.state === "stopped" &&
+  task.runId !== null &&
+  task.state !== "ready" &&
+  task.state !== "waiting-on-you";
+
 /** One *Needs you* row per task that needs the person, in board order. */
 const taskAttention = (
   state: CrewState,
   task: TaskRecord,
   nowMs: number,
 ): CrewAttention | undefined => {
+  if (settledByStop(state, task)) return undefined;
   const row = (
     kind: CrewAttention["kind"],
     fields: Partial<Pick<CrewAttention, "text" | "paths" | "at">> = {},
@@ -327,8 +338,10 @@ const leadAttention = (
     at: iso(at),
   });
   const proposed = tasks.filter((task) => task.state === "proposed");
+  // A stopped run's questions are settled by its stop, as its pieces' are (`settledByStop`).
+  const questions = state.run?.state === "stopped" ? [] : Object.entries(state.lead.questions);
   return [
-    ...Object.entries(state.lead.questions).map(([handle, question]) => ({
+    ...questions.map(([handle, question]) => ({
       ...row(`question:${handle}`, "question", handle, question.text, question.at),
       ...choicesOf(question.choices),
     })),
