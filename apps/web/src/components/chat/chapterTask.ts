@@ -5,7 +5,7 @@
  */
 import { createContext } from "react";
 
-import type { TaskHeadOf } from "../zerops/MateTaskCard";
+import type { TaskHeadOf } from "../zerops/TaskHeadWays";
 
 export interface ChapterTask {
   /** HQ's id of the task taken into this conversation. */

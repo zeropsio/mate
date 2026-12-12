@@ -47,7 +47,7 @@ import { type CrewTaskPanelRead, useCrewTaskPanelFeed } from "./crewTaskPanel";
 import { useCrewReportFaces } from "./CrewReport";
 import { endedWhen } from "./EndedRunRow";
 import type { CrewTaskFrameRead } from "./useCrewTaskCard";
-import type { TaskWaysRead } from "../zerops/MateTaskCard";
+import type { TaskWaysRead } from "../zerops/TaskHeadWays";
 import {
   type CrewRunCard,
   type CrewRunNowInput,

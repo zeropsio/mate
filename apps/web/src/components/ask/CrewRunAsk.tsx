@@ -20,7 +20,7 @@ import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { CrewRunChangeCard, useCrewRunCard, useCrewTaskCardHold } from "./CrewRunCard";
 import { SightedCard } from "./SightedCard";
-import { TaskHeadWays, type TaskWaysRead } from "../zerops/MateTaskCard";
+import { TaskHeadWays, type TaskWaysRead } from "../zerops/TaskHeadWays";
 import { crewTaskCardId } from "../chat/conversationCards.logic";
 import {
   editStandingCrew,

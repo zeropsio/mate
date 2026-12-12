@@ -821,6 +821,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "a taken task's head in its conversation",
     owner: [
       `${WEB}/components/zerops/taskChapter.logic.ts`,
+      `${WEB}/components/zerops/TaskHeadWays.tsx`,
       `${WEB}/components/zerops/MateTaskCard.tsx`,
     ],
     answer: [
@@ -833,7 +834,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "TaskHeadOf",
     ],
     derive: [],
-    read: "`TaskHeadWays` from `components/zerops/MateTaskCard.tsx`: a task's chapter heading, the board ask that heads it, or a crew's card that is its one card there offer its press and its ways from `taskHeadWays`",
+    read: "`TaskHeadWays` from `components/zerops/TaskHeadWays.tsx`: a task's chapter heading, the board ask that heads it, or a crew's card that is its one card there offer its press and its ways from `taskHeadWays`",
   },
   {
     concept: "where a crew's task's card stands",

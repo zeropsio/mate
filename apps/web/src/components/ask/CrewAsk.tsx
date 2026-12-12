@@ -74,7 +74,7 @@ import { useAgentLimitClock } from "../chat/agentUsageLimit";
 import { crewAskLimited, crewAskLimitedWords } from "../zerops/crew/crewLimit.logic";
 import { CrewRunChangeCard, useCrewRunCard, useCrewTaskCardHold } from "./CrewRunCard";
 import { SightedCard } from "./SightedCard";
-import { TaskHeadWays, type TaskWaysRead } from "../zerops/MateTaskCard";
+import { TaskHeadWays, type TaskWaysRead } from "../zerops/TaskHeadWays";
 import { crewTaskCardId } from "../chat/conversationCards.logic";
 import type { CrewProposal } from "./crewOnCard.logic";
 import {
