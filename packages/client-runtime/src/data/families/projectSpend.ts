@@ -16,6 +16,7 @@
  *
  * @module data/families/projectSpend
  */
+import { hostTimeZone, zoneDay, zoneWall } from "@t3tools/shared/dateWords";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -71,12 +72,7 @@ const DAY_MS = 86_400_000;
 
 /** The calendar day an instant falls on in a time zone. */
 export function dayIn(at: number, timeZone: string): SpendDay {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(at);
+  return zoneDay(at, timeZone);
 }
 
 /** A day `count` days after (or before) another. */
@@ -86,25 +82,7 @@ export function addDays(day: SpendDay, count: number): SpendDay {
 
 /** How far a time zone's clock runs ahead of UTC at an instant, in milliseconds. */
 function offsetAt(at: number, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).formatToParts(at);
-  const part = (type: string) => Number(parts.find((entry) => entry.type === type)?.value);
-  const wall = Date.UTC(
-    part("year"),
-    part("month") - 1,
-    part("day"),
-    part("hour"),
-    part("minute"),
-    part("second"),
-  );
+  const wall = zoneWall(at, timeZone);
   return wall - (at - (at % 1000));
 }
 
@@ -216,7 +194,7 @@ export function spendSource<Value>(read: {
   return {
     path: () => "/transaction-debit/group-by-search",
     search: ({ orgId, ownerId }) => {
-      const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const timeZone = hostTimeZone();
       return {
         search: [
           { name: "clientId", operator: "eq", value: orgId },

@@ -4,6 +4,7 @@
  * first started at, so a branch moving meanwhile never reorders it. A commit a change merged links
  * to that change's review by its title.
  */
+import { dayWords } from "@t3tools/shared/dateWords";
 import { LegendList } from "@legendapp/list/react";
 import type { GitBrowseView as GitBrowseState } from "@t3tools/client-runtime/data";
 import { historyRows, type HistoryRow } from "@t3tools/client-runtime/zerops/gitBrowse/log";
@@ -26,8 +27,7 @@ import { Text } from "~/components/ui/text";
 const ROW_HEIGHT = 55;
 const DAY_HEIGHT = 32;
 const END_HEIGHT = 48;
-const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-const dayOf = (at: string) => `Commits on ${DAY.format(new Date(at))}`;
+const dayOf = (at: string) => `Commits on ${dayWords(at, "dayYear")}`;
 
 const plainClick = (event: MouseEvent) =>
   event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;

@@ -29,7 +29,8 @@ import { Text } from "../ui/text";
 import { useAutomatedMateCount } from "../zerops/projectAutomation/ProjectAutomation";
 import { SourceForm, sourceFormTitle } from "../zerops/projectAutomation/TaskSourcesPage";
 import { Sheet, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from "../ui/sheet";
-import { AppSchedulesView, browserTimeZone } from "../zerops/projectAutomation/sourceForms";
+import { hostTimeZone } from "@t3tools/shared/dateWords";
+import { AppSchedulesView } from "../zerops/projectAutomation/sourceForms";
 import { AskCard, AskFooter } from "./AskCard";
 import type { AskState } from "./ask.logic";
 import {
@@ -102,7 +103,7 @@ function ScheduleAskCard({
   // The press this card made: its write's progress and refusal are the setting's latest write.
   const [pressed, setPressed] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [zone] = useState(browserTimeZone);
+  const [zone] = useState(hostTimeZone);
   const request = scheduleAskRequest(ask, zone);
   // A Mate HQ names a project of but no application yet is unread, not in no project.
   const project =

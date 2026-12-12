@@ -6,6 +6,7 @@
  * the run is on — a plan's accept. Its choices start from the last run (`CrewRunDialog.logic.ts`).
  * A run has no spend or time limit to pick: it stops at the plan's usage its start sets.
  */
+import { useHourClock } from "../../../hooks/useHourClock";
 import {
   CREW_RUN_LINE,
   CREW_RUN_TITLE,
@@ -96,6 +97,7 @@ export function CrewRunDialog({
   const fromMain = from === undefined ? {} : { from };
   const providers = useServerConfigs().get(environmentId)?.providers;
   const limitClock = useAgentLimitClock();
+  const clock = useHourClock();
   const { meter } = useCrewMeter(environmentId, snapshot);
   // Why the last press did not take, kept until the next press: a refusal in the crew's words, or
   // a press the Mate never answered (it restarted, or the connection went) — never dropped silently.
@@ -129,7 +131,12 @@ export function CrewRunDialog({
               orMain: ask.card?.orMain ?? null,
               mateName,
               meter,
-              planUsedUp: crewPlanUsedUp(snapshot.crewmates, providers ?? [], limitClock.now),
+              planUsedUp: crewPlanUsedUp(
+                snapshot.crewmates,
+                providers ?? [],
+                limitClock.now,
+                clock,
+              ),
               onCancel: onClose,
               onStart: submit,
             }

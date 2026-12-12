@@ -160,6 +160,7 @@ export function changeSheetOf(
     mirrorPaused: pausedRepo !== undefined,
     nameOf,
     now: ask.now,
+    clock: ask.clock,
     parts,
     relatedChange,
     viewerId: ask.viewerId,

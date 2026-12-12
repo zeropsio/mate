@@ -1,19 +1,16 @@
 /** How a change's sheet lays out: its version times, which folds and files start open. */
 
-const CLOCK = new Intl.DateTimeFormat("en-GB", {
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
-export function versionTime(at: string, now: number): string {
+import { clockWords, dayWords, type HourClock } from "@t3tools/shared/dateWords";
+
+export function versionTime(at: string, now: number, clock: HourClock): string {
   const time = new Date(at);
   const today = new Date(now);
-  if (time.toDateString() === today.toDateString()) return `today ${CLOCK.format(time)}`;
+  if (time.toDateString() === today.toDateString())
+    return `today ${clockWords(time, "time", clock)}`;
   today.setDate(today.getDate() - 1);
   return time.toDateString() === today.toDateString()
-    ? `yesterday ${CLOCK.format(time)}`
-    : DATE.format(time);
+    ? `yesterday ${clockWords(time, "time", clock)}`
+    : dayWords(time, "day");
 }
 
 /**

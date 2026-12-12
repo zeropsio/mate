@@ -5,6 +5,7 @@
  * in a conversation, `useCrewRunNow` for the crew's current run, and `CrewRunChangeCard` draws
  * either as the task's card: the crew as the worker of the one card a piece of work has.
  */
+import { useHourClock } from "../../hooks/useHourClock";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import {
   crewRunOfCard,
@@ -138,6 +139,7 @@ export function CrewRunChangeCard({
   /** The proposal's own presses; absent for a card that proposes nothing. */
   readonly onPropose?: ((act: CrewOfferAct) => void) | undefined;
 }) {
+  const clock = useHourClock();
   const nowMs = useNowMs(false);
   const crew = useMemo(
     () =>
@@ -152,7 +154,7 @@ export function CrewRunChangeCard({
         held,
         putOff,
         pick,
-        endedWhen: endedWhen(endedAt, nowMs),
+        endedWhen: endedWhen(endedAt, nowMs, clock),
         mateName: frame.mate.name,
         task: taskWays === undefined ? undefined : { done: taskWays.done, ways: taskWays.ways },
       }),
@@ -316,6 +318,7 @@ function useCrewRunSurface({
   // The run's clock and how long a wait stood move on, by the minute, while the run works.
   const ownRun = crewRunOfCard(run, ask);
   const nowMs = useNowMs(ownRun !== null && crewRunPhase(ownRun) === "running");
+  const clock = useHourClock();
   const workingKey =
     view?.crewmates
       .filter((row) => row.working)
@@ -348,6 +351,7 @@ function useCrewRunSurface({
       meter: cost.meter,
       plan: cost.plan,
       nowMs,
+      clock,
       opensChanges: appId !== null,
       openLogins,
     }),

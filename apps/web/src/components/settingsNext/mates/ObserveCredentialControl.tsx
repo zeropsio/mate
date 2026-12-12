@@ -2,6 +2,7 @@
  * The Zerops permissions the Mate uses to observe stage and production. Project operators can
  * authorize or renew them from the Mate's Workspace settings.
  */
+import { dayWords } from "@t3tools/shared/dateWords";
 import { Text } from "~/components/ui/text";
 import {
   offersObserveAuthorize,
@@ -42,8 +43,7 @@ export function ObserveLine({ projectId }: { readonly projectId: string }) {
   );
 }
 
-const day = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+const day = (iso: string) => dayWords(iso, "day");
 
 export function ObserveLineBody(props: {
   readonly state: ObserveCredentialRead;

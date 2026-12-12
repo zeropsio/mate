@@ -54,6 +54,7 @@ it("MN-USEDUPSTART: Start says, before it is pressed, that a crewmate's plan is 
         crewmates,
         [{ instanceId: ProviderInstanceId.make("claudeAgent"), usageLimits: plan(usedPercent) }],
         Date.parse("2026-12-12T17:20:00.000Z"),
+        "24-hour",
       ),
     ) === null;
   expect([startsAt(100), startsAt(40)]).toEqual([false, true]);

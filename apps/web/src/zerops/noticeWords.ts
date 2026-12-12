@@ -1,3 +1,4 @@
+import { dayWords } from "@t3tools/shared/dateWords";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import type { MateHqKey } from "@t3tools/contracts";
 import { formatShortTimestamp } from "../timestampFormat";
@@ -12,10 +13,7 @@ export function usageLimitHistoryWords(
   timestampFormat: TimestampFormat,
   window?: string | null,
 ): string {
-  const date = (iso: string) =>
-    new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(
-      new Date(iso),
-    );
+  const date = (iso: string) => dayWords(iso, "dayYear");
   const reset =
     resetsAt === null
       ? ""

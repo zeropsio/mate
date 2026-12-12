@@ -5,6 +5,7 @@
  * another site, and what a part says while its setting is not known, a write's refusal, a press's
  * words and a labelled field.
  */
+import { dayWords } from "@t3tools/shared/dateWords";
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import type {
   SettingValue,
@@ -30,8 +31,7 @@ import { Text } from "~/components/ui/text";
  * what it reads lands.
  */
 /** A day as these settings say it: "Nov 7, 2026" in the person's locale. */
-export const settingDay = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+export const settingDay = (iso: string) => dayWords(iso, "dayYear");
 
 export function HeldRoom({
   template,

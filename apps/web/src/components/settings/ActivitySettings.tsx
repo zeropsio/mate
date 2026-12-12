@@ -3,6 +3,8 @@
  * operators — newest first, a page at a time. Only its Owners and Admins read it; HQ says so to
  * anyone else.
  */
+import { clockWords } from "@t3tools/shared/dateWords";
+import { useHourClock } from "../../hooks/useHourClock";
 import {
   initialStream,
   organizationMembers,
@@ -73,9 +75,6 @@ function useActivityNames(): ActivityNames {
   }, [members, projects, mates, placements, placementsCurrent]);
 }
 
-const when = (at: string) =>
-  new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-
 /** One page: its entries, and the way to the older ones on the last page shown. */
 function ActivityPageView({
   before,
@@ -89,6 +88,7 @@ function ActivityPageView({
   readonly onOlder: (next: string) => void;
   readonly again: () => void;
 }) {
+  const clock = useHourClock();
   if (read.state === "unread" || read.state === "reading")
     return <Skeleton className="mx-3 h-24" />;
   if (read.state === "withheld")
@@ -134,7 +134,7 @@ function ActivityPageView({
                 render={<time dateTime={line.at} />}
                 variant="meta"
               >
-                {when(line.at)}
+                {clockWords(line.at, "dayYearTime", clock)}
               </Text>
             </div>
             {line.subject !== null ? (

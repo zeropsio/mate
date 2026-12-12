@@ -2,6 +2,7 @@
  * One place's addresses: its domains, per-service Zerops links, direct connections and IPs.
  * Its container (`PlaceAddressesPage`) supplies the place's evidence and owns its writes.
  */
+import { dayWords } from "@t3tools/shared/dateWords";
 import type { PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
 import { ChevronDownIcon, CreditCardIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -373,9 +374,8 @@ function IpSection({
 
 const paidUntil = (validTill: string | undefined) => {
   if (validTill === undefined) return "";
-  const at = new Date(validTill);
-  if (Number.isNaN(at.getTime())) return "";
-  return ` · paid until ${at.toLocaleDateString("en", { month: "short", day: "numeric" })}`;
+  const day = dayWords(validTill, "day");
+  return day === "" ? "" : ` · paid until ${day}`;
 };
 
 function OpenInZerops({ url }: { readonly url: string }): ReactNode {

@@ -171,12 +171,6 @@ export interface RelatedChange {
 /** Where the change is delivered: the Stages a merge feeds, and their deploys. */
 export type ChangeReviewDelivery = Pick<ChangePlacement, "ladder" | "environments">;
 
-const CLOCK = new Intl.DateTimeFormat("en-GB", {
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
 interface ReviewSheetWords {
   readonly title: string;
   readonly body: string;
@@ -266,6 +260,7 @@ export function changeSheetVerdict(
     mirrorPaused,
     nameOf,
     now,
+    clock,
     parts,
     relatedChange,
     viewerId,
@@ -279,6 +274,8 @@ export function changeSheetVerdict(
     readonly mirrorPaused?: boolean | undefined;
     readonly nameOf: (userId: string) => string | undefined;
     readonly now: number;
+    /** The reader's clock, as the sheet's steps say a time (`useSheetClock`). */
+    readonly clock: (iso: string) => string;
     readonly parts: ReadonlyArray<PreviewBuildPart>;
     readonly relatedChange?: ((number: number) => RelatedChange | undefined) | undefined;
     readonly viewerId?: string | undefined;
@@ -303,7 +300,7 @@ export function changeSheetVerdict(
     mateName,
     userId: viewerId,
     person: nameOf,
-    clock: (iso: string) => CLOCK.format(Date.parse(iso)),
+    clock,
     relatedChange: (number: number) => relatedChange?.(number),
   };
   const placement = { ladder, environments: delivery?.environments };
@@ -367,7 +364,7 @@ export function changeSheetVerdict(
     change.acceptedVersion === undefined
       ? undefined
       : acceptTime({ acceptedVersion: change.acceptedVersion, previewBuild: change.previewBuild });
-  const acceptedTime = acceptedAt === undefined ? undefined : CLOCK.format(Date.parse(acceptedAt));
+  const acceptedTime = acceptedAt === undefined ? undefined : clock(acceptedAt);
   const build = change.previewBuild;
   const note = look.row?.noteKey;
   const rule = note === "accepted-by-rule" ? ACCEPTANCE_MODE_WORDS["accepted-by-rule"] : undefined;

@@ -29,6 +29,7 @@ function modelsOf(snapshot: CrewSnapshot) {
         attention: needs.get(row.crewmate.handle) ?? [],
         mateName: "Fen",
         openLogins: [],
+        clock: "24-hour",
       }),
     ]),
   );

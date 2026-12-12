@@ -303,7 +303,7 @@ function ChartCard(props: {
       <View className="flex-row items-center justify-between">
         <Text className="text-xs text-foreground-tertiary">
           {props.isPast24Hours
-            ? formatHourShort(props.days[0] ?? "", props.timeZone)
+            ? formatHourShort(props.days[0] ?? "", "locale", props.timeZone)
             : formatDayShort(props.sinceDay)}
         </Text>
         <View className="flex-row items-center gap-4">
@@ -321,7 +321,7 @@ function ChartCard(props: {
         </View>
         <Text className="text-xs text-foreground-tertiary">
           {props.isPast24Hours
-            ? formatHourShort(props.days[props.days.length - 1] ?? "", props.timeZone)
+            ? formatHourShort(props.days[props.days.length - 1] ?? "", "locale", props.timeZone)
             : formatDayShort(props.untilDay)}
         </Text>
       </View>

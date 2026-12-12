@@ -1649,6 +1649,7 @@ function Harness() {
                     meter: METER,
                     plan: "your Claude plan",
                     nowMs: 0,
+                    clock: "24-hour",
                     opensChanges: true,
                     openLogins: [],
                   })}

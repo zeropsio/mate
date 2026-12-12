@@ -66,6 +66,7 @@ const detail = (
   snapshot,
   mateName: "Fen",
   nowMs: Date.parse(at("09:05")),
+  clock: "24-hour",
   working: new Set(),
   meter: "mixed",
   acts: true,

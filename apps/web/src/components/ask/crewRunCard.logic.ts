@@ -1,4 +1,5 @@
 /** The card's presentation and local presses, over shared Crew run standing. */
+import type { HourClock } from "@t3tools/shared/dateWords";
 import type { CrewLockOwnership } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import {
@@ -96,6 +97,8 @@ export interface CrewRunCardInput {
   readonly plan: string;
   /** Now, for how long a wait has stood and the run's clock. */
   readonly nowMs: number;
+  /** The reader's hour clock, which a time of day on the run is said on. */
+  readonly clock: HourClock;
   /** The Mate's application is known, so the change a run made can open. */
   readonly opensChanges: boolean;
   /** The logins work a usage limit holds can go on with now (`useCrewOpenLogins`). */
@@ -477,6 +480,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           }),
       mateName,
       nowMs: input.nowMs,
+      clock: input.clock,
       working: input.working,
       acts: runs,
       meter: input.meter,
@@ -875,7 +879,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
 
   /** A piece's words: where it stands, and what it waits for. */
   function pieceWords(piece: Placed, stopped: boolean): Pick<CrewRunPiece, "place" | "words"> {
-    return crewRunPieceWords(piece, crew!, mateName, input.nowMs, owner, stopped);
+    return crewRunPieceWords(piece, crew!, mateName, input.nowMs, input.clock, owner, stopped);
   }
 
   /**

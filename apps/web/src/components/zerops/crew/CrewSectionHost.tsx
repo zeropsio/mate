@@ -19,6 +19,7 @@
  * Nothing that runs or changes the crew is offered to a viewer who may not run the logins it
  * reaches (`crewAccess`, D6): its line says why, with the one way out, and it offers no Edit.
  */
+import { useHourClock } from "../../../hooks/useHourClock";
 import {
   crewCardKind,
   crewTabLine,
@@ -204,6 +205,7 @@ export function CrewSectionHost({
   showsTask,
 }: CrewSectionHostProps) {
   const navigate = useNavigate();
+  const clock = useHourClock();
   const commands = useCrewCommand(environmentId, mate?.tint, crewId);
   // A new crew the page holds has no files on the Mate to read until Create crew writes them.
   const editorCommands = useCrewCommand(environmentId, mate?.tint, crewId, held === null);
@@ -631,6 +633,7 @@ export function CrewSectionHost({
             snapshot,
             mateName,
             nowMs: 0,
+            clock,
             working: new Set<string>(),
             meter: cost.meter,
             acts: false,

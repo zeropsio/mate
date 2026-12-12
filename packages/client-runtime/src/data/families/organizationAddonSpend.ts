@@ -10,6 +10,7 @@
  *
  * @module data/families/organizationAddonSpend
  */
+import { hostTimeZone } from "@t3tools/shared/dateWords";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -55,7 +56,7 @@ const Answer = Schema.Struct({
 const decodeAnswer = Schema.decodeUnknownOption(Answer);
 const decodeDebit = Schema.decodeUnknownOption(Debit);
 
-const viewerZone = (): string => new Intl.DateTimeFormat().resolvedOptions().timeZone;
+const viewerZone = hostTimeZone;
 
 /** The answer as the Billing page needs it: each charge that stands, net of its refund, by day. */
 export function decodeAddonSpend(

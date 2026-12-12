@@ -2,6 +2,7 @@
  * A crew run's pieces meter, the task's glyph, and an ended run's one row: what the crew's run
  * card draws, and what a run whose crew is gone is drawn as from its report alone.
  */
+import { clockWords, dayWords, type HourClock, sameDay } from "@t3tools/shared/dateWords";
 import { ChevronDownIcon, SquareKanbanIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -52,17 +53,11 @@ export function PiecesMeter({
 export const CrewTaskGlyph = () => <SquareKanbanIcon />;
 
 /** A run that ended at `at`: today its time, earlier its day. */
-export function endedWhen(at: string | null, nowMs: number): string | null {
+export function endedWhen(at: string | null, nowMs: number, clock: HourClock): string | null {
   if (at === null) return null;
-  const date = new Date(at);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toDateString() === new Date(nowMs).toDateString()
-    ? TIME.format(date)
-    : DAY.format(date);
+  if (Number.isNaN(Date.parse(at))) return null;
+  return sameDay(at, nowMs) ? clockWords(at, "time", clock) : dayWords(at, "day");
 }
-
-const TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
 /**
  * An ended run's one row: the task's glyph and title, its meter, the Draft it went into where it

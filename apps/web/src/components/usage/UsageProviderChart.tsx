@@ -1,3 +1,4 @@
+import { useHourClock } from "../../hooks/useHourClock";
 import type { UsageProviderKind } from "@t3tools/contracts";
 import { useMemo, useState } from "react";
 
@@ -106,6 +107,7 @@ export function UsageProviderChart({
   resolution,
   timeZone,
 }: UsageProviderChartProps) {
+  const clock = useHourClock();
   const periods = resolution === "hour" ? hours : days;
   const byPeriod = useMemo(
     () =>
@@ -139,10 +141,10 @@ export function UsageProviderChart({
   const format = metric === "tokens" ? formatTokens : formatUsd;
 
   const formatPeriod = (period: string) =>
-    resolution === "hour" ? formatHourShort(period, timeZone) : formatDayShort(period);
+    resolution === "hour" ? formatHourShort(period, clock, timeZone) : formatDayShort(period);
   const formatTooltipPeriod = (period: string) =>
     resolution === "hour"
-      ? formatDateTimeShort(period, timeZone)
+      ? formatDateTimeShort(period, clock, timeZone)
       : `${formatDayShort(period)} · UTC day`;
   const providerValue = (period: string, provider: UsageProviderKind) => {
     const row = byPeriod.get(period)?.byProvider.get(provider);

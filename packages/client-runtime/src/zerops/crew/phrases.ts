@@ -14,6 +14,7 @@
  *
  * Pure: no clock, no I/O; every fact arrives from the crew snapshot.
  */
+import { clockWords, dayWords, type HourClock, sameDay } from "@t3tools/shared/dateWords";
 import { AGENT_OWNERSHIP_RECOVERY_LABEL, ZEROPS_AGENT_NAMES } from "../agentSignIn.ts";
 import { statusLabel } from "../statusWords.ts";
 import { crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
@@ -206,17 +207,11 @@ export function crewRunKeepsWords(
 }
 
 /** When a paused run stopped, as its line says it: today its time, earlier its day. */
-function stoppedAt(at: string | undefined, nowMs: number): string | null {
+function stoppedAt(at: string | undefined, nowMs: number, clock: HourClock): string | null {
   const atMs = at === undefined ? Number.NaN : Date.parse(at);
   if (Number.isNaN(atMs)) return null;
-  return STOPPED_DATE.format(atMs) === STOPPED_DATE.format(nowMs)
-    ? STOPPED_TIME.format(atMs)
-    : STOPPED_DAY.format(atMs);
+  return sameDay(atMs, nowMs) ? clockWords(atMs, "time", clock) : dayWords(atMs, "day");
 }
-
-const STOPPED_TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-const STOPPED_DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
-const STOPPED_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "short" });
 
 /**
  * Why a run stopped working on its own, as the crew card and its mode line say it: the state with
@@ -226,9 +221,10 @@ const STOPPED_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "short" });
 export function crewStoppedWords(
   run: Pick<CrewRun, "reason" | "reasonDetail" | "usagePercent" | "options" | "pausedAt">,
   nowMs: number,
+  clock: HourClock,
   plan: string = NEUTRAL_PLAN,
 ): string {
-  const when = stoppedAt(run.pausedAt, nowMs);
+  const when = stoppedAt(run.pausedAt, nowMs, clock);
   const stopped = when === null ? "Stopped" : `Stopped ${when}`;
   switch (run.reason) {
     // A past run's limits, which no run started now has: said without the figure it had.
@@ -585,6 +581,7 @@ export function crewBrokeWords(
   task: Pick<CrewTask, "reason">,
   crew: Parameters<typeof crewNeedSentence>[1],
   mateName: string,
+  clock: HourClock,
 ): { readonly word: string; readonly detail: string | null } {
   const said = (words: string | null | undefined) =>
     words == null || words.trim() === "" ? null : sentence(words);
@@ -610,7 +607,7 @@ export function crewBrokeWords(
       };
     case "dependency-gone":
     case "dependency-elsewhere":
-      return { word: CREW_BROKE_WORDS[kind], detail: crewNeedSentence(row, crew, mateName) };
+      return { word: CREW_BROKE_WORDS[kind], detail: crewNeedSentence(row, crew, mateName, clock) };
     default:
       return { word: CREW_BROKE_WORDS[kind], detail: said(row.text) };
   }
@@ -693,22 +690,19 @@ export function crewLimitAgent(
   return login.agent === undefined ? login.label : ZEROPS_AGENT_NAMES[login.agent];
 }
 
-const LIMIT_LIFTS = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-
 /**
  * Whose plan a usage-limit row says is used up, and until when: "Claude Code's plan is used up
  * until Dec 16, 3:00 AM". The row's face names the crewmate.
  */
-export function crewLimitWords(limit: { readonly resetsAt: string | null }, agent: string): string {
+export function crewLimitWords(
+  limit: { readonly resetsAt: string | null },
+  agent: string,
+  clock: HourClock,
+): string {
   const used = `${agent}'s plan is used up`;
   return limit.resetsAt === null
     ? used
-    : `${used} until ${LIMIT_LIFTS.format(Date.parse(limit.resetsAt))}`;
+    : `${used} until ${clockWords(limit.resetsAt, "dayTime", clock)}`;
 }
 
 /**
@@ -777,6 +771,7 @@ export function crewNeedSentence(
     >;
   },
   mateName: string,
+  clock: HourClock,
 ): string {
   const mate = crewPossessive(mateName);
   const task = crew.board.tasks.find((candidate) => candidate.id === row.taskId);
@@ -799,6 +794,7 @@ export function crewNeedSentence(
               row.limit,
               crew.crewmates.find((crewmate) => crewmate.handle === row.handle)?.login,
             ),
+            clock,
           )}.`;
     case "delivery-failed":
       return row.text ?? "Something the crew sent didn't arrive.";

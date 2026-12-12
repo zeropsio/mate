@@ -1,3 +1,4 @@
+import { useHourClock } from "../../../hooks/useHourClock";
 import { RECONNECT_GITHUB } from "@t3tools/client-runtime/zerops/standingTable";
 import {
   changeSheetOf,
@@ -1194,6 +1195,7 @@ function VersionList({
   readonly selectedVersion: number | undefined;
   readonly versions: ChangeSheetRead["look"]["versions"];
 }) {
+  const clock = useHourClock();
   return versions.length === 0 ? (
     <p>No versions yet.</p>
   ) : (
@@ -1206,7 +1208,7 @@ function VersionList({
             size="sm"
             variant="ghost"
           >
-            Version {version.number} · accepted {versionTime(version.acceptedAt, now)}
+            Version {version.number} · accepted {versionTime(version.acceptedAt, now, clock)}
             {previewVersions.includes(version.number) ? " · on the Preview" : ""}
           </Button>
         </li>

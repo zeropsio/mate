@@ -17,6 +17,8 @@
  * reads its projection and expresses detail intents; drafts, selection, sort and layout
  * remain local. The adapter fences superseded calls and appends pages in their own target.
  */
+import { clockWords } from "@t3tools/shared/dateWords";
+import { useHourClock } from "../../hooks/useHourClock";
 import { Failure } from "~/components/ui/failure";
 import {
   buildSortPage,
@@ -150,6 +152,7 @@ export function ZeropsDataPanel({
   onToggleMaximized,
   widthForTest,
 }: ZeropsDataPanelProps) {
+  const clock = useHourClock();
   const { copyToClipboard } = useCopyToClipboard<void>({ target: "value" });
   const environmentId = threadRef?.environmentId ?? null;
   // Read the console's availability before opening its subscriptions.
@@ -959,9 +962,11 @@ export function ZeropsDataPanel({
       {database.lastRead[`tree/${treePathKey({ service, segments: [] })}`] !== undefined ? (
         <Text render={<p />} variant="meta">
           Last read{" "}
-          {new Date(
+          {clockWords(
             database.lastRead[`tree/${treePathKey({ service, segments: [] })}`]!,
-          ).toLocaleTimeString()}
+            "timeSeconds",
+            clock,
+          )}
         </Text>
       ) : null}
       {selectedService?.family === "kv" ? (
@@ -1231,7 +1236,7 @@ export function ZeropsDataPanel({
       {selectedState?.pending ? <Spinner aria-label="The detail" size="xs" tone="muted" /> : null}
       {detailTime !== undefined ? (
         <Text render={<p />} variant="meta">
-          Last read {new Date(detailTime).toLocaleTimeString()}
+          Last read {clockWords(detailTime, "timeSeconds", clock)}
         </Text>
       ) : null}
       {missingItem

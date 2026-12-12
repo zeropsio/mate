@@ -13,6 +13,9 @@ import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
 import { changeSheetVerdict } from "@t3tools/client-runtime/zerops/work/changeSheetWords";
 
+/** A sheet reader's clock in tests: the UTC hour and minute. */
+const TEST_CLOCK = (iso: string): string => iso.slice(11, 16);
+
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | const title = standingTitle(step, readerWords.draftLabel); → const title = readerWords.draftLabel ?? "Change";
 it("MN520: Every HQ standing that once had its own phrase stands in one work cell, and the review sheet's title, the strip's word and the Mate row's title are that cell's word; breaks: the review sheet says Conflicts with main while the strip says clashes with main", () => {
   const L = { ...S, ...readyNoteColleagueLiterals };
@@ -92,6 +95,7 @@ it("MN520: Every HQ standing that once had its own phrase stands in one work cel
       mateName: reader.mateName,
       nameOf: reader.person,
       now: Date.parse("2026-01-15T08:30:00Z"),
+      clock: TEST_CLOCK,
       parts: [],
       viewerId: reader.userId,
     });
@@ -144,6 +148,7 @@ it("MN-QUEUED-ONCE: A check queued for its build is said once, by the moment's r
       mateName: "Wren",
       nameOf: (id: string) => id,
       now: Date.parse("2026-01-15T08:30:00Z"),
+      clock: TEST_CLOCK,
       parts: [],
       viewerId: "dana",
     }).speaks;
@@ -180,6 +185,7 @@ it("MN338: The sheet credits the selected version's recorded acceptor after a ha
         mateName: "Wren",
         nameOf: (id) => names[id],
         now: Date.parse("2026-01-15T08:30:00Z"),
+        clock: TEST_CLOCK,
         parts: [],
         viewerId,
       },
@@ -291,6 +297,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
       mateName: "Wren",
       nameOf: () => "Dana",
       now: Date.parse("2026-01-15T08:30:00Z"),
+      clock: TEST_CLOCK,
       parts: [],
       relatedChange,
       viewerId: row.author ? "dana" : "sam",
@@ -339,6 +346,7 @@ it("MN243: The work sheet's Accept under Now presses the first Accept HQ offers,
       mateName: "Wren",
       nameOf: () => "Dana",
       now: Date.parse("2026-01-15T08:30:00Z"),
+      clock: TEST_CLOCK,
       parts: [],
       viewerId: "dana",
     });
@@ -364,6 +372,7 @@ it("MN244: A watcher gets the change presses HQ offers even when they cannot wri
       mateName: "Wren",
       nameOf: () => undefined,
       now: Date.parse(change.updatedAt),
+      clock: TEST_CLOCK,
       parts: [],
       watching: true,
     });

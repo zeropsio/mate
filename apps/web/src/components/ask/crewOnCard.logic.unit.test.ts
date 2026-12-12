@@ -66,6 +66,7 @@ const runOf = (run: Partial<CrewRun>, report: CrewRunEndReceipt | null, waits = 
     meter: "plan",
     plan: "your Claude plan",
     nowMs: Date.parse("2026-09-27T10:00:00.000Z"),
+    clock: "24-hour",
     opensChanges: true,
     openLogins: [],
   });
@@ -187,6 +188,7 @@ it("AK-PLANWAITS: The lead's plan waits on the task's one card — its pieces op
       meter: "plan" as const,
       plan: "your Claude plan",
       nowMs: Date.parse("2026-09-27T10:00:00.000Z"),
+      clock: "24-hour" as const,
       opensChanges: true,
       openLogins: [],
     };
@@ -322,6 +324,7 @@ it("AK-UNSHIPPED: A start on main the crew's last work held back says the crew's
       meter: "plan",
       plan: "your Claude plan",
       nowMs: Date.parse("2026-12-12T11:32:00.000Z"),
+      clock: "24-hour",
       opensChanges: true,
       openLogins: [],
     });

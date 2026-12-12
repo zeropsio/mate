@@ -6,6 +6,7 @@
  *
  * @module data/families/usageHistory
  */
+import { hostTimeZone } from "@t3tools/shared/dateWords";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -53,7 +54,7 @@ export const usageHistoryFamily: FamilySpec<"usageHistory"> = {
       search: projectSearchOf(ownerId ?? ""),
       groupBy: "serviceStackId",
       ...WINDOW,
-      timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
+      timeZone: hostTimeZone(),
     }),
     frames: "rows",
     decode: (raw) =>

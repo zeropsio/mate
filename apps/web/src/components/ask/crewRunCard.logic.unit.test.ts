@@ -48,6 +48,7 @@ const input = (
   meter: "plan",
   plan: "your Claude plan",
   nowMs: NOW,
+  clock: "24-hour",
   opensChanges: true,
   openLogins: [],
   ...fields,

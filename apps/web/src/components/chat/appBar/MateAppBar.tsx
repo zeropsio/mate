@@ -4,6 +4,7 @@
  * and wires each part's press as `pillParts` answers for where the person stands (`here`). With a
  * current Mate it is `MateAppBar`; without one, `ProjectAppBar`. It decides nothing itself.
  */
+import { useHourClock } from "../../../hooks/useHourClock";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -339,7 +340,8 @@ function useProjectParts(groupId: string | null) {
   // The pill's Release segment is the Merged gate's word (`mergedGateView`), as the Board's gate.
   const gate = useMergedGate(groupId ?? "");
   const nowMs = useNowMs(false);
-  const gateView = mergedGateView(gate, nowMs);
+  const clock = useHourClock();
+  const gateView = mergedGateView(gate, nowMs, clock);
   const openReview = useOpenReview();
   // A first Put it live that runs is the project's mark, as a release on its way is: its steps,
   // and its sheet one press away.

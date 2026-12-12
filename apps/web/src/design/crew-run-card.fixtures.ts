@@ -194,6 +194,7 @@ const state = (
       meter: "plan" satisfies CrewMeter,
       plan: "your Claude plan",
       nowMs: NOW,
+      clock: "24-hour",
       opensChanges: true,
       // Codex has room: a crewmate held by Claude's limit can go on with it.
       openLogins: [{ id: "codex", label: "Codex", agent: "codex", tools: true }],

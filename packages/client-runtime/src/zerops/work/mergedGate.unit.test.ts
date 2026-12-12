@@ -46,7 +46,7 @@ const work = (
 
 /** What the gate says and offers. */
 function gate(release: Partial<MergedGateRelease>, reason?: HqWork["release"]["reason"]) {
-  const view = mergedGateView(mergedGateOf({ ...open, ...release }, work(reason)), NOW);
+  const view = mergedGateView(mergedGateOf({ ...open, ...release }, work(reason)), NOW, "24-hour");
   return view === null
     ? null
     : { head: view.head, detail: view.detail, presses: view.presses.map(({ label }) => label) };
@@ -120,7 +120,11 @@ const refused: Partial<MergedGateRelease> = {
 
 /** What the gate says, offers and puts in the pill, for Mara. */
 function gateFor(release: Partial<MergedGateRelease>, develops = true) {
-  const view = mergedGateView(mergedGateOf({ ...open, ...release }, work(), reader(develops)), NOW);
+  const view = mergedGateView(
+    mergedGateOf({ ...open, ...release }, work(), reader(develops)),
+    NOW,
+    "24-hour",
+  );
   return view === null
     ? null
     : {
@@ -175,7 +179,10 @@ it("WSA200: An ask to release reads the same to every reader while its candidate
 
 /** The pill's Release segment for a gate state. */
 function pill(release: Partial<MergedGateRelease>, reason?: HqWork["release"]["reason"]) {
-  return mergedGateView(mergedGateOf({ ...open, ...release }, work(reason)), NOW)?.pill ?? null;
+  return (
+    mergedGateView(mergedGateOf({ ...open, ...release }, work(reason)), NOW, "24-hour")?.pill ??
+    null
+  );
 }
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   word: `Release ${next}`, →   word: "Release",
@@ -221,7 +228,7 @@ it("WSA203: For a day after Production's latest release landed, with nothing new
     { ...open, offered: false, refused: true, count: 0 },
     work("nothing-new"),
   );
-  const head = (nowMs: number) => mergedGateView(state, nowMs)?.head;
+  const head = (nowMs: number) => mergedGateView(state, nowMs, "24-hour")?.head;
   expect({ today: head(Date.parse("2026-12-01T20:00:00Z")), later: head(NOW) }).toEqual({
     today: "v0.4.1 is live · 2 changes",
     later: "Production runs v0.4.1 · nothing new to release",

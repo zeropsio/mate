@@ -19,6 +19,7 @@
  * Pure: the thread's facts are handed in (`CrewRowThread`), read by the one
  * status resolver where the tab draws.
  */
+import type { HourClock } from "@t3tools/shared/dateWords";
 import {
   CREW_CARRY_ON_MESSAGE,
   CREW_ROW_VERBS,
@@ -549,8 +550,10 @@ export function crewRowModel(input: {
   readonly mateName: string;
   /** The logins held work can go on with now (`crewOpenLogins`). */
   readonly openLogins: ReadonlyArray<CrewOpenLogin>;
+  /** The reader's hour clock (`useHourClock`). */
+  readonly clock: HourClock;
 }): CrewRowModel {
-  const { row, snapshot, view, thread, attention, mateName, openLogins } = input;
+  const { row, snapshot, view, thread, attention, mateName, openLogins, clock } = input;
   const mate = row.crewmate;
   const lead = mate.kind === "lead";
   const rowStanding = crewRowStanding({
@@ -560,6 +563,7 @@ export function crewRowModel(input: {
     face: thread.face,
     working: thread.working,
     mateName,
+    clock,
   });
   const { plan, onTask, broken, pending } = rowStanding;
   const job: CrewRowLine = {

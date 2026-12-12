@@ -13,6 +13,7 @@
  * face and its pieces), open with nobody on it. A piece goes by its name, its whole title on hover
  * and in the group's unfolded list. Reports recorded as text keep their original words.
  */
+import { useHourClock } from "../../hooks/useHourClock";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
   CrewRunEndReceipt,
@@ -184,9 +185,10 @@ export function GoneCrewRunRow({
 }) {
   const { meter, ended } = crewReportRow(receipt);
   const nowMs = useNowMs(false);
+  const clock = useHourClock();
   return (
     <div data-conversation-event="crew-report">
-      <EndedRunRow ended={ended} meter={meter} title={title} when={endedWhen(at, nowMs)} />
+      <EndedRunRow ended={ended} meter={meter} title={title} when={endedWhen(at, nowMs, clock)} />
     </div>
   );
 }

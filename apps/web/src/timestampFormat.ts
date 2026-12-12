@@ -1,25 +1,13 @@
 import type { TimestampFormat } from "@t3tools/contracts/settings";
+import {
+  clockRangeWords,
+  clockWords,
+  dayWords,
+  type HourClock,
+  knownLocale,
+  localeClock,
+} from "@t3tools/shared/dateWords";
 import { compactAgoParts } from "@t3tools/shared/timeWords";
-
-function getTimestampFormatOptions(
-  timestampFormat: TimestampFormat,
-  includeSeconds: boolean,
-): Intl.DateTimeFormatOptions {
-  const baseOptions: Intl.DateTimeFormatOptions = {
-    hour: "numeric",
-    minute: "2-digit",
-    ...(includeSeconds ? { second: "2-digit" } : {}),
-  };
-
-  if (timestampFormat === "locale") {
-    return baseOptions;
-  }
-
-  return {
-    ...baseOptions,
-    hour12: timestampFormat === "12-hour",
-  };
-}
 
 /**
  * Pick the locale to format wall-clock times in, given the locale the host
@@ -32,19 +20,7 @@ function getTimestampFormatOptions(
 export function resolveTimestampLocale(
   systemLocale: string | null | undefined,
 ): string | undefined {
-  const tag = systemLocale?.trim();
-  if (!tag) return undefined;
-
-  try {
-    // Every timestamp in the UI runs through this formatter, so a tag the host
-    // could not normalize falls back rather than throwing. Throws on a
-    // structurally invalid tag; a well-formed tag ICU has no data for resolves
-    // here and is left to ICU's own fallback.
-    Intl.DateTimeFormat.supportedLocalesOf([tag]);
-    return tag;
-  } catch {
-    return undefined;
-  }
+  return knownLocale(systemLocale);
 }
 
 function readHostSystemLocale(): string | null {
@@ -52,27 +28,12 @@ function readHostSystemLocale(): string | null {
   return window.desktopBridge?.getSystemLocale?.() ?? null;
 }
 
-const timestampLocale = resolveTimestampLocale(readHostSystemLocale());
+/** The host's own clock, which the "locale" setting follows: the desktop's where it names one. */
+const hostClock = localeClock(resolveTimestampLocale(readHostSystemLocale()));
 
-const timestampFormatterCache = new Map<string, Intl.DateTimeFormat>();
-
-function getTimestampFormatter(
-  timestampFormat: TimestampFormat,
-  includeSeconds: boolean,
-): Intl.DateTimeFormat {
-  const cacheKey = `${timestampFormat}:${includeSeconds ? "seconds" : "minutes"}`;
-  const cachedFormatter = timestampFormatterCache.get(cacheKey);
-  if (cachedFormatter) {
-    return cachedFormatter;
-  }
-
-  const formatter = new Intl.DateTimeFormat(
-    timestampLocale,
-    getTimestampFormatOptions(timestampFormat, includeSeconds),
-  );
-  timestampFormatterCache.set(cacheKey, formatter);
-  return formatter;
-}
+/** The clock a time of day is said on for this person's setting (`useHourClock` reads it). */
+export const personClock = (timestampFormat: TimestampFormat): HourClock =>
+  timestampFormat === "locale" ? hostClock : timestampFormat;
 
 function parseTimestampDate(isoDate: string): Date | null {
   const date = new Date(isoDate);
@@ -80,15 +41,8 @@ function parseTimestampDate(isoDate: string): Date | null {
 }
 
 export function formatTimestamp(isoDate: string, timestampFormat: TimestampFormat): string {
-  const date = parseTimestampDate(isoDate);
-  if (!date) return "";
-  return getTimestampFormatter(timestampFormat, true).format(date);
+  return clockWords(isoDate, "timeSeconds", personClock(timestampFormat));
 }
-
-// Deliberately not the host locale: the tooltip's ordinal suffix and
-// day-before-month order below are English, so a localized month alone would
-// read "4th Juni 2026". Localizing the whole label is a separate change.
-const monthNameFormatter = new Intl.DateTimeFormat("en-US", { month: "long" });
 
 function ordinalSuffix(day: number): string {
   const lastTwo = day % 100;
@@ -117,26 +71,18 @@ export function formatChatTimestampTooltip(
   if (!date) return "";
   const time = formatShortTimestamp(isoDate, timestampFormat);
   const day = date.getDate();
-  const month = monthNameFormatter.format(date);
+  const month = dayWords(date, "month");
   const year = date.getFullYear();
   return `${time}, ${day}${ordinalSuffix(day)} ${month} ${year}`;
 }
 
 export function formatShortTimestamp(isoDate: string, timestampFormat: TimestampFormat): string {
-  const date = parseTimestampDate(isoDate);
-  if (!date) return "";
-  return getTimestampFormatter(timestampFormat, false).format(date);
+  return clockWords(isoDate, "time", personClock(timestampFormat));
 }
 
-const shortDateFormatter = new Intl.DateTimeFormat(timestampLocale, {
-  month: "short",
-  day: "numeric",
-});
-const shortDateWithYearFormatter = new Intl.DateTimeFormat(timestampLocale, {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
+/** "Sep 24", or "Sep 24, 2025" once the calendar year differs from now's. */
+const shortDay = (date: Date, now: Date): string =>
+  dayWords(date, date.getFullYear() === now.getFullYear() ? "day" : "dayYear");
 
 /**
  * The conversation's one clock: today `9:14 PM`, the day before `Yesterday
@@ -153,7 +99,7 @@ export function formatDayAwareTimestamp(
 ): string {
   const date = parseTimestampDate(isoDate);
   if (!date) return "";
-  const time = getTimestampFormatter(timestampFormat, false).format(date);
+  const time = formatShortTimestamp(isoDate, timestampFormat);
 
   const now = new Date(nowMs);
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -163,9 +109,7 @@ export function formatDayAwareTimestamp(
 
   if (dayDiff <= 0) return time;
   if (dayDiff === 1) return `${place === "within" ? "yesterday" : "Yesterday"} ${time}`;
-  const dateFormatter =
-    date.getFullYear() === now.getFullYear() ? shortDateFormatter : shortDateWithYearFormatter;
-  return `${dateFormatter.format(date)} ${time}`;
+  return `${shortDay(date, now)} ${time}`;
 }
 
 /**
@@ -180,7 +124,7 @@ export function formatUpcomingTimestamp(
 ): string {
   const date = parseTimestampDate(isoDate);
   if (!date) return "";
-  const time = getTimestampFormatter(timestampFormat, false).format(date);
+  const time = formatShortTimestamp(isoDate, timestampFormat);
 
   const now = new Date(nowMs);
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -189,9 +133,7 @@ export function formatUpcomingTimestamp(
 
   if (dayDiff <= 0) return time;
   if (dayDiff === 1) return `tomorrow at ${time}`;
-  const dateFormatter =
-    date.getFullYear() === now.getFullYear() ? shortDateFormatter : shortDateWithYearFormatter;
-  return `${dateFormatter.format(date)} ${time}`;
+  return `${shortDay(date, now)} ${time}`;
 }
 
 /** A coming moment as a sentence says it: "at 1:00 PM", "tomorrow at 1:00 PM", "on Oct 12 1:00 PM". */
@@ -204,33 +146,13 @@ export function spokenUpcomingTimestamp(
   return stamp.startsWith("tomorrow ") ? stamp : /^\d/.test(stamp) ? `at ${stamp}` : `on ${stamp}`;
 }
 
-const rangeDayFormatterCache = new Map<TimestampFormat, Intl.DateTimeFormat>();
-
 /** A span on the clock: "12:31 – 1:05 PM" within a day, "Oct 11, 12:31 PM – Oct 12, 1:05 PM" across. */
 export function formatTimeRange(
   fromIso: string,
   toIso: string,
   timestampFormat: TimestampFormat,
 ): string {
-  const from = parseTimestampDate(fromIso);
-  const to = parseTimestampDate(toIso);
-  if (!from || !to) return "";
-  const sameDay = from.toDateString() === to.toDateString();
-  let formatter = getTimestampFormatter(timestampFormat, false);
-  if (!sameDay) {
-    const cached = rangeDayFormatterCache.get(timestampFormat);
-    formatter =
-      cached ??
-      new Intl.DateTimeFormat(timestampLocale, {
-        month: "short",
-        day: "numeric",
-        ...getTimestampFormatOptions(timestampFormat, false),
-      });
-    rangeDayFormatterCache.set(timestampFormat, formatter);
-  }
-  const [start, end] = to < from ? [to, from] : [from, to];
-  // The range's thin spaces read as plain ones in a line of words.
-  return formatter.formatRange(start, end).replaceAll("\u2009", " ");
+  return clockRangeWords(fromIso, toIso, personClock(timestampFormat));
 }
 
 type RelativeTimeState =

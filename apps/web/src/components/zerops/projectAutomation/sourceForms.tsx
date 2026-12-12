@@ -4,6 +4,8 @@
  * the room its final shape takes. The project page's Automation section opens them; they lived in
  * Settings while sources were set there.
  */
+import { clockWords, hostTimeZone } from "@t3tools/shared/dateWords";
+import { useHourClock } from "../../../hooks/useHourClock";
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import type {
   AppIntakeRead,
@@ -539,24 +541,6 @@ const EVERY_CHOICES = [
   ["week", "Every week"],
 ] as const;
 
-/** The zone of the person at this browser, as a schedule takes it; UTC where it cannot tell. */
-export const browserTimeZone = (): string => {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone;
-  } catch {
-    return "UTC";
-  }
-};
-
-const moment = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
 export function AppSchedulesView({
   controls,
   name,
@@ -626,7 +610,7 @@ function ScheduleForm({
   const [every, setEvery] = useState<HqScheduleRule["every"]>(initial?.rule.every ?? "week");
   const [day, setDay] = useState(initial?.rule.day ?? 1);
   const [at, setAt] = useState(initial?.rule.at ?? "09:00");
-  const [timeZone, setTimeZone] = useState(() => initial?.rule.timeZone ?? browserTimeZone());
+  const [timeZone, setTimeZone] = useState(() => initial?.rule.timeZone ?? hostTimeZone());
   const briefId = useId();
   const busy = working(action);
   const ready =
@@ -766,12 +750,13 @@ function ScheduleLine({
   readonly busy: boolean;
   readonly onDelete: () => void;
 }) {
+  const clock = useHourClock();
   return (
     <li className="flex min-w-0 items-center gap-2">
       <div className="grid min-w-0 flex-1">
         <p className="truncate text-caption text-foreground">{schedule.name}</p>
         <Text render={<p />} truncate variant="note">
-          {`${scheduleLine(schedule.rule)} · ${scheduleNextLine(schedule.nextAt, moment)}`}
+          {`${scheduleLine(schedule.rule)} · ${scheduleNextLine(schedule.nextAt, (iso) => clockWords(iso, "weekdayDayTime", clock))}`}
         </Text>
       </div>
       <Button disabled={busy} onClick={onDelete} size="sm" variant="ghost">

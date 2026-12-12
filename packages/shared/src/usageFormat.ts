@@ -6,6 +6,7 @@
  */
 import { UsageDay, type UsageResolution, type UsageSummaryInput } from "@t3tools/contracts";
 
+import { clockWords, type HourClock, hostTimeZone, zoneDay, zoneParts } from "./dateWords.ts";
 import type { UsageContractMismatch } from "./usageMerge.ts";
 
 const CURRENCY = new Intl.NumberFormat("en-US", {
@@ -137,23 +138,6 @@ export function enumerateDays(sinceDay: string, untilDay: string): readonly stri
 
 const HOUR_MS = 60 * 60 * 1000;
 
-const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
-
-function dateTimeFormatter(
-  locale: string,
-  options: Intl.DateTimeFormatOptions,
-): Intl.DateTimeFormat {
-  if (options.timeZone === undefined) return new Intl.DateTimeFormat(locale, options);
-  const key = JSON.stringify([locale, options]);
-  let formatter = dateTimeFormatters.get(key);
-  if (formatter === undefined) {
-    formatter = new Intl.DateTimeFormat(locale, options);
-    if (dateTimeFormatters.size >= 16) dateTimeFormatters.clear();
-    dateTimeFormatters.set(key, formatter);
-  }
-  return formatter;
-}
-
 /** Every fixed-duration bucket start in an hourly rolling window. */
 export function enumerateHourStarts(sinceTime: string, untilTime: string): readonly string[] {
   const starts: string[] = [];
@@ -168,80 +152,51 @@ export function enumerateHourStarts(sinceTime: string, untilTime: string): reado
 }
 
 /**
- * A rolling bucket start rendered in the viewer's requested time zone.
+ * A rolling bucket start rendered in the viewer's requested time zone, on the person's clock.
  *
  * Repeated wall-clock hours during a fall-back transition include their short
  * zone name so the two distinct buckets remain distinguishable.
  */
-export function formatHourShort(hourStart: string, timeZone?: string): string {
-  const instant = new Date(hourStart);
-  if (Number.isNaN(instant.getTime())) return hourStart;
-  const options = timeZone === undefined ? {} : { timeZone };
-  const hourFormat = dateTimeFormatter("en-US", {
-    ...options,
-    hour: "numeric",
-  });
-  const wallHourFormat = dateTimeFormatter("en-CA", {
-    ...options,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    hourCycle: "h23",
-  });
-  const wallHour = wallHourFormat.format(instant);
+export function formatHourShort(hourStart: string, clock: HourClock, timeZone?: string): string {
+  const instant = Date.parse(hourStart);
+  if (Number.isNaN(instant)) return hourStart;
+  const zone = timeZone ?? hostTimeZone();
+  const wallHour = (at: number) => {
+    const wall = zoneParts(at, zone);
+    return `${wall.year}-${wall.month}-${wall.day}-${wall.hour}`;
+  };
   const isRepeatedHour = [-HOUR_MS, HOUR_MS].some(
-    (offset) => wallHourFormat.format(new Date(instant.getTime() + offset)) === wallHour,
+    (offset) => wallHour(instant + offset) === wallHour(instant),
   );
-
-  if (!isRepeatedHour) return hourFormat.format(instant);
-  return dateTimeFormatter("en-US", {
-    ...(timeZone === undefined ? {} : { timeZone }),
-    hour: "numeric",
-    timeZoneName: "short",
-  }).format(instant);
+  return clockWords(instant, isRepeatedHour ? "hourZone" : "hour", clock, timeZone);
 }
 
 /** `2026-08-11T14:37:00Z` to `Aug 11, 2:37 PM UTC` in the requested zone. */
-export function formatDateTimeShort(instant: string, timeZone?: string): string {
-  const date = new Date(instant);
-  if (Number.isNaN(date.getTime())) return instant;
-  return dateTimeFormatter("en-US", {
-    ...(timeZone === undefined ? {} : { timeZone }),
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-  }).format(date);
+export function formatDateTimeShort(instant: string, clock: HourClock, timeZone?: string): string {
+  return clockWords(instant, "dayTimeZone", clock, timeZone) || instant;
 }
 
 /** An hourly tooltip label relative to the rolling window's end date. */
 export function formatRelativeHourShort(
   hourStart: string,
   relativeTo: string,
+  clock: HourClock,
   timeZone?: string,
 ): string {
-  const instant = new Date(hourStart);
-  const reference = new Date(relativeTo);
-  if (Number.isNaN(instant.getTime()) || Number.isNaN(reference.getTime())) {
-    return formatDateTimeShort(hourStart, timeZone);
+  const instant = Date.parse(hourStart);
+  const reference = Date.parse(relativeTo);
+  if (Number.isNaN(instant) || Number.isNaN(reference)) {
+    return formatDateTimeShort(hourStart, clock, timeZone);
   }
-
-  const dayFormat = dateTimeFormatter("en-CA", {
-    ...(timeZone === undefined ? {} : { timeZone }),
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-  const instantDay = Date.parse(`${dayFormat.format(instant)}T00:00:00Z`);
-  const referenceDay = Date.parse(`${dayFormat.format(reference)}T00:00:00Z`);
+  const zone = timeZone ?? hostTimeZone();
+  const instantDay = Date.parse(`${zoneDay(instant, zone)}T00:00:00Z`);
+  const referenceDay = Date.parse(`${zoneDay(reference, zone)}T00:00:00Z`);
   const calendarDaysAgo = Math.round((referenceDay - instantDay) / (24 * HOUR_MS));
-  const hour = formatHourShort(hourStart, timeZone);
+  const hour = formatHourShort(hourStart, clock, timeZone);
 
   if (calendarDaysAgo === 0) return `${hour} today`;
   if (calendarDaysAgo === 1) return `${hour} yesterday`;
-  return formatDateTimeShort(hourStart, timeZone);
+  return formatDateTimeShort(hourStart, clock, timeZone);
 }
 
 /**
@@ -253,26 +208,16 @@ export function makeWindow(
   now = new Date(),
   resolution: UsageResolution = "day",
 ): UsageSummaryInput {
-  let timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  let format: Intl.DateTimeFormat;
+  let timeZone = hostTimeZone();
+  let untilDay: string;
   try {
-    format = new Intl.DateTimeFormat("en-CA", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    });
+    untilDay = zoneDay(now, timeZone);
   } catch {
     // An unknown zone should degrade to UTC rather than crash the page.
     timeZone = "UTC";
-    format = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "UTC",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    });
+    untilDay = zoneDay(now, timeZone);
   }
-  const untilDay = format.format(now);
+  const format = { format: (at: Date) => zoneDay(at, timeZone) };
   if (resolution === "hour") {
     // Minute-aligned bounds keep labels readable while still representing an
     // exact rolling 24-hour duration. Fixed-duration buckets remain correct

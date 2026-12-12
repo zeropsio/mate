@@ -1,3 +1,5 @@
+import { clockWords } from "@t3tools/shared/dateWords";
+import { useHourClock } from "../hooks/useHourClock";
 import { useEffect, useRef } from "react";
 
 import { type SlowRpcAckRequest, useSlowRpcAckRequests } from "../rpc/requestLatencyState";
@@ -16,6 +18,7 @@ function describeSlowRequests(requests: ReadonlyArray<SlowRpcAckRequest>): strin
 }
 
 function SlowRequestDetails({ requests }: { requests: ReadonlyArray<SlowRpcAckRequest> }) {
+  const clock = useHourClock();
   return (
     <Text render={<div />} variant="note">
       <List render={<ul />}>
@@ -23,7 +26,7 @@ function SlowRequestDetails({ requests }: { requests: ReadonlyArray<SlowRpcAckRe
           <li className="min-w-0 py-2.5 first:pt-0 last:pb-0" key={request.requestId}>
             <div className="wrap-break-word font-medium text-foreground">{request.tag}</div>
             <div className="mt-0.5 text-3xs opacity-75">
-              Started {new Date(request.startedAt).toLocaleTimeString()}
+              Started {clockWords(request.startedAt, "timeSeconds", clock)}
             </div>
           </li>
         ))}

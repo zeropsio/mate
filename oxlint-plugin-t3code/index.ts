@@ -2,6 +2,7 @@ import { definePlugin } from "@oxlint/plugins";
 
 import crewBoundary from "./rules/crew-boundary.ts";
 import clipboardOwner from "./rules/clipboard-owner.ts";
+import dateWordsOwner from "./rules/date-words-owner.ts";
 import portedZoneBoundary from "./rules/ported-zone-boundary.ts";
 import zcpVerbList from "./rules/zcp-verb-list.ts";
 import noOldProductName from "./rules/no-old-product-name.ts";
@@ -70,6 +71,7 @@ export default definePlugin({
   rules: {
     "crew-boundary": crewBoundary,
     "clipboard-owner": clipboardOwner,
+    "date-words-owner": dateWordsOwner,
     "ported-zone-boundary": portedZoneBoundary,
     "zcp-verb-list": zcpVerbList,
     "no-old-product-name": noOldProductName,

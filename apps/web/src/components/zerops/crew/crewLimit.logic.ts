@@ -5,6 +5,7 @@
  * said before the press. The limit is the account's, as its provider reports its windows
  * (`usageLimitedUntil`), the same fact the model picker reads.
  */
+import type { HourClock } from "@t3tools/shared/dateWords";
 import {
   CREW_LIMIT_PRESS,
   crewLimitAgent,
@@ -123,6 +124,7 @@ export function crewPlanUsedUp(
   crewmates: ReadonlyArray<Pick<Crewmate, "displayName" | "login">>,
   providers: ReadonlyArray<Pick<ServerProvider, "instanceId" | "usageLimits">>,
   nowMs: number,
+  clock: HourClock,
 ): string | null {
   for (const crewmate of crewmates) {
     const provider = providers.find((each) => each.instanceId === crewmate.login.id);
@@ -131,6 +133,7 @@ export function crewPlanUsedUp(
       return `${crewmate.displayName} can't start: ${crewLimitWords(
         { resetsAt: until },
         crewLimitAgent({ login: crewmate.login.id }, crewmate.login),
+        clock,
       )}.`;
   }
   return null;

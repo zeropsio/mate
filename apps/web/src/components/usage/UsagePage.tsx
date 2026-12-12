@@ -1,3 +1,4 @@
+import { useHourClock } from "../../hooks/useHourClock";
 import { useNowMs } from "../../zerops/useNowMs";
 import { useZeropsSessionOptional } from "../../zerops/ZeropsSessionProvider";
 import { useAtomValue } from "@effect/atom-react";
@@ -147,6 +148,7 @@ export function UsagePage({
     readUsagePagePreferences(requestedScope.project),
   );
   useEscapeToGoBack();
+  const clock = useHourClock();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const shortcutOf = (option: (typeof METRIC_OPTIONS)[number] | (typeof WINDOW_OPTIONS)[number]) =>
     shortcutLabelForCommand(keybindings, option.command, { context: { usagePageOpen: true } });
@@ -360,7 +362,7 @@ export function UsagePage({
   };
   const windowLabel =
     isPast24Hours && window.sinceTime !== undefined && window.untilTime !== undefined
-      ? `${formatDateTimeShort(window.sinceTime, window.timeZone)} to ${formatDateTimeShort(window.untilTime, window.timeZone)}`
+      ? `${formatDateTimeShort(window.sinceTime, clock, window.timeZone)} to ${formatDateTimeShort(window.untilTime, clock, window.timeZone)}`
       : `${formatDayShort(window.sinceDay)} to ${formatDayShort(window.untilDay)} · UTC days`;
   const topbarContent = (
     <div className="flex w-full min-w-0 items-center gap-3">
@@ -909,7 +911,7 @@ export function UsagePage({
                             <TableRow key={"hourStart" in period ? period.hourStart : period.day}>
                               <TableCell>
                                 {"hourStart" in period
-                                  ? formatDateTimeShort(period.hourStart, window.timeZone)
+                                  ? formatDateTimeShort(period.hourStart, clock, window.timeZone)
                                   : formatDayShort(period.day)}
                               </TableCell>
                               {activeProviders.map((provider) => (

@@ -1,3 +1,4 @@
+import { dayWords } from "@t3tools/shared/dateWords";
 import { mateNoticeVoice } from "~/zerops/mateNoticeVoice";
 import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
 import { MateConnectionState } from "../zerops/ZeropsMateEmptyState";
@@ -279,17 +280,6 @@ export function QueuedMessageLine({ onTakeBack }: { readonly onTakeBack: (() => 
 const spokenUpcoming = (iso: string, timestampFormat: TimestampFormat) =>
   spokenUpcomingTimestamp(iso, timestampFormat);
 
-const WEEKDAY = new Intl.DateTimeFormat(undefined, {
-  weekday: "long",
-  month: "short",
-  day: "numeric",
-});
-const DATE_WITH_YEAR = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
-
 /** "Today", "Yesterday", "Wednesday, Sep 24", "Sep 24, 2025". */
 function dayLabel(iso: string, nowMs: number = Date.now()): string {
   const date = new Date(iso);
@@ -300,10 +290,8 @@ function dayLabel(iso: string, nowMs: number = Date.now()): string {
   const days = Math.round((startOf(now) - startOf(date)) / 86_400_000);
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
-  if (days < 7) return WEEKDAY.format(date);
-  return date.getFullYear() === now.getFullYear()
-    ? new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(date)
-    : DATE_WITH_YEAR.format(date);
+  if (days < 7) return dayWords(date, "weekdayDay");
+  return dayWords(date, date.getFullYear() === now.getFullYear() ? "day" : "dayYear");
 }
 
 /** Where a day begins, or where the conversation went quiet for a while. */

@@ -1,3 +1,4 @@
+import type { HourClock } from "@t3tools/shared/dateWords";
 import {
   CREW_NO_CODE_TASK_STATES,
   type CrewAttention,
@@ -98,6 +99,8 @@ export interface CrewRunDetail {
   };
   readonly mateName: string;
   readonly nowMs: number;
+  /** The reader's clock, which a time of day on the run is said on. */
+  readonly clock: HourClock;
   readonly working: ReadonlySet<string>;
   /** Resolved thread faces, if the consumer has joined the crew's conversations. */
   readonly faces?: ReadonlyMap<string, MateMarkState>;
@@ -656,8 +659,9 @@ export function crewRowStanding(input: {
   readonly face: MateMarkState;
   readonly working: boolean;
   readonly mateName: string;
+  readonly clock: HourClock;
 }) {
-  const { mate, needs, snapshot, face, working, mateName } = input;
+  const { mate, needs, snapshot, face, working, mateName, clock } = input;
   const copy = copyStanding(mate, mateName);
   const asked = needs.filter((need) => need.kind !== "plan");
   const onTask =
@@ -694,7 +698,7 @@ export function crewRowStanding(input: {
       const words =
         need.kind === "ready-to-land"
           ? crewReadyWords(mateName)
-          : crewNeedSentence(need, snapshot, mateName);
+          : crewNeedSentence(need, snapshot, mateName, clock);
       return {
         need,
         words: task === undefined ? words : `${task.title} · ${words}`,
@@ -724,7 +728,7 @@ const BOARD_ORDER: Readonly<Record<CrewTask["state"], number>> = {
 };
 
 function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
-  const { snapshot, card, mateName, working, nowMs, acts, meter, plan } = digest;
+  const { snapshot, card, mateName, working, nowMs, clock, acts, meter, plan } = digest;
   const crew = snapshot?.crewmates ?? [];
   const tasks = snapshot?.board.tasks ?? [];
   const attention = snapshot?.attention ?? [];
@@ -754,6 +758,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
             face: digest.faces?.get(mate.handle) ?? "idle",
             working: working.has(mate.handle),
             mateName,
+            clock,
           }),
         );
   const copyInProgress = rows.filter((row) => row.copy.readying !== null);
@@ -1000,7 +1005,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
 
   const phaseWords = phase === null ? null : PHASE_WORDS[phase];
   const progressWords = phaseWords ?? (building === 0 ? null : `${building} building`);
-  const stoppedWords = ownRun?.state === "paused" ? crewStoppedWords(ownRun, nowMs, plan) : null;
+  const stoppedWords =
+    ownRun?.state === "paused" ? crewStoppedWords(ownRun, nowMs, clock, plan) : null;
   // Paused at its usage stop, by a refused turn, or at a limit a past run was started with: the
   // card says why; a person's own pause needs no saying.
   if (
@@ -1015,13 +1021,13 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     say = phaseWords;
   if (running) {
     if (held !== undefined) {
-      say = `${nameOf(held.handle ?? "")} can't go on: ${crewLimitWords(heldLimit, heldAgent)}.`;
+      say = `${nameOf(held.handle ?? "")} can't go on: ${crewLimitWords(heldLimit, heldAgent, clock)}.`;
     } else if (question?.face != null && question.need?.text != null) {
       say = `${nameOf(question.face)} asks: ${question.need.text.trim()}`;
     } else if (leftIdle?.handle != null && leftIdle.text != null) {
       say = `${nameOf(leftIdle.handle)} planned nothing: ${leftIdle.text.trim()}`;
     } else if (failure !== undefined && snapshot !== null) {
-      say = failedPieceWords(failure, snapshot, mateName);
+      say = failedPieceWords(failure, snapshot, mateName, clock);
     } else if (brokenCopy !== undefined) {
       say = `${nameOf(brokenCopy.handle)}: ${lowered(brokenCopy.words)}`;
     } else if (lapsed !== undefined && devAsk === undefined) {
@@ -1093,7 +1099,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
         "stop",
       );
     if (ownRun.state === "finishing") return line(PHASE_WORDS.finishing);
-    const words = stoppedWords ?? crewStoppedWords(ownRun, nowMs, plan);
+    const words = stoppedWords ?? crewStoppedWords(ownRun, nowMs, clock, plan);
     return line(words, ownRun.reason === "refused" ? "tryAgain" : "keepGoing");
   }
 
@@ -1141,7 +1147,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     });
     if (row.copy.broken !== null) return at("broke", row.copy.broken);
     if (held?.handle === handle)
-      return at(acts ? "asks" : "idle", crewLimitWords(heldLimit, heldAgent));
+      return at(acts ? "asks" : "idle", crewLimitWords(heldLimit, heldAgent, clock));
     if (stuck !== undefined) return at("broke", `${crewTaskName(stuck.task.title)} is stuck`);
     if (referred === handle)
       return phase === "late"
@@ -1248,6 +1254,7 @@ export function crewRunPieceWords(
   snapshot: NonNullable<CrewRunDetail["snapshot"]>,
   mateName: string,
   nowMs: number,
+  clock: HourClock,
   owner: string | null,
   stopped: boolean,
 ) {
@@ -1280,7 +1287,7 @@ export function crewRunPieceWords(
       case "asks":
         return piece.need?.text?.trim() ?? piece.task.question;
       case "broke":
-        return crewBrokeWords(piece.need, piece.task, snapshot, mateName).detail;
+        return crewBrokeWords(piece.need, piece.task, snapshot, mateName, clock).detail;
       case "waits":
         return after === null ? null : `Waits for ${after}`;
       case "next":
@@ -1332,7 +1339,7 @@ export function crewRunPieceWords(
       case "asks":
         return "Asks";
       case "broke":
-        return crewBrokeWords(piece.need, piece.task, snapshot, mateName).word;
+        return crewBrokeWords(piece.need, piece.task, snapshot, mateName, clock).word;
       case "ready":
         return "Ready";
       case "theirs":
@@ -1353,6 +1360,7 @@ function failedPieceWords(
   piece: PlacedPiece,
   snapshot: NonNullable<CrewRunDetail["snapshot"]>,
   mateName: string,
+  clock: HourClock,
 ): string {
   const title = crewTaskName(piece.task.title);
   const need = piece.need;
@@ -1367,7 +1375,7 @@ function failedPieceWords(
     const detail = need.text?.trim();
     return detail ? `${title} ${words}: ${detail}` : `${title} ${words}`;
   }
-  return `${title}: ${lowered(crewNeedSentence(need, snapshot, mateName))}`;
+  return `${title}: ${lowered(crewNeedSentence(need, snapshot, mateName, clock))}`;
 }
 
 /** Another crew's row or piece in a crew's digest: its id carries its crew's (`<crew>/<id>`). */

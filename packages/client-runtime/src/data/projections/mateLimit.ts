@@ -1,3 +1,4 @@
+import { zoneWall } from "@t3tools/shared/dateWords";
 import { PROVIDER_DISPLAY_NAMES, type ConversationRow } from "@t3tools/contracts";
 import type { OverviewMain } from "@t3tools/shared/mateLink";
 import * as DateTime from "effect/DateTime";
@@ -18,24 +19,7 @@ const EPOCH_SUFFIX = /\|(\d{10}(?:\.\d+)?)\b/;
 /** The zone's offset from UTC at `atMs`, in minutes; null for a zone the runtime does not know. */
 function zoneOffsetMinutes(timeZone: string, atMs: number): number | null {
   try {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "numeric",
-      day: "numeric",
-      hour: "numeric",
-      minute: "numeric",
-    }).formatToParts(atMs);
-    const read = (type: string) => Number(parts.find((part) => part.type === type)?.value);
-    const asUtc = Date.UTC(
-      read("year"),
-      read("month") - 1,
-      read("day"),
-      read("hour"),
-      read("minute"),
-    );
-    return Math.round((asUtc - Math.floor(atMs / 60_000) * 60_000) / 60_000);
+    return Math.round((zoneWall(atMs, timeZone) - Math.floor(atMs / 1000) * 1000) / 60_000);
   } catch {
     return null;
   }

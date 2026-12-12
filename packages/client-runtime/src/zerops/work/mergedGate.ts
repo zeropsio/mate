@@ -5,6 +5,7 @@
  *
  * @module zerops/work/mergedGate
  */
+import { clockWords, type HourClock } from "@t3tools/shared/dateWords";
 import type { HqReleaseAsk, ReleaseStep } from "@t3tools/shared/hqRelease";
 import type { HqWork } from "@t3tools/shared/hqWork";
 import { listWords } from "@t3tools/shared/listWords";
@@ -241,15 +242,6 @@ export interface MergedGateView {
   }>;
 }
 
-/** "Dec 9, 14:02": when a release landed, as the gate says it. */
-const landedAt = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
 /** The pill's Release segment where the reader may release `next`: it opens the release. */
 const releasePill = (next: string): MergedGatePill => ({
   word: `Release ${next}`,
@@ -282,7 +274,11 @@ const RELEASED_FOR_MS = 24 * 60 * 60 * 1000;
  * A gate state as the Merged gate draws it, as of the reader's clock `nowMs` (a release reads as
  * just released for a day); `null` while HQ has said nothing of it.
  */
-export function mergedGateView(gate: MergedGateState, nowMs: number): MergedGateView | null {
+export function mergedGateView(
+  gate: MergedGateState,
+  nowMs: number,
+  clock: HourClock,
+): MergedGateView | null {
   const who = (person: GatePerson, you: string): string => (person.you ? you : person.name);
   switch (gate.g) {
     case "unread":
@@ -301,13 +297,13 @@ export function mergedGateView(gate: MergedGateState, nowMs: number): MergedGate
     case "released": {
       const landed = gate.at === null ? Number.NaN : Date.parse(gate.at);
       if (!(nowMs - landed <= RELEASED_FOR_MS))
-        return mergedGateView({ g: "nothing", runs: gate.version }, nowMs);
+        return mergedGateView({ g: "nothing", runs: gate.version }, nowMs, clock);
       return {
         head:
           gate.count === 0
             ? `${gate.version} is live`
             : `${gate.version} is live · ${changes(gate.count)}`,
-        detail: `In Production since ${landedAt.format(landed)}`,
+        detail: `In Production since ${clockWords(landed, "dayTime", clock)}`,
         tone: "ok",
         // The pill names Production's version already: it stands no Release segment.
         pill: null,

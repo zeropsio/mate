@@ -1,3 +1,4 @@
+import { clockWords, dayWords, type HourClock } from "@t3tools/shared/dateWords";
 import type { WorkLogEntry } from "../../session-logic";
 
 /**
@@ -102,6 +103,8 @@ const TOOL_CALL_WORDS: Readonly<Record<string, string>> = {
 interface WakeClock {
   readonly now?: number;
   readonly timeZone?: string;
+  /** The person's 12 or 24 hours; the host's own when not given. */
+  readonly hours?: HourClock;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -135,16 +138,10 @@ function wakeTime(detail: string | undefined, clock: WakeClock = {}): string | n
   // A date long gone this year is next year's.
   if (!daily && at < now - DAY_MS)
     at = Date.UTC(today.getUTCFullYear() + 1, month! - 1, day, hour, minute);
-  const zone = clock.timeZone === undefined ? {} : { timeZone: clock.timeZone };
-  const time = new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    ...zone,
-  }).format(at);
+  const time = clockWords(at, "time", clock.hours ?? "locale", clock.timeZone);
   if (daily) return time;
-  const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", ...zone });
-  return date.format(at) === date.format(now) ? time : `${time} on ${date.format(at)}`;
+  const date = dayWords(at, "day", clock.timeZone);
+  return date === dayWords(now, "day", clock.timeZone) ? time : `${time} on ${date}`;
 }
 
 /**

@@ -9,6 +9,8 @@
  * Invoices, cards and billing details are HQ's alone. A member Zerops shows no finances to is told
  * so, never shown a zero.
  */
+import { clockWords, dayWords, type HourClock, sameDay } from "@t3tools/shared/dateWords";
+import { useHourClock } from "../../hooks/useHourClock";
 import { useAtomValue } from "@effect/atom-react";
 import {
   joinSpend,
@@ -261,6 +263,7 @@ function BalanceCard({
   readonly organizationName: string;
   readonly retry: () => void;
 }): JSX.Element {
+  const clock = useHourClock();
   const balance = billing.balance;
   const total = billing.total;
   const stops = billing.soonest !== null;
@@ -304,7 +307,7 @@ function BalanceCard({
             >
               {billing.readAt === null
                 ? "Not live: the balance Zerops last gave."
-                : `Not live: the balance Zerops gave at ${asOfWords(billing.readAt)}.`}{" "}
+                : `Not live: the balance Zerops gave at ${asOfWords(billing.readAt, clock)}.`}{" "}
               It updates once Zerops is back.
             </Text>
           )}
@@ -434,9 +437,7 @@ const PERIODS: ReadonlyArray<{ readonly id: Period; readonly label: string }> = 
 
 /** A month by its first day: "December". */
 const monthName = (first: string): string =>
-  new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(
-    Date.parse(`${first}T12:00:00.000Z`),
-  );
+  dayWords(Date.parse(`${first}T12:00:00.000Z`), "month", "UTC");
 
 type Spending = OrganizationBilling["spending"];
 type SpendingRead = Extract<Spending, { readonly kind: "read" }>;
@@ -448,23 +449,14 @@ type SpendingRead = Extract<Spending, { readonly kind: "read" }>;
 function rateWords(spending: SpendingRead): string {
   const through = spending.ratesThrough;
   if (through === null || through === spending.days.at(-2)) return " on average";
-  const day = new Date(`${through}T12:00:00.000Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-  return ` on average to ${day}`;
+  return ` on average to ${dayWords(Date.parse(`${through}T12:00:00.000Z`), "day", "UTC")}`;
 }
 
 /**
  * When a figure was read, in words: "10:42" today, "Dec 10, 22:15" before it, in the viewer's zone.
  */
-function asOfWords(at: number): string {
-  const read = new Date(at);
-  const time = read.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  if (read.toDateString() === new Date().toDateString()) return time;
-  const day = read.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  return `${day}, ${time}`;
+function asOfWords(at: number, clock: HourClock): string {
+  return clockWords(at, sameDay(at, Date.now()) ? "time" : "dayTime", clock);
 }
 
 /** What the figure covers, in words: "Last 30 days · $41.20 a day on average". */
@@ -490,6 +482,7 @@ function SpendingSection({
   readonly spending: Spending;
   readonly retry: () => void;
 }): JSX.Element {
+  const clock = useHourClock();
   const [period, setPeriod] = useState<Period>("last30Days");
   const series = useMemo(
     () => (spending.kind === "read" ? joinSpend(spending, null, spending.days.at(-1) ?? "") : null),
@@ -509,7 +502,7 @@ function SpendingSection({
               <Figure size="title" usd={spending[period]} />
               <Text render={<p />} variant="note">
                 {periodWords(period, spending)}
-                {spending.readAt === null ? null : ` · as of ${asOfWords(spending.readAt)}`}
+                {spending.readAt === null ? null : ` · as of ${asOfWords(spending.readAt, clock)}`}
               </Text>
               {/* Add-on charges are billed apart: the figure and the bars leave them out. */}
               {Math.abs(spending.addons[period]) >= 0.005 ? (

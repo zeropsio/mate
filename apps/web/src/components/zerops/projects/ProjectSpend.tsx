@@ -3,6 +3,7 @@
  * each place cost of the same figure, which Places says (`useProjectSpend`); and the bars a day
  * whose tooltip splits the day into compute (Zerops) and model tokens (the organization's key).
  */
+import { dayWords, hostTimeZone } from "@t3tools/shared/dateWords";
 import {
   agentUsage,
   agentUsageOwner,
@@ -82,7 +83,7 @@ export function useProjectSpend({ appId }: ProjectSpendInput): {
   );
   const orgId = useAccountOrgId();
   const account = useAccountDataOptional();
-  const timeZone = useMemo(() => new Intl.DateTimeFormat().resolvedOptions().timeZone, []);
+  const timeZone = useMemo(hostTimeZone, []);
   // The day the screen opened on: a new day's window comes with the next screen.
   const now = useNowMs(false);
   const [today] = useState(() => dayIn(now, timeZone));
@@ -176,20 +177,10 @@ export const PAGE_BARS = { ...BARS, height: 88 } satisfies BarsGeometry;
 /** The bars on the project page's Spend panel: as tall as the panel leaves. */
 const PANEL_BARS: BarsGeometry = { ...BARS, height: null };
 
-const DAY_PARTS = new Intl.DateTimeFormat("en-US", {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-});
-
 /** A bar's tooltip heading: "Sat 18 Oct", or "Today". */
 function tooltipDay(day: SpendDay, today: SpendDay): string {
   if (day === today) return "Today";
-  const parts = DAY_PARTS.formatToParts(Date.parse(`${day}T00:00:00.000Z`));
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((entry) => entry.type === type)?.value ?? "";
-  return `${part("weekday")} ${part("day")} ${part("month")}`;
+  return dayWords(Date.parse(`${day}T00:00:00.000Z`), "weekdayDayMonth", "UTC");
 }
 
 /** A visible bar's least height: a day that cost anything never reads as a day that cost nothing. */
@@ -327,7 +318,7 @@ export function useAutomatedSpend(
   shown: boolean,
 ): ReadonlyMap<string, number | null> | undefined {
   const orgId = useAccountOrgId();
-  const timeZone = useMemo(() => new Intl.DateTimeFormat().resolvedOptions().timeZone, []);
+  const timeZone = useMemo(hostTimeZone, []);
   // The moment the screen opened on: a new month's window comes with the next screen.
   const [openedMs] = useState(() => Date.now());
   const owner = useMemo(

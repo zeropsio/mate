@@ -54,8 +54,8 @@ describe("client performance", () => {
   test("format 24 hourly usage labels and tooltips", async ({ bench }) => {
     await bench("format", () => {
       hours.map((hour) => [
-        formatHourShort(hour, "America/New_York"),
-        formatRelativeHourShort(hour, referenceTime, "America/New_York"),
+        formatHourShort(hour, "12-hour", "America/New_York"),
+        formatRelativeHourShort(hour, referenceTime, "12-hour", "America/New_York"),
       ]);
     }).run();
   });

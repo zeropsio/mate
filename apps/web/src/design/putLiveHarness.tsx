@@ -12,6 +12,7 @@
  * Served by the dev server at `/design-put-live.html` (`?theme=dark`). Fixtures only: nothing
  * here ships, and no route imports this module.
  */
+import { clockWords } from "@t3tools/shared/dateWords";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import { RepoListEntry } from "@t3tools/shared/hqChanges";
 import type {
@@ -241,7 +242,7 @@ function Doors() {
 const READER: ProcessReader = {
   person: { id: "dana", name: "Dana" },
   now: NOW,
-  clock: (iso) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }),
+  clock: (iso) => clockWords(iso, "time", "12-hour"),
 };
 
 const CHANGES: ReadonlyArray<ReviewReleaseRow> = [

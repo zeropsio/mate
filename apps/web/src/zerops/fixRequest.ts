@@ -10,6 +10,7 @@
  * the person's own Mates are offered, since nobody writes to a colleague's;
  * with several, the one they used last in that project comes first.
  */
+import { clockWords } from "@t3tools/shared/dateWords";
 import type { MessageAbout } from "@t3tools/contracts";
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 import { problemPresentation } from "@t3tools/client-runtime/zerops/hq";
@@ -43,17 +44,12 @@ export interface FixProblem {
 /** At most this many log lines go into the message; the rest stay in the log. */
 export const FIX_REQUEST_LOG_LINES = 30;
 
-const TIME_OF_DAY = new Intl.DateTimeFormat(undefined, {
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-
 /** "at 10:41, 12 minutes ago" — or only the time when the age is unknown or future. */
 export function fixRequestWhen(at: string, now: Date): string {
   const then = Date.parse(at);
   if (Number.isNaN(then)) return "";
-  const clock = `at ${TIME_OF_DAY.format(new Date(then))}`;
+  // The message goes to the Mate: a 24-hour time reads one way to any agent.
+  const clock = `at ${clockWords(then, "time", "24-hour")}`;
   const minutes = Math.floor((now.getTime() - then) / 60_000);
   if (minutes < 0) return clock;
   if (minutes < 1) return `${clock}, just now`;

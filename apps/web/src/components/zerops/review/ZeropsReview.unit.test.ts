@@ -25,6 +25,9 @@ import { sheetFilesOpen, sheetFoldsOpen } from "./ZeropsChangeReview.logic.ts";
 import { crewLandCommand, releaseChangeRows, releaseSheetRows } from "./ZeropsReview.logic.ts";
 import { descriptionPicture } from "~/zerops/useProjectedHqPicture";
 
+/** A sheet reader's clock in tests: the UTC hour and minute. */
+const TEST_CLOCK = (iso: string): string => iso.slice(11, 16);
+
 const reviewNames = new Map([
   ["dana", "Dana"],
   ["ada", "Ada K."],
@@ -36,6 +39,7 @@ const reviewContext = {
   mateName: "Wren",
   nameOf: (userId: string) => reviewNames.get(userId),
   now: Date.parse("2026-11-29T08:15:00Z"),
+  clock: TEST_CLOCK,
   parts: [],
   viewerId: "dana",
 };
@@ -211,6 +215,7 @@ it("RV16: The sheet's body says whether the Mate was told of a failure", () => {
       mateName: "Wren",
       nameOf: (id) => names.get(id),
       now: Date.parse(at),
+      clock: TEST_CLOCK,
       parts: previewBuildParts(change.previewBuild),
       viewerId: "dana",
     });
@@ -232,6 +237,7 @@ it("RV25: An older Preview of newer work addresses the person HQ names as you wh
     mateName: "Wren",
     nameOf: (id: string) => (id === "ada" ? "Ada" : "Dana"),
     now: Date.parse(change.updatedAt),
+    clock: TEST_CLOCK,
     parts: [],
   };
   expect(changeSheetVerdict(change, look, { ...context, viewerId: "ada" }).body).toContain(
@@ -259,6 +265,7 @@ it("RV22: A conflict sheet shows HQ's waiting or taken notice and resumes offeri
       mateName,
       nameOf: () => undefined,
       now: Date.parse(accepted.updatedAt),
+      clock: TEST_CLOCK,
       parts: [],
       viewerId: "dana",
     });
@@ -298,6 +305,7 @@ it("RV47: An earlier Accepted version the sheet shows names the version its chan
       mateName: "Wren",
       nameOf: () => undefined,
       now: Date.parse(value.updatedAt),
+      clock: TEST_CLOCK,
       parts: [],
     });
   const { title, acceptedAt } = change.acceptedVersion;
@@ -410,6 +418,7 @@ it("RV17: A change ready to merge says HQ's checks state note on its own line; b
       mateName: "Wren",
       nameOf: () => undefined,
       now: Date.parse(at),
+      clock: TEST_CLOCK,
       parts: [],
       viewerId: "ada",
     });
@@ -500,6 +509,7 @@ it("RV21: The strip and sheet share whether merge waits on checks still running 
       mateName: reader.mateName,
       nameOf: reader.person,
       now: Date.parse("2026-11-30T08:15:00Z"),
+      clock: TEST_CLOCK,
       parts: [],
       viewerId: reader.userId,
     });

@@ -6,6 +6,7 @@
  *
  * @module zerops/repoState
  */
+import { dayWords } from "@t3tools/shared/dateWords";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { agoWords } from "@t3tools/shared/timeWords";
 
@@ -71,10 +72,8 @@ export function hostWords(url: string): string {
   return host === "github.com" ? "GitHub" : host === "gitlab.com" ? "GitLab" : host;
 }
 
-const SHORT_DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-
 /** "Nov 3", in the reader's own calendar. */
-const shortDay = (iso: string) => SHORT_DAY.format(Date.parse(iso));
+const shortDay = (iso: string) => dayWords(iso, "day");
 
 const TWO_WEEKS = 14 * 24 * 60 * 60 * 1_000;
 
