@@ -155,6 +155,10 @@ const PART_OF: Readonly<Partial<Record<string, string>>> = PARTS
 const METER = (params.get("meter") ?? "plan") as CrewMeter;
 /** The run was started from a card in a Board task's chapter, in a Draft. */
 const FROM_CARD = params.get("from") === "card";
+/** `&from=chat`: the run reports to Fen's own chat, its card at that chat's end. */
+const FROM_CHAT = params.get("from") === "chat";
+/** `&long=<n>`: that many turns above Fen's chat, so its end is a scroll away from its start. */
+const LONG = Number(params.get("long") ?? 0);
 /** The panel's width: its default 540, or `&panel=`. */
 const PANEL = Number(params.get("panel") ?? 540);
 /** Whose chat the conversation column shows: Fen's own, or a crewmate's by its handle. */
@@ -423,7 +427,9 @@ const run = (fields: Partial<CrewRun>): CrewRun => ({
         from: { conversationId: "crew-harness-chat", task: "task-seasons" },
         draft: { number: 11, branch: "draft/seasons" },
       }
-    : {}),
+    : FROM_CHAT
+      ? { from: { conversationId: "thread-fen" } }
+      : {}),
   id: "run-harness",
   state: "running",
   reason: null,
@@ -707,6 +713,14 @@ const STATES: Readonly<Record<string, CrewState>> = {
         said: "Three parts, one for each of them. The sky waits for the season clock.",
       },
     },
+    notShipped: 1,
+  },
+  // The lead's plan on a run under way, its card at the end of the chat it reports to (`&from=chat`).
+  "run-plan": {
+    tasks: [...LANDED, ...planned("proposed")],
+    run: run({ elapsedMs: 4 * 60_000, spentUsd: 0.4 }),
+    attention: [need("plan", LEAD.handle, null)],
+    threads: AT_REST(26 * 60),
     notShipped: 1,
   },
   working: {
@@ -1390,6 +1404,15 @@ const TOLD_FACES = (TOLD.input.crew?.crewmates ?? []).map((crewmate) => ({
 
 const COLUMN = STATES[STATE] ?? STATES.idle!;
 const SNAPSHOT = snapshotOf(COLUMN);
+/**
+ * `&then=<state>&at=<ms>`: the crew moves on to that state in place, `at` ms after the page opens
+ * (3000 by default), as a feed's next frame moves it: the card's change can be watched frame by frame.
+ */
+const THEN = STATES[params.get("then") ?? ""];
+const LATER =
+  THEN === undefined
+    ? undefined
+    : { snapshot: snapshotOf(THEN), atMs: Number(params.get("at") ?? 3000) };
 const SHELLS: ReadonlyArray<EnvironmentThreadShell> = SEATS.map((seat) =>
   shellOf(seat, COLUMN.threads[seat.handle] ?? { ago: 60 }),
 );
@@ -1710,6 +1733,9 @@ function Harness() {
           mate={FEN}
           seats={SEATS}
           threads={COLUMN.threads}
+          before={LONG}
+          later={LATER}
+          runHere={FROM_CHAT}
           {...(STATE === "p50-asked"
             ? { pill: PARTS_PILLS.asked }
             : STATE === "p52-draft"

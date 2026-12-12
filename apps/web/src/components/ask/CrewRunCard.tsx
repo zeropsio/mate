@@ -21,7 +21,7 @@ import {
   GaugeIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, use, useMemo, useState } from "react";
+import { type ReactNode, use, useMemo, useRef, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { openCrewTab } from "~/zerops/crew/crewTab";
@@ -42,6 +42,7 @@ import { crewPressFailedWords } from "~/zerops/crew/useCrewCommand";
 import { useCrewAddPorts } from "~/zerops/crew/useCrewAddPorts";
 import { TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { crewRunEndKey } from "../chat/useCrewRunEnds";
+import { useRowHeightSteps } from "../chat/useRowHeightSteps";
 import { Button, InlineButton } from "../ui/button";
 import { Dot } from "../ui/dot";
 import { Failure } from "../ui/failure";
@@ -550,9 +551,21 @@ export interface CrewRunCardActions {
  * meter, pieces done of pieces planned, which opens the pieces and what the run used; then one
  * line where words add something (what waits on the reader, a limit it nears) and the reader's
  * presses. A run that ended with nothing left for the reader is one row where it happened: how far
- * it got, the Draft it went into, when it ended; opened, the same card.
+ * it got, the Draft it went into, when it ended; opened, the same card. Every change of its height
+ * — the pieces folding, an answer box leaving, the row opening to the card — is one eased step
+ * that keeps pace with the conversation's list (`useRowHeightSteps`).
  */
-export function CrewRunCardView({
+export function CrewRunCardView(props: Parameters<typeof CrewRunCardBody>[0]) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  useRowHeightSteps(boxRef, true);
+  return (
+    <div ref={boxRef}>
+      <CrewRunCardBody {...props} />
+    </div>
+  );
+}
+
+function CrewRunCardBody({
   title,
   card,
   line,

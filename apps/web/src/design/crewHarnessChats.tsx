@@ -25,7 +25,7 @@ import {
 import { MATE_SHAPE_OF_TINT, type MateTintId } from "@t3tools/shared/brand";
 import type { LegendListRef } from "@legendapp/list/react";
 import { AtomRegistry } from "effect/reactivity";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { parseCrewAsk } from "~/components/ask/crewAsk.logic";
 import { AppBarView, type AppBarViewProps } from "~/components/chat/appBar/AppBar";
@@ -60,6 +60,16 @@ export interface CrewChatThread {
   readonly asked?: string;
   readonly said?: string;
 }
+
+/** A crew's feed as the app reads it once it is read: settled, its `ordinal`th frame. */
+const crewKnown = (snapshot: CrewSnapshot, ordinal: number) =>
+  ({
+    state: "known",
+    value: snapshot,
+    asOf: { ordinal, atMs: 0 },
+    coverage: "complete",
+    freshness: { kind: "settled" },
+  }) as const;
 
 const ROLES = { lead: "lead", writer: "builder", reader: "reviewer" } as const;
 
@@ -120,11 +130,34 @@ const cardOf = (kind: CrewCard["kind"], task: CrewTask, why: string): CrewCard =
   links: [],
 });
 
+/** Turns before the crew was asked for, `count` of them: the chat's end a scroll from its start. */
+function earlierTurns(count: number): TimelineEntry[] {
+  return Array.from({ length: count }, (_, index) => {
+    const at = minutesAgo(26 * 60 + 20 + (count - index) * 3);
+    return [
+      message(
+        `fen-before-ask-${index}`,
+        "user",
+        `How does the world keep its state, part ${index + 1}?`,
+        at,
+      ),
+      message(
+        `fen-before-answer-${index}`,
+        "assistant",
+        "The server writes the world's state on every tick and keeps the last hour of snapshots, so a restart picks up where it stopped. Players see nothing of it but a short pause.",
+        at,
+        { turnId: TurnId.make(`turn-fen-before-${index}`) },
+      ),
+    ];
+  }).flat();
+}
+
 /** The Mate's own chat: the person's ask, and the answer with the crew card in it. */
-function mateChat(fence: string): TimelineEntry[] {
+function mateChat(fence: string, before: number): TimelineEntry[] {
   const asked = minutesAgo(26 * 60 + 12);
   const answered = minutesAgo(26 * 60 + 11);
   return [
+    ...earlierTurns(before),
     message(
       "fen-ask",
       "user",
@@ -238,6 +271,9 @@ export function CrewChat({
   pill,
   entries: given,
   earlierFrom,
+  before = 0,
+  later,
+  runHere = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly mate: { readonly name: string; readonly tint: MateTintId };
@@ -252,25 +288,38 @@ export function CrewChat({
   readonly entries?: ReadonlyArray<TimelineEntry> | undefined;
   /** Where the loaded turns begin, older ones not loaded yet: the load-earlier line stands there. */
   readonly earlierFrom?: string | undefined;
+  /** Turns above the Mate's own chat. */
+  readonly before?: number;
+  /** The crew's run reports to this chat: its card stands at the chat's end. */
+  readonly runHere?: boolean;
+  /** The crew as its feed says it `atMs` after the chat is drawn, moved in place. */
+  readonly later?: { readonly snapshot: CrewSnapshot; readonly atMs: number } | undefined;
 }) {
+  // The crew as its feed says it now: as given, then `later`'s once its moment comes.
+  const [moved, setMoved] = useState(false);
+  useEffect(() => {
+    if (later === undefined) return;
+    const timer = setTimeout(() => setMoved(true), later.atMs);
+    return () => clearTimeout(timer);
+  }, [later]);
+  const snapshot = moved && later !== undefined ? later.snapshot : crew.snapshot;
   // The crew card reads the crew feed and the Mate's directory: the flow answers both.
   const registry = useMemo(
     () =>
       emptyInventoryRegistry(
         AtomRegistry.make({
           initialValues: [
-            [
-              zeropsFeeds.crew({ environmentId, input: {} }),
-              crew.snapshot === null
-                ? { state: "unread", waitingFor: null }
-                : {
-                    state: "known",
-                    value: crew.snapshot,
-                    asOf: { ordinal: 1, atMs: 0 },
-                    coverage: "complete",
-                    freshness: { kind: "settled" },
-                  },
-            ],
+            // The crew shown; with a run that reports here, the same crew by its id too, as the
+            // Mate's list of crews names it and the run's card reads it.
+            ...[{}, ...(snapshot === null || !runHere ? [] : [{ crewId: snapshot.crewId }])].map(
+              (input) =>
+                [
+                  zeropsFeeds.crew({ environmentId, input }),
+                  snapshot === null
+                    ? ({ state: "unread", waitingFor: null } as const)
+                    : crewKnown(snapshot, moved ? 2 : 1),
+                ] as const,
+            ),
             [
               zeropsMatesAtom,
               new Map([
@@ -290,8 +339,9 @@ export function CrewChat({
           ],
         }),
       ),
-    [crew.snapshot, environmentId, mate],
+    [environmentId, mate, moved, runHere, snapshot],
   );
+
   const seat = seats.find((candidate) => candidate.handle === chat) ?? null;
   const thread = seat === null ? null : (threads[seat.handle] ?? { ago: 60 });
   const tasks = crew.snapshot?.board.tasks ?? [];
@@ -299,10 +349,10 @@ export function CrewChat({
     () =>
       seat === null || thread === null
         ? given === undefined
-          ? mateChat(fence)
+          ? mateChat(fence, before)
           : [...given]
         : crewmateChat(seat, thread, tasks),
-    [fence, given, seat, tasks, thread],
+    [before, fence, given, seat, tasks, thread],
   );
   const working = thread?.step !== undefined;
   const threadId = ThreadId.make(seat === null ? "thread-fen" : `thread-crew-${seat.handle}`);
@@ -358,6 +408,9 @@ export function CrewChat({
           onSaveJob: null,
         };
   const listRef = useRef<LegendListRef | null>(null);
+  // Following its end as the app's conversation does: a person's own navigation (a fold opened in
+  // place) holds where they read, and their return to the end follows it again.
+  const [follows, setFollows] = useState(true);
   return (
     <RegistryContext value={registry}>
       <main className="flex min-w-0 flex-1 flex-col">
@@ -400,10 +453,12 @@ export function CrewChat({
                   anchorMessageId: null,
                   onAnchorReady: noop,
                   contentInsetEndAdjustment: COMPOSER_HEIGHT,
-                  liveFollowEnabled: true,
-                  onIsAtEndChange: noop,
+                  liveFollowEnabled: follows,
+                  onIsAtEndChange: (atEnd, { byPerson }) => {
+                    if (atEnd && byPerson) setFollows(true);
+                  },
                   onPersonInput: noop,
-                  onManualNavigation: noop,
+                  onManualNavigation: () => setFollows(false),
                   hideEmptyPlaceholder: false,
                   loading: false,
                   syncing: false,

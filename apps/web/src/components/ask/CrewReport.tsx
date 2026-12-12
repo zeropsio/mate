@@ -23,7 +23,7 @@ import type {
 import type { MateTintId } from "@t3tools/shared/brand";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronDownIcon, CornerDownRightIcon, UsersIcon } from "lucide-react";
-import { Fragment, use, useMemo, useState, type ReactNode } from "react";
+import { Fragment, use, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { buildThreadRouteParams } from "~/threadRoutes";
@@ -31,6 +31,7 @@ import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrew, useCrewFeedKey, useCrewGone } from "~/zerops/crew/useCrew";
 import { useNowMs } from "~/zerops/useNowMs";
 import { usePanelDraws } from "../chat/conversationWatch";
+import { useRowHeightSteps } from "../chat/useRowHeightSteps";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import { TimelineRowCtx } from "../chat/timelineContext";
 import { useTimelineRowReading } from "../chat/timelineRowReads";
@@ -236,8 +237,11 @@ export function CrewReportView({
   readonly onOpenChat?: ((chat: ThreadId) => void) | undefined;
 }) {
   const name = crewName ?? CREW_REPORT_UNNAMED;
+  // A group of pieces unfolding steps the report's height with the conversation's list.
+  const boxRef = useRef<HTMLDivElement>(null);
+  useRowHeightSteps(boxRef, true);
   return (
-    <div data-conversation-event="crew-report">
+    <div data-conversation-event="crew-report" ref={boxRef}>
       <ConversationCard
         end={
           onOpen === undefined ? null : (
@@ -427,11 +431,15 @@ function PieceGroup({
   );
 }
 
-/** One way a line of pieces stands, eased into the other: its height and its ink. */
+/**
+ * One way a line of pieces stands, faded into the other. Its height changes at once: inside the
+ * crew's card in the conversation the card steps its own height with the list
+ * (`useRowHeightSteps`); a height eased per frame inside a row made the list bounce its foot.
+ */
 const REVEAL =
-  "grid transition-[grid-template-rows,opacity] duration-200 ease-out-strong *:min-h-0 *:overflow-hidden motion-reduce:transition-none";
+  "grid transition-opacity duration-200 ease-out-strong *:min-h-0 *:overflow-hidden motion-reduce:transition-none";
 
-/** What a fold holds, its height and ink eased in as it opens and out as it closes. */
+/** What a fold holds, its ink eased in as it opens and out as it closes; its height at once. */
 export function CrewFold({
   open,
   children,

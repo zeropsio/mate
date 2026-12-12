@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from "react";
 import type { LegendListRef } from "@legendapp/list/react";
 import { scrollOwn } from "./timelineEndFollow";
+import { HEIGHT_STEPS_ATTRIBUTE } from "./useRowHeightSteps";
 
 /** The keys that scroll a list: pressed, a fold's carry gives way. */
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
@@ -11,7 +12,8 @@ const CARRY_FOR_MS = 700;
  * What a person opens or shuts in the conversation is theirs to read (K12): the press stays where
  * the pointer is, and only what is under it moves. Opening, the conversation stops following its
  * end (`onHoldReading`), so neither the end nor a glide moves what was pressed: what opens grows
- * down from it, in its own motion. Shutting, the rows under it come up with its edge (see inside).
+ * down from it, in its own motion — save in the last row of a list following its end, where it
+ * grows up into view. Shutting, the rows under it come up with its edge (see inside).
  */
 export function useOpensInPlace(
   timelineViewportElement: HTMLDivElement | null,
@@ -62,8 +64,9 @@ export function useOpensInPlace(
       else settling = requestAnimationFrame(settle);
     };
     const shrinkWith = (viewport: HTMLElement) => {
-      // A fold places the rows itself.
+      // A fold places the rows itself, and so does a card that steps its own height.
       if (outerFoldsRef.current.size > 0) return;
+      if (heldRow?.querySelector(`[${HEIGHT_STEPS_ATTRIBUTE}]`) != null) return;
       const read = unheardOf();
       uncarry();
       if (read === null) return;
@@ -90,6 +93,13 @@ export function useOpensInPlace(
       cancelAnimationFrame(settling);
       settling = 0;
     };
+    // Whether a press stands in the list's last row.
+    const inLastRow = (press: Element) => {
+      const key = press.closest<HTMLElement>("[data-timeline-root]")?.dataset.timelineRoot;
+      const state = listRef.current?.getState();
+      if (key === undefined || state === undefined) return false;
+      return state.indexByKey(key) === state.data.length - 1;
+    };
     const onClick = (event: globalThis.MouseEvent) => {
       const button =
         event.target instanceof Element
@@ -98,9 +108,12 @@ export function useOpensInPlace(
       // A menu's trigger opens a popup over the list, nothing in it.
       if (button === null || button.hasAttribute("aria-haspopup")) return;
       stop();
-      // Opening: the end no longer pulls the view, so the press stays under the pointer.
+      // Opening: the end no longer pulls the view, so the press stays under the pointer — but in
+      // the conversation's last row, followed to its end, what opens grows up into view instead,
+      // clear of the composer: held there, it grew under the composer, out of sight.
       if (button.getAttribute("aria-expanded") !== "true") {
-        onHoldReading();
+        if (!(wrapper.hasAttribute("data-timeline-follows-end") && inLastRow(button)))
+          onHoldReading();
         return;
       }
       heldRow = button.closest<HTMLElement>("[data-timeline-row-id]");
