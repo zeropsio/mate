@@ -138,6 +138,11 @@ export interface TimelineRowSharedState {
   /** A question or an approval waits on the person: the queue waits with it. */
   queueBlockedByAnswer?: boolean;
   /**
+   * A question waiting on the person stands in the composer's ask box, where they answer it: the
+   * working card leaves it there, never saying it twice. A reader who only watches has no ask box.
+   */
+  questionAskedBelow?: boolean;
+  /**
    * The task an automated Mate's conversation works now (`conversationTask`): its agent's last
    * `QUESTION:` line is drawn as the Mate asking (`taskQuestionOf`); absent in any other
    * conversation, where the words are read as they are.

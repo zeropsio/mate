@@ -232,6 +232,10 @@ export function LiveSlot({
     // one before it) is drawn there already.
     const item = byKey.get(entry.key);
     if (item === undefined) return [];
+    // A question still waiting stands in the composer's ask box when the person answers it there:
+    // the head says the card waits on them, and the slot says nothing twice.
+    if (item.kind === "question" && item.standing.kind === "waiting" && ctx.questionAskedBelow)
+      return [];
     // A question's answer rises in under it, and the pair plops as one.
     const said =
       item.kind === "question" && entry.answer !== undefined ? byKey.get(entry.answer) : undefined;

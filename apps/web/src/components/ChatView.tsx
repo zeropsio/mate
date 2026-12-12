@@ -5819,6 +5819,7 @@ function ConversationView(props: ChatViewProps) {
                         watching || isWorking || !admission.canSend ? null : handed.compactContext,
                       onSteerQueuedMessage: watching ? undefined : onSteerQueuedMessage,
                       queueBlockedByAnswer: queueBlockedByPendingRequest,
+                      questionAskedBelow: !watching && pendingUserInputs.length > 0,
                       automatedTask: activeThreadTask,
                       steerQueuedMessageShortcutLabel: shortcutLabelForCommand(
                         keybindings,

@@ -315,6 +315,7 @@ interface MessagesTimelineProps {
   steerQueuedMessageShortcutLabel?: string | null;
   /** A question or an approval waits on the person: the queue waits with it. */
   queueBlockedByAnswer?: boolean;
+  questionAskedBelow?: boolean;
   /** An automated Mate's current task (`TimelineRowSharedState.automatedTask`). */
   automatedTask?: ConversationTask | null;
   onRemoveQueuedMessage?: ((id: string) => void) | undefined;
@@ -401,6 +402,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   onSteerQueuedMessage = NOOP_QUEUED_MESSAGE_ACTION,
   steerQueuedMessageShortcutLabel = null,
   queueBlockedByAnswer = false,
+  questionAskedBelow = false,
   automatedTask = null,
   onRemoveQueuedMessage = NOOP_QUEUED_MESSAGE_ACTION,
   arrivalOffer = ENTRY_NOT_ARRIVED,
@@ -993,6 +995,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onSteerQueuedMessage,
       steerQueuedMessageShortcutLabel,
       queueBlockedByAnswer,
+      questionAskedBelow,
       automatedTask,
       onRemoveQueuedMessage,
       arrivedAfter,
@@ -1044,6 +1047,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onSteerQueuedMessage,
       steerQueuedMessageShortcutLabel,
       queueBlockedByAnswer,
+      questionAskedBelow,
       automatedTask,
       onRemoveQueuedMessage,
       arrivedAfter,
