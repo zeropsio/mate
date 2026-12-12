@@ -287,7 +287,6 @@ function MergingRow({
 }) {
   return (
     <ProjectMergingRow
-      builders={state.current === null ? 16 : undefined}
       merging={{
         people: state.current,
         editable: state.editable,

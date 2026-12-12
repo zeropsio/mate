@@ -51,7 +51,7 @@ import { Loading } from "../ui/loading";
 import { Skeleton } from "../ui/skeleton";
 import { GitMirrorDialog } from "./GitMirrorDialog";
 import { ProjectRepositoryRows } from "./github/GithubRepoRows";
-import { ProjectPeopleRow, useAccessChanges, useProjectBuilders } from "./projects/ProjectPeople";
+import { ProjectPeopleRow, useAccessChanges } from "./projects/ProjectPeople";
 import {
   AutomatedMatesLine,
   ProjectPageBody,
@@ -175,19 +175,13 @@ function ProjectPage<T>({
   const repos = flow?.repos;
   // Who merges: one read and one write for the row and the section it opens.
   const merging = useAppMergers(groupId);
-  const builders = useProjectBuilders(groupId);
   const rules = useRepoGovernance(groupId).of;
   const openOnGithub = useMemo(() => openMains(repos, rules), [repos, rules]);
   const setup: ProjectPageSetup = {
     rows: (open) => (
       <>
         <ProjectPeopleRow groupId={groupId} onManage={open.access} />
-        <ProjectMergingRow
-          builders={builders}
-          merging={merging}
-          onManage={open.merging}
-          open={openOnGithub}
-        />
+        <ProjectMergingRow merging={merging} onManage={open.merging} open={openOnGithub} />
         {/* Each code repository and where its code goes; before any, what will stand here. */}
         {groupName === undefined || flow === undefined || repos === undefined ? null : (
           <SetupRow label="Code" rows surface="project-repositories" wide>

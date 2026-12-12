@@ -119,19 +119,6 @@ export function mergingLine(people: MergersPeople): string {
   return `Owner, Admins and ${String(people.length)} ${people.length === 1 ? "person" : "people"} merge and release`;
 }
 
-/**
- * What the Merging row adds under "Everyone…" where nothing is limited and more than one person
- * works in the project: how many people that is, so its reach is plain without opening anything.
- */
-export function everyoneLine(
-  people: MergersPeople | undefined,
-  builders: number | null | undefined,
-) {
-  return people === null && builders != null && builders > 1
-    ? `${String(builders)} people work here`
-    : undefined;
-}
-
 /** One person of the checklist. */
 export interface MergingPerson {
   readonly userId: string;

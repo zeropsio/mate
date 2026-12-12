@@ -8,24 +8,16 @@ import { formatUsd } from "@t3tools/shared/usageFormat";
 const plural = (count: number, one: string, many: string) =>
   `${String(count)} ${count === 1 ? one : many}`;
 
-/** Who reaches the project, in a line: "16 people". `null` while it is read or where Zerops shows none. */
-export function peopleSummary(view: AccessTableView): string | null {
-  return view.kind === "table" ? plural(view.rows.length, "person", "people") : null;
-}
-
 /**
- * How many people work in the project: those who joined and hold more than Read access on one of
- * its places, so the ones who merge and release where nothing limits it. `null` until it is read.
+ * Who reaches the project, in a line: "15 people", and "· 1 invited" for those who have not joined
+ * yet — the one count the page says of its people. `null` while it is read or where Zerops shows
+ * none.
  */
-export function buildersCount(view: AccessTableView): number | null {
+export function peopleSummary(view: AccessTableView): string | null {
   if (view.kind !== "table") return null;
-  return view.rows.filter(
-    (row) =>
-      !row.pending &&
-      row.cells.some(
-        (cell) => cell.level === "owner" || cell.level === "full" || cell.level === "basic",
-      ),
-  ).length;
+  const invited = view.rows.filter((row) => row.pending).length;
+  const joined = plural(view.rows.length - invited, "person", "people");
+  return invited === 0 ? joined : `${joined} · ${String(invited)} invited`;
 }
 
 /** The spend line beside the figure: "last 30 days · $1.18 a day". */

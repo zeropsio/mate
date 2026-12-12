@@ -94,7 +94,7 @@ import {
 import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { PersonAvatarStack } from "../primitives";
-import { buildersCount, peopleSummary } from "../project/projectSetup.logic";
+import { peopleSummary } from "../project/projectSetup.logic";
 import { SetupRow } from "../project/SetupCard";
 import { AccessUnread, PlaceAccessSummary } from "./ProjectAccessTable";
 import { Button, InlineButton } from "../../ui/button";
@@ -827,12 +827,6 @@ export function ProjectPeopleRow({
   const { base } = useAccessReads(projects);
   const view = useMemo(() => accessTable({ ...base, projects }), [base, projects]);
   return <ProjectPeopleRowView onManage={onManage} view={view} />;
-}
-/** How many people work in a project (`buildersCount`), for the rows beside the People row. */
-export function useProjectBuilders(groupId: string): number | null {
-  const projects = useGroupProjects(groupId);
-  const { base } = useAccessReads(projects);
-  return useMemo(() => buildersCount(accessTable({ ...base, projects })), [base, projects]);
 }
 export function ProjectPeopleRowView({
   view,
