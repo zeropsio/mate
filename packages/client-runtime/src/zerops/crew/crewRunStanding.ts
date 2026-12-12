@@ -394,6 +394,30 @@ export function crewStartUnshipped(
   return note?.unshipped === true ? note.text : null;
 }
 
+/**
+ * Why a start a task's card offers cannot begin until the Mate acts, in the crew's own words:
+ * `offMain`, a builder's dev service stands off main, which the crew says before any press
+ * (`CrewSnapshot.landing`, the verdict the start press and the Crew tab's Give it a task read) and
+ * which holds only a start in no Draft; `unshipped`, the crew's last work is in no Draft yet
+ * (`crewStartUnshipped`). The card says it with the one press that asks the Mate.
+ */
+export interface CrewStartHeld {
+  readonly kind: "offMain" | "unshipped";
+  readonly refusal: string;
+}
+
+export function crewStartHeld(
+  snapshot: Pick<CrewSnapshot, "attention" | "starting" | "landing"> | null,
+  ask: string,
+  /** The start names a Draft to work in. */
+  inDraft: boolean,
+): CrewStartHeld | null {
+  const offMain = inDraft ? null : (snapshot?.landing?.refusal ?? null);
+  if (offMain !== null) return { kind: "offMain", refusal: offMain };
+  const unshipped = crewStartUnshipped(snapshot, ask);
+  return unshipped === null ? null : { kind: "unshipped", refusal: unshipped };
+}
+
 function waitWords(wait: WaitAbout): string {
   switch (wait.kind) {
     case "plan":

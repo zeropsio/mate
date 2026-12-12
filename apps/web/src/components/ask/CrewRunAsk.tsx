@@ -8,8 +8,12 @@
  * is that task's, and Start names it (`crewRunFrom`). It is for the crew its fence names, and with
  * several crews and none named the person picks on the card (`crewRunCrewOf`).
  */
-import { crewAloneWord, crewShipAsk } from "@t3tools/client-runtime/zerops/crew/phrases";
-import { crewStartUnshipped } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import {
+  crewAloneWord,
+  crewLandingAsk,
+  crewShipAsk,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewStartHeld } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { type ReactNode, use, useMemo, useState } from "react";
 
@@ -132,6 +136,8 @@ function CrewRunAskCard({
   // Put off with the Mate alone: the card settles to its row and offers nothing.
   const putOffKey = `${environmentId}:${ask.key}`;
   const putOff = useCrewCardNotNow((state) => state.put.has(putOffKey));
+  // What its start waits on the Mate for, as the crew says it before any press.
+  const startHeld = crewStartHeld(shown, ask.key, runsIn.draft !== undefined);
   const drawn = (taskWays: TaskWaysRead | undefined) => (
     <CrewRunChangeCard
       {...actions}
@@ -146,15 +152,16 @@ function CrewRunAskCard({
           editStandingCrew(threadRef, shown.crewId);
         if (act.kind === "alone") useCrewCardNotNow.getState().putOff(putOffKey);
         if (act.kind === "ship") mateAsk.ask(crewShipAsk(act.refusal));
+        if (act.kind === "move") mateAsk.ask(crewLandingAsk(act.refusal));
       }}
       pick={pick}
       pressed={offer.pressed}
       proposal={offers ? offer.proposal : null}
       putOff={offers && putOff ? crewAloneWord(frame.mate.name) : null}
-      refused={offer.refused ?? mateAsk.refused ?? refused}
+      // What the crew holds the start on is said with its press: a press it refused adds nothing.
+      refused={startHeld === null ? (offer.refused ?? mateAsk.refused ?? refused) : mateAsk.refused}
       removed={held.removed}
-      // A start on main the crew's last work held back: said with the press that ships it.
-      unshipped={crewStartUnshipped(shown, ask.key)}
+      held={startHeld}
       // A task taken from the Board keeps its own title; a chat's is its goal's first words.
       title={chapter?.title ?? offer.title}
       task={{

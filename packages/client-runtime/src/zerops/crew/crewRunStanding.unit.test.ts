@@ -9,6 +9,7 @@ import {
   crewPieceStory,
   crewPiecesCounted,
   crewRunStanding,
+  crewStartHeld,
   type CrewRunDetail,
   crewPieceOrdinal,
 } from "./crewRunStanding.ts";
@@ -529,4 +530,22 @@ it("CA-USEDUP: A crewmate whose agent's plan is used up is what a running run wa
     standing.waits?.needId,
     standing.roster.find((face) => face.handle === lead.handle)?.state,
   ]).toEqual(["held", lead.handle, "usage-limit:lead", "asks"]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   const offMain = inDraft ? null : (snapshot?.landing?.refusal ?? null); →   const offMain = snapshot?.landing?.refusal ?? null;
+it("CA-STARTHELD: A start in no Draft is held, before any press, on the crew's own word that a builder's dev service is off main, the verdict its start press and the Crew tab read; a start that names a Draft is not, and a crew that says nothing holds none; breaks: a card offers a Start the crew will refuse, or holds a start in a Draft on a verdict that is not about it", () => {
+  const offMain = crewSnapshotFixture({
+    run: null,
+    landing: { hosts: [{ host: "appdev", branch: "footer" }], refusal: "appdev isn't on main" },
+  });
+  const onMain = crewSnapshotFixture({
+    run: null,
+    landing: { hosts: [{ host: "appdev", branch: "main" }], refusal: null },
+  });
+  expect([
+    crewStartHeld(offMain, "card-a", false),
+    crewStartHeld(offMain, "card-a", true),
+    crewStartHeld(onMain, "card-a", false),
+    crewStartHeld(null, "card-a", false),
+  ]).toEqual([{ kind: "offMain", refusal: "appdev isn't on main" }, null, null, null]);
 });

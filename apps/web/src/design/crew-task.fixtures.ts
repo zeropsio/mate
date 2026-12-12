@@ -407,6 +407,9 @@ export const NEEDS_UPDATE = "Juno needs its update to start this; it updates whe
 export const UNSHIPPED =
   "The crew's last work isn't in a Draft yet (Pax's copy holds Catalogue grid). Ask your Mate to ship it, then start again.";
 
+/** The crew's word, before any press, that a builder's dev service is off main. */
+export const OFF_MAIN = "appdev isn't on main";
+
 /** The card's states the Crew tab and the side panel stand beside. */
 export const CARD = {
   planning: { run: run("planning") },

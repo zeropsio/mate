@@ -22,6 +22,7 @@ import {
   PROPOSALS,
   SITES,
   TASK,
+  OFF_MAIN,
   UNSHIPPED,
   WRITTEN,
   changeOf,
@@ -103,7 +104,11 @@ export default defineFlow(states, {
       { said: SAID.standing },
     ),
     unshipped: scene(
-      { proposal: PROPOSALS.standing, unshipped: UNSHIPPED },
+      { proposal: PROPOSALS.standing, held: { kind: "unshipped", refusal: UNSHIPPED } },
+      { said: SAID.standing },
+    ),
+    "off-main": scene(
+      { proposal: PROPOSALS.standing, held: { kind: "offMain", refusal: OFF_MAIN } },
       { said: SAID.standing },
     ),
     planning: scene(CARD.planning),

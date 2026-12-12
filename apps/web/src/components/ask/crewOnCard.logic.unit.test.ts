@@ -354,7 +354,7 @@ it("AK-UNSHIPPED: A start on main the crew's last work held back says the crew's
       run,
       short: null,
       removed: false,
-      unshipped,
+      held: unshipped === null ? null : { kind: "unshipped", refusal: unshipped },
       endedWhen: null,
       mateName: "Fen",
     });
@@ -369,6 +369,42 @@ it("AK-UNSHIPPED: A start on main the crew's last work held back says the crew's
     drawn(null, refusedRun(true), words),
     drawn(null, refusedRun(false), null).presses,
   ]).toEqual([ship, ship, ["start"]]);
+});
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |                     act: { kind: "move", refusal: held.refusal }, →                     act: { kind: "ship", refusal: held.refusal },
+it("AK-OFFMAIN: A standing crew whose builder's dev service is off main is offered with the crew's own words and one press, Ask the Mate to move it, in place of Start with; breaks: the card offers a Start the crew refuses and then says so in red with no way on, in one tab only", () => {
+  const offer: CrewProposal = {
+    name: "README Credits",
+    kind: "use",
+    atWork: false,
+    seats: [
+      { handle: "nell", name: "Nell", tint: "violet", kind: "lead", state: "idle" },
+      { handle: "theo", name: "Theo", tint: "sky", kind: "writer", state: "idle" },
+    ],
+    you: null,
+    jobs: null,
+    held: null,
+    where: null,
+    missing: [],
+    signIns: [],
+    mateName: "Hana",
+    acts: true,
+  };
+  const card = crewOnCard({
+    proposal: offer,
+    pressed: false,
+    copies: null,
+    run: null,
+    short: null,
+    removed: false,
+    held: { kind: "offMain", refusal: "appdev isn't on main" },
+    endedWhen: null,
+    mateName: "Hana",
+  });
+  expect({
+    says: card?.notice?.words,
+    presses: (card?.presses ?? []).map((press) => `${press.act.kind}:${press.label}`),
+  }).toEqual({ says: "appdev isn't on main.", presses: ["move:Ask Hana to move it"] });
 });
 
 // witness: apps/web/src/components/ask/crewOnCard.logic.ts |         ...(failedCopy.gone === true →         ...(failedCopy.gone !== true

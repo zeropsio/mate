@@ -67,6 +67,11 @@ export default {
       label: "A Mate not yet updated refused the start: it needs its update",
     },
     {
+      id: "off-main",
+      group: "Proposed",
+      label: "A standing crew whose dev service is off main: Ask the Mate to move it",
+    },
+    {
       id: "unshipped",
       group: "Started",
       label: "Refused on main, the crew's last work in no Draft: Ask the Mate to ship it",

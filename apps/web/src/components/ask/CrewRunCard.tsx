@@ -6,7 +6,11 @@
  * either as the task's card: the crew as the worker of the one card a piece of work has.
  */
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
-import { crewRunOfCard, crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import {
+  crewRunOfCard,
+  crewRunPhase,
+  type CrewStartHeld,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import type { CrewCommand, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { type ReactNode, use, useMemo, useState } from "react";
 
@@ -96,7 +100,7 @@ export function CrewRunChangeCard({
   pressed = false,
   copies = null,
   removed = false,
-  unshipped = null,
+  held = null,
   putOff = null,
   pick,
   refused = null,
@@ -121,8 +125,8 @@ export function CrewRunChangeCard({
   readonly copies?: { readonly rows: ReadonlyArray<CrewCopy>; readonly since?: string } | null;
   /** The crew was removed, while the task was its or since. */
   readonly removed?: boolean | undefined;
-  /** Its start on main the crew's last work held back, in the crew's words (`crewStartUnshipped`). */
-  readonly unshipped?: string | null | undefined;
+  /** Why its start waits on the Mate, in the crew's words (`crewStartHeld`). */
+  readonly held?: CrewStartHeld | null | undefined;
   /** The reader put the proposal off, in the words of how. */
   readonly putOff?: string | null | undefined;
   /** The Mate's crews the person picks among, while the card cannot tell which is meant. */
@@ -145,7 +149,7 @@ export function CrewRunChangeCard({
         short: null,
         you: frame.you,
         removed,
-        unshipped,
+        held,
         putOff,
         pick,
         endedWhen: endedWhen(endedAt, nowMs),
@@ -165,7 +169,7 @@ export function CrewRunChangeCard({
       putOff,
       removed,
       taskWays,
-      unshipped,
+      held,
     ],
   );
   const act = (pressed: CrewCardAct, from: HTMLElement | null) =>

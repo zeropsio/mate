@@ -22,9 +22,12 @@ import {
   CREW_TASK_WORDS,
   CREW_WORDS,
   crewAloneWord,
+  crewLandingAskPress,
+  crewLandingRefusal,
   crewNamingTheMate,
   crewShipAskPress,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
+import type { CrewStartHeld } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ChangeCardRun } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { ProcessCrew, ProcessMate } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -116,10 +119,11 @@ export interface CrewOnCardInput {
   /** The crew was removed, while the task was its or since. */
   readonly removed: boolean;
   /**
-   * The press's start on main the crew refused because a builder's copy holds the crew's last
-   * work, which no Draft has yet, in the crew's words (`crewStartUnshipped`); absent for none.
+   * Why its start cannot begin until the Mate acts, in the crew's words (`crewStartHeld`): a
+   * builder's dev service off main, known before any press, or the crew's last work in no Draft
+   * yet; absent for none.
    */
-  readonly unshipped?: string | null | undefined;
+  readonly held?: CrewStartHeld | null | undefined;
   /**
    * The reader put the proposal off, in the words of how (Not now, the Mate alone): the card
    * settles to its row and offers nothing.
@@ -156,6 +160,8 @@ export type CrewCardAct =
   | { readonly kind: "fixCopy"; readonly handle: string }
   /** Asks the Mate to ship the crew's last work into a Draft, so the crew can start on main. */
   | { readonly kind: "ship"; readonly refusal: string }
+  /** Asks the Mate to put a builder's dev service back on main, so the crew can start there. */
+  | { readonly kind: "move"; readonly refusal: string }
   /** Signs the Mate in to an agent a proposed crewmate runs on. */
   | { readonly kind: "signIn"; readonly agentId: ZeropsAgentId }
   /** Names the crew the task is for, where the card cannot tell among the Mate's crews. */
@@ -177,6 +183,7 @@ const OFFER_ACTS: ReadonlySet<string> = new Set([
   "alone",
   "fixCopy",
   "ship",
+  "move",
   "signIn",
   "pick",
   "task",
@@ -565,11 +572,12 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
       draft: over ? run.draft : null,
     };
   }
-  // A start on main the crew's last work held back: the crew's words, and one press that asks the
-  // Mate to ship that work from here. Nothing else starts it until the work is in a Draft.
+  // A start the Mate has to clear first (a dev service off main, the crew's last work in no
+  // Draft): the crew's words, and one press that asks the Mate from here. Nothing else starts it.
   const heldBack = run === null || run.phase === "proposed" || run.phase === "refused";
-  if (input.unshipped != null && heldBack && copies === null && !input.pressed) {
+  if (input.held != null && heldBack && copies === null && !input.pressed) {
     const offer = proposal === null ? null : proposed(proposal, false);
+    const { held } = input;
     const ship = crewShipAskPress(input.mateName);
     return {
       ...(offer ?? {
@@ -582,19 +590,30 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
       // The crew's words name "your Mate": the card names the Mate.
       notice: {
         tone: "held",
-        words: crewNamingTheMate(input.unshipped, input.mateName),
+        words: crewNamingTheMate(
+          held.kind === "offMain" ? crewLandingRefusal(held.refusal) : held.refusal,
+          input.mateName,
+        ),
         face: null,
       },
       presses:
         (proposal?.acts ?? run?.press != null)
           ? [
-              {
-                act: { kind: "ship", refusal: input.unshipped },
-                label: ship.label,
-                does: ship.line,
-                look: "primary",
-                disabled: false,
-              },
+              held.kind === "offMain"
+                ? {
+                    act: { kind: "move", refusal: held.refusal },
+                    label: crewLandingAskPress(input.mateName),
+                    does: null,
+                    look: "primary",
+                    disabled: false,
+                  }
+                : {
+                    act: { kind: "ship", refusal: held.refusal },
+                    label: ship.label,
+                    does: ship.line,
+                    look: "primary",
+                    disabled: false,
+                  },
             ]
           : NO_PRESSES,
       word: CREW_TASK_WORDS.heldBackWord,

@@ -18,10 +18,14 @@ import {
   crewRunActive,
   crewStartOptions,
   crewStartRefused,
-  crewStartUnshipped,
+  crewStartHeld,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewCardKind } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
-import { crewFixCopyAsk, crewShipAsk } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  crewFixCopyAsk,
+  crewLandingAsk,
+  crewShipAsk,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { ScopedThreadRef, ServerProvider, ZeropsAgentId } from "@t3tools/contracts";
 import {
   CREW_BRIEF_FILE,
@@ -438,6 +442,10 @@ function CrewAskCard({
         // While the Crew tab holds the crew, the card offers nothing the tab offers.
         acts: step.kind !== "edited" && access.reach({ kind: "crew" }) === null,
       };
+  // What a start with the crew that stands waits on the Mate for, as the crew says it before
+  // any press; a crew still to be made has said nothing.
+  const startHeld =
+    offersStanding || ours ? crewStartHeld(snapshot, ask.key, runsIn.draft !== undefined) : null;
   const drawn = (taskWays: TaskWaysRead | undefined) => (
     <CrewRunChangeCard
       {...runActions}
@@ -476,16 +484,22 @@ function CrewAskCard({
             return fixCopy(act.handle);
           case "ship":
             return mateAsk.ask(crewShipAsk(act.refusal));
+          case "move":
+            return mateAsk.ask(crewLandingAsk(act.refusal));
           case "signIn":
             return signIn?.(act.agentId);
         }
       }}
       pressed={commands.pending}
       proposal={proposal}
-      // A press refused, or a start its Draft refused after it answered: said in place.
-      refused={refused ?? mateAsk.refused ?? crewStartRefused(snapshot, ask.key) ?? runRefused}
-      // A start on main the crew's last work held back: said with the press that ships it.
-      unshipped={crewStartUnshipped(snapshot, ask.key)}
+      // A press refused, or a start its Draft refused after it answered: said in place. What the
+      // crew holds the start on is said with its press, and a press it refused adds nothing.
+      refused={
+        startHeld === null
+          ? (refused ?? mateAsk.refused ?? crewStartRefused(snapshot, ask.key) ?? runRefused)
+          : mateAsk.refused
+      }
+      held={startHeld}
       // A task whose report names a crew that is gone: its card outlives the crew.
       removed={taken.removed}
       putOff={hold.kind === "offer" && step.kind === "told" ? step.words : null}
