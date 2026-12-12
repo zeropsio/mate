@@ -563,6 +563,15 @@ const STATES: ReadonlyArray<HarnessState> = [
   { id: "limit-card", label: "Provider usage limit (in a conversation)", mate: WREN, phase: null },
   ...(
     [
+      ["limit-card-auto", "Usage limit · paused, tries again by itself"],
+      ["limit-card-passed", "Usage limit · reset time passed"],
+      ["limit-card-picked-up", "Usage limit · picked up after its reset"],
+      ["limit-card-continued", "Usage limit · continued on another agent"],
+      ["limit-card-past", "Usage limit · past, holding nothing"],
+    ] as const
+  ).map(([id, label]) => ({ id, label, mate: WREN, phase: null })),
+  ...(
+    [
       ["stand-up-failed", "ready", "Setup didn't start · Try again"],
       ["stand-up-retrying", "sending", "Setup didn't start · trying again"],
       ["stand-up-starting", "starting", "Setup didn't start · the Mate took it"],
@@ -1436,6 +1445,57 @@ function SetupPersonaConversation({ state }: { readonly state: HarnessState }) {
   );
 }
 
+/** Each state of a usage limit in a conversation, as the pause row and the engine say it. */
+function limitCardOf(id: string) {
+  const row = {
+    kind: "pause" as const,
+    id,
+    createdAt: "2026-10-08T08:00:00Z",
+    resetsAt: "2026-10-09T03:00:00Z",
+    resumedAt: null,
+    held: 0,
+    provider: "Claude",
+    window: "7-day",
+  };
+  const limited = {
+    kind: "limited" as const,
+    turnId: null,
+    provider: "Claude",
+    resetsAt: "2026-10-09T03:00:00Z",
+  };
+  const presses = {
+    onContinue: () => undefined,
+    continueOn: { agent: "Codex", press: () => undefined },
+  };
+  switch (id) {
+    case "limit-card-auto":
+      return {
+        ...presses,
+        row,
+        limit: limited,
+        serverPause: { resetsAt: "2026-10-09T03:00:00Z", autoResume: true },
+      };
+    case "limit-card-passed":
+      return {
+        ...presses,
+        row,
+        limit: { ...limited, kind: "expired" as const, resetsAt: "2026-10-08T07:00:00Z" },
+        serverPause: null,
+      };
+    case "limit-card-picked-up":
+      return { row: { ...row, resumedAt: "2026-10-09T03:00:12Z" }, serverPause: null };
+    case "limit-card-continued":
+      return {
+        row: { ...row, resumedAt: "2026-10-08T08:02:00Z", resumedOn: "Codex" },
+        serverPause: null,
+      };
+    case "limit-card-past":
+      return { row, serverPause: null };
+    default:
+      return { ...presses, row, limit: limited, serverPause: null };
+  }
+}
+
 function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: string) => void }) {
   const [openedAt] = useState(() => Date.now());
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -1532,29 +1592,11 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
               continueOn={{ agent: "Codex", press: () => go("conversation") }}
             />
           </div>
-        ) : state.id === "limit-card" ? (
+        ) : state.id.startsWith("limit-card") ? (
           <div className="mx-auto grid w-full max-w-3xl gap-3 px-5 py-8">
             <PauseBlock
-              limit={{
-                kind: "limited",
-                turnId: null,
-                provider: "Claude",
-                resetsAt: "2026-10-09T03:00:00Z",
-              }}
+              {...limitCardOf(state.id)}
               nowMs={Date.parse("2026-10-08T08:00:00Z")}
-              onContinue={() => undefined}
-              continueOn={{ agent: "Codex", press: () => undefined }}
-              row={{
-                kind: "pause",
-                id: "limit-card",
-                createdAt: "2026-10-08T08:00:00Z",
-                resetsAt: "2026-10-09T03:00:00Z",
-                resumedAt: null,
-                held: 0,
-                provider: "Claude",
-                window: "7-day",
-              }}
-              serverPause={null}
               speaker={WREN}
               stage={false}
               timestampFormat="12-hour"

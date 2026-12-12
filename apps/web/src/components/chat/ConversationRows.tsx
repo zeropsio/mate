@@ -56,6 +56,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { type DrawnChangeNotice, formatWorkDuration } from "./conversation.logic";
 import type { ConversationEvent, MessagesTimelineRow } from "./MessagesTimeline.logic";
 import { waitedWords } from "./runCard.logic";
+import { TEXT_EDGE } from "./runTray";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
 import { CrewReport } from "../ask/CrewReport";
@@ -916,7 +917,9 @@ export function PauseBlock({
   const provider = row.provider ?? (limit.kind === "none" ? undefined : limit.provider);
   const window = row.window ?? serverPause?.window;
   const autoResume = serverPause?.autoResume ?? false;
-  const history = resumed || passed || !refused;
+  // A limit that still holds the work (refused, or its reset passed while the engine still holds
+  // it) is the live card, the one place Continue stands; any other is a past event's line.
+  const holds = !resumed && (refused || passed);
   const { waits, press } = useLimitContinue({
     refused,
     resetsAt,
@@ -926,49 +929,31 @@ export function PauseBlock({
   // When it resets, as said: once, for the headline and the line under it.
   const resetWords =
     resetsAt === null ? null : formatUpcomingTimestamp(resetsAt, timestampFormat, nowMs);
-  const detail =
-    !history && waits && resetsAt !== null
+  const detail = passed
+    ? "Reset time passed. Continue to try again."
+    : waits && resetsAt !== null
       ? `${speaker.name} can't continue with ${provider ?? "the coding agent"} before ${resetWords}: the provider's limit still holds this work.`
-      : resumed
-        ? `${speaker.name} picked up again ${spokenMoment(row.resumedAt!, timestampFormat)}.`
-        : passed
-          ? "Reset time passed. Continue to try again."
-          : !refused
-            ? "Continue to try again."
-            : resetsAt === null
-              ? "The coding agent hasn't given a reset time yet."
-              : serverPause === null
-                ? `It resets ${resetWords}.`
-                : autoResume
-                  ? `${speaker.name} will try again automatically at ${resetWords}.`
-                  : `It resets ${resetWords}. Automatic continuation is off.`;
+      : resetsAt === null
+        ? "The coding agent hasn't given a reset time yet."
+        : serverPause === null
+          ? `It resets ${resetWords}.`
+          : autoResume
+            ? `${speaker.name} tries again by itself then.`
+            : `It resets ${resetWords}. Automatic continuation is off.`;
   // The way on before the reset: the same work, on another agent.
   const continueOnPress =
-    history || continueOn === null ? null : (
+    !holds || continueOn === null ? null : (
       <Button onClick={continueOn.press} size="sm" variant="ghost">
         {`Continue on ${continueOn.agent}`}
       </Button>
     );
-  const actions = !resumed ? (
-    <div className="flex flex-col items-center gap-4">
-      {blockedByAnswer ? (
-        <Text render={<p />} variant="voice">
-          Respond to {speaker.name}'s pending request before continuing.
-        </Text>
-      ) : null}
-      {onContinue === null && !blockedByAnswer && continueOnPress === null ? null : (
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          {onContinue === null && !blockedByAnswer ? null : (
-            <Button size="sm" variant="ghost" disabled={blockedByAnswer} onClick={press}>
-              Continue
-            </Button>
-          )}
-          {continueOnPress}
-        </div>
-      )}
-    </div>
-  ) : null;
-  if (stage && !history && serverPause !== null) {
+  const continuePress =
+    onContinue === null && !blockedByAnswer ? null : (
+      <Button disabled={blockedByAnswer} onClick={press} size="sm" variant="secondary">
+        Continue
+      </Button>
+    );
+  if (stage && holds && refused && serverPause !== null) {
     const voice = mateNoticeVoice({
       reachability: null,
       conversationShown: false,
@@ -985,12 +970,25 @@ export function PauseBlock({
           headline={voice.headline ?? ""}
           secondary={voice.secondary ?? ""}
           severity={voice.severity}
-          actions={actions}
+          actions={
+            <div className="flex flex-col items-center gap-4">
+              {blockedByAnswer ? (
+                <Text render={<p />} variant="voice">
+                  Respond to {speaker.name}'s pending request before continuing.
+                </Text>
+              ) : null}
+              {continuePress === null && continueOnPress === null ? null : (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {continuePress}
+                  {continueOnPress}
+                </div>
+              )}
+            </div>
+          }
         />
       </div>
     );
   }
-  const pause = resumed ? "resumed" : passed ? "expired" : history ? "historical" : "paused";
   const held =
     row.held > 0 ? (
       <Tooltip>
@@ -1000,11 +998,15 @@ export function PauseBlock({
         <TooltipPopup>Refused by the limit during this pause</TooltipPopup>
       </Tooltip>
     ) : null;
-  if (!history) {
+  if (holds) {
+    // Its reset is the headline's while it is ahead; a line under it says only what that leaves
+    // out, and a reset that passed is said there instead.
+    const untilWords = passed ? null : resetWords;
+    const saysDetail = passed || resetsAt === null || (serverPause !== null && waits) || autoResume;
     // The conversation's box, as an ask draws it (`AskCard`): it spans the column, and its mark,
     // its words and its press stand on the text edge, where a notice's line under it has its own.
     return (
-      <Card data-conversation-pause={pause} role="status" variant="flat">
+      <Card data-conversation-pause={passed ? "expired" : "paused"} role="status" variant="flat">
         <div className="@container grid min-w-0 px-3 py-3.5 sm:px-4">
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 @max-md:grid-cols-1">
             <div className="grid min-w-0 grid-cols-[20px_minmax(0,1fr)] gap-x-2 gap-y-0.5">
@@ -1021,36 +1023,31 @@ export function PauseBlock({
                     provider: provider ?? "coding agent",
                     beforeStart: row.beforeStart === true,
                   })}
-                  {resetWords === null ? null : (
+                  {untilWords === null ? null : (
                     <>
                       {" until "}
-                      <span className="font-semibold">{resetWords}</span>
+                      <span className="font-semibold">{untilWords}</span>
                     </>
                   )}
                   .
                 </span>
                 {held}
               </span>
-              {/* Its reset is the headline's; a line under it says only what that leaves out. */}
-              {resetsAt !== null && (serverPause === null || !waits) && !autoResume ? null : (
+              {saysDetail ? (
                 <Text className="col-start-2" render={<p />} variant="remark" data-pause-detail>
                   {detail}
                 </Text>
-              )}
+              ) : null}
               {blockedByAnswer ? (
                 <Text className="col-start-2" render={<p />} variant="remark">
                   Respond to {speaker.name}'s pending request before continuing.
                 </Text>
               ) : null}
             </div>
-            {onContinue === null && !blockedByAnswer && continueOnPress === null ? null : (
+            {continuePress === null && continueOnPress === null ? null : (
               <div className="flex min-w-0 flex-wrap justify-end gap-2">
                 {continueOnPress}
-                {onContinue === null && !blockedByAnswer ? null : (
-                  <Button disabled={blockedByAnswer} onClick={press} size="sm" variant="secondary">
-                    Continue
-                  </Button>
-                )}
+                {continuePress}
               </div>
             )}
           </div>
@@ -1062,40 +1059,20 @@ export function PauseBlock({
   // it draws nothing (`resumesToldByPause`): the stop is told once.
   if (resumed) {
     return (
-      <div data-conversation-pause={pause} role="status">
+      <div className={TEXT_EDGE} data-conversation-pause="resumed" role="status">
         <EventShell at={row.resumedAt!} icon={<CheckIcon />} timestampFormat={timestampFormat}>
           {`${speaker.name} picked the work up${row.resumedOn === undefined ? "" : ` on ${row.resumedOn}`} ${spokenMoment(row.resumedAt!, timestampFormat)}`}
         </EventShell>
       </div>
     );
   }
-  // History, not a state to act on: a line like an event's — and keeps its height (its edge's
-  // room, its 12 px): newer rows may already sit under it.
+  // A limit that holds nothing any more is a past event: one quiet line like the others between
+  // turns, its mark, its words and its time, on the conversation's text edge; nothing to press.
   return (
-    <div
-      className="relative grid gap-3 border-y border-transparent py-3 text-center text-muted-foreground"
-      data-conversation-pause={pause}
-      role="status"
-    >
-      <div className="grid gap-3">
-        <div className="flex min-w-0 flex-col items-center gap-1 text-prose" data-pause-head>
-          <span className="font-medium">
-            {usageLimitHistoryWords(
-              provider ?? "coding agent",
-              row.createdAt,
-              resetsAt,
-              speaker.name,
-              timestampFormat,
-              window,
-            )}
-          </span>
-          {held}
-        </div>
-        <Text render={<p />} variant="voice" data-pause-detail>
-          {detail}
-        </Text>
-      </div>
-      {actions}
+    <div className={TEXT_EDGE} data-conversation-pause="historical" role="status">
+      <EventShell at={row.createdAt} icon={<HourglassIcon />} timestampFormat={timestampFormat}>
+        {`${usageLimitHistoryWords(provider ?? "coding agent", null, null, speaker.name, timestampFormat, window).replace(/\.$/u, "")} ${spokenMoment(row.createdAt, timestampFormat)}`}
+      </EventShell>
     </div>
   );
 }
