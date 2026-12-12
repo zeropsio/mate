@@ -239,6 +239,12 @@ export interface MateEngineService {
    * with its item, when it opened and the provider turn of the run that made it; the oldest first.
    * None where the record cannot be read.
    */
+  /**
+   * Until the engine admits what an update's fence refuses (a wake, a person's message): at once
+   * while it is open, else at its opening, the fence's own event (an update called off, or zcp's
+   * commit of a candidate boot).
+   */
+  readonly admitted: Effect.Effect<void>;
   readonly callsOf: (find: {
     readonly toolName: string;
     readonly from: number;

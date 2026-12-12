@@ -289,6 +289,21 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         return itemId === undefined ? undefined : { conversationId: conversation, itemId };
       }).pipe(Effect.orElseSucceed(() => undefined));
 
+    const admitted: MateEngineService["admitted"] = Effect.scoped(
+      Effect.gen(function* () {
+        const admission = conversations.updateAdmission;
+        if (admission === undefined) return;
+        // Subscribed before the first read: an opening between the two is not missed.
+        const { changes } = yield* admission.subscribeChanges;
+        if (!(yield* admission.closed)) return;
+        yield* changes.pipe(
+          Stream.mapEffect(() => admission.closed),
+          Stream.takeUntil((closed) => !closed),
+          Stream.runDrain,
+        );
+      }),
+    );
+
     const callsOf: MateEngineService["callsOf"] = (find) =>
       sql<{
         readonly item_id: string;
@@ -654,6 +669,7 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       itemOfCall,
       callData,
       callsOf,
+      admitted,
       askedIn,
       lastDrawn,
       runOf,

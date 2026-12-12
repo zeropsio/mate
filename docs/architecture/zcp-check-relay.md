@@ -34,8 +34,9 @@ for every long check; a new check kind is a new section it reads, never a second
   restarts it while a check runs. At its boot it reads the file once more: every check not
   `told: true` whose `describe-change` call the engine's record opened before this server started
   is followed again from that call (its conversation, its item, the run's principal) to its end.
-  A wake the engine refuses then (an update's boot keeps admission closed until zcp commits it)
-  is asked again every 20 seconds for ten minutes, apart from the follow.
+  A wake is asked only once the engine admits (`MateEngine.admitted`): an update's boot keeps its
+  fence closed until zcp commits it, and the fence's opening is the event the wake waits on, one
+  wake, no timer.
 - **The relay follows a check for at most two hours**; a check longer than that is told by its
   own call or not at all.
 

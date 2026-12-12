@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { ConversationId } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -167,13 +168,19 @@ const settle = Effect.gen(function* () {
 const relayOver = (input: {
   readonly check: Record<string, unknown>;
   readonly gone: (look: number) => boolean;
-  readonly refused?: number;
+  readonly opening?: Deferred.Deferred<void>;
 }) =>
   Effect.gen(function* () {
     yield* TestClock.setTime(Date.parse("2026-12-12T15:30:00.000Z"));
     const wakes: Array<{ readonly key: string; readonly text: string }> = [];
     let looks = 0;
-    let asks = 0;
+    let opened = false;
+    if (input.opening !== undefined)
+      yield* Effect.forkScoped(
+        Effect.andThen(Deferred.await(input.opening), () => {
+          opened = true;
+        }),
+      );
     const conversationId = ConversationId.make("conversation-1");
     const engine: MateEngineService = {
       ...inertMateEngine,
@@ -189,8 +196,10 @@ const relayOver = (input: {
             ? ({ principal: { kind: "mate" } } as never)
             : undefined,
         ),
+      admitted: input.opening === undefined ? Effect.void : Deferred.await(input.opening),
+      // The fence refuses a wake until it opens, as the engine's does.
       wake: (request) =>
-        asks++ < (input.refused ?? 0)
+        input.opening !== undefined && !opened
           ? Effect.fail(
               new WakeRefused({ message: "Update ready; waiting for your work to finish." }),
             )
@@ -242,12 +251,14 @@ it.effect(
         const looked = later.looks();
         for (let second = 0; second < 45; second++) yield* settle;
         expect(later.looks()).toBe(looked);
-        // Ended, not told, its wake refused by an update's boot: asked again until it is armed.
-        const refused = yield* relayOver({ check: {}, gone: () => false, refused: 2 });
-        yield* settle;
-        expect(refused.wakes).toEqual([]);
+        // Ended, not told, at a candidate boot whose fence is closed: woken once at its opening.
+        const opening = yield* Deferred.make<void>();
+        const held = yield* relayOver({ check: {}, gone: () => false, opening });
         for (let second = 0; second < 45; second++) yield* settle;
-        expect(refused.wakes).toEqual([{ key, text: entry.outcome }]);
+        expect(held.wakes).toEqual([]);
+        yield* Deferred.succeed(opening, undefined);
+        yield* settle;
+        expect(held.wakes).toEqual([{ key, text: entry.outcome }]);
         // A check whose call returned its outcome is not taken up.
         const told = yield* relayOver({ check: { told: true }, gone: () => true });
         yield* TestClock.adjust(CHECK_PROCESS_LOOK);
