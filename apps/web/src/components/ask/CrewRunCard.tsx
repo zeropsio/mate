@@ -479,7 +479,8 @@ export function useCrewRunCard({
 } {
   const ended = useRunEnded(ask);
   const report = ended?.receipt ?? null;
-  const { faces, onOpenChat } = useCrewReportFaces(threadRef.environmentId, threadRef);
+  // The card's own crew's faces: Ask ‹lead› to change it opens that lead's conversation.
+  const { faces, onOpenChat } = useCrewReportFaces(threadRef.environmentId, threadRef, crewId);
   const { after, ...card } = start;
   const surface = useCrewRunSurface({
     environmentId: threadRef.environmentId,

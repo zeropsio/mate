@@ -618,8 +618,11 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
       word: CREW_PROCESS_WORDS.copyFailed(failedCopy.name, undefined).replace(/\.$/u, ""),
     };
   }
-  // Its copies on their way: they run in the card where its presses will stand.
-  if (copies !== null && copies.rows.some((copy) => copy.state !== "done")) {
+  // Its copies on their way: they run in the card where its presses will stand, until something
+  // of its run waits on the reader (its lead plans while a builder's copy is still made): then
+  // the run leads, and the copies come on behind it.
+  const runWaits = run !== null && (run.waits !== null || run.reply !== null);
+  if (copies !== null && copies.rows.some((copy) => copy.state !== "done") && !runWaits) {
     return {
       ...base(name),
       seats,

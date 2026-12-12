@@ -1,9 +1,15 @@
+import { crewRunsIn, crewTaskCardHold } from "@t3tools/client-runtime/zerops/crew/crews";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
-import type { CrewRun, CrewRunEndReceipt } from "@t3tools/contracts";
+import type { CrewRun, CrewRunEndReceipt, CrewSnapshot } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { crewAtRest, crewCardSheet, crewOnCard } from "./crewOnCard.logic";
-import { crewRunCard } from "./crewRunCard.logic";
+import { type CrewOnCardInput, crewAtRest, crewCardSheet, crewOnCard } from "./crewOnCard.logic";
+import {
+  type CrewRunCard,
+  type CrewRunCardInput,
+  crewRunCard,
+  crewRunNow,
+} from "./crewRunCard.logic";
 
 // witness: apps/web/src/components/ask/crewOnCard.logic.ts |   if (appId !== null && chapterTask !== null) →   if (appId !== null && chapterTask !== null && draft === null)
 it("AK-CARDHEAD: A task's card's head opens, in a taken Board task's chapter, that task's sheet, Draft or none; elsewhere, once a Draft holds the work, that change's sheet; else the crew task's own sheet, which it also opens while the Mate's application is unread; breaks: the head of a crew task's card opens the Crew tab, or a chapter's card opens the change's sheet in place of its task's", () => {
@@ -152,4 +158,73 @@ it("AK-TASKWAYS: A crew's card that is its Board task's one card in its chapter 
     { done: true, presses: 1, menu: ["board"] },
     { done: false, presses: 2, menu: ["done", "board"] },
   ]);
+});
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |   if (copies !== null && copies.rows.some((copy) => copy.state !== "done") && !runWaits) { →   if (copies !== null && copies.rows.some((copy) => copy.state !== "done")) {
+it("AK-PLANWAITS: The lead's plan waits on the task's one card — its pieces open, Accept, Ask the lead to change it — whichever way its run started: a crew ask that made its crew, a builder's copy still being made, a crew ask on a standing crew, a crew run, and Give it a task or the Board's Take; breaks: the card says Setting up while the plan waits, and the plan is accepted only in the lead's own conversation", () => {
+  const key = "card-a";
+  const conversation = "thread-main";
+  const plan = crewSnapshotFixture();
+  const choice = (snapshot: CrewSnapshot) => [{ crewId: "main", snapshot }];
+  const read = (
+    snapshot: CrewSnapshot,
+    card: { readonly key: string; readonly proposal: CrewRunCardInput["proposal"] } | null,
+  ): CrewRunCard | null => {
+    const shared = {
+      crew: snapshot,
+      working: new Set<string>(),
+      mateName: "Fen",
+      viewer: { kind: "runs" } as const,
+      ready: true,
+      stops: true,
+      meter: "plan" as const,
+      plan: "your Claude plan",
+      nowMs: Date.parse("2026-09-27T10:00:00.000Z"),
+      opensChanges: true,
+      openLogins: [],
+    };
+    return card === null
+      ? crewRunNow(shared)
+      : crewRunCard({ ...shared, ...card, report: null, draftClosed: false });
+  };
+  const drawn = (
+    held: boolean,
+    run: CrewRunCard | null,
+    copies: CrewOnCardInput["copies"] = null,
+  ) => {
+    const card = crewOnCard({
+      proposal: null,
+      pressed: false,
+      copies,
+      run,
+      short: null,
+      removed: false,
+      endedWhen: null,
+      mateName: "Fen",
+    });
+    return {
+      held,
+      unfolds: card?.unfolds ?? false,
+      presses: (card?.presses ?? []).map((press) =>
+        press.act.kind === "command" ? press.act.command._tag : press.act.kind,
+      ),
+    };
+  };
+  // A crew ask's press made the crew and started it: its run names the card, as the crew does.
+  const made = { ...plan, crew: { ...plan.crew!, ask: key }, run: { ...plan.run!, ask: key } };
+  // A standing crew a card offered: only its run names the card.
+  const standing = { ...plan, run: { ...plan.run!, ask: key } };
+  // Give it a task, or the Board's Take: a run that names no card, reporting to the conversation.
+  const given = { ...plan, run: { ...plan.run!, from: { conversationId: conversation } } };
+  const taken = (snapshot: CrewSnapshot) =>
+    crewTaskCardHold(choice(snapshot), key, null).kind === "taken";
+  const coming = { rows: [{ handle: "frontend", name: "Pax", state: "running" as const }] };
+  const waits = { held: true, unfolds: true, presses: ["planAccept", "chat"] };
+  expect([
+    drawn(taken(made), read(made, { key, proposal: null })),
+    drawn(taken(made), read(made, { key, proposal: null }), coming),
+    drawn(taken(standing), read(standing, { key, proposal: null })),
+    drawn(taken(standing), read(standing, { key, proposal: { why: null, goal: "Add a map." } })),
+    drawn(crewRunsIn(choice(given), conversation).length === 1, read(given, null)),
+  ]).toEqual([waits, waits, waits, waits, waits]);
 });
