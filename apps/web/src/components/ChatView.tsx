@@ -398,10 +398,7 @@ import { liveJobsOf } from "~/zerops/runSteps/liveJobs";
 import { useLiveJobs } from "./chat/useLiveJobs";
 import { environmentRetryFailureToast } from "./chat/EnvironmentConnectionBanner";
 import { useResumeCompactionHint } from "./chat/ContextWindowMeter";
-import {
-  hasAvailableCompactionProvider,
-  hasDismissedResumeCompaction,
-} from "./chat/ContextWindowMeter.logic";
+import { hasAvailableCompactionProvider } from "./chat/ContextWindowMeter.logic";
 import { deriveLatestContextWindowSnapshot } from "../lib/contextWindow";
 import { ThreadSyncStatusPill } from "./chat/ThreadSyncStatusPill";
 import {
@@ -2128,30 +2125,6 @@ function ConversationView(props: ChatViewProps) {
       selectedProvider,
     ],
   );
-  const resumeCompactionDismissedPreference = useMemo(
-    () =>
-      storedValue(
-        `t3code:resume-compaction-dismissed:${environmentId}:${activeProviderInstanceId ?? "claudeAgent"}`,
-        Schema.Boolean,
-        false,
-      ),
-    [environmentId, activeProviderInstanceId],
-  );
-  const [resumeCompactionPermanentlyDismissed, setResumeCompactionPermanentlyDismissed] =
-    resumeCompactionDismissedPreference.useValue();
-  const nativeResumeCompactionDismissed = useMemo(
-    () => hasDismissedResumeCompaction(threadActivities),
-    [threadActivities],
-  );
-  useEffect(() => {
-    if (nativeResumeCompactionDismissed && !resumeCompactionPermanentlyDismissed) {
-      setResumeCompactionPermanentlyDismissed(true);
-    }
-  }, [
-    nativeResumeCompactionDismissed,
-    resumeCompactionPermanentlyDismissed,
-    setResumeCompactionPermanentlyDismissed,
-  ]);
   const mateStandUp = useMateStandUp({
     environmentId: activeThreadEnvironmentId,
     threadRef: isServerThread ? activeThreadRef : null,
@@ -3900,8 +3873,6 @@ function ConversationView(props: ChatViewProps) {
     pendingUserInputs: pendingUserInputs.length,
     phase,
     sending: isSendBusy,
-    permanentlyDismissed: resumeCompactionPermanentlyDismissed,
-    nativeDismissed: nativeResumeCompactionDismissed,
   });
   const activeThreadHasCompactableConversation =
     activeThread?.messages.some(

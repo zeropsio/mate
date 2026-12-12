@@ -447,9 +447,9 @@
       "types": "./src/listWords.ts",
       "import": "./src/listWords.ts"
     },
-    "./claudeCompaction": {
-      "types": "./src/claudeCompaction.ts",
-      "import": "./src/claudeCompaction.ts"
+    "./contextCompaction": {
+      "types": "./src/contextCompaction.ts",
+      "import": "./src/contextCompaction.ts"
     },
     "./hostClassification": {
       "types": "./src/hostClassification.ts",

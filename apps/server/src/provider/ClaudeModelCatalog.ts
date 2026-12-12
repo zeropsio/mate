@@ -295,6 +295,14 @@ export function resolveClaudeCatalogContextWindowTokens(
   return contextWindow ? entry.runtime.contextWindowTokens?.[contextWindow] : undefined;
 }
 
+/** Claude Code compacts at its window less this many tokens (CLI 2.1.346). */
+const CLAUDE_AUTO_COMPACT_RESERVE = 33_000;
+
+/** Where Claude Code compacts a session whose compaction window is `autoCompactWindow`. */
+export function claudeAutoCompactThreshold(autoCompactWindow: number): number {
+  return autoCompactWindow - CLAUDE_AUTO_COMPACT_RESERVE;
+}
+
 export interface ClaudeRunWindows {
   /** The window the person chose for the model, in tokens; undefined when the catalog cannot say. */
   readonly contextWindow: number | undefined;

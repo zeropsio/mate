@@ -10,7 +10,7 @@ import { stateElement } from "../../design/mount";
 import { resumeCompactionHint, type ResumeCompactionInput } from "./ContextWindowMeter.logic";
 
 // witness: apps/web/src/components/chat/ContextWindowMeter.tsx | if (open) hint?.onOpened(); → if (!open) hint?.onOpened();
-it("CS-CONTEXT-SEEN: Opening Context clears the pie's dot only for this conversation and snapshot and keeps Summarise and the hint's dot on every opening", async () => {
+it("CS-CONTEXT-SEEN: Context offers Summarise, with a dot on the pie, only for a Claude conversation at 3/4 of its compaction point or more after its cache expired; opening Context clears the pie's dot only for this conversation and snapshot and keeps Summarise and the hint's dot on every opening", async () => {
   const unseen = new Set<string>();
   const hint = resumeCompactionHint(reading, unseen);
   assert.isNotNull(hint);
@@ -32,8 +32,6 @@ it("CS-CONTEXT-SEEN: Opening Context clears the pie's dot only for this conversa
 
   // False means the hint stays without its dot. Undefined means there is no hint.
   const cases: ReadonlyArray<[Partial<ResumeCompactionInput>, boolean | undefined]> = [
-    [{ permanentlyDismissed: true }, false],
-    [{ nativeDismissed: true }, false],
     [{ sending: true }, undefined],
     [{ phase: "running" }, undefined],
     [{ pendingUserInputs: 1 }, undefined],
@@ -42,8 +40,9 @@ it("CS-CONTEXT-SEEN: Opening Context clears the pie's dot only for this conversa
     [{ provider: "codex" }, undefined],
     [{ threadId: undefined }, undefined],
     [{ usage: null }, undefined],
-    [{ usage: { ...reading.usage, usedTokens: 99_999 } }, undefined],
-    [{ usage: { ...reading.usage, usedTokens: 100_000 } }, true],
+    [{ usage: { ...reading.usage, usedTokens: 275_249 } }, undefined],
+    [{ usage: { ...reading.usage, usedTokens: 275_250 } }, true],
+    [{ usage: { ...reading.usage, autoCompactThreshold: null } }, undefined],
     [{ now: "2026-11-20T10:23:59.999Z" }, undefined],
     [{ now: "unknown" }, undefined],
   ];
@@ -72,6 +71,8 @@ it("CS-CONTEXT-SEEN: Opening Context clears the pie's dot only for this conversa
       expect(trigger.querySelector('[data-slot="dot"]')).toBeNull();
       const dialog = document.querySelector('[role="dialog"]');
       expect(dialog?.textContent).toContain(reading.mateName);
+      expect(dialog?.textContent).toContain("Compacts at");
+      expect(dialog?.textContent).toContain("Change when it compacts");
       // The pie's dot stands again beside the hint it pointed to.
       expect(dialog?.querySelector('[data-slot="dot"]')).not.toBeNull();
       // The suggestion brings the compact action ahead of usage.

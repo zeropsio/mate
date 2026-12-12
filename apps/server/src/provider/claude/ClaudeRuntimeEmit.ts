@@ -11,6 +11,7 @@ import {
 } from "./ClaudeSessionState.ts";
 import { sdkNativeMethod, sdkNativeItemId } from "./ClaudeSdkMessages.ts";
 import { exitPlanCaptureKey } from "./ClaudeToolItems.ts";
+import { claudeAutoCompactThreshold } from "../ClaudeModelCatalog.ts";
 import { planStepsFromClaudeTasks } from "./ClaudeTasks.ts";
 
 /** The adapter's native log and its runtime events for errors, warnings, usage and plans. */
@@ -134,7 +135,14 @@ export const makeClaudeRuntimeEmit = (
       threadId: context.session.threadId,
       ...(turnState ? { turnId: turnState.turnId } : {}),
       payload: {
-        usage: { ...usage, autoCompactWindow: context.autoCompactWindow },
+        usage:
+          context.autoCompactWindow === undefined
+            ? usage
+            : {
+                ...usage,
+                autoCompactWindow: context.autoCompactWindow,
+                autoCompactThreshold: claudeAutoCompactThreshold(context.autoCompactWindow),
+              },
       },
       providerRefs: nativeProviderRefs(context),
       ...(options?.rawMethod || options?.rawPayload

@@ -415,18 +415,16 @@ const settingsOf = (settings: ClaudeQueryOptions["settings"]) =>
  * The adapter's options with a profiled thread's patch folded in. Two keys
  * merge rather than replace: a preset prompt's `append` follows the
  * adapter's own (its runtime instructions stay first), and `settings` are
- * laid over the adapter's. Every other patch key replaces. The dialog kinds
- * are dropped: a gated thread has no person to answer a dialog.
+ * laid over the adapter's. Every other patch key replaces.
  */
 export function applyClaudeQueryOptionsPatch(
   base: ClaudeQueryOptions,
   patch: Partial<ClaudeQueryOptions>,
 ): ClaudeQueryOptions {
-  const { supportedDialogKinds: _dialogKinds, ...rest } = base;
   const basePrompt = presetOf(base.systemPrompt);
   const patchPrompt = presetOf(patch.systemPrompt);
   return {
-    ...rest,
+    ...base,
     ...patch,
     ...(basePrompt && patchPrompt
       ? {

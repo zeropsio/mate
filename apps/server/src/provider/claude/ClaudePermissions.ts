@@ -1,6 +1,5 @@
 import type {
   CanUseTool,
-  Options as ClaudeQueryOptions,
   PermissionResult,
   PermissionUpdate,
 } from "@anthropic-ai/claude-agent-sdk";
@@ -10,10 +9,6 @@ import {
   type ProviderUserInputAnswers,
   type UserInputQuestion,
 } from "@t3tools/contracts";
-import {
-  CLAUDE_RESUME_COMPACTION_NEVER_ANSWER,
-  formatClaudeResumeCompactionQuestion,
-} from "@t3tools/shared/claudeCompaction";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
@@ -34,7 +29,6 @@ import {
   extractExitPlanModePlan,
 } from "./ClaudeToolItems.ts";
 import { helperOfCall } from "./ClaudeTasks.ts";
-import { finiteNonNegativeInteger } from "./ClaudeTokenUsage.ts";
 import type { ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
 
 /**
@@ -228,76 +222,6 @@ export const makeClaudeSessionPermissions = (
     } satisfies PermissionResult;
   });
 
-  const handleResumeDialog = Effect.fn("handleResumeDialog")(function* (
-    request: Parameters<NonNullable<ClaudeQueryOptions["onUserDialog"]>>[0],
-    callbackOptions: Parameters<NonNullable<ClaudeQueryOptions["onUserDialog"]>>[1],
-  ) {
-    if (request.dialogKind !== "resume_return") {
-      return { behavior: "cancelled" as const };
-    }
-
-    const context = yield* Ref.get(contextRef);
-    if (!context) {
-      return { behavior: "cancelled" as const };
-    }
-
-    // The question copy lives in @t3tools/shared/claudeCompaction because
-    // the web client recognizes this exact text (and the "never" answer)
-    // to mirror a permanent dismissal.
-    const question = formatClaudeResumeCompactionQuestion({
-      ageMinutes: finiteNonNegativeInteger(request.payload.sessionAgeMinutes) ?? 0,
-      estimatedTokens: finiteNonNegativeInteger(request.payload.estimatedTokens) ?? 0,
-    });
-    const result = yield* handleAskUserQuestion(
-      context,
-      {
-        questions: [
-          {
-            header: "Resume session",
-            question,
-            options: [
-              {
-                label: "Compact and continue",
-                description: "Resume with a summary and use fewer tokens.",
-              },
-              {
-                label: "Keep full history",
-                description: "Resume without changing the conversation.",
-              },
-              {
-                label: CLAUDE_RESUME_COMPACTION_NEVER_ANSWER,
-                description: "Keep full history and skip future resume prompts.",
-              },
-            ],
-            multiSelect: false,
-          },
-        ],
-      },
-      {
-        signal: callbackOptions.signal,
-        ...(request.toolUseID ? { toolUseID: request.toolUseID } : {}),
-      },
-    );
-
-    if (result.behavior !== "allow") {
-      return { behavior: "cancelled" as const };
-    }
-
-    const answers = result.updatedInput.answers;
-    const selection =
-      answers && typeof answers === "object" && !Array.isArray(answers)
-        ? (answers as Record<string, unknown>)[question]
-        : undefined;
-    const action =
-      selection === "Compact and continue"
-        ? "compact"
-        : selection === CLAUDE_RESUME_COMPACTION_NEVER_ANSWER
-          ? "never"
-          : "continue";
-
-    return { behavior: "completed" as const, result: action };
-  });
-
   const canUseToolEffect = Effect.fn("canUseTool")(function* (
     toolName: Parameters<CanUseTool>[0],
     toolInput: Parameters<CanUseTool>[1],
@@ -464,10 +388,5 @@ export const makeClaudeSessionPermissions = (
 
   const canUseTool: CanUseTool = (toolName, toolInput, callbackOptions) =>
     runPromise(canUseToolEffect(toolName, toolInput, callbackOptions));
-  const onUserDialog: NonNullable<ClaudeQueryOptions["onUserDialog"]> = (
-    request,
-    callbackOptions,
-  ) => runPromise(handleResumeDialog(request, callbackOptions));
-
-  return { canUseTool, onUserDialog };
+  return { canUseTool };
 };

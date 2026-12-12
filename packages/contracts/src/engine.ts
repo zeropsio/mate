@@ -1491,8 +1491,11 @@ export const RunEnded = event("RunEnded", {
   source: RunEndSource,
   /** What the run cost, as its driver reported it; absent when it reported none. */
   costUsd: Schema.optionalKey(Schema.Number),
-  /** The session's last context reading when the run ended, including its reported windows. */
-  context: Schema.optionalKey(ThreadTokenUsageSnapshot),
+  /**
+   * The session's last context reading when the run ended, including its reported windows;
+   * null when a compaction of unknown size left no reading.
+   */
+  context: Schema.optionalKey(Schema.NullOr(ThreadTokenUsageSnapshot)),
   detail: Schema.optionalKey(RunEndDetail),
   /** The refusal's own words, for a run that was refused. */
   refusal: Schema.optionalKey(Schema.String),

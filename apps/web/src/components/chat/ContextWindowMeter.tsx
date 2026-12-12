@@ -1,5 +1,5 @@
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
-import { ArchiveIcon, Minimize2Icon } from "lucide-react";
+import { ArchiveIcon, Minimize2Icon, Settings2Icon } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 
 import { useMediaQuery } from "~/hooks/useMediaQuery";
@@ -34,6 +34,7 @@ function formatPercentage(value: number | null): string | null {
 
 export interface ResumeCompactionHint {
   readonly mateName: string;
+  readonly usedTokens: number;
   readonly showDot: boolean;
   readonly onOpened: () => void;
 }
@@ -46,6 +47,7 @@ export function useResumeCompactionHint(input: ResumeCompactionInput): ResumeCom
     return (
       hint && {
         mateName: hint.mateName,
+        usedTokens: hint.usedTokens,
         showDot: hint.showDot,
         onOpened: () => setSeen(hint.opened),
       }
@@ -55,7 +57,10 @@ export function useResumeCompactionHint(input: ResumeCompactionInput): ResumeCom
 
 interface ContextWindowMeterProps {
   usage: ContextWindowSnapshot;
+  /** Where the compaction window is set, when no screen of the app sets it. */
   autoCompactSetting?: string | null;
+  /** Opens the setting that holds the compaction window. */
+  onOpenAutoCompactSetting?: (() => void) | null;
   /** A narrow composer keeps the pie and its mark, with the words inside. */
   compact?: boolean;
   modelDisplayName?: string | null;
@@ -156,9 +161,13 @@ export const ContextWindowMeter = memo(function ContextWindowMeter(props: Contex
             {/* The pie's dot again, beside what it meant: opening clears the pie's, never this one. */}
             <span className="flex items-center gap-1.5">
               <Dot tone="info" />
-              <Text variant="heading">This conversation is long.</Text>
+              <Text variant="heading">Summarise before going on?</Text>
             </span>
-            <Text variant="remark">{hint.mateName} answers faster after summarising it.</Text>
+            <Text variant="remark">
+              After the break, {hint.mateName} reads all{" "}
+              {formatContextWindowTokens(hint.usedTokens)} tokens again at full price. A summary
+              costs less from here on but may drop details.
+            </Text>
           </div>
           {compact}
           <Separator />
@@ -204,6 +213,13 @@ export const ContextWindowMeter = memo(function ContextWindowMeter(props: Contex
                     : null}
                 </span>
               </Fact>
+              {usage.autoCompactThreshold != null ? (
+                <Fact label="Compacts at">
+                  <span className={TOKEN_VALUE}>
+                    {formatContextWindowTokens(usage.autoCompactThreshold)}
+                  </span>
+                </Fact>
+              ) : null}
               {usage.maxTokens != null ? (
                 <Fact label="Model window">
                   <span className={TOKEN_VALUE}>{formatContextWindowTokens(usage.maxTokens)}</span>
@@ -214,7 +230,15 @@ export const ContextWindowMeter = memo(function ContextWindowMeter(props: Contex
         </Facts>
       ) : null}
       {usage.autoCompactWindow != null ? (
-        props.autoCompactSetting ? (
+        props.onOpenAutoCompactSetting ? (
+          <Close
+            onClick={props.onOpenAutoCompactSetting}
+            render={<Button size={actionSize} variant="ghost-muted" />}
+          >
+            <Settings2Icon aria-hidden="true" />
+            Change when it compacts
+          </Close>
+        ) : props.autoCompactSetting ? (
           <Text variant="note">Set in {props.autoCompactSetting}</Text>
         ) : null
       ) : usage.compactsAutomatically ? (

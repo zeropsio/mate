@@ -1,0 +1,18 @@
+/**
+ * When a conversation is near the point where its agent compacts: the one rule the engine's
+ * compaction between turns and the offer to summarise after a break both read
+ * (docs/architecture/agent-run-options.md, "Context size and compaction"). The point is the
+ * reading's `autoCompactThreshold`, set from the person's own compaction window; a reading
+ * without one is never near.
+ */
+export const NEAR_COMPACTION_SHARE = 0.75;
+
+export function nearCompactionPoint(usage: {
+  readonly usedTokens: number;
+  readonly autoCompactThreshold?: number | null | undefined;
+}): boolean {
+  const point = usage.autoCompactThreshold;
+  return (
+    typeof point === "number" && point > 0 && usage.usedTokens >= point * NEAR_COMPACTION_SHARE
+  );
+}

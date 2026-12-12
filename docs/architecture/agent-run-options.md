@@ -40,23 +40,29 @@ each option on its way to the agent, and the Claude Code facts that path relies 
   tokens (a summary of about 16,000 output tokens and the new context written), so on a cold
   200,000-token context it pays back only after seven or more further requests. Compaction is a
   cost and focus decision, never a speed one.
-- **The compaction point has one owner: the person's choice.** It is the Claude setting
-  `autoCompactWindow` ("Auto-compact after"; empty is 400,000) or a crew profile's
-  `contextWindow`, capped by the chosen model window in `resolveClaudeRunWindows`; Claude Code
-  compacts at that window less 33,000 tokens. Every other part that compacts or offers to (the
-  engine's compaction between turns, the offer below) reads that same answer and holds no number
-  of its own. The setting is the person's, so it is stored per person, not per Mate.
+- **The compaction point has one owner: the Mate's setting.** It is the Claude setting
+  `autoCompactWindow` ("Auto-compact after" in Settings → Providers; empty is 400,000), held in
+  the Mate's `settings.json` and so shared by everyone on that Mate, or a crew profile's
+  `contextWindow`, capped by the chosen model window in `resolveClaudeRunWindows`. Claude Code
+  compacts at that window less 33,000 tokens; the adapter sends that point as
+  `autoCompactThreshold` with every Claude usage reading (`claudeAutoCompactThreshold`).
+- **Near the point** means at least three quarters of it (`nearCompactionPoint` in
+  `packages/shared/src/contextCompaction.ts`; 275,250 tokens at the default). The engine's
+  compaction between turns and the offer below both read that rule and hold no number of their
+  own; a reading without a point is never near, and Claude compacts by itself.
+- **The engine compacts between turns** when a Claude turn ends near the point: one maintenance
+  `/compact` run goes before the next ask.
 - **The offer to summarise a resumed conversation** is made only when compaction is near anyway
-  and cheapest now: the cache has expired (the latest request is more than 70 minutes old) and
-  the context is at least three quarters of the run's compaction point (275,000 tokens at the
-  default). It is the Context pie's dot and the Summarise action in its popover, and its words
-  name usage and loss (summarising uses tokens now, saves them if the person keeps working here,
-  and may drop details), never speed.
+  and cheapest now: the cache has expired (the latest reading is more than 70 minutes old) and the
+  reading is near the point. It is the Context pie's dot and the Summarise action in its popover,
+  and its words name cost and loss (the next message reads every token again at full price; a
+  summary costs less from there on but may drop details), never speed.
 - **One mechanism.** Claude Code's own `resume_return` dialog is not declared in
-  `supportedDialogKinds`: the web offer is the only one, and "don't offer again" is the
-  person's stored preference, not a browser's.
-- **The meter** shows the point where Claude Code will compact, as the adapter reads it
-  (`getContextUsage().autoCompactThreshold`), and links to the setting that moves it.
+  `supportedDialogKinds`: the web offer is the only one.
+- **The meter** shows the point ("Compacts at") and, for a Claude conversation, opens the
+  provider's settings to change it; a crew conversation names `crew.yaml` instead. A compaction
+  whose size the adapter could not read leaves no reading: the run ends with `context: null` and
+  the meter waits for the next one rather than showing the size before the compaction.
 
 ## Claude Code facts this relies on (CLI 2.1.346, SDK 0.3.276)
 

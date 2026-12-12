@@ -8,16 +8,16 @@ import { tryAnswerConversation } from "./conversation.fixtures";
 const ignore = () => undefined;
 const contextUsage = {
   updatedAt: "2026-11-20T09:14:00.000Z",
-  usedTokens: 177_000,
-  usedPercentage: 44.25,
-  remainingTokens: 223_000,
-  remainingPercentage: 55.75,
+  usedTokens: 290_000,
+  usedPercentage: 72.5,
+  remainingTokens: 110_000,
+  remainingPercentage: 27.5,
   meterWindow: 400_000,
   totalProcessedTokens: 2_340_000,
   autoCompactWindow: 400_000,
   maxTokens: 400_000,
   compactsAutomatically: true,
-  autoCompactThreshold: null,
+  autoCompactThreshold: 367_000,
 };
 
 export const returningToConversation = {
@@ -31,13 +31,11 @@ export const returningToConversation = {
   pendingUserInputs: 0,
   detailLoading: false,
   readAlong: false,
-  permanentlyDismissed: false,
-  nativeDismissed: false,
 } as const;
 
 const plain = {
   usage: contextUsage,
-  autoCompactSetting: "Settings → Providers → Claude",
+  onOpenAutoCompactSetting: ignore,
   compaction: { hint: null, onCompact: ignore, unavailable: null },
   onStartFresh: ignore,
 };
@@ -45,7 +43,12 @@ const seen = {
   ...plain,
   compaction: {
     ...plain.compaction,
-    hint: { mateName: returningToConversation.mateName, showDot: false, onOpened: ignore },
+    hint: {
+      mateName: returningToConversation.mateName,
+      usedTokens: contextUsage.usedTokens,
+      showDot: false,
+      onOpened: ignore,
+    },
   },
 };
 

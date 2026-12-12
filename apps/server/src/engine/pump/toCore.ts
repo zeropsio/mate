@@ -231,8 +231,11 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
    */
   let reportDue: { count: number; since: number | null } | null = null;
   const lastActivity = new Map<string, number>();
-  /** The session's last context reading: a turn's end keeps where it stood. */
-  let lastContext: ThreadTokenUsageSnapshot | undefined;
+  /**
+   * The session's last context reading: a turn's end keeps where it stood. Null after a
+   * compaction whose size is unknown: the reading before it no longer holds.
+   */
+  let lastContext: ThreadTokenUsageSnapshot | null | undefined;
   let markers = 0;
 
   const reportsOn = (): RunId | null => {
@@ -536,9 +539,9 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
         });
         break;
       case "context.compacted":
-        if (signal.afterTokens === undefined) lastContext = undefined;
+        if (signal.afterTokens === undefined) lastContext = null;
         else if (lastContext?.usedTokens !== signal.afterTokens)
-          lastContext = { usedTokens: signal.afterTokens };
+          lastContext = { ...windowsOf(lastContext), usedTokens: signal.afterTokens };
         marker(signal.turn, "compacted");
         break;
       case "plan.updated":
@@ -722,3 +725,20 @@ const engineBody = (
     }
   }
 };
+
+/** A reading's windows and compaction point, which a compaction leaves as they were. */
+const windowsOf = (usage: ThreadTokenUsageSnapshot | null | undefined) =>
+  usage == null
+    ? {}
+    : {
+        ...(usage.maxTokens === undefined ? {} : { maxTokens: usage.maxTokens }),
+        ...(usage.autoCompactWindow === undefined
+          ? {}
+          : { autoCompactWindow: usage.autoCompactWindow }),
+        ...(usage.autoCompactThreshold === undefined
+          ? {}
+          : { autoCompactThreshold: usage.autoCompactThreshold }),
+        ...(usage.compactsAutomatically === undefined
+          ? {}
+          : { compactsAutomatically: usage.compactsAutomatically }),
+      };

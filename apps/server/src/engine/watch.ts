@@ -100,7 +100,7 @@ const traceRun = Effect.fnUntraced(function* (
       "run.id": event.runId,
       ...timingAttributes(timing),
       "run.end": event.end.kind,
-      ...(event.context === undefined ? {} : { "run.context_tokens": event.context.usedTokens }),
+      ...(event.context == null ? {} : { "run.context_tokens": event.context.usedTokens }),
     };
     for (const [key, value] of Object.entries(attributes)) span.attribute(key, value);
     span.end(BigInt(timing.end) * 1_000_000n, Exit.void);

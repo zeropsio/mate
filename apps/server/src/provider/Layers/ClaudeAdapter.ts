@@ -334,7 +334,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
 
       const contextRef = yield* Ref.make<ClaudeSessionContext | undefined>(undefined);
 
-      const { canUseTool, onUserDialog } = makeClaudeSessionPermissions(
+      const { canUseTool } = makeClaudeSessionPermissions(
         kit,
         { runtimeEmit },
         { input, contextRef, pendingApprovals, pendingUserInputs, runFork, runPromise },
@@ -478,8 +478,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         ...(newSessionId ? { sessionId: newSessionId } : {}),
         includePartialMessages: true,
         canUseTool,
-        onUserDialog,
-        supportedDialogKinds: ["resume_return"],
         // Claude says when it is idle: only once every background result reached the model, which
         // the engine reads as nothing finished still waiting for a turn (`session_state_changed`).
         // The CLI waits for its MCP servers (its connect timeout, about 5 s) before reading the

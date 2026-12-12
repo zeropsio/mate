@@ -53,7 +53,12 @@ const endedWith = (run: number, usedTokens: number) =>
     turn: turn(run),
     outcome: { kind: "completed" },
     source: "agent",
-    context: { usedTokens, maxTokens: 1_000_000, autoCompactWindow: 400_000 },
+    context: {
+      usedTokens,
+      maxTokens: 1_000_000,
+      autoCompactWindow: 400_000,
+      autoCompactThreshold: 367_000,
+    },
   });
 
 // witness: apps/server/src/engine/read/conversationView.ts | json_extract(trigger_json, '$.cause') = 'compaction' → json_extract(trigger_json, '$.cause') = 'compacted'

@@ -1,8 +1,5 @@
 import type { ModelSelection, ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
-import {
-  CLAUDE_RESUME_COMPACTION_NEVER_ANSWER,
-  isClaudeResumeCompactionQuestion,
-} from "@t3tools/shared/claudeCompaction";
+import { nearCompactionPoint } from "@t3tools/shared/contextCompaction";
 import {
   resolveSelectableProviderInstanceEntry,
   type ProviderInstanceEntry,
@@ -10,8 +7,8 @@ import {
 import type { SessionPhase } from "../../types";
 import { getTriggerDisplayModelName, type ModelEsque } from "./providerIconUtils";
 
-const CLAUDE_RESUME_COMPACTION_MINUTES = 70;
-const CLAUDE_RESUME_COMPACTION_TOKENS = 100_000;
+/** Claude's prompt cache lasts an hour; past it, the next message reads the whole context again. */
+const COLD_CACHE_MINUTES = 70;
 
 export function providerSupportsManualCompaction(
   provider: ProviderInstanceEntry | null | undefined,
@@ -43,28 +40,14 @@ export function hasAvailableCompactionProvider(input: {
   );
 }
 
-export function hasDismissedResumeCompaction(
-  activities: ReadonlyArray<{ readonly kind: string; readonly payload: unknown }>,
-): boolean {
-  return activities.some((activity) => {
-    if (activity.kind !== "user-input.resolved") return false;
-    const payload = activity.payload;
-    if (!payload || typeof payload !== "object") return false;
-    const answers = (payload as { readonly answers?: unknown }).answers;
-    if (!answers || typeof answers !== "object" || Array.isArray(answers)) return false;
-
-    return Object.entries(answers).some(
-      ([question, answer]) =>
-        isClaudeResumeCompactionQuestion(question) &&
-        answer === CLAUDE_RESUME_COMPACTION_NEVER_ANSWER,
-    );
-  });
-}
-
 export interface ResumeCompactionInput {
   readonly mateName: string;
   readonly threadId: string | undefined;
-  readonly usage: { readonly usedTokens: number; readonly updatedAt: string } | null;
+  readonly usage: {
+    readonly usedTokens: number;
+    readonly autoCompactThreshold?: number | null;
+    readonly updatedAt: string;
+  } | null;
   readonly provider: string;
   readonly now: string;
   readonly detailLoading: boolean;
@@ -72,18 +55,19 @@ export interface ResumeCompactionInput {
   readonly pendingUserInputs: number;
   readonly phase: SessionPhase;
   readonly sending: boolean;
-  readonly permanentlyDismissed: boolean;
-  readonly nativeDismissed: boolean;
 }
 
-/** Opening Context clears this snapshot's dot. Claude's “Don't ask again” silences future
- * dots too. Either way, Summarise stays at the top of Context. */
+/**
+ * The offer to summarise: a Claude conversation near its compaction point whose prompt cache has
+ * expired, so the next message reads every token again at full price. Opening Context clears this
+ * snapshot's dot; Summarise stays at the top of Context while the offer stands.
+ */
 export function resumeCompactionHint(input: ResumeCompactionInput, seen: ReadonlySet<string>) {
   if (
     input.threadId === undefined ||
     input.usage === null ||
     input.provider !== "claudeAgent" ||
-    input.usage.usedTokens < CLAUDE_RESUME_COMPACTION_TOKENS ||
+    !nearCompactionPoint(input.usage) ||
     input.detailLoading ||
     input.readAlong ||
     input.pendingUserInputs > 0 ||
@@ -95,11 +79,12 @@ export function resumeCompactionHint(input: ResumeCompactionInput, seen: Readonl
   }
 
   const age = Date.parse(input.now) - Date.parse(input.usage.updatedAt);
-  if (!Number.isFinite(age) || age < CLAUDE_RESUME_COMPACTION_MINUTES * 60_000) return null;
+  if (!Number.isFinite(age) || age < COLD_CACHE_MINUTES * 60_000) return null;
   const key = `${input.threadId}:${input.usage.updatedAt}`;
   return {
     mateName: input.mateName,
-    showDot: !input.permanentlyDismissed && !input.nativeDismissed && !seen.has(key),
+    usedTokens: input.usage.usedTokens,
+    showDot: !seen.has(key),
     opened: (keys: ReadonlySet<string>) => (keys.has(key) ? keys : new Set(keys).add(key)),
   };
 }

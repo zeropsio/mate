@@ -7,7 +7,7 @@
  * `ClaudeAdapter.ts`'s `makeClaudeAdapter` passes (its `queryOptions` in
  * apps/server/src/provider/Layers/ClaudeAdapter.ts), and tees every
  * `SDKMessage` plus every control callback the adapter registers on `query()`
- * — `canUseTool` and `onUserDialog` (both from `makeClaudeSessionPermissions`
+ * — `canUseTool` (from `makeClaudeSessionPermissions`
  * in apps/server/src/provider/claude/ClaudePermissions.ts) — to a JSONL file
  * in arrival order.
  *
@@ -22,7 +22,6 @@
  * Output line shapes (one JSON object per line, arrival order):
  *   {"kind":"message","message":<SDKMessage>}
  *   {"kind":"control","name":"canUseTool","args":{toolName,input},"answer":<PermissionResult>}
- *   {"kind":"control","name":"onUserDialog","args":<UserDialogRequest>,"answer":<UserDialogResult|null>}
  *   {"kind":"control","name":"interrupt","args":null,"answer":<SDKControlInterruptResponse|undefined>}
  *
  * No "kind":"meta" line is ever written to the JSONL — meta lives in the
@@ -264,15 +263,6 @@ async function main() {
     return answer;
   };
 
-  const onUserDialog = async (request, _callbackOptions) => {
-    // No fixture in this batch resumes a prior session, so `resume_return`
-    // (the only kind we declare via supportedDialogKinds) should never fire.
-    // Wired anyway to tee it faithfully if it ever does.
-    const answer = { behavior: "cancelled" };
-    writeLine({ kind: "control", name: "onUserDialog", args: request, answer });
-    return answer;
-  };
-
   const queryOptions = {
     cwd: args.cwd,
     pathToClaudeCodeExecutable: claudeBinaryPath,
@@ -281,8 +271,6 @@ async function main() {
     permissionMode: args.permissionMode,
     includePartialMessages: true,
     canUseTool,
-    onUserDialog,
-    supportedDialogKinds: ["resume_return"],
     env: process.env,
     additionalDirectories: [args.cwd],
   };

@@ -394,17 +394,23 @@ it("ED39: A turn's end records what the turn cost and how full the conversation'
   });
 });
 
-// witness: apps/server/src/engine/domain/decide.signals.ts | signal.context.usedTokens > 300_000 → signal.context.usedTokens >= 300_000
-it("ED142: After a Claude turn ends above 300,000 context tokens, a single maintenance compaction runs before the next ask; at or below the threshold, on another provider, or at a compaction's end none starts. Breaks: an ask waits for compaction or an already small context is compacted.", () => {
+// witness: apps/server/src/engine/domain/decide.signals.ts | nearCompactionPoint(signal.context) → signal.context.usedTokens > 300_000
+it("ED142: After a Claude turn ends at 3/4 of its compaction point or more, a single maintenance compaction runs before the next ask; below it, without a known point, on another provider, or at a compaction's end none starts. Breaks: an ask waits for compaction or an already small context is compacted.", () => {
   const started = play([...running]).state;
   const claude = { ...started, session: { ...started.session!, driver: "claudeAgent" } };
-  const endAt = (usedTokens: number, turn = 1) =>
+  // Claude compacts a 400,000 window at 367,000; 3/4 of that is 275,250.
+  const endAt = (usedTokens: number, turn = 1, autoCompactThreshold: number | null = 367_000) =>
     signal({
       kind: "turn-ended",
       turn: T(turn),
       outcome: { kind: "completed" },
       source: "agent",
-      context: { usedTokens, maxTokens: 1_000_000, autoCompactWindow: 400_000 },
+      context: {
+        usedTokens,
+        maxTokens: 1_000_000,
+        autoCompactWindow: 400_000,
+        ...(autoCompactThreshold === null ? {} : { autoCompactThreshold }),
+      },
     });
 
   const waiting = play([send("next")], claude);
@@ -439,9 +445,29 @@ it("ED142: After a Claude turn ends above 300,000 context tokens, a single maint
   );
   expect(afterCompact.state.runs[r(4)]).toBeUndefined();
   expect(afterCompact.state.runs[r(2)]?.state).toBe("admitted");
-  for (const tokens of [200_000, 300_000]) {
+  // A compaction of unknown size leaves no reading: the large one before it no longer holds.
+  const unknownSize = play(
+    [
+      send("next"),
+      endAt(320_000),
+      prepared(3),
+      settled(r(3), "provider.send", { kind: "ok" }),
+      signal({
+        kind: "turn-ended",
+        turn: T(3),
+        outcome: { kind: "completed" },
+        source: "agent",
+        context: null,
+      }),
+    ],
+    claude,
+  );
+  expect(unknownSize.state.context).toBeNull();
+  for (const tokens of [200_000, 275_249]) {
     expect(play([endAt(tokens)], claude).state.runs[r(2)]).toBeUndefined();
   }
+  expect(play([endAt(280_000)], claude).state.runs[r(2)]?.maintenance).toBe(true);
+  expect(play([endAt(320_000, 1, null)], claude).state.runs[r(2)]).toBeUndefined();
   const codex = { ...started, session: { ...started.session!, driver: "codex" } };
   expect(play([endAt(320_000)], codex).state.runs[r(2)]).toBeUndefined();
 });
@@ -459,7 +485,7 @@ it("ED143: An automatic compaction waiting to send is stopped when the session c
       turn: T(turn),
       outcome: { kind: "completed" },
       source: "agent",
-      context: { usedTokens, maxTokens: 1_000_000 },
+      context: { usedTokens, maxTokens: 1_000_000, autoCompactThreshold: 367_000 },
     });
   const self = signal({ kind: "turn-started", turn: T(3), origin: "self", providerTurnId: "self" });
   const interrupted = play([endAt(1, 320_000), self], claude);
@@ -486,7 +512,7 @@ it("ED143: An automatic compaction waiting to send is stopped when the session c
   expect(play([stop(), endAt(1, 320_000)], claude).state.runs[r(2)]).toBeUndefined();
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts | context: event.context ?? state.context, → context: event.context ?? null,
+// witness: apps/server/src/engine/domain/evolve.ts | context: event.context === undefined ? state.context : event.context, → context: event.context ?? null,
 it("ED112: A conversation keeps the context reading its latest turn end recorded, through a run that ends with none; breaks: reopening after a turn that reported no usage shows no meter.", () => {
   const context = { usedTokens: 91_000, maxTokens: 1_000_000, autoCompactWindow: 400_000 };
   const scene = play([

@@ -18,6 +18,7 @@ const ALLOWED_SOURCES: ReadonlySet<string> = new Set([
   "@t3tools/shared/listWords",
   "@t3tools/shared/modelOptions",
   "@t3tools/shared/userAsk",
+  "@t3tools/shared/contextCompaction",
   "effect/Cron",
   "effect/Option",
   "effect/Result",

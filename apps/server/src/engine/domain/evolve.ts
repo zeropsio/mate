@@ -315,7 +315,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         queue: state.queue.filter((id) => id !== event.runId),
         activeRunId: state.activeRunId === event.runId ? null : state.activeRunId,
         endedRuns: kept,
-        context: event.context ?? state.context,
+        context: event.context === undefined ? state.context : event.context,
         usageLimit:
           event.end.kind === "usage-limit"
             ? { at: event.at, credentialFingerprint: event.credentialFingerprint ?? null }

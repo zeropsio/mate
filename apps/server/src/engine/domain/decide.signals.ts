@@ -17,6 +17,7 @@ import {
   WORK_ENDED,
 } from "@t3tools/contracts";
 
+import { nearCompactionPoint } from "@t3tools/shared/contextCompaction";
 import type { ProviderSignal, TurnOutcome } from "./command.ts";
 import {
   activeRun,
@@ -358,8 +359,8 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         b.state.session?.driver === "claudeAgent" &&
         !live.maintenance &&
         live.stopAsked === null &&
-        signal.context !== undefined &&
-        signal.context.usedTokens > 300_000
+        signal.context != null &&
+        nearCompactionPoint(signal.context)
       ) {
         const compact = queueRun(b, {
           trigger: () => ({ kind: "wake", cause: "compaction", wakeId: null }),

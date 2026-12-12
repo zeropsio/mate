@@ -3163,12 +3163,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     <ContextWindowMeter
       compact={isMobileViewport || isComposerPrimaryActionsCompact}
       usage={activeContextWindow}
-      autoCompactSetting={
-        props.activeThreadShell?.crew
-          ? "crew.yaml → members → context"
-          : threadDriver === "claudeAgent"
-            ? "Settings → Providers → Claude"
-            : null
+      autoCompactSetting={props.activeThreadShell?.crew ? "crew.yaml → members → context" : null}
+      onOpenAutoCompactSetting={
+        !props.activeThreadShell?.crew &&
+        threadDriver === "claudeAgent" &&
+        selectedProviderEntry !== undefined
+          ? () => onOpenProviderSetup(selectedProviderEntry.instanceId)
+          : null
       }
       modelDisplayName={activeThreadModelDisplayName}
       compaction={compaction}

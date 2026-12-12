@@ -189,9 +189,10 @@ export type ProviderSignal =
       readonly costUsd?: number;
       /**
        * The context the session held at the turn's end: the last gauge reading before it. A gauge
-       * is never an outcome; the run's end only keeps where it stood.
+       * is never an outcome; the run's end only keeps where it stood. Null when a compaction of
+       * unknown size left no reading.
        */
-      readonly context?: ThreadTokenUsageSnapshot;
+      readonly context?: ThreadTokenUsageSnapshot | null;
     }
   | {
       readonly kind: "usage-limit";
