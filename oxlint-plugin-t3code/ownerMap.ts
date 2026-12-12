@@ -736,6 +736,24 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     wireTypes: ["CrewDigest"],
   },
   {
+    concept: "a crewmate held by its plan's usage limit",
+    owner: [
+      `${WEB}/components/zerops/crew/crewLimit.logic.ts`,
+      `${WEB}/components/zerops/crew/useCrewLimit.ts`,
+    ],
+    answer: [
+      "CrewOpenLogin",
+      "crewLoginLimitedUntil",
+      "crewOpenLogins",
+      "crewLimitWays",
+      "crewLimitPresses",
+      "useCrewOpenLogins",
+      "useCrewContinueOn",
+    ],
+    derive: [],
+    read: "a crewmate's usage-limit row and every Continue on another agent come from `crewLimit.logic.ts` and `useCrewLimit.ts`",
+  },
+  {
     concept: "a Mate's crews as one mark",
     owner: [`${RUNTIME}/crew/crewLineUp.ts`],
     answer: ["mateCrews", "MateCrews", "MateCrewsCrew", "MateCrewsSeat"],

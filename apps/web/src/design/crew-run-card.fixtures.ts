@@ -194,6 +194,8 @@ const state = (
       plan: "your Claude plan",
       nowMs: NOW,
       opensChanges: true,
+      // Codex has room: a crewmate held by Claude's limit can go on with it.
+      openLogins: [{ id: "codex", label: "Codex", agent: "codex", tools: true }],
       ...input,
       // A colleague reading along may stop nothing, as the Crew tab's head rules.
       stops: (input.viewer ?? OWNER).kind === "runs",
@@ -294,6 +296,18 @@ export const CREW_RUN_CARD_STATES = {
           "09:48",
           "I couldn't verify the README's first heading because the read-only command was denied.",
         ),
+      ],
+    }),
+  ),
+  leadPlanUsedUp: state(
+    "The lead's Claude plan is used up, planning",
+    crew({
+      attention: [
+        {
+          ...row("usage-limit", "lead", null, "09:48"),
+          id: "usage-limit:lead",
+          limit: { login: "claudeAgent", resetsAt: at("23:00") },
+        },
       ],
     }),
   ),

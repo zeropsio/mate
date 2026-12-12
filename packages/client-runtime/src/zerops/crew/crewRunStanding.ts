@@ -46,6 +46,8 @@ import {
   crewLineNeedsWord,
   crewLineReadyWord,
   crewJobLine,
+  crewLimitAgent,
+  crewLimitWords,
   crewTaskName,
   crewNeedSentence,
   crewOnItsOwnWord,
@@ -148,7 +150,9 @@ type WaitAbout =
   /** A crewmate asks to show its work on the shared dev site; no piece needs to stand for it. */
   | { readonly kind: "dev"; readonly who: string }
   /** A builder at work with no crew port: its service's crew ports are all held. */
-  | { readonly kind: "port"; readonly who: string; readonly host: string; readonly ports: number };
+  | { readonly kind: "port"; readonly who: string; readonly host: string; readonly ports: number }
+  /** A crewmate's agent at its plan's usage limit holds its work (its `usage-limit` row). */
+  | { readonly kind: "held"; readonly who: string; readonly agent: string };
 
 type WaitTarget = {
   readonly face?: string | null | undefined;
@@ -395,6 +399,8 @@ function waitWords(wait: WaitAbout): string {
       return PHASE_WORDS.limit;
     case "late":
       return "A copy is late";
+    case "held":
+      return `${wait.agent}'s plan is used up`;
   }
 }
 
@@ -844,6 +850,13 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     const open = snapshot?.crewmates.find((crewmate) => crewmate.handle === handle)?.openTaskId;
     return tasks.find((task) => task.id === open)?.title ?? null;
   };
+  // A crewmate whose agent's plan is used up: nothing of its work goes on until the reader says.
+  const held = attention.find((need) => need.kind === "usage-limit" && need.handle !== null);
+  const heldLimit = held?.limit ?? { login: "", resetsAt: null };
+  const heldAgent = crewLimitAgent(
+    heldLimit,
+    crew.find((mate) => mate.handle === held?.handle)?.login,
+  );
   // Asked about a dev service, never about a piece: its task may be none.
   const devAsk = attention.find(
     (need) => need.kind === "show-on-dev" && need.host !== null && need.handle !== null,
@@ -859,7 +872,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       failures.length +
       Number(brokenCopy !== undefined) +
       Number(devAsk !== undefined) +
-      Number(noPort !== undefined),
+      Number(noPort !== undefined) +
+      Number(held !== undefined),
   );
   const since = (at: string | null | undefined) =>
     at == null ? null : formatCrewDuration(Math.max(0, nowMs - Date.parse(at)));
@@ -883,6 +897,12 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     if (!acts) return null;
     if (phase === "late")
       return wait({ kind: "late" }, { face: late?.handle, need: late }, late?.at, 1);
+    // Its limit outranks the run's own state: the reader's switch is what moves it on.
+    if (held !== undefined && (running || phase === "paused" || phase === "limit"))
+      return wait(
+        { kind: "held", who: nameOf(held.handle ?? ""), agent: heldAgent },
+        { face: held.handle, task: tasks.find((task) => task.id === held.taskId), need: held },
+      );
     if (phase === "paused") return wait({ kind: "paused" });
     if (phase === "limit") return wait({ kind: "limit" });
     if (running && planRow !== undefined) return wait({ kind: "plan" }, { need: planRow });
@@ -940,7 +960,9 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   )
     say = phaseWords;
   if (running) {
-    if (question?.face != null && question.need?.text != null) {
+    if (held !== undefined) {
+      say = `${nameOf(held.handle ?? "")} can't go on: ${crewLimitWords(heldLimit, heldAgent)}.`;
+    } else if (question?.face != null && question.need?.text != null) {
       say = `${nameOf(question.face)} asks: ${question.need.text.trim()}`;
     } else if (leftIdle?.handle != null && leftIdle.text != null) {
       say = `${nameOf(leftIdle.handle)} planned nothing: ${leftIdle.text.trim()}`;
@@ -1047,7 +1069,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   const sayFace =
     referred ??
     (running
-      ? (question?.face ??
+      ? (held?.handle ??
+        question?.face ??
         failure?.task.owner ??
         brokenCopy?.handle ??
         (allIn ? lead?.handle : undefined))
@@ -1077,6 +1100,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       words: `${mate.displayName} · ${words}`,
     });
     if (row.copy.broken !== null) return at("broke", row.copy.broken);
+    if (held?.handle === handle)
+      return at(acts ? "asks" : "idle", crewLimitWords(heldLimit, heldAgent));
     if (stuck !== undefined) return at("broke", `${crewTaskName(stuck.task.title)} is stuck`);
     if (referred === handle)
       return phase === "late"

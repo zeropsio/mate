@@ -654,6 +654,13 @@ export const CrewAttention = Schema.Struct({
   host: Schema.NullOr(TrimmedNonEmptyString),
   /** A start's `draft-refused` row: the card whose press it was, which says it in place. */
   ask: Schema.optionalKey(TrimmedNonEmptyString),
+  /**
+   * A `usage-limit` row's limit: the login whose plan refused the turn and when the plan lifts
+   * (`null`: its provider named no time).
+   */
+  limit: Schema.optionalKey(
+    Schema.Struct({ login: TrimmedNonEmptyString, resetsAt: Schema.NullOr(IsoDateTime) }),
+  ),
   /** A `delivery-failed` row whose delivery *Try again* sends once more; absent: it can't go again. */
   retry: Schema.optionalKey(Schema.Literal(true)),
   /**
@@ -905,6 +912,12 @@ const crewCommandVariants = {
   thawHost: { host: Schema.String },
   operationContinue: { ...handleRef, operationId: Schema.String },
   operationDiscard: { ...handleRef, operationId: Schema.String },
+  /**
+   * The work a crewmate's `usage-limit` row holds goes on, on `login`: a login other than its own
+   * becomes the crewmate's in the Mate's crewmate record and is applied as a fresh conversation, as
+   * a saved *Runs on* is; its own login tries the same agent again.
+   */
+  continueOn: { ...handleRef, login: TrimmedNonEmptyString },
   useCrewCopy: { ...handleRef, threadId: ThreadId, expectedPath: Schema.NullOr(Schema.String) },
   start: {
     ...CrewRunOptions.fields,
@@ -1138,6 +1151,7 @@ export function crewCommandReach(command: CrewCommand): CrewCommandReach {
     case "adopt":
       return { kind: "crewmates", handles: [command.branch.replace(/^crew\//u, "")] };
     case "jobSave":
+    case "continueOn":
       return { kind: "job", handle: command.handle };
     case "taskEdit":
     case "discard":

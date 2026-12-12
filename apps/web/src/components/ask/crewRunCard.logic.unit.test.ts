@@ -47,6 +47,7 @@ const input = (
   plan: "your Claude plan",
   nowMs: NOW,
   opensChanges: true,
+  openLogins: [],
   ...fields,
 });
 
@@ -706,4 +707,33 @@ it("AK-ROWMETER: A run's own card in the conversation whose feed no longer count
     null,
     { segments: ["left"], done: 0, total: 1 },
   ]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | const held = crew?.attention.find((each) => each.id === waits.needId); → const held = crew?.attention.find((each) => each.id === waits.face);
+it("AK-USEDUPRUN: A crew run whose crewmate's plan is used up waits on its reader for that, the crewmate's face marked, and its one press continues the crewmate's work on another login the Mate runs; breaks: the task's card says Planning with no word and no press while its lead sits at a limit for days", () => {
+  const lead = FIXTURE.crewmates.find((crewmate) => crewmate.kind === "lead")!;
+  const usedUp: CrewAttention = {
+    id: `usage-limit:${lead.handle}`,
+    kind: "usage-limit",
+    handle: lead.handle,
+    taskId: null,
+    text: null,
+    paths: [],
+    host: null,
+    limit: { login: "claudeAgent", resetsAt: "2026-09-30T02:00:00.000Z" },
+    at: "2026-09-27T09:58:00.000Z",
+  };
+  const card = crewRunCard(
+    input(crewOn({ attention: [usedUp], board: { tasks: [] } }), {
+      working: new Set(),
+      openLogins: [{ id: "codex", label: "Codex", tools: true }],
+    }),
+  );
+  expect({
+    waits: [card?.waits?.kind, card?.waits?.face],
+    press: card?.press?.kind === "command" ? card.press.command : null,
+  }).toEqual({
+    waits: ["held", lead.handle],
+    press: { _tag: "continueOn", handle: lead.handle, login: "codex" },
+  });
 });

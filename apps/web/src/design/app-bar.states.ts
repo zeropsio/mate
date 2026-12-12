@@ -51,6 +51,7 @@ export default {
     { id: "p116-lark", label: "Lark: one crew of six, three faces and +3" },
     { id: "p117-crews", label: "The crews' card: a block per crew, its line-up" },
     { id: "p118-crews-work", label: "The crews' card: one at work, Mira asks; one up next" },
+    { id: "p127-crews-used-up", label: "The crews' card: the crew at work held by a used-up plan" },
     { id: "p119-theo", label: "Theo's conversation: his chip in the cluster's place" },
     { id: "p120-theo-crews", label: "Theo's chip, pressed: Theo marked, his own presses" },
     { id: "p121-one-crew", label: "Opal with one crew: the bar as wide as with three" },

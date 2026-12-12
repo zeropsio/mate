@@ -11,7 +11,7 @@ import {
   crewSetupSeat,
   crewSetupStanding,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { CREW_ROW_NO_THREAD, crewRowModel } from "./crew/CrewRows.logic";
+import { CREW_ROW_NO_THREAD, crewNeedActions, crewRowModel } from "./crew/CrewRows.logic";
 import { crewSetupProcess } from "./crew/CrewSetupProcess.logic";
 
 /** Each crewmate's row as the line reads it, nobody's turn running. */
@@ -28,6 +28,7 @@ function modelsOf(snapshot: CrewSnapshot) {
         thread: CREW_ROW_NO_THREAD,
         attention: needs.get(row.crewmate.handle) ?? [],
         mateName: "Fen",
+        openLogins: [],
       }),
     ]),
   );
@@ -135,4 +136,35 @@ it("MN488: Give it a task offers a crew only the Board's tasks nobody has starte
   ).toEqual(["queued", "held"]);
   // Never taken by its record, yet HQ says its linked change is live.
   expect(taskNotStarted({ state: "queued", work: { state: "live" } })).toBe(false);
+});
+
+// witness: apps/web/src/components/zerops/crew/crewLimit.logic.ts | open.find((login) => login.id !== limit.login && (mate.kind !== "lead" || login.tools)) ?? → open.find((login) => mate.kind !== "lead" || login.tools) ??
+it("MN-USEDUP: A crewmate's usage-limit row continues its work on another login it may run, a lead's only on one that hosts the crew tools, and on its own agent only once that plan has room again; breaks: Continue on Claude Code is offered for the lead whose Claude plan is used up for days, and pressing it meets the limit again", () => {
+  const snapshot = crewSnapshotFixture();
+  const lead = snapshot.crewmates.find((crewmate) => crewmate.kind === "lead")!;
+  const row = {
+    id: `usage-limit:${lead.handle}`,
+    kind: "usage-limit" as const,
+    handle: lead.handle,
+    taskId: null,
+    text: null,
+    paths: [],
+    host: null,
+    limit: { login: "claudeAgent", resetsAt: "2026-12-16T02:00:00.000Z" },
+    at: "2026-12-12T17:17:27.000Z",
+  };
+  const claude = { id: "claudeAgent", label: "Claude Code", tools: true };
+  const codex = { id: "codex", label: "Codex", tools: true };
+  const noTools = { id: "opencode", label: "OpenCode", tools: false };
+  const logins = (open: ReadonlyArray<typeof codex>) =>
+    crewNeedActions(row, snapshot, "Fen", open).map((act) =>
+      act.kind === "command" && act.command._tag === "continueOn" ? act.command.login : act.kind,
+    );
+  expect([
+    logins([claude, codex]),
+    logins([codex]),
+    logins([noTools]),
+    logins([claude]),
+    logins([]),
+  ]).toEqual([["claudeAgent", "codex"], ["codex"], [], ["claudeAgent"], []]);
 });

@@ -219,6 +219,8 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { crewCommands } from "../zerops/crew/crewCommands";
 import { crewOfThread, openCrewView } from "../zerops/crew/crewTab";
+import { useCrewContinueOn, useCrewOpenLogins } from "./zerops/crew/useCrewLimit";
+import { crewLimitWays } from "./zerops/crew/crewLimit.logic";
 import { useCrewJobLine } from "../zerops/crew/useCrewJobLine";
 import { resolveZeropsChatChrome } from "../zerops/chatChrome";
 import { resolveComposerPlaceholders } from "../composerPlaceholder";
@@ -2925,6 +2927,9 @@ function ConversationView(props: ChatViewProps) {
   const crew = useCrewValue(activeThreadEnvironmentId, crewOfThread(activeThreadId ?? "") ?? "");
   // What this viewer may change on the crew: the answer the server's door reaches (D6).
   const crewDoor = useCrewAccess(activeThreadEnvironmentId, crew.snapshot);
+  // What a crewmate held by its agent's usage limit can go on with.
+  const limitOpenLogins = useCrewOpenLogins(activeThreadEnvironmentId);
+  const continueCrewmateOn = useCrewContinueOn(activeThreadEnvironmentId);
   const openAgentAuthDialog = useCallback(() => {
     const item = admission.attention;
     if (item?.action === "manage-api-key" || item?.action === "settings") {
@@ -5197,6 +5202,23 @@ function ConversationView(props: ChatViewProps) {
     (entry) => zeropsIsAgentRunnable(entry.instanceId),
     Date.now(),
   );
+  // A crewmate's agent is its crew's, and so is carrying its work on: at its usage limit the ways
+  // on are its crew row's (`crewLimitWays`), never this conversation's own agent switch or the
+  // engine's resume, which a crewmate's conversation never arms.
+  const crewLimitRow =
+    activeCrewOrigin === null
+      ? undefined
+      : crew.snapshot?.attention.find(
+          (row) => row.kind === "usage-limit" && row.handle === activeCrewOrigin.crewmate,
+        );
+  const crewLimit =
+    crewLimitRow === undefined || crew.snapshot == null
+      ? null
+      : crewLimitWays(crewLimitRow, crew.snapshot.crewmates, limitOpenLogins);
+  const crewContinueOn = (login: string) => {
+    if (activeCrewOrigin === null) return;
+    continueCrewmateOn(activeCrewOrigin.crew, activeCrewOrigin.crewmate, login);
+  };
   const usageContinueOn = async (target: NonNullable<typeof continueOnTarget>) => {
     if (activeThread === undefined) return;
     const assigned = await updateThreadMetadata({
@@ -5231,6 +5253,7 @@ function ConversationView(props: ChatViewProps) {
     restartContinue,
     usageContinue,
     usageContinueOn,
+    crewContinueOn,
     withdrawHeldMessage: onWithdrawHeldMessage,
     tryAgain,
     aimMessage,
@@ -5844,20 +5867,28 @@ function ConversationView(props: ChatViewProps) {
                       onUsageContinue:
                         watching || isWorking || isSendBusy || queueBlockedByPendingRequest
                           ? null
-                          : handed.usageContinue,
+                          : inCrewChat
+                            ? crewLimit?.again == null
+                              ? null
+                              : () => handed.crewContinueOn(crewLimit.again!)
+                            : handed.usageContinue,
                       continueOn:
-                        watching ||
-                        isWorking ||
-                        isSendBusy ||
-                        queueBlockedByPendingRequest ||
-                        !engineConversation ||
-                        continueOnTarget === null
+                        watching || isWorking || isSendBusy || queueBlockedByPendingRequest
                           ? null
-                          : {
-                              agent: continueOnTarget.name,
-                              press: () => void handed.usageContinueOn(continueOnTarget),
-                            },
-                      usageContinueTries: engineConversation,
+                          : inCrewChat
+                            ? crewLimit?.other == null
+                              ? null
+                              : {
+                                  agent: crewLimit.other.label,
+                                  press: () => handed.crewContinueOn(crewLimit.other!.id),
+                                }
+                            : !engineConversation || continueOnTarget === null
+                              ? null
+                              : {
+                                  agent: continueOnTarget.name,
+                                  press: () => void handed.usageContinueOn(continueOnTarget),
+                                },
+                      usageContinueTries: engineConversation || inCrewChat,
                       onWithdrawHeldMessage:
                         !watching && engineConversation ? handed.withdrawHeldMessage : null,
                       // The viewer's own Mate heads their messages You: absent, as the timeline reads it.

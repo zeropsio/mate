@@ -486,3 +486,22 @@ it("CA-SAMEMATE: Another crew's row naming a crewmate this crew also seats, whom
     menu === undefined ? undefined : crewDigestSeat(menu, builder.handle, "crew-b/stalled:task-2");
   expect([named?.name, named?.tint]).toEqual([builder.displayName, builder.tint]);
 });
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (held !== undefined && (running || phase === "paused" || phase === "limit")) → if (held !== undefined && (phase === "paused" || phase === "limit"))
+it("CA-USEDUP: A crewmate whose agent's plan is used up is what a running run waits on, before the lead's plan, on its own face; breaks: the run's card says Planning while its lead sits at a limit for days, with an amber dot that says nothing", () => {
+  const usedUp = need("usage-limit", {
+    id: "usage-limit:lead",
+    handle: lead.handle,
+    limit: { login: "claudeAgent", resetsAt: at("23:00") },
+  });
+  const standing = crewRunStanding(
+    detail(crew([task(1, "proposed", { source: "lead" })], [need("plan"), usedUp])),
+    run(),
+  );
+  expect([
+    standing.waits?.kind,
+    standing.waits?.face,
+    standing.waits?.needId,
+    standing.roster.find((face) => face.handle === lead.handle)?.state,
+  ]).toEqual(["held", lead.handle, "usage-limit:lead", "asks"]);
+});

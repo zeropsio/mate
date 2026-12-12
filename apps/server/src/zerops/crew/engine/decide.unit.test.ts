@@ -4480,3 +4480,77 @@ it("CD-PLANDROP: Dropping a run's whole plan, the crew left nothing to work on, 
     report.includes("dropped its plan"),
   ]).toEqual(["running", "stopped", true, true]);
 });
+
+/** Claude's weekly window, used up until three days on. */
+const USED_UP = {
+  kind: "usage-limit",
+  resetsAt: Date.parse("2026-10-11T03:00:00.000Z"),
+  driver: "claudeAgent",
+  window: "7-day",
+} as const;
+
+/** A run whose lead, on Claude, meets the plan's limit on the turn that tells it the goal. */
+const leadAtLimit = () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, goal: "Add credits" }, OTHER);
+  w.quiet();
+  w.run("lead");
+  w.end("lead", USED_UP);
+  return w;
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | if (end.kind === "usage-limit") return { kind: "usage-limit", resetsAt: end.resetsAt }; → if (end.kind === "usage-limit") return { kind: "cut" };
+it("CD-USEDUP: A crewmate's turn its agent refused at the plan's usage limit stands as its usage-limit row, naming the login and when the plan lifts, and is not sent again; breaks: the crew says the Mate restarted during the turn, offers no switch, and the run says Planning forever", () => {
+  const w = leadAtLimit();
+  expect([
+    crewNeedsYou(w.state, 0).map((row) => [row.kind, row.handle, row.limit]),
+    w.turns("lead").length,
+  ]).toEqual([
+    [["usage-limit", "lead", { login: "claudeAgent", resetsAt: "2026-10-11T03:00:00.000Z" }]],
+    1,
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.advance.ts | if (loginAtLimit(b.state, member.login)) return; → if (loginAtLimit(b.state, member.handle)) return;
+it("CD-USEDUPHOLDS: While a login's plan refused a crewmate's turn, no other crewmate on that login starts work; breaks: every builder on the same plan starts its piece straight into the limit", () => {
+  const w = leadAtLimit();
+  newTask(w, "backend", "Credits");
+  expect([w.task(1).state, w.pending("crew.lane.reset", "backend"), w.turns("backend")]).toEqual([
+    "queued",
+    undefined,
+    [],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (press.login !== member.login) { → if (press.login === member.login) {
+it("CD-CONTINUEON: Continue on another login makes it the crewmate's own login and sends its held turn again, in a fresh session, its row gone; breaks: the conversation switches agent while the crew still runs the crewmate on the used-up plan and nothing starts", () => {
+  const w = leadAtLimit();
+  const before = sessions(w, "lead");
+  w.press(
+    { _tag: "continueOn", handle: "lead", login: "codex" },
+    PERSON,
+    home({ ...lead(), login: "codex" }, writer("backend")),
+  );
+  expect([
+    w.state.members.lead?.login,
+    crewNeedsYou(w.state, 0).map((row) => row.kind),
+    leadTurnWords(w).length,
+    leadTurnWords(w).at(-1) === leadTurnWords(w)[0],
+    sessions(w, "lead") - before,
+  ]).toEqual(["codex", [], 2, true, 1]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (loginAtLimit(b.state, lead.login)) return; → if (loginAtLimit(b.state, lead.handle)) return;
+it("CD-USEDUPWAKE: A lead whose plan refused its turn is woken for nothing, a builder's piece to review included, until the person continues its work; breaks: the review wake meets the same limit and takes the place of the turn the lead's row holds", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend", { login: "codex" })));
+  w.press({ _tag: "start", ...LEAD_LANDS, goal: "Add credits" }, OTHER);
+  w.quiet();
+  w.run("lead");
+  w.end("lead", USED_UP);
+  newTask(w, "backend", "Credits");
+  w.start("backend");
+  finish(w, "backend");
+  expect([w.task(1).state, w.turns("lead").length]).toEqual(["review", 1]);
+});

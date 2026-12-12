@@ -1686,6 +1686,7 @@ function Harness() {
                     plan: "your Claude plan",
                     nowMs: 0,
                     opensChanges: true,
+                    openLogins: [],
                   })!}
                   faces={REPORT_FACES}
                   onAnswer={noop}

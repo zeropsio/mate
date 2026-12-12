@@ -55,6 +55,7 @@ import { crewNoBudgetWords, crewSilentSpender } from "@t3tools/shared/crewSpend"
 import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation";
 import {
   CREW_HOME_FILE,
+  CREWMATES_FILE,
   crewTints,
   parseCrewHome,
   renderCrewHome,
@@ -1557,8 +1558,14 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             const current = yield* state;
             const read = yield* readPress(current, press);
             if (read !== undefined) return read;
+            // *Continue on* another login makes it the crewmate's own, as a saved *Runs on* does.
+            const switchesLogin =
+              press._tag === "continueOn" && current.members[press.handle]?.login !== press.login;
             const needsHome =
-              press._tag === "apply" || press._tag === "briefSave" || press._tag === "jobSave";
+              press._tag === "apply" ||
+              press._tag === "briefSave" ||
+              press._tag === "jobSave" ||
+              switchesLogin;
             let definition = needsHome
               ? yield* loadHome(
                   current,
@@ -1566,8 +1573,27 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   press._tag === "apply" ? press.mateTint : undefined,
                 )
               : undefined;
+            if (press._tag === "continueOn" && switchesLogin && definition !== undefined) {
+              definition = {
+                ...definition,
+                // The old agent's model and effort are no other's: the new login's defaults stand.
+                members: definition.members.map((spec) => {
+                  if (spec.handle !== press.handle) return spec;
+                  const { model: _model, effort: _effort, ...rest } = spec;
+                  return { ...rest, login: press.login };
+                }),
+              };
+              if ((yield* agentOf(press.login)) === undefined)
+                return yield* refuse("invalid-definition", `${press.login} is no agent here`);
+            }
             const refusal = yield* admitAt(doorLogins(current, press, definition), principal);
             if (refusal !== null) return yield* refuse("not-allowed", refusal);
+            if (switchesLogin && definition !== undefined) {
+              const crewmates = renderCrewHome(definition).find(
+                (file) => file.path === CREWMATES_FILE,
+              );
+              if (crewmates !== undefined) yield* home.write(crewId, [crewmates]);
+            }
             yield* requireSpendReported(current, press, definition);
             const draft = draftOf(press);
             if (draft !== undefined) {
@@ -1671,6 +1697,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             press._tag === "removeCrew" ||
             press._tag === "removeCrewmate" ||
             press._tag === "jobSave" ||
+            press._tag === "continueOn" ||
             press._tag === "briefSave";
           // A start is judged against the other crews' work one at a time.
           const started = press._tag === "start" ? Semaphore.withPermits(startGate, 1)(act) : act;

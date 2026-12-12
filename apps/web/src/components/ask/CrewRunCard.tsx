@@ -29,6 +29,7 @@ import { useCrew } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { useCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useCrewMeter } from "~/zerops/crew/useCrewMeter";
+import { useCrewOpenLogins } from "~/components/zerops/crew/useCrewLimit";
 import { useOpenReview } from "~/zerops/review";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -799,6 +800,8 @@ function useCrewRunSurface({
   const access = useCrewAccess(environmentId, snapshot);
   const commands = useCrewCommand(environmentId, undefined, shownCrewId);
   const cost = useCrewMeter(environmentId, snapshot);
+  // What a crewmate held by its agent's usage limit can go on with (its row's press).
+  const openLogins = useCrewOpenLogins(environmentId);
   const openReview = useOpenReview();
   const appId = useMateAppId(environmentId);
   const viewerSubject = useZeropsSessionOptional()?.user?.id;
@@ -851,6 +854,7 @@ function useCrewRunSurface({
       plan: cost.plan,
       nowMs,
       opensChanges: appId !== null,
+      openLogins,
     }),
   );
   const openTab = () => {

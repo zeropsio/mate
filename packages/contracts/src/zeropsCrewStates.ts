@@ -171,6 +171,12 @@ export const CrewAttentionKind = Schema.Literals([
    * the lead how to go on, or finishes or stops the run.
    */
   "nothing-planned",
+  /**
+   * A crewmate's agent refused its turn at the plan's usage limit (`limit` names the login and when
+   * it lifts): its work waits, sent to no agent, until the person continues it on another agent or
+   * once the limit lifts.
+   */
+  "usage-limit",
 ]);
 export type CrewAttentionKind = typeof CrewAttentionKind.Type;
 

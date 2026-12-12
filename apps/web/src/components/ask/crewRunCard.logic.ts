@@ -32,6 +32,7 @@ import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
 import { createSharer } from "@t3tools/shared/structuralSharing";
 
 import { crewNeedActions } from "../zerops/crew/CrewRows.logic";
+import type { CrewOpenLogin } from "../zerops/crew/crewLimit.logic";
 import { crewAskGoalLead } from "./crewAsk.logic";
 import {
   type CrewReportEnd,
@@ -86,6 +87,8 @@ export interface CrewRunCardInput {
   readonly nowMs: number;
   /** The Mate's application is known, so the change a run made can open. */
   readonly opensChanges: boolean;
+  /** The logins work a usage limit holds can go on with now (`useCrewOpenLogins`). */
+  readonly openLogins: ReadonlyArray<CrewOpenLogin>;
 }
 
 /** What the card highlights in its notice. */
@@ -651,6 +654,14 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           });
         case "late":
           return null;
+        // Its agent's plan is used up: the row's own press, its work on another agent.
+        case "held": {
+          const held = crew?.attention.find((each) => each.id === waits.needId);
+          const [act] = held === undefined ? [] : needCommands(held);
+          return act === undefined
+            ? null
+            : press(act.label, act.line, { kind: "command", command: act.command });
+        }
       }
     };
     // Every piece in with nothing asked: its lead finishes the run, or the reader does where no
@@ -793,7 +804,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
   /** The presses a need offers, as its row on the Crew tab offers them, in its order. */
   function needCommands(need: NonNullable<Parameters<typeof fixOf>[1]>) {
     if (crew === null) return [];
-    return crewNeedActions(need, crew, mateName).flatMap((act) =>
+    return crewNeedActions(need, crew, mateName, input.openLogins).flatMap((act) =>
       act.kind === "command" ? [act] : [],
     );
   }

@@ -9,6 +9,7 @@ import {
   handsOver,
   hostFrozen,
   isFree,
+  loginAtLimit,
   membersInOrder,
   openTaskOf,
   runningRun,
@@ -39,6 +40,8 @@ export const pump = (
   if (member === undefined || member.kind === "lead" || !isFree(b.state, handle)) return;
   if (openTaskOf(b.state, handle) !== undefined) return;
   if (hostFrozen(b.state, member.host)) return;
+  // Its login's plan refused a turn: no piece starts into that limit until the person says.
+  if (loginAtLimit(b.state, member.login)) return;
   if (member.lane !== null && member.lane.state !== "ready") return;
   const run = runningRun(b.state);
   const startable = tasksOf(b.state, handle).filter(
@@ -130,8 +133,9 @@ const carryOn = (b: Builder, member: MemberRecord, task: TaskRecord): void => {
 export const advanceMember = (b: Builder, handle: string): void => {
   const member = b.state.members[handle];
   if (member === undefined || !isFree(b.state, handle)) return;
-  // A copy a redeploy may still replace is left alone until it ends.
-  if (hostFrozen(b.state, member.host)) return;
+  // A copy a redeploy may still replace is left alone until it ends; and while its login's plan
+  // refused a turn, nothing goes on into that limit until the person says.
+  if (hostFrozen(b.state, member.host) || loginAtLimit(b.state, member.login)) return;
   if (member.rotateWhenFree !== null) {
     rotateSession(b, member, member.rotateWhenFree.reason, member.rotateWhenFree.as);
   }

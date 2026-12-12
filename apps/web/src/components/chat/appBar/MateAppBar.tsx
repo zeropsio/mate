@@ -548,6 +548,22 @@ export function MateAppBar({
 
   const card = run.card;
   const crewAtWork = card !== null && AT_WORK.has(card.phase);
+  // A crewmate of the crew at work whose agent's plan is used up: the card's line and its press.
+  const heldWait = card?.waits?.kind === "held" ? card.waits : null;
+  const crewHeld =
+    heldWait === null || snapshot === null
+      ? null
+      : {
+          crewId: snapshot.crewId,
+          words: heldWait.detail ?? heldWait.words,
+          press:
+            card?.press == null
+              ? null
+              : {
+                  label: card.press.label,
+                  onPress: (from: HTMLElement) => run.onPress(card.press!, from),
+                },
+        };
   const runTask = useCrewRunTask(environmentId, snapshot?.run ?? null);
   // The Mate's crews as the Crew tab reads them, once every crew's feed has answered; the crew at
   // work wears its run's moods, the others their crewmates at rest, a builder whose copy is being
@@ -707,6 +723,7 @@ export function MateAppBar({
               }}
               crews={bar.crew.crews}
               environmentId={environmentId}
+              held={crewHeld}
               watching={watching}
               mateName={mate.name}
               onCrewTab={

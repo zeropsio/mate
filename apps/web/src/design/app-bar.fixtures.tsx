@@ -12,6 +12,7 @@ import {
   MatePopover,
   WorkRowWords,
   type CrewPopoverCrewmate,
+  type CrewPopoverHeld,
   type MatePopoverGroup,
 } from "~/components/chat/appBar/AppBarPopovers";
 
@@ -437,11 +438,13 @@ const crewPopoverOf = (
   bar: MateBar,
   mateName: string,
   crewmate: CrewPopoverCrewmate | null = null,
+  held: CrewPopoverHeld | null = null,
 ) =>
   bar.crew === null ? null : (
     <CrewPopover
       crewmate={crewmate}
       crews={bar.crew.crews}
+      held={held}
       mateName={mateName}
       onCrewTab={nothing}
       onFace={nothing}
@@ -790,6 +793,14 @@ export const appBarFixtures = {
   "p116-lark": stage(WIDE, LARK_SIX),
   "p117-crews": opalStage(OPAL_BAR, { open: "crew" }),
   "p118-crews-work": opalStage(OPAL_AT_WORK, { open: "crew" }),
+  "p127-crews-used-up": opalStage(OPAL_AT_WORK, {
+    open: "crew",
+    crewPopover: crewPopoverOf(OPAL_AT_WORK, OPAL.name, null, {
+      crewId: "guestbook",
+      words: "Mira can't go on: Claude Code's plan is used up until Dec 16, 3:00 AM.",
+      press: { label: "Continue on Codex", onPress: nothing },
+    }),
+  }),
   "p119-theo": theoStage(false),
   "p120-theo-crews": theoStage(true),
   "p121-one-crew": opalStage({ ...OPAL_BAR, crew: crewsOf(opalCrews().slice(0, 1)) }),

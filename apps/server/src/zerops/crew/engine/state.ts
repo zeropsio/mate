@@ -576,7 +576,41 @@ export interface AttentionRecord {
    * to a conversation of no crewmate's that can go again (a run's report, a hold's release).
    */
   readonly redeliver?: Extract<CrewEffectPayload, { readonly kind: "crew.deliver" }>;
+  /** A crewmate's turn its agent refused at the plan's usage limit (`limitHeld`). */
+  readonly limit?: LimitFacts;
 }
+
+/**
+ * A crewmate's agent at its plan's usage limit: the login, when the plan lifts (`null`: unsaid), and
+ * the turn it refused, which *Continue on* sends again; `null` for a turn not the crew's to repeat.
+ */
+export interface LimitFacts {
+  readonly login: string;
+  readonly resetsAt: number | null;
+  readonly turn: {
+    readonly text: string;
+    readonly card: CrewCard | null;
+    readonly principal: Principal;
+    readonly purpose: DeliveryPurpose;
+  } | null;
+}
+
+/** The id of a crewmate's usage-limit row: one per crewmate, the latest refusal's. */
+export const limitRowId = (handle: string): string => `usage-limit:${handle}`;
+
+/**
+ * A usage-limit row stands on `login`: its plan refused a crewmate's turn, so the crew starts no
+ * turn on it, for any crewmate, until the person continues that work (`continueOn`).
+ */
+export const loginAtLimit = (state: Pick<CrewState, "attention">, login: string): boolean =>
+  state.attention.some((row) => row.limit?.login === login);
+
+/** The crewmate's usage-limit row while it stands: what *Continue on* takes up again. */
+export const limitHeld = (
+  state: Pick<CrewState, "attention">,
+  handle: string,
+): AttentionRecord | undefined =>
+  state.attention.find((row) => row.id === limitRowId(handle) && row.limit !== undefined);
 
 /**
  * A row a delivery raised as it failed for good: its id is the delivery's effect id

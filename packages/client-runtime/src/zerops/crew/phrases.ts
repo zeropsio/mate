@@ -14,7 +14,7 @@
  *
  * Pure: no clock, no I/O; every fact arrives from the crew snapshot.
  */
-import { AGENT_OWNERSHIP_RECOVERY_LABEL } from "../agentSignIn.ts";
+import { AGENT_OWNERSHIP_RECOVERY_LABEL, ZEROPS_AGENT_NAMES } from "../agentSignIn.ts";
 import { statusLabel } from "../statusWords.ts";
 import { crewShowsMoney, crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import type {
@@ -22,6 +22,7 @@ import type {
   CrewCommandResult,
   CrewHost,
   CrewLaneSummary,
+  CrewLogin,
   CrewRefusalReason,
   CrewRun,
   CrewRunOptions,
@@ -882,6 +883,50 @@ export const crewShowOnDevAsk = (name: string): string =>
   `${name} wants to show its work on the dev site`;
 
 /**
+ * The agent a usage limit names, as the person knows it: its crewmate's login while the limit is
+ * that login's, by its agent's name ("Claude Code"), else by the login's own label; the login's id
+ * where no crewmate runs on it any more.
+ */
+export function crewLimitAgent(
+  limit: { readonly login: string },
+  login: Pick<CrewLogin, "id" | "label" | "agent"> | undefined,
+): string {
+  if (login === undefined || login.id !== limit.login) return limit.login;
+  return login.agent === undefined ? login.label : ZEROPS_AGENT_NAMES[login.agent];
+}
+
+const LIMIT_LIFTS = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+/**
+ * Whose plan a usage-limit row says is used up, and until when: "Claude Code's plan is used up
+ * until Dec 16, 3:00 AM". The row's face names the crewmate.
+ */
+export function crewLimitWords(limit: { readonly resetsAt: string | null }, agent: string): string {
+  const used = `${agent}'s plan is used up`;
+  return limit.resetsAt === null
+    ? used
+    : `${used} until ${LIMIT_LIFTS.format(Date.parse(limit.resetsAt))}`;
+}
+
+/**
+ * The presses of a crewmate's usage-limit row: its work on another agent, which it runs on from
+ * then on; or, once its own plan has room again, on the same agent.
+ */
+export const CREW_LIMIT_PRESS = {
+  on: (agent: string) => `Continue on ${agent}`,
+  onLine: (name: string, agent: string) =>
+    `${name} runs on ${agent} from now on and goes on with its work, in a new conversation.`,
+  again: "Continue",
+  againLine: (name: string, agent: string) =>
+    `${agent} has room again: ${name} goes on with its work.`,
+} as const;
+
+/**
  * What a crewmate's need asks of the reader, by its kind: the phrase every list of what waits says
  * it in ("Accept Theo's work", "Theo wants the shared dev site") and the one word its row ends in.
  * The Crew tab's line, the menu's Needs you and its rows all read this one answer.
@@ -911,6 +956,9 @@ export function crewNeedAct(
       return { phrase: `Help ${name}`, word: "Accept" };
     case "nothing-planned":
       return { phrase: `Tell ${name} what to do next`, word: "Reply" };
+    // Its agent's plan is used up: where it is answered, its work goes on with another agent.
+    case "usage-limit":
+      return { phrase: `Continue ${crewPossessive(name)} work`, word: "Continue" };
     default:
       return { phrase: `Help ${name}`, word: "Fix" };
   }
@@ -925,7 +973,10 @@ export function crewNeedAct(
 export function crewNeedSentence(
   row: CrewAttention,
   crew: Pick<CrewSnapshot, "board" | "hosts"> & {
-    readonly crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "displayName" | "kind">>;
+    /** A crewmate's login names the agent of its usage-limit row, where the row has its login. */
+    readonly crewmates: ReadonlyArray<
+      Pick<Crewmate, "handle" | "displayName" | "kind"> & Partial<Pick<Crewmate, "login">>
+    >;
   },
   mateName: string,
 ): string {
@@ -941,6 +992,16 @@ export function crewNeedSentence(
     case "draft-follow-refused":
     case "draft-copy-behind":
       return row.text ?? "";
+    case "usage-limit":
+      return row.limit === undefined
+        ? "Its agent's plan is used up."
+        : `${crewLimitWords(
+            row.limit,
+            crewLimitAgent(
+              row.limit,
+              crew.crewmates.find((crewmate) => crewmate.handle === row.handle)?.login,
+            ),
+          )}.`;
     case "delivery-failed":
       return row.text ?? "Something the crew sent didn't arrive.";
     case "copy-missing":

@@ -56,6 +56,7 @@ import {
   isFree,
   isWorking,
   leadOf,
+  loginAtLimit,
   COPY_EFFECTS,
   membersInOrder,
   openTaskOf,
@@ -217,6 +218,8 @@ export const wakeLead = (b: Builder, waitsOnPerson: boolean): void => {
   const run = runningRun(b.state);
   if (lead === undefined || run === undefined || !isFree(b.state, lead.handle)) return;
   if (run.leadWakes >= LEAD_WAKES_MAX) return;
+  // Its login's plan refused a turn: no wake goes into that limit, nor replaces the turn it holds.
+  if (loginAtLimit(b.state, lead.login)) return;
   const next = nextWake(b.state, waitsOnPerson);
   if (next === undefined) return;
   const last = b.state.lead.lastWakeAt;

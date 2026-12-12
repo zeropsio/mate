@@ -11,6 +11,7 @@ import { deliveryOfCommand } from "./command.ts";
 import {
   isOpenTask,
   isTurnPurpose,
+  limitRowId,
   membersInOrder,
   openTaskOf,
   runOn,
@@ -316,6 +317,8 @@ export type Ending =
   | { readonly kind: "infrastructure"; readonly detail: string }
   | { readonly kind: "stopped" }
   | { readonly kind: "cut" }
+  /** Its agent refused it at the plan's usage limit: no restart's cut, nothing to send again. */
+  | { readonly kind: "usage-limit"; readonly resetsAt: number | null }
   | { readonly kind: "budget" };
 
 const endingOf = (event: Extract<KnownEngineEvent, { _tag: "RunEnded" }>): Ending => {
@@ -333,7 +336,8 @@ const endingOf = (event: Extract<KnownEngineEvent, { _tag: "RunEnded" }>): Endin
     };
   }
   if (end.kind === "stopped") return { kind: "stopped" };
-  if (end.kind === "cut-by-restart" || end.kind === "usage-limit") return { kind: "cut" };
+  if (end.kind === "usage-limit") return { kind: "usage-limit", resetsAt: end.resetsAt };
+  if (end.kind === "cut-by-restart") return { kind: "cut" };
   return { kind: "completed" };
 };
 
@@ -428,6 +432,36 @@ const interrupted = (
   });
 };
 
+/**
+ * A crewmate's turn its agent refused at the plan's usage limit: its row says whose plan and when it
+ * lifts, and keeps the turn, which goes again only when the person continues it (`continueOn`). The
+ * crew starts nothing on that login meanwhile (`loginAtLimit`), never the turn again into the limit.
+ */
+const heldByLimit = (
+  b: Builder,
+  member: MemberRecord,
+  resetsAt: number | null,
+  delivery: DeliveryRecord | undefined,
+  purpose: DeliveryRecord["purpose"] | "self",
+  taskId: string | null,
+): void => {
+  const turn =
+    delivery?.text == null || purpose === "self" || !isTurnPurpose(purpose)
+      ? null
+      : { text: delivery.text, card: delivery.card, principal: delivery.principal, purpose };
+  b.emit({
+    _tag: "AttentionRaised",
+    row: {
+      id: limitRowId(member.handle),
+      handle: member.handle,
+      taskId,
+      text: "",
+      at: b.now,
+      limit: { login: member.login, resetsAt, turn },
+    },
+  });
+};
+
 const runEnded = (
   b: Builder,
   member: MemberRecord,
@@ -492,7 +526,9 @@ const runEnded = (
     if (host !== null && claim?.handle === member.handle)
       readClaim(b, host, claim, purpose === "claim-start" ? "after-start" : "after-release");
   }
-  if (
+  if (ending.kind === "usage-limit") {
+    heldByLimit(b, member, ending.resetsAt, delivery, purpose, taskId);
+  } else if (
     ending.kind === "cut" &&
     member.kind === "lead" &&
     purpose === "lead-message" &&
@@ -619,6 +655,9 @@ export const turnEnded = (b: Builder, task: TaskRecord, ending: Ending): void =>
     }
     case "infrastructure":
       step(b, current, { type: "infrastructure-ending" }, { midway: null });
+      return;
+    // Its crewmate's usage-limit row stands for it until the person continues it.
+    case "usage-limit":
       return;
     case "completed":
     case "stopped":

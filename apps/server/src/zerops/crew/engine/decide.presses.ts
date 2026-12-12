@@ -25,10 +25,12 @@ import {
   isOpenTask,
   isWorking,
   leadOf,
+  limitHeld,
   membersInOrder,
   openTaskOf,
   tasksOf,
   type AttentionRecord,
+  type LimitFacts,
   type MemberRecord,
   type TaskRecord,
 } from "./state.ts";
@@ -450,6 +452,22 @@ export const pressed = (
       requireFreeCopy(b, member.handle);
       return member.host === null ? acquireCopy(b, member) : createLane(b, member);
     }
+    case "continueOn": {
+      const member = b.member(press.handle);
+      const row = limitHeld(b.state, member.handle);
+      if (row?.limit === undefined) {
+        throw wrongState(`${member.displayName}'s agent is not at its usage limit`);
+      }
+      // Another login becomes the crewmate's own, saved and applied as *Runs on* is, so the crew,
+      // its card and the crewmate's conversation all say the agent it now runs on.
+      if (press.login !== member.login) {
+        if (home === undefined)
+          throw new Rejected("invalid-definition", "the crew home is unreadable");
+        saveHome(b, home, "fresh");
+      }
+      b.emit({ _tag: "AttentionCleared", id: row.id });
+      return continueLimited(b, member.handle, row.taskId, row.limit);
+    }
     case "operationContinue":
     case "operationDiscard": {
       const row = b.state.attention.find((entry) => entry.id === press.operationId);
@@ -679,6 +697,28 @@ const continueOperation = (b: Builder, row: AttentionRecord, as: Principal): voi
       member.kind === "lead" ? "lead-message" : "message",
       null,
     );
+  }
+};
+
+/**
+ * The turn a usage limit refused, sent again as it went: its open task goes on, or the lead's or a
+ * crewmate's own turn goes again. A turn not the crew's to repeat leaves the crewmate free, and the
+ * crew advances it as any free crewmate.
+ */
+const continueLimited = (
+  b: Builder,
+  handle: string,
+  taskId: string | null,
+  limit: LimitFacts,
+): void => {
+  const turn = limit.turn;
+  if (turn === null) return;
+  const sent = { text: turn.text, card: turn.card };
+  const task = taskId === null ? undefined : b.state.tasks[taskId];
+  if (task !== undefined && isOpenTask(task.state)) {
+    continueTask(b, task, turn.principal, sent, "continue");
+  } else if (task === undefined) {
+    sendTurn(b, b.member(handle), sent, turn.principal, turn.purpose, null);
   }
 };
 

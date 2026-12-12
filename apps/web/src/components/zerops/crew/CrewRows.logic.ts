@@ -53,6 +53,7 @@ import type {
 import type { MateMarkState } from "@t3tools/shared/brand";
 
 import type { LiveStepWords } from "~/zerops/liveStep";
+import { crewLimitPresses, type CrewOpenLogin } from "./crewLimit.logic";
 
 /**
  * Where a press came from, so its refusal shows beside it (`useCrewCommand`'s
@@ -181,6 +182,8 @@ export function crewNeedActions(
   row: CrewAttention,
   crew: Pick<CrewSnapshot, "crewmates" | "hosts" | "board" | "revision" | "run">,
   mateName: string,
+  /** The logins held work can go on with now (`crewOpenLogins`). */
+  openLogins: ReadonlyArray<CrewOpenLogin>,
 ): ReadonlyArray<CrewRowAction> {
   const { taskId, handle } = row;
   const drop = (id: string): CrewRowAction => ({
@@ -197,6 +200,17 @@ export function crewNeedActions(
   const review = (id: string, verb: "review" | "reviewWhatItHas" | "reviewItYourself") =>
     ({ kind: "review", ...labelled(verb, mateName), taskId: id }) as const;
   switch (row.kind) {
+    // Never the same agent while its plan is used up (`crewLimitPresses`). With no way on, the
+    // row's words say until when.
+    case "usage-limit":
+      return crewLimitPresses(row, crew.crewmates, openLogins).map(
+        ({ handle: on, login, label, line }): CrewRowAction => ({
+          kind: "command",
+          label,
+          line,
+          command: { _tag: "continueOn", handle: on, login },
+        }),
+      );
     case "copy-missing":
       return handle === null
         ? []
@@ -521,8 +535,10 @@ export function crewRowModel(input: {
   /** This crewmate's rows of what the crew needs from you (`crewNeedsByHandle`). */
   readonly attention: ReadonlyArray<CrewAttention>;
   readonly mateName: string;
+  /** The logins held work can go on with now (`crewOpenLogins`). */
+  readonly openLogins: ReadonlyArray<CrewOpenLogin>;
 }): CrewRowModel {
-  const { row, snapshot, view, thread, attention, mateName } = input;
+  const { row, snapshot, view, thread, attention, mateName, openLogins } = input;
   const mate = row.crewmate;
   const lead = mate.kind === "lead";
   const rowStanding = crewRowStanding({
@@ -564,7 +580,7 @@ export function crewRowModel(input: {
       ...(entry.operation === undefined
         ? {}
         : { detail: crewOperationDetail(entry.operation.confirmedStage) }),
-      actions: crewNeedActions(entry, snapshot, mateName),
+      actions: crewNeedActions(entry, snapshot, mateName, openLogins),
     }),
   );
 

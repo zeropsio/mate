@@ -408,15 +408,28 @@ export interface CrewPopoverCrewmate {
   readonly busy: boolean;
 }
 
+/**
+ * What holds a crew at work that only the reader can move, said under its task with its one press:
+ * a crewmate whose agent's plan is used up, and its work on another agent (the crew card's press).
+ */
+export interface CrewPopoverHeld {
+  readonly crewId: string;
+  readonly words: string;
+  readonly press: { readonly label: string; readonly onPress: (from: HTMLElement) => void } | null;
+}
+
 export function CrewPopover({
   mateName,
   crews,
   you,
   crewmate = null,
+  held = null,
   onFace,
   onCrewTab,
 }: {
   readonly mateName: string;
+  /** The crew at work held where only the reader can move it; `null` while none is. */
+  readonly held?: CrewPopoverHeld | null;
   /** The Mate's crews in the order they were made (`mateBar`). */
   readonly crews: ReadonlyArray<MateBarCrew>;
   /** The reader, in Reviews where nobody sits there. */
@@ -445,6 +458,21 @@ export function CrewPopover({
               <CrewDoingEnd doing={crew.doing} />
             </div>
             <CrewTask doing={crew.doing} />
+            {held?.crewId === crew.id ? (
+              <div className="mt-1.5 flex min-w-0 items-center gap-2">
+                <Text className="min-w-0 flex-1" render={<p />} variant="remark">
+                  {held.words}
+                </Text>
+                {held.press === null ? null : (
+                  <PopoverClose
+                    onClick={(event) => held.press?.onPress(event.currentTarget)}
+                    render={<Button size="sm" variant="secondary" />}
+                  >
+                    {held.press.label}
+                  </PopoverClose>
+                )}
+              </div>
+            ) : null}
             <CrewLineUp
               className="mt-2.5"
               lineUp={mateBarLineUp(

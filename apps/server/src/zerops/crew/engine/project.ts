@@ -416,23 +416,35 @@ const crewAttention = (state: CrewState): ReadonlyArray<CrewAttention> => [
     .filter((entry) => entry.operation?.row !== false)
     .map((entry): CrewAttention => ({
       id: entry.id,
-      kind: entry.id.startsWith("deploy-unreadable:")
-        ? "deploy-unreadable"
-        : followRowHost(entry.id) !== undefined
-          ? "draft-follow-refused"
-          : isDraftRow(entry.id)
-            ? "draft-refused"
-            : isCopyRow(entry.id)
-              ? "draft-copy-behind"
-              : isDeliveryRow(state, entry.id)
-                ? "delivery-failed"
-                : "interrupted",
+      kind:
+        entry.limit !== undefined
+          ? "usage-limit"
+          : entry.id.startsWith("deploy-unreadable:")
+            ? "deploy-unreadable"
+            : followRowHost(entry.id) !== undefined
+              ? "draft-follow-refused"
+              : isDraftRow(entry.id)
+                ? "draft-refused"
+                : isCopyRow(entry.id)
+                  ? "draft-copy-behind"
+                  : isDeliveryRow(state, entry.id)
+                    ? "delivery-failed"
+                    : "interrupted",
       ...(entry.operation === undefined ? {} : { operation: operationOf(state, entry)! }),
       handle: entry.handle,
       taskId: entry.taskId,
-      text: entry.text,
+      // A usage limit's words are the client's, from its facts.
+      text: entry.limit === undefined ? entry.text : null,
       ...(entry.ask === undefined ? {} : { ask: entry.ask }),
       ...(entry.redeliver === undefined ? {} : { retry: true as const }),
+      ...(entry.limit === undefined
+        ? {}
+        : {
+            limit: {
+              login: entry.limit.login,
+              resetsAt: entry.limit.resetsAt === null ? null : iso(entry.limit.resetsAt),
+            },
+          }),
       paths: [],
       host: entry.id.startsWith("deploy-unreadable:")
         ? entry.id.slice("deploy-unreadable:".length)
