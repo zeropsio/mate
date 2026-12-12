@@ -172,7 +172,7 @@ export function CrewChangeCard({
         facts={facts}
         minimised={minimised}
         nowMs={nowMs}
-        number={change?.number}
+        number={change?.number ?? crew.draft ?? undefined}
         onLatest={change?.onLatest}
         onMinimised={setOwn}
         onOpen={onOpen}

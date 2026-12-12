@@ -33,7 +33,7 @@ import {
   type ProcessReader,
   type WorkProcess,
 } from "./processSteps.ts";
-import { cardStanding, crewNameOf, type WorkStanding } from "./workCard.ts";
+import { cardStanding, type WorkStanding } from "./workCard.ts";
 
 /** A stop on the card's path, from 0: In progress, In review, Merged, Live. */
 export type PathStop = 0 | 1 | 2 | 3;
@@ -129,10 +129,10 @@ export interface ChangeCardModel {
    */
   readonly sites?: ChangeSites | undefined;
   /**
-   * Who built it, named after the title: the crew whose work it is (`crewNameOf`), or the builder
-   * whose own piece it carries.
+   * The builder whose own piece it carries, named after the title; a crew's work draws the crew on
+   * its own line instead (`CrewOnCard`).
    */
-  readonly crewName?: string | undefined;
+  readonly builderName?: string | undefined;
   readonly presses: ReadonlyArray<ChangeCardPress>;
   /** The folded row's one press, where the step is the reader's: the card's first, filled. */
   readonly rowPress?: ChangeCardPress | undefined;
@@ -494,7 +494,7 @@ export function changeCard(
 ): ChangeCardModel {
   const standing = cardStanding(process);
   const at = Math.min(3, Math.max(0, standing.stop - 1)) as PathStop;
-  const crewName = crewNameOf(process) ?? process.part?.builder.name;
+  const builderName = process.part?.builder.name;
   const mate = process.mate.name;
   // Where the card has nothing of its own to say, HQ's step says it, unless it only names the stop.
   const stepWords: ChangeCardWords | undefined =
@@ -508,7 +508,7 @@ export function changeCard(
     tone: standing.tone,
     pulse: standing.pulse,
     ...(stepWords === undefined ? {} : { line: stepWords, word: stepWords }),
-    ...(crewName === undefined ? {} : { crewName }),
+    ...(builderName === undefined ? {} : { builderName }),
     presses: NO_PRESSES,
     stoppable: false,
   };

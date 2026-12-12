@@ -25,6 +25,7 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ChangeCardRun } from "@t3tools/client-runtime/zerops/work/changeCard";
+import type { ProcessCrew, ProcessMate } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { ThreadId, ZeropsAgentId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 
@@ -253,6 +254,11 @@ export interface CrewOnCard {
   readonly ended: string | null;
   /** Its crew was removed: nothing of the crew is left to open or press. */
   readonly gone: boolean;
+  /**
+   * Over, with its work in a Draft the client can name (`CrewRunCard.draft`): the card is that
+   * work's numbered row where it was proposed, and the Draft's own card stands where the Draft does.
+   */
+  readonly draft: number | null;
 }
 
 const NO_PRESSES: ReadonlyArray<CrewCardPress> = [];
@@ -325,6 +331,7 @@ const base = (name: string): CrewOnCard => ({
   over: null,
   ended: null,
   gone: false,
+  draft: null,
 });
 
 /** How long a crew's copies usually take, as Create crew's own tip says: about a minute. */
@@ -495,6 +502,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
       over: ended,
       ended,
       word: ended,
+      draft: over ? run.draft : null,
     };
   }
   const started = run !== null && run.phase !== "proposed";
@@ -695,8 +703,10 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
     unfolds: run.unfolds,
     word: rowWord(run, notice),
     over: ended,
-    // Over with nothing left for the reader: the task's ended row, where no Draft carries it on.
+    // Over with nothing left for the reader: the task's ended row, numbered where a Draft holds its
+    // work.
     ended: run.row ? ended : null,
+    draft: run.row && over ? run.draft : null,
   };
 }
 
@@ -706,6 +716,11 @@ export const crewHoldsPieces = (crew: CrewOnCard): boolean =>
 
 /** Where the head of a task's card opens the task's side panel (`crewCardSheet`). */
 export type CrewCardSheet =
+  /**
+   * The card is the ended row of work a Draft holds: the Draft's own card, brought into view where
+   * it stands (its sheet where no turn read holds it).
+   */
+  | { readonly kind: "draft"; readonly groupId: string; readonly number: number }
   /** The taken Board task whose chapter the card stands in: the task's sheet. */
   | { readonly kind: "task"; readonly groupId: string; readonly taskId: string }
   /** The Draft that holds its work: the change's sheet, as every change card's head opens. */
@@ -714,9 +729,10 @@ export type CrewCardSheet =
   | { readonly kind: "crew" };
 
 /**
- * Where a task's card's head opens: in a taken Board task's chapter its task's sheet, once a Draft
- * holds the work that change's sheet, else the crew task's own; a sheet of the Mate's application
- * only while that application is known.
+ * Where a task's card's head opens: the ended row of work a Draft holds brings that Draft's card
+ * into view; otherwise in a taken Board task's chapter its task's sheet, once a Draft holds the
+ * work that change's sheet, else the crew task's own; a sheet of the Mate's application only while
+ * that application is known.
  */
 export function crewCardSheet(input: {
   /** The Mate's application; `null` while it is unread. */
@@ -725,10 +741,36 @@ export function crewCardSheet(input: {
   readonly chapterTask: string | null;
   /** The Draft that holds its work, by number (`CrewRunCard.draft`); `null` for none. */
   readonly draft: number | null;
+  /** The card is that work's ended row (`CrewOnCard.draft`). */
+  readonly row: boolean;
 }): CrewCardSheet {
   const { appId, chapterTask, draft } = input;
+  if (appId !== null && draft !== null && input.row)
+    return { kind: "draft", groupId: appId, number: draft };
   if (appId !== null && chapterTask !== null)
     return { kind: "task", groupId: appId, taskId: chapterTask };
   if (appId !== null && draft !== null) return { kind: "change", groupId: appId, number: draft };
   return { kind: "crew" };
+}
+
+/**
+ * The crew that built a Draft as the Draft's own card draws it (`useCrewOfDraft`): its line at
+ * rest, every face idle, with nothing to say or press; the crew's words and presses stood on the
+ * task's card while it worked.
+ */
+export function crewAtRest(crew: ProcessCrew): CrewOnCard {
+  const face = (mate: ProcessMate) => ({
+    handle: mate.id,
+    name: mate.name,
+    tint: mate.tint,
+    corner: null,
+    words: mate.name,
+  });
+  const seats: ReadonlyArray<CrewRunSeat> = [
+    { kind: "lead" as const, faces: crew.lead === undefined ? [] : [face(crew.lead)] },
+    { kind: "writer" as const, faces: crew.builders.map(face) },
+  ]
+    .filter((seat) => seat.faces.length > 0)
+    .map((seat) => ({ ...seat, caption: CREW_WORDS.seats[seat.kind] }));
+  return { ...base(crew.name), leads: false, seats };
 }

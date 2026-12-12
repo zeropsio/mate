@@ -30,6 +30,8 @@ import { TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { crewRunEndKey } from "../chat/useCrewRunEnds";
 import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDialog";
 import { CrewChangeCard, crewCardActions } from "./CrewChangeCard";
+import { changeCardId, showAskInConversation } from "./askReveal";
+import { changeAnchor, rowCardAnchors } from "../chat/conversationCards.logic";
 import {
   type CrewCardAct,
   type CrewCardActions,
@@ -163,9 +165,24 @@ export function CrewRunChangeCard({
     appId: frame.appId,
     chapterTask: task.chapterTask,
     draft: card?.draft ?? null,
+    row: crew?.draft != null,
   });
-  const opens: ReviewTarget = sheet.kind === "crew" ? { kind: "crew-card", key: task.key } : sheet;
+  const opens: ReviewTarget =
+    sheet.kind === "crew"
+      ? { kind: "crew-card", key: task.key }
+      : sheet.kind === "draft"
+        ? { kind: "change", groupId: sheet.groupId, number: sheet.number }
+        : sheet;
   const picked = useReviewShows(opens);
+  const open = () => {
+    if (sheet.kind !== "draft") return openReview(opens);
+    // The Draft's own card, where the conversation holds it; its sheet where no turn read does.
+    showAskInConversation({
+      askId: changeCardId(sheet),
+      holds: (row) => rowCardAnchors(row).includes(changeAnchor(sheet.number)),
+      elsewhere: () => openReview(opens),
+    });
+  };
   // The panel is handed the very answer the card draws, and its presses, while it shows it.
   const panel: CrewTaskPanelRead | null =
     !picked || sheet.kind !== "crew" || crew === null
@@ -188,7 +205,7 @@ export function CrewRunChangeCard({
       reader={frame.reader}
       faces={faces}
       onAct={act}
-      onOpen={() => openReview(opens)}
+      onOpen={open}
       onOpenChat={onOpenChat}
       onPiece={onPiece}
       onReply={onReply}

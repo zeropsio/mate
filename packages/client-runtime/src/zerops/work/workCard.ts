@@ -517,10 +517,6 @@ export function changeWorkPeople(
 
 /* ------------------------------------------------------------ the head */
 
-/** The crew a work's card names after its title, where it has a named one. */
-export const crewNameOf = (process: WorkProcess): string | undefined =>
-  process.crew === undefined || process.crew.name === "" ? undefined : process.crew.name;
-
 /* ------------------------------------------------------------ up next */
 
 /**

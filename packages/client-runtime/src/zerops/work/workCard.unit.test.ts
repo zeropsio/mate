@@ -1005,15 +1005,6 @@ it("WSA144: A work's sheet offers its Description once, as its own section: the 
   expect(acts(inSheet)).toEqual(acts(onCard).filter((act) => act !== "what-changed"));
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   const crewName = crewNameOf(process) ?? process.part?.builder.name; →   const crewName = process.part?.builder.name;
-it("WSA145: A crew's change card names its crew after its title while the crew builds and on its Draft; breaks: on a Mate whose three crews share one lead, the card under that lead's face says nothing of which crew is at work", () => {
-  const crew = { name: "Night crew", lead: lark, builders: [] };
-  const building: WorkProcess = { process: "work", mate: lark, owner: dana, crew, at: "building" };
-  const named = (process: WorkProcess, number?: number) =>
-    changeCard(process, reader(dana), { number, app: "web", production: undefined }).crewName;
-  expect([named(building), named({ ...draft, crew }, 11)]).toEqual(["Night crew", "Night crew"]);
-});
-
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     : (named?.who ?? { kind: "mate" }); →     : (named?.who ?? { kind: "person", person: owner });
 it("WSA162: A change's move is held by the reader where HQ waits on them, else by whom HQ names next — the reader where it names them among others — else by its Mate, never by its author where HQ named nobody; breaks: a Board row leads with the author's face over a Draft its Mate is still building, or with a colleague's face where the move is the reader's", () => {
   const standingReader = {

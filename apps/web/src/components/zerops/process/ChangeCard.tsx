@@ -473,7 +473,8 @@ function EndedCrewTask({
         <Text className="shrink-0 ps-1 whitespace-nowrap" variant="meta">
           {word}
         </Text>
-        {crew.gone ? null : (
+        {/* Its crew gone, or its work in a Draft whose card stands for it, nothing opens here. */}
+        {crew.gone || crew.draft !== null ? null : (
           <Tooltip>
             <TooltipTrigger
               render={
@@ -675,11 +676,11 @@ function OpenCard({
               <HeadPress align="start" number={number} onOpen={onOpen}>
                 <span className="line-clamp-2 min-w-0">
                   {title}
-                  {/* Its crew stands on its own line under the path: the title names none. */}
-                  {model.crewName === undefined || crew !== undefined ? null : (
+                  {/* A builder's own piece names its builder; a crew stands on its own line. */}
+                  {model.builderName === undefined ? null : (
                     <>
                       {" "}
-                      <span className="font-normal whitespace-nowrap text-muted-foreground">{`· ${model.crewName}`}</span>
+                      <span className="font-normal whitespace-nowrap text-muted-foreground">{`· ${model.builderName}`}</span>
                     </>
                   )}
                 </span>

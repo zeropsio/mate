@@ -49,6 +49,7 @@ import { openSiteInPanel } from "../../zerops/openInMatePanel";
 import { useOpenReview, useReviewShows, type ReviewTarget } from "../../zerops/review";
 import { useAskMate } from "../../zerops/useAskMate";
 import { useCrewOfDraft } from "../../zerops/crew/useCrew";
+import { type CrewOnCard, crewAtRest } from "../ask/crewOnCard.logic";
 import { useWorkChange } from "../../zerops/useAppWork";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { useStopPreviewBuild } from "../../zerops/useStopPreviewBuild";
@@ -381,6 +382,14 @@ function ChatChangeCard({
   const { appId, number } = change.link;
   const waits = useProjection(changeWaitsOnYou, { appId, number }, NOT_WAITING);
   const facts = useChangeCardFacts(change, mateProjectId);
+  // The crew that built it draws its line at rest; a builder's own piece names its builder.
+  const crew = useMemo(
+    () =>
+      card.process.crew === undefined || card.process.part !== undefined
+        ? undefined
+        : crewAtRest(card.process.crew),
+    [card.process.crew, card.process.part],
+  );
   const props = {
     card,
     change,
@@ -391,6 +400,7 @@ function ChatChangeCard({
     onMinimised,
     waits,
     picked,
+    crew,
   };
   if (!session) return <SettledChatChangeCard {...props} />;
   // Folded, it reads no review of the change unless its row carries the reader's press: the press
@@ -418,6 +428,8 @@ interface ChatCardProps {
   readonly onMinimised: (minimised: boolean) => void;
   readonly waits: boolean;
   readonly picked: boolean;
+  /** The crew that built it, its line at rest under the path (`crewAtRest`). */
+  readonly crew: CrewOnCard | undefined;
 }
 
 /**
@@ -480,12 +492,14 @@ function SettledChatChangeCard({
   onMinimised,
   waits,
   picked,
+  crew,
 }: ChatCardProps) {
   const openReview = useOpenReview();
   const target = targetOf(change);
   const jumpToLatest = use(JumpToLatestContext) ?? undefined;
   return (
     <ChangeCard
+      crew={crew}
       facts={facts}
       minimised={minimised}
       number={change.link.number}
@@ -520,6 +534,7 @@ function PressingChatChangeCard({
   onMinimised,
   waits,
   picked,
+  crew,
 }: ChatCardProps) {
   const { link } = change;
   const target = targetOf(change);
@@ -536,6 +551,7 @@ function PressingChatChangeCard({
   const jumpToLatest = use(JumpToLatestContext) ?? undefined;
   return (
     <ChangeCard
+      crew={crew}
       facts={facts}
       minimised={minimised}
       number={link.number}
