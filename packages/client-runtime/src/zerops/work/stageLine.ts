@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { EnvironmentId, HqEnvironmentId } from "@t3tools/contracts";
 import type { HqDeliveryNavigationJob, HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqWorkRow } from "@t3tools/shared/hqWork";
@@ -89,7 +90,7 @@ export type StageLine = {
 
 const NOT_LIVE = "merged · not live yet";
 const GOING = "going to Stage";
-const workCount = (count: number) => `${count} merged ${count === 1 ? "work" : "works"}`;
+const workCount = (count: number) => `${count} merged ${oneOrMany(count, "work", "works")}`;
 
 function gitLine(stage: GitStage, reader: StageReader): StageLine {
   const { pushes, branch, place } = stage;
@@ -219,9 +220,11 @@ export function stageLine(
   const notTried = (count: number | undefined) =>
     count === undefined || count === 0
       ? "There’s no Stage for this release yet."
-      : count === 1
-        ? "This work hasn’t run on Stage yet."
-        : `These ${count} haven’t run together anywhere yet.`;
+      : oneOrMany(
+          count,
+          "This work hasn’t run on Stage yet.",
+          `These ${count} haven’t run together anywhere yet.`,
+        );
   switch (state.kind) {
     case "none":
       if (work || (board && !reader.canAdd)) return undefined;
@@ -286,7 +289,7 @@ export function stageLine(
                 ? "runs main"
                 : `runs main, ${count} ahead of production`
             : state.together && count !== undefined
-              ? `${workCount(count)} ${count === 1 ? "runs" : "run together"} on Stage.`
+              ? `${workCount(count)} ${oneOrMany(count, "runs", "run together")} on Stage.`
               : "Stage runs main.",
       };
     }

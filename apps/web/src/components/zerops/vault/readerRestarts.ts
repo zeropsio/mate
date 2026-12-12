@@ -8,7 +8,7 @@
  * without it.
  */
 import type { VaultRestarts } from "@t3tools/client-runtime/data";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { useSyncExternalStore } from "react";
 
 import type { VaultWriteOutcome } from "./VaultPanel";
@@ -156,11 +156,11 @@ export function restartedWords(
   if (restarted.length > 0) parts.push(`${listWords(hostnames(restarted))} restarted`);
   if (deploying.length > 0)
     parts.push(
-      `${listWords(hostnames(deploying))} ${deploying.length === 1 ? "starts" : "start"} with it after ${deploying.length === 1 ? "its deploy" : "their deploys"}`,
+      `${listWords(hostnames(deploying))} ${oneOrMany(deploying.length, "starts", "start")} with it after ${oneOrMany(deploying.length, "its deploy", "their deploys")}`,
     );
   if (notRunning.length > 0)
     parts.push(
-      `${listWords(hostnames(notRunning))} ${notRunning.length === 1 ? "reads" : "read"} it when ${notRunning.length === 1 ? "it next starts" : "they next start"}`,
+      `${listWords(hostnames(notRunning))} ${oneOrMany(notRunning.length, "reads", "read")} it when ${oneOrMany(notRunning.length, "it next starts", "they next start")}`,
     );
   return parts.length === 0 ? null : parts.join(" · ");
 }
@@ -175,4 +175,4 @@ export const notRestartedWords = (failed: NotRestarted): string =>
 
 /** Finished without the restart: what still runs the old value. */
 export const unrestartedWords = (left: ReadonlyArray<Service | string>): string =>
-  `${listWords(hostnames(left))} ${left.length === 1 ? "runs" : "run"} the previous value until ${left.length === 1 ? "it restarts" : "they restart"}`;
+  `${listWords(hostnames(left))} ${oneOrMany(left.length, "runs", "run")} the previous value until ${oneOrMany(left.length, "it restarts", "they restart")}`;

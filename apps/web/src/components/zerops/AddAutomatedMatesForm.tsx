@@ -8,6 +8,7 @@
  * The faces row always holds three places, so choosing how many moves nothing below it; a Mate
  * added to the row fades in, the one change here a person made.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { EnvironmentRecipeChoice, ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import type { MateTintId } from "@t3tools/shared/brand";
@@ -232,7 +233,7 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
             >
               {AUTOMATED_COUNTS.map((one) => (
                 <Toggle
-                  aria-label={one === 1 ? "1 Mate" : `${String(one)} Mates`}
+                  aria-label={oneOrMany(one, "1 Mate", `${String(one)} Mates`)}
                   key={one}
                   value={String(one)}
                 >
@@ -268,7 +269,7 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
                     describedBy={`${id}-line`}
                     id={`${id}-name-${String(index)}`}
                     invalid={refused?.index === index}
-                    label={count === 1 ? "Name" : `Name ${String(index + 1)}`}
+                    label={oneOrMany(count, "Name", `Name ${String(index + 1)}`)}
                     onAnother={() => {
                       rename(index, propose(names.filter((_one, at) => at !== index).concat(name)));
                     }}

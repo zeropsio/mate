@@ -6,6 +6,7 @@
  * A driver that forwards no helper's calls leaves it no steps: its card is
  * its task, what it does now as its driver says it, and its report.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { RUN_TRAY_WHOLE } from "./runTray";
 import type { OrchestrationThreadActivity, ScopedThreadRef } from "@t3tools/contracts";
 import {
@@ -91,7 +92,7 @@ function helperCostWords(helper: RuntimeSubagent): string | null {
     helperModelWords(helper.model, helper.effort),
     helper.usage ? `${formatSubagentTokenCount(helper.usage.totalTokens)} tokens` : null,
     helper.usage?.toolUses !== undefined
-      ? `${helper.usage.toolUses} ${helper.usage.toolUses === 1 ? "call" : "calls"}`
+      ? `${helper.usage.toolUses} ${oneOrMany(helper.usage.toolUses, "call", "calls")}`
       : null,
   ].filter((part): part is string => part !== null);
   return parts.length === 0 ? null : parts.join(" · ");
@@ -202,7 +203,7 @@ export function HelperCard({
       {helper.prompt ? <HelperTask prompt={helper.prompt} /> : null}
       {record !== null && leftOut > 0 ? (
         <p className="text-2xs font-medium text-muted-foreground">
-          {`Its first ${leftOut} ${leftOut === 1 ? "call is" : "calls are"} not loaded here`}
+          {`Its first ${leftOut} ${oneOrMany(leftOut, "call is", "calls are")} not loaded here`}
         </p>
       ) : null}
       {record !== null ? (

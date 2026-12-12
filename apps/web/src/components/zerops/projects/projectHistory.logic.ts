@@ -1,4 +1,5 @@
 /** Recorded release membership supplies overview history; release states use the existing domain rows. */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   type CanonicalEnvironmentRow as EnvironmentRow,
   type FlowPullRequest,
@@ -109,7 +110,7 @@ export function releaseLine(release: HistoryRelease): string {
   if (release.recorded === undefined && release.changes.length === 0)
     return "Which changes it carried was not recorded";
   const count = release.recorded?.length ?? release.changes.length;
-  return count === 0 ? "No changes" : count === 1 ? "1 change" : `${String(count)} changes`;
+  return count === 0 ? "No changes" : oneOrMany(count, "1 change", `${String(count)} changes`);
 }
 
 /** A release's state, in the page's words. */
@@ -130,7 +131,7 @@ export function releaseHeaderLine(release: HistoryRelease, byName: string | unde
     releaseLine(release),
     ...(release.commitCount === undefined
       ? []
-      : [`${String(release.commitCount)} ${release.commitCount === 1 ? "commit" : "commits"}`]),
+      : [`${String(release.commitCount)} ${oneOrMany(release.commitCount, "commit", "commits")}`]),
     ...(byName === undefined ? [] : [`released by ${byName}`]),
   ].join(" · ");
 }
@@ -151,7 +152,7 @@ export function releaseGist(release: HistoryRelease): {
 
 /** The quiet line of a release's commits no Mate's change landed. */
 export function outsideLine(count: number): string {
-  return `${String(count)} ${count === 1 ? "commit" : "commits"} outside Mate`;
+  return `${String(count)} ${oneOrMany(count, "commit", "commits")} outside Mate`;
 }
 
 /** The releases drawn: the latest five, or every one; `all` counts them where there are more. */

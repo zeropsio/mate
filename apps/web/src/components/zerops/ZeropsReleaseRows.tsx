@@ -1,3 +1,4 @@
+import { countWords } from "@t3tools/shared/listWords";
 import {
   flowVerbKey,
   flowVerbLabel,
@@ -133,9 +134,6 @@ export function ZeropsReleaseRows({
   );
 }
 
-const plural = (count: number, one: string, many: string) =>
-  `${String(count)} ${count === 1 ? one : many}`;
-
 function ReleaseRow({
   release,
   releases,
@@ -182,13 +180,13 @@ function ReleaseRow({
               primary:
                 titled?.text ??
                 (release.history.commitCount > 0
-                  ? plural(release.history.commitCount, "commit", "commits")
+                  ? countWords(release.history.commitCount, "commit", "commits")
                   : "No changes"),
               secondary: [
                 release.history.changes.length === 0 ||
                 (titled?.kind === "change" && release.history.changes.length > 1)
                   ? undefined
-                  : plural(release.history.changes.length, "change", "changes"),
+                  : countWords(release.history.changes.length, "change", "changes"),
                 by,
               ]
                 .filter((part) => part !== undefined)

@@ -24,7 +24,7 @@ import { Label } from "../../ui/label";
 import { Row } from "../../ui/row";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../../ui/select";
 import { Spinner } from "../../ui/spinner";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   atCloudflare,
   dnsProvider,
@@ -413,9 +413,11 @@ function RecordsStage({
         ) : null
       }
       state="you"
-      title={
-        count === 1 ? `Add this record to ${root}'s DNS` : `Add these records to ${root}'s DNS`
-      }
+      title={oneOrMany(
+        count,
+        `Add this record to ${root}'s DNS`,
+        `Add these records to ${root}'s DNS`,
+      )}
     >
       {provider.kind === "known" ? null : (
         <Text render={<p />} variant="note">
@@ -566,11 +568,11 @@ function AddDomainForm({
       variant="flat"
     >
       <div
-        className={
-          targets.length > 1
-            ? "grid grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)] gap-3 max-sm:grid-cols-1"
-            : "grid max-w-md gap-3"
-        }
+        className={oneOrMany(
+          targets.length,
+          "grid max-w-md gap-3",
+          "grid grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)] gap-3 max-sm:grid-cols-1",
+        )}
       >
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-domain`}>Your domain</Label>

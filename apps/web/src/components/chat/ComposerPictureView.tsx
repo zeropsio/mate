@@ -8,6 +8,7 @@
  * the copy again from them. After a reload the pasted file is gone, so the
  * copy is shown as it is: its notes still change, its marks and crop do not.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { CropIcon, Trash2Icon, XIcon } from "lucide-react";
 import {
   useEffect,
@@ -390,10 +391,11 @@ export function ComposerPictureView(props: ComposerPictureViewProps) {
     if (cropped.removed > 0) {
       toastManager.add({
         type: "info",
-        title:
-          cropped.removed === 1
-            ? "A note outside the crop was removed."
-            : `${cropped.removed} notes outside the crop were removed.`,
+        title: oneOrMany(
+          cropped.removed,
+          "A note outside the crop was removed.",
+          `${cropped.removed} notes outside the crop were removed.`,
+        ),
       });
     }
   };

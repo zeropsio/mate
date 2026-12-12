@@ -22,6 +22,7 @@
  * facts from outside it, each undefined while unread — a row stays as the run
  * left it until its fact is known.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import {
   changeStandingLine,
@@ -324,11 +325,11 @@ function checkedLine(pages: ReadonlyArray<CheckedPage>): string | null {
         const tally = unfinishedTally(count, unfinished);
         return caption === "/" ? tally : `${caption} checked, ${tally}`;
       }
-      const checks = unfinished === 1 ? "check" : `${unfinished} checks`;
+      const checks = oneOrMany(unfinished, "check", `${unfinished} checks`);
       return caption === "/" ? `${checks} not finished` : `${caption}: ${checks} not finished`;
     }
     if (caption === "/") return count === 1 ? "checked ✓" : checksWord(count);
-    return count === 1 ? `${caption} checked ✓` : `${caption} checked, ${checksWord(count)}`;
+    return oneOrMany(count, `${caption} checked ✓`, `${caption} checked, ${checksWord(count)}`);
   }
   return `${pages.length} pages checked, ${
     unfinished > 0 ? unfinishedTally(count, unfinished) : checksWord(count)
@@ -1155,19 +1156,19 @@ function pageHost(page: string): string | null {
  * the Mate's bookkeeping, and a run's summary names none of its actions.
  */
 const EFFORT_WORDS: Readonly<Record<ActivityKind, (count: number) => string | null>> = {
-  edit: (count) => (count === 1 ? "1 file edited" : `${count} files edited`),
-  command: (count) => (count === 1 ? "1 command" : `${count} commands`),
-  read: (count) => (count === 1 ? "1 file read" : `${count} files read`),
-  look: (count) => (count === 1 ? "1 picture looked at" : `${count} pictures looked at`),
-  "code-search": (count) => (count === 1 ? "1 code search" : `${count} code searches`),
-  search: (count) => (count === 1 ? "1 web search" : `${count} web searches`),
-  fetch: (count) => (count === 1 ? "1 page fetched" : `${count} pages fetched`),
+  edit: (count) => oneOrMany(count, "1 file edited", `${count} files edited`),
+  command: (count) => oneOrMany(count, "1 command", `${count} commands`),
+  read: (count) => oneOrMany(count, "1 file read", `${count} files read`),
+  look: (count) => oneOrMany(count, "1 picture looked at", `${count} pictures looked at`),
+  "code-search": (count) => oneOrMany(count, "1 code search", `${count} code searches`),
+  search: (count) => oneOrMany(count, "1 web search", `${count} web searches`),
+  fetch: (count) => oneOrMany(count, "1 page fetched", `${count} pages fetched`),
   browser: (count) =>
-    count === 1 ? "1 page checked in the browser" : `${count} pages checked in the browser`,
+    oneOrMany(count, "1 page checked in the browser", `${count} pages checked in the browser`),
   workflow: () => null,
   guides: () => "the Zerops guides read",
-  tool: (count) => (count === 1 ? "1 tool used" : `${count} tools used`),
-  helpers: (count) => (count === 1 ? "1 helper" : `${count} helpers`),
+  tool: (count) => oneOrMany(count, "1 tool used", `${count} tools used`),
+  helpers: (count) => oneOrMany(count, "1 helper", `${count} helpers`),
 };
 
 /**

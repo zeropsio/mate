@@ -1,3 +1,4 @@
+import { oneOrMany, countWords } from "@t3tools/shared/listWords";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 type ChangeRelations = {
@@ -84,7 +85,6 @@ export const BASE_NOTE_WORDS: Readonly<
  * names (`BASE_NOTE_WORDS`): "Built on #12 · Leaves out 3 accepted changes".
  */
 export function baseNoteSummary(notes: ReadonlyArray<BaseNote>): string {
-  const counted = (count: number) => `${String(count)} ${count === 1 ? "change" : "changes"}`;
   return notes
     .map(({ kind, numbers }) => {
       const [first] = numbers;
@@ -97,9 +97,9 @@ export function baseNoteSummary(notes: ReadonlyArray<BaseNote>): string {
         case "base-newer":
           return `${one} has a newer accepted version`;
         case "without":
-          return `Leaves out ${String(numbers.length)} accepted ${numbers.length === 1 ? "change" : "changes"}`;
+          return `Leaves out ${String(numbers.length)} accepted ${oneOrMany(numbers.length, "change", "changes")}`;
         case "includes":
-          return `Includes ${counted(numbers.length)}`;
+          return `Includes ${countWords(numbers.length, "change")}`;
         case "part-of":
           return `Part of ${one}`;
       }

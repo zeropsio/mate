@@ -10,7 +10,7 @@ import {
   type TaskWriteAction,
 } from "@t3tools/client-runtime/data";
 import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import { type AskState, answeredWords, notNowWords } from "../../ask/ask.logic";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
@@ -194,13 +194,13 @@ export function planNeedsWords(
   const outside = needs.length - numbers.length;
   const said = [
     ...numbers,
-    ...(outside === 0 ? [] : [outside === 1 ? "a task on the Board" : "tasks on the Board"]),
+    ...(outside === 0 ? [] : [oneOrMany(outside, "a task on the Board", "tasks on the Board")]),
   ];
   const listed = listWords(said);
   // "#" names a change; a plan's own numbers are its tasks.
   return numbers.length === 0
     ? `After ${listed}`
-    : `After ${numbers.length === 1 ? "task" : "tasks"} ${listed}`;
+    : `After ${oneOrMany(numbers.length, "task", "tasks")} ${listed}`;
 }
 
 /**

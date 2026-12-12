@@ -1,4 +1,5 @@
 /** The organization Git overview renders the shared project and repository decisions. */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   gitOverviewGroups,
@@ -255,7 +256,7 @@ function ZeropsGitOverview(props: OverviewProps) {
             {state.kind === "read" ? (
               <Text variant="meta">
                 {overview.repositories}{" "}
-                {overview.repositories === 1 ? "repository" : "repositories"}
+                {oneOrMany(overview.repositories, "repository", "repositories")}
                 {overview.size.complete ? ` · ${formatStorageBytes(overview.size.bytes)}` : ""}
               </Text>
             ) : null}

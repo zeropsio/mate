@@ -1,3 +1,4 @@
+import { listWords } from "@t3tools/shared/listWords";
 import type {
   ChangeLink,
   ChangeRevisionPin,
@@ -150,15 +151,13 @@ export function actOnBasePress(
   to.askMate(change.mateProjectId, prompt, link);
 }
 
-const andList = new Intl.ListFormat("en", { type: "conjunction" });
-
 /** The changes a repair names: its base, held work, or every change HQ's refusal lists. */
 export function repairRelated(
   press: ChangeBaseRepair,
   titleOf: (number: number) => string | undefined,
 ): string {
   if ("numbers" in press)
-    return andList.format(press.numbers.map((number) => changeReference(number, titleOf)));
+    return listWords(press.numbers.map((number) => changeReference(number, titleOf)));
   return press.number === undefined ? "its base" : changeReference(press.number, titleOf);
 }
 

@@ -5,6 +5,7 @@
  * payload. A call whose driver sent none keeps the row it had — the control
  * opens only onto what it draws.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { ThreadWrittenFileRefusal } from "@t3tools/contracts";
 
 import type { WorkStep } from "~/zerops/runSteps/steps";
@@ -55,7 +56,7 @@ export function filesTarget(path: string, cwd: string | null): FilesTarget | nul
 
 /** A change that only removed lines, said as a count: its lines are never shown. */
 export function removedWords(count: number): string {
-  return `Removed ${count} ${count === 1 ? "line" : "lines"}`;
+  return `Removed ${count} ${oneOrMany(count, "line", "lines")}`;
 }
 
 /** The Files tab's label on a written file: what the Mate wrote, and when — never the file now. */

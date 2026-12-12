@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { ChevronLeftIcon, ChevronRightIcon, LayoutGridIcon, SquareIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -116,7 +117,7 @@ export function FlowPage({
           <p className="m-0 flex min-w-0 items-center gap-2 truncate text-body text-muted-foreground">
             <span className="truncate">
               {mode === "grid"
-                ? `${states.length} ${states.length === 1 ? "state" : "states"}`
+                ? `${states.length} ${oneOrMany(states.length, "state", "states")}`
                 : `State ${index + 1} of ${states.length}`}
               {` · ${width} px · ${Math.round(zoom * 100)}%`}
             </span>

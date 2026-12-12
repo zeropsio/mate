@@ -5,6 +5,7 @@
  * words its report tells the Mate), still with a crewmate, or open with nobody on it — read off
  * the run's end receipt.
  */
+import { oneOrMany, listWords } from "@t3tools/shared/listWords";
 import { crewTaskName } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewRunEndReceipt } from "@t3tools/contracts";
 import { crewLandedGroups } from "@t3tools/shared/userAsk";
@@ -55,9 +56,6 @@ export function crewReportPiece(title: string): CrewReportPiece {
   return { name: crewTaskName(title), title };
 }
 
-/** The places a run's work went to, as one list: "appdev and apidev". */
-const PLACES = new Intl.ListFormat("en-GB", { type: "conjunction" });
-
 /** A run's pieces as its report leaves them: those it landed, and those still held. */
 function reportPieces(receipt: CrewRunEndReceipt) {
   const { end, landed } = receipt;
@@ -98,9 +96,11 @@ export function crewReportEnd(receipt: CrewRunEndReceipt, mateName: string): Cre
     end.kind === "draft"
       ? [
           "added",
-          end.drafts.length === 1
-            ? `Added to ${mateName}’s code`
-            : `Added to ${mateName}’s code in ${PLACES.format(end.drafts.map(({ host }) => host))}`,
+          oneOrMany(
+            end.drafts.length,
+            `Added to ${mateName}’s code`,
+            `Added to ${mateName}’s code in ${listWords(end.drafts.map(({ host }) => host))}`,
+          ),
         ]
       : end.kind === "no-draft"
         ? ["quiet", "Finished with no changes"]

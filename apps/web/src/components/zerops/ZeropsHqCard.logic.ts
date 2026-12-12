@@ -3,6 +3,7 @@
  * standing, the Core it runs and how its parts stand (`hqStandingAtom`, off HQ's stream, never
  * polled), the structure and the Mates' presence the same stream keeps.
  */
+import { countWords } from "@t3tools/shared/listWords";
 import type {
   HqBackup,
   HqBackupUsage,
@@ -196,9 +197,6 @@ function partsTroubles(
   ];
 }
 
-const counted = (count: number, one: string, many: string) =>
-  `${String(count)} ${count === 1 ? one : many}`;
-
 /**
  * What HQ holds, as far as the viewer sees it: its projects, their Mates and those in no project,
  * and how many of them are online while that is live.
@@ -222,8 +220,8 @@ function holdings(
       0,
     );
   return [
-    counted(structure.apps.length, "project", "projects"),
-    unknown ? "Mates unknown" : counted(mates, "Mate", "Mates"),
+    countWords(structure.apps.length, "project", "projects"),
+    unknown ? "Mates unknown" : countWords(mates, "Mate", "Mates"),
     ...(online === undefined ? [] : [`${String(online)} online`]),
   ].join(" · ");
 }

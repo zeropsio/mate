@@ -6,6 +6,7 @@
  *
  * Pure: the ChatView reads the thread and hands the pieces here.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   isActiveSubagentStatus,
   type AgentPanelModel,
@@ -457,10 +458,12 @@ export function helpersLineStates(
     line.waiting === 0
       ? null
       : line.waitsOn !== null
-        ? `${line.waiting} ${line.waiting === 1 ? "waits" : "wait"} on ${line.waitsOn}`
-        : line.count === 1
-          ? "needs you"
-          : `${line.waiting} ${line.waiting === 1 ? "needs" : "need"} you`;
+        ? `${line.waiting} ${oneOrMany(line.waiting, "waits", "wait")} on ${line.waitsOn}`
+        : oneOrMany(
+            line.count,
+            "needs you",
+            `${line.waiting} ${oneOrMany(line.waiting, "needs", "need")} you`,
+          );
   return [
     waiting,
     line.failed > 0 ? `${line.failed} failed` : null,

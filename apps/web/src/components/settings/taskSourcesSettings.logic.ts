@@ -10,7 +10,7 @@ import {
   type TaskSourceWrite,
 } from "@t3tools/client-runtime/data";
 import type { AutomatedModel } from "@t3tools/shared/openCodeKeyProviders";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import type {
   HqScheduleRule,
@@ -120,7 +120,7 @@ const dollars = (amount: number) =>
   Number.isInteger(amount) ? `$${String(amount)}` : `$${amount.toFixed(2)}`;
 
 export function limitsLine(limits: Pick<HqTaskLimitsView, "minutes" | "costUsd">): string {
-  const minutes = `${String(limits.minutes)} ${limits.minutes === 1 ? "minute" : "minutes"} of work`;
+  const minutes = `${String(limits.minutes)} ${oneOrMany(limits.minutes, "minute", "minutes")} of work`;
   return limits.costUsd === null
     ? `A task stops after ${minutes}.`
     : `A task stops after ${minutes} or ${dollars(limits.costUsd)} of model use.`;

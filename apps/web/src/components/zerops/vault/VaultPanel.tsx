@@ -23,7 +23,7 @@ import type {
   VaultWrite,
 } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { ChevronDownIcon, EllipsisIcon, PlusIcon, SearchIcon, TextIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -702,9 +702,11 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
                       )}
                       <span className="grow" />
                       <Text className="shrink-0" variant="meta">
-                        {scope.values.length === 1
-                          ? "1 value set by Zerops"
-                          : `${scope.values.length} values set by Zerops`}
+                        {oneOrMany(
+                          scope.values.length,
+                          "1 value set by Zerops",
+                          `${scope.values.length} values set by Zerops`,
+                        )}
                       </Text>
                       <ChevronDownIcon aria-hidden="true" className={VAULT_CHEVRON_CLASS} />
                     </CollapsibleTrigger>

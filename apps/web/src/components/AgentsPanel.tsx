@@ -1,4 +1,5 @@
 /** The conversation's helper calls, and the card of the helper the person opened. */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { useAtomValue } from "@effect/atom-react";
 import type {
   AgentPanelModel,
@@ -650,7 +651,7 @@ export function AgentsPanel({
                   <section
                     key={group.id}
                     tabIndex={-1}
-                    aria-label={group.count === 1 ? "1 helper" : `${group.count} helpers`}
+                    aria-label={oneOrMany(group.count, "1 helper", `${group.count} helpers`)}
                     className="min-w-0 rounded-card focus-visible:outline-ring"
                     data-helper-group={group.id}
                   >

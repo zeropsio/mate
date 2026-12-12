@@ -6,6 +6,7 @@
  * Full (or Hidden, for someone whose role reaches every project) or leave it Unset, then *Add
  * projects*. Nothing is written here: the host keeps the draft and saves it whole.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { FolderIcon, MoreVerticalIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -242,7 +243,7 @@ function ProjectPicker({
       <Separator />
       <div className={PICK_FOOT}>
         <Button disabled={count === 0} onClick={() => onAdd(picks)} size="sm">
-          {count > 1 ? `Add ${count} projects` : "Add projects"}
+          {oneOrMany(count, "Add projects", `Add ${count} projects`)}
         </Button>
       </div>
     </div>

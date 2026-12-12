@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { useAtomValue } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
@@ -552,9 +553,11 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
                 value={selectedCheckout.workspaceRoot}
               />
               <Text className="shrink-0" variant="meta">
-                {selectedCheckoutThreadCount === 1
-                  ? "1 thread"
-                  : `${selectedCheckoutThreadCount} threads`}
+                {oneOrMany(
+                  selectedCheckoutThreadCount,
+                  "1 thread",
+                  `${selectedCheckoutThreadCount} threads`,
+                )}
               </Text>
             </div>
           </div>

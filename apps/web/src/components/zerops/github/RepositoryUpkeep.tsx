@@ -1,4 +1,5 @@
 /** A repository's upkeep, using the same held press and operations as the project row. */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { OperationStopped } from "@t3tools/client-runtime/data";
 import { HqError } from "@t3tools/client-runtime/zerops/hq";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
@@ -363,7 +364,7 @@ export function RepositoryUpkeepView({
               title={`Disconnect ${entry.name} from ${state.destination?.label ?? "its remote"}?`}
             >
               {dependencies.length > 0
-                ? `${dependencies.join(", ")} ${dependencies.length === 1 ? "delivers" : "deliver"} through it. Remove ${dependencies.length === 1 ? "that Git environment" : "those Git environments"} first.`
+                ? `${dependencies.join(", ")} ${oneOrMany(dependencies.length, "delivers", "deliver")} through it. Remove ${oneOrMany(dependencies.length, "that Git environment", "those Git environments")} first.`
                 : remote.via === "app"
                   ? "Mate stops pushing; nothing on GitHub changes."
                   : `Mate stops pushing and forgets the token; nothing on ${new URL(remote.url).host} changes. Revoke the token there if nothing else uses it.`}

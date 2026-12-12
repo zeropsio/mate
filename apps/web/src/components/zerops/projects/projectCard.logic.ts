@@ -10,7 +10,7 @@ import { mergedWorkPlace } from "@t3tools/client-runtime/data";
  * Pure: no React, no clock of its own.
  */
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   addressComing,
   flowStandingLine,
@@ -718,11 +718,13 @@ function setupChangeWaits(pull: FlowPullRequest): boolean {
 export function setupChangeWords(reach: RecipeReach | undefined): string {
   const stages = reach?.stages ?? 0;
   if (stages > 0 && reach?.production === true)
-    return stages > 1
-      ? "Changes how the stages and Production are built"
-      : "Changes how Stage and Production are built";
+    return oneOrMany(
+      stages,
+      "Changes how Stage and Production are built",
+      "Changes how the stages and Production are built",
+    );
   if (stages > 0)
-    return stages > 1 ? "Changes how the stages are built" : "Changes how Stage is built";
+    return oneOrMany(stages, "Changes how Stage is built", "Changes how the stages are built");
   if (reach?.production === true) return "Changes how Production is built";
   return "Changes the project's setup";
 }

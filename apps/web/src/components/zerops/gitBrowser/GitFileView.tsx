@@ -4,6 +4,7 @@
  * what the browser cannot show said with its size. Every link it makes names the commit, never a
  * branch that may move.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { SelectedLineRange } from "@pierre/diffs";
 import { File, Virtualizer } from "@pierre/diffs/react";
 import { noBlame } from "@t3tools/client-runtime/zerops/gitBrowse/blame";
@@ -48,7 +49,7 @@ interface GitFileViewProps {
   readonly hasView: (view: GitView) => boolean;
 }
 
-const lines = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
+const lines = (n: number) => `${n} ${oneOrMany(n, "line", "lines")}`;
 
 const copied = (title: string) => toastManager.add({ type: "success", title });
 const notCopied = (error: unknown) =>

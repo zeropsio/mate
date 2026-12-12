@@ -5,6 +5,7 @@
  *
  * @module data/projections/vaultChanges
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type {
   VaultChange,
   VaultImpact,
@@ -275,7 +276,7 @@ const SIGN: Readonly<Record<VaultChange["kind"], string>> = {
 
 const names = (list: ReadonlyArray<ServiceName>) => list.map((each) => each.hostname).join(", ");
 const reads = (list: ReadonlyArray<ServiceName>) =>
-  `${names(list)} ${list.length === 1 ? "reads" : "read"} it`;
+  `${names(list)} ${oneOrMany(list.length, "reads", "read")} it`;
 
 function impactText(change: VaultChange): string {
   if (change.impact.mateOnly === true)
@@ -287,11 +288,11 @@ function impactText(change: VaultChange): string {
   if (change.kind === "removed")
     return change.impact.literal.length > 0
       ? `restarted ${names(restarted)}; ${impactBefore(change)}`
-      : `restarted ${names(restarted)}, which now ${restarted.length === 1 ? "runs" : "run"} Shared's ${change.key}`;
+      : `restarted ${names(restarted)}, which now ${oneOrMany(restarted.length, "runs", "run")} Shared's ${change.key}`;
   const left = change.impact.restart.filter(
     (service) => !restarted.some((each) => each.serviceId === service.serviceId),
   );
-  const done = `restarted ${names(restarted)}, which ${restarted.length === 1 ? "runs" : "run"} it`;
+  const done = `restarted ${names(restarted)}, which ${oneOrMany(restarted.length, "runs", "run")} it`;
   return left.length === 0 ? done : `${done}; ${reads(left)} — restart ${names(left)}`;
 }
 
@@ -300,7 +301,7 @@ function impactBefore(change: VaultChange): string {
   const { impact, key } = change;
   if (change.kind === "removed") {
     if (impact.literal.length > 0)
-      return `${reads(impact.literal)} — ${impact.literal.length === 1 ? "it now gets" : "they now get"} the literal text \${${key}}; stop using it`;
+      return `${reads(impact.literal)} — ${oneOrMany(impact.literal.length, "it now gets", "they now get")} the literal text \${${key}}; stop using it`;
     if (impact.restart.length > 0)
       return `${reads(impact.restart)} — it runs Shared's ${key} after a restart; restart ${names(impact.restart)}`;
     return impact.partial === true

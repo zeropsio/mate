@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type {
   VaultRevealed,
   VaultScopeRef,
@@ -62,7 +63,7 @@ export function vaultCount(view: VaultView): {
       values: undefined,
     };
   return {
-    words: count === 0 ? "No values yet" : `${count} ${count === 1 ? "value" : "values"}`,
+    words: count === 0 ? "No values yet" : `${count} ${oneOrMany(count, "value", "values")}`,
     values: count,
   };
 }

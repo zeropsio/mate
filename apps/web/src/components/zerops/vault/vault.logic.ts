@@ -14,7 +14,7 @@ import {
   type VaultWrite,
 } from "@t3tools/client-runtime/data";
 import { crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 /** A run of words, some of them a name: a hostname is strong, a key is code. */
 export interface VaultWordPart {
@@ -240,7 +240,7 @@ export function notLiveLine(
   if (restarts.length === 0) return null;
   const count = new Set(restarts.flatMap((item) => item.keys)).size;
   const hosts = listWords(restarts.map((item) => item.hostname));
-  const fact = count === 1 ? "1 value isn't live yet" : `${count} values aren't live yet`;
+  const fact = oneOrMany(count, "1 value isn't live yet", `${count} values aren't live yet`);
   const fix =
     mateName === null ? `restart ${hosts}` : `${mateName} restarts ${hosts} with your next message`;
   return {
@@ -255,7 +255,7 @@ export const RESTART_CONFIRM = (host: string) =>
 // ── what a write means ──────────────────────────────────────────────────────
 
 const reads = (hosts: ReadonlyArray<string>) =>
-  `${listWords(hosts)} ${hosts.length > 1 ? "read" : "reads"} it`;
+  `${listWords(hosts)} ${oneOrMany(hosts.length, "reads", "read")} it`;
 
 /**
  * The line under a saved row: who runs the previous value, or that nothing reads it yet. Nothing
@@ -299,7 +299,7 @@ export function reviewLine(
       consequence:
         hosts.length === 0
           ? "nothing reads it"
-          : `${reads(hosts)} — ${hosts.length > 1 ? "they" : "it"} would get the literal text`,
+          : `${reads(hosts)} — ${oneOrMany(hosts.length, "it", "they")} would get the literal text`,
       guarded: hosts.length > 0,
     };
   }

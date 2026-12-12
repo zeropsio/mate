@@ -114,9 +114,6 @@ export function rowHeading(lane: { readonly id: Lane; readonly name: string }): 
   return lane.id === "stopped" ? undefined : lane.name;
 }
 
-/** "api", "api and web". */
-const REPO_LIST = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });
-
 /**
  * The repositories each change row names beside its title, by its key, where another row on the
  * Board bears the same title: two changes titled alike read apart by where they change code. None
@@ -143,7 +140,7 @@ export function sharedTitleParts(
   for (const item of items) {
     if (item.kind !== "change" || (count.get(titleOf(item)) ?? 0) < 2) continue;
     const repos = item.change.pull.repos.map(({ repo }) => repo);
-    if (repos.length > 0) parts.set(item.key, REPO_LIST.format(repos));
+    if (repos.length > 0) parts.set(item.key, listWords(repos));
   }
   return parts;
 }

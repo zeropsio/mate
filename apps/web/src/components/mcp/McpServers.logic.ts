@@ -9,6 +9,7 @@
  * `configured` (the agent has it but cannot say how it does) is quiet: it is
  * neither a warning nor a disagreement with an agent that can tell.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   mcpSignInPageRefusal,
   MCP_APP_REDIRECTS,
@@ -413,7 +414,7 @@ function rowRight(input: {
         words:
           input.toolCount === 0
             ? "Ready"
-            : `${String(input.toolCount)} ${input.toolCount === 1 ? "tool" : "tools"}`,
+            : `${String(input.toolCount)} ${oneOrMany(input.toolCount, "tool", "tools")}`,
         tone: "ok",
       };
     case "needs-auth":

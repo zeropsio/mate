@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { Alert } from "~/components/ui/alert";
 import { CollectionRead } from "../CollectionRead";
 import { collectionPresentation } from "../../state/query";
@@ -116,9 +117,11 @@ function formatDurationMicros(value: number): string {
 function formatSampleInterval(valueMs: number): string {
   if (valueMs < 1_000) return `${Math.max(0, Math.round(valueMs))} ms`;
   const seconds = valueMs / 1_000;
-  return `${seconds.toLocaleString(undefined, { maximumFractionDigits: 1 })} ${
-    seconds === 1 ? "second" : "seconds"
-  }`;
+  return `${seconds.toLocaleString(undefined, { maximumFractionDigits: 1 })} ${oneOrMany(
+    seconds,
+    "second",
+    "seconds",
+  )}`;
 }
 
 function processIdentityKey(process: ResourceTelemetryProcess): string {
@@ -273,7 +276,7 @@ function AggregateCard({
           {label}
         </div>
         <Badge>
-          {aggregate.processCount} {aggregate.processCount === 1 ? "process" : "processes"}
+          {aggregate.processCount} {oneOrMany(aggregate.processCount, "process", "processes")}
         </Badge>
       </div>
       <div className="mt-3.5 grid grid-cols-2 gap-x-4 gap-y-2.5">

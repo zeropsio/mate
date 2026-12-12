@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
 import { type CSSProperties, use, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
@@ -96,10 +97,10 @@ export function QueuedMessageTimelineRow({
           <div className={cn("text-secondary-label text-caption", text.length > 0 && "mt-1.5")}>
             {[
               attachmentCount > 0
-                ? `${attachmentCount} attachment${attachmentCount === 1 ? "" : "s"}`
+                ? `${attachmentCount} attachment${oneOrMany(attachmentCount, "", "s")}`
                 : null,
               contextCount > 0
-                ? `${contextCount} context item${contextCount === 1 ? "" : "s"}`
+                ? `${contextCount} context item${oneOrMany(contextCount, "", "s")}`
                 : null,
             ]
               .filter(Boolean)

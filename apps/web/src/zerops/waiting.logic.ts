@@ -1,4 +1,5 @@
 /** Words and action targets for the web's Needs you rows. */
+import { oneOrMany, listWords } from "@t3tools/shared/listWords";
 import { mateStartQuestion } from "@t3tools/client-runtime/zerops";
 import {
   crewNeedAct,
@@ -244,12 +245,12 @@ export function reviewWork(counts: WaitingReviewCounts | undefined): {
 } {
   const { drafts, changes } = counts ?? { drafts: 0, changes: 1 };
   if (drafts + changes === 1) {
-    return { words: drafts === 1 ? "draft" : "change", single: true };
+    return { words: oneOrMany(drafts, "draft", "change"), single: true };
   }
   const parts = [];
-  if (drafts > 0) parts.push(`${String(drafts)} ${drafts === 1 ? "draft" : "drafts"}`);
-  if (changes > 0) parts.push(`${String(changes)} ${changes === 1 ? "change" : "changes"}`);
-  return { words: parts.join(" and "), single: false };
+  if (drafts > 0) parts.push(`${String(drafts)} ${oneOrMany(drafts, "draft", "drafts")}`);
+  if (changes > 0) parts.push(`${String(changes)} ${oneOrMany(changes, "change", "changes")}`);
+  return { words: listWords(parts), single: false };
 }
 
 /** What waits, in its leading words: the menu's line, a card's and a page's say these first. */

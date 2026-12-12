@@ -1,6 +1,6 @@
 /** Reviews for releases, rollbacks and crew tasks. Change actions come from HQ standing. */
 import { tokenExpiryLabel, type HqRepoRemote } from "@t3tools/shared/hqChanges";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 import { problemsFix } from "./hq/problems.ts";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
@@ -158,9 +158,9 @@ export function reviewAge(at: string, now: number): string | undefined {
   if (Number.isNaN(then)) return undefined;
   const minutes = Math.floor((now - then) / 60_000);
   if (minutes < 1) return "Just now";
-  if (minutes < 60) return `${String(minutes)} ${minutes === 1 ? "minute" : "minutes"} ago`;
+  if (minutes < 60) return `${String(minutes)} ${oneOrMany(minutes, "minute", "minutes")} ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 48) return `${String(hours)} ${hours === 1 ? "hour" : "hours"} ago`;
+  if (hours < 48) return `${String(hours)} ${oneOrMany(hours, "hour", "hours")} ago`;
   return `${String(Math.floor(hours / 24))} days ago`;
 }
 
@@ -483,9 +483,11 @@ function releaseVerdictOf(input: ReleaseReviewInput, back: string | undefined): 
       const what = `Production's release ${tag} failed${
         services.length === 0
           ? ""
-          : services.length === 1
-            ? ` in ${services[0]}'s deploy`
-            : ` in the deploys of ${listWords(services)}`
+          : oneOrMany(
+              services.length,
+              ` in ${services[0]}'s deploy`,
+              ` in the deploys of ${listWords(services)}`,
+            )
       }`;
       const error = outcome.error ?? outcome.detail;
       // "The deploy of api failed 2 minutes ago: <the platform's words>" — HQ's, where it said any.

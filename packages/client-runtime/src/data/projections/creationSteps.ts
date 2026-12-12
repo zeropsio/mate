@@ -39,7 +39,7 @@ export interface CreationRead {
 
 /** The request id a creation's step is recorded under: its first attempt, then `#2`, `#3`… */
 export function creationStepId(creationId: string, step: CreationStep, attempt: number): string {
-  return attempt <= 1 ? `${creationId}:${step}` : `${creationId}:${step}#${attempt}`;
+  return attempt <= FIRST_ATTEMPT ? `${creationId}:${step}` : `${creationId}:${step}#${attempt}`;
 }
 
 /** The newest attempt recorded of a step, and its record: none where none was. */
@@ -57,6 +57,7 @@ function newestAttempt(
 }
 
 const STEPS: ReadonlyArray<CreationStep> = ["app", "birth"];
+const FIRST_ATTEMPT = 1;
 
 export const creationSteps: Projection<
   { readonly orgId: string; readonly creationId: string },

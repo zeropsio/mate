@@ -9,7 +9,7 @@ import {
   type VaultValue,
   type VaultView,
 } from "@t3tools/client-runtime/data";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   MANAGED_WORDS,
   RUNTIME_WORDS,
@@ -485,7 +485,7 @@ export function unsetTitle(unset: ReadonlyArray<VaultEntry>): string {
   if (groups.size === 1 && only !== undefined && only.id !== "other") {
     return `${only.title} isn't set up yet`;
   }
-  return unset.length === 1 ? "1 value isn't set yet" : `${unset.length} values aren't set yet`;
+  return oneOrMany(unset.length, "1 value isn't set yet", `${unset.length} values aren't set yet`);
 }
 
 /**

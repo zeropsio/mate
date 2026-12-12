@@ -1,4 +1,5 @@
 /** A tab's or the strip's horizontal extent, in one coordinate space. */
+import { oneOrMany } from "@t3tools/shared/listWords";
 interface HorizontalExtent {
   readonly left: number;
   readonly right: number;
@@ -17,7 +18,7 @@ export function tabsOutOfView<Id extends string>(
 
 /** The overflow menu's name: how many tabs the strip cuts off. Its face says "3 more". */
 export function hiddenTabsLabel(count: number): string {
-  return count === 1 ? "1 more tab" : `${count} more tabs`;
+  return oneOrMany(count, "1 more tab", `${count} more tabs`);
 }
 
 /** The room between two tabs (the strip's `gap-1`). */

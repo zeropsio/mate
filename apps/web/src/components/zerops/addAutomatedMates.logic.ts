@@ -11,7 +11,7 @@ import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import { MATE_SHAPE_OF_TINT, MATE_TINT_IDS, type MateTintId } from "@t3tools/shared/brand";
 import type { HqTaskLimitsView } from "@t3tools/shared/hqIntake";
 import type { HqNavigationIntake } from "@t3tools/shared/hqStream";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   automatedModelOf,
   automatedModelOffer,
@@ -32,7 +32,7 @@ export function addAutomatedTitle(groupName: string): string {
 }
 
 export function addAutomatedButton(count: number): string {
-  return count === 1 ? "Add 1 automated Mate" : `Add ${String(count)} automated Mates`;
+  return oneOrMany(count, "Add 1 automated Mate", `Add ${String(count)} automated Mates`);
 }
 
 /**
@@ -152,9 +152,10 @@ export function automatedSourcesWords(reads: AutomatedSourceReads): AutomatedSou
   const discord = held(reads.discord)?.channel;
   if (discord != null) parts.push(`#${discord.channel} on Discord`);
   const webhooks = held(reads.webhooks)?.length ?? 0;
-  if (webhooks > 0) parts.push(webhooks === 1 ? "a webhook" : `${String(webhooks)} webhooks`);
+  if (webhooks > 0) parts.push(oneOrMany(webhooks, "a webhook", `${String(webhooks)} webhooks`));
   const schedules = held(reads.schedules)?.length ?? 0;
-  if (schedules > 0) parts.push(schedules === 1 ? "a schedule" : `${String(schedules)} schedules`);
+  if (schedules > 0)
+    parts.push(oneOrMany(schedules, "a schedule", `${String(schedules)} schedules`));
   if (parts.length === 0) return { kind: "none" };
   return {
     kind: "named",
@@ -167,8 +168,8 @@ export function automatedSourcesWords(reads: AutomatedSourceReads): AutomatedSou
  * sentence the dialog holds room for (`withheld`'s, a line long), so the paragraph never grows.
  */
 export function automatedSourcesSentence(count: number, sources: AutomatedSources) {
-  const they = count === 1 ? "It" : "They";
-  const takes = count === 1 ? "takes" : "take";
+  const they = oneOrMany(count, "It", "They");
+  const takes = oneOrMany(count, "takes", "take");
   switch (sources.kind) {
     case "none":
       return { text: "No sources of tasks yet. Add one on the", board: true };
@@ -206,8 +207,8 @@ export function automatedWhatTheyDo(input: {
   readonly key: AutomatedKeyState;
   readonly limits: HqTaskLimitsView | undefined;
 }): ReadonlyArray<string> {
-  const they = input.count === 1 ? "It" : "They";
-  const runs = input.count === 1 ? "runs" : "run";
+  const they = oneOrMany(input.count, "It", "They");
+  const runs = oneOrMany(input.count, "runs", "run");
   const sentences: Array<string> = [];
   const model = automatedModelWords(input.limits?.model);
   const limits = input.limits;
@@ -229,10 +230,10 @@ export function automatedWhatTheyDo(input: {
 
 /** What happens once they are added: up in minutes, then the first task waiting. */
 export function automatedNext(count: number, recipe: NewMateRecipe): string {
-  const they = count === 1 ? "It comes" : "They come";
-  const take = count === 1 ? "takes" : "take";
+  const they = oneOrMany(count, "It comes", "They come");
+  const take = oneOrMany(count, "takes", "take");
   return recipe === "recipe"
-    ? `${they} up in about 2–4 minutes, set${count === 1 ? "s" : ""} up development in up to 15 more, then ${take} the first task waiting.`
+    ? `${they} up in about 2–4 minutes, set${oneOrMany(count, "s", "")} up development in up to 15 more, then ${take} the first task waiting.`
     : `${they} up in about 2–4 minutes and ${take} the first task waiting.`;
 }
 

@@ -5,6 +5,7 @@
  * environment's deploy key), which goes on without this page and leaves the list once done. A Mate
  * whose owner is the member, or no active member, needs the viewer to pick who gets it.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { HqTakeOverItem, HqTakeOverStarted } from "@t3tools/shared/hqTakeOver";
 import type { MemberTakeOverRead } from "@t3tools/client-runtime/data";
 import { useState } from "react";
@@ -166,11 +167,11 @@ export function MemberTakeOverView({
           )}
           {list.list.otherTokens > 0 ? (
             <Failure
-              cause={`${
-                list.list.otherTokens === 1
-                  ? "They made 1 other token HQ does not use"
-                  : `They made ${list.list.otherTokens} other tokens HQ does not use`
-              }; Zerops refuses the removal until it is deleted in Platform.`}
+              cause={`${oneOrMany(
+                list.list.otherTokens,
+                "They made 1 other token HQ does not use",
+                `They made ${list.list.otherTokens} other tokens HQ does not use`,
+              )}; Zerops refuses the removal until it is deleted in Platform.`}
               role="status"
               size="line"
             />

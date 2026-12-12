@@ -1,10 +1,9 @@
+import { listWords } from "@t3tools/shared/listWords";
 import type { HqMergeRefusal } from "@t3tools/shared/hqChanges";
 
 import { changeReference } from "./baseNote.ts";
 
 type TitleOf = (number: number) => string | undefined;
-
-const andList = new Intl.ListFormat("en", { type: "conjunction" });
 
 /** HQ's merge reasons (its protocol, Merge), each said once. */
 const reasonWords: Readonly<Record<string, (changes: string, many: boolean) => string>> = {
@@ -100,7 +99,7 @@ export function mergeRefusalWords(
       : own(reasonWords, refusal.reason);
   if (refusal === undefined || words === undefined) return undefined;
   const numbers = refusal.changes ?? [];
-  const changes = andList.format(numbers.map((number) => changeReference(number, titleOf)));
+  const changes = listWords(numbers.map((number) => changeReference(number, titleOf)));
   const cause = refusal.cause === undefined ? undefined : causeWords(refusal.cause);
   return [words(changes === "" ? "another change" : changes, numbers.length > 1), cause]
     .filter(Boolean)
@@ -136,4 +135,4 @@ export function mergedInWords(
 }
 
 /** Repositories named in one line: `api`, `api and web`. */
-export const repoListWords = (repos: ReadonlyArray<string>): string => andList.format(repos);
+export const repoListWords = (repos: ReadonlyArray<string>): string => listWords(repos);

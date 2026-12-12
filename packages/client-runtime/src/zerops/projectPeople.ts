@@ -11,7 +11,7 @@
  * Pure: the member list, the grants and whose each Mate is arrive read.
  */
 import type { HqAccessChange } from "./hq/index.ts";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { zeropsRoleWords, type ZeropsOrganizationMember, zeropsInitials } from "./index.ts";
 import { appAccessActions } from "./appAccess.ts";
 import {
@@ -452,7 +452,7 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
       line: [
         ...(pending ? ["Invited · not joined yet"] : []),
         ...(said === null ? [] : [said]),
-        ...(mateCount === 0 ? [] : [mateCount === 1 ? "1 Mate" : `${mateCount} Mates`]),
+        ...(mateCount === 0 ? [] : [oneOrMany(mateCount, "1 Mate", `${mateCount} Mates`)]),
       ].join(" · "),
       level,
       note: level === "hidden" ? hiddenNote(judged) : null,

@@ -5,6 +5,7 @@
  *
  * A pure view like `ProjectAccessChips`: the draft (`ProjectAccessDraft`) keeps every choice.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { PlusIcon, SearchIcon, XIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
@@ -238,9 +239,7 @@ function AddPeopleCard({
         <Button disabled={picks.length === 0} onClick={() => onAdd(picks)} size="sm">
           {picks.length === 0
             ? "Add people"
-            : picks.length === 1
-              ? "Add 1 person"
-              : `Add ${String(picks.length)} people`}
+            : oneOrMany(picks.length, "Add 1 person", `Add ${String(picks.length)} people`)}
         </Button>
       </div>
     </Card>

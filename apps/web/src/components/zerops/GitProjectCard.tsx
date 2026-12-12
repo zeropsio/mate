@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { ChevronRightIcon, FileCogIcon, FolderGit2Icon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import {
@@ -70,9 +71,11 @@ export function gitGroupFacts(group: GitGroup): string {
   const count =
     group.repositoryCount === 0
       ? "No code repository"
-      : group.repositoryCount === 1
-        ? "1 repository"
-        : `${String(group.repositoryCount)} repositories`;
+      : oneOrMany(
+          group.repositoryCount,
+          "1 repository",
+          `${String(group.repositoryCount)} repositories`,
+        );
   return count + (group.size.complete ? ` · ${formatStorageBytes(group.size.bytes)}` : "");
 }
 

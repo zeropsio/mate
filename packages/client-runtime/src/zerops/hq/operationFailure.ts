@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 import { CHIEF_ALREADY_REGISTERED, zeropsRefusedWords } from "./refusals.ts";
 
@@ -247,7 +248,7 @@ export function operationFailureWords(failure: HqOperationFailure): string {
     const restart = deployTokenWords !== undefined && failure.code !== TOKEN_DELETE_REFUSED;
     const ids = deployTokenIds(failure);
     if (ids.length > 0) {
-      const token = ids.length === 1 ? "token" : "tokens";
+      const token = oneOrMany(ids.length, "token", "tokens");
       const next = restart ? ", then start it again." : ".";
       return `${words} Delete ${token} ${ids.join(", ")} in Platform${next}`;
     }

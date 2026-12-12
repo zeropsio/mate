@@ -27,7 +27,7 @@
  * @module projectAttention
  */
 
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import type { FlowPullRequest } from "./projectFlow.ts";
 import { flowStandingLine } from "./mateNextStep.ts";
 
@@ -157,7 +157,7 @@ export function changesNotLive(count: number, atLeast: boolean, changeCount?: nu
 /** How many changes: `1 change`, `12 changes`, `10000+ changes` where HQ stopped counting. */
 export function changesCountWords(count: number, atLeast: boolean, changeCount?: number): string {
   if (changeCount !== undefined) {
-    const changes = `${changeCount} ${changeCount === 1 ? "change" : "changes"}`;
+    const changes = `${changeCount} ${oneOrMany(changeCount, "change", "changes")}`;
     const commits = `${count}${atLeast ? "+" : ""} ${count === 1 && !atLeast ? "commit" : "commits"}`;
     return `${changes} · ${commits}`;
   }
@@ -170,7 +170,7 @@ export function changesCountWords(count: number, atLeast: boolean, changeCount?:
  * waiting.
  */
 export function cannotTellWhatRuns(services: ReadonlyArray<string>): string {
-  return `Can't tell what ${listWords(services)} ${services.length === 1 ? "runs" : "run"}`;
+  return `Can't tell what ${listWords(services)} ${oneOrMany(services.length, "runs", "run")}`;
 }
 
 /**

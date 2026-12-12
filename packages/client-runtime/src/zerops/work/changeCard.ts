@@ -8,6 +8,7 @@
  * has no line; a failure's cause stands first. One derivation over the moment `changeWorkProcess`
  * stood and the stop `cardStanding` gave it; the card draws this answer and decides nothing.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { changePressWords } from "../applicationLadder.ts";
 import { CHANGE_SITES_WORDS, placedSites, type ChangeSites } from "../changeSites.ts";
 import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
@@ -192,9 +193,11 @@ export const CHANGE_CARD_WORDS = {
   stageCheckLabel: "Checking its stage",
   /** One step of it: its parts by name, counted, only where there are several to tell apart. */
   stageCheckStep: (part: string, index: number, total: number) =>
-    total === 1
-      ? "Checking its stage"
-      : `Checking its stage · ${part} · ${String(index + 1)} of ${String(total)}`,
+    oneOrMany(
+      total,
+      "Checking its stage",
+      `Checking its stage · ${part} · ${String(index + 1)} of ${String(total)}`,
+    ),
   /**
    * The check as the person names what it builds: the Preview, never one part's service; parts
    * by name, counted, only where there are several to tell apart. A recheck HQ started because a

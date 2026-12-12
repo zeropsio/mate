@@ -3,6 +3,7 @@
  *
  * @module data/projections/place/placeAnswers
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { projectRepositories } from "../project/index.ts";
@@ -10,9 +11,11 @@ import type { PlaceAnswer, PlaceAnswersRead } from "./index.ts";
 
 /** A Stage's source line: its branch, and its repositories where it builds from several. */
 function sourceLine(branch: string, repositories: ReadonlyArray<{ readonly name: string }>) {
-  return repositories.length > 1
-    ? `${branch} branch in ${repositories.map(({ name }) => name).join(", ")}`
-    : `${branch} branch`;
+  return oneOrMany(
+    repositories.length,
+    `${branch} branch`,
+    `${branch} branch in ${repositories.map(({ name }) => name).join(", ")}`,
+  );
 }
 
 /** Each place's key and a Stage's source line; empty until HQ told the environments. */

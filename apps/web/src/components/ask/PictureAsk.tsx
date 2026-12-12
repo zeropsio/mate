@@ -5,6 +5,7 @@
  * from the conversation, so a reload shows the same: answered, or passed once the person wrote
  * about something else, it shrinks to its title and one line, with nothing left to press.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { createContext, type ReactNode, use, useMemo, useRef, useState } from "react";
@@ -123,7 +124,7 @@ function PictureAskCard({
     next === undefined
       ? {
           kind: "done",
-          words: steps > 1 ? `${steps} pictures sent to ${name}` : `Sent to ${name}`,
+          words: oneOrMany(steps, `Sent to ${name}`, `${steps} pictures sent to ${name}`),
           told: null,
         }
       : passed.has(ask.key)

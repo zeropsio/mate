@@ -14,7 +14,7 @@ import { CheckIcon, ChevronRightIcon, CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
 import { isProduction } from "../../ask/ask.logic";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { AskCard, AskFooter } from "../../ask/AskCard";
 import { MateMark } from "../../MateMark";
 import { DnsRecords } from "../addresses/DnsRecords";
@@ -120,7 +120,7 @@ export interface ProposalCardProps {
 
 /** Readers that run nothing now, said before the press: nothing restarts them. */
 const notRunningWords = (hosts: ReadonlyArray<string>): string =>
-  `${listWords(hosts)} ${hosts.length === 1 ? "runs" : "run"} nothing now, so ${hosts.length === 1 ? "it reads" : "they read"} it when ${hosts.length === 1 ? "it next starts" : "they next start"}.`;
+  `${listWords(hosts)} ${oneOrMany(hosts.length, "runs", "run")} nothing now, so ${oneOrMany(hosts.length, "it reads", "they read")} it when ${oneOrMany(hosts.length, "it next starts", "they next start")}.`;
 
 /** A secret value is never drawn: the card says it is hidden. */
 const HIDDEN_VALUE = "••••••••";

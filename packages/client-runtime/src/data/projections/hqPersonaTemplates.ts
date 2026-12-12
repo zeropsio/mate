@@ -3,6 +3,7 @@
  *
  * @module data/projections/hqPersonaTemplates
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { PersonaTemplate } from "@t3tools/shared/personaTemplates";
 import { personaTemplatesScope } from "../families/hqPersonaTemplates.ts";
 import { PERSONA_TEMPLATE_CONFLICT, personaTemplateIn } from "../operations/hqPersonaTemplates.ts";
@@ -25,7 +26,7 @@ export type OrgPersonaTemplates =
   | { readonly state: "failed"; readonly failure: string };
 
 const unreadableWords = (count: number) =>
-  hqDisagreesOn(count === 1 ? "a persona template" : `${count} persona templates`);
+  hqDisagreesOn(oneOrMany(count, "a persona template", `${count} persona templates`));
 
 /**
  * Why the organization's templates have not come yet, from its HQ link and their own scope: a

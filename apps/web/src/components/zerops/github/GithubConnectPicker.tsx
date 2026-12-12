@@ -15,6 +15,7 @@
  * press, a card's starts with it, as every ask's does, and ends in what the card adds
  * (`footerEnd`: its *Not now*).
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useProjection } from "~/zerops/accountData";
@@ -882,13 +883,13 @@ function pickStep(
     </InlineButton>
   );
   const returnedNote = <ReturnedNote returned={input.returned} />;
-  const several = unanswered === 1 ? "one account" : `${String(unanswered)} accounts`;
+  const several = oneOrMany(unanswered, "one account", `${String(unanswered)} accounts`);
   const notes = (
     <>
       {unanswered === 0 ? null : (
         <Text render={<p />} variant="note">
-          GitHub didn't answer about {several}, so {unanswered === 1 ? "its" : "their"} repositories
-          aren't listed. {tryAgain}
+          GitHub didn't answer about {several}, so {oneOrMany(unanswered, "its", "their")}{" "}
+          repositories aren't listed. {tryAgain}
         </Text>
       )}
       <WaitingAccounts accounts={waiting} />
@@ -997,7 +998,7 @@ function pickStep(
         {freshHere === 0 || account === null ? null : (
           <Alert surface="tint" variant="success">
             {account.account} is added ·{" "}
-            {freshHere === 1 ? "1 new repository" : `${String(freshHere)} new repositories`}
+            {oneOrMany(freshHere, "1 new repository", `${String(freshHere)} new repositories`)}
           </Alert>
         )}
         <div aria-label="GitHub account" className="flex flex-wrap gap-1.5" role="group">
@@ -1116,8 +1117,8 @@ function ReturnedNote({ returned }: { readonly returned: "requested" | "waiting"
 function WaitingAccounts({ accounts }: { readonly accounts: ReadonlyArray<string> }) {
   return accounts.length === 0 ? null : (
     <Text render={<p />} variant="note">
-      {accounts.join(", ")} {accounts.length === 1 ? "waits" : "wait"} for an Owner or Admin's OK in
-      Settings › Automation.
+      {accounts.join(", ")} {oneOrMany(accounts.length, "waits", "wait")} for an Owner or Admin's OK
+      in Settings › Automation.
     </Text>
   );
 }

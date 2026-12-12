@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useCallback, useEffect } from "react";
 
@@ -351,7 +352,7 @@ export function useComposerStash({
         toastManager.add({
           type: "warning",
           title: "Stashed images did not attach",
-          description: `That prompt was restored or deleted before ${kept.length} image${kept.length === 1 ? "" : "s"} finished saving. Re-attach ${kept.length === 1 ? "it" : "them"} if you still need ${kept.length === 1 ? "it" : "them"}.`,
+          description: `That prompt was restored or deleted before ${kept.length} image${oneOrMany(kept.length, "", "s")} finished saving. Re-attach ${oneOrMany(kept.length, "it", "them")} if you still need ${oneOrMany(kept.length, "it", "them")}.`,
           data: { hideCopyButton: true },
         });
       }

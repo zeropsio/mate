@@ -1,3 +1,4 @@
+import { listWords } from "@t3tools/shared/listWords";
 import {
   operationFailureWords,
   updateHeld,
@@ -70,9 +71,11 @@ function offerOf(answer: UpdateWord) {
   const mate = answer?.available === true ? answer.latest : null;
   const zcp = answer?.zcp?.behind === true && answer.zcp.latest !== "" ? answer.zcp.latest : null;
   if (mate === null && zcp === null && answer?.restart?.needed !== true) return null;
-  const name = [mate, zcp === null ? null : `Zerops Control Plane ${zcp}`]
-    .filter((version) => version !== null)
-    .join(" and ");
+  const name = listWords(
+    [mate, zcp === null ? null : `Zerops Control Plane ${zcp}`].filter(
+      (version) => version !== null,
+    ),
+  );
   const restart: MateRestartTarget | undefined =
     answer?.restart?.needed === true
       ? { ...(mate === null ? {} : { mate }), ...(zcp === null ? {} : { zcp }) }

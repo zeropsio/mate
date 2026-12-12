@@ -1,3 +1,4 @@
+import { oneOrMany, listWords } from "@t3tools/shared/listWords";
 import type { HqChangePress, HqMergeRoute } from "@t3tools/shared/hqChanges";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import type { HqDraftModeValue } from "@t3tools/shared/hqModes";
@@ -83,7 +84,6 @@ export const PREVIEW_BUILD_MAY_FINISH = "A build already started may still finis
 
 const askToMergeLabel = <Name extends string>(name: Name) => `Ask ${name} to merge` as const;
 export const ASK_TO_MERGE = askToMergeLabel("a merger");
-const andList = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
 /** Whether a change merges through a GitHub pull request in one of its repositories: HQ's merge routes say, nothing else. */
 export function changeUsesGithub(change: {
@@ -175,20 +175,20 @@ export function changePressWords(
           : `Create ${what} and release ${tag.replace(/^Release /u, "")}`;
       if (gitRelease !== undefined) {
         const { branch, destinations } = gitRelease;
-        const next = destinations.length === 1 ? "that repository" : "those repositories";
+        const next = oneOrMany(destinations.length, "that repository", "those repositories");
         return {
           label,
-          sentence: `Mate pushes ${andList.format(destinations)}. What happens next is up to ${next}. Only Mate may write to ${branch}; a commit made there any other way stops Mate's pushes until you settle it.`,
+          sentence: `Mate pushes ${listWords(destinations)}. What happens next is up to ${next}. Only Mate may write to ${branch}; a commit made there any other way stops Mate's pushes until you settle it.`,
         };
       }
       return {
         label,
         sentence:
           services !== undefined
-            ? `Tags main as ${tag}. Production redeploys ${andList.format(services)} from it.`
+            ? `Tags main as ${tag}. Production redeploys ${listWords(services)} from it.`
             : carries === undefined
               ? undefined
-              : `Puts ${tag} on production: ${String(carries)} merged ${carries === 1 ? "change" : "changes"}.`,
+              : `Puts ${tag} on production: ${String(carries)} merged ${oneOrMany(carries, "change", "changes")}.`,
       };
     }
     case "step-by-step":

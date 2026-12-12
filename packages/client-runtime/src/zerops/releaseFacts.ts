@@ -15,7 +15,7 @@
  */
 
 import type { ReleaseRollout } from "@t3tools/shared/hqRelease";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import type { GroupEnvironmentRowInput } from "./groupDeploys.ts";
 import { formatRunClock } from "./runClock.ts";
@@ -277,9 +277,11 @@ export function releaseOutcomeOf(input: {
           ? (failure.error ?? "HQ refused the release")
           : services.length === 0
             ? "Its production deploy failed"
-            : services.length === 1
-              ? `The deploy of ${services[0]} failed`
-              : `The deploys of ${listWords(services)} failed`,
+            : oneOrMany(
+                services.length,
+                `The deploy of ${services[0]} failed`,
+                `The deploys of ${listWords(services)} failed`,
+              ),
       ...(failure.kind === "refused" || failure.error === undefined
         ? {}
         : { error: failure.error }),

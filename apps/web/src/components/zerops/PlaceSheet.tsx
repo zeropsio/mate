@@ -5,6 +5,7 @@
  * creates and costs said in them, a note under it where there is one, then why the button waits or
  * why HQ refused the last press beside its one button.
  */
+import { listWords } from "@t3tools/shared/listWords";
 import { useRef, type ReactNode } from "react";
 
 import type { PutLiveService } from "~/zerops/putLive.logic";
@@ -34,11 +35,9 @@ const STOP =
 export const STOP_TITLE = "text-body font-medium text-foreground text-pretty";
 export const STOP_LINE = "text-body leading-4.5 text-muted-foreground text-pretty";
 
-const LIST = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });
-
 /** Each part by its name and what it runs: "api (Bun 1.4) and db (PostgreSQL 18) · billed by Zerops". */
 const createsLine = (services: ReadonlyArray<PutLiveService>) =>
-  `${LIST.format(services.map((service) => `${service.hostname} (${service.kind})`))} · billed by Zerops`;
+  `${listWords(services.map((service) => `${service.hostname} (${service.kind})`))} · billed by Zerops`;
 
 export function PlaceSheet({
   surface,

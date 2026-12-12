@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { Atom } from "effect/reactivity";
 import {
   changeWorkKey,
@@ -1863,7 +1864,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           className={`${QUIET_LINE} flex items-center gap-1.5`}
           data-zerops-surface="sidebar-platform-label"
         >
-          <span className="truncate">{`${String(platformRows.length)} Platform ${platformRows.length === 1 ? "project" : "projects"}`}</span>
+          <span className="truncate">{`${String(platformRows.length)} Platform ${oneOrMany(platformRows.length, "project", "projects")}`}</span>
           {onShowPlatformProjects === undefined ? null : (
             <>
               <span aria-hidden="true">·</span>
@@ -1957,7 +1958,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               className={`${QUIET_LINE} flex items-center gap-1.5`}
               data-zerops-surface="sidebar-hidden-mates"
             >
-              <span className="truncate">{`${String(hiddenMates)} ${hiddenMates === 1 ? "Mate" : "Mates"} hidden`}</span>
+              <span className="truncate">{`${String(hiddenMates)} ${oneOrMany(hiddenMates, "Mate", "Mates")} hidden`}</span>
               <span aria-hidden="true">·</span>
               <InlineButton
                 data-zerops-surface="sidebar-show-everyone"

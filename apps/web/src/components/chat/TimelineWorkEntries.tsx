@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
 import { CodeBlock } from "~/components/ui/code-block";
 import { memo, use, useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
@@ -102,9 +103,7 @@ export const WorkGroupSection = memo(function WorkGroupSection({
   // Named for assistive technology only: a visible "Work Log" heading over
   // every run of entries was the system describing itself to the person.
   const groupLabel = onlyToolEntries
-    ? nonEmptyEntries.length === 1
-      ? "1 tool call"
-      : `${nonEmptyEntries.length} tool calls`
+    ? oneOrMany(nonEmptyEntries.length, "1 tool call", `${nonEmptyEntries.length} tool calls`)
     : "What the Mate did";
   const GroupContainer = isExpandedToolGroupEntry ? "div" : "section";
 

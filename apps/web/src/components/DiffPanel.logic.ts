@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { checkoutLabel, checkoutPathFor, type CheckoutLease } from "@t3tools/client-runtime/zerops";
 import type { Crewmate, VcsListRefsResult, VcsStatusResult } from "@t3tools/contracts";
 import * as Equal from "effect/Equal";
@@ -97,7 +98,7 @@ export interface DiffChoice {
 export function diffChoiceCount(choice: DiffChoice): string | null {
   if (choice.count === null) return null;
   const noun = choice.scope === "unstaged" ? "file" : "commit";
-  return `${choice.count} ${noun}${choice.count === 1 ? "" : "s"}`;
+  return `${choice.count} ${noun}${oneOrMany(choice.count, "", "s")}`;
 }
 
 /**

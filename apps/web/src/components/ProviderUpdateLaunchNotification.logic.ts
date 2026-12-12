@@ -9,7 +9,7 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 export type ProviderUpdateCandidate = ServerProvider & {
   readonly versionAdvisory: NonNullable<ServerProvider["versionAdvisory"]> & {
@@ -109,9 +109,11 @@ function getProviderUpdatedTitle(provider: Pick<ServerProvider, "driver" | "vers
 }
 
 function getProviderUpdatedDescription(providerCount: number): string {
-  return providerCount === 1
-    ? "New sessions will use the updated provider."
-    : "New sessions will use the updated providers.";
+  return oneOrMany(
+    providerCount,
+    "New sessions will use the updated provider.",
+    "New sessions will use the updated providers.",
+  );
 }
 
 function getProviderFailedUpdateTitle(
@@ -242,7 +244,7 @@ function getProviderUpdateRunningToastView(providerCount: number): ProviderUpdat
   return {
     phase: "running",
     type: "loading",
-    title: providerCount === 1 ? "Updating provider" : "Updating providers",
+    title: oneOrMany(providerCount, "Updating provider", "Updating providers"),
     description: "Running provider update command.",
   };
 }
@@ -254,7 +256,7 @@ export function getProviderUpdateRejectedToastView(
   return {
     phase: "failed",
     type: "error",
-    title: providerCount === 1 ? "Provider update failed" : "Provider updates failed",
+    title: oneOrMany(providerCount, "Provider update failed", "Provider updates failed"),
     description: message,
   };
 }
@@ -269,7 +271,7 @@ export function getProviderUpdateProgressToastView(input: {
     return {
       phase: "failed",
       type: "error",
-      title: failedProviders.length === 1 ? "Provider update failed" : "Provider updates failed",
+      title: oneOrMany(failedProviders.length, "Provider update failed", "Provider updates failed"),
       description: getFailedProviderUpdateDescription(failedProviders),
     };
   }
@@ -281,13 +283,16 @@ export function getProviderUpdateProgressToastView(input: {
     return {
       phase: "unchanged",
       type: "warning",
-      title:
-        unchangedProviders.length === 1
-          ? "Provider still needs an update"
-          : "Providers still need updates",
-      description: `${formatProviderList(unchangedProviders)} ${
-        unchangedProviders.length === 1 ? "still appears" : "still appear"
-      } outdated. Check provider settings for details.`,
+      title: oneOrMany(
+        unchangedProviders.length,
+        "Provider still needs an update",
+        "Providers still need updates",
+      ),
+      description: `${formatProviderList(unchangedProviders)} ${oneOrMany(
+        unchangedProviders.length,
+        "still appears",
+        "still appear",
+      )} outdated. Check provider settings for details.`,
     };
   }
 
@@ -306,7 +311,7 @@ export function getProviderUpdateProgressToastView(input: {
     return {
       phase: "succeeded",
       type: "success",
-      title: input.providerCount === 1 ? "Provider updated" : "Provider updates finished",
+      title: oneOrMany(input.providerCount, "Provider updated", "Provider updates finished"),
       description: getProviderUpdatedDescription(input.providerCount),
       dismissAfterVisibleMs: PROVIDER_UPDATE_SUCCESS_VISIBLE_MS,
     };
@@ -393,14 +398,16 @@ export function getProviderUpdateSidebarPillView(
         .toSorted()
         .join("|")}`,
       tone: "loading",
-      title:
-        activeProviders.length === 1
-          ? `Updating ${activeProviderName}`
-          : `Updating ${activeProviders.length} providers`,
-      description:
-        activeProviders.length === 1
-          ? `${formatProviderList(activeProviders)} update in progress.`
-          : `${formatProviderList(activeProviders)} updates are in progress.`,
+      title: oneOrMany(
+        activeProviders.length,
+        `Updating ${activeProviderName}`,
+        `Updating ${activeProviders.length} providers`,
+      ),
+      description: oneOrMany(
+        activeProviders.length,
+        `${formatProviderList(activeProviders)} update in progress.`,
+        `${formatProviderList(activeProviders)} updates are in progress.`,
+      ),
     };
   }
 
@@ -448,13 +455,16 @@ export function getProviderUpdateSidebarPillView(
         .toSorted()
         .join("|")}`,
       tone: "warning",
-      title:
-        unchangedProviders.length === 1
-          ? `${unchangedProviderName} still needs an update`
-          : `${unchangedProviders.length} providers still need updates`,
-      description: `${formatProviderList(unchangedProviders)} ${
-        unchangedProviders.length === 1 ? "still appears" : "still appear"
-      } outdated. Review provider settings for details.`,
+      title: oneOrMany(
+        unchangedProviders.length,
+        `${unchangedProviderName} still needs an update`,
+        `${unchangedProviders.length} providers still need updates`,
+      ),
+      description: `${formatProviderList(unchangedProviders)} ${oneOrMany(
+        unchangedProviders.length,
+        "still appears",
+        "still appear",
+      )} outdated. Review provider settings for details.`,
       dismissible: true,
     });
   }

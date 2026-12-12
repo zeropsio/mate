@@ -1,3 +1,4 @@
+import { listWords } from "@t3tools/shared/listWords";
 import type { DevWorkRead } from "@t3tools/client-runtime/data/devWork";
 import type { MateCardState } from "@t3tools/client-runtime/data/mateCard";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
@@ -303,7 +304,7 @@ function MateWork({ groupId, work }: { readonly groupId: string; readonly work: 
 function nameList(names: ReadonlyArray<string>, limit: number, empty: string): string {
   if (names.length === 0) return empty;
   if (names.length <= limit) return names.join(", ");
-  return `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
+  return listWords([...names.slice(0, 3), `${String(names.length - 3)} more`]);
 }
 
 /**

@@ -6,7 +6,7 @@
  * Pure: no React.
  */
 import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import type {
   FlowPullRequest,
   FlowReleaseRow,
@@ -105,7 +105,7 @@ export function changesOfRelease(
 /** "1 more change waits for the next release", under a release on its way. */
 export function laterChangesLine(count: number): string | undefined {
   if (count <= 0) return undefined;
-  return `${String(count)} more ${count === 1 ? "change waits" : "changes wait"} for the next release`;
+  return `${String(count)} more ${oneOrMany(count, "change waits", "changes wait")} for the next release`;
 }
 
 /**
@@ -137,7 +137,7 @@ export function changesWaitingForStage(
 
 export function stageNextTitle(open: ReadonlyArray<FlowPullRequest>, stage: string): string {
   const rows = open.map(flowWorkStep);
-  const said = (count: number) => `${String(count)} ${count === 1 ? "change" : "changes"}`;
+  const said = (count: number) => `${String(count)} ${oneOrMany(count, "change", "changes")}`;
   const asking = rows.filter((step) => step.waits).length;
   // Ready to merge is the merger's word, and HQ asks the merger: a change no ask names is open.
   return asking > 0 ? `${said(asking)} waiting on you for ${stage}` : `${said(open.length)} open`;

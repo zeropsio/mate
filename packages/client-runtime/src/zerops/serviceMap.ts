@@ -30,6 +30,7 @@
  *
  * A stage folded into its dev partner has no row of its own.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type {
   ZeropsDevServer,
   ZeropsLease,
@@ -240,7 +241,7 @@ const withCpuMode = (mode: string | undefined) =>
 export const MATE_COMPUTER = "Mate computer";
 
 const containers = (count: number) =>
-  `${String(count)} ${count === 1 ? "container" : "containers"}`;
+  `${String(count)} ${oneOrMany(count, "container", "containers")}`;
 
 /**
  * How a service scales, from its autoscaling envelope (`currentAutoscaling`): the containers it
@@ -302,7 +303,7 @@ export function zeropsServiceMetrics(
   return [
     {
       id: "containers",
-      label: usage?.containers === 1 ? "container" : "containers",
+      label: oneOrMany(usage?.containers ?? 0, "container", "containers"),
       ...(usage === undefined ? {} : { value: String(usage.containers) }),
       ...withRange(scaling?.containers),
     },

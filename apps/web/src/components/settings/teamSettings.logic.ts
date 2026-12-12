@@ -25,7 +25,7 @@ import {
   type TeamRole,
 } from "@t3tools/client-runtime/zerops/teamRoles";
 import { asOrgRole, ZEROPS_ACTIVE_MEMBER_STATUS } from "@t3tools/shared/zeropsRoles";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import { memberPicture } from "@t3tools/client-runtime/zerops/memberPicture";
 import { UNREADABLE } from "@t3tools/client-runtime/zerops/projectPeople";
@@ -270,7 +270,7 @@ export function teamPeople(input: TeamInput): TeamView {
 function teamCount(people: ReadonlyArray<TeamPerson>): string {
   const invited = people.filter(({ pending }) => pending).length;
   const joined = people.length - invited;
-  const counted = joined === 1 ? "1 person" : `${joined} people`;
+  const counted = oneOrMany(joined, "1 person", `${joined} people`);
   return invited === 0 ? counted : `${counted} · ${invited} invited`;
 }
 

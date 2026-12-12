@@ -2,6 +2,7 @@
  * The repository's search page at the commit its branch, tag or commit names: a file by name
  * (the finder) or lines by content (`git grep` on HQ), each match opening its file at its line.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { grepFiles } from "@t3tools/client-runtime/zerops/gitBrowse/grep";
 import { GitPath } from "@t3tools/shared/hqGitBrowse/common";
 import {
@@ -93,7 +94,7 @@ function ContentResults({
       <Text render={<p />} variant="note" role="status">
         {answer.matches.length === 0
           ? "No line at this commit matches."
-          : `${answer.matches.length.toLocaleString("en-US")} matching ${answer.matches.length === 1 ? "line" : "lines"} in ${fileCount.toLocaleString("en-US")} ${fileCount === 1 ? "file" : "files"}`}
+          : `${answer.matches.length.toLocaleString("en-US")} matching ${oneOrMany(answer.matches.length, "line", "lines")} in ${fileCount.toLocaleString("en-US")} ${oneOrMany(fileCount, "file", "files")}`}
       </Text>
       {answer.deadlineHit ? (
         <div className="flex flex-wrap items-center gap-3">

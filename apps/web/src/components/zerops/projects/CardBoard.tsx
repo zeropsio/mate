@@ -6,6 +6,7 @@
  * production. A lane with no task draws nothing. A row opens the Board at its task, and "+ N more"
  * the Board.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { taskWorkKey } from "@t3tools/shared/hqWork";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -96,7 +97,7 @@ function CardLane({
         {more > 0 ? (
           <CardMoreLink
             groupId={groupId}
-            label={`${String(more)} more ${more === 1 ? "task" : "tasks"} in ${project}'s ${name}`}
+            label={`${String(more)} more ${oneOrMany(more, "task", "tasks")} in ${project}'s ${name}`}
             more={more}
             to="/group/$groupId/board"
           />

@@ -38,7 +38,7 @@ import {
 } from "../zerops/crew/CrewEditors.logic";
 import { type AskState, askKeyOf } from "./ask.logic";
 import { crewLoginLimitedUntil } from "../zerops/crew/crewLimit.logic";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 /** The roles a fence names, as the crew's kinds: a builder changes files, a reviewer reads. */
 const ROLES: Readonly<Record<string, CrewMemberKind>> = {
@@ -110,9 +110,11 @@ export function crewDraftLine(
     const on =
       read.length === 0
         ? "Builds on main"
-        : read.length === 1
-          ? `Lands on branch ${read[0]!.branch}`
-          : `Lands on ${read.map((land) => `${land.branch} in ${land.host}`).join(", ")}`;
+        : oneOrMany(
+            read.length,
+            `Lands on branch ${read[0]!.branch}`,
+            `Lands on ${read.map((land) => `${land.branch} in ${land.host}`).join(", ")}`,
+          );
     const [only, ...more] = open ?? [];
     if (only === undefined) return read.length === 0 ? null : { words: on, closed: false };
     return {
@@ -399,7 +401,7 @@ export function crewAskMissingWords(
   mate: string,
 ): string {
   const who = listWords(missing.crewmates);
-  const start = missing.crewmates.length === 1 ? "starts" : "start";
+  const start = oneOrMany(missing.crewmates.length, "starts", "start");
   if (missing.instead === null) return `${mate} isn't signed in to ${missing.agent.name}.`;
   return missing.agent.agentId === undefined
     ? `${mate} has no ${missing.agent.name}, so ${who} ${start} on ${missing.instead}.`

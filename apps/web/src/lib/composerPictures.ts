@@ -8,6 +8,7 @@
  * becomes the picture's label and notes (`@t3tools/shared/composerPictures`),
  * on lines of their own, and the images go in the same order.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   escapePictureWords,
   fileLabel,
@@ -225,7 +226,7 @@ export function picturesBlockReason(
 ): string | null {
   const preparing = images.filter((image) => image.picture?.preparing).length;
   if (preparing === 0) return null;
-  return preparing === 1 ? "Picture still preparing" : "Pictures still preparing";
+  return oneOrMany(preparing, "Picture still preparing", "Pictures still preparing");
 }
 
 export function stripInlinePicturePlaceholders(prompt: string): string {

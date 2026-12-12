@@ -1,4 +1,5 @@
 /** The card's presentation and local presses, over shared Crew run standing. */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { HourClock } from "@t3tools/shared/dateWords";
 import type { CrewLockOwnership } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
@@ -948,12 +949,12 @@ export function crewRunNotice(card: CrewRunCard): CrewRunSay | null {
   if (waits.kind === "review") {
     const name = card.roster.find((face) => face.handle === waits.face)?.name ?? "A crewmate";
     const over = card.phase === "stopped" || card.phase === "ended";
-    const more = waits.pieces > 1 ? ` and ${waits.pieces - 1} more` : "";
+    const more = oneOrMany(waits.pieces, "", ` and ${waits.pieces - 1} more`);
     return {
       tone: "waiting",
       words: over
-        ? `${name}'s piece${more} ${waits.pieces > 1 ? "are" : "is"} built and ${waits.pieces > 1 ? "wait" : "waits"} for you.`
-        : `${name}'s piece${more} ${waits.pieces > 1 ? "are" : "is"} ready.`,
+        ? `${name}'s piece${more} ${oneOrMany(waits.pieces, "is", "are")} built and ${oneOrMany(waits.pieces, "waits", "wait")} for you.`
+        : `${name}'s piece${more} ${oneOrMany(waits.pieces, "is", "are")} ready.`,
       face: waits.face,
     };
   }

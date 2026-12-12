@@ -10,6 +10,7 @@
  * @module releaseCarried
  */
 
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { FlowReleaseRow } from "./release.ts";
 import { historyLine } from "./groupHistory.ts";
 import { shortCommit } from "./release.ts";
@@ -44,7 +45,7 @@ export function releaseDescription(
   const { count, atLeast } = movedCount(carried);
   const more = count - 1;
   const primary =
-    (carried.length > 1 ? `${lead.services[0] ?? lead.repository}: ` : "") +
+    oneOrMany(carried.length, "", `${lead.services[0] ?? lead.repository}: `) +
     head.subject +
     (more > 0 ? `, +${String(more)}${atLeast ? "+" : ""} more` : "");
   const byline = historyLine(

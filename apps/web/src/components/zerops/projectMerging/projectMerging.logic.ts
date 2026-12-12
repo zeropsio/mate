@@ -5,6 +5,7 @@
  *
  * Pure.
  */
+import { oneOrMany, listWords } from "@t3tools/shared/listWords";
 import {
   peopleOfMembers,
   sameMergers,
@@ -25,8 +26,6 @@ import { githubName } from "@t3tools/client-runtime/zerops/repoState";
 export const MERGING_TITLE = "Who can merge and release";
 export const DRAFT_MODE_HASH = "draft-mode";
 
-const listMergers = new Intl.ListFormat("en", { type: "disjunction" });
-
 export function draftModeReason(
   reason: DraftModeRows["rows"][number]["reasonKey"],
   mergers: MergersPeople,
@@ -37,7 +36,7 @@ export function draftModeReason(
     case "not-merger": {
       const names = mergers?.map(nameOf);
       return names !== undefined && names.length > 0 && names.every((name) => name !== undefined)
-        ? `${listMergers.format(names)} ${names.length === 1 ? "merges" : "merge"} here.`
+        ? `${listWords(names, "or")} ${oneOrMany(names.length, "merges", "merge")} here.`
         : "Only this project's mergers can choose this mode.";
     }
     case "automatic-off":
@@ -116,7 +115,7 @@ export const OPEN_MAIN_LINE = "GitHub's main is still open";
 export function mergingLine(people: MergersPeople): string {
   if (people === null) return "Everyone working here can merge and release";
   if (people.length === 0) return "Only the Owner and Admins merge and release";
-  return `Owner, Admins and ${String(people.length)} ${people.length === 1 ? "person" : "people"} merge and release`;
+  return `Owner, Admins and ${String(people.length)} ${oneOrMany(people.length, "person", "people")} merge and release`;
 }
 
 /** One person of the checklist. */

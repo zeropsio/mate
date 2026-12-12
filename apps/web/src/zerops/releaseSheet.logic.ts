@@ -27,7 +27,7 @@ import type { FixProblem } from "./fixRequest";
 import type { KeyRenewal } from "./renewDeployKey.logic";
 import type { useReleaseServicePlan } from "./useReleaseServicePlan";
 
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 /** The service plan HQ answered for the release, as its reader hands it over. */
 export type ReleaseSheetServicePlan = Extract<
@@ -217,7 +217,7 @@ export function valueStepWords(step: ReleaseValueStep): {
       mark: "failed",
       tone: "failed",
     };
-  const reads = `${listWords(step.readers)} ${step.readers.length === 1 ? "reads" : "read"} it`;
+  const reads = `${listWords(step.readers)} ${oneOrMany(step.readers.length, "reads", "read")} it`;
   return {
     title: ["Add ", code(step.key)],
     line: `${reads} · ${vault} has none`,
@@ -332,7 +332,7 @@ export const RELEASE_SHEET_WORDS = {
     const named = listWords(left.map((number) => `#${String(number)}`));
     return left.length === 0
       ? `Saved as ${tag}.`
-      : `Saved as ${tag}. ${named} ${left.length === 1 ? "goes" : "go"} out again with the next release.`;
+      : `Saved as ${tag}. ${named} ${oneOrMany(left.length, "goes", "go")} out again with the next release.`;
   },
 } as const;
 

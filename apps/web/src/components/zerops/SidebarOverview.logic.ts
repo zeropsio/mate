@@ -3,6 +3,7 @@
  * opens on it. The first rule that applies: a project whose production or stage failed or is down,
  * then a release on its way, then how many projects run.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { PRODUCTION_RELEASING } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { GroupEnvironmentTier, GroupRowTone } from "@t3tools/client-runtime/zerops";
 
@@ -27,7 +28,7 @@ export function overviewHeadline(projects: ReadonlyArray<OverviewProject>): stri
   const releasing = projects.find((project) => project.releasing);
   if (releasing !== undefined) return `${PRODUCTION_RELEASING} ${releasing.name}…`;
   if (projects.length === 0) return "No projects yet";
-  return `${String(projects.length)} project${projects.length === 1 ? "" : "s"}, all running`;
+  return `${String(projects.length)} project${oneOrMany(projects.length, "", "s")}, all running`;
 }
 
 /** The places a person manages: a dev's trouble is its Mate's work, not the headline's. */

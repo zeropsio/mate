@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { useHourClock } from "../../hooks/useHourClock";
 import { useNowMs } from "../../zerops/useNowMs";
 import { useZeropsSessionOptional } from "../../zerops/ZeropsSessionProvider";
@@ -137,6 +138,10 @@ function withoutScope(scope: UsageScope, dimension: UsageDimension): UsageScope 
 const COSTS_HIDDEN =
   "Costs show only to people who can view the organisation's finances in Platform";
 
+/** A one-day window reads hour by hour; a longer one, day by day. */
+const windowStep = (days: number): "hour" | "day" => (days <= HOURLY_UP_TO_DAYS ? "hour" : "day");
+const HOURLY_UP_TO_DAYS = 1;
+
 export function UsagePage({
   scope: requestedScope,
   onScopeChange,
@@ -157,11 +162,7 @@ export function UsagePage({
     readonly window: UsageSummaryInput;
   }>(() => ({
     days: preferences.windowDays,
-    window: makeWindow(
-      preferences.windowDays,
-      undefined,
-      preferences.windowDays === 1 ? "hour" : "day",
-    ),
+    window: makeWindow(preferences.windowDays, undefined, windowStep(preferences.windowDays)),
   }));
   const [breakdownChoice, setBreakdown] = useState<UsageBreakdown | "auto">("auto");
   const { days: windowDays, window } = windowSelection;
@@ -261,7 +262,7 @@ export function UsagePage({
   const settling = state.kind === "reading";
   const noTotals =
     state.kind === "unavailable" || state.kind === "invalid" || state.kind === "empty";
-  const sessionsLabel = `${formatCount(merged.records)} ${merged.records === 1 ? "turn" : "turns"}`;
+  const sessionsLabel = `${formatCount(merged.records)} ${oneOrMany(merged.records, "turn", "turns")}`;
 
   const days = useMemo(
     () => enumerateDays(window.sinceDay, window.untilDay),
@@ -302,7 +303,7 @@ export function UsagePage({
     saveUsagePagePreferences({ metric: readUsagePagePreferences().metric, windowDays: days });
     setWindowSelection({
       days,
-      window: makeWindow(days, undefined, days === 1 ? "hour" : "day"),
+      window: makeWindow(days, undefined, windowStep(days)),
     });
   };
   const selectMetric = (nextMetric: UsageMetric) => {
@@ -592,7 +593,7 @@ export function UsagePage({
                           {metric === "cost" && (
                             <>
                               {merged.costQuality.unpricedShare > 0
-                                ? ` · ${merged.costQuality.unpricedShare === 1 ? "No usable prices" : "Partial estimate"} · ${formatCount(Number(report?.pricing.unpricedModelEntries ?? 0))} unpriced model entries excluded`
+                                ? ` · ${merged.costQuality.unpricedShare >= 1 ? "No usable prices" : "Partial estimate"} · ${formatCount(Number(report?.pricing.unpricedModelEntries ?? 0))} unpriced model entries excluded`
                                 : " · API-equivalent estimate for priced usage"}
                             </>
                           )}
@@ -633,7 +634,7 @@ export function UsagePage({
                         const share =
                           metric === "cost" ? (totals?.costShare ?? 0) : (totals?.tokenShare ?? 0);
                         const providerSessions = totals?.sessions ?? 0;
-                        const sessionLabel = `${formatCount(providerSessions)} ${providerSessions === 1 ? "turn" : "turns"}`;
+                        const sessionLabel = `${formatCount(providerSessions)} ${oneOrMany(providerSessions, "turn", "turns")}`;
                         return (
                           <div key={provider} className="flex flex-col gap-1">
                             <div className="flex items-baseline justify-between gap-4">

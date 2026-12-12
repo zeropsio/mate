@@ -10,7 +10,7 @@
  * through `statusWord` first.
  */
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany, countWords } from "@t3tools/shared/listWords";
 
 import type {
   ZeropsEnvChange,
@@ -147,11 +147,6 @@ export function plainSentenceOf(text: string, literals: ReadonlyArray<string>): 
         !LITERAL.test(sentence) &&
         !names.some((name) => sentence.includes(name)),
     );
-}
-
-/** "1 error", "3 warnings" — a count with its noun. */
-export function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 /** `stack.enableSubdomainAccess` → `"Enable subdomain access"` — a platform process's action, never its raw name. */
@@ -493,9 +488,11 @@ export function envChangeWords(
     const byHand =
       change.refused === 0
         ? "it holds variables set by hand"
-        : change.refused === 1
-          ? "one of its variables was set by hand"
-          : `${change.refused} of its variables were set by hand`;
+        : oneOrMany(
+            change.refused,
+            "one of its variables was set by hand",
+            `${change.refused} of its variables were set by hand`,
+          );
     return `Didn't write ${dotenv}: ${byHand}`;
   }
   switch (tense) {
@@ -517,7 +514,7 @@ function envVariablesWords(change: ZeropsEnvChange): string {
     const where = change.action === "delete" ? "from its own vault" : "in its own vault";
     return !counted || change.count === undefined || change.count === 0
       ? `values ${where}`
-      : `${change.count === 1 ? "one value" : `${change.count} values`} ${where}`;
+      : `${oneOrMany(change.count, "one value", `${change.count} values`)} ${where}`;
   }
   const owner =
     change.scope === "project"
@@ -625,9 +622,9 @@ function devServerClosing(context: OperationClosingContext): string {
 function browserClosing(context: OperationClosingContext): string {
   const target = context.url ?? "the page";
   const counts = [
-    plural(context.consoleErrorCount ?? 0, "console error"),
-    plural(context.pageErrorCount ?? 0, "page error"),
-    plural(context.failedRequestCount ?? 0, "failed request"),
+    countWords(context.consoleErrorCount ?? 0, "console error"),
+    countWords(context.pageErrorCount ?? 0, "page error"),
+    countWords(context.failedRequestCount ?? 0, "failed request"),
   ].join(", ");
   return `checked ${target}. ${counts}.`;
 }
@@ -664,11 +661,13 @@ function browserViewportSegment(input: BrowserFiguresInput): string | undefined 
 export function browserFiguresLine(input: BrowserFiguresInput): string {
   const segments = [
     browserViewportSegment(input),
-    plural(input.stepCount, "step"),
+    countWords(input.stepCount, "step"),
     input.unfinished === true
       ? "not finished"
-      : plural(input.consoleErrorCount + input.pageErrorCount, "error"),
-    input.failedRequestCount > 0 ? plural(input.failedRequestCount, "failed request") : undefined,
+      : countWords(input.consoleErrorCount + input.pageErrorCount, "error"),
+    input.failedRequestCount > 0
+      ? countWords(input.failedRequestCount, "failed request")
+      : undefined,
   ].filter((segment): segment is string => segment !== undefined);
   return segments.join(" · ");
 }
@@ -717,7 +716,7 @@ export function operationClosing(
       return `${context.host ?? "The service"} is live.`;
     case "verify": {
       const n = context.checksPassed ?? context.checksTotal ?? 0;
-      return n === 1 ? "Check passed." : `All ${n} checks passed.`;
+      return oneOrMany(n, "Check passed.", `All ${n} checks passed.`);
     }
     case "import":
       return context.summary ?? `${context.createdCount ?? 0} services created.`;
@@ -829,7 +828,7 @@ export function operationLineWords(operation: ZeropsOperation): string {
         const healthy = operation.steps.filter((step) => step.state === "done").length;
         const unhealthy = operation.steps.filter((step) => step.state === "failed").length;
         if (total === 0) return failed ? "Checks failed" : "All services healthy";
-        const services = total === 1 ? "service" : "services";
+        const services = oneOrMany(total, "service", "services");
         if (unhealthy > 0) return `${unhealthy} of ${total} ${services} unhealthy`;
         return healthy === total && !failed
           ? `${total} ${services} healthy`

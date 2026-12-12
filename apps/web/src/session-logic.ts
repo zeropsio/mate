@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { ChangeNoticeRow } from "@t3tools/client-runtime/zerops";
 import {
   extractChangedFiles,
@@ -1758,7 +1759,7 @@ function summarizeToolRawOutput(payload: Record<string, unknown> | null): string
   const totalFiles = asNumber(rawOutput.totalFiles);
   if (totalFiles !== null) {
     const suffix = rawOutput.truncated === true ? "+" : "";
-    return `${totalFiles.toLocaleString()} file${totalFiles === 1 ? "" : "s"}${suffix}`;
+    return `${totalFiles.toLocaleString()} file${oneOrMany(totalFiles, "", "s")}${suffix}`;
   }
 
   const content = asTrimmedString(rawOutput.content);

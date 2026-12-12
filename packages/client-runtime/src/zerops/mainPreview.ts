@@ -4,6 +4,7 @@
  * while its newest deploy failed). Every open change of the Mate's application is checked and
  * tried against those previews, so each surface that shows such a change reads this one answer.
  */
+import { listWords } from "@t3tools/shared/listWords";
 import type { HqRun } from "@t3tools/shared/hqChanges";
 
 import { partName } from "./recipeTier.ts";
@@ -45,11 +46,8 @@ export function mainPreviewSites(
   );
 }
 
-const andList = new Intl.ListFormat("en", { type: "conjunction" });
-
 export const MAIN_PREVIEW_WORDS = {
-  failed: ({ parts }: MainPreviewFailure) =>
-    `Main's preview of ${andList.format(parts)} didn't build`,
+  failed: ({ parts }: MainPreviewFailure) => `Main's preview of ${listWords(parts)} didn't build`,
   /** Where a project without a Stage runs its merged work. */
   runs: "Merged work runs on main's preview",
   /** What "Ask <Mate> to fix it" leaves in its Mate's composer. */

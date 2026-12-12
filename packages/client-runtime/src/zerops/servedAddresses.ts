@@ -10,6 +10,7 @@
  *
  * @module zerops/servedAddresses
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { PlaceAddresses } from "./placeAddresses.ts";
 import { zeropsProjectOf, type CanonicalEnvironmentRow } from "./groupRows.ts";
 
@@ -45,7 +46,7 @@ export function servedPlaces(
           {
             projectId: stageProject,
             tier: "stage" as const,
-            label: stages.length === 1 ? "Stage" : `Stage ${stage.name}`,
+            label: oneOrMany(stages.length, "Stage", `Stage ${stage.name}`),
           },
         ]),
   ];
@@ -97,9 +98,11 @@ export function servedAddressNote(
       ? listed(goneNamed)
       : goneNamed.length > 0
         ? `${listed(goneNamed)} and ${String(unnamed)} more`
-        : unnamed === 1
-          ? "an address it answered on before"
-          : `${String(unnamed)} addresses it answered on before`;
+        : oneOrMany(
+            unnamed,
+            "an address it answered on before",
+            `${String(unnamed)} addresses it answered on before`,
+          );
   if (added.length > 0) {
     const stopped = goneKeys.size === 0 ? "" : ` and no longer on ${gone}`;
     const still =

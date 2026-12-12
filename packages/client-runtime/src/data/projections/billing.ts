@@ -7,6 +7,7 @@
  *
  * @module data/projections/billing
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { clientStatusScope } from "../families/clientStatus.ts";
 import {
   balanceOf,
@@ -344,5 +345,5 @@ export function stopWords(hoursLeft: number): string {
   if (hoursLeft <= STOP_IMMINENT_HOURS) return "in under 8 hours";
   if (hoursLeft < 24) return `in about ${String(Math.ceil(hoursLeft))} hours`;
   const days = Math.round(hoursLeft / 24);
-  return days === 1 ? "in about a day" : `in about ${String(days)} days`;
+  return oneOrMany(days, "in about a day", `in about ${String(days)} days`);
 }

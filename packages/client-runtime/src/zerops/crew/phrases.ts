@@ -32,7 +32,7 @@ import type {
   Crewmate,
 } from "@t3tools/contracts";
 import { quoteWords } from "@t3tools/shared/messagePreview";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 /* ------------------------------------------------------------ helpers */
 
@@ -649,7 +649,7 @@ export function crewAcceptWaitsWords(
     | { readonly kind: "working"; readonly name: string },
 ): string {
   return waits.kind === "reviewing"
-    ? `${listWords(waits.names)} ${waits.names.length === 1 ? "is" : "are"} reviewing it`
+    ? `${listWords(waits.names)} ${oneOrMany(waits.names.length, "is", "are")} reviewing it`
     : `${waits.name} is working on it`;
 }
 
@@ -664,14 +664,14 @@ export const crewClaimLapsedWords = (name: string, next: string | null): string 
 
 /** A builder at work with no crew port: "No port for Theo: appdev has 2 crew ports". */
 export const crewNoPortWords = (name: string, host: string, ports: number): string =>
-  `No port for ${name}: ${host} has ${ports} crew ${ports === 1 ? "port" : "ports"}`;
+  `No port for ${name}: ${host} has ${ports} crew ${oneOrMany(ports, "port", "ports")}`;
 
 /**
  * The ask to the Mate that declares the crew ports *Add crew ports* reserved: each in run.ports of
  * the service's zerops.yaml setup, then a redeploy, which a builder's app needs before it can use one.
  */
 export const crewPortsAsk = (host: string, ports: ReadonlyArray<number>): string =>
-  `Add crew ${ports.length === 1 ? "port" : "ports"} ${listWords(ports.map(String))} to run.ports of ${host}'s setup in zerops.yaml, then redeploy ${host}, so each of the crew's builders gets a port of its own.`;
+  `Add crew ${oneOrMany(ports.length, "port", "ports")} ${listWords(ports.map(String))} to run.ports of ${host}'s setup in zerops.yaml, then redeploy ${host}, so each of the crew's builders gets a port of its own.`;
 
 /** A crewmate's ask to show its work on the shared dev site, as every list of what waits says it. */
 export const crewShowOnDevAsk = (name: string): string =>
@@ -1156,9 +1156,11 @@ export const CREW_TASK_WORDS = {
   /** Its builders' copies of the code, while they are made: the card's progress. */
   settingUp: "Setting up",
   copyStep: (builder: string, index: number, total: number) =>
-    total === 1
-      ? `Making ${crewPossessive(builder)} copy of the code`
-      : `Making ${crewPossessive(builder)} copy of the code · ${String(index + 1)} of ${String(total)}`,
+    oneOrMany(
+      total,
+      `Making ${crewPossessive(builder)} copy of the code`,
+      `Making ${crewPossessive(builder)} copy of the code · ${String(index + 1)} of ${String(total)}`,
+    ),
   planning: "Planning",
   /** A crew nobody builds in: its lead plans and builds nothing, so it is offered no task. */
   noBuilder: "Nobody builds in this crew. Add a builder before it takes a task.",
@@ -1190,11 +1192,11 @@ export const crewUpdateToMake = (mateName: string): string =>
 export const crewUpdateMatePress = (mateName: string): string => `Update ${mateName}`;
 
 /** What a crew made without a name is called: "Crew", and the Mate's next ones "Crew 2", "Crew 3". */
-export const crewDefaultName = (count: number): string => (count === 1 ? "Crew" : `Crew ${count}`);
+export const crewDefaultName = (count: number): string => oneOrMany(count, "Crew", `Crew ${count}`);
 
 /** Create crew, off: "Add a lead first", "Add a lead and a builder first". */
 export const crewCreateOff = (missing: ReadonlyArray<"lead" | "writer">): string =>
-  `Add ${missing.map((kind) => (kind === "lead" ? "a lead" : "a builder")).join(" and ")} first`;
+  `Add ${listWords(missing.map((kind) => (kind === "lead" ? "a lead" : "a builder")))} first`;
 
 /**
  * A face in a crew's line-up: its name and its seat, then what its corner says where it says
@@ -1238,7 +1240,7 @@ const CREW_WORDS_UP_NEXT = "Up next";
 /** Names as a sentence lists them: "Ines", "Ines and Theo", "Ines, Theo and 2 others". */
 export function crewNamesWords(names: ReadonlyArray<string>): string {
   if (names.length <= 3) return listWords(names);
-  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} others`;
+  return listWords([...names.slice(0, 2), `${String(names.length - 2)} others`]);
 }
 
 /**
@@ -1253,14 +1255,14 @@ export function crewRemoveAsk(
   const who =
     leaving.length === 0
       ? ""
-      : ` ${crewNamesWords(leaving)} ${leaving.length === 1 ? "goes" : "go"} with it.`;
+      : ` ${crewNamesWords(leaving)} ${oneOrMany(leaving.length, "goes", "go")} with it.`;
   const work = drops.map((drop) =>
     drop.kind === "piece" ? crewTaskName(drop.name) : `${crewPossessive(drop.name)} copy`,
   );
   const lost =
     work.length === 0
       ? ""
-      : ` ${listWords(work)}, not landed, ${work.length === 1 ? "is" : "are"} dropped too.`;
+      : ` ${listWords(work)}, not landed, ${oneOrMany(work.length, "is", "are")} dropped too.`;
   return `Remove this crew?${who}${lost}`;
 }
 
@@ -1408,7 +1410,7 @@ export const crewRemoveDropsWorkConfirm = (
   work: ReadonlyArray<string>,
   last: boolean,
 ): string =>
-  `${listWords(work.map(crewTaskName))} ${work.length === 1 ? "goes" : "go"} with ${name}. ${crewRemoveConfirm(name, last)}`;
+  `${listWords(work.map(crewTaskName))} ${oneOrMany(work.length, "goes", "go")} with ${name}. ${crewRemoveConfirm(name, last)}`;
 
 export const crewRemoveUnlandedConfirm = (name: string, mateName: string): string =>
   `Some of ${crewPossessive(name)} work isn't in ${crewPossessive(mateName)} code. Drop it and remove ${name}?`;
@@ -1475,9 +1477,11 @@ export const crewReworkMessage = (taskNumber: number, note: string | null): stri
 
 /** *Ask Fen to commit them*: a local commit that pushes nothing, so the crew's work can go in. */
 export function crewCommitEditAsk(paths: ReadonlyArray<string>): string {
-  return paths.length > 1
-    ? `Commit my edits to ${listWords(paths)} locally, without pushing: the crew's work waits to go into your code.`
-    : `Commit my edit to ${listWords(paths)} locally, without pushing: the crew's work waits to go into your code.`;
+  return oneOrMany(
+    paths.length,
+    `Commit my edit to ${listWords(paths)} locally, without pushing: the crew's work waits to go into your code.`,
+    `Commit my edits to ${listWords(paths)} locally, without pushing: the crew's work waits to go into your code.`,
+  );
 }
 
 /** *Ask Fen to ship them*, from the accepted landings and the branch the Crew engine verified. */
@@ -1991,7 +1995,7 @@ export function crewPendingOperationWord(
 
 /** How many of a run's pieces its card counts: "1 of 3 pieces", "0 of 1 piece". */
 export const crewPiecesCount = (inCode: number, total: number): string =>
-  `${String(inCode)} of ${String(total)} ${total === 1 ? "piece" : "pieces"}`;
+  `${String(inCode)} of ${String(total)} ${oneOrMany(total, "piece", "pieces")}`;
 
 /** How far the crew's run is, on the Crew tab's head: "3 of 17 in Fen's code". */
 export const crewInCodeWord = (inCode: number, total: number, mateName: string): string =>

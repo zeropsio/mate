@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { dayWords } from "@t3tools/shared/dateWords";
 import { mateNoticeVoice } from "~/zerops/mateNoticeVoice";
 import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
@@ -980,7 +981,7 @@ export function PauseBlock({
     row.held > 0 ? (
       <Tooltip>
         <TooltipTrigger render={<Text className="shrink-0" variant="meta" />}>
-          {row.held === 1 ? "1 more attempt" : `${row.held} more attempts`}
+          {oneOrMany(row.held, "1 more attempt", `${row.held} more attempts`)}
         </TooltipTrigger>
         <TooltipPopup>Refused by the limit during this pause</TooltipPopup>
       </Tooltip>

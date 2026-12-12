@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   WS_METHODS,
   type AttachmentCreateUploadUrlInput,
@@ -220,6 +221,6 @@ export function fileAttachmentTooLargeMessage(name: string, maxUploadBytes: numb
       ? `${maxUploadBytes / (1024 * 1024)} MB`
       : maxUploadBytes >= 1024 && maxUploadBytes % 1024 === 0
         ? `${maxUploadBytes / 1024} KB`
-        : `${maxUploadBytes} ${maxUploadBytes === 1 ? "byte" : "bytes"}`;
+        : `${maxUploadBytes} ${oneOrMany(maxUploadBytes, "byte", "bytes")}`;
   return `'${name}' exceeds the ${maxUploadSize} attachment limit.`;
 }

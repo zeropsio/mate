@@ -3,6 +3,7 @@
  * Each is one `service-restart` the person asks for; the row goes once the vault says each runs
  * the value it holds now.
  */
+import { listWords } from "@t3tools/shared/listWords";
 import { use, useState } from "react";
 
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
@@ -37,7 +38,7 @@ export function RestartAction({ services }: { readonly services: ReadonlyArray<V
   };
   return (
     <Button
-      aria-label={`Restart ${services.map((service) => service.hostname).join(" and ")}`}
+      aria-label={`Restart ${listWords(services.map((service) => service.hostname))}`}
       size="sm"
       variant="link"
       disabled={busy}

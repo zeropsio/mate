@@ -10,6 +10,7 @@
  * Pure: what the sheet says, and how it stands as HQ's answers do. The one start is the host's
  * (`PlaceSheetHost`); HQ makes the Stage as its `environment` operation.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { recipeTierRunning } from "@t3tools/client-runtime/zerops";
 
 import { highlyAvailableCopies, putLiveServices, type PutLiveService } from "./putLive.logic";
@@ -119,5 +120,5 @@ function stageCosts(yaml: string): string {
   );
   const count = counted.reduce<number>((sum, copies) => sum + (copies ?? 0), 0);
   const atLeast = counted.some((copies) => copies === undefined) ? "At least " : "";
-  return `${atLeast}${count} running ${count === 1 ? "copy" : "copies"} · free Lightweight package`;
+  return `${atLeast}${count} running ${oneOrMany(count, "copy", "copies")} · free Lightweight package`;
 }

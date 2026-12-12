@@ -6,6 +6,7 @@
  * back is the person's next message, its pictures named for the ask and the step they answer, so
  * the card reads its progress from the conversation itself.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { ChatMessage } from "~/types";
 import { askKeyOf } from "./ask.logic";
 
@@ -192,7 +193,7 @@ export function pictureAnswerWords(
     }
     case "edit": {
       const picture = ask.pictures[step] ?? "";
-      const count = ask.pictures.length > 1 ? ` (${step + 1} of ${ask.pictures.length})` : "";
+      const count = oneOrMany(ask.pictures.length, "", ` (${step + 1} of ${ask.pictures.length})`);
       return `Here's ${fileNameOf(picture)}${from}, edited: ${PICTURE_TOOLS[ask.tool].toLowerCase()}${count}. Its source is ${picture}.${target}`;
     }
     case "design":

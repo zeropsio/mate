@@ -14,6 +14,7 @@
  * the top right arrow"; a door is worded, never a bare icon. 2026-11-29: "they can be more
  * compact".
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { PlusIcon } from "lucide-react";
 import { cloneElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 
@@ -145,7 +146,7 @@ interface MateCardChanges {
 
 /** How a card says its changes wait: the Board lists them. */
 function changesWaitLine(count: number): string {
-  return count === 1 ? "1 change to review" : `${count} changes to review`;
+  return oneOrMany(count, "1 change to review", `${count} changes to review`);
 }
 
 /**

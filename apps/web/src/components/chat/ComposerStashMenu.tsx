@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { cn } from "~/lib/utils";
 import { COMPOSER_ATTACHED_OUTLINE, COMPOSER_ATTACHED_RAISED } from "./composerAttached";
 import { XIcon } from "lucide-react";
@@ -22,7 +23,7 @@ function stashEntrySnippet(entry: PromptStashEntry): string {
     return trimmed.length > SNIPPET_MAX_CHARS ? `${trimmed.slice(0, SNIPPET_MAX_CHARS)}…` : trimmed;
   }
   const imageCount = entry.attachments.length + entry.droppedImageNames.length;
-  return imageCount > 0 ? `(${imageCount} image${imageCount === 1 ? "" : "s"})` : "(empty)";
+  return imageCount > 0 ? `(${imageCount} image${oneOrMany(imageCount, "", "s")})` : "(empty)";
 }
 
 /**
@@ -159,12 +160,12 @@ export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
                   {entry.pendingImageCount ? (
                     <span className="shrink-0 text-caption text-secondary-label">
                       saving {entry.pendingImageCount} image
-                      {entry.pendingImageCount === 1 ? "" : "s"}…
+                      {oneOrMany(entry.pendingImageCount, "", "s")}…
                     </span>
                   ) : missingImageCount(entry) > 0 ? (
                     <span className="shrink-0 text-caption text-warning-foreground">
                       {missingImageCount(entry)} image
-                      {missingImageCount(entry) === 1 ? "" : "s"} dropped
+                      {oneOrMany(missingImageCount(entry), "", "s")} dropped
                     </span>
                   ) : null}
                   {entry.attachments.length > 0 ? (

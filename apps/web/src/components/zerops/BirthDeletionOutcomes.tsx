@@ -1,3 +1,4 @@
+import { listWords } from "@t3tools/shared/listWords";
 import { RegistryContext } from "@effect/atom-react";
 import {
   birthDeletionAcknowledgementId,
@@ -47,7 +48,7 @@ export function BirthDeletionOutcomes() {
           id: requestId,
           type: "warning",
           title: "Check the setup in Platform",
-          description: `HQ could not confirm ${names.length > 0 ? `the ${names.join(" and ")}` : "all setup resources"}${outcome.projectId === undefined ? "" : ` in project ${outcome.projectId}`}.`,
+          description: `HQ could not confirm ${names.length > 0 ? `the ${listWords(names)}` : "all setup resources"}${outcome.projectId === undefined ? "" : ` in project ${outcome.projectId}`}.`,
           timeout: 0,
         });
       } else if (outcome.operation.failure !== undefined) {

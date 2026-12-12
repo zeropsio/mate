@@ -1,5 +1,6 @@
 "use client";
 
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { Failure } from "~/components/ui/failure";
 import {
   ArrowDownIcon,
@@ -201,7 +202,7 @@ export function ProviderModelsSection({
     <div className="lg:flex lg:h-full lg:min-h-0 lg:flex-col">
       <div className="text-caption font-medium text-foreground">Models</div>
       <Text className="mt-1" render={<div />} variant="note">
-        {models.length} model{models.length === 1 ? "" : "s"} available.
+        {models.length} model{oneOrMany(models.length, "", "s")} available.
       </Text>
       <div
         ref={listRef}

@@ -4,6 +4,7 @@
  * blame the file as that commit's parent had it. `b` goes back to the file. A file blame cannot
  * read says why.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { SelectedLineRange } from "@pierre/diffs";
 import { VirtualizedFile } from "@pierre/diffs";
 import { File, Virtualizer } from "@pierre/diffs/react";
@@ -52,7 +53,7 @@ const OVERSCAN_PX = 1200;
 /** The drawn lines move in steps this large: scrolling within one draws nothing anew. */
 const WINDOW_STEP_LINES = 50;
 
-const lines = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
+const lines = (n: number) => `${n} ${oneOrMany(n, "line", "lines")}`;
 
 /** Where the file draws its lines: the first one's top, and each line's height. */
 interface LineMetrics {

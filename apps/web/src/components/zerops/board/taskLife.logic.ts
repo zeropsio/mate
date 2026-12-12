@@ -363,7 +363,7 @@ function standingOf(
         words:
           row.position === null
             ? "On the Board"
-            : row.position === 1
+            : row.position === NEXT_POSITION
               ? "Next in line"
               : `${ordinal(row.position)} in line`,
         tone: "neutral",
@@ -523,6 +523,9 @@ export function planTaskLife(life: TaskLife, after: string | null): TaskLife {
 }
 
 /** Where a proposal not on the Board stands: before its first stop. */
+/** The queue position that goes next. */
+const NEXT_POSITION = 1;
+
 const PROPOSAL_WORDS: Readonly<Record<TaskProposal, string>> = {
   asking: "Not on the Board yet",
   putting: "Not on the Board yet",

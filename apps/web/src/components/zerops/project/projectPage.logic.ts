@@ -5,7 +5,7 @@
  */
 import type { AppWorkRead } from "@t3tools/client-runtime/data";
 import type { EnvironmentSlotRow, GroupFlow } from "@t3tools/client-runtime/zerops";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
@@ -75,9 +75,11 @@ export function liveBrought(
 
 /** The page's line over its Mates where some take tasks by themselves. */
 export function automatedMatesLine(names: ReadonlyArray<string>): string {
-  return names.length === 1
-    ? `${names[0] ?? ""} takes tasks from the Board by itself`
-    : `${listWords(names)} take tasks from the Board by themselves`;
+  return oneOrMany(
+    names.length,
+    `${names[0] ?? ""} takes tasks from the Board by itself`,
+    `${listWords(names)} take tasks from the Board by themselves`,
+  );
 }
 
 /** What one automated Mate spent this month, at its card's line end: "$2.10 this month". */

@@ -4,13 +4,14 @@
  *
  * @module zerops/gitBrowse/blob
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { GitBlob, GitBlobQuery, RAW_MAX_BYTES } from "@t3tools/shared/hqGitBrowse/blob";
 
 export const blobRead = { query: GitBlobQuery, value: GitBlob, moving: false } as const;
 
 /** A size as people read it: `512 bytes`, `12.5 KiB`, `3.1 MiB`. */
 export const fileSize = (bytes: number) => {
-  if (bytes < 1024) return `${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
+  if (bytes < 1024) return `${bytes} ${oneOrMany(bytes, "byte", "bytes")}`;
   const [value, unit] = bytes < 1024 * 1024 ? [bytes / 1024, "KiB"] : [bytes / 1024 / 1024, "MiB"];
   return `${Number.isInteger(value) ? value : value.toFixed(1)} ${unit}`;
 };

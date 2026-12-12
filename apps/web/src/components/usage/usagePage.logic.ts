@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { AgentUsageRead } from "@t3tools/client-runtime/data";
 import type { UsageScope } from "./usageDimensions";
 import { USAGE_AUTOMATED_OWNER, type EnvironmentId, type UsageReport } from "@t3tools/contracts";
@@ -64,10 +65,11 @@ export function usagePageState(input: {
     ).length;
     return {
       kind: "invalid",
-      message:
-        matches > 1
-          ? "This old project-name URL is ambiguous. Choose a project to use its stable ID."
-          : "This old project-name URL is no longer supported. Choose a project to use its stable ID.",
+      message: oneOrMany(
+        matches,
+        "This old project-name URL is no longer supported. Choose a project to use its stable ID.",
+        "This old project-name URL is ambiguous. Choose a project to use its stable ID.",
+      ),
     };
   }
   if (input.read.kind === "reading")

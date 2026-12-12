@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import type { StandingReader } from "../standingReader.ts";
@@ -36,9 +37,11 @@ export function workDropConfirmation({
       ...(openPullRequests === 0
         ? []
         : [
-            openPullRequests === 1
-              ? `Its pull request on GitHub closes, and its branch there ${deletesBranch ? "is deleted" : "stays"}.`
-              : `Its pull requests on GitHub close, and their branches there ${deletesBranch ? "are deleted" : "stay"}.`,
+            oneOrMany(
+              openPullRequests,
+              `Its pull request on GitHub closes, and its branch there ${deletesBranch ? "is deleted" : "stays"}.`,
+              `Its pull requests on GitHub close, and their branches there ${deletesBranch ? "are deleted" : "stay"}.`,
+            ),
           ]),
       ...(waitingTitle === undefined ? [] : [`Then ${mateName} opens “${waitingTitle}”.`]),
       ...(endTask ? ["The task ends too."] : []),

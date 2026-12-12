@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { parseMateImageSource } from "@t3tools/client-runtime/data";
 import { useMateImage, useImageIntent } from "~/assets/MateImages";
 import { AssetImage } from "~/assets/AssetImage";
@@ -122,7 +123,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                   Download original
                 </InlineButton>
               ) : null}
-              {preview.images.length > 1 ? ` (${index + 1}/${preview.images.length})` : ""}
+              {oneOrMany(preview.images.length, "", ` (${index + 1}/${preview.images.length})`)}
             </p>
             {onEditInExpress !== undefined && original.read.kind === "ready" ? (
               <div className="mt-3 flex justify-center">

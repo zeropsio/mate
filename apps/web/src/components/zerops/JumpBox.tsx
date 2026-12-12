@@ -21,6 +21,7 @@
  * that. What finding and writing do in the app is `SidebarJumpBox`'s; the
  * design harness drives the same three with its own.
  */
+import { countWords } from "@t3tools/shared/listWords";
 import { useRoleOffers } from "~/zerops/usePlatformCapabilities";
 import { ArrowDownIcon, ArrowUpIcon, FolderIcon, PlusIcon, SearchIcon } from "lucide-react";
 import {
@@ -571,8 +572,6 @@ function Marked({ text, match }: { readonly text: string; readonly match: string
   );
 }
 
-const plural = (count: number, one: string) => `${String(count)} ${one}${count === 1 ? "" : "s"}`;
-
 /** One row: the menu's own glyph, what matched, and where it lives. */
 function JumpRow({ item, match }: { readonly item: JumpItem; readonly match: string }) {
   let lead: ReactNode;
@@ -590,7 +589,7 @@ function JumpRow({ item, match }: { readonly item: JumpItem; readonly match: str
     case "project":
       lead = <FolderIcon aria-hidden="true" className="size-4" />;
       title = <Marked match={match} text={item.project.name} />;
-      sub = plural(item.project.mates, "Mate");
+      sub = countWords(item.project.mates, "Mate");
       break;
     case "change": {
       const { change } = item;

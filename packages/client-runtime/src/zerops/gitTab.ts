@@ -37,6 +37,7 @@
  * @module gitTab
  */
 
+import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   isZeropsLeaseHeld,
   sameZeropsLeaseGroup,
@@ -307,7 +308,7 @@ export function gitCheckoutLine(
   const behind = checkout.behindCount > 0 ? ` ↓${String(checkout.behindCount)}` : "";
   const counts = checkout.hasUpstream ? `${ahead}${behind}` : hasChange ? "" : " · never pushed";
   const count = checkout.changed.length;
-  const changed = count === 0 ? "" : ` · ${String(count)} file${count === 1 ? "" : "s"} changed`;
+  const changed = count === 0 ? "" : ` · ${String(count)} file${oneOrMany(count, "", "s")} changed`;
   return `${branch}${counts}${changed}`;
 }
 

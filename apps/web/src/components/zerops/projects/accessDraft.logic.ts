@@ -9,6 +9,7 @@
  *
  * Pure: the member list and the app's grants arrive read.
  */
+import { oneOrMany, listWords } from "@t3tools/shared/listWords";
 import type { ProjectGrantsRead } from "@t3tools/client-runtime/data";
 import { type ZeropsOrganizationMember, zeropsInitials } from "@t3tools/client-runtime/zerops";
 import { isTokenMember, mateMemberName } from "@t3tools/client-runtime/zerops/mateAccess";
@@ -235,7 +236,7 @@ const LEVEL_ORDER: ReadonlyArray<ChipLevel> = ["full", "basic", "read"];
 
 /** "Ada", "Ada and Bo": a level's people named, the creator as you. */
 const named = (people: ReadonlyArray<ProjectPerson>) =>
-  people.map((person) => (person.creator ? "you" : person.short)).join(" and ");
+  listWords(people.map((person) => (person.creator ? "you" : person.short)));
 
 /**
  * Who can open a new project, in one line, from the people the draft shows: everyone in the
@@ -255,7 +256,8 @@ export function draftSummary(input: {
   const { view } = input;
   if (view.kind !== "people") return null;
   const changed = draftChangeCount(input.prefill ?? [], input.list);
-  const changes = changed === 0 ? null : changed === 1 ? "1 change" : `${String(changed)} changes`;
+  const changes =
+    changed === 0 ? null : oneOrMany(changed, "1 change", `${String(changed)} changes`);
   const openers = view.people.filter((person) => person.level !== "hidden");
   if (openers.length <= 1) return { line: "Only you can open it.", changes };
   const total = view.people.length + view.candidates.length;

@@ -9,6 +9,7 @@
  * Invoices, cards and billing details are HQ's alone. A member Zerops shows no finances to is told
  * so, never shown a zero.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { clockWords, dayWords, type HourClock, sameDay } from "@t3tools/shared/dateWords";
 import { useHourClock } from "../../hooks/useHourClock";
 import { useAtomValue } from "@effect/atom-react";
@@ -386,7 +387,7 @@ function Keeps({ billing }: { readonly billing: OrganizationBilling }) {
 function daysWords(days: number): string {
   if (days < 1) return "less than a day";
   const whole = Math.floor(days);
-  return whole === 1 ? "a day" : `${String(whole)} days`;
+  return oneOrMany(whole, "a day", `${String(whole)} days`);
 }
 
 /** How the balance splits between topped-up credit and promo credit, which Zerops spends alike. */
@@ -611,7 +612,7 @@ function ProjectsSection({ spending }: { readonly spending: Spending }): JSX.Ele
         <h2 className="font-medium text-muted-foreground text-body">This month by project</h2>
         {projects.length === 0 ? null : (
           <Text variant="meta">
-            {projects.length} {projects.length === 1 ? "project" : "projects"}
+            {projects.length} {oneOrMany(projects.length, "project", "projects")}
           </Text>
         )}
       </div>

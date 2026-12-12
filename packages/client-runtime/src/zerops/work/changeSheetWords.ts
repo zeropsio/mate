@@ -5,6 +5,7 @@
  *
  * @module zerops/work/changeSheetWords
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { acceptedTime as acceptTime } from "../acceptedTime.ts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { agoWords } from "@t3tools/shared/timeWords";
@@ -157,9 +158,12 @@ export function pullRequestTextNotes(change: Pick<HqChange, "repos">) {
     ({ pullRequest }) => pullRequest?.state === "open" && pullRequest.textEditedSince !== undefined,
   );
   if (edited.length === 0) return [];
-  const where =
-    change.repos.length > 1 ? ` in ${repoListWords(edited.map(({ repo }) => repo))}` : "";
-  const pulls = edited.length > 1 ? "pull requests'" : "pull request's";
+  const where = oneOrMany(
+    change.repos.length,
+    "",
+    ` in ${repoListWords(edited.map(({ repo }) => repo))}`,
+  );
+  const pulls = oneOrMany(edited.length, "pull request's", "pull requests'");
   return [`The ${pulls} text on GitHub${where} is now people's own, so Mate no longer writes it.`];
 }
 
@@ -657,9 +661,11 @@ export function changeSheetVerdict(
       const files =
         conflictCount === 0
           ? ""
-          : conflictCount === 1
-            ? "1 file conflicts with main."
-            : `${conflictCount} files conflict with main.`;
+          : oneOrMany(
+              conflictCount,
+              "1 file conflicts with main.",
+              `${conflictCount} files conflict with main.`,
+            );
       const refused =
         changeSide?.kind === "not-merged"
           ? `It was not merged. ${notMergedReasonWords(changeSide.reason, change.mergeRefusal, titleOf) ?? ""}`.trim()

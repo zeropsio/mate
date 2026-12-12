@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { HourClock } from "@t3tools/shared/dateWords";
 import {
   CREW_NO_CODE_TASK_STATES,
@@ -807,7 +808,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     place,
     words: crewInCodeWord(inCode, total, mateName),
     compact: `${inCode}/${total}`,
-    description: `${inCode} of ${total} ${total === 1 ? "piece is" : "pieces are"} in ${crewPossessive(mateName)} code`,
+    description: `${inCode} of ${total} ${oneOrMany(total, "piece is", "pieces are")} in ${crewPossessive(mateName)} code`,
   };
   const progress = total === 0 ? null : runProgress;
 
@@ -817,7 +818,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   const bringing = (count: number) =>
     count === 0
       ? PHASE_WORDS.starting
-      : `Bringing the code to ${count} ${count === 1 ? "builder" : "builders"}`;
+      : `Bringing the code to ${count} ${oneOrMany(count, "builder", "builders")}`;
   let phase: CrewRunPhase | null = card?.proposes === true ? "proposed" : null;
   let say: string | null = null;
   if (reported) {

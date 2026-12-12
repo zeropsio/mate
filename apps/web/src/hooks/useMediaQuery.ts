@@ -1,5 +1,8 @@
 import { useCallback, useSyncExternalStore } from "react";
 
+/** CSS media query syntax, not prose: the conditions of one query. */
+const MEDIA_AND = " and ";
+
 const BREAKPOINTS = {
   "2xl": 1536,
   "3xl": 1600,
@@ -32,7 +35,7 @@ function parseQuery(query: BreakpointQuery | MediaQueryInput | (string & {})): s
     if (query.pointer === "coarse") parts.push("(pointer: coarse)");
     if (query.pointer === "fine") parts.push("(pointer: fine)");
     if (parts.length === 0) return "(min-width: 0px)";
-    return parts.join(" and ");
+    return parts.join(MEDIA_AND);
   }
 
   if (query.startsWith("(")) return query;
@@ -47,7 +50,7 @@ function parseQuery(query: BreakpointQuery | MediaQueryInput | (string & {})): s
     }
   }
 
-  return parts.length > 0 ? parts.join(" and ") : query;
+  return parts.length > 0 ? parts.join(MEDIA_AND) : query;
 }
 
 function getServerSnapshot(): boolean {

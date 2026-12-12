@@ -4,6 +4,7 @@
  * `.env` jumps to the text), and one part as `.env` text with its review — one line per change
  * and what it means, a removal that services read held until the person says remove anyway.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { VaultImpact, VaultScope, VaultWrite } from "@t3tools/client-runtime/data";
 import { ChevronDownIcon, CircleAlertIcon, DicesIcon, LockIcon } from "lucide-react";
 import { useState } from "react";
@@ -292,7 +293,7 @@ export function VaultTextEditor(props: VaultTextEditorProps) {
           onClick={props.onReview}
           size="sm"
         >
-          {changes === 0 ? "Review" : `Review ${changes} change${changes > 1 ? "s" : ""}`}
+          {changes === 0 ? "Review" : `Review ${changes} change${oneOrMany(changes, "", "s")}`}
         </Button>
       </div>
       {section("plain", "Readable")}
@@ -406,7 +407,7 @@ export function VaultReview(props: VaultReviewProps) {
           {props.applying ? <Spinner size="xs" /> : null}
           {props.applying
             ? "Applying"
-            : `Apply ${applied.length} change${applied.length === 1 ? "" : "s"}`}
+            : `Apply ${applied.length} change${oneOrMany(applied.length, "", "s")}`}
         </Button>
         <Button onClick={props.onBack} size="sm" variant="ghost">
           Back to text

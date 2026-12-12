@@ -12,7 +12,7 @@ import {
   crewLimitWords,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewAttention, Crewmate, ServerProvider } from "@t3tools/contracts";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { usageLimitedUntil } from "@t3tools/shared/usageLimits";
 
 import type { CrewAskCrewmate, CrewAskRunsOn } from "../../ask/crewAsk.logic";
@@ -177,6 +177,6 @@ export function crewAskLimitedWords(
 ): string {
   const used = `${limited.agent.name}'s plan is used up until ${until(limited.agent.until)}`;
   if (limited.instead === null) return `${used}.`;
-  const start = limited.crewmates.length === 1 ? "starts" : "start";
+  const start = oneOrMany(limited.crewmates.length, "starts", "start");
   return `${used}, so ${listWords(limited.crewmates)} ${start} on ${limited.instead}.`;
 }

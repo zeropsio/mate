@@ -2,6 +2,7 @@
  * Whether the reader of an application may release its production: HQ's own answers, its
  * navigation `releaseOffer`. Drawn, never decided here; HQ decides the write again at the press.
  */
+import { listWords } from "@t3tools/shared/listWords";
 import { releaseInFlightReason, type ReleaseGate } from "./release.ts";
 import {
   knownRefusalWords,
@@ -59,8 +60,6 @@ interface GatedOffer {
   readonly elsewhere?: ReadonlyArray<string> | undefined;
 }
 
-const andList = new Intl.ListFormat("en-GB", { type: "conjunction" });
-
 /**
  * Why HQ's release offer is closed, in words; `undefined` while it is open. HQ's gate `code` is the
  * Board's gate (`HqGateReason`) or the reader's own refusal (a release permission's reason): a release
@@ -74,11 +73,11 @@ export function releaseOfferWords(offer: GatedOffer, mergers?: ReleaseMergers): 
   const code = codeOf(gate);
   if (code === "in-flight" && offer.inFlight != null) return releaseInFlightReason(offer.inFlight);
   if (code === "nothing-new" && offer.elsewhere !== undefined && offer.elsewhere.length > 0) {
-    const elsewhere = andList.format(offer.elsewhere);
+    const elsewhere = listWords(offer.elsewhere);
     const runs = offer.runs ?? [];
     return runs.length === 0
       ? `The merged changes are in ${elsewhere}, which Production does not run.`
-      : `Production runs only ${andList.format(runs)} · the merged changes are in ${elsewhere}, which it does not run.`;
+      : `Production runs only ${listWords(runs)} · the merged changes are in ${elsewhere}, which it does not run.`;
   }
   return decisionWords(gate, mergers);
 }

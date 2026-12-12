@@ -1,3 +1,4 @@
+import { oneOrMany, listWords } from "@t3tools/shared/listWords";
 import { ORG_PERSONA_TEMPLATES_MAX } from "@t3tools/shared/personaTemplates";
 import * as Schema from "effect/Schema";
 import {
@@ -195,14 +196,8 @@ const creationUnresolvedWords = (
   services: ReadonlyArray<string> | undefined,
 ) => {
   const named = services ?? [];
-  const last = named.at(-1);
-  const names =
-    last === undefined
-      ? "a service"
-      : named.length === 1
-        ? last
-        : `${named.slice(0, -1).join(", ")} and ${last}`;
-  const it = named.length > 1 ? "them" : "it";
+  const names = named.length === 0 ? "a service" : listWords(named);
+  const it = oneOrMany(Math.max(named.length, 1), "it", "them");
   return `${tag === undefined || tag === "" ? "This release" : tag} needs ${names}, and creating ${it} in Production did not succeed. Review a new release: it creates what Production lacks before it deploys.`;
 };
 
@@ -801,7 +796,7 @@ export function mergeLimitWords(
   const named = people.flatMap((userId) => nameOf(userId) ?? []).slice(0, MERGERS_NAMED);
   const more = people.length - named.length;
   if (named.length === 0)
-    return `Only ${String(more)} ${more === 1 ? "person" : "people"} and ${OWNER_AND_ADMINS} ${verb} here.`;
+    return `Only ${String(more)} ${oneOrMany(more, "person", "people")} and ${OWNER_AND_ADMINS} ${verb} here.`;
   const rest = more === 0 ? "" : ` and ${String(more)} more,`;
   return `Only ${named.join(", ")}${rest} and ${OWNER_AND_ADMINS} ${verb} here.`;
 }

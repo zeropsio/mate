@@ -29,7 +29,7 @@ import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops";
 import { isTokenMember } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { ProjectAccessChange } from "@t3tools/client-runtime/zerops/projectAccess";
 import { asOrgRole, projectReach, type ProjectReach } from "@t3tools/shared/zeropsRoles";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import { type AskState, type AskWhere, answeredWords, notNowWords } from "../../ask/ask.logic";
 import { accessChanges } from "@t3tools/client-runtime/zerops/projectPeople";
@@ -350,7 +350,7 @@ export function domainProposalState(
       const names = held.map((each) => each.domainName);
       return {
         tone: "live",
-        words: `${domainNames(names)} ${names.length > 1 ? "are" : "is"} live.`,
+        words: `${domainNames(names)} ${oneOrMany(names.length, "is", "are")} live.`,
       };
     }
   }
@@ -622,7 +622,7 @@ export function proposalPress(proposal: ZeropsProposal, tier: Tier): string {
     case "env.set":
       return tier === null ? `Set ${proposal.params.key}` : `Set on ${tier}`;
     case "domain.add":
-      return proposal.params.domains.length > 1 ? "Add the domains" : "Add the domain";
+      return oneOrMany(proposal.params.domains.length, "Add the domain", "Add the domains");
     case "access.set":
       return "Change access";
     case "mate.message":

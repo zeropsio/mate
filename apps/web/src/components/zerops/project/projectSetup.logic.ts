@@ -2,11 +2,9 @@
  * What the project page's side column says of what is set up once: who reaches the project and what
  * it cost. Each a line, never a section of its own.
  */
+import { countWords } from "@t3tools/shared/listWords";
 import type { AccessTableView } from "@t3tools/client-runtime/zerops/accessTable";
 import { formatUsd } from "@t3tools/shared/usageFormat";
-
-const plural = (count: number, one: string, many: string) =>
-  `${String(count)} ${count === 1 ? one : many}`;
 
 /**
  * Who reaches the project, in a line: "15 people", and "· 1 invited" for those who have not joined
@@ -16,7 +14,7 @@ const plural = (count: number, one: string, many: string) =>
 export function peopleSummary(view: AccessTableView): string | null {
   if (view.kind !== "table") return null;
   const invited = view.rows.filter((row) => row.pending).length;
-  const joined = plural(view.rows.length - invited, "person", "people");
+  const joined = countWords(view.rows.length - invited, "person", "people");
   return invited === 0 ? joined : `${joined} · ${String(invited)} invited`;
 }
 

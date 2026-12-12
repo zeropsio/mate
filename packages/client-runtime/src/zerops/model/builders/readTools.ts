@@ -5,13 +5,13 @@
  * the result lands. A failed call reads exactly like the error card, its
  * voice kept, since the card was already on the page under that voice.
  */
+import { oneOrMany, countWords } from "@t3tools/shared/listWords";
 import type { ZeropsCardPayload } from "../../cards/payloads.ts";
 import { zeropsStatusWord, zeropsTypeLabel } from "../../serviceMap.ts";
 import {
   operationClosing,
   type OperationStatusWordContext,
   platformStatus,
-  plural,
   processActionWord,
 } from "../../operations/phrases.ts";
 import type {
@@ -186,7 +186,7 @@ export function buildLogsFields(call: ZeropsCall): BuiltCardFields {
           lines,
           ...(card.entries.length === 0
             ? {}
-            : { counts: `${plural(errors, "error")} · ${plural(warnings, "warning")}` }),
+            : { counts: `${countWords(errors, "error")} · ${countWords(warnings, "warning")}` }),
           ...(note === undefined ? {} : { note }),
         },
       };
@@ -241,7 +241,7 @@ function processSubject(input: Record<string, unknown>): string {
     return `the work on ${service}`;
   }
   const ids = Array.isArray(input.processIds) ? input.processIds.length : 0;
-  return ids > 1 ? `${ids} processes` : "a process";
+  return oneOrMany(ids, "a process", `${ids} processes`);
 }
 
 function processOutcome(

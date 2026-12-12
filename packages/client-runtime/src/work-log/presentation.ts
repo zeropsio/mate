@@ -5,7 +5,7 @@ import {
   type ToolLifecycleItemType,
 } from "@t3tools/contracts";
 import { isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import { classifyMarkdownImageSource, markdownImageSourceFragment } from "../markdownImages.js";
 
@@ -413,21 +413,21 @@ function toolGroupActionCount(
 function toolGroupActionLabel(action: ToolGroupAction, count: number): string {
   switch (action) {
     case "read":
-      return `Read ${count} ${count === 1 ? "file" : "files"}`;
+      return `Read ${count} ${oneOrMany(count, "file", "files")}`;
     case "edit":
-      return `Changed ${count} ${count === 1 ? "file" : "files"}`;
+      return `Changed ${count} ${oneOrMany(count, "file", "files")}`;
     case "command":
-      return `Ran ${count} ${count === 1 ? "command" : "commands"}`;
+      return `Ran ${count} ${oneOrMany(count, "command", "commands")}`;
     case "browser":
-      return `Used browser ${count} ${count === 1 ? "time" : "times"}`;
+      return `Used browser ${count} ${oneOrMany(count, "time", "times")}`;
     case "search":
-      return `Searched the web ${count} ${count === 1 ? "time" : "times"}`;
+      return `Searched the web ${count} ${oneOrMany(count, "time", "times")}`;
     case "code-search":
-      return `Searched code ${count} ${count === 1 ? "time" : "times"}`;
+      return `Searched code ${count} ${oneOrMany(count, "time", "times")}`;
     case "other":
-      return `Used ${count} ${count === 1 ? "tool" : "tools"}`;
+      return `Used ${count} ${oneOrMany(count, "tool", "tools")}`;
     case "update":
-      return `Received ${count} ${count === 1 ? "update" : "updates"}`;
+      return `Received ${count} ${oneOrMany(count, "update", "updates")}`;
   }
 }
 

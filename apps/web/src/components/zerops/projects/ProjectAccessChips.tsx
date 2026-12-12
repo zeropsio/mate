@@ -8,6 +8,7 @@
  * them arrive; each choice goes back to the caller, which writes it — or, in a creation's draft,
  * keeps it.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { Link } from "@tanstack/react-router";
 import {
   CogIcon,
@@ -642,7 +643,7 @@ export function AddAccessPicker({
       <Separator />
       <div className={PICK_FOOT}>
         <Button disabled={picks.length === 0} onClick={() => onAdd(picks)} size="sm">
-          {picks.length > 1 ? `Add ${picks.length} people` : "Add people"}
+          {oneOrMany(picks.length, "Add people", `Add ${picks.length} people`)}
         </Button>
       </div>
     </div>

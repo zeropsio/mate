@@ -15,7 +15,7 @@ import type {
   VaultWrite,
 } from "@t3tools/client-runtime/data";
 import { vaultRemovalBreaks } from "@t3tools/client-runtime/data";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   ChevronDownIcon,
   CheckIcon,
@@ -455,7 +455,7 @@ function RowBody(props: VaultRowProps) {
             <span className="text-warning-foreground">
               {" "}
               {restarts.map((reader) => reader.hostname).join(", ")}{" "}
-              {restarts.length === 1 ? "still runs" : "still run"} the old value
+              {oneOrMany(restarts.length, "still runs", "still run")} the old value
               {props.actor === "mate" && props.mateName !== null
                 ? ` — ${props.mateName} applies it with your next message.`
                 : "."}
@@ -548,7 +548,7 @@ function RowBody(props: VaultRowProps) {
           {breaks.length === 0 ? null : (
             <p className="m-0" data-vault-remove-breaks>
               Removing it breaks {listWords(breaks.map((service) => service.hostname))} until it's
-              replaced, so nothing restarts {breaks.length === 1 ? "it" : "them"} now.
+              replaced, so nothing restarts {oneOrMany(breaks.length, "it", "them")} now.
             </p>
           )}
           <div className="mt-2 flex justify-end gap-1.5">

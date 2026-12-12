@@ -8,7 +8,7 @@
 import { clockWords, type HourClock } from "@t3tools/shared/dateWords";
 import type { HqReleaseAsk, ReleaseStep } from "@t3tools/shared/hqRelease";
 import type { HqWork } from "@t3tools/shared/hqWork";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 /** HQ's release offer for the reader, as `projectRelease` reads it. */
 export interface MergedGateRelease {
@@ -250,7 +250,7 @@ const releasePill = (next: string): MergedGatePill => ({
   press: "release",
 });
 
-const changes = (count: number): string => (count === 1 ? "1 change" : `${String(count)} changes`);
+const changes = (count: number): string => oneOrMany(count, "1 change", `${String(count)} changes`);
 
 const toProduction = (runs: string | null): string | null =>
   runs === null ? null : `to Production, which runs ${runs}`;

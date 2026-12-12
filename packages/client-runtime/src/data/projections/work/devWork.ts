@@ -11,6 +11,7 @@
  *
  * @module data/projections/work/devWork
  */
+import { countWords } from "@t3tools/shared/listWords";
 import { PHASE_WORDS, PLACE_WORDS } from "../../../zerops/phaseWords.ts";
 import type { AppAddress } from "../../../zerops/placeAddresses.ts";
 import { GITHUB_DISCONNECTED } from "../../../zerops/standingTable.ts";
@@ -159,8 +160,6 @@ function togetherWord(word: string) {
   return `all ${word.charAt(0).toLowerCase()}${word.slice(1)}`;
 }
 
-const counted = (count: number, one: string) => `${String(count)} ${one}${count === 1 ? "" : "s"}`;
-
 const sameChange = (address: AppAddress, number: number) => address.change?.number === number;
 
 /** What a Preview runs, past the phase word, its place's word, its number and "temporary". */
@@ -242,12 +241,12 @@ export function devWorkOf(
     mates === 0
       ? DEV_WORK_WORDS.noMates
       : [
-          counted(mates, "Mate"),
+          countWords(mates, "Mate"),
           facts.drafts === undefined
             ? undefined
             : drafts.length === 0
               ? DEV_WORK_WORDS.noDraft
-              : `${counted(drafts.length, PLACE_WORDS.draft)} open`,
+              : `${countWords(drafts.length, PLACE_WORDS.draft)} open`,
         ]
           .filter((part) => part !== undefined)
           .join(" · ");

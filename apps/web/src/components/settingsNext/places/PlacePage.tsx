@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   placeSpend,
   type PlaceRowRead,
@@ -408,7 +409,9 @@ function vaultFooterWords({
   readonly values: number | undefined;
 }): string {
   if (values === undefined) return `Vault · ${words}`;
-  return values === 0 ? "No Vault values" : `${values} Vault ${values === 1 ? "value" : "values"}`;
+  return values === 0
+    ? "No Vault values"
+    : `${values} Vault ${oneOrMany(values, "value", "values")}`;
 }
 
 /** A Stage's or Production's card footer on Places: its services, Vault and cost. */
@@ -420,7 +423,7 @@ export function PlaceProjectFooter({ projectId }: { readonly projectId: string }
       reading={count === undefined}
       footer={{
         facts: [
-          ...(count === undefined ? [] : [`${count} ${count === 1 ? "service" : "services"}`]),
+          ...(count === undefined ? [] : [`${count} ${oneOrMany(count, "service", "services")}`]),
           ...(vault === undefined ? [] : [vaultFooterWords(vault)]),
         ],
         cents: spend.kind === "read" ? spend.totalCents : undefined,

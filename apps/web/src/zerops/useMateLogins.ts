@@ -9,6 +9,7 @@
  * Offered only where the environment advertises `capabilities.mateLogins`;
  * the caller checks.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   EnvironmentAuthorizationError,
   ZeropsAgentLoginError,
@@ -130,7 +131,7 @@ export function useMateLogins(environmentId: EnvironmentId | null): UseMateLogin
       const crewmates =
         login.crewmates.length === 0
           ? ""
-          : ` ${login.crewmates.join(", ")} run${login.crewmates.length === 1 ? "s" : ""} on it and will need another login.`;
+          : ` ${login.crewmates.join(", ")} run${oneOrMany(login.crewmates.length, "s", "")} on it and will need another login.`;
       confirmThen(
         login,
         `Remove ${login.title} from this project? It is signed out and its ${login.kind === "apiKey" ? "key" : "sign-in"} is deleted.${crewmates}`,

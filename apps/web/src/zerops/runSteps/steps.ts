@@ -11,6 +11,7 @@
  * the step its words and is never a row or a status bar of its own — on one
  * forty-minute run, all 27 "background tasks" were commands the Mate waited on.
  */
+import { listWords } from "@t3tools/shared/listWords";
 import { mateMessageAskedLine, workflowActionWords } from "@t3tools/client-runtime/zerops/model";
 
 import type { WorkLogEntry } from "../../session-logic";
@@ -614,9 +615,8 @@ function stepKind(entry: WorkLogEntry): StepKind {
 }
 
 function listed(names: ReadonlyArray<string>): string {
-  if (names.length <= 1) return names[0] ?? "";
-  if (names.length === 2) return `${names[0]} and ${names[1]}`;
-  return `${names[0]}, ${names[1]} and ${names.length - 2 === 1 ? names[2] : `${names.length - 2} more`}`;
+  if (names.length <= 3) return listWords(names);
+  return listWords([...names.slice(0, 2), `${String(names.length - 2)} more`]);
 }
 
 /** A verb and the names it takes, the first two standing past three, as `listed` says them. */
@@ -746,7 +746,7 @@ export function phraseWords(phrase: StepPhrase): string {
   if (phrase.targets.length === 0) return phrase.verb;
   const names =
     phrase.more > 0
-      ? `${phrase.targets.join(", ")} and ${phrase.more} more`
+      ? listWords([...phrase.targets, `${String(phrase.more)} more`])
       : listed(phrase.targets);
   return `${phrase.verb} ${names}`;
 }

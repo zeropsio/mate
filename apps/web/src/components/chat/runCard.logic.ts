@@ -7,6 +7,7 @@
  * close just the summary"). Everything stays reachable (D4): the scroll
  * draws a long run's earlier lines as the person scrolls up to them.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import { nextTimelineFollow } from "@t3tools/client-runtime/zerops/timelineFollow";
 import type { MateMarkState } from "@t3tools/shared/brand";
@@ -1000,7 +1001,7 @@ export function severalCallsWords(calls: ReadonlyArray<LiveCall>): string {
 
 /** "a background command", "2 background commands". */
 function commandsWords(count: number): string {
-  return count === 1 ? "a background command" : `${count} background commands`;
+  return oneOrMany(count, "a background command", `${count} background commands`);
 }
 
 /**
@@ -1036,8 +1037,8 @@ export function backgroundWorkWords(work: BackgroundWork): string {
     if (work.count === 1) return firstJob.title ?? "Running a background job";
     return `${firstJob.title ?? "A background job"} · and ${work.count - 1} more`;
   }
-  const helperWords = helpers === 1 ? "its helper" : "its helpers";
-  const jobWords = jobs === 1 ? "a background job" : `${jobs} background jobs`;
+  const helperWords = oneOrMany(helpers, "its helper", "its helpers");
+  const jobWords = oneOrMany(jobs, "a background job", `${jobs} background jobs`);
   return `Waiting for ${helperWords} and ${jobWords}`;
 }
 

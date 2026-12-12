@@ -11,6 +11,7 @@
  * watched. Provider-neutral: a call is told by its step's kind and its times,
  * never by an adapter's tool names.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { StepKind, WorkStep } from "~/zerops/runSteps/steps";
 
 /** A call that started and ended inside this long is quick. */
@@ -133,7 +134,7 @@ export function quickCallsWords(steps: ReadonlyArray<WorkStep>): {
   const [only] = kinds;
   const words = kinds.size === 1 && only !== undefined ? QUICK_WORDS[only] : undefined;
   const count = steps.length;
-  if (words === undefined) return { verb: "Ran", count, noun: count === 1 ? "step" : "steps" };
+  if (words === undefined) return { verb: "Ran", count, noun: oneOrMany(count, "step", "steps") };
   return { verb: words[0], count, noun: count === 1 ? words[1] : words[2] };
 }
 

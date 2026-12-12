@@ -10,6 +10,7 @@
  * attachments asks by its attachments, whatever placeholder text the client
  * put in front of them for the agent.
  */
+import { oneOrMany, listWords } from "./listWords.ts";
 import type { CrewLandedPlace } from "@t3tools/contracts";
 
 import { messagePictures, pictureWords } from "./composerPictures.ts";
@@ -162,11 +163,11 @@ export function attachmentsLabel(counts: {
     ...(counts.images > 0 ? [countLabel(counts.images, "image")] : []),
     ...(counts.files > 0 ? [countLabel(counts.files, "file")] : []),
   ];
-  return parts.join(" and ");
+  return listWords(parts);
 }
 
 function countLabel(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+  return `${count} ${noun}${oneOrMany(count, "", "s")}`;
 }
 
 /**

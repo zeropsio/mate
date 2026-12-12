@@ -16,13 +16,16 @@ import { onlyOwnMate } from "@t3tools/client-runtime/data";
 
 import { movedBefore } from "../../zerops/projectOrderPreference";
 
+/** A project with this many Mates shows its one Mate's row. */
+const SOLO_MATES = 1;
+
 /** What a project is in the menu: one Mate's row, a group of Mates, or the project alone. */
 type ProjectRowKind = "solo" | "group" | "bare";
 
 /** `mates`: its Mates the menu lists, those being created included. */
 export function projectRowKind(input: { readonly mates: number }): ProjectRowKind {
   if (input.mates === 0) return "bare";
-  return input.mates === 1 ? "solo" : "group";
+  return input.mates === SOLO_MATES ? "solo" : "group";
 }
 
 interface GroupMate {

@@ -3,6 +3,7 @@
  * against its first parent with the file's counts — a list that jumps to the file's diff below.
  * Hunks come with the page while its budget lasts; a later file is read on press.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { GitBrowseView } from "@t3tools/client-runtime/data";
 import type { GitCommit } from "@t3tools/shared/hqGitBrowse/commit";
 import { useState, type MouseEvent } from "react";
@@ -89,9 +90,7 @@ export function GitCommitSummary({
           <span className="flex items-center gap-1">
             {commit.parents.length === 0
               ? "The first commit"
-              : commit.parents.length === 1
-                ? "Parent"
-                : "Parents"}
+              : oneOrMany(commit.parents.length, "Parent", "Parents")}
             {commit.parents.map((parent) => (
               <InlineButton
                 key={parent}

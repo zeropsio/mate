@@ -8,6 +8,7 @@
  * Pure: the pill and its popovers draw this answer and compute none of it. A stop's count is the
  * number of its rows, and neither stands before the reads it comes from are whole.
  */
+import { countWords } from "@t3tools/shared/listWords";
 import type { CrewMemberKind, CrewTask, Crewmate, ThreadId } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { nextOnItsMate, type HqAppTask } from "@t3tools/shared/hqIntake";
@@ -556,9 +557,6 @@ export function mateBar(input: MateBarInput): MateBar {
   };
 }
 
-const plural = (count: number, one: string, many: string) =>
-  `${String(count)} ${count === 1 ? one : many}`;
-
 /** The app bar's own words; the stops' names in the Mate's work list are `WORK_PHASE_WORDS`'. */
 export const MATE_BAR_WORDS = {
   board: "Board",
@@ -566,9 +564,9 @@ export const MATE_BAR_WORDS = {
   noDraft: "No Draft yet",
   mateSaid: (mateName: string) => `${mateName}'s work`,
   /** The Mate's one count on the pill: its work In progress and In review together. */
-  workCount: (count: number) => `${plural(count, "work", "works")} in progress or in review`,
+  workCount: (count: number) => `${countWords(count, "work", "works")} in progress or in review`,
   queuedSaid: (queued: number) =>
-    `${plural(queued, "taken task waits its", "taken tasks wait their")} turn`,
+    `${countWords(queued, "taken task waits its", "taken tasks wait their")} turn`,
   /** The crews' cluster: whose crews, then every crewmate in it. */
   crews: (mateName: string) => `${mateName}'s crews`,
   /** The crews' popover's foot: the Crew tab itself. */

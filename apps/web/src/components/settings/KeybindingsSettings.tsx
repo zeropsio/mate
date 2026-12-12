@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { Alert } from "~/components/ui/alert";
 import {
   ChevronDownIcon,
@@ -248,10 +249,11 @@ function UnknownWhenVariableWarning({
   focusable?: boolean;
 }) {
   if (identifiers.length === 0) return null;
-  const label =
-    identifiers.length === 1
-      ? `Unknown condition: ${identifiers[0]}`
-      : `Unknown conditions: ${identifiers.join(", ")}`;
+  const label = oneOrMany(
+    identifiers.length,
+    `Unknown condition: ${identifiers[0]}`,
+    `Unknown conditions: ${identifiers.join(", ")}`,
+  );
 
   return (
     <Tooltip>
@@ -276,10 +278,11 @@ function UnknownWhenVariableWarning({
 
 function KeybindingConflictWarning({ labels }: { labels: ReadonlyArray<string> }) {
   if (labels.length === 0) return null;
-  const description =
-    labels.length === 1
-      ? `Conflicts with ${labels[0]}.`
-      : `Conflicts with ${labels.slice(0, 3).join(", ")}${labels.length > 3 ? ", and more" : ""}.`;
+  const description = oneOrMany(
+    labels.length,
+    `Conflicts with ${labels[0]}.`,
+    `Conflicts with ${labels.slice(0, 3).join(", ")}${labels.length > 3 ? ", and more" : ""}.`,
+  );
 
   return (
     <Tooltip>
@@ -1192,7 +1195,7 @@ export function KeybindingsSettingsPanel() {
   const bindingsCount = (
     <span className="text-2xs text-muted-foreground">
       {rows.length + (isAddingBinding ? 1 : 0)}{" "}
-      {rows.length + (isAddingBinding ? 1 : 0) === 1 ? "binding" : "bindings"}
+      {oneOrMany(rows.length + (isAddingBinding ? 1 : 0), "binding", "bindings")}
     </span>
   );
 

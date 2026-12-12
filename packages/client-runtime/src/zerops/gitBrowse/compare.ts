@@ -6,6 +6,7 @@
  *
  * @module zerops/gitBrowse/compare
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { GitCommitFileHunks } from "@t3tools/shared/hqGitBrowse/commit";
 import {
   COMPARE_COMMITS_LIMIT,
@@ -48,7 +49,7 @@ export const compareSummary = (
   if (compare.totalCommits === 0) return nothing(`${base} already holds every commit of ${head}.`);
   const n = compare.totalCommits;
   return {
-    headline: `${head} adds ${n} ${n === 1 ? "commit" : "commits"} since it left ${base}`,
+    headline: `${head} adds ${n} ${oneOrMany(n, "commit", "commits")} since it left ${base}`,
     nothing: false,
     cut:
       compare.commits.length < n

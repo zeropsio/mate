@@ -1,4 +1,5 @@
 const SECOND = 1_000;
+import { oneOrMany } from "./listWords.ts";
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -73,7 +74,7 @@ export function agoWords(
   if (unit === undefined) return JUST_NOW;
   const count = Math.floor(distance / unit.ms);
   if (unit === DAY_WORDS && count === 1) return future ? "tomorrow" : "yesterday";
-  const amount = count === 1 ? `${unit.article} ${unit.name}` : `${count} ${unit.name}s`;
+  const amount = oneOrMany(count, `${unit.article} ${unit.name}`, `${count} ${unit.name}s`);
   return future ? `in ${amount}` : `${amount} ago`;
 }
 

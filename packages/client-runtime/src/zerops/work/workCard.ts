@@ -7,6 +7,7 @@
  * card. A change HQ reports stands at the moment its facts say (`workMoment`), assembled once from
  * HQ's record (`changeWorkProcess`, `changeWork.ts`).
  */
+import { listWords } from "@t3tools/shared/listWords";
 import type { HqChange, HqChangeNext, HqChangePress } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
@@ -404,8 +405,6 @@ const ROLE_ACTORS = {
   "structure-writers": "an Owner or Admin",
 } as const;
 
-const PEOPLE = new Intl.ListFormat("en", { type: "disjunction" });
-
 /** Whom HQ names for a change's next move (`workNamed`). */
 export interface WorkNamed {
   /**
@@ -443,7 +442,7 @@ export function workNamed(
   const names = who.map((each) => (each === userId ? "you" : nameOf(each)));
   return {
     who: { kind: "person", person: { id, name: nameOf(id), picture: reader.picture?.(id) } },
-    name: PEOPLE.format(names),
+    name: listWords(names, "or"),
     plural: names.length > 1 || names[0] === "you",
   };
 }

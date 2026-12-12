@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { isTransportConnectionErrorMessage } from "@t3tools/client-runtime/errors";
 import { MATE_READ_ACCESS_LINE } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { SentAsk } from "@t3tools/client-runtime/data";
@@ -723,7 +724,7 @@ export function buildExpiredTerminalContextToastCopy(
   variant: "omitted" | "empty",
 ): { title: string; description: string } {
   const count = Math.max(1, Math.floor(expiredTerminalContextCount));
-  const noun = count === 1 ? "Expired terminal context" : "Expired terminal contexts";
+  const noun = oneOrMany(count, "Expired terminal context", "Expired terminal contexts");
   if (variant === "empty") {
     return {
       title: `${noun} won't be sent`,

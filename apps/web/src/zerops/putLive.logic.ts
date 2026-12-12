@@ -7,6 +7,7 @@
  *
  * Pure: what each door's slot holds, what the sheet says and offers, and where HQ's run stands.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { hqOperationOf, operationFailureWords } from "@t3tools/client-runtime/data";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { ProductionOffer } from "@t3tools/client-runtime/zerops";
@@ -418,7 +419,7 @@ export function putLiveShapes(yaml: string): ReadonlyArray<PutLiveShapeChoice> {
 export const putLiveCorePackage = (shape: ProductionShape): ZeropsCorePackage =>
   shape === "available" ? "SERIOUS" : "LIGHT";
 
-const copies = (count: number) => `${count} ${count === 1 ? "copy" : "copies"}`;
+const copies = (count: number) => `${count} ${oneOrMany(count, "copy", "copies")}`;
 
 function putLiveServiceKind(type: string): string {
   const words = serviceTypeWords(type.replace(/^(?:alpine|ubuntu)\//u, ""));

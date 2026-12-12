@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { CodeStanding } from "@t3tools/client-runtime/zerops";
 
 /**
@@ -14,5 +15,5 @@ export function noMateProjects(
 /** What the first run says of them; nothing where there is none. */
 export function noMateLine(count: number): string | undefined {
   if (count === 0) return undefined;
-  return count === 1 ? "1 project has no Mate" : `${String(count)} projects have no Mate`;
+  return oneOrMany(count, "1 project has no Mate", `${String(count)} projects have no Mate`);
 }

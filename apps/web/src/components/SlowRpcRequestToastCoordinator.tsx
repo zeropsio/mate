@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { clockWords } from "@t3tools/shared/dateWords";
 import { useHourClock } from "../hooks/useHourClock";
 import { useEffect, useRef } from "react";
@@ -14,7 +15,7 @@ function describeSlowRequests(requests: ReadonlyArray<SlowRpcAckRequest>): strin
     Math.min(...requests.map((request) => request.thresholdMs)) / 1000,
   );
 
-  return `${count} request${count === 1 ? "" : "s"} waiting longer than ${thresholdSeconds}s.`;
+  return `${count} request${oneOrMany(count, "", "s")} waiting longer than ${thresholdSeconds}s.`;
 }
 
 function SlowRequestDetails({ requests }: { requests: ReadonlyArray<SlowRpcAckRequest> }) {

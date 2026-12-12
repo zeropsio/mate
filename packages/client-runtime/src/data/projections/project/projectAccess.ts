@@ -19,7 +19,7 @@ import {
   type AccessRow,
   type AccessTableView,
 } from "../../../zerops/accessTable.ts";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { changeConcerns, type ProjectPeopleInput } from "../../../zerops/projectPeople.ts";
 import { teamActions } from "../../../zerops/teamRoles.ts";
 import type { MergersPeople } from "../../operations/hqMergers.ts";
@@ -79,7 +79,7 @@ function mergingWords(people: MergersPeople, names: ReadonlyMap<string, string>)
   });
   const others = people.length - named.length;
   const rest =
-    others === 0 ? [] : [`${String(others)} ${others === 1 ? "other person" : "other people"}`];
+    others === 0 ? [] : [`${String(others)} ${oneOrMany(others, "other person", "other people")}`];
   return `Only ${listWords([...named, ...rest])} merge and release`;
 }
 

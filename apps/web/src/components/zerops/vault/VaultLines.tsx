@@ -5,6 +5,7 @@
  * opened where they take a paste; secrets anyone with access can read, hidden in one press.
  * No box: a line sits on the panel like the rows' headings do.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { VaultWrite } from "@t3tools/client-runtime/data";
 import { EyeOffIcon, KeyRoundIcon, RotateCwIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -86,8 +87,8 @@ export function VaultLines(props: VaultLinesProps) {
             tone="plain"
           >
             <span className="whitespace-normal text-start font-normal">
-              {unsetTitle(unset)} — paste {unset.length === 1 ? "it" : "them"} in{" "}
-              {unset.length === 1 ? "its row" : "their rows"}
+              {unsetTitle(unset)} — paste {oneOrMany(unset.length, "it", "them")} in{" "}
+              {oneOrMany(unset.length, "its row", "their rows")}
             </span>
           </InlineButton>
         </Line>
@@ -102,15 +103,17 @@ export function VaultLines(props: VaultLinesProps) {
               variant="secondary"
             >
               {hiding ? <Spinner size="xs" /> : null}
-              {readable.length === 1 ? "Hide it" : "Hide them"}
+              {oneOrMany(readable.length, "Hide it", "Hide them")}
             </Button>
           }
           icon={<EyeOffIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />}
         >
           <span data-vault-needs="readable">
-            {readable.length === 1
-              ? "1 secret can be read by anyone with access"
-              : `${readable.length} secrets can be read by anyone with access`}
+            {oneOrMany(
+              readable.length,
+              "1 secret can be read by anyone with access",
+              `${readable.length} secrets can be read by anyone with access`,
+            )}
           </span>
         </Line>
       )}

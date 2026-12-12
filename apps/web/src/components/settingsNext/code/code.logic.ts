@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type {
   ProjectRepositories,
   RepositoryLine,
@@ -32,7 +33,7 @@ export function codeRowOpens(
   status: { readonly open: number; readonly words: string } | undefined,
 ): { readonly query: RepositoryQuery; readonly changes: string | undefined } {
   if (status === undefined) return { query: {}, changes: undefined };
-  const count = `${String(status.open)} open ${status.open === 1 ? "change" : "changes"}`;
+  const count = `${String(status.open)} open ${oneOrMany(status.open, "change", "changes")}`;
   return {
     query: { view: "changes" },
     changes: status.words === "" ? count : `${count} · ${status.words}`,

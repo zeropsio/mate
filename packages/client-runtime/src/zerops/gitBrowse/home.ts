@@ -83,13 +83,16 @@ const NEAR_LIMIT = 0.9;
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
-/** The billed quota and its price; the quota starts at 1 GiB, so an empty repository pays that. */
+/** The quota starts at 1 GiB, so an empty repository pays that. */
+const SMALLEST_GIB = 1;
+
+/** The billed quota and its price. */
 function billedSaid(gib: number, priceUsd: number) {
   const price = `${usd.format(priceUsd)} per 30 days`;
   return {
     gib,
     price,
-    line: `Zerops bills ${gib} GiB of object storage for it${gib === 1 ? ", the smallest size" : ""}: ${price}, on the organization’s account.`,
+    line: `Zerops bills ${gib} GiB of object storage for it${gib === SMALLEST_GIB ? ", the smallest size" : ""}: ${price}, on the organization’s account.`,
   };
 }
 

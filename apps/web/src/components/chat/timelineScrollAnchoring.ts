@@ -258,6 +258,8 @@ export function readTimelineFirstLineInset(scroller: Element): number {
 
 /** Frames a conversation must stand where it stays before it is shown. */
 const PLACED_AFTER_FRAMES = 2;
+/** A row off by more than this many pixels is corrected; within it, the timeline stands. */
+const OFF_BY_PX = 1;
 
 /**
  * How long a measurable conversation may keep moving before it is shown where it stands: a Mate
@@ -309,8 +311,8 @@ export function judgeTimelinePlacing(
     (frame.rowsReading && frame.elapsedMs < TIMELINE_ROW_READ_DEADLINE_MS) ||
     (frame.rowsSettling === true && frame.elapsedMs < TIMELINE_ROW_SETTLE_DEADLINE_MS)
   )
-    return { verdict: Math.abs(frame.offBy) > 1 ? "correct" : "wait", stableFrames: 0 };
-  if (Math.abs(frame.offBy) > 1)
+    return { verdict: Math.abs(frame.offBy) > OFF_BY_PX ? "correct" : "wait", stableFrames: 0 };
+  if (Math.abs(frame.offBy) > OFF_BY_PX)
     return {
       verdict: frame.elapsedMs >= TIMELINE_PLACING_DEADLINE_MS ? "settle" : "correct",
       stableFrames: 0,

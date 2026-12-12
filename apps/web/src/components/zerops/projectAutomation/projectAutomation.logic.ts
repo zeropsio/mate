@@ -2,6 +2,7 @@
  * A project's Automation section, in words: its pool of automated Mates — each with what it is
  * on — and the sources its tasks come from, one row each, from what is read of them.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { SettingValue } from "@t3tools/client-runtime/data";
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import type {
@@ -175,7 +176,7 @@ export function sourceRows(reads: SourceReads): {
     rows.push({
       key: "webhook",
       kind: "webhook",
-      title: count === 1 ? "1 webhook" : `${String(count)} webhooks`,
+      title: oneOrMany(count, "1 webhook", `${String(count)} webhooks`),
       detail: null,
       meta: null,
     });

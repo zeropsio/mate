@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { useAtomValue } from "@effect/atom-react";
 import {
   accountReadsAtom,
@@ -86,7 +87,7 @@ export interface ReleaseWaiting {
 export function releaseTagTip(release: ReleaseWaiting): string {
   const { count } = release;
   if (count <= 0) return "Ready for production";
-  return `${count === 1 ? "1 change waits" : `${String(count)} changes wait`} for production`;
+  return `${oneOrMany(count, "1 change waits", `${String(count)} changes wait`)} for production`;
 }
 
 type RowButton = "Review" | "View";

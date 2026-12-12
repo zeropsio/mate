@@ -1,3 +1,4 @@
+import { listWords } from "@t3tools/shared/listWords";
 import type { EnvironmentId, ExecutionEnvironmentUpdate } from "@t3tools/contracts";
 import { descriptorUpdateValueOf } from "../../zerops/environments/descriptor.ts";
 import type { OperationKind, Settlement } from "./kind.ts";
@@ -130,7 +131,7 @@ function restartVerdict(
   ];
   const missed = parts.filter((part) => part.state === "no").map((part) => part.words);
   if (missed.length > 0)
-    return { kind: "failed", reason: `The restart didn't install ${missed.join(" and ")}.` };
+    return { kind: "failed", reason: `The restart didn't install ${listWords(missed)}.` };
   return parts.some((part) => part.state === "unknown") ? "unconfirmed" : { kind: "succeeded" };
 }
 

@@ -1,3 +1,4 @@
+import { oneOrMany, listWords } from "@t3tools/shared/listWords";
 import type { HqChangeNext } from "@t3tools/shared/hqChanges";
 import { HqWorkState, type HqWork } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
@@ -137,7 +138,7 @@ export type WorkReleaseSelection = Pick<HqWork["release"], "inFlight" | "tag">;
 
 export const WORK_COUNT_WORDS = {
   waits: (count: number, total = count) =>
-    total === 1 ? "needs you" : `${count} ${count === 1 ? "needs" : "need"} you`,
+    oneOrMany(total, "needs you", `${count} ${oneOrMany(count, "needs", "need")} you`),
   outside: (count: number) => `The release also carries ${count} from other Mates`,
   menu: (count: number, word: string) => `${count} ${word.toLowerCase()}`,
 } as const;
@@ -173,12 +174,12 @@ export const WORK_CARD_WORDS = {
   openDraftAsk: (title: string) => `Open a Draft of “${title}”.`,
   /** The quiet line of work the Mate stopped on with no Draft: what its copy holds, then where. */
   leftHeld: (files: number, commits: number) =>
-    [
-      files === 0 ? null : `${String(files)} changed file${files === 1 ? "" : "s"}`,
-      commits === 0 ? null : `${String(commits)} commit${commits === 1 ? "" : "s"}`,
-    ]
-      .filter((part) => part !== null)
-      .join(" and "),
+    listWords(
+      [
+        files === 0 ? null : `${String(files)} changed file${oneOrMany(files, "", "s")}`,
+        commits === 0 ? null : `${String(commits)} commit${oneOrMany(commits, "", "s")}`,
+      ].filter((part) => part !== null),
+    ),
   leftWhere: (mate: string) => ` in ${mate}’s copy, not in a Draft`,
 } as const;
 
@@ -532,7 +533,7 @@ export const WORK_CELLS = {
     if (required !== undefined) {
       const failedNames = repoListWords(required.failed);
       const waitingNames = repoListWords(required.waiting);
-      const plural = (names: ReadonlyArray<string>) => (names.length > 1 ? "checks" : "check");
+      const plural = (names: ReadonlyArray<string>) => oneOrMany(names.length, "check", "checks");
       return required.failed.length > 0
         ? failed(
             `required ${plural(required.failed)} ${failedNames} failed`,
@@ -594,7 +595,7 @@ export const WORK_CELLS = {
         (reason ?? "It hasn’t merged.") +
         (mergedIn === undefined
           ? ""
-          : ` ${repoListWords(mergedIn)} ${mergedIn.length === 1 ? "is" : "are"} already in main.`),
+          : ` ${repoListWords(mergedIn)} ${oneOrMany(mergedIn.length, "is", "are")} already in main.`),
     ),
   C10: () =>
     failed(

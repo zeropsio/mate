@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { StartAnswer, StartAskValue } from "@t3tools/contracts";
 
 import { Badge } from "../ui/badge";
@@ -89,9 +90,11 @@ function Choice({
 function situation({ rows, gone }: Choices): string {
   const [only] = rows;
   if (only !== undefined)
-    return rows.length === 1
-      ? `"${only.title}" is accepted but not merged yet.`
-      : `${rows.length} changes are accepted but not merged yet.`;
+    return oneOrMany(
+      rows.length,
+      `"${only.title}" is accepted but not merged yet.`,
+      `${rows.length} changes are accepted but not merged yet.`,
+    );
   const [left] = gone;
   if (left === undefined) return "Nothing accepted waits to be merged.";
   if (gone.length > 1) return "The accepted changes merged or closed, so only main is left.";

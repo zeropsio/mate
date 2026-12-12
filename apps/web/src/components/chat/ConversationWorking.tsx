@@ -13,6 +13,7 @@
  * folds into its line. After the turn the helpers and the Mate's own jobs
  * stand at the conversation's bottom until they finish.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { RUN_TRAY_GLYPH, RUN_TRAY_WHOLE } from "./runTray";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -299,7 +300,7 @@ function HelpersLine({
   readonly onOpenAgents: () => void;
 }) {
   const opens = usePanelDraws({ kind: "agents" });
-  const count = `${line.count} ${line.count === 1 ? "helper" : "helpers"}`;
+  const count = `${line.count} ${oneOrMany(line.count, "helper", "helpers")}`;
   const prefix = [count, ...helpersLineStates(line), ...(line.done ? ["done"] : [])].join(" · ");
   const names = line.names.join(", ");
   const label = [prefix, names, line.now ?? ""].filter(Boolean).join(" · ");

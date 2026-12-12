@@ -7,6 +7,7 @@
  * Read from the release the flow offers (`useReleaseOffer`) and the card's reading of it
  * (`cardReady`). Pure: no React.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops/reviewVerdict";
 import {
   productionStanding,
@@ -39,7 +40,7 @@ export type NextReleaseView =
  */
 export function readyForProductionWords(carries: number | undefined): string {
   if (carries === undefined) return "Changes ready for production";
-  return `${String(carries)} ${carries === 1 ? "change" : "changes"} ready for production`;
+  return `${String(carries)} ${oneOrMany(carries, "change", "changes")} ready for production`;
 }
 
 /** What stands muted after the title: its commits where they are counted apart, where it is now. */

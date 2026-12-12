@@ -13,6 +13,7 @@
  * Presentational only (R2): the caller (`useOperationCard.ts`) owns fetching
  * the lines and whether the dialog is open.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { ChevronRightIcon } from "lucide-react";
 import type { JSX } from "react";
 
@@ -69,7 +70,7 @@ export function emptyLogWords(status: ZeropsBuildLogStatus): string | null {
 }
 
 const lineCount = (count: number): string | undefined =>
-  count === 0 ? undefined : `${count.toLocaleString("en-US")} ${count === 1 ? "line" : "lines"}`;
+  count === 0 ? undefined : `${count.toLocaleString("en-US")} ${oneOrMany(count, "line", "lines")}`;
 
 export function ZeropsBuildLog({
   lines,

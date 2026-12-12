@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { FAILED_WORD, NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { personMark } from "./primitives/person.logic";
@@ -1208,7 +1209,7 @@ export function mateAutomatedLine(
 /** Where an application's Mates are listed: how many tasks wait for one of them; none at 0. */
 export function tasksWaitingWords(waiting: number): string | undefined {
   if (waiting <= 0) return undefined;
-  return waiting === 1 ? "1 task waiting" : `${String(waiting)} tasks waiting`;
+  return oneOrMany(waiting, "1 task waiting", `${String(waiting)} tasks waiting`);
 }
 
 /**

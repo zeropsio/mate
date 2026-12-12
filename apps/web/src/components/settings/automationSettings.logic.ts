@@ -4,6 +4,7 @@
  * it; a person who may not see them — and how a press of *Create
  * GitHub app* hands GitHub HQ's manifest.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import type { SettingValue } from "@t3tools/client-runtime/data";
 import {
@@ -185,9 +186,11 @@ export function accountLine(
   const reach =
     installation.repositorySelection === "all"
       ? "All its repositories"
-      : installation.repositories.length === 1
-        ? "1 repository Mate may use"
-        : `${installation.repositories.length} repositories Mate may use`;
+      : oneOrMany(
+          installation.repositories.length,
+          "1 repository Mate may use",
+          `${installation.repositories.length} repositories Mate may use`,
+        );
   const connected = installation.repositories.filter(
     (repository) => repository.usedBy !== null && repository.usedBy.githubAppId === githubAppId,
   ).length;
@@ -369,7 +372,7 @@ export function githubStatus(section: GithubSection): string {
       ).size;
       return accounts === 0
         ? "Mate's bot is made · no GitHub account added yet"
-        : `Mate works in ${accounts === 1 ? "1 GitHub account" : `${accounts} GitHub accounts`}, as a bot of its own`;
+        : `Mate works in ${oneOrMany(accounts, "1 GitHub account", `${accounts} GitHub accounts`)}, as a bot of its own`;
     }
   }
 }

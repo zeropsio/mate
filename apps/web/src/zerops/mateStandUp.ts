@@ -220,6 +220,8 @@ export interface MateStandUpStopped {
 }
 
 const WAITING_RUN_STATES: ReadonlySet<string> = new Set(["queued", "admitted", "sending"]);
+/** From its second failure on, a retry says it tries again. */
+const AGAIN_FROM_FAILURES = 2;
 
 /**
  * The conversation's never-started setup, from its runs; null once anything else is in it — the
@@ -284,7 +286,8 @@ export function mateSetupRetryState(input: {
   if (input.waiting) return "starting";
   const { press } = input;
   // Unpressed here, it still says a second failure as one (a reload, another tab's press).
-  if (press === null) return input.settling ? "sending" : input.failures > 1 ? "again" : "ready";
+  if (press === null)
+    return input.settling ? "sending" : input.failures >= AGAIN_FROM_FAILURES ? "again" : "ready";
   switch (press.answer) {
     case "sending":
       return "sending";

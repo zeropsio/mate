@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { MOTION } from "@t3tools/shared/brand";
 import { ChevronDownIcon } from "lucide-react";
 import {
@@ -408,7 +409,7 @@ export function NowLine({
       ? []
       : [
           ...worked.rest,
-          ...(head.steps > 0 ? [`${head.steps} ${head.steps === 1 ? "step" : "steps"}`] : []),
+          ...(head.steps > 0 ? [`${head.steps} ${oneOrMany(head.steps, "step", "steps")}`] : []),
         ];
   const restWords = rest.length === 0 ? null : rest.join(" · ");
   // A run that said nothing: the latest one offers to ask where it stands.
@@ -523,7 +524,7 @@ export function NowLine({
                 }`}
             {/* Its count says how much its folded work holds; open, the work says it. */}
             {head.steps > 0 && head.toggle?.open === false
-              ? ` · ${head.steps} ${head.steps === 1 ? "step" : "steps"}`
+              ? ` · ${head.steps} ${oneOrMany(head.steps, "step", "steps")}`
               : null}
           </span>
         ) : null}

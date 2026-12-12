@@ -12,6 +12,7 @@
  *
  * Pure: no React, no clock except the `nowMs` a caller passes.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { type VaultAsk, vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import {
   projectLimitHistory,
@@ -1471,7 +1472,7 @@ export function browserCheckFailure(operation: ZeropsOperation): string | null {
   }
   if ((operation.browserSummary?.errorCount ?? 0) > 0) {
     const count = operation.browserSummary!.errorCount;
-    return count === 1 ? "1 error on the page" : `${count} errors on the page`;
+    return oneOrMany(count, "1 error on the page", `${count} errors on the page`);
   }
   const closing = operation.closing?.trim();
   if (closing && /timeout|timed out/i.test(closing)) return "timed out, the page never loaded";
@@ -1592,14 +1593,14 @@ export function checksVerdict(strip: BrowserStripModel): string | null {
   if (strip.checks.at(-1)?.phase === "running") return null;
   const settled = strip.checks.filter((check) => check.phase !== "running").length;
   if (strip.failures > 0) {
-    return strip.failures === 1 ? "1 check failed" : `${strip.failures} checks failed`;
+    return oneOrMany(strip.failures, "1 check failed", `${strip.failures} checks failed`);
   }
   if (strip.unfinished > 0) {
     if (settled === 1) return "not finished";
     const passed = settled - strip.unfinished;
     return passed === 0
       ? `${strip.unfinished} checks not finished`
-      : `${passed} ${passed === 1 ? "check" : "checks"} passed, ${strip.unfinished} not finished`;
+      : `${passed} ${oneOrMany(passed, "check", "checks")} passed, ${strip.unfinished} not finished`;
   }
   return settled === 1 ? null : `${settled} checks passed`;
 }

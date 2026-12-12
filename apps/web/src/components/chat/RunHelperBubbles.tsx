@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { BotIcon, ChevronRight, ListTodoIcon, SquareTerminalIcon } from "lucide-react";
 import { use } from "react";
@@ -40,7 +41,7 @@ export function HelpersBubble({ entry }: { readonly entry: WorkLogEntry }) {
   );
   const threadRef = ctx.threadRef;
   const pressable = opens && threadRef !== null && target !== null;
-  const title = [count === 1 ? "1 helper" : `${count} helpers`, ...states].join(" · ");
+  const title = [oneOrMany(count, "1 helper", `${count} helpers`), ...states].join(" · ");
   const namesLine = names.join(", ");
   return (
     <CallRow

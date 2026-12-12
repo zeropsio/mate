@@ -16,7 +16,7 @@ import {
   type McpServersList,
   type ProviderDriverKind,
 } from "@t3tools/contracts";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 
 import { type AskState, notNowWords } from "../../ask/ask.logic";
@@ -316,7 +316,7 @@ function outcomeOf(status: McpProposalStatus, title: string): McpProposalOutcome
     case "connected":
       return {
         tone: "done",
-        words: `${title} is connected for ${listWords(status.agents)} · ${String(status.tools)} ${status.tools === 1 ? "tool" : "tools"}`,
+        words: `${title} is connected for ${listWords(status.agents)} · ${String(status.tools)} ${oneOrMany(status.tools, "tool", "tools")}`,
       };
     case "set-up":
       return { tone: "done", words: `${title} is added for ${listWords(status.agents)}` };
@@ -473,7 +473,7 @@ export function mcpTurnNote(proposal: McpProposal, list: McpServersList): string
   }
   const connected = entry.agents.find((agent) => agent.state === "connected");
   const tools = connected === undefined ? 0 : toolCount(entry.agents, connected);
-  const toolsWords = tools > 0 ? `, ${String(tools)} ${tools === 1 ? "tool" : "tools"}` : "";
+  const toolsWords = tools > 0 ? `, ${String(tools)} ${oneOrMany(tools, "tool", "tools")}` : "";
   const phrases = groups.map(
     (group) =>
       NOTE_PHRASE[group.state](listWords(group.who)) +

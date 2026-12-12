@@ -1,6 +1,7 @@
 /**
  * Where a Mate's work stands and where it goes, in the same words on Code and the project's pages.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   GIT_UNREADABLE_LINE,
   type ChangeStandingLine,
@@ -37,7 +38,7 @@ export type GitWorkRow =
 
 /** "1 file not committed yet" — the container's own fact, which outranks a calm state. */
 function uncommittedWords(count: number): string {
-  return `${String(count)} ${count === 1 ? "file" : "files"} not committed yet`;
+  return `${String(count)} ${oneOrMany(count, "file", "files")} not committed yet`;
 }
 
 /** What a repository's work says in its rows' place while its remote does not answer. */

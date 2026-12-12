@@ -15,6 +15,7 @@
  * 2026-09-27: "show the structure output or mock in the space where the
  * window would have been").
  */
+import { countWords } from "@t3tools/shared/listWords";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import {
   browserCheckCaption,
@@ -113,10 +114,6 @@ function checkDuration(check: ZeropsOperation): string | null {
   return Number.isFinite(ms) ? formatWorkDuration(ms) : null;
 }
 
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
 /**
  * What a structure check found, in words: "no errors", "2 errors · 1 failed
  * request" — nothing for a check that never read them.
@@ -128,8 +125,8 @@ function takeFindings(check: ZeropsOperation): string | null {
   const requests = summary.failedRequestCount;
   if (errors === 0 && requests === 0) return "no errors";
   return [
-    errors > 0 ? plural(errors, "error", "errors") : null,
-    requests > 0 ? plural(requests, "failed request", "failed requests") : null,
+    errors > 0 ? countWords(errors, "error", "errors") : null,
+    requests > 0 ? countWords(requests, "failed request", "failed requests") : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -273,9 +270,11 @@ export function BrowserStrip({
           ? `${browserPageWords(caption)} not finished`
           : `Checked ${browserPageWords(caption)}`
       : [
-          plural(frames, "check", "checks"),
-          strip.failures > 0 ? plural(strip.failures, "failed", "failed") : null,
-          strip.unfinished > 0 ? plural(strip.unfinished, "not finished", "not finished") : null,
+          countWords(frames, "check", "checks"),
+          strip.failures > 0 ? countWords(strip.failures, "failed", "failed") : null,
+          strip.unfinished > 0
+            ? countWords(strip.unfinished, "not finished", "not finished")
+            : null,
           strip.failures === 0 && strip.unfinished === 0 && settledCount === frames
             ? "all passed"
             : null,

@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { ChevronRightIcon, SearchIcon } from "lucide-react";
 import {
   Fragment,
@@ -253,7 +254,7 @@ export function KitNav({
           </InputGroupAddon>
         </InputGroup>
         <span aria-live="polite" className="sr-only">
-          {searching ? `${results.length} ${results.length === 1 ? "match" : "matches"}` : ""}
+          {searching ? `${results.length} ${oneOrMany(results.length, "match", "matches")}` : ""}
         </span>
       </SidebarHeader>
       <SidebarContent>

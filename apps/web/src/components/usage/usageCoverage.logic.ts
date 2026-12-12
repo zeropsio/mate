@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { UsageReport } from "@t3tools/contracts";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { formatDayShort } from "@t3tools/shared/usageFormat";
@@ -51,7 +52,7 @@ export function usageCoverageView(
     since == null ? null : `Recorded since ${formatDayShort(since.slice(0, 10))}`,
     waiting === 0
       ? null
-      : `${waiting}${report.coverageMore ? "+" : ""} ${waiting === 1 ? "Mate has" : "Mates have"} no recorded usage`,
+      : `${waiting}${report.coverageMore ? "+" : ""} ${oneOrMany(waiting, "Mate has", "Mates have")} no recorded usage`,
   ]
     .filter((value) => value !== null)
     .join(" · ");

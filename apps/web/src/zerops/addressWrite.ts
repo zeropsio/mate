@@ -2,6 +2,7 @@
  * The Addresses page's writes in the open organization, and the platform's refusals of them as a
  * person is told them.
  */
+import { listWords } from "@t3tools/shared/listWords";
 import type { ZeropsWrite } from "./zeropsWrite";
 
 /** A write the page asks for, in the open organization. */
@@ -46,7 +47,7 @@ const TROUBLE: Readonly<Record<string, string>> = {
  */
 export function addressTrouble(code: string | undefined, write?: AddressWrite): string | undefined {
   if (code === "publicHttpRoutingDuplicateDomainNameInAnotherRouting") {
-    const named = write?.kind === "add-domain" ? write.domains.join(" or ") : "That domain";
+    const named = write?.kind === "add-domain" ? listWords(write.domains, "or") : "That domain";
     return `${named} is already in use on Platform.`;
   }
   return code === undefined ? undefined : TROUBLE[code];

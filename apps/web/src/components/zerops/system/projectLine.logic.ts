@@ -21,6 +21,7 @@
  * Read from the project's flow, its places, its change rows and its next release. The caption
  * before main comes from the same standing as the Board's. Pure: no React, no clock.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   PRODUCTION_OUTSIDE_MATE,
   type FlowPullRequest,
@@ -282,10 +283,11 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
             : carrying
               ? [
                   {
-                    text:
-                      deploying.length === 1
-                        ? "1 on its way"
-                        : `${String(deploying.length)} on their way`,
+                    text: oneOrMany(
+                      deploying.length,
+                      "1 on its way",
+                      `${String(deploying.length)} on their way`,
+                    ),
                     tone: "dim",
                   },
                 ]
@@ -296,9 +298,11 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
           label:
             deploying.length === 0
               ? `Nothing on its way to ${stageName}`
-              : `${count(deploying.length, "change", "changes")} on ${
-                  deploying.length === 1 ? "its" : "their"
-                } way to ${stageName}`,
+              : `${count(deploying.length, "change", "changes")} on ${oneOrMany(
+                  deploying.length,
+                  "its",
+                  "their",
+                )} way to ${stageName}`,
           held: !input.changesKnown,
         };
 

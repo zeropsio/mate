@@ -8,6 +8,7 @@
  *
  * @module data/projections/agentContext
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { ENGINE_SEND_CONTEXT_LIMITS } from "@t3tools/contracts";
 
 import { vaultNote } from "./vaultChanges.ts";
@@ -60,7 +61,7 @@ export function agentContext(
       ...named,
       ...kept,
       ...listed.map(lineOf),
-      `and ${String(more)} more vault ${more === 1 ? "change" : "changes"}`,
+      `and ${String(more)} more vault ${oneOrMany(more, "change", "changes")}`,
     ],
     told: listed,
   };

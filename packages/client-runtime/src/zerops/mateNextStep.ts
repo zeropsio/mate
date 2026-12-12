@@ -4,6 +4,7 @@
  * @module mateNextStep
  */
 
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { acceptedTime } from "./acceptedTime.ts";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import type { OrchestrationThreadShell } from "@t3tools/contracts";
@@ -715,7 +716,7 @@ function standingSheetWords(
       const count =
         files === undefined || files === 0
           ? ""
-          : `${String(files)} ${files === 1 ? "file" : "files"}`;
+          : `${String(files)} ${oneOrMany(files, "file", "files")}`;
       return {
         title,
         detail: [count, notice].filter(Boolean).join(" · "),

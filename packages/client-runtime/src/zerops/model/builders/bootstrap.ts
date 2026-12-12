@@ -4,6 +4,7 @@
  * `operations.ts` owns closure (R7) and passes the already-decided `phase`
  * in, since that decision needs more than one call's own status.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { readRecord, readRecordArray, readString } from "../../cards/decode.ts";
 import type { ZeropsCardPayload } from "../../cards/payloads.ts";
 import { operationClosing, operationVoice, sentenceCase } from "../../operations/phrases.ts";
@@ -179,10 +180,11 @@ function joinedImportProvisionNote(joinedImports: ReadonlyArray<BootstrapMember>
     };
   }
   const read = readImport(latest.decoded);
-  const note =
-    read.hostnames.length === 1
-      ? `${read.hostnames[0]} created`
-      : `${read.hostnames.length} processes finished`;
+  const note = oneOrMany(
+    read.hostnames.length,
+    `${read.hostnames[0]} created`,
+    `${read.hostnames.length} processes finished`,
+  );
   return { note, failed: false };
 }
 
@@ -224,9 +226,11 @@ export function buildBootstrapFields(
       ? `Adopt · ${subject}`
       : targetHostnames.length === 1
         ? `New service · ${targetHostnames[0]}`
-        : targetHostnames.length > 1
-          ? `New services · ${targetHostnames.length}`
-          : "New service";
+        : oneOrMany(
+            targetHostnames.length,
+            "New service",
+            `New services · ${targetHostnames.length}`,
+          );
 
   const { voice, voiceSource } = bootstrapVoiceFor(intent, subject);
   const errorInfo = errorInfoFor(latestMember.call, latestMember.decoded);

@@ -30,7 +30,7 @@ import { deployFollowText, sourceArchiveLabel } from "../hq/deployAnswer.ts";
 import { deployLogTarget, type DeployLogTarget } from "../hq/deployLog.ts";
 import type { Shown } from "../knowledge/known.ts";
 import type { TierStop } from "@t3tools/shared/hqRelease";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany, countWords } from "@t3tools/shared/listWords";
 import { cannotTellWhatRuns, changesNotLive } from "../projectAttention.ts";
 import { serviceDashboardUrl } from "../gui.ts";
 import type { ZeropsPublicRoute, ZeropsRouteOffer } from "../publicRoutes.ts";
@@ -124,9 +124,6 @@ export interface StopFailure extends StopFailedDeploy {
 /** `text · since`, or the text alone while how long is not known. */
 const withSince = (text: string, since: string | undefined): string =>
   since === undefined ? text : `${text} · ${since}`;
-
-const plural = (count: number, one: string, many: string): string =>
-  `${count} ${count === 1 ? one : many}`;
 
 /** The deploy key a stop's verdict speaks of (`stopVerdict`'s `keyGap`). */
 type StopKeyGap = NonNullable<Parameters<typeof stopVerdict>[0]["keyGap"]>;
@@ -273,10 +270,11 @@ export function stopVerdict(input: {
     const services = listWords(input.failed.map((entry) => entry.service));
     return {
       tone: "failed",
-      text:
-        labels.size === 1
-          ? `The deploy of ${first.label} failed on ${services}.`
-          : `The deploys failed on ${services}.`,
+      text: oneOrMany(
+        labels.size,
+        `The deploy of ${first.label} failed on ${services}.`,
+        `The deploys failed on ${services}.`,
+      ),
       ...quiet,
     };
   }
@@ -397,7 +395,9 @@ export function stopMetaLine(input: {
         ? "Nothing yet"
         : `Follows ${input.source}`;
   if (input.git !== undefined) return `${from} · pushes to ${input.git.remote} ${input.git.branch}`;
-  return input.services > 0 ? `${from} · ${plural(input.services, "service", "services")}` : from;
+  return input.services > 0
+    ? `${from} · ${countWords(input.services, "service", "services")}`
+    : from;
 }
 
 /** Said, muted, beside a stage's Deploys: what they are read from. */
@@ -410,7 +410,7 @@ export function openStopLabel(tier: GroupEnvironmentTier): string {
 
 /** The quiet label that shows a production's older releases. */
 export function earlierReleasesLabel(count: number): string {
-  return `Show ${plural(count, "earlier release", "earlier releases")}`;
+  return `Show ${countWords(count, "earlier release", "earlier releases")}`;
 }
 
 /** One code service of a stop, as its page draws it. */

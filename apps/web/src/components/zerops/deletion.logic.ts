@@ -14,7 +14,7 @@ import type {
 } from "@t3tools/client-runtime/data/projections/project";
 import type { HqOperation, HqStructure } from "@t3tools/client-runtime/zerops/hq";
 import { hqOffer } from "@t3tools/shared/hqOffers";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 
 import { SIDEBAR_ACCOUNT_DESTINATIONS } from "./SidebarZeropsAccount.logic";
@@ -649,7 +649,7 @@ export function deletionReview(input: {
       badge: "Mate",
       fate: "goes",
       switchable: false,
-      line: `Goes first, with its conversations and its workspace in Platform${each.services === undefined || each.services === 0 ? "" : each.services === 1 ? " and its 1 service" : ` and its ${String(each.services)} services`}`,
+      line: `Goes first, with its conversations and its workspace in Platform${each.services === undefined || each.services === 0 ? "" : oneOrMany(each.services, " and its 1 service", ` and its ${String(each.services)} services`)}`,
       summary: lastMateGoes(each.name, each.services),
     });
   // HQ's deletion of a project names one live Mate: the page's own, else its first. Every other
@@ -912,7 +912,7 @@ export function deletionReview(input: {
   )
     goes.push(
       goneRepos.length === holdings.repos.length
-        ? `${String(holdings.openChanges)} open change${holdings.openChanges === 1 ? "" : "s"}`
+        ? `${String(holdings.openChanges)} open change${oneOrMany(holdings.openChanges, "", "s")}`
         : "Open changes in the repositories that go",
     );
   const asked = gone.find((row) => row.slide !== undefined && !row.slide.confirmed);

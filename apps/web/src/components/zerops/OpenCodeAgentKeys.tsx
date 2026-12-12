@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { EnvironmentId } from "@t3tools/contracts";
 import {
   defaultOpenCodeInstance,
@@ -48,7 +49,7 @@ export function OpenCodeAgentRow({
           : keyNames.length > 0
             ? keyNames.join(", ")
             : models === "usable"
-              ? `${modelCount} ${modelCount === 1 ? "model" : "models"}`
+              ? `${modelCount} ${oneOrMany(modelCount, "model", "models")}`
               : undefined;
   return (
     <AgentSettingsRow

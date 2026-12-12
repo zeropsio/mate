@@ -1,3 +1,4 @@
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { InlineButton } from "../ui/button";
 import {
   type EnvironmentId,
@@ -428,7 +429,7 @@ export function ResetCredits({
   const summary =
     credits.availableCount === 0
       ? "No reset credits banked"
-      : `${credits.availableCount} ${credits.availableCount === 1 ? "reset credit" : "reset credits"} banked${
+      : `${credits.availableCount} ${oneOrMany(credits.availableCount, "reset credit", "reset credits")} banked${
           expiresIn ? ` · next expires in ${expiresIn}` : ""
         }`;
 

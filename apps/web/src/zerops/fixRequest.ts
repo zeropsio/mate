@@ -10,6 +10,7 @@
  * the person's own Mates are offered, since nobody writes to a colleague's;
  * with several, the one they used last in that project comes first.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { clockWords } from "@t3tools/shared/dateWords";
 import type { MessageAbout } from "@t3tools/contracts";
 import type { HqProblem } from "@t3tools/shared/hqProblems";
@@ -53,9 +54,9 @@ export function fixRequestWhen(at: string, now: Date): string {
   const minutes = Math.floor((now.getTime() - then) / 60_000);
   if (minutes < 0) return clock;
   if (minutes < 1) return `${clock}, just now`;
-  if (minutes < 60) return `${clock}, ${String(minutes)} minute${minutes === 1 ? "" : "s"} ago`;
+  if (minutes < 60) return `${clock}, ${String(minutes)} minute${oneOrMany(minutes, "", "s")} ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 48) return `${clock}, ${String(hours)} hour${hours === 1 ? "" : "s"} ago`;
+  if (hours < 48) return `${clock}, ${String(hours)} hour${oneOrMany(hours, "", "s")} ago`;
   return `${clock}, ${String(Math.floor(hours / 24))} days ago`;
 }
 

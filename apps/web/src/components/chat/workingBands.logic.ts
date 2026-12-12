@@ -4,6 +4,7 @@
  *
  * Pure: the band draws this.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
@@ -60,7 +61,9 @@ function othersWords(tasks: ReadonlyArray<DockBackgroundTask>): string | null {
   if (groups.length === 0) return null;
   return groups
     .map(({ state, count }, index) =>
-      index === 0 ? `${count} ${count === 1 ? "other" : "others"} ${state}` : `${count} ${state}`,
+      index === 0
+        ? `${count} ${oneOrMany(count, "other", "others")} ${state}`
+        : `${count} ${state}`,
     )
     .join(", ");
 }
