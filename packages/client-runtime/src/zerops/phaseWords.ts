@@ -473,6 +473,14 @@ export const WORK_CELLS = {
     ),
   D10: ({ mate }) =>
     quiet(working, `${mate} made a newer version. Accept appears when it’s ready.`),
+  // A Draft its Mate did not push: a person's push names them; a reason HQ adds later names nobody.
+  D11: ({ mate, actor }) =>
+    actor === undefined
+      ? quiet(working, `It was changed outside ${mate}. Accept appears once ${mate} takes it in.`)
+      : quiet(
+          `${actor} pushed to it`,
+          `${actor === "you" ? "You" : actor} pushed to its branch. ${mate} takes that push into its work; Accept appears when it’s ready.`,
+        ),
   C1: ({ mate, progress, rebuilding, moved }) =>
     running(
       checking(progress),
@@ -529,9 +537,12 @@ export const WORK_CELLS = {
             ? "It builds on another work that must merge first."
             : `It builds on “${title}”, which must merge first.`,
         ),
-  C7: ({ reason }) =>
+  C7: ({ mate, reason }) =>
     reason === "diverged"
-      ? failed("sending to GitHub", "GitHub’s branch has commits Mate didn’t make.")
+      ? failed(
+          "changed on GitHub",
+          `Someone pushed to its branch on GitHub. Ask ${mate} to bring that work in; it comes back as a new version to accept.`,
+        )
       : running("sending to GitHub", "Mate brings GitHub in step before merging."),
   C8: ({ mate, owner, taken, watcher, clashWith }) => {
     const clash = clashWith === undefined ? "main" : `#${String(clashWith)}`;
@@ -585,7 +596,7 @@ export const WORK_CELLS = {
     quiet(
       "can’t merge · GitHub disconnected",
       canReconnect
-        ? `GitHub is disconnected for ${repo}. Reconnect it in Settings › Git.`
+        ? `GitHub is disconnected for ${repo}; its repository page says why. Reconnect it there, or disconnect it to merge in Mate.`
         : "Waits for an organisation owner or admin to reconnect GitHub.",
     ),
   M1: ({ stage }) => running(stage?.word ?? "going to Stage", "Merged. Stage is building it."),

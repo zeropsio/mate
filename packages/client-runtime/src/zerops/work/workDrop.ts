@@ -29,13 +29,13 @@ export function workDropConfirmation({
     action: endTask ? { ...action, write: { ...action.write, endTask: true } } : action,
     question: `Drop “${title}”?`,
     consequences: [
-      `Nothing of it reaches main, Stage or production. Its code stays on its branch, so ${mateName} can start again from it later. You can’t undo this.`,
+      `Nothing of it reaches main, Stage or production. Its code stays on its branch in Mate, so ${mateName} can start again from it later. You can’t undo this.`,
       ...(openPullRequests === 0
         ? []
         : [
             openPullRequests === 1
-              ? "Its pull request on GitHub closes too."
-              : "Its pull requests on GitHub close too.",
+              ? "Its pull request on GitHub closes, and its branch there is deleted."
+              : "Its pull requests on GitHub close, and their branches there are deleted.",
           ]),
       ...(waitingTitle === undefined ? [] : [`Then ${mateName} opens “${waitingTitle}”.`]),
       ...(endTask ? ["The task ends too."] : []),

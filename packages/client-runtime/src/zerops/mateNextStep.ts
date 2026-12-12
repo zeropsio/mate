@@ -564,7 +564,7 @@ function standingSheetWords(
                 : { github, after: " still has the earlier version" },
           };
         case "diverged":
-          return { title, detail: "The version on GitHub differs" };
+          return { title, detail: `Pushed to on GitHub · ask ${mateName} to bring it in` };
         default:
           return { title, detail: "GitHub does not have this version yet" };
       }
@@ -698,6 +698,8 @@ function standingSheetWords(
         button: asks || (notice !== undefined && presses.includes("review")) ? "Review" : "View",
       };
     }
+    case "D11":
+      return { title, detail: step.explain ?? "" };
     case "C10-not-yet": {
       const { detail } = previewNotYetWords(mateName, readerWords.accept);
       return { title, detail, listDetail: detail };

@@ -114,6 +114,7 @@ export function changeBeingChanged(input: {
   return (
     input.cell === "D1" ||
     input.cell === "D10" ||
+    input.cell === "D11" ||
     (input.cell === "D9" && !input.readyDraft) ||
     (input.hold?.failed === true && input.revising)
   );

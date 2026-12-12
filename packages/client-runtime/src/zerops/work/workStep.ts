@@ -393,6 +393,21 @@ function writingPress(action: ReturnType<typeof changeReviewWriteOffers>["writes
   };
 }
 
+/**
+ * Who moved a Draft its Mate did not push, from HQ's `draftReason`: a person's push names them
+ * ("someone" where the reader cannot name them); a reason this client does not know names nobody,
+ * never the Mate. HQ's `notes_*` reasons follow the Mate's own push, so they are no outside work.
+ */
+function outsideDraft(
+  detail: Pick<HqChange, "draftReason" | "draftBy"> | undefined,
+  reader: Pick<WorkStepReader, "userId" | "person">,
+): { readonly actor?: string } | undefined {
+  const reason = detail?.draftReason;
+  if (reason === undefined || reason === "notes_timed_out" || reason === "notes_unread") return;
+  if (reason !== "pushed_by_person") return {};
+  return { actor: changePastActor(detail?.draftBy, reader) ?? "someone" };
+}
+
 type DecisionOffers = Omit<WorkStepDecision, "cell" | keyof ReturnType<typeof workCellText>>;
 type TextEvidence = Omit<Parameters<typeof workCellText>[1], "mate">;
 
@@ -650,6 +665,8 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     if (draft?.kind === "failed" || (draft == null && failed.includes("preview"))) {
       return cell("D6", { reason }, writesWith(recovery("preview")));
     }
+    const outside = revising ? outsideDraft(detail, reader) : undefined;
+    if (outside !== undefined) return cell("D11", outside, writesWith());
     if (change?.kind === "newer-work" && revising) return cell("D10", {}, writesWith());
     if (revising) {
       return watcher || (row.holderIsMine === false && !own && ask === undefined)

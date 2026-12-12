@@ -113,7 +113,7 @@ export function reviewGithubRecovery(
       return {
         branch: change.branch,
         label: "bring in the GitHub work",
-        prompt: `Bring the work pushed on GitHub into change #${change.number} in ${where}. Keep the work from both sides in this change, then publish the updated branch for review. Leave merging to me.`,
+        prompt: `Bring the work pushed to its GitHub branch into change #${change.number} in ${where}. Keep the work from both sides in this change, then publish the updated branch for review. Leave merging to me.`,
       };
     }
     case "behind":
@@ -505,7 +505,7 @@ export function changeSheetVerdict(
       return sheet({
         body:
           reason === "diverged"
-            ? "GitHub's branch has work Mate did not put there."
+            ? `Someone pushed work to its branch on GitHub that ${mateName} did not make. Ask ${mateName} to bring it in: it merges that work into a new version for you to accept, and accepting moves the GitHub branch forward.`
             : mirrorPaused
               ? "The GitHub connection is paused: the two main branches each have commits the other doesn't. Pushing resumes after a change that holds both histories merges in Mate."
               : reason === "behind"

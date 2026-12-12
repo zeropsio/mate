@@ -48,7 +48,7 @@ it("MN520: Every HQ standing that once had its own phrase stands in one work cel
     mergingUnknown: ["C11", "Merging"],
     sendingPending: ["C7", "Sending to GitHub"],
     sendingBehind: ["C7", "Sending to GitHub"],
-    sendingDiverged: ["C7", "Sending to GitHub"],
+    sendingDiverged: ["C7", "Changed on GitHub"],
     conflictAuthor: ["C8", "Clashes with main"],
     conflictWith: ["C8", "Clashes with #12"],
     notMergedConflict: ["C8", "Clashes with main"],

@@ -288,6 +288,35 @@ it("WSA22: D10 keeps Accept away while a newer version is being made", () => {
   );
 });
 
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | return { actor: changePastActor(detail?.draftBy, reader) ?? "someone" }; → return { actor: changePastActor(undefined, reader) ?? "someone" };
+it("WSA-PUSHER: A person's push to a Draft through HQ's Git names that person, not the Mate or the change's author", () => {
+  check(
+    {
+      ...change,
+      state: "making",
+      detail: {
+        ...accepted,
+        ...standingLiterals.newerWorkReader,
+        draftReason: "pushed_by_person",
+        draftBy: "ada",
+      },
+    },
+    { cell: "D11", primary: null, waits: false, explains: "Ada" },
+  );
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | if (reason !== "pushed_by_person") return {}; → if (reason !== "pushed_by_person") return undefined;
+it("WSA-OUTSIDE: A draft reason this client does not know reads as work from outside, never as the Mate's newer version", () => {
+  check(
+    {
+      ...change,
+      state: "making",
+      detail: { ...accepted, ...standingLiterals.newerWorkReader, draftReason: "moved_by_hq_core" },
+    },
+    { cell: "D11", primary: null, waits: false },
+  );
+});
+
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | automatic ? "C2" : "C1" → automatic ? "C2" : "C2"
 it("WSA23: C1 keeps Stop separate while the accepted version is checking", () => {
   check(

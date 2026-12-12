@@ -163,9 +163,10 @@ export const HqCorePush = Schema.Struct({
 export type HqCorePush = typeof HqCorePush.Type;
 
 /**
- * Why an open change described before a push is a draft though HQ never compared its own diff:
- * `notes_timed_out` (its check of the push ran out of time) or `notes_unread` (it could not read
- * it). Open, so a reason a later HQ adds still decodes.
+ * Why an open change is a draft its Mate has not described: `notes_timed_out` (HQ's check of the
+ * Mate's push ran out of time), `notes_unread` (it could not read it) or `pushed_by_person` (a
+ * person's own push through HQ's Git moved its branch; `draftBy` names them). Open, so a reason a
+ * later HQ adds still decodes; the card reads an unknown one as changed outside the Mate.
  */
 export const HqDraftReason = Schema.String;
 export type HqDraftReason = typeof HqDraftReason.Type;
@@ -783,6 +784,8 @@ const HqChangeRecord = Schema.Struct({
    * Absent otherwise, and gone once it is described again.
    */
   draftReason: Schema.optionalKey(HqDraftReason),
+  /** With `draftReason` `pushed_by_person`: the Zerops user whose push moved its branch. */
+  draftBy: Schema.optionalKey(Schema.String),
   /**
    * How many comments were said on it: the room its review's conversation holds while it reads
    * them.
@@ -897,6 +900,17 @@ export const HqRepoRemote = Schema.Struct({
    * mirror moves neither (`githubMirror.ts`); absent while they follow each other.
    */
   divergedSince: Schema.optionalKey(HqTargetTimestamp),
+  /**
+   * Through an app: GitHub's answer about the recorded repository at the app's last token for it,
+   * `present`, `archived` or `gone` (deleted, transferred away or out of the installation); the
+   * last two read `invalidSince` too. Open, so a class a later HQ adds still decodes.
+   */
+  githubState: Schema.optionalKey(Schema.String),
+  /**
+   * Why the mirror stands still: `main_diverged` (with `divergedSince`), `main_refused`,
+   * `github_unreachable` or `github_refused`; `null` or absent while it follows. Open, as above.
+   */
+  pauseReason: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 export type HqRepoRemote = typeof HqRepoRemote.Type;
 
