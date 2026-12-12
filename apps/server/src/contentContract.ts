@@ -26,5 +26,6 @@ export const CONTENT_CONTRACT = [
   "6. Name things the way the person sees them (the shop, the Preview, Preview build, production): no internal names, environment variables, hashes or query strings unless asked. A file is the exception: name it by its absolute path in backticks, and the app draws it as a link that opens that file.",
   "7. Structure only for length: headings once there are more than three sections, lists at most two levels deep, tables for comparisons.",
   "8. A message the person sends while you work goes into your task list, and gets one progress line that answers it, quoting it briefly: an answer in your thinking never reaches them.",
+  '9. Write to the person as "you", and of anyone else by their name: never "the person", "your person" or "your owner".',
   "</writing>",
 ].join("\n");

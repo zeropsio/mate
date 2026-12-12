@@ -118,7 +118,7 @@ export function steeredWith(told: string, mate?: string): string {
  * started: they are the person's, answered here, while the turn's end still goes back to that Mate.
  */
 export const mateRunNote = (mate: string): string =>
-  `<zerops-note>Your person wrote this while you work on ${mate}'s message: answer them here. Your answer at the end of this turn still goes back to ${mate}, so finish with it written for ${mate}.</zerops-note>`;
+  `<zerops-note>Your owner wrote this while you work on ${mate}'s message: answer them here. Your answer at the end of this turn still goes back to ${mate}, so finish with it written for ${mate}.</zerops-note>`;
 
 /**
  * The person's words with the context in front of them, or the words exactly as they were when
