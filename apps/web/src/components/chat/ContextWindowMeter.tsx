@@ -97,10 +97,11 @@ export const ContextWindowMeter = memo(function ContextWindowMeter(props: Contex
       variant="ghost"
       aria-label={hint?.showDot ? `${label}. Suggestion to summarise this conversation` : label}
     >
-      {/* Let the number grow to the left so the pie and Send stay put. */}
+      {/* The share alone beside the pie; its name is the aria-label. Let the number grow to the left
+          so the pie and Send stay put. */}
       {props.compact ? null : (
         <Text className="@max-sm:hidden" variant="meta" aria-hidden="true">
-          Context {percentage ?? used}
+          {percentage ?? used}
         </Text>
       )}
       <span className="relative size-5" aria-hidden="true">
