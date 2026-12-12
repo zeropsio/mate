@@ -98,7 +98,6 @@ export const WORK_GROUP_WORDS = {
   yours: "Yours",
   unassigned: "Unassigned",
   merged: (tag: string | null) => (tag === null ? "Merged so far" : `Merged since ${tag}`),
-  inMain: "In main",
   live: (tag: string) => `In ${tag}`,
   liveUntracked: "Release not recorded",
   carries: "What goes live",
@@ -249,8 +248,9 @@ export const PROCESS_STEP_WORDS = {
       ? (repos[0] ?? "")
       : `${repos.slice(0, -1).join(", ")}, then ${repos.at(-1) ?? ""}`,
   githubChecks: "GitHub's checks",
-  intoMain: "Into main",
-  inMain: WORK_GROUP_WORDS.inMain,
+  /** Its merge landed: the stop's own name, never the branch's. */
+  intoMain: STOP_WORDS[2],
+  inMain: STOP_WORDS[2],
   stageBuild: "Stage build",
   release: "Release",
   /** The pressed Release, done: it started the release, whose deploys may still run under it. */
