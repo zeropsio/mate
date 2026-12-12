@@ -242,7 +242,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
                 onClick={() => void handleSaveToWorkspace()}
                 disabled={isSavingToWorkspace}
               >
-                {isSavingToWorkspace ? "Saving..." : "Save"}
+                {isSavingToWorkspace ? "Saving…" : "Save"}
               </Button>
             </DialogFooter>
           </DialogPopup>

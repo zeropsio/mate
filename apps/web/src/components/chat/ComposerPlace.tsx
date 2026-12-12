@@ -52,7 +52,7 @@ export function composerPlaceNotice(
         </>
       ),
       action: record.archived.restoring
-        ? { label: "Restoring...", onAction: () => {}, busy: true }
+        ? { label: "Restoring…", onAction: () => {}, busy: true }
         : { label: "Restore", onAction: actions.restore },
     };
   }
