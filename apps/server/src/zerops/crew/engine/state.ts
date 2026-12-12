@@ -660,7 +660,7 @@ export interface AppliedCrew {
  * nothing here; a change of meaning alone writes a new word. A word, never a counter: two changes in
  * flight write different words and meet as a conflict.
  */
-export const CREW_STATE_EPOCH = "hash-keyed";
+export const CREW_STATE_EPOCH = "interruptions-settle";
 
 /**
  * What a noted error is about: a task, a host (its freeze or its claim) or the crew's members (a

@@ -8,6 +8,7 @@ import { isKnownCrewEvent, type CrewEvent } from "./events.ts";
 import {
   EMPTY_LEAD,
   attemptRowsOf,
+  type AttentionRecord,
   type CrewState,
   type MemberRecord,
   type NoteSubject,
@@ -70,6 +71,22 @@ const movedSubject = (event: CrewEvent): NoteSubject | null => {
     default:
       return null;
   }
+};
+
+/**
+ * A turn a restart cut, or a carry-on its admission refused, waits on the person (*Continue* /
+ * *Drop it*) only until its work moves on without them: once the crewmate's next turn completes, or
+ * the run it was cut in ends. Its row then stands no longer, so *Needs you* never asks for help
+ * with work that went on.
+ */
+const withoutInterruptions = (
+  state: CrewState,
+  settles: (row: AttentionRecord) => boolean,
+): CrewState => {
+  const attention = state.attention.filter(
+    (row) => row.operation?.status !== "interrupted" || !settles(row),
+  );
+  return attention.length === state.attention.length ? state : { ...state, attention };
 };
 
 const fold = (state: CrewState, event: CrewEvent): CrewState => {
@@ -142,8 +159,13 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
         lead: EMPTY_LEAD,
         lastError: null,
       };
-    case "CrewmateUpdated":
-      return withMember(state, event.handle, (member) => ({ ...member, ...event.set }));
+    case "CrewmateUpdated": {
+      const updated = withMember(state, event.handle, (member) => ({ ...member, ...event.set }));
+      // Its next turn that completed took its work up again.
+      return event.set.lastEnd?.completed === true
+        ? withoutInterruptions(updated, (row) => row.handle === event.handle)
+        : updated;
+    }
     case "SessionRotated":
       return withMember(state, event.handle, (member) => ({
         ...member,
@@ -194,8 +216,15 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
       return { ...state, upNext: event.upNext };
     case "RunStarted":
       return { ...state, run: event.run, starting: null };
-    case "RunUpdated":
-      return state.run === null ? state : { ...state, run: { ...state.run, ...event.set } };
+    case "RunUpdated": {
+      const run = state.run;
+      if (run === null) return state;
+      const updated = { ...state, run: { ...run, ...event.set } };
+      // The run it was cut in ended, finished or stopped: nothing of it waits to go on.
+      return event.set.state === "finished" || event.set.state === "stopped"
+        ? withoutInterruptions(updated, (row) => row.at >= run.startedAt)
+        : updated;
+    }
     case "LeadUpdated":
       return { ...state, lead: { ...state.lead, ...event.set } };
     case "ClaimUpdated":

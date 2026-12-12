@@ -395,7 +395,10 @@ const countCost = (
   }
 };
 
-/** Work a restart left that the crew does not carry on by itself: a row with Continue / Drop it. */
+/**
+ * Work a restart left that the crew does not carry on by itself: a row with Continue / Drop it, until
+ * its work goes on without it (`withoutInterruptions`).
+ */
 const interrupted = (
   b: Builder,
   member: MemberRecord,

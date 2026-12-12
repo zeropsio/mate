@@ -4701,3 +4701,39 @@ it("CD-USEDUPWAKE: A lead whose plan refused its turn is woken for nothing, a bu
   finish(w, "backend");
   expect([w.task(1).state, w.turns("lead").length]).toEqual(["review", 1]);
 });
+
+/** A run whose lead completed its turns so far, then had the person's message to it cut by a restart. */
+const leadCut = () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, goal: "Add credits" }, OTHER);
+  w.quiet();
+  w.run("lead");
+  w.end("lead");
+  w.run("lead");
+  w.end("lead");
+  goOn(w, "lead");
+  w.run("lead");
+  w.end("lead", CUT);
+  return w;
+};
+
+const waitsOn = (w: CrewWorld) => crewNeedsYou(w.state, w.now).map((row) => [row.kind, row.handle]);
+
+// witness: apps/server/src/zerops/crew/engine/evolve.ts | return event.set.lastEnd?.completed === true → return event.set.lastEnd?.completed === false
+it("CD-CUTGOESON: A crewmate's turn a restart cut waits on the person only until that crewmate's next turn completes; breaks: Help Lead stays amber for hours after the lead went on planning, and its page asks for nothing", () => {
+  const w = leadCut();
+  const cut = waitsOn(w);
+  goOn(w, "lead");
+  w.run("lead");
+  w.end("lead");
+  expect([cut, waitsOn(w)]).toEqual([[["interrupted", "lead"]], [["nothing-planned", "lead"]]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/evolve.ts | ? withoutInterruptions(updated, (row) => row.at >= run.startedAt) → ? withoutInterruptions(updated, (row) => row.at < run.startedAt)
+it("CD-CUTRUNENDS: A turn a restart cut in a run waits on the person no longer once that run ends; breaks: a stopped or finished crew keeps asking for help with a turn of a run that is over, and nothing clears it", () => {
+  const w = leadCut();
+  const cut = waitsOn(w);
+  w.press({ _tag: "stop", runId: w.state.run!.id }, PERSON);
+  expect([cut, waitsOn(w)]).toEqual([[["interrupted", "lead"]], []]);
+});
