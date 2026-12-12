@@ -13,7 +13,7 @@ it("CDS14: Under Mine a project holding one of the viewer's Mates, or one they a
   expect(projectShownInScope("mine", { mates: 1, held: true, active: false })).toBe(true);
 });
 
-// witness: apps/web/src/zerops/mateScope.ts | || !project.held → (removed)
+// witness: apps/web/src/zerops/mateScope.ts | || !project.held → || false
 it("CDS-UNHELD: Under Mine a project no Mate holds, such as a production left after its Mate was deleted, stands in the menu and on the overview", () => {
   expect(projectShownInScope("mine", { mates: 0, held: false, active: false })).toBe(true);
 });
