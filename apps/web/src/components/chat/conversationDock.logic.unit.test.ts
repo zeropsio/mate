@@ -190,3 +190,30 @@ it("CS-HELPER-JOB: After its turn, a job a finished helper left running stands i
   });
   expect(after("mate")).toBeNull();
 });
+
+// witness: apps/web/src/components/chat/conversationDock.logic.ts |       ...(helpers !== null || background !== null ? { trayAfterTurn: true as const } : {}), →       ...(helpers !== null ? { trayAfterTurn: true as const } : {}),
+it('CS-HELPER-JOB-TRAY: After its turn, a finished helper\'s running job raises the tray under the last answer, as a helper still at work does; breaks: the model holds the job but no row draws it, and the conversation reads only "Background job finished" while the wait runs (Lux 12-12, 2a482025bd)', () => {
+  const dock = (isWorking: boolean) =>
+    deriveDock({
+      timelineEntries: [],
+      isWorking,
+      runningTurnId: null,
+      turnStartedAt,
+      plan: null,
+      pause: null,
+      agentPanelModel: deriveAgentPanelModel({ agents: foldSubagentActivities([], {}) }),
+      backgroundLiveness: "working",
+      work: [{ title: "Wait 240 seconds", of: "helper", since: Date.parse(at("09:12")) }],
+    });
+  expect(dock(false)?.helpers ?? null).toBeNull();
+  expect(dock(false)?.trayAfterTurn).toBe(true);
+  expect(dock(true)?.trayAfterTurn).toBeUndefined();
+  const rows = deriveMessagesTimelineRows({
+    runCards: {},
+    timelineEntries: [],
+    activeTurnStartedAt: null,
+    isWorking: false,
+    afterWorkHasRows: dock(false)?.trayAfterTurn === true,
+  });
+  expect(rows.at(-1)).toMatchObject({ kind: "after-work" });
+});

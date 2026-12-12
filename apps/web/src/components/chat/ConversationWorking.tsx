@@ -880,28 +880,45 @@ function Instruments({
       ) : null}
       {background !== null ? (
         <Arriving>
-          <Band
-            line={backgroundBand(background)}
+          <JobsBand
+            jobs={background}
             onToggle={backgroundOpens ? () => toggle("background") : null}
             open={backgroundShown}
           />
-          {backgroundShown ? (
-            <InstrumentDetail>
-              <ul className="grid gap-px">
-                {background.tasks.map((task) => (
-                  <DetailRow
-                    key={task.id}
-                    time={spanOf(task.startedAt, task.endedAt)}
-                    title={task.title}
-                    tone={TASK_TONE[task.state]}
-                  />
-                ))}
-              </ul>
-            </InstrumentDetail>
-          ) : null}
         </Arriving>
       ) : null}
     </ul>
+  );
+}
+
+/** The background tasks' band, and their rows when it is open. */
+function JobsBand({
+  jobs,
+  onToggle,
+  open,
+}: {
+  readonly jobs: NonNullable<NonNullable<Parameters<typeof dockDraws>[0]>["background"]>;
+  readonly onToggle: (() => void) | null;
+  readonly open: boolean;
+}) {
+  return (
+    <>
+      <Band line={backgroundBand(jobs)} onToggle={onToggle} open={open} />
+      {open ? (
+        <InstrumentDetail>
+          <ul className="grid gap-px">
+            {jobs.tasks.map((task) => (
+              <DetailRow
+                key={task.id}
+                time={spanOf(task.startedAt, task.endedAt)}
+                title={task.title}
+                tone={TASK_TONE[task.state]}
+              />
+            ))}
+          </ul>
+        </InstrumentDetail>
+      ) : null}
+    </>
   );
 }
 
@@ -953,7 +970,7 @@ export function ConversationWorking({
 
 /**
  * The conversation's tray after a turn: the helpers still at work, on the same line as while it
- * ran. The Mate's own jobs stand on the run that sent them, and the Mate's face in the app bar and
+ * ran, and the jobs of a helper that already ended (`afterWorkDraws`). The Mate's own jobs stand on the run that sent them, and the Mate's face in the app bar and
  * the menu, with the composer's Stop, say it still works: the tray says neither again.
  */
 export function ConversationAfterWork({
@@ -968,9 +985,14 @@ export function ConversationAfterWork({
   readonly onOpenAgents: () => void;
 }) {
   const helpers = dock?.helpers ?? null;
-  return helpers === null ? null : (
+  // A helper that ended leaves its jobs running: they are its work still, and stand here too.
+  const jobs = dock?.background ?? null;
+  return helpers === null && jobs === null ? null : (
     <HelpersTray speaker={speaker}>
-      <HelpersLine line={helpers} onOpenAgents={onOpenAgents} threadRef={threadRef} />
+      {helpers === null ? null : (
+        <HelpersLine line={helpers} onOpenAgents={onOpenAgents} threadRef={threadRef} />
+      )}
+      {jobs === null ? null : <JobsBand jobs={jobs} onToggle={null} open={false} />}
     </HelpersTray>
   );
 }

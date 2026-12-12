@@ -86,6 +86,11 @@ export interface DockModel {
   } | null;
   readonly pause: { readonly resetsAt: string | null } | null;
   /**
+   * After the turn, the tray stands under the last answer: helpers still at work, or the jobs of
+   * a helper that ended (after a turn the band holds only those, `helperJobsBand`).
+   */
+  readonly trayAfterTurn?: true;
+  /**
    * The running turn's pipelines and background tasks that ended, as they
    * ended: a bar the person watched run shows how it ended a moment before
    * its room eases shut (`withEndingsHeld`).
@@ -526,13 +531,15 @@ export function deriveDock(input: {
   );
   const afterTurn = input.isWorking ? null : (input.backgroundLiveness ?? null);
   if (!input.isWorking && (afterTurn !== null || helpers !== null)) {
+    const background =
+      helpers === null && afterTurn === "working" ? helperJobsBand(input.work ?? []) : null;
     return {
       operations: [],
       helpers,
       tasks: null,
-      background:
-        helpers === null && afterTurn === "working" ? helperJobsBand(input.work ?? []) : null,
+      background,
       pause: null,
+      ...(helpers !== null || background !== null ? { trayAfterTurn: true as const } : {}),
     };
   }
 
