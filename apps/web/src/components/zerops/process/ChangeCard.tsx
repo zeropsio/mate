@@ -470,7 +470,12 @@ function EndedCrewTask({
   return (
     <Card data-change-card="ended" variant="default">
       <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
-        <StopGlyph ended label={word} stop={0} />
+        {/* Its work in a Draft is not off the path: this stretch of it is passed, and goes on there. */}
+        {crew.draft === null ? (
+          <StopGlyph ended label={word} stop={0} />
+        ) : (
+          <StopGlyph label={word} stop={DONE_STOP} tone="muted" />
+        )}
         <HeadPress align="center" number={number} onOpen={onOpen}>
           <Text className="min-w-0 flex-1" truncate variant="heading">
             {title}
@@ -504,8 +509,9 @@ function EndedCrewTask({
             }))}
           />
         )}
-        {/* Its crew gone, or its work in a Draft whose card stands for it, nothing opens here. */}
-        {crew.gone || crew.draft !== null ? null : (
+        {/* Its crew gone, nothing opens here; its work in a Draft, only while the run left a way on
+            (work left to start again on): the Draft's own card stands for the rest. */}
+        {crew.gone || (crew.draft !== null && crew.menu.every(ofTask)) ? null : (
           <Tooltip>
             <TooltipTrigger
               render={
