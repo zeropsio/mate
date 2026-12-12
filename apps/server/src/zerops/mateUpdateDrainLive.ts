@@ -9,7 +9,7 @@ import { TerminalManager } from "../terminal/Manager.ts";
 import { CrewEngine } from "./crew/CrewEngine.ts";
 import { automaticUpdateAllowed, MateAutoUpdatePolicy } from "./MateAutoUpdatePolicy.ts";
 import { forcedUpdateFacts } from "../update/NativeResume.ts";
-import { drainMateUpdate, joinUpdateIdleFacts } from "./mateUpdateDrain.ts";
+import { drainMateUpdate, joinUpdateIdleFacts, updateHeldWhy } from "./mateUpdateDrain.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
 import { ZeropsMateKey } from "./ZeropsMateKey.ts";
 
@@ -64,7 +64,7 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
     readonly automatic: boolean;
     /** An operator's forced update: overridable blockers pass (forcedUpdateFacts). */
     readonly force: boolean;
-  }): Effect.Effect<boolean> =>
+  }): Effect.Effect<{ readonly drained: boolean; readonly why?: string }> =>
     Effect.gen(function* () {
       const engine = yield* MateEngine;
       const terminals = yield* TerminalManager;
@@ -80,7 +80,7 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
         safety === undefined ||
         subscribeChanges === undefined
       ) {
-        return false;
+        return { drained: false };
       }
       const crew = Option.getOrUndefined(yield* Effect.serviceOption(CrewEngine));
       const logins = Option.getOrUndefined(yield* Effect.serviceOption(ZeropsAgentLogin));
@@ -124,7 +124,7 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
             Effect.provideService(TerminalManager, terminals),
             Effect.map((read) => (input.force ? forcedUpdateFacts(read) : read)),
           );
-          return yield* drainMateUpdate({
+          const answer = yield* drainMateUpdate({
             // An automatic ask goes only on HQ's word now that the organisation allows it, HQ
             // silent postponing it, except in an unclaimed pool item, which no organisation owns.
             allowed: input.automatic
@@ -169,6 +169,20 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
                 }
               : {}),
           });
+          if (answer.drained) return { drained: true };
+          // A crewmate's conversation is named by its crewmate; any other goes unnamed.
+          const crews = crew?.inventory === undefined ? [] : yield* crew.inventory.snapshot;
+          const names = new Map(
+            crews.flatMap((frame) =>
+              frame.crewmates.flatMap((crewmate) =>
+                crewmate.conversationId === undefined
+                  ? []
+                  : [[crewmate.conversationId, crewmate.displayName] as const],
+              ),
+            ),
+          );
+          const why = updateHeldWhy(answer.waitedOn, (id) => names.get(id));
+          return why === undefined ? { drained: false } : { drained: false, why };
         }),
       );
     }).pipe(Effect.provideContext(owners));

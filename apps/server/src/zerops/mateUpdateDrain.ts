@@ -51,20 +51,25 @@ export interface DrainPorts {
   readonly quiet?: Effect.Effect<UpdateQuietFacts>;
 }
 
+/** A drain's answer: drained, or not, with the blockers it last waited on (none when it did not wait). */
+export type MateUpdateDrained =
+  | { readonly drained: true }
+  | { readonly drained: false; readonly waitedOn: ReadonlyArray<string> };
+
 /** Time limits the wait; only committed engine and process evidence can prove idle. */
 export function drainMateUpdate(
   ports: DrainPorts,
   deadline: Duration.Input = MATE_UPDATE_DRAIN_DEADLINE,
   quiet: Duration.Input = MATE_UPDATE_QUIET,
-): Effect.Effect<boolean> {
+): Effect.Effect<MateUpdateDrained> {
   let drained = false;
-  // What the drain last waited on: a refused drain names it in the runtime log.
-  let waitingOn = "";
+  // What the drain last waited on: a refused drain names it in the runtime log and its answer.
+  let waitedOn: ReadonlyArray<string> = [];
   const waitOn = (facts: UpdateIdleFacts) =>
     Effect.suspend(() => {
       const words = facts.blockers.join("; ");
-      if (words === waitingOn) return Effect.void;
-      waitingOn = words;
+      if (words === waitedOn.join("; ")) return Effect.void;
+      waitedOn = facts.blockers;
       return Effect.logInfo(`mate update: waiting on ${words}`);
     });
   const quietMs = Duration.toMillis(quiet);
@@ -122,8 +127,10 @@ export function drainMateUpdate(
     const result = yield* wait.pipe(Effect.timeoutOption(deadline));
     drained = Option.isSome(result) && result.value;
     if (Option.isNone(result))
-      yield* Effect.logInfo(`mate update: not idle before the drain deadline: ${waitingOn}`);
-    return drained;
+      yield* Effect.logInfo(
+        `mate update: not idle before the drain deadline: ${waitedOn.join("; ")}`,
+      );
+    return drained ? { drained: true as const } : { drained: false as const, waitedOn };
   }).pipe(
     Effect.ensuring(
       Effect.suspend(() =>
@@ -166,3 +173,40 @@ export function joinUpdateIdleFacts(...facts: ReadonlyArray<UpdateIdleFacts>): U
     blockers: [...new Set(facts.flatMap((fact) => fact.blockers))],
   };
 }
+
+/** zcp keeps at most this many bytes of a drain's `why` (zcp `docs/mate-contract.md`, The updater seam). */
+const UPDATE_WHY_BYTES = 300;
+
+/**
+ * A refused drain's `why`: one line, in the person's words, of the work it waited on, which zcp
+ * keeps as the update's `postponedWhy` for the version row. A conversation's turn, else its
+ * question to the person, leads, after its conversation id and `: ` (the seam's leading `<id>: `),
+ * so a client can stop that conversation's run; any other work is said once, plainly. None for a
+ * drain that waited on nothing (the organisation's word, not the Mate's work).
+ */
+export function updateHeldWhy(
+  waitedOn: ReadonlyArray<string>,
+  nameOf: (conversationId: string) => string | undefined,
+): string | undefined {
+  if (waitedOn.length === 0) return undefined;
+  const held = waitedOn.flatMap((blocker) => {
+    const named = /^(\S+): (.+)$/u.exec(blocker);
+    return named === null ? [] : [{ id: named[1]!, reason: named[2]! }];
+  });
+  const turn = held.find(({ reason }) => reason === "active run" || reason === "accepted run");
+  const asks = held.find(({ reason }) => reason === "open request");
+  const words =
+    turn !== undefined
+      ? `${turn.id}: ${possessive(nameOf(turn.id))} turn hasn't finished`
+      : asks !== undefined
+        ? `${asks.id}: ${possessive(nameOf(asks.id))} question waits for an answer`
+        : waitedOn.every((blocker) => blocker === "a quiet minute after the last turn")
+          ? "A turn ended less than a minute ago"
+          : "Work the Mate started hasn't finished";
+  const bytes = new TextEncoder().encode(words);
+  return bytes.length <= UPDATE_WHY_BYTES
+    ? words
+    : new TextDecoder().decode(bytes.slice(0, UPDATE_WHY_BYTES)).replace(/�$/u, "");
+}
+
+const possessive = (name: string | undefined) => (name === undefined ? "A" : `${name}'s`);

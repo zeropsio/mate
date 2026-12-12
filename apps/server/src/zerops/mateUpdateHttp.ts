@@ -107,7 +107,7 @@ const drainRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandle<
         });
       yield* FiberHandle.clear(reopenAfterYes);
       const drain = yield* makeMateUpdateDrain;
-      const drained = yield* drain({
+      const { drained, why } = yield* drain({
         automatic: input.value.automatic,
         force: input.value.force === true,
       });
@@ -128,7 +128,12 @@ const drainRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandle<
             ),
           ),
         );
-      return HttpServerResponse.jsonUnsafe({ protocol: PROTOCOL, drained, bootId });
+      return HttpServerResponse.jsonUnsafe({
+        protocol: PROTOCOL,
+        drained,
+        bootId,
+        ...(why === undefined ? {} : { why }),
+      });
     }),
   );
 const readinessRoute = HttpRouter.add(

@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest";
 
 import { forcedUpdateFacts } from "../update/NativeResume.ts";
-import { mateUpdateExitVerdict } from "./mateUpdateDrain.ts";
+import { mateUpdateExitVerdict, updateHeldWhy } from "./mateUpdateDrain.ts";
 
 const fence = { ownBootId: "boot-b", askedBootId: "boot-b", drainHeld: true, exiting: false };
 
@@ -33,4 +33,27 @@ it("RH27: An operator's forced update passes only a native resume blocker, bare 
       blockers: ["c1: native resume binding is missing or disagrees", "c2: turn running"],
     }),
   ).toEqual({ idle: false, blockers: ["c2: turn running"] });
+});
+
+// witness: apps/server/src/zerops/mateUpdateDrain.ts | const turn = held.find(({ reason }) => reason === "active run" || reason === "accepted run"); → const turn = held.find(({ reason }) => reason === "active run");
+it("RH-HELDWHY: A drain refused for work tells zcp which work in one line: a conversation's turn first, queued or running, named by its crewmate and led by its conversation's id, then its question, else plainly once; breaks: the version row says nothing, or names no turn a person could stop, while an update waits on it", () => {
+  const names = new Map([["crew-main-theo-1", "Theo"]]);
+  const nameOf = (id: string) => names.get(id);
+  expect(
+    [
+      ["crew-main-theo-1: unsettled effect", "crew-main-theo-1: active run"],
+      ["mate-thread: accepted run"],
+      ["agent login in progress", "crew-main-theo-1: open request"],
+      ["a quiet minute after the last turn"],
+      ["crew operation running"],
+      [],
+    ].map((waitedOn) => updateHeldWhy(waitedOn, nameOf)),
+  ).toEqual([
+    "crew-main-theo-1: Theo's turn hasn't finished",
+    "mate-thread: A turn hasn't finished",
+    "crew-main-theo-1: Theo's question waits for an answer",
+    "A turn ended less than a minute ago",
+    "Work the Mate started hasn't finished",
+    undefined,
+  ]);
 });
