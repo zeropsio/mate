@@ -1,6 +1,7 @@
 /**
  * A place — production or a stage — on one line, the one drawing of a place on every page and
- * panel (`placeLineView`): dot · name · a pill where not calm · what runs · address ↗.
+ * panel (`placeLineView`): dot · name · a pill where not calm · what runs, and its address ↗ in the
+ * slot at the line's end.
  *
  * - `compact` (overview card, Mate panels): its name opens the place's page.
  * - `row` (the project page): the whole line opens the place's page — it fills under the pointer
@@ -55,7 +56,10 @@ export function PlaceLine({
   const projectId = line.projectId;
   const opens = groupId !== undefined && projectId !== undefined;
   const header = density === "header";
-  const [versionWord, ...versionFacts] = view.addressLine.slice(1);
+  const [versionWord, ...releaseFacts] = view.addressLine.slice(1);
+  // A card's production says its version alone, its slot holding the address: when it went live
+  // is the version's tooltip.
+  const versionFacts = density === "compact" && line.kind === "production" ? [] : releaseFacts;
   const name = header ? null : opens ? (
     <Link
       className={cn(
@@ -99,7 +103,7 @@ export function PlaceLine({
                 <span className="min-w-0 shrink-2 truncate">{` · ${versionFacts.join(" · ")}`}</span>
               )}
             </TooltipTrigger>
-            <TooltipPopup>{[versionWord, ...versionFacts].join(" · ")}</TooltipPopup>
+            <TooltipPopup>{[versionWord, ...releaseFacts].join(" · ")}</TooltipPopup>
           </Tooltip>
         </>
       )}
@@ -120,7 +124,7 @@ export function PlaceLine({
       {line.clock === undefined ? null : <PlaceClock since={line.clock.since} />}
       {address === undefined ? null : (
         <>
-          <Sep />
+          {header ? <Sep /> : null}
           <Tooltip>
             <TooltipTrigger
               render={
@@ -128,7 +132,12 @@ export function PlaceLine({
                   aria-label={opensAt(address.host)}
                   className={cn(
                     "relative z-10",
-                    density === "compact" ? "@container min-w-4 grow basis-0" : "min-w-0 shrink",
+                    // Its slot is the line's end: what runs reads first, and the address closes it.
+                    density === "compact"
+                      ? "@container ms-2 min-w-4 grow basis-0 justify-end"
+                      : density === "row"
+                        ? "ms-auto min-w-0 shrink"
+                        : "min-w-0 shrink",
                   )}
                   data-zerops-place-address=""
                   render={<a href={address.url} rel="noreferrer" target="_blank" />}
