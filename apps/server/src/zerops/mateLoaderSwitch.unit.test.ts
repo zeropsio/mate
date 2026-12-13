@@ -7,7 +7,6 @@ import {
   exitVerdict,
   loaderReadiness,
   schemaGeneration,
-  snapshotToRestore,
 } from "./mateLoaderSwitch.ts";
 
 const facts = { own: "12.ab12cd34.a", asked: "12.ab12cd34.a", dark: true, abandoned: false };
@@ -54,22 +53,6 @@ it("RH-DARK: A dark candidate answers starting to every request but the loader's
   expect(answersStarting(true, "/ws")).toBe(true);
   expect(answersStarting(true, "/")).toBe(true);
   expect(answersStarting(false, "/ws")).toBe(false);
-});
-
-// witness: apps/server/src/zerops/mateLoaderSwitch.ts | if (input.markedAttempt === input.attempt) return undefined; → if (input.markedAttempt === undefined) return undefined;
-it("RH-RESTORE: An abandoned attempt restores the oldest snapshot kept unless its own commit mark stands; breaks: an abandon after a commit mark undoes a committed migration, or the wrong snapshot comes back", () => {
-  expect(
-    snapshotToRestore({ snapshots: ["41-7", "40-7"], markedAttempt: undefined, attempt: "a" }),
-  ).toBe("40-7");
-  expect(snapshotToRestore({ snapshots: ["40-7"], markedAttempt: "old", attempt: "a" })).toBe(
-    "40-7",
-  );
-  expect(
-    snapshotToRestore({ snapshots: ["40-7"], markedAttempt: "a", attempt: "a" }),
-  ).toBeUndefined();
-  expect(
-    snapshotToRestore({ snapshots: [], markedAttempt: undefined, attempt: "a" }),
-  ).toBeUndefined();
 });
 
 // witness: apps/server/src/zerops/mateLoaderSwitch.ts | exit: typeof input.exitAttempt === "string" ? { attempt: input.exitAttempt } : null, → exit: null,

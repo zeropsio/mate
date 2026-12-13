@@ -14,11 +14,7 @@ import {
   isUpdateCandidate,
   loaderAttempt,
 } from "../update/UpdateCandidate.ts";
-import {
-  dropDatabaseSnapshots,
-  restoreAbandonedSnapshotSync,
-  writeCommitMark,
-} from "./mateUpdateDatabase.ts";
+import { dropDatabaseSnapshots } from "./mateUpdateDatabase.ts";
 import {
   abandonVerdict,
   answersStarting,
@@ -82,7 +78,7 @@ interface UpdateFence {
   exitAttempt?: string | null;
   /** The loader's commit of this candidate is under way or done: no abandon from here on. */
   committing: boolean;
-  /** The loader abandoned this candidate: it restores and ends. */
+  /** The loader abandoned this candidate: it ends. */
   abandoned: boolean;
 }
 
@@ -293,7 +289,7 @@ const exitRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandle<v
       if (verdict.first) {
         yield* FiberHandle.clear(reopenAfterYes);
         yield* Effect.logInfo("mate update: exiting for zcp's update");
-        yield* exitForUpdate(() => undefined);
+        yield* exitForUpdate;
       }
       return body.protocol === LOADER_PROTOCOL
         ? HttpServerResponse.jsonUnsafe({ exiting: true })
@@ -302,17 +298,14 @@ const exitRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandle<v
   );
 /**
  * The update's stop: the runtime's own SIGTERM path (sockets close as a restart, stores close), and
- * the process ends with status 0, since this stop is the update's, not an interruption. `last` runs
- * at the process's exit, after the stores closed.
+ * the process ends with status 0, since this stop is the update's, not an interruption.
  */
-const exitForUpdate = (last: () => void) =>
-  Effect.sync(() => {
-    process.once("exit", () => {
-      last();
-      process.exitCode = 0;
-    });
-    setImmediate(() => process.kill(process.pid, "SIGTERM"));
+const exitForUpdate = Effect.sync(() => {
+  process.once("exit", () => {
+    process.exitCode = 0;
   });
+  setImmediate(() => process.kill(process.pid, "SIGTERM"));
+});
 
 const readAttemptInput = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
@@ -349,8 +342,7 @@ const selfcheckRoute = HttpRouter.add(
 );
 
 /**
- * The loader's commit of this candidate (C3c), idempotent: the commit mark first, then the snapshot
- * dropped, then the candidate opens (link, admission, delivery, outbox, setup). A failure before the
+ * The loader's commit of this candidate (C3c), idempotent: the snapshots dropped, then the candidate opens (link, admission, delivery, outbox, setup). A failure before the
  * open leaves it dark; the loader repeats the commit.
  */
 const commitRoute = (fence: UpdateFence) =>
@@ -375,11 +367,10 @@ const commitRoute = (fence: UpdateFence) =>
       if (verdict.kind === "refuse") return conflict(verdict.why);
       if (verdict.kind === "done") return HttpServerResponse.jsonUnsafe({ committed: true });
       const dbPath = (yield* ServerConfig).dbPath;
-      const marked = yield* writeCommitMark(dbPath, input.value.attempt).pipe(
-        Effect.andThen(dropDatabaseSnapshots(dbPath)),
+      const marked = yield* dropDatabaseSnapshots(dbPath).pipe(
         Effect.as(true),
         Effect.catchCause((cause) =>
-          Effect.logError("mate update: commit mark not written; still dark", cause).pipe(
+          Effect.logError("mate update: snapshots not dropped; still dark", cause).pipe(
             Effect.as(false),
           ),
         ),
@@ -387,7 +378,7 @@ const commitRoute = (fence: UpdateFence) =>
       if (!marked) {
         fence.committing = false;
         return HttpServerResponse.jsonUnsafe(
-          { why: "the commit mark was not written" },
+          { why: "the snapshots were not dropped" },
           { status: 500 },
         );
       }
@@ -399,9 +390,8 @@ const commitRoute = (fence: UpdateFence) =>
   );
 
 /**
- * The loader's abandon of this candidate (C3c): the answer, then the update's stop; at the exit,
- * after the stores closed, the snapshot from before its migration comes back unless its own commit
- * mark stands.
+ * The loader's abandon of this candidate (C3c): the answer, then the update's stop. The database
+ * comes back at the next start, which restores the snapshot whose schema key it finds.
  */
 const abandonRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandle<void, never>) =>
   HttpRouter.add(
@@ -428,18 +418,8 @@ const abandonRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandl
       if (verdict.kind === "refuse") return conflict(verdict.why);
       if (verdict.kind === "act") {
         yield* FiberHandle.clear(reopenAfterYes);
-        const dbPath = (yield* ServerConfig).dbPath;
-        const attempt = input.value.attempt;
-        yield* Effect.logWarning(
-          `mate update: attempt ${attempt} abandoned; restoring and exiting`,
-        );
-        yield* exitForUpdate(() => {
-          try {
-            restoreAbandonedSnapshotSync(dbPath, attempt);
-          } catch (error) {
-            process.stderr.write(`mate update: snapshot not restored: ${String(error)}\n`);
-          }
-        });
+        yield* Effect.logWarning(`mate update: attempt ${input.value.attempt} abandoned; exiting`);
+        yield* exitForUpdate;
       }
       return HttpServerResponse.jsonUnsafe({ abandoned: true });
     }),

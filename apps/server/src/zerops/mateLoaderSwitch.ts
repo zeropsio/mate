@@ -1,7 +1,7 @@
 /**
  * The release loader's loopback protocol 3 (design section 21, C3c), decided without IO: the attempt
  * a server was started on is judged by `selfcheck`, then either committed (its migration stands,
- * it opens) or abandoned (it restores the snapshot it took and exits). Protocols 1 and 2 stay beside
+ * it opens) or abandoned (it exits; the next start restores its snapshot). Protocols 1 and 2 stay beside
  * it for zcp's old updater until the cut. The routes (mateUpdateHttp) hold the state and run these.
  *
  * @module zerops/mateLoaderSwitch
@@ -107,21 +107,4 @@ export function loaderReadiness(input: {
     exit: typeof input.exitAttempt === "string" ? { attempt: input.exitAttempt } : null,
     schema: input.schema,
   };
-}
-
-/**
- * The snapshot an abandoned attempt puts back: none once its own commit mark stands (its migration
- * is the one that holds), else the oldest kept, the shape from before the attempt migrated.
- */
-export function snapshotToRestore(input: {
-  readonly snapshots: ReadonlyArray<string>;
-  readonly markedAttempt: string | undefined;
-  readonly attempt: string;
-}): string | undefined {
-  if (input.markedAttempt === input.attempt) return undefined;
-  const tuples = input.snapshots
-    .map((key) => ({ key, parts: key.split("-").map(Number) }))
-    .filter(({ parts }) => parts.length === 2 && parts.every(Number.isInteger))
-    .toSorted((a, b) => a.parts[0]! - b.parts[0]! || a.parts[1]! - b.parts[1]!);
-  return tuples[0]?.key;
 }

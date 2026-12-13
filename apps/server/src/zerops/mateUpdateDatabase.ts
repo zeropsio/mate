@@ -14,16 +14,11 @@
  *
  * @module zerops/mateUpdateDatabase
  */
-// @effect-diagnostics nodeBuiltinImport:off
-import * as NodeFS from "node:fs";
-import * as NodePath from "node:path";
-
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import { isUpdateCandidate } from "../update/UpdateCandidate.ts";
-import { snapshotToRestore } from "./mateLoaderSwitch.ts";
 
 /** Each migration chain's highest applied id: the main chain's and the engine's. */
 export interface MigrationTuple {
@@ -192,41 +187,3 @@ export const dropDatabaseSnapshots = Effect.fn("dropDatabaseSnapshots")(function
   for (const key of yield* listSnapshots(dbPath))
     yield* fs.remove(`${dbPath}${SNAPSHOT_INFIX}${key}`, { force: true });
 });
-
-/** The loader's attempt whose commit holds this database's migration (C3c): one file beside it. */
-const commitMarkFile = (dbPath: string) => `${dbPath}.committed`;
-
-/** The loader's commit of `attempt`: written (temp + rename) before its snapshot is dropped. */
-export const writeCommitMark = Effect.fn("writeCommitMark")(function* (
-  dbPath: string,
-  attempt: string,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const temporary = `${commitMarkFile(dbPath)}.tmp`;
-  yield* fs.writeFileString(temporary, `${attempt}\n`);
-  yield* fs.rename(temporary, commitMarkFile(dbPath));
-});
-
-/**
- * An abandoned attempt's last act, after its stores closed: puts back the snapshot from before it
- * migrated unless its own commit mark stands (design section 20.1 rule 1). Synchronous, for the
- * process's exit; answers the key restored.
- */
-export function restoreAbandonedSnapshotSync(dbPath: string, attempt: string): string | undefined {
-  const prefix = NodePath.basename(dbPath) + SNAPSHOT_INFIX;
-  let markedAttempt: string | undefined;
-  try {
-    markedAttempt = NodeFS.readFileSync(commitMarkFile(dbPath), "utf8").trim();
-  } catch {
-    markedAttempt = undefined;
-  }
-  const snapshots = NodeFS.readdirSync(NodePath.dirname(dbPath))
-    .filter((name) => name.startsWith(prefix) && !name.endsWith(".tmp"))
-    .map((name) => name.slice(prefix.length));
-  const from = snapshotToRestore({ snapshots, markedAttempt, attempt });
-  if (from === undefined) return undefined;
-  NodeFS.rmSync(`${dbPath}-wal`, { force: true });
-  NodeFS.rmSync(`${dbPath}-shm`, { force: true });
-  NodeFS.renameSync(`${dbPath}${SNAPSHOT_INFIX}${from}`, dbPath);
-  return from;
-}
