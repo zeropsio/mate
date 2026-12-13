@@ -12,13 +12,25 @@
  * committed, so any other boot that restores nothing drops every snapshot left: a candidate that
  * stopped before migrating leaves none for a later retry or restore to mistake for its own.
  *
+ * Under the release loader (rev 7 C3) a snapshot also names the attempt that took it, and a server
+ * meeting a newer database restores only the snapshot of the attempt C2 `abandoned.attempt`
+ * names; without one it refuses to start with exit 3, a judge failure, never a restore by age.
+ *
  * @module zerops/mateUpdateDatabase
  */
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
-import { isUpdateCandidate } from "../update/UpdateCandidate.ts";
+import { isUpdateCandidate, loaderAttempt } from "../update/UpdateCandidate.ts";
+import { readLoaderStateFile } from "./loaderState.ts";
+
+/** C2's `abandoned.attempt`; none when no state is read. */
+const abandonedAttempt = (statePath: string | undefined): string | undefined => {
+  if (statePath === undefined) return undefined;
+  const read = readLoaderStateFile(statePath);
+  return read.kind === "read" ? read.state.abandoned?.attempt : undefined;
+};
 
 /** Each migration chain's highest applied id: the main chain's and the engine's. */
 export interface MigrationTuple {
@@ -30,14 +42,19 @@ export type DatabaseStep =
   | { readonly kind: "none" }
   | { readonly kind: "restore"; readonly from: string }
   | { readonly kind: "snapshot"; readonly at: string; readonly drop: ReadonlyArray<string> }
-  | { readonly kind: "drop"; readonly keys: ReadonlyArray<string> };
+  | { readonly kind: "drop"; readonly keys: ReadonlyArray<string> }
+  | { readonly kind: "adopt"; readonly from: string; readonly to: string }
+  | { readonly kind: "refuse"; readonly why: string };
 
 const SNAPSHOT_INFIX = ".snapshot-";
 
 export const snapshotKey = (tuple: MigrationTuple): string => `${tuple.main}-${tuple.engine}`;
 
+/** Under the release loader a snapshot also names the attempt that took it: `<main>-<engine>~<attempt>`. */
+const ATTEMPT_MARK = "~";
+
 const tupleOf = (key: string): MigrationTuple | undefined => {
-  const [main, engine] = key.split("-").map(Number);
+  const [main, engine] = key.split(ATTEMPT_MARK)[0]!.split("-").map(Number);
   return Number.isInteger(main) && Number.isInteger(engine)
     ? { main: main!, engine: engine! }
     : undefined;
@@ -55,26 +72,50 @@ export function databaseStep(input: {
   readonly known: MigrationTuple;
   readonly snapshots: ReadonlyArray<string>;
   readonly candidate: boolean;
+  /**
+   * The release loader runs this server (C3): `attempt` is its own, `abandoned` the attempt C2's
+   * `abandoned.attempt` names. Its snapshots are bound to the attempt that took them.
+   */
+  readonly loader?: { readonly attempt: string; readonly abandoned: string | undefined };
 }): DatabaseStep {
-  const { applied, known } = input;
+  const { applied, known, loader } = input;
   if (applied === undefined || (applied.main === 0 && applied.engine === 0))
     return { kind: "none" };
   if (applied.main > known.main || applied.engine > known.engine) {
-    const own = snapshotKey(known);
-    return input.snapshots.includes(own) ? { kind: "restore", from: own } : { kind: "none" };
+    if (loader === undefined) {
+      const own = snapshotKey(known);
+      return input.snapshots.includes(own) ? { kind: "restore", from: own } : { kind: "none" };
+    }
+    // Only the abandoned attempt's own snapshot of this server's tuple restores; never one by age.
+    const mine = `${snapshotKey(known)}${ATTEMPT_MARK}${loader.abandoned ?? ""}`;
+    return loader.abandoned !== undefined && input.snapshots.includes(mine)
+      ? { kind: "restore", from: mine }
+      : {
+          kind: "refuse",
+          why: `database ${snapshotKey(applied)} is newer than this server's ${snapshotKey(known)} and no snapshot of the abandoned attempt ${loader.abandoned ?? "(none)"} is kept`,
+        };
   }
   if (input.candidate && (applied.main < known.main || applied.engine < known.engine)) {
-    const at = snapshotKey(applied);
-    const before = input.snapshots.some((key) => {
+    const bare = snapshotKey(applied);
+    const at = loader === undefined ? bare : `${bare}${ATTEMPT_MARK}${loader.attempt}`;
+    // A snapshot of the same tuple from another attempt is stale: the old server wrote since.
+    const before = input.snapshots.find((key) => {
       const tuple = tupleOf(key);
       return (
         tuple !== undefined &&
-        key !== at &&
+        key.split(ATTEMPT_MARK)[0] !== bare &&
         tuple.main <= applied.main &&
         tuple.engine <= applied.engine
       );
     });
-    if (before) return { kind: "none" };
+    if (before !== undefined) {
+      // Nothing ran between: a retry under the loader takes the kept snapshot over, so its own
+      // abandon restores it.
+      const to = `${before.split(ATTEMPT_MARK)[0]}${ATTEMPT_MARK}${loader?.attempt ?? ""}`;
+      return loader === undefined || before === to
+        ? { kind: "none" }
+        : { kind: "adopt", from: before, to };
+    }
     return { kind: "snapshot", at, drop: input.snapshots.filter((key) => key !== at) };
   }
   return !input.candidate && input.snapshots.length > 0
@@ -139,6 +180,7 @@ export const prepareDatabaseForMigrations = Effect.fn("prepareDatabaseForMigrati
 ) {
   const fs = yield* FileSystem.FileSystem;
   if (!(yield* fs.exists(dbPath))) return;
+  const attempt = loaderAttempt();
   const db = yield* Effect.promise(() => openRaw(dbPath));
   const snapshotFile = (key: string) => `${dbPath}${SNAPSHOT_INFIX}${key}`;
   const step = yield* Effect.gen(function* () {
@@ -148,6 +190,9 @@ export const prepareDatabaseForMigrations = Effect.fn("prepareDatabaseForMigrati
       known,
       snapshots: yield* listSnapshots(dbPath),
       candidate: isUpdateCandidate(),
+      ...(attempt === undefined
+        ? {}
+        : { loader: { attempt: attempt.id, abandoned: abandonedAttempt(attempt.statePath) } }),
     });
     if (decided.kind === "snapshot") {
       const temporary = `${snapshotFile(decided.at)}.tmp`;
@@ -157,6 +202,10 @@ export const prepareDatabaseForMigrations = Effect.fn("prepareDatabaseForMigrati
       yield* fs.rename(temporary, snapshotFile(decided.at));
       for (const key of decided.drop) yield* fs.remove(snapshotFile(key), { force: true });
       yield* Effect.logInfo(`mate update: database snapshot ${decided.at} kept before migrating`);
+    }
+    if (decided.kind === "adopt") {
+      yield* fs.rename(snapshotFile(decided.from), snapshotFile(decided.to));
+      yield* Effect.logInfo(`mate update: database snapshot ${decided.from} kept as ${decided.to}`);
     }
     if (decided.kind === "drop") {
       for (const key of decided.keys) yield* fs.remove(snapshotFile(key), { force: true });
@@ -169,6 +218,11 @@ export const prepareDatabaseForMigrations = Effect.fn("prepareDatabaseForMigrati
     if (decided.kind === "restore") db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     return decided;
   }).pipe(Effect.ensuring(Effect.sync(() => db.close())));
+  if (step.kind === "refuse") {
+    // A judge failure (C3): the loader reads exit 3 and never retries this version on this state.
+    yield* Effect.logError(`mate update: refusing to start: ${step.why}`);
+    return yield* Effect.sync(() => process.exit(3));
+  }
   if (step.kind === "restore") {
     // The emptied WAL belongs to the file being replaced: it goes first, or SQLite would replay it
     // into the restored one.

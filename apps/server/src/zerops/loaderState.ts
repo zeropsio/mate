@@ -57,6 +57,8 @@ export interface LoaderState {
   /** Newest first or last as the loader keeps them; a reader finds its own by id. */
   readonly requests: ReadonlyArray<LoaderRequest>;
   readonly capabilities: Readonly<Record<string, ReadonlyArray<string>>>;
+  /** The attempt the loader abandoned last (rev 7): only its snapshot may be restored. */
+  readonly abandoned?: { readonly attempt: string; readonly at: string };
 }
 
 export type LoaderStateRead =
@@ -156,6 +158,15 @@ export const parseLoaderState = (text: string): LoaderState => {
   const lastAsk = optionalString(value.lastAsk, "lastAsk");
   const lastAskError = optionalString(value.lastAskError, "lastAskError");
   const lastDiscovery = optionalString(value.lastDiscovery, "lastDiscovery");
+  const abandoned =
+    isObject(value.abandoned) &&
+    typeof value.abandoned.attempt === "string" &&
+    value.abandoned.attempt !== ""
+      ? {
+          attempt: value.abandoned.attempt,
+          at: typeof value.abandoned.at === "string" ? value.abandoned.at : "",
+        }
+      : undefined;
   return {
     phase: value.phase as LoaderState["phase"],
     committed,
@@ -168,6 +179,7 @@ export const parseLoaderState = (text: string): LoaderState => {
     waiting: stringMap(value.waiting, "waiting"),
     requests: Array.isArray(value.requests) ? value.requests.map(parseRequest) : [],
     capabilities,
+    ...(abandoned === undefined ? {} : { abandoned }),
   };
 };
 

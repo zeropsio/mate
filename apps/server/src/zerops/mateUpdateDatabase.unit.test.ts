@@ -40,3 +40,64 @@ it("RH28: A server meeting a database newer than itself restores the snapshot it
     keys: ["65-14"],
   });
 });
+
+const loader = (abandoned: string | undefined) => ({ attempt: "8.ab12cd34.a", abandoned });
+
+// witness: apps/server/src/zerops/mateUpdateDatabase.ts |     return loader.abandoned !== undefined && input.snapshots.includes(mine) →     return input.snapshots.length > 0
+it("RH-ATTEMPT: under the loader a server meeting a newer database restores only the snapshot the abandoned attempt took of its own tuple, and refuses to start without one; a candidate's snapshot names its attempt, a retry takes over the snapshot from before a chain it already migrated, and one of the same tuple from another attempt is taken again; breaks: an older or another attempt's snapshot comes back over rows written since, or a newer database opens under a server that cannot read it", () => {
+  const newer = { main: 67, engine: 14 };
+  expect(
+    databaseStep({
+      applied: newer,
+      known,
+      snapshots: ["66-14~7.ab12cd34.b"],
+      candidate: false,
+      loader: loader("7.ab12cd34.b"),
+    }),
+  ).toEqual({ kind: "restore", from: "66-14~7.ab12cd34.b" });
+  expect(
+    databaseStep({
+      applied: newer,
+      known,
+      snapshots: ["66-14~6.ab12cd34.a", "66-14"],
+      candidate: false,
+      loader: loader("7.ab12cd34.b"),
+    }).kind,
+  ).toBe("refuse");
+  expect(
+    databaseStep({
+      applied: newer,
+      known,
+      snapshots: ["66-14~7.ab12cd34.b"],
+      candidate: false,
+      loader: loader(undefined),
+    }).kind,
+  ).toBe("refuse");
+  expect(
+    databaseStep({
+      applied: { main: 65, engine: 14 },
+      known,
+      snapshots: ["65-14~7.ab12cd34.b"],
+      candidate,
+      loader: loader(undefined),
+    }),
+  ).toEqual({ kind: "snapshot", at: "65-14~8.ab12cd34.a", drop: ["65-14~7.ab12cd34.b"] });
+  expect(
+    databaseStep({
+      applied: { main: 66, engine: 13 },
+      known,
+      snapshots: ["65-13~7.ab12cd34.b"],
+      candidate,
+      loader: loader(undefined),
+    }),
+  ).toEqual({ kind: "adopt", from: "65-13~7.ab12cd34.b", to: "65-13~8.ab12cd34.a" });
+  expect(
+    databaseStep({
+      applied: { main: 66, engine: 13 },
+      known,
+      snapshots: ["65-13~8.ab12cd34.a"],
+      candidate,
+      loader: loader(undefined),
+    }),
+  ).toEqual({ kind: "none" });
+});
