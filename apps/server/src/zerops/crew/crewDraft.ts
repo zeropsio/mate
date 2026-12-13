@@ -1,6 +1,7 @@
 /**
  * A crew run in an open Draft of its Mate: the one decision over the run's start, a builder's tree
- * being brought to the Draft, each copy on that tree following it, a head going back to it (the
+ * being brought to the Draft (or, for a run on main, a dev service's checked-out main to the
+ * origin's), each copy on that tree following it, a head going back to it (the
  * verified head at finish, or each landing at once where builders' pool trees share the Draft), a
  * tree taking in a Draft that moved under such a landing, and the Mate's own copy of the Draft
  * following each head handed there. The engine's effects carry its answer out; the crew's rows and
@@ -90,6 +91,14 @@ interface DraftReads {
     /** Landings of this Draft's own last run on the tree: a run goes on from them. */
     readonly landed: ReadonlyArray<string>;
     readonly read: TreeRead;
+  };
+  /**
+   * A dev service's checked-out main at a run's start on main, after its fetch, read against the
+   * origin's main.
+   */
+  readonly main: {
+    readonly head: string;
+    readonly read: Exclude<TreeRead, { readonly kind: "classic" }>;
   };
   /** A pool tree the place step sent to the Draft's head, after its move. */
   readonly move: {
@@ -188,6 +197,7 @@ export type FollowDraftAnswer =
 interface DraftAnswers {
   readonly start: StartDraftAnswer;
   readonly place: PlaceDraftAnswer;
+  readonly main: PlaceDraftAnswer;
   readonly move: PlaceDraftAnswer;
   readonly "hand-back": HandBackAnswer;
   readonly "catch-up": CatchUpAnswer | { readonly kind: "merge" };
@@ -237,6 +247,18 @@ const place = ({ draft, landed, read }: DraftReads["place"]): PlaceDraftAnswer =
   const own = read.unsaved.every((commit) => landed.includes(commit));
   if (own && read.contains && read.unsaved.length > 0) return { kind: "already-there" };
   if (read.unsaved.length > 0 || read.dirty) {
+    return { kind: "holds-work", commits: read.unsaved, dirty: read.dirty };
+  }
+  return { kind: read.outside.length === 0 ? "fast-forwarded" : "reset" };
+};
+
+// A dev service's main holding commits no branch of the origin has holds work still to ship, never
+// dropped; commits a branch holds (the last run's work, pushed to its branch of its own) leave it.
+// Its edits are the person's: the move keeps them, or Git names them in its way (`move`).
+const main = ({ head, read }: DraftReads["main"]): PlaceDraftAnswer => {
+  if (!read.fetched) return { kind: "fetch-refused", detail: read.detail };
+  if (read.tree === head) return { kind: "already-there" };
+  if (read.unsaved.length > 0) {
     return { kind: "holds-work", commits: read.unsaved, dirty: read.dirty };
   }
   return { kind: read.outside.length === 0 ? "fast-forwarded" : "reset" };
@@ -311,7 +333,7 @@ const copy = (read: DraftReads["copy"]): PlaceDraftAnswer => {
 };
 
 const DRAFT_STEPS: { readonly [S in keyof DraftReads]: (read: DraftReads[S]) => DraftAnswers[S] } =
-  { start, place, move, "hand-back": handBack, "catch-up": catchUp, merge, follow, copy };
+  { start, place, main, move, "hand-back": handBack, "catch-up": catchUp, merge, follow, copy };
 
 /** What a run in a Draft may do at a step, over what the step read. */
 export const decideDraft = <S extends keyof DraftReads>(
@@ -346,6 +368,8 @@ export const placeRefusalWords = (
     readonly taskOf: (commit: string) => string | undefined;
     /** A start on main: the crew's own landings the tree holds are work still to ship. */
     readonly onMain?: boolean;
+    /** The tree is a dev service's checked-out main, not a crewmate's copy. */
+    readonly devService?: boolean;
   },
 ): string | undefined => {
   switch (answer.kind) {
@@ -363,6 +387,9 @@ export const placeRefusalWords = (
         answer.commits.map((commit) => facts.taskOf(commit) ?? `commit ${commit.slice(0, 7)}`),
       );
       if (answer.dirty) work.add("edits not committed");
+      if (facts.devService === true && answer.copy === undefined) {
+        return `${facts.host}'s main holds work that is in no Draft yet (${[...work].join(", ")}). Ask your Mate to ship it, then start again.`;
+      }
       return `${facts.crewmate}'s copy still holds work that is in no Draft yet (${[...work].join(", ")}). Land or discard it, then start again.`;
     }
     case "fetch-refused":

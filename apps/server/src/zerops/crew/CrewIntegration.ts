@@ -175,6 +175,17 @@ export interface CrewIntegrationService {
     fetchContents: (objects: ReadonlyArray<string>) => Effect.Effect<GitFetchResult>,
   ) => Effect.Effect<PlaceDraftAnswer, CrewIntegrationError>;
   /**
+   * A dev service's checked-out main brought to the origin's main its fetch brought (`head`), under
+   * its landing lock, at a run's start on main: commits a branch of the origin holds (the last
+   * run's work, shipped to its branch of its own) leave it; one holding commits no branch holds is
+   * left as it is. The person's edits stay, or Git names them in the way.
+   */
+  readonly mainTree: (
+    host: string,
+    head: string,
+    fetchContents: (objects: ReadonlyArray<string>) => Effect.Effect<GitFetchResult>,
+  ) => Effect.Effect<PlaceDraftAnswer, CrewIntegrationError>;
+  /**
    * The Mate's own copy of a Draft, its lease of the Draft's branch, moved to the head the fetch
    * brought, under its landing lock: only as a fast-forward of a clean tree, so a copy holding edits
    * or commits the head lacks, or standing past it, is left as it is. File contents of the head the
@@ -649,6 +660,38 @@ export const make = Effect.gen(function* () {
         `${git("integration", ["diff", "-z", "--name-only", "--no-renames", "--diff-filter=DMT", from, head])} | ${git("integration", ["checkout-index", "-f", "-z", "--stdin"])} || exit 1\n`,
     );
 
+  /**
+   * A tree read at `from` moved to `head` as its step decided (`placed`): fast-forwarded, or reset
+   * keeping the edits Git can keep. File contents of `head` it lacks come first, in one call of
+   * `fetchContents`; their refusal is `refused`'s answer.
+   */
+  const bringTree = (
+    host: string,
+    from: string,
+    head: string,
+    placed: { readonly kind: "fast-forwarded" | "reset" },
+    fetchContents: (objects: ReadonlyArray<string>) => Effect.Effect<GitFetchResult>,
+    refused: (detail: string) => PlaceDraftAnswer,
+  ) =>
+    Effect.gen(function* () {
+      const moveOnce = () =>
+        moveTree(
+          host,
+          from,
+          head,
+          placed.kind === "reset"
+            ? ["reset", "-q", "--keep", head]
+            : ["merge", "-q", "--ff-only", head],
+        );
+      let move = yield* moveOnce();
+      if (move.kind === "lacking") {
+        const fetched = yield* fetchContents(move.objects);
+        if (fetched.outcome === "refused") return refused(fetched.detail);
+        move = yield* moveOnce();
+      }
+      return decideDraft("move", { placed, move });
+    });
+
   const placeTree: CrewIntegrationService["placeTree"] = (host, { draft, landed }, fetchContents) =>
     Semaphore.withPermits(
       landingLock(host),
@@ -660,25 +703,30 @@ export const make = Effect.gen(function* () {
         if (placed.kind !== "fast-forwarded" && placed.kind !== "reset") return placed;
         if (read.kind !== "pool" || !read.fetched) return placed;
         const kind = placed.kind;
-        const moveOnce = () =>
-          moveTree(
-            host,
-            read.tree,
-            draft.head,
-            kind === "reset"
-              ? ["reset", "-q", "--keep", draft.head]
-              : ["merge", "-q", "--ff-only", draft.head],
-          );
-        let move = yield* moveOnce();
-        if (move.kind === "lacking") {
-          const fetched = yield* fetchContents(move.objects);
-          if (fetched.outcome === "refused") {
-            const refused = { kind: "pool", fetched: false, detail: fetched.detail } as const;
-            return decideDraft("place", { draft, landed, read: refused });
-          }
-          move = yield* moveOnce();
-        }
-        return decideDraft("move", { placed: { kind }, move });
+        return yield* bringTree(host, read.tree, draft.head, { kind }, fetchContents, (detail) =>
+          decideDraft("place", {
+            draft,
+            landed,
+            read: { kind: "pool", fetched: false, detail },
+          }),
+        );
+      }),
+    );
+
+  const mainTree: CrewIntegrationService["mainTree"] = (host, head, fetchContents) =>
+    Semaphore.withPermits(
+      landingLock(host),
+      1,
+    )(
+      Effect.gen(function* () {
+        const read = yield* readTree(host, head);
+        const placed = decideDraft("main", { head, read });
+        if (placed.kind !== "fast-forwarded" && placed.kind !== "reset") return placed;
+        if (!read.fetched) return placed;
+        const kind = placed.kind;
+        return yield* bringTree(host, read.tree, head, { kind }, fetchContents, (detail) =>
+          decideDraft("main", { head, read: { kind: "pool", fetched: false, detail } }),
+        );
       }),
     );
 
@@ -801,6 +849,7 @@ export const make = Effect.gen(function* () {
     treeBranch,
     fetchedHead,
     placeTree,
+    mainTree,
     followCopy,
     catchUpTree,
     undoCatchUp,

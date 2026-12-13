@@ -1699,6 +1699,7 @@ it.effect(
           treeBranch: unused,
           fetchedHead: unused,
           placeTree: unused,
+          mainTree: unused,
           followCopy: unused,
           catchUpTree: unused,
           undoCatchUp: unused,
@@ -2102,13 +2103,15 @@ const runDraftEffect = (
         }
         const stdout = move
           ? "moved\tyes\n"
-          : body.includes("FETCH_HEAD") && rig.fetched !== undefined
-            ? `head\t${rig.fetched}\n`
-            : [
-                `tree\t${rig.tree.head}`,
-                ...rig.tree.outside.map((commit) => `outside\t${commit}`),
-                ...rig.tree.unsaved.map((commit) => `unsaved\t${commit}`),
-              ].join("\n");
+          : body.includes("symbolic-ref")
+            ? "branch\tmain\n"
+            : body.includes("FETCH_HEAD") && rig.fetched !== undefined
+              ? `head\t${rig.fetched}\n`
+              : [
+                  `tree\t${rig.tree.head}`,
+                  ...rig.tree.outside.map((commit) => `outside\t${commit}`),
+                  ...rig.tree.unsaved.map((commit) => `unsaved\t${commit}`),
+                ].join("\n");
         return { stdout, stderr: "", code: 0, timedOut: false };
       }),
   });
@@ -2819,7 +2822,7 @@ const MAIN_HEAD = "a".repeat(40);
 const startOnMain = (w: CrewWorld) =>
   w.tell({ _tag: "Press", press: { _tag: "start", ...OPTIONS }, door: { refusal: null } });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts |     ([, member]) => based.draft !== undefined || member.pool !== null, →     ([, member]) => based.draft !== undefined,
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   const trees = [...builderHosts(b.state)]; →   const trees = [...builderHosts(b.state)].filter(([, member]) => member.pool === null);
 it.effect(
   "CD-MAINBASE: A run on main brings each pool builder's tree to main's head as its fetch brings it before the run begins, so a tree an earlier run left on a Draft's code works on main; breaks: a run on main builds on an old Draft's code and its work drags that Draft along",
   () =>
@@ -2877,6 +2880,81 @@ it("CD-MAINUNSHIPPED: A run on main whose pool builder's tree holds the crew's e
     ],
   ]);
 });
+
+/** A crew on appdev whose next run on main is pressed from its card, its checkout's move held. */
+const devStartOnMain = () => {
+  const w = new CrewWorld().apply(home(lead(), writer("backend")));
+  w.mainAtOrigin = false;
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "start", ...OPTIONS, ask: "card" },
+    door: { refusal: null },
+  });
+  return w;
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   const trees = [...builderHosts(b.state)]; →   const trees = [...builderHosts(b.state)].filter(([, member]) => member.pool !== null);
+it.effect(
+  "CD-DEVMAINSHIPPED: A run on main brings a dev service's checked-out main back to the origin's main before it begins, where every commit it holds beyond it is on a pushed branch (the last run's work, shipped to its branch of its own); breaks: the next crew on main builds on the first crew's unmerged commits and its Draft carries them",
+  () =>
+    Effect.gen(function* () {
+      const w = devStartOnMain();
+      const asked = w.pending("crew.tree.start", "appdev")?.payload;
+      expect([w.state.run, asked]).toMatchObject([
+        null,
+        { kind: "crew.tree.start", host: "appdev", pool: false, branch: "main", head: null },
+      ]);
+      // appdev's main holds the last run's work, which its branch of its own on the origin holds.
+      const shipped = { ...draftRig({ head: COMMIT, outside: [COMMIT] }), fetched: MAIN_HEAD };
+      const answer = yield* runDraftEffect(w, "crew.tree.start", "appdev", shipped);
+      expect([answer, shipped.moves, shipped.tree.head, shipped.zcp[0]]).toEqual([
+        { kind: "reset" },
+        ["reset --keep"],
+        MAIN_HEAD,
+        ["git", "appdev", "fetch", "origin", "refs/heads/main"],
+      ]);
+      w.settle("crew.tree.start", "appdev", { kind: "reset" });
+      expect(w.state.run?.state).toBe("running");
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/crewDraft.ts |   if (read.unsaved.length > 0) { →   if (read.dirty) {
+it.effect(
+  "CD-DEVMAINHELD: A run on main whose dev service's checked-out main holds commits no branch of the origin has does not start, moves nothing, and its card says that dev service's main holds work in no Draft yet, with the ask to ship it; breaks: a run on main resets the dev service and unshipped work is lost",
+  () =>
+    Effect.gen(function* () {
+      const w = devStartOnMain();
+      const held = {
+        ...draftRig({ head: OWN, outside: [OWN], unsaved: [OWN] }),
+        fetched: MAIN_HEAD,
+      };
+      const answer = yield* runDraftEffect(w, "crew.tree.start", "appdev", held);
+      expect([answer, held.moves, held.tree.head]).toEqual([
+        { kind: "holds-work", commits: [OWN], dirty: false },
+        [],
+        OWN,
+      ]);
+      w.settle("crew.tree.start", "appdev", answer as PlaceDraftAnswer);
+      const refused = crewSnapshotOf(w.state, VIEW).attention.filter(
+        (row) => row.kind === "draft-refused",
+      );
+      expect([
+        w.state.run,
+        w.state.starting,
+        refused.map((row) => [row.text, row.unshipped, row.ask]),
+      ]).toEqual([
+        null,
+        null,
+        [
+          [
+            "appdev's main holds work that is in no Draft yet (commit fffffff). Ask your Mate to ship it, then start again.",
+            true,
+            "card",
+          ],
+        ],
+      ]);
+    }),
+);
 
 /** A first run in a Draft pressed from its card, on a pool builder whose copy failed its setup. */
 const failedCopyThenDraft = () => {

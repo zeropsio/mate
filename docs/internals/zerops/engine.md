@@ -84,5 +84,10 @@ The crew owns the record of what its lead landed. Its end receipt names one Draf
 host once each branch head contains the piece's landings on that host. A run in no Draft lands on
 a dev service's checked-out main, which nothing may push; before it reports, the crew pushes that
 head to a branch of its own and names that branch, so shipping never moves the dev service the
-Mate's crews build on. The Mate's conversation uses those hosts, branches and heads to describe
+Mate's crews build on. That head stays on the dev service's main until the next run on main starts,
+which first brings each dev service's checked-out main to the origin's main (a fetch zcp relays):
+commits a branch of the origin holds leave it, so no run builds on work shipped but not merged,
+and one holding commits no branch holds refuses the start until they ship, never dropping them.
+The move waits for that start, never the finish, since the Mate describes the shipped Draft on
+the dev service as the run left it. The Mate's conversation uses those hosts, branches and heads to describe
 the Drafts through zcp. HQ owns each Draft's standing and the author's Accept.

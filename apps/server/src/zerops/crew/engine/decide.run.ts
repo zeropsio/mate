@@ -509,12 +509,11 @@ export const startRun = (
         ? run
         : { ...run, lands }
       : { ...run, draft: withoutTitle(decided.draft) };
-  // The trees a run brings to its code first: every builder's in a Draft; on main, the pool
-  // copies' own trees, which an earlier run may have left on a Draft's code. A dev service's tree
-  // is the Mate's checkout, which a run on main lands into as it stands (`landsVerdict`).
-  const trees = [...builderHosts(b.state)].filter(
-    ([, member]) => based.draft !== undefined || member.pool !== null,
-  );
+  // The trees a run brings to its code first, every builder's: in a Draft, to its head; on main, a
+  // pool copy's own tree, which an earlier run may have left on a Draft's code, and a dev service's
+  // checked-out main (`landsVerdict`), which may still hold the last run's work, shipped to its
+  // branch of its own, to the origin's main.
+  const trees = [...builderHosts(b.state)];
   // A copy whose tree moves first is set up again once it is there (`treeStarted`); a lease refused
   // before is asked for again, and the start waits for it as for any copy coming.
   setUpFailedCopies(
@@ -619,7 +618,7 @@ const startTree = (b: Builder, starting: StartingRun, host: string, member: Memb
         kind: "crew.tree.start",
         handle: member.handle,
         host,
-        pool: true,
+        pool: member.pool !== null,
         branch: MAIN_BRANCH,
         head: null,
         landed: [],
@@ -895,7 +894,14 @@ export const treeStarted = (
   const words = placeWords(b, asked, answer, starting.run.draft === undefined);
   if (words !== undefined) {
     stopStart(b, starting);
-    raiseDraftRow(b, "start", asked, words, starting.run.ask, unshippedOf(b, answer, starting));
+    raiseDraftRow(
+      b,
+      "start",
+      asked,
+      words,
+      starting.run.ask,
+      unshippedOf(b, asked, answer, starting),
+    );
     return undefined;
   }
   if (asked.pool) treeAt(b, asked.host, asked.head);
@@ -908,31 +914,41 @@ export const treeStarted = (
 };
 
 /**
- * A start on main a pool tree refused because it holds the crew's own earlier landings no Draft
- * has: nothing of them is dropped, and the Mate ships them (`unshipped`).
+ * A start on main a tree refused because it holds commits no Draft has: a pool tree the crew's own
+ * earlier landings, a dev service's main any (another crew's, the Mate's own). Nothing of them is
+ * dropped, and the Mate ships them (`unshipped`).
  */
 const unshippedOf = (
   b: Builder,
+  asked: { readonly pool: boolean },
   answer: PlaceDraftAnswer,
   starting: StartingRun,
 ): true | undefined =>
   starting.run.draft === undefined &&
   answer.kind === "holds-work" &&
-  answer.commits.some((commit) =>
-    tasksInOrder(b.state).some((task) => task.landedCommit === commit),
-  )
+  answer.commits.length > 0 &&
+  ((!asked.pool && answer.copy === undefined) ||
+    answer.commits.some((commit) =>
+      tasksInOrder(b.state).some((task) => task.landedCommit === commit),
+    ))
     ? true
     : undefined;
 
 /** The row's words for a tree its Draft's code did not reach; `undefined` where it did. */
 const placeWords = (
   b: Builder,
-  asked: { readonly title: string; readonly host: string; readonly handle: string },
+  asked: {
+    readonly title: string;
+    readonly host: string;
+    readonly handle: string;
+    readonly pool: boolean;
+  },
   answer: PlaceDraftAnswer,
   onMain = false,
 ): string | undefined =>
   placeRefusalWords(answer, {
     onMain,
+    devService: !asked.pool,
     title: asked.title,
     host: asked.host,
     // A copy on the tree that holds work is that crewmate's; else the tree's builder.

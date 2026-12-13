@@ -96,6 +96,11 @@ export class CrewWorld {
   effects: Array<CrewEffectDraft> = [];
   /** Every delivery the crew asked for, oldest first. */
   delivered: Array<{ readonly handle: string | null; readonly command: DeliverCommand }> = [];
+  /**
+   * Each dev service's checked-out main already stands at the origin's main: a run's start on main
+   * finds it there at once. A case about that move clears it and settles the move itself.
+   */
+  mainAtOrigin = true;
   private commands = 0;
   private log: Array<string> = [];
   private batches = new Map<string, ReadonlyArray<KnownEngineEvent>>();
@@ -125,6 +130,26 @@ export class CrewWorld {
         this.effects.push(effect);
         if (effect.payload.kind === "crew.deliver") {
           this.delivered.push({ handle: effect.payload.handle, command: effect.payload.command });
+        }
+      }
+      for (const effect of decision.step.effects) {
+        const { payload } = effect;
+        if (
+          this.mainAtOrigin &&
+          payload.kind === "crew.tree.start" &&
+          !payload.pool &&
+          payload.head === null
+        ) {
+          this.effects = this.effects.filter((other) => other !== effect);
+          this.tell(
+            {
+              _tag: "EffectSettled",
+              effectId: effect.effectId,
+              outcome: { kind: "ok", value: { kind: "already-there" } },
+            },
+            { kind: "engine" },
+          );
+          this.last = decision;
         }
       }
     }
