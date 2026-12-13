@@ -82,7 +82,9 @@ export {
 };
 
 const DEFAULT_HISTORY_LINE_LIMIT = 5_000;
-const DEFAULT_HISTORY_BYTE_LIMIT = 8 * 1024 * 1024;
+// History keeps what a client keeps: more is sent in every snapshot, written on every persist and
+// thrown away by the client.
+const DEFAULT_HISTORY_BYTE_LIMIT = DEFAULT_MAX_TERMINAL_BUFFER_BYTES;
 const MAX_HISTORY_CHUNK_LENGTH = 16 * 1024;
 const DEFAULT_PERSIST_DEBOUNCE_MS = 250;
 const DEFAULT_SUBPROCESS_POLL_INTERVAL_MS = 1_000;
