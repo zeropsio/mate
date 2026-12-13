@@ -29,15 +29,25 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { ServerConfig } from "../config.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import { ZeropsCli, ZeropsCliFailed, type ZeropsCliError } from "./ZeropsCli.ts";
-import { LoaderStateReader, type LoaderStateRead } from "./loaderState.ts";
+import {
+  LoaderStateReader,
+  type LoaderInboxRequest,
+  type LoaderRequestNotWritten,
+  type LoaderStateRead,
+} from "./loaderState.ts";
 import { loaderMateStatus } from "./loaderUpdateView.ts";
 import {
   zcpChangesProtocol,
   zcpPreviewsProtocol,
   type MateStatusResult,
-  type MateUpdateAccepted,
   type MateUpdateResult,
 } from "./zeropsMateUpdateParse.ts";
+
+/** A person's Update under the loader: its request is in the loader's inbox (C4). */
+export interface MateUpdateAccepted {
+  readonly request: string;
+  readonly accepted: true;
+}
 
 type MateUpdateObservation =
   | {
@@ -115,7 +125,7 @@ const sameAnswer = (held: MateStatusResult, next: MateStatusResult): boolean => 
 };
 
 export interface ZeropsMateUpdateOptions {
-  readonly cli: Pick<ZeropsCli["Service"], "mateStatus" | "mateUpdate" | "mateUpdateRequest">;
+  readonly cli: Pick<ZeropsCli["Service"], "mateStatus" | "mateUpdate">;
   readonly isZeropsEnvironment: boolean;
   /**
    * The release loader's `state.json` (C2): while it reads, the update line comes from it instead
@@ -126,6 +136,8 @@ export interface ZeropsMateUpdateOptions {
     readonly changes: Stream.Stream<LoaderStateRead>;
     /** A request id for a caller that gave none (an older client). */
     readonly newRequestId: Effect.Effect<string>;
+    /** Writes the request into the loader's inbox (`LoaderStateReader.request`). */
+    readonly request: (request: LoaderInboxRequest) => Effect.Effect<void, LoaderRequestNotWritten>;
   };
 }
 
@@ -246,31 +258,29 @@ export const make = (options: ZeropsMateUpdateOptions) =>
     );
     // Under the loader the answer is the request's acceptance; its receipt reaches the page
     // through the update line, which follows state.json.
-    const loaderUpdate = (input: ZeropsMateUpdateInput, newRequestId: Effect.Effect<string>) =>
+    // No zcp stands between: repairing a bad zcp never depends on that zcp (D11).
+    const loaderUpdate = (input: ZeropsMateUpdateInput, to: NonNullable<typeof loader>) =>
       Effect.gen(function* () {
-        const request = input.request ?? (yield* newRequestId);
-        return yield* options.cli.mateUpdateRequest({
-          request,
-          targets: input.targets ?? ALL_TARGETS,
-        });
+        const request = input.request ?? (yield* to.newRequestId);
+        const targets = Object.fromEntries(
+          (input.targets ?? ALL_TARGETS).map((component) => [component, ""] as const),
+        );
+        yield* to.request({ id: request, kind: "update", targets });
+        return { request, accepted: true } as const;
       }).pipe(
         Effect.catchTags({
-          ZeropsCliNotFound: () =>
+          LoaderRequestNotWritten: (error) =>
             new ZeropsMateUpdateError({
-              reason: "zcp-not-found",
-              message: "zcp is not available in this environment.",
+              reason: "zcp-failed",
+              message: `The update loader didn't take the request: ${error.why}`,
             }),
-          ZeropsCliTimedOut: (error) =>
-            new ZeropsMateUpdateError({ reason: "timed-out", message: error.message }),
-          ZeropsCliFailed: (error) =>
-            new ZeropsMateUpdateError({ reason: "zcp-failed", message: error.message }),
         }),
       );
     const update = (input: ZeropsMateUpdateInput) =>
       Effect.flatMap(
         crossed,
         (yes): Effect.Effect<MateUpdateResult | MateUpdateAccepted, ZeropsMateUpdateError> =>
-          yes && loader !== undefined ? loaderUpdate(input, loader.newRequestId) : zcpUpdate,
+          yes && loader !== undefined ? loaderUpdate(input, loader) : zcpUpdate,
       );
     const readLocal = localStatus.pipe(Effect.flatMap(hold), Effect.asVoid);
     // Every write of state.json re-reads the line: a receipt or a commit shows without a poll.

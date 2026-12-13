@@ -1,8 +1,18 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { expect, it } from "@effect/vitest";
 
-import type { LoaderState, LoaderStateRead } from "./loaderState.ts";
+import {
+  writeLoaderRequest,
+  type LoaderInboxRequest,
+  type LoaderState,
+  type LoaderStateRead,
+} from "./loaderState.ts";
 import { loaderMateStatus } from "./loaderUpdateView.ts";
 import { make as makeMateUpdate } from "./ZeropsMateUpdate.ts";
 
@@ -48,40 +58,39 @@ it("RH-LOADERVIEW: Under the loader the update line is state.json's: committed v
   );
 });
 
-// witness: apps/server/src/zerops/ZeropsMateUpdate.ts | const request = input.request ?? (yield* newRequestId); → const request = yield* newRequestId;
+// witness: apps/server/src/zerops/ZeropsMateUpdate.ts | const request = input.request ?? (yield* to.newRequestId); → const request = yield* to.newRequestId;
 it.effect(
-  "RH-UPDATEREQUEST: Under the loader a person's Update asks zcp for a loader request by the browser's own id for both components and answers its acceptance, never running the old zcp update; without the loader it runs zcp mate update as before; breaks: a retry makes a second request, or the browser cannot find its receipt",
+  "RH-UPDATEREQUEST: Under the loader a person's Update writes the loader's update request itself by the browser's own id, naming the components asked (both when none) newest offered, and answers its acceptance without running zcp; without the loader it runs zcp mate update as before; breaks: a retry makes a second request, the browser cannot find its receipt, or a bad zcp blocks its own repair",
   () =>
     Effect.gen(function* () {
-      const asked: Array<{ request: string; targets: ReadonlyArray<string> }> = [];
+      const written: Array<LoaderInboxRequest> = [];
       const cli = {
         mateStatus: () => Effect.die("zcp mate status was not asked"),
         mateUpdate: () =>
           Effect.succeed({ action: "updated" as const, restarted: true, from: "1", to: "2" }),
-        mateUpdateRequest: (input: { request: string; targets: ReadonlyArray<string> }) =>
-          Effect.sync(() => {
-            asked.push(input);
-            return { request: input.request, accepted: true as const };
-          }),
       };
       const crossed: LoaderStateRead = { kind: "read", state: state() };
       const service = yield* makeMateUpdate({
-        cli,
+        cli: { ...cli, mateUpdate: () => Effect.die("zcp mate update was not asked") },
         isZeropsEnvironment: true,
         loader: {
           current: Effect.succeed(crossed),
           changes: Stream.make(crossed),
           newRequestId: Effect.succeed("server-made"),
+          request: (request) => Effect.sync(() => void written.push(request)),
         },
       });
       expect(yield* service.update({ request: "browser-1" })).toEqual({
         request: "browser-1",
         accepted: true,
       });
-      expect(yield* service.update({})).toEqual({ request: "server-made", accepted: true });
-      expect(asked).toEqual([
-        { request: "browser-1", targets: ["mate", "zcp"] },
-        { request: "server-made", targets: ["mate", "zcp"] },
+      expect(yield* service.update({ targets: ["zcp"] })).toEqual({
+        request: "server-made",
+        accepted: true,
+      });
+      expect(written).toEqual([
+        { id: "browser-1", kind: "update", targets: { mate: "", zcp: "" } },
+        { id: "server-made", kind: "update", targets: { zcp: "" } },
       ]);
       const absent: LoaderStateRead = { kind: "absent" };
       const plain = yield* makeMateUpdate({
@@ -91,11 +100,28 @@ it.effect(
           current: Effect.succeed(absent),
           changes: Stream.make(absent),
           newRequestId: Effect.succeed("unused"),
+          request: () => Effect.die("no loader request without the loader"),
         },
       });
       expect((yield* plain.update({ request: "browser-2" })) as unknown).toMatchObject({
         action: "updated",
       });
-      expect(asked).toHaveLength(2);
+      expect(written).toHaveLength(2);
     }).pipe(Effect.scoped),
 );
+
+// witness: apps/server/src/zerops/loaderState.ts | NodeFS.renameSync(temporary, NodePath.join(inbox, `${request.id}.json`)); → NodeFS.copyFileSync(temporary, NodePath.join(inbox, `${request.id}.json`));
+it("RH-INBOXWRITE: A loader request lands as inbox/<id>.json beside state.json, renamed whole from a dot temp file that does not stay; breaks: the loader reads half a request, or a temp file is taken for one", () => {
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "loader-inbox-"));
+  NodeFS.mkdirSync(NodePath.join(root, "inbox"));
+  writeLoaderRequest(NodePath.join(root, "state.json"), {
+    id: "browser-1",
+    kind: "update",
+    targets: { mate: "" },
+  });
+  expect(NodeFS.readdirSync(NodePath.join(root, "inbox"))).toEqual(["browser-1.json"]);
+  expect(
+    JSON.parse(NodeFS.readFileSync(NodePath.join(root, "inbox", "browser-1.json"), "utf8")),
+  ).toEqual({ id: "browser-1", kind: "update", targets: { mate: "" } });
+  NodeFS.rmSync(root, { recursive: true, force: true });
+});

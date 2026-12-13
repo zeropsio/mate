@@ -241,3 +241,17 @@ it("SNM-LOADER: Under the release loader the version row reads the loader's reco
     press: "update",
   });
 });
+
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | press: answer?.loader === undefined ? "check" : undefined, → press: "check",
+it("SNM-LOADERCHECK: Under the release loader an up-to-date row offers no Check for updates, while without it Check stays; breaks: a person presses a check that asks the old updater the loader no longer feeds", () => {
+  const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
+  const underLoader = {
+    ...mateCurrent,
+    loader: { phase: "idle", policy: "auto", waiting: {}, requests: [] },
+  } as ExecutionEnvironmentUpdate;
+  expect(mateVersionStanding({ ...idle, answer: underLoader })).toMatchObject({
+    line: "Up to date",
+    press: undefined,
+  });
+  expect(mateVersionStanding({ ...idle, answer: mateCurrent }).press).toBe("check");
+});

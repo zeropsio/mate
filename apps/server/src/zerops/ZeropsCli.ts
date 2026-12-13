@@ -34,10 +34,8 @@ import { ServerConfig } from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import {
   parseMateStatusOutput,
-  parseMateUpdateAccepted,
   parseMateUpdateOutput,
   type MateStatusResult,
-  type MateUpdateAccepted,
   type MateUpdateResult,
 } from "./zeropsMateUpdateParse.ts";
 import { zcpVersionText } from "./zcpVersion.ts";
@@ -317,15 +315,6 @@ export class ZeropsCli extends Context.Service<
      */
     readonly mateUpdate: () => Effect.Effect<MateUpdateResult, ZeropsCliError | ZeropsCliTimedOut>;
     /**
-     * Runs `zcp mate update --request <id> --targets <list> --json` under the release loader
-     * (design section 21, C4): zcp writes the loader's request and answers once it is durable; the
-     * same id again answers the same request. Anything but `{"request","accepted":true}` fails.
-     */
-    readonly mateUpdateRequest: (input: {
-      readonly request: string;
-      readonly targets: ReadonlyArray<string>;
-    }) => Effect.Effect<MateUpdateAccepted, ZeropsCliError | ZeropsCliTimedOut>;
-    /**
      * Runs `zcp mate configure`: zcp's steps that need the Mate's key, safe to run again. Fails
      * with zcp's first diagnostic line on a non-zero exit, an older zcp's usage line included.
      */
@@ -502,33 +491,6 @@ export const make = (options: ZeropsCliOptions) =>
                 : new ZeropsCliFailed({ command, reason: cause.message }),
           ),
         );
-
-    const mateUpdateRequest = (input: {
-      readonly request: string;
-      readonly targets: ReadonlyArray<string>;
-    }): Effect.Effect<MateUpdateAccepted, ZeropsCliError | ZeropsCliTimedOut> =>
-      runMateUpdate([
-        "--request",
-        input.request,
-        "--targets",
-        input.targets.join(","),
-        "--json",
-      ]).pipe(
-        Effect.flatMap((result) => {
-          const accepted = parseMateUpdateAccepted(result.stdout);
-          return accepted !== undefined && accepted.request === input.request
-            ? Effect.succeed(accepted)
-            : Effect.fail(
-                new ZeropsCliFailed({
-                  command,
-                  reason: firstDiagnosticLine(
-                    result.stderr,
-                    `mate update did not accept request ${input.request} (exited ${result.code})`,
-                  ),
-                }),
-              );
-        }),
-      );
 
     const mateUpdate = (): Effect.Effect<MateUpdateResult, ZeropsCliError | ZeropsCliTimedOut> =>
       runMateUpdate(["--json"]).pipe(
@@ -978,7 +940,6 @@ export const make = (options: ZeropsCliOptions) =>
     return {
       mateStatus,
       mateUpdate,
-      mateUpdateRequest,
       mateConfigure,
       where,
       inventory,

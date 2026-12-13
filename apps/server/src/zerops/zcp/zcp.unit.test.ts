@@ -145,7 +145,6 @@ const stubCli = (
 ) => ({
   mateStatus,
   mateUpdate: () => Effect.die("zcp mate update was not asked"),
-  mateUpdateRequest: () => Effect.die("zcp mate update was not asked"),
 });
 
 // witness: apps/server/src/cli/config.ts | export const basePathFlag = Flag.String("base-path").pipe( → export const basePathFlag = Flag.String("basepath").pipe(

@@ -9,9 +9,11 @@
  * of another schema: an error to the reader, never "nothing committed".
  */
 import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -199,6 +201,33 @@ export const zcpGenerationToReplace = (
     ? read.state.zcpGeneration
     : undefined;
 
+/**
+ * A request to the loader (C4, revision 7): `update` for a person's Update, `wake` for a run now.
+ * Targets: each named component's newest offered version (""); one not named stays as it is.
+ */
+export interface LoaderInboxRequest {
+  readonly id: string;
+  readonly kind: "update" | "wake";
+  readonly targets?: Readonly<Partial<Record<"mate" | "zcp", "">>>;
+}
+
+export class LoaderRequestNotWritten extends Data.TaggedError("LoaderRequestNotWritten")<{
+  readonly why: string;
+}> {}
+
+/**
+ * Writes one request into `inbox/` beside `state.json`: `.<id>.tmp` first, renamed to
+ * `<id>.json`. The rename is the loader's acceptance (C4): from then the request is durable and
+ * its receipt comes in `state.json` `requests` by the same id, so no zcp stands between a
+ * person's Update and the loader.
+ */
+export const writeLoaderRequest = (statePath: string, request: LoaderInboxRequest): void => {
+  const inbox = NodePath.join(NodePath.dirname(statePath), "inbox");
+  const temporary = NodePath.join(inbox, `.${request.id}.tmp`);
+  NodeFS.writeFileSync(temporary, JSON.stringify(request));
+  NodeFS.renameSync(temporary, NodePath.join(inbox, `${request.id}.json`));
+};
+
 export class LoaderStateReader extends Context.Service<
   LoaderStateReader,
   {
@@ -206,6 +235,8 @@ export class LoaderStateReader extends Context.Service<
     readonly current: Effect.Effect<LoaderStateRead>;
     /** {@link current} now, then at every change of the file. */
     readonly changes: Stream.Stream<LoaderStateRead>;
+    /** Hands the loader one request ({@link writeLoaderRequest}); fails when no loader runs here. */
+    readonly request: (request: LoaderInboxRequest) => Effect.Effect<void, LoaderRequestNotWritten>;
   }
 >()("t3/zerops/loaderState/LoaderStateReader") {}
 
@@ -227,6 +258,7 @@ export const make = (
       return LoaderStateReader.of({
         current: Effect.succeed(absent),
         changes: Stream.make(absent),
+        request: () => new LoaderRequestNotWritten({ why: "no release loader runs here" }),
       });
     }
     const watcher = yield* watch([path]);
@@ -246,6 +278,11 @@ export const make = (
     return LoaderStateReader.of({
       current: SubscriptionRef.get(ref),
       changes: SubscriptionRef.changes(ref),
+      request: (request) =>
+        Effect.try({
+          try: () => writeLoaderRequest(path, request),
+          catch: (error) => new LoaderRequestNotWritten({ why: String(error) }),
+        }),
     });
   });
 

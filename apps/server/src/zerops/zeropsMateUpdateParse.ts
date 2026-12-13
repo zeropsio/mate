@@ -135,27 +135,6 @@ const RawMateUpdateResult = Schema.Struct({
 
 const decodeMateUpdateResult = Schema.decodeUnknownOption(RawMateUpdateResult);
 
-/** `zcp mate update --request <id> --json`'s answer once the loader holds the request (C4). */
-export interface MateUpdateAccepted {
-  readonly request: string;
-  readonly accepted: true;
-}
-
-const decodeMateUpdateAccepted = Schema.decodeUnknownOption(
-  Schema.Struct({ request: Schema.String, accepted: Schema.Literal(true) }),
-);
-
-/** The acceptance of a loader request, or undefined when the text is not one. Never throws. */
-export const parseMateUpdateAccepted = (text: string): MateUpdateAccepted | undefined => {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text.trim());
-  } catch {
-    return undefined;
-  }
-  return Option.getOrUndefined(decodeMateUpdateAccepted(parsed));
-};
-
 /**
  * The result of a `mate update` run, or undefined when the text is not one.
  * Parsed regardless of the process's exit code — a failed update is a

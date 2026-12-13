@@ -241,7 +241,8 @@ export function mateVersionStanding({
           ? "Up to date · just checked"
           : "Up to date"
         : undefined,
-    press: "check",
+    // Under the release loader nothing is checked by hand: its own timer asks, an Update installs.
+    press: answer?.loader === undefined ? "check" : undefined,
   };
 }
 
