@@ -51,6 +51,11 @@ import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { environmentKeptWithKeys, environmentShownBesideKeys } from "./openCodeKeys.logic";
 import {
+  environmentRowBlocksPublish,
+  environmentToPublish,
+  type EnvironmentDraftRow,
+} from "./providerEnvironment.logic";
+import {
   getProviderVersionAdvisoryPresentation,
   PROVIDER_STATUS_TONE,
   getProviderSummary,
@@ -61,30 +66,34 @@ import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
 import { Separator } from "~/components/ui/separator";
 
-const ENVIRONMENT_VARIABLE_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
-
 let environmentVariableDraftId = 0;
 const nextEnvironmentVariableDraftId = () => `provider-env-${environmentVariableDraftId++}`;
 
-type EnvironmentDraftRow = {
-  readonly id: string;
-  readonly name: string;
-  readonly value: string;
-  readonly sensitive: boolean;
-  readonly valueRedacted?: boolean;
-};
-
 function makeEnvironmentDraftRow(
   variable: ProviderInstanceEnvironmentVariable,
-  index: number,
+  id: string,
 ): EnvironmentDraftRow {
   return {
-    id: `${index}:${variable.name}`,
+    id,
     name: variable.name,
     value: variable.value,
     sensitive: variable.sensitive,
     ...(variable.valueRedacted !== undefined ? { valueRedacted: variable.valueRedacted } : {}),
   };
+}
+
+// Each saved variable keeps the id of the first unclaimed row with its name, so another tab's
+// edit does not remount the row someone is typing in.
+function toEnvironmentDraftRows(
+  environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
+  previousRows: ReadonlyArray<EnvironmentDraftRow>,
+): ReadonlyArray<EnvironmentDraftRow> {
+  const unclaimed = [...previousRows];
+  return environment.map((variable) => {
+    const match = unclaimed.findIndex((row) => row.name === variable.name);
+    const [previous] = match < 0 ? [] : unclaimed.splice(match, 1);
+    return makeEnvironmentDraftRow(variable, previous?.id ?? nextEnvironmentVariableDraftId());
+  });
 }
 
 function providerEnvironmentsEqual(
@@ -180,7 +189,7 @@ function ProviderEnvironmentSection(props: {
   readonly onChange: (environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>) => void;
 }) {
   const [rows, setRows] = useState<ReadonlyArray<EnvironmentDraftRow>>(() =>
-    props.environment.map(makeEnvironmentDraftRow),
+    toEnvironmentDraftRows(props.environment, []),
   );
   const previousEnvironmentRef = useRef(props.environment);
   const lastPublishedEnvironmentRef = useRef<
@@ -200,27 +209,12 @@ function ProviderEnvironmentSection(props: {
     ) {
       return;
     }
-    setRows(props.environment.map(makeEnvironmentDraftRow));
+    setRows((previousRows) => toEnvironmentDraftRows(props.environment, previousRows));
   }, [props.environment]);
 
   const publishRows = (nextRows: ReadonlyArray<EnvironmentDraftRow>) => {
-    const published: ProviderInstanceEnvironmentVariable[] = [];
-    for (const row of nextRows) {
-      const name = row.name.trim();
-      if (!ENVIRONMENT_VARIABLE_NAME_PATTERN.test(name)) {
-        if (
-          name.length > 0 ||
-          row.value.length > 0 ||
-          row.sensitive !== true ||
-          row.valueRedacted !== undefined
-        ) {
-          return;
-        }
-        continue;
-      }
-      const { id: _id, ...rest } = row;
-      published.push({ ...rest, name });
-    }
+    const published = environmentToPublish(nextRows);
+    if (published === null) return;
     lastPublishedEnvironmentRef.current = published;
     props.onChange(published);
   };
@@ -296,6 +290,7 @@ function ProviderEnvironmentSection(props: {
                       placeholder="VARIABLE_NAME"
                       spellCheck={false}
                       aria-label={`Environment variable name ${index + 1}`}
+                      aria-invalid={environmentRowBlocksPublish(variable) || undefined}
                     />
                   </TableCell>
                   <TableCell>
