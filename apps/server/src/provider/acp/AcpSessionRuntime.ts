@@ -387,6 +387,8 @@ type AcpStartState =
 interface AcpAssistantSegmentState {
   readonly nextSegmentIndex: number;
   readonly activeItemId?: string;
+  /** The active segment's text so far: a new tool call does not split it inside open code. */
+  readonly text?: string;
 }
 
 interface EnsureActiveAssistantSegmentResult {
@@ -1406,8 +1408,12 @@ const handleSessionUpdate = ({
           if (shownToolCallIds.size > MAX_SHOWN_TOOL_CALL_IDS) {
             shownToolCallIds.delete(shownToolCallIds.values().next().value!);
           }
-          // A call still running is already on screen, even if it aged out.
-          if (!active) yield* closeActiveAssistantSegment({ queue, assistantSegmentRef });
+          // A call still running is already on screen, even if it aged out. Agents interleave a
+          // call mid-token; a split inside open code would break the Markdown of both halves.
+          const segment = yield* Ref.get(assistantSegmentRef);
+          if (!active && !textEndsInsideCode(segment.text ?? "")) {
+            yield* closeActiveAssistantSegment({ queue, assistantSegmentRef });
+          }
         }
         yield* Queue.offer(queue, {
           _tag: "ToolCallUpdated",
@@ -1429,6 +1435,11 @@ const handleSessionUpdate = ({
           sessionId: params.sessionId,
           assistantItemRuntimeId,
         });
+        yield* Ref.update(assistantSegmentRef, (current) =>
+          current.activeItemId === itemId
+            ? { ...current, text: `${current.text ?? ""}${event.text}` }
+            : current,
+        );
         yield* Queue.offer(queue, {
           ...event,
           itemId,
@@ -1450,6 +1461,58 @@ function updateModeState(modeState: AcpSessionModeState, nextModeId: string): Ac
         currentModeId: normalized,
       }
     : modeState;
+}
+
+const FENCE_OPEN = /^[ ]{0,3}(`{3,}|~{3,})(.*)$/;
+const FENCE_CLOSE = /^[ ]{0,3}(`{3,}|~{3,})[ \t]*$/;
+
+/** Whether streamed Markdown ends inside an unclosed code fence or inline code span. */
+function textEndsInsideCode(text: string): boolean {
+  let fenceChar: "`" | "~" | null = null;
+  let fenceLength = 0;
+  let inlineCodeTicks = 0;
+  for (const line of text.split(/\r?\n/)) {
+    if (fenceChar !== null) {
+      const close = FENCE_CLOSE.exec(line);
+      if (close !== null && close[1]![0] === fenceChar && close[1]!.length >= fenceLength) {
+        fenceChar = null;
+        fenceLength = 0;
+        inlineCodeTicks = 0;
+      }
+      continue;
+    }
+    const open = FENCE_OPEN.exec(line);
+    // A backtick fence's info string cannot hold a backtick; such a line is inline code.
+    if (open !== null && (open[1]![0] === "~" || !(open[2] ?? "").includes("`"))) {
+      fenceChar = open[1]![0] as "`" | "~";
+      fenceLength = open[1]!.length;
+      inlineCodeTicks = 0;
+      continue;
+    }
+    // A blank line ends a paragraph, and an inline span cannot cross it.
+    if (line.trim().length === 0) {
+      inlineCodeTicks = 0;
+      continue;
+    }
+    for (let index = 0; index < line.length;) {
+      const char = line[index]!;
+      if (inlineCodeTicks === 0 && char === "\\") {
+        index += 2;
+        continue;
+      }
+      if (char !== "`") {
+        index += 1;
+        continue;
+      }
+      let end = index + 1;
+      while (end < line.length && line[end] === "`") end += 1;
+      const run = end - index;
+      if (inlineCodeTicks === 0) inlineCodeTicks = run;
+      else if (run === inlineCodeTicks) inlineCodeTicks = 0;
+      index = end;
+    }
+  }
+  return fenceChar !== null || inlineCodeTicks > 0;
 }
 
 const assistantItemId = (sessionId: string, runtimeId: string, segmentIndex: number) =>
