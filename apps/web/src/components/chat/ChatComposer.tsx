@@ -146,6 +146,7 @@ import { type ComposerPictureOptions, useComposerPictures } from "./useComposerP
 import type { ComposerFileView } from "./ComposerFile";
 import { useComposerFiles } from "./useComposerFiles";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
+import { isComposerStashKey } from "./composerStashKey";
 import { getTerminalFocusOwner } from "../../lib/terminalFocus";
 import { resolveShortcutCommand } from "../../keybindings";
 import {
@@ -2767,9 +2768,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       // even when the composer is in a state that can't stash.
       event.preventDefault();
       event.stopPropagation();
-      if (isCommandPaletteOpen()) {
+      // A held ⌘S stashes once: its repeats would open and close the menu over the empty composer.
+      if (event.repeat || isCommandPaletteOpen()) {
         return;
       }
+      if (!isComposerStashKey(event.target, composerFormRef.current)) return;
       if (pendingUserInputs.length > 0 && !isComposerApprovalState) {
         setIsStashMenuOpen((open) => !open);
         return;
