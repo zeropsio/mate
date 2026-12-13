@@ -81,6 +81,8 @@ compatibility boundary.
   yield `ok`. Unread files and failed watches are named in `unavailable`.
 
 The crew owns the record of what its lead landed. Its end receipt names one Draft per integration
-host once each branch head contains the piece's landings on that host. The Mate's conversation
-uses those hosts, branches and heads to describe the Drafts through zcp. HQ owns each Draft's
-standing and the author's Accept.
+host once each branch head contains the piece's landings on that host. A run in no Draft lands on
+a dev service's checked-out main, which nothing may push; before it reports, the crew pushes that
+head to a branch of its own and names that branch, so shipping never moves the dev service the
+Mate's crews build on. The Mate's conversation uses those hosts, branches and heads to describe
+the Drafts through zcp. HQ owns each Draft's standing and the author's Accept.

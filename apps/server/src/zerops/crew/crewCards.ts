@@ -121,14 +121,16 @@ const quoted = (titles: ReadonlyArray<string>): string =>
   titles.map((title) => `“${title}”`).join(", ");
 
 /** The Mate's agent describes the run's work, as the crew finished it in each integration tree. */
-const workDescription = (end: CrewRunEnd): string => {
+const workDescription = (end: CrewRunEnd, shippedTo: string | undefined): string => {
   switch (end.kind) {
     case "draft":
       return end.drafts
         .map(({ host, branch, head, number }) =>
           number !== undefined
             ? `The crew's work is in Draft #${number} (branch ${branch}) at ${head}. Bring your copy of ${branch} up to it, then describe the Draft again.`
-            : `The integrated head on ${JSON.stringify(host)} is ${head} on branch ${JSON.stringify(branch)}.`,
+            : branch === shippedTo
+              ? `The crew's work on ${JSON.stringify(host)} is pushed as branch ${JSON.stringify(branch)} at ${head}; ${host} stays on main.`
+              : `The integrated head on ${JSON.stringify(host)} is ${head} on branch ${JSON.stringify(branch)}.`,
         )
         .join(" ");
     case "no-draft":
@@ -173,6 +175,11 @@ export const crewRunReport = (
     readonly goal?: string | undefined;
     /** Why a run stopped that no Stop of the person's stopped. */
     readonly why?: "plan-dropped" | undefined;
+    /**
+     * The branch of its own a finished run's work in no Draft was pushed to from each dev service it
+     * landed on main, which stays there: the Mate opens the Draft from it.
+     */
+    readonly shippedTo?: string | undefined;
   },
 ): { readonly text: string; readonly card: CrewCard } => {
   const { end, landed } = run;
@@ -196,20 +203,32 @@ export const crewRunReport = (
     ...(holding.length === 0
       ? []
       : [`Did not land: ${quoted(holding.map((entry) => entry.task))}.`]),
-    workDescription(end),
+    workDescription(end, run.shippedTo),
   ].join(" ");
   // A Draft the run worked in holds the crew's work already: its own sentence says what is next.
   const ownTrees =
     end.kind === "draft" ? end.drafts.filter(({ number }) => number === undefined) : [];
+  const pushed = ownTrees.filter(({ branch }) => branch === run.shippedTo);
+  const integrated = ownTrees.filter(({ branch }) => branch !== run.shippedTo);
   const instruction =
-    ownTrees.length > 0
-      ? ` Verify each named branch is still at its integrated head before describing its Draft. If a head moved, report the mismatch and skip that Draft. ${ownTrees
+    (pushed.length > 0
+      ? ` Open its Draft from that branch, which holds the work already: ${pushed
+          .map(
+            ({ host, branch }) =>
+              `zerops_workflow action="open-change" service=${JSON.stringify(host)} branch=${JSON.stringify(branch)}, then action="describe-change" for the same service and branch, without shoot.`,
+          )
+          .join(
+            " ",
+          )} Never check the branch out or move a dev service to ship it: crews build on it as it stands.`
+      : "") +
+    (integrated.length > 0
+      ? ` Verify each named branch is still at its integrated head before describing its Draft. If a head moved, report the mismatch and skip that Draft. ${integrated
           .map(
             ({ host, branch }) =>
               `Use zerops_workflow action="describe-change" service=${JSON.stringify(host)} branch=${JSON.stringify(branch)}.`,
           )
           .join(" ")}`
-      : "";
+      : "");
   return {
     text: `${CREW_REPORT_OPENER}\n${summary}${instruction}${
       run.ended === "finished" && run.task !== undefined && end.kind === "draft"

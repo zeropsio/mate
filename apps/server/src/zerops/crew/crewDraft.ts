@@ -385,6 +385,21 @@ export const handBackRefusalWords = (answer: HandBackAnswer, title: string): str
 };
 
 /**
+ * The row for a finishing run's work in no Draft its branch of its own did not take; `undefined`
+ * once it did. A branch that refuses a fast-forward holds work of another's under that name.
+ */
+export const shipRefusalWords = (answer: HandBackAnswer, branch: string): string | undefined => {
+  switch (answer.kind) {
+    case "pushed":
+      return undefined;
+    case "draft-moved":
+      return `The crew's work couldn't be saved for its Draft: other work already has the name ${branch}.`;
+    case "push-refused":
+      return `The crew's work couldn't be saved for its Draft. ${answer.detail}`;
+  }
+};
+
+/**
  * The Mate's own copy of a run's Draft after the crew brought it to the head it handed the Draft:
  * where it stands, and why its dev servers did not restart after it moved (absent when they did,
  * or it did not move).

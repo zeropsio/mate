@@ -508,6 +508,13 @@ it("PL11: A provider's runtime instructions ask it to put independent reads and 
   );
 });
 
+// witness: apps/server/src/crewAskInstructions.ts | Shipping never moves a dev service off the branch it is on, since crews build on it as it stands: → Shipping may move a dev service to the branch it ships:
+it("PL-SHIPKEEPS: A Mate's instructions have it ship a crew's work without moving the dev service it landed on off its branch, opening the Draft from a branch pushed without checking it out; breaks: the Mate ships by checking a new branch out on the dev service, and the crew up next is refused because it is off main", () => {
+  expect(buildRuntimeInstructions({ harness: "test harness" })).toContain(
+    "Shipping never moves a dev service off the branch it is on, since crews build on it as it stands:",
+  );
+});
+
 // witness: apps/server/src/provider/Layers/ClaudeAdapter.ts | alwaysLoad: true, → alwaysLoad: false,
 it.effect(
   "PL12: Claude starts with zcp's MCP tools loaded up front and keeps a crewmate's own tools alongside them",

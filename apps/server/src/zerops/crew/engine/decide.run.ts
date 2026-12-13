@@ -31,6 +31,7 @@ import {
   isStartRefusal,
   mateCopyWords,
   placeRefusalWords,
+  shipRefusalWords,
   startRefusalWords,
   type OpenDraft,
   type PlaceDraftAnswer,
@@ -940,11 +941,12 @@ const placeWords = (
   });
 
 /**
- * A head handed to the run's Draft answered. Pushed, the Draft holds it and every landing of its
- * tree; a finishing run finishes once every head is in its Draft's branch. A landing whose Draft
- * moved meanwhile was followed: its tree took in the Draft's new head, and that head is the
- * Draft's now. Refused otherwise, a finish stops and a landing's tree no longer follows the Draft
- * this run, named on its row.
+ * A head handed to the run's Draft answered (a finishing run's in no Draft, put on its branch of its
+ * own, `shipped`). Pushed, the Draft holds it and every landing of its tree; a finishing run
+ * finishes once every head is in its Draft's branch. A landing whose Draft moved meanwhile was
+ * followed: its tree took in the Draft's new head, and that head is the Draft's now. Refused
+ * otherwise, a finish stops and a landing's tree no longer follows the Draft this run, named on its
+ * row.
  */
 export const treeHandedBack = (
   b: Builder,
@@ -955,7 +957,8 @@ export const treeHandedBack = (
   const starting = b.state.starting;
   if (starting?.run.id === asked.run) return handedWhileStarting(b, starting, asked, answer);
   const run = runOn(b.state);
-  if (run?.draft === undefined || run.id !== asked.run) return;
+  if (run === undefined || run.id !== asked.run) return;
+  if (run.draft === undefined) return shipped(b, run, asked, answer);
   const words = answer.kind === "followed" ? undefined : handBackRefusalWords(answer, asked.title);
   if (words !== undefined) {
     if (run.handBack != null) b.emit({ _tag: "RunUpdated", set: { handBack: null } });
@@ -1649,13 +1652,15 @@ const endRun = (
   run: RunRecord,
   tasks: ReadonlyArray<PieceTask>,
   end: CrewRunEnd,
+  /** The branch of its own its work in no Draft went to (`shipRun`). */
+  shippedTo?: string,
 ): void => {
   b.emit({
     _tag: "RunUpdated",
     set: { state: "finished", keptMs: runElapsedMs(run, b.now), since: null },
   });
   endCarryOns(b);
-  reportRun(b, run, tasks, end, "finished");
+  reportRun(b, run, tasks, end, "finished", undefined, shippedTo);
 };
 
 /** Why a run whose landings its finish cannot verify cannot finish, and what ends it instead. */
@@ -1676,8 +1681,24 @@ export const finishUnverifiable = (b: Builder, run: RunRecord): boolean => {
 };
 
 /**
- * Finishes the run, or, for a run in a Draft, first hands each builder's verified head to the
- * Draft's branch, a Draft that moved meanwhile followed once: it then finishes once they are there.
+ * The branch a finished run's work in no Draft goes to: its task's words and the moment it
+ * started, so each run's is its own and reads as what it holds.
+ */
+const shipBranchOf = (run: Pick<RunRecord, "startedAt">, goal: string | undefined): string => {
+  const words = (goal ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, "-")
+    .slice(0, 40)
+    .replace(/^-+|-+$/gu, "");
+  return `${words === "" ? "crew-work" : words}-${run.startedAt.toString(36)}`;
+};
+
+/**
+ * Finishes the run, or first puts each builder's verified head where its Draft is opened from: for
+ * a run in a Draft, the Draft's branch, a Draft that moved meanwhile followed once; for a run that
+ * reports in no Draft, a branch of its own (`shipBranchOf`) for each dev service it landed on main,
+ * so the Mate opens the Draft from that branch and never moves the dev service the Mate's next
+ * crew builds on. It then finishes once they are there.
  */
 export const finishRun = (b: Builder, run: RunRecord): "finished" | "handing-back" => {
   const finishing = runTransition(runFrom(run), { type: "finish" });
@@ -1698,17 +1719,15 @@ export const finishRun = (b: Builder, run: RunRecord): "finished" | "handing-bac
   clearDraftRows(b);
   const { draft } = run;
   const integrations = read?.integrations ?? [];
+  if (draft === undefined) return shipRun(b, run, tasks, end, integrations);
   // A head whose landings the Draft holds already, handed as the run went, goes there no more.
-  const handed = new Set(draft?.handed);
-  const toHand =
-    draft === undefined
-      ? []
-      : integrations.filter(
-          (verified) =>
-            isPoolHost(b.state, verified.draft.host) &&
-            !verified.commits.every((commit) => handed.has(commit)),
-        );
-  if (draft === undefined || end.kind !== "draft" || toHand.length === 0) {
+  const handed = new Set(draft.handed);
+  const toHand = integrations.filter(
+    (verified) =>
+      isPoolHost(b.state, verified.draft.host) &&
+      !verified.commits.every((commit) => handed.has(commit)),
+  );
+  if (end.kind !== "draft" || toHand.length === 0) {
     endRun(b, run, tasks, end);
     return "finished";
   }
@@ -1735,6 +1754,84 @@ export const finishRun = (b: Builder, run: RunRecord): "finished" | "handing-bac
     );
   }
   return "handing-back";
+};
+
+/**
+ * A finishing run in no Draft: each dev service's verified head on main goes to a branch of its
+ * own on origin first (a pool tree's stays where it landed), where the run reports at all.
+ */
+const shipRun = (
+  b: Builder,
+  run: RunRecord,
+  tasks: ReadonlyArray<PieceTask>,
+  end: CrewRunEnd,
+  integrations: ReadonlyArray<CrewPieceHead>,
+): "finished" | "handing-back" => {
+  const toShip =
+    end.kind !== "draft" || reportsTo(b.state, run) === undefined
+      ? []
+      : integrations.filter(
+          ({ draft: verified }) =>
+            verified.branch === MAIN_BRANCH && !isPoolHost(b.state, verified.host),
+        );
+  if (toShip.length === 0) {
+    endRun(b, run, tasks, end);
+    return "finished";
+  }
+  b.emit({
+    _tag: "RunUpdated",
+    set: { handBack: { hosts: toShip.map((verified) => verified.draft.host), integrations } },
+  });
+  const branch = shipBranchOf(run, goalOf(b.state).goal);
+  const builders = builderHosts(b.state);
+  for (const { draft: verified } of toShip) {
+    const { handle } = builders.get(verified.host)!;
+    b.effect(
+      { kind: "crew.tree.handBack", handle, host: verified.host, branch, head: verified.head },
+      handle,
+      { handle, host: verified.host },
+      { run: run.id, title: branch },
+    );
+  }
+  return "handing-back";
+};
+
+/**
+ * A finishing run's head in no Draft put on its branch of its own answered: there, that tree's
+ * work is on the branch, and the run finishes once every tree's is; refused, the finish stops with
+ * a row saying why, the work where it landed, and Finish asks again.
+ */
+const shipped = (
+  b: Builder,
+  run: RunRecord,
+  asked: ReturnType<typeof draftAsked<"crew.tree.handBack">>,
+  answer: TreeHandBackAnswer,
+): void => {
+  if (run.handBack == null) return;
+  // Its push asked no Draft to be followed: it is pushed, or refused.
+  const words = answer.kind === "followed" ? undefined : shipRefusalWords(answer, asked.branch);
+  if (words !== undefined) {
+    b.emit({ _tag: "RunUpdated", set: { handBack: null } });
+    raiseDraftRow(b, "finish", asked, words);
+    return;
+  }
+  const integrations = run.handBack.integrations.map((verified) =>
+    verified.draft.host === asked.host
+      ? { ...verified, draft: { ...verified.draft, branch: asked.branch } }
+      : verified,
+  );
+  const hosts = run.handBack.hosts.filter((host) => host !== asked.host);
+  b.emit({
+    _tag: "RunUpdated",
+    set: { handBack: hosts.length === 0 ? null : { hosts, integrations } },
+  });
+  if (hosts.length > 0) return;
+  const tasks = pieceTasks(b.state, run);
+  const end = decidePieceEnd(tasks, integrations);
+  if (end.kind !== "draft" || runTransition(runFrom(run), { type: "finish" }).kind !== "moved") {
+    return;
+  }
+  endRun(b, run, tasks, end, asked.branch);
 };
 
 /**
@@ -1813,6 +1910,16 @@ export const reportLateLanding = (b: Builder, task: TaskRecord): void => {
   reportRun(b, run, tasks, decidePieceEnd(tasks, [], true), "stopped");
 };
 
+/** The conversation a run reports to when it ends: its card's, never the crew's own; else none. */
+const reportsTo = (state: CrewState, run: RunRecord): ConversationId | undefined => {
+  const to = run.from?.conversationId;
+  return to === undefined ||
+    to === state.ownerId ||
+    membersInOrder(state).some((member) => member.conversationId === to)
+    ? undefined
+    : to;
+};
+
 const reportRun = (
   b: Builder,
   run: RunRecord,
@@ -1820,15 +1927,10 @@ const reportRun = (
   end: CrewRunEnd,
   ended: "finished" | "stopped",
   why?: RunStopWhy,
+  shippedTo?: string,
 ): void => {
-  const to = run.from?.conversationId;
-  if (
-    to === undefined ||
-    to === b.state.ownerId ||
-    membersInOrder(b.state).some((member) => member.conversationId === to)
-  ) {
-    return;
-  }
+  const to = reportsTo(b.state, run);
+  if (to === undefined) return;
   const landed = tasks.flatMap((task) => (task.kind === "landed" ? [task.task] : []));
   const places = tasks.flatMap((task) =>
     task.kind === "landed" ? [{ task: task.task, place: landedPlace(b.state, run, task) }] : [],
@@ -1841,6 +1943,7 @@ const reportRun = (
     ...crewNameOf(b.state),
     ...goalOf(b.state),
     ...(why === undefined ? {} : { why }),
+    ...(shippedTo === undefined ? {} : { shippedTo }),
     ended,
     end,
     landed,

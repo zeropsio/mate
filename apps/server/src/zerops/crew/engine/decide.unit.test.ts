@@ -1797,6 +1797,45 @@ it("CD98: Finishing tells the starting Mate once, at the verified head, even if 
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |             verified.branch === MAIN_BRANCH && !isPoolHost(b.state, verified.host), →             false,
+it("CD-SHIPBRANCH: A finished run in no Draft, landed on a dev service's main, pushes that head to a branch of its own before it reports, and its report has the Mate open the Draft from that branch with the dev service left on main; breaks: the Mate ships by checking a new branch out on the dev service, and the crew up next is refused because that dev service is off main", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, from: { conversationId: "mate-thread" } });
+  const runId = w.state.run!.id;
+  newTask(w, "backend", "Navigation");
+  w.start("backend");
+  finish(w, "backend");
+  landIt(w, 1);
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "finish", runId },
+    door: { refusal: null },
+    finishRead: {
+      runId,
+      integrations: [
+        { draft: { host: "appdev", branch: "main", head: COMMIT }, commits: [COMMIT] },
+      ],
+    },
+  });
+  const push = w.pending("crew.tree.handBack", "backend")?.payload;
+  const before = w.state.run?.state;
+  if (push !== undefined) w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  const report = w.delivered.find(
+    ({ handle, command }) => handle === null && command._tag === "Send",
+  );
+  const text = report?.command._tag === "Send" ? report.command.text : "";
+  const branch = push?.kind === "crew.tree.handBack" ? push.branch : "";
+  expect([
+    push?.kind === "crew.tree.handBack" && push.head,
+    branch === "main" || branch === "",
+    before,
+    w.state.run?.state,
+    text.includes(`action="open-change" service="appdev" branch="${branch}"`),
+    text.includes("appdev stays on main"),
+  ]).toEqual([COMMIT, false, "running", "finished", true, true]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |     crew: crewIdOfOwner(b.state.ownerId), →     crew: "main",
 it("CD175: A run's report names the crew whose run it was, by its id and by its name as the run ended, on a Mate's second crew as on its first; breaks: every crew's report reads as the Mate's first crew's, or a removed crew's report loses its name", () => {
   const w = new CrewWorld();
