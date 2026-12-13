@@ -1,9 +1,9 @@
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { memo, type ReactNode } from "react";
 import type { PendingApproval } from "../../session-logic";
-import { cn } from "~/lib/utils";
 
 import { AskDock } from "../ask/AskCard";
+import { ApprovalDetail } from "./ApprovalDetail";
 import { ComposerAskMark } from "./ComposerAsk";
 import { Text } from "~/components/ui/text";
 
@@ -28,9 +28,6 @@ export const ComposerPendingApprovalPanel = memo(function ComposerPendingApprova
   who = "The agent",
   actions,
 }: ComposerPendingApprovalPanelProps) {
-  // An app-access request is a sentence for a person; commands and paths
-  // stay monospaced and unwrapped.
-  const Detail = approval.requestKind === "mcp-elicitation" ? "span" : "code";
   const fallbackLabel =
     approval.requestKind === "mcp-elicitation"
       ? "App access approval"
@@ -106,19 +103,11 @@ export const ComposerPendingApprovalPanel = memo(function ComposerPendingApprova
       }
     >
       {/* What it would do, the whole width under the sentence: what is approved can be read. */}
-      <Detail
-        aria-label={detailAriaLabel}
-        className={cn(
-          "block max-h-20 min-w-0 w-full overflow-auto text-line text-muted-foreground leading-4.5 [scrollbar-width:thin] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70 [&::-webkit-scrollbar]:h-1.5",
-          approval.requestKind === "mcp-elicitation"
-            ? "whitespace-pre-wrap font-sans wrap-break-word"
-            : "whitespace-pre font-mono",
-        )}
-        data-approval-detail="complete"
-        tabIndex={0}
-      >
-        {approval.detail || fallbackLabel}
-      </Detail>
+      <ApprovalDetail
+        text={approval.detail || fallbackLabel}
+        label={detailAriaLabel}
+        prose={approval.requestKind === "mcp-elicitation"}
+      />
     </AskDock>
   );
 });
