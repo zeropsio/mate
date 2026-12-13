@@ -65,12 +65,10 @@ function clampCursor(text: string, cursor: number): number {
   return Math.max(0, Math.min(text.length, Math.floor(cursor)));
 }
 
+/** Any Unicode space ends a word, as it does for the chips: a full-width or non-breaking one too. */
 function isWhitespace(char: string): boolean {
   return (
-    char === " " ||
-    char === "\n" ||
-    char === "\t" ||
-    char === "\r" ||
+    /\s/.test(char) ||
     char === INLINE_TERMINAL_CONTEXT_PLACEHOLDER ||
     char === INLINE_PICTURE_PLACEHOLDER ||
     char === INLINE_FILE_PLACEHOLDER
