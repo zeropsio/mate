@@ -24,6 +24,13 @@ export const loaderView = (
   enabled: state.enabled,
   ...(state.lastAsk === undefined ? {} : { lastAsk: state.lastAsk }),
   waiting: { ...state.waiting },
+  ...(Object.keys(state.failed).length === 0
+    ? {}
+    : {
+        failed: Object.fromEntries(
+          Object.entries(state.failed).map(([component, mark]) => [component, { ...mark }]),
+        ),
+      }),
   requests: state.requests
     .filter((request) => ATTENDED.has(request.kind))
     .filter(

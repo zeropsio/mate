@@ -21,6 +21,8 @@ export function mateUpdateQuestion(
   latest: string | null,
   /** Only a container restart gets the Mate current; `zcp` is the version it installs. */
   restart?: { readonly zcp?: string | undefined },
+  /** The organisation holds automatic updates: this Update installs past its hold, once. */
+  held?: boolean,
 ): ConfirmAsk {
   const who = mateName ?? "It";
   const name = mateName ?? "this Mate";
@@ -36,8 +38,8 @@ export function mateUpdateQuestion(
       : "then its container restarts to install it, which takes a few minutes";
   return {
     title: `Update ${name} to ${target}?`,
-    description: `${who} finishes the work it's doing first, its helpers' too, ${how}. Its conversations stay. If that work isn't done within ${MATE_UPDATE_DRAIN_MINUTES} minutes, ${mateName ?? "it"} doesn't update and keeps working.`,
-    confirm: "Update",
+    description: `${held ? `Your organisation holds automatic updates; this updates ${name} anyway, this once. ` : ""}${who} finishes the work it's doing first, its helpers' too, ${how}. Its conversations stay. If that work isn't done within ${MATE_UPDATE_DRAIN_MINUTES} minutes, ${mateName ?? "it"} doesn't update and keeps working.`,
+    confirm: held ? "Update anyway" : "Update",
     tone: "primary",
   };
 }

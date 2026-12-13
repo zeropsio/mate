@@ -161,3 +161,30 @@ it("RH-HELDRECEIPT: A hold-local receipt whose part the loader marks held is rea
     state: { requests: [{ id: "h-1", result: "held" }] },
   });
 });
+
+// witness: apps/server/src/zerops/loaderState.ts | failed: parseFailed(value.failed), → failed: {},
+it("RH-C2FAILED: A version the loader judged bad reaches the update line beside the hold: state.json's failed mark per component with its version, why, class and backoff end, and a missing failed is none; a mark with no version is a failed read; breaks: after the loader went back from a bad version the page says only that it is available, or forgets the organisation's hold", () => {
+  const mate = {
+    version: "0.99.28",
+    why: "the package says version 0.99.20",
+    class: "bad-artifact",
+    at: "2026-12-13T20:00:00Z",
+  };
+  const zcp = {
+    version: "9.428.0",
+    why: "download failed",
+    class: "transient",
+    until: "2026-12-13T21:00:00Z",
+  };
+  const read = readOf(JSON.stringify({ ...written, policy: "hold", failed: { mate, zcp } }));
+  if (read.kind !== "read") throw new Error(`not read: ${JSON.stringify(read)}`);
+  const view = loaderView(read.state);
+  expect(view.policy).toBe("hold");
+  expect(view.failed).toEqual({ mate, zcp });
+  const plain = readOf(JSON.stringify(written));
+  if (plain.kind !== "read") throw new Error("not read");
+  expect(loaderView(plain.state).failed).toBeUndefined();
+  expect(readOf(JSON.stringify({ ...written, failed: { mate: { why: "x" } } }))).toMatchObject({
+    kind: "failed",
+  });
+});

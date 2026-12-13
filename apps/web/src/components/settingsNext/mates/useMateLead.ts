@@ -129,7 +129,9 @@ export function useMateLead({
     const offer = mateUpdateOffer(latest);
     if (offer === null) return;
     const restart = offer.restart;
-    const confirmed = await askConfirm(mateUpdateQuestion(name, offer.mate, restart));
+    const confirmed = await askConfirm(
+      mateUpdateQuestion(name, offer.mate, restart, latest?.loader?.policy === "hold"),
+    );
     if (confirmed) {
       update.update(offer.mate ?? (restart?.zcp ? offer.name : NEWEST_MATE_VERSION), restart);
     }

@@ -388,6 +388,7 @@ export function MateHowItWorks({
 const UPDATE_LABELS = {
   check: "Check for updates",
   update: "Update…",
+  "update-anyway": "Update anyway…",
   "retry-check": "Try again",
   "retry-update": "Try again",
   "stop-held": "Stop it",

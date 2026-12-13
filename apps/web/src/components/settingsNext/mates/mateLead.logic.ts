@@ -15,8 +15,14 @@ import { mateUpdateRunning } from "~/zerops/mateMoments.logic";
 type UpdateWord = ExecutionEnvironmentUpdate | null | undefined;
 
 export type MateLeadLink = "ready" | "waiting" | "stopped" | "away";
-/** `stop-held`: stops the run the Mate's update waits on (`updateHeld`). */
-type UpdatePress = "check" | "update" | "retry-check" | "retry-update" | "stop-held";
+/** `update-anyway`: an Update past the organisation's hold. `stop-held`: stops the run the Mate's update waits on (`updateHeld`). */
+type UpdatePress =
+  | "check"
+  | "update"
+  | "update-anyway"
+  | "retry-check"
+  | "retry-update"
+  | "stop-held";
 
 export interface MateVersionStanding {
   readonly line?: string | undefined;
@@ -99,6 +105,38 @@ function newestFailedPart(answer: ExecutionEnvironmentUpdate) {
   const [component, part] = entry;
   const name = component === "zcp" ? "Zerops Control Plane" : "Mate";
   return [name, part.version].filter(Boolean).join(" ") + (part.why ? `: ${part.why}` : "");
+}
+
+/** The loader's words for an organisation's hold (`waiting`, loader discover.go). */
+const HOLD_REASON = "held by the organisation";
+
+/**
+ * The version the loader judged bad and went back from (`loader.failed`), in words, while no
+ * other version is offered in its place: the loader never offers it again, so no press stands
+ * beside it. A transient failure is tried again once its backoff ends.
+ */
+function standingMark(
+  answer: ExecutionEnvironmentUpdate,
+  offer: { readonly mate: string | null } | null,
+) {
+  const marks = answer.loader?.failed ?? {};
+  const mate = marks["mate"];
+  const zcp = marks["zcp"];
+  const pick =
+    mate !== undefined && (offer === null || offer.mate === mate.version)
+      ? { mark: mate, name: mate.version, on: answer.installed }
+      : zcp !== undefined &&
+          (offer === null || (offer.mate === null && answer.zcp?.latest === zcp.version))
+        ? {
+            mark: zcp,
+            name: `Zerops Control Plane ${zcp.version}`,
+            on: answer.zcp?.installed ?? "the one it runs",
+          }
+        : undefined;
+  if (pick === undefined) return undefined;
+  return pick.mark.until === undefined
+    ? `${pick.name} failed its check; staying on ${pick.on}`
+    : `${pick.name} failed; tries again later · staying on ${pick.on}`;
 }
 
 /** The updater phases this row reads (status protocols 1 and 2); any other is shown as named. */
@@ -213,22 +251,35 @@ export function mateVersionStanding({
       press: "retry-update",
     };
   }
-  // Under the release loader the row reads its record: the newest receipt's failed part, what
-  // the next version waits on, an organisation's hold. A person's Update installs in each.
+  // Under the release loader the row reads its record: a version the loader judged bad and went
+  // back from, the newest receipt's failed part, what the next version waits on, an
+  // organisation's hold. The hold is read from the policy, so it stays beside any other reason.
   const loader = answer?.loader;
-  if (answer != null && loader !== undefined && offer !== null && state.phase !== "checking") {
-    const failed = newestFailedPart(answer);
-    if (failed !== undefined)
-      return { line: `Update failed: ${failed}`, tone: "failed", dot: true, press: "retry-update" };
-    const waits = loader.waiting.mate ?? loader.waiting.zcp;
-    if (waits !== undefined)
-      return { line: `Not updated: ${waits}`, tone: "update", press: "update" };
-    if (loader.policy === "hold")
-      return {
-        line: `${offer.available} · automatic updates are on hold`,
-        tone: "update",
-        press: "update",
-      };
+  if (answer != null && loader !== undefined && state.phase !== "checking") {
+    const held = loader.policy === "hold";
+    const holdWords = held ? " · held by the organisation" : "";
+    const mark = standingMark(answer, offer);
+    if (mark !== undefined) return { line: mark + holdWords, tone: "failed", dot: true };
+    if (offer !== null) {
+      const failed = newestFailedPart(answer);
+      if (failed !== undefined)
+        return {
+          line: `Update failed: ${failed}`,
+          tone: "failed",
+          dot: true,
+          press: "retry-update",
+        };
+      // Under a hold a person's Update installs anyway: the press says it overrides.
+      const press = held ? "update-anyway" : "update";
+      const waits = loader.waiting.mate ?? loader.waiting.zcp;
+      if (waits !== undefined)
+        return {
+          line: `Not updated: ${waits}${held && !waits.includes(HOLD_REASON) ? holdWords : ""}`,
+          tone: "muted",
+          press,
+        };
+      if (held) return { line: `Not updated: ${HOLD_REASON}`, tone: "muted", press };
+    }
   }
   if (heldStanding !== undefined) return heldStanding;
   if (offer !== null) {

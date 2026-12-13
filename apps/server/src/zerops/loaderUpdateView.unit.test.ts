@@ -28,6 +28,7 @@ const state = (overrides: Partial<LoaderState> = {}): LoaderState => ({
   enabled: true,
   lastAsk: "2026-12-13T09:00:00Z",
   waiting: {},
+  failed: {},
   requests: [],
   capabilities: { zcp: ["previews"] },
   ...overrides,

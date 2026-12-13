@@ -138,6 +138,20 @@ export const ExecutionEnvironmentLoader = Schema.Struct({
   lastAsk: Schema.optionalKey(Schema.String),
   /** Per component, why what is available waits (a running turn, the policy). */
   waiting: Schema.Record(Schema.String, Schema.String),
+  /** Per component, the newest version newer than the committed one that the loader judged bad
+      and will not install (`until` absent) or tries again after its backoff (`until`). */
+  failed: Schema.optionalKey(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        version: Schema.String,
+        why: Schema.String,
+        class: Schema.String,
+        at: Schema.optionalKey(Schema.String),
+        until: Schema.optionalKey(Schema.String),
+      }),
+    ),
+  ),
   /** The attended requests (update, restart), newest last, at most ten. */
   requests: Schema.Array(
     Schema.Struct({

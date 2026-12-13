@@ -2,6 +2,7 @@ import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { mateBehind, mateCurrent } from "~/design/project-settings-mates.fixtures";
+import { mateUpdateQuestion } from "~/zerops/mateUpdate";
 
 import {
   matePowerFailure,
@@ -196,8 +197,8 @@ it("SNM-HELD: Mate settings says in the version row what an update the Mate answ
   ]);
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | if (answer != null && loader !== undefined && offer !== null && state.phase !== "checking") { → if (false) {
-it("SNM-LOADER: Under the release loader the version row reads the loader's record: a switch under way says it updates itself, the newest receipt's failed part is named with its why and a retry, what the next version waits on is said with Update, and an organisation's hold leaves Update beside the offer; breaks: a failed zcp part reads as a plain offer, or the row says nothing of why the Mate stays old", () => {
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | if (answer != null && loader !== undefined && state.phase !== "checking") { → if (false) {
+it("SNM-LOADER: Under the release loader the version row reads the loader's record: a switch under way says it updates itself, the newest receipt's failed part is named with its why and a retry, what the next version waits on is said in a neutral tone with Update, and an organisation's hold is said with an Update that says it goes past the hold; breaks: a failed zcp part reads as a plain offer, or the row says nothing of why the Mate stays old", () => {
   const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
   const loader = (over: Partial<NonNullable<ExecutionEnvironmentUpdate["loader"]>> = {}) =>
     ({
@@ -237,11 +238,103 @@ it("SNM-LOADER: Under the release loader the version row reads the loader's reco
       ...idle,
       answer: loader({ waiting: { mate: "drain: a turn is running" } }),
     }),
-  ).toMatchObject({ line: "Not updated: drain: a turn is running", press: "update" });
-  expect(mateVersionStanding({ ...idle, answer: loader({ policy: "hold" }) })).toMatchObject({
-    line: expect.stringContaining("automatic updates are on hold"),
+  ).toMatchObject({
+    line: "Not updated: drain: a turn is running",
+    tone: "muted",
     press: "update",
   });
+  expect(mateVersionStanding({ ...idle, answer: loader({ policy: "hold" }) })).toMatchObject({
+    line: "Not updated: held by the organisation",
+    tone: "muted",
+    press: "update-anyway",
+  });
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | if (mark !== undefined) return { line: mark + holdWords, tone: "failed", dot: true }; → if (mark === "") return { line: mark + holdWords, tone: "failed", dot: true };
+it("SNM-LOADERMARK: A version the loader judged bad and went back from is said as failed with the version the Mate stays on and no Update, whether or not the loader still lists it, and a transient one says it is tried again; a newer offer replaces it; breaks: the page offers 0.99.28 as available after its check failed, and Update presses for a version the loader never installs", () => {
+  const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
+  const bad = { version: mateBehind.latest, why: "marked bad", class: "bad-artifact" };
+  const marked = (
+    base: ExecutionEnvironmentUpdate,
+    failed: Record<string, typeof bad & { until?: string }>,
+  ) =>
+    ({
+      ...base,
+      loader: {
+        phase: "idle",
+        policy: "auto",
+        enabled: true,
+        waiting: { mate: "marked bad: x" },
+        requests: [],
+        failed,
+      },
+    }) as ExecutionEnvironmentUpdate;
+  const failedLine = `${mateBehind.latest} failed its check; staying on ${mateBehind.installed}`;
+  expect(mateVersionStanding({ ...idle, answer: marked(mateBehind, { mate: bad }) })).toEqual({
+    line: failedLine,
+    tone: "failed",
+    dot: true,
+  });
+  const notListed = { ...mateBehind, available: false, latest: mateBehind.installed };
+  expect(mateVersionStanding({ ...idle, answer: marked(notListed, { mate: bad }) })).toEqual({
+    line: `${mateBehind.latest} failed its check; staying on ${mateBehind.installed}`,
+    tone: "failed",
+    dot: true,
+  });
+  expect(
+    mateVersionStanding({
+      ...idle,
+      answer: marked(notListed, { mate: { ...bad, until: "2026-12-13T21:00:00Z" } }),
+    }).line,
+  ).toBe(`${mateBehind.latest} failed; tries again later · staying on ${mateBehind.installed}`);
+  expect(
+    mateVersionStanding({
+      ...idle,
+      answer: marked(mateBehind, { mate: { ...bad, version: "0.0.1" } }),
+    }),
+  ).toMatchObject({ press: "update" });
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | const held = loader.policy === "hold"; → const held = false;
+it("SNM-HOLDBOTH: Under an organisation's hold a bad version keeps the hold on its line, and a waiting reason other than the hold keeps the hold beside it; breaks: with the organisation's switch off the row forgets the hold once the loader marks a version bad", () => {
+  const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
+  const held = (over: Partial<NonNullable<ExecutionEnvironmentUpdate["loader"]>>) =>
+    ({
+      ...mateBehind,
+      loader: { phase: "idle", policy: "hold", enabled: true, waiting: {}, requests: [], ...over },
+    }) as ExecutionEnvironmentUpdate;
+  expect(
+    mateVersionStanding({
+      ...idle,
+      answer: held({
+        waiting: { mate: "marked bad: x" },
+        failed: { mate: { version: mateBehind.latest, why: "x", class: "bad-artifact" } },
+      }),
+    }),
+  ).toEqual({
+    line: `${mateBehind.latest} failed its check; staying on ${mateBehind.installed} · held by the organisation`,
+    tone: "failed",
+    dot: true,
+  });
+  expect(
+    mateVersionStanding({
+      ...idle,
+      answer: held({ waiting: { mate: "drain: a turn is running" } }),
+    }),
+  ).toMatchObject({
+    line: "Not updated: drain: a turn is running · held by the organisation",
+    press: "update-anyway",
+  });
+});
+
+// witness: apps/web/src/zerops/mateUpdate.ts | confirm: held ? "Update anyway" : "Update", → confirm: "Update",
+it("SNM-HOLDASK: Updating past an organisation's hold asks in words that say so and confirms with Update anyway; breaks: a person overrides the organisation's hold without being told", () => {
+  const ask = mateUpdateQuestion("Otto", "0.99.29", undefined, true);
+  expect(ask.description).toContain(
+    "Your organisation holds automatic updates; this updates Otto anyway, this once.",
+  );
+  expect(ask.confirm).toBe("Update anyway");
+  expect(mateUpdateQuestion("Otto", "0.99.29").confirm).toBe("Update");
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | press: answer?.loader === undefined ? "check" : undefined, → press: "check",

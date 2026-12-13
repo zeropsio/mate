@@ -47,6 +47,14 @@ export interface LoaderRequest {
   readonly result: LoaderRequestResult;
 }
 
+export interface LoaderFailedMark {
+  readonly version: string;
+  readonly why: string;
+  readonly class: string;
+  readonly at?: string;
+  readonly until?: string;
+}
+
 export type LoaderRequestResult = "pending" | "committed" | "failed" | "partial" | "held" | "done";
 
 export interface LoaderState {
@@ -62,6 +70,9 @@ export interface LoaderState {
   readonly lastAskError?: string;
   readonly lastDiscovery?: string;
   readonly waiting: Readonly<Record<string, string>>;
+  /** Per component, the newest version newer than committed the loader judged bad and does not
+      install: `until` is the end of a transient backoff, absent for a permanent mark. */
+  readonly failed: Readonly<Record<string, LoaderFailedMark>>;
   /** Newest first or last as the loader keeps them; a reader finds its own by id. */
   readonly requests: ReadonlyArray<LoaderRequest>;
   readonly capabilities: Readonly<Record<string, ReadonlyArray<string>>>;
@@ -93,6 +104,27 @@ const stringMap = (value: unknown, field: string): Record<string, string> => {
   for (const [key, entry] of Object.entries(value))
     if (typeof entry !== "string") throw new Error(`${field}.${key} is not a string`);
   return value as Record<string, string>;
+};
+
+const parseFailed = (value: unknown): Record<string, LoaderFailedMark> => {
+  if (value === undefined || value === null) return {};
+  if (!isObject(value)) throw new Error("state.json failed is not an object");
+  const marks: Record<string, LoaderFailedMark> = {};
+  for (const [component, entry] of Object.entries(value)) {
+    const field = `state.json failed.${component}`;
+    if (!isObject(entry) || typeof entry.version !== "string" || entry.version === "")
+      throw new Error(`${field} has no version`);
+    const at = optionalString(entry.at, `${field}.at`);
+    const until = optionalString(entry.until, `${field}.until`);
+    marks[component] = {
+      version: entry.version,
+      why: optionalString(entry.why, `${field}.why`) ?? "",
+      class: optionalString(entry.class, `${field}.class`) ?? "",
+      ...(at === undefined ? {} : { at }),
+      ...(until === undefined ? {} : { until }),
+    };
+  }
+  return marks;
 };
 
 const parseRequest = (value: unknown, index: number): LoaderRequest => {
@@ -193,6 +225,7 @@ export const parseLoaderState = (text: string): LoaderState => {
     ...(lastAskError === undefined ? {} : { lastAskError }),
     ...(lastDiscovery === undefined ? {} : { lastDiscovery }),
     waiting: stringMap(value.waiting, "waiting"),
+    failed: parseFailed(value.failed),
     requests: Array.isArray(value.requests) ? value.requests.map(parseRequest) : [],
     capabilities,
     ...(abandoned === undefined ? {} : { abandoned }),
