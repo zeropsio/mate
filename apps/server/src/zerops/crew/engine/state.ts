@@ -426,6 +426,12 @@ export interface RunRecord {
     readonly hosts: ReadonlyArray<string>;
     readonly integrations: ReadonlyArray<CrewPieceHead>;
   } | null;
+  /**
+   * The run its latest report queued in the conversation it reports to: there the Mate ships what
+   * the run landed, and may move the dev services it landed on (`handOver`). Absent before a report
+   * went, and for a run that reports nowhere.
+   */
+  readonly reported?: { readonly conversationId: ConversationId; readonly runId: RunId };
 }
 
 /** A run whose builders' trees are being brought to its Draft: it starts once each is there. */

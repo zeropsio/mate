@@ -38,6 +38,7 @@ import {
   LEAD_WAKE_SPACING_MS,
   RUN_START_WAIT_MS,
   decidePieceEnd,
+  handOver,
   pieceLandings,
   pieceTasks,
   runProgress,
@@ -4313,6 +4314,34 @@ it("CD164: A crew's turn coming starts its task up next as the person who gave i
     "running",
     "user-2",
     ["Plan and run the crew's new task: Remember the last address at checkout"],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts |       if (payload.kind === "crew.deliver" && isRunReport(pending)) { →       if (payload.kind === "crew.deliver" && !isRunReport(pending)) {
+it("CD-HANDOVER: A crew's ended run is handed over to the conversation it reports to, while its report is on its way and then while the run that report queued there runs, in which the Mate ships what the crew landed; breaks: the Mate's crew up next starts on the dev service the Mate is still moving to ship the last crew's work, and its builder's piece is parked as changed outside the crew", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, from: { conversationId: "mate-thread" } }, OTHER);
+  const atWork = handOver(w.state);
+  w.press({ _tag: "stop", runId: w.state.run!.id }, PERSON);
+  const telling = handOver(w.state);
+  const report = w.effects.find(
+    (effect) =>
+      effect.payload.kind === "crew.deliver" && effect.payload.conversationId === "mate-thread",
+  );
+  w.effects = w.effects.filter((effect) => effect !== report);
+  w.tell(
+    {
+      _tag: "EffectSettled",
+      effectId: report!.effectId,
+      outcome: { kind: "ok", value: { runId: "mate-thread/r/4" } },
+    },
+    { kind: "engine" },
+  );
+  expect([atWork, telling, handOver(w.state)]).toEqual([
+    null,
+    { kind: "telling" },
+    { kind: "shipping", conversationId: "mate-thread", runId: "mate-thread/r/4" },
   ]);
 });
 

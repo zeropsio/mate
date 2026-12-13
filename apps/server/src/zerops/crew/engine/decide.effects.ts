@@ -42,6 +42,7 @@ import {
   handLanding,
   isRunReport,
   reportLateLanding,
+  reportQueued,
   treeHandedBack,
   mateCopyFollowed,
   treeStarted,
@@ -71,6 +72,11 @@ export const settled = (
     case "crew.deliver": {
       const delivery = b.state.deliveries[effectId];
       const runId = valueOf("crew.deliver", value)?.runId;
+      const payload = pending.payload;
+      // A run's report: the run it queued there carries its hand-over (`handOver`).
+      if (payload.kind === "crew.deliver" && isRunReport(pending)) {
+        return reportQueued(b, payload.conversationId, runId);
+      }
       if (delivery === undefined) return;
       if (
         delivery.purpose === "stop" ||

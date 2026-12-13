@@ -47,7 +47,14 @@ const moveOf = (event: CrewEvent): CrewMove | undefined => {
   ) {
     return "writers+turn";
   }
-  if (event._tag === "RunStartUpdated" || event._tag === "UpNextUpdated") return "turn";
+  // A run's report settled (`handOver`): the crews' turn may have come with it.
+  if (
+    event._tag === "RunStartUpdated" ||
+    event._tag === "UpNextUpdated" ||
+    (event._tag === "EffectOutcomeRecorded" && event.kind === "crew.deliver")
+  ) {
+    return "turn";
+  }
   if (
     event._tag === "CrewApplied" ||
     event._tag === "TaskCreated" ||

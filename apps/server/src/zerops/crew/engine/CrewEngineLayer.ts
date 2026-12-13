@@ -132,6 +132,7 @@ import { crewMoves, landsMoves } from "./crewFeed.ts";
 import { CrewWorkspaceDirectory } from "./CrewWorkspaceDirectory.ts";
 import { doorLogins, filesDoorLogins } from "./decide.home.ts";
 import {
+  handOver,
   heldBoardTasks,
   isDraftRow,
   pieceLandings,
@@ -1557,7 +1558,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   ? { hosts: yield* hostReads(definition) }
                   : {}),
                 ...(yield* startReads(current, press, definition)),
-                ...(press._tag === "start" && (yield* otherAtWork(crewId))
+                ...(press._tag === "start" && (yield* turnHolder(crewId)) !== undefined
                   ? { otherAtWork: true as const }
                   : {}),
                 ...(press._tag === "message" ? yield* mainConversation : {}),
@@ -1899,16 +1900,47 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       ),
     );
 
-    /** Whether a crew other than `crewId` works now: a start for `crewId` waits for it. */
-    const otherAtWork = (crewId: string): Effect.Effect<boolean> =>
+    /**
+     * Whether the Mate still ships a crew's ended run: its report is on its way, or the run it
+     * queued in the conversation it reports to has not ended (`handOver`). An unreadable
+     * conversation is taken as still shipping: the next run end or crew move asks again.
+     */
+    const handsOver = (current: CrewState): Effect.Effect<boolean> => {
+      const over = handOver(current);
+      if (over === null) return Effect.succeed(false);
+      if (over.kind === "telling") return Effect.succeed(true);
+      return engine.conversation(over.conversationId).pipe(
+        Effect.map(
+          (view) =>
+            view !== undefined &&
+            (view.activeRun?.id === over.runId || view.queued.some((run) => run.id === over.runId)),
+        ),
+        Effect.catchCause((cause) =>
+          Effect.as(
+            Effect.logWarning(
+              "crew: whether the Mate still ships a crew's run was not read",
+              cause,
+            ),
+            true,
+          ),
+        ),
+      );
+    };
+
+    /**
+     * The crew whose turn it is: one at work, else one whose run the Mate still ships (`handsOver`,
+     * `crewId`'s own included); none while the Mate's crews are free. A start waits for it.
+     */
+    const turnHolder = (crewId?: string): Effect.Effect<string | undefined> =>
       Effect.gen(function* () {
         for (const [id, front] of fronts) {
-          if (id !== crewId && isAtWork(yield* front.state)) return true;
+          const current = yield* front.state;
+          if ((id !== crewId && isAtWork(current)) || (yield* handsOver(current))) return id;
         }
-        return false;
+        return undefined;
       });
 
-    /** With no crew at work, the start given up next first goes now. */
+    /** With no crew at work or handing its run over, the start given up next first goes now. */
     const nextCrewsTurn: Effect.Effect<void> = Semaphore.withPermits(
       startGate,
       1,
@@ -1917,7 +1949,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         let next: { readonly front: FrontOfOne; readonly state: CrewState } | undefined;
         for (const front of fronts.values()) {
           const current = yield* front.state;
-          if (isAtWork(current)) return;
           if (
             current.upNext !== null &&
             (next === undefined || current.upNext.at < (next.state.upNext?.at ?? 0))
@@ -1926,6 +1957,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           }
         }
         if (next === undefined || next.state.upNext === null) return;
+        if ((yield* turnHolder()) !== undefined) return;
         const reads = yield* next.front.startReads(next.state, next.state.upNext.press, undefined);
         yield* next.front.tell(
           { _tag: "YourTurn", ...reads },
@@ -2053,6 +2085,12 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
     yield* listCrews;
     for (const crewId of yield* SubscriptionRef.get(crewList)) yield* frontOf(crewId);
+    // A run of the Mate's own ended: it may be the one that shipped a crew's work.
+    yield* engine.runEnds.pipe(
+      Stream.filter((conversationId) => crewOfConversation(conversationId) === undefined),
+      Stream.runForEach(() => nextCrewsTurn),
+      Effect.forkIn(scope),
+    );
     yield* nextCrewsTurn;
 
     /**

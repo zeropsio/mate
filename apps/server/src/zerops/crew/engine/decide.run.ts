@@ -54,6 +54,7 @@ import type {
   MateChangesRead,
 } from "./command.ts";
 import {
+  isAtWork,
   isFree,
   isWorking,
   leadOf,
@@ -1727,6 +1728,33 @@ export const isRunReport = (pending: PendingEffect): boolean => {
   return (
     payload.kind === "crew.deliver" && payload.handle === null && payload.command._tag === "Send"
   );
+};
+
+/**
+ * Where the crew's ended run is in its hand-over to the conversation it reports to: its report is
+ * still on its way (`telling`), or the report queued a run there (`shipping`), in which the Mate
+ * ships what the crew landed and may move the dev services it landed on; `null` with neither, and
+ * while the crew works (`isAtWork`). The Mate's crews take turns over those dev services, so a
+ * crew's turn ends once its hand-over did: the layer asks the engine whether the `shipping` run
+ * still runs.
+ */
+export const handOver = (
+  state: Pick<CrewState, "run" | "starting" | "effects">,
+):
+  | { readonly kind: "telling" }
+  | { readonly kind: "shipping"; readonly conversationId: ConversationId; readonly runId: RunId }
+  | null => {
+  if (state.run === null || isAtWork(state)) return null;
+  if (Object.values(state.effects).some(isRunReport)) return { kind: "telling" };
+  const reported = state.run.reported;
+  return reported === undefined ? null : { kind: "shipping", ...reported };
+};
+
+/** The report went: the run it queued there is the one its hand-over waits on (`handOver`). */
+export const reportQueued = (b: Builder, to: ConversationId, runId: RunId | undefined): void => {
+  const run = b.state.run;
+  if (run === null || runId === undefined) return;
+  b.emit({ _tag: "RunUpdated", set: { reported: { conversationId: to, runId } } });
 };
 
 /**
