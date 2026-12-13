@@ -906,6 +906,24 @@ it("WSA136: A change whose merge is under way, pressed or HQ merging it, stands 
   ).toEqual([["step", "in-main", "done", undefined]]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |           step("merge", "running", PROCESS_STEP.merging, { →           step("merge", "running", merge.label, {
+it("WSA-MERGING: A pressed Merge under way says its working word in its step from the press on; breaks: the step keeps saying Merge beside a spinner, which reads as the press not yet taken", () => {
+  const process = workMoment(
+    { mate: lark, owner: dana },
+    {
+      number: 9,
+      step: hq("checked"),
+      record: { acceptedVersion: { acceptedAt: "2026-12-06T15:02:00Z" } },
+      check: [{ name: "Preview", state: "done" }],
+      merger: { kind: "person", person: dana },
+      merging: true,
+    },
+  );
+  if (process === null) throw new Error("no moment");
+  const merge = processSteps(process, reader(dana)).steps.find((item) => item.key === "merge");
+  expect(merge?.kind === "step" ? [merge.mark, merge.act] : null).toEqual(["running", "Merging…"]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | look: index === 0 ? "primary" : "secondary", → look: "primary",
 it("WSA137: Where HQ offers a Draft's reader both Accept and Accept and merge, the reader's step holds both, HQ's first as its filled press and the other beside it; breaks: the other Accept stands under the step, a second press for one decision in another place", () => {
   const process = workMoment(

@@ -271,6 +271,8 @@ export const PROCESS_STEP_WORDS = {
   github: "GitHub",
   check: "Check",
   checked: "Checked",
+  /** A pressed Merge under way, its working word in place of its label (design-system §9). */
+  merging: "Merging…",
   /** The repositories a merge goes into one after another: "api, then web". */
   mergeOrder: (repos: ReadonlyArray<string>) =>
     repos.length < 2

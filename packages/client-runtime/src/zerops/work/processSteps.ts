@@ -989,7 +989,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
         return [
           ...head,
           checked(work.checkParts, work.checkTookMs),
-          step("merge", "running", merge.label, {
+          step("merge", "running", PROCESS_STEP.merging, {
             actor: mergerActor(work.merger, work.mate, reader),
             ...order,
           }),
