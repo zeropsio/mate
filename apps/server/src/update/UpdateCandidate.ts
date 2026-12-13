@@ -9,6 +9,8 @@
  *
  * @module update/UpdateCandidate
  */
+import * as Effect from "effect/Effect";
+
 let candidate = process.env.ZCP_UPDATE_CANDIDATE === "1";
 
 /** The release loader's attempt this server was started on (C3a), passed by the shim's env. */
@@ -24,11 +26,30 @@ export interface LoaderAttempt {
 
 let attempt: LoaderAttempt | undefined;
 
+let opened: () => void = () => {};
+let openedAt: Promise<void> = Promise.resolve();
+
 /** The gate passed on a loader's attempt: a candidate attempt is a candidate boot until commit. */
 export const beginLoaderAttempt = (passed: LoaderAttempt): void => {
   attempt = passed;
   candidate = passed.kind === "candidate";
+  if (candidate)
+    openedAt = new Promise<void>((resolve) => {
+      opened = resolve;
+    });
 };
+
+/**
+ * A loader's candidate not yet committed (C3c): dark. No HQ link, delivery, outbox or setup runs
+ * and every HTTP answer but the loader's routes is `starting`. zcp's old updater's candidate is
+ * not dark: it only keeps admission closed.
+ */
+export const isDarkCandidate = (): boolean => candidate && attempt?.kind === "candidate";
+
+/** Waits until this server may open what a dark candidate keeps shut; at once when not dark. */
+export const awaitUpdateCommitted: Effect.Effect<void> = Effect.suspend(() =>
+  isDarkCandidate() ? Effect.promise(() => openedAt) : Effect.void,
+);
 
 /** The loader's attempt this server runs on; none under zcp's updater or outside a container. */
 export const loaderAttempt = (): LoaderAttempt | undefined => attempt;
@@ -39,4 +60,5 @@ export const isUpdateCandidate = (): boolean => candidate;
 /** The candidate was committed: from now on the fences answer only to their own drains. */
 export const commitUpdateCandidate = (): void => {
   candidate = false;
+  opened();
 };

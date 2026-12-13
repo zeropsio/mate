@@ -26,6 +26,7 @@
  * @module engine/outbox/EffectWorker
  */
 import * as Cause from "effect/Cause";
+import { awaitUpdateCommitted } from "../../update/UpdateCandidate.ts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -395,7 +396,8 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
         ...Array.from({ length: CONVERSATION_FIBERS }, () => "conversations" as const),
         ...Array.from({ length: OWNER_FIBERS }, () => "owners" as const),
       ],
-      (pool) => Effect.forkScoped(loop(pool)),
+      // A dark candidate's outbox delivers nothing until the loader commits it (C3c).
+      (pool) => Effect.forkScoped(awaitUpdateCommitted.pipe(Effect.andThen(loop(pool)))),
       { discard: true },
     ) as Effect.Effect<void, never, Scope.Scope>,
   };

@@ -1,4 +1,5 @@
 import { type ConnectionSubject, ZeropsConnections } from "./ZeropsConnections.ts";
+import { awaitUpdateCommitted } from "../update/UpdateCandidate.ts";
 import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
 // @effect-diagnostics nodeBuiltinImport:off -- the link's socket resolves HQ through `node:dns`.
 /**
@@ -1361,6 +1362,8 @@ export const makeZeropsHqLink = (
 
     yield* Effect.forkScoped(
       Effect.gen(function* () {
+        // A dark candidate links nothing until the loader commits it (C3c).
+        yield* awaitUpdateCommitted;
         let attempt = 0;
         // The close HQ was last logged for while the Mate has not linked since, so a refused hello
         // retried forever writes one line, not one per retry.

@@ -32,7 +32,7 @@ import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import { layerConfig as SqlitePersistenceLayerLive } from "./persistence/Layers/Sqlite.ts";
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
-import { mateUpdateRouteLayer } from "./zerops/mateUpdateHttp.ts";
+import { loaderDarkLayer, mateUpdateRouteLayer } from "./zerops/mateUpdateHttp.ts";
 import { ZeropsLayerLive, ZeropsConnectionsLive } from "./zerops/zeropsFeedsLayer.ts";
 import { McpServersLayerLive } from "./zerops/mcp/McpServers.ts";
 import * as ThreadFileWrites from "./zerops/ThreadFileWrites.ts";
@@ -457,6 +457,8 @@ export const makeRoutesLayer = Layer.mergeAll(
   websocketRpcRouteLayer,
 ).pipe(
   Layer.provide(commandReadinessLayer),
+  // A dark candidate answers `starting` before any route waits on readiness.
+  Layer.provide(loaderDarkLayer),
   Layer.provide(browserApiCorsLayer),
   Layer.provide(httpCompressionLayer),
 );

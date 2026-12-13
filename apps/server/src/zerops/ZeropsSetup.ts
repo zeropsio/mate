@@ -40,6 +40,7 @@ import {
   ZeropsUserId,
 } from "@t3tools/contracts";
 import type { HqMateState } from "@t3tools/shared/mateLink";
+import { awaitUpdateCommitted } from "../update/UpdateCandidate.ts";
 import { completionReceipt } from "@t3tools/shared/completionReceipt";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -690,7 +691,8 @@ export const makeZeropsSetup = Effect.gen(function* () {
 
   let finished = Effect.void;
   if (environment !== undefined && isZeropsEnvironment(config)) {
-    const worker = yield* Effect.forkScoped(wait);
+    // A dark candidate sets nothing up until the loader commits it (C3c).
+    const worker = yield* Effect.forkScoped(awaitUpdateCommitted.pipe(Effect.andThen(wait)));
     finished = Fiber.join(worker).pipe(Effect.orDie);
   } else {
     yield* receipt.settle;

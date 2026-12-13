@@ -8,10 +8,29 @@ import { ServerConfig } from "../config.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
 import { ServerCommandReadiness } from "../spi/serverCommandReadiness.ts";
 import { MATE_UPDATE_DRAIN_DEADLINE, mateUpdateExitVerdict } from "./mateUpdateDrain.ts";
-import { commitUpdateCandidate, isUpdateCandidate } from "../update/UpdateCandidate.ts";
-import { dropDatabaseSnapshots } from "./mateUpdateDatabase.ts";
 import {
+  commitUpdateCandidate,
+  isDarkCandidate,
+  isUpdateCandidate,
+  loaderAttempt,
+} from "../update/UpdateCandidate.ts";
+import {
+  dropDatabaseSnapshots,
+  restoreAbandonedSnapshotSync,
+  writeCommitMark,
+} from "./mateUpdateDatabase.ts";
+import {
+  abandonVerdict,
+  answersStarting,
+  commitVerdict,
+  exitVerdict,
+  LOADER_PROTOCOL,
+  loaderReadiness,
+} from "./mateLoaderSwitch.ts";
+import {
+  MATE_SCHEMA_GENERATION,
   makeMateUpdateDrain,
+  readMateSelfcheck,
   readMateUpdateIdleFacts,
   reopenMateUpdateAdmission,
 } from "./mateUpdateDrainLive.ts";
@@ -31,9 +50,20 @@ const DrainInput = Schema.Struct({
   automatic: Schema.Boolean,
   force: Schema.optional(Schema.Boolean),
 });
-const ExitInput = Schema.Struct({
-  protocol: Schema.Literal(EXIT_PROTOCOL),
-  bootId: Schema.NonEmptyString,
+const ExitInput = Schema.Union([
+  Schema.Struct({
+    protocol: Schema.Literal(EXIT_PROTOCOL),
+    bootId: Schema.NonEmptyString,
+  }),
+  Schema.Struct({
+    protocol: Schema.Literal(LOADER_PROTOCOL),
+    bootId: Schema.NonEmptyString,
+    attempt: Schema.NonEmptyString,
+  }),
+]);
+const AttemptInput = Schema.Struct({
+  protocol: Schema.Literal(LOADER_PROTOCOL),
+  attempt: Schema.NonEmptyString,
 });
 
 /** The readiness blocker of a candidate boot: zcp's commit, not idleness, opens it. */
@@ -48,6 +78,12 @@ const CANDIDATE_BLOCKER = "candidate: awaiting the updater's verdict";
 interface UpdateFence {
   held: boolean;
   exiting: boolean;
+  /** The switch's attempt a protocol 3 exit latched for; `null`: latched by protocol 2 or an abandon. */
+  exitAttempt?: string | null;
+  /** The loader's commit of this candidate is under way or done: no abandon from here on. */
+  committing: boolean;
+  /** The loader abandoned this candidate: it restores and ends. */
+  abandoned: boolean;
 }
 
 /** Ends a drain's hold in the same step as the check that the exit is not latched; false if it is. */
@@ -136,25 +172,35 @@ const drainRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandle<
       });
     }),
   );
-const readinessRoute = HttpRouter.add(
-  "GET",
-  "/api/mate/update/readiness",
-  Effect.gen(function* () {
-    if (!(yield* local)) return refused;
-    const readiness = yield* Effect.serviceOption(ServerCommandReadiness);
-    if (Option.isSome(readiness)) yield* readiness.value.await;
-    const environment = yield* ServerEnvironment;
-    const { serverVersion: version, bootId } = yield* environment.getDescriptor;
-    const facts = yield* readMateUpdateIdleFacts;
-    return HttpServerResponse.jsonUnsafe({
-      protocol: PROTOCOL,
-      version,
-      bootId,
-      ready: Option.isSome(readiness) && facts.idle && !isUpdateCandidate(),
-      blockers: isUpdateCandidate() ? [...facts.blockers, CANDIDATE_BLOCKER] : facts.blockers,
-    });
-  }),
-);
+const readinessRoute = (fence: UpdateFence) =>
+  HttpRouter.add(
+    "GET",
+    "/api/mate/update/readiness",
+    Effect.gen(function* () {
+      if (!(yield* local)) return refused;
+      const readiness = yield* Effect.serviceOption(ServerCommandReadiness);
+      if (Option.isSome(readiness)) yield* readiness.value.await;
+      const environment = yield* ServerEnvironment;
+      const { serverVersion: version, bootId } = yield* environment.getDescriptor;
+      const facts = yield* readMateUpdateIdleFacts;
+      const attempt = loaderAttempt();
+      return HttpServerResponse.jsonUnsafe({
+        protocol: PROTOCOL,
+        version,
+        bootId,
+        ready: Option.isSome(readiness) && facts.idle && !isUpdateCandidate(),
+        blockers: isUpdateCandidate() ? [...facts.blockers, CANDIDATE_BLOCKER] : facts.blockers,
+        ...(attempt === undefined
+          ? {}
+          : loaderReadiness({
+              attempt: attempt.id,
+              dark: isDarkCandidate(),
+              exitAttempt: fence.exitAttempt,
+              schema: MATE_SCHEMA_GENERATION,
+            })),
+      });
+    }),
+  );
 /**
  * zcp's call that no restart follows the drain it asked for: admission opens again now. zcp
  * records a postponement (or clears one) before it cancels, so the update line re-reads zcp's
@@ -215,49 +261,226 @@ const exitRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandle<v
       );
       if (Option.isNone(input)) return HttpServerResponse.empty({ status: 400 });
       const { bootId } = yield* (yield* ServerEnvironment).getDescriptor;
+      const body = input.value;
       const verdict = yield* Effect.sync(() => {
-        const decided = mateUpdateExitVerdict({
-          ownBootId: bootId ?? "",
-          askedBootId: input.value.bootId,
-          drainHeld: fence.held,
-          exiting: fence.exiting,
-        });
+        const decided =
+          body.protocol === LOADER_PROTOCOL
+            ? exitVerdict({
+                ownBootId: bootId ?? "",
+                askedBootId: body.bootId,
+                drainHeld: fence.held,
+                latched: fence.exiting ? (fence.exitAttempt ?? null) : undefined,
+                askedAttempt: body.attempt,
+              })
+            : mateUpdateExitVerdict({
+                ownBootId: bootId ?? "",
+                askedBootId: body.bootId,
+                drainHeld: fence.held,
+                exiting: fence.exiting,
+              });
         const first = decided.exiting && !fence.exiting;
+        if (first) fence.exitAttempt = body.protocol === LOADER_PROTOCOL ? body.attempt : null;
         if (decided.exiting) fence.exiting = true;
         return { decided, first };
       });
       if (!verdict.decided.exiting)
-        return HttpServerResponse.jsonUnsafe(
-          { protocol: EXIT_PROTOCOL, exiting: false, why: verdict.decided.why },
-          { status: 409 },
-        );
+        return body.protocol === LOADER_PROTOCOL
+          ? HttpServerResponse.jsonUnsafe({ why: verdict.decided.why }, { status: 409 })
+          : HttpServerResponse.jsonUnsafe(
+              { protocol: EXIT_PROTOCOL, exiting: false, why: verdict.decided.why },
+              { status: 409 },
+            );
       if (verdict.first) {
         yield* FiberHandle.clear(reopenAfterYes);
         yield* Effect.logInfo("mate update: exiting for zcp's update");
-        yield* Effect.sync(() => {
-          process.once("exit", () => {
-            process.exitCode = 0;
-          });
-          setImmediate(() => process.kill(process.pid, "SIGTERM"));
-        });
+        yield* exitForUpdate(() => undefined);
       }
-      return HttpServerResponse.jsonUnsafe({ protocol: EXIT_PROTOCOL, exiting: true });
+      return body.protocol === LOADER_PROTOCOL
+        ? HttpServerResponse.jsonUnsafe({ exiting: true })
+        : HttpServerResponse.jsonUnsafe({ protocol: EXIT_PROTOCOL, exiting: true });
     }),
   );
+/**
+ * The update's stop: the runtime's own SIGTERM path (sockets close as a restart, stores close), and
+ * the process ends with status 0, since this stop is the update's, not an interruption. `last` runs
+ * at the process's exit, after the stores closed.
+ */
+const exitForUpdate = (last: () => void) =>
+  Effect.sync(() => {
+    process.once("exit", () => {
+      last();
+      process.exitCode = 0;
+    });
+    setImmediate(() => process.kill(process.pid, "SIGTERM"));
+  });
+
+const readAttemptInput = Effect.gen(function* () {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  return yield* request.json.pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(AttemptInput)),
+    Effect.option,
+  );
+});
+
+const conflict = (why: string) => HttpServerResponse.jsonUnsafe({ why }, { status: 409 });
+
+/**
+ * The loader's judge (C3c): database opened, both migration chains done, engine constructed. It
+ * writes nothing; a dark candidate answers it.
+ */
+const selfcheckRoute = HttpRouter.add(
+  "GET",
+  "/api/mate/update/selfcheck",
+  Effect.gen(function* () {
+    if (!(yield* local)) return refused;
+    const attempt = loaderAttempt()?.id ?? null;
+    const failed = (part: string, why: string) =>
+      HttpServerResponse.jsonUnsafe({ failed: part, why }, { status: 503 });
+    const checked = yield* readMateSelfcheck;
+    if (checked !== undefined) return failed(checked.failed, checked.why);
+    return HttpServerResponse.jsonUnsafe({
+      protocol: LOADER_PROTOCOL,
+      attempt,
+      database: "opened",
+      migrations: "done",
+      engine: "constructed",
+    });
+  }),
+);
+
+/**
+ * The loader's commit of this candidate (C3c), idempotent: the commit mark first, then the snapshot
+ * dropped, then the candidate opens (link, admission, delivery, outbox, setup). A failure before the
+ * open leaves it dark; the loader repeats the commit.
+ */
+const commitRoute = (fence: UpdateFence) =>
+  HttpRouter.add(
+    "POST",
+    "/api/mate/update/commit",
+    Effect.gen(function* () {
+      if (!(yield* local)) return refused;
+      const input = yield* readAttemptInput;
+      if (Option.isNone(input)) return HttpServerResponse.empty({ status: 400 });
+      const own = loaderAttempt()?.id;
+      const verdict = yield* Effect.sync(() => {
+        const decided = commitVerdict({
+          own,
+          asked: input.value.attempt,
+          dark: isDarkCandidate() && !fence.committing,
+          abandoned: fence.abandoned,
+        });
+        if (decided.kind === "act") fence.committing = true;
+        return decided;
+      });
+      if (verdict.kind === "refuse") return conflict(verdict.why);
+      if (verdict.kind === "done") return HttpServerResponse.jsonUnsafe({ committed: true });
+      const dbPath = (yield* ServerConfig).dbPath;
+      const marked = yield* writeCommitMark(dbPath, input.value.attempt).pipe(
+        Effect.andThen(dropDatabaseSnapshots(dbPath)),
+        Effect.as(true),
+        Effect.catchCause((cause) =>
+          Effect.logError("mate update: commit mark not written; still dark", cause).pipe(
+            Effect.as(false),
+          ),
+        ),
+      );
+      if (!marked) {
+        fence.committing = false;
+        return HttpServerResponse.jsonUnsafe(
+          { why: "the commit mark was not written" },
+          { status: 500 },
+        );
+      }
+      commitUpdateCandidate();
+      yield* Effect.logInfo(`mate update: attempt ${input.value.attempt} committed; opening`);
+      if (!fence.held && !fence.exiting) yield* reopenMateUpdateAdmission;
+      return HttpServerResponse.jsonUnsafe({ committed: true });
+    }),
+  );
+
+/**
+ * The loader's abandon of this candidate (C3c): the answer, then the update's stop; at the exit,
+ * after the stores closed, the snapshot from before its migration comes back unless its own commit
+ * mark stands.
+ */
+const abandonRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandle<void, never>) =>
+  HttpRouter.add(
+    "POST",
+    "/api/mate/update/abandon",
+    Effect.gen(function* () {
+      if (!(yield* local)) return refused;
+      const input = yield* readAttemptInput;
+      if (Option.isNone(input)) return HttpServerResponse.empty({ status: 400 });
+      const verdict = yield* Effect.sync(() => {
+        const decided = abandonVerdict({
+          own: loaderAttempt()?.id,
+          asked: input.value.attempt,
+          dark: isDarkCandidate() && !fence.committing,
+          abandoned: fence.abandoned,
+        });
+        if (decided.kind === "act") {
+          fence.abandoned = true;
+          if (!fence.exiting) fence.exitAttempt = null;
+          fence.exiting = true;
+        }
+        return decided;
+      });
+      if (verdict.kind === "refuse") return conflict(verdict.why);
+      if (verdict.kind === "act") {
+        yield* FiberHandle.clear(reopenAfterYes);
+        const dbPath = (yield* ServerConfig).dbPath;
+        const attempt = input.value.attempt;
+        yield* Effect.logWarning(
+          `mate update: attempt ${attempt} abandoned; restoring and exiting`,
+        );
+        yield* exitForUpdate(() => {
+          try {
+            restoreAbandonedSnapshotSync(dbPath, attempt);
+          } catch (error) {
+            process.stderr.write(`mate update: snapshot not restored: ${String(error)}\n`);
+          }
+        });
+      }
+      return HttpServerResponse.jsonUnsafe({ abandoned: true });
+    }),
+  );
+
+/**
+ * A dark candidate (C3c): every HTTP request but the loader's routes answers 503 `starting`, so no
+ * person, client or HQ reaches a server nobody committed.
+ */
+export const loaderDarkLayer = HttpRouter.middleware(
+  (httpEffect) =>
+    Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
+      answersStarting(isDarkCandidate(), request.url)
+        ? Effect.succeed(
+            HttpServerResponse.jsonUnsafe(
+              { starting: true },
+              { status: 503, headers: { "retry-after": "1" } },
+            ),
+          )
+        : httpEffect,
+    ),
+  { global: true },
+);
+
 export const mateUpdateRouteLayer = Layer.unwrap(
   Effect.gen(function* () {
     const [reopenAfterYes, localReread] = yield* Effect.all([
       FiberHandle.make<void, never>(),
       FiberHandle.make<void, never>(),
     ]);
-    const fence: UpdateFence = { held: false, exiting: false };
+    const fence: UpdateFence = { held: false, exiting: false, committing: false, abandoned: false };
     if (isUpdateCandidate())
       yield* Effect.logInfo("mate update: a candidate boot; admission closed until zcp commits");
     return Layer.mergeAll(
       drainRoute(fence, reopenAfterYes),
-      readinessRoute,
+      readinessRoute(fence),
       cancelRoute(fence, reopenAfterYes, localReread),
       exitRoute(fence, reopenAfterYes),
+      selfcheckRoute,
+      commitRoute(fence),
+      abandonRoute(fence, reopenAfterYes),
     );
   }),
 );
