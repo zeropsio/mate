@@ -515,8 +515,7 @@ function RenderedMarkdownSurface({
         threadRef={threadRef}
         className="mx-auto max-w-4xl px-6 py-5"
         onTaskListChange={({ markerOffset, checked }) => {
-          const currentContents =
-            getProjectFileDraft(environmentId, cwd, relativePath)?.contents ?? contents;
+          const currentContents = saveCoordinator.draftContents() ?? contents;
           const nextContents = setMarkdownTaskChecked(currentContents, markerOffset, checked);
           if (nextContents === currentContents) return;
           setProjectFileDraft(environmentId, cwd, relativePath, nextContents);
