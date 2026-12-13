@@ -128,3 +128,23 @@ it("RH-INBOXWRITE: A loader request lands as inbox/<id>.json beside state.json, 
   ).toEqual({ id: "browser-1", kind: "update", targets: { mate: "" } });
   NodeFS.rmSync(root, { recursive: true, force: true });
 });
+
+// witness: apps/server/src/zerops/loaderUpdateView.ts | (request, index, attended) => !request.done || index >= attended.length - LOADER_RECEIPTS, → (request, index, attended) => index >= attended.length - LOADER_RECEIPTS,
+it("RH-OPENRECEIPT: An open receipt stays on the update line however many finished ones came after it; only finished ones beyond the newest ten drop; breaks: a person's press whose receipt fell out of the ten reads as lost and ends failed while the loader still works on it", () => {
+  const request = (index: number, done: boolean) => ({
+    id: `r-${index}`,
+    kind: "update",
+    targets: ["mate"],
+    at: "2026-12-13T09:00:00Z",
+    done,
+    outcome: {},
+    resolved: {},
+    result: done ? ("done" as const) : ("pending" as const),
+  });
+  const requests = [
+    request(0, false),
+    ...Array.from({ length: 11 }, (_, index) => request(index + 1, true)),
+  ];
+  const ids = (loaderMateStatus(state({ requests })).loader?.requests ?? []).map((each) => each.id);
+  expect(ids).toEqual(["r-0", ...Array.from({ length: 10 }, (_, index) => `r-${index + 2}`)]);
+});

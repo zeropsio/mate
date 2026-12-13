@@ -26,7 +26,9 @@ export const loaderView = (
   waiting: { ...state.waiting },
   requests: state.requests
     .filter((request) => ATTENDED.has(request.kind))
-    .slice(-LOADER_RECEIPTS)
+    .filter(
+      (request, index, attended) => !request.done || index >= attended.length - LOADER_RECEIPTS,
+    )
     .map((request) => ({
       id: request.id,
       kind: request.kind,
