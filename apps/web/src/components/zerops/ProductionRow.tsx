@@ -91,7 +91,7 @@ export function ProductionRowView({
     quiet,
   });
   const opens = slot.kind === "run" || slot.kind === "waiting";
-  const line = (
+  const lead = (
     <>
       {/* A dot's width: the spinner overhangs it, so the words stand on one edge in every state. */}
       <span className="flex w-2 shrink-0 items-center justify-center">{view.mark}</span>
@@ -108,33 +108,46 @@ export function ProductionRowView({
       >
         {view.words}
       </span>
-      {view.end === null ? null : (
-        <span className="-my-1 flex shrink-0 items-center gap-2">{view.end}</span>
-      )}
-      {opens && page ? (
-        <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-      ) : null}
     </>
   );
+  const end =
+    view.end === null ? null : (
+      <span className="relative -my-1 flex shrink-0 items-center gap-2">{view.end}</span>
+    );
   const row = cn(
     "flex min-w-0 items-center text-body",
     // The gaps a place's own line keeps (`PlaceLine`), so its words stand where this row's do.
     page ? "min-h-8 gap-x-2" : "min-h-5 gap-x-1",
   );
-  return opens ? (
-    <Button
-      aria-label={`${view.words}: open its steps`}
-      className="flex w-full min-w-0"
-      data-zerops-place="production"
-      data-zerops-production-slot={slot.kind}
-      onClick={onOpen}
-      variant="bare"
-    >
-      <span className={cn(row, "w-full")}>{line}</span>
-    </Button>
-  ) : (
-    <div className={row} data-zerops-place="production" data-zerops-production-slot={slot.kind}>
-      {line}
+  if (!opens) {
+    return (
+      <div className={row} data-zerops-place="production" data-zerops-production-slot={slot.kind}>
+        {lead}
+        {end}
+      </div>
+    );
+  }
+  // The whole row opens the steps, yet a press at its end is its own button beside it, never
+  // inside it: the row's button stretches over the row (its ::after) and the end stands above.
+  return (
+    <div className={cn(row, "relative w-full")}>
+      <Button
+        aria-label={`${view.words}: open its steps`}
+        className="static flex min-w-0 flex-1 after:absolute after:inset-0"
+        data-zerops-place="production"
+        data-zerops-production-slot={slot.kind}
+        onClick={onOpen}
+        variant="bare"
+      >
+        <span className={cn(row, "w-full")}>{lead}</span>
+      </Button>
+      {end}
+      {page ? (
+        <ChevronRightIcon
+          aria-hidden="true"
+          className="pointer-events-none size-4 shrink-0 text-muted-foreground"
+        />
+      ) : null}
     </div>
   );
 }
