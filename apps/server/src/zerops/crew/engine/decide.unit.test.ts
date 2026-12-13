@@ -848,6 +848,28 @@ it("CD-FINISHLEFT: A run whose work all landed and whose lead ended its finish t
   ]).toEqual([[], [{ kind: "finish-left", handle: "lead", text: lastWords }]]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/project.ts |       ...(unfinished?.run.finishRefused === true ? { unverified: true as const } : {}), →       ...{},
+it("CD-FINISHMOVED: A lead's finish whose read of the branch heads no longer finds what the run landed is refused, and the run waits on the person with a row that says no finish verifies it, so the person stops it and keeps what landed; breaks: the card offers the person a Finish the crew refuses the same way", () => {
+  const w = personAccepts("HUD");
+  builtAndLanded(w, 1);
+  w.run("lead");
+  const runId = w.state.run!.id;
+  w.tell({
+    _tag: "Tool",
+    handle: "lead",
+    runId: null,
+    call: { tool: "finish" },
+    finishRead: { runId, integrations: [] },
+  });
+  const refused = w.reply()?.isError;
+  w.end("lead");
+  expect([
+    refused,
+    w.state.run?.state,
+    crewNeedsYou(w.state, w.now).map(({ kind, unverified }) => ({ kind, unverified })),
+  ]).toEqual([true, "running", [{ kind: "finish-left", unverified: true }]]);
+});
+
 /** The lead's last words in the live run that sat on: its own piece refused, its read declined. */
 const COULD_NOT =
   "I couldn't verify the README's first heading because the read-only command was denied.";
@@ -1835,7 +1857,7 @@ it("CD99: A crew on two dev services finishes when each head proves its own land
     { draft: { ...api, head: webCommit }, commits: [webCommit] },
     { draft: { ...web, head: COMMIT }, commits: [COMMIT] },
   ]);
-  expect([w.rejection(), w.state.run?.state, reports()]).toEqual(["wrong-state", "running", []]);
+  expect([w.reply()?.isError, w.state.run?.state, reports()]).toEqual([true, "running", []]);
 
   finishWith([
     { draft: api, commits: [COMMIT] },

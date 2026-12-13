@@ -358,11 +358,16 @@ export function crewNeedActions(
         ? []
         : [
             { kind: "answer", ...labelled("reply", mateName), handle, taskId: null },
-            {
-              kind: "command",
-              ...labelled("finishRun", mateName),
-              command: { _tag: "finish", runId: run.id },
-            },
+            // Its landed work moved: no finish verifies it, and Stop keeps what landed.
+            ...(row.unverified === true
+              ? []
+              : [
+                  {
+                    kind: "command" as const,
+                    ...labelled("finishRun", mateName),
+                    command: { _tag: "finish" as const, runId: run.id },
+                  },
+                ]),
             {
               kind: "command",
               ...labelled("stopRun", mateName),

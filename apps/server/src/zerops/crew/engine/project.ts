@@ -655,7 +655,8 @@ export const crewNeedsYou = (state: CrewState, nowMs: number): ReadonlyArray<Cre
   // everything landed and unfinished, does: the lead's last words, which the person answers, or
   // the run ends.
   const nothing = leftWithNothing(state);
-  const left = nothing ?? leftUnfinished(state);
+  const unfinished = nothing === undefined ? leftUnfinished(state) : undefined;
+  const left = nothing ?? unfinished;
   if (left === undefined) return needs;
   const kind = nothing === undefined ? "finish-left" : "nothing-planned";
   const note = left.lead.lastNote?.text.trim() ?? "";
@@ -668,6 +669,7 @@ export const crewNeedsYou = (state: CrewState, nowMs: number): ReadonlyArray<Cre
       text: note === "" ? null : note,
       paths: [],
       host: null,
+      ...(unfinished?.run.finishRefused === true ? { unverified: true as const } : {}),
       at: iso(left.at),
     },
   ];

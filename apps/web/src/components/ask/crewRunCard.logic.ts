@@ -653,13 +653,19 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
         case "asks":
         case "idle":
           return null;
-        // Every piece is in and its lead did not finish: the finish is the reader's.
+        // Every piece is in and its lead did not finish: the finish is the reader's, or, where
+        // the landed work moved and no finish verifies it, the Stop that keeps its work.
         case "unfinished":
-          return press(
-            CREW_PROCESS_WORDS.finishRun,
-            CREW_PROCESS_WORDS.finishRunTip(mateName),
-            finishRun,
-          );
+          return waits.moved
+            ? press(CREW_PROCESS_WORDS.stopKeepWork, CREW_PROCESS_WORDS.stopKeepWorkTip(mateName), {
+                kind: "command",
+                command: { _tag: "stop", runId: on.id },
+              })
+            : press(
+                CREW_PROCESS_WORDS.finishRun,
+                CREW_PROCESS_WORDS.finishRunTip(mateName),
+                finishRun,
+              );
         // Let it, its row's first act; Not now stands beside it (`besidePress`).
         case "dev": {
           const [allow] = devActs();
@@ -732,7 +738,9 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
       ? [
           // A run with every piece in, or whose lead planned nothing, can be finished whatever
           // else waits on the reader and whoever's act its finish is.
-          ...(runs && (allIn || waits?.kind === "idle")
+          ...(runs &&
+          (allIn || waits?.kind === "idle") &&
+          !(waits?.kind === "unfinished" && waits.moved)
             ? [{ label: CREW_PROCESS_WORDS.finishRun, action: finishRun }]
             : []),
           ...stopOf(on.id),

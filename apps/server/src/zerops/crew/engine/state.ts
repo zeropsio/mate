@@ -432,6 +432,11 @@ export interface RunRecord {
    * went, and for a run that reports nowhere.
    */
   readonly reported?: { readonly conversationId: ConversationId; readonly runId: RunId };
+  /**
+   * Its lead's finish was refused because what the run landed is no longer where the crew put it
+   * (`finishUnverifiable`): no finish can verify it, and stopping keeps and reports what landed.
+   */
+  readonly finishRefused?: true;
 }
 
 /** A run whose builders' trees are being brought to its Draft: it starts once each is there. */

@@ -99,7 +99,7 @@ export default {
     {
       id: "finish-left",
       group: "At work",
-      label: "Every piece in, the lead's finish refused: its last words, Finish, Stop behind ···",
+      label: "Every piece in, its finish refused as the code moved on: Stop and keep its work",
     },
     { id: "near", group: "At work", label: "A limit at 80 %: it comes up, alone" },
     {

@@ -411,6 +411,13 @@ export const CREW_PROCESS_WORDS = {
   /** Ends a run whose pieces are all in: its lead's own act, the person's where it has none. */
   finishRun: "Finish",
   finishRunTip: (mate: string) => `Ends the crew's run with every piece in. ${mate} opens a Draft.`,
+  /** Ends a run whose work in its Mate's code moved, so no finish verifies it: its work is kept. */
+  stopKeepWork: "Stop and keep its work",
+  stopKeepWorkTip: (mate: string) =>
+    `Ends the crew's run. Its work in ${mate}'s code is kept, and ${mate} is told so it can open a Draft.`,
+  /** A run whose work in its Mate's code moved since it went in: no finish verifies it. */
+  codeMoved: (mate: string) =>
+    `${mate}'s code moved on since the crew's work went in, so the run can't finish: stop it to keep its work.`,
 } as const;
 
 /* ------------------------------------------------------------ a crew closed to you (D6) */
@@ -810,7 +817,9 @@ export function crewNeedSentence(
     case "finish-left":
       // The lead's own last words say why it did not finish.
       return row.text === null || row.text.trim() === ""
-        ? "Everything is in, and the run waits for its finish."
+        ? row.unverified === true
+          ? CREW_PROCESS_WORDS.codeMoved(mateName)
+          : "Everything is in, and the run waits for its finish."
         : `Couldn't finish: ${clause(row.text)}`;
     case "show-on-dev": {
       const claim = crew.hosts.find((host) => host.host === row.host)?.claim;

@@ -35,6 +35,7 @@ import {
   CREW_MINI_NEEDS_WORD,
   CREW_MODE_PRESS,
   CREW_MODE_PRESS_LINES,
+  CREW_PROCESS_WORDS,
   CREW_WAITING_ON_YOU,
   CREW_WORKING_WITH_YOU,
   CREW_WORKS_WHEN_ASKED,
@@ -154,7 +155,12 @@ type WaitAbout =
   /** The lead planned nothing and nothing else moves the run: its last words wait on the reader. */
   | { readonly kind: "idle"; readonly who: string }
   /** Every piece is in and the lead did not finish the run: its last words wait on the reader. */
-  | { readonly kind: "unfinished"; readonly who: string }
+  | {
+      readonly kind: "unfinished";
+      readonly who: string;
+      /** Its landed work moved, so no finish verifies it: Stop keeps what landed. */
+      readonly moved: boolean;
+    }
   /** A crewmate asks to show its work on the shared dev site; no piece needs to stand for it. */
   | { readonly kind: "dev"; readonly who: string }
   /** A crewmate's agent at its plan's usage limit holds its work (its `usage-limit` row). */
@@ -969,7 +975,11 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       );
     if (running && leftUnfinished?.handle != null)
       return wait(
-        { kind: "unfinished", who: nameOf(leftUnfinished.handle) },
+        {
+          kind: "unfinished",
+          who: nameOf(leftUnfinished.handle),
+          moved: leftUnfinished.unverified === true,
+        },
         { face: leftUnfinished.handle, need: leftUnfinished },
       );
     // So does an ask to show on the shared dev site: it lapses unanswered, a piece to review waits.
@@ -1023,6 +1033,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       say = `${nameOf(leftIdle.handle)} planned nothing: ${leftIdle.text.trim()}`;
     } else if (leftUnfinished?.handle != null && leftUnfinished.text != null) {
       say = `${nameOf(leftUnfinished.handle)} couldn't finish: ${leftUnfinished.text.trim()}`;
+    } else if (leftUnfinished?.unverified === true) {
+      say = CREW_PROCESS_WORDS.codeMoved(mateName);
     } else if (failure !== undefined && snapshot !== null) {
       say = failedPieceWords(failure, snapshot, mateName, clock);
     } else if (brokenCopy !== undefined) {

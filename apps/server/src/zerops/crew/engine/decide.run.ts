@@ -177,7 +177,7 @@ export const leftWithNothing = (
  */
 export const leftUnfinished = (
   state: CrewState,
-): { readonly lead: MemberRecord; readonly at: number } | undefined => {
+): { readonly lead: MemberRecord; readonly at: number; readonly run: RunRecord } | undefined => {
   const lead = leadOf(state);
   const run = runningRun(state);
   const done = allLanded(state);
@@ -186,7 +186,7 @@ export const leftUnfinished = (
   if (state.lead.woken[done.key] === undefined && run.leadWakes < LEAD_WAKES_MAX) {
     return undefined;
   }
-  return { lead, at: lead.lastEnd?.at ?? run.startedAt };
+  return { lead, at: lead.lastEnd?.at ?? run.startedAt, run };
 };
 
 const nextWake = (
@@ -1658,6 +1658,23 @@ const endRun = (
   reportRun(b, run, tasks, end, "finished");
 };
 
+/** Why a run whose landings its finish cannot verify cannot finish, and what ends it instead. */
+export const FINISH_UNVERIFIABLE =
+  "The code moved on since the crew's work went in, so the run can't finish: stop it instead, and its work is kept and reported.";
+
+/**
+ * Whether this finish's read of the branch heads cannot verify the run's landings, every piece
+ * landed: the work moved since it landed (the Mate shipped it from the dev service, or a person
+ * moved its branch), and no finish will verify it.
+ */
+export const finishUnverifiable = (b: Builder, run: RunRecord): boolean => {
+  const input = b.envelope.input;
+  const read = input._tag === "Press" || input._tag === "Tool" ? input.finishRead : undefined;
+  if (run.handBack != null || (read !== undefined && read.runId !== run.id)) return false;
+  const end = decidePieceEnd(pieceTasks(b.state, run), read?.integrations ?? []);
+  return end.kind === "not-finished" && end.holding.length === 0;
+};
+
 /**
  * Finishes the run, or, for a run in a Draft, first hands each builder's verified head to the
  * Draft's branch, a Draft that moved meanwhile followed once: it then finishes once they are there.
@@ -1675,7 +1692,7 @@ export const finishRun = (b: Builder, run: RunRecord): "finished" | "handing-bac
     throw wrongState(
       end.holding.length > 0
         ? `The crew still has work to finish: ${end.holding.map((entry) => entry.task).join(", ")}.`
-        : "What the crew landed is no longer where it put it, so the run can't finish: stop it instead, and what landed is kept and reported.",
+        : FINISH_UNVERIFIABLE,
     );
   }
   clearDraftRows(b);

@@ -37,7 +37,7 @@ import {
   requireApplied,
 } from "./decide.step.ts";
 import { reviewTask } from "./decide.land.ts";
-import { finishRun } from "./decide.run.ts";
+import { FINISH_UNVERIFIABLE, finishRun, finishUnverifiable } from "./decide.run.ts";
 import { requestClaim, releaseClaim } from "./decide.claims.ts";
 import { discard, editTask } from "./decide.presses.ts";
 import { continueTask, sendTurn } from "./decide.turns.ts";
@@ -91,6 +91,12 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
     case "finish": {
       const run = runningRun(b.state);
       if (run === undefined) return replyError(b, "No run is on.");
+      // Its landings moved: the run says so to the person, whose Stop keeps what landed.
+      if (finishUnverifiable(b, run)) {
+        if (run.finishRefused !== true)
+          b.emit({ _tag: "RunUpdated", set: { finishRefused: true } });
+        return replyError(b, FINISH_UNVERIFIABLE);
+      }
       return replyText(
         b,
         finishRun(b, run) === "finished"

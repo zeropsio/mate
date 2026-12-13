@@ -475,7 +475,7 @@ it("AK45: A crew run with every piece in and nothing asked is its lead's to fini
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |           ...(runs && (allIn || waits?.kind === "idle") →           ...(runs && ((allIn && !standing.finishIsReaders) || waits?.kind === "idle")
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |           (allIn || waits?.kind === "idle") && →           ((allIn && !standing.finishIsReaders) || waits?.kind === "idle") &&
 it("AK-FINISHMENU: A crew run with every piece in offers Finish behind ··· while something else of the crew waits on the reader and its lead is not at work; breaks: a run whose one piece landed offers only Stop, and the person can end it only by stopping it", () => {
   const card = crewRunCard(
     input(
@@ -501,6 +501,43 @@ it("AK-FINISHMENU: A crew run with every piece in offers Finish behind ··· wh
     "copy",
     ["Finish", "Stop"],
   ]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |           return waits.moved →           return false
+it("AK-FINISHMOVED: A crew run whose lead's finish was refused because the Mate's code moved on since its work went in offers Stop and keep its work as its one press, the lead's reply beside it, and no Finish behind ···; breaks: the card's press is a Finish the crew refuses again, and the run stays on", () => {
+  const card = crewRunCard(
+    input(
+      crewOn({
+        attention: [
+          {
+            id: "finish-left:lead",
+            kind: "finish-left",
+            handle: "lead",
+            taskId: null,
+            text: "The landed work is no longer on appdev's branch.",
+            paths: [],
+            host: null,
+            unverified: true,
+            at: "2026-09-27T09:59:00.000Z",
+          },
+        ],
+        board: {
+          tasks: FIXTURE.board.tasks.map((task) => ({
+            ...task,
+            state: "landed" as const,
+            landedAt: "2026-09-27T09:59:00.000Z",
+          })),
+        },
+      }),
+      { working: new Set() },
+    ),
+  );
+  expect([
+    card?.press?.label,
+    card?.press?.kind === "command" ? card.press.command._tag : null,
+    card?.reply?.handle,
+    card?.menu.map((item) => item.label),
+  ]).toEqual(["Stop and keep its work", "stop", "lead", ["Stop"]]);
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |     row: over && card.waits === null && card.reply === null, →     row: over && card.reply === null,

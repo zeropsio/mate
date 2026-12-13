@@ -659,6 +659,11 @@ export const CrewAttention = Schema.Struct({
   limit: Schema.optionalKey(
     Schema.Struct({ login: TrimmedNonEmptyString, resetsAt: Schema.NullOr(IsoDateTime) }),
   ),
+  /**
+   * A `finish-left` row whose finish was refused because what the run landed is no longer where
+   * the crew put it: no finish succeeds, and *Stop* keeps and reports what landed.
+   */
+  unverified: Schema.optionalKey(Schema.Literal(true)),
   /** A `delivery-failed` row whose delivery *Try again* sends once more; absent: it can't go again. */
   retry: Schema.optionalKey(Schema.Literal(true)),
   /**

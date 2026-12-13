@@ -422,17 +422,20 @@ export const CREW_RUN_CARD_STATES = {
     },
   ),
   finishLeft: state(
-    "Every piece in, the lead's finish refused: its last words, Finish is the reader's",
+    "Every piece in, its finish refused as the code moved on: its last words, Stop keeps its work",
     crew({
       board: tasks(pieces(1, 17, "landed")),
       attention: [
-        row(
-          "finish-left",
-          "lead",
-          null,
-          "10:12",
-          "The landed work is no longer on appdev's branch, so I couldn't finish the run.",
-        ),
+        {
+          ...row(
+            "finish-left",
+            "lead",
+            null,
+            "10:12",
+            "The landed work is no longer on appdev's branch, so I couldn't finish the run.",
+          ),
+          unverified: true,
+        },
       ],
     }),
   ),
