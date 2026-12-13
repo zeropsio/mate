@@ -25,6 +25,7 @@ const LISTEN_FD_ENV = "MATE_LISTEN_FD";
 const WATCHDOG_FD_ENV = "MATE_WATCHDOG_FD";
 const ATTEMPT_ENV = "MATE_ATTEMPT";
 const ATTEMPT_KIND_ENV = "MATE_ATTEMPT_KIND";
+const STATE_ENV = "MATE_LOADER_STATE";
 
 const HandoverEnv = Config.all({
   handoverFd: Config.Int(HANDOVER_FD_ENV).pipe(Config.option),
@@ -34,6 +35,7 @@ const HandoverEnv = Config.all({
   slot: Config.String("MATE_SLOT").pipe(Config.option),
   attempt: Config.String(ATTEMPT_ENV).pipe(Config.option),
   attemptKind: Config.String(ATTEMPT_KIND_ENV).pipe(Config.option),
+  statePath: Config.String(STATE_ENV).pipe(Config.option),
 });
 
 /** The loader started this server without the gate it always gives: nothing may be opened. */
@@ -92,7 +94,7 @@ export interface GatePassed {
 }
 
 /**
- * The handover's start: reads the descriptors and the attempt and removes their keys, so no process
+ * The handover's start: reads the descriptors, the attempt and the loader's keys and removes them, so no process
  * this server starts inherits them, then waits at the gate when the supervisor gave one. Answers
  * what to serve on, or none when this server must end before it touches any state; fails when the
  * loader owns the container but gave no gate.
@@ -105,6 +107,11 @@ export const passHandoverGate = Effect.gen(function* () {
     WATCHDOG_FD_ENV,
     ATTEMPT_ENV,
     ATTEMPT_KIND_ENV,
+    // The loader's own keys, and zcp's candidate flag: a terminal's `mate` is not this attempt.
+    "MATE_LOADER",
+    "MATE_SLOT",
+    STATE_ENV,
+    "ZCP_UPDATE_CANDIDATE",
   ])
     delete process.env[key];
   const underLoader = Option.getOrUndefined(env.loader) === "1";
@@ -119,6 +126,7 @@ export const passHandoverGate = Effect.gen(function* () {
           kind: Option.getOrUndefined(env.attemptKind) === "committed" ? "committed" : "candidate",
           slot: Option.getOrUndefined(env.slot) ?? "",
           watchdogFd: Option.getOrUndefined(env.watchdogFd),
+          statePath: Option.getOrUndefined(env.statePath),
         }
       : undefined;
   if (underLoader && attempt === undefined)

@@ -11,15 +11,14 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
+import { loaderAttempt } from "../update/UpdateCandidate.ts";
 import { watchFiles, type WatchFiles } from "./fileWatch.ts";
 
 export const LOADER_STATE_SCHEMA = 1;
@@ -244,7 +243,7 @@ const sameRead = (a: LoaderStateRead, b: LoaderStateRead) =>
   JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * Watches `MATE_LOADER_STATE` (C3b) when the loader started this server; without it the read is
+ * Watches `MATE_LOADER_STATE` (C3b, carried by the gate's attempt) when the loader started this server; without it the read is
  * absent and never changes. The watch is armed before each read, so a write between them still
  * wakes it.
  */
@@ -309,7 +308,6 @@ export const followZcpGenerations = (
 export const layer = Layer.effect(
   LoaderStateReader,
   Effect.gen(function* () {
-    const path = yield* Config.String("MATE_LOADER_STATE").pipe(Config.option);
-    return yield* make(Option.getOrUndefined(path));
+    return yield* make(loaderAttempt()?.statePath);
   }),
 );

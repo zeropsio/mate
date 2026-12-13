@@ -22,6 +22,8 @@ export interface LoaderAttempt {
   readonly slot: string;
   /** The watchdog feeder's pipe (C3d). */
   readonly watchdogFd: number | undefined;
+  /** The loader's `state.json` (C2); its key is gone from the environment once the gate passed. */
+  readonly statePath: string | undefined;
 }
 
 let attempt: LoaderAttempt | undefined;

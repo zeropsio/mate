@@ -19,6 +19,7 @@ it.effect(
         kind: "candidate",
         slot: "a",
         watchdogFd: undefined,
+        statePath: undefined,
       });
       expect(isDarkCandidate()).toBe(true);
       const waiting = yield* Effect.forkChild(awaitUpdateCommitted);
@@ -33,6 +34,7 @@ it.effect(
         kind: "committed",
         slot: "b",
         watchdogFd: undefined,
+        statePath: undefined,
       });
       expect(isDarkCandidate()).toBe(false);
       yield* awaitUpdateCommitted;

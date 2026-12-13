@@ -100,3 +100,18 @@ it.effect(
       expect(outcome).toBe("refused");
     }),
 );
+
+// witness: apps/server/src/handover.ts |     STATE_ENV, →     "MATE_LOADER_STATE_KEPT",
+it.effect(
+  "AW-STRIP: once the gate read them, the loader's keys and zcp's candidate flag are gone from the environment every child inherits; breaks: a terminal's mate or an agent's child takes itself for the loader's slot or a candidate",
+  () =>
+    Effect.gen(function* () {
+      const keys = ["MATE_LOADER", "MATE_SLOT", "MATE_LOADER_STATE", "ZCP_UPDATE_CANDIDATE"];
+      for (const key of keys) process.env[key] = "1";
+      yield* passHandoverGate.pipe(
+        Effect.catchTags({ LoaderGateMissing: () => Effect.void }),
+        Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MATE_LOADER: "1" } }))),
+      );
+      expect(keys.filter((key) => process.env[key] !== undefined)).toEqual([]);
+    }),
+);
