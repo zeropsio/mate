@@ -1,6 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
@@ -193,6 +194,39 @@ it.effect(
         }).pipe(Effect.provide(sqliteWithEngineTables));
       }
     }),
+);
+
+// witness: apps/server/src/persistence/NodeSqliteClient.ts | isTransaction: () => connection.isTransaction(), → isTransaction: undefined,
+it.effect(
+  "ES-ROLLBACK: A step that SQLite rolls back by itself, as on a full disk, fails as a store error and leaves no row of it, and the same command then commits whole; breaks: the failure reaches the conversation as a defect its callers never handle, and the conversation is not reloaded",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const store = yield* makeEngineStore();
+      const state = initialState(conversation);
+      const env = envelope(send(), { id: "send-1" });
+      const decision = decide(state, env, T0);
+      const before = yield* counts;
+      yield* sql.unsafe(
+        `CREATE TRIGGER end_transaction BEFORE INSERT ON engine_event ` +
+          `BEGIN SELECT RAISE(ROLLBACK, 'disk full'); END`,
+      );
+      const failed = yield* Effect.exit(store.commit({ envelope: env, decision, state, now: T0 }));
+      const rows = yield* counts;
+      yield* sql.unsafe(`DROP TRIGGER end_transaction`);
+      const retried = yield* Effect.exit(store.commit({ envelope: env, decision, state, now: T0 }));
+      expect({
+        failed: Exit.findErrorOption(failed).pipe(Option.map((error) => error._tag)),
+        dies: Exit.hasDies(failed),
+        rows,
+        duplicate: Exit.isSuccess(retried) ? retried.value.duplicate : retried._tag,
+      }).toEqual({
+        failed: Option.some("EngineStoreError"),
+        dies: false,
+        rows: before,
+        duplicate: false,
+      });
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
 // witness: apps/server/src/engine/store/EngineStore.ts | if (reserved.length === 0) { → if (reserved.length < 0) {

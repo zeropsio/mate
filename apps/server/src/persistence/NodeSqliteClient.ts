@@ -28,6 +28,11 @@ import * as Statement from "effect/sql/Statement";
 
 const ATTR_DB_SYSTEM_NAME = "db.system.name";
 
+/** The one connection, which also reports whether SQLite holds a transaction open. */
+interface SqliteConnection extends Connection {
+  readonly isTransaction: () => boolean;
+}
+
 export const TypeId: TypeId = "~local/sqlite-node/SqliteClient";
 
 export type TypeId = "~local/sqlite-node/SqliteClient";
@@ -237,7 +242,8 @@ const make = Effect.fn("makeWithDatabase")(function* (
         runStatementValues(statement, params),
       );
 
-    return identity<Connection>({
+    return identity<SqliteConnection>({
+      isTransaction: () => db.isTransaction,
       execute(sql, params, rowTransform) {
         return rowTransform ? Effect.map(run(sql, params), rowTransform) : run(sql, params);
       },
@@ -282,6 +288,10 @@ const make = Effect.fn("makeWithDatabase")(function* (
     acquirer,
     compiler,
     transactionAcquirer,
+    // SQLite rolls a transaction back by itself on some failures (a full disk, an I/O error, an
+    // interrupt). Asked here, Effect then refuses the transaction's later statements instead of
+    // letting them autocommit outside it, and skips a ROLLBACK that has nothing to undo.
+    isTransaction: () => connection.isTransaction(),
     // A deferred BEGIN only takes the write lock at the first write. If another
     // process commits after this transaction's first read, that write fails at
     // once with SQLITE_BUSY_SNAPSHOT, which busy_timeout cannot wait out. Taking
