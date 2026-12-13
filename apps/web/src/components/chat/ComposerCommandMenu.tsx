@@ -23,7 +23,7 @@ import {
   UserRoundIcon,
   type LucideIcon,
 } from "lucide-react";
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import type { ComposerSlashCommand, ComposerTriggerKind } from "../../composer-logic";
 import { Badge } from "../ui/badge";
@@ -110,11 +110,26 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   onSelect: (item: ComposerCommandItem) => void;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
+  // The row the pointer highlighted: it is under the pointer already, and scrolling a partly
+  // hidden one into view would slide the list under the pointer onto the next row.
+  const pointerHighlightedItemIdRef = useRef<string | null>(null);
   const pendingNote =
     props.workspaceScan === undefined ? undefined : workspaceMenuNote(props.workspaceScan);
 
+  const { onHighlightedItemChange } = props;
+  const onPointerHighlight = useCallback(
+    (itemId: string) => {
+      pointerHighlightedItemIdRef.current = itemId;
+      onHighlightedItemChange(itemId);
+    },
+    [onHighlightedItemChange],
+  );
+
   useLayoutEffect(() => {
+    const pointerHighlightedItemId = pointerHighlightedItemIdRef.current;
+    pointerHighlightedItemIdRef.current = null;
     if (!props.activeItemId || !listRef.current) return;
+    if (pointerHighlightedItemId === props.activeItemId) return;
     const el = listRef.current.querySelector<HTMLElement>(
       `[data-composer-item-id="${CSS.escape(props.activeItemId)}"]`,
     );
@@ -125,10 +140,14 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
     <Command
       autoHighlight={false}
       mode="none"
-      onItemHighlighted={(highlightedValue) => {
-        props.onHighlightedItemChange(
-          typeof highlightedValue === "string" ? highlightedValue : null,
-        );
+      onItemHighlighted={(highlightedValue, { reason }) => {
+        const itemId = typeof highlightedValue === "string" ? highlightedValue : null;
+        if (reason === "pointer" && itemId !== null && itemId !== props.activeItemId) {
+          onPointerHighlight(itemId);
+          return;
+        }
+        pointerHighlightedItemIdRef.current = null;
+        props.onHighlightedItemChange(itemId);
       }}
     >
       <div
@@ -155,7 +174,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
                   triggerKind={props.triggerKind}
                   resolvedTheme={props.resolvedTheme}
                   isActive={props.activeItemId === item.id}
-                  onHighlight={props.onHighlightedItemChange}
+                  onPointerHighlight={onPointerHighlight}
                   onSelect={props.onSelect}
                 />
               ))}
@@ -201,7 +220,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
   triggerKind: ComposerTriggerKind | null;
   resolvedTheme: "light" | "dark";
   isActive: boolean;
-  onHighlight: (itemId: string | null) => void;
+  onPointerHighlight: (itemId: string) => void;
   onSelect: (item: ComposerCommandItem) => void;
 }) {
   const skillSourceKind =
@@ -227,7 +246,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
       data-composer-item-id={props.item.id}
       active={props.isActive}
       onMouseMove={() => {
-        if (!props.isActive) props.onHighlight(props.item.id);
+        if (!props.isActive) props.onPointerHighlight(props.item.id);
       }}
       onMouseDown={(event) => {
         event.preventDefault();
