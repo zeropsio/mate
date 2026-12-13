@@ -289,19 +289,27 @@ const CLIENT_FILE_MAX_BYTES = 8 * 1024 * 1024;
 
 function isInsideRoot(path: Path.Path, root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+  // `..env` is a file inside the root; only `..` itself or a `../` prefix leaves it.
+  return (
+    relative === "" ||
+    (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+  );
 }
 
-/** Resolves an agent-supplied path and rejects anything outside the session roots. */
+/**
+ * Resolves an agent-supplied path and rejects anything outside the session roots. agy sends some
+ * paths relative: they name a file in the session's folder, not in the server's.
+ */
 const resolveClientFilePath = Effect.fn("AntigravityAdapter.resolveClientFilePath")(
   function* (input: {
     readonly fileSystem: FileSystem.FileSystem;
     readonly path: Path.Path;
+    readonly cwd: string;
     readonly allowedRoots: ReadonlyArray<string>;
     readonly requestPath: string;
   }) {
     const { path } = input;
-    const resolved = path.resolve(input.requestPath);
+    const resolved = path.resolve(input.cwd, input.requestPath);
     const outside = EffectAcpErrors.AcpRequestError.invalidParams(
       `Path '${input.requestPath}' is outside the session workspace.`,
     );
@@ -340,6 +348,7 @@ const resolveClientFilePath = Effect.fn("AntigravityAdapter.resolveClientFilePat
 const readClientTextFile = Effect.fn("AntigravityAdapter.readClientTextFile")(function* (input: {
   readonly fileSystem: FileSystem.FileSystem;
   readonly path: Path.Path;
+  readonly cwd: string;
   readonly allowedRoots: ReadonlyArray<string>;
   readonly request: EffectAcpSchema.ReadTextFileRequest;
 }): Effect.fn.Return<EffectAcpSchema.ReadTextFileResponse, EffectAcpErrors.AcpError> {
@@ -378,6 +387,7 @@ const readClientTextFile = Effect.fn("AntigravityAdapter.readClientTextFile")(fu
 const writeClientTextFile = Effect.fn("AntigravityAdapter.writeClientTextFile")(function* (input: {
   readonly fileSystem: FileSystem.FileSystem;
   readonly path: Path.Path;
+  readonly cwd: string;
   readonly allowedRoots: ReadonlyArray<string>;
   readonly request: EffectAcpSchema.WriteTextFileRequest;
 }): Effect.fn.Return<EffectAcpSchema.WriteTextFileResponse, EffectAcpErrors.AcpError> {
@@ -999,11 +1009,11 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
               if (refusal !== undefined) {
                 return yield* EffectAcpErrors.AcpRequestError.invalidParams(refusal);
               }
-              return yield* readClientTextFile({ fileSystem, path, allowedRoots, request });
+              return yield* readClientTextFile({ fileSystem, path, cwd, allowedRoots, request });
             }),
           );
           yield* runtime.handleWriteTextFile((request) =>
-            writeClientTextFile({ fileSystem, path, allowedRoots, request }),
+            writeClientTextFile({ fileSystem, path, cwd, allowedRoots, request }),
           );
           yield* runtime.handleRequestPermission((request) =>
             profileSetup
