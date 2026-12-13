@@ -5,6 +5,11 @@ export default {
     { id: "overview-wizzard", label: "Wizzard · Overview", shows: "overview" },
     { id: "overview-unpriced", label: "Wizzard · Tokens HQ has no price for", shows: "overview" },
     { id: "overview-harbor", label: "Harbor shop · Production down", shows: "overview" },
+    {
+      id: "overview-harbor-deleting",
+      label: "Harbor shop · Production's runtime being deleted",
+      shows: "overview",
+    },
     { id: "overview-setup", label: "Wizzard · Stage setup failed", shows: "overview" },
     { id: "places-wizzard", label: "Wizzard · Places", shows: "places" },
     { id: "mates-wizzard", label: "Wizzard · Mates", shows: "mates" },

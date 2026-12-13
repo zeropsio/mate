@@ -5,7 +5,6 @@ import {
   repositoryLines,
   type ProjectRepositories,
   type RepositoryLine,
-  type RepositoryLinesRead,
   type RepositoryReading,
 } from "@t3tools/client-runtime/data/projections/project";
 import {
@@ -38,6 +37,7 @@ import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useMateNames } from "~/zerops/projectFlows";
+import { UNREAD_REPOSITORY_LINES } from "~/zerops/projectDoor";
 
 import type { RepositoryQuery } from "../settingsNext.logic";
 import { RepositoryPageLink } from "../SettingsSubPage";
@@ -46,11 +46,6 @@ import { codeRowLine, codeRowOpens, codeRepositories } from "./code.logic";
 import { SettingsRepositoryPage } from "./SettingsRepositoryPage";
 
 const UNREAD_READERS = Atom.make<PlaceReaders>({ stages: {}, repositories: {} });
-const NO_LINES = Atom.make<RepositoryLinesRead>({
-  read: "reading",
-  lines: [],
-  together: undefined,
-});
 const UNREAD_REPOSITORIES = Atom.make<ProjectRepositories>({
   all: undefined,
   shown: undefined,
@@ -107,7 +102,7 @@ export function CodeSection({
   const lines = useProjection(
     repositoryLines,
     orgId === null ? null : { orgId, appId: groupId, now },
-    NO_LINES,
+    UNREAD_REPOSITORY_LINES,
   );
   const lineOf = new Map(lines.lines.map((line, index) => [line.name, { line, index }]));
   const ordered = repos?.toSorted(

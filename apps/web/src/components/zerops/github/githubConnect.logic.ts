@@ -7,6 +7,7 @@
  * (`githubTrip`).
  */
 import type { RepoGovernanceRead } from "@t3tools/client-runtime/data";
+import type { RepositoryLine } from "@t3tools/client-runtime/data/projections/project";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import type {
@@ -17,11 +18,7 @@ import type {
 } from "~/zerops/useGitMirrorApps";
 
 import { APP_NAME_MAX, defaultAppName } from "../../settings/automationSettings.logic";
-import {
-  githubName,
-  mirrorDivergedSince,
-  remoteGithubAppId,
-} from "@t3tools/client-runtime/zerops/repoState";
+import { githubName, remoteGithubAppId } from "@t3tools/client-runtime/zerops/repoState";
 
 /** A repository's name, its `owner/` aside, lowercased: what "named like the code" compares. */
 const nameOf = (fullName: string) => fullName.split("/")[1]?.toLowerCase();
@@ -396,19 +393,24 @@ export const unsealedWords = (app: GitMirrorAppEntry) =>
 type ConnectStep = "connect" | "push" | "rules";
 
 /**
- * Once HQ shows the connection, a split history pauses it and the first push takes precedence.
- * A synced app remote waits for its rules reading. Both an answer and a failed read finish that
- * step, so the person can press Done even when GitHub or HQ could not answer.
+ * Once HQ shows the connection, the repository's line (`repositoryLines`, its row's one answer)
+ * leads: split mains pause it, and a remote GitHub no longer takes (archived, gone) or one stopped
+ * or paused for another reason is stopped, never pushing or in sync. Otherwise the first push takes
+ * precedence and a synced app remote waits for its rules reading. Both an answer and a failed read
+ * finish that step, so the person can press Done even when GitHub or HQ could not answer.
  */
 export function connectProgress(input: {
   readonly answered: boolean;
   readonly entry: RepoListEntry | undefined;
+  /** The repository's line as its row says it; `undefined` while it is read. */
+  readonly line: RepositoryLine | undefined;
   readonly syncedAt: string | null | undefined;
   readonly rules: RepoGovernanceRead | undefined;
-}): ConnectStep | "paused" | "done" {
+}): ConnectStep | "paused" | "stopped" | "done" {
   const remote = input.entry?.remote;
-  if (!input.answered || remote == null) return "connect";
-  if (mirrorDivergedSince(input.entry) !== undefined) return "paused";
+  if (!input.answered || remote == null || input.line === undefined) return "connect";
+  if (input.line.tone !== undefined)
+    return input.line.fix?.kind === "how-to-fix" ? "paused" : "stopped";
   if (input.syncedAt === null) return "push";
   if (
     remote.via === "app" &&

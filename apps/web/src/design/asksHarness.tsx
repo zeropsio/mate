@@ -984,6 +984,7 @@ function Mirror() {
               }
               key={pick}
               rules={undefined}
+              line={undefined}
               entry={{
                 role: "project",
                 name: MIRROR.repo,

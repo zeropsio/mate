@@ -7,7 +7,10 @@ import {
   projectRelease,
   mergedGate,
 } from "@t3tools/client-runtime/data";
-import type { ProjectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import type {
+  ProjectRepositories,
+  RepositoryLinesRead,
+} from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
 
 import { useAccountOrgId, useProjection } from "./accountData";
@@ -22,6 +25,12 @@ export const UNREAD_REPOSITORIES = Atom.make<ProjectRepositories>({
   all: undefined,
   shown: undefined,
   onGithub: undefined,
+});
+
+export const UNREAD_REPOSITORY_LINES = Atom.make<RepositoryLinesRead>({
+  read: "reading",
+  lines: [],
+  together: undefined,
 });
 
 /** The project's name as HQ holds it (`projectList`); `undefined` until HQ said it. */

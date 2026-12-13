@@ -61,7 +61,8 @@ const statusWord = (status: string) =>
  * runtime where no route is public. A database whose upgrade failed, or a worker no route reaches,
  * takes no page down; a serving runtime with FAIL in its status does, whatever the platform calls
  * it next. Stopped is the project stopped, or every serving runtime stopped: one stopped beside
- * another that serves still serves.
+ * another that serves still serves. A runtime serves only while ACTIVE: one in any other state
+ * (being created, deleted or restarted) says neither, so the stop is unknown, as a project's status is.
  */
 function stopServing(input: {
   readonly projectStatus: string | undefined;
@@ -89,9 +90,11 @@ function stopServing(input: {
     .filter((service) => /FAIL/u.test(service.status))
     .map((service) => service.hostname);
   if (failed.length > 0) return { kind: "down", services: failed };
-  return serving.every((service) => statusWord(service.status) === "STOPPED")
-    ? { kind: "stopped" }
-    : { kind: "serving" };
+  const words = serving.map((service) => statusWord(service.status));
+  if (words.every((word) => word === "STOPPED")) return { kind: "stopped" };
+  return words.every((word) => word === "ACTIVE" || word === "STOPPED")
+    ? { kind: "serving" }
+    : { kind: "unknown" };
 }
 
 export type ChipLabel = "prod" | "stage";

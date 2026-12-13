@@ -16,8 +16,7 @@
  * (`footerEnd`: its *Not now*).
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
-import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
-import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
+import { UNREAD_REPOSITORIES, UNREAD_REPOSITORY_LINES } from "~/zerops/projectDoor";
 import { useProjection } from "~/zerops/accountData";
 import { Failure } from "~/components/ui/failure";
 import { useAtomValue } from "@effect/atom-react";
@@ -48,6 +47,7 @@ import { useHqAddress } from "~/zerops/projectFlows";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
+import { useNowMs } from "~/zerops/useNowMs";
 import {
   type GitMirrorAppEntry,
   type GitMirrorApps,
@@ -65,6 +65,11 @@ import { PersonAvatar } from "../primitives";
 import { githubConnectLocation, mirrorAuthorityLine, mirrorGateLine } from "../gitMirror.logic";
 import { reconcileMirrorAsk } from "@t3tools/client-runtime/zerops/work/changeSheetWords";
 import { hostWords, remoteSyncedAt } from "@t3tools/client-runtime/zerops/repoState";
+import {
+  projectRepositories,
+  repositoryLines,
+  type RepositoryLine,
+} from "@t3tools/client-runtime/data/projections/project";
 import {
   connectProgress,
   freshNames,
@@ -148,6 +153,13 @@ export function GithubConnectPicker({
     UNREAD_REPOSITORIES,
   );
   const entry = repos?.find((each) => each.name === repo);
+  // The repository's line as its row says it: the connect's steps end where it says they stop.
+  const now = useNowMs(entry?.remote != null);
+  const line = useProjection(
+    repositoryLines,
+    orgId === null ? null : { orgId, appId: project, now },
+    UNREAD_REPOSITORY_LINES,
+  ).lines.find((each) => each.name === repo);
   const mates = useFixMates({ projectId: project, groupId: project });
   const people = useAtomValue(shownHqPersonFactsAtom);
   const recoveryMate = mates.find(({ mateProjectId }) => people[mateProjectId]?.mine === true);
@@ -297,6 +309,7 @@ export function GithubConnectPicker({
       density={density}
       footerEnd={footerEnd}
       entry={entry}
+      line={line}
       rules={rules}
       fresh={freshNames(apps, before)}
       installing={mirror.installing}
@@ -404,6 +417,8 @@ export interface GithubConnectPickerViewProps {
   readonly apps: GitMirrorApps;
   /** The code repository's record; `undefined` while it is read. */
   readonly entry: RepoListEntry | undefined;
+  /** Its line as its row says it (`repositoryLines`); `undefined` while it is read. */
+  readonly line: RepositoryLine | undefined;
   readonly rules: RepoGovernanceRead | undefined;
   /** The org apps the project's other repositories go through, most used first. */
   readonly usedApps: ReadonlyArray<number>;
@@ -530,6 +545,7 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
             answered: true,
             rules: props.rules,
             entry,
+            line: props.line,
             syncedAt: entry === undefined ? undefined : remoteSyncedAt(entry),
           });
   const pressWords = press.kind === "refused" || press.kind === "unconfirmed" ? press.words : null;
@@ -1531,6 +1547,55 @@ function progressStep(
       card: (
         <>
           {recover}
+          {done}
+          {open}
+        </>
+      ),
+    };
+  }
+  if (progress === "stopped" && input.line !== undefined) {
+    // The row's own line: what stopped it, then its fix (`Archived on GitHub · … Unarchive it`).
+    const [head, ...why] = input.line.text.split(" · ");
+    const open = (
+      <Button
+        render={<a href={href} rel="noreferrer" target="_blank" />}
+        size={size}
+        variant="secondary"
+      >
+        {sent.app === null ? `Open on ${hostWords(sent.target)}` : "Open on GitHub"}
+      </Button>
+    );
+    const done =
+      actions.onConnected === undefined ? null : (
+        <Button onClick={actions.onConnected} size={size}>
+          Done
+        </Button>
+      );
+    return {
+      body: (
+        <div className="grid justify-items-start gap-2.5 pt-3" data-github-connect-stopped="">
+          <p className="text-body">
+            <Badge dot tone={input.line.tone ?? "warning"}>
+              {head}
+            </Badge>
+          </p>
+          <p className="text-title font-medium">
+            {repo} is connected, and Mate isn't pushing there
+          </p>
+          <Text render={<p />} variant="description">
+            <span className="font-mono text-foreground">{shownAs}</span>
+            {why.length === 0 ? null : `: ${why.join(" · ")}.`}
+          </Text>
+        </div>
+      ),
+      foot: (
+        <>
+          {open}
+          {done}
+        </>
+      ),
+      card: (
+        <>
           {done}
           {open}
         </>

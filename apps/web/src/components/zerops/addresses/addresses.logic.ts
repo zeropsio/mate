@@ -35,10 +35,10 @@ const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
 
 /** A domain name, or a wildcard over one (`*.shop.com`, every subdomain of shop.com). */
 function isDomainName(name: string): boolean {
-  if (name.startsWith("*.")) return isDomainName(name.slice(2));
-  const labels = name.split(".");
+  const plain = name.startsWith("*.") ? name.slice(2) : name;
+  const labels = plain.split(".");
   return (
-    name.length <= 253 &&
+    plain.length <= 253 &&
     labels.length >= 2 &&
     labels.every((label) => LABEL.test(label)) &&
     /^(?:[a-z]{2,63}|xn--[a-z0-9-]+)$/u.test(labels.at(-1) ?? "")

@@ -11,6 +11,7 @@
  * Fixtures only. Nothing here ships — `design-github.html` is not `index.html`, and no route
  * imports this module.
  */
+import { repositoryLinesOf } from "@t3tools/client-runtime/data/repositoryLines";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { StrictMode, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -373,7 +374,7 @@ function Upkeep({ kind }: { readonly kind: string }) {
   );
 }
 
-const PICKER: Omit<GithubConnectPickerViewProps, "apps"> = {
+const PICKER: Omit<GithubConnectPickerViewProps, "apps" | "line"> = {
   project: "tea",
   projectName: "Tea Shop",
   repo: "tea-shop",
@@ -432,7 +433,18 @@ const SILENT: GitMirrorApps = {
   installations: OTHERS,
 };
 
-function pickerFor(dialog: string): GithubConnectPickerViewProps | null {
+/** The repository's line as the project's door says it for the fixture's record. */
+const lineOf = (record: RepoListEntry | undefined) =>
+  record === undefined
+    ? undefined
+    : repositoryLinesOf([{ ...record, github: null }], {
+        now: Date.now(),
+        apps: null,
+        orgName: undefined,
+        offered: true,
+      }).lines[0];
+
+function pickerFor(dialog: string): Omit<GithubConnectPickerViewProps, "line"> | null {
   switch (dialog) {
     case "today":
       return { ...PICKER, apps: TODAY };
@@ -508,6 +520,21 @@ function pickerFor(dialog: string): GithubConnectPickerViewProps | null {
         rules: { kind: "read", governance: "no_ruleset" },
         initial: { sent: SENT },
       };
+    // Connected to a repository archived on GitHub: HQ marks it lost and never pushes there.
+    case "archived":
+      return {
+        ...PICKER,
+        apps: TWO_APPS,
+        entry: entry("tea-shop", {
+          remote: remote("https://github.com/octo-dev/tea-shop.git", {
+            via: "app",
+            githubAppId: 202,
+            invalidSince: ago(0),
+            githubState: "archived",
+          }),
+        }),
+        initial: { sent: SENT },
+      };
     // Connected to a repository that was ahead: HQ found the mains apart and moves neither.
     case "paused":
       return {
@@ -537,7 +564,7 @@ function Harness() {
               <DialogTitle>Connect tea-shop to GitHub</DialogTitle>
               <DialogDescription>{connectLeadLine("tea-shop")}</DialogDescription>
             </DialogHeader>
-            <GithubConnectPickerView {...picker} />
+            <GithubConnectPickerView {...picker} line={lineOf(picker.entry)} />
           </DialogPopup>
         </Dialog>
       )}

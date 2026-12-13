@@ -89,3 +89,32 @@ const failedDeployChip = (releaseFailed: boolean) =>
 it("PJ295: Production's chip says failed only where HQ says its last release ended without landing, as Overview reads it; breaks: a production whose last release landed wears an amber failed chip in the menu because a platform deploy on it failed, while Overview says nothing failed", () => {
   expect([failedDeployChip(false), failedDeployChip(true)]).toEqual(["ok", "failed"]);
 });
+
+const productionRuntime = (status: string) =>
+  applicationPlaceFacts({
+    flow: {
+      production: { kind: "deploy-failed", stop: failedDeploy, line: "", candidate: undefined },
+      stages: [],
+      creatingStages: [],
+      main: NO_MAIN,
+    },
+    itemOf: () => ({
+      status: "ACTIVE",
+      services: { deployedAt: undefined, statuses: [{ hostname: "app", status, runtime: true }] },
+    }),
+    nameOf: (stop) => stop.name,
+    deploymentOf: () => undefined,
+    releases: { releasesRead: "answered", releases: [] },
+    releaseFailed: false,
+    untold: [],
+  }).production?.state;
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts |     : { kind: "unknown" }; →     : { kind: "serving" };
+it("PJ-RUNTIMESTATE: Production reads healthy only while the runtime serving it is ACTIVE; one the platform is deleting, creating or has nothing deployed on says no state; breaks: a Production runtime being deleted outside Mate wears a green healthy chip", () => {
+  expect(["ACTIVE", "DELETING", "CREATING", "READY_TO_DEPLOY"].map(productionRuntime)).toEqual([
+    "ok",
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});

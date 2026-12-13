@@ -556,7 +556,7 @@ function overviewFixture(
   };
 }
 
-function stoppedOverview(search: SettingsSearch = {}) {
+function stoppedOverview(search: SettingsSearch = {}, prodStatus = "CONTAINER_FAILED") {
   const id = "harbor";
   const name = "Harbor shop";
   const prod = "harbor-production";
@@ -634,7 +634,7 @@ function stoppedOverview(search: SettingsSearch = {}) {
       "Production",
       "production",
       ["harbor.shop", "checkout.harbor.shop", "www.harbor.shop", "api.harbor.shop"],
-      "CONTAINER_FAILED",
+      prodStatus,
       id,
       name,
     ),
@@ -672,7 +672,7 @@ function stoppedOverview(search: SettingsSearch = {}) {
       ],
       services: [
         {
-          ...projectFixtureWeb(prod, "CONTAINER_FAILED"),
+          ...projectFixtureWeb(prod, prodStatus),
           activeAppVersion: { id: sha, name: `${version.name} ${version.commit}`, source: "GIT" },
         },
         projectFixtureWeb(stage),
@@ -1032,6 +1032,8 @@ export const projectHomeFixtures = {
   "overview-wizzard": wizzard({}),
   "overview-unpriced": unpricedTokens(wizzard({})),
   "overview-harbor": stoppedOverview(),
+  // Its Production's runtime is being deleted outside Mate: no state is said, never healthy.
+  "overview-harbor-deleting": stoppedOverview({}, "DELETING"),
   // Finch's settings in a project whose current Mate is otherwise Juno, the viewer's own.
   "mate-harbor": stoppedOverview({ tab: "mates", mate: "harbor-finch" }),
   "mate-harbor-tools": stoppedOverview({ tab: "mates", mate: "harbor-finch", sub: "tools" }),
