@@ -10,6 +10,7 @@ import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { createContext, type ReactNode, use, useMemo, useRef, useState } from "react";
 
+import { AssetImage } from "~/assets/AssetImage";
 import { useMateImage } from "~/assets/MateImages";
 import type { ChatMessage } from "~/types";
 import { useRightPanelStore } from "../../rightPanelStore";
@@ -19,8 +20,11 @@ import { Button } from "../ui/button";
 import { AskCard, AskFooter, type AskStep, AskSteps } from "./AskCard";
 import type { AskState } from "./ask.logic";
 import {
+  PICTURE_CANVAS_RATIOS,
   PICTURE_CANVASES,
+  PICTURE_SHAPES,
   PICTURE_TOOLS,
+  type PictureAnswer,
   type PictureAsk,
   fileNameOf,
   parsePictureAsk,
@@ -36,8 +40,8 @@ import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { Fact, Facts } from "~/components/ui/facts";
 
 interface PictureAskScope {
-  /** The steps each ask has had answered (`pictureAnswersOf`). */
-  readonly answers: ReadonlyMap<string, ReadonlySet<number>>;
+  /** What each ask has had answered, step by step (`pictureAnswersOf`). */
+  readonly answers: ReadonlyMap<string, ReadonlyMap<number, PictureAnswer>>;
   /** The asks the person moved past (`pictureAsksPassed`). */
   readonly passed: ReadonlySet<string>;
   /** Sends an answer's pictures with its words; `null` where the conversation takes none. */
@@ -52,8 +56,8 @@ export const PictureAskContext = createContext<PictureAskScope>({
   mate: undefined,
 });
 
-const NO_STEPS: ReadonlySet<number> = new Set();
-const NO_ANSWERS: ReadonlyMap<string, ReadonlySet<number>> = new Map();
+const NO_STEPS: ReadonlyMap<number, PictureAnswer> = new Map();
+const NO_ANSWERS: ReadonlyMap<string, ReadonlyMap<number, PictureAnswer>> = new Map();
 const NO_KEYS: ReadonlySet<string> = new Set();
 
 /**
@@ -62,13 +66,20 @@ const NO_KEYS: ReadonlySet<string> = new Set();
  * cards draw only then.
  */
 export function usePictureAsks(messages: ReadonlyArray<ChatMessage> | undefined): {
-  readonly answers: ReadonlyMap<string, ReadonlySet<number>>;
+  readonly answers: ReadonlyMap<string, ReadonlyMap<number, PictureAnswer>>;
   readonly passed: ReadonlySet<string>;
 } {
   const answers = useMemo(() => pictureAnswersOf(messages ?? []), [messages]);
   const passed = useMemo(() => pictureAsksPassed(messages ?? []), [messages]);
+  // A step's picture counts once its address is known: the card shows it then.
   const identity = [
-    [...answers].map(([key, steps]) => `${key}:${[...steps].toSorted((a, b) => a - b).join(",")}`),
+    [...answers].map(
+      ([key, steps]) =>
+        `${key}:${[...steps]
+          .toSorted(([a], [b]) => a - b)
+          .map(([step, answer]) => `${step}${answer.url === undefined ? "" : "+"}`)
+          .join(",")}`,
+    ),
     [...passed].toSorted(),
   ].join("|");
   const [held, hold] = useState({ identity: "", answers: NO_ANSWERS, passed: NO_KEYS });
@@ -192,6 +203,8 @@ function PictureAskCard({
     >
       {live ? (
         <PictureAskBody answered={answered} ask={ask} next={next} threadRef={threadRef} />
+      ) : state.kind === "done" ? (
+        <SentPictures answered={answered} />
       ) : null}
     </AskCard>
   );
@@ -217,11 +230,11 @@ function PictureAskBody({
   threadRef,
 }: {
   readonly ask: PictureAsk;
-  readonly answered: ReadonlySet<number>;
+  readonly answered: ReadonlyMap<number, PictureAnswer>;
   readonly next: number | undefined;
   readonly threadRef: ScopedThreadRef;
 }) {
-  const picture = (path: string, size: "sm" | "lg") => (
+  const picture = (path: string, size: "sm" | "lg" | "canvas") => (
     <AskPicture
       environmentId={threadRef.environmentId}
       path={path}
@@ -229,7 +242,6 @@ function PictureAskBody({
       threadId={threadRef.threadId}
     />
   );
-  const goesTo = ask.target === undefined ? [] : [{ label: "Goes to", value: ask.target }];
   switch (ask.kind) {
     case "generate":
       return (
@@ -238,11 +250,10 @@ function PictureAskBody({
           <PictureFacts
             picture={ask.styleLike === undefined ? null : picture(ask.styleLike, "lg")}
             rows={[
-              { label: "Shape", value: ask.shape },
+              { label: "Shape", value: PICTURE_SHAPES[ask.shape] },
               ...(ask.styleLike === undefined
                 ? []
-                : [{ label: "Matches", value: fileNameOf(ask.styleLike) }]),
-              ...goesTo,
+                : [{ label: "Looks like", value: fileNameOf(ask.styleLike) }]),
             ]}
           />
         </>
@@ -263,10 +274,7 @@ function PictureAskBody({
       }));
       return (
         <>
-          <PictureFacts
-            picture={null}
-            rows={[{ label: "Edit", value: PICTURE_TOOLS[ask.tool] }, ...goesTo]}
-          />
+          <PictureFacts picture={null} rows={[{ label: "Edit", value: PICTURE_TOOLS[ask.tool] }]} />
           <AskSteps steps={steps} />
         </>
       );
@@ -275,7 +283,13 @@ function PictureAskBody({
       return (
         <>
           <PictureFacts
-            picture={ask.startWith === undefined ? null : picture(ask.startWith, "lg")}
+            picture={
+              ask.canvas === undefined && ask.startWith === undefined ? null : (
+                <DesignCanvas canvas={ask.canvas}>
+                  {ask.startWith === undefined ? null : picture(ask.startWith, "canvas")}
+                </DesignCanvas>
+              )
+            }
             rows={[
               ...(ask.canvas === undefined
                 ? []
@@ -283,10 +297,6 @@ function PictureAskBody({
               ...(ask.startWith === undefined
                 ? []
                 : [{ label: "Starts with", value: fileNameOf(ask.startWith) }]),
-              ...(ask.templates === undefined
-                ? []
-                : [{ label: "Templates", value: `“${ask.templates}”` }]),
-              ...goesTo,
             ]}
           />
           {ask.words === undefined ? null : (
@@ -365,14 +375,24 @@ function AskPicture({
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly path: string;
-  readonly size: "sm" | "lg";
+  /** A 32 or 72 px square, or the whole picture filling a design's canvas (`DesignCanvas`). */
+  readonly size: "sm" | "lg" | "canvas";
 }) {
   const { url } = useMateImage({
     environmentId,
     resource: { _tag: "media-file", threadId, path },
-    // Twice the pixels it is drawn at: 32 or 72 px.
-    rendition: size === "sm" ? { width: 64, height: 64 } : { width: 144, height: 144 },
+    // Twice the pixels it is drawn at: 32, 72 or 136 px.
+    rendition:
+      size === "sm"
+        ? { width: 64, height: 64 }
+        : size === "lg"
+          ? { width: 144, height: 144 }
+          : { width: 272, height: 272 },
   });
+  if (size === "canvas")
+    return url === undefined ? null : (
+      <img alt={fileNameOf(path)} className="size-full rounded-mark object-contain" src={url} />
+    );
   return (
     <PictureFrame
       className={size === "sm" ? "inline-block size-8 shrink-0" : "inline-block size-18 shrink-0"}
@@ -384,3 +404,67 @@ function AskPicture({
     </PictureFrame>
   );
 }
+
+/** The design's room in its canvas's shape, the picture it starts with placed in it. */
+function DesignCanvas({
+  canvas,
+  children,
+}: {
+  readonly canvas: keyof typeof PICTURE_CANVASES | undefined;
+  readonly children: ReactNode;
+}) {
+  const ratio = canvas === undefined ? 1 : PICTURE_CANVAS_RATIOS[canvas];
+  return (
+    <PictureFrame
+      className="shrink-0"
+      size="control"
+      style={{
+        width: Math.round(Math.min(CANVAS_WIDTH, CANVAS_HEIGHT * ratio)),
+        aspectRatio: ratio,
+      }}
+    >
+      {/* The picture placed on the canvas, whole, the canvas showing around it. */}
+      <span className="flex size-full p-1.5">{children}</span>
+    </PictureFrame>
+  );
+}
+
+/** The design's room: at most 136 px wide and 72 px tall. */
+const CANVAS_WIDTH = 136;
+const CANVAS_HEIGHT = 72;
+
+/** What the person sent, step by step: the card keeps its pictures once its presses are gone. */
+function SentPictures({ answered }: { readonly answered: ReadonlyMap<number, PictureAnswer> }) {
+  const sent = [...answered].toSorted(([a], [b]) => a - b);
+  return (
+    <div className="flex min-w-0 flex-wrap gap-2">
+      {sent.map(([step, answer]) => (
+        <SentPicture answer={answer} key={step} />
+      ))}
+    </div>
+  );
+}
+
+/** A sent picture 56 px tall in its own shape, a square while its shape is unknown. */
+function SentPicture({ answer }: { readonly answer: PictureAnswer }) {
+  const ratio =
+    answer.width === undefined || answer.height === undefined ? 1 : answer.width / answer.height;
+  return (
+    <PictureFrame
+      className="h-14 shrink-0"
+      size="control"
+      style={{ width: Math.round(Math.min(SENT_HEIGHT * 3, SENT_HEIGHT * ratio)) }}
+    >
+      {answer.url === undefined ? null : (
+        <AssetImage
+          alt=""
+          className="size-full object-cover"
+          src={answer.url}
+          underlay={answer.underlay}
+        />
+      )}
+    </PictureFrame>
+  );
+}
+
+const SENT_HEIGHT = 56;

@@ -1,13 +1,16 @@
 /**
  * An Adobe Express design's address in a conversation, drawn as the design it names and the way to
- * continue it here: the Express tab beside the conversation opens on it. A link the app cannot take
- * (Express off, no conversation, not a design's address) renders unchanged.
+ * continue it here: the Express tab beside the conversation opens on it. Inside a sentence it is
+ * the sentence's words with Express's mark, so the sentence reads on; standing alone it is the
+ * design's card. A link the app cannot take (Express off, no conversation, not a design's address)
+ * renders unchanged.
  */
 import { PanelRightIcon } from "lucide-react";
 import { useContext, type ReactNode } from "react";
 
 import { useMateImage } from "~/assets/MateImages";
 import { AppLinkContext } from "../ServiceBrowserLink";
+import { InlineButton } from "../ui/button";
 import { Row } from "../ui/row";
 import { ExpressMark } from "./ExpressMark";
 import { expressDesignId } from "./expressOpen";
@@ -34,8 +37,30 @@ export function ExpressDesignLinkChip({
   const open = href === undefined || documentId === null ? null : (openInApp?.(href) ?? null);
   // Only a design's address reads pictures: every other link renders back without a subscription.
   if (open === null || documentId === null || href === undefined) return children;
+  if (words !== undefined)
+    return (
+      <InlineButton
+        data-express-design-chip
+        onClick={(event) => {
+          if (!plainPress(event)) return;
+          event.preventDefault();
+          open();
+        }}
+        render={<a href={href} rel="noopener noreferrer" target="_blank" />}
+        tone="token"
+      >
+        {/* The words' size, centred on their capitals, as a token's glyph stands. */}
+        <ExpressMark className="me-1 inline size-[1em] rounded-mark align-[-0.14em]" />
+        {words}
+      </InlineButton>
+    );
   return <ExpressDesignCard documentId={documentId} href={href} open={open} words={words} />;
 }
+
+/** A press that is not asking the browser for a new tab or window. */
+const plainPress = (
+  event: { button: number } & Record<"metaKey" | "ctrlKey" | "shiftKey" | "altKey", boolean>,
+) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
 function ExpressDesignCard({
   documentId,
@@ -97,14 +122,7 @@ function ExpressDesignCard({
           <a
             href={href}
             onClick={(event) => {
-              if (
-                event.button !== 0 ||
-                event.metaKey ||
-                event.ctrlKey ||
-                event.shiftKey ||
-                event.altKey
-              )
-                return;
+              if (!plainPress(event)) return;
               event.preventDefault();
               open();
             }}

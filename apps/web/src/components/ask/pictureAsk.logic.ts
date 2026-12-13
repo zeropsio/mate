@@ -10,8 +10,14 @@ import { oneOrMany } from "@t3tools/shared/listWords";
 import type { ChatMessage } from "~/types";
 import { askKeyOf } from "./ask.logic";
 
-export type PictureShape = "square" | "portrait" | "landscape" | "widescreen";
-const SHAPES: ReadonlySet<string> = new Set(["square", "portrait", "landscape", "widescreen"]);
+/** The shapes a picture from words can have, and the words the card says. */
+export const PICTURE_SHAPES = {
+  square: "Square",
+  portrait: "Portrait",
+  landscape: "Landscape",
+  widescreen: "Widescreen",
+} as const;
+export type PictureShape = keyof typeof PICTURE_SHAPES;
 
 /** The editing tools an edit can open on, in Adobe's names, and the words the card says. */
 export const PICTURE_TOOLS = {
@@ -34,6 +40,14 @@ export const PICTURE_CANVASES = {
   logo: "Logo, 500 × 500",
 } as const;
 export type PictureCanvas = keyof typeof PICTURE_CANVASES;
+
+/** Each canvas's width over its height: the card draws the design's room in its shape. */
+export const PICTURE_CANVAS_RATIOS: Readonly<Record<PictureCanvas, number>> = {
+  "link-preview": 1200 / 630,
+  "page-banner": 1920 / 640,
+  "email-header": 600 / 200,
+  logo: 1,
+};
 
 /** An edit names a handful of pictures, one press each. */
 const MOST_PICTURES = 12;
@@ -107,10 +121,7 @@ export function parsePictureAsk(source: string): PictureAsk | null {
     case "generate": {
       const prompt = text(fields.prompt);
       if (prompt === undefined) return null;
-      const shape =
-        typeof fields.shape === "string" && SHAPES.has(fields.shape)
-          ? (fields.shape as PictureShape)
-          : "landscape";
+      const shape = isKey(PICTURE_SHAPES, fields.shape) ? fields.shape : "landscape";
       return { ...head, kind: "generate", prompt, shape, styleLike: text(fields.styleLike) };
     }
     case "edit": {
@@ -175,53 +186,83 @@ type PictureAnswerSource =
   | { readonly kind: "express"; readonly prompt: string | undefined }
   | { readonly kind: "upload" };
 
-/** The words sent with an answer's picture: what it is, where it goes, what it came from. */
+/**
+ * The words sent with an answer's picture, which the person's message shows as theirs: what it is
+ * and what it came from, in their words. Where it goes and which file it replaces are the Mate's
+ * own ask, which the picture's name points to (`pictureAnswerName`).
+ */
 export function pictureAnswerWords(
   ask: PictureAsk,
   step: number,
   source: PictureAnswerSource,
 ): string {
   const from = source.kind === "express" ? " from Adobe Express" : "";
-  const target = ask.target === undefined ? "" : ` It goes to ${ask.target}.`;
   switch (ask.kind) {
     case "generate": {
       const prompt =
         source.kind === "express" && source.prompt !== undefined && source.prompt !== ask.prompt
           ? ` I changed the prompt to: ${source.prompt}`
           : "";
-      return `Here's the picture for “${ask.title}”${from}.${target}${prompt}`;
+      return `Here's the picture for “${ask.title}”${from}.${prompt}`;
     }
     case "edit": {
       const picture = ask.pictures[step] ?? "";
       const count = oneOrMany(ask.pictures.length, "", ` (${step + 1} of ${ask.pictures.length})`);
-      return `Here's ${fileNameOf(picture)}${from}, edited: ${PICTURE_TOOLS[ask.tool].toLowerCase()}${count}. Its source is ${picture}.${target}`;
+      return `Here's ${fileNameOf(picture)}${from}, edited: ${PICTURE_TOOLS[ask.tool].toLowerCase()}${count}.`;
     }
     case "design":
-      return `Here's the design for “${ask.title}”${from}.${target}`;
+      return `Here's the design for “${ask.title}”${from}.`;
   }
 }
 
-// A conversation's messages keep their identity until they change: only a changed one is read again.
-const read = new WeakMap<ChatMessage, ReadonlyArray<{ key: string; step: number }>>();
+/**
+ * A picture the person sent for a step, as the card shows it: its address (the Mate's copy, as the
+ * person's message shows it), the sending browser's own copy under it until that loads, its size.
+ */
+export interface PictureAnswer {
+  readonly url: string | undefined;
+  readonly underlay: string | undefined;
+  readonly width: number | undefined;
+  readonly height: number | undefined;
+}
 
-/** The steps each ask has had answered in a conversation, by the pictures the person sent. */
+interface StepAnswer extends PictureAnswer {
+  readonly key: string;
+  readonly step: number;
+}
+
+// A conversation's messages keep their identity until they change: only a changed one is read again.
+const read = new WeakMap<ChatMessage, ReadonlyArray<StepAnswer>>();
+
+/** What each ask has had answered in a conversation, step by step: the pictures the person sent. */
 export function pictureAnswersOf(
   messages: ReadonlyArray<ChatMessage>,
-): ReadonlyMap<string, ReadonlySet<number>> {
-  const answers = new Map<string, Set<number>>();
+): ReadonlyMap<string, ReadonlyMap<number, PictureAnswer>> {
+  const answers = new Map<string, Map<number, PictureAnswer>>();
   for (const message of messages) {
     if (message.role !== "user") continue;
     let answered = read.get(message);
     if (answered === undefined) {
-      answered = (message.attachments ?? []).flatMap((attachment) => {
+      answered = (message.attachments ?? []).flatMap((attachment): StepAnswer[] => {
         const answer = pictureAnswerOf(attachment.name);
-        return answer === null ? [] : [answer];
+        if (answer === null) return [];
+        // Only a picture has an address and a size: an answer's file stands as a picture's room.
+        const picture = "previewUrl" in attachment ? attachment : undefined;
+        return [
+          {
+            ...answer,
+            url: picture?.previewUrl,
+            underlay: picture?.localPreviewUrl,
+            width: picture?.width,
+            height: picture?.height,
+          },
+        ];
       });
       read.set(message, answered);
     }
-    for (const { key, step } of answered) {
-      const steps = answers.get(key) ?? new Set<number>();
-      steps.add(step);
+    for (const { key, step, ...answer } of answered) {
+      const steps = answers.get(key) ?? new Map<number, PictureAnswer>();
+      steps.set(step, answer);
       answers.set(key, steps);
     }
   }
