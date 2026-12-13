@@ -354,6 +354,7 @@ export function environmentProjectRef(input: {
   );
 }
 
+// oxlint-disable-next-line t3code/account-memory-owner -- the atom family's key table: the ref each topology atom was made for, read only by that atom; an evicted key would break a mounted atom
 const topologyProjects = new Map<string, ProjectRef>();
 
 const projectTopologies = Atom.family((key: string) =>

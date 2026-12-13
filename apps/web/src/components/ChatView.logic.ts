@@ -3,7 +3,7 @@ import { isTransportConnectionErrorMessage } from "@t3tools/client-runtime/error
 import { MATE_READ_ACCESS_LINE } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { SentAsk } from "@t3tools/client-runtime/data";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
-import { onAccountLifetimeClose } from "../zerops/accountLifetime";
+import { accountMemory } from "../zerops/accountMemory";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
   type EnvironmentId,
@@ -145,8 +145,9 @@ type HeldThreadTimeline<T extends readonly unknown[]> = {
 
 const MAX_REMEMBERED_THREAD_TIMELINES = 16;
 
-let rememberedThreadTimelines = new Map<string, HeldThreadTimeline<readonly unknown[]>>();
-let rememberedThreadTimelineOrder: string[] = [];
+const rememberedThreadTimelines = accountMemory<string, HeldThreadTimeline<readonly unknown[]>>(
+  MAX_REMEMBERED_THREAD_TIMELINES,
+);
 
 export function rememberReadyThreadTimeline<T extends readonly unknown[]>(
   held: HeldThreadTimeline<T>,
@@ -155,16 +156,6 @@ export function rememberReadyThreadTimeline<T extends readonly unknown[]>(
     return;
   }
   rememberedThreadTimelines.set(held.threadKey, held);
-  rememberedThreadTimelineOrder = [
-    ...rememberedThreadTimelineOrder.filter((key) => key !== held.threadKey),
-    held.threadKey,
-  ];
-  while (rememberedThreadTimelineOrder.length > MAX_REMEMBERED_THREAD_TIMELINES) {
-    const evicted = rememberedThreadTimelineOrder.shift();
-    if (evicted !== undefined) {
-      rememberedThreadTimelines.delete(evicted);
-    }
-  }
 }
 
 export function peekRememberedThreadTimeline<T extends readonly unknown[]>(
@@ -175,12 +166,6 @@ export function peekRememberedThreadTimeline<T extends readonly unknown[]>(
   }
   return (rememberedThreadTimelines.get(threadKey)?.entries as T | undefined) ?? null;
 }
-
-export function resetHeldThreadTimeline(): void {
-  rememberedThreadTimelines = new Map();
-  rememberedThreadTimelineOrder = [];
-}
-onAccountLifetimeClose(resetHeldThreadTimeline);
 
 export function resolveThreadSwitchTimeline<T extends readonly unknown[]>(input: {
   loading: boolean;
@@ -740,8 +725,9 @@ export function buildExpiredTerminalContextToastCopy(
 // Git status for a checkout arrives after the composer paints, and the branch
 // strip mounts on the assumption that a project is a Git repo. Without a
 // memory, a non-Git project would mount the strip and drop it on every visit.
-// Keyed by environment and checkout for the session; never persisted.
-const sessionCheckoutIsRepo = new Map<string, boolean>();
+// Keyed by environment and checkout for the account's session; never persisted.
+const CHECKOUTS_KEPT = 200;
+const sessionCheckoutIsRepo = accountMemory<string, boolean>(CHECKOUTS_KEPT);
 
 function checkoutIsRepoKey(environmentId: EnvironmentId, cwd: string): string {
   return JSON.stringify([environmentId, cwd]);

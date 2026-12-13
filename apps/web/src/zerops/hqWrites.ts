@@ -5,6 +5,7 @@
  */
 import type { HqWrites } from "@t3tools/client-runtime/data";
 
+// oxlint-disable-next-line t3code/account-memory-owner -- a registry its holder releases on unmount (holdHqWrites), not a memory of a reply
 const held = new Map<string, { readonly writes: HqWrites; readonly hqProjectId: string | null }>();
 
 /** Holds an organization's HQ writes; answers their release. */

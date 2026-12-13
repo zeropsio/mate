@@ -9,10 +9,12 @@ import type { AgentPanelModel } from "@t3tools/client-runtime/state/subagentRunt
 
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 
+import { accountMemory } from "~/zerops/accountMemory";
+
 /** Conversations whose model is kept: a few, the ones open now. */
 const KEPT_CONVERSATIONS = 8;
 
-const keptByConversation = new Map<string, AgentPanelModel>();
+const keptByConversation = accountMemory<string, AgentPanelModel>(KEPT_CONVERSATIONS);
 
 export function keptAgentPanelModel(
   conversationKey: string | null,
@@ -21,11 +23,6 @@ export function keptAgentPanelModel(
   if (conversationKey === null) return model;
   const kept = keptByConversation.get(conversationKey);
   if (kept !== undefined && sameValue(kept, model)) return kept;
-  keptByConversation.delete(conversationKey);
   keptByConversation.set(conversationKey, model);
-  if (keptByConversation.size > KEPT_CONVERSATIONS) {
-    const oldest = keptByConversation.keys().next().value;
-    if (oldest !== undefined) keptByConversation.delete(oldest);
-  }
   return model;
 }

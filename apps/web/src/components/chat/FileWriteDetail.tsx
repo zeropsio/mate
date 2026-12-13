@@ -14,6 +14,7 @@ import { Fragment, type ReactNode, use, useEffect, useEffectEvent, useState } fr
 
 import { InlineButton } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
+import { accountMemory } from "~/zerops/accountMemory";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { threadFileWritesCommands } from "../../state/threadFileWritesCommands";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -24,8 +25,8 @@ import { TimelineRowCtx } from "./timelineContext";
 const META = "text-line";
 
 /** What each call wrote, by thread and call: a row opened again draws at once. */
-const written = new Map<string, ReadonlyArray<FileWrite>>();
 const WRITTEN_KEPT = 200;
+const written = accountMemory<string, ReadonlyArray<FileWrite>>(WRITTEN_KEPT);
 
 function keyOf(threadRef: ScopedThreadRef, callId: string): string {
   return `${scopedThreadKey(threadRef)}|${callId}`;
@@ -41,9 +42,7 @@ function remembered(
 }
 
 function remember(threadRef: ScopedThreadRef, callId: string, writes: ReadonlyArray<FileWrite>) {
-  written.delete(keyOf(threadRef, callId));
   written.set(keyOf(threadRef, callId), writes);
-  if (written.size > WRITTEN_KEPT) written.delete(written.keys().next().value!);
 }
 
 type Asked =

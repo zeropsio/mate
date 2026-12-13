@@ -6,6 +6,7 @@ import dateWordsOwner from "./rules/date-words-owner.ts";
 import listWordsOwner from "./rules/list-words-owner.ts";
 import toneMeaning from "./rules/tone-meaning.ts";
 import clockOwner from "./rules/clock-owner.ts";
+import accountMemoryOwner from "./rules/account-memory-owner.ts";
 import portedZoneBoundary from "./rules/ported-zone-boundary.ts";
 import zcpVerbList from "./rules/zcp-verb-list.ts";
 import noOldProductName from "./rules/no-old-product-name.ts";
@@ -78,6 +79,7 @@ export default definePlugin({
     "list-words-owner": listWordsOwner,
     "tone-meaning": toneMeaning,
     "clock-owner": clockOwner,
+    "account-memory-owner": accountMemoryOwner,
     "ported-zone-boundary": portedZoneBoundary,
     "zcp-verb-list": zcpVerbList,
     "no-old-product-name": noOldProductName,

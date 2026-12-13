@@ -18,6 +18,7 @@ const MAX_CACHED_RENDERS = 64;
 // Keyed by theme and the full source, so distinct diagrams never share an entry.
 const renderCache = new Map<string, Promise<MermaidRenderResult>>();
 // What each key settled to, read synchronously so a remount paints its diagram at once.
+// oxlint-disable-next-line t3code/account-memory-owner -- the page's own drawing of a diagram source, no server fact; bounded with renderCache by MAX_CACHED_RENDERS
 const settledRenders = new Map<string, MermaidRenderResult>();
 
 // Mermaid is ~1MB, so it and its sanitizer load only once a diagram is shown.
