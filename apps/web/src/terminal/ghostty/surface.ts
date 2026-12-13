@@ -1458,7 +1458,7 @@ export class GhosttyTerminalSurface {
     }
     if (event.button === 1 && isMiddleClickPastePlatform()) {
       // Left uncancelled on purpose: cancelling pointerdown drops the
-      // compatibility mousedown, which is what activates a split pane.
+      // compatibility mousedown, whose handler stops autoscroll.
       this.pasteTerminalSelection();
       return;
     }
@@ -1796,8 +1796,7 @@ export class GhosttyTerminalSurface {
   }
 
   private readonly onMouseDown = (event: MouseEvent) => {
-    // Cancelling the middle button here stops autoscroll while still letting
-    // the event bubble to the drawer handler that activates a split pane.
+    // Cancelling the middle button here stops autoscroll.
     if (event.button === 0 || (event.button === 1 && isMiddleClickPastePlatform())) {
       event.preventDefault();
     }

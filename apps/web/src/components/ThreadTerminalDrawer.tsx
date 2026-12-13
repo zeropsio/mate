@@ -1781,7 +1781,8 @@ export default function ThreadTerminalDrawer({
                           ? "border-border"
                           : "border-border/70"
                       }`}
-                      onPointerDown={() => {
+                      // Capture: a pane running a mouse app stops the press from bubbling.
+                      onPointerDownCapture={() => {
                         if (terminalId !== resolvedActiveTerminalId) {
                           onActiveTerminalChange(terminalId);
                         }
