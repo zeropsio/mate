@@ -65,11 +65,18 @@ export function getProviderSkillsForSlashMenu(
     : [];
 }
 
+/**
+ * The provider's own slash commands, without its skills: Claude Code lists each skill a person
+ * may start as a native command too, and those stay out of the menu even when skills are hidden
+ * from it.
+ */
 export function getProviderSlashCommandsForSlashMenu(
   slashCommands: ReadonlyArray<ServerProviderSlashCommand>,
-  visibleSkills: ReadonlyArray<ServerProviderSkill>,
+  skills: ReadonlyArray<ServerProviderSkill>,
 ): ServerProviderSlashCommand[] {
-  const skillNames = new Set(visibleSkills.map((skill) => skill.name.trim().toLowerCase()));
+  const skillNames = new Set(
+    skills.filter(isProviderSkillUserInvocable).map((skill) => skill.name.trim().toLowerCase()),
+  );
   return slashCommands.filter((command) => !skillNames.has(command.name.trim().toLowerCase()));
 }
 
