@@ -185,7 +185,7 @@ export function changePressWords(
         label,
         sentence:
           services !== undefined
-            ? `Tags main as ${tag}. Production redeploys ${listWords(services)} from it.`
+            ? `Puts ${tag} live: ${listWords(services)} ${oneOrMany(services.length, "gets", "get")} it.`
             : carries === undefined
               ? undefined
               : `Puts ${tag} on production: ${String(carries)} merged ${oneOrMany(carries, "change", "changes")}.`,

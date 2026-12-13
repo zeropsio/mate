@@ -848,9 +848,9 @@ function rollbackVerdictOf(input: RollbackReviewInput): ReviewModel {
           : `Production runs ${input.live} now`,
       fix: undefined,
     },
-    consequence: `Tags main as ${nextTag} with ${tag}'s commits. Production redeploys ${listWords(
+    consequence: `Production goes back to ${tag}, saved as ${nextTag}: ${listWords(
       input.services,
-    )} from them.`,
+    )} ${oneOrMany(input.services.length, "gets", "get")} it again.`,
     primary,
   };
 }
