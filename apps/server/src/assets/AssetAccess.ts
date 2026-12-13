@@ -761,6 +761,10 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
           resource: input.resource,
         });
       }
+      // The response type follows the file a link resolves to, so the target must be an image too.
+      if (canonicalFaviconPath && !isWorkspaceImagePreviewPath(canonicalFaviconPath)) {
+        return yield* new AssetPreviewTypeValidationError({ resource: input.resource });
+      }
       claims =
         isExternalOverride && canonicalFaviconPath
           ? {
@@ -905,7 +909,10 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
       workspaceRoot: claims.workspaceRoot,
       relativePath: claims.relativePath,
     });
-    return faviconPath ? ({ kind: "file", path: faviconPath } satisfies ResolvedAsset) : null;
+    // Checked again here: a link can be repointed after its URL was issued.
+    return faviconPath && isWorkspaceImagePreviewPath(faviconPath)
+      ? ({ kind: "file", path: faviconPath } satisfies ResolvedAsset)
+      : null;
   }
 
   if (claims.kind === "project-favicon-external") {
