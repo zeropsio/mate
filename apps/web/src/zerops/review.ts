@@ -47,7 +47,12 @@ export type ReviewTarget =
    * A task a crew takes in a conversation, by its card's key: the card expanded, drawn from the
    * answer its card publishes while it is shown (`crewTaskSheet.ts`).
    */
-  | { readonly kind: "crew-card"; readonly key: string };
+  | { readonly kind: "crew-card"; readonly key: string }
+  /**
+   * Work a Mate makes in a conversation that no Draft holds yet, by its card's key: the card
+   * expanded, drawn from what its card hands it while it is shown (`draftlessPanel.ts`).
+   */
+  | { readonly kind: "making"; readonly key: string };
 
 export interface OpenReviewOptions {
   /** What was pressed: the review opens from it, and focus returns to it. */
@@ -125,5 +130,7 @@ export function reviewTargetKey(target: ReviewTarget): string {
       return `crew-task:${target.environmentId}:${target.crewId}:${target.taskId}`;
     case "crew-card":
       return `crew-card:${target.key}`;
+    case "making":
+      return `making:${target.key}`;
   }
 }

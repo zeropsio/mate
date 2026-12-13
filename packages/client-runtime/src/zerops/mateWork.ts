@@ -27,3 +27,19 @@ export function chatDraftlessWork(
       line.holder?.conversationId === conversationId,
   );
 }
+
+/** A copy of a Mate's, as its work line names it. */
+export type MateWorkCopy = Pick<MateWorkLine, "repo" | "host" | "branch">;
+
+/**
+ * The Draft that holds a copy's work, once its Mate opened one: the change HQ attached its line
+ * to. None while its work is still no Draft's, or its line is gone.
+ */
+export function draftOfCopy(
+  lines: ReadonlyArray<WorkLine> | undefined,
+  copy: MateWorkCopy,
+): number | undefined {
+  return (lines ?? []).find(
+    (line) => line.repo === copy.repo && line.host === copy.host && line.branch === copy.branch,
+  )?.change;
+}

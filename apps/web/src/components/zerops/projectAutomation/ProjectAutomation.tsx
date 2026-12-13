@@ -26,6 +26,8 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
+import { openCodeChanges } from "~/components/chat/draftlessPanel";
+
 import { useAppIntake, useAutomatedKey } from "~/zerops/useAutomationSettings";
 import {
   useAppTaskSource,
@@ -503,6 +505,11 @@ function useTaskBoard(
     onOpenCrew: (projectId) => {
       openMate({ projectId }, (conversation) => {
         openCrewTab(conversation);
+      });
+    },
+    onOpenCode: (projectId) => {
+      openMate({ projectId }, (conversation) => {
+        openCodeChanges(conversation);
       });
     },
     faceOf: (projectId) => poolFaces.get(projectId) ?? faces.get(projectId),

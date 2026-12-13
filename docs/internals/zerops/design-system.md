@@ -102,6 +102,10 @@ One word for each thing:
   client-runtime's `zerops/phaseWords.ts`.
 - **#N** — a change's number, from its first Draft through Live wherever one change is named (`showsWorkNumber`);
   Production names its release's version and lists the #N it carries ([primer](primer.md#task-and-change-vocabulary)).
+  Work no Draft holds yet has no number and never a placeholder for one: where #N will stand, its card wears what
+  it is known by, the Board's mark for a task taken from the Board, else a quote. Asked in the chat it has no name
+  either: the person's request stands as their words, muted, never as a title (`draftlessName`), and its line says
+  **Its Draft comes next**.
 - **Needs you** — the one name of what blocks the person: asks, and a release they pressed that failed. An offer
   (a ready release, a merge another merger may do) is never in it: a release that is only possible is a press on
   Merged and a quiet tag in the menu, never counted as waiting, and a failed release asks whoever pressed it.

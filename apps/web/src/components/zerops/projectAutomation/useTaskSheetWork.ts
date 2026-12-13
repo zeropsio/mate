@@ -1,8 +1,9 @@
 /**
  * What a Board task's sheet draws its card from while no Draft holds its work: the Mate that has
  * it, else whichever takes it, as its path's tips name it; and its In progress card, the one its
- * Mate's conversation draws while its Mate is at it (`draftlessWorkCards`): none once the Mate
- * stops, before anyone has it, or where the reader's page holds no conversation it was taken into.
+ * Mate's conversation draws while its Mate is at it (`draftlessWorkCards`), with what its Mate's
+ * copy holds so far: none once the Mate stops, before anyone has it, or where the reader's page
+ * holds no conversation it was taken into.
  */
 import type { ProcessMate, ProcessPerson } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { draftlessWorkCards } from "@t3tools/client-runtime/zerops/work/workCard";
@@ -65,9 +66,12 @@ export function useTaskSheetWork(
             title: row.title,
             running: row.atWork,
           });
-    const card = work?.kind === "working" ? work.cards[0]?.card : undefined;
+    const making = work?.kind === "working" ? work.cards[0] : undefined;
     return {
-      process: card?.process,
+      process: making?.card.process,
+      ...(making === undefined
+        ? {}
+        : { held: { files: making.line.unsaved, commits: making.line.unpushed } }),
       mate,
       app: app ?? "",
       reader: { person: you, now, clock: (iso) => formatDayAwareTimestamp(iso, "locale") },

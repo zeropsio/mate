@@ -869,13 +869,13 @@ type MessagesTimelineRowBody =
       kind: "draftless-work";
       id: string;
       createdAt: string;
-      /** The first line of the request that began the work. */
-      title: string;
+      /** The request that began the work, whole: what it is known by until it has a name. */
+      request: string;
       /**
-       * The title of the task whose chapter it stands in (`rowChapters`): the work is that task's,
-       * and the card the chapter's, named by its heading.
+       * The task whose chapter it stands in (`rowChapters`): the work is that task's, named by
+       * its title, and where HQ names the task (`taskId`) its card opens that task's sheet.
        */
-      chapterTitle?: string;
+      ofTask?: { readonly title: string; readonly taskId: string | null };
       /** The Mate's turn still runs: the work is being built, not left. */
       running: boolean;
     }
@@ -3854,7 +3854,7 @@ export function deriveMessagesTimelineRows(input: {
         kind: "draftless-work",
         id: `draftless-work:${turn.key}`,
         createdAt: turn.stretches.at(-1)?.endedAt ?? turn.stretches[0]?.startedAt ?? "",
-        title: request.trim().split("\n")[0] ?? "",
+        request,
         running: turn.live,
       });
     }
@@ -4839,10 +4839,10 @@ export function deriveMessagesTimelineRows(input: {
   const lastAskRow = rows[lastAsk];
   const askedSince = lastAskRow?.kind === "message" ? String(lastAskRow.message.id) : undefined;
   // Work with no Draft yet under a task's heading is that task's.
-  const taskWork = new Map<number, string>();
+  const taskWork = new Map<number, { readonly title: string; readonly taskId: string | null }>();
   rowChapters(rows).forEach((chapter, index) => {
     if (chapter !== null && rows[index]!.kind === "draftless-work")
-      taskWork.set(index, chapter.task.source.title);
+      taskWork.set(index, { title: chapter.task.source.title, taskId: chapter.task.taskId });
     if (chapter === null || !isMateProse(rows[index]!)) return;
     underTask.add(index);
     const { taskId, source } = chapter.task;
@@ -4913,7 +4913,7 @@ export function deriveMessagesTimelineRows(input: {
         ? { toldByRunCard: true as const }
         : {}),
       ...(row.kind === "draftless-work" && taskWork.has(index)
-        ? { chapterTitle: taskWork.get(index)! }
+        ? { ofTask: taskWork.get(index)! }
         : {}),
     };
   });

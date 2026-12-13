@@ -1,7 +1,7 @@
 /**
  * A crew's task in its side panel: its lifecycle card in the expanded mode (`WorkCardSheet`), the
  * same answer the card draws (`crewOnCard`). Its head is the card's at the sheet's scale — its
- * dashed `#–` until a Draft, its title — with the card's path under it; then the crew as a crew is
+ * seat's mark until a Draft numbers it, its title — with the card's path under it; then the crew as a crew is
  * drawn everywhere, its name over its line-up at 44, each face at what it is at; then what the
  * card says and offers the reader, word for word and press for press; and under a rule the folds:
  * Pieces, every piece of the plan with who builds it and where it stands, Used, what the task used
@@ -13,13 +13,11 @@ import {
   type CrewRunLimitPart,
   CREW_TASK_WORDS,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import { CHANGE_CARD_WORDS } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { ReactNode } from "react";
 
-import { Chip } from "../ui/chip";
 import { Progress } from "../ui/progress";
-import { ChangeCardExpanded, NumberChip, WorkPath } from "../zerops/process/ChangeCard";
+import { ChangeCardExpanded, HeadSeat, WorkPath } from "../zerops/process/ChangeCard";
 import { ProcessLine } from "../zerops/process/ProcessLine";
 import { WorkCardSheet } from "../zerops/review/WorkSheet";
 import { ReviewSection, useReviewFold } from "../zerops/review/ZeropsReviewSurface";
@@ -139,15 +137,7 @@ export function CrewChangeSheet({
           />
         )
       }
-      number={
-        change === undefined ? (
-          <Chip form="unnumbered" muted size="lg">
-            {CHANGE_CARD_WORDS.unnumbered}
-          </Chip>
-        ) : (
-          <NumberChip number={change.number} size="sheet" />
-        )
-      }
+      number={<HeadSeat number={change?.number} size="sheet" />}
       // The card's ··· ways, the same in the card expanded.
       menu={crew.menu.map((item) => ({
         label: item.label,

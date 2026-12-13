@@ -23,13 +23,17 @@ const work = { process: "work", mate: lark, owner: dana } as const;
 
 const nothing = () => {};
 
-/** A piece of work's change card, open, as the conversation draws it. */
-function card(key: string, input: WorkCardInput) {
+/**
+ * A piece of work's change card, open, as the conversation draws it; with no Draft yet, known by
+ * its Board task or only by the request (`knownBy`).
+ */
+function card(key: string, input: WorkCardInput, knownBy?: "task" | "request") {
   return {
     key,
     element: (
       <ChangeCard
         facts={{ number: input.draft, app: "plant-shop", production: undefined }}
+        knownBy={knownBy}
         minimised={false}
         number={input.draft}
         onMinimised={nothing}
@@ -128,7 +132,7 @@ function chapter(
   };
 }
 
-const footer = "Tidy the footer links";
+const footer = "tidy the footer links, the old ones go nowhere";
 const building = (title: string, tookMs: number): WorkCardInput => ({
   title,
   process: { ...work, at: "building", tookMs },
@@ -182,14 +186,15 @@ const draft = {
 } as const;
 
 export const workCardStates = {
-  "p2-asked": { rows: [card("footer", building(footer, 40_000))] },
+  "p2-asked": { rows: [card("footer", building(footer, 40_000), "request")] },
   "p7-taken": {
     rows: [
       chapter("Show opening hours", "working"),
-      card("hours", {
-        title: "Show opening hours",
-        process: { ...work, at: "building", tookMs: 40_000 },
-      }),
+      card(
+        "hours",
+        { title: "Show opening hours", process: { ...work, at: "building", tookMs: 40_000 } },
+        "task",
+      ),
     ],
   },
   "p8-left": {
@@ -269,12 +274,12 @@ export const workCardStates = {
     rows: [chapter(theme, "review"), folded("theme", { title: theme, draft: 9, ...brokenOnMain })],
   },
   "p79-chat-while-crew": {
-    rows: [card("button", building("Use the new button on three pages", 25_000))],
+    rows: [card("button", building("use the new button on three pages", 25_000), "request")],
   },
   // The Mate builds one request while a task taken after it waits its turn.
   "p32-up-next": {
     rows: [
-      card("button", building("Use the new button on three pages", 25_000)),
+      card("button", building("use the new button on three pages", 25_000), "request"),
       upNext("Remember the last address at checkout"),
     ],
   },

@@ -3,7 +3,7 @@
  * (`CrewTimelineContext`). Its time counts the seconds while it builds.
  *
  * - One the person's message opened (`builderPieceProcess`) is the Mate's work, so it is the change
- *   card (`ChangeCard`) under the turn that message began: In progress with a dashed `#–`, its line
+ *   card (`ChangeCard`) under the turn that message began: In progress with its seat's mark where a Draft's `#N` will stand, its line
  *   the builder at work, its check on the builder's part, then the Mate opening its Draft; its
  *   head opens the piece's sheet. Once the Mate's open Draft carries it (`pieceDraft`), that Draft
  *   is its card (`ChangeWorkCard`), named after its builder.
@@ -249,7 +249,7 @@ export function BuilderPieceRow({
 
 const NO_PRESS = () => {};
 
-/** A builder's own piece before a Draft carries it: the change card, unnumbered, minimised by hand. */
+/** A builder's own piece before a Draft carries it: the change card with no number yet, minimised by hand. */
 export function OwnPieceCard({
   process,
   reader,

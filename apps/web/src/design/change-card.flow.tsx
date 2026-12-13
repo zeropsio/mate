@@ -6,7 +6,8 @@ import type {
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 
-import { ChangeCard } from "~/components/zerops/process/ChangeCard";
+import { DraftOpeningStill } from "~/components/zerops/process/__fixtures__/draftOpening";
+import { ChangeCard, type ChangeCardProps } from "~/components/zerops/process/ChangeCard";
 
 import { organizationEvidence } from "./add-mate.fixtures";
 import { defineFlow } from "./mount";
@@ -31,8 +32,10 @@ interface CardState {
   readonly process: WorkProcess;
   readonly facts?: ChangeCardFacts;
   readonly minimised?: boolean;
-  /** No Draft yet: no number. */
-  readonly unsaved?: boolean;
+  /** No Draft yet: what it is known by, and in what words. */
+  readonly making?: { readonly knownBy: "task" | "request"; readonly words: string };
+  /** No Draft yet, until the press under the card opens one: the moment its number arrives. */
+  readonly opens?: boolean;
   /** Its side panel is open. */
   readonly picked?: boolean;
 }
@@ -121,6 +124,11 @@ const ready: WorkProcess = {
 
 const nothing = () => {};
 
+/** Lark makes it and no Draft holds it yet. */
+const makingIt: WorkProcess = { ...work, at: "building", tookMs: 64_000 };
+/** Asked in the chat: the work is known only by Dana's own words. */
+const REQUEST = { knownBy: "request", words: "feel free to do the weather dashboard" } as const;
+
 /**
  * The ready Draft as `changeWorkProcess` stands it while Lark is at work on it (`draftAtWork`):
  * HQ still offers its Accept, and the card says Lark is changing it.
@@ -134,35 +142,47 @@ const watched: WorkProcess = {
   accepts: [],
 };
 
-function ChangeCardView({
+/** A state's card as the conversation hands it to `ChangeCard`. */
+function cardProps({
   process,
   facts: given = facts(),
   minimised = false,
-  unsaved = false,
+  making,
   picked = false,
-}: CardState) {
-  return (
-    <ChangeCard
-      facts={given}
-      minimised={minimised}
-      nowMs={Date.parse(at("16:40"))}
-      number={unsaved ? undefined : NUMBER}
-      onDrop={nothing}
-      onCopyLink={nothing}
-      onFixMain={nothing}
-      onMinimised={nothing}
-      onOpen={nothing}
-      onPress={nothing}
-      onStop={nothing}
-      process={process}
-      reader={reader}
-      onRelated={() => {}}
-      // HQ asks Dana for the step where its Work step is hers.
-      waits={"step" in process && process.step.waits}
-      picked={picked}
-      title={TITLE}
-    />
-  );
+}: Omit<CardState, "opens">): ChangeCardProps {
+  return {
+    facts: making === undefined ? given : { ...given, number: undefined },
+    knownBy: making?.knownBy,
+    minimised,
+    nowMs: Date.parse(at("16:40")),
+    number: making === undefined ? NUMBER : undefined,
+    onDrop: nothing,
+    onCopyLink: nothing,
+    onFixMain: nothing,
+    onMinimised: nothing,
+    onOpen: nothing,
+    onPress: nothing,
+    onStop: nothing,
+    process,
+    reader,
+    onRelated: nothing,
+    // HQ asks Dana for the step where its Work step is hers.
+    waits: "step" in process && process.step.waits,
+    picked,
+    title: making?.words ?? TITLE,
+  };
+}
+
+function ChangeCardView({ opens = false, ...state }: CardState) {
+  // Before its Draft, the request it is known by; opened, the Draft its Mate goes on changing.
+  if (opens)
+    return (
+      <DraftOpeningStill
+        after={cardProps({ process: atWork })}
+        before={cardProps({ process: makingIt, making: REQUEST })}
+      />
+    );
+  return <ChangeCard {...cardProps(state)} />;
 }
 
 const checked: WorkProcess = {
@@ -250,10 +270,19 @@ export default defineFlow(states, {
         },
       },
     },
-    unsaved: {
-      process: { ...work, at: "building", tookMs: 64_000 },
-      unsaved: true,
+    "making-request": { process: makingIt, making: REQUEST },
+    "making-request-long": {
+      process: makingIt,
+      making: {
+        knownBy: "request",
+        words:
+          "can you make the dashboard show the next five days too, with the rain chance for each day and a small icon, and keep today's card the biggest one",
+      },
     },
+    "making-task": { process: makingIt, making: { knownBy: "task", words: TITLE } },
+    "making-picked": { process: makingIt, making: REQUEST, picked: true },
+    opening: { process: { ...work, at: "opening", tookMs: 64_000 }, making: REQUEST },
+    "draft-opens": { process: makingIt, opens: true },
     checking: {
       process: {
         ...work,
@@ -622,10 +651,11 @@ export default defineFlow(states, {
       },
       minimised: true,
     },
-    "minimised-unsaved": {
-      process: { ...work, at: "building", tookMs: 64_000 },
+    "minimised-making": { process: makingIt, minimised: true, making: REQUEST },
+    "minimised-making-task": {
+      process: makingIt,
       minimised: true,
-      unsaved: true,
+      making: { knownBy: "task", words: TITLE },
     },
   },
 });

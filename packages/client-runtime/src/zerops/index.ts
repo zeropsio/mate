@@ -206,7 +206,12 @@ export {
   type ChangeStandingLine,
   type MateStartQuestion,
 } from "./mateNextStep.ts";
-export { chatDraftlessWork, type MateWorkLine } from "./mateWork.ts";
+export {
+  chatDraftlessWork,
+  draftOfCopy,
+  type MateWorkCopy,
+  type MateWorkLine,
+} from "./mateWork.ts";
 export { mateMainConversationOf } from "./mateMainConversation.ts";
 export {
   mateArriving,

@@ -21,7 +21,18 @@ export default {
     { id: "at-work-ended", label: "Its Mate's run ended: Ready again" },
     { id: "ready-watcher", label: "Ready, read by a colleague who does not accept" },
     { id: "at-work-watcher", label: "The same colleague, its Mate at work on it" },
-    { id: "unsaved", label: "No Draft yet: a dashed #–, no press" },
+    {
+      id: "making-request",
+      label: "No Draft yet, asked in the chat: the request as the person's words, its Draft next",
+    },
+    { id: "making-request-long", label: "No Draft yet, a long request: two lines of it" },
+    { id: "making-task", label: "No Draft yet, a Board task taken: the Board's mark, its title" },
+    { id: "making-picked", label: "No Draft yet, its side panel open: on the picked ground" },
+    { id: "opening", label: "No Draft yet, its Mate opening its Draft" },
+    {
+      id: "draft-opens",
+      label: "The moment its Draft opens: its number and title arrive where they stand",
+    },
     { id: "checking", label: "Accepted: its check runs in the card, part by part" },
     { id: "checking-one", label: "Accepted, one part: its bar paced by the usual time" },
     { id: "rechecking", label: "Checked again: other work reached main, timed from the recheck" },
@@ -83,6 +94,7 @@ export default {
     { id: "minimised-told", label: "Minimised, failed and told: the cause, its Mate on it" },
     { id: "minimised-changing", label: "Minimised, its Mate changing it: its face leads" },
     { id: "minimised-stage-check", label: "Minimised, HQ checking its stage" },
-    { id: "minimised-unsaved", label: "Minimised, no Draft yet: #–" },
+    { id: "minimised-making", label: "Minimised, no Draft yet: the request, who makes it" },
+    { id: "minimised-making-task", label: "Minimised, no Draft yet: a Board task taken" },
   ],
 } as const;

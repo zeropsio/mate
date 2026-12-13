@@ -68,6 +68,8 @@ export interface ChangeCardWords {
   readonly person?: ProcessPerson | undefined;
   /** The version it runs in, after `said`, once live. */
   readonly version?: { readonly tag: string } | undefined;
+  /** What comes next, after `said`, where nothing of it can be opened yet: its Draft. */
+  readonly next?: string | undefined;
 }
 
 /** A Draft this one includes, or the unmerged one it is built on: a note under its line. */
@@ -183,9 +185,9 @@ export const CHANGE_CARD_WORDS = {
   copyLink: "Copy link",
   /** The ··· item that opens Drop's confirmation, in Drop's own word. */
   drop: "Drop it…",
-  /** Before its Mate saves it, the card's number stands as a dash. */
-  unnumbered: "#–",
   merge: "Merge",
+  /** What the number's seat says to a screen reader while no Draft numbers the work. */
+  noDraft: "No Draft yet",
   /** Under the panel's running check; the chat card's compact check says none. */
   leaveRuns: "It goes on if you leave.",
   checkingLabel: CHECKING_WORD,
@@ -227,9 +229,16 @@ export const CHANGE_CARD_WORDS = {
     line: `Built and checked: ${mate} opens its Draft.`,
     word: `${mate} opens its Draft`,
   }),
-  /** Before its Draft: not begun, its Mate making it, its Mate opening its Draft. */
+  /**
+   * Before its Draft: not begun, its Mate making it, its Mate opening its Draft. While it is
+   * made there is nothing to try or accept yet: its card's line says what comes (`next`).
+   */
   notStarted: { line: "Not started yet.", word: "Not started yet" },
-  making: (mate: string) => ({ line: `${mate} is making it.`, word: `${mate} is making it` }),
+  making: (mate: string) => ({
+    line: `${mate} is making it.`,
+    word: `${mate} is making it`,
+    next: "Its Draft comes next.",
+  }),
   opening: (mate: string) => ({
     line: `${mate} is opening its Draft.`,
     word: `${mate} is opening its Draft`,
@@ -504,13 +513,21 @@ export function changeCard(
           return own(said(words.line, words.word));
         }
         // Its Mate at work on it leads the line with its face, as when it changes a Draft.
-        const words =
-          process.at === "opening"
-            ? CHANGE_CARD_WORDS.opening(mate)
-            : CHANGE_CARD_WORDS.making(mate);
+        if (process.at === "opening") {
+          const words = CHANGE_CARD_WORDS.opening(mate);
+          return own(
+            {
+              line: { said: words.line, working: true },
+              word: { said: words.word, working: true },
+            },
+            { pulse: true },
+          );
+        }
+        // Nothing of it opens yet: its line says its Draft comes; its row has room for who only.
+        const words = CHANGE_CARD_WORDS.making(mate);
         return own(
           {
-            line: { said: words.line, working: true },
+            line: { said: words.line, working: true, next: words.next },
             word: { said: words.word, working: true },
           },
           { pulse: true },

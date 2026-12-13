@@ -1198,10 +1198,34 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "work title",
     owner: [`${PROJECTIONS}/appWork.ts`, `${RUNTIME}/work/workTitle.ts`],
-    answer: ["appWork", "workTitleOf", "changeWorkTitle"],
+    answer: ["appWork", "workTitleOf", "changeWorkTitle", "DraftlessName", "draftlessName"],
     derive: [],
     inputs: { reader: `${PROJECTIONS}/appWork.ts`, families: ["hqAppWork"] },
-    read: "the Work title from HQ in appWork",
+    read: "the Work title from HQ in appWork; before a Draft, what the work is known by from `draftlessName`",
+  },
+  {
+    // Work a Mate makes in a conversation that no Draft holds yet: which of its copies hold it,
+    // the Draft a copy's work becomes, the one sheet its card opens and what that sheet is handed.
+    concept: "work no Draft holds yet",
+    owner: [
+      `${RUNTIME}/mateWork.ts`,
+      `${WEB}/components/chat/draftlessSheet.logic.ts`,
+      `${WEB}/components/chat/draftlessPanel.ts`,
+    ],
+    answer: [
+      "MateWorkCopy",
+      "MateWorkLine",
+      "chatDraftlessWork",
+      "draftOfCopy",
+      "draftlessSheetTarget",
+      "DraftlessPanelRead",
+      "openCodeChanges",
+      "useDraftOfPanel",
+      "useDraftlessPanel",
+      "useDraftlessPanelFeed",
+    ],
+    derive: [],
+    read: "the card of work no Draft holds yet opens the sheet `draftlessSheetTarget` names, and that sheet reads what its conversation hands it (`useDraftlessPanel`) and the Draft its copy's work becomes (`useDraftOfPanel`)",
   },
   {
     concept: "composer task",

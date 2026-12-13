@@ -3,6 +3,8 @@ import type { ChangeSheetKitState } from "@t3tools/client-runtime/data/projectio
 import type { CrewTask } from "@t3tools/contracts";
 import type { ReactElement } from "react";
 
+import { DraftlessWorkSheet } from "~/components/chat/DraftlessWorkSheet";
+import type { DraftlessPanelRead } from "~/components/chat/draftlessPanel";
 import { CrewTaskReviewView } from "~/components/zerops/review/ZeropsCrewTaskReview";
 
 import type { EvidenceFixture } from "./mount";
@@ -40,10 +42,38 @@ import {
   kitSheet,
   type KitSheetHost,
 } from "./work-sheet-kit.fixtures";
+import { dana, lark, readerAt } from "./work.fixtures";
 import type states from "./work-sheet.states";
 
 const noop = () => {};
 const NONE_OPEN: ReadonlyArray<string> = [];
+
+/**
+ * Work Lark makes for Dana's request, no Draft yet: its sheet as its conversation hands it; with
+ * `stopped`, once Lark stopped with no Draft.
+ */
+function making(words: string, more?: string, stopped = false): WorkSheetStateProps {
+  const read: DraftlessPanelRead = {
+    name: {
+      kind: "request",
+      words,
+      ...(more === undefined ? {} : { more: `${words}\n\n${more}` }),
+    },
+    mate: lark,
+    process: stopped
+      ? null
+      : { process: "work", mate: lark, owner: dana, at: "building", tookMs: 252_000 },
+    reader: readerAt("16:40"),
+    app: "weather",
+    held: { files: 3, commits: 1 },
+    copy: { repo: "weather", host: "webpool-2", branch: "mate/dashboard" },
+    mateProjectId: undefined,
+    groupId: undefined,
+    onOpenCode: noop,
+    onOpenDraft: noop,
+  };
+  return { sheet: <DraftlessWorkSheet onClose={noop} read={read} />, label: "work with no Draft" };
+}
 
 /** One step's change sheet as it stands over the page, in its card named `label`: beside, or opened wide. */
 export type WorkSheetStateProps = {
@@ -82,6 +112,12 @@ export const workSheetFixtures = {
   "p4-draft-ready": change(SHEET_READY, LARK_DRAFT),
   "p4-draft-ready-no-drop": change(SHEET_READY_NO_DROP, LARK_DRAFT),
   "p4-draft-at-work": change({ ...SHEET_READY, atWork: true }, LARK_DRAFT),
+  "making-request": making(
+    "feel free to do the weather dashboard",
+    "Show the next five days, the rain chance for each, and keep today's card the biggest one. Use the icons we already have.",
+  ),
+  "making-request-short": making("feel free to do the weather dashboard"),
+  "making-stopped": making("feel free to do the weather dashboard", undefined, true),
   "task-change-with-brief": change(SHEET_READY, { ...LARK_DRAFT, work: FOOTER_TASK_WORK }),
   "p6-backlog-task": workBoard([BACKLOG_TASK], BACKLOG_TASK),
   "p9-backlog-task-sketch": workBoard([SKETCH_TASK], SKETCH_TASK),

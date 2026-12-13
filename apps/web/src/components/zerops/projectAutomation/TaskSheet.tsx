@@ -9,7 +9,8 @@
  * its steps where its host knows them (`ChangeCardExpanded`), else what waits on the reader and its
  * presses — a task nobody has taken, what it needs and Take (Edit and ··· beside it); a task its
  * Mate answered, the way to that answer in its chat, Mark done beside it. Its folds: Description (what its Mate
- * said it did), Pieces, Brief (open while nobody has it), History. A task whose work is a Draft or
+ * said it did), Files (what its Mate's copy holds while it is made), Pieces, Brief (open while
+ * nobody has it), History. A task whose work is a Draft or
  * a change in Mate opens as that change's sheet, the one the chat opens (`TaskWorkSheet`).
  *
  * Its words — the title and the brief — are edited in place by whoever may (`taskEditable`) while no
@@ -47,6 +48,7 @@ import { TaskOutcomeLine, useHolderMood, useTaskLife } from "../board/TaskLine";
 import { sheetFacts } from "../board/taskLife.logic";
 import { ChangeCardExpanded, WorkPath } from "../process/ChangeCard";
 import { ProcessLine } from "../process/ProcessLine";
+import { CopyFilesFold, type CopyHeld } from "../review/CopyFilesFold";
 import { ReviewSection, useReviewFold } from "../review/ZeropsReviewSurface";
 import {
   useReviewWide,
@@ -91,6 +93,8 @@ export function boardRows(board: BoardView): ReadonlyMap<string, BoardRow> {
 export interface TaskSheetWork {
   /** Its card's moment where its page holds the card; none before (`useTaskSheetWork`). */
   readonly process: ProcessInput | undefined;
+  /** What its Mate's copy holds while it is made and no Draft holds it; none otherwise. */
+  readonly held?: CopyHeld | undefined;
   /** Who builds it, as its path's tips name them: its Mate, else whichever takes it. */
   readonly mate: ProcessMate;
   /** Its application's name, as its card's stops say it. */
@@ -134,6 +138,9 @@ export function TaskSheet({
   // Nobody has it yet: its brief is what it says, open.
   const briefFold = useReviewFold(row.holder === null);
   const historyFold = useReviewFold();
+  // What its Mate changed so far, open: what a press on work no Draft holds yet comes to see.
+  const filesFold = useReviewFold(true);
+  const holderProject = row.holder?.projectId;
   const primary = can.primary === "answer" ? null : can.primary;
   const editable = verbs !== undefined && offer?.words === "edit";
   const save = () => {
@@ -353,6 +360,21 @@ export function TaskSheet({
         <ReviewSection fold={changed} title={WHAT_CHANGED}>
           <TaskBrief surface={false} text={row.result} />
         </ReviewSection>
+      )}
+      {work.held === undefined ? null : (
+        <CopyFilesFold
+          fold={filesFold}
+          held={work.held}
+          mate={work.mate.name}
+          onOpenCode={
+            holderProject === undefined || board.onOpenCode === undefined
+              ? undefined
+              : () => {
+                  onClose?.();
+                  board.onOpenCode?.(holderProject);
+                }
+          }
+        />
       )}
       <TaskFolds
         brief={briefEditor}

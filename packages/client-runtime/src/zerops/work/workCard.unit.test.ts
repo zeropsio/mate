@@ -9,7 +9,7 @@ import {
   type ProcessWorkStep,
   type WorkProcess,
 } from "./processSteps.ts";
-import type { MateWorkLine } from "../mateWork.ts";
+import { draftOfCopy, type MateWorkLine } from "../mateWork.ts";
 import {
   cutoverChangeLiterals,
   navigationStandingLiteral,
@@ -29,6 +29,7 @@ import {
   previewCheck,
 } from "./workCard.ts";
 import { CHANGE_CARD_WORDS, changeCard } from "./changeCard.ts";
+import { draftlessName } from "./workTitle.ts";
 import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
 import { changeWorkStep } from "./workStep.ts";
 import { PROCESS_STEP_WORDS } from "../phaseWords.ts";
@@ -124,6 +125,47 @@ it("WSA124: A chat's work with no Draft yet is an In progress card per unattache
   ] as const;
   for (const { lines, running, drawn: expected } of cases)
     expect(drawn(draftless(lines, running))).toEqual(expected);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workTitle.ts | kind: taskTitle === undefined ? "request" : "task", → kind: "task",
+it("WSA-NONAME: Work no Draft holds yet is called by its Board task's title where it stands in a taken task's chapter, and otherwise has no name: it is known by the first line of the person's request, marked as their words, with the whole request kept where it says more than that line; breaks: a chat message poses as the work's title, or a taken task's card is headed by the first line of its brief", () => {
+  const request = "feel free to do the upgrade draft\n\nKeep the old plan's price.";
+  expect(draftlessName(request, undefined)).toEqual({
+    kind: "request",
+    words: "feel free to do the upgrade draft",
+    more: request,
+  });
+  expect(draftlessName("feel free to do the upgrade draft", undefined)).toEqual({
+    kind: "request",
+    words: "feel free to do the upgrade draft",
+  });
+  expect(draftlessName(request, "Upgrade the plan")).toEqual({
+    kind: "task",
+    words: "Upgrade the plan",
+    more: request,
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | line: { said: words.line, working: true, next: words.next }, → line: { said: words.line, working: true },
+it("WSA-DRAFTNEXT: While its Mate makes work no Draft holds yet, its card's line says after who makes it that its Draft comes next, since nothing of it can be tried or accepted yet, and its folded row names only who makes it; once its Mate opens the Draft or changes one, no line says a Draft is still to come; breaks: the card reads as a Draft whose number is missing, or a Draft that stands still promises one", () => {
+  const facts = { number: undefined, app: "web", production: undefined };
+  const before = { process: "work", mate: lark, owner: dana } as const;
+  const making = changeCard({ ...before, at: "building" }, reader(dana), facts);
+  expect(making.line?.next).toBe(CHANGE_CARD_WORDS.making("Lark").next);
+  expect(making.word?.next).toBeUndefined();
+  expect(changeCard({ ...before, at: "opening" }, reader(dana), facts).line?.next).toBeUndefined();
+  expect(
+    changeCard({ ...draft, changing: true }, reader(dana), { ...facts, number: 11 }).line?.next,
+  ).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/mateWork.ts | (line) => line.repo === copy.repo && line.host === copy.host && line.branch === copy.branch, → (line) => line.repo === copy.repo,
+it("WSA-DRAFTOFCOPY: The open side panel of work no Draft holds yet goes on as its Draft's once HQ attaches the work line of its copy to a change, the copy found by its repository, service and branch; breaks: the panel keeps saying its Mate is making it after the Draft opened, or follows the Draft of another copy in the same repository", () => {
+  const copy = { repo: "web", host: "appdev", branch: "mate/footer" };
+  const other = line({ branch: "mate/cart", change: 4 });
+  expect(draftOfCopy([other, line({})], copy)).toBeUndefined();
+  expect(draftOfCopy([other, line({ change: 11 })], copy)).toBe(11);
+  expect(draftOfCopy(undefined, copy)).toBeUndefined();
 });
 
 /** #9 as HQ read it live: accepted, its rebuild on today's main failed, a fix asked of its author. */

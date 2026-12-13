@@ -5,6 +5,18 @@ export default {
     { id: "p4-draft-ready", label: "Ready to accept, beside the conversation" },
     { id: "p4-draft-ready-no-drop", label: "The same Draft, Drop not offered" },
     { id: "p4-draft-at-work", label: "The same Draft, its Mate at work on it: no Accept" },
+    {
+      id: "making-request",
+      label: "No Draft yet, asked in the chat: the request, Work then Open a Draft, its copy",
+    },
+    {
+      id: "making-request-short",
+      label: "No Draft yet, a one-line request: the head says it whole, no Request fold",
+    },
+    {
+      id: "making-stopped",
+      label: "No Draft yet, its Mate stopped: it says so, with Open a Draft",
+    },
     { id: "task-change-with-brief", label: "A task's Draft, its Brief under the Description" },
     { id: "p6-backlog-task", label: "A Backlog task with its brief and Take" },
     { id: "p9-backlog-task-sketch", label: "A Backlog task with a longer brief" },

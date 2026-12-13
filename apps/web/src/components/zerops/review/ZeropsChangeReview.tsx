@@ -59,7 +59,7 @@ import {
 import { TaskBrief } from "../TaskBrief";
 import { ProcessSteps, type ProcessSubRow } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
-import { ChangeCardExpanded, NumberChip } from "../process/ChangeCard";
+import { ChangeCardExpanded, HeadSeat } from "../process/ChangeCard";
 import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ProcessLine } from "../process/ProcessLine";
@@ -1022,7 +1022,7 @@ export function ChangeReviewView({
     foot: nowFoot,
     frame: frame === "page" ? "page" : wide ? "wide" : "sheet",
     menu,
-    number: <NumberChip number={change.number} size="sheet" />,
+    number: <HeadSeat number={change.number} size="sheet" />,
     onClose: props.onClose,
     onExpand: frame === "page" ? undefined : sheetWide?.toggle,
     title: look.title,

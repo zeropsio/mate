@@ -2,7 +2,8 @@
  * Review's provider: the one door every Review word opens (R1, `review.ts`).
  *
  * Mounted once, above the menu, the conversation, the composer and the pages, so every door
- * reaches the same review: a change, the next release, a roll back, a crew task. Two doors to
+ * reaches the same review: a change, the next release, a roll back, a crew task, work no Draft
+ * holds yet. Two doors to
  * the same thing open the same review. It holds the sheet's width. A review belongs to the page
  * it was opened over: leaving that page (another Mate, another project) closes it.
  */
@@ -80,6 +81,9 @@ const ZeropsCrewTaskReview = preloadable(() =>
 );
 const CrewTaskReview = preloadable(() =>
   import("../../ask/CrewTaskReview").then((module) => module.CrewTaskReview),
+);
+const DraftlessWorkReview = preloadable(() =>
+  import("../../chat/DraftlessWorkSheet").then((module) => module.DraftlessWorkReview),
 );
 const TaskReview = preloadable(() =>
   import("../projectAutomation/TaskSheet").then((module) => module.TaskReview),
@@ -247,6 +251,8 @@ function ReviewBody({
         return <ZeropsCrewTaskReview onClose={close} target={target} titleId={titleId} />;
       case "crew-card":
         return <CrewTaskReview onClose={close} target={target} />;
+      case "making":
+        return <DraftlessWorkReview onClose={close} target={target} />;
     }
   })();
   return (

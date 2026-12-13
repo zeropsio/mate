@@ -1,3 +1,5 @@
+import { QuoteIcon } from "lucide-react";
+
 import { Chip } from "~/components/ui/chip";
 
 import { defineKitSection } from "../kitSection";
@@ -28,6 +30,11 @@ function ChipSpecimens() {
           >
             <Chip form="change" ink={{ stop: 2 }}>
               #15
+            </Chip>
+          </Specimen>
+          <Specimen label='form="mark"' note="What a work is known by before it has a number">
+            <Chip form="mark" muted>
+              <QuoteIcon aria-hidden="true" />
             </Chip>
           </Specimen>
           <Specimen label="muted" note="What a place runs that is not the subject">

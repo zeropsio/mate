@@ -208,6 +208,8 @@ export const WORK_CARD_WORDS = {
       ].filter((part) => part !== null),
     ),
   leftWhere: (mate: string) => ` in ${mate}’s copy, not in a Draft`,
+  /** Its open sheet, once its Mate stopped with no Draft: what happened, over Open a Draft. */
+  leftStopped: (mate: string) => `${mate} stopped before opening a Draft.`,
 } as const;
 
 export const WORK_BATCH_WORDS = {

@@ -14,7 +14,8 @@ import { stopInk, type StopGlyphTone, type StopIndex } from "./stops";
  * - `next`: a dashed outline, not yet; its count stands inside the outline (`count`).
  * - `change`: a change's number, in the sans figures of the line around it; with `ink`, in its
  *   phase's ink (`stopInk`), as its stop's glyph wears it.
- * - `unnumbered`: a change that has no number yet, `#–` in a dashed outline in its place.
+ * - `mark`: what a work is known by before it has a number, a glyph on the number's own ground
+ *   and footprint, so the number takes its place without moving what stands beside it.
  * - `muted`: the secondary ink, for what a place runs that is not the subject (a stage in step with
  *   production, a branch an extra stage runs, a stopped place's version).
  */
@@ -29,8 +30,7 @@ const chipVariants = cva("inline-flex shrink-0 items-center gap-1 rounded-mark w
       version: "bg-foreground/6 px-1.5 font-mono font-medium text-2xs",
       next: "border border-dashed border-foreground/36 px-1.5 font-mono font-medium text-2xs has-data-[slot=badge]:pe-px",
       change: "min-w-8 justify-center bg-foreground/6 font-medium tabular-nums",
-      unnumbered:
-        "min-w-8 justify-center border border-dashed border-foreground/30 px-1.5 font-medium text-caption",
+      mark: "min-w-8 justify-center bg-foreground/6 [&_svg]:size-3.5",
     },
     muted: {
       false: "text-foreground",
@@ -40,11 +40,12 @@ const chipVariants = cva("inline-flex shrink-0 items-center gap-1 rounded-mark w
   compoundVariants: [
     { form: "change", size: "md", className: "px-1.5 text-caption" },
     { form: "change", size: "lg", className: "px-2 text-line" },
+    { form: "mark", size: "lg", className: "[&_svg]:size-4" },
   ],
 });
 
 type ChipProps = Omit<ComponentProps<"span">, "children"> & {
-  readonly form?: "version" | "next" | "change" | "unnumbered";
+  readonly form?: "version" | "next" | "change" | "mark";
   readonly muted?: boolean;
   /** `lg`: 24 px high, a change's number at the head of its sheet. */
   readonly size?: "md" | "lg";

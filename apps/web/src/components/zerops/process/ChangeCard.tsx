@@ -1,7 +1,6 @@
 /**
  * A change's card under its Mate's answer (`changeCard`): `#N` that opens its detail
- * (the one place the card names its number; a dashed `#–` before its Mate saves it), its title,
- * minimise and ···; its path, In progress · In review · Merged · Live, each stop's phase in a
+ * (the one place the card names its number), its title, minimise and ···; its path, In progress · In review · Merged · Live, each stop's phase in a
  * tooltip; the line under the path, a failure's cause first, its Mate's face leading what it does
  * while it works; the Draft it includes or waits on, which opens it; its Mate's main's preview
  * where it did not build, with Ask <Mate> to fix it; its presses, each saying in a
@@ -11,6 +10,12 @@
  * tile per part (`ChangeSiteTiles`). No picture: one rarely stands for the work. A hover only
  * paints: nothing on the card moves or changes size.
  * Minimised, it is one row. What a press does is the caller's.
+ *
+ * Before a Draft numbers it, the number's seat wears what the work is known by instead
+ * (`knownBy`): the Board's mark for a task taken from the Board, else a quote, and work known only
+ * by the person's request draws those words as theirs, muted, never as a title. The seat keeps the
+ * number's footprint, so when the Draft opens the number and its title fade in where they stand
+ * and nothing beside them moves.
  *
  * A task a crew takes is this same card (`crew`, `crewOnCard`), from the crew proposed for it to
  * Live: no stop lit while nobody has it, the crew under the path where solo work shows its Mate
@@ -36,13 +41,16 @@ import type {
   ProcessReader,
   WorkProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { DraftlessName } from "@t3tools/client-runtime/zerops/work/workTitle";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
   EllipsisIcon,
+  QuoteIcon,
   SquareIcon,
+  SquareKanbanIcon,
 } from "lucide-react";
 import { Fragment, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -89,6 +97,12 @@ export interface ChangeCardProps {
   /** Its Draft's number; none before its Mate saves it. */
   readonly number: number | undefined;
   readonly title: string;
+  /**
+   * What it is known by while no Draft numbers it (`draftlessName`): `task`, its Board task, whose
+   * title names it; `request`, only the person's own words, which `title` then holds and the card
+   * draws as theirs. Absent, a name its conversation gave it (a crew's task).
+   */
+  readonly knownBy?: DraftlessName["kind"] | undefined;
   readonly minimised: boolean;
   readonly onMinimised: (minimised: boolean) => void;
   /** Opens the change's detail. */
@@ -182,6 +196,14 @@ export function ChangeCardActing({
 
 export function ChangeCard({ process, reader, facts, ...props }: ChangeCardProps) {
   const model = useChangeCard(process, reader, facts);
+  // Its Draft opened while it was drawn: its number and title arrive once, where they stand.
+  const [drawn, setDrawn] = useState(props.number);
+  const [arriving, setArriving] = useState(false);
+  if (drawn !== props.number) {
+    setDrawn(props.number);
+    setArriving(drawn === undefined);
+  }
+  const arrival = useMemo(() => ({ arriving, onArrived: () => setArriving(false) }), [arriving]);
   if (props.minimised && props.crew !== undefined && props.crew.ended !== null)
     return (
       <EndedCrewTask
@@ -194,25 +216,95 @@ export function ChangeCard({ process, reader, facts, ...props }: ChangeCardProps
       />
     );
   return props.minimised ? (
-    <MinimisedCard {...props} mate={process.mate} model={model} />
+    <MinimisedCard {...props} arrival={arrival} mate={process.mate} model={model} />
   ) : (
-    <OpenCard {...props} mate={process.mate} model={model} />
+    <OpenCard {...props} arrival={arrival} mate={process.mate} model={model} />
   );
+}
+
+/** Its Draft opening under the reader's eyes: what arrives with it fades in once (`ARRIVES`). */
+interface HeadArrival {
+  readonly arriving: boolean;
+  readonly onArrived: () => void;
 }
 
 type DrawnProps = Omit<ChangeCardProps, "process" | "reader" | "facts"> & {
   readonly model: ChangeCardModel;
   readonly mate: ProcessMate;
+  readonly arrival: HeadArrival;
 };
 
-/** Its number, a dashed `#–` until its Mate saves it. */
-function CardNumber({ number }: { readonly number: number | undefined }) {
-  return number === undefined ? (
-    <Chip form="unnumbered" muted>
-      {CHANGE_CARD_WORDS.unnumbered}
+/** What arrives with a Draft fades in where it stands, once: nothing beside it moves. */
+const ARRIVES = "transition-opacity duration-200 ease-out starting:opacity-0";
+
+/**
+ * The seat its number stands in, `#N`: on the card inside its head's press; at the head of its
+ * sheet, larger. Before a Draft numbers it, what it is known by on the number's
+ * own ground and footprint: the Board's mark for a task taken from the Board, else a quote, for
+ * words said in its conversation. Never a number left blank: no Draft is missing, none exists yet.
+ */
+export function HeadSeat({
+  number,
+  knownBy,
+  arrival,
+  size = "card",
+}: {
+  readonly number: number | undefined;
+  readonly knownBy?: DraftlessName["kind"] | undefined;
+  readonly arrival?: HeadArrival | undefined;
+  readonly size?: PathSize;
+}) {
+  const arriving = arrival?.arriving === true;
+  // One chip throughout: its ground stands while what it holds changes.
+  return (
+    <Chip
+      form={number === undefined ? "mark" : "change"}
+      muted={number === undefined}
+      size={size === "sheet" ? "lg" : "md"}
+    >
+      {number === undefined ? (
+        <>
+          {knownBy === "task" ? (
+            <SquareKanbanIcon aria-hidden="true" />
+          ) : (
+            <QuoteIcon aria-hidden="true" />
+          )}
+          <span className="sr-only">{CHANGE_CARD_WORDS.noDraft}</span>
+        </>
+      ) : (
+        <span className={arriving ? ARRIVES : undefined} onTransitionEnd={arrival?.onArrived}>
+          {`#${String(number)}`}
+        </span>
+      )}
     </Chip>
-  ) : (
-    <NumberChip number={number} />
+  );
+}
+
+/**
+ * What the head calls the work: its title; known only by the person's request, those words as
+ * theirs, muted and no heavier than the line, so they never pose as its name.
+ */
+function HeadTitle({
+  title,
+  knownBy,
+  arrival,
+}: {
+  readonly title: string;
+  readonly knownBy: DraftlessName["kind"] | undefined;
+  readonly arrival?: HeadArrival | undefined;
+}) {
+  const arriving = arrival?.arriving === true;
+  return (
+    <span
+      className={cn(
+        knownBy === "request" && "font-normal text-muted-foreground",
+        arriving && ARRIVES,
+      )}
+      // Arriving, it is drawn anew: only a new element fades in.
+      key={arriving ? "arriving" : "stands"}
+    >
+      {title}
+    </span>
   );
 }
 
@@ -222,16 +314,21 @@ function CardNumber({ number }: { readonly number: number | undefined }) {
  */
 function HeadPress({
   number,
+  knownBy,
+  arrival,
   onOpen,
   align,
   children,
 }: {
-  /** Absent: the card's number is not saved yet. */
+  /** Absent: no Draft numbers it yet. */
   readonly number: number | undefined;
+  readonly knownBy?: DraftlessName["kind"] | undefined;
+  readonly arrival?: HeadArrival | undefined;
   readonly onOpen: () => void;
   readonly align: "start" | "center";
   readonly children: ReactNode;
 }) {
+  const seat = <HeadSeat arrival={arrival} knownBy={knownBy} number={number} />;
   return (
     <Button className="min-w-0 flex-1" onClick={onOpen} variant="bare">
       <span
@@ -240,13 +337,7 @@ function HeadPress({
           align === "start" ? "items-start" : "items-center",
         )}
       >
-        {align === "start" ? (
-          <span className="flex h-6 shrink-0 items-center">
-            <CardNumber number={number} />
-          </span>
-        ) : (
-          <CardNumber number={number} />
-        )}
+        {align === "start" ? <span className="flex h-6 shrink-0 items-center">{seat}</span> : seat}
         {children}
       </span>
     </Button>
@@ -286,6 +377,7 @@ function CardWords({
           {words.version === undefined ? null : <Chip form="version">{words.version.tag}</Chip>}
         </span>
       )}
+      {words.next === undefined ? null : <span>{words.next}</span>}
     </>
   );
 }
@@ -301,6 +393,8 @@ function MinimisedCard({
   mate,
   number,
   title,
+  knownBy,
+  arrival,
   onMinimised,
   onOpen,
   onPress,
@@ -339,9 +433,15 @@ function MinimisedCard({
             waits={leads ? crew.waits : waits === true && !model.mateAtIt}
           />
         </span>
-        <HeadPress align="center" number={number} onOpen={onOpen}>
+        <HeadPress
+          align="center"
+          arrival={arrival}
+          knownBy={knownBy}
+          number={number}
+          onOpen={onOpen}
+        >
           <Text className="min-w-0 flex-1" truncate variant="heading">
-            {title}
+            <HeadTitle arrival={arrival} knownBy={knownBy} title={title} />
           </Text>
         </HeadPress>
         {leads ? (
@@ -433,8 +533,8 @@ function MinimisedCard({
 
 /**
  * A task that ended with its crew and no Draft (stopped, finished with nothing to add, its crew
- * removed), as the card folded to one row where it happened: its struck-through glyph, its dashed
- * number and its title, which open its sheet, how far its pieces got, and how it ended with when.
+ * removed), as the card folded to one row where it happened: its struck-through glyph, its seat
+ * and its title, which open its sheet, how far its pieces got, and how it ended with when.
  * It opens to the card again while its crew stands; a removed crew leaves nothing to open.
  */
 /** A press or way of the card's Board task's, the one thing its ended row still offers. */
@@ -557,17 +657,6 @@ export function EndedChangeCard({
   );
 }
 
-/** The change's `#N`: on the card inside its head's press; at the head of its sheet, larger. */
-export function NumberChip({
-  number,
-  size = "card",
-}: {
-  readonly number: number;
-  readonly size?: PathSize;
-}) {
-  return <Chip form="change" size={size === "sheet" ? "lg" : "md"}>{`#${String(number)}`}</Chip>;
-}
-
 /**
  * Its Mate's main's preview did not build, which it is checked and tried against: the failed mark,
  * the words, and the press that asks its Mate to fix it.
@@ -647,6 +736,8 @@ function OpenCard({
   mate,
   number,
   title,
+  knownBy,
+  arrival,
   onMinimised,
   onOpen,
   onPress,
@@ -700,9 +791,15 @@ function OpenCard({
         <div className="grid min-w-0 gap-2.5">
           <div className="flex min-w-0 items-start gap-2">
             <Text className="flex min-w-0 flex-1" render={<h3 />} variant="headline">
-              <HeadPress align="start" number={number} onOpen={onOpen}>
+              <HeadPress
+                align="start"
+                arrival={arrival}
+                knownBy={knownBy}
+                number={number}
+                onOpen={onOpen}
+              >
                 <span className="line-clamp-2 min-w-0">
-                  {title}
+                  <HeadTitle arrival={arrival} knownBy={knownBy} title={title} />
                   {/* A builder's own piece names its builder; a crew stands on its own line. */}
                   {model.builderName === undefined ? null : (
                     <>
