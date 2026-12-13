@@ -1,3 +1,4 @@
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FiberHandle from "effect/FiberHandle";
 import * as Layer from "effect/Layer";
@@ -21,6 +22,7 @@ import { writeLoaderRequest } from "./loaderState.ts";
 import {
   abandonVerdict,
   answersStarting,
+  cancelCommits,
   commitVerdict,
   exitVerdict,
   LOADER_PROTOCOL,
@@ -82,6 +84,8 @@ interface UpdateFence {
   committing: boolean;
   /** The loader abandoned this candidate: it ends. */
   abandoned: boolean;
+  /** The commit under way's result, which a duplicate commit awaits. */
+  commitResult?: Deferred.Deferred<boolean>;
 }
 
 /** Ends a drain's hold in the same step as the check that the exit is not latched; false if it is. */
@@ -249,6 +253,9 @@ const cancelRoute = (
         return HttpServerResponse.jsonUnsafe({ protocol: PROTOCOL, reopened: false });
       yield* FiberHandle.clear(reopenAfterYes);
       if (isUpdateCandidate()) {
+        // A candidate the loader started is the loader's to commit or abandon: it stays closed.
+        if (!cancelCommits({ candidate: true, attempt: loaderAttempt()?.id }))
+          return HttpServerResponse.jsonUnsafe({ protocol: PROTOCOL, reopened: false });
         // A candidate's only cancel is zcp's commit (The updater seam): its migration stands from here on, so
         // the snapshot before it goes first; while it stays, the candidate stays closed.
         const dropped = yield* dropDatabaseSnapshots((yield* ServerConfig).dbPath).pipe(
@@ -365,14 +372,29 @@ const commitRoute = (fence: UpdateFence) =>
         const decided = commitVerdict({
           own,
           asked: input.value.attempt,
-          dark: isDarkCandidate() && !fence.committing,
+          dark: isDarkCandidate(),
           abandoned: fence.abandoned,
+          committing: fence.committing,
         });
-        if (decided.kind === "act") fence.committing = true;
+        if (decided.kind === "act") {
+          fence.committing = true;
+          fence.commitResult = Deferred.makeUnsafe<boolean>();
+        }
         return decided;
       });
       if (verdict.kind === "refuse") return conflict(verdict.why);
       if (verdict.kind === "done") return HttpServerResponse.jsonUnsafe({ committed: true });
+      if (verdict.kind === "await") {
+        const first = fence.commitResult;
+        const committed = first === undefined ? false : yield* Deferred.await(first);
+        return committed
+          ? HttpServerResponse.jsonUnsafe({ committed: true })
+          : HttpServerResponse.jsonUnsafe(
+              { why: "the snapshots were not dropped" },
+              { status: 500 },
+            );
+      }
+      const result = fence.commitResult!;
       const dbPath = (yield* ServerConfig).dbPath;
       const marked = yield* dropDatabaseSnapshots(dbPath).pipe(
         Effect.as(true),
@@ -384,12 +406,14 @@ const commitRoute = (fence: UpdateFence) =>
       );
       if (!marked) {
         fence.committing = false;
+        yield* Deferred.succeed(result, false);
         return HttpServerResponse.jsonUnsafe(
           { why: "the snapshots were not dropped" },
           { status: 500 },
         );
       }
       commitUpdateCandidate();
+      yield* Deferred.succeed(result, true);
       yield* Effect.logInfo(`mate update: attempt ${input.value.attempt} committed; opening`);
       if (!fence.held && !fence.exiting) yield* reopenMateUpdateAdmission;
       return HttpServerResponse.jsonUnsafe({ committed: true });

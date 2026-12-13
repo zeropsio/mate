@@ -37,11 +37,14 @@ export interface AttemptFacts {
   readonly dark: boolean;
   /** An abandon was accepted: the process is ending. */
   readonly abandoned: boolean;
+  /** A commit of this candidate is under way: a duplicate awaits its result (audit F4). */
+  readonly committing?: boolean;
 }
 
 export type AttemptVerdict =
   | { readonly kind: "act" }
   | { readonly kind: "done" }
+  | { readonly kind: "await" }
   | { readonly kind: "refuse"; readonly why: string };
 
 const sameAttempt = (input: AttemptFacts): AttemptVerdict | undefined => {
@@ -57,8 +60,18 @@ export function commitVerdict(input: AttemptFacts): AttemptVerdict {
   const other = sameAttempt(input);
   if (other !== undefined) return other;
   if (input.abandoned) return { kind: "refuse", why: "abandoned: this server is ending" };
+  if (input.dark && input.committing === true) return { kind: "await" };
   return input.dark ? { kind: "act" } : { kind: "done" };
 }
+
+/**
+ * zcp's `cancel` commits zcp's own candidate (The updater seam); a candidate the release loader
+ * started is committed only by the loader's commit for its attempt.
+ */
+export const cancelCommits = (input: {
+  readonly candidate: boolean;
+  readonly attempt: string | undefined;
+}): boolean => input.candidate && input.attempt === undefined;
 
 /** `abandon`: refused once committed (or committing) and for another attempt; repeated, it answers again. */
 export function abandonVerdict(input: AttemptFacts): AttemptVerdict {
