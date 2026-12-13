@@ -1,3 +1,5 @@
+import { isCurrencyAmountQuery } from "./composerInlineTokens.ts";
+
 export type ComposerTriggerKind = "path" | "slash-command" | "slash-model" | "skill";
 
 export interface ComposerTrigger {
@@ -96,9 +98,11 @@ export function detectComposerTrigger(
   const token = text.slice(tokenStart, cursor);
   const skillPrefix = /^\p{Sc}/u.exec(token);
   if (skillPrefix) {
+    const query = token.slice(skillPrefix[0].length);
+    if (isCurrencyAmountQuery(query)) return null;
     return {
       kind: "skill",
-      query: token.slice(skillPrefix[0].length),
+      query,
       rangeStart: tokenStart,
       rangeEnd: cursor,
     };

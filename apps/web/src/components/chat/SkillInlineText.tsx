@@ -1,6 +1,7 @@
 import { Children, cloneElement, Fragment, isValidElement, use, type ReactNode } from "react";
 import type { ServerProviderSkill } from "@t3tools/contracts";
 import { formatProviderSkillDisplayName } from "@t3tools/client-runtime/providerSkills";
+import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
 
 import {
   CHAT_INLINE_CHIP_CLASS_NAME,
@@ -10,9 +11,6 @@ import {
 } from "../composerInlineChip";
 import { cn } from "~/lib/utils";
 import { MateMentionsContext, renderMateMentions } from "./MateMentionChip";
-
-const SKILL_TOKEN_REGEX =
-  /(^|\s)\p{Sc}(?![0-9][0-9_]*(?:[kKmMbBtT]|[eE][0-9]+)?(?:\s|$))(?=[a-zA-Z0-9:_-]*[a-zA-Z])([a-zA-Z0-9][a-zA-Z0-9:_-]*)(?=\s|$)/gu;
 
 type InlineSkill = Pick<ServerProviderSkill, "name" | "displayName">;
 
@@ -36,7 +34,7 @@ function skillText(text: string, skills: ReadonlyArray<InlineSkill>): ReactNode 
   const nodes: ReactNode[] = [];
   let cursor = 0;
 
-  for (const match of text.matchAll(SKILL_TOKEN_REGEX)) {
+  for (const match of text.matchAll(SKILL_MENTION_PATTERN)) {
     const prefix = match[1] ?? "";
     const name = match[2] ?? "";
     const start = (match.index ?? 0) + prefix.length;

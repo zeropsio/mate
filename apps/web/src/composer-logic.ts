@@ -1,6 +1,7 @@
 import type { ComposerPathSearchTarget } from "@t3tools/client-runtime/state/threads";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { ClientSettings } from "@t3tools/contracts/settings";
+import { isCurrencyAmountQuery } from "@t3tools/shared/composerInlineTokens";
 import { splitPromptIntoComposerSegments } from "./composer-editor-mentions";
 import { INLINE_PICTURE_PLACEHOLDER } from "./lib/composerPictures";
 import { INLINE_FILE_PLACEHOLDER } from "./lib/composerFiles";
@@ -301,9 +302,11 @@ export function detectComposerTrigger(
   const token = text.slice(tokenStart, cursor);
   const skillPrefix = /^\p{Sc}/u.exec(token);
   if (skillPrefix) {
+    const query = token.slice(skillPrefix[0].length);
+    if (isCurrencyAmountQuery(query)) return null;
     return {
       kind: "skill",
-      query: token.slice(skillPrefix[0].length),
+      query,
       rangeStart: tokenStart,
       rangeEnd: cursor,
     };

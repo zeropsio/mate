@@ -19,18 +19,38 @@ export interface CollectComposerInlineTokensOptions {
 }
 
 /**
- * A skill name may start with a digit, but compact monetary amounts and
- * numeric expressions like "$20", "$20k", "$100M", and "$1e6" must stay prose:
- * the composer chips any matched `$name` token, known or not. Tokens beginning
- * with digits must not match numbers with currency/exponent suffixes, and must
- * contain at least one letter.
+ * An amount of money as prose writes it after a currency sign: `20`, `1,000`, `9.99`, `20k`,
+ * `100M`, `1e6`, and news style's millions, billions and trillions (`40mn`, `1.2bn`, `3tn`).
  */
-const SKILL_MENTION_SOURCE =
-  /(^|\s)\p{Sc}(?![0-9][0-9_]*(?:[kKmMbBtT]|[eE][0-9]+)?(?:\s|$))(?=[a-zA-Z0-9:_-]*[a-zA-Z])([a-zA-Z0-9][a-zA-Z0-9:_-]*)/u
-    .source;
+const AMOUNT = String.raw`[0-9][0-9,._]*(?:[kK]|[mMbBtT]n?|[eE][0-9]+)?`;
+
+/**
+ * A skill name may start with a digit and holds at least one letter, but an amount or a range of
+ * them after any currency sign (`$20k`, `£1bn`, `€50-100k`) stays prose: the composer chips every
+ * matched `$name`, known or not, and Codex receives every one as `$name`.
+ */
+const SKILL_MENTION_SOURCE = String.raw`(^|\s)\p{Sc}(?!${AMOUNT}(?:-${AMOUNT})?(?![a-zA-Z0-9_-]|:[a-zA-Z0-9_-]))(?=[a-zA-Z0-9:_-]*[a-zA-Z])([a-zA-Z0-9][a-zA-Z0-9:_-]*)`;
 const SKILL_TOKEN_REGEX = new RegExp(`${SKILL_MENTION_SOURCE}(?=\\s)`, "gu");
-/** A `$skill` mention the composer chips, also at the end of the text; group 2 is the name. */
+/**
+ * A `$skill` mention, also at the end of the text; group 2 is the name. The composer chips it,
+ * Claude's dispatch and Codex's prompt read it, so all three see one set.
+ */
 export const SKILL_MENTION_PATTERN = new RegExp(`${SKILL_MENTION_SOURCE}(?=\\s|$)`, "gu");
+
+const CURRENCY_AMOUNT_QUERY = new RegExp(
+  String.raw`^\.?${AMOUNT}(?:[-–]\p{Sc}?(?:${AMOUNT})?)?(?:\+[A-Za-z]*|%)?(?:\/(?:[0-9]+(?:\.[0-9]+)?)?[A-Za-z]*)*[.,;:!?)*~"'«“‘‹’”»›…]*$`,
+  "u",
+);
+
+/**
+ * Whether the word typed after a currency sign is money rather than a skill's name, so the skill
+ * menu stays closed: `$5`, `€9.99`, `$10k`, prices as prose writes them (`$5-10`, `$5–$10`,
+ * `$1,000+`, `$5+tax`, `$20/month`, `$3/1M`, `$8/user/month`) and the punctuation after
+ * one (`$10k.`, `($5)`, `**$5**`). Partial forms (`$5-`, `$20/`) count so the menu doesn't flash.
+ */
+export function isCurrencyAmountQuery(query: string): boolean {
+  return CURRENCY_AMOUNT_QUERY.test(query);
+}
 const MENTION_TOKEN_REGEX = /(^|\s)@(?:"((?:\\.|[^"\\])*)"|([^\s@"]+))(?=\s)/g;
 /**
  * The label body is bounded rather than `*`. Unbounded, every whitespace in

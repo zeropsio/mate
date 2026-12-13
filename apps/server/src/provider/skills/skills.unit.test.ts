@@ -4,6 +4,7 @@ import { assert, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
 
 import { planClaudeSkillDispatch } from "../Drivers/ClaudeSkillDispatch.ts";
 import { discoverClaudeSkills, skillOverrideSettingsPaths } from "../Drivers/ClaudeSkills.ts";
@@ -24,7 +25,7 @@ function writeSkill(skillsDir: string, directoryName: string, contents: string) 
   });
 }
 
-// witness: apps/server/src/provider/Drivers/ClaudeSkillDispatch.ts | /(^|\s)\p{Sc}(?! → /(^|)\p{Sc}(?!
+// witness: packages/shared/src/composerInlineTokens.ts | (^|\s)\p{Sc}(?! → (^|)\p{Sc}(?!
 it("SK1: A `$name` mention that names no discovered skill, or is glued to the text before it, stays prose and dispatches nothing", () => {
   expect(planClaudeSkillDispatch("fix the build", SKILLS)).toBeUndefined();
   expect(planClaudeSkillDispatch("echo $HOME then $unknown", SKILLS)).toBeUndefined();
@@ -50,7 +51,7 @@ it("SK2: The last mention of a known skill becomes the trailing slash command wi
   });
 });
 
-// witness: apps/server/src/provider/Drivers/ClaudeSkillDispatch.ts | (?:[kKmMbBtT]|[eE][0-9]+)? → (?:[eE][0-9]+)?
+// witness: packages/shared/src/composerInlineTokens.ts | (?:[kK]|[mMbBtT]n?|[eE][0-9]+)? → (?:[eE][0-9]+)?
 it("SK3: Any currency sign opens a mention as `$` does and a skill name may begin with a digit, while an amount after any currency sign (20, 20k, 100M, 1e6) is never a mention, even where a skill bears that name", () => {
   expect(planClaudeSkillDispatch("use $2spec for this", SKILLS)).toEqual({
     leadingText: "use /2spec for this",
@@ -84,6 +85,14 @@ it("SK3: Any currency sign opens a mention as `$` does and a skill name may begi
       ),
     ).toBeUndefined();
   }
+});
+
+// witness: packages/shared/src/composerInlineTokens.ts | [mMbBtT]n? → [mMbBtT]
+it("SK-MONEY: A news-style amount or a range of amounts after any currency sign (£1bn, $40mn, ¥3tn, €50-100k, $5k-10k) is no skill mention, so Codex receives it with its own sign and the composer chips nothing; breaks: Codex reads £1bn as $1bn", () => {
+  const prompt = "raise £1bn or $40mn or ¥3tn at €50-100k and $5k-10k each, then €review it";
+  expect([...prompt.matchAll(SKILL_MENTION_PATTERN)].map((mention) => mention[2])).toEqual([
+    "review",
+  ]);
 });
 
 // witness: apps/server/src/provider/Drivers/ClaudeSkills.ts | if (skillsByName.has(name)) { → if (skillsByName.has(name) && root.prefix !== undefined) {
