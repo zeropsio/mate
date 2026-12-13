@@ -32,7 +32,7 @@ import {
 } from "./ZeropsMoveToGroupDialog.logic";
 import { Text } from "~/components/ui/text";
 import { useProjectNames, type ProjectNames } from "~/zerops/useProjectNames";
-import { LeaveForGitContext } from "./gitBrowser/GitBrowserLink";
+import { LeaveDialogContext } from "./gitBrowser/GitBrowserLink";
 import { ProjectNameProblem } from "./ProjectNameProblem";
 
 export function ZeropsMoveToGroupForm({
@@ -158,12 +158,12 @@ export function ZeropsMoveToGroupForm({
                     {nameError.kind === "empty" ? (
                       "Give the project a name."
                     ) : (
-                      <LeaveForGitContext value={onCancel}>
+                      <LeaveDialogContext value={onCancel}>
                         <ProjectNameProblem
                           opensKeptCode={names.opensKeptCode}
                           problem={nameError}
                         />
-                      </LeaveForGitContext>
+                      </LeaveDialogContext>
                     )}
                   </Text>
                 )}

@@ -9,6 +9,8 @@ import { StatusMark, type StatusState } from "~/components/ui/status-mark";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useOpenAddress, type AddressToOpen } from "~/zerops/openInMatePanel";
 
+import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
+
 /** What the address's two presses say, the same on every surface: beside as the change card says it. */
 export const ADDRESS_LINK_WORDS = {
   beside: CHANGE_CARD_WORDS.openBeside,
@@ -35,8 +37,14 @@ export interface AddressPart {
 function useAddressOpening(address: AddressToOpen): (() => void) | null {
   const conversation = useContext(ServiceBrowserLinkContext);
   const openBeside = useOpenAddress();
-  if (conversation === null) return () => openBeside(address);
-  return conversation(address.url);
+  const leave = useContext(LeaveDialogContext);
+  const open = conversation === null ? () => openBeside(address) : conversation(address.url);
+  if (open === null) return null;
+  // Beside the chat is under a sheet or dialog standing over it: it leaves, so the press is seen.
+  return () => {
+    open();
+    leave?.();
+  };
 }
 
 /**

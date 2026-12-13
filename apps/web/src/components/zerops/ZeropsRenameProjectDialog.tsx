@@ -24,7 +24,7 @@ import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { Button } from "../ui/button";
-import { LeaveForGitContext } from "./gitBrowser/GitBrowserLink";
+import { LeaveDialogContext } from "./gitBrowser/GitBrowserLink";
 import { ProjectNameProblem } from "./ProjectNameProblem";
 import { ZeropsOperationEnd } from "./ZeropsOperationEnd";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
@@ -133,9 +133,9 @@ export function ZeropsRenameProjectDialog({
       holds={(value) => {
         const check = names.check(value);
         return check.kind === "taken" || check.kind === "too_long" ? (
-          <LeaveForGitContext value={close}>
+          <LeaveDialogContext value={close}>
             <ProjectNameProblem opensKeptCode={names.opensKeptCode} problem={check} />
-          </LeaveForGitContext>
+          </LeaveDialogContext>
         ) : undefined;
       }}
       validate={(value) =>

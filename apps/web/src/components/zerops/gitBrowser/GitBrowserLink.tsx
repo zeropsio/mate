@@ -1,7 +1,7 @@
 /**
  * A link from another page of Mate into the Git browser (`/git`): a review's file and commits, a
  * history's commits, what a release puts live. Its address opens in a new tab; a plain click is the
- * app's own navigation, and a dialog it sits in closes first ({@link LeaveForGitContext}).
+ * app's own navigation, and a dialog it sits in closes first ({@link LeaveDialogContext}).
  */
 import { defaultStringifySearch, useRouter } from "@tanstack/react-router";
 import { createContext, useContext, type MouseEvent, type ReactNode } from "react";
@@ -55,8 +55,11 @@ export const gitFileLink = (
 /** The link's address, as the router writes it, so a new tab opens the same page. */
 const gitHref = (link: GitSearch): string => `${appBasePath()}/git${defaultStringifySearch(link)}`;
 
-/** What a dialog does as one of its links leaves it for the browser: closes itself. */
-export const LeaveForGitContext = createContext<(() => void) | null>(null);
+/**
+ * What a dialog does as a press in it shows something outside it, which the dialog would cover (a
+ * link into the Git browser, a site opened beside the chat): closes itself, so the press is seen.
+ */
+export const LeaveDialogContext = createContext<(() => void) | null>(null);
 
 const plainClick = (event: MouseEvent) =>
   event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -67,7 +70,7 @@ export function useGitLinkProps(link: GitSearch): {
   readonly onClick: (event: MouseEvent) => void;
 } {
   const router = useRouter({ warn: false });
-  const leave = useContext(LeaveForGitContext);
+  const leave = useContext(LeaveDialogContext);
   return {
     href: gitHref(link),
     onClick: (event) => {

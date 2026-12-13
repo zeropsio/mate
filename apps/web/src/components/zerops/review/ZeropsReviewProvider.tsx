@@ -22,7 +22,7 @@ import {
 import { useLocation } from "@tanstack/react-router";
 import { XIcon } from "lucide-react";
 
-import { LeaveForGitContext } from "../gitBrowser/GitBrowserLink";
+import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
 import { useReviewSheet, ZeropsReviewDialog } from "./ZeropsReviewDialog";
 import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
@@ -251,8 +251,9 @@ function ReviewBody({
   })();
   return (
     // Keyed by what it shows, so another review starts from its own state. A link into the Git
-    // browser leaves the dialog: it closes as the page goes.
-    <LeaveForGitContext
+    // browser, or a site opened beside the chat (which the sheet covers), leaves the dialog: it
+    // closes as the press shows what it opened.
+    <LeaveDialogContext
       value={close}
       key={JSON.stringify([
         reviewTargetKey(target),
@@ -280,6 +281,6 @@ function ReviewBody({
           {body}
         </Suspense>
       </div>
-    </LeaveForGitContext>
+    </LeaveDialogContext>
   );
 }
