@@ -26,43 +26,116 @@ interface WrappedTerminalLinkLine {
   segments: ReadonlyArray<WrappedTerminalLinkLineSegment>;
 }
 
-const URL_PATTERN = /https?:\/\/[^\s"'`<>]+/giu;
+// Typographic quotes delimit links, except for ’ between letters or digits.
+const LINK_CHAR = /(?:[^\s"'`<>“”‘’«»„‟‹›]|(?<=[\p{L}\p{N}])’(?=[\p{L}\p{N}]))/u.source;
+const URL_PATTERN = new RegExp(String.raw`https?://${LINK_CHAR}+`, "giu");
 // A TypeScript `file(3,10): error TS…` location counts only before its diagnostic.
 // A bare `name.ext` needs `:line:col` or a TypeScript location after it, so prose and `host:port`
 // stay text; it starts only at a word boundary so hover detection never rescans a run's suffixes.
-const FILE_PATH_PATTERN =
-  /(?:~\/|\.{1,2}\/|\/|(?<![\w.-])[A-Za-z]:[\\/]|\\\\)[^\s"'`<>]+|(?<![A-Za-z0-9._-])[A-Za-z0-9._-]+(?:(?:\/[A-Za-z0-9._-]+)+|\.[A-Za-z][A-Za-z0-9_-]*(?=:\d+:\d|\(\d+,\d+\):\s+(?:error|warning) TS\d+:))(?:(?::\d+){1,2}|\(\d+,\d+\)(?=:\s+(?:error|warning) TS\d+:))?/g;
+const FILE_PATH_PATTERN = new RegExp(
+  String.raw`(?:~\/|\.{1,2}\/|\/|(?<![\w.-])[A-Za-z]:[\\/]|\\\\)${LINK_CHAR}+|(?<![A-Za-z0-9._-])[A-Za-z0-9._-]+(?:(?:\/[A-Za-z0-9._-]+)+|\.[A-Za-z][A-Za-z0-9_-]*(?=:\d+:\d|\(\d+,\d+\):\s+(?:error|warning) TS\d+:))(?:(?::\d+){1,2}|\(\d+,\d+\)(?=:\s+(?:error|warning) TS\d+:))?`,
+  "gu",
+);
 const TYPESCRIPT_DIAGNOSTIC_AFTER_PATH = /^:\s+(?:error|warning) TS\d+:/u;
 // The tail of an SCP-style Git remote such as `git@github.com:acme/widgets.git` is not a path.
 // Only a path wholly inside the tail is dropped, so `src/contact@support.vue:12:3` keeps its link.
 const SCP_REMOTE_PATTERN = /(?<![\w.@-])[\w.-]+@[\w.-]+:[^\s"'`<>]+/gu;
-const TRAILING_PUNCTUATION_PATTERN = /[.,;!?]+$/;
-// Paths also drop a trailing colon: compilers end `file:line:col:` with one.
-const TRAILING_PATH_PUNCTUATION_PATTERN = /[.,;:!?]+$/;
+// A trailing colon goes too: compilers end `file:line:col:` with one, and logs `GET <url>: 404`.
+// The lookbehind takes the whole run at once, so a long run is not rescanned at every suffix.
+const TRAILING_PUNCTUATION_PATTERN = /(?<![.,;:!?…])[.,;:!?…]+$/;
+// CJK Symbols and Punctuation, Halfwidth and Fullwidth Forms, and the Arabic-script comma,
+// semicolon, question mark and full stop.
+const SCRIPT_PUNCTUATION = /(?=[\u3000-\u303f\uff00-\uffef،؛؟۔])[\p{P}\p{S}]/u;
 
-function trimClosingDelimiters(value: string, kind: TerminalLinkKind): string {
-  const output = value.replace(
-    kind === "path" ? TRAILING_PATH_PUNCTUATION_PATTERN : TRAILING_PUNCTUATION_PATTERN,
-    "",
-  );
+const OPENER_BY_CLOSER = new Map([
+  [")", "("],
+  ["]", "["],
+  ["}", "{"],
+]);
+const OPENERS = new Set(OPENER_BY_CLOSER.values());
+
+// A link that is ASCII up to such a mark ends there; Unicode before it may make the mark part
+// of the link, as in `https://example.com/文档。`.
+function scriptPunctuationAfterAscii(text: string): number {
+  const index = text.search(/[^!-~]/u);
+  return index > 0 && SCRIPT_PUNCTUATION.test(text.charAt(index)) ? index : -1;
+}
+
+function trimClosingDelimiters(rawValue: string, emphasis: string): string {
+  const stop = scriptPunctuationAfterAscii(rawValue);
+  const value = stop > 0 ? rawValue.slice(0, stop) : rawValue;
+  const unpunctuated = value.replace(TRAILING_PUNCTUATION_PATTERN, "");
+  // Only the marks that close `**https://example.com**` go; `https://example.com/?q=*` keeps its own.
+  const closesEmphasis = emphasis.length > 0 && unpunctuated.endsWith(emphasis);
+  const output = closesEmphasis
+    ? unpunctuated.slice(0, -emphasis.length).replace(TRAILING_PUNCTUATION_PATTERN, "")
+    : unpunctuated;
   if (output.length === 0) return output;
+  // A closer with no opener before it belongs to a wrapper, so `a)b(c)` keeps its balanced `(c)`.
+  // One pass: hover detection runs this every frame.
+  const depth = new Map<string, number>();
+  const unmatched = new Set<number>();
+  for (let index = 0; index < output.length; index += 1) {
+    const char = output.charAt(index);
+    const open = OPENER_BY_CLOSER.get(char);
+    if (open === undefined) {
+      if (OPENERS.has(char)) depth.set(char, (depth.get(char) ?? 0) + 1);
+    } else if ((depth.get(open) ?? 0) > 0) depth.set(open, (depth.get(open) ?? 0) - 1);
+    else unmatched.add(index);
+  }
   let end = output.length;
+  // Walk the suffix so mixed wrappers such as `[(url)]` peel from the outside in. Peeling a
+  // closer can expose sentence punctuation, as in `(see (https://example.com/docs).)`.
+  while (
+    end > 0 &&
+    (unmatched.has(end - 1) || TRAILING_PUNCTUATION_PATTERN.test(output.charAt(end - 1)))
+  ) {
+    end -= 1;
+  }
+  const peeled = output.slice(0, end);
+  // It can also expose the closing marks, as in `(**https://example.com**)`, if none went yet.
+  return !closesEmphasis && end < output.length && emphasis.length > 0 && peeled.endsWith(emphasis)
+    ? trimClosingDelimiters(peeled.slice(0, -emphasis.length), "")
+    : peeled;
+}
 
-  // One count per delimiter: hover detection runs this every frame, and recounting per trimmed
-  // character made a long run of `)` quadratic.
-  const trimUnbalanced = (open: string, close: string) => {
-    if (output[end - 1] !== close) return;
-    let excess = output.split(close).length - output.split(open).length;
-    while (excess > 0 && output[end - 1] === close) {
-      end -= 1;
-      excess -= 1;
+// The marks that open `**see (https://example.com)**` and are still open at the link. A run opens
+// only after a space or opening bracket, as in Markdown, so `src/*.ts` and `2*3` do not; a run
+// after text closes the open run of the same length. Code spans hold no emphasis.
+function openingEmphasisBefore(line: string, start: number): string {
+  const text = line.slice(0, start).replace(/`[^`]*`/gu, (span) => " ".repeat(span.length));
+  // A backtick left open before the link and closed after it puts the link in a code span.
+  if (text.includes("`") && line.indexOf("`", start) !== -1) return "";
+  const open: string[] = [];
+  for (const run of text.matchAll(/\*+/gu)) {
+    const before = text.charAt(run.index - 1);
+    const after = text.charAt(run.index + run[0].length);
+    if (/^[\s([{]?$/u.test(before)) {
+      if (after !== "" && !/\s/u.test(after)) open.push(run[0]);
+    } else if (open.at(-1) === run[0]) open.pop();
+  }
+  return open.at(-1) ?? "";
+}
+
+// Blanks the `](` that ends a Markdown label so a URL in the label stops there. Same length, so
+// match offsets still index `line`; a `[` inside a URL (`?q[0]=1`) does not open a label.
+function separateMarkdownLinkDestinations(line: string): string {
+  if (!line.includes("](")) return line;
+  const labelOpeners: boolean[] = [];
+  let inUrl = false;
+  return line.replace(/\\[\\[\]]|\[|\]\(?|https?:\/\/|[\s"'`<>]+/giu, (token) => {
+    if (token === "[") {
+      labelOpeners.push(!inUrl);
+    } else if (token.startsWith("]")) {
+      if (labelOpeners.pop() && token === "](") {
+        inUrl = false;
+        return "  ";
+      }
+    } else if (!token.startsWith("\\")) {
+      inUrl = isTerminalUrl(token);
     }
-  };
-
-  trimUnbalanced("(", ")");
-  trimUnbalanced("[", "]");
-  trimUnbalanced("{", "}");
-  return output.slice(0, end);
+    return token;
+  });
 }
 
 function overlaps(a: { start: number; end: number }, b: { start: number; end: number }): boolean {
@@ -72,18 +145,23 @@ function overlaps(a: { start: number; end: number }, b: { start: number; end: nu
 function collectMatches(
   line: string,
   kind: TerminalLinkKind,
-  pattern: RegExp,
+  candidates: Iterable<RegExpMatchArray>,
   existing: TerminalLinkMatch[],
 ): TerminalLinkMatch[] {
   const matches: TerminalLinkMatch[] = [];
-  pattern.lastIndex = 0;
 
-  for (const rawMatch of line.matchAll(pattern)) {
+  for (const rawMatch of candidates) {
     const raw = rawMatch[0];
     const start = rawMatch.index ?? -1;
     if (start < 0 || raw.length === 0) continue;
 
-    const trimmed = trimClosingDelimiters(raw, kind);
+    let emphasisStart = start;
+    while (line.charAt(emphasisStart - 1) === "*") emphasisStart -= 1;
+    const emphasis = line.slice(emphasisStart, start);
+    const trimmed = trimClosingDelimiters(
+      raw,
+      emphasis || (raw.includes("*") ? openingEmphasisBefore(line, start) : ""),
+    );
     if (trimmed.length === 0) continue;
     if (kind === "path" && isTerminalUrl(trimmed)) continue;
 
@@ -175,12 +253,22 @@ export function splitPathAndPosition(value: string): {
 }
 
 export function extractTerminalLinks(line: string): TerminalLinkMatch[] {
-  const urlMatches = collectMatches(line, "url", URL_PATTERN, []);
+  const urlMatches = collectMatches(
+    line,
+    "url",
+    separateMarkdownLinkDestinations(line).matchAll(URL_PATTERN),
+    [],
+  );
   const remoteTails = Array.from(line.matchAll(SCP_REMOTE_PATTERN), (match) => ({
     start: match.index + match[0].indexOf(":") + 1,
     end: match.index + match[0].length,
   }));
-  const pathMatches = collectMatches(line, "path", FILE_PATH_PATTERN, urlMatches).filter(
+  const pathMatches = collectMatches(
+    line,
+    "path",
+    line.matchAll(FILE_PATH_PATTERN),
+    urlMatches,
+  ).filter(
     (match) => !remoteTails.some((tail) => match.start >= tail.start && match.end <= tail.end),
   );
   return [...urlMatches, ...pathMatches].toSorted((a, b) => a.start - b.start);
