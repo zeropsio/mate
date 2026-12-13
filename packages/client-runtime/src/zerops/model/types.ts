@@ -345,7 +345,11 @@ export interface ChangeRefusal {
   readonly class?: string | undefined;
   readonly apiCode?: string | undefined;
   readonly error: string;
-  readonly work?: { readonly appId: string; readonly number: number };
+  /**
+   * The Draft it was refused on, by its number in the Mate's application: the one zcp's answer
+   * names, else the one its turn handed over or pushed (`reduceZeropsOperations`).
+   */
+  readonly work?: { readonly number: number };
 }
 
 export interface ZeropsOperation {

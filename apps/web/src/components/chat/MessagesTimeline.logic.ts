@@ -2105,7 +2105,8 @@ function changeRefusalRow(
     readonly readyTurns: ReadonlySet<string>;
     /** When one of the Mate's changes last merged or was dropped: room under HQ's open limit. */
     readonly endedAt: number;
-    readonly ended: ReadonlySet<string>;
+    /** The Mate's changes that merged or were dropped, by number: its application's, one set. */
+    readonly ended: ReadonlySet<number>;
   },
 ): MessagesTimelineRowBody | null {
   const refusal: ChangeRefusal | null | undefined =
@@ -2130,7 +2131,7 @@ function changeRefusalRow(
     press !== null &&
     (drafts.readyAt > Date.parse(returnedAt ?? entry.createdAt) ||
       (turnId != null && drafts.readyTurns.has(turnId)) ||
-      (work !== undefined && drafts.ended.has(`${work.appId}#${work.number}`)))
+      (work !== undefined && drafts.ended.has(work.number)))
   )
     return null;
   const projectId = mate?.projectId;
@@ -3344,12 +3345,11 @@ export function deriveMessagesTimelineRows(input: {
     readyAt: -Infinity,
     readyTurns: new Set<string>(),
     endedAt: -Infinity,
-    ended: new Set<string>(),
+    ended: new Set<number>(),
   };
   for (const entry of entries) {
     if (entry.kind === "change-notice" && entry.event.phraseKey !== "commented") {
-      const { appId, number } = entry.event.changeRef;
-      drafts.ended.add(`${appId}#${number}`);
+      drafts.ended.add(entry.event.changeRef.number);
       const at = Date.parse(entry.createdAt);
       if (at > drafts.endedAt) drafts.endedAt = at;
     } else if (

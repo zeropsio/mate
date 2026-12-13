@@ -96,7 +96,7 @@ export function refusedChangeOfCall(
     class: readString(answer?.class),
     apiCode: readString(answer?.apiCode),
     error: readString(answer?.diagnostic)?.trim() || error,
-    ...(work === null ? {} : { work }),
+    ...(work === null ? {} : { work: { number: work.number } }),
   };
 }
 

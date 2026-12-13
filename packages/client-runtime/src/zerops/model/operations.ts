@@ -172,8 +172,36 @@ function changeRefusedOf(
   if (refused === null) return {};
   // zcp's failure names no Draft; the one its turn handed over is the Draft it was about, so the
   // notice ends with that Draft, merged or dropped.
-  const work = refused.work ?? handed?.change;
+  const work =
+    refused.work ?? (handed === undefined ? undefined : { number: handed.change.number });
   return { changeRefused: work === undefined ? refused : { ...refused, work } };
+}
+
+/**
+ * A refusal no answer or hand-over names a Draft for is about the one Draft its turn pushed to:
+ * zcp refusing a Draft it has just opened names it only in its words ("Draft #40 was not reported
+ * ready"), and the turn's push carried it. A turn that pushed to more than one leaves it unnamed.
+ */
+function refusalsOnPushedDrafts(
+  operations: ReadonlyArray<ZeropsOperation>,
+): ReadonlyArray<ZeropsOperation> {
+  const pushed = new Map<string, Set<number>>();
+  for (const { turnId, pullRequest } of operations) {
+    if (turnId === null || pullRequest === undefined) continue;
+    const numbers = pushed.get(turnId) ?? new Set<number>();
+    numbers.add(pullRequest.number);
+    pushed.set(turnId, numbers);
+  }
+  if (pushed.size === 0) return operations;
+  return operations.map((operation) => {
+    const refused = operation.changeRefused;
+    if (refused == null || refused.work !== undefined || operation.turnId === null)
+      return operation;
+    const [only, ...more] = pushed.get(operation.turnId) ?? [];
+    return only === undefined || more.length > 0
+      ? operation
+      : { ...operation, changeRefused: { ...refused, work: { number: only } } };
+  });
 }
 
 function anchorOf(call: ZeropsCall): { anchorAt: string; anchorActivityId: string } {
@@ -530,5 +558,5 @@ export function reduceZeropsOperations(
     ),
   ].sort((a, b) => compareAnchors(a, b));
 
-  return { operations, genericCalls };
+  return { operations: refusalsOnPushedDrafts(operations), genericCalls };
 }
