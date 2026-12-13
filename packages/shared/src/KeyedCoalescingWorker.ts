@@ -2,10 +2,11 @@
  * KeyedCoalescingWorker - A keyed worker that keeps only the latest value per key.
  *
  * Enqueues for an active or already-queued key are merged atomically instead of
- * creating duplicate queued items. Each batch yields to other queued keys before
- * processing newer updates. `settleKey()` resolves once the work enqueued
- * before it was called has been processed, so a key that keeps receiving work
- * cannot hold it forever.
+ * creating duplicate queued items. A key runs one batch at a time; different
+ * keys run side by side, so a batch that waits (a debounce) never holds up
+ * another key. `settleKey()` resolves once the work enqueued before it was
+ * called has been processed, so a key that keeps receiving work cannot hold it
+ * forever.
  *
  * @module KeyedCoalescingWorker
  */
@@ -43,6 +44,7 @@ export const makeKeyedCoalescingWorker = <K, V, E, R>(options: {
       settledSeq: new Map(),
     });
     let nextSeq = 0;
+    const scope = yield* Effect.scope;
 
     // Return dirty keys to the tail on success or failure. Keep pending values
     // available for merging until the next batch starts.
@@ -103,7 +105,12 @@ export const makeKeyedCoalescingWorker = <K, V, E, R>(options: {
           ? Effect.void
           : options
               .process(item.key, item.value)
-              .pipe(Effect.ignoreCause, Effect.ensuring(completeKey(item.key, item.seq))),
+              .pipe(
+                Effect.ignoreCause,
+                Effect.ensuring(completeKey(item.key, item.seq)),
+                Effect.forkIn(scope),
+                Effect.asVoid,
+              ),
       ),
       Effect.forever,
       Effect.forkScoped,

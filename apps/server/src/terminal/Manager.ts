@@ -54,6 +54,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 
 import * as ServerConfig from "../config.ts";
@@ -1711,6 +1712,11 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     yield* registerKillFiber(process, fiber);
   });
 
+  // The worker runs terminals side by side; their writes stay one at a time, as when it ran them
+  // in one fiber.
+  const historyWrites = yield* Semaphore.make(1);
+  // The debounce of each terminal's batch in flight; a flush ends it early.
+  const persistDebounces = new Map<string, Deferred.Deferred<void>>();
   const persistWorker = yield* makeKeyedCoalescingWorker<
     string,
     PersistHistoryRequest,
@@ -1723,7 +1729,12 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     }),
     process: Effect.fn("terminal.persistHistoryWorker")(function* (sessionKey, request) {
       if (!request.immediate) {
-        yield* Effect.sleep(DEFAULT_PERSIST_DEBOUNCE_MS);
+        const debounce = Deferred.makeUnsafe<void>();
+        persistDebounces.set(sessionKey, debounce);
+        yield* Deferred.await(debounce).pipe(
+          Effect.timeoutOption(DEFAULT_PERSIST_DEBOUNCE_MS),
+          Effect.ensuring(Effect.sync(() => persistDebounces.delete(sessionKey))),
+        );
       }
 
       const [threadId, terminalId] = sessionKey.split("\u0000");
@@ -1731,17 +1742,19 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         return;
       }
 
-      yield* fileSystem
-        .writeFileString(historyPath(threadId, terminalId), request.history.value())
-        .pipe(
-          Effect.catch((error) =>
-            Effect.logWarning("failed to persist terminal history", {
-              threadId,
-              terminalId,
-              error,
-            }),
-          ),
-        );
+      // Read the history once the write may start, so a write that waited takes its newest text.
+      yield* Effect.suspend(() =>
+        fileSystem.writeFileString(historyPath(threadId, terminalId), request.history.value()),
+      ).pipe(
+        historyWrites.withPermits(1),
+        Effect.catch((error) =>
+          Effect.logWarning("failed to persist terminal history", {
+            threadId,
+            terminalId,
+            error,
+          }),
+        ),
+      );
     }),
   });
 
@@ -1760,7 +1773,10 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     threadId: string,
     terminalId: string,
   ) {
-    yield* persistWorker.settleKey(toSessionKey(threadId, terminalId));
+    const sessionKey = toSessionKey(threadId, terminalId);
+    const debounce = persistDebounces.get(sessionKey);
+    if (debounce) Deferred.doneUnsafe(debounce, Effect.void);
+    yield* persistWorker.settleKey(sessionKey);
   });
 
   const persistHistory = Effect.fn("terminal.persistHistory")(function* (
