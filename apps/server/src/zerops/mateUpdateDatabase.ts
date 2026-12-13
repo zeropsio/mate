@@ -22,7 +22,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
-import { isUpdateCandidate, loaderAttempt } from "../update/UpdateCandidate.ts";
+import { keepsDatabaseSnapshot, loaderAttempt } from "../update/UpdateCandidate.ts";
 import { readLoaderStateFile } from "./loaderState.ts";
 
 /** C2's `abandoned.attempt`; none when no state is read. */
@@ -189,7 +189,7 @@ export const prepareDatabaseForMigrations = Effect.fn("prepareDatabaseForMigrati
       applied,
       known,
       snapshots: yield* listSnapshots(dbPath),
-      candidate: isUpdateCandidate(),
+      candidate: keepsDatabaseSnapshot(),
       ...(attempt === undefined
         ? {}
         : { loader: { attempt: attempt.id, abandoned: abandonedAttempt(attempt.statePath) } }),

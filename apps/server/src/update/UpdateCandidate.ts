@@ -4,13 +4,21 @@
  * fact belongs to the process, so it lives here once: every update fence (the engine's, the hold,
  * the clients') refuses from construction on while it stands, and only the loader's `commit` ends
  * it. An abandon ends the process instead. zcp's old updater's candidate (`ZCP_UPDATE_CANDIDATE`)
- * is cut (design section 16): a server no loader attempt started is never a candidate.
+ * is cut (design section 16): a server no loader attempt started is never a candidate. Its database
+ * snapshot is not: see `keepsDatabaseSnapshot`.
  *
  * @module update/UpdateCandidate
  */
 import * as Effect from "effect/Effect";
 
 let candidate = false;
+
+/**
+ * zcp's old updater started this process (`ZCP_UPDATE_CANDIDATE=1`, read once as the module loads,
+ * before the handover gate strips it). Its candidate is cut, but its rollback still restarts the old
+ * Mate, which opens only a database it can restore from a snapshot of its own tuple.
+ */
+const startedByZcpUpdater = process.env.ZCP_UPDATE_CANDIDATE === "1";
 
 /** The release loader's attempt this server was started on (C3a), passed by the shim's env. */
 export interface LoaderAttempt {
@@ -120,6 +128,13 @@ export const makeLoaderReadiness = (): LoaderReadiness => {
 /** This process's readiness. A server not under the loader marks it too, for nobody. */
 export const loaderReadiness = makeLoaderReadiness();
 export const markLoaderReady = loaderReadiness.mark;
+
+/**
+ * Whether the database is snapshotted before migrating and its snapshots kept (never pruned): on a
+ * loader candidate, and on a server zcp's old updater started, so its rollback to the old Mate
+ * finds the old database (review 12-13, auditor #1). A later plain start drops them.
+ */
+export const keepsDatabaseSnapshot = (): boolean => candidate || startedByZcpUpdater;
 
 /** Whether this process is a candidate nobody has committed yet. */
 export const isUpdateCandidate = (): boolean => candidate;

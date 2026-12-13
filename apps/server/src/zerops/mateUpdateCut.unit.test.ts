@@ -33,3 +33,20 @@ it("RH-CUTCANDIDATE: Since the cut a server zcp's old updater started with ZCP_U
     else process.env.ZCP_UPDATE_CANDIDATE = before;
   }
 });
+
+/** Another fresh instance, for the snapshot fact. */
+const FRESH_SNAPSHOT = "../update/UpdateCandidate.ts?snapshot";
+
+// witness: apps/server/src/update/UpdateCandidate.ts | export const keepsDatabaseSnapshot = (): boolean => candidate || startedByZcpUpdater; → export const keepsDatabaseSnapshot = (): boolean => candidate;
+it("RH-CUTSNAPSHOT: A cut server zcp's old updater started with ZCP_UPDATE_CANDIDATE=1 still snapshots its database before migrating and prunes no snapshot, though it is no candidate; breaks: the old updater's rollback restarts the old Mate on a database migrated past it with no snapshot to restore, and that Mate refuses to open", async () => {
+  const before = process.env.ZCP_UPDATE_CANDIDATE;
+  process.env.ZCP_UPDATE_CANDIDATE = "1";
+  try {
+    const fresh: typeof import("../update/UpdateCandidate.ts") = await import(FRESH_SNAPSHOT);
+    expect(fresh.keepsDatabaseSnapshot()).toBe(true);
+    expect(fresh.isUpdateCandidate()).toBe(false);
+  } finally {
+    if (before === undefined) delete process.env.ZCP_UPDATE_CANDIDATE;
+    else process.env.ZCP_UPDATE_CANDIDATE = before;
+  }
+});
