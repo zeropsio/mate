@@ -96,3 +96,16 @@ it("RP6: Taking a readable stashed prompt leaves even an unreadable entry with t
   expect(store.getState().takeEntry(first.id)).toEqual({ entry: first, durable: true });
   expect(storedEntries()).toEqual([unreadable, last]);
 });
+
+// witness: apps/web/src/zerops/accountLifetime.ts |   if (accountId !== null) { →   if (accountId === "") {
+it("RP-STASHLATE: A saved prompt stash is offered when its store loads after the account opened, as a conversation's code loads after sign-in; breaks: stashed prompts vanish from the composer after a reload though the browser still holds them", async () => {
+  // A second instance of the module, loaded while the account is open, beside the one above.
+  const lateModule: string = "./promptStashStore?loaded-after-sign-in";
+  const late = ((await import(lateModule)) as typeof import("./promptStashStore"))
+    .usePromptStashStore;
+  await Promise.resolve();
+  expect(late.getState().entries.map((entry) => entry.prompt)).toEqual([
+    "Review the changes",
+    "Check the release",
+  ]);
+});

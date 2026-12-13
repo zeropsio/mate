@@ -28,13 +28,16 @@ export function openAccountLifetime(userId: string): void {
   if (accountId === userId) return;
   closeAccountLifetime();
   accountId = userId;
-  // Every opener must run even if one account-scoped store fails to start.
-  for (const open of onOpen) {
-    try {
-      open();
-    } catch (cause) {
-      console.error("Account open failed", cause);
-    }
+  // Every opener must run even if one account-scoped store fails to start. A listener an opener
+  // registers runs once, by its own late run, never also in this loop.
+  for (const open of [...onOpen]) runOpener(open);
+}
+
+function runOpener(open: () => void): void {
+  try {
+    open();
+  } catch (cause) {
+    console.error("Account open failed", cause);
   }
 }
 
@@ -67,8 +70,19 @@ export function captureAccountLifetime(): () => boolean {
 }
 
 const onOpen = new Set<() => void>();
+/**
+ * Runs `open` each time an account opens, and once for the account already open when it is
+ * registered: a store whose module loads after sign-in (a route's lazy chunk) reads that account
+ * too. The late run waits for the registering module (and the store it builds) to finish.
+ */
 export function onAccountLifetimeOpen(open: () => void): () => void {
   onOpen.add(open);
+  if (accountId !== null) {
+    const opened = generation;
+    queueMicrotask(() => {
+      if (accountId !== null && generation === opened && onOpen.has(open)) runOpener(open);
+    });
+  }
   return () => onOpen.delete(open);
 }
 
