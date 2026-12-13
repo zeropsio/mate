@@ -6,10 +6,15 @@
  * A crew stands and takes many tasks; the card is the task's. Before anyone has the task the card
  * proposes a crew for it: the crew's name and line-up, what this task may use, and the one press
  * that starts it. From the press on the crew is the card's worker: its one line under the path
- * says who works (a ring), whose work waits on the reader (the one amber dot) and how many pieces
- * are done (the meter, which opens them). While the crew's run is alive, or something of it waits
- * on the reader, the crew leads the card: its words and presses stand where the change's would.
- * Once it is over the change leads, and the crew's line stays, at rest.
+ * says who works (a ring) and how many pieces are done (the meter, which opens them). While the
+ * crew's run is alive, or something of it waits on the reader, the crew leads the card: its words
+ * and presses stand where the change's would. Once it is over the change leads, and the crew's
+ * line stays, at rest.
+ *
+ * What waits on the reader is one answer (`waits`), said one way in every state: the task's stop
+ * and the reader's own seat on the crew's line wear their mark, never a crewmate's face, and the
+ * card's line leads with their move (`CrewRunSay.move`) before what it is about. A failure says
+ * its reason alone.
  */
 import type {
   CrewLineUpReader,
@@ -21,6 +26,7 @@ import {
   CREW_RUN_PRESS,
   CREW_TASK_WORDS,
   CREW_WORDS,
+  CREW_YOUR_MOVE,
   crewAloneWord,
   crewLandingAskPress,
   crewLandingRefusal,
@@ -286,7 +292,10 @@ export interface CrewOnCard {
   readonly leads: boolean;
   /** Someone of the crew works: the stop breathes. */
   readonly pulse: boolean;
-  /** Something of it waits on the reader: the stop wears their mark. */
+  /**
+   * Something of it waits on the reader: the stop and their own seat (`you`) wear their mark, and
+   * its line leads with their move.
+   */
   readonly waits: boolean;
   /** It broke: the stop stands in the failed ink. */
   readonly failed: boolean;
@@ -334,8 +343,11 @@ export interface CrewOnCard {
 
 const NO_PRESSES: ReadonlyArray<CrewCardPress> = [];
 
-/** A face's state in a line-up from its corner on the crew's line. */
-const FACE_STATE = { working: "working", waits: "asks", failed: "failed" } as const;
+/**
+ * A face's state in a line-up from its corner on the crew's line; one that asks the reader stands
+ * at rest there, where a face that asks wears the mark that is the reader's seat's.
+ */
+const FACE_STATE = { working: "working", asks: "idle", failed: "failed" } as const;
 
 /**
  * The crew as a line-up seats it (the side panel, the Crew tab): the proposed crew as proposed,
@@ -532,22 +544,22 @@ const quiet = (press: CrewRunCard["press"], look: CrewCardPress["look"]): CrewCa
         disabled: press.disabled,
       };
 
-/** The crew's short word on a folded row: what waits on the reader, else its state. */
+/** The crew's short word on a folded row: the reader's move where one waits, else its state. */
 function rowWord(run: CrewRunCard, notice: CrewRunSay | null): string | null {
-  if (run.waits !== null && notice !== null) return notice.words.replace(/\.$/u, "");
+  if (run.waits !== null) return run.waits.move;
   if (notice?.tone === "failed" || notice?.tone === "held") return notice.words.replace(/\.$/u, "");
   if (run.meter !== null) return `${String(run.meter.done)} of ${String(run.meter.total)}`;
   return run.phaseWords;
 }
 
 export function crewOnCard(input: CrewOnCardInput): CrewOnCard | null {
-  const card = crewStands(input);
-  if (card === null) return card;
+  const stands = crewStands(input);
+  if (stands === null) return stands;
+  const card = yourMove(stands);
   // The reader's seat: Reviews, while no crewmate sits there.
   const reviewed = card.seats.some((seat) => seat.kind === "reader");
-  const seated = card.gone
-    ? card
-    : { ...card, you: reviewed ? null : (input.you ?? input.proposal?.you ?? null) };
+  const you = reviewed ? null : (input.you ?? input.proposal?.you ?? null);
+  const seated = card.gone ? card : { ...card, you: you === null ? null : marked(you, card) };
   const { task } = input;
   if (task === undefined) return seated;
   // Its task's Mark done is a press only where the work is done by hand and the card offers
@@ -579,6 +591,31 @@ export function crewOnCard(input: CrewOnCardInput): CrewOnCard | null {
         : []),
       ...task.ways.map(({ label, way }) => ({ label, action: { kind: "task" as const, way } })),
     ],
+  };
+}
+
+/**
+ * The reader in their seat on the crew's line, wearing their mark while the card waits on them. A
+ * crew only proposed seats them as who would review, unmarked: its press is the card's own.
+ */
+const marked = (you: CrewLineUpReader, card: CrewOnCard): CrewLineUpReader => ({
+  ...you,
+  waits: card.waits && you.colleague !== true,
+});
+
+/**
+ * What waits on the reader, said one way whatever waits: the card's line leads with their move,
+ * the run's own where its wait names one. A failure says its reason alone, never the need word.
+ */
+function yourMove(card: CrewOnCard): CrewOnCard {
+  const { notice } = card;
+  if (!card.waits) return card;
+  return {
+    ...card,
+    notice:
+      notice === null || notice.tone === "failed"
+        ? notice
+        : { ...notice, move: notice.move ?? CREW_YOUR_MOVE.you.line },
   };
 }
 
@@ -805,7 +842,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
         ...seat,
         faces: seat.faces.map((face) => ({
           ...face,
-          corner: face.handle === input.short?.handle ? ("waits" as const) : null,
+          corner: face.handle === input.short?.handle ? ("asks" as const) : null,
         })),
       })),
       waits: true,

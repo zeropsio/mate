@@ -244,7 +244,9 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   beside them alike; no surface keeps a colour of its own for a phase. Only the failed ink stands over it; work
   that waits on the reader keeps its phase ink and shape, and one mark says that it waits: `WaitsOnYou`, a small
   amber dot on the glyph's top-end edge (`StopGlyph`'s `waits`), drawn from HQ's ask of the reader alone, never a
-  loose dot beside the row or an amber count.
+  loose dot beside the row or an amber count. On a crew's task the mark stands on the task's stop and on the
+  reader's own seat on the crew's line, never on a crewmate's face, and the card's line leads with the reader's
+  move in the attention ink before what it is about (`CREW_YOUR_MOVE` in client-runtime's `zerops/crew/phrases.ts`).
 - What is wrong is said in one red ink, `status-failed-text`: a value's error, a refusal, a failed
   count, a failed step's mark. `destructive` and its foreground are a press's that deletes, stops or
   acts on Production, never the words of something wrong.

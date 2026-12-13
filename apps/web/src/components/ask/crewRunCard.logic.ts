@@ -18,6 +18,7 @@ import {
   crewJobLine,
   crewLimitNearWords,
   crewLockWords,
+  crewPossessive,
   crewRoleTag,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type {
@@ -127,6 +128,11 @@ type CrewRunTerms = NonNullable<CrewDetailedStanding["terms"]>;
 
 export interface CrewRunSay {
   readonly tone: CrewRunTone;
+  /**
+   * The reader's move the words are about, in the Needs you words (`CREW_YOUR_MOVE`): it leads
+   * the line; absent where the line asks nothing of them.
+   */
+  readonly move?: string | undefined;
   readonly words: string;
   /** Whose face it wears, by handle: the crewmate it is about; `null` for the run's own. */
   readonly face: string | null;
@@ -171,7 +177,7 @@ export interface CrewRunPiece {
   readonly who: string;
   /** Its builder is at it now: the face works. */
   readonly busy: boolean;
-  /** Where it stands, in a word: "Planned", "Building", "Ready", "Done". */
+  /** Where it stands, in a word: "Planned", "Building", "Your review", "Done". */
   readonly place: string;
   /** What it waits for, or why it stopped, past its place; `null` where the place says it all. */
   readonly words: string | null;
@@ -196,10 +202,11 @@ export interface CrewRunSeatFace {
   readonly name: string;
   readonly tint: MateTintId;
   /**
-   * `working` a ring while it works · `waits` the one amber dot, on the face whose work waits on
-   * the reader · `failed` red where it broke · `null` at rest.
+   * `working` a ring while it works · `asks` its face asking, where it asks the reader something
+   * (never the reader's mark, which is their own seat's) · `failed` red where it broke · `null`
+   * at rest, as a builder is whose piece is ready.
    */
-  readonly corner: "working" | "waits" | "failed" | null;
+  readonly corner: "working" | "asks" | "failed" | null;
   /** Its name, its seat and what it is at: its tooltip. */
   readonly words: string;
 }
@@ -372,7 +379,9 @@ function crewRunLook(
 ): Pick<CrewRunCard, "seats" | "meter" | "row" | "near" | "draft"> {
   const kindOf = (handle: string) =>
     crew?.crewmates.find((crewmate) => crewmate.handle === handle)?.kind ?? "writer";
-  const waitsOn = card.waits?.face ?? card.reply?.handle ?? null;
+  // The crewmate who asks the reader something, where the wait is one's ask. A piece to review is
+  // nobody's: its builder's part is done, and the move is the reader's.
+  const asks = card.waits !== null && card.waits.asks ? card.waits.face : null;
   const seats = KIND_ORDER.map((kind) => ({
     kind,
     caption: CREW_WORDS.seats[kind],
@@ -383,8 +392,8 @@ function crewRunLook(
         name: face.name,
         tint: face.tint,
         corner:
-          face.handle === waitsOn
-            ? ("waits" as const)
+          face.handle === asks
+            ? ("asks" as const)
             : face.state === "broke"
               ? ("failed" as const)
               : face.state === "working"
@@ -939,10 +948,10 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
 const sentence = (words: string): string => (/[.!?…:]$/u.test(words) ? words : `${words}.`);
 
 /**
- * The one line under the card's line-up: what waits on the reader, in words for them (a piece
- * that is ready, a crewmate who asks, an ask to show its work), else a limit the run nears, else
- * what the card's faces and meter cannot say; `null` for none. The lead's plan says nothing: its
- * pieces stand open above its Accept.
+ * The one line under the card's line-up: what waits on the reader, led by their move
+ * (`CrewRunSay.move`, as the run's wait names it) before what it is about (the lead's plan, a
+ * piece that is ready, a crewmate who asks, an ask to show its work), else a limit the run nears,
+ * else what the card's faces and meter cannot say; `null` for none.
  */
 export function crewRunNotice(card: CrewRunCard): CrewRunSay | null {
   const waits = card.waits;
@@ -953,18 +962,20 @@ export function crewRunNotice(card: CrewRunCard): CrewRunSay | null {
       ? null
       : { ...card.say, words: sentence(card.say.words) };
   }
-  if (waits.kind === "plan") return null;
+  const { move, face } = waits;
+  const name = card.roster.find((each) => each.handle === face)?.name;
+  // Its pieces stand open above its Accept: the line says only whose plan it is.
+  if (waits.kind === "plan")
+    return { tone: "waiting", move, words: `${crewPossessive(name ?? "The lead")} plan.`, face };
   if (waits.kind === "review") {
-    const name = card.roster.find((face) => face.handle === waits.face)?.name ?? "A crewmate";
     const over = card.phase === "stopped" || card.phase === "ended";
     const more = oneOrMany(waits.pieces, "", ` and ${waits.pieces - 1} more`);
     return {
       tone: "waiting",
-      words: over
-        ? `${name}'s piece${more} ${oneOrMany(waits.pieces, "is", "are")} built and ${oneOrMany(waits.pieces, "waits", "wait")} for you.`
-        : `${name}'s piece${more} ${oneOrMany(waits.pieces, "is", "are")} ready.`,
-      face: waits.face,
+      move,
+      words: `${crewPossessive(name ?? "A crewmate")} piece${more} ${oneOrMany(waits.pieces, "is", "are")} ${over ? "built" : "ready"}.`,
+      face,
     };
   }
-  return { tone: "waiting", words: sentence(waits.detail ?? waits.words), face: waits.face };
+  return { tone: "waiting", move, words: sentence(waits.detail ?? waits.words), face };
 }

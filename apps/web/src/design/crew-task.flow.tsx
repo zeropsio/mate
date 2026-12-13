@@ -129,6 +129,8 @@ export default defineFlow(states, {
     building: scene(CARD.building),
     "building-open": scene({ ...CARD.building, piecesOpen: true }),
     review: scene(CARD.review),
+    "review-open": scene({ run: RUNS.reviewYours, piecesOpen: true }),
+    "review-yours": scene({ run: RUNS.reviewYours }),
     question: scene({ run: run("choice") }),
     short: scene({
       run: run("planning"),
@@ -202,6 +204,7 @@ export default defineFlow(states, {
     }),
     "panel-proposed": scene({ proposal: PROPOSALS.fresh }, { panel: true }),
     "panel-plan": scene(CARD.plan, { panel: true }),
+    "panel-review": scene({ run: RUNS.reviewYours }, { panel: true }),
     "panel-building": scene(CARD.building, { panel: true }),
     "panel-draft": signedIn(
       scene({ ...CARD.built, change: changeOf(CHANGES.draft, true, SITES.dev) }, { panel: true }),

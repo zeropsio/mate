@@ -27,7 +27,6 @@ export function CrewTaskReview({
       reader={read.frame.reader}
       title={read.title}
       usage={read.usage}
-      you={read.frame.you}
     />
   );
 }

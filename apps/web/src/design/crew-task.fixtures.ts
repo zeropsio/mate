@@ -360,6 +360,7 @@ const proposed = CREW_RUN_CARD_STATES.proposed.input;
 const paused = run("limit");
 const building = run("working");
 const added = run("added");
+const reviewing = run("review");
 /** The first piece still to start in the building run, and whose it is. */
 const queued = building.crew!.board.tasks.find((task) => task.state === "queued")!;
 /** The building run as it reports to its card on main: its run in no Draft. */
@@ -372,6 +373,14 @@ export const RUNS = {
     crew: { ...proposed.crew!, status: "none" as const, crew: null, crewmates: [] },
   },
   pick: { ...proposed, crew: null, picks: true as const },
+  /** A piece to review on a crew nobody reviews in: the reader sits in Reviews. */
+  reviewYours: {
+    ...reviewing,
+    crew: {
+      ...reviewing.crew!,
+      crewmates: reviewing.crew!.crewmates.filter((crewmate) => crewmate.kind !== "reader"),
+    },
+  },
   /** A run started before runs lost their limits, paused at the hours it was given. */
   pastTime: { ...paused, crew: { ...paused.crew!, run: { ...paused.crew!.run!, reason: "time" } } },
   /** A piece that couldn't start: its builder's copy isn't set up. */

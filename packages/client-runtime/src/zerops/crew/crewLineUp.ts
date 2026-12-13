@@ -42,6 +42,8 @@ export interface CrewLineUpReader {
   readonly picture?: string | null | undefined;
   /** The Mate is a colleague's: its owner stands there by name, never as "You". */
   readonly colleague?: boolean | undefined;
+  /** Something of the crew's task waits on the reader: their seat wears their mark. */
+  readonly waits?: boolean | undefined;
 }
 
 /** That person as their seat says them: "You", or the colleague's name. */

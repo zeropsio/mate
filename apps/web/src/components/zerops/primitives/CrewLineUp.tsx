@@ -488,7 +488,10 @@ function FaceCorner({
   );
 }
 
-/** The Mate's person in Reviews: their avatar over "You", or over a colleague's name. Not a press. */
+/**
+ * The Mate's person in Reviews: their avatar over "You", or over a colleague's name, its corner
+ * the needs-you dot while the crew's task waits on them. Not a press.
+ */
 function YouSeat({ you, look }: { readonly you: CrewLineUpYou; readonly look: Look }) {
   return (
     <Tooltip>
@@ -501,7 +504,10 @@ function YouSeat({ you, look }: { readonly you: CrewLineUpYou; readonly look: Lo
           />
         }
       >
-        <PersonAvatar name={you.name} picture={you.picture ?? null} size={look.face} />
+        <span className="relative flex">
+          <PersonAvatar name={you.name} picture={you.picture ?? null} size={look.face} />
+          <FaceCorner corner={you.waits === true ? "asks" : null} look={look} />
+        </span>
         <span
           className={cn(
             "line-clamp-2 max-w-full text-center text-balance wrap-anywhere",

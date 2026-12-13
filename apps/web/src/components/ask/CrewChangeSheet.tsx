@@ -9,7 +9,6 @@
  * card's own quiet ways (Stop, Finish, Not now, the Mate alone). Once a Draft holds the
  * work, the change's own steps stand where the crew's words did (`change`).
  */
-import type { CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import {
   type CrewRunLimitPart,
   CREW_TASK_WORDS,
@@ -37,7 +36,6 @@ export function CrewChangeSheet({
   mate,
   reader,
   app,
-  you,
   brief,
   usage,
   actions,
@@ -50,8 +48,6 @@ export function CrewChangeSheet({
   readonly mate: ProcessMate;
   readonly reader: ProcessReader;
   readonly app: string;
-  /** Who reviews while no crewmate does. */
-  readonly you: CrewLineUpReader | null;
   /** The task as its Mate wrote it for the crew; `null` where it wrote none. */
   readonly brief: string | null;
   /** Everything the task used of what it may use, while its run tells it. */
@@ -72,7 +68,7 @@ export function CrewChangeSheet({
     <div className="pt-2">
       <CrewProposed
         crew={crew}
-        {...(crew.lineUp === null ? { seats: crewLineUpSeats(crew), you } : {})}
+        {...(crew.lineUp === null ? { seats: crewLineUpSeats(crew), you: crew.you } : {})}
       />
     </div>
   );

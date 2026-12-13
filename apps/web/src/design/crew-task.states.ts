@@ -95,7 +95,21 @@ export default {
       label: "Building: a ring on each builder, pieces done of planned",
     },
     { id: "building-open", group: "At work", label: "Building, the pieces opened from the meter" },
-    { id: "review", group: "At work", label: "A piece waits for your review" },
+    {
+      id: "review",
+      group: "At work",
+      label: "A piece waits for your review: the line leads with your move, no crewmate is marked",
+    },
+    {
+      id: "review-open",
+      group: "At work",
+      label: "A piece waits, the pieces opened: its row says whose move it is",
+    },
+    {
+      id: "review-yours",
+      group: "At work",
+      label: "A piece waits and nobody else reviews: your own seat wears the mark",
+    },
     { id: "question", group: "At work", label: "A crewmate asks: answered on the card" },
     {
       id: "short",
@@ -195,6 +209,11 @@ export default {
       label: "The plan waiting, expanded: Accept over its pieces",
     },
     {
+      id: "panel-review",
+      group: "Side panel",
+      label: "A piece waiting, expanded: your seat marked, your move over its pieces",
+    },
+    {
       id: "panel-building",
       group: "Side panel",
       label: "Building, expanded: every piece, what it used",
@@ -232,7 +251,7 @@ export default {
     },
     { id: "tab-building", group: "Crew tab", label: "Building: the task and its count" },
     { id: "tab-shown", group: "Crew tab", label: "The task pressed: its card brought into view" },
-    { id: "tab-review", group: "Crew tab", label: "A piece waits: the dot on its builder" },
+    { id: "tab-review", group: "Crew tab", label: "A piece waits, in the tab and on the card" },
     { id: "tab-stopped", group: "Crew tab", label: "Stopped: the crew is free again" },
   ],
 } as const;

@@ -113,6 +113,7 @@ function crewOf(state: CrewTaskCardState, frame: CrewTaskFrame): CrewOnCard | nu
     copies: state.copies ?? null,
     run: state.card ?? (state.run === undefined ? null : runOf(state.run, frame)),
     short: state.short ?? null,
+    you: frame.you,
     removed: state.removed ?? false,
     held: state.held ?? null,
     upNext: state.upNext ?? null,
@@ -348,7 +349,6 @@ function Panel({
         reader={frame.reader}
         title={title}
         usage={card.change === undefined ? (run?.usage ?? []) : []}
-        you={frame.you}
       />
     </WorkSheetCard>
   );

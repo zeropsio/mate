@@ -1,4 +1,5 @@
 import { crewRunsIn, crewTaskCardHold } from "@t3tools/client-runtime/zerops/crew/crews";
+import { CREW_YOUR_MOVE } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import type { CrewRun, CrewRunEndReceipt, CrewSnapshot } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
@@ -577,6 +578,43 @@ it("AK-MISSEDHOLD: A card whose start up next the crew dropped when its turn cam
     crewTaskCardHold([{ crewId: "docs", snapshot: missed }], "card-c", null),
     crewTaskCardHold([{ crewId: "docs", snapshot: crewSnapshotFixture() }], "card-c", null).kind,
   ]).toEqual([{ kind: "missed", crewId: "docs" }, "offer"]);
+});
+
+/** A task's card on the fixture crew's run, which nobody reviews in: the reader sits in Reviews. */
+const taskCard = (fields: Partial<CrewOnCardInput>, waits: boolean) =>
+  crewOnCard({
+    proposal: null,
+    pressed: false,
+    copies: null,
+    run: runOf({}, null, waits),
+    short: null,
+    removed: false,
+    endedWhen: null,
+    mateName: "Fen",
+    ...fields,
+  });
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |   waits: card.waits && you.colleague !== true, →   waits: you.colleague !== true,
+it("AK-YOURSEAT: The reader's own seat on a crew's line wears their mark while something of the task waits on them and none while nothing does, and a colleague's Mate's owner standing there is never marked for the reader; breaks: the person whose move it is finds no mark on themselves, or their seat stays marked while the crew builds", () => {
+  const seat = (waits: boolean, colleague = false) =>
+    taskCard({ you: { name: "Dana", colleague } }, waits)?.you?.waits;
+  expect([seat(true), seat(false), seat(true, true)]).toEqual([true, false, false]);
+});
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |       notice === null || notice.tone === "failed" →       notice === null
+it("AK-NEEDSYOU: A crew task's card whose wait names no move of its own, a lead that stopped short, still leads its line with Needs you, and a copy that failed says its reason alone; breaks: a card that waits on the person says only what a crewmate said, or a failure is dressed as a request", () => {
+  const short = taskCard({ short: { handle: "lead", words: null } }, false);
+  const failed = taskCard(
+    { copies: { rows: [{ handle: "backend", name: "Theo", state: "failed", reason: "no disk" }] } },
+    false,
+  );
+  expect([
+    [short?.waits, short?.notice?.move],
+    [failed?.waits, failed?.notice?.move],
+  ]).toEqual([
+    [true, CREW_YOUR_MOVE.you.line],
+    [true, undefined],
+  ]);
 });
 
 // witness: apps/web/src/components/ask/crewOnCard.logic.ts |   return workTitleOf(draft, work); →   return own;

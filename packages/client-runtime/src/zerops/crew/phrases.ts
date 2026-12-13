@@ -94,6 +94,18 @@ export const CREW_WORKS_WHEN_ASKED = "Works when you give it something to do";
  */
 export const CREW_WAITING_ON_YOU = "Needs you";
 
+/**
+ * The reader's move a crew's task waits for, in the Needs you words: `line` leads the task's
+ * card's one line, before what it is about; `row` ends the row of the piece it is about. A wait
+ * with no act of its own to name says only that it needs them.
+ */
+export const CREW_YOUR_MOVE = {
+  accept: { line: "Needs your Accept" },
+  review: { line: "Needs your review", row: "Your review" },
+  answer: { line: "Needs your answer", row: "Your answer" },
+  you: { line: CREW_WAITING_ON_YOU },
+} as const;
+
 /** The mode line while no run is on and someone works: finished work waits for your review. */
 export const CREW_WORKING_WITH_YOU = "Working with you";
 

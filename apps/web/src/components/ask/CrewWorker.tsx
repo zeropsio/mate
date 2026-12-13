@@ -2,12 +2,12 @@
  * The crew on a task's lifecycle card (`ChangeCard`), as `crewOnCard` says it. Proposed, the crew
  * as a crew is drawn everywhere: its name, with Edit crew at the line's end, and its line-up at 44
  * (a face opens that crewmate's job under it). Once the task is the crew's, its one line: its name,
- * its seats each captioned once before its faces, a ring on whoever works and the one amber dot on
- * whose work waits on the reader, and at the line's end the meter, pieces done of pieces planned,
- * which opens every piece. Under it, only what the crew leads the card with: one line of words
- * where words add something (a limit it nears comes up there, alone), what this task may use while
- * it is proposed, and the reader's presses or their answer. Each part draws its answer and decides
- * nothing; what a press does is the caller's.
+ * its seats each captioned once before its faces, a ring on whoever works, the reader's mark on
+ * their own seat while something waits on them, and at the line's end the meter, pieces done of
+ * pieces planned, which opens every piece. Under it, only what the crew leads the card with: one
+ * line of words, led by the reader's move where one waits (a limit it nears comes up there,
+ * alone), what this task may use while it is proposed, and the reader's presses or their answer.
+ * Each part draws its answer and decides nothing; what a press does is the caller's.
  */
 import {
   crewLineUp,
@@ -28,7 +28,7 @@ import { Dot } from "../ui/dot";
 import { Input } from "../ui/input";
 import { Kbd } from "../ui/kbd";
 import { Spinner } from "../ui/spinner";
-import { StopGlyph } from "../ui/stops";
+import { StopGlyph, WaitsOnYou } from "../ui/stops";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewFace } from "../zerops/crew/CrewFace";
@@ -57,6 +57,12 @@ function SeatFace({ face }: { readonly face: CrewRunSeatFace }) {
       <TooltipPopup className="max-w-xs">{face.words}</TooltipPopup>
     </Tooltip>
   );
+}
+
+/** The reader in their seat: their avatar, wearing their mark while the task waits on them. */
+function ReaderSeat({ you }: { readonly you: CrewLineUpReader }) {
+  const avatar = <PersonAvatar name={you.name} picture={you.picture ?? null} size={20} />;
+  return you.waits === true ? <WaitsOnYou>{avatar}</WaitsOnYou> : avatar;
 }
 
 /** "2 of 5": the meter's figures. */
@@ -99,7 +105,7 @@ export function CrewLine({
           <Tooltip>
             <TooltipTrigger render={<span className="flex shrink-0 items-center gap-2" />}>
               <Text variant="note">{CREW_WORDS.seats.reader}</Text>
-              <PersonAvatar name={crew.you.name} picture={crew.you.picture ?? null} size={20} />
+              <ReaderSeat you={crew.you} />
             </TooltipTrigger>
             <TooltipPopup className="max-w-xs">{CREW_WORDS.youTip}</TooltipPopup>
           </Tooltip>
@@ -192,7 +198,10 @@ export function CrewProposed({
   );
 }
 
-/** A sentence's ink by its tone: what waits on the reader in full ink, a near limit amber. */
+/**
+ * A sentence's ink by its tone: what waits on the reader in full ink, after their move in the
+ * attention ink; a near limit amber.
+ */
 const NOTICE_INK: Readonly<Record<CrewRunTone, string>> = {
   quiet: "text-muted-foreground",
   busy: "text-muted-foreground",
@@ -227,6 +236,14 @@ export function CrewWords({ crew }: { readonly crew: CrewOnCard }) {
           className={cn("line-clamp-3 min-w-0 text-body", NOTICE_INK[crew.notice.tone])}
           data-crew-notice={crew.notice.tone}
         >
+          {/* A word space parts the two where the line is read or copied; the margin opens it. */}
+          {crew.notice.move === undefined ? null : (
+            <>
+              <span className="me-1 font-medium text-status-attention-text" data-crew-move="">
+                {crew.notice.move}
+              </span>{" "}
+            </>
+          )}
           {crew.notice.words}
         </p>
       )}

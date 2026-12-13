@@ -359,6 +359,7 @@ function MinimisedCard({
                     ? crew.word
                     : `${String(crew.end.meter.done)} of ${String(crew.end.meter.total)}`
                 }
+                yours={crew.waits && crew.word !== null}
               />
             )}
           </span>

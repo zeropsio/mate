@@ -37,6 +37,7 @@ import {
   CREW_MODE_PRESS_LINES,
   CREW_PROCESS_WORDS,
   CREW_WAITING_ON_YOU,
+  CREW_YOUR_MOVE,
   CREW_WORKING_WITH_YOU,
   CREW_WORKS_WHEN_ASKED,
   CREW_WRAPPING_UP,
@@ -457,6 +458,38 @@ function waitWords(wait: WaitAbout): string {
       return `${wait.agent}'s plan is used up`;
   }
 }
+
+/**
+ * The reader's move a wait asks for (`CREW_YOUR_MOVE`): the one answer to what the crew needs of
+ * them, which the card's line leads with, its folded row says and its reader's seat is marked for.
+ */
+function waitMove(wait: WaitAbout): string {
+  switch (wait.kind) {
+    case "plan":
+      return CREW_YOUR_MOVE.accept.line;
+    case "review":
+      return CREW_YOUR_MOVE.review.line;
+    case "asks":
+    case "dev":
+      return CREW_YOUR_MOVE.answer.line;
+    default:
+      return CREW_YOUR_MOVE.you.line;
+  }
+}
+
+/**
+ * The waits in which the crewmate a wait is about itself asks the reader something (its plan's
+ * Accept, an answer, a say on its limit): its face shows that it asks. In every other wait the
+ * move is the reader's alone, on work that is done, broke or stopped.
+ */
+const CREWMATE_ASKS: ReadonlySet<WaitAbout["kind"]> = new Set([
+  "plan",
+  "asks",
+  "idle",
+  "unfinished",
+  "dev",
+  "held",
+]);
 
 function groupBy<Value, Key>(values: ReadonlyArray<Value>, keyOf: (value: Value) => Key) {
   const grouped = new Map<Key, Value[]>();
@@ -949,6 +982,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     needId: target.need?.id ?? null,
     waited: since(at),
     words: waitWords(about),
+    move: waitMove(about),
+    asks: CREWMATE_ASKS.has(about.kind),
   });
   const review = ready[0];
   const running = phase === "running" || phase === "planning";
@@ -1345,12 +1380,13 @@ export function crewRunPieceWords(
         return crewCountsAsPiece(piece.task) ? "Building" : "Reviewing";
       case "waits":
         return crewCountsAsPiece(piece.task) ? "Started" : "Reviewing";
+      // Its question and its review are the reader's (`acts`): the row says whose move it is.
       case "asks":
-        return "Asks";
+        return CREW_YOUR_MOVE.answer.row;
       case "broke":
         return crewBrokeWords(piece.need, piece.task, snapshot, mateName, clock).word;
       case "ready":
-        return "Ready";
+        return CREW_YOUR_MOVE.review.row;
       case "theirs":
         return piece.lane === "build" ? "Asks" : "Ready";
       case "checking":

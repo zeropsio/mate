@@ -1,7 +1,7 @@
 /**
  * A crewmate's face as a crew's cards draw it, its corner its state only: a ring a step out from
- * the face while it works (still: the face's own eyes move), the one amber dot where its work waits
- * on the reader, red where it broke.
+ * the face while it works (still: the face's own eyes move), red where it broke. One that asks the
+ * reader something says so on its face alone: the amber mark is the reader's, on their own seat.
  */
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 
@@ -16,8 +16,8 @@ export function CrewFace({
 }: {
   readonly tint: MateTintId;
   readonly shape?: MateShapeId | undefined;
-  /** `working` the ring · `waits` the amber dot · `failed` the red one · `null` at rest. */
-  readonly corner: "working" | "waits" | "failed" | null;
+  /** `working` the ring · `asks` its face asking · `failed` the red dot · `null` at rest. */
+  readonly corner: "working" | "asks" | "failed" | null;
   readonly size?: 16 | 20;
 }) {
   return (
@@ -33,8 +33,8 @@ export function CrewFace({
           aria-hidden="true"
           className="pointer-events-none absolute -inset-1 rounded-full border-2 border-status-busy border-e-status-busy/20 border-b-status-busy/20"
         />
-      ) : corner === null ? null : (
-        <MateDot ground="row" place="corner" tone={corner === "failed" ? "failed" : "attention"} />
+      ) : corner !== "failed" ? null : (
+        <MateDot ground="row" place="corner" tone="failed" />
       )}
     </span>
   );
