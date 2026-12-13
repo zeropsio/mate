@@ -1,5 +1,4 @@
 import { crewRunsIn, crewTaskCardHold } from "@t3tools/client-runtime/zerops/crew/crews";
-import { CREW_YOUR_MOVE } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import type { CrewRun, CrewRunEndReceipt, CrewSnapshot } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
@@ -640,19 +639,19 @@ it("AK-YOURSEAT: The reader's own seat on a crew's line wears their mark while s
   expect([seat(true), seat(false), seat(true, true)]).toEqual([true, false, false]);
 });
 
-// witness: apps/web/src/components/ask/crewOnCard.logic.ts |       notice === null || notice.tone === "failed" →       notice === null
-it("AK-NEEDSYOU: A crew task's card whose wait names no move of its own, a lead that stopped short, still leads its line with Needs you, and a copy that failed says its reason alone; breaks: a card that waits on the person says only what a crewmate said, or a failure is dressed as a request", () => {
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |         about: words, →         about: undefined,
+it("AK-NEEDSYOU: A crew task's card whose lead stopped short asks its reader to tell the lead what to do next, with how the lead stopped under it, and a copy that failed says its reason alone; breaks: a card that waits on the person asks them to act without saying what the lead said, or a failure is dressed as a request", () => {
   const short = taskCard({ short: { handle: "lead", words: null } }, false);
   const failed = taskCard(
     { copies: { rows: [{ handle: "backend", name: "Theo", state: "failed", reason: "no disk" }] } },
     false,
   );
   expect([
-    [short?.waits, short?.notice?.move],
-    [failed?.waits, failed?.notice?.move],
+    [short?.waits, short?.notice?.words, short?.notice?.about],
+    [failed?.waits, failed?.notice?.tone, failed?.notice?.about],
   ]).toEqual([
-    [true, CREW_YOUR_MOVE.you.line],
-    [true, undefined],
+    [true, "Tell Lead what to do next", "Lead stopped without finishing the task."],
+    [true, "failed", undefined],
   ]);
 });
 

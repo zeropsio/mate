@@ -11,10 +11,10 @@
  * and presses stand where the change's would. Once it is over the change leads, and the crew's
  * line stays, at rest.
  *
- * What waits on the reader is one answer (`waits`), said one way in every state: the task's stop
+ * What waits on the reader is one answer (`waits`), drawn one way in every state: the task's stop
  * and the reader's own seat on the crew's line wear their mark, never a crewmate's face, and the
- * card's line leads with their move (`CrewRunSay.move`) before what it is about. A failure says
- * its reason alone.
+ * card's words, the reader's answer and its presses stand together as the reader's part, headed
+ * by their move where the wait names one (`CrewRunSay`), else by why the crew stands.
  */
 import type {
   CrewLineUpReader,
@@ -26,11 +26,11 @@ import {
   CREW_RUN_PRESS,
   CREW_TASK_WORDS,
   CREW_WORDS,
-  CREW_YOUR_MOVE,
   crewAloneWord,
   crewLandingAskPress,
   crewLandingRefusal,
   crewNamingTheMate,
+  crewNeedAct,
   crewShipAskPress,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewStartHeld } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
@@ -300,7 +300,7 @@ export interface CrewOnCard {
   readonly pulse: boolean;
   /**
    * Something of it waits on the reader: the stop and their own seat (`you`) wear their mark, and
-   * its line leads with their move.
+   * its words, their answer and its presses stand as the reader's part of the card.
    */
   readonly waits: boolean;
   /** It broke: the stop stands in the failed ink. */
@@ -552,18 +552,19 @@ const quiet = (press: CrewRunCard["press"], look: CrewCardPress["look"]): CrewCa
         disabled: press.disabled,
       };
 
-/** The crew's short word on a folded row: the reader's move where one waits, else its state. */
+/**
+ * The crew's short word on a folded row, where it has no meter to say its count: its state. That
+ * it waits on the reader is the row's own mark and label, never this word.
+ */
 function rowWord(run: CrewRunCard, notice: CrewRunSay | null): string | null {
-  if (run.waits !== null) return run.waits.move;
   if (notice?.tone === "failed" || notice?.tone === "held") return notice.words.replace(/\.$/u, "");
   if (run.meter !== null) return `${String(run.meter.done)} of ${String(run.meter.total)}`;
   return run.phaseWords;
 }
 
 export function crewOnCard(input: CrewOnCardInput): CrewOnCard | null {
-  const stands = crewStands(input);
-  if (stands === null) return stands;
-  const card = yourMove(stands);
+  const card = crewStands(input);
+  if (card === null) return card;
   // The reader's seat: Reviews, while no crewmate sits there.
   const reviewed = card.seats.some((seat) => seat.kind === "reader");
   const you = reviewed ? null : (input.you ?? input.proposal?.you ?? null);
@@ -610,22 +611,6 @@ const marked = (you: CrewLineUpReader, card: CrewOnCard): CrewLineUpReader => ({
   ...you,
   waits: card.waits && you.colleague !== true,
 });
-
-/**
- * What waits on the reader, said one way whatever waits: the card's line leads with their move,
- * the run's own where its wait names one. A failure says its reason alone, never the need word.
- */
-function yourMove(card: CrewOnCard): CrewOnCard {
-  const { notice } = card;
-  if (!card.waits) return card;
-  return {
-    ...card,
-    notice:
-      notice === null || notice.tone === "failed"
-        ? notice
-        : { ...notice, move: notice.move ?? CREW_YOUR_MOVE.you.line },
-  };
-}
 
 function crewStands(input: CrewOnCardInput): CrewOnCard | null {
   const { proposal, run, copies } = input;
@@ -854,7 +839,12 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
         })),
       })),
       waits: true,
-      notice: { tone: "waiting", words, face: input.short.handle },
+      notice: {
+        tone: "waiting",
+        words: crewNeedAct(leadName, { kind: "row", row: "nothing-planned" }).phrase,
+        about: words,
+        face: input.short.handle,
+      },
       reply: {
         kind: "tell",
         handle: input.short.handle,

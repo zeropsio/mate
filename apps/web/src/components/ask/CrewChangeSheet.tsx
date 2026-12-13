@@ -24,7 +24,7 @@ import { ReviewSection, useReviewFold } from "../zerops/review/ZeropsReviewSurfa
 import { TaskBrief } from "../zerops/TaskBrief";
 import type { CrewTaskChange } from "./CrewChangeCard";
 import { type CrewCardActions, type CrewOnCard, crewLineUpSeats } from "./crewOnCard.logic";
-import { CrewPieceList, CrewPresses, CrewProposed, CrewWords } from "./CrewWorker";
+import { CrewPieceList, CrewPresses, CrewProposed, CrewTurn, CrewWords } from "./CrewWorker";
 
 /** Time first, then what it spent, then the plan: how a person reads a task's use. */
 
@@ -82,6 +82,7 @@ export function CrewChangeSheet({
   const now =
     !leads || !says ? null : (
       <div className="grid min-w-0 gap-3 pt-3">
+        {crew.waits ? <CrewTurn actions={actions} crew={crew} /> : null}
         <CrewWords crew={crew} />
         {run === null ? null : (
           <Progress
@@ -96,7 +97,7 @@ export function CrewChangeSheet({
             steps={run.steps}
           />
         )}
-        <CrewPresses actions={actions} crew={crew} />
+        {crew.waits ? null : <CrewPresses actions={actions} crew={crew} />}
       </div>
     );
   return (

@@ -95,16 +95,10 @@ export const CREW_WORKS_WHEN_ASKED = "Works when you give it something to do";
 export const CREW_WAITING_ON_YOU = "Needs you";
 
 /**
- * The reader's move a crew's task waits for, in the Needs you words: `line` leads the task's
- * card's one line, before what it is about; `row` ends the row of the piece it is about. A wait
- * with no act of its own to name says only that it needs them.
+ * Where a piece stands for the reader it waits on, at the end of its row: their move, where a
+ * colleague reading along reads only that it is ready or asks.
  */
-export const CREW_YOUR_MOVE = {
-  accept: { line: "Needs your Accept" },
-  review: { line: "Needs your review", row: "Your review" },
-  answer: { line: "Needs your answer", row: "Your answer" },
-  you: { line: CREW_WAITING_ON_YOU },
-} as const;
+export const CREW_YOUR_ROW = { review: "Your review", answer: "Your answer" } as const;
 
 /** The mode line while no run is on and someone works: finished work waits for your review. */
 export const CREW_WORKING_WITH_YOU = "Working with you";
@@ -770,6 +764,15 @@ export function crewNeedAct(
     default:
       return { phrase: `Help ${name}`, word: "Fix" };
   }
+}
+
+/**
+ * The reader's move on a crew's built pieces, the first by its builder's name: "Accept Pax's
+ * work", "Accept Pax's work and 3 more".
+ */
+export function crewReviewAct(name: string, pieces: number): string {
+  const { phrase } = crewNeedAct(name, { kind: "ready" });
+  return pieces > 1 ? `${phrase} and ${pieces - 1} more` : phrase;
 }
 
 /**

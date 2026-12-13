@@ -19,7 +19,7 @@ import {
 import { crewRunTell } from "./crewRunAsk.logic.ts";
 import {
   CREW_ROW_VERBS,
-  CREW_YOUR_MOVE,
+  CREW_YOUR_ROW,
   crewAcceptWaitsWords,
   crewReviewVerdictWords,
   crewShowFailedWords,
@@ -359,7 +359,7 @@ it("AK35: A crew run card counts the lead's own question for the person as what 
     who: "Lead",
     face: "lead",
     waited: "20 m",
-    words: "Lead asks: Should the export include archived entries?",
+    words: "Should the export include archived entries?",
   };
   expect([
     waits(crewOn({ attention: [asked], board: { tasks: [] } })),
@@ -889,16 +889,16 @@ const BUILT = () =>
     board: { tasks: FIXTURE.board.tasks.filter((task) => task.id !== "task-14") },
   });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |       return CREW_YOUR_MOVE.review.line; →       return CREW_YOUR_MOVE.you.line;
-it("AK-YOURMOVE: A crew run card's line leads with what its reader is asked to do, as the run's wait names it: their Accept for the lead's plan, their answer for a crewmate's question, their review for a built piece; a colleague who reads along is asked nothing; breaks: a built piece only reads as ready, and the person whose review holds the crew is never told the crew waits on them", () => {
-  const leads = (crew: CrewSnapshot, viewer: CrewRunViewer = OWNER) => {
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |       return act("question"); →       return act("plan");
+it("AK-YOURMOVE: A crew run card's line is what its reader is asked to do, as the run's wait names it and as every list of what waits says it: accept the lead's plan, answer the crewmate who asks, accept the builder's work for a built piece; a colleague who reads along is asked nothing; breaks: the card tells the person whose answer holds the crew to do something else, or only that a piece is ready", () => {
+  const asked = (crew: CrewSnapshot, viewer: CrewRunViewer = OWNER) => {
     const card = crewRunCard(input(crew, { viewer }));
-    return card === null ? null : (crewRunNotice(card)?.move ?? null);
+    return card === null || card.waits === null ? null : (crewRunNotice(card)?.words ?? null);
   };
-  expect([leads(crewOn()), leads(ASKED()), leads(BUILT()), leads(BUILT(), READS_ALONG)]).toEqual([
-    CREW_YOUR_MOVE.accept.line,
-    CREW_YOUR_MOVE.answer.line,
-    CREW_YOUR_MOVE.review.line,
+  expect([asked(crewOn()), asked(ASKED()), asked(BUILT()), asked(BUILT(), READS_ALONG)]).toEqual([
+    "Accept Lead's plan",
+    "Answer Erik",
+    "Accept Frontend's work",
     null,
   ]);
 });
@@ -915,9 +915,9 @@ it("AK-YOURFACE: A crew run card marks no crewmate for what waits on its reader:
   expect([corners(BUILT())[builder], corners(ASKED()).erik]).toEqual([null, "asks"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |         return CREW_YOUR_MOVE.review.row; →         return "Ready";
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |         return CREW_YOUR_ROW.review; →         return "Ready";
 it("AK-YOURROW: A built piece's row on a crew run card says whose move it is to the reader who reviews it, and only that it is ready to a colleague who reads along; breaks: the row of the piece that holds the crew reads Ready to the one person who must act on it", () => {
   const place = (viewer: CrewRunViewer) =>
     crewRunCard(input(BUILT(), { viewer }))?.pieces.find((piece) => piece.id === "task-13")?.place;
-  expect([place(OWNER), place(READS_ALONG)]).toEqual([CREW_YOUR_MOVE.review.row, "Ready"]);
+  expect([place(OWNER), place(READS_ALONG)]).toEqual([CREW_YOUR_ROW.review, "Ready"]);
 });

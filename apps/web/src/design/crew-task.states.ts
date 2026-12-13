@@ -88,7 +88,7 @@ export default {
       label: "Refused on main, the crew's last work in no Draft: Ask the Mate to ship it",
     },
     { id: "planning", group: "At work", label: "The lead plans: a ring on the lead" },
-    { id: "plan", group: "At work", label: "The plan waits on you: its pieces open, Accept" },
+    { id: "plan", group: "At work", label: "The plan waits on you: Accept over its open pieces" },
     {
       id: "building",
       group: "At work",
@@ -98,7 +98,8 @@ export default {
     {
       id: "review",
       group: "At work",
-      label: "A piece waits for your review: the line leads with your move, no crewmate is marked",
+      label:
+        "A piece waits for your review: your part under the crew's line, no crewmate is marked",
     },
     {
       id: "review-open",

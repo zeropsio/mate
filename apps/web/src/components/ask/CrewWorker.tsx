@@ -4,10 +4,12 @@
  * (a face opens that crewmate's job under it). Once the task is the crew's, its one line: its name,
  * its seats each captioned once before its faces, a ring on whoever works, the reader's mark on
  * their own seat while something waits on them, and at the line's end the meter, pieces done of
- * pieces planned, which opens every piece. Under it, only what the crew leads the card with: one
- * line of words, led by the reader's move where one waits (a limit it nears comes up there,
- * alone), what this task may use while it is proposed, and the reader's presses or their answer.
- * Each part draws its answer and decides nothing; what a press does is the caller's.
+ * pieces planned, which opens every piece. While something of it waits on the reader, their part
+ * stands right under that line, before the pieces, as one block in the attention wash
+ * (`CrewTurn`): their move, or why the crew stands, then their answer's field and its presses.
+ * Otherwise, under the pieces, only what the crew leads the card with: one line of words (a limit
+ * it nears comes up there, alone), what this task may use while it is proposed, and the crew's
+ * presses. Each part draws its answer and decides nothing; what a press does is the caller's.
  */
 import {
   crewLineUp,
@@ -17,7 +19,7 @@ import {
 import { CREW_TASK_WORDS, CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { AnimatedHeight } from "../AnimatedHeight";
@@ -198,10 +200,7 @@ export function CrewProposed({
   );
 }
 
-/**
- * A sentence's ink by its tone: what waits on the reader in full ink, after their move in the
- * attention ink; a near limit amber.
- */
+/** A sentence's ink by its tone: a near limit amber, what broke red, the rest quiet. */
 const NOTICE_INK: Readonly<Record<CrewRunTone, string>> = {
   quiet: "text-muted-foreground",
   busy: "text-muted-foreground",
@@ -213,38 +212,44 @@ const NOTICE_INK: Readonly<Record<CrewRunTone, string>> = {
 };
 
 /**
- * The crew's words: how its run ended, behind the struck glyph a task nobody has wears; its one
- * line where words add something; and under it what the card says quietly.
+ * Whether the crew's words have anything to say outside the reader's part (`CrewTurn`), which
+ * holds how the run ended and what waits while something waits on them.
+ */
+export const crewHasWords = (crew: CrewOnCard): boolean =>
+  crew.notes.length > 0 || (!crew.waits && (crew.over !== null || crew.notice !== null));
+
+/** How its run ended, behind the struck glyph a task nobody has wears. */
+function CrewOver({ over }: { readonly over: string }) {
+  return (
+    <Text
+      className="flex min-w-0 items-center gap-1.5"
+      data-crew-over=""
+      render={<p />}
+      variant="remark"
+    >
+      <StopGlyph ended label={over} stop={0} />
+      <span className="min-w-0 truncate">{over}</span>
+    </Text>
+  );
+}
+
+/**
+ * The crew's words: how its run ended; its one line where words add something; and under it what
+ * the card says quietly. While something waits on the reader, how it ended and what waits stand
+ * with their part (`CrewTurn`), never here.
  */
 export function CrewWords({ crew }: { readonly crew: CrewOnCard }) {
-  if (crew.over === null && crew.notice === null && crew.notes.length === 0) return null;
+  if (!crewHasWords(crew)) return null;
+  const { over, notice } = crew.waits ? { over: null, notice: null } : crew;
   return (
     <div className="grid min-w-0 gap-1">
-      {crew.over === null ? null : (
-        <Text
-          className="flex min-w-0 items-center gap-1.5"
-          data-crew-over=""
-          render={<p />}
-          variant="remark"
-        >
-          <StopGlyph ended label={crew.over} stop={0} />
-          <span className="min-w-0 truncate">{crew.over}</span>
-        </Text>
-      )}
-      {crew.notice === null ? null : (
+      {over === null ? null : <CrewOver over={over} />}
+      {notice === null ? null : (
         <p
-          className={cn("line-clamp-3 min-w-0 text-body", NOTICE_INK[crew.notice.tone])}
-          data-crew-notice={crew.notice.tone}
+          className={cn("line-clamp-3 min-w-0 text-body", NOTICE_INK[notice.tone])}
+          data-crew-notice={notice.tone}
         >
-          {/* A word space parts the two where the line is read or copied; the margin opens it. */}
-          {crew.notice.move === undefined ? null : (
-            <>
-              <span className="me-1 font-medium text-status-attention-text" data-crew-move="">
-                {crew.notice.move}
-              </span>{" "}
-            </>
-          )}
-          {crew.notice.words}
+          {notice.words}
         </p>
       )}
       {crew.notes.map((note) => (
@@ -541,6 +546,54 @@ export function CrewPresses({
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The reader's part of the card while something of the crew waits on them: how its run ended,
+ * where it did, then one block in the attention wash (the failed wash where the crew broke), set
+ * apart from everything the card only tells. The block's head is their move as the wait names it,
+ * or why the crew stands; under it what the move cannot say (a crewmate's question, a lead's last
+ * words), then their answer's field and the presses. `children` is what their last press said,
+ * where it did not take.
+ */
+export function CrewTurn({
+  crew,
+  actions,
+  children,
+}: {
+  readonly crew: CrewOnCard;
+  readonly actions: CrewCardActions;
+  readonly children?: ReactNode;
+}) {
+  const { notice } = crew;
+  return (
+    <div className="grid min-w-0 gap-2.5" data-crew-turn="">
+      {crew.over === null ? null : <CrewOver over={crew.over} />}
+      <Card size="sm" tone={crew.failed ? "failed" : "attention"} variant="wash">
+        <div className="grid min-w-0 gap-2.5">
+          {notice === null ? null : (
+            <div className="grid min-w-0 gap-0.5" data-crew-notice={notice.tone}>
+              <p
+                className={cn(
+                  "line-clamp-3 min-w-0 text-body font-medium text-pretty",
+                  crew.failed ? "text-status-failed-text" : "text-status-attention-text",
+                )}
+              >
+                {notice.words}
+              </p>
+              {notice.about === undefined ? null : (
+                <p className="line-clamp-4 min-w-0 text-body text-pretty text-foreground">
+                  {notice.about}
+                </p>
+              )}
+            </div>
+          )}
+          <CrewPresses actions={actions} crew={crew} />
+          {children}
+        </div>
+      </Card>
     </div>
   );
 }

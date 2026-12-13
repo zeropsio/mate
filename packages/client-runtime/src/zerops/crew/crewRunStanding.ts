@@ -37,7 +37,7 @@ import {
   CREW_MODE_PRESS_LINES,
   CREW_PROCESS_WORDS,
   CREW_WAITING_ON_YOU,
-  CREW_YOUR_MOVE,
+  CREW_YOUR_ROW,
   CREW_WORKING_WITH_YOU,
   CREW_WORKS_WHEN_ASKED,
   CREW_WRAPPING_UP,
@@ -54,10 +54,12 @@ import {
   crewLimitAgent,
   crewLimitWords,
   crewTaskName,
+  crewNeedAct,
   crewNeedSentence,
   crewOnItsOwnWord,
   crewPieceWords,
   crewPossessive,
+  crewReviewAct,
   crewReadyWords,
   crewPlanLabel,
   crewRunKeepsWords,
@@ -460,20 +462,33 @@ function waitWords(wait: WaitAbout): string {
 }
 
 /**
- * The reader's move a wait asks for (`CREW_YOUR_MOVE`): the one answer to what the crew needs of
- * them, which the card's line leads with, its folded row says and its reader's seat is marked for.
+ * The reader's move a wait asks for, as an act and whose work it is on ("Accept Nell's plan",
+ * "Answer Pax"), in the words every list of what waits says it in (`crewNeedAct`): what a crewmate
+ * asks of them, or its built piece. The task's card heads the reader's part with it and its folded
+ * row says it. `null` for a wait that asks no act of its own (work that broke, a run that
+ * stopped): that one says why it stands, and its press says the way on.
  */
-function waitMove(wait: WaitAbout): string {
-  switch (wait.kind) {
+function waitMove(about: WaitAbout, who: string | null): string | null {
+  if (who === null) return null;
+  const act = (row: CrewAttention["kind"]) => crewNeedAct(who, { kind: "row", row }).phrase;
+  switch (about.kind) {
     case "plan":
-      return CREW_YOUR_MOVE.accept.line;
+      return act("plan");
     case "review":
-      return CREW_YOUR_MOVE.review.line;
+      return crewReviewAct(who, about.pieces);
     case "asks":
+      return act("question");
+    case "idle":
+      return act("nothing-planned");
+    // Its landed work moved: no finish verifies it, so none is asked.
+    case "unfinished":
+      return about.moved ? null : act("finish-left");
     case "dev":
-      return CREW_YOUR_MOVE.answer.line;
+      return act("show-on-dev");
+    case "held":
+      return act("usage-limit");
     default:
-      return CREW_YOUR_MOVE.you.line;
+      return null;
   }
 }
 
@@ -974,17 +989,20 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     target: WaitTarget = {},
     at: string | null | undefined = target.need?.at,
     waiting = count,
-  ) => ({
-    ...about,
-    count: waiting,
-    face: target.face ?? lead?.handle ?? null,
-    taskId: target.task?.id ?? null,
-    needId: target.need?.id ?? null,
-    waited: since(at),
-    words: waitWords(about),
-    move: waitMove(about),
-    asks: CREWMATE_ASKS.has(about.kind),
-  });
+  ) => {
+    const face = target.face ?? lead?.handle ?? null;
+    return {
+      ...about,
+      count: waiting,
+      face,
+      taskId: target.task?.id ?? null,
+      needId: target.need?.id ?? null,
+      waited: since(at),
+      words: waitWords(about),
+      move: waitMove(about, "who" in about ? about.who : face === null ? null : nameOf(face)),
+      asks: CREWMATE_ASKS.has(about.kind),
+    };
+  };
   const review = ready[0];
   const running = phase === "running" || phase === "planning";
   function firstWait() {
@@ -1148,13 +1166,32 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   }
 
   const selectedWait = firstWait();
+  /**
+   * What a wait's move cannot say, in the words of the crewmate it is about (its question, why it
+   * stopped) or of its limit; for a wait that asks no act of its own, why the run stands (`say`).
+   */
+  function waitDetail(wait: NonNullable<typeof selectedWait>): string | null {
+    if (wait.kind === "plan" || wait.kind === "review") return null;
+    if (wait.move === null) return say;
+    const own = (words: string | null | undefined) => {
+      const said = words?.trim() ?? "";
+      return said === "" ? null : said;
+    };
+    switch (wait.kind) {
+      case "asks":
+        return own(question?.need?.text);
+      case "idle":
+        return own(leftIdle?.text);
+      case "unfinished":
+        return own(leftUnfinished?.text);
+      case "held":
+        return `${crewLimitWords(heldLimit, heldAgent, clock)}.`;
+      default:
+        return null;
+    }
+  }
   const waits =
-    selectedWait === null
-      ? null
-      : {
-          ...selectedWait,
-          detail: selectedWait.kind === "plan" || selectedWait.kind === "review" ? null : say,
-        };
+    selectedWait === null ? null : { ...selectedWait, detail: waitDetail(selectedWait) };
   const referred = phase === "late" ? late?.handle : phase === "refused" ? refused?.handle : null;
   const sayFace =
     referred ??
@@ -1382,11 +1419,11 @@ export function crewRunPieceWords(
         return crewCountsAsPiece(piece.task) ? "Started" : "Reviewing";
       // Its question and its review are the reader's (`acts`): the row says whose move it is.
       case "asks":
-        return CREW_YOUR_MOVE.answer.row;
+        return CREW_YOUR_ROW.answer;
       case "broke":
         return crewBrokeWords(piece.need, piece.task, snapshot, mateName, clock).word;
       case "ready":
-        return CREW_YOUR_MOVE.review.row;
+        return CREW_YOUR_ROW.review;
       case "theirs":
         return piece.lane === "build" ? "Asks" : "Ready";
       case "checking":

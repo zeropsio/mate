@@ -25,12 +25,9 @@ const SEGMENT_INK: Readonly<Record<CrewRunSegment, string>> = {
 export function PiecesMeter({
   meter,
   words,
-  yours = false,
 }: {
   readonly meter: CrewRunMeter;
   readonly words: string;
-  /** The words are the reader's move, in place of the count: said in the attention ink. */
-  readonly yours?: boolean;
 }) {
   return (
     <span className="flex shrink-0 items-center gap-2">
@@ -47,14 +44,7 @@ export function PiecesMeter({
           />
         ))}
       </span>
-      <span
-        className={cn(
-          "text-caption whitespace-nowrap tabular-nums",
-          yours ? "font-medium text-status-attention-text" : "text-foreground",
-        )}
-      >
-        {words}
-      </span>
+      <span className="text-caption whitespace-nowrap text-foreground tabular-nums">{words}</span>
     </span>
   );
 }

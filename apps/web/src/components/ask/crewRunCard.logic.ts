@@ -1,5 +1,4 @@
 /** The card's presentation and local presses, over shared Crew run standing. */
-import { oneOrMany } from "@t3tools/shared/listWords";
 import type { HourClock } from "@t3tools/shared/dateWords";
 import type { CrewLockOwnership } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
@@ -18,7 +17,6 @@ import {
   crewJobLine,
   crewLimitNearWords,
   crewLockWords,
-  crewPossessive,
   crewRoleTag,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type {
@@ -129,11 +127,12 @@ type CrewRunTerms = NonNullable<CrewDetailedStanding["terms"]>;
 export interface CrewRunSay {
   readonly tone: CrewRunTone;
   /**
-   * The reader's move the words are about, in the Needs you words (`CREW_YOUR_MOVE`): it leads
-   * the line; absent where the line asks nothing of them.
+   * Its line. Where the run waits on the reader, their move as its wait names it ("Accept Nell's
+   * plan"), or for a wait that names none why the run stands.
    */
-  readonly move?: string | undefined;
   readonly words: string;
+  /** Under a move, what it cannot say: the crewmate's own question, why its lead stopped. */
+  readonly about?: string | undefined;
   /** Whose face it wears, by handle: the crewmate it is about; `null` for the run's own. */
   readonly face: string | null;
 }
@@ -948,9 +947,9 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
 const sentence = (words: string): string => (/[.!?…:]$/u.test(words) ? words : `${words}.`);
 
 /**
- * The one line under the card's line-up: what waits on the reader, led by their move
- * (`CrewRunSay.move`, as the run's wait names it) before what it is about (the lead's plan, a
- * piece that is ready, a crewmate who asks, an ask to show its work), else a limit the run nears,
+ * What the card says under its line-up: what waits on the reader, as their move where the run's
+ * wait names one (accept the lead's plan, accept a built piece, answer a crewmate) with what the
+ * move cannot say under it, else why the run stands; with nothing waiting, a limit the run nears,
  * else what the card's faces and meter cannot say; `null` for none.
  */
 export function crewRunNotice(card: CrewRunCard): CrewRunSay | null {
@@ -963,19 +962,8 @@ export function crewRunNotice(card: CrewRunCard): CrewRunSay | null {
       : { ...card.say, words: sentence(card.say.words) };
   }
   const { move, face } = waits;
-  const name = card.roster.find((each) => each.handle === face)?.name;
-  // Its pieces stand open above its Accept: the line says only whose plan it is.
-  if (waits.kind === "plan")
-    return { tone: "waiting", move, words: `${crewPossessive(name ?? "The lead")} plan.`, face };
-  if (waits.kind === "review") {
-    const over = card.phase === "stopped" || card.phase === "ended";
-    const more = oneOrMany(waits.pieces, "", ` and ${waits.pieces - 1} more`);
-    return {
-      tone: "waiting",
-      move,
-      words: `${crewPossessive(name ?? "A crewmate")} piece${more} ${oneOrMany(waits.pieces, "is", "are")} ${over ? "built" : "ready"}.`,
-      face,
-    };
-  }
-  return { tone: "waiting", move, words: sentence(waits.detail ?? waits.words), face };
+  const why = waits.detail === null ? null : sentence(waits.detail);
+  return move === null
+    ? { tone: "waiting", words: why ?? sentence(waits.words), face }
+    : { tone: "waiting", words: move, ...(why === null ? {} : { about: why }), face };
 }
