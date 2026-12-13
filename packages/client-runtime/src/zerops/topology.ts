@@ -25,6 +25,7 @@ import {
   isSandboxServiceType,
   withoutOsPrefix,
 } from "./infrastructureType.ts";
+import { serviceStatusOf, platformTone } from "./platformStatus.ts";
 
 export { isPoolServiceType, isSandboxServiceType };
 
@@ -199,32 +200,6 @@ export function isManagedDataService(service: ZeropsService): boolean {
   return zeropsTopologyServiceGroup(service) === "data";
 }
 
-/**
- * Platform service statuses that are settled. Everything else is treated as
- * transient. This keeps a status added by the platform from appearing settled
- * until its semantics are added here.
- */
-const SETTLED_STATUSES: ReadonlySet<string> = new Set([
-  "ACTIVE",
-  "RUNNING",
-  "STOPPED",
-  "READY_TO_DEPLOY",
-  "FAILED",
-  "DELETED",
-  "ACTION_FAILED",
-  "CONTAINER_FAILED",
-  "REPAIR_FAILED",
-]);
-
-const SERVICE_STATUS_PREFIX = "SERVICE_";
-
-function isSettledZeropsStatus(status: string): boolean {
-  const normalized = status.startsWith(SERVICE_STATUS_PREFIX)
-    ? status.slice(SERVICE_STATUS_PREFIX.length)
-    : status;
-  return SETTLED_STATUSES.has(normalized);
-}
-
 /** `ProcessStatusEnum` values that mean the process is no longer moving. */
 const TERMINAL_PROCESS_STATUSES: ReadonlySet<string> = new Set(["FINISHED", "FAILED", "CANCELED"]);
 
@@ -365,7 +340,8 @@ export function projectTopology(
         ...withKey("mode", present(service.mode)),
         status: service.status,
         group: zeropsTopologyServiceGroup(service),
-        transient: !isSettledZeropsStatus(service.status) || inFlight.has(service.id),
+        transient:
+          platformTone(serviceStatusOf(service.status)) === "busy" || inFlight.has(service.id),
         ...(subdomainUrl === undefined ? {} : { subdomainUrl }),
         routes,
         ports: service.ports ?? [],

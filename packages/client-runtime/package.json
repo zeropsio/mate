@@ -553,6 +553,10 @@
       "types": "./src/zerops/identityExchange.ts",
       "default": "./src/zerops/identityExchange.ts"
     },
+    "./zerops/platformStatus": {
+      "types": "./src/zerops/platformStatus.ts",
+      "default": "./src/zerops/platformStatus.ts"
+    },
     "./zerops/serviceMap": {
       "types": "./src/zerops/serviceMap.ts",
       "default": "./src/zerops/serviceMap.ts"

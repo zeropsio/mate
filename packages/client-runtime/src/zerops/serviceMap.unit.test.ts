@@ -13,7 +13,7 @@ const service = (status: string, transient = false) =>
     transient,
   }) as ZeropsTopologyService;
 
-// witness: packages/client-runtime/src/zerops/serviceMap.ts |     return "busy"; →     return "attention";
+// witness: packages/client-runtime/src/zerops/serviceMap.ts | ? "busy" : tone; → ? "attention" : tone;
 it("ZV-SERVICETONE: A service's dot says its state in the five meanings: a failed one red, a moving one blue, a running one green, a stopped one grey; breaks: a service coming up wears the amber that means it needs you", () => {
   expect([
     serviceStatusTone(service("SERVICE_ACTION_FAILED")),

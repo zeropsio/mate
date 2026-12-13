@@ -49,7 +49,7 @@ import {
   type ZeropsOperation,
   type ZeropsStandupStop,
 } from "@t3tools/client-runtime/zerops/model";
-import { zeropsStatusWord } from "@t3tools/client-runtime/zerops/serviceMap";
+import { serviceStatusOf, platformLabel } from "@t3tools/client-runtime/zerops/platformStatus";
 
 import type { FixProblem } from "../../zerops/fixRequest";
 import {
@@ -448,7 +448,7 @@ function serviceRow(
     status !== null &&
     (/FAIL/u.test(status) || NOT_RUNNING_STATUSES.has(status))
   ) {
-    const word = zeropsStatusWord(status);
+    const word = platformLabel(serviceStatusOf(status));
     const since = now?.since ?? null;
     return {
       ...base,

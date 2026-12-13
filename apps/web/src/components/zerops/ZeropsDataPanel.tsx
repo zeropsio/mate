@@ -45,11 +45,8 @@ import {
   type DataConsoleNodeListing,
   type SortDirection,
 } from "@t3tools/client-runtime/zerops/dataConsole";
-import {
-  serviceStatusTone,
-  zeropsStatusWord,
-  zeropsTypeShort,
-} from "@t3tools/client-runtime/zerops/serviceMap";
+import { serviceStatusOf, platformLabel } from "@t3tools/client-runtime/zerops/platformStatus";
+import { serviceStatusTone, zeropsTypeShort } from "@t3tools/client-runtime/zerops/serviceMap";
 import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
 import type {
   EnvironmentId,
@@ -723,7 +720,7 @@ export function ZeropsDataPanel({
                   data-zerops-data-service-status
                   tone={STATUS_BADGE_TONE[serviceStatusTone(row.topologyService)]}
                 >
-                  {zeropsStatusWord(row.topologyService.status)}
+                  {platformLabel(serviceStatusOf(row.topologyService.status))}
                 </Badge>
               ) : null}
               {row.viewOnly ? <Badge data-zerops-data-service-view-only>View only</Badge> : null}
@@ -1320,7 +1317,8 @@ export function ZeropsDataPanel({
               {platformService
                 ? zeropsTypeShort(platformService)
                 : (selectedService?.type ?? "Type unknown")}{" "}
-              · {platformStatus ? zeropsStatusWord(platformStatus) : "Status unknown"} ·{" "}
+              · {platformStatus ? platformLabel(serviceStatusOf(platformStatus)) : "Status unknown"}{" "}
+              ·{" "}
               {database.summary?.size === undefined ? "Size unknown" : `${database.summary.size} B`}
             </span>
             <span>Read only</span>

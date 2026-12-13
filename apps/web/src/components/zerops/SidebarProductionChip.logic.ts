@@ -25,6 +25,7 @@ export type ChipDot = "ok" | "attention" | "failed" | "off" | "hollow" | "spinne
 
 const MAIN_DOT: Record<ChipState, ChipDot> = {
   unverified: "off",
+  unknown: "off",
   ok: "ok",
   waiting: "ok",
   releasing: "spinner",
@@ -62,6 +63,8 @@ export function placeStateWord(label: ChipLabel, state: ChipState): string {
       return PLACE_RUNNING_WORD;
     case "unverified":
       return "Checking what runs…";
+    case "unknown":
+      return "Unknown";
     case "releasing":
       return "Deploying…";
     case "failed":

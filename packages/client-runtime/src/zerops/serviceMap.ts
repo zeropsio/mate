@@ -30,7 +30,6 @@
  *
  * A stage folded into its dev partner has no row of its own.
  */
-import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type {
   ZeropsDevServer,
@@ -56,6 +55,12 @@ import type {
   ZeropsTopologyView,
   ZeropsUsageSample,
 } from "./topology.ts";
+import {
+  serviceStatusOf,
+  platformTone,
+  platformLabel,
+  type ZeropsServiceTone,
+} from "./platformStatus.ts";
 
 /**
  * One figure of a service's live strip — what the Zerops dashboard shows as
@@ -148,35 +153,12 @@ export function zeropsTypeLabel(type: string): string {
 }
 
 /**
- * A running, settled status is chrome; anything else is the interesting
- * case. Failure words are matched loosely on purpose — the platform's
- * vocabulary grows (`REPAIR_FAILED`, `CONTAINER_FAILED`, `ACTION_FAILED`)
- * and a status this build has not seen should still read as bad news rather
- * than as normal. `muted` is settled but not running: a stopped service, or
- * a runtime that has nothing deployed yet — never a green dot.
+ * A service's dot on the map: its status's tone (`platformStatus`), blue while a process of the
+ * platform's still works on it.
  */
-/** A service's state in the five meanings of `ServiceStatusToneId`: red failed, blue moving, green running, grey stopped. */
-export type ZeropsServiceTone = Extract<ServiceStatusToneId, "failed" | "busy" | "ok" | "off">;
-
-const NOT_RUNNING_STATUSES: ReadonlySet<string> = new Set([
-  "STOPPED",
-  "READY_TO_DEPLOY",
-  "DELETED",
-]);
-
-const SERVICE_STATUS_PREFIX = "SERVICE_";
-
 export function serviceStatusTone(service: ZeropsTopologyService): ZeropsServiceTone {
-  if (/FAIL/u.test(service.status)) {
-    return "failed";
-  }
-  if (service.transient) {
-    return "busy";
-  }
-  const normalized = service.status.startsWith(SERVICE_STATUS_PREFIX)
-    ? service.status.slice(SERVICE_STATUS_PREFIX.length)
-    : service.status;
-  return NOT_RUNNING_STATUSES.has(normalized) ? "off" : "ok";
+  const tone = platformTone(serviceStatusOf(service.status));
+  return tone !== "failed" && service.transient ? "busy" : tone;
 }
 
 /**
@@ -185,20 +167,11 @@ export function serviceStatusTone(service: ZeropsTopologyService): ZeropsService
  * since that state needs saying.
  */
 export function serviceStatusNeedsWord(service: ZeropsTopologyService): boolean {
-  const normalized = service.status.startsWith(SERVICE_STATUS_PREFIX)
-    ? service.status.slice(SERVICE_STATUS_PREFIX.length)
-    : service.status;
-  return !(serviceStatusTone(service) === "ok" && normalized === "ACTIVE");
+  return serviceStatusTone(service) !== "ok";
 }
 
 const withKey = <K extends string, V>(key: K, value: V | undefined): Partial<Record<K, V>> =>
   value === undefined ? {} : ({ [key]: value } as Record<K, V>);
-
-/** `READY_TO_DEPLOY` → `Ready to deploy`; a token the client has never seen still reads as words. */
-export function zeropsStatusWord(status: string): string {
-  const words = status.trim().replaceAll("_", " ").toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
 
 /** A pool's kind, where a dev service says what it runs. */
 const POOL_TYPE_SHORT = "dev pool";
@@ -443,7 +416,7 @@ export function zeropsServiceRow(
     isControlPlane,
     kind,
     service: entry,
-    statusLabel: zeropsStatusWord(entry.status),
+    statusLabel: platformLabel(serviceStatusOf(entry.status)),
     statusNeedsWord: serviceStatusNeedsWord(entry),
     typeLabel: zeropsTypeLabel(entry.type),
     ...(isControlPlane ? {} : { typeShort: isPool ? POOL_TYPE_SHORT : zeropsTypeShort(entry) }),

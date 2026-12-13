@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import type { GroupFlowStop } from "../../zerops/groupFlow.ts";
-import { applicationPlaceFacts } from "./place/placeLine.ts";
+import { applicationPlaceFacts, unknownWords } from "./place/placeLine.ts";
 
 const version = (label: string) => ({
   name: label,
@@ -107,14 +107,18 @@ const productionRuntime = (status: string) =>
     releases: { releasesRead: "answered", releases: [] },
     releaseFailed: false,
     untold: [],
-  }).production?.state;
+  }).production;
 
-// witness: packages/client-runtime/src/data/projections/place/placeLine.ts |     : { kind: "unknown" }; →     : { kind: "serving" };
-it("PJ-RUNTIMESTATE: Production reads healthy only while the runtime serving it is ACTIVE; one the platform is deleting, creating or has nothing deployed on says no state; breaks: a Production runtime being deleted outside Mate wears a green healthy chip", () => {
-  expect(["ACTIVE", "DELETING", "CREATING", "READY_TO_DEPLOY"].map(productionRuntime)).toEqual([
-    "ok",
-    undefined,
-    undefined,
-    undefined,
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | status === "ACTIVE" || status === "SERVICE_ACTIVE" → status !== "STOPPED"
+it("PJ-RUNTIMESTATE: Production reads healthy only while the runtime serving it is ACTIVE; one the platform is deleting, creating, has nothing deployed on or names in a word Mate does not know reads unknown with that word; breaks: a Production runtime being deleted outside Mate wears a green healthy chip, or no chip says why its state is unknown", () => {
+  const read = (status: string) => {
+    const chip = productionRuntime(status);
+    return [chip?.state, unknownWords(chip?.platform)];
+  };
+  expect(["ACTIVE", "DELETING", "READY_TO_DEPLOY", "HIBERNATING"].map(read)).toEqual([
+    ["ok", "unknown"],
+    ["unknown", "unknown · app Deleting"],
+    ["unknown", "unknown · app Ready to deploy"],
+    ["unknown", "unknown · app HIBERNATING"],
   ]);
 });

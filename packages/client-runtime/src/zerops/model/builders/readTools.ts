@@ -7,7 +7,8 @@
  */
 import { oneOrMany, countWords } from "@t3tools/shared/listWords";
 import type { ZeropsCardPayload } from "../../cards/payloads.ts";
-import { zeropsStatusWord, zeropsTypeLabel } from "../../serviceMap.ts";
+import { serviceStatusOf, platformTone, platformLabel } from "../../platformStatus.ts";
+import { zeropsTypeLabel } from "../../serviceMap.ts";
 import {
   operationClosing,
   type OperationStatusWordContext,
@@ -292,27 +293,10 @@ export function buildProcessFields(call: ZeropsCall): BuiltCardFields {
 
 // --- discover -----------------------------------------------------------------
 
-const RESTING_SERVICE_STATUSES: ReadonlySet<string> = new Set([
-  "STOPPED",
-  "READY_TO_DEPLOY",
-  "DELETED",
-]);
-const RUNNING_SERVICE_STATUSES: ReadonlySet<string> = new Set(["ACTIVE", "RUNNING"]);
-
-/**
- * A service status: the service map's own word, and its tone — failed on any
- * failure word, ok while it runs, off at rest (stopped, nothing deployed),
- * busy for everything in between.
- */
+/** A service status as the service map says it: its word and its tone (`platformStatus`). */
 function serviceStatus(raw: string): ZeropsReadStatus {
-  const word = zeropsStatusWord(raw);
-  if (/FAIL/u.test(raw)) {
-    return { word, tone: "failed" };
-  }
-  if (RUNNING_SERVICE_STATUSES.has(raw)) {
-    return { word, tone: "ok" };
-  }
-  return { word, tone: RESTING_SERVICE_STATUSES.has(raw) ? "off" : "busy" };
+  const status = serviceStatusOf(raw);
+  return { word: platformLabel(status), tone: platformTone(status) };
 }
 
 /** `ops.AdoptionState` → a note for people; `adopted` needs none. */

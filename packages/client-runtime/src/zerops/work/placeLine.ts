@@ -7,6 +7,7 @@ import { OUTSIDE_MATE, type GroupFlowProduction } from "../groupFlow.ts";
 import { operationFailureWords } from "../hq/operationFailure.ts";
 import { PHASE_WORDS, PLACE_STATE_WORDS, PLACE_WORDS, WORK_PLACE_WORDS } from "../phaseWords.ts";
 import type { ReleaseFailure } from "../releaseFacts.ts";
+import { unknownSaying, type ProjectStatus, type ServiceStatus } from "../platformStatus.ts";
 import type { ReleaseOutcome } from "../reviewVerdict.ts";
 import { stageLine, type StageReader, type StageStanding } from "./stageLine.ts";
 
@@ -20,7 +21,9 @@ interface ProductionChipEvidence {
     | "stopped"
     | "creating"
     | "empty"
-    | "unverified";
+    | "unverified"
+    | "unknown";
+  readonly platform?: { readonly object: string; readonly status: ServiceStatus | ProjectStatus };
   readonly version?: string | undefined;
   readonly next?: string | undefined;
   readonly rollsBackTo?: string | undefined;
@@ -216,6 +219,14 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
   if (chip?.state === "creating")
     return { kind: "creating", text: "Setting up Production", tone: "busy" };
   if (chip?.git !== undefined) return { kind: "unknown", text: chip.git.line };
+  if (chip?.state === "unknown")
+    return {
+      kind: "unknown",
+      text:
+        chip.platform === undefined
+          ? "Unknown"
+          : capitalised(unknownSaying(chip.platform.object, chip.platform.status)),
+    };
   if (chip?.state === "unverified")
     return { kind: "unknown", text: chip.readLine ?? "Checking what runs…" };
   const tag =
@@ -308,3 +319,5 @@ export function namedAddress(address: AppAddress): AppAddress {
     line: placeNamedLine(line, place),
   };
 }
+
+const capitalised = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;

@@ -24,7 +24,7 @@ import { projectPlacesOf } from "../project/places.ts";
 import { projectFlow } from "../projectFlow.ts";
 import { orgReadAccessRequests } from "../readAccess.ts";
 import { addressesOfPlace } from "./applicationPlaces.ts";
-import { applicationPlaceRead, type ProductionChip } from "./placeLine.ts";
+import { applicationPlaceRead, unknownWords, type ProductionChip } from "./placeLine.ts";
 import { placeAnswersOf } from "./placeAnswers.ts";
 import { placeVersion } from "./placeVersion.ts";
 
@@ -229,6 +229,10 @@ function stateOf(
       return { state: word(PLACE_ROW_WORDS.settingUp, "info", true) };
     case "unverified":
       return { state: word(PLACE_ROW_WORDS.checking, "neutral", true) };
+    case "unknown": {
+      const said = unknownWords(chip.platform);
+      return { state: word(`${said.charAt(0).toUpperCase()}${said.slice(1)}`, "neutral") };
+    }
     case "stopped":
       return { state: word(PLACE_ROW_WORDS.stopped, "neutral") };
     case "empty":
