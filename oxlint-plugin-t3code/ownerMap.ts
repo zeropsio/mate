@@ -940,9 +940,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/zerops/crew/useCrew.ts`,
       `${WEB}/components/ask/CrewRunCard.tsx`,
     ],
-    answer: ["crewTaskCardHold", "CrewTaskCardHold", "useCrewTaskHold", "useCrewTaskCardHold"],
+    answer: [
+      "crewTaskCardHold",
+      "CrewTaskCardHold",
+      "useCrewTaskHold",
+      "useCrewTaskCardHold",
+      "useCrewCardsNewest",
+    ],
     derive: [],
-    read: "`useCrewTaskCardHold` from `components/ask/CrewRunCard.tsx`: a crew-ask and a crew-run card follow the crew whose run or start names them, settle on their end report, offer the crew they made, or offer",
+    read: "`useCrewTaskCardHold` from `components/ask/CrewRunCard.tsx`: a crew-ask and a crew-run card follow the crew whose run or start names them, settle on their end report, settle once a later answer proposes their crew again (`useCrewCardsNewest`), offer the crew they made, or offer",
   },
   {
     concept: "the Draft a crew's task's work is in",

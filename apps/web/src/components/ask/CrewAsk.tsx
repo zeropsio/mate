@@ -22,6 +22,7 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewCardKind } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import {
+  CREW_TASK_WORDS,
   crewFixCopyAsk,
   crewLandingAsk,
   crewShipAsk,
@@ -70,7 +71,7 @@ import {
   crewCardStep,
   crewCardWrite,
 } from "./crewCard.logic";
-import { crewRunBrief, crewRunFrom } from "./crewRunAsk.logic";
+import { crewCardCrew, crewRunBrief, crewRunFrom } from "./crewRunAsk.logic";
 import { ChapterTaskContext, WordsItemContext } from "../chat/chapterTask";
 import { TimelineChangesLeftCtx } from "../chat/timelineContext";
 import { crewRunBase } from "@t3tools/client-runtime/zerops/crew/crewRunBase";
@@ -153,7 +154,11 @@ function CrewAskCard({
   );
   // The crew that holds this card (its run's, its start's, its report's, the one it made), else
   // the one it offers among the Mate's crews: a card a crew took is never an offer again.
-  const taken = useCrewTaskCardHold(environmentId, ask.key);
+  const taken = useCrewTaskCardHold(environmentId, {
+    key: ask.key,
+    crew: crewCardCrew(ask.name),
+    item,
+  });
   const { hold } = taken;
   const runsOn = ask.crew.map((crewmate) => ({
     crewmate,
@@ -164,7 +169,7 @@ function CrewAskCard({
     name: ask.name,
     seats: runsOn.map((seat) => ({ kind: seat.crewmate.kind, login: seat.runsOn.login?.id })),
   });
-  const unheld = hold.kind === "offer" || taken.removed;
+  const unheld = hold.kind === "offer" || hold.kind === "proposedAgain" || taken.removed;
   const crewId = unheld ? offered.feed : (hold.crewId ?? offered.feed);
   // The crew it proposes is new and nothing of it is on the Mate: the feed read is another
   // crew's, for the Mate's dev services alone, and the card reads no crew.
@@ -449,9 +454,11 @@ function CrewAskCard({
         placesUnread: places === null,
       };
   // What a start with the crew that stands waits on the Mate for, as the crew says it before
-  // any press; a crew still to be made has said nothing.
+  // any press; a crew still to be made has said nothing, and a card proposed again offers no start.
   const startHeld =
-    offersStanding || ours ? crewStartHeld(snapshot, ask.key, runsIn.draft !== undefined) : null;
+    hold.kind !== "proposedAgain" && (offersStanding || ours)
+      ? crewStartHeld(snapshot, ask.key, runsIn.draft !== undefined)
+      : null;
   useCrewLandingRead(
     environmentId,
     snapshot?.crewId,
@@ -515,7 +522,13 @@ function CrewAskCard({
       removed={taken.removed}
       upNext={hold.kind === "upNext" ? { behind: hold.behind } : null}
       missed={hold.kind === "missed"}
-      putOff={hold.kind === "offer" && step.kind === "told" ? step.words : null}
+      putOff={
+        hold.kind === "proposedAgain"
+          ? CREW_TASK_WORDS.proposedAgain
+          : hold.kind === "offer" && step.kind === "told"
+            ? step.words
+            : null
+      }
       // A task taken from the Board keeps its own title; a chat's is its goal's first words.
       title={chapter?.title ?? goal.title}
       task={{

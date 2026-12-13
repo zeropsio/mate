@@ -366,6 +366,7 @@ export function useCrewTaskHold(
   environmentId: EnvironmentId,
   key: string,
   report: Pick<CrewRunEndReceipt, "run" | "crew"> | null,
+  proposedAgain: boolean,
 ): { readonly hold: CrewTaskCardHold; readonly feed: string; readonly removed: boolean } {
   const reads = useAtomValue(crewsOfMateAtom(environmentId));
   const hold = useMemo(
@@ -374,10 +375,11 @@ export function useCrewTaskHold(
         reads.map(({ crewId, crew }) => ({ crewId, snapshot: crew.snapshot })),
         key,
         report,
+        proposedAgain,
       ),
-    [key, reads, report],
+    [key, reads, report, proposedAgain],
   );
-  const holder = hold.kind === "offer" ? null : hold.crewId;
+  const holder = "crewId" in hold ? hold.crewId : null;
   const feed = useCrewFeedKey(environmentId, holder);
   const gone = useCrewGone(environmentId, hold.kind === "ended" ? hold.crewId : null);
   return { hold, feed, removed: hold.kind === "ended" && (hold.crewId === null || gone === true) };

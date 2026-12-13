@@ -9,6 +9,7 @@
  * several crews and none named the person picks on the card (`crewRunCrewOf`).
  */
 import {
+  CREW_TASK_WORDS,
   crewAloneWord,
   crewLandingAsk,
   crewShipAsk,
@@ -37,7 +38,13 @@ import {
 } from "./useCrewTaskCard";
 import { crewDraftLine } from "./crewAsk.logic";
 import { crewRunBase } from "@t3tools/client-runtime/zerops/crew/crewRunBase";
-import { type CrewRunAsk, crewRunBrief, crewRunFrom, parseCrewRunAsk } from "./crewRunAsk.logic";
+import {
+  type CrewRunAsk,
+  crewCardCrew,
+  crewRunBrief,
+  crewRunFrom,
+  parseCrewRunAsk,
+} from "./crewRunAsk.logic";
 
 /** A fence's card once its words are whole; words that give the crew no work stay the code they are. */
 export function CrewRunAskFence({
@@ -91,7 +98,11 @@ function CrewRunAskCard({
   // The crew it is for: the one that holds it, else the one it offers (picked on it, its fence's,
   // else the one it can only be). A card a crew took is never an offer again.
   const [picked, setPicked] = useState<string | null>(null);
-  const held = useCrewTaskCardHold(environmentId, ask.key);
+  const held = useCrewTaskCardHold(environmentId, {
+    key: ask.key,
+    crew: crewCardCrew(ask.crew),
+    item,
+  });
   const offered = useCrewOfRunAsk(environmentId, ask, picked);
   const offers = held.hold.kind === "offer";
   // Its start waits up next: the crew it offered stands on it, behind the crew whose turn it is.
@@ -141,8 +152,12 @@ function CrewRunAskCard({
   // Put off with the Mate alone: the card settles to its row and offers nothing.
   const putOffKey = `${environmentId}:${ask.key}`;
   const putOff = useCrewCardNotNow((state) => state.put.has(putOffKey));
+  // Proposed again in a later answer, nobody having started it: it settles to its row.
+  const proposedAgain = held.hold.kind === "proposedAgain";
   // What its start waits on the Mate for, as the crew says it before any press.
-  const startHeld = crewStartHeld(shown, ask.key, runsIn.draft !== undefined);
+  const startHeld = proposedAgain
+    ? null
+    : crewStartHeld(shown, ask.key, runsIn.draft !== undefined);
   useCrewLandingRead(
     environmentId,
     shown?.crewId,
@@ -169,7 +184,13 @@ function CrewRunAskCard({
       proposal={offers || upNext !== null || missed ? offer.proposal : null}
       upNext={upNext}
       missed={missed}
-      putOff={offers && putOff ? crewAloneWord(frame.mate.name) : null}
+      putOff={
+        proposedAgain
+          ? CREW_TASK_WORDS.proposedAgain
+          : offers && putOff
+            ? crewAloneWord(frame.mate.name)
+            : null
+      }
       // What the crew holds the start on is said with its press: a press it refused adds nothing.
       refused={startHeld === null ? (offer.refused ?? mateAsk.refused ?? refused) : mateAsk.refused}
       removed={held.removed}

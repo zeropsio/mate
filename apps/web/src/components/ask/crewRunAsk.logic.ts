@@ -15,7 +15,7 @@ import { CREW_REPORT_OPENER, isCrewReport } from "@t3tools/shared/userAsk";
 import type { ChapterTask } from "../chat/chapterTask";
 import { crewGoalTitleOf } from "../zerops/crew/CrewGoal.logic";
 import { askKeyOf } from "./ask.logic";
-import { crewAskGoalLead } from "./crewAsk.logic";
+import { crewAskGoalLead, parseCrewAsk } from "./crewAsk.logic";
 
 const LONGEST_TITLE = 240;
 const LONGEST_TEXT = 4000;
@@ -65,6 +65,59 @@ export function parseCrewRunAsk(source: string): CrewRunAsk | null {
     draft,
     crew: text(fields.crew, LONGEST_TITLE),
   };
+}
+
+/**
+ * The crew a task's card is for, as the conversation tells its cards apart: the name its fence
+ * gives (a crew ask's own crew, a crew run's crew), in any case; `""` for one that names none.
+ */
+export const crewCardCrew = (name: string | undefined): string => (name ?? "").trim().toLowerCase();
+
+/** A crew fence in the Mate's words: `ChatMarkdown` draws each whole one as a task's card. */
+const CREW_FENCES = /^[ \t]*```[ \t]*crew-(ask|run)\b[^\n]*\n([\s\S]*?)^[ \t]*```/gmu;
+
+const NO_CREWS: ReadonlyArray<string> = [];
+
+/**
+ * The crews (`crewCardCrew`) of the task's cards one of the Mate's answers holds, in its order.
+ * The newest answer holding a card for a crew holds its live one: an earlier card for that crew is
+ * the same proposal drawn again, and once nobody started it, it offers nothing
+ * (`crewTaskCardHold`). Words still being written hold no card.
+ */
+export function crewCardCrews(text: string): ReadonlyArray<string> {
+  if (!text.includes("crew-")) return NO_CREWS;
+  const crews: string[] = [];
+  for (const [, kind, source = ""] of text.matchAll(CREW_FENCES)) {
+    if (kind === "ask") {
+      const ask = parseCrewAsk(source);
+      if (ask !== null) crews.push(crewCardCrew(ask.name));
+    } else {
+      const run = parseCrewRunAsk(source);
+      if (run !== null) crews.push(crewCardCrew(run.crew));
+    }
+  }
+  return crews.length === 0 ? NO_CREWS : crews;
+}
+
+/** The answer holding the newest card for each crew, by the conversation's order of answers. */
+export function crewCardsNewest(
+  answers: Iterable<{ readonly id: string; readonly crews: ReadonlyArray<string> }>,
+): ReadonlyMap<string, string> {
+  const newest = new Map<string, string>();
+  for (const { id, crews } of answers) for (const crew of crews) newest.set(crew, id);
+  return newest;
+}
+
+/**
+ * A card was proposed again: a later answer in its conversation holds a card for its crew. A card
+ * outside a conversation's timeline (`item` `null`) never is.
+ */
+export function crewCardProposedAgain(
+  newest: ReadonlyMap<string, string>,
+  card: { readonly crew: string; readonly item: string | null },
+): boolean {
+  const answer = newest.get(card.crew);
+  return card.item !== null && answer !== undefined && answer !== card.item;
 }
 
 /** The brief the press saves: titled, as the goal's editor titles one, by its first sentence. */

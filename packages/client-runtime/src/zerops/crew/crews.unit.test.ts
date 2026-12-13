@@ -290,8 +290,8 @@ it("CA-TASKHOLD: A task's card is held by a crew's start or run that names it, e
     crews: Parameters<typeof crewTaskCardHold>[0],
     report: Parameters<typeof crewTaskCardHold>[2] = null,
   ) => {
-    const answer = crewTaskCardHold(crews, "card", report);
-    return answer.kind === "offer" ? "offer" : `${answer.kind}:${String(answer.crewId)}`;
+    const answer = crewTaskCardHold(crews, "card", report, false);
+    return "crewId" in answer ? `${answer.kind}:${String(answer.crewId)}` : answer.kind;
   };
   expect([
     // Its run, on the crew at work for it among others.
@@ -339,7 +339,7 @@ it("CA-UPNEXTHOLD: A task's card whose start waits up next is held by the crew i
     upNext: { at: "2026-12-13T06:08:19.000Z", ask: "card", behind: "Catalogue crew" },
   });
   expect([
-    crewTaskCardHold([{ crewId: "docs", snapshot: waiting }], "card", null),
-    crewTaskCardHold([{ crewId: "docs", snapshot: waiting }], "other", null).kind,
+    crewTaskCardHold([{ crewId: "docs", snapshot: waiting }], "card", null, false),
+    crewTaskCardHold([{ crewId: "docs", snapshot: waiting }], "other", null, false).kind,
   ]).toEqual([{ kind: "upNext", crewId: "docs", behind: "Catalogue crew" }, "offer"]);
 });

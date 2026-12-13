@@ -228,7 +228,7 @@ it("AK-PLANWAITS: The lead's plan waits on the task's one card — its pieces op
   // Give it a task, or the Board's Take: a run that names no card, reporting to the conversation.
   const given = { ...plan, run: { ...plan.run!, from: { conversationId: conversation } } };
   const taken = (snapshot: CrewSnapshot) =>
-    crewTaskCardHold(choice(snapshot), key, null).kind === "taken";
+    crewTaskCardHold(choice(snapshot), key, null, false).kind === "taken";
   const coming = { rows: [{ handle: "frontend", name: "Pax", state: "running" as const }] };
   const waits = { held: true, unfolds: true, presses: ["planAccept", "chat"] };
   expect([
@@ -613,8 +613,9 @@ it("AK-MISSEDHOLD: A card whose start up next the crew dropped when its turn cam
     missedTurn: { at: "2026-12-13T11:07:00.000Z", ask: "card-c" },
   });
   expect([
-    crewTaskCardHold([{ crewId: "docs", snapshot: missed }], "card-c", null),
-    crewTaskCardHold([{ crewId: "docs", snapshot: crewSnapshotFixture() }], "card-c", null).kind,
+    crewTaskCardHold([{ crewId: "docs", snapshot: missed }], "card-c", null, false),
+    crewTaskCardHold([{ crewId: "docs", snapshot: crewSnapshotFixture() }], "card-c", null, false)
+      .kind,
   ]).toEqual([{ kind: "missed", crewId: "docs" }, "offer"]);
 });
 

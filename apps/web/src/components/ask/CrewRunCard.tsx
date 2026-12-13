@@ -13,7 +13,7 @@ import {
   type CrewStartHeld,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import type { CrewCommand, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-import { type ReactNode, use, useMemo, useState } from "react";
+import { type ReactNode, use, useMemo, useRef, useState } from "react";
 
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrew, useCrewTaskHold } from "~/zerops/crew/useCrew";
@@ -32,8 +32,10 @@ import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { crewModePressLock } from "../zerops/crew/CrewHead.logic";
 import { crewPressFailedWords } from "~/zerops/crew/useCrewCommand";
 import { crewCommandKey, useCrewAct, type CrewPressing } from "~/zerops/crew/crewAct";
-import { TimelineCrewEndsCtx } from "../chat/timelineContext";
+import { TimelineCrewCardsCtx, TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { crewRunEndKey } from "../chat/useCrewRunEnds";
+import { crewCardCrews, crewCardProposedAgain, crewCardsNewest } from "./crewRunAsk.logic";
+import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDialog";
 import { CrewChangeCard, crewCardActions } from "./CrewChangeCard";
 import { changeCardId, showAskInConversation } from "./askReveal";
@@ -577,11 +579,69 @@ export function useCrewRunNow({
 }
 
 /**
- * What holds a task's card in its conversation (`useCrewTaskHold`), by the card's key and the end
- * report there that names it: every host of a task's card reads it before it reads its crew.
+ * What holds a task's card in its conversation (`useCrewTaskHold`), by the card's key, the end
+ * report there that names it, and whether a later answer there proposed its crew again
+ * (`useCrewCardsNewest`): every host of a task's card reads it before it reads its crew.
  */
-export function useCrewTaskCardHold(environmentId: EnvironmentId, key: string) {
-  return useCrewTaskHold(environmentId, key, useRunEnded(key)?.receipt ?? null);
+export function useCrewTaskCardHold(
+  environmentId: EnvironmentId,
+  card: {
+    readonly key: string;
+    /** The crew its fence names (`crewCardCrew`). */
+    readonly crew: string;
+    /** The answer it stands in (`WordsItemContext`); `null` outside a conversation's timeline. */
+    readonly item: string | null;
+  },
+) {
+  return useCrewTaskHold(
+    environmentId,
+    card.key,
+    useRunEnded(card.key)?.receipt ?? null,
+    crewCardProposedAgain(use(TimelineCrewCardsCtx), card),
+  );
+}
+
+/** Each answer's crews, read once per answer: an answer's words are a new object when they change. */
+const crewsOfAnswer = new WeakMap<object, ReadonlyArray<string>>();
+
+const NO_CARDS: ReadonlyMap<string, string> = new Map();
+
+/**
+ * The Mate's answer holding the newest task's card for each crew in the conversation, by crew
+ * (`crewCardCrews`): the same map while no answer draws a card for a crew again, so the cards
+ * reading it redraw only when one does.
+ */
+export function useCrewCardsNewest(
+  stableRows: ReadonlyArray<MessagesTimelineRow>,
+): ReadonlyMap<string, string> {
+  const previous = useRef(NO_CARDS);
+  return useMemo(() => {
+    const next = crewCardsNewest(
+      stableRows.flatMap((row) => {
+        // A settled run's words are a row of their own; what it wrote mid-run stands in its record.
+        const words =
+          row.kind === "message"
+            ? [row.message]
+            : row.kind === "record"
+              ? row.items.flatMap((item) => (item.kind === "note" ? [item.message] : []))
+              : [];
+        return words.flatMap((message) => {
+          if (message.role !== "assistant") return [];
+          let crews = crewsOfAnswer.get(message);
+          if (crews === undefined) {
+            crews = crewCardCrews(message.text);
+            crewsOfAnswer.set(message, crews);
+          }
+          return crews.length === 0 ? [] : [{ id: message.id, crews }];
+        });
+      }),
+    );
+    const kept = previous.current;
+    if (next.size !== kept.size || [...next].some(([crew, id]) => kept.get(crew) !== id)) {
+      previous.current = next;
+    }
+    return previous.current;
+  }, [stableRows]);
 }
 
 const NONE_ANSWERED: ReadonlySet<number> = new Set();

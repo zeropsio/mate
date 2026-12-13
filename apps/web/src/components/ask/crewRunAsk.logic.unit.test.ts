@@ -5,7 +5,15 @@ import { expect, it } from "vite-plus/test";
 import { crewStartFromCard } from "../zerops/crew/CrewRunDialog.logic";
 import { crewSetupApply } from "../zerops/crew/CrewSetup.logic";
 import { crewDraftLine, parseCrewAsk } from "./crewAsk.logic";
-import { crewReportOf, crewRunFrom, parseCrewRunAsk } from "./crewRunAsk.logic";
+import {
+  crewCardCrew,
+  crewCardCrews,
+  crewCardProposedAgain,
+  crewCardsNewest,
+  crewReportOf,
+  crewRunFrom,
+  parseCrewRunAsk,
+} from "./crewRunAsk.logic";
 
 // witness: apps/web/src/components/ask/crewRunAsk.logic.ts | return text.trimStart().slice(CREW_REPORT_OPENER.length).trim(); → return text.trimStart().trim();
 it("AK6: The crew's report on a run a card started reads as the crew's words alone, its opener left out, and a person's message, one that only mentions the opener included, is no report; breaks: the report shows as the person's own message, or with the crew's bookkeeping in front of its words", () => {
@@ -111,4 +119,39 @@ it("AK34: A crew run card's Start builds in the Draft the card chose for it, and
     { ...start, ask: card.key, from: card.from, draft },
     { ...start, ask: card.key, from: card.from, draft },
   ]);
+});
+
+// witness: apps/web/src/components/ask/crewRunAsk.logic.ts |   return card.item !== null && answer !== undefined && answer !== card.item; →   return card.item !== null && answer !== undefined && answer === card.item;
+it("AK-PROPOSEDAGAIN: A crew's card is proposed again where a later answer in its conversation holds a card for the same crew, its name in any case; the newest answer's card, a card for another crew, words still being written and a card outside a conversation change nothing; breaks: an older card keeps offering Start with a crew already at work on the card drawn again below, or the newest card offers nothing", () => {
+  const fence = (kind: string, card: object) =>
+    `\`\`\`crew-${kind}\n${JSON.stringify(card)}\n\`\`\``;
+  const setUp = (name: string, model: string) =>
+    fence("ask", {
+      title: "Set up a crew for the catalogue",
+      name,
+      goal: "Build the shop catalogue.",
+      crew: [
+        { name: "Lead", role: "lead", part: "Plans the catalogue.", agent: "claude-code", model },
+      ],
+    });
+  const answers = [
+    { id: "a1", text: `Here is the crew.\n\n${setUp("Catalogue crew", "claude-opus-5-5")}` },
+    {
+      id: "a2",
+      text: `The docs crew can take it.\n\n${fence("run", { title: "Run the docs", crew: "Docs crew", goal: "Write the docs." })}`,
+    },
+    { id: "a3", text: `Here it is again.\n\n${setUp("catalogue crew", "claude-fable-5-2")}` },
+    { id: "a4", text: '\`\`\`crew-run\n{"title":"Run the docs","crew":"Docs crew"' },
+  ];
+  const newest = crewCardsNewest(
+    answers.map(({ id, text }) => ({ id, crews: crewCardCrews(text) })),
+  );
+  const again = (crew: string, item: string | null) =>
+    crewCardProposedAgain(newest, { crew: crewCardCrew(crew), item });
+  expect([
+    again("Catalogue crew", "a1"),
+    again("catalogue crew", "a3"),
+    again("Docs crew", "a2"),
+    again("Catalogue crew", null),
+  ]).toEqual([true, false, false, false]);
 });

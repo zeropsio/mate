@@ -1186,6 +1186,8 @@ export const CREW_TASK_WORDS = {
   turnCame: (why: string) =>
     `Its turn came, but it couldn't start: ${why.charAt(0).toLowerCase()}${why.slice(1)}`,
   turnCameWord: "Couldn't start at its turn",
+  /** A card nobody started, its crew proposed again in a later answer: it settles to its row. */
+  proposedAgain: "Proposed again below",
   /** Its builders' copies of the code, while they are made: the card's progress. */
   settingUp: "Setting up",
   copyStep: (builder: string, index: number, total: number) =>
