@@ -1729,17 +1729,23 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
   const historyWrites = yield* Semaphore.make(1);
   // The debounce of each terminal's batch in flight; a flush ends it early.
   const persistDebounces = new Map<string, Deferred.Deferred<void>>();
+  // Histories of closed terminals. Output the drain loop took before the close may still reach the
+  // worker after it; written then, it would bring back a deleted history for the next terminal
+  // that reuses the id.
+  const closedHistories = new WeakSet<BoundedTerminalHistory>();
   const persistWorker = yield* makeKeyedCoalescingWorker<
     string,
     PersistHistoryRequest,
     never,
     never
   >({
-    merge: (current, next) => ({
-      history: next.history,
-      immediate: current.immediate || next.immediate,
-    }),
+    merge: (current, next) => {
+      if (closedHistories.has(next.history)) return current;
+      if (closedHistories.has(current.history)) return next;
+      return { history: next.history, immediate: current.immediate || next.immediate };
+    },
     process: Effect.fn("terminal.persistHistoryWorker")(function* (sessionKey, request) {
+      if (closedHistories.has(request.history)) return;
       if (!request.immediate) {
         const debounce = Deferred.makeUnsafe<void>();
         persistDebounces.set(sessionKey, debounce);
@@ -1747,6 +1753,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
           Effect.timeoutOption(DEFAULT_PERSIST_DEBOUNCE_MS),
           Effect.ensuring(Effect.sync(() => persistDebounces.delete(sessionKey))),
         );
+        if (closedHistories.has(request.history)) return;
       }
 
       const [threadId, terminalId] = sessionKey.split("\u0000");
@@ -1776,6 +1783,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     terminalId: string,
     history: BoundedTerminalHistory,
   ) {
+    if (closedHistories.has(history)) return;
     yield* persistWorker.enqueue(toSessionKey(threadId, terminalId), {
       history,
       immediate: false,
@@ -2404,6 +2412,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     if (Option.isSome(session)) {
       yield* stopProcess(session.value);
       yield* persistHistory(threadId, terminalId, session.value.history);
+      closedHistories.add(session.value.history);
     }
 
     yield* flushPersist(threadId, terminalId);
