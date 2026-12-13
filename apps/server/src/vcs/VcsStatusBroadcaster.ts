@@ -121,8 +121,76 @@ export function remoteRefreshFailureDiagnostics(cause: Cause.Cause<unknown>) {
 
 interface VcsStatusChange {
   readonly cwd: string;
+  /** Counts every published change, so a subscriber skips those its snapshot already holds. */
+  readonly revision: number;
   readonly event: VcsStatusStreamEvent;
 }
+
+interface VcsStatusParts {
+  readonly local: VcsStatusLocalResult;
+  readonly remote: VcsStatusRemoteResult | null;
+}
+
+const MAX_PENDING_CHANGES = 16;
+
+interface PendingChanges {
+  readonly recent: ReadonlyArray<VcsStatusChange>;
+  readonly droppedRevision: number;
+  readonly latest: VcsStatusParts;
+}
+
+const applyChange = (latest: VcsStatusParts, event: VcsStatusStreamEvent): VcsStatusParts =>
+  event._tag === "snapshot"
+    ? { local: event.local, remote: event.remote }
+    : event._tag === "localUpdated"
+      ? { ...latest, local: event.local }
+      : { ...latest, remote: event.remote };
+
+/**
+ * A subscriber's changes, its snapshot first. The subscription is drained into a one-slot buffer
+ * from the stream's first pull, so a client that stops reading (a frozen tab holds back its acks)
+ * keeps at most MAX_PENDING_CHANGES of its checkout's changes and none of another checkout's. A
+ * client that keeps up gets every change; one further behind is sent the latest status as one
+ * snapshot.
+ */
+const withBoundedBacklog = (
+  changes: Stream.Stream<VcsStatusChange>,
+  snapshot: VcsStatusParts,
+  snapshotRevision: number,
+): Stream.Stream<VcsStatusStreamEvent> =>
+  changes.pipe(
+    Stream.scan(
+      (): PendingChanges => ({ recent: [], droppedRevision: 0, latest: snapshot }),
+      (pending, change) => {
+        const recent = [...pending.recent, change];
+        const dropped = recent.length > MAX_PENDING_CHANGES ? recent.shift() : undefined;
+        return {
+          recent,
+          droppedRevision: dropped?.revision ?? pending.droppedRevision,
+          latest: applyChange(pending.latest, change.event),
+        };
+      },
+    ),
+    Stream.buffer({ capacity: 1, strategy: "sliding" }),
+    Stream.mapAccum(
+      (): number | null => null,
+      (previousRevision, pending) => {
+        const sentRevision = previousRevision ?? snapshotRevision;
+        const unsent: ReadonlyArray<VcsStatusStreamEvent> =
+          pending.droppedRevision > sentRevision
+            ? [{ _tag: "snapshot", ...pending.latest }]
+            : pending.recent
+                .filter((change) => change.revision > sentRevision)
+                .map((change) => change.event);
+        return [
+          Math.max(sentRevision, pending.recent.at(-1)?.revision ?? sentRevision),
+          previousRevision === null
+            ? [{ _tag: "snapshot" as const, ...snapshot }, ...unsent]
+            : unsent,
+        ] as const;
+      },
+    ),
+  );
 
 interface CachedValue<T> {
   readonly fingerprint: string;
@@ -198,6 +266,12 @@ export const make = Effect.gen(function* () {
     PubSub.unbounded<VcsStatusChange>(),
     (pubsub) => PubSub.shutdown(pubsub),
   );
+  // Numbered and published in one synchronous step, so revisions reach subscribers in order.
+  let statusRevision = 0;
+  const publishChange = (cwd: string, event: VcsStatusStreamEvent) =>
+    Effect.sync(() => {
+      PubSub.publishUnsafe(changesPubSub, { cwd, revision: ++statusRevision, event });
+    });
   const broadcasterScope = yield* Effect.acquireRelease(Scope.make(), (scope) =>
     Scope.close(scope, Exit.void),
   );
@@ -264,13 +338,7 @@ export const make = Effect.gen(function* () {
       }));
 
       if (options?.publish && shouldPublish) {
-        yield* PubSub.publish(changesPubSub, {
-          cwd,
-          event: {
-            _tag: "localUpdated",
-            local,
-          },
-        });
+        yield* publishChange(cwd, { _tag: "localUpdated", local });
       }
 
       return local;
@@ -294,13 +362,7 @@ export const make = Effect.gen(function* () {
       }));
 
       if (options?.publish && shouldPublish) {
-        yield* PubSub.publish(changesPubSub, {
-          cwd,
-          event: {
-            _tag: "remoteUpdated",
-            remote,
-          },
-        });
+        yield* publishChange(cwd, { _tag: "remoteUpdated", remote });
       }
 
       return remote;
@@ -328,14 +390,7 @@ export const make = Effect.gen(function* () {
     }));
 
     if (options?.publish && shouldPublish) {
-      yield* PubSub.publish(changesPubSub, {
-        cwd,
-        event: {
-          _tag: "snapshot",
-          local,
-          remote,
-        },
-      });
+      yield* publishChange(cwd, { _tag: "snapshot", local, remote });
     }
 
     return mergeGitStatusParts(local, remote);
@@ -677,8 +732,13 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const cwd = yield* withFileSystem(normalizeCwd(input.cwd));
         const subscription = yield* PubSub.subscribe(changesPubSub);
-        const initialLocal = yield* getOrLoadLocalStatus(cwd);
-        const cachedStatus = yield* getCachedStatus(cwd);
+        const loadedLocal = yield* getOrLoadLocalStatus(cwd);
+        // The snapshot and the last published revision are read together: every change up to it is
+        // already in the cache, so replaying one could only roll the snapshot back.
+        const [snapshotRevision, cachedStatus] = yield* Ref.get(cacheRef).pipe(
+          Effect.map((cache) => [statusRevision, cache.entries.get(cwd) ?? null] as const),
+        );
+        const initialLocal = cachedStatus?.local?.value ?? loadedLocal;
         const initialRemote = cachedStatus?.remote?.value ?? null;
         if (input.includeRemote !== false) {
           yield* retainRemotePoller(
@@ -694,16 +754,12 @@ export const make = Effect.gen(function* () {
             ? Effect.void
             : releaseRemotePoller(cwd, input.cwd).pipe(Effect.ignore, Effect.asVoid);
 
-        return Stream.concat(
-          Stream.make({
-            _tag: "snapshot" as const,
-            local: initialLocal,
-            remote: initialRemote,
-          }),
+        return withBoundedBacklog(
           Stream.fromSubscription(subscription).pipe(
-            Stream.filter((event) => event.cwd === cwd),
-            Stream.map((event) => event.event),
+            Stream.filter((change) => change.cwd === cwd && change.revision > snapshotRevision),
           ),
+          { local: initialLocal, remote: initialRemote },
+          snapshotRevision,
         ).pipe(Stream.ensuring(release));
       }),
     );
