@@ -52,6 +52,7 @@ export const inertMateEngine: MateEngineService = {
   conversation: () => Effect.succeed(undefined),
   assetContext: () => Effect.succeed(undefined),
   changes: Stream.empty,
+  runEnds: Stream.empty,
   stopSessionsOn: () => Effect.void,
   wake: () => Effect.fail(new WakeRefused({ message: NOT_RUNNING })),
   runOutcome: () => Effect.succeed(undefined),

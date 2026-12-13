@@ -86,6 +86,8 @@ export interface ConversationsShape {
   readonly updateAdmission?: UpdateAdmission;
   readonly updateHold?: UpdateHold;
   readonly inventoryChanges: Stream.Stream<"writers" | "settled">;
+  /** The conversation whose run ended, each time one does. */
+  readonly runEnds: Stream.Stream<ConversationId>;
   /** People and the wire: the accepted result, or why it was refused. */
   readonly ask: (
     envelope: Envelope,
@@ -169,10 +171,12 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
   const updateAdmission = yield* makeUpdateAdmission;
   const updateHold = yield* makeUpdateHold;
   const inventoryChanges = yield* PubSub.unbounded<"writers" | "settled">();
+  const runEnds = yield* PubSub.unbounded<ConversationId>();
   const watchConversation = (owner: ConversationId, events: ReadonlyArray<KnownEngineEvent>) =>
     Effect.gen(function* () {
       yield* watchCommit(sql, owner, events);
       for (const event of events) {
+        if (event._tag === "RunEnded") yield* PubSub.publish(runEnds, owner);
         if (
           event._tag === "RunEnded" ||
           (event._tag === "ItemClosed" &&
@@ -308,6 +312,7 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
     updateAdmission,
     updateHold,
     inventoryChanges: Stream.fromPubSub(inventoryChanges),
+    runEnds: Stream.fromPubSub(runEnds),
     ask: (envelope) =>
       updateAdmission.run(envelope.command._tag, conversations.ask(envelope)).pipe(
         Effect.flatMap((accepted) =>

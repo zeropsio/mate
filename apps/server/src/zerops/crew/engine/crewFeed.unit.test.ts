@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 
 import { EngineStoreError } from "../../../engine/store/EngineStore.ts";
-import { crewMoves } from "./crewFeed.ts";
+import { crewMoves, landsMoves } from "./crewFeed.ts";
 import type { CrewEvent } from "./events.ts";
 
 /** The injected clock: a wait that is over at once (a read's retry). */
@@ -58,4 +58,21 @@ it.effect(
       expect(Array.from(moves)).toEqual(["writers+turn", "writers+turn"]);
       expect(reads).toEqual([4, 4, 5]);
     }).pipe(Effect.provideService(Clock.Clock, INSTANT)),
+);
+
+// witness: apps/server/src/zerops/crew/engine/crewFeed.ts |     Stream.filter((conversationId) => crewOfConversation(conversationId) === undefined), →     Stream.filter((conversationId) => crewOfConversation(conversationId) !== undefined),
+it.effect(
+  "CD-LANDSRUNEND: Each run of the Mate's own that ends has its crews read again where a start would land, and a crewmate's run that ends has them read nothing; breaks: after the Mate moves a dev service back to main, its crews' task cards still say it isn't on main and offer no Start, for good",
+  () =>
+    Effect.gen(function* () {
+      // The ends a live Mate's engine said, in their shape: a crewmate's turn, then the Mate's chat
+      // run that moved appdev back to main at the card's "Ask the Mate to move it", then another
+      // crew's crewmate's turn.
+      const ends = Stream.make(
+        "crew-crew3-builder-1",
+        "0f6c2d1e-7a4b-4c59-9e8d-2b1a3c4d5e6f",
+        "crew-crew2-writer-1",
+      );
+      expect(yield* Stream.runCount(landsMoves(ends))).toBe(1);
+    }),
 );

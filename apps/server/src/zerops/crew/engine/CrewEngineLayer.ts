@@ -128,7 +128,7 @@ import { CrewPlatformProcesses } from "../crewDeployState.ts";
 import { CrewInputUnrecorded, observeCrew } from "./CrewObserver.ts";
 import { crewDomain, crewRefusalOf, type CrewAccepted } from "./CrewOwner.ts";
 import { makeEngineCrewDirectory } from "./crewEngineDirectory.ts";
-import { crewMoves } from "./crewFeed.ts";
+import { crewMoves, landsMoves } from "./crewFeed.ts";
 import { CrewWorkspaceDirectory } from "./CrewWorkspaceDirectory.ts";
 import { doorLogins, filesDoorLogins } from "./decide.home.ts";
 import {
@@ -746,8 +746,9 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         /**
          * The branches the writers' dev services have checked out and the Mate's changes, read now
          * and kept as the crew's last read: its snapshot says where a start would land
-         * (`landsVerdict`) by them, as the start press does. A dev service whose tree could not be
-         * read now is judged by its last read (Apply's).
+         * (`landsVerdict`) by them, as the start press does. Read at each start, as a feed opens
+         * and as each run of the Mate's own ends (`landsMoves`). A dev service whose tree could not
+         * be read now is judged by its last read (Apply's).
          */
         const readLands = (
           writers: ReadonlyArray<{
@@ -1217,20 +1218,24 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           });
         /** One read at a time; a feed opened while one runs takes that one's answer. */
         const shippedGate = yield* Semaphore.make(1);
-        /** A feed opened: where a start would land is read for it, beside the feed, one read at a time. */
+        /** Where a start would land is read one read at a time. */
         const landsGate = yield* Semaphore.make(1);
-        const readLandsOnce = Effect.forkIn(
-          Semaphore.withPermitsIfAvailable(
-            landsGate,
-            1,
-          )(
-            Effect.flatMap(state, (current) => readLands(membersInOrder(current))).pipe(
-              Effect.catchCause((cause) =>
-                Effect.logWarning("crew: where a start would land was not read", cause),
-              ),
-            ),
+        const readLandsNow = Effect.flatMap(state, (current) =>
+          readLands(membersInOrder(current)),
+        ).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("crew: where a start would land was not read", cause),
           ),
+        );
+        /** A feed opened: read for it beside the feed; a read under way answers it. */
+        const readLandsOnce = Effect.forkIn(
+          Semaphore.withPermitsIfAvailable(landsGate, 1)(readLandsNow),
           scope,
+        );
+        // A run of the Mate's own ended: read after any read under way, which may predate its move.
+        yield* landsMoves(engine.runEnds).pipe(
+          Stream.runForEach(() => Semaphore.withPermits(landsGate, 1)(readLandsNow)),
+          Effect.forkIn(scope),
         );
 
         const readShippedOnce = Effect.forkIn(

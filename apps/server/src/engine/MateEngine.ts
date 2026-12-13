@@ -178,6 +178,8 @@ export interface MateEngineService {
    * a turn or a helper.
    */
   readonly inventoryChanges?: Stream.Stream<"writers" | "settled">;
+  /** The conversation whose run ended, each time one does, a crewmate's included. */
+  readonly runEnds: Stream.Stream<ConversationId>;
   /**
    * Whether a run works in the Mate now, any conversation's run that is on and not waiting on its
    * person, a crewmate's included, and when that last changed, from the record alone; none while it

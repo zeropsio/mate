@@ -614,6 +614,7 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
           ),
       changes: Stream.fromPubSub(signals.commits),
       inventoryChanges: conversations.inventoryChanges,
+      runEnds: conversations.runEnds,
       turn: readMateTurn.pipe(
         Effect.provideService(SqlClient.SqlClient, sql),
         Effect.catchCause((cause) =>

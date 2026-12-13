@@ -16,6 +16,7 @@ import * as Stream from "effect/Stream";
 
 import { readRetryMs } from "./CrewObserver.ts";
 import type { CrewEvent } from "./events.ts";
+import { crewOfConversation } from "./state.ts";
 
 /** What a crew event moves besides the crew's frame: its writers, the crews' turn, or both. */
 export type CrewMove = "refresh" | "writers" | "turn" | "writers+turn";
@@ -89,3 +90,14 @@ export const crewMoves = <E>(
     );
   return from();
 };
+
+/**
+ * When a crew reads again where its start would land (`landsVerdict`): as each run of the Mate's
+ * own ends, a chat's or a task's, since its agent is who moves a dev service's branch (zcp's git);
+ * never as a crewmate's does, whose work stays in its copy.
+ */
+export const landsMoves = <E>(runEnds: Stream.Stream<string, E>): Stream.Stream<void, E> =>
+  runEnds.pipe(
+    Stream.filter((conversationId) => crewOfConversation(conversationId) === undefined),
+    Stream.as(undefined),
+  );
