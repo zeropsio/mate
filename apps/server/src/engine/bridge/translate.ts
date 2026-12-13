@@ -1394,6 +1394,7 @@ function itemStatus(
   if (payload.status === "failed") return "failed";
   if (payload.status === "declined") return "declined";
   if (payload.status === "stopped") return "stopped";
+  if (payload.status === "withdrawn") return "withdrawn";
   if (event.type === "item.completed") return "completed";
   return payload.status === "completed" ? "completed" : "running";
 }

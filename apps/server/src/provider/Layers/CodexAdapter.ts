@@ -870,6 +870,71 @@ function mapCollabAgentEvent(
   }
 }
 
+/**
+ * The replies Codex withdrew, said at their turn's end. Reconnecting mid-reply (an `error` with
+ * `willRetry`), Codex abandons the messages it was writing: it never completes them, and the
+ * retried response writes the reply again in items of their own. One the turn did not complete is
+ * withdrawn once a later final answer completed with words and the turn completed, unless the
+ * turn's own items list it: a turn stopped or failed after only commentary keeps it.
+ */
+export function makeCodexWithdrawnReplies() {
+  const turns = new Map<
+    string,
+    { readonly open: Set<string>; readonly retried: Map<string, "abandoned" | "superseded"> }
+  >();
+  return (event: ProviderEvent): ReadonlyArray<string> => {
+    if (event.turnId === undefined) return [];
+    const turnId = String(event.turnId);
+    const turn = turns.get(turnId);
+    switch (event.method) {
+      case "item/started":
+      case "item/agentMessage/delta": {
+        const message =
+          event.method === "item/agentMessage/delta" ||
+          readPayload(EffectCodexSchema.V2ItemStartedNotification, event.payload)?.item.type ===
+            "agentMessage";
+        if (!message || event.itemId === undefined) return [];
+        if (turn === undefined)
+          turns.set(turnId, { open: new Set([String(event.itemId)]), retried: new Map() });
+        else turn.open.add(String(event.itemId));
+        return [];
+      }
+      case "error": {
+        const error = readPayload(EffectCodexSchema.V2ErrorNotification, event.payload);
+        if (turn === undefined || error?.willRetry !== true) return [];
+        for (const id of turn.open) if (!turn.retried.has(id)) turn.retried.set(id, "abandoned");
+        return [];
+      }
+      case "item/completed": {
+        const item = readPayload(
+          EffectCodexSchema.V2ItemCompletedNotification,
+          event.payload,
+        )?.item;
+        if (turn === undefined || item?.type !== "agentMessage") return [];
+        turn.open.delete(item.id);
+        turn.retried.delete(item.id);
+        const answer = item.phase == null || item.phase === "final_answer";
+        if (answer && item.text.trim().length > 0) {
+          for (const id of turn.retried.keys()) turn.retried.set(id, "superseded");
+        }
+        return [];
+      }
+      case "turn/completed": {
+        if (turn === undefined) return [];
+        turns.delete(turnId);
+        const ended = readPayload(EffectCodexSchema.V2TurnCompletedNotification, event.payload);
+        if (ended?.turn.status !== "completed") return [];
+        const listed = new Set(ended.turn.items.map((item) => item.id));
+        return [...turn.retried]
+          .filter(([id, state]) => state === "superseded" && !listed.has(id))
+          .map(([id]) => id);
+      }
+      default:
+        return [];
+    }
+  };
+}
+
 function mapToRuntimeEvents(
   event: ProviderEvent,
   canonicalThreadId: ThreadId,
@@ -1919,9 +1984,18 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         // children when it completes, so the consumer died on return and every
         // runtime event the session emitted afterwards was dropped.
         const turnUsage = makeCodexTurnUsage();
+        const withdrawnReplies = makeCodexWithdrawnReplies();
         const eventFiber = yield* Stream.runForEach(runtime.events, (event) =>
           Effect.gen(function* () {
             yield* writeNativeEvent(event);
+            // Before the turn's end, which would close them as said.
+            const withdrawn = withdrawnReplies(event).map((itemId): ProviderRuntimeEvent => ({
+              ...runtimeEventBase(event, event.threadId),
+              eventId: EventId.make(`${event.id}:withdrawn:${itemId}`),
+              itemId: RuntimeItemId.make(itemId),
+              type: "item.completed",
+              payload: { itemType: "assistant_message", status: "withdrawn" },
+            }));
             if (event.method === "account/rateLimits/updated") {
               const limitsPayload = readPayload(
                 EffectCodexSchema.V2AccountRateLimitsUpdatedNotification,
@@ -2008,14 +2082,17 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 type: "turn.usage.completed",
                 payload,
               });
-            const mappedEvents = [...usageEvents, ...mapToRuntimeEvents(event, event.threadId)].map(
-              (runtimeEvent) =>
-                usageLimitMessage && runtimeEvent.type === "turn.completed"
-                  ? {
-                      ...runtimeEvent,
-                      payload: { ...runtimeEvent.payload, errorMessage: usageLimitMessage },
-                    }
-                  : runtimeEvent,
+            const mappedEvents = [
+              ...usageEvents,
+              ...withdrawn,
+              ...mapToRuntimeEvents(event, event.threadId),
+            ].map((runtimeEvent) =>
+              usageLimitMessage && runtimeEvent.type === "turn.completed"
+                ? {
+                    ...runtimeEvent,
+                    payload: { ...runtimeEvent.payload, errorMessage: usageLimitMessage },
+                  }
+                : runtimeEvent,
             );
             const runtimeEvents = usageLimitError
               ? [...(usageLimitReset ? [usageLimitReset] : []), usageLimitError, ...mappedEvents]

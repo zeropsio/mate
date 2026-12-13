@@ -1,8 +1,13 @@
 import type { OpencodeClient } from "@opencode-ai/sdk/v2";
 import {
   ClaudeSettings,
+  EventId,
   ProviderDriverKind,
   ProviderInstanceId,
+  ProviderItemId,
+  ThreadId,
+  TurnId,
+  type ProviderEvent,
   type ServerProvider,
 } from "@t3tools/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -21,6 +26,7 @@ import { ServerSettingsService } from "../../serverSettings.ts";
 import { probeClaudeWorkspaceSnapshot } from "../Layers/ClaudeProvider.ts";
 import { compactBoundaryTokenUsageSnapshot } from "../claude/ClaudeTokenUsage.ts";
 
+import { makeCodexWithdrawnReplies } from "../Layers/CodexAdapter.ts";
 import { routeCodexChildNotification } from "../Layers/CodexSessionRuntime.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
 import {
@@ -206,6 +212,100 @@ it("PA7: A Codex child agent's lifecycle (turn start and end, thread status, usa
   ]) {
     expect(routeCodexChildNotification(method), method).not.toBe("parent");
   }
+});
+
+// witness: apps/server/src/provider/Layers/CodexAdapter.ts | .filter(([id, state]) => state === "superseded" && !listed.has(id)) → .filter(([id]) => !listed.has(id))
+it("PA-WITHDRAWN: A Codex reply abandoned when Codex reconnected mid-reply is withdrawn at its turn's end once a later final answer completed with words and the turn completed; it is kept when only commentary or nothing with words came after, when the turn was stopped or failed, when it completed after all, when the turn lists it, and a message open without a reconnect is never withdrawn; breaks: the half-written reply stays above the real one as a finished reply", () => {
+  const codex = (method: string, payload: Record<string, unknown>): ProviderEvent => {
+    const item = payload.item as { readonly id: string } | undefined;
+    const itemId = item?.id ?? (payload.itemId as string | undefined);
+    return {
+      id: EventId.make(`${method}:${itemId ?? ""}`),
+      kind: "notification",
+      provider: ProviderDriverKind.make("codex"),
+      threadId: ThreadId.make("mate"),
+      createdAt: "2026-12-13T09:00:00.000Z",
+      method,
+      turnId: TurnId.make("turn-1"),
+      ...(itemId === undefined ? {} : { itemId: ProviderItemId.make(itemId) }),
+      payload: { threadId: "codex-thread", turnId: "turn-1", ...payload },
+    };
+  };
+  const message = (id: string, text = "", phase?: string) => ({
+    type: "agentMessage",
+    id,
+    text,
+    ...(phase === undefined ? {} : { phase }),
+  });
+  const started = (id: string) => codex("item/started", { startedAtMs: 1, item: message(id) });
+  const delta = (id: string, words: string) =>
+    codex("item/agentMessage/delta", { itemId: id, delta: words });
+  const completed = (id: string, text: string, phase?: string) =>
+    codex("item/completed", { completedAtMs: 2, item: message(id, text, phase) });
+  const reconnecting = codex("error", {
+    willRetry: true,
+    error: { message: "Reconnecting... waiting for network" },
+  });
+  const turnEnd = (items: ReadonlyArray<object> = [], status = "completed") =>
+    codex("turn/completed", { turn: { id: "turn-1", items, status } });
+  const withdrawn = (events: ReadonlyArray<ProviderEvent>) => {
+    const replies = makeCodexWithdrawnReplies();
+    return events.flatMap((event) => replies(event));
+  };
+  const abandoned = [started("draft"), delta("draft", "The first half of a"), reconnecting];
+
+  expect(
+    withdrawn([
+      ...abandoned,
+      started("reply"),
+      delta("reply", "The whole reply."),
+      completed("reply", "The whole reply."),
+      turnEnd(),
+    ]),
+  ).toEqual(["draft"]);
+  expect(
+    withdrawn([...abandoned, completed("reply", "The whole reply.", "final_answer"), turnEnd()]),
+  ).toEqual(["draft"]);
+  expect(withdrawn([...abandoned, started("reply"), completed("reply", " "), turnEnd()])).toEqual(
+    [],
+  );
+  for (const status of ["interrupted", "failed"])
+    expect(
+      withdrawn([
+        ...abandoned,
+        completed("note", "Re-reading the logs.", "commentary"),
+        turnEnd([], status),
+      ]),
+    ).toEqual([]);
+  expect(
+    withdrawn([...abandoned, completed("note", "Re-reading the logs.", "commentary"), turnEnd()]),
+  ).toEqual([]);
+  expect(
+    withdrawn([...abandoned, completed("reply", "The whole reply."), turnEnd([], "interrupted")]),
+  ).toEqual([]);
+  expect(
+    withdrawn([
+      ...abandoned,
+      completed("draft", "The first half of a reply."),
+      completed("reply", "The whole reply."),
+      turnEnd(),
+    ]),
+  ).toEqual([]);
+  expect(
+    withdrawn([
+      ...abandoned,
+      completed("reply", "The whole reply."),
+      turnEnd([message("draft", "The first half of a")]),
+    ]),
+  ).toEqual([]);
+  expect(
+    withdrawn([
+      started("draft"),
+      delta("draft", "A message still open"),
+      completed("reply", "The whole reply."),
+      turnEnd(),
+    ]),
+  ).toEqual([]);
 });
 
 // witness: apps/server/src/provider/Layers/CodexSessionRuntime.ts | return "parent"; → return "drop";

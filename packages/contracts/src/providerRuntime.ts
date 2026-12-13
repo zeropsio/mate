@@ -78,13 +78,17 @@ export type RuntimeTurnState = typeof RuntimeTurnState.Type;
 const RuntimePlanStepStatus = Schema.Literals(["pending", "inProgress", "completed"]);
 export type RuntimePlanStepStatus = typeof RuntimePlanStepStatus.Type;
 
-/** `stopped`: the call was cancelled before it ran to an answer — no result, no failure. */
+/**
+ * `stopped`: the call was cancelled before it ran to an answer — no result, no failure.
+ * `withdrawn`: text the agent abandoned and wrote again in a later item; its words do not stand.
+ */
 const RuntimeItemStatus = Schema.Literals([
   "inProgress",
   "completed",
   "failed",
   "declined",
   "stopped",
+  "withdrawn",
 ]);
 export type RuntimeItemStatus = typeof RuntimeItemStatus.Type;
 

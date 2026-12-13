@@ -135,7 +135,9 @@ export type ItemStatus =
   /** A call still open when its turn ended: no result, never a call that came back. */
   | "unreturned"
   /** Text or reasoning still being written when its turn ended. */
-  | "cut";
+  | "cut"
+  /** Text the agent abandoned and wrote again in a later item: it closes with no words. */
+  | "withdrawn";
 
 export type ItemBody =
   | { readonly kind: "text" }

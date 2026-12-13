@@ -642,6 +642,7 @@ const CALL_STATES: Record<ItemStatus, string> = {
   unreturned: "unreturned",
   stopped: "stopped",
   cut: "stopped",
+  withdrawn: "stopped",
 };
 
 /** A result as the record holds it until its pictures are references. */
@@ -666,7 +667,15 @@ const engineBody = (
   switch (body.kind) {
     case "text":
     case "plan": {
-      const { text, detail } = capped(item.text.get(body.kind) ?? item.text.get("text") ?? "");
+      const said = item.text.get(body.kind) ?? item.text.get("text") ?? "";
+      // A withdrawn text closes with no words, which no client draws, and the whole text kept
+      // beside a long one (its detail) is emptied with it.
+      if (item.status === "withdrawn")
+        return {
+          body: { kind: "note", text: "", streaming, answer: false },
+          ...(said.length > ITEM_TEXT_LIMIT ? { detail: "" } : {}),
+        };
+      const { text, detail } = capped(said);
       return {
         body: { kind: "note", text, streaming, answer: false },
         ...(detail === undefined ? {} : { detail }),

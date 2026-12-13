@@ -129,6 +129,11 @@
  * - (no version bump, 2026-12-11): Codex's `turn.usage.completed` names each line's model as
  *   Codex reported it (its thread's model, or the model a turn was rerouted to), one line per
  *   model, where it was always unknown. The payload shape is unchanged.
+ * - 2.13 (2026-12-13): an item's `status` gains `withdrawn` — text the agent abandoned and
+ *   wrote again in a later item, said on its `item.completed`; it closes with no words. Codex
+ *   emits it at a completed turn's end for a message it abandoned when it reconnected
+ *   mid-reply (`error` with `willRetry`) once a later final answer completed with words; the
+ *   other drivers do not. Additive.
  *
  * @module providerRuntimeSpi
  */
@@ -142,7 +147,7 @@ import type { CanonicalItemType, ProviderRuntimeEvent } from "./providerRuntime.
  * enrichment) changes what owned code may depend on (a new member, a
  * renamed field, a narrowed payload shape).
  */
-export const PROVIDER_RUNTIME_SPI_VERSION = "2.12";
+export const PROVIDER_RUNTIME_SPI_VERSION = "2.13";
 
 /**
  * One image content block an MCP tool result carried, e.g. a

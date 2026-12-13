@@ -2,6 +2,8 @@ import { expect, it } from "vite-plus/test";
 import { SessionId, type TurnHandle } from "@t3tools/contracts";
 
 import type { ItemKey } from "../bridge/spi3.ts";
+import { translate } from "../bridge/translate.ts";
+import { hostEvent, hostThread } from "../testing/pump/hostHarness.ts";
 import { makeToCore } from "./toCore.ts";
 
 // witness: apps/server/src/engine/pump/toCore.ts | if (signal.afterTokens === undefined) lastContext = null; → if (signal.afterTokens === undefined) lastContext = undefined;
@@ -118,4 +120,43 @@ it("PU-WOKEN-BY: A turn the agent opens itself names the agent's own work that e
   open("t4", "engine");
   close("t4");
   expect(open("t5", "self")).not.toHaveProperty("wokenBy");
+});
+
+// witness: apps/server/src/engine/pump/toCore.ts | if (item.status === "withdrawn") → if (item.status === "cut")
+it("PU-WITHDRAWN: A text its agent withdrew closes in the record with no words and its kept whole text emptied, however long it streamed, while the reply that said them again keeps its own; breaks: a reply Codex abandoned on reconnecting stays above the real one as a finished reply", () => {
+  const session = SessionId.make("s1");
+  const turn = "r1" as TurnHandle;
+  const text = (type: string, itemId: string, payload: object) =>
+    ({ kind: "event", event: hostEvent(type, { turnId: "T1", itemId, payload }) }) as const;
+  const draft = "The first half of a long reply. ".repeat(600);
+  const signals = translate({ driver: "codex", threadId: hostThread }, [
+    { kind: "start", session, from: "fresh" },
+    { kind: "started" },
+    { kind: "send", turn, mode: "new" },
+    { kind: "sent", turn, nativeTurn: "T1" },
+    text("item.started", "draft", { itemType: "assistant_message", status: "inProgress" }),
+    text("content.delta", "draft", { streamKind: "assistant_text", delta: draft }),
+    text("item.started", "reply", { itemType: "assistant_message", status: "inProgress" }),
+    text("content.delta", "reply", { streamKind: "assistant_text", delta: "The whole reply." }),
+    text("item.completed", "reply", { itemType: "assistant_message", status: "completed" }),
+    text("item.completed", "draft", { itemType: "assistant_message", status: "withdrawn" }),
+    {
+      kind: "event",
+      event: hostEvent("turn.completed", { turnId: "T1", payload: { state: "completed" } }),
+    },
+  ]);
+  const core = makeToCore();
+  const closed = signals.flatMap((signal) =>
+    core
+      .step(signal, 0)
+      .signals.flatMap((each) =>
+        each.kind === "item-closed"
+          ? [{ key: each.key, body: each.body, detail: each.detail }]
+          : [],
+      ),
+  );
+  expect(closed).toMatchObject([
+    { key: "r1.i2", body: { kind: "note", text: "The whole reply.", streaming: false } },
+    { key: "r1.i1", body: { kind: "note", text: "", streaming: false }, detail: "" },
+  ]);
 });
