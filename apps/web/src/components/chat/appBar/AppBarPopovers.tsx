@@ -288,7 +288,8 @@ export function MatePopover({
       aria-label={MATE_BAR_WORDS.mateSaid(mateName)}
       className={cn(
         // One grid for every group's rows: each title starts on one edge, whatever leads its row.
-        "grid max-w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 gap-y-2.5 py-2 [--mark-ground:var(--color-popover)]",
+        // A row's words take at most their column's cap, so a long one truncates before its title.
+        "grid max-w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_fit-content(15rem)] gap-x-2.5 gap-y-2.5 py-2 [--mark-ground:var(--color-popover)]",
         // As wide as its rows ask, up to the width a long title truncates at.
         anyRow && "w-max min-w-72 max-w-140",
       )}

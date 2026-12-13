@@ -23,6 +23,10 @@ export default {
         "GitHub disconnected holds two Drafts: the Mate's card says it once, its rows keep their mark",
     },
     {
+      id: "p134-conflict-list",
+      label: "One Draft In review whose check failed on a merge conflict, its list open",
+    },
+    {
       id: "p132-unread-changes-list",
       label:
         "Two of the project's changes could not be read: the count says so, and the list under it",

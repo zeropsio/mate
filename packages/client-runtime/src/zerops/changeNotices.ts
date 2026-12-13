@@ -12,6 +12,24 @@ interface PreviewFailure {
   readonly state: FailedBuild;
 }
 
+/** A list of files after a colon, the change card's line to show: "apps/web/a.tsx, b.tsx". */
+const FILE_LIST = /^[^\s,]+[./][^\s,]*(?:, [^\s,]+[./][^\s,]*)*$/u;
+
+/**
+ * A failure's reason as a short word says it (a quote, a row's words): without a list of files
+ * that follows its first colon, any other reason whole, so a shell's own colons ("sh: line 1:
+ * exec: gunicorn: not found") stay in it.
+ */
+export function reasonLead(reason: string | null | undefined): string | undefined {
+  if (reason == null) return undefined;
+  const colon = reason.indexOf(": ");
+  const lead =
+    colon !== -1 && FILE_LIST.test(reason.slice(colon + 2).trim())
+      ? reason.slice(0, colon)
+      : reason;
+  return lead.replace(/\.$/u, "");
+}
+
 /** The failure evidence of a Preview build, as the repair notice that tells it reads it. */
 export function previewBuildFailure(build: NonNullable<HqChange["previewBuild"]>): PreviewFailure {
   const part = build.parts?.find((result) => result.outcome === "failed");

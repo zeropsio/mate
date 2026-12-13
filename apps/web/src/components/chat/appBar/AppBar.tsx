@@ -649,7 +649,8 @@ export function AppBarView({
       : MATE_BAR_WORDS.back(current.name);
     return (
       <CardPart
-        align="start"
+        // Centred under its chip: as wide as its rows ask, it hangs evenly on both sides.
+        align="center"
         card={
           <div className="grid max-w-140 min-w-72">
             <CardHead

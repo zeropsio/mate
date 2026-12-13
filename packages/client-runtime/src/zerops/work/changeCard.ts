@@ -10,6 +10,7 @@
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { changePressWords } from "../applicationLadder.ts";
+import { reasonLead } from "../changeNotices.ts";
 import { CHANGE_SITES_WORDS, placedSites, type ChangeSites } from "../changeSites.ts";
 import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
 import {
@@ -247,13 +248,17 @@ export const CHANGE_CARD_WORDS = {
     line: `${mate} changed it after ${by ?? "it was"} accepted.`,
     word: by === "you" ? "Changed after your Accept" : "Changed after its Accept",
   }),
-  /** Its check failed: in which repository, where the Preview builds several, and why, where it says. */
+  /**
+   * Its check failed: in which repository, where the Preview builds several, and why, where it
+   * says. The line says why whole; the word, a row's, without the files it lists (`reasonLead`).
+   */
   failed: (why: string | undefined, repo?: string) => {
     const head = repo === undefined ? "The check failed" : `The check failed in ${repo}`;
     const word = repo === undefined ? "Check failed" : `Check failed in ${repo}`;
+    const lead = reasonLead(why);
     return {
       line: why === undefined ? `${head}.` : `${head}: ${why}.`,
-      word: why === undefined ? word : `${word}: ${why}`,
+      word: lead === undefined || lead === "" ? word : `${word}: ${lead}`,
     };
   },
   /** Failed, and its Mate took the notice: the cause, then who is on it. */

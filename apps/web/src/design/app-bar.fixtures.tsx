@@ -253,6 +253,14 @@ const DRAFTS_LATER_WORDS = {
   [DATE_ROW.key]: "Lark is changing it",
 };
 
+/** P134: one Draft In review whose check failed on a merge conflict: its row keeps its title. */
+const CONFLICT_ROW: MateBarRow = {
+  ...draftRow(86, "Restyle the sign-in form to match the landing page", 2),
+  failed: true,
+};
+const CONFLICT_BAR: MateBar = { ...QUIET_BAR, inReview: [CONFLICT_ROW] };
+const CONFLICT_WORDS = { [CONFLICT_ROW.key]: "Check failed: merge conflict" };
+
 /** The pill in P80: a crew at work, two waiting turns, a release to cut. */
 const BAR: MateBar = {
   ...QUIET_BAR,
@@ -775,6 +783,7 @@ export const appBarFixtures = {
   "p130-drafts-later-list": draftsStage(DRAFTS_LATER, DRAFTS_LATER_WORDS, true),
   "p131-draft-at-work-list": draftsStage(AT_WORK_BAR, AT_WORK_WORDS, true),
   "p133-github-hold-list": draftsStage(GITHUB_HOLD_BAR, DRAFTS_WORDS, true),
+  "p134-conflict-list": draftsStage(CONFLICT_BAR, CONFLICT_WORDS, true),
   "p132-unread-changes-list": draftsStage(
     {
       ...THREE_DRAFTS,

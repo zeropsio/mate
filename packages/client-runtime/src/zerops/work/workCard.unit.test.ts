@@ -1116,6 +1116,15 @@ it("WSA170: A Draft whose check failed reads that its Mate is fixing it, its fac
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     const lead = reasonLead(why); →     const lead = why;
+it("WSA-FAILWORD: A failed check's word, the one a row shows, says why without the files its reason lists, while its card's line keeps them; breaks: the Mate card's row shows a merge conflict's paths in place of the Draft's title", () => {
+  const failed = CHANGE_CARD_WORDS.failed("merge conflict: apps/web/src/a.tsx, apps/web/src/b.tsx");
+  expect(failed).toEqual({
+    line: "The check failed: merge conflict: apps/web/src/a.tsx, apps/web/src/b.tsx.",
+    word: "Check failed: merge conflict",
+  });
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (hold.told === true && press === undefined) { → if (hold.told === true) {
 it("WSA-TOLDWAITS: A Draft whose check failed and whose Mate took the notice and stopped offers the reader HQ asks the same press Needs you does, and never says its Mate is on it while HQ asks anyone; breaks: the card says the Mate is on it with no press while Needs you lists the fix", () => {
   const presses = (who: ProcessPerson) => {
