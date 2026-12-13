@@ -14,6 +14,10 @@ import {
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import {
   type collectLimitSources,
   elapsedShare,
   formatResetsIn,
@@ -435,9 +439,12 @@ export function ResetCredits({
       setStatus(result.value.warning ?? OUTCOME_TEXT[result.value.outcome]);
       return;
     }
+    // The server's reason (a Cause carries no `error` field); an interrupt has none, and
+    // squashing one would invent Effect's own wording.
+    const error = isAtomCommandInterrupted(result) ? null : squashAtomCommandFailure(result);
     setStatus(
-      "error" in result.cause && result.cause.error instanceof Error
-        ? result.cause.error.message
+      error instanceof Error && error.message.length > 0
+        ? error.message
         : "Could not use the reset credit.",
     );
   };
