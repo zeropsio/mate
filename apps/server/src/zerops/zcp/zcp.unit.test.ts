@@ -485,17 +485,15 @@ it.effect(
     }),
 );
 
-const HELD_ID = "5f0c2a9e4b7d1c3a8e6f0b2d4c6a8e0f";
-const heldAnswering = (acquire: { readonly stdout: string; readonly code: number }) => {
+const heldAnswering = (version: string, release: string) => {
   const calls: Array<ReadonlyArray<string>> = [];
   const runner = Layer.succeed(ProcessRunner.ProcessRunner, {
     run: (input) =>
       Effect.sync(() => {
         calls.push(input.args);
         if (input.args[0] === "version")
-          return ranOut({ stdout: "zcp v9.399.0 (0869cf51a, 2026-12-12)\n" });
-        if (input.args[1] === "acquire") return ranOut(acquire);
-        return ranOut({ stdout: '{"released":[{"lease":"apppool-7","outcome":"kept-warm"}]}' });
+          return ranOut({ stdout: `zcp v${version} (0869cf51a, 2026-12-13)\n` });
+        return ranOut({ stdout: release });
       }),
   });
   return {
@@ -506,41 +504,36 @@ const heldAnswering = (acquire: { readonly stdout: string; readonly code: number
   };
 };
 
-// witness: apps/server/src/zerops/ZeropsCli.ts | return yield* releaseCopy(held.leaseId); → return yield* releaseCopy(branch);
+// witness: apps/server/src/zerops/ZeropsCli.ts | const ZCP_LEASE_RELEASE_IF_HELD_SINCE = "9.429.0"; → const ZCP_LEASE_RELEASE_IF_HELD_SINCE = "9.271.0";
 it.effect(
-  "ZC-HELD: a crew lease whose id the Mate lost is read again by acquiring its pool and branch, then released by that id; a refused acquire releases nothing",
+  "ZC-HELD: a crew lease whose id the Mate never recorded is released as `lease release --pool --branch --if-held`, never acquired; none held reads ended; an older zcp releases nothing",
   () =>
     Effect.gen(function* () {
-      const lease = {
-        id: HELD_ID,
-        alias: "apppool-7",
-        pool: "apppool",
-        branch: "crewtree/crew2-bo",
-        repo: "r",
-        acquiredAt: "t",
-        containerHostname: "apppool-7",
-      };
-      const zcp = heldAnswering({ stdout: JSON.stringify({ lease, reused: true }), code: 0 });
-      const result = yield* (yield* zcp.cli).leaseReleaseHeld({
-        pool: "apppool",
-        branch: "crewtree/crew2-bo",
-      });
-      expect(result.outcome).toBe("released");
-      expect(zcp.calls.filter((args) => args[0] === "lease")).toEqual([
-        ["lease", "acquire", "--pool", "apppool", "--branch", "crewtree/crew2-bo", "--json"],
-        ["lease", "release", "--lease-id", HELD_ID, "--json"],
+      const seat = { pool: "apppool", branch: "crewtree/crew2-bo" };
+      const held = heldAnswering(
+        "9.429.0",
+        '{"released":[{"lease":"apppool-7","outcome":"kept-warm"}]}',
+      );
+      expect((yield* (yield* held.cli).leaseReleaseHeld(seat)).outcome).toBe("released");
+      expect(held.calls.filter((args) => args[0] === "lease")).toEqual([
+        [
+          "lease",
+          "release",
+          "--pool",
+          "apppool",
+          "--branch",
+          "crewtree/crew2-bo",
+          "--if-held",
+          "--json",
+        ],
       ]);
-      const refused = heldAnswering({
-        stdout: '{"refused":{"code":"x","message":"no","suggestion":""}}',
-        code: 3,
-      });
-      expect(
-        (yield* (yield* refused.cli).leaseReleaseHeld({
-          pool: "apppool",
-          branch: "crewtree/crew2-bo",
-        })).outcome,
-      ).toBe("failed");
-      expect(refused.calls.some((args) => args[1] === "release")).toBe(false);
+      const none = heldAnswering("9.429.0", '{"released":[],"none":"nothing held"}');
+      expect((yield* (yield* none.cli).leaseReleaseHeld(seat)).outcome).toBe("ended");
+      const old = heldAnswering("9.428.0", "{}");
+      expect(yield* (yield* old.cli).leaseReleaseHeld(seat)).toEqual(
+        expect.objectContaining({ outcome: "failed" }),
+      );
+      expect(old.calls.some((args) => args[0] === "lease")).toBe(false);
     }),
 );
 

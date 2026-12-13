@@ -57,6 +57,8 @@ export const ZCP_LEASE_ACQUIRE_SINCE = "9.271.0";
 const ZCP_LEASE_TASK_SINCE = "9.304.0";
 /** First zcp release with repeatable where aliases and release by an agent holding ID. */
 const ZCP_CONVERSATION_LEASES_SINCE = "9.320.1";
+/** First zcp release that releases the Mate's holding of a pool and branch without acquiring (DP-40). */
+const ZCP_LEASE_RELEASE_IF_HELD_SINCE = "9.429.0";
 /**
  * `lease release` reads each lease's container over ssh for unsaved work (starting a parked one
  * first). Both `lease release` and `lease task` have an end-to-end budget in zcp.
@@ -357,7 +359,7 @@ export class ZeropsCli extends Context.Service<
     readonly leaseReleaseCopy: (input: {
       readonly leaseId: string;
     }) => Effect.Effect<CopyReleaseResult>;
-    /** A crew seat's holding whose id the crew never recorded, read again by its pool and branch. */
+    /** A crew seat's holding whose id the crew never recorded, released by its pool and branch; never acquires. */
     readonly leaseReleaseHeld: (input: {
       readonly pool: string;
       readonly branch: string;
@@ -569,6 +571,7 @@ export const make = (options: ZeropsCliOptions) =>
     const ableToTellTask = supports(ZCP_LEASE_TASK_SINCE, readableVersion);
     const ableToReadWhere = supports(ZCP_WHERE_SINCE, readableVersion);
     const ableToReadManyLeases = supports(ZCP_CONVERSATION_LEASES_SINCE, readableVersion);
+    const ableToReleaseHeld = supports(ZCP_LEASE_RELEASE_IF_HELD_SINCE, readableVersion);
 
     const where: ZeropsCli["Service"]["where"] = (leases) =>
       Effect.gen(function* () {
@@ -807,11 +810,11 @@ export const make = (options: ZeropsCliOptions) =>
       });
 
     const leaseReleaseTimeout = options.leaseReleaseTimeout ?? LEASE_CALL_TIMEOUT;
-    const runRelease = (leaseId: string) =>
+    const runRelease = (target: ReadonlyArray<string>) =>
       processRunner
         .run({
           command,
-          args: [...baseArgs, "lease", "release", "--lease-id", leaseId, "--json"],
+          args: [...baseArgs, "lease", "release", ...target, "--json"],
           cwd,
           stdin: "",
           timeout: leaseReleaseTimeout,
@@ -831,15 +834,18 @@ export const make = (options: ZeropsCliOptions) =>
           ),
         );
 
-    const releaseCopy = (leaseId: string) =>
+    const releaseCopy = (
+      able: typeof ableToAcquire,
+      since: string,
+      target: ReadonlyArray<string>,
+      leaseId?: string,
+    ) =>
       Effect.gen(function* (): Effect.fn.Return<CopyReleaseResult> {
-        const releasing = yield* Effect.result(ableToAcquire);
+        const releasing = yield* Effect.result(able);
         if (releasing._tag === "Failure") return releaseFailed(VERSION_UNREAD);
         if (!releasing.success)
-          return releaseFailed(
-            `Releasing a writer's copy needs zcp ${ZCP_LEASE_ACQUIRE_SINCE} or later.`,
-          );
-        const run = yield* runRelease(leaseId).pipe(Effect.result);
+          return releaseFailed(`Releasing a writer's copy needs zcp ${since} or later.`);
+        const run = yield* runRelease(target).pipe(Effect.result);
         if (run._tag === "Failure") return run.failure;
         const { stdout, code } = run.success;
         const read = Option.getOrUndefined(lastAnswer(stdout, decodeCopyReleaseAnswer));
@@ -854,27 +860,28 @@ export const make = (options: ZeropsCliOptions) =>
           return { outcome: "refused", leases: read.refused };
         return releaseFailed(
           read && "error" in read
-            ? read.error.replaceAll(leaseId, "[lease id]")
+            ? leaseId === undefined
+              ? read.error
+              : read.error.replaceAll(leaseId, "[lease id]")
             : "zcp gave no answer to read",
         );
       });
 
     const leaseReleaseCopy: ZeropsCli["Service"]["leaseReleaseCopy"] = ({ leaseId }) =>
-      releaseCopy(leaseId);
-    // zcp releases a lease the Mate holds only by its holder id (DP-40); an acquire of the same
-    // pool and branch hands that lease back with its id (DP-17), so a lost id is read again.
+      releaseCopy(ableToAcquire, ZCP_LEASE_ACQUIRE_SINCE, ["--lease-id", leaseId], leaseId);
+    // DP-40 --if-held: zcp finds the Mate's holding of the pool and branch under its key lock and
+    // releases it by its holder id; with none held it answers an empty list and reserves nothing.
     const leaseReleaseHeld: ZeropsCli["Service"]["leaseReleaseHeld"] = ({ pool, branch }) =>
-      Effect.gen(function* (): Effect.fn.Return<CopyReleaseResult> {
-        const held = yield* leaseAcquire({ pool, branch });
-        if (held.outcome !== "acquired")
-          return releaseFailed(
-            `zcp did not hand back the lease of ${branch} on ${pool}: ${held.detail}`,
-          );
-        return yield* releaseCopy(held.leaseId);
-      });
+      releaseCopy(ableToReleaseHeld, ZCP_LEASE_RELEASE_IF_HELD_SINCE, [
+        "--pool",
+        pool,
+        "--branch",
+        branch,
+        "--if-held",
+      ]);
 
     const release = (leaseId: string): Effect.Effect<CliReleaseResult> =>
-      runRelease(leaseId).pipe(
+      runRelease(["--lease-id", leaseId]).pipe(
         Effect.flatMap(
           Effect.fnUntraced(function* (result): Effect.fn.Return<CliReleaseResult> {
             const answer = lastAnswer(result.stdout, decodeLeaseReleaseAnswer);
