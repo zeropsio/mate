@@ -2,7 +2,9 @@
  * The release loader's watchdog feeder (design section 21, C3d): the shim's `mate-loader wdfeed`
  * reads a pipe on fd 5 and sends systemd `WATCHDOG=1` per byte. This server writes `.` once a
  * second from its event loop, so a stalled loop is a watchdog kill; during a snapshot or a migration
- * it writes `E` instead, so a long migration extends the start rather than ending it.
+ * it writes `E` instead, so a long migration extends the start rather than ending it. Once both
+ * migrations ran and the socket accepts it writes one `R`: the slot unit is `Type=notify` and
+ * gate-exec answers it with READY=1 (revision 7, C3).
  *
  * @module update/LoaderWatchdog
  */
@@ -12,7 +14,7 @@ import * as NodeFS from "node:fs";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 
-import { isWatchdogExtending, onWatchdogExtend } from "./UpdateCandidate.ts";
+import { isWatchdogExtending, onLoaderReady, onWatchdogExtend } from "./UpdateCandidate.ts";
 
 export const WATCHDOG_EVERY = Duration.seconds(1);
 
@@ -43,6 +45,9 @@ export const feedLoaderWatchdog = (write: WatchdogWrite) =>
     let open = true;
     onWatchdogExtend(() => {
       if (open) open = write("E");
+    });
+    onLoaderReady(() => {
+      if (open) open = write("R");
     });
     while (open) {
       open = write(watchdogByte());

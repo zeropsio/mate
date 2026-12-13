@@ -83,6 +83,32 @@ export const onWatchdogExtend = (hook: () => void): void => {
   onExtend = hook;
 };
 
+/** What the loader's readiness waits on (C3, revision 7), each marked once it is done. */
+export type LoaderReadyPart = "migrations" | "engine-migrations" | "listening";
+const READY_PARTS = 3;
+const readyParts = new Set<LoaderReadyPart>();
+let ready = false;
+let onReady: () => void = () => {};
+
+/**
+ * Marks one part of readiness done; once both migration chains ran and the socket accepts (all
+ * after `go`), the feeder writes `R` once and gate-exec tells systemd READY=1. A server not under
+ * the loader marks them too, for nobody.
+ */
+export const markLoaderReady = (part: LoaderReadyPart): Effect.Effect<void> =>
+  Effect.sync(() => {
+    readyParts.add(part);
+    if (ready || readyParts.size < READY_PARTS) return;
+    ready = true;
+    onReady();
+  });
+
+/** The feeder's hook for readiness; called at once when it already stands. */
+export const onLoaderReady = (hook: () => void): void => {
+  onReady = hook;
+  if (ready) hook();
+};
+
 /** Whether this process is a candidate nobody has committed yet. */
 export const isUpdateCandidate = (): boolean => candidate;
 

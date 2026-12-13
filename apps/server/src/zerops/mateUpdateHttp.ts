@@ -26,7 +26,6 @@ import {
 import {
   MATE_SCHEMA_GENERATION,
   makeMateUpdateDrain,
-  readMateSelfcheck,
   readMateUpdateIdleFacts,
   reopenMateUpdateAdmission,
 } from "./mateUpdateDrainLive.ts";
@@ -318,30 +317,6 @@ const readAttemptInput = Effect.gen(function* () {
 const conflict = (why: string) => HttpServerResponse.jsonUnsafe({ why }, { status: 409 });
 
 /**
- * The loader's judge (C3c): database opened, both migration chains done, engine constructed. It
- * writes nothing; a dark candidate answers it.
- */
-const selfcheckRoute = HttpRouter.add(
-  "GET",
-  "/api/mate/update/selfcheck",
-  Effect.gen(function* () {
-    if (!(yield* local)) return refused;
-    const attempt = loaderAttempt()?.id ?? null;
-    const failed = (part: string, why: string) =>
-      HttpServerResponse.jsonUnsafe({ failed: part, why }, { status: 503 });
-    const checked = yield* readMateSelfcheck;
-    if (checked !== undefined) return failed(checked.failed, checked.why);
-    return HttpServerResponse.jsonUnsafe({
-      protocol: LOADER_PROTOCOL,
-      attempt,
-      database: "opened",
-      migrations: "done",
-      engine: "constructed",
-    });
-  }),
-);
-
-/**
  * The loader's commit of this candidate (C3c), idempotent: the snapshots dropped, then the candidate opens (link, admission, delivery, outbox, setup). A failure before the
  * open leaves it dark; the loader repeats the commit.
  */
@@ -458,7 +433,6 @@ export const mateUpdateRouteLayer = Layer.unwrap(
       readinessRoute(fence),
       cancelRoute(fence, reopenAfterYes, localReread),
       exitRoute(fence, reopenAfterYes),
-      selfcheckRoute,
       commitRoute(fence),
       abandonRoute(fence, reopenAfterYes),
     );

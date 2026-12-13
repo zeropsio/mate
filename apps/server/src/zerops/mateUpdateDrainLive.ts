@@ -3,10 +3,9 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import * as SqlClient from "effect/sql/SqlClient";
 import { MateEngine } from "../engine/MateEngine.ts";
-import { ENGINE_MIGRATIONS_TABLE, KNOWN_ENGINE_MIGRATION_ID } from "../engine/layer.ts";
-import { KNOWN_MIGRATION_ID, MIGRATIONS_TABLE } from "../persistence/Migrations.ts";
+import { KNOWN_ENGINE_MIGRATION_ID } from "../engine/layer.ts";
+import { KNOWN_MIGRATION_ID } from "../persistence/Migrations.ts";
 import { schemaGeneration } from "./mateLoaderSwitch.ts";
 import { RpcUpdateAdmission } from "../RpcUpdateAdmission.ts";
 import { ProviderUpdateSafety } from "../spi/ProviderUpdateSafety.ts";
@@ -27,34 +26,6 @@ import { ZeropsMateKey } from "./ZeropsMateKey.ts";
 export const MATE_SCHEMA_GENERATION = schemaGeneration({
   main: KNOWN_MIGRATION_ID,
   engine: KNOWN_ENGINE_MIGRATION_ID,
-});
-
-/**
- * The loader's selfcheck (C3c), read only: the database answers, both migration chains reached what
- * this server knows, the engine is constructed. Undefined when all hold, else the part that failed.
- */
-export const readMateSelfcheck = Effect.gen(function* () {
-  const sql = yield* Effect.serviceOption(SqlClient.SqlClient);
-  if (Option.isNone(sql)) return { failed: "database", why: "no database client" } as const;
-  const highest = (table: string) =>
-    sql.value
-      .unsafe<{ id: number | null }>(`SELECT MAX(migration_id) AS id FROM "${table}"`)
-      .pipe(Effect.map((rows) => Number(rows[0]?.id ?? 0)));
-  const applied = yield* Effect.all({
-    main: highest(MIGRATIONS_TABLE),
-    engine: highest(ENGINE_MIGRATIONS_TABLE),
-  }).pipe(Effect.result);
-  if (applied._tag === "Failure")
-    return { failed: "database", why: String(applied.failure) } as const;
-  const { main, engine } = applied.success;
-  if (main < KNOWN_MIGRATION_ID || engine < KNOWN_ENGINE_MIGRATION_ID)
-    return {
-      failed: "migrations",
-      why: `applied ${main}-${engine}, known ${KNOWN_MIGRATION_ID}-${KNOWN_ENGINE_MIGRATION_ID}`,
-    } as const;
-  if (Option.isNone(yield* Effect.serviceOption(MateEngine)))
-    return { failed: "engine", why: "the engine is not constructed" } as const;
-  return undefined;
 });
 
 /** The drain and its loopback readiness report read the same actual owners. */

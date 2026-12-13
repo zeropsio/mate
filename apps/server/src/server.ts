@@ -28,6 +28,7 @@ import {
   holdRequestsUntilServing,
 } from "./httpResponseErrorGuard.ts";
 import { websocketRpcRouteLayer } from "./ws.ts";
+import { markLoaderReady } from "./update/UpdateCandidate.ts";
 import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import { layerConfig as SqlitePersistenceLayerLive } from "./persistence/Layers/Sqlite.ts";
@@ -497,6 +498,7 @@ export const makeServerLayer = (options: ServerLayerOptions) =>
           yield* HttpServer.HttpServer;
           const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
           yield* startup.markHttpListening;
+          yield* markLoaderReady("listening");
         }),
       );
       const runtimeStateLayer = Layer.effectDiscard(

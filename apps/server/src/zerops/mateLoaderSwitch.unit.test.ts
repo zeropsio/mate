@@ -48,7 +48,7 @@ it("RH-EXITATTEMPT: Protocol 3's exit latches for the switch's attempt; the same
 
 // witness: apps/server/src/zerops/mateLoaderSwitch.ts | dark && !url.startsWith(UPDATE_ROUTE_PREFIX); → dark;
 it("RH-DARK: A dark candidate answers starting to every request but the loader's own routes, and a committed server to none; breaks: the loader cannot judge or commit the candidate, or a person reaches a server nobody committed", () => {
-  expect(answersStarting(true, "/api/mate/update/selfcheck")).toBe(false);
+  expect(answersStarting(true, "/api/mate/update/readiness")).toBe(false);
   expect(answersStarting(true, "/api/mate/update/commit")).toBe(false);
   expect(answersStarting(true, "/ws")).toBe(true);
   expect(answersStarting(true, "/")).toBe(true);

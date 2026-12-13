@@ -9,7 +9,7 @@ import { KNOWN_MIGRATION_ID, MIGRATIONS_TABLE, runMigrations } from "../Migratio
 import { ENGINE_MIGRATIONS_TABLE, KNOWN_ENGINE_MIGRATION_ID } from "../../engine/layer.ts";
 import { prepareDatabaseForMigrations } from "../../zerops/mateUpdateDatabase.ts";
 import { ServerConfig } from "../../config.ts";
-import { whileWatchdogExtends } from "../../update/UpdateCandidate.ts";
+import { markLoaderReady, whileWatchdogExtends } from "../../update/UpdateCandidate.ts";
 
 type RuntimeSqliteLayerConfig = {
   readonly filename: string;
@@ -56,6 +56,7 @@ const setup = Layer.effectDiscard(
     // largest size until the last connection closes.
     yield* sql.unsafe(`PRAGMA journal_size_limit = ${WAL_SIZE_LIMIT_BYTES};`);
     yield* whileWatchdogExtends(runMigrations());
+    yield* markLoaderReady("migrations");
   }),
 );
 

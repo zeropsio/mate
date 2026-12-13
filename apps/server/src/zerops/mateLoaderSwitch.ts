@@ -1,6 +1,6 @@
 /**
  * The release loader's loopback protocol 3 (design section 21, C3c), decided without IO: the attempt
- * a server was started on is judged by `selfcheck`, then either committed (its migration stands,
+ * a server was started on is judged by its readiness (READY, then one readiness read), then either committed (its migration stands,
  * it opens) or abandoned (it exits; the next start restores its snapshot). Protocols 1 and 2 stay beside
  * it for zcp's old updater until the cut. The routes (mateUpdateHttp) hold the state and run these.
  *
