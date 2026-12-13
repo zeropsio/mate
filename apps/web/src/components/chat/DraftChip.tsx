@@ -2,13 +2,15 @@
  * A Draft's number wherever the conversation names it beside something else: on a turn's head,
  * as the sender of what woke a turn. It wears the ink of the stop its card stands at, as the work
  * door marks it (`draftMark`), and its title is its tooltip; pressed, the conversation goes to the
- * Draft's one card (`showAskInConversation`).
+ * Draft's one card (`showAskInConversation`), and where no turn holds one (a Draft dropped before
+ * its card stood), the press opens the Draft's sheet.
  */
 import { draftMark, type DraftMark } from "@t3tools/client-runtime/data/projections/work";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { Atom } from "effect/reactivity";
 
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
+import { useOpenReview } from "../../zerops/review";
 import { changeCardId, showAskInConversation } from "../ask/askReveal";
 import { Button } from "../ui/button";
 import { Chip } from "../ui/chip";
@@ -28,6 +30,7 @@ export function DraftChip({
   readonly draft: TurnDraft;
 }) {
   const orgId = useAccountOrgId();
+  const openReview = useOpenReview();
   const { number } = draft;
   const mark = useProjection(
     draftMark,
@@ -51,6 +54,7 @@ export function DraftChip({
                 holds: (row) => rowCardAnchors(row).includes(anchor),
                 // Its card stands under the newest turn that changed it: never earlier than its number.
                 known: true,
+                elsewhere: () => openReview({ kind: "change", groupId: appId, number }),
               });
             }}
             variant="bare"
