@@ -63,6 +63,18 @@ export const makeGitSpawn = Effect.fnUntraced(function* () {
             ),
           );
 
+        // A truncated read keeps nothing past the cap, so Git is ended there instead of read to its
+        // end: on a Mate the whole patch of a large working tree streamed over SSH to be dropped.
+        // Ending the local ssh closes the session, and the remote Git ends at its next write.
+        let stoppedAtLimit = false;
+        const stopAtLimit =
+          appendTruncationMarker && !input.keepLineCallbacksAfterTruncation
+            ? Effect.suspend(() => {
+                stoppedAtLimit = true;
+                return Effect.ignore(child.kill({ forceKillAfter: "1 second" }));
+              })
+            : undefined;
+
         const [stdout, stderr, exitCode] = yield* Effect.all(
           [
             collectOutput(
@@ -72,6 +84,7 @@ export const makeGitSpawn = Effect.fnUntraced(function* () {
               appendTruncationMarker,
               input.progress?.onStdoutLine,
               input.keepLineCallbacksAfterTruncation,
+              stopAtLimit,
             ),
             collectOutput(
               commandInput,
@@ -81,15 +94,22 @@ export const makeGitSpawn = Effect.fnUntraced(function* () {
               input.progress?.onStderrLine,
               input.keepLineCallbacksAfterTruncation,
             ),
+            // A Git stopped at the cap ends by a signal, which is no failure of the read.
             child.exitCode.pipe(
-              Effect.mapError(
-                (cause) =>
-                  new GitCommandError({
-                    ...gitCommandContext(commandInput),
-                    detail: "Failed to read Git process exit code.",
-                    cause,
-                  }),
-              ),
+              Effect.matchEffect({
+                onSuccess: (code) =>
+                  Effect.succeed(stoppedAtLimit ? ChildProcessSpawner.ExitCode(0) : code),
+                onFailure: (cause) =>
+                  stoppedAtLimit
+                    ? Effect.succeed(ChildProcessSpawner.ExitCode(0))
+                    : Effect.fail(
+                        new GitCommandError({
+                          ...gitCommandContext(commandInput),
+                          detail: "Failed to read Git process exit code.",
+                          cause,
+                        }),
+                      ),
+              }),
             ),
             input.stdin === undefined
               ? Effect.void

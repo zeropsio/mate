@@ -30,11 +30,12 @@ export interface ExecuteGitInput {
   readonly allowNonZeroExit?: boolean;
   readonly timeoutMs?: number | null;
   readonly maxOutputBytes?: number;
+  /** Keeps the first `maxOutputBytes` of stdout and ends Git there, which counts as exit 0. */
   readonly appendTruncationMarker?: boolean;
   /**
-   * With `appendTruncationMarker`, keep invoking the line callbacks after the
-   * buffered copy is full. For long-running commands whose output is only
-   * consumed through `progress`.
+   * With `appendTruncationMarker`, Git runs to its end and the line callbacks keep being invoked
+   * after the buffered copy is full. For long-running commands whose output is only consumed
+   * through `progress`.
    */
   readonly keepLineCallbacksAfterTruncation?: boolean;
   readonly progress?: ExecuteGitProgress;

@@ -14,6 +14,7 @@ export const collectOutput = Effect.fnUntraced(function* (
   appendTruncationMarker: boolean,
   onLine: ((line: string) => Effect.Effect<void, never>) | undefined,
   keepLineCallbacksAfterTruncation = false,
+  onTruncated?: Effect.Effect<void>,
 ): Effect.fn.Return<{ readonly text: string; readonly truncated: boolean }, GitCommandError> {
   const decoder = new TextDecoder();
   // With callbacks continuing past the cap, lines are decoded by their own
@@ -71,6 +72,7 @@ export const collectOutput = Effect.fnUntraced(function* (
         : chunk;
     bytes += chunkToDecode.byteLength;
     truncated = appendTruncationMarker && nextBytes > maxOutputBytes;
+    if (truncated && onTruncated) yield* onTruncated;
 
     const decoded = decoder.decode(chunkToDecode, { stream: !truncated });
     text += decoded;
