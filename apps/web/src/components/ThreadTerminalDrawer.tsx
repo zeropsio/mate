@@ -969,7 +969,10 @@ export function TerminalViewport({
           return false;
         }
 
-        const navigationData = terminalNavigationShortcutData(event);
+        // Full-screen apps such as vim read their own modified arrows; shell motions break them.
+        const navigationData = terminal.isAlternateScreen()
+          ? null
+          : terminalNavigationShortcutData(event);
         if (navigationData !== null) {
           event.preventDefault();
           event.stopPropagation();
