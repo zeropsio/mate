@@ -8,6 +8,9 @@ import { TrimmedNonEmptyString } from "./baseSchemas.ts";
  */
 export const DEFAULT_TERMINAL_ID = "term-1";
 
+/** The most terminal output, in UTF-8 bytes, a client keeps and a snapshot is worth sending. */
+export const DEFAULT_MAX_TERMINAL_BUFFER_BYTES = 512 * 1024;
+
 const TrimmedNonEmptyStringSchema = TrimmedNonEmptyString;
 const TerminalColsSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).check(
   Schema.isLessThanOrEqualTo(1000),

@@ -7,6 +7,7 @@
  * @module TerminalManager
  */
 import {
+  DEFAULT_MAX_TERMINAL_BUFFER_BYTES,
   DEFAULT_TERMINAL_ID,
   TerminalCwdError,
   TerminalCwdNotDirectoryError,
@@ -414,7 +415,8 @@ function snapshot(session: TerminalSessionState): TerminalSessionSnapshot {
     worktreePath: session.worktreePath,
     status: session.status,
     pid: session.pid,
-    history: session.history.value(),
+    history:
+      session.history.value() + unfinishedSequenceReplay(session.pendingHistoryControlSequence),
     exitCode: session.exitCode,
     exitSignal: session.exitSignal,
     label: terminalWireLabel(session),
@@ -1166,6 +1168,47 @@ function findEscapeSequenceEndIndex(input: string, start: number): number | null
 const HISTORY_SEQUENCE_START = /\u001b/;
 const NEXT_HISTORY_SEQUENCE_START = new RegExp(HISTORY_SEQUENCE_START.source, "g");
 
+// A client keeps this much output, so a longer string or CSI reaches none of them whole.
+const MAX_HELD_SEQUENCE_LENGTH = DEFAULT_MAX_TERMINAL_BUFFER_BYTES;
+// ESC and four intermediates: libghostty ignores every intermediate past the fourth.
+const MAX_HELD_ESCAPE_LENGTH = 5;
+// Leads the held text of a string or CSI that outgrew its limit and stays out of history. Only its
+// introducer is still held, with a final ESC that may begin its terminator. Other held text starts
+// with ESC.
+const OVERSIZED_SEQUENCE = "\u0018";
+// Stands in for the ESC of an oversized sequence, which ended any string history left open.
+const STRING_TERMINATOR = "\u001b\\";
+// A snapshot replays at most this much of the held text, so it cannot push history out of the
+// client's budget.
+const MAX_SNAPSHOT_SEQUENCE_LENGTH = 4_096;
+
+// History leaves out the sequence the terminal is still inside. A client that starts from a
+// snapshot needs it, or it prints the rest of the sequence as text.
+function unfinishedSequenceReplay(held: string): string {
+  if (held.startsWith(OVERSIZED_SEQUENCE)) return held.slice(1);
+  if (held.length <= MAX_SNAPSHOT_SEQUENCE_LENGTH) return held;
+  const introducer = held.slice(0, 2);
+  if (introducer === "\u001b[") {
+    // Only intermediates, parameters and executed non-NUL controls change what the CSI does.
+    const body = held
+      .slice(2)
+      // eslint-disable-next-line no-control-regex -- C0 controls run inside a CSI.
+      .replace(/[^\x01-\x0f\x20-\x3f]+/g, "")
+      .replace(/\r{2,}/g, "\r");
+    const budget = MAX_SNAPSHOT_SEQUENCE_LENGTH - introducer.length;
+    if (body.length <= budget) return introducer + body;
+    // Controls run as they arrive, apart from the parameters the final byte dispatches.
+    const parameters = body.replace(/[^\x20-\x3f]+/g, "");
+    const replayParameters = parameters.length <= budget ? parameters : "";
+    // eslint-disable-next-line no-control-regex -- C0 controls run inside a CSI.
+    const controls = body.replace(/[^\x01-\x0f]+/g, "");
+    const controlsToSkip = Math.max(0, controls.length - (budget - replayParameters.length));
+    return introducer + replayParameters + controls.slice(controlsToSkip);
+  }
+  // A held string's final ESC may begin its terminator.
+  return introducer + (held.endsWith("\u001b") ? "\u001b" : "");
+}
+
 function sanitizeTerminalHistoryChunk(
   pendingControlSequence: string,
   data: string,
@@ -1176,7 +1219,12 @@ function sanitizeTerminalHistoryChunk(
     return { visibleText: data, pendingControlSequence: "" };
   }
 
-  const input = `${pendingControlSequence}${data}`;
+  const resumesOversized = pendingControlSequence.startsWith(OVERSIZED_SEQUENCE);
+  const held = resumesOversized ? pendingControlSequence.slice(1) : pendingControlSequence;
+  const input = `${held}${data}`;
+  // Held text has not ended, so only its final code unit, an ESC that may begin ST, is scanned
+  // again. Rescanning all of it made a long unfinished sequence cost quadratic time.
+  const pendingScanStart = Math.max(0, held.length - 1);
   let visibleText = "";
   let index = 0;
 
@@ -1188,19 +1236,27 @@ function sanitizeTerminalHistoryChunk(
     const codePoint = input.charCodeAt(index);
 
     if (codePoint === 0x1b) {
+      const oversized = resumesOversized && index === 0;
+      const contentStart = index + 2;
       const nextCodePoint = input.charCodeAt(index + 1);
       if (Number.isNaN(nextCodePoint)) {
         return { visibleText, pendingControlSequence: input.slice(index) };
       }
 
       if (nextCodePoint === 0x5b) {
-        let cursor = index + 2;
+        let cursor = index === 0 ? Math.max(contentStart, pendingScanStart) : contentStart;
+        // The terminal runs C0 controls inside a CSI as they arrive; a dropped CSI keeps them.
+        const executedControls = () =>
+          // eslint-disable-next-line no-control-regex -- C0 controls are what this keeps.
+          input.slice(contentStart, cursor).replace(/[^\x00-\x0f]+/g, "");
         while (cursor < input.length) {
           const cancelled = isControlSequenceCancel(input.charCodeAt(cursor));
           if (cancelled || isCsiFinalByte(input.charCodeAt(cursor))) {
             const sequence = input.slice(index, cursor + 1);
-            const body = input.slice(index + 2, cursor);
-            if (cancelled || !shouldStripCsiSequence(body, input[cursor] ?? "")) {
+            const body = input.slice(contentStart, cursor);
+            if (oversized) {
+              append(executedControls());
+            } else if (cancelled || !shouldStripCsiSequence(body, input[cursor] ?? "")) {
               append(sequence);
             }
             index = cursor + 1;
@@ -1209,7 +1265,15 @@ function sanitizeTerminalHistoryChunk(
           cursor += 1;
         }
         if (cursor >= input.length) {
-          return { visibleText, pendingControlSequence: input.slice(index) };
+          const unfinished = input.slice(index);
+          if (oversized || unfinished.length > MAX_HELD_SEQUENCE_LENGTH) {
+            append((oversized ? "" : STRING_TERMINATOR) + executedControls());
+            return {
+              visibleText,
+              pendingControlSequence: `${OVERSIZED_SEQUENCE}\u001b[`,
+            };
+          }
+          return { visibleText, pendingControlSequence: unfinished };
         }
         continue;
       }
@@ -1220,13 +1284,26 @@ function sanitizeTerminalHistoryChunk(
         nextCodePoint === 0x5e ||
         nextCodePoint === 0x5f
       ) {
-        const terminatorIndex = findStringTerminatorIndex(input, index + 2);
+        const terminatorIndex = findStringTerminatorIndex(
+          input,
+          index === 0 ? Math.max(contentStart, pendingScanStart) : contentStart,
+        );
         if (terminatorIndex === null) {
-          return { visibleText, pendingControlSequence: input.slice(index) };
+          const unfinished = input.slice(index);
+          if (oversized || unfinished.length > MAX_HELD_SEQUENCE_LENGTH) {
+            append(oversized ? "" : STRING_TERMINATOR);
+            const terminatorStart = unfinished.endsWith("\u001b") ? "\u001b" : "";
+            return {
+              visibleText,
+              pendingControlSequence: OVERSIZED_SEQUENCE + unfinished.slice(0, 2) + terminatorStart,
+            };
+          }
+          return { visibleText, pendingControlSequence: unfinished };
         }
         const sequence = input.slice(index, terminatorIndex);
-        const content = stripStringTerminator(input.slice(index + 2, terminatorIndex));
+        const content = stripStringTerminator(input.slice(contentStart, terminatorIndex));
         const strip =
+          oversized ||
           (nextCodePoint === 0x5d && shouldStripOscSequence(content)) ||
           (nextCodePoint === 0x50 && shouldStripDcsSequence(content));
         if (!strip) {
@@ -1238,7 +1315,10 @@ function sanitizeTerminalHistoryChunk(
 
       const escapeSequenceEndIndex = findEscapeSequenceEndIndex(input, index + 1);
       if (escapeSequenceEndIndex === null) {
-        return { visibleText, pendingControlSequence: input.slice(index) };
+        return {
+          visibleText,
+          pendingControlSequence: input.slice(index, index + MAX_HELD_ESCAPE_LENGTH),
+        };
       }
       append(input.slice(index, escapeSequenceEndIndex));
       index = escapeSequenceEndIndex;
