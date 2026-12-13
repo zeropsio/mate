@@ -1024,13 +1024,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`crewRunFrom` from `components/ask/crewRunAsk.logic.ts`: a card's start names its conversation, chapter task and item",
   },
   {
-    concept: "add crew ports to a dev service",
-    owner: [`${WEB}/zerops/crew/useCrewAddPorts.ts`],
-    answer: ["useCrewAddPorts"],
-    derive: [],
-    read: "`useCrewAddPorts` from `zerops/crew/useCrewAddPorts.ts`: the run card's Add crew ports",
-  },
-  {
     concept: "why a crewmate's last start did not serve its work",
     owner: [`${RUNTIME}/crew/crewTry.ts`],
     answer: ["crewTryFailedWords"],

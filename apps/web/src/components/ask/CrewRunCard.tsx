@@ -30,7 +30,6 @@ import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwn
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { crewModePressLock } from "../zerops/crew/CrewHead.logic";
 import { crewPressFailedWords } from "~/zerops/crew/useCrewCommand";
-import { useCrewAddPorts } from "~/zerops/crew/useCrewAddPorts";
 import { TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { crewRunEndKey } from "../chat/useCrewRunEnds";
 import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDialog";
@@ -274,7 +273,6 @@ interface CrewRunSurface {
 function useCrewRunSurface({
   environmentId,
   crewId = "",
-  threadRef,
   ask,
   start,
   derive,
@@ -282,7 +280,6 @@ function useCrewRunSurface({
   readonly environmentId: EnvironmentId;
   /** The crew, as its feed is read; by default the Mate's crew at work. */
   readonly crewId?: string;
-  readonly threadRef: ScopedThreadRef | null;
   readonly ask: string | null;
   readonly start: CrewRunSurfaceStart | null;
   readonly derive: (input: CrewRunNowInput) => CrewRunCard | null;
@@ -307,7 +304,6 @@ function useCrewRunSurface({
   const owner = zeropsMateOwnerOf(people?.owner, viewerSubject);
   const [dialog, setDialog] = useState<CrewRunDialogAsk | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
-  const addPorts = useCrewAddPorts(environmentId, shownCrewId, mate?.projectId, threadRef);
   const send = (command: CrewCommand) => {
     setRefused(null);
     void commands.send(command).then((result) => {
@@ -413,11 +409,6 @@ function useCrewRunSurface({
       case "command":
         send(press.command);
         return;
-      case "addPorts":
-        // One press: the Mate reserves a port, and the ask to declare it is written here.
-        setRefused(null);
-        void addPorts(press.host).then(setRefused);
-        return;
       // A crewmate's conversation is the card's own to open (`CrewChangeCard`).
       case "chat":
         return;
@@ -498,7 +489,6 @@ export function useCrewRunCard({
   const surface = useCrewRunSurface({
     environmentId: threadRef.environmentId,
     ...(crewId === undefined ? {} : { crewId }),
-    threadRef,
     ask,
     start: { card, after },
     derive: (input) =>
@@ -545,7 +535,6 @@ export function useCrewRunNow({
   const surface = useCrewRunSurface({
     environmentId,
     ...(crewId === undefined ? {} : { crewId }),
-    threadRef,
     ask: null,
     start: null,
     derive: (input) =>

@@ -334,7 +334,7 @@ const rotateIfDue = (
 /**
  * A builder starting a piece takes a crew port of its service: a free one, else one a crewmate of
  * the crew holds while idle (`usesPort` false), which gives it up. With none, it starts without,
- * and its crewmate's snapshot says why (`noCrewPort`).
+ * and its work is tried on the Mate's dev service (*Show on dev*), as one with no run command is.
  */
 const portForPiece = (b: Builder, member: MemberRecord): void => {
   if (member.crewPort !== null || member.pool !== null || member.host === null) return;

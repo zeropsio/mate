@@ -100,19 +100,6 @@ export const portsLeftFor = (
     (port) => !otherCrews.some((member) => member.host === host && member.crewPort === port),
   );
 
-/** The next `count` ports from 3001 that the service declares for nothing. */
-export const proposeCrewPorts = (
-  declared: DeclaredPorts | undefined,
-  count: number,
-): ReadonlyArray<number> => {
-  const used = new Set<number | null>([...(declared?.crew ?? []), declared?.main ?? null]);
-  const ports: Array<number> = [];
-  for (let port = CREW_PORT_FLOOR; ports.length < count; port += 1) {
-    if (!used.has(port)) ports.push(port);
-  }
-  return ports;
-};
-
 /**
  * The crew ports of a pool container a writer holds alone: those the pool declares, else the
  * lowest crew port. No one else runs there, and the port needs no declaration to answer: the

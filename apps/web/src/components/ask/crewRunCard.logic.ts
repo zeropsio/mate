@@ -145,8 +145,6 @@ export type CrewRunPressAction =
       readonly kind: "changes";
       readonly draft: { readonly number: number };
     }
-  /** Crew ports reserved on a dev service, and the Mate asked to declare them (`addCrewPorts`). */
-  | { readonly kind: "addPorts"; readonly host: string }
   /** A crewmate's conversation, where the reader tells it what to change. */
   | { readonly kind: "chat"; readonly handle: string };
 
@@ -669,12 +667,6 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
             ? null
             : press(allow.label, allow.line, { kind: "command", command: allow.command });
         }
-        // A builder with no crew port: its service gets more, which its Mate declares.
-        case "port":
-          return press(CREW_RUN_PRESS.addPorts, CREW_RUN_PRESS.addPortsLine(waits.host), {
-            kind: "addPorts",
-            host: waits.host,
-          });
         case "review":
           return waits.taskId === null
             ? null

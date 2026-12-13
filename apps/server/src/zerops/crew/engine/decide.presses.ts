@@ -497,7 +497,6 @@ export const pressed = (
     case "orphanScan":
     case "adopt":
     case "deliverDraft":
-    case "addCrewPorts":
     case "pieceDiff":
     case "landing":
       throw new Rejected("unavailable", `${press._tag} is served beside the crew, not by it`);

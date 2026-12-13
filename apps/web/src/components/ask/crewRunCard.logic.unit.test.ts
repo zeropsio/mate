@@ -629,27 +629,6 @@ it("AK-LAPSED: A crew run card says once a builder's ask to show its work on the
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (noPort?.noCrewPort !== undefined) →     if (false)
-it("AK-NOPORT: A crew run card says a builder at work has no crew port, naming its dev service and how many crew ports it has, and offers Add crew ports on that service; breaks: a builder's app can't run with no word why, and nothing offers the ports that would let it", () => {
-  const card = crewRunCard(
-    input(
-      crewOn({
-        attention: [],
-        crewmates: FIXTURE.crewmates.map((crewmate) =>
-          crewmate.handle === "backend"
-            ? { ...crewmate, noCrewPort: { host: "appdev", ports: 2 } }
-            : crewmate,
-        ),
-        board: { tasks: FIXTURE.board.tasks.filter((task) => task.id === "task-12") },
-      }),
-    ),
-  );
-  expect([card?.waits?.kind, card?.press?.kind === "addPorts" ? card.press.host : null]).toEqual([
-    "port",
-    "appdev",
-  ]);
-});
-
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |         return waits === null ? null : crewAcceptWaitsWords(waits); →         return null;
 it("AK-REVIEWROW: A crew run card counts only the pieces of work, never a review of one, and its rows say who reviews a piece while they do and, once they did, their verdict, as the piece's sheet says them; breaks: the card says 0 of 2 pieces while the sheet says Piece 1/1, and its rows read Checking and Reviewed while the sheet names the reviewer and the verdict", () => {
   const built: CrewTask = {

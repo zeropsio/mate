@@ -93,7 +93,7 @@ import {
 } from "../../ZeropsTurnAdmission.ts";
 import { ZeropsWorkspaceObserver } from "../../ZeropsWorkspaceObserver.ts";
 import { crewLane } from "../CrewDefinition.ts";
-import { portsLeftFor, proposeCrewPorts, readDeclaredPorts } from "../crewPorts.ts";
+import { portsLeftFor, readDeclaredPorts } from "../crewPorts.ts";
 import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { subscribeUpdateChanges } from "../../../update/subscribeChanges.ts";
 import { CrewEngine, type CrewEngineService } from "../CrewEngine.ts";
@@ -1356,19 +1356,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   }
                 }
                 return { _tag: "orphans", orphans } satisfies CrewCommandResult;
-              }
-              case "addCrewPorts": {
-                const yaml = yield* reads.zeropsYaml(press.host).pipe(Effect.mapError(io));
-                const [first, ...rest] = proposeCrewPorts(
-                  yaml === undefined ? undefined : readDeclaredPorts(yaml, press.host),
-                  press.count,
-                );
-                if (first === undefined) return yield* refuse("wrong-state", "no ports to add");
-                return {
-                  _tag: "crewPorts",
-                  host: press.host,
-                  ports: [first, ...rest],
-                } satisfies CrewCommandResult;
               }
               default:
                 return undefined;

@@ -195,9 +195,6 @@ export const CrewLaneSummary = Schema.Struct({
 });
 export type CrewLaneSummary = typeof CrewLaneSummary.Type;
 
-/** At most this many crew ports per dev service (PRD §5.7 *Add crew ports*). */
-export const CREW_PORTS_MAX = 10;
-
 /**
  * The crewmate's own app on its crew port (PRD §5.7). `port` is `null` when its
  * service has more crewmates than crew ports; `url` is the port's public
@@ -274,14 +271,6 @@ export const Crewmate = Schema.Struct({
   lane: Schema.NullOr(CrewLaneSummary),
   /** `null` exactly when `readOnly`. */
   app: Schema.NullOr(CrewApp),
-  /**
-   * A builder at work on a piece with no crew port: its service's crew ports left to this crew
-   * (`ports`, their number) are all held by crewmates using them. Adding crew ports to the
-   * service (*Add crew ports*) gives it one. Absent otherwise, and from an older server.
-   */
-  noCrewPort: Schema.optionalKey(
-    Schema.Struct({ host: TrimmedNonEmptyString, ports: NonNegativeInt }),
-  ),
   /**
    * Its last ask to show its work on a dev service lapsed unanswered: which service, and when.
    * Gone at its next ask, or once it reports its piece. Absent otherwise, and from an older server.
@@ -1055,11 +1044,6 @@ const crewCommandVariants = {
   adopt: { ...hostRef, branch: TrimmedNonEmptyString },
   /** Gathers what *Deliver*'s draft names that the snapshot does not hold. */
   deliverDraft: {},
-  /** Reserves a block of crew ports on a dev service; you send Fen the draft that declares them. */
-  addCrewPorts: {
-    ...hostRef,
-    count: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: CREW_PORTS_MAX })),
-  },
   appRun: handleRef,
   appStop: handleRef,
   /** *Review*: the piece's diff, read from its builder's copy against your tree. */
@@ -1129,7 +1113,6 @@ export function crewCommandReach(command: CrewCommand): CrewCommandReach {
   switch (command._tag) {
     case "orphanScan":
     case "deliverDraft":
-    case "addCrewPorts":
     case "pieceDiff":
     case "landing":
       return { kind: "reads" };
@@ -1354,8 +1337,6 @@ export const CrewCommandResult = Schema.TaggedUnion({
     dirtyPaths: Schema.Array(Schema.String),
     targets: Schema.optionalKey(Schema.NonEmptyArray(CrewDeliveryTarget)),
   },
-  /** `addCrewPorts`: the ports reserved for the draft to declare. */
-  crewPorts: { ...hostRef, ports: Schema.NonEmptyArray(PortSchema) },
   orphans: { orphans: Schema.Array(CrewOrphan) },
   /** `pieceDiff`: the piece's change, file by file. */
   pieceDiff: { taskId: CrewTaskId, diff: CrewPieceDiff },

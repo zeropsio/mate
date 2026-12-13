@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { assignCrewPorts, portsLeftFor, proposeCrewPorts, readDeclaredPorts } from "./crewPorts.ts";
+import { assignCrewPorts, portsLeftFor, readDeclaredPorts } from "./crewPorts.ts";
 
 const yaml = (setups: string) => `zerops:\n${setups}`;
 
@@ -49,12 +49,6 @@ it("CM30: Each crewmate on a service keeps a crew port it has that is still decl
       ["fourth", null],
     ]),
   );
-});
-
-// witness: apps/server/src/zerops/crew/crewPorts.ts | let port = CREW_PORT_FLOOR; → let port = CREW_PORT_FLOOR + 1;
-it("CM31: Add crew ports proposes the next ports from 3001 that the service declares for nothing", () => {
-  expect(proposeCrewPorts({ main: 3000, crew: [3001, 3003] }, 3)).toEqual([3002, 3004, 3005]);
-  expect(proposeCrewPorts(undefined, 2)).toEqual([3001, 3002]);
 });
 
 // witness: apps/server/src/zerops/crew/crewPorts.ts | (port) => !otherCrews.some((member) => member.host === host && member.crewPort === port), → (port) => !otherCrews.some((member) => member.crewPort === port),

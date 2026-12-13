@@ -3611,21 +3611,6 @@ it("CD-PORTLEND: A builder starting a piece takes the crew port a crewmate holds
   );
 });
 
-// witness: apps/server/src/zerops/crew/engine/project.ts | usesPort(state, member) → false
-it("CD-NOPORT: A builder at work on a piece while every crew port of its service is in use says so on its crewmate, with the service and how many ports it has; breaks: the builder silently has no app to run and asks for the shared dev site", () => {
-  const w = onePort();
-  newTask(w, "backend", "Hearts");
-  w.start("backend");
-  newTask(w, "frontend", "Back to top");
-  const frontend = crewSnapshotOf(w.state, VIEW).crewmates.find(
-    (mate) => mate.handle === "frontend",
-  );
-  expect([w.state.members.backend!.crewPort, frontend?.noCrewPort]).toEqual([
-    3001,
-    { host: "appdev", ports: 1 },
-  ]);
-});
-
 // witness: apps/server/src/zerops/crew/engine/decide.claims.ts | set: { showFailure: { host, reason } }, → set: {},
 it("CD-SHOWFAIL: A copy that did not start on dev keeps why on its crewmate, read from the supervisor's entry, until its next ask, and dev goes back to the tree; breaks: the reason shows for seconds and Try it waits ten minutes on a preview that never started", () => {
   const w = new CrewWorld();
