@@ -2,6 +2,7 @@ import { definePlugin } from "@oxlint/plugins";
 
 import crewBoundary from "./rules/crew-boundary.ts";
 import clipboardOwner from "./rules/clipboard-owner.ts";
+import failureWordsOwner from "./rules/failure-words-owner.ts";
 import dateWordsOwner from "./rules/date-words-owner.ts";
 import listWordsOwner from "./rules/list-words-owner.ts";
 import toneMeaning from "./rules/tone-meaning.ts";
@@ -76,6 +77,7 @@ export default definePlugin({
   rules: {
     "crew-boundary": crewBoundary,
     "clipboard-owner": clipboardOwner,
+    "failure-words-owner": failureWordsOwner,
     "date-words-owner": dateWordsOwner,
     "list-words-owner": listWordsOwner,
     "tone-meaning": toneMeaning,

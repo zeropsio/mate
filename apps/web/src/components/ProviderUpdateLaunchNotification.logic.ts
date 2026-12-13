@@ -10,6 +10,7 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 export type ProviderUpdateCandidate = ServerProvider & {
   readonly versionAdvisory: NonNullable<ServerProvider["versionAdvisory"]> & {
@@ -350,7 +351,7 @@ export function firstFailedProviderUpdateMessage(
     return null;
   }
   const error = squashAtomCommandFailure(failed);
-  return error instanceof Error ? error.message : "Provider update failed.";
+  return failureWords(error, "Provider update failed.");
 }
 
 function getUpdateFinishedAt(provider: ServerProvider): string | null {

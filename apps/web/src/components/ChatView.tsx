@@ -489,6 +489,7 @@ import {
   FilePreviewPanel,
 } from "./ConversationLazyPanels";
 import { Text } from "~/components/ui/text";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 const NO_WORDS_BACK = Atom.make<ReturnType<typeof engineWordsBack.derive>>([]);
 const NOTHING_WAITS = Atom.make<ReturnType<typeof engineSendWaiting.derive>>({
@@ -586,7 +587,7 @@ function closedConversationOverlays(
 }
 
 function chatActionErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "An error occurred.";
+  return failureWords(error, "An error occurred.");
 }
 
 export default function ChatView(props: ChatViewProps) {
@@ -2692,7 +2693,7 @@ function ConversationView(props: ChatViewProps) {
           const error = squashAtomCommandFailure(openResult);
           setThreadError(
             activeThreadId,
-            error instanceof Error ? error.message : `Failed to run script "${script.name}".`,
+            failureWords(error, `Failed to run script "${script.name}".`),
           );
         }
         return;
@@ -2710,7 +2711,7 @@ function ConversationView(props: ChatViewProps) {
         const error = squashAtomCommandFailure(writeResult);
         setThreadError(
           activeThreadId,
-          error instanceof Error ? error.message : `Failed to run script "${script.name}".`,
+          failureWords(error, `Failed to run script "${script.name}".`),
         );
       }
     },
@@ -3172,7 +3173,7 @@ function ConversationView(props: ChatViewProps) {
           stackedThreadToast({
             type: "error",
             title: "Failed to copy path",
-            description: error instanceof Error ? error.message : "An error occurred.",
+            description: failureWords(error, "An error occurred."),
           }),
         );
       },
@@ -4789,10 +4790,7 @@ function ConversationView(props: ChatViewProps) {
       });
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
-        setThreadError(
-          activeThreadId,
-          error instanceof Error ? error.message : "Failed to submit approval decision.",
-        );
+        setThreadError(activeThreadId, failureWords(error, "Failed to submit approval decision."));
       }
       setRespondingRequestIds((existing) => existing.filter((id) => id !== requestId));
       return result;
@@ -4828,10 +4826,7 @@ function ConversationView(props: ChatViewProps) {
       if (result._tag === "Failure") {
         if (!isAtomCommandInterrupted(result)) {
           const error = squashAtomCommandFailure(result);
-          setThreadError(
-            activeThreadId,
-            error instanceof Error ? error.message : "Failed to submit user input.",
-          );
+          setThreadError(activeThreadId, failureWords(error, "Failed to submit user input."));
         }
         held.delete(requestId);
         setRespondingUserInputRequestIds((existing) => existing.filter((id) => id !== requestId));
@@ -4871,10 +4866,7 @@ function ConversationView(props: ChatViewProps) {
       if (result._tag === "Failure") {
         if (!isAtomCommandInterrupted(result)) {
           const error = squashAtomCommandFailure(result);
-          setThreadError(
-            activeThreadId,
-            error instanceof Error ? error.message : "Failed to dismiss the question.",
-          );
+          setThreadError(activeThreadId, failureWords(error, "Failed to dismiss the question."));
         }
         held.delete(requestId);
         setRespondingUserInputRequestIds((existing) => existing.filter((id) => id !== requestId));

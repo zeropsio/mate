@@ -29,6 +29,7 @@ import {
 } from "~/projectScripts";
 import { projectScriptKeybindingWrites } from "./ChatView.logic";
 import type { NewProjectScriptInput } from "./ProjectScriptsControl";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /** Adding, changing and deleting the active project's actions, with their keybindings (`ConversationView`'s action editor). */
 export function useProjectScriptEditing({
@@ -211,7 +212,7 @@ export function useProjectScriptEditing({
           stackedThreadToast({
             type: "error",
             title: "Could not delete action",
-            description: error instanceof Error ? error.message : "An unexpected error occurred.",
+            description: failureWords(error, "An unexpected error occurred."),
           }),
         );
       }

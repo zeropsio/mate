@@ -60,6 +60,7 @@ import {
   planNeedsWords,
   taskBeside,
 } from "./boardAsk.logic";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 type BoardAskPayload = NonNullable<ReturnType<ReturnType<typeof boardAskSelector>>>;
 
@@ -164,7 +165,7 @@ function BoardAsk({
     });
     if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
     const error = squashAtomCommandFailure(result);
-    setRefusal(error instanceof Error ? error.message : "The Mate did not take the answer.");
+    setRefusal(failureWords(error, "The Mate did not take the answer."));
   };
   const putOnBoard = async () => {
     if (putTaskId !== null) return tell({ outcome: "put", taskId: putTaskId });
@@ -472,7 +473,7 @@ function BoardPlan({
     });
     if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
     const error = squashAtomCommandFailure(result);
-    setRefusal(error instanceof Error ? error.message : "The Mate did not take the answer.");
+    setRefusal(failureWords(error, "The Mate did not take the answer."));
   };
   const putOnBoard = async () => {
     if (putTaskIds !== null) return tell({ outcome: "put", taskIds: putTaskIds });

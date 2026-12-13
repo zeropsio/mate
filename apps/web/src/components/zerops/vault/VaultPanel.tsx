@@ -75,6 +75,7 @@ import { diffVaultText, pasteIntoText, vaultToText, type VaultText } from "./vau
 import { Text } from "~/components/ui/text";
 import { List } from "~/components/ui/list";
 import { Separator } from "~/components/ui/separator";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 export type VaultWriteOutcome =
   | { readonly ok: true }
@@ -301,7 +302,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
     try {
       outcome = await props.onWrite(scope.ref, change);
     } catch (cause) {
-      outcome = { ok: false, code: null, message: cause instanceof Error ? cause.message : null };
+      outcome = { ok: false, code: null, message: failureWords(cause, null) };
     }
     setLocal((current) => {
       const sending = new Set(current.sending);

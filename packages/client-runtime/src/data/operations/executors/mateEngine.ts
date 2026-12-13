@@ -53,6 +53,7 @@ import {
   type EngineAcceptance,
   type EngineOperationTarget,
 } from "../mateEngine.ts";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 const isPersonLocale = Schema.is(PersonLocale);
 
@@ -303,7 +304,7 @@ const isUnavailable = Schema.is(EnvironmentRpcUnavailableError);
 const isUnregistered = Schema.is(EnvironmentNotRegisteredError);
 const isWireError = Schema.is(EngineWireError);
 const isUnauthorized = Schema.is(EnvironmentAuthorizationError);
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const messageOf = (error: unknown) => failureWords(error, String(error));
 
 /**
  * How long asking the engine for a lost answer's stored receipt may take: a read of its records,

@@ -54,6 +54,7 @@ import {
   type ChangePressIntent,
   type FlowWriteIntent,
 } from "../flowWrites.ts";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /** The flow's writes HQ executes, as its client sends them. */
 type FlowWrites = Pick<
@@ -406,7 +407,7 @@ function changePress(
 }
 
 function faultOf(cause: unknown, keepCode = false): StreamFault | UncertainAcceptance {
-  const message = cause instanceof Error ? cause.message : String(cause);
+  const message = failureWords(cause, String(cause));
   if (!(cause instanceof HqError) || cause.kind === "uncertain")
     return { outcome: "uncertain-acceptance", message };
   if (cause.kind === "refused")

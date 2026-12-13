@@ -33,6 +33,7 @@ import { Label } from "../ui/label";
 import { Row } from "../ui/row";
 import { Text } from "~/components/ui/text";
 import { askConfirm } from "~/confirmDialog";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /**
  * How OpenCode runs, each one line: its free models, chosen or not, and the model providers it
@@ -66,7 +67,7 @@ export function OpenCodeProviderKeys({
     const result = await updateSettings({ environmentId, input: { patch } });
     if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return null;
     const failure = squashAtomCommandFailure(result);
-    return failure instanceof Error ? failure.message : refused;
+    return failureWords(failure, refused);
   };
   const writeInstance = (next: ProviderInstanceConfig) =>
     write(openCodeInstancePatch(settings, next), "The key could not be saved.");

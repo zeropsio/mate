@@ -27,6 +27,7 @@ import {
 } from "./GitEnvironmentForm.logic";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 export interface GitEnvironmentFormProps {
   readonly groupName: string;
@@ -132,7 +133,7 @@ export function GitEnvironmentForm({
         if (current)
           setPreview({
             key: previewKey,
-            error: cause instanceof Error ? cause.message : "HQ could not read the branch.",
+            error: failureWords(cause, "HQ could not read the branch."),
           });
       },
     );
@@ -149,7 +150,7 @@ export function GitEnvironmentForm({
       await run();
     } catch (cause) {
       if (!mounted.current) return;
-      setNotice(cause instanceof Error ? cause.message : "HQ could not complete setup.");
+      setNotice(failureWords(cause, "HQ could not complete setup."));
       if (
         cause !== null &&
         typeof cause === "object" &&

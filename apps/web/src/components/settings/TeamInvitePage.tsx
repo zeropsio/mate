@@ -44,6 +44,7 @@ import {
 } from "./teamMember.logic";
 import { useTeam } from "./useTeam";
 import { SectionHeader } from "../ui/section";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /** What the invitation asks Zerops and HQ; each rejects with what to tell the person. */
 interface TeamInviteActions {
@@ -60,8 +61,7 @@ interface TeamInviteActions {
   }) => Promise<void>;
 }
 
-const messageOf = (cause: unknown) =>
-  cause instanceof Error ? cause.message : "Zerops didn't take the invitation.";
+const messageOf = (cause: unknown) => failureWords(cause, "Zerops didn't take the invitation.");
 
 const LEVEL_WORDS: Readonly<Record<InviteLevel, string>> = { full: "Full", read: "Read" };
 

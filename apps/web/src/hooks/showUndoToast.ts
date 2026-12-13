@@ -6,6 +6,7 @@ import {
 
 import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import type * as ThreadUndo from "./threadUndo";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 // Undo toasts still on screen, oldest first, so the `thread.undo` shortcut
 // mirrors the newest toast's button without knowing which action it was.
@@ -43,7 +44,7 @@ export function showUndoToast({
       stackedThreadToast({
         type: "error",
         title: failureTitle,
-        description: error instanceof Error ? error.message : "An error occurred.",
+        description: failureWords(error, "An error occurred."),
       }),
     );
   };

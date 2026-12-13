@@ -108,6 +108,7 @@ import * as Schema from "effect/Schema";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import { MATE_TINT_IDS, type MateTintId } from "./brand.ts";
+import { failureWords } from "./failureWords.ts";
 
 export const CREW_HOME_FILE = "crew.yaml";
 /** The Mate's one record of each crewmate, beside its crews' homes. */
@@ -886,7 +887,7 @@ const parseCrewmates = (
     issues.push({
       code: "yaml",
       path: CREWMATES_FILE,
-      message: `${CREWMATES_FILE} is not valid YAML: ${error instanceof Error ? error.message : String(error)}`,
+      message: `${CREWMATES_FILE} is not valid YAML: ${failureWords(error, String(error))}`,
     });
     return records;
   }
@@ -1059,7 +1060,7 @@ export const parseCrewHome = (crew: string, files: ReadonlyArray<CrewHomeFile>):
     issues.push({
       code: "yaml",
       path: CREW_HOME_FILE,
-      message: `crew.yaml is not valid YAML: ${error instanceof Error ? error.message : String(error)}`,
+      message: `crew.yaml is not valid YAML: ${failureWords(error, String(error))}`,
     });
     return { definition: undefined, issues };
   }

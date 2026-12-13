@@ -48,6 +48,7 @@ import {
   originAskOf,
   originConnected,
 } from "./originAsk.logic";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 export function OriginAskCardContainer({
   requestIds,
@@ -133,7 +134,7 @@ function AskCard({
         if (originAnswerSettled(error)) continue;
         pendingRef.current = null;
         setPending(null);
-        return error instanceof Error ? error.message : "The Mate did not take the answer.";
+        return failureWords(error, "The Mate did not take the answer.");
       }
       return null;
     },

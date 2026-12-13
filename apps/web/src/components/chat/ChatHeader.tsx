@@ -67,6 +67,7 @@ import { cn } from "~/lib/utils";
 import { usePanelDraws } from "./conversationWatch";
 import { useIsMobile, useMediaQuery } from "~/hooks/useMediaQuery";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
@@ -342,7 +343,7 @@ export const ChatHeader = memo(function ChatHeader({
           toastManager.add({
             type: "error",
             title: "Failed to rename thread",
-            description: error instanceof Error ? error.message : "An error occurred.",
+            description: failureWords(error, "An error occurred."),
           });
         }
       });

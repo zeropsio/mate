@@ -5,6 +5,7 @@ import { type MouseEvent, useCallback } from "react";
 
 import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { readLocalApi } from "../localApi";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 export class PullRequestLinkOpenError extends Schema.TaggedError<PullRequestLinkOpenError>()(
   "PullRequestLinkOpenError",
@@ -183,7 +184,7 @@ export function useOpenChangeRequestLink(): (
         stackedThreadToast({
           type: "error",
           title: "Unable to open the change's link",
-          description: error instanceof Error ? error.message : "An error occurred.",
+          description: failureWords(error, "An error occurred."),
         }),
       );
     });

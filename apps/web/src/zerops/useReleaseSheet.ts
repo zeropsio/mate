@@ -100,6 +100,7 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 
 import type { ReleaseProgress, ReleaseSheetServicePlan } from "./releaseSheet.logic";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /** Where a change a release carries stands on the stage (`stageMarks`). */
 export type ReleaseStageMark = "on-stage" | "deploying-on-stage" | "failed-on-stage" | "none";
@@ -755,7 +756,7 @@ export function useReleaseSheetData({
   useEffect(() => {
     if (checking === undefined || !canCheck) return;
     preflightRef.current?.().catch((error: unknown) => {
-      setCheck({ of: checking, why: error instanceof Error ? error.message : String(error) });
+      setCheck({ of: checking, why: failureWords(error, String(error)) });
     });
   }, [canCheck, checking]);
 
@@ -853,7 +854,7 @@ export function useReleaseSheetData({
     } catch (cause) {
       held({
         kind: "failed",
-        words: cause instanceof Error ? cause.message : "Zerops did not take it",
+        words: failureWords(cause, "Zerops did not take it"),
       });
     }
   };

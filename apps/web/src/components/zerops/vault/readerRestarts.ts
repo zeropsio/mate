@@ -12,6 +12,7 @@ import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { useSyncExternalStore } from "react";
 
 import type { VaultWriteOutcome } from "./VaultPanel";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 type Service = VaultRestarts["restart"][number];
 
@@ -79,7 +80,7 @@ function restartOne(run: Run, project: Project, service: Service): Promise<Vault
         return outcome;
       },
       (cause: unknown) => {
-        const message = cause instanceof Error ? cause.message : "Zerops did not do it.";
+        const message = failureWords(cause, "Zerops did not do it.");
         lane.failure = { hostname: service.hostname, reason: message };
         if (lane.inFlight === restart) lane.inFlight = null;
         changed();

@@ -206,6 +206,7 @@ import { mateDeletionLine } from "./SidebarMateRow.logic";
 import { MateDeletionWaitingWords } from "./SidebarMateDeletingLine";
 import { Loading } from "~/components/ui/loading";
 import { Failure, FailureDetails, FailureWords } from "~/components/ui/failure";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /** No container levels: this page's menu verbs are its birth's and Delete, neither a level's. */
 const NO_LEVELS: ReadonlyMap<string, MateContainerLevel> = new Map();
@@ -742,8 +743,7 @@ function ExistingMateComingPage({
       const key = link.key ?? candidate?.key;
       if (key !== undefined) void connect({ key });
     } catch (cause) {
-      if (current())
-        setChiefError(cause instanceof Error ? cause.message : "Chief could not be registered.");
+      if (current()) setChiefError(failureWords(cause, "Chief could not be registered."));
     } finally {
       if (current()) setRegisteringChief(false);
     }
@@ -801,7 +801,7 @@ function ExistingMateComingPage({
                 kind: "retry",
                 attemptId: failedProcess.id,
                 receipt: error instanceof MateRestartError ? error.receipt : undefined,
-                details: error instanceof Error ? error.message : String(error),
+                details: failureWords(error, String(error)),
               }),
             )
             .finally(() => setRetryingSetup(false));
@@ -1198,7 +1198,7 @@ function ExistingMateComingPage({
         changeOpening({
           kind: "failed",
           from: opening,
-          words: error instanceof Error ? error.message : "The conversation could not be opened.",
+          words: failureWords(error, "The conversation could not be opened."),
         });
     });
     return () => {

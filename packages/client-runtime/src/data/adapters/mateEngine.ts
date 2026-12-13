@@ -65,6 +65,7 @@ import { readsOfState, type AccountStore } from "../store.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
 import { superviseLink } from "../supervisor.ts";
 import { openTiming } from "../../zerops/openTiming.ts";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /**
  * How long a released conversation is kept, so a return resubscribes from its cursor and takes
@@ -170,7 +171,7 @@ function classifyEngineFailure(cause: Cause.Cause<unknown>): StreamFault {
   const squashed = Cause.squash(cause);
   return {
     outcome: "transient",
-    message: squashed instanceof Error ? squashed.message : String(squashed),
+    message: failureWords(squashed, String(squashed)),
   };
 }
 

@@ -11,6 +11,7 @@ import { useDeleteService } from "../../zerops/deleteService";
 import { Button } from "../ui/button";
 import { Text } from "~/components/ui/text";
 import { List } from "~/components/ui/list";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 export function StopTierStops({
   projectId,
@@ -37,7 +38,7 @@ export function StopTierStops({
         setDeleting(null);
         setTrouble({
           hostname: row.hostname,
-          text: cause instanceof Error ? cause.message : "Zerops did not delete it.",
+          text: failureWords(cause, "Zerops did not delete it."),
         });
       },
     );

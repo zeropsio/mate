@@ -24,6 +24,7 @@ import {
   type StreamFault,
   type StreamState,
 } from "./streamMachine.ts";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 export type LinkSignal = "manual-retry" | "input-changed" | "resume";
 
@@ -68,7 +69,7 @@ const passed = (clock: Clock.Clock, deadlineAt: number): boolean =>
 const attemptDefect = (key: LinkKey) => (defect: unknown) =>
   Effect.logError("A link's attempt died; it retries on the backoff ladder.", {
     link: key,
-    defect: defect instanceof Error ? defect.message : String(defect),
+    defect: failureWords(defect, String(defect)),
   }).pipe(
     Effect.andThen(
       Effect.fail<StreamFault>({ outcome: "transient", message: UNREADABLE_DATA, defect: true }),

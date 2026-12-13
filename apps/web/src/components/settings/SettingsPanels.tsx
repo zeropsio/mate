@@ -122,6 +122,7 @@ import { ProjectFavicon } from "../ProjectFavicon";
 import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreamingMode, string> = {
   turn: "Wait for the full response",
@@ -228,7 +229,7 @@ function AboutVersionSection() {
             stackedThreadToast({
               type: "error",
               title: "Could not change update track",
-              description: error instanceof Error ? error.message : "Update track change failed.",
+              description: failureWords(error, "Update track change failed."),
             }),
           );
         })
@@ -251,7 +252,7 @@ function AboutVersionSection() {
           stackedThreadToast({
             type: "error",
             title: "Could not download update",
-            description: error instanceof Error ? error.message : "Download failed.",
+            description: failureWords(error, "Download failed."),
           }),
         );
       });
@@ -274,7 +275,7 @@ function AboutVersionSection() {
           stackedThreadToast({
             type: "error",
             title: "Could not confirm update",
-            description: error instanceof Error ? error.message : "Update confirmation failed.",
+            description: failureWords(error, "Update confirmation failed."),
           }),
         );
         return;
@@ -290,7 +291,7 @@ function AboutVersionSection() {
             stackedThreadToast({
               type: "error",
               title: "Could not install update",
-              description: error instanceof Error ? error.message : "Install failed.",
+              description: failureWords(error, "Install failed."),
             }),
           );
         })
@@ -318,7 +319,7 @@ function AboutVersionSection() {
           stackedThreadToast({
             type: "error",
             title: "Could not check for updates",
-            description: error instanceof Error ? error.message : "Update check failed.",
+            description: failureWords(error, "Update check failed."),
           }),
         );
       });
@@ -2001,7 +2002,7 @@ export function ArchivedThreadsPanel() {
             stackedThreadToast({
               type: "error",
               title: "Failed to unarchive thread",
-              description: error instanceof Error ? error.message : "An error occurred.",
+              description: failureWords(error, "An error occurred."),
             }),
           );
         }
@@ -2074,8 +2075,7 @@ export function ArchivedThreadsPanel() {
                         stackedThreadToast({
                           type: "error",
                           title: "Archived thread action failed",
-                          description:
-                            error instanceof Error ? error.message : "An error occurred.",
+                          description: failureWords(error, "An error occurred."),
                         }),
                       );
                     }
@@ -2121,8 +2121,7 @@ export function ArchivedThreadsPanel() {
                             stackedThreadToast({
                               type: "error",
                               title: "Failed to unarchive thread",
-                              description:
-                                error instanceof Error ? error.message : "An error occurred.",
+                              description: failureWords(error, "An error occurred."),
                             }),
                           );
                         }

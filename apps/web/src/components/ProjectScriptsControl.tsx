@@ -38,6 +38,7 @@ import {
   MenuSubPopup,
 } from "./ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "./ui/tooltip";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 export type { NewProjectScriptInput, ProjectScriptActionResult };
 
@@ -133,7 +134,7 @@ export default function ProjectScriptsControl({
       setEditorRequest({
         scriptId: null,
         initial: payload,
-        error: error instanceof Error ? error.message : "Failed to import action.",
+        error: failureWords(error, "Failed to import action."),
       });
     }
   };

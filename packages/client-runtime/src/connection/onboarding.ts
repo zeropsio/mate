@@ -32,6 +32,7 @@ import {
 } from "./model.ts";
 import * as Persistence from "../platform/persistence.ts";
 import * as EnvironmentRegistry from "./registry.ts";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 export interface PairingConnectionInput {
   readonly pairingUrl?: string;
@@ -78,7 +79,7 @@ const resolvePairingTarget = Effect.fn("clientRuntime.connection.onboarding.reso
       catch: (cause) =>
         new ConnectionBlockedError({
           reason: "configuration",
-          detail: cause instanceof Error ? cause.message : "The pairing details are invalid.",
+          detail: failureWords(cause, "The pairing details are invalid."),
         }),
     });
   },
@@ -208,7 +209,7 @@ export const prepareBearerConnectionUpdate = Effect.fn(
     catch: (cause) =>
       new ConnectionBlockedError({
         reason: "configuration",
-        detail: cause instanceof Error ? cause.message : "The environment URL is invalid.",
+        detail: failureWords(cause, "The environment URL is invalid."),
       }),
   });
   const connectionId = entry.target.connectionId;

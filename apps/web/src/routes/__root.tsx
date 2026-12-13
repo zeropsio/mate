@@ -102,6 +102,7 @@ import { PipelineDialogHost } from "~/components/zerops/pipeline/PipelineDialog"
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useAccountOrgId } from "~/zerops/accountData";
 import { Text } from "~/components/ui/text";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 const NO_ENVIRONMENT = EnvironmentId.make("none");
 const SILENT_VOICE: MateVoice = { surface: "none" };
@@ -681,8 +682,7 @@ function EventRouter() {
                 stackedThreadToast({
                   type: "error",
                   title: "Unable to open keybindings file",
-                  description:
-                    error instanceof Error ? error.message : "Unknown error opening file.",
+                  description: failureWords(error, "Unknown error opening file."),
                 }),
               );
             })();

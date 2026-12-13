@@ -53,6 +53,7 @@ import { useMemberTakeOver } from "../../zerops/useMemberTakeOver";
 import { EmptyState } from "../ui/empty";
 import { SectionHeader } from "../ui/section";
 import { Separator } from "../ui/separator";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /** What the page asks HQ to start; each rejects with what to tell the person. */
 interface TeamMemberActions {
@@ -64,8 +65,7 @@ interface TeamMemberActions {
   readonly deleteChange: (id: string) => Promise<void>;
 }
 
-const messageOf = (cause: unknown) =>
-  cause instanceof Error ? cause.message : "Zerops didn't take the change.";
+const messageOf = (cause: unknown) => failureWords(cause, "Zerops didn't take the change.");
 
 const NO_OPERATIONS: ReadonlyArray<AccessOperation> = [];
 

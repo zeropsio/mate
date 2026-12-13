@@ -35,6 +35,7 @@ import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 export const ProposedPlanCard = memo(function ProposedPlanCard({
   planMarkdown,
@@ -64,7 +65,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
         stackedThreadToast({
           type: "error",
           title: "Could not copy plan",
-          description: error instanceof Error ? error.message : "An error occurred while copying.",
+          description: failureWords(error, "An error occurred while copying."),
         }),
       );
     },
@@ -142,7 +143,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
           stackedThreadToast({
             type: "error",
             title: "Could not save plan",
-            description: error instanceof Error ? error.message : "An error occurred while saving.",
+            description: failureWords(error, "An error occurred while saving."),
           }),
         );
       }

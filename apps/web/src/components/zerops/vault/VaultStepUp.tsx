@@ -8,6 +8,7 @@ import { useState } from "react";
 
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { Button } from "../../ui/button";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 type StepUpState =
   | { readonly kind: "idle" }
@@ -30,7 +31,7 @@ export function VaultStepUp({ onConfirmed }: { readonly onConfirmed: () => void 
       (cause: unknown) => {
         setState({
           kind: "failed",
-          message: cause instanceof Error ? cause.message : "Zerops didn't confirm it.",
+          message: failureWords(cause, "Zerops didn't confirm it."),
         });
       },
     );

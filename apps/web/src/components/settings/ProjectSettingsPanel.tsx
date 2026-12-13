@@ -90,6 +90,7 @@ import { useNavigateToMainApp } from "../sidebar/mainAppLocation";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { projectSettingsState } from "./ProjectSettingsPanel.logic";
 import { Text } from "~/components/ui/text";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 const PROJECT_GROUPING_MODE_LABELS: Record<SidebarProjectGroupingMode, string> = {
   repository: "Group by repository",
@@ -309,7 +310,7 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
       stackedThreadToast({
         type: "error",
         title,
-        description: error instanceof Error ? error.message : "An error occurred.",
+        description: failureWords(error, "An error occurred."),
       }),
     );
   }, []);
@@ -489,7 +490,7 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
         setEditorRequest({
           scriptId: null,
           initial: payload,
-          error: error instanceof Error ? error.message : "Failed to import action.",
+          error: failureWords(error, "Failed to import action."),
         });
       }
     },

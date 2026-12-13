@@ -18,6 +18,7 @@ import type { StreamFault } from "../streamMachine.ts";
 import { accessEnded } from "../../zerops/hq/accessEnded.ts";
 import { ZeropsApiError } from "../../zerops/errors.ts";
 import { zeropsFault } from "./zeropsWire.ts";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /**
  * How a failed HQ read classifies. A Zerops read the HQ read is made from (a member's take-over
@@ -25,7 +26,7 @@ import { zeropsFault } from "./zeropsWire.ts";
  * already repaired once by the request) is the read's refusal, and only its transient faults retry.
  */
 export function credentialFailure(cause: unknown): StreamFault {
-  const message = cause instanceof Error ? cause.message : "HQ could not read this repository.";
+  const message = failureWords(cause, "HQ could not read this repository.");
   if (cause instanceof ZeropsApiError) {
     const fault = zeropsFault(cause);
     return fault.outcome === "transient"

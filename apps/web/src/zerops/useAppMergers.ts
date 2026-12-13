@@ -23,6 +23,7 @@ import { useAccountOperationsOptional } from "./accountOperations";
 import { useZeropsSessionOptional } from "./sessionContext";
 import { useAppDraftModes } from "./useAppDraftModes";
 import { useHqNavigation } from "./useHqOffers";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /** Save, as pressed: under way, or refused in plain words. */
 export type MergingPress =
@@ -85,7 +86,7 @@ export function useAppMergers(appId: string): AppMergers {
         (cause: unknown) => {
           setPress({
             kind: "refused",
-            words: cause instanceof Error ? cause.message : "HQ did not take this change.",
+            words: failureWords(cause, "HQ did not take this change."),
           });
         },
       );

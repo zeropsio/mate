@@ -1,3 +1,5 @@
+import { failureWords } from "@t3tools/shared/failureWords";
+
 /**
  * A deploy can leave a page naming a file of its build the origin no longer holds, or does not hold
  * yet: during a deploy the old and the new build both answer, and the host answers a file it lacks
@@ -53,9 +55,8 @@ export function staleFileVerdict(
   if ("files" in failure) files = failure.files;
   else {
     const { error } = failure;
-    const message =
-      error instanceof Error ? error.message : typeof error === "string" ? error : undefined;
-    if (message === undefined || !STALE_CHUNK_MESSAGES.some((pattern) => pattern.test(message)))
+    const message = failureWords(error, "");
+    if (message === "" || !STALE_CHUNK_MESSAGES.some((pattern) => pattern.test(message)))
       return { kind: "not-stale" };
     files = [...new Set(message.match(BUILD_FILE_IN_MESSAGE) ?? [])];
   }

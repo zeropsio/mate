@@ -15,6 +15,7 @@ import { create } from "zustand";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { type MirrorAskPending, mirrorAnswerSettled } from "./mirrorAsk.logic";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 interface MirrorAnswer {
   readonly pending: MirrorAskPending;
@@ -71,7 +72,7 @@ export function useTellMirror(environmentId: EnvironmentId, threadRef: ScopedThr
       if (mirrorAnswerSettled(error)) return;
       setAnswer(requestId, {
         pending: null,
-        refusal: error instanceof Error ? error.message : "The Mate did not take the answer.",
+        refusal: failureWords(error, "The Mate did not take the answer."),
       });
     },
     [answerMirrorAsk, environmentId, threadRef.threadId],

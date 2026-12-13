@@ -104,6 +104,11 @@ interface MergingState {
     readonly word: string;
     readonly cue: boolean;
   };
+  /** A draft setting HQ refused, its words under it. */
+  readonly modeRefusal?: {
+    readonly setting: "mode" | "switch" | "new-work-start" | "drop-branch";
+    readonly words: string;
+  };
 }
 
 const MERGING_STATES = {
@@ -221,6 +226,13 @@ const MODE_STATES = {
     modes: draftModeLiterals.all,
     modeWorking: { setting: "mode", word: "Saving…", cue: true },
   },
+  "G-refused": {
+    title: "A draft setting HQ refused",
+    current: null,
+    editable: true,
+    modes: draftModeLiterals.all,
+    modeRefusal: { setting: "drop-branch", words: "HQ did not confirm the setting." },
+  },
 } satisfies Readonly<Record<string, MergingState>>;
 
 type ModeStateName = keyof typeof MODE_STATES;
@@ -278,6 +290,7 @@ function MergingBody({ state }: { readonly state: MergingState }) {
           controls={{
             blocked: state.modeWorking !== undefined,
             working: state.modeWorking,
+            refusal: state.modeRefusal,
             choose: nothing,
             setAutomatic: nothing,
             setNewWorkStart: nothing,

@@ -55,6 +55,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { Text } from "~/components/ui/text";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { Separator } from "~/components/ui/separator";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 const NUMBER_FORMAT = new Intl.NumberFormat();
 
@@ -864,9 +865,7 @@ export function DiagnosticsSettingsPanel() {
       setIsOpeningLogsDirectory(false);
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
-        setOpenLogsDirectoryError(
-          error instanceof Error ? error.message : "Unable to open logs folder.",
-        );
+        setOpenLogsDirectoryError(failureWords(error, "Unable to open logs folder."));
       }
     })();
   }, [availableEditors, environmentId, observability?.logsDirectoryPath, openInEditor]);
@@ -890,7 +889,7 @@ export function DiagnosticsSettingsPanel() {
           toastManager.add({
             type: "error",
             title: "Could not confirm signal",
-            description: error instanceof Error ? error.message : `Failed to send ${signal}.`,
+            description: failureWords(error, `Failed to send ${signal}.`),
           });
           return;
         }
@@ -921,7 +920,7 @@ export function DiagnosticsSettingsPanel() {
             toastManager.add({
               type: "error",
               title: `Could not send ${signal}`,
-              description: error instanceof Error ? error.message : `Failed to send ${signal}.`,
+              description: failureWords(error, `Failed to send ${signal}.`),
             });
           }
           return;

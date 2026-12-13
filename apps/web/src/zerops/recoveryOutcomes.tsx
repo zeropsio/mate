@@ -16,6 +16,7 @@ import { currentAccountEpoch } from "./accountLifetime";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { randomUUID } from "~/lib/utils";
 import { intendContainer, readContainerInitAt } from "./zeropsContainers";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 type RecoveryOrigin = "recovery" | "restart-confirmation" | "deploy-confirmation";
 export interface RecoveryInvocation {
@@ -118,7 +119,7 @@ export function useRecoveryCommand(origin: RecoveryOrigin) {
     try {
       initAt = action === "restart" ? await readContainerInitAt(target.key) : null;
     } catch (cause) {
-      const reason = cause instanceof Error ? cause.message : "The container could not be read.";
+      const reason = failureWords(cause, "The container could not be read.");
       registry.set(
         owner.invocations,
         registry

@@ -451,6 +451,10 @@
       "types": "./src/listWords.ts",
       "import": "./src/listWords.ts"
     },
+    "./failureWords": {
+      "types": "./src/failureWords.ts",
+      "import": "./src/failureWords.ts"
+    },
     "./contextCompaction": {
       "types": "./src/contextCompaction.ts",
       "import": "./src/contextCompaction.ts"

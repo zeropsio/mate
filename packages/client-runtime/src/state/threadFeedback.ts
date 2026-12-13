@@ -5,6 +5,7 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "./runtime.ts";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 type CodexFeedbackSubmissionDetails = {
   readonly id: MessageId;
@@ -67,7 +68,7 @@ export async function submitCodexFeedback<E>(input: {
     input.onUpdate({
       ...input.submission,
       status: "failed",
-      errorMessage: error instanceof Error ? error.message : "An error occurred.",
+      errorMessage: failureWords(error, "An error occurred."),
     });
   }
 

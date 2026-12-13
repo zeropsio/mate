@@ -83,6 +83,7 @@ import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
 import { Overlay } from "~/components/ui/overlay";
 import { List } from "~/components/ui/list";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /** A shortcut's keycaps, the key last: a "+" key is a keycap of its own. */
 function KeybindingPill({ parts }: { parts: ReadonlyArray<string> }) {
@@ -1125,8 +1126,7 @@ export function KeybindingsSettingsPanel() {
       const error = squashAtomCommandFailure(result);
       toastManager.add({
         title: "Unable to open keybindings file",
-        description:
-          error instanceof Error ? error.message : "The keybindings file was not opened.",
+        description: failureWords(error, "The keybindings file was not opened."),
         type: "error",
       });
     })();
@@ -1158,7 +1158,7 @@ export function KeybindingsSettingsPanel() {
           const error = squashAtomCommandFailure(result);
           setRefusal({
             command: closesNewRow ? "new" : input.command,
-            words: error instanceof Error ? error.message : "The keybinding was not saved.",
+            words: failureWords(error, "The keybinding was not saved."),
           });
         }
       })();
@@ -1181,7 +1181,7 @@ export function KeybindingsSettingsPanel() {
           const error = squashAtomCommandFailure(result);
           setRefusal({
             command: row.command,
-            words: error instanceof Error ? error.message : "The keybinding was not removed.",
+            words: failureWords(error, "The keybinding was not removed."),
           });
         }
       })();

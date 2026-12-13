@@ -49,6 +49,7 @@ import {
   vaultAskState,
   vaultAskView,
 } from "./vaultRequest.logic";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 const UNREAD = Atom.make(NOT_READ_VAULT);
 const UNDECIDED = Atom.make<boolean | undefined>(undefined);
@@ -246,7 +247,7 @@ function VaultAskHome({
       });
       if (result._tag === "Success" || isAtomCommandInterrupted(result)) return null;
       const error = squashAtomCommandFailure(result);
-      return error instanceof Error ? error.message : `${mateName} did not take the answer.`;
+      return failureWords(error, `${mateName} did not take the answer.`);
     },
     [answerVaultAsk, elsewhere, environmentId, mateName, requestId, running, threadRef.threadId],
   );

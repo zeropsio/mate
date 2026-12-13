@@ -28,6 +28,7 @@ import {
   shouldContinueDesktopUpdateCheckAnimation,
   shouldShowDesktopUpdateCheckIcon,
 } from "./DesktopUpdateStatusIcon";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 function resolveSidebarUpdatePresentation({
   action,
@@ -211,7 +212,7 @@ function SidebarUpdateControl() {
             stackedThreadToast({
               type: "error",
               title: "Could not start update download",
-              description: error instanceof Error ? error.message : "An unexpected error occurred.",
+              description: failureWords(error, "An unexpected error occurred."),
             }),
           );
         })
@@ -229,7 +230,7 @@ function SidebarUpdateControl() {
           stackedThreadToast({
             type: "error",
             title: "Could not confirm update",
-            description: error instanceof Error ? error.message : "Update confirmation failed.",
+            description: failureWords(error, "Update confirmation failed."),
           }),
         );
         return;
@@ -257,7 +258,7 @@ function SidebarUpdateControl() {
             stackedThreadToast({
               type: "error",
               title: "Could not install update",
-              description: error instanceof Error ? error.message : "An unexpected error occurred.",
+              description: failureWords(error, "An unexpected error occurred."),
             }),
           );
         })
@@ -287,7 +288,7 @@ function SidebarUpdateControl() {
           stackedThreadToast({
             type: "error",
             title: "Could not check for updates",
-            description: error instanceof Error ? error.message : "Update check failed.",
+            description: failureWords(error, "Update check failed."),
           }),
         );
       })

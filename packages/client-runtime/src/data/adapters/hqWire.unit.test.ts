@@ -329,7 +329,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hqWire.ts | cause instanceof Error ? cause.message : "HQ could not be reached." → cause instanceof Error ? `${cause.message} Reload Mate to get the current version.` : "HQ could not be reached."
+// witness: packages/client-runtime/src/data/adapters/hqWire.ts | const message = failureWords(cause, "HQ could not be reached."); → const message = `${failureWords(cause, "HQ could not be reached.")} Reload Mate to get the current version.`;
 it("AD122: An unreadable HQ answer passes on the read failure as reported, without offering a reload", () => {
   const error = new HqError({
     kind: "unavailable",

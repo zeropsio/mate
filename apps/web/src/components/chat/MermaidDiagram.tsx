@@ -10,6 +10,7 @@ import {
   type MermaidRenderResult,
 } from "./mermaidDiagram.logic";
 import { Button } from "~/components/ui/button";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 let mermaidModulePromise: Promise<{ mermaid: Mermaid; purify: typeof DOMPurify }> | null = null;
 let renderQueue: Promise<unknown> = Promise.resolve();
@@ -100,7 +101,7 @@ async function renderMermaid(
     const { svg } = await mermaid.render(id, source);
     return { status: "rendered", svg: sanitizeMermaidSvg(purify, svg, id) };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "The diagram could not be drawn.";
+    const message = failureWords(error, "The diagram could not be drawn.");
     return { status: "error", message, retryable: CHUNK_LOAD_ERROR.test(message) };
   } finally {
     document.getElementById(`d${id}`)?.remove();

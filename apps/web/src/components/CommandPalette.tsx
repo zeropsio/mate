@@ -134,6 +134,7 @@ import {
   sortProjectGroupsByActivity,
 } from "../sidebarProjectGrouping";
 import type { Project } from "../types";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 const selectCommandPaletteSortOrders = (settings: ClientSettings) => ({
   sidebarProjectSortOrder: settings.sidebarProjectSortOrder,
@@ -1170,7 +1171,7 @@ export function OpenCommandPaletteDialog(props: {
         stackedThreadToast({
           type: "error",
           title: "Unable to run command",
-          description: error instanceof Error ? error.message : "An unexpected error occurred.",
+          description: failureWords(error, "An unexpected error occurred."),
         }),
       );
     });

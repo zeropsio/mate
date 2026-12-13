@@ -16,6 +16,7 @@ import { environmentCatalog } from "../connection/catalog";
 import { attachmentEnvironment } from "../state/attachments";
 import { readPreparedConnection } from "../state/session";
 import type { AttachmentUploadState, ReadyAttachmentUpload } from "./attachmentUploadState";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 const MAX_UPLOADS_PER_ENVIRONMENT = 3;
 const UPLOAD_TIMEOUT_MS = 5 * 60_000;
@@ -258,7 +259,7 @@ async function runUpload(job: UploadJob): Promise<void> {
     setUploadState(item.key, {
       status: "failed",
       environmentId: job.environmentId,
-      reason: error instanceof Error ? error.message : "Upload failed",
+      reason: failureWords(error, "Upload failed"),
       attachmentId: minted.value.attachmentId,
       ...(job.previous ? { previous: job.previous } : {}),
     });

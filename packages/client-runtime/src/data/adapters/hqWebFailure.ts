@@ -1,3 +1,4 @@
+import { failureWords } from "@t3tools/shared/failureWords";
 import type { ExchangeFailure } from "../../zerops/environments/environmentMachine.ts";
 import type { HqApi, WebFailureKind, WebRenderFailure } from "../../zerops/hq/client.ts";
 
@@ -50,8 +51,7 @@ export function webFailureReporter(hqOf: (orgId: string) => Pick<HqApi, "webFail
       { surface, error, projectId }: Omit<WebRenderFailure, "error"> & { readonly error: unknown },
     ): void {
       send(orgId, () => {
-        const message =
-          error instanceof Error ? error.message : typeof error === "string" ? error : "";
+        const message = failureWords(error, "");
         const firstLine = message.match(/^[^\r\n]{1,200}/u)?.[0].replaceAll("\0", "\uFFFD");
         const line = firstLine ?? "Unknown render error";
         const key = JSON.stringify([surface, line]);

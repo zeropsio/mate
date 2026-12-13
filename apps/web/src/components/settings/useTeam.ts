@@ -45,6 +45,7 @@ import {
   type TeamPlace,
   type TeamSendAgain,
 } from "./teamSettings.logic";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 const UNREAD_MEMBERS = Atom.make<MembersRead>({
   fact: { kind: "unknown" },
@@ -94,7 +95,7 @@ export function useTeamResend({
         (cause: unknown) =>
           held({
             state: "refused",
-            trouble: cause instanceof Error ? cause.message : "HQ didn't take it.",
+            trouble: failureWords(cause, "HQ didn't take it."),
           }),
       );
   };

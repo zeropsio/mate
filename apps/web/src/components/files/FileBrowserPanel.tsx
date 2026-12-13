@@ -24,6 +24,7 @@ import { createFileTreeDragMentionController } from "./fileTreeDragMention";
 import { FileBrowserPanelState } from "./FileBrowserPanelState";
 import { TREE_UNSAFE_CSS } from "./treeStyle";
 import { useProjectEntriesQuery } from "./projectFilesQueryState";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 interface FileBrowserPanelProps {
   environmentId: EnvironmentId;
@@ -170,7 +171,7 @@ export default function FileBrowserPanel({
           toastManager.add({
             type: "error",
             title: "Failed to copy mention",
-            description: error instanceof Error ? error.message : "An error occurred.",
+            description: failureWords(error, "An error occurred."),
           });
         }
         return;

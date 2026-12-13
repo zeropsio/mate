@@ -116,6 +116,7 @@ import {
 import type { useLocalDispatchState } from "../useLocalDispatchState";
 import { readComposerFileDataUrl, type ChatComposerHandle } from "./ChatComposer";
 import { sendRoute, type SendRoute } from "./conversationSend.logic";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /** A turn was accepted, or the asker gets the reason the composer declined. */
 type ComposerSendEnd = "sent" | { readonly declined: string };
@@ -328,10 +329,7 @@ export function useConversationSend(input: ConversationSendInput) {
         resetLocalDispatch();
         if (!isAtomCommandInterrupted(result)) {
           const error = squashAtomCommandFailure(result);
-          setThreadError(
-            threadId,
-            error instanceof Error ? error.message : "Failed to compact context.",
-          );
+          setThreadError(threadId, failureWords(error, "Failed to compact context."));
         }
       }
     } finally {
@@ -925,11 +923,7 @@ export function useConversationSend(input: ConversationSendInput) {
       ): ComposerSendEnd => {
         const failureError = squashAtomCommandFailure(failure);
         const interrupted = isAtomCommandInterrupted(failure);
-        const failureWhy = interrupted
-          ? SEND_INTERRUPTED
-          : failureError instanceof Error
-            ? failureError.message
-            : SEND_FAILED;
+        const failureWhy = interrupted ? SEND_INTERRUPTED : failureWords(failureError, SEND_FAILED);
         sendTurnReceipts?.failed(environmentId, messageIdForSend, stage === "start");
         const restoreLiveSend = !queuedMessage && accountStillOpen() && composerLeftEmpty();
         if (queuedMessage || restoreLiveSend) {

@@ -18,6 +18,7 @@ import { captureAccountLifetime } from "./accountLifetime";
 import { useObserveCredential } from "./useObserveCredential";
 import { useEnvironmentProjectRef } from "./useZeropsFeeds";
 import { useHqProjectPerson } from "./useZeropsMateOwners";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 const UNKNOWN = Atom.make<OperationProgress>({ stage: "unknown" });
 
@@ -52,7 +53,7 @@ export function useAuthorizeObserve(projectId: string | null): {
             projectId,
             value: {
               state: "refused",
-              words: cause instanceof Error ? cause.message : "HQ did not authorize this Mate.",
+              words: failureWords(cause, "HQ did not authorize this Mate."),
             },
           });
         },

@@ -13,6 +13,7 @@ import * as Path from "effect/Path";
 
 import { HostProcessEnvironment, HostProcessPlatform } from "./hostProcess.ts";
 import * as Context from "effect/Context";
+import { failureWords } from "./failureWords.ts";
 const SHELL_ENV_NAME_PATTERN = /^[A-Z0-9_]+$/;
 const WINDOWS_PATH_DELIMITER = ";";
 const POSIX_PATH_DELIMITER = ":";
@@ -256,7 +257,7 @@ export function fileLoginPathCache(env: NodeJS.ProcessEnv): LoginPathCache {
         NodeFS.writeFileSync(file, JSON.stringify(entry));
       } catch (error) {
         process.stderr.write(
-          `[server] Failed to keep the login shell PATH in ${file}. ${error instanceof Error ? error.message : String(error)}\n`,
+          `[server] Failed to keep the login shell PATH in ${file}. ${failureWords(error, String(error))}\n`,
         );
       }
     },

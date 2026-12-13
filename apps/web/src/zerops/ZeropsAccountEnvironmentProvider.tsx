@@ -22,6 +22,7 @@ import { webEnvironmentPorts } from "./environmentPorts";
 import { useAccountStoreForAdapters } from "./ZeropsAccountData";
 import { useZeropsSession } from "./ZeropsSessionProvider";
 import { openMateTickets } from "./mateTickets";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /** The verified session mounts the account's Mate adapter. Zerops has one transport, in AccountData. */
 export function ZeropsAccountEnvironmentProvider({
@@ -119,7 +120,7 @@ export function ZeropsAccountEnvironmentProvider({
           setFailure({
             accountId,
             attempt,
-            message: cause instanceof Error ? cause.message : "Could not start Zerops data.",
+            message: failureWords(cause, "Could not start Zerops data."),
           });
       },
     );

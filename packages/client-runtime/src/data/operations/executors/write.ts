@@ -15,9 +15,10 @@ import {
 } from "../../../zerops/errors.ts";
 import { zeropsFault } from "../../adapters/zeropsWire.ts";
 import type { SubmissionFault } from "../coordinator.ts";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 function faultOf(cause: unknown, targetWrite: boolean): SubmissionFault {
-  const message = cause instanceof Error ? cause.message : String(cause);
+  const message = failureWords(cause, String(cause));
   // Refused before it was sent: final until the person changes the input or tries again.
   if (cause instanceof ZeropsWriteNotSent)
     return { outcome: "definitive-refusal", message, writeNotSent: true };

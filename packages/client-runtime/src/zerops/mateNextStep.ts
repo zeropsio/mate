@@ -18,7 +18,7 @@ import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import { blockingHolds, changeReference } from "./baseNote.ts";
-import { failureWords } from "./buildWords.ts";
+import { buildFailureWords } from "./buildWords.ts";
 import { workPhaseLine } from "./phaseWords.ts";
 import { missedMergeOf, requestedChangesOf, requiredChecksOf } from "./githubWait.ts";
 import { repoListWords } from "./mergeRefusal.ts";
@@ -440,7 +440,7 @@ function standingSheetWords(
       title,
       detail: [
         `${label} did not pass on ${onPreviewBuild ? "the Preview" : "the current main"}`,
-        failureWords(failed?.step, failed?.reason),
+        buildFailureWords(failed?.step, failed?.reason),
         notice ?? (health ? `Tell ${mateName} what to change` : ""),
       ]
         .filter(Boolean)

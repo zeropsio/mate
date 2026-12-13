@@ -97,7 +97,7 @@ function stepName(step: BuildStep | undefined): string {
   return step?.phase === undefined ? "" : BUILD_PHASE_WORDS[step.phase];
 }
 
-export function failureWords(
+export function buildFailureWords(
   step: BuildStep | undefined,
   reason: string | null | undefined,
 ): string {
@@ -168,7 +168,7 @@ export function buildWords(input: BuildWordsInput) {
           return say(
             `${title} ${BUILD_SUMMARY_WORDS.preview.failed[input.origin]}`,
             join(
-              failureWords(state.step, state.reason),
+              buildFailureWords(state.step, state.reason),
               !rebuild && state.told ? `${state.told} was told` : undefined,
             ),
             "Review",
@@ -198,7 +198,7 @@ export function buildWords(input: BuildWordsInput) {
         case "failed":
           return say(
             `Stage did not take ${title}`,
-            failureWords(state.step, state.reason),
+            buildFailureWords(state.step, state.reason),
             "See why",
           );
       }

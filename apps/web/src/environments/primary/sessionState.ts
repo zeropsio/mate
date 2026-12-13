@@ -7,6 +7,7 @@ import { useCallback } from "react";
 
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { fetchSessionState } from "./auth";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 const primarySessionStateAtom = Atom.make(Effect.promise(fetchSessionState)).pipe(
   Atom.swr({ staleTime: 5_000, revalidateOnMount: true }),
@@ -26,7 +27,7 @@ export function usePrimarySessionState() {
   let error: string | null = null;
   if (result._tag === "Failure") {
     const cause = Cause.squash(result.cause);
-    error = cause instanceof Error ? cause.message : "Could not read environment session.";
+    error = failureWords(cause, "Could not read environment session.");
   }
   return {
     data: Option.getOrNull(AsyncResult.value(result)),

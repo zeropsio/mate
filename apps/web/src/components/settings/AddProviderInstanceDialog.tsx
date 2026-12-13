@@ -37,6 +37,7 @@ import {
 } from "./AddProviderInstanceDialog.logic";
 import { AddProviderInstanceWizardSteps } from "./AddProviderInstanceWizardSteps";
 import { Text } from "~/components/ui/text";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /**
  * Normalize a user-provided label into a slug suffix for the instance id.
@@ -215,7 +216,7 @@ export function AddProviderInstanceDialog({
       toastManager.add({
         type: "error",
         title: "Could not add provider instance",
-        description: error instanceof Error ? error.message : "Update failed.",
+        description: failureWords(error, "Update failed."),
       });
     }
   };

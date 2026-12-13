@@ -30,6 +30,7 @@ import type { AccountStore } from "../store.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
 import { superviseLink, type LinkSupervisor } from "../supervisor.ts";
 import { accessEnded } from "../../zerops/hq/accessEnded.ts";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /** What a person is told when HQ already runs as many heavy reads as it takes, by the read. */
 const GIT_BROWSE_BUSY: Partial<Record<GitBrowseRead, string>> = {
@@ -45,7 +46,7 @@ const GIT_BROWSE_BUSY: Partial<Record<GitBrowseRead, string>> = {
 const gitBrowseFailure =
   (read: GitBrowseRead) =>
   (cause: unknown): StreamFault => {
-    const message = cause instanceof Error ? cause.message : "HQ could not read this repository.";
+    const message = failureWords(cause, "HQ could not read this repository.");
     if (cause instanceof HqError) {
       if (cause.code === "busy")
         return { outcome: "transient", message: GIT_BROWSE_BUSY[read] ?? message };

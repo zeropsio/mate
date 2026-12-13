@@ -35,6 +35,7 @@ import { troubleWords } from "./GitAtCommit";
 import type { GitBrowseSearch, GitView } from "./GitBrowseView";
 import { RepoMarkdown, type RepoPathTarget } from "./RepoMarkdown";
 import { Text } from "~/components/ui/text";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 interface GitFileViewProps {
   readonly appId: string;
@@ -56,7 +57,7 @@ const notCopied = (error: unknown) =>
   toastManager.add({
     type: "error",
     title: "Could not copy",
-    description: error instanceof Error ? error.message : undefined,
+    description: failureWords(error, undefined),
   });
 
 /** Bytes as a file the browser saves under the file's own name. */

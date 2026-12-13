@@ -77,6 +77,7 @@ import {
 } from "~/components/ui/table";
 import { List } from "~/components/ui/list";
 import { Separator } from "~/components/ui/separator";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 const HISTORY_WINDOWS = [
   { label: "5m", windowMs: 5 * 60_000, bucketMs: 15_000 },
@@ -909,7 +910,7 @@ export function ResourceTelemetryDiagnostics({ environmentId }: { environmentId:
           toastManager.add({
             type: "error",
             title: "Could not confirm signal",
-            description: error instanceof Error ? error.message : `Failed to send ${signal}.`,
+            description: failureWords(error, `Failed to send ${signal}.`),
           });
           return;
         }
@@ -945,7 +946,7 @@ export function ResourceTelemetryDiagnostics({ environmentId }: { environmentId:
           toastManager.add({
             type: "error",
             title: `Could not send ${signal}`,
-            description: error instanceof Error ? error.message : `Failed to send ${signal}.`,
+            description: failureWords(error, `Failed to send ${signal}.`),
           });
         })
         .finally(() => {
@@ -962,8 +963,7 @@ export function ResourceTelemetryDiagnostics({ environmentId }: { environmentId:
         toastManager.add({
           type: "error",
           title: "Could not restart resource monitor",
-          description:
-            error instanceof Error ? error.message : "The resource monitor retry failed.",
+          description: failureWords(error, "The resource monitor retry failed."),
         });
       })
       .finally(() => {

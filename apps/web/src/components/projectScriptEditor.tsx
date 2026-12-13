@@ -40,6 +40,7 @@ import { Label } from "./ui/label";
 import { Popover, PopoverPopup, PopoverTrigger } from "./ui/popover";
 import { Textarea } from "./ui/textarea";
 import { Text } from "~/components/ui/text";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 const SCRIPT_ICONS: Array<{ id: ProjectScriptIcon; label: string }> = [
   { id: "play", label: "Play" },
@@ -191,7 +192,7 @@ export function ProjectScriptEditorDialog({
         keybinding: keybindingRule?.key ?? null,
       } satisfies NewProjectScriptInput;
     } catch (error) {
-      setValidationError(error instanceof Error ? error.message : "Failed to save action.");
+      setValidationError(failureWords(error, "Failed to save action."));
       return;
     }
 
@@ -199,7 +200,7 @@ export function ProjectScriptEditorDialog({
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
-        setValidationError(error instanceof Error ? error.message : "Failed to save action.");
+        setValidationError(failureWords(error, "Failed to save action."));
       }
       return;
     }

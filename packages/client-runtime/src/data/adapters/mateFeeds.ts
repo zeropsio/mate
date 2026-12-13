@@ -39,6 +39,7 @@ import { streamOf, type Row } from "../reducer.ts";
 import type { AccountStore } from "../store.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
 import { superviseLink } from "../supervisor.ts";
+import { failureWords } from "@t3tools/shared/failureWords";
 const isHttpAuthInvalid = Schema.is(EnvironmentAuthInvalidError);
 const isHttpDenied = Schema.is(
   Schema.Union([EnvironmentScopeRequiredError, EnvironmentOperationForbiddenError]),
@@ -82,8 +83,7 @@ function refusalBehindShared(cause: Cause.Cause<unknown>): Cause.Cause<unknown> 
 const crewInput = (input: Readonly<Record<string, unknown>> | null): { crewId?: string } =>
   typeof input?.crewId === "string" ? { crewId: input.crewId } : {};
 
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+const messageOf = (error: unknown): string => failureWords(error, String(error));
 /**
  * Where a crew frame stands in its crew's record: the engine's revision (the crew owner's gapless
  * seq under its epoch, then the view of that step it shows), or V1's wall-clock `seq` where the

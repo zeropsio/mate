@@ -158,6 +158,7 @@ import {
 } from "~/lib/openPullRequestLink";
 import { useCopyToClipboard, writeTextToClipboard } from "../hooks/useCopyToClipboard";
 import { resolvePathLinkTarget } from "../terminal-links";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /** A markdown heading's level under its message's author (for the accessibility tree only). */
 export const MESSAGE_HEADING_LEVEL = 3;
@@ -1051,7 +1052,7 @@ function UncachedShikiCodeBlock({
       // Log highlighting failures for debugging while falling back to plain text
       console.warn(
         `Code highlighting failed for language "${language}", falling back to plain text.`,
-        error instanceof Error ? error.message : error,
+        failureWords(error, String(error)),
       );
       // If highlighting fails for this language, render as plain text
       return preserveLines
@@ -1787,7 +1788,7 @@ const MarkdownFileLink = memo(function MarkdownFileLink({
           stackedThreadToast({
             type: "error",
             title: "Unable to open file",
-            description: error instanceof Error ? error.message : "An error occurred.",
+            description: failureWords(error, "An error occurred."),
           }),
         );
       } catch (cause) {
@@ -1799,7 +1800,7 @@ const MarkdownFileLink = memo(function MarkdownFileLink({
           stackedThreadToast({
             type: "error",
             title: "Unable to open file",
-            description: cause instanceof Error ? cause.message : "An error occurred.",
+            description: failureWords(cause, "An error occurred."),
           }),
         );
       }
@@ -1833,7 +1834,7 @@ const MarkdownFileLink = memo(function MarkdownFileLink({
           stackedThreadToast({
             type: "error",
             title: "Unable to reveal file",
-            description: error instanceof Error ? error.message : "An error occurred.",
+            description: failureWords(error, "An error occurred."),
           }),
         );
       } catch (cause) {
@@ -1845,7 +1846,7 @@ const MarkdownFileLink = memo(function MarkdownFileLink({
           stackedThreadToast({
             type: "error",
             title: "Unable to reveal file",
-            description: cause instanceof Error ? cause.message : "An error occurred.",
+            description: failureWords(cause, "An error occurred."),
           }),
         );
       }
@@ -1871,7 +1872,7 @@ const MarkdownFileLink = memo(function MarkdownFileLink({
             stackedThreadToast({
               type: "error",
               title: `Failed to copy ${title.toLowerCase()}`,
-              description: error instanceof Error ? error.message : "An error occurred.",
+              description: failureWords(error, "An error occurred."),
             }),
           );
         },
@@ -2609,7 +2610,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
                         operation === "link-pull-request-to-thread"
                           ? "Unable to link pull request"
                           : "Unable to unlink pull request",
-                      description: cause instanceof Error ? cause.message : "The request failed.",
+                      description: failureWords(cause, "The request failed."),
                     }),
                   );
                 }

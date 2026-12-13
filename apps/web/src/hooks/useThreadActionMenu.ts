@@ -19,13 +19,14 @@ import { useUiStateStore } from "../uiStateStore";
 import { useCopyToClipboard } from "./useCopyToClipboard";
 import { useNewThreadHandler } from "./useHandleNewThread";
 import { useThreadActions } from "./useThreadActions";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 function failureToast(title: string, error: unknown) {
   toastManager.add(
     stackedThreadToast({
       type: "error",
       title,
-      description: error instanceof Error ? error.message : "An error occurred.",
+      description: failureWords(error, "An error occurred."),
     }),
   );
 }

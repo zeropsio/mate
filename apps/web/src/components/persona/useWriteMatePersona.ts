@@ -15,6 +15,7 @@ import {
   writtenPersonaWrite,
   type MateName,
 } from "./PersonaPanel.logic";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 export type PersonaWrite = (persona: MatePersona | null) => Promise<string | null>;
 type PersonaText = { readonly name: string; readonly instructions: string };
@@ -42,7 +43,7 @@ function useSettingsWrite(environmentId: EnvironmentId, mate: MateName) {
     if (isAtomCommandInterrupted(result)) return null;
     if (result._tag === "Failure") {
       const failure = squashAtomCommandFailure(result);
-      return failure instanceof Error ? failure.message : `${mateLeads(mate)} did not answer.`;
+      return failureWords(failure, `${mateLeads(mate)} did not answer.`);
     }
     const shown = (current: ServerSettings | null) => current !== null && reflects(current);
     if (shown(registry.get(settings))) return null;

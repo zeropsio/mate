@@ -27,6 +27,7 @@ import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { gitRemoteLabel } from "@t3tools/client-runtime/zerops";
 import { Failure } from "~/components/ui/failure";
 import { Text } from "~/components/ui/text";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /** The same confirmation wherever a person removes a Git environment. */
 function GitEnvironmentRemoval({
@@ -265,7 +266,7 @@ function ZeropsProductionRemoval({
       if (trouble !== null) throw new Error(trouble);
       return true;
     } catch (cause) {
-      setNotice(cause instanceof Error ? cause.message : String(cause));
+      setNotice(failureWords(cause, String(cause)));
       return false;
     } finally {
       setBusy(false);

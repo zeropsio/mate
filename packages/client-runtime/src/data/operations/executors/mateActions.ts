@@ -33,6 +33,7 @@ import * as Clock from "effect/Clock";
 import { mateActionRequestId, mateActionRequestScope } from "../../families/mateActionRequest.ts";
 import { streamOf } from "../../reducer.ts";
 import type { AccountStore } from "../../store.ts";
+import { failureWords } from "@t3tools/shared/failureWords";
 export class MateActionUnavailable extends Schema.TaggedError<MateActionUnavailable>()(
   "MateActionUnavailable",
   { message: Schema.String },
@@ -188,10 +189,7 @@ export function makeMateActions(options: {
         const fault = refused
           ? {
               outcome: "definitive-refusal" as const,
-              message:
-                sourceError.value instanceof Error
-                  ? sourceError.value.message
-                  : String(sourceError.value),
+              message: failureWords(sourceError.value, String(sourceError.value)),
             }
           : workspaceFailure(Cause.squash(answer.cause));
         if (fault.outcome !== "definitive-refusal") {

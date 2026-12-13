@@ -24,6 +24,8 @@ import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../termina
 import { buildThreadRouteParams, resolveThreadRouteTarget } from "../threadRoutes";
 import { toastManager } from "~/lib/toasts";
 
+/* oxlint-disable t3code/failure-words-owner -- the reopen toast keeps its words as the no-failure-to-empty ledger records them, until the notice door takes this toast (design-system §9) */
+
 /**
  * Mod+Shift+T puts the last closed right-panel tab back, in its own
  * conversation, opening that conversation when it is not the one on screen.

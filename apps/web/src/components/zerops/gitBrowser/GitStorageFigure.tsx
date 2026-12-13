@@ -18,6 +18,7 @@ import { Input } from "~/components/ui/input";
 import { GitRepositoryStorage } from "./GitRepositoryStorage";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /**
  * The figure uses the same held storage read as the repository's limit form. `limit` is the press
@@ -88,7 +89,7 @@ export function StorageLimit({
       },
       (cause: unknown) => {
         setPending(false);
-        setError(cause instanceof Error ? cause.message : "HQ did not take this change.");
+        setError(failureWords(cause, "HQ did not take this change."));
       },
     );
   };

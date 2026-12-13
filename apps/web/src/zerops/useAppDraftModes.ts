@@ -14,6 +14,7 @@ import { useRef, useState } from "react";
 import { actView } from "./act";
 import { useAccountOperationsOptional } from "./accountOperations";
 import { useSecondsNowMs } from "./useNowMs";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 type Setting = "mode" | "switch" | "new-work-start" | "drop-branch";
 type ModeRow = DraftModeRows["rows"][number];
@@ -92,7 +93,7 @@ export function useAppDraftModes(
     } catch (cause) {
       setRefusal({
         setting,
-        words: cause instanceof Error ? cause.message : "HQ did not confirm the setting.",
+        words: failureWords(cause, "HQ did not confirm the setting."),
       });
     } finally {
       inFlight.current = false;

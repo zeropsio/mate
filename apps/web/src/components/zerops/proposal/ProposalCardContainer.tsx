@@ -98,6 +98,7 @@ import {
   accessProposalPlan,
   approveAuthority,
 } from "./proposal.logic";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 const UNKNOWN_PERSON = Atom.make<HqProjectPeople | undefined>(undefined);
 const NO_EFFECT = Atom.make<HqOperation | undefined>(undefined);
@@ -675,9 +676,9 @@ function Proposal({
         ended({
           ok: false,
           code: null,
-          message: cause instanceof Error ? cause.message : "It could not be carried out.",
+          message: failureWords(cause, "It could not be carried out."),
         });
-      else setRefusal(cause instanceof Error ? cause.message : "It could not be carried out.");
+      else setRefusal(failureWords(cause, "It could not be carried out."));
     } finally {
       setBusy(false);
     }

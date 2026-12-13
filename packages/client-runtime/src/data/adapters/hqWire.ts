@@ -20,12 +20,13 @@ import type { StreamFault } from "../streamMachine.ts";
 import { accessEnded, SESSION_REFUSED_WORDS } from "../../zerops/hq/accessEnded.ts";
 import { classifyHqClose, type HqWire } from "./hq.ts";
 import { listenForWireWake } from "./wireWake.ts";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 const encodeRequest = Schema.encodeSync(Schema.fromJsonString(HqStreamRequest));
 
 /** The API renews rejected sessions before returning: its final refusal, or an outage. */
 export function classifyHqCall(cause: unknown): StreamFault {
-  const message = cause instanceof Error ? cause.message : "HQ could not be reached.";
+  const message = failureWords(cause, "HQ could not be reached.");
   if (!(cause instanceof HqError) || cause.kind !== "refused")
     return {
       outcome: "transient",

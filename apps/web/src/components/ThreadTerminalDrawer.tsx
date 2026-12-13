@@ -90,6 +90,7 @@ import {
 } from "../appearanceFonts";
 import { Separator } from "~/components/ui/separator";
 import { Toolbar } from "~/components/ui/toolbar";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 interface TerminalInputTarget {
   readonly environmentId: EnvironmentId;
@@ -739,7 +740,7 @@ export function TerminalViewport({
             if (result._tag === "Success") return "sent";
             if (!isAtomCommandInterrupted(result)) {
               const error = squashAtomCommandFailure(result);
-              report(error instanceof Error ? error.message : fallbackError);
+              report(failureWords(error, fallbackError));
             }
             return "failed";
           },
@@ -869,7 +870,7 @@ export function TerminalViewport({
         if (requestId !== selectionActionRequestIdRef.current) return;
         const activeTerminal = terminalRef.current;
         if (activeTerminal) {
-          writeSystemMessage(activeTerminal, error instanceof Error ? error.message : fallback);
+          writeSystemMessage(activeTerminal, failureWords(error, fallback));
         }
       };
 
@@ -1030,10 +1031,7 @@ export function TerminalViewport({
           }
           const fallbackToBrowser = () => {
             void localApi.shell.openExternal(text).catch((error: unknown) => {
-              writeSystemMessage(
-                latestTerminal,
-                error instanceof Error ? error.message : "Unable to open link",
-              );
+              writeSystemMessage(latestTerminal, failureWords(error, "Unable to open link"));
             });
           };
           fallbackToBrowser();
@@ -1064,10 +1062,7 @@ export function TerminalViewport({
             return;
           }
           const error = squashAtomCommandFailure(result);
-          writeSystemMessage(
-            latestTerminal,
-            error instanceof Error ? error.message : "Unable to open path",
-          );
+          writeSystemMessage(latestTerminal, failureWords(error, "Unable to open path"));
         })();
       }
 
@@ -1170,8 +1165,7 @@ export function TerminalViewport({
         setupTerminal?.dispose();
         setupTerminal = null;
         if (cancelled) return;
-        const message =
-          error instanceof Error ? error.message : "Unable to initialize libghostty-vt";
+        const message = failureWords(error, "Unable to initialize libghostty-vt");
         mount.textContent = `${message} — close and reopen the terminal to retry.`;
       });
 

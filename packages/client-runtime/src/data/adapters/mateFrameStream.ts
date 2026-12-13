@@ -20,6 +20,7 @@ import { streamOf, type Row } from "../reducer.ts";
 import type { AccountStore } from "../store.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
 import { superviseLink } from "../supervisor.ts";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /** What one surface adds to its frame stream. */
 export interface MateFrameSurface<E> {
@@ -117,7 +118,7 @@ export interface MateFrameWire<E> {
   >;
 }
 const isAuthorizationError = Schema.is(EnvironmentAuthorizationError);
-const textOf = (value: unknown): string => (value instanceof Error ? value.message : String(value));
+const textOf = (value: unknown): string => failureWords(value, String(value));
 function classifyMateFrameFailure(cause: Cause.Cause<unknown>): StreamFault {
   for (const reason of cause.reasons) {
     if (Cause.isFailReason(reason) && isAuthorizationError(reason.error))

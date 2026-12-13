@@ -17,9 +17,9 @@ import { InlineButton } from "../ui/button";
 import { ZeropsOperationEnd } from "../zerops/ZeropsOperationEnd";
 import { Failure } from "../ui/failure";
 import { Loading } from "../ui/loading";
+import { failureWords } from "@t3tools/shared/failureWords";
 
-const messageOf = (cause: unknown) =>
-  cause instanceof Error ? cause.message : "HQ didn't take it.";
+const messageOf = (cause: unknown) => failureWords(cause, "HQ didn't take it.");
 
 /** What a stopped change says first: what it was doing, or the invitation a Send again lost. */
 function stoppedLead(operation: Row, address: string | null): string {

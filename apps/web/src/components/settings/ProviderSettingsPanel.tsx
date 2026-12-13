@@ -91,6 +91,7 @@ import { matesWithoutOpenMate } from "./NoOpenMate.logic";
 import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /** An environment's connection as its tab's dot: work under way while it connects. */
 const CONNECTION_TONE: Readonly<Record<EnvironmentConnectionPhase, BadgeTone>> = {
@@ -635,10 +636,7 @@ function EnvironmentProviderSettingsBody({
           stackedThreadToast({
             type: "error",
             title: `Could not update ${PROVIDER_DISPLAY_NAMES[candidate.driver] ?? candidate.driver}`,
-            description:
-              error instanceof Error
-                ? error.message
-                : "The provider update command could not be started.",
+            description: failureWords(error, "The provider update command could not be started."),
           }),
         );
       }

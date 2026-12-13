@@ -73,6 +73,7 @@ import type { MatePanelProject } from "./MatePanelPlaces";
 import { projectLine } from "./system";
 import { ZeropsGitPanel } from "./ZeropsGitPanel";
 import { ZeropsMateVerb } from "./ZeropsMateCard";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 /** One identity for "nothing changed", so an idle probe reports the same value twice. */
 const EMPTY_CHANGED: ReadonlyArray<GitChangedFile> = [];
@@ -168,9 +169,7 @@ function RepositoryPullAction({
         <p role="alert" className="text-body text-status-failed">
           {typeof pull.error === "string"
             ? pull.error
-            : pull.error instanceof Error
-              ? pull.error.message
-              : "Could not update from main."}
+            : failureWords(pull.error, "Could not update from main.")}
         </p>
       )}
     </div>
