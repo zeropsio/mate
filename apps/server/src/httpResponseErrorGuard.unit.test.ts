@@ -11,7 +11,7 @@ type Server = Parameters<typeof holdRequestsUntilServing>[0];
 
 /**
  * The raw server as NodeHttpServer sees it, in memory: Effect's placeholder attaches before the
- * server listens and answers 503 only while it is the one request listener, as Effect 4.1.5 does.
+ * server listens and answers 503 only while it is the one request listener, as Effect's NodeHttpServer does.
  */
 const nodeServer = () => {
   const server = Object.assign(new NodeEvents.EventEmitter(), { listening: false });

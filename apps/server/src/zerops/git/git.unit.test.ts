@@ -108,11 +108,13 @@ const makeInnerSpawner = (options?: {
         const current = yield* Ref.updateAndGet(inFlight, (n) => n + 1);
         yield* Ref.update(peak, (n) => Math.max(n, current));
         yield* Effect.addFinalizer(() => Ref.update(inFlight, (n) => n - 1));
+        const exitCode = (
+          options?.hold === undefined ? Effect.void : Deferred.await(options.hold)
+        ).pipe(Effect.as(ChildProcessSpawner.ExitCode(options?.exitCode ?? 0)));
         return ChildProcessSpawner.makeHandle({
           pid: ChildProcessSpawner.ProcessId(1),
-          exitCode: (options?.hold === undefined ? Effect.void : Deferred.await(options.hold)).pipe(
-            Effect.as(ChildProcessSpawner.ExitCode(options?.exitCode ?? 0)),
-          ),
+          exitCode,
+          exitStatus: Effect.map(exitCode, (code) => ({ _tag: "Exited" as const, code })),
           isRunning: Effect.succeed(false),
           kill: () => Effect.void,
           unref: Effect.succeed(Effect.void),

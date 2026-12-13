@@ -1,5 +1,5 @@
 diff --git a/dist/reactivity/Atom.d.ts b/dist/reactivity/Atom.d.ts
-index 1c200d4..da8e477 100644
+index 389dcee..7b1d8d5 100644
 --- a/dist/reactivity/Atom.d.ts
 +++ b/dist/reactivity/Atom.d.ts
 @@ -158,6 +158,13 @@ export interface AtomContext {
@@ -17,18 +17,18 @@ index 1c200d4..da8e477 100644
      refresh<A>(this: AtomContext, atom: Atom<A>): void;
      refreshSelf(this: AtomContext): void;
 diff --git a/dist/reactivity/Atom.js b/dist/reactivity/Atom.js
-index 8ab133b..51a2fec 100644
+index 82a4967..c2c6352 100644
 --- a/dist/reactivity/Atom.js
 +++ b/dist/reactivity/Atom.js
 @@ -21,7 +21,6 @@ import * as Exit from "../Exit.js";
  import * as Fiber from "../Fiber.js";
- import { constant, constTrue, constVoid, dual, pipe } from "../Function.js";
+ import { constant, constTrue, constVoid, dual } from "../Function.js";
  import { PipeInspectableProto } from "../internal/core.js";
 -import { getStackTraceLimit } from "../internal/stackTraceLimit.js";
  import * as Layer from "../Layer.js";
  import * as MutableHashMap from "../MutableHashMap.js";
  import * as Option from "../Option.js";
-@@ -818,7 +817,7 @@ export const withEquality = /*#__PURE__*/dual(2, (self, equals) => Object.assign
+@@ -819,7 +818,7 @@ export const withEquality = /*#__PURE__*/dual(2, (self, equals) => Object.assign
   */
  export const withLabel = /*#__PURE__*/dual(2, (self, name) => Object.assign(Object.create(Object.getPrototypeOf(self)), {
    ...self,
@@ -37,7 +37,7 @@ index 8ab133b..51a2fec 100644
  }));
  // Formatting `error.stack` is slow on some engines (e.g. Hermes), so defer it
  // until the location is read.
-@@ -1558,7 +1557,7 @@ export const serializable = /*#__PURE__*/dual(2, (self, options) => {
+@@ -1552,7 +1551,7 @@ export const serializable = /*#__PURE__*/dual(2, (self, options) => {
    const codecJson = Schema.toCodecJson(options.schema);
    return Object.assign(Object.create(Object.getPrototypeOf(self)), {
      ...self,
@@ -47,10 +47,10 @@ index 8ab133b..51a2fec 100644
        key: options.key,
        encode: Schema.encodeSync(codecJson),
 diff --git a/dist/reactivity/AtomRegistry.js b/dist/reactivity/AtomRegistry.js
-index 82d9f58..e2e90a1 100644
+index d73b22d..89f5360 100644
 --- a/dist/reactivity/AtomRegistry.js
 +++ b/dist/reactivity/AtomRegistry.js
-@@ -510,6 +510,7 @@ class NodeImpl {
+@@ -533,6 +533,7 @@ class NodeImpl {
      this.observedChildren += delta;
      if (observed !== this.isObserved) {
        this.observedChanged(delta);
@@ -58,7 +58,7 @@ index 82d9f58..e2e90a1 100644
      }
    }
    observedChanged(delta) {
-@@ -770,6 +771,7 @@ class NodeImpl {
+@@ -793,6 +794,7 @@ class NodeImpl {
      this.listeners.add(listener);
      if (!observed) {
        this.observedChanged(1);
@@ -66,7 +66,7 @@ index 82d9f58..e2e90a1 100644
      }
      return () => {
        if (this.listeners.delete(listener) && !this.isObserved) {
-@@ -809,6 +811,24 @@ const LifetimeProto = {
+@@ -832,6 +834,24 @@ const LifetimeProto = {
      this.finalizers ??= [];
      this.finalizers.push(f);
    },
@@ -91,7 +91,7 @@ index 82d9f58..e2e90a1 100644
    get(atom) {
      if (this.disposed) {
        return this.node.registry.get(atom);
-@@ -928,6 +948,7 @@ const LifetimeProto = {
+@@ -951,6 +971,7 @@ const LifetimeProto = {
    },
    dispose() {
      this.disposed = true;
@@ -99,7 +99,7 @@ index 82d9f58..e2e90a1 100644
      if (this.finalizers === undefined) {
        return;
      }
-@@ -947,6 +968,7 @@ const makeLifetime = node => {
+@@ -970,6 +991,7 @@ const makeLifetime = node => {
    get.isFn = false;
    get.disposed = false;
    get.finalizers = undefined;
@@ -108,10 +108,10 @@ index 82d9f58..e2e90a1 100644
    get.reads = new Set();
    get.failure = noFailure;
 diff --git a/dist/rpc/RpcClient.d.ts b/dist/rpc/RpcClient.d.ts
-index 57fa62c..a18d96f 100644
+index 8bfbf4f..8a7f78f 100644
 --- a/dist/rpc/RpcClient.d.ts
 +++ b/dist/rpc/RpcClient.d.ts
-@@ -308,6 +308,13 @@ export declare const makeProtocolSocket: (options?: {
+@@ -310,6 +310,13 @@ export declare const makeProtocolSocket: (options?: {
       * @since 4.0.3
       */
      readonly onPingTimeout?: Effect.Effect<void> | undefined;
@@ -125,7 +125,7 @@ index 57fa62c..a18d96f 100644
  }) => Effect.Effect<Protocol["Service"], never, Scope.Scope | RpcSerialization.RpcSerialization | Socket.Socket>;
  /**
   * Provides a client `Protocol` backed by the current `Socket` and
-@@ -344,6 +351,13 @@ export declare const layerProtocolSocket: (options?: {
+@@ -348,6 +355,13 @@ export declare const layerProtocolSocket: (options?: {
       * @since 4.0.3
       */
      readonly onPingTimeout?: Effect.Effect<void> | undefined;
@@ -140,10 +140,10 @@ index 57fa62c..a18d96f 100644
  /**
   * Creates a client `Protocol` backed by a pool of workers, routing RPC requests
 diff --git a/dist/rpc/RpcClient.js b/dist/rpc/RpcClient.js
-index 6b05daf..f2173d6 100644
+index 2fdde7e..8098fa7 100644
 --- a/dist/rpc/RpcClient.js
 +++ b/dist/rpc/RpcClient.js
-@@ -869,6 +869,9 @@ export const makeProtocolSocket = options => Protocol.make(Effect.fnUntraced(fun
+@@ -940,6 +940,9 @@ export const makeProtocolSocket = options => Protocol.make(Effect.fnUntraced(fun
        } = yield* socket.reader;
        currentError = undefined;
        connected = true;
@@ -153,7 +153,7 @@ index 6b05daf..f2173d6 100644
        if (Option.isSome(hooks)) {
          yield* hooks.value.onConnect;
        }
-@@ -935,6 +938,7 @@ const makePinger = /*#__PURE__*/Effect.fnUntraced(function* (writePing, options)
+@@ -1017,6 +1020,7 @@ const makePinger = /*#__PURE__*/Effect.fnUntraced(function* (writePing, options)
    const interval = options?.pingInterval ?? "5 seconds";
    const timeoutMillis = Duration.toMillis(options?.pingTimeout ?? interval);
    let lastSeen = clock.currentTimeMillisUnsafe();
@@ -161,7 +161,7 @@ index 6b05daf..f2173d6 100644
    let awaitingResponse = false;
    const latch = Latch.makeUnsafe();
    const onFrame = () => {
-@@ -948,7 +952,13 @@ const makePinger = /*#__PURE__*/Effect.fnUntraced(function* (writePing, options)
+@@ -1030,7 +1034,13 @@ const makePinger = /*#__PURE__*/Effect.fnUntraced(function* (writePing, options)
    yield* Effect.suspend(() => {
      // A late tick must send a ping before it can declare the connection silent.
      // Keep the timeout measured from the last frame, including for custom timeouts.
