@@ -26,7 +26,10 @@ import {
   type RollbackList,
 } from "~/components/zerops/review/ZeropsReleaseReview";
 import type { ReleaseProgress, ReleaseValueWrite } from "~/zerops/releaseSheet.logic";
+import { ChangeSiteTiles } from "~/components/zerops/addresses/ChangeSiteTiles";
+import { organizationEvidence } from "./add-mate.fixtures";
 import type { ChangeReviewStageProps } from "./change-review.fixtures";
+import type { EvidenceFixture } from "./mount";
 import type states from "./release-review.states";
 import { rollbackCommitFacts } from "./rollback.fixtures";
 import { minutesAgo, NOW } from "./time.fixtures";
@@ -310,7 +313,10 @@ const PLANT = {
   tag: "v0.4.2",
   fixer: "Lark",
   reader: PLANT_READER,
-  stageSite: { url: "https://stage.plantshop.example" },
+  sites: releaseSites("stage", [
+    ["web", "stage.plantshop.example"],
+    ["api", "api.stage.plantshop.example"],
+  ]),
   rows: PLANT_ROWS,
   services: ["web", "api"],
   replaces: { kind: "release", tag: "v0.4.1" },
@@ -399,6 +405,36 @@ const job57 = (service: string, state: HqJob["state"], over: Partial<HqJob> = {}
   ...over,
 });
 
+/** A release's service links as its sheet's title row draws them (`ReleaseSites`). */
+function releaseSites(
+  place: "stage" | "production",
+  parts: ReadonlyArray<readonly [name: string, host: string]>,
+) {
+  return (
+    <ChangeSiteTiles
+      sites={{
+        place,
+        changed: parts.map(([name, host]) => ({
+          key: name,
+          name,
+          mark: "running",
+          words: "Running",
+          address: { url: `https://${host}`, host, groupId: "beviro" },
+        })),
+        unchanged: [],
+      }}
+    />
+  );
+}
+const BEVIRO_NEXT = releaseSites("stage", [
+  ["app", "app-3847-3000.prg1.zerops.app"],
+  ["api", "api-3847-8080.prg1.zerops.app"],
+]);
+const BEVIRO_LIVE = releaseSites("production", [
+  ["app", "beviro.app"],
+  ["api", "api.beviro.app"],
+]);
+
 function Release({
   outcome = OFFERED,
   press = IDLE,
@@ -408,6 +444,9 @@ function Release({
 }: ReleaseSheet["props"]) {
   return (
     <ReleaseReviewView
+      sites={
+        outcome.kind === "released" || outcome.kind === "superseded" ? BEVIRO_LIVE : BEVIRO_NEXT
+      }
       onOpenChange={onOpenChange}
       fixer="Juno"
       project={BEVIRO}
@@ -1099,21 +1138,26 @@ export const releaseReviewFixtures = {
   ...(Object.fromEntries(
     RELEASE_SHEETS.map((sheet) => [
       sheet.id,
+      // Its service tiles open beside the conversation through the viewer's session.
       {
-        sheet:
-          sheet.id === "release-reading-project" ? (
-            <ReleaseReadingView
-              kind="release"
-              onClose={noop}
-              project={{ ...BEVIRO, name: undefined, board: null }}
-              titleId="release-reading-project"
-            />
-          ) : (
-            <Release {...sheet.props} />
-          ),
+        kind: "evidence",
+        evidence: organizationEvidence,
+        props: {
+          sheet:
+            sheet.id === "release-reading-project" ? (
+              <ReleaseReadingView
+                kind="release"
+                onClose={noop}
+                project={{ ...BEVIRO, name: undefined, board: null }}
+                titleId="release-reading-project"
+              />
+            ) : (
+              <Release {...sheet.props} />
+            ),
+        },
       },
     ]),
-  ) as Record<(typeof RELEASE_SHEETS)[number]["id"], ChangeReviewStageProps>),
+  ) as Record<(typeof RELEASE_SHEETS)[number]["id"], EvidenceFixture<ChangeReviewStageProps>>),
   rollback: { sheet: <Rollback /> },
   "rollback-comparing": {
     sheet: <Rollback comingBack={{ state: "reading" }} leaving={{ state: "reading" }} />,
@@ -1156,4 +1200,4 @@ export const releaseReviewFixtures = {
       />
     ),
   },
-} satisfies Record<ReleaseId, ChangeReviewStageProps>;
+} satisfies Record<ReleaseId, ChangeReviewStageProps | EvidenceFixture<ChangeReviewStageProps>>;

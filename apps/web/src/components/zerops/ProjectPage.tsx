@@ -14,6 +14,7 @@ import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState, type ReactNode } from "react";
 import { useProjection } from "~/zerops/accountData";
+import { useNextReleaseLinks } from "./place/NextReleaseLinks";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useAddAutomatedMates, useAddMate } from "~/zerops/newMate";
@@ -32,11 +33,7 @@ import { useOpenAddStage } from "~/zerops/placeSheet";
 import { useProjectName } from "~/zerops/projectDoor";
 import { unreadFlowWords, type UnreadFlowWords } from "~/zerops/hqRead.logic";
 import { NO_MATE_ROWS, rowName } from "~/zerops/mateRowFallback";
-import {
-  orgMateRows,
-  projectMainPreviews,
-  projectMates,
-} from "@t3tools/client-runtime/data/projections/mate";
+import { orgMateRows, projectMates } from "@t3tools/client-runtime/data/projections/mate";
 import type { HqNavigationRead, AppEnvironmentsRead } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
@@ -286,12 +283,7 @@ function useProjectPageFacts(
 ): ProjectPageFacts {
   const deployments = useStopDeploymentsShown();
   const environments = flow?.environments ?? NO_ENVIRONMENTS;
-  const orgId = useAccountOrgId();
-  const mainPreviews = useProjection(
-    projectMainPreviews,
-    orgId === null ? null : { orgId, groupId },
-    NO_MAIN_PREVIEWS,
-  );
+  const nextRelease = useNextReleaseLinks(groupId, null);
   const { workAnswer, workRows } = useApplicationPlaces(groupId);
   const release = useReleaseOffer(groupId, flow?.productionRelease);
   const { withheldNotice } = useWithheldStops(environments);
@@ -350,7 +342,7 @@ function useProjectPageFacts(
     ),
     repos: flow?.repos,
     environments,
-    mainPreviews,
+    nextRelease,
     slots,
     release,
     addingBlocked: creationsBlocked.has(groupId),
@@ -478,7 +470,6 @@ function useAutomatedMateNames(groupId: string): ReadonlyArray<string> {
   );
 }
 
-const NO_MAIN_PREVIEWS = Atom.make<ReturnType<typeof projectMainPreviews.derive>>(undefined);
 const NO_MATES = Atom.make<ReturnType<typeof projectMates.derive>>(undefined);
 
 /**

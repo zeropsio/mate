@@ -5,10 +5,12 @@ import { Card } from "~/components/ui/card";
 import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import {
-  MateMainSitesLine,
-  MateMainSitesList,
-  useMateMainSites,
-} from "~/components/zerops/place/MateMainSites";
+  MateNextReleaseBarLine,
+  MateNextReleaseBody,
+  MateNextReleaseList,
+  showsNextRelease,
+  useNextReleaseLinks,
+} from "~/components/zerops/place/NextReleaseLinks";
 import { PlaceDoors } from "~/components/zerops/place/PlaceDoors";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { OverviewMateCard } from "~/components/zerops/system/MateCard";
@@ -33,15 +35,16 @@ function Surface({ title, children }: { readonly title: string; readonly childre
 }
 
 /**
- * A Mate's own links where each surface shows them, from one answer (`mateMainSitesOf`): its card's
- * Sites on the project page, its page's Addresses, its card in the app bar.
+ * A Mate's one link, the next release, where each surface shows it, from one answer
+ * (`nextReleaseLinksOf`): its card's Sites on the project page, its page's Addresses, its card in
+ * the app bar.
  */
 function MateLinks() {
-  const sites = useMateMainSites(groupId, mateProjectId).sites;
+  const links = useNextReleaseLinks(groupId, mateProjectId);
   return (
     <div className="grid grid-cols-3 items-start gap-10 p-8">
       <Surface title="Project page · its card's Sites">
-        <ul className="grid w-80">
+        <ul className="grid w-96">
           <OverviewMateCard
             doors={<PlaceDoors look="card" name={name} sites={{ groupId, mateProjectId }} />}
             face={<MateFace size={32} state="idle" tint="violet" />}
@@ -51,18 +54,26 @@ function MateLinks() {
             time={null}
           />
         </ul>
+        {/* Its Sites as they open: what the popover over the card shows. */}
+        <Card size="sm">
+          <MateNextReleaseBody groupId={groupId} links={links} />
+        </Card>
       </Surface>
       <Surface title="Its page">
         <Section title="Addresses">
           <Card size="sm">
-            <MateMainSitesList groupId={groupId} mateProjectId={mateProjectId} />
+            <MateNextReleaseList groupId={groupId} mateProjectId={mateProjectId} />
           </Card>
         </Section>
       </Surface>
       <Surface title="App bar · its card">
         <AppBarView
           {...harnessAppBar({ mate: { name, tint: "violet", state: "idle" } })}
-          mateLine={sites === undefined ? undefined : <MateMainSitesLine sites={sites} />}
+          mateLine={
+            showsNextRelease(links) ? (
+              <MateNextReleaseBarLine groupId={groupId} links={links} />
+            ) : undefined
+          }
           onSettings={nothing}
           open="mate"
         />

@@ -1,19 +1,19 @@
 /**
- * Where a change runs right now, part by part: the one answer its card's line and its tiles read.
- * Its Draft's dev copies before Accept and after newer work, its preview after a passing Accept
- * (whichever HQ's `open` says, never both; from an HQ that names no `open`, its dev copies until
- * it has an Accepted version), once merged its main's previews, never its deleted preview, and once
- * released Production (`productionSites`). A part opens only where it runs the change's code now:
- * one that builds, did not build, or (a main's preview) still runs an older main, offers nothing
- * to open, so no tile points at something not built yet. The parts come from its Mate's runs
- * report (zcp `docs/spec-mate.md` §2.8e); a preview's are those the change changed and those that
- * run as on main beside them (`caller`). Its card and its sheet list them, each opening where
+ * Where a change runs right now, part by part: the one answer its card's tiles read. Its Draft's
+ * dev copies before Accept and after newer work, its preview after a passing Accept (whichever
+ * HQ's `open` says, never both; from an HQ that names no `open`, its dev copies until it has an
+ * Accepted version), once merged its main's previews, never its deleted preview, and once released
+ * Production (`placeSites`). A part opens only where it runs the change's code now: one that
+ * builds, did not build, or (a main's preview) still runs an older main, offers nothing to open,
+ * so no tile points at something not built yet. The parts come from its Mate's runs report (zcp
+ * `docs/spec-mate.md` §2.8e); a preview's are those the change changed and those that run as on
+ * main beside them (`caller`). Its card and its sheet list them by service, each opening where
  * every address opens, where opening an asleep one wakes it. A Mate's own main's previews are
- * judged the same way, against main's head (`mateMainSites`).
+ * judged the same way, against main's head (`mateMainSites`): with a Stage's doors
+ * (`placeSites`), what the next release's links open.
  */
 import type { HqChange, HqRun } from "@t3tools/shared/hqChanges";
 
-import { PLACE_WORDS } from "./phaseWords.ts";
 import { partName } from "./recipeTier.ts";
 
 /** How a part's run stands, as its mark draws it: serving, asleep, starting up, or not built. */
@@ -22,49 +22,37 @@ export type ChangePartMark = "running" | "asleep" | "busy" | "failed" | "unknown
 /** One part a change runs on: its name, how it stands and where. */
 export interface ChangePart {
   readonly key: string;
-  /** The part as people read it (`partName`). */
+  /** The part as people read it (`partName`): what its tile reads. */
   readonly name: string;
-  /** What its tile reads, where that is not its name: the place, where it is the change's one part. */
-  readonly label?: string;
   readonly mark: ChangePartMark;
   /** How it stands, in words beside its mark; none where nothing reports it. */
   readonly words?: string;
-  /** Where it serves, while it serves the change's code: its Mate's, in its application. */
+  /**
+   * Where it serves, while it serves what is asked of it: in its application, and the Mate whose
+   * conversation opens it beside, where one runs it (a Stage's or Production's has none).
+   */
   readonly address?: {
     readonly url: string;
     readonly host: string;
     readonly groupId: string;
-    readonly mateProjectId: string;
+    readonly mateProjectId?: string | undefined;
   };
 }
 
-/** The place a change runs in: its Draft's dev copy, its preview, main's preview, Production. */
-export type ChangePlace = "draft" | "preview" | "main" | "production";
+/**
+ * The place a part runs in: a Draft's dev copy, a change's preview, a Mate's main's preview, Stage
+ * or Production. Infrastructure, never a tile's word: a tile names its service.
+ */
+export type ChangePlace = "draft" | "preview" | "main" | "stage" | "production";
 
 /**
  * The parts a change runs on, in the place it runs: those it changed, and those it leaves as on
- * main that run beside them (`caller`), which a card offers only on asking. One changed part reads
- * as the place itself; several read by name after the place's word (`lead`).
+ * main that run beside them (`caller`), which a card offers only on asking.
  */
 export interface ChangeSites {
   readonly place: ChangePlace;
-  /** The place's word before several parts' tiles; none where the one part's tile says it. */
-  readonly lead?: string;
   readonly changed: ReadonlyArray<ChangePart>;
   readonly unchanged: ReadonlyArray<ChangePart>;
-}
-
-/** The place's word on its tiles: the one changed part's own tile, or a word before several. */
-export function placedSites(
-  place: ChangePlace,
-  changed: ReadonlyArray<ChangePart>,
-  unchanged: ReadonlyArray<ChangePart>,
-): ChangeSites {
-  const word = PLACE_WORDS[place];
-  const [only] = changed;
-  return changed.length === 1 && only !== undefined
-    ? { place, changed: [{ ...only, label: word }], unchanged }
-    : { place, lead: word, changed, unchanged };
 }
 
 export const CHANGE_SITES_WORDS = {
@@ -93,10 +81,10 @@ const hostOf = (url: string): string | undefined => {
   }
 };
 
-/** Where a part's address belongs: its Mate's, in its application. */
+/** Where a part's address belongs: its application, and the Mate whose conversation opens it. */
 interface PartPlace {
   readonly groupId: string;
-  readonly mateProjectId: string;
+  readonly mateProjectId?: string | undefined;
 }
 
 /**
@@ -128,9 +116,9 @@ function runStanding(run: HqRun, olderMain: boolean): RunStanding {
 
 /**
  * How a main's preview stands against main's head: the one verdict of whether it runs main, which
- * a Mate's own links (`mateMainSites`) and a project's Stage row stand-in (`mainPreviewSites`) read.
+ * a Mate's part of the next release (`mateMainSites`) reads.
  */
-export function mainRunStanding(run: HqRun, mainHeads: ReadonlyMap<string, string>): RunStanding {
+function mainRunStanding(run: HqRun, mainHeads: ReadonlyMap<string, string>): RunStanding {
   return runStanding(run, runsOlderMain(run, [mainHeads.get(run.repo)]));
 }
 
@@ -195,14 +183,15 @@ export function changeSites(
     if (part !== undefined) (run.role === "caller" ? unchanged : changed).push(part);
   }
   if (changed.length + unchanged.length === 0) return undefined;
-  return placedSites(slot === "dev" ? "draft" : slot, changed, unchanged);
+  return { place: slot === "dev" ? "draft" : slot, changed, unchanged };
 }
 
 /**
- * A Mate's own stable place, its main's previews: one tile per part, each judged as a merged
- * change's is (`changeSites`) against main's head, so it opens only while it runs main. Its Drafts'
- * dev copies, its crewmates' copies and its changes' previews are work in progress, each its
- * change's card's to open. None where its runs report names no main's preview.
+ * A Mate's main's previews, where the next release runs in a project with no Stage: one tile per
+ * part, each judged as a merged change's is (`changeSites`) against main's head, so it opens only
+ * while it runs main. Its Drafts' dev copies, its crewmates' copies and its changes' previews are
+ * work in progress, each its change's card's to open. None where its runs report names no main's
+ * preview.
  */
 export function mateMainSites(
   runs: ReadonlyArray<HqRun> | undefined,
@@ -216,21 +205,23 @@ export function mateMainSites(
     const part = runPart(run, mainRunStanding(run, mainHeads), place);
     if (part !== undefined) parts.push(part);
   }
-  return parts.length === 0 ? undefined : placedSites("main", parts, []);
+  return parts.length === 0 ? undefined : { place: "main", changed: parts, unchanged: [] };
 }
 
 /**
- * Production's doors, where a released change runs: one per service, each serving and open to the
- * public (`placeDoors` of its open addresses), opened from its Mate's conversation.
+ * A shared environment's doors, Stage's or Production's: one per service, each serving and open to
+ * the public (`placeDoors` of its open addresses), opened beside the conversation of the Mate it is
+ * shown for, where there is one.
  */
-export function productionSites(
+export function placeSites(
+  place: "stage" | "production",
   doors: ReadonlyArray<{
     readonly serviceId: string;
     readonly service: string;
     readonly url: string;
     readonly host: string;
   }>,
-  change: { readonly appId: string; readonly mateProjectId: string },
+  at: PartPlace,
 ): ChangeSites | undefined {
   if (doors.length === 0) return undefined;
   const parts = doors.map(({ serviceId, service, url, host }): ChangePart => ({
@@ -238,9 +229,9 @@ export function productionSites(
     name: service,
     mark: "running",
     words: CHANGE_SITES_WORDS.running,
-    address: { url, host, groupId: change.appId, mateProjectId: change.mateProjectId },
+    address: { url, host, ...at },
   }));
-  return placedSites("production", parts, []);
+  return { place, changed: parts, unchanged: [] };
 }
 
 /** A service a turn left running, as its report hands it over. */
@@ -266,7 +257,7 @@ export function turnParts(
   services: ReadonlyArray<TurnService>,
   runs: ReadonlyArray<HqRun> | undefined,
   /** The Mate and application it ran for; unknown, its parts offer nothing to open. */
-  place: { readonly groupId: string; readonly mateProjectId: string } | undefined,
+  place: PartPlace | undefined,
 ): ReadonlyArray<ChangePart> {
   return services.flatMap((service): ReadonlyArray<ChangePart> => {
     const run = runs?.find((candidate) => candidate.host === service.hostname);

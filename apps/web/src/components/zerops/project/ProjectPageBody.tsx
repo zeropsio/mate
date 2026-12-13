@@ -21,7 +21,7 @@ import { comingKeyOf } from "~/zerops/projectsInventory";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
 import { Button, InlineButton } from "../../ui/button";
-import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
+import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../../ui/dialog";
 import { Skeleton } from "../../ui/skeleton";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
@@ -47,7 +47,16 @@ import { NextRelease, nextReleaseView, PlaceLine } from "../system";
 import { OverviewAddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
+import type { NextReleaseLinks } from "@t3tools/client-runtime/data/projections/work";
+import {
+  LiveLabel,
+  NextReleaseLabel,
+  NextReleaseStandingWords,
+  NextReleaseTiles,
+} from "../place/NextReleaseLinks";
 import { PlaceDoors } from "../place/PlaceDoors";
+import { placeLineView } from "../system/PlaceLine.logic";
+import { LINK_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { placeSitesOf } from "../place/placeDoors.logic";
 import {
   automatedMatesLine,
@@ -75,8 +84,11 @@ export interface ProjectPageFacts {
   /** Its repositories, as a git place's delivery names them. */
   readonly repos: ZeropsProjectFlow["repos"];
   readonly environments: ReadonlyArray<EnvironmentRow>;
-  /** Its Mates' main's previews (`projectMainPreviews`): a project with no Stage shows them in its place. */
-  readonly mainPreviews: Parameters<typeof missingStageRow>[0]["mainPreviews"];
+  /**
+   * Its next release (`nextReleaseLinksOf`): what its Stage row holds, and in a project with no
+   * Stage its Mates' main's previews, in the stage's place.
+   */
+  readonly nextRelease: NextReleaseLinks;
   /** Its places: what exists, and a slot for each tier that does not (`environmentSlots`). */
   readonly slots: ReadonlyArray<EnvironmentSlotRow>;
   readonly release: ReleaseOffer;
@@ -305,6 +317,34 @@ function ProjectPlaces<T>({
   const productionSlot = useProductionSlot(groupId, facts.productionOffer);
   const { slots } = facts;
   const lineOf = (id: string) => lines.find((line) => line.projectId === id);
+  const openReview = useOpenReview();
+  const openNextRelease = (from: HTMLElement) => openReview({ kind: "release", groupId }, { from });
+  /**
+   * What a calm place holds, in the words every link uses: Production, Live and its version, the
+   * door to that release's sheet; the Stage that follows main, the next release, the door to its
+   * sheet, and what it holds against Live.
+   */
+  const placeSays = (line: PlaceLineData, projectId: string | undefined) => {
+    if (line.dot !== "running" || projectId === undefined) return undefined;
+    const { standing, where } = facts.nextRelease;
+    if (line.kind === "production") {
+      // When it went live, as the line's own version words say it.
+      const [, , moment] = placeLineView(line).addressLine;
+      return standing === undefined || standing.kind === "first" ? undefined : (
+        <LiveLabel
+          groupId={groupId}
+          since={moment === undefined ? undefined : LINK_WORDS.since(moment)}
+          tag={standing.live}
+        />
+      );
+    }
+    return where.kind !== "stage" || where.projectId !== projectId ? undefined : (
+      <>
+        <NextReleaseLabel groupId={groupId} inLine />
+        <NextReleaseStandingWords counted inLine standing={standing} />
+      </>
+    );
+  };
   const nextInput = {
     release: facts.release,
     ready: cardReady(entry.flow),
@@ -425,26 +465,27 @@ function ProjectPlaces<T>({
       const row = missingStageRow({
         name: slot.name,
         adding: facts.addingStage === true,
-        mainPreviews: facts.mainPreviews,
+        nextRelease: facts.nextRelease,
         settingUp: STAGE_SETTING_UP,
         isFor: STAGE_IS_FOR,
       });
+      const runs = row.mates.length > 0;
       return (
-        <PlaceCard data-zerops-place="stage" key="stage">
+        <PlaceCard data-zerops-place={runs ? "next" : "stage"} key="stage">
           <PlaceLine
             density="row"
             line={row.line}
+            onName={runs ? (from) => openNextRelease(from) : undefined}
+            says={
+              runs ? (
+                <NextReleaseStandingWords counted inLine standing={facts.nextRelease.standing} />
+              ) : undefined
+            }
             trailing={
-              row.urls.length > 0 ? (
-                <span className="flex flex-wrap items-center gap-2">
-                  {row.urls.map((url) => (
-                    <InlineButton
-                      key={url}
-                      render={<a href={url} rel="noreferrer" target="_blank" />}
-                    >
-                      {hostOf(url)} ↗
-                    </InlineButton>
-                  ))}
+              runs ? (
+                <span className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+                  {fixVerb(row.line)}
+                  <NextReleaseTiles links={facts.nextRelease} />
                 </span>
               ) : slot.add && row.add ? (
                 <Button
@@ -528,6 +569,7 @@ function ProjectPlaces<T>({
             density="row"
             groupId={groupId}
             line={{ ...line, projectId: environment.id }}
+            says={placeSays(line, projectId)}
             // A line whose Sites door is drawn prints no address: the door opens every one of them.
             sites={placeSitesOf(line, groupId) !== undefined}
             trailing={placeEnd(line)}
@@ -564,6 +606,7 @@ function ProjectPlaces<T>({
                   density="row"
                   groupId={groupId}
                   line={line}
+                  says={placeSays(line, line.projectId)}
                   sites={placeSitesOf(line, groupId) !== undefined}
                   trailing={placeEnd(line)}
                 />
@@ -597,15 +640,6 @@ function PlaceHeld() {
       <Skeleton className="h-4 w-48" />
     </div>
   );
-}
-
-/** An address as people read it: its host. */
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
 }
 
 /** What a stage is for, where the project has none yet. */

@@ -1,29 +1,27 @@
-import { ZeropsUserId } from "@t3tools/contracts";
 import type { HqRun, RepoListEntry } from "@t3tools/shared/hqChanges";
+import type { HqWork } from "@t3tools/shared/hqWork";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
+import {
+  matePlacement,
+  projectApp,
+  projectEvidence,
+  projectFixtureBaseline,
+  projectFixtureEnvironment,
+  projectFixtureOrg,
+  projectFixtureWeb,
+  projectWork,
+  zeropsProject,
+} from "./project-page.fixtures";
 
-/** Lark, the Mate of a made-up plant shop, whose own links are its main's previews. */
+/** Lark, the Mate of a made-up plant shop, whose one link is the next release. */
 export const MATE_LINKS = { groupId: "shop", mateProjectId: "p-lark", name: "Lark" } as const;
 
-type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
-type Baseline = Extract<Commit, { kind: "baseline-commit" }>;
-type Row = Baseline["rows"][number];
-
-const orgId = "mate-links-fixture";
 const at = "2026-12-13T09:00:00Z";
 const hqRevision = { kind: "hq", incarnation: "mate-links-fixture", revision: 1 } as const;
 const MAIN = "a".repeat(40);
 const OLDER = "b".repeat(40);
-
-const baseline = (scope: Baseline["scope"], rows: ReadonlyArray<Row>): Baseline => ({
-  kind: "baseline-commit",
-  scope,
-  generation: 0,
-  via: "hq-stream",
-  members: rows.map(({ id }) => id),
-  rows,
-});
+const STAGE = "shop-stage";
 
 const repo = (name: string): RepoListEntry => ({
   role: "project",
@@ -55,21 +53,64 @@ const devCopy: HqRun = {
   state: "running",
 };
 
-const evidence = (runs: ReadonlyArray<HqRun>): FlowEvidence => ({
-  viewer: {
-    user: { id: ZeropsUserId.make("mate-links-viewer"), email: "viewer@example.test" },
-    activeOrganization: {
-      id: orgId,
-      name: "Acme",
-      membershipId: "mate-links-member",
-      roleCode: "OWNER",
-      canCreateProjects: true,
-    },
+/** HQ's Work on the shop: what is live, and what the next release carries. */
+const work = (live: string | null, carries: ReadonlyArray<string> | null): HqWork => ({
+  phases: { making: [], checked: [], live: null },
+  notStarted: [],
+  release: {
+    candidate: null,
+    carries,
+    gate: carries === null || carries.length === 0 ? "closed" : "open",
+    reason: live === null ? "first-setup" : carries?.length === 0 ? "nothing-new" : null,
+    tag: "v0.1.5",
+    inFlight: null,
+    outside: null,
   },
-  account: {
-    orgId,
+  live: live === null ? null : { tag: live, at: "2026-12-13T12:21:00Z" },
+});
+const AHEAD = work("v0.1.4", ["c:23", "c:26", "c:27"]);
+
+/** The shop's Stage, two services on their own addresses. */
+const deployed = { id: `${STAGE}-build`, name: MAIN.slice(0, 7), source: "GIT" } as const;
+const stageServices = [
+  { ...projectFixtureWeb(STAGE), name: "app", activeAppVersion: deployed },
+  { ...projectFixtureWeb(STAGE), id: `${STAGE}-api`, name: "api", activeAppVersion: deployed },
+];
+const stageRoutings = stageServices.map((service, index) => ({
+  id: `${service.id}-route`,
+  value: {
+    projectId: STAGE,
+    sslEnabled: true,
+    // The platform's own subdomain: it serves once its certificate does.
+    isEditable: false,
+    domains: [
+      {
+        domainName: `${service.name}-3847-${String(3000 + index)}.prg1.zerops.app`,
+        dnsCheckStatus: "OK",
+        sslStatus: "ACTIVE",
+      },
+    ],
+    locations: [{ path: "/", port: 80, serviceStackId: service.id }],
+  },
+}));
+
+const evidence = (runs: ReadonlyArray<HqRun>, answer: HqWork, stage: boolean): FlowEvidence =>
+  projectEvidence({
+    apps: [
+      projectApp(MATE_LINKS.groupId, "Plant shop", {
+        projectIds: [MATE_LINKS.mateProjectId, ...(stage ? [STAGE] : [])],
+        environments: stage ? [projectFixtureEnvironment(STAGE, "stage", "Stage")] : [],
+      }),
+    ],
+    placements: [matePlacement(MATE_LINKS.groupId, MATE_LINKS.mateProjectId, MATE_LINKS.name)],
+    projects: [
+      zeropsProject(MATE_LINKS.mateProjectId, "Lark", ["mate"]),
+      ...(stage ? [zeropsProject(STAGE, "Plant shop Stage")] : []),
+    ],
+    services: stage ? stageServices : [],
+    routings: stage ? stageRoutings : [],
     commits: [
-      baseline(`hq:${orgId}:hq-mate-parts`, [
+      projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-mate-parts`, [
         {
           family: "mateParts",
           id: MATE_LINKS.mateProjectId,
@@ -77,32 +118,57 @@ const evidence = (runs: ReadonlyArray<HqRun>): FlowEvidence => ({
           value: { everSignedIn: {}, runs: { at, runs: [devCopy, ...runs] } },
         },
       ]),
-      baseline(`hq:${orgId}:hq-app-detail:${MATE_LINKS.groupId}`, [
+      projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-app-detail:${MATE_LINKS.groupId}`, [
         {
           family: "hqAppDetail",
           id: `${MATE_LINKS.groupId}/repos`,
           revision: hqRevision,
-          value: { kind: "repos", value: [repo("app"), repo("api")] },
+          value: { kind: "repos", value: [repo("app"), repo("api"), repo("admin")] },
         },
       ]),
+      projectWork(MATE_LINKS.groupId, answer),
+      // The Stage's own services listing: what its addresses are read from.
+      ...(stage
+        ? [
+            projectFixtureBaseline(
+              `zerops:${projectFixtureOrg}:project-services:${STAGE}`,
+              stageServices.map((value) => ({
+                family: "service",
+                id: value.id,
+                value,
+                revision: { kind: "zerops", version: 1 },
+              })),
+            ),
+          ]
+        : []),
     ],
-  },
-});
+  });
 
-const fixture = (runs: ReadonlyArray<HqRun>): EvidenceFixture<Record<string, never>> => ({
+const fixture = (
+  runs: ReadonlyArray<HqRun>,
+  answer: HqWork = AHEAD,
+  stage = false,
+): EvidenceFixture<Record<string, never>> => ({
   kind: "evidence",
   props: {},
-  evidence: evidence(runs),
+  evidence: evidence(runs, answer, stage),
 });
 
+const ONE = [main("app", "appstage", "running")];
+const THREE = [
+  main("app", "appstage", "running"),
+  main("api", "apistage", "running"),
+  main("admin", "adminstage", "building", OLDER),
+];
+
 export const mateLinksFixtures = {
-  "main-running": fixture([main("app", "appstage", "running")]),
+  "main-running": fixture(ONE),
+  "three-parts": fixture(THREE),
   // Main moved on: the preview still serves the older main while it builds the new one.
   "main-building": fixture([main("app", "appstage", "running", OLDER)]),
   "main-failed": fixture([main("app", "appstage", "failed")]),
-  "two-parts": fixture([
-    main("app", "appstage", "running"),
-    main("api", "apistage", "building", OLDER),
-  ]),
-  "no-main": fixture([]),
+  same: fixture(ONE, work("v0.1.4", [])),
+  first: fixture(ONE, work(null, null)),
+  stage: fixture(ONE, AHEAD, true),
+  "no-main": fixture([], work("v0.1.4", [])),
 };

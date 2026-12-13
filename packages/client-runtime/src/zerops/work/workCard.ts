@@ -7,6 +7,7 @@
  * card. A change HQ reports stands at the moment its facts say (`workMoment`), assembled once from
  * HQ's record (`changeWorkProcess`, `changeWork.ts`).
  */
+import { nextReleaseOthers } from "../nextReleaseLinks.ts";
 import { listWords } from "@t3tools/shared/listWords";
 import type { HqChange, HqChangeNext, HqChangePress } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
@@ -581,7 +582,7 @@ export interface WorkChangeRecord {
 
 /** The application's next release, which carries a merged change, and how far its run is. */
 export interface WorkNextRelease {
-  readonly release?: Pick<HqWork["release"], "tag" | "inFlight" | "reason"> | undefined;
+  readonly release?: Pick<HqWork["release"], "tag" | "inFlight" | "reason" | "carries"> | undefined;
   readonly meter?: { readonly done: number; readonly total: number } | null | undefined;
 }
 
@@ -664,6 +665,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   const merging = change.merging === true || record.standing?.change?.kind === "merging";
   const stage = workStage(record.work);
   const release = carryingRelease(record.work, change.nextRelease);
+  const others = nextReleaseOthers(change.nextRelease?.release?.carries, change.number);
   // A check runs where HQ says one does (the Accept's answer, an open build) or one of its parts is
   // under way; with no build at all its one part only waits, and nothing runs.
   // HQ's stage check of a described revision is the Draft's, never an accepted version's check.
@@ -768,6 +770,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
         ...(stage === undefined ? {} : { stage }),
         ...(release === undefined ? {} : { release }),
+        ...(others === undefined ? {} : { others }),
         // HQ's release gate says the application has no Production yet (`first-setup`).
         ...(change.nextRelease?.release?.reason === "first-setup" ? { noProduction: true } : {}),
       };

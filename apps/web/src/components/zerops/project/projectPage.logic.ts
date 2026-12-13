@@ -6,8 +6,12 @@
 import type { AppWorkRead } from "@t3tools/client-runtime/data";
 import type { EnvironmentSlotRow, GroupFlow } from "@t3tools/client-runtime/zerops";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
+import type {
+  NextReleaseLinks,
+  NextReleaseMate,
+} from "@t3tools/client-runtime/data/projections/work";
 import type { ChangePartMark } from "@t3tools/client-runtime/zerops/changeSites";
-import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
+import { LINK_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
@@ -100,7 +104,7 @@ export function mateSpent(
   return spent === undefined || usd === null ? undefined : automatedMateSpent(usd ?? 0);
 }
 
-/** A main's preview as its dot says it, by its mark against main (`mainRunStanding`). */
+/** A main's preview as its dot says it, by its mark against main. */
 const MAIN_PREVIEW_DOT: Readonly<Record<ChangePartMark, PlaceDot>> = {
   running: "running",
   busy: "releasing",
@@ -109,30 +113,27 @@ const MAIN_PREVIEW_DOT: Readonly<Record<ChangePartMark, PlaceDot>> = {
   failed: "failed",
 };
 
-/** A project's main's previews as `projectMainPreviews` answers them. */
-interface MainPreviewsRead {
-  readonly sites: ReadonlyArray<{
-    readonly url: string | undefined;
-    readonly mark: ChangePartMark;
-  }>;
-  readonly failure: { readonly parts: ReadonlyArray<string> } | undefined;
-}
-
 /**
- * The stage row of a project that has no Stage: being set up once its press went; while its
- * Mates' main's previews run (`projectMainPreviews`), those previews with their addresses and no
- * *Add*, as product.md's Stage row says (the agent and the person both called that the stage while
- * the row offered *Add stage*: F06, R3 and R9 of 2026-12-12); what a Stage is for without *Add*
- * while a Mate's report is unread (no site known is not no site); else that, with *Add*.
+ * The stage row of a project that has no Stage: being set up once its press went; while its Mates'
+ * main's previews run the next release (`nextReleaseLinksOf`), the row named Next release, its
+ * Mates' tiles at its end and no *Add*, as product.md's Stage row says (the agent and the person
+ * both called that the stage while the row offered *Add stage*: F06, R3 and R9 of 2026-12-12), a
+ * part that did not build said as the row's trouble; what a Stage is for without *Add* while a
+ * Mate's report is unread (no site known is not no site); else that, with *Add*.
  */
 export function missingStageRow(input: {
   readonly name: string;
   readonly adding: boolean;
-  readonly mainPreviews: MainPreviewsRead | undefined;
+  readonly nextRelease: NextReleaseLinks;
   readonly settingUp: string;
   readonly isFor: string;
-}): { readonly line: PlaceLine; readonly urls: ReadonlyArray<string>; readonly add: boolean } {
-  const { name, adding, mainPreviews } = input;
+}): {
+  readonly line: PlaceLine;
+  /** The Mates whose main's previews run the next release, each a group of tiles. */
+  readonly mates: ReadonlyArray<NextReleaseMate>;
+  readonly add: boolean;
+} {
+  const { name, adding, nextRelease } = input;
   const base = {
     projectId: undefined,
     kind: "stage",
@@ -141,22 +142,33 @@ export function missingStageRow(input: {
     addresses: [],
   } as const;
   if (adding)
-    return { line: { ...base, dot: "releasing", words: [input.settingUp] }, urls: [], add: false };
-  if (mainPreviews === undefined)
-    return { line: { ...base, dot: "none", words: [input.isFor] }, urls: [], add: true };
-  const { sites, failure } = mainPreviews;
-  if (sites.length === 0 && failure === undefined)
-    return { line: { ...base, dot: "none", words: [input.isFor] }, urls: [], add: false };
-  const built = sites.find((site) => site.mark !== "failed");
+    return { line: { ...base, dot: "releasing", words: [input.settingUp] }, mates: [], add: false };
+  const { where } = nextRelease;
+  const mates = where.kind === "mates" ? where.mates : [];
+  if (mates.length === 0)
+    return {
+      line: { ...base, dot: "none", words: [input.isFor] },
+      mates,
+      add: where.kind === "mates" && !where.reading,
+    };
+  const parts = mates.flatMap((mate) => mate.failure?.parts ?? []);
+  const built = mates
+    .flatMap((mate) => mate.sites?.changed ?? [])
+    .find((part) => part.mark !== "failed");
   return {
     line: {
       ...base,
-      dot: failure === undefined ? MAIN_PREVIEW_DOT[built?.mark ?? "unknown"] : "failed",
-      words: [failure === undefined ? MAIN_PREVIEW_WORDS.runs : MAIN_PREVIEW_WORDS.failed(failure)],
-      trouble: failure !== undefined,
+      name: LINK_WORDS.next,
+      dot:
+        parts.length > 0
+          ? "failed"
+          : built === undefined
+            ? "running"
+            : MAIN_PREVIEW_DOT[built.mark],
+      words: parts.length > 0 ? [LINK_WORDS.didntBuild(parts)] : [],
+      trouble: parts.length > 0,
     },
-    // Only those that run main: one still building it opens nothing yet.
-    urls: sites.flatMap((site) => (site.url === undefined ? [] : [site.url])),
+    mates,
     add: false,
   };
 }

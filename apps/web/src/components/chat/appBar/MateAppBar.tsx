@@ -103,7 +103,11 @@ import {
   type MatePopoverGroup,
 } from "./AppBarPopovers";
 import { useMergedGate, useProjectName } from "~/zerops/projectDoor";
-import { MateMainSitesLine, useMateMainSites } from "~/components/zerops/place/MateMainSites";
+import {
+  MateNextReleaseBarLine,
+  showsNextRelease,
+  useNextReleaseLinks,
+} from "~/components/zerops/place/NextReleaseLinks";
 
 /**
  * Where a Mate's pill stands in its header: centred on the header's whole width. Below md the
@@ -528,8 +532,8 @@ export function MateAppBar({
   // The Mate's open Drafts and their branches, as the conversation already holds its application;
   // `undefined` until the application is read, when its Drafts and their standing are.
   const detail = useHeldHqAppDetail(groupId);
-  // Its own stable links, under its name in its card: its main's previews.
-  const mainSites = useMateMainSites(groupId, mate.projectId).sites;
+  // Its one link, under its name in its card: the next release.
+  const nextRelease = useNextReleaseLinks(groupId, mate.projectId);
   const openDrafts = detail.openChanges;
   const drafts = groupId === null ? NO_DRAFTS : openDrafts;
   // Each builder's own piece, from the person's message until it lands, then while its Draft is open.
@@ -741,7 +745,11 @@ export function MateAppBar({
         }
         crewmate={crewmateFace}
         mate={mateBarFace}
-        mateLine={mainSites === undefined ? undefined : <MateMainSitesLine sites={mainSites} />}
+        mateLine={
+          groupId === null || !showsNextRelease(nextRelease) ? undefined : (
+            <MateNextReleaseBarLine groupId={groupId} links={nextRelease} />
+          )
+        }
         matePopover={
           <MatePopover
             groups={listed(groups, draftWordsOf(groupId))}

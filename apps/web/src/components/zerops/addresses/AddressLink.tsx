@@ -21,11 +21,11 @@ export const ADDRESS_LINK_WORDS = {
 export interface AddressPart {
   /** The part's name, for the presses' accessible names. */
   readonly name: string;
-  /** What opening it beside the chat does: opens beside, or wakes and opens. */
+  /** What opening it beside the chat does, for its accessible name: opens beside, or wakes and opens. */
   readonly opens: string;
   /** What the tile shows: how the part stands and its name. */
   readonly face: ReactNode;
-  /** What the tile's tooltip says under what its press does: how the part stands, its host. */
+  /** What the tile's tooltip says: how the part stands and its host, never what its press does. */
   readonly tip: ReactNode;
 }
 
@@ -158,10 +158,7 @@ export function AddressLink({
               }
             />
             <TooltipPopup>
-              <span className="grid gap-0.5">
-                <span>{does}</span>
-                {part.tip}
-              </span>
+              <span className="grid gap-0.5">{part.tip}</span>
             </TooltipPopup>
           </Tooltip>
         }

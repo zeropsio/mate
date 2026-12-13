@@ -1,7 +1,7 @@
 /**
  * The project page's Sites popovers: one place's and one Mate's. A place's lists the addresses
  * `useApplicationAddresses` reads for the project where it runs, each opening in a new tab and
- * copying on its button or on `c`. A Mate's shows its main's previews (`MateMainSitesBody`). They
+ * copying on its button or on `c`. A Mate's shows its next release (`MateNextReleaseBody`). They
  * are read when opened.
  */
 import { ArrowUpRightIcon, CheckIcon, CopyIcon } from "lucide-react";
@@ -18,7 +18,7 @@ import { Text } from "../../ui/text";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
-import { MateMainSitesBody, useMateMainSites } from "./MateMainSites";
+import { MateNextReleaseBody, useNextReleaseLinks } from "./NextReleaseLinks";
 
 const COPIED_MS = 1_200;
 
@@ -56,7 +56,7 @@ export function PlaceSites({
   );
 }
 
-/** One Mate's own stable links: its main's previews. */
+/** One Mate's one link: the next release. */
 export function MateSites({
   groupId,
   mateProjectId,
@@ -98,7 +98,7 @@ function MateSitesOpen({
 }) {
   return (
     <div className="max-w-96">
-      <MateMainSitesBody read={useMateMainSites(groupId, mateProjectId)} />
+      <MateNextReleaseBody groupId={groupId} links={useNextReleaseLinks(groupId, mateProjectId)} />
     </div>
   );
 }

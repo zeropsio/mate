@@ -4,10 +4,9 @@
  * while its newest deploy failed). Every open change of the Mate's application is checked and
  * tried against those previews, so each surface that shows such a change reads this one answer.
  */
-import { listWords } from "@t3tools/shared/listWords";
 import type { HqRun } from "@t3tools/shared/hqChanges";
 
-import { mainRunStanding, type ChangePartMark } from "./changeSites.ts";
+import { LINK_WORDS } from "./phaseWords.ts";
 import { partName } from "./recipeTier.ts";
 
 /** The parts whose main's preview did not build, each by the name people read it by. */
@@ -26,41 +25,9 @@ export function mainPreviewFailure(
   return parts.size === 0 ? undefined : { parts: [...parts] };
 }
 
-/**
- * A part's main's preview, how it stands against main's head (`mainRunStanding`), and the address
- * zcp reports it serves at while it runs main (none while it builds, did not build, or reports none).
- */
-export interface MainPreviewSite {
-  readonly part: string;
-  readonly mark: ChangePartMark;
-  readonly url: string | undefined;
-}
-
-/**
- * The main's previews its Mates' runs reports name: what merged work runs on while the project has
- * no Stage of its own (product.md: each part's stage is its main's preview), with or without a
- * public address (zcp reports a main run without one when its service has none, as R3's and R9's
- * did on 2026-12-12). Read from the runs report alone, never from a service's name; whether each
- * runs main is the one verdict a Mate's own links read too (`mainRunStanding`).
- */
-export function mainPreviewSites(
-  runs: ReadonlyArray<HqRun>,
-  /** Each repository's `main` head as HQ records it, by the repository's name. */
-  mainHeads: ReadonlyMap<string, string>,
-): ReadonlyArray<MainPreviewSite> {
-  return runs.flatMap((run) => {
-    if (run.slot !== "main") return [];
-    const { mark, serves } = mainRunStanding(run, mainHeads);
-    return [{ part: partName(run.part), mark, url: serves ? run.address : undefined }];
-  });
-}
-
+/** Said in the next release's words: a person knows the main's previews as the next release. */
 export const MAIN_PREVIEW_WORDS = {
-  failed: ({ parts }: MainPreviewFailure) => `Main's preview of ${listWords(parts)} didn't build`,
-  /** A Mate whose runs report names no main's preview yet: nothing stable to open. */
-  none: "No main's preview yet",
-  /** Where a project without a Stage runs its merged work. */
-  runs: "Merged work runs on main's preview",
+  failed: ({ parts }: MainPreviewFailure) => `${LINK_WORDS.next}: ${LINK_WORDS.didntBuild(parts)}`,
   /** What "Ask <Mate> to fix it" leaves in its Mate's composer. */
   ask: (failure: MainPreviewFailure) =>
     `${MAIN_PREVIEW_WORDS.failed(failure)}. Find out why and fix it.`,

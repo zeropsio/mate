@@ -83,6 +83,14 @@ One word for each thing:
   **Ask {Mate} to fix it** for whoever's Mate it is. Every surface reads one verdict, `mainPreviewFailure` in
   client-runtime's `zerops/mainPreview.ts`.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
+- **Next release**, **Live** — what a link to the running app opens, named by what it holds. A change's tiles
+  carry only its services' names, since its card's lit stop says where it is. **Next release** is everything
+  merged and not live: the label, a press to the release's sheet, then a tile per service; beside it only
+  **Same as live** or **Not live yet**, and on the project page "N merged since" the live version. **Live** is
+  Production by its version, a press to that release's sheet. Draft, Preview, main's preview and Stage are
+  never a link's word: they name places only where places are managed. A merged change's card says **In the
+  next release with N others**. A tile's tooltip says how its service stands and its address, never what the
+  press does. One owner: `LINK_WORDS` in client-runtime's `zerops/phaseWords.ts`.
 - **sign in**, **signed in**, **sign out** — never log in, logged in or log out.
 - **change** — a Draft becomes a change for review when its first version passes Accept. Name a change by its title.
   A change that reached main is **merged**. Its merge says **Adds this change to main**. Squash and commit counts
@@ -161,7 +169,9 @@ Source words and the product words that replace them:
   **{Mate}'s vault**, "only {Mate} can read", a name never said of Shared or of an app's vault
 - environment variables, Plain / Sensitive → **vault values**; sensitive: **hidden**
 - control plane (product name) → **Zerops Mate**
-- stage half of a dev/stage pair, appstage → **main's preview**
+- stage half of a dev/stage pair, appstage → **main's preview**; as a link's word → **Next release**
+- Draft, Preview, Stage, Production as a link's word → the service's name on a change's tile; **Next release**;
+  **Live**
 - deploying a crewmate's work → **Deploy to {host}**
 - group stage project → **Stage**
 - a Mate's recipe proposal, recipe, import files → **setup files**

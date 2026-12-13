@@ -43,7 +43,7 @@ import {
   type ReviewPress,
 } from "@t3tools/client-runtime/zerops";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
-import { ArrowUpRightIcon, ChevronRightIcon, CircleCheckIcon, GlobeIcon } from "lucide-react";
+import { ChevronRightIcon, CircleCheckIcon, GlobeIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { Input } from "~/components/ui/input";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -76,6 +76,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { keyRenewPress, NOT_RENEWING } from "~/zerops/renewDeployKey.logic";
 import { useOpenReview, type ReviewTarget } from "~/zerops/review";
 import { ZeropsReadFailure } from "../ZeropsReadFailure";
+import { ReleaseSites } from "../place/NextReleaseLinks";
 
 import { ZeropsChangeReview } from "./ZeropsChangeReview";
 import {
@@ -177,6 +178,7 @@ export function ZeropsReleaseReview({
           onClose={onClose}
           onOpenChange={onOpenChange}
           project={project}
+          tag={target.tag}
           titleId={shownTitleId}
         />
       )}
@@ -249,11 +251,18 @@ function ReleaseData({
   ...props
 }: ReleaseSheetDataProps & { readonly project: ReleaseSheetProject }) {
   const openReview = useOpenReview();
+  const data = useReleaseSheetData(props);
   return (
     <ReleaseReviewView
-      {...useReleaseSheetData(props)}
+      {...data}
       onRollBack={(tag) => openReview({ kind: "rollback", groupId: props.flow.groupId, tag })}
       project={project}
+      sites={
+        <ReleaseSites
+          groupId={props.flow.groupId}
+          wentOut={data.outcome.kind === "released" || data.outcome.kind === "superseded"}
+        />
+      }
     />
   );
 }
@@ -393,8 +402,11 @@ export interface ReleaseReviewViewProps {
   readonly comparisonFailure?:
     | { readonly reason: string; readonly again?: (() => void) | undefined }
     | undefined;
-  /** Stage's site, where the changes ran before they go out. */
-  readonly stageSite?: { readonly url: string } | undefined;
+  /**
+   * Under its title, its service links (`ReleaseSites`): the next release's while it is offered or
+   * on its way, Production's once it went out.
+   */
+  readonly sites?: ReactNode;
   /** Who reads the sheet: the release's steps are theirs or another's. */
   readonly reader: ProcessReader;
   readonly tag: string;
@@ -713,14 +725,8 @@ function ReleaseCommitRow({
   );
 }
 
-/** Stage's result for what goes out, at the fold's label: ✓ where it ran all of it, and its site. */
-function StageMark({
-  rows,
-  site,
-}: {
-  readonly rows: ReadonlyArray<ReviewReleaseRow>;
-  readonly site: { readonly url: string } | undefined;
-}) {
+/** Stage's result for what goes out, at the fold's label: ✓ where it ran all of it. */
+function StageMark({ rows }: { readonly rows: ReadonlyArray<ReviewReleaseRow> }) {
   const onStage = rows.filter((row) => row.stage === "on-stage").length;
   const words = RELEASE_SHEET_WORDS;
   return (
@@ -739,23 +745,6 @@ function StageMark({
         </TooltipTrigger>
         <TooltipPopup>{words.onStage(onStage, rows.length)}</TooltipPopup>
       </Tooltip>
-      {site === undefined ? null : (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                aria-label={words.openStage}
-                render={<a href={site.url} rel="noreferrer" target="_blank" />}
-                size="icon-xs"
-                variant="ghost-muted"
-              />
-            }
-          >
-            <ArrowUpRightIcon aria-hidden="true" />
-          </TooltipTrigger>
-          <TooltipPopup>{words.openStage}</TooltipPopup>
-        </Tooltip>
-      )}
     </Text>
   );
 }
@@ -990,6 +979,8 @@ interface StoppedStep {
  */
 function ReleaseSheet(props: {
   readonly project: ReleaseSheetProject;
+  /** Under its title, its service links (`ReleaseSites`). */
+  readonly sites?: ReactNode;
   readonly tag: string;
   readonly outcome: ReleaseOutcome;
   readonly replaces: ReleaseReplaces;
@@ -1061,6 +1052,7 @@ function ReleaseSheet(props: {
       lead={
         props.replaces.kind === "release" ? <RunsThen version={props.replaces.tag} /> : undefined
       }
+      sites={props.sites}
       card={
         props.alone !== undefined ? undefined : (
           <div className="grid min-w-0 gap-4 pt-2">
@@ -1367,6 +1359,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   return (
     <ReleaseSheet
       project={props.project}
+      sites={props.sites}
       before={
         lacking.length === 0 && values === undefined ? null : (
           <ReleaseValues
@@ -1423,11 +1416,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     >
       {!listsOut ? null : (
         <WhatGoesOut
-          action={
-            !props.hasStage || rows.length === 0 ? undefined : (
-              <StageMark rows={rows} site={props.stageSite} />
-            )
-          }
+          action={!props.hasStage || rows.length === 0 ? undefined : <StageMark rows={rows} />}
           count={props.changesPending === true ? undefined : String(rows.length)}
           outcome={outcome}
         >

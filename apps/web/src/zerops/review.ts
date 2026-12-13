@@ -26,8 +26,11 @@ export type ReviewTarget =
       /** How long its Mate's run worked to build it, where the conversation that opened it knows. */
       readonly builtMs?: number | undefined;
     }
-  /** What production would get from main: the next release. */
-  | { readonly kind: "release"; readonly groupId: string }
+  /**
+   * What production would get from main: the next release; with a `tag`, a release HQ made, its
+   * own sheet (what went out, when, Roll back…), as Live's door opens the live one.
+   */
+  | { readonly kind: "release"; readonly groupId: string; readonly tag?: string | undefined }
   /** Production back to an earlier release, named by its tag. */
   | { readonly kind: "rollback"; readonly groupId: string; readonly tag: string }
   /** A Board task, by HQ's id of it, in its application: its sheet over whatever page is open. */
@@ -111,7 +114,9 @@ export function reviewTargetKey(target: ReviewTarget): string {
     case "change":
       return `change:${target.groupId}#${String(target.number)}`;
     case "release":
-      return `release:${target.groupId}`;
+      return target.tag === undefined
+        ? `release:${target.groupId}`
+        : `release:${target.groupId}:${target.tag}`;
     case "rollback":
       return `rollback:${target.groupId}:${target.tag}`;
     case "task":

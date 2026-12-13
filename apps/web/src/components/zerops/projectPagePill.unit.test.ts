@@ -37,35 +37,46 @@ it("MN508: A place's or a change's page with no current Mate stands the project'
   }
 });
 
-// witness: apps/web/src/components/zerops/project/projectPage.logic.ts |   if (mainPreviews === undefined) →   if (mainPreviews === undefined || mainPreviews.failure === undefined)
-it("MN-STAGE-MAIN: A project with no Stage whose Mate's main's preview runs shows that preview's address in the stage's place and offers no Add stage; with none it offers Add stage, and one that did not build is said as trouble; breaks: the page offers Add stage while the Mate tells the person the app runs on its stage", () => {
-  const words = { name: "stage", adding: false, settingUp: "setting up", isFor: "for" };
-  const url = "https://appstage-3cde-3000.prg1.zerops.app";
-  const runs = missingStageRow({
-    ...words,
-    mainPreviews: { sites: [{ url, mark: "running" }], failure: undefined },
+const site = (mark: "running" | "failed") => ({
+  place: "main" as const,
+  changed: [{ key: "appstage", name: "app", mark }],
+  unchanged: [],
+});
+const mate = (mark: "running" | "failed") => ({
+  mateProjectId: "lark",
+  name: "Lark",
+  runs: true,
+  sites: site(mark),
+  failure: mark === "failed" ? { parts: ["app"] } : undefined,
+});
+const nextRelease = (
+  mates: ReadonlyArray<ReturnType<typeof mate>>,
+  reading = false,
+): Parameters<typeof missingStageRow>[0]["nextRelease"] => ({
+  standing: undefined,
+  where: { kind: "mates", reading, mates },
+});
+const words = { name: "stage", adding: false, settingUp: "setting up", isFor: "for" };
+
+// witness: apps/web/src/components/zerops/project/projectPage.logic.ts |   if (mates.length === 0) →   if (mates.length === 0 || mates.every((mate) => mate.failure === undefined))
+it("MN-STAGE-MAIN: A project with no Stage whose Mates' main's previews run the next release names that row Next release, with their tiles and no Add stage; with none it offers Add stage, and one that did not build is said as trouble; breaks: the page offers Add stage while the Mate tells the person the app runs on its stage", () => {
+  expect(missingStageRow({ ...words, nextRelease: nextRelease([mate("running")]) })).toMatchObject({
+    add: false,
+    mates: [{ name: "Lark" }],
+    line: { name: "Next release", dot: "running", trouble: false },
   });
-  expect(runs).toMatchObject({ add: false, urls: [url], line: { dot: "running", trouble: false } });
-  expect(missingStageRow({ ...words, mainPreviews: undefined })).toMatchObject({
+  expect(missingStageRow({ ...words, nextRelease: nextRelease([]) })).toMatchObject({
     add: true,
-    urls: [],
+    mates: [],
   });
-  expect(
-    missingStageRow({
-      ...words,
-      mainPreviews: { sites: [{ url: undefined, mark: "failed" }], failure: { parts: ["app"] } },
-    }),
-  ).toMatchObject({ add: false, urls: [], line: { dot: "failed", trouble: true } });
+  expect(missingStageRow({ ...words, nextRelease: nextRelease([mate("failed")]) })).toMatchObject({
+    add: false,
+    line: { dot: "failed", trouble: true, words: ["app didn't build"] },
+  });
 });
 
-// witness: apps/web/src/components/zerops/project/projectPage.logic.ts |     return { line: { ...base, dot: "none", words: [input.isFor] }, urls: [], add: false }; →     return { line: { ...base, dot: "none", words: [input.isFor] }, urls: [], add: true };
+// witness: apps/web/src/components/zerops/project/projectPage.logic.ts |       add: where.kind === "mates" && !where.reading, →       add: where.kind === "mates",
 it("MN-STAGE-UNREAD: A project with no Stage whose Mate's runs report is unread offers no Add stage on its stage row, since no main's preview known is not none; breaks: an unlinked Mate's project offers Add stage while its main's preview may run", () => {
-  const row = missingStageRow({
-    name: "stage",
-    adding: false,
-    settingUp: "setting up",
-    isFor: "for",
-    mainPreviews: { sites: [], failure: undefined },
-  });
-  expect(row).toMatchObject({ add: false, urls: [], line: { dot: "none", trouble: false } });
+  const row = missingStageRow({ ...words, nextRelease: nextRelease([], true) });
+  expect(row).toMatchObject({ add: false, mates: [], line: { dot: "none", trouble: false } });
 });

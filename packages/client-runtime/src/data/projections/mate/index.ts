@@ -12,20 +12,13 @@ import type { MateReach } from "@t3tools/shared/mateReach";
 import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts";
 import { recordedMateFace } from "../../../zerops/mateTints.ts";
 import { MATE_WORD } from "../../../zerops/mateWord.ts";
-import {
-  mainPreviewFailure,
-  mainPreviewSites,
-  type MainPreviewFailure,
-  type MainPreviewSite,
-} from "../../../zerops/mainPreview.ts";
-import type { HqRun } from "@t3tools/shared/hqChanges";
+import { mainPreviewFailure, type MainPreviewFailure } from "../../../zerops/mainPreview.ts";
 import { turnParts, type ChangePart, type TurnService } from "../../../zerops/changeSites.ts";
 import { placementsScope, type MatePartsValue } from "../../families/hqNavigation.ts";
 import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
 import { projectsScope } from "../../families/project.ts";
 import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
-import { hqAppDetail, mainHeadsOf } from "../hqAppDetail.ts";
 import { hqMateOverview, hqMatePresence } from "../hqMates.ts";
 import type { MateProjectKey } from "../mateAttention.ts";
 import { mateLink } from "../mateLinks.ts";
@@ -307,47 +300,6 @@ export const projectMates: Projection<ProjectMatesKey, ReadonlyArray<ProjectMate
   keyOf: ({ orgId, groupId }) => `${orgId}/${groupId}`,
   derive: (read, { orgId, groupId }) => projectMatesOf(read.derived(menuTree, orgId), groupId),
   equals: sameValue,
-};
-
-/** A project's main's previews: each as it stands against main, and the parts whose preview did not build. */
-export interface ProjectMainPreviews {
-  readonly sites: ReadonlyArray<MainPreviewSite>;
-  readonly failure: MainPreviewFailure | undefined;
-  /** Some Mate's runs report is unread or never came: no site may mean only that. */
-  readonly unread: boolean;
-}
-
-/**
- * Facts: `project.mates`, each Mate's runs report (`mateParts`), the application's main heads.
- * Question: where do the project's main's previews serve, and does each run main
- * (`mainRunStanding`)? What merged work runs on while the project
- * has no Stage of its own (product.md: each part's stage is its main's preview); read from the runs
- * report alone, never from a service's name. None once every Mate's report is read and names
- * none (or the project has no Mate): only then is the project known to have nowhere to try a change.
- */
-export const projectMainPreviews: Projection<ProjectMatesKey, ProjectMainPreviews | undefined> = {
-  name: "projectMainPreviews",
-  keyOf: ({ orgId, groupId }) => `${orgId}/${groupId}`,
-  derive: (read, key) => {
-    // A Mate whose report is unread claims nothing about main, as `mainPreviewFailed` reads it.
-    const runs: Array<HqRun> = [];
-    let unread = false;
-    for (const { projectId } of read.derived(projectMates, key) ?? []) {
-      if (projectId === null) continue;
-      const parts = read.fact("mateParts", projectId);
-      if (parts.kind !== "known" || parts.value.runs === undefined) unread = true;
-      else runs.push(...parts.value.runs.runs);
-    }
-    const sites = mainPreviewSites(
-      runs,
-      mainHeadsOf(read.derived(hqAppDetail, { orgId: key.orgId, appId: key.groupId })),
-    );
-    const failure = mainPreviewFailure(runs);
-    if (sites.length === 0 && failure === undefined && !unread) return undefined;
-    return { sites, failure, unread };
-  },
-  equals: sameValue,
-  demand: (_read, { groupId }) => [{ family: "hqAppDetail", ownerId: groupId }],
 };
 
 /**

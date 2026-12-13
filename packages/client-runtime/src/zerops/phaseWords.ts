@@ -134,6 +134,33 @@ export const WORK_PLACE_WORDS = {
   unavailable: "unavailable",
 } as const;
 
+/**
+ * What a link to the running app opens, in a person's words: a change's own tiles carry no word
+ * (its card's lit stop says where it is), everything merged and not live is the next release, and
+ * what users have is Live, by its version. The place words above stay where places are managed.
+ */
+export const LINK_WORDS = {
+  next: "Next release",
+  live: "Live",
+  /** Nothing merged since the live version, which follows as a chip. */
+  same: "Same as live",
+  /** No release went live yet: the next one is the first. */
+  first: WORK_PLACE_WORDS.first,
+  /** When the live version went live, after its chip. */
+  since: (moment: string) => `since ${moment}`,
+  /** How many merged changes it holds beyond the live version, which follows as a chip. */
+  ahead: (count: number) => `${String(count)} merged since`,
+  /** A merged change's card: it goes out with the next release, beside the others it holds. */
+  inNext: (others: number | undefined) =>
+    others === undefined || others === 0
+      ? "In the next release"
+      : `In the next release with ${String(others)} ${oneOrMany(others, "other", "others")}`,
+  /** The parts of the next release that did not build. */
+  didntBuild: (parts: ReadonlyArray<string>) => `${listWords(parts)} didn't build`,
+  /** A Mate whose runs report names no part of the next release yet. */
+  nothing: "Nothing merged yet",
+} as const;
+
 export type WorkReleaseSelection = Pick<HqWork["release"], "inFlight" | "tag">;
 
 export const WORK_COUNT_WORDS = {

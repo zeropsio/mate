@@ -30,7 +30,10 @@ type PlaceLineDensity = "compact" | "row" | "header";
  * `density` (default `compact`); `trailing` (`row` only: something at the line's end before its
  * chevron — *Add stage* on a missing stage, a place's Sites and Vault (`PlaceDoors`) — which then
  * stands outside the line's press); `sites` (its Sites door stands at its end, the caller's: the
- * line then prints no address, which is the door's to open — an address is said once).
+ * line then prints no address, which is the door's to open — an address is said once); `says`
+ * (`row` only: what a calm place holds, in the project page's words — Live and its version on
+ * Production, the next release on Stage — in place of its version and facts); `onName` (its name
+ * is a press of its own, where the line opens no page: the next release's door to its sheet).
  */
 export function PlaceLine({
   line,
@@ -38,12 +41,16 @@ export function PlaceLine({
   density = "compact",
   trailing,
   sites = false,
+  says,
+  onName,
 }: {
   readonly line: PlaceLineData;
   readonly groupId?: string | undefined;
   readonly density?: PlaceLineDensity;
   readonly trailing?: ReactNode;
   readonly sites?: boolean;
+  readonly says?: ReactNode;
+  readonly onName?: ((from: HTMLElement) => void) | undefined;
 }) {
   const view = placeLineView(line);
   const { facts } = view;
@@ -74,88 +81,110 @@ export function PlaceLine({
     >
       {view.title}
     </Link>
+  ) : onName !== undefined ? (
+    <InlineButton
+      data-zerops-place-name=""
+      onClick={(event) => {
+        onName(event.currentTarget);
+      }}
+      tone="plain"
+    >
+      {view.title}
+    </InlineButton>
   ) : (
     <span className="shrink-0 font-medium text-foreground" data-zerops-place-name="">
       {view.title}
     </span>
   );
-  const words = (
-    <>
-      {view.pill === undefined ? null : (
-        <Badge className="shrink" data-zerops-place-pill="" tone={view.pill.tone}>
-          <span className="truncate">{view.pill.word}</span>
-        </Badge>
-      )}
-      {header && versionWord === undefined && view.state !== undefined ? (
-        <span className="shrink-0 text-foreground">{view.state}</span>
-      ) : null}
-      {versionWord === undefined ? null : (
-        <>
-          {header ? null : <Sep />}
-          <Tooltip>
-            <TooltipTrigger
-              render={<span className="flex min-w-0 items-center gap-x-1 text-muted-foreground" />}
-            >
-              {/* Narrow, both are cut and neither runs under the line's end: the version keeps
+  const words =
+    says !== undefined && view.pill === undefined ? (
+      // Its presses (Live's, the next release's door) stand over the line's own press, as its
+      // address does.
+      <span
+        className="flex min-w-0 items-center gap-x-1.5 *:data-[slot=inline-button]:relative *:data-[slot=inline-button]:z-10"
+        data-zerops-place-says=""
+      >
+        {says}
+      </span>
+    ) : (
+      <>
+        {view.pill === undefined ? null : (
+          <Badge className="shrink" data-zerops-place-pill="" tone={view.pill.tone}>
+            <span className="truncate">{view.pill.word}</span>
+          </Badge>
+        )}
+        {header && versionWord === undefined && view.state !== undefined ? (
+          <span className="shrink-0 text-foreground">{view.state}</span>
+        ) : null}
+        {versionWord === undefined ? null : (
+          <>
+            {header ? null : <Sep />}
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <span className="flex min-w-0 items-center gap-x-1 text-muted-foreground" />
+                }
+              >
+                {/* Narrow, both are cut and neither runs under the line's end: the version keeps
                   its first characters, then the facts give way. */}
-              <span className="min-w-12 truncate">{versionWord}</span>
-              {versionFacts.length === 0 ? null : (
-                <span className="min-w-0 shrink-2 truncate">{` · ${versionFacts.join(" · ")}`}</span>
-              )}
-            </TooltipTrigger>
-            <TooltipPopup>{[versionWord, ...releaseFacts].join(" · ")}</TooltipPopup>
-          </Tooltip>
-        </>
-      )}
-      {facts.map((fact, index) => (
-        // A narrow row keeps its version and gives up its further facts: cut to nothing they would
-        // leave only their dots, and the place's page says them whole.
-        <span
-          className={cn(
-            "contents",
-            density === "row" && versionWord !== undefined && "@max-md/place:hidden",
-          )}
-          key={`${String(index)}:${fact}`}
-        >
-          {index === 0 && versionWord === undefined ? null : <Sep />}
-          <span className="min-w-0 shrink-2 truncate text-muted-foreground">{fact}</span>
-        </span>
-      ))}
-      {line.clock === undefined ? null : <PlaceClock since={line.clock.since} />}
-      {address === undefined ? null : (
-        <>
-          {header ? <Sep /> : null}
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <InlineButton
-                  aria-label={opensAt(address.host)}
-                  className={cn(
-                    "relative z-10",
-                    // Its slot is the line's end: what runs reads first, and the address closes it.
-                    density === "compact"
-                      ? "@container ms-2 min-w-4 grow basis-0 justify-end"
-                      : density === "row"
-                        ? "ms-auto min-w-0 shrink"
-                        : "min-w-0 shrink",
-                  )}
-                  data-zerops-place-address=""
-                  render={<a href={address.url} rel="noreferrer" target="_blank" />}
-                  tone="muted"
-                />
-              }
-            >
-              <span className={cn("truncate", density === "compact" && "@max-[4rem]:hidden")}>
-                {address.host}
-              </span>
-              <ArrowUpRightIcon aria-hidden="true" />
-            </TooltipTrigger>
-            <TooltipPopup>{opensAt(address.host)}</TooltipPopup>
-          </Tooltip>
-        </>
-      )}
-    </>
-  );
+                <span className="min-w-12 truncate">{versionWord}</span>
+                {versionFacts.length === 0 ? null : (
+                  <span className="min-w-0 shrink-2 truncate">{` · ${versionFacts.join(" · ")}`}</span>
+                )}
+              </TooltipTrigger>
+              <TooltipPopup>{[versionWord, ...releaseFacts].join(" · ")}</TooltipPopup>
+            </Tooltip>
+          </>
+        )}
+        {facts.map((fact, index) => (
+          // A narrow row keeps its version and gives up its further facts: cut to nothing they would
+          // leave only their dots, and the place's page says them whole.
+          <span
+            className={cn(
+              "contents",
+              density === "row" && versionWord !== undefined && "@max-md/place:hidden",
+            )}
+            key={`${String(index)}:${fact}`}
+          >
+            {index === 0 && versionWord === undefined ? null : <Sep />}
+            <span className="min-w-0 shrink-2 truncate text-muted-foreground">{fact}</span>
+          </span>
+        ))}
+        {line.clock === undefined ? null : <PlaceClock since={line.clock.since} />}
+        {address === undefined ? null : (
+          <>
+            {header ? <Sep /> : null}
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <InlineButton
+                    aria-label={opensAt(address.host)}
+                    className={cn(
+                      "relative z-10",
+                      // Its slot is the line's end: what runs reads first, and the address closes it.
+                      density === "compact"
+                        ? "@container ms-2 min-w-4 grow basis-0 justify-end"
+                        : density === "row"
+                          ? "ms-auto min-w-0 shrink"
+                          : "min-w-0 shrink",
+                    )}
+                    data-zerops-place-address=""
+                    render={<a href={address.url} rel="noreferrer" target="_blank" />}
+                    tone="muted"
+                  />
+                }
+              >
+                <span className={cn("truncate", density === "compact" && "@max-[4rem]:hidden")}>
+                  {address.host}
+                </span>
+                <ArrowUpRightIcon aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipPopup>{opensAt(address.host)}</TooltipPopup>
+            </Tooltip>
+          </>
+        )}
+      </>
+    );
   const dot = (
     <Badge
       aria-label={view.pill?.word ?? view.state ?? facts[0] ?? view.title}

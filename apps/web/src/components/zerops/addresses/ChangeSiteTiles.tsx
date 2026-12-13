@@ -5,13 +5,12 @@ import {
 } from "@t3tools/client-runtime/zerops/changeSites";
 
 import { MoonIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { RealName } from "~/components/ui/real-name";
-import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 
@@ -56,20 +55,20 @@ function PartMark({
   );
 }
 
-/** What a part's tile shows: how it stands, then its label (the place, for a change's one part). */
+/** What a part's tile shows: how it stands, then its service's name. */
 function PartFace({ part }: { readonly part: ChangePart }) {
   return (
     <>
       <PartMark part={part} />
-      <span className="truncate font-medium text-body">{part.label ?? part.name}</span>
+      <span className="truncate font-medium text-body">{part.name}</span>
     </>
   );
 }
 
-/** How a part stands in its tooltip: its mark, then its words (a turn's report says its deploy). */
+/** How a part stands, its tooltip's head: its mark, then its words (a turn's report says its deploy). */
 function PartWords({ part }: { readonly part: ChangePart }) {
   return part.words === undefined ? null : (
-    <span className="flex items-center gap-1.5 font-normal">
+    <span className="flex items-center gap-1.5">
       <PartMark inTip part={part} />
       {part.words}
     </span>
@@ -79,9 +78,9 @@ function PartWords({ part }: { readonly part: ChangePart }) {
 /**
  * One part as a tile: it opens the part beside the chat (waking it where it sleeps), then ↗ opens
  * it in a new tab (`AddressLink`'s part form); where the chat's browser would not show it, the
- * tile itself opens the new tab. Its tooltip says what opening does, how the part stands and its
- * host. A part with no address yet is a flat tile with nothing to press, its
- * tooltip how it stands.
+ * tile itself opens the new tab. Its tooltip says how the part stands and its host, never what a
+ * press does. A part with no address yet is a flat tile with nothing to press, its tooltip how it
+ * stands.
  */
 function SiteTile({ part }: { readonly part: ChangePart }) {
   const { address } = part;
@@ -132,18 +131,25 @@ export function PartTiles({ parts }: { readonly parts: ReadonlyArray<ChangePart>
 }
 
 /**
- * Where a change runs right now (`changeSites`), as its card and its sheet draw it, right under its
- * path: its one part's tile named by the place, or the place's word before a tile per part,
- * wrapping as they come; then one press for the parts it leaves as on main, which lists them. The
- * long generated hosts stay in the tooltips.
+ * Where something runs, a tile per service: a change, as its card and its sheet draw it right under
+ * its path, with no place word, since its card's lit stop says where it is; the next release, after
+ * its label (`lead`). They wrap as they come; then one press for the parts a change leaves as on
+ * main, which lists them. The long generated hosts stay in the tooltips.
  */
-export function ChangeSiteTiles({ sites }: { readonly sites: ChangeSites }) {
+export function ChangeSiteTiles({
+  sites,
+  lead,
+}: {
+  readonly sites: ChangeSites;
+  /** Before the tiles: what they are of, where the surface does not say it. */
+  readonly lead?: ReactNode;
+}) {
   return (
     <div
       className="flex min-w-0 flex-wrap items-center gap-2"
       data-change-sites={sites.changed.length + sites.unchanged.length}
     >
-      {sites.lead === undefined ? null : <Text variant="label">{sites.lead}</Text>}
+      {lead}
       <PartTiles parts={sites.changed} />
       {sites.unchanged.length === 0 ? null : (
         <Popover>

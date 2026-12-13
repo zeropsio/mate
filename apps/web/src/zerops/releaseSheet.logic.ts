@@ -311,7 +311,6 @@ export const RELEASE_SHEET_WORDS = {
     running === total
       ? `${total === 1 ? "It" : total === 2 ? "Both" : `All ${String(total)}`} ran on Stage`
       : `${String(running)} of ${String(total)} ran on Stage`,
-  openStage: "Open Stage",
   /** Beside the press, the version it tags: the field that names another. */
   anotherVersion: "Another number…",
   /** On a live release: the sheet of the roll back to the release before it. */

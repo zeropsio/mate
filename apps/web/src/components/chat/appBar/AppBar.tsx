@@ -118,8 +118,8 @@ export interface AppBarViewProps {
   /** The Mate's work list, under its card's head. */
   readonly matePopover: ReactNode;
   /**
-   * Under the Mate's name in its card's head, as Production's line under the project's: its own
-   * stable links, its main's previews (`MateMainSitesLine`); none where it has none.
+   * Under the Mate's name in its card's head, as Production's line under the project's: its one
+   * link, the next release (`MateNextReleaseBarLine`); none where it has none.
    */
   readonly mateLine?: ReactNode;
   /**

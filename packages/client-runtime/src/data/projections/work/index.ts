@@ -8,12 +8,13 @@
 import type { ProcessMate } from "../../../zerops/work/processSteps.ts";
 import { applicationLadder } from "../../../zerops/applicationLadder.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
+import { changeSites, placeSites, type ChangeSites } from "../../../zerops/changeSites.ts";
 import {
-  changeSites,
-  mateMainSites,
-  productionSites,
-  type ChangeSites,
-} from "../../../zerops/changeSites.ts";
+  mateNextRelease,
+  nextReleaseStanding,
+  type MateNextRelease,
+  type NextReleaseStanding,
+} from "../../../zerops/nextReleaseLinks.ts";
 import type { ChangePlacement } from "../../../zerops/changeStatus.ts";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import type { MateMessageAbout } from "@t3tools/contracts";
@@ -37,7 +38,7 @@ import { appEnvironments } from "../appEnvironments.ts";
 import { appWork, appWorkIsReading, appWorkRows } from "../appWork.ts";
 import { sameValue } from "../equal.ts";
 import { hqAppDetail, mainHeadsOf } from "../hqAppDetail.ts";
-import { mateRow, projectMatesInOrder, readerReach } from "../mate/index.ts";
+import { mateRow, projectMates, projectMatesInOrder, readerReach } from "../mate/index.ts";
 import { mateCardsOf, type MateCardFacts, type MateCardsRead } from "../mate/mateCard.ts";
 import { hqProjectPerson } from "../hqProjectPeople.ts";
 import { platformCapabilities, platformMembership } from "../platformCapabilities.ts";
@@ -47,6 +48,7 @@ import { productionPlaceOf as productionPlace } from "../place/productionPlace.t
 import { addressesOfPlace as placePage, placeDoors } from "../place/applicationPlaces.ts";
 import { spendTotalsOfPlaces as placeSpendTotals } from "../place/placeSpend.ts";
 import { releasesEnded } from "../releasesEnded.ts";
+import { projectsServices } from "../services.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
 import { mateTurnsAtWork } from "./atWork.ts";
@@ -61,6 +63,7 @@ import {
 } from "./changeSheet.ts";
 
 export type { ChangeSheetKey, ChangeSheetSources } from "./changeSheet.ts";
+export type { NextReleaseStanding } from "../../../zerops/nextReleaseLinks.ts";
 
 /** A change as its card draws it: a navigation row or, once navigation dropped it, its detail record. */
 export type WorkChange = (HqNavigationChange | HqChange) & {
@@ -180,7 +183,6 @@ export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
       orgId: key.orgId,
       appId: key.appId,
       mateProjectId: key.mateProjectId,
-      number: key.number,
     }),
   }),
   equals: sameValue,
@@ -216,64 +218,148 @@ export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> 
   demand: (_read, { appId }) => [{ family: "hqAppDetail", ownerId: appId }],
 };
 
-/** One Mate of one application. */
-export interface MateSitesKey {
+/**
+ * One application's next release or Production, as one of its Mates shows it (`mateProjectId`),
+ * or as its project page and its release's sheet do (`null`).
+ */
+export interface NextReleaseKey {
   readonly orgId: string;
   readonly appId: string;
-  readonly mateProjectId: string;
+  readonly mateProjectId: string | null;
 }
 
-/** A Mate's own sites (`mateMainSites`); `reading` while its runs report may still come. */
-export interface MateMainSitesRead {
-  readonly reading: boolean;
-  readonly sites: ChangeSites | undefined;
+/** A Mate's part of the next release (`mateNextRelease`), by its project and name. */
+export interface NextReleaseMate extends MateNextRelease {
+  readonly mateProjectId: string;
+  readonly name: string;
+}
+
+/** The next release: where it stands against Live, and where it runs. */
+export interface NextReleaseLinks {
+  /** Against Live (`nextReleaseStanding`); none while HQ's Work on the application is unread. */
+  readonly standing: NextReleaseStanding | undefined;
+  /**
+   * Where it runs: the Stage that follows main, its tiles its doors; else each Mate's main's
+   * previews, those of the Mates whose runs report names one, `reading` while some report may
+   * still come.
+   */
+  readonly where:
+    | {
+        readonly kind: "stage";
+        /** Its Zerops project; none for a Stage HQ pushes to by Git. */
+        readonly projectId: string | undefined;
+        readonly sites: ChangeSites | undefined;
+      }
+    | {
+        readonly kind: "mates";
+        readonly reading: boolean;
+        readonly mates: ReadonlyArray<NextReleaseMate>;
+      };
 }
 
 /**
- * Where a Mate's own stable links lead (`mateMainSites`): its main's previews from its runs report,
- * judged against main's heads in the application's detail, as a merged change's card judges them.
- * Its card on the project page, its own page and its card in the app bar read this one answer.
- * Holds the application's detail.
+ * `release.carries`, `release.live`, `project.stages`, `mate.runs` · HQ's Work on the application,
+ * its environments, the Stage's addresses, its Mates' runs reports and main heads · the next
+ * release, everything merged and not live: against Live, and the one link set every surface opens
+ * it by, the Stage that follows main where the application has one, else the Mates' main's
+ * previews. A Mate's app bar card, its Sites and its page, the project page and the release sheet
+ * read this one answer. Holds the application's Work and detail.
  */
-export const mateMainSitesOf: Projection<MateSitesKey, MateMainSitesRead> = {
-  name: "mateMainSitesOf",
+export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = {
+  name: "nextReleaseLinksOf",
   keyOf: ({ orgId, appId, mateProjectId }) => JSON.stringify([orgId, appId, mateProjectId]),
   derive: (read, { orgId, appId, mateProjectId }) => {
-    const parts = read.fact("mateParts", mateProjectId);
-    // Unread until HQ's list of runs reports is whole: a Mate it lists none for has no main's preview.
-    if (parts.kind !== "known")
+    const standing = nextReleaseStanding(read.derived(appWork, { orgId, appId }).answer);
+    const environments = read.derived(appEnvironments, { orgId, appId });
+    const [stage] = applicationLadder(environments).mainStages;
+    if (stage !== undefined) {
+      const projectId = stage.target.kind === "zerops" ? stage.target.projectId : undefined;
+      const doors =
+        projectId === undefined
+          ? []
+          : placeDoors(read.derived(placePage, { orgId, projectId }).open);
       return {
-        reading: parts.kind === "unknown" && read.coverage(matePartsScope(orgId)) !== "complete",
-        sites: undefined,
+        standing,
+        where: {
+          kind: "stage",
+          projectId,
+          sites: placeSites("stage", doors, {
+            groupId: appId,
+            mateProjectId: mateProjectId ?? undefined,
+          }),
+        },
       };
-    const detail = read.derived(hqAppDetail, { orgId, appId });
-    return {
-      reading: false,
-      sites: mateMainSites(parts.value.runs?.runs, mainHeadsOf(detail), {
+    }
+    const named = read.derived(projectMates, { orgId, groupId: appId }) ?? [];
+    const candidates =
+      mateProjectId === null
+        ? named.flatMap(({ projectId, name }) => (projectId === null ? [] : [{ projectId, name }]))
+        : [
+            {
+              projectId: mateProjectId,
+              name: named.find(({ projectId }) => projectId === mateProjectId)?.name ?? "",
+            },
+          ];
+    const heads = mainHeadsOf(read.derived(hqAppDetail, { orgId, appId }));
+    // Unread until HQ's list of runs reports is whole: a Mate it lists none for has no main's preview.
+    const whole = read.coverage(matePartsScope(orgId)) === "complete";
+    let reading = false;
+    const mates: Array<NextReleaseMate> = [];
+    for (const { projectId, name } of candidates) {
+      const parts = read.fact("mateParts", projectId);
+      if (parts.kind !== "known") {
+        if (parts.kind === "unknown" && !whole) reading = true;
+        continue;
+      }
+      const part = mateNextRelease(parts.value.runs?.runs, heads, {
         groupId: appId,
-        mateProjectId,
-      }),
-    };
+        mateProjectId: projectId,
+      });
+      if (part.runs) mates.push({ ...part, mateProjectId: projectId, name });
+    }
+    return { standing, where: { kind: "mates", reading, mates } };
   },
   equals: sameValue,
-  demand: (_read, { appId }) => [{ family: "hqAppDetail", ownerId: appId }],
+  demand: (read, { orgId, appId }) => {
+    const [stage] = applicationLadder(read.derived(appEnvironments, { orgId, appId })).mainStages;
+    return [
+      { family: "hqAppDetail", ownerId: appId },
+      { family: "hqAppWork", ownerId: appId },
+      // Its Stage's addresses read from that project's own services.
+      ...(stage?.target.kind === "zerops"
+        ? (projectsServices.demand?.(read, { orgId, projectIds: [stage.target.projectId] }) ?? [])
+        : []),
+    ];
+  },
 };
 
 /**
- * Where a released change of the application runs (`productionSites`): its Production's doors, as
- * the platform serves them (`placePage`), opened from the change's Mate's conversation; none
- * without a Production on Zerops or before its addresses are read.
+ * What users have (`placeSites`): Production's doors, as the platform serves them (`placePage`),
+ * opened from the conversation of the Mate it is shown for (`mateProjectId`: a released change's
+ * card, its Mate's), or where every address opens (`null`: the live release's sheet); none without
+ * a Production on Zerops or before its addresses are read.
  */
-export const productionSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> = {
+export const productionSitesOf: Projection<NextReleaseKey, ChangeSites | undefined> = {
   name: "productionSitesOf",
   keyOf: ({ orgId, appId, mateProjectId }) => JSON.stringify([orgId, appId, mateProjectId]),
   derive: (read, { orgId, appId, mateProjectId }) => {
     const production = read.derived(productionPlace, { orgId, appId });
     if (production?.target.kind !== "zerops") return undefined;
     const place = read.derived(placePage, { orgId, projectId: production.target.projectId });
-    return productionSites(placeDoors(place.open), { appId, mateProjectId });
+    return placeSites("production", placeDoors(place.open), {
+      groupId: appId,
+      mateProjectId: mateProjectId ?? undefined,
+    });
   },
   equals: sameValue,
+  // Its addresses read from Production's own services.
+  demand: (read, { orgId, appId }) => {
+    const production = read.derived(productionPlace, { orgId, appId });
+    return production?.target.kind !== "zerops"
+      ? []
+      : (projectsServices.demand?.(read, { orgId, projectIds: [production.target.projectId] }) ??
+          []);
+  },
 };
 
 /** One Mate's changes in its application, as a reader asks for them. */

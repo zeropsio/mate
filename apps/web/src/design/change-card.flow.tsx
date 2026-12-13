@@ -57,7 +57,7 @@ const ASLEEP = { mark: "asleep", words: "Asleep" } as const;
 const BUILDING = { mark: "busy", words: "Building" } as const;
 const WAKING = { mark: "busy", words: "Waking" } as const;
 const FAILED = { mark: "failed", words: "Didn’t build" } as const;
-/** Merged into an application with no Production: it runs on its main's preview. */
+/** Merged into an application with no Production: it runs on its Mate's main's preview. */
 const noProduction: WorkProcess = {
   ...work,
   step: hqStep("merged", "in main"),
@@ -65,26 +65,29 @@ const noProduction: WorkProcess = {
   inMainAt: at("16:31"),
   noProduction: true,
 };
+/** Merged into an application with a Production, its next release counted by HQ. */
+const mergedWith: WorkProcess = {
+  ...work,
+  step: hqStep("merged", "in main"),
+  at: "merged",
+  inMainAt: at("16:31"),
+};
+/** Live in the release that carried it. */
+const liveIn: WorkProcess = {
+  ...work,
+  step: hqStep("live", "live in v0.1.4"),
+  at: "live",
+  inMainAt: at("16:31"),
+  live: { tag: "v0.1.4" },
+};
 /** A colleague who merges. */
 const jana = { id: "jana", name: "Jana" } as const;
-/** Each place's word, as its tiles read it. */
-const PLACE: Readonly<Record<ChangePlace, string>> = {
-  draft: "Draft",
-  preview: "Preview",
-  main: "Main's preview",
-  production: "Production",
-};
-/** Where a change runs: its one part's tile reads the place, several follow the place's word. */
+/** Where a change runs: a tile per part, named by its service. */
 const placedSites = (
   place: ChangePlace,
   changed: ReadonlyArray<ChangePart>,
   unchanged: ReadonlyArray<ChangePart>,
-): ChangeSites => {
-  const [only] = changed;
-  return changed.length === 1 && only !== undefined
-    ? { place, changed: [{ ...only, label: PLACE[place] }], unchanged }
-    : { place, lead: PLACE[place], changed, unchanged };
-};
+): ChangeSites => ({ place, changed, unchanged });
 /** Parts a change changed in one place, with none running as on main beside them. */
 const changedIn =
   (place: ChangePlace) =>
@@ -469,13 +472,7 @@ export default defineFlow(states, {
       }),
     },
     "merged-next": {
-      process: {
-        ...work,
-        step: hqStep("merged", "in main"),
-        at: "merged",
-        inMainAt: at("16:31"),
-        release: { tag: "v1.4.0", state: "ready" },
-      },
+      process: { ...mergedWith, others: 2 },
     },
     live: signedIn({
       process: {
@@ -488,6 +485,74 @@ export default defineFlow(states, {
       facts: facts({
         production: true,
         productionSites: placedSites("production", [part("app", "app-1df2.prg1.zerops.app")], []),
+      }),
+    }),
+    "stops-progress-one": signedIn({
+      process: ready,
+      facts: facts({ sites: inDraft(part("app", "appdev-1df2-3000.prg1.zerops.app")) }),
+    }),
+    "stops-progress-three": signedIn({
+      process: ready,
+      facts: facts({
+        sites: inDraft(
+          part("app", "appdev-1df2-3000.prg1.zerops.app"),
+          part("api", "apidev-1df2-8080.prg1.zerops.app"),
+          part("admin", "admindev-1df2-3000.prg1.zerops.app"),
+        ),
+      }),
+    }),
+    "stops-review-one": signedIn({
+      process: checked,
+      facts: facts({ sites: inPreview(part("app", "appc23-1df2-3000.prg1.zerops.app")) }),
+    }),
+    "stops-review-three": signedIn({
+      process: checked,
+      facts: facts({
+        sites: inPreview(
+          part("app", "appc23-1df2-3000.prg1.zerops.app"),
+          part("api", "apic23-1df2-8080.prg1.zerops.app"),
+          part("admin", undefined, BUILDING),
+        ),
+      }),
+    }),
+    "stops-merged-one": signedIn({
+      process: { ...mergedWith, others: 2 },
+      facts: facts({
+        production: true,
+        sites: onMain(part("app", "appstage-1df2-3000.prg1.zerops.app")),
+      }),
+    }),
+    "stops-merged-three": signedIn({
+      process: { ...mergedWith, others: 2 },
+      facts: facts({
+        production: true,
+        sites: onMain(
+          part("app", "appstage-1df2-3000.prg1.zerops.app"),
+          part("api", "apistage-1df2-8080.prg1.zerops.app"),
+          part("admin", undefined, BUILDING),
+        ),
+      }),
+    }),
+    "stops-live-one": signedIn({
+      process: liveIn,
+      facts: facts({
+        production: true,
+        productionSites: placedSites("production", [part("app", "weather.example.com")], []),
+      }),
+    }),
+    "stops-live-three": signedIn({
+      process: liveIn,
+      facts: facts({
+        production: true,
+        productionSites: placedSites(
+          "production",
+          [
+            part("app", "weather.example.com"),
+            part("api", "api.weather.example.com"),
+            part("admin", "admin.weather.example.com"),
+          ],
+          [],
+        ),
       }),
     }),
     minimised: {

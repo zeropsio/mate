@@ -29,7 +29,6 @@ import {
   previewCheck,
 } from "./workCard.ts";
 import { CHANGE_CARD_WORDS, changeCard } from "./changeCard.ts";
-import { placedSites } from "../changeSites.ts";
 import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
 import { changeWorkStep } from "./workStep.ts";
 import { PROCESS_STEP_WORDS } from "../phaseWords.ts";
@@ -1489,85 +1488,57 @@ it("WSA-CARDWAITS: A checked change whose Merge is a colleague's leads its card'
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |         const version = { tag: process.release.tag, next: true }; →         const version = { tag: process.release.tag, next: false };
-it("WSA-VERSIONCHIP: A merged change's card names the version of the release that carries it as not live yet, a live one the version it runs in as live, and a merged change with no next release known names none; breaks: merged work reads as already with its users, or a version is invented", () => {
-  const base = { process: "work", mate: lark, owner: dana } as const;
-  const merged = (release?: { readonly tag: string }): WorkProcess => ({
-    ...base,
-    step: { state: "merged", word: "", tone: "quiet", waits: false },
-    at: "merged",
-    ...(release === undefined ? {} : { release: { tag: release.tag, state: "ready" } }),
-  });
+// witness: packages/client-runtime/src/zerops/nextReleaseLinks.ts |   return carries.filter((carried) => carried !== key).length; →   return carries.length;
+it("WSA-NEXTRELEASE: A merged change's card says it goes out in the next release with the other merged changes HQ's Work says that release carries, only that it is in the next release where HQ names no other or does not say, Production or not, and a live one names the version it runs in; breaks: the card counts the change among its own others, or promises users a release where nothing is counted", () => {
+  const said = (carries: ReadonlyArray<string> | null | undefined, noProduction = false) => {
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 23,
+        step: hq("merged"),
+        mergedAt: "2026-12-06T15:19:00Z",
+        record: {},
+        check: [],
+        merger: { kind: "person", person: dana },
+        nextRelease:
+          carries === undefined
+            ? undefined
+            : {
+                release: {
+                  tag: "v0.1.5",
+                  inFlight: null,
+                  reason: noProduction ? "first-setup" : null,
+                  carries,
+                },
+              },
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    return changeCard(process, reader(dana), { number: 23, app: "web", production: !noProduction })
+      .line?.said;
+  };
   const live: WorkProcess = {
-    ...base,
-    step: { state: "live", word: "", tone: "quiet", waits: false },
-    at: "live",
-    live: { tag: "v1.3.0" },
-  };
-  const version = (work: WorkProcess) =>
-    changeCard(work, reader(dana), { number: 7, app: "web", production: true }).line?.version ??
-    null;
-  expect([version(merged({ tag: "v1.4.0" })), version(live), version(merged())]).toEqual([
-    { tag: "v1.4.0", next: true },
-    { tag: "v1.3.0", next: false },
-    null,
-  ]);
-});
-
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |         if (process.noProduction === true) { →         if (process.noProduction === false) {
-it("WSA-NOPROD: A merged change of an application with no Production yet says it runs on its Mate's main's preview, with that preview's tiles and no release version, while one with Production keeps its release words beside the same tiles; breaks: a project with no Production tells the person their users get it with the next release", () => {
-  const base = { process: "work", mate: lark, owner: dana } as const;
-  const merged = (noProduction: boolean): WorkProcess => ({
-    ...base,
-    step: { state: "merged", word: "", tone: "quiet", waits: false },
-    at: "merged",
-    release: { tag: "v0.1.0", state: "ready" },
-    ...(noProduction ? { noProduction: true } : {}),
-  });
-  const sites = placedSites("main", [{ key: "appstage", name: "app", mark: "running" }], []);
-  const card = (noProduction: boolean) => {
-    const model = changeCard(merged(noProduction), reader(dana), {
-      number: 7,
-      app: "web",
-      production: true,
-      sites,
-    });
-    return [model.line?.said, model.line?.version?.tag ?? null, model.sites?.changed.length ?? 0];
-  };
-  expect([card(true), card(false)]).toEqual([
-    ["Added to the code. It runs on Main's preview.", null, 1],
-    ["Goes out in", "v0.1.0", 1],
-  ]);
-  const keys = (noProduction: boolean) =>
-    processSteps(merged(noProduction), reader(dana)).steps.map(({ key }) => key);
-  expect([keys(true), keys(false)]).toEqual([["in-main"], ["in-main", "goes-out"]]);
-});
-
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (marks.includes("busy")) return "going"; → if (marks.includes("busy")) return "runs";
-it("WSA-NOPROD-MAIN: A merged change of an application with no Production says it is going onto its main's preview while that preview builds it, that it runs there once it does, and only that it was added beside the preview's failure where it did not build; breaks: the card claims the change runs where main's preview has not built it, or still runs an older main whose build failed", () => {
-  const merged: WorkProcess = {
     process: "work",
     mate: lark,
     owner: dana,
-    step: { state: "merged", word: "", tone: "quiet", waits: false },
-    at: "merged",
-    noProduction: true,
+    step: hq("live"),
+    at: "live",
+    live: { tag: "v1.3.0" },
   };
-  const card = (mark: "busy" | "running" | "failed") => {
-    const model = changeCard(merged, reader(dana), {
-      number: 7,
-      app: "web",
-      production: false,
-      sites: placedSites("main", [{ key: "appstage", name: "app", mark }], []),
-      ...(mark === "failed" ? { mainFailed: { parts: ["app"] } } : {}),
-    });
-    return [model.line?.said, model.mainFailed !== undefined];
-  };
-  const words = CHANGE_CARD_WORDS.mergedNoProduction;
-  expect([card("busy"), card("running"), card("failed")]).toEqual([
-    [words.going.line, false],
-    [words.runs.line, false],
-    [words.added.line, true],
+  expect([
+    said(["c:23", "c:26", "c:27"]),
+    said(["c:23", "c:26"], true),
+    said(["c:23"]),
+    said(null),
+    said(undefined),
+    changeCard(live, reader(dana), { number: 7, app: "web", production: true }).line?.version,
+  ]).toEqual([
+    "In the next release with 2 others",
+    "In the next release with 1 other",
+    "In the next release",
+    "In the next release",
+    "In the next release",
+    { tag: "v1.3.0" },
   ]);
 });
 
@@ -1585,8 +1556,16 @@ it("WSA-LIVESITES: A released change opens Production, never the main's preview 
     number: 7,
     app: "web",
     production: true,
-    sites: placedSites("main", [{ key: "appstage", name: "app", mark: "running" }], []),
-    productionSites: placedSites("production", [{ key: "app", name: "app", mark: "running" }], []),
+    sites: {
+      place: "main",
+      changed: [{ key: "appstage", name: "app", mark: "running" }],
+      unchanged: [],
+    },
+    productionSites: {
+      place: "production",
+      changed: [{ key: "app", name: "app", mark: "running" }],
+      unchanged: [],
+    },
   });
   expect(model.sites?.place).toBe("production");
 });

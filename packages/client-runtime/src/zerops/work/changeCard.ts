@@ -11,11 +11,12 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { changePressWords } from "../applicationLadder.ts";
 import { reasonLead } from "../changeNotices.ts";
-import { CHANGE_SITES_WORDS, placedSites, type ChangeSites } from "../changeSites.ts";
+import { CHANGE_SITES_WORDS, type ChangeSites } from "../changeSites.ts";
 import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
 import {
   CHECK_NOT_PASSED_WORD,
   CHECKING_WORD,
+  LINK_WORDS,
   PLACE_WORDS,
   PROCESS_PRESS_WORDS,
   STOP_WORDS,
@@ -65,8 +66,8 @@ export interface ChangeCardWords {
   readonly face?: ProcessMate | undefined;
   /** The colleague whose step it is now (`waitsFor`): their face leads `said`. */
   readonly person?: ProcessPerson | undefined;
-  /** The version it goes out in or runs in, after `said`: dashed while it is not live yet. */
-  readonly version?: { readonly tag: string; readonly next: boolean } | undefined;
+  /** The version it runs in, after `said`, once live. */
+  readonly version?: { readonly tag: string } | undefined;
 }
 
 /** A Draft this one includes, or the unmerged one it is built on: a note under its line. */
@@ -277,29 +278,6 @@ export const CHANGE_CARD_WORDS = {
     line: `It passed its check, and can be merged once #${String(number)} is.`,
     word: `Waits for #${String(number)}`,
   }),
-  /** Merged, where no next release is known yet. */
-  merged: {
-    line: "Added to the code. Your users get it with the next release.",
-    word: "Goes out with the next release",
-  },
-  /**
-   * Merged where the application has no Production yet: where it runs now, as its main's preview
-   * stands (`onMainPreview`). Where that is not read, or it did not build, only that it was added:
-   * a preview that did not build says so in its own note.
-   */
-  mergedNoProduction: {
-    going: {
-      line: `Added to the code. It's going onto ${PLACE_WORDS.main}.`,
-      word: `Going onto ${PLACE_WORDS.main}`,
-    },
-    runs: {
-      line: `Added to the code. It runs on ${PLACE_WORDS.main}.`,
-      word: `On ${PLACE_WORDS.main}`,
-    },
-    added: { line: "Added to the code.", word: "Added to the code" },
-  },
-  /** Merged, before the version of the release that carries it. */
-  goesOutIn: "Goes out in",
   /** Live, before the version it runs in. */
   live: { line: "Your users have it since", word: "Live since" },
   /** The step is a colleague's to take, after their face. */
@@ -466,18 +444,6 @@ function mainFailedLine(
   return process.owner.id === reader.person.id
     ? { words, ask: PROCESS_PRESS_WORDS.askToFix(process.mate.name).label }
     : { words };
-}
-
-/**
- * Where a merged change's main's previews stand with it, as their tiles mark them (`changeSites`):
- * one did not build; one is building it; all run it, awake or asleep; else unknown.
- */
-function onMainPreview(sites: ChangeSites | undefined): "failed" | "going" | "runs" | undefined {
-  const marks = sites?.changed.map(({ mark }) => mark) ?? [];
-  if (marks.length === 0) return undefined;
-  if (marks.includes("failed")) return "failed";
-  if (marks.includes("busy")) return "going";
-  return marks.every((mark) => mark === "running" || mark === "asleep") ? "runs" : undefined;
 }
 
 /**
@@ -672,27 +638,12 @@ export function changeCard(
         );
       }
       case "merged": {
-        // No Production yet: no user gets it, and it runs where its Mate's main runs, once that
-        // has built it.
-        if (process.noProduction === true) {
-          const stands = onMainPreview(sites);
-          const words =
-            CHANGE_CARD_WORDS.mergedNoProduction[
-              stands === "going" || stands === "runs" ? stands : "added"
-            ];
-          return own(said(words.line, words.word), stands === "going" ? { pulse: true } : {});
-        }
-        // The release that carries it, named where the application's releases say it.
-        if (process.release === undefined)
-          return own(said(CHANGE_CARD_WORDS.merged.line, CHANGE_CARD_WORDS.merged.word));
-        const version = { tag: process.release.tag, next: true };
-        return own({
-          line: { said: CHANGE_CARD_WORDS.goesOutIn, version },
-          word: { said: CHANGE_CARD_WORDS.goesOutIn, version },
-        });
+        // Its tiles say where it runs; its line, what goes out with it.
+        const words = LINK_WORDS.inNext(process.others);
+        return own(said(words, words));
       }
       case "live": {
-        const version = { tag: process.live.tag, next: false };
+        const version = { tag: process.live.tag };
         return own({
           line: { said: CHANGE_CARD_WORDS.live.line, version },
           word: { said: CHANGE_CARD_WORDS.live.word, version },
@@ -737,11 +688,16 @@ function previewToCome(process: WorkProcess): ChangeSites | undefined {
         ? process.checkNames
         : undefined;
   if (names === undefined || names.length === 0) return undefined;
-  return placedSites(
-    "preview",
-    names.map((name) => ({ key: name, name, mark: "busy", words: CHANGE_SITES_WORDS.building })),
-    [],
-  );
+  return {
+    place: "preview",
+    changed: names.map((name) => ({
+      key: name,
+      name,
+      mark: "busy",
+      words: CHANGE_SITES_WORDS.building,
+    })),
+    unchanged: [],
+  };
 }
 
 /**

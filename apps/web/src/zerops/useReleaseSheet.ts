@@ -466,6 +466,8 @@ export type ReleaseSheetDataProps = {
   readonly titleId: string | undefined;
   readonly onClose: () => void;
   readonly onOpenChange: (row: ReviewReleaseRow) => void;
+  /** A release HQ made, which its sheet is opened on (Live's door); none for the next one. */
+  readonly tag?: string | undefined;
 };
 
 export type RollbackSheetDataProps = ReleaseSheetDataProps & {
@@ -552,6 +554,7 @@ export function useReleaseSheetData({
   titleId,
   onClose,
   onOpenChange,
+  tag: opened,
 }: ReleaseSheetDataProps) {
   const verbs = useFlowVerbs();
   const work = useAppWork(flow.groupId);
@@ -605,10 +608,11 @@ export function useReleaseSheetData({
     repositories: flow.release.repositories ?? new Map(),
     tags: versionTags,
   });
-  // When releases first become known, "See why" follows the release HQ says ended without landing
+  // Opened on a release HQ made (Live's door), it follows that release. Otherwise, when releases
+  // first become known, "See why" follows the release HQ says ended without landing
   // (`project.release` `failed`), the one the Next Release bar says failed.
   // "Review a new release" returns to the offer.
-  const [reopened, setReopened] = useState<string | null | undefined>(undefined);
+  const [reopened, setReopened] = useState<string | null | undefined>(opened);
   if (reopened === undefined && flow.releasesRead === "answered")
     setReopened(
       flow.release.git !== undefined || flow.release.inFlight !== undefined || made !== undefined
@@ -636,11 +640,6 @@ export function useReleaseSheetData({
   const productionProject =
     production?.target.kind === "zerops" ? production.target.projectId : undefined;
   const productionAddresses = usePlaceAddresses(productionProject).open;
-  // Stage, where what goes out ran: its site beside its result in the head.
-  const stageTarget = flow.environmentInputs.find((entry) => entry.id === mainStage?.id)?.target;
-  const stageSite = usePlaceAddresses(
-    stageTarget?.kind === "zerops" ? stageTarget.projectId : undefined,
-  ).open[0];
   // Its Where row follows HQ's deploys of it: released is said with them, never before.
   const followed = useDeployAnswerFollowing(useReviewDeploys(press)).answer;
   const {
@@ -1043,7 +1042,6 @@ export function useReleaseSheetData({
     },
     permission: flow.release.permission,
     hasStage: stage !== undefined && stageRead(stage),
-    stageSite,
     reader: readerAt(follows.ticking ? clockMs : now),
     now: follows.ticking ? clockMs : now,
     onClose,

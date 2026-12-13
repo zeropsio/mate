@@ -18,7 +18,7 @@ import { acceptingPreviewBuild } from "../../../../zerops/__fixtures__/accepting
 import { draftModeLiterals } from "../../../../zerops/__fixtures__/draftModes.ts";
 import { minutesAgo } from "../../../../zerops/__fixtures__/kitClock.ts";
 import type { HqJob } from "../../../../zerops/hq/index.ts";
-import { placedSites, type ChangePart, type ChangeSites } from "../../../../zerops/changeSites.ts";
+import type { ChangePart, ChangePlace, ChangeSites } from "../../../../zerops/changeSites.ts";
 import type { MainPreviewFailure } from "../../../../zerops/mainPreview.ts";
 import { reviewPreviewOf } from "../../../../zerops/partLook.ts";
 import {
@@ -32,6 +32,13 @@ import {
 } from "../../../../zerops/standingLiterals.ts";
 import type { ProcessCrew, ProcessMate } from "../../../../zerops/work/processSteps.ts";
 import type { ChangeSheetSources } from "../changeSheet.ts";
+
+/** Parts in a place, as a card reads them. */
+const sitesAt = (
+  place: ChangePlace,
+  changed: ReadonlyArray<ChangePart>,
+  unchanged: ReadonlyArray<ChangePart>,
+): ChangeSites => ({ place, changed, unchanged });
 
 export const KIT_HEAD = "b21d904cb21d904cb21d904cb21d904cb21d904c";
 export const KIT_MERGED_SHA = "d".repeat(40);
@@ -219,7 +226,7 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
   {
     id: "B-try-preview",
     answer: B.mergeableAuthor,
-    sites: placedSites(
+    sites: sitesAt(
       "preview",
       [
         {
@@ -254,7 +261,7 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
   {
     id: "B-try-ten",
     answer: B.mergeableAuthor,
-    sites: placedSites(
+    sites: sitesAt(
       "preview",
       [
         "web",

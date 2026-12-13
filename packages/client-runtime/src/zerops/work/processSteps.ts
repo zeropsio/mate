@@ -255,6 +255,8 @@ type WorkMoment =
       readonly stageBuildMs?: number | undefined;
       /** The application has no Production yet: it runs on its Mate's main's preview alone. */
       readonly noProduction?: true | undefined;
+      /** How many other merged changes go out with it in the next release, where HQ counts them. */
+      readonly others?: number | undefined;
       /** The release that carries it next, where the application's releases say it. */
       readonly release?: {
         readonly tag: string;

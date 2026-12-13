@@ -205,6 +205,12 @@ load it shows no project rows and says so.
 - The chat box, Work detail, change review and full-page preview use `changeLiveRelease` for a
   work's live version. A landed rollout can identify its own changes while HQ's positions arrive.
   An earlier landed release names the version only while HQ's position still places the work live.
+- The next release has one owner, `nextReleaseLinksOf` in the work door: everything merged and not
+  live against Live (`nextReleaseStanding`, from HQ's Work `live` and `release.carries`), and the one
+  link set that opens it, the Stage that follows main where the application has one, else each
+  Mate's main's previews. A Mate's app bar card, its Sites and its page, the project page's rows and
+  the release sheet read it; a merged change's card counts the others it goes out with from the same
+  Work answer (`nextReleaseOthers`).
 - The client phase vocabulary belongs to `packages/client-runtime/src/zerops/phaseWords.ts`.
   The Board row and Work detail use its delivery line from HQ's work verdict and release selection.
   The Board's release count follows the selection's carried keys.

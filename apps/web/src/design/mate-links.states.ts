@@ -4,16 +4,16 @@ export default {
   title: "Mate links",
   area: "Projects",
   states: [
-    { id: "main-running", label: "Main's preview runs main: its tile opens it" },
-    { id: "main-building", label: "Main's preview builds main again: a tile with nothing to open" },
-    {
-      id: "main-failed",
-      label: "Main's preview did not build: a crossed tile with nothing to open",
-    },
-    { id: "two-parts", label: "Two parts: one runs main, one builds it" },
+    { id: "main-running", label: "Next release, one service: its tile opens it" },
+    { id: "three-parts", label: "Next release, three services: one builds main again" },
+    { id: "main-building", label: "Next release builds main again: a tile with nothing to open" },
+    { id: "main-failed", label: "Next release did not build: a crossed tile with nothing to open" },
+    { id: "same", label: "Nothing merged since the last release: the same as live" },
+    { id: "first", label: "No production yet: not live yet" },
+    { id: "stage", label: "The project has a Stage: the next release opens it" },
     {
       id: "no-main",
-      label: "No main's preview yet: only a Draft's dev copy runs, which stays its task's",
+      label: "Nothing merged yet: only a Draft's dev copy runs, which stays its task's",
     },
   ],
 } as const satisfies FlowStates;

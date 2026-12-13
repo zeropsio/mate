@@ -426,6 +426,8 @@ export interface WorkCardSheetProps {
   readonly titleField?: ReactNode;
   /** Where it sits, over its title: on its own page its trail, in a sheet its project's press. */
   readonly trail?: ReactNode;
+  /** Under its title, the running app it is of: a release's service links, a tile each. */
+  readonly sites?: ReactNode;
   /** Stepped into from another review (a release's change): the way back to it. */
   readonly back?: { readonly label: string; readonly onPress: () => void } | undefined;
   /**
@@ -475,6 +477,7 @@ export function WorkCardSheet({
   headingRef,
   titleField,
   trail,
+  sites,
   back,
   card,
   walk,
@@ -548,6 +551,7 @@ export function WorkCardSheet({
             </span>
           )}
         </div>
+        {sites}
         {card}
         {/* Its height its own: the sheet never squeezes it while it opens or closes; with nothing
             to say it takes no room. */}

@@ -289,9 +289,7 @@ function CardWords({
             />
           ) : null}
           <span className="min-w-0 truncate">{words.said}</span>
-          {words.version === undefined ? null : (
-            <Chip form={words.version.next ? "next" : "version"}>{words.version.tag}</Chip>
-          )}
+          {words.version === undefined ? null : <Chip form="version">{words.version.tag}</Chip>}
           {words.working === true && onLatest !== undefined ? (
             <InlineButton onClick={onLatest} tone="plain">
               {CHANGE_CARD_WORDS.latest}
