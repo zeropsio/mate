@@ -459,6 +459,11 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                   (targetVersion !== undefined &&
                     verifiedProvider.version?.replace(/^v/, "") !== targetVersion),
               );
+            // An installer can exit 0 and leave a provider that cannot start (npm's launcher without
+            // its platform package): its own error says why.
+            const startupFailure = verifiedProviders
+              .find((verifiedProvider) => verifiedProvider.status === "error")
+              ?.message?.trim();
             const stillOutdated =
               targetVersion === undefined &&
               verifiedProviders.some((verifiedProvider) => isOutdatedProvider(verifiedProvider));
@@ -468,7 +473,9 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                 startedAt,
                 finishedAt,
                 message: couldNotVerify
-                  ? "Update command completed, but Zerops Mate could not verify the provider version."
+                  ? startupFailure
+                    ? `Update command completed, but the provider cannot start: ${startupFailure}`
+                    : "Update command completed, but Zerops Mate could not verify the provider version."
                   : stillOutdated
                     ? "Update command completed, but Zerops Mate still detects an outdated provider version."
                     : "Provider updated.",
