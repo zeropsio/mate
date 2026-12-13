@@ -524,6 +524,13 @@ export interface TaskChange {
   readonly branch: string;
 }
 
+/**
+ * How a follow-up was heard: `recorded` in the task's conversation (or nothing to record: a task
+ * this Mate never took, or one stopped), or `unrecorded`, its view or its delivery not written
+ * now, so it is told again and its receipt dedupes it.
+ */
+export type TaskMessageHeard = "recorded" | "unrecorded";
+
 /** One link's side of the tasks: the frames it hears, and the reports it sends while it lives. */
 export interface TaskLink {
   /** HQ's `task` frame for an automated assignment. */
@@ -536,12 +543,13 @@ export interface TaskLink {
   /**
    * HQ's `task-message` frame: heard once in the task's conversation, then how it stands — with
    * the task's change, where it opened one: the branch a follow-up's working copy starts from.
+   * Whether the Mate recorded it: one it could not record now is left owed in HQ's mailbox.
    */
   readonly message: (
     taskId: string,
     message: MateTaskMessage,
     change?: TaskChange,
-  ) => Effect.Effect<void>;
+  ) => Effect.Effect<TaskMessageHeard>;
   /**
    * HQ's `task-stop` frame releases a person's take, withdraws a queued brief and has the Mate's
    * crews let go of the task (`crewsLetGo`). For an automated assignment, it stops the task with
@@ -1050,7 +1058,10 @@ export const make = Effect.gen(function* () {
       return held.unlisted || held.missed.length > 0 ? asItWasDetail(held) : undefined;
     });
 
-  /** The report a frame is answered with; none when it cannot be told now. */
+  /**
+   * The report a frame is answered with; none when the Mate's views cannot be read now, so it
+   * cannot tell whether it holds the task: HQ's reservation lapse hands it out again.
+   */
   const take = (task: MateTask) =>
     Effect.gen(function* () {
       const { conversationId, held } = yield* placeOf(task.id);
@@ -1113,8 +1124,10 @@ export const make = Effect.gen(function* () {
       if (!(yield* standUp.settled)) return refused(REFUSALS.settingUp);
       // One desk: its stand-up, another task or anything else with work on or coming — in its
       // conversation too, where only work of its own (a run its drop is stopping) is no other's.
+      // Nothing of this take is written yet: one the Mate cannot record now is declined, so HQ
+      // hands it out again at once, never left to its reservation's lapse.
       const desk = yield* engine.conversations;
-      if (!desk.complete) return Option.none();
+      if (!desk.complete) return refused(REFUSALS.notNow);
       const busy =
         desk.views.some((view) => view.conversationId !== conversationId && atWork(view)) ||
         (held !== undefined && workOf(held).some((run) => !isTasks(run, task.id)));
@@ -1136,7 +1149,7 @@ export const make = Effect.gen(function* () {
       // Given once, and again where the organization's model changed: the conversation keeps it
       // from task to task.
       if (!sameAgent(held?.agent, agent) && !(yield* engine.assignAgent(conversationId, agent)))
-        return Option.none();
+        return refused(REFUSALS.notNow);
       // The task before's last run counted now, before this task's runs take the view's place.
       const before = held?.lastEnded;
       if (before?.principal.kind === "task" && before.principal.taskId !== task.id) {
@@ -1221,7 +1234,19 @@ export const make = Effect.gen(function* () {
       taking.withPermit,
       Effect.catchTags({
         ViewUnreadable: () => Effect.succeed(Option.none<MateTaskReport>()),
-        DeliveryUnrecorded: () => Effect.succeed(Option.none<MateTaskReport>()),
+        DeliveryUnrecorded: ({ conversationId, message }) =>
+          Effect.logWarning("zerops tasks: a task's brief was not recorded", {
+            conversationId,
+            reason: message,
+          }).pipe(
+            Effect.as(
+              Option.some<MateTaskReport>({
+                taskId: task.id,
+                state: "declined",
+                detail: REFUSALS.notNow,
+              }),
+            ),
+          ),
       }),
     );
 
@@ -1257,9 +1282,7 @@ export const make = Effect.gen(function* () {
         if (heard !== "after another task") return heard;
         yield* anotherTaskEnded(taskId);
       }
-    }).pipe(
-      Effect.catchTags({ ViewUnreadable: () => Effect.succeed(Option.none<MateTaskReport>()) }),
-    );
+    });
 
   const hearNow = (taskId: string, message: MateTaskMessage, change?: TaskChange) =>
     Effect.gen(function* () {
@@ -1349,10 +1372,6 @@ export const make = Effect.gen(function* () {
     }).pipe(
       // One frame at a time with the takes: a follow-up's working copy never moves under one.
       taking.withPermit,
-      Effect.catchTags({
-        ViewUnreadable: () => Effect.succeed(Option.none<MateTaskReport>()),
-        DeliveryUnrecorded: () => Effect.succeed(Option.none<MateTaskReport>()),
-      }),
     );
 
   /** People stopped the task: kept, so it takes no more messages; its runs stopped. */
@@ -1425,6 +1444,11 @@ export const make = Effect.gen(function* () {
         said.set(report.taskId, key);
         return sendReport(report);
       };
+      // A follow-up not recorded: owed in HQ's mailbox and told again on the next link.
+      const unrecorded = (why: { readonly conversationId: string; readonly reason: string }) =>
+        Effect.logWarning("zerops tasks: a follow-up was not recorded", why).pipe(
+          Effect.as<TaskMessageHeard>("unrecorded"),
+        );
       // A frame told again is answered again: HQ asks because it has not heard.
       const answer = Option.match({
         onNone: () => Effect.void,
@@ -1441,7 +1465,17 @@ export const make = Effect.gen(function* () {
       return {
         receive: (task) => Effect.flatMap(take(task), answer),
         receiveTaken: taken.receive,
-        message: (taskId, message, change) => Effect.flatMap(hear(taskId, message, change), answer),
+        message: (taskId, message, change) =>
+          hear(taskId, message, change).pipe(
+            Effect.flatMap(answer),
+            Effect.as<TaskMessageHeard>("recorded"),
+            Effect.catchTags({
+              ViewUnreadable: ({ conversationId }) =>
+                unrecorded({ conversationId, reason: "its view was not read" }),
+              DeliveryUnrecorded: ({ conversationId, message: reason }) =>
+                unrecorded({ conversationId, reason }),
+            }),
+          ),
         stop: (frame, crewsLetGo) => {
           const release = taken.stop(frame, sendStopAck, crewsLetGo);
           const { taskId, reason, requeued, stopId } = frame;

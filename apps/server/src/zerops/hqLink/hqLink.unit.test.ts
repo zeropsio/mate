@@ -1692,7 +1692,7 @@ it.effect(
         const tasks: TaskLink = {
           receive: () => Effect.void,
           receiveTaken: () => Effect.void,
-          message: () => Effect.void,
+          message: () => Effect.succeed("recorded"),
           stop: (frame) => Effect.sync(() => worked.push(frame.taskId) > 0),
           run: Effect.never,
         };
@@ -1728,7 +1728,7 @@ it.effect(
           tasks: (sendStopAck) => ({
             receive: () => Effect.void,
             receiveTaken: () => Effect.void,
-            message: () => Effect.void,
+            message: () => Effect.succeed("recorded"),
             stop: ({ taskId, stopId }, crewsLetGo) =>
               Effect.flatMap(crewsLetGo(taskId), (letGo) =>
                 letGo && stopId !== undefined
@@ -1766,6 +1766,54 @@ it.effect(
               { type: "delivery-ack", id: delivery },
             ],
           },
+        );
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | heard === "recorded" ? ackDelivery(frame.delivery) : Effect.void, → ackDelivery(frame.delivery),
+it.effect(
+  "HL-FOLLOWUPOWED: A follow-up HQ sent as a delivery is answered delivery-ack only once the Mate recorded it, and one it could not record (its delivery unrecorded) is left owed and acknowledged when HQ tells it again on the next link; breaks: HQ deletes a person's follow-up the Mate never heard",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const store = { failing: true };
+        const heard: Array<string> = [];
+        const { sockets } = yield* rig({
+          tasks: {
+            receive: () => Effect.void,
+            receiveTaken: () => Effect.void,
+            message: (_taskId, message) =>
+              Effect.sync(() => {
+                if (store.failing) return "unrecorded";
+                heard.push(message.id);
+                return "recorded";
+              }),
+            stop: () => Effect.succeed(true),
+            run: Effect.never,
+          },
+        });
+        const delivery = deliveryIdOf(4);
+        const followUp = {
+          type: "task-message",
+          taskId: "task-1",
+          message: { id: "m-1", from: "reply", author: "Jana", text: "Use the blue button" },
+          delivery,
+        };
+        const first = yield* linked(sockets, 0);
+        first.hear(followUp);
+        yield* TestClock.adjust(Duration.zero);
+        const unrecorded = acksOf(first);
+
+        first.emit("close");
+        yield* TestClock.adjust(Duration.millis(30));
+        const second = yield* linked(sockets, 1);
+        store.failing = false;
+        second.hear(followUp);
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(
+          { unrecorded, heard, toldAgain: acksOf(second) },
+          { unrecorded: [], heard: ["m-1"], toldAgain: [{ type: "delivery-ack", id: delivery }] },
         );
       }),
     ),
