@@ -19,6 +19,7 @@ import * as Schema from "effect/Schema";
 import { MateTaskSource, mateBoardProtocolOf, TrimmedNonEmptyString } from "@t3tools/contracts";
 
 import { HqWorkVerdict } from "./hqWorkVerdict.ts";
+import { openLiterals } from "./openLiterals.ts";
 import type { BoardTask } from "./zeropsPermissions.ts";
 
 /** The label HQ takes issues by when none is chosen. */
@@ -136,13 +137,14 @@ export type HqChannelView = typeof HqChannelView.Type;
 /**
  * A task source's health from its last delivery attempt (`SourceHealth`, mate-hq
  * spec/protocol.md): `since` is the attempt that moved it to its state and cause, `cause` is
- * `null` while `ok`.
+ * `null` while `ok`. The cause is open: one this client does not know reads as unknown, and the
+ * source is still down since then.
  */
 export const HqSourceHealth = Schema.Struct({
   state: Schema.Literals(["ok", "down"]),
   since: Schema.String,
   cause: Schema.NullOr(
-    Schema.Literals([
+    openLiterals([
       "bot-removed",
       "token-revoked",
       "channel-gone",

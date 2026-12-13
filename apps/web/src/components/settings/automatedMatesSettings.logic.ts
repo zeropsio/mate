@@ -25,7 +25,7 @@ export function intakeLine(intake: Pick<HqNavigationIntake, "repo" | "label" | "
 }
 
 /** Why a source is down, as a sentence's tail; one place for every source's causes. */
-const HEALTH_CAUSE: Record<NonNullable<SourceDown["cause"]>, string> = {
+const HEALTH_CAUSE: Record<Extract<SourceDown["cause"], string>, string> = {
   "access-lost": "Mate lost access to the repository",
   "token-revoked": "Mate's token was revoked",
   unreachable: "it was not reachable",
@@ -41,14 +41,15 @@ const HEALTH_CAUSE: Record<NonNullable<SourceDown["cause"]>, string> = {
 
 /**
  * A down source as its settings say it, since when and why ("Down since Dec 8, 2026 — Mate lost
- * access to the repository."); nothing while it delivers. The next delivered message clears it.
+ * access to the repository."); a cause this client does not know, or none, says no why. Nothing
+ * while it delivers; the next delivered message clears it.
  */
 export function sourceDownLine(
   down: SourceDown | null,
   day: (iso: string) => string,
 ): string | null {
   if (down === null) return null;
-  const why = down.cause === null ? "" : ` — ${HEALTH_CAUSE[down.cause]}`;
+  const why = typeof down.cause === "string" ? ` — ${HEALTH_CAUSE[down.cause]}` : "";
   return `Down since ${day(down.since)}${why}.`;
 }
 
