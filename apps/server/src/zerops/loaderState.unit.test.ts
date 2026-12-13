@@ -137,3 +137,27 @@ it("RH-C2REV7: The state file is read as revision 7's C2 names it: enabled false
   const { enabled: _enabled, ...noEnabled } = written;
   expect(readOf(JSON.stringify(noEnabled))).toMatchObject({ kind: "failed" });
 });
+
+// witness: apps/server/src/zerops/loaderState.ts | const OUTCOMES = new Set(["committed", "failed", "waiting", "held"]); → const OUTCOMES = new Set(["committed", "failed", "waiting"]);
+it("RH-HELDRECEIPT: A hold-local receipt whose part the loader marks held is read like any receipt; breaks: one hold-local request turns the whole state file into a failed read, and the update line goes dark until the receipt ages out", () => {
+  const read = readOf(
+    JSON.stringify({
+      ...written,
+      requests: [
+        {
+          id: "h-1",
+          kind: "hold-local",
+          targets: [],
+          at: "2026-12-13T09:00:00Z",
+          done: true,
+          result: "held",
+          outcome: { "hold-local": { state: "held", why: "server stopped" } },
+        },
+      ],
+    }),
+  );
+  expect(read).toMatchObject({
+    kind: "read",
+    state: { requests: [{ id: "h-1", result: "held" }] },
+  });
+});

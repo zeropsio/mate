@@ -29,7 +29,7 @@ export interface LoaderComponent {
 }
 
 export interface LoaderRequestOutcome {
-  readonly state: "committed" | "failed" | "waiting";
+  readonly state: "committed" | "failed" | "waiting" | "held";
   readonly why?: string;
   readonly version?: string;
 }
@@ -77,7 +77,7 @@ export type LoaderStateRead =
 const PHASES = new Set(["idle", "starting", "exiting", "go", "committing", "off"]);
 const POLICIES = new Set(["hold", "auto", "unknown"]);
 const RESULTS = new Set(["pending", "committed", "failed", "partial", "held", "done"]);
-const OUTCOMES = new Set(["committed", "failed", "waiting"]);
+const OUTCOMES = new Set(["committed", "failed", "waiting", "held"]);
 
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json =>

@@ -36,6 +36,7 @@ it("PJ-LOADERBOOT: Under the release loader an old Mate back from the upgrade re
     loader: {
       phase: "idle" as const,
       policy: "auto" as const,
+      enabled: true,
       waiting: {},
       requests: [],
       ...loader,

@@ -118,7 +118,7 @@ export const ExecutionEnvironmentZcp = Schema.Struct({
 
 /** What the release loader says of one component of one request (design section 21, C2). */
 export const ExecutionEnvironmentLoaderOutcome = Schema.Struct({
-  state: Schema.Literals(["committed", "failed", "waiting"]),
+  state: Schema.Literals(["committed", "failed", "waiting", "held"]),
   why: Schema.optionalKey(Schema.String),
   version: Schema.optionalKey(Schema.String),
 });
@@ -133,7 +133,7 @@ export const ExecutionEnvironmentLoader = Schema.Struct({
   phase: Schema.Literals(["idle", "starting", "exiting", "go", "committing", "off"]),
   policy: Schema.Literals(["hold", "auto", "unknown"]),
   /** False after an `off` request until an `on`. */
-  enabled: Schema.optionalKey(Schema.Boolean),
+  enabled: Schema.Boolean,
   /** Per component, why what is available waits (a running turn, the policy). */
   waiting: Schema.Record(Schema.String, Schema.String),
   /** The attended requests (update, restart), newest last, at most ten. */
@@ -145,11 +145,9 @@ export const ExecutionEnvironmentLoader = Schema.Struct({
       done: Schema.Boolean,
       outcome: Schema.Record(Schema.String, ExecutionEnvironmentLoaderOutcome),
       /** Component to the version the loader chose. */
-      resolved: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+      resolved: Schema.Record(Schema.String, Schema.String),
       /** The request's real end. */
-      result: Schema.optionalKey(
-        Schema.Literals(["pending", "committed", "failed", "partial", "held", "done"]),
-      ),
+      result: Schema.Literals(["pending", "committed", "failed", "partial", "held", "done"]),
     }),
   ),
 });

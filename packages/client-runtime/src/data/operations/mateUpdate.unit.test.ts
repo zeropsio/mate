@@ -73,13 +73,21 @@ it("OP-RECEIPT: Under the release loader a press settles on its own request's re
     latest: "2",
     available: false,
     checkedAt: "now",
-    loader: { phase: "idle", policy: "auto", waiting: {}, requests },
+    loader: { phase: "idle", policy: "auto", enabled: true, waiting: {}, requests },
   });
   const request = (
     done: boolean,
     outcome: NonNullable<ExecutionEnvironmentUpdate["loader"]>["requests"][number]["outcome"],
     id = "r-1",
-  ) => ({ id, kind: "update", targets: ["mate", "zcp"], done, outcome });
+  ) => ({
+    id,
+    kind: "update",
+    targets: ["mate", "zcp"],
+    done,
+    outcome,
+    resolved: {},
+    result: done ? ("done" as const) : ("pending" as const),
+  });
   const on = (update: ExecutionEnvironmentUpdate) =>
     updateOutcome(press, { serverVersion: "2", bootId: "new", update });
   expect(on(line([]))).toBeNull();

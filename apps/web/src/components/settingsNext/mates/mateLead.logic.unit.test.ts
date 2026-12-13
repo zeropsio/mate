@@ -202,7 +202,7 @@ it("SNM-LOADER: Under the release loader the version row reads the loader's reco
   const loader = (over: Partial<NonNullable<ExecutionEnvironmentUpdate["loader"]>> = {}) =>
     ({
       ...mateBehind,
-      loader: { phase: "idle", policy: "auto", waiting: {}, requests: [], ...over },
+      loader: { phase: "idle", policy: "auto", enabled: true, waiting: {}, requests: [], ...over },
     }) as ExecutionEnvironmentUpdate;
   expect(mateVersionStanding({ ...idle, answer: loader({ phase: "exiting" }) })).toMatchObject({
     line: "Updating itself…",
@@ -218,6 +218,8 @@ it("SNM-LOADER: Under the release loader the version row reads the loader's reco
             kind: "update",
             targets: ["mate", "zcp"],
             done: true,
+            resolved: {},
+            result: "partial",
             outcome: {
               mate: { state: "committed", version: "0.16.701" },
               zcp: { state: "failed", version: "9.428.0", why: "selfcheck failed" },
@@ -247,7 +249,7 @@ it("SNM-LOADERCHECK: Under the release loader an up-to-date row offers no Check 
   const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
   const underLoader = {
     ...mateCurrent,
-    loader: { phase: "idle", policy: "auto", waiting: {}, requests: [] },
+    loader: { phase: "idle", policy: "auto", enabled: true, waiting: {}, requests: [] },
   } as ExecutionEnvironmentUpdate;
   expect(mateVersionStanding({ ...idle, answer: underLoader })).toMatchObject({
     line: "Up to date",
@@ -265,6 +267,7 @@ it("SNM-STALEFAIL: Under the release loader a failed receipt is named only while
       loader: {
         phase: "idle",
         policy: "auto",
+        enabled: true,
         waiting: {},
         requests: [
           {
@@ -272,6 +275,8 @@ it("SNM-STALEFAIL: Under the release loader a failed receipt is named only while
             kind: "update",
             targets: ["mate"],
             done: true,
+            resolved: {},
+            result: "failed",
             outcome: { mate: { state: "failed", version, why: "judge failed" } },
           },
         ],
