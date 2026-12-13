@@ -14,7 +14,12 @@ import * as NodeFS from "node:fs";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 
-import { isWatchdogExtending, onLoaderReady, onWatchdogExtend } from "./UpdateCandidate.ts";
+import {
+  isWatchdogExtending,
+  type LoaderReadiness,
+  loaderReadiness,
+  onWatchdogExtend,
+} from "./UpdateCandidate.ts";
 
 export const WATCHDOG_EVERY = Duration.seconds(1);
 
@@ -40,13 +45,16 @@ export const pipeWrite =
  * Feeds the watchdog until the pipe is gone: a beat a second, and an `E` at once whenever long
  * work begins. Runs forever; fork it for the process's life.
  */
-export const feedLoaderWatchdog = (write: WatchdogWrite) =>
+export const feedLoaderWatchdog = (
+  write: WatchdogWrite,
+  readiness: LoaderReadiness = loaderReadiness,
+) =>
   Effect.gen(function* () {
     let open = true;
     onWatchdogExtend(() => {
       if (open) open = write("E");
     });
-    onLoaderReady(() => {
+    readiness.on(() => {
       if (open) open = write("R");
     });
     while (open) {

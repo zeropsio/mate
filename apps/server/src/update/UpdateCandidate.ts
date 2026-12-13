@@ -88,28 +88,40 @@ export const onWatchdogExtend = (hook: () => void): void => {
 /** What the loader's readiness waits on (C3, revision 7), each marked once it is done. */
 export type LoaderReadyPart = "migrations" | "engine-migrations" | "listening";
 const READY_PARTS = 3;
-const readyParts = new Set<LoaderReadyPart>();
-let ready = false;
-let onReady: () => void = () => {};
 
-/**
- * Marks one part of readiness done; once both migration chains ran and the socket accepts (all
- * after `go`), the feeder writes `R` once and gate-exec tells systemd READY=1. A server not under
- * the loader marks them too, for nobody.
- */
-export const markLoaderReady = (part: LoaderReadyPart): Effect.Effect<void> =>
-  Effect.sync(() => {
-    readyParts.add(part);
-    if (ready || readyParts.size < READY_PARTS) return;
-    ready = true;
-    onReady();
-  });
+/** One readiness: the process keeps one (`loaderReadiness`); a test makes its own. */
+export interface LoaderReadiness {
+  /**
+   * Marks one part of readiness done; once both migration chains ran and the socket accepts (all
+   * after `go`), the hook (the feeder's `R`, gate-exec's READY=1) runs once.
+   */
+  readonly mark: (part: LoaderReadyPart) => Effect.Effect<void>;
+  /** The feeder's hook for readiness; called at once when it already stands. */
+  readonly on: (hook: () => void) => void;
+}
 
-/** The feeder's hook for readiness; called at once when it already stands. */
-export const onLoaderReady = (hook: () => void): void => {
-  onReady = hook;
-  if (ready) hook();
+export const makeLoaderReadiness = (): LoaderReadiness => {
+  const readyParts = new Set<LoaderReadyPart>();
+  let ready = false;
+  let onReady: () => void = () => {};
+  return {
+    mark: (part) =>
+      Effect.sync(() => {
+        readyParts.add(part);
+        if (ready || readyParts.size < READY_PARTS) return;
+        ready = true;
+        onReady();
+      }),
+    on: (hook) => {
+      onReady = hook;
+      if (ready) hook();
+    },
+  };
 };
+
+/** This process's readiness. A server not under the loader marks it too, for nobody. */
+export const loaderReadiness = makeLoaderReadiness();
+export const markLoaderReady = loaderReadiness.mark;
 
 /** Whether this process is a candidate nobody has committed yet. */
 export const isUpdateCandidate = (): boolean => candidate;

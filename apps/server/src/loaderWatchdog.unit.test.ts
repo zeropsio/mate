@@ -4,7 +4,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { expect, it } from "@effect/vitest";
 
 import { feedLoaderWatchdog } from "./update/LoaderWatchdog.ts";
-import { markLoaderReady, whileWatchdogExtends } from "./update/UpdateCandidate.ts";
+import { makeLoaderReadiness, whileWatchdogExtends } from "./update/UpdateCandidate.ts";
 
 // witness: apps/server/src/update/LoaderWatchdog.ts | export const watchdogByte = (): "E" | "." => (isWatchdogExtending() ? "E" : "."); → export const watchdogByte = (): "E" | "." => ".";
 it.effect(
@@ -18,7 +18,7 @@ it.effect(
           if (!open) return false;
           written += byte;
           return true;
-        }),
+        }, makeLoaderReadiness()),
       );
       yield* Effect.yieldNow;
       yield* TestClock.adjust("2 seconds");
@@ -38,17 +38,19 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/update/UpdateCandidate.ts | if (ready || readyParts.size < READY_PARTS) return; → if (ready) return;
+// witness: apps/server/src/update/UpdateCandidate.ts |         if (ready || readyParts.size < READY_PARTS) return; →         if (ready) return;
 it.effect(
   "AW-READY: The server writes one R to the loader's pipe only once both migration chains ran and its socket accepts, and never again; breaks: systemd calls a server ready before its migrations, or the loader never sees a slow migration's server come up",
   () =>
     Effect.gen(function* () {
       let written = "";
+      const readiness = makeLoaderReadiness();
+      const markLoaderReady = readiness.mark;
       const feeder = yield* Effect.forkChild(
         feedLoaderWatchdog((byte) => {
           written += byte;
           return true;
-        }),
+        }, readiness),
       );
       yield* Effect.yieldNow;
       yield* markLoaderReady("migrations");
