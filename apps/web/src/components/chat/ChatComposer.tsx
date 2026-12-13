@@ -147,6 +147,7 @@ import type { ComposerFileView } from "./ComposerFile";
 import { useComposerFiles } from "./useComposerFiles";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isComposerStashKey } from "./composerStashKey";
+import { composerPaste } from "./composerPaste";
 import { getTerminalFocusOwner } from "../../lib/terminalFocus";
 import { resolveShortcutCommand } from "../../keybindings";
 import {
@@ -2874,8 +2875,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const onComposerPaste = (event: React.ClipboardEvent<HTMLElement>) => {
     const files = Array.from(event.clipboardData.files);
     if (files.length === 0) return;
-    event.preventDefault();
-    attachComposerFiles(files);
+    const paste = composerPaste({
+      files,
+      plainText: event.clipboardData.getData("text/plain"),
+      html: event.clipboardData.getData("text/html"),
+    });
+    if (!paste.pasteText) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    if (paste.attach.length > 0) attachComposerFiles([...paste.attach]);
   };
 
   const composerFilePickerRef = useRef<HTMLInputElement>(null);

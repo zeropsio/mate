@@ -18,6 +18,7 @@ import { composerAttachmentRoute } from "~/lib/composerFiles";
 import { cn } from "~/lib/utils";
 
 import { ComposerPromptEditor, type ComposerPromptEditorHandle } from "../../ComposerPromptEditor";
+import { composerPaste } from "../../chat/composerPaste";
 import { type ComposerPictures, useComposerPictures } from "../../chat/useComposerPictures";
 import { ComposerFrame } from "../../ui/composer-frame";
 import { Text } from "../../ui/text";
@@ -196,8 +197,16 @@ export function BoardTaskFields({
             : (event) => {
                 const files = Array.from(event.clipboardData.files);
                 if (files.length === 0) return;
-                event.preventDefault();
-                pictures.add(files);
+                const paste = composerPaste({
+                  files,
+                  plainText: event.clipboardData.getData("text/plain"),
+                  html: event.clipboardData.getData("text/html"),
+                });
+                if (!paste.pasteText) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }
+                if (paste.attach.length > 0) pictures.add(paste.attach);
               }
         }
         onRemoveTerminalContext={nothing}

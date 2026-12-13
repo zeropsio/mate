@@ -1429,6 +1429,10 @@ interface ComposerPromptEditorProps {
     key: "ArrowDown" | "ArrowUp" | "Enter" | "Tab" | "Escape",
     event: KeyboardEvent,
   ) => boolean;
+  /**
+   * Runs before the editor pastes: a handler that takes a paste over (its files attach, its text
+   * is only their picture or their names) stops the event, else the editor pastes its text.
+   */
   onPaste: React.ClipboardEventHandler<HTMLElement>;
   editorRef: React.RefObject<ComposerPromptEditorHandle | null>;
 }
@@ -2763,7 +2767,7 @@ function ComposerPromptEditorInner({
                     disabled,
                   })}
                   placeholder={<span />}
-                  onPaste={onPaste}
+                  onPasteCapture={onPaste}
                 />
               }
               placeholder={
