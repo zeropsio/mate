@@ -130,6 +130,8 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   );
   const handleSearchKeyDown = useCallback(
     (event: KeyboardEvent<HTMLInputElement>) => {
+      // Enter, Escape and the arrows pick and dismiss the IME's candidates while it composes.
+      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
       if (event.key === "Escape" && isSearching) {
         event.preventDefault();
         event.stopPropagation();
@@ -165,7 +167,8 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
               <SidebarInput
                 ref={searchInputRef}
                 nativeInput
-                type="search"
+                // Native search inputs clear on Escape even during IME composition.
+                type="text"
                 value={query}
                 onChange={(event) => {
                   setQuery(event.currentTarget.value);

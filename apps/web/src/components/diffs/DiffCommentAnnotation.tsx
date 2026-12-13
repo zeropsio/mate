@@ -83,6 +83,21 @@ export function DiffCommentAnnotation({
       className="px-3 py-2 font-sans text-foreground"
       contentEditable={false}
       onPointerDown={(event) => event.stopPropagation()}
+      // Escape from the field or its buttons cancels the comment and stops there, so it never
+      // closes the right panel sheet as well.
+      onKeyDown={(event) => {
+        if (
+          event.key !== "Escape" ||
+          event.defaultPrevented ||
+          !(event.target instanceof Node) ||
+          !event.currentTarget.contains(event.target)
+        ) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        onCancel();
+      }}
     >
       <Textarea
         ref={textareaRef}
@@ -97,9 +112,10 @@ export function DiffCommentAnnotation({
           event.currentTarget.setSelectionRange(end, end);
         }}
         onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            onCancel();
+          // A key the IME is composing with is the IME's: its Escape does not drop the comment.
+          if (event.nativeEvent.isComposing || event.keyCode === 229) {
+            event.stopPropagation();
+            return;
           }
           if (isCommentSubmitShortcut(event, trimmedText, pending)) {
             event.preventDefault();

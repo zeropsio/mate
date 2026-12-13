@@ -157,14 +157,16 @@ function ExpandableHeaderSearch({
       <InputGroupInput
         ref={inputRef}
         autoFocus
-        type="search"
+        // Native search inputs clear on Escape even during IME composition.
+        type="text"
+        role="searchbox"
         value={query}
         onChange={(event) => onChange(event.currentTarget.value)}
         onBlur={() => {
           if (query.length === 0) onOpenChange(false);
         }}
         onKeyDown={(event) => {
-          if (event.key === "Escape") {
+          if (event.key === "Escape" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
             event.preventDefault();
             onChange("");
             onOpenChange(false);
