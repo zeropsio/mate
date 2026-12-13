@@ -31,6 +31,12 @@ const HEALTH_CAUSE: Record<NonNullable<SourceDown["cause"]>, string> = {
   unreachable: "it was not reachable",
   "bot-removed": "the bot was removed",
   "channel-gone": "the channel is gone",
+  "repository-archived":
+    "the repository is archived on GitHub. Unarchive it there and the intake takes issues again",
+  "repository-gone":
+    "the repository is gone from GitHub or out of the app's reach. Connect another repository, or stop the intake",
+  disconnected:
+    "the repository's GitHub connection was removed. Connect it again under Repositories",
 };
 
 /**

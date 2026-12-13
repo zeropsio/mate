@@ -166,8 +166,8 @@ export interface PickerRepository {
   /** The app it is connected through, and its installation. */
   readonly app: GitMirrorAppEntry;
   readonly installation: GitMirrorInstallation;
-  /** Why it can't be picked: "Notes · appdev uses it"; `null` where it can. */
-  readonly taken: string | null;
+  /** Why it can't be picked: "Archived on GitHub", "Notes · appdev uses it"; `null` where it can. */
+  readonly inactive: string | null;
   readonly suggested: boolean;
   /** This code repository goes there now. */
   readonly current: boolean;
@@ -176,7 +176,7 @@ export interface PickerRepository {
 }
 
 /**
- * An account's repositories: the suggested one first, then the rest by name, the taken ones last.
+ * An account's repositories: the suggested one first, then the rest by name, the inactive ones last.
  * Suggested is the held repository, else the one named like the code repository.
  */
 export function pickerRepositories(input: {
@@ -196,23 +196,25 @@ export function pickerRepositories(input: {
   const rows = account.reach.map(({ repository, app, installation }): PickerRepository => {
     const usedBy = repository.usedBy;
     const mine = usedBy !== null && usedBy.application === project && usedBy.repo === repo;
-    const taken =
-      usedBy === null || mine
-        ? null
-        : usedBy.application === null || usedBy.repo === null
-          ? "A project you can't open uses it"
-          : `${projectNameOf(usedBy.application) ?? "Another project"} · ${usedBy.repo} uses it`;
+    const inactive =
+      repository.archived === true
+        ? "Archived on GitHub"
+        : usedBy === null || mine
+          ? null
+          : usedBy.application === null || usedBy.repo === null
+            ? "A project you can't open uses it"
+            : `${projectNameOf(usedBy.application) ?? "Another project"} · ${usedBy.repo} uses it`;
     return {
       repository,
       app,
       installation,
-      taken,
-      suggested: taken === null && (anyHeld ? isHeld(repository) : named(repository)),
+      inactive,
+      suggested: inactive === null && (anyHeld ? isHeld(repository) : named(repository)),
       current: mine || isHeld(repository),
       fresh: fresh.has(repository.fullName.toLowerCase()),
     };
   });
-  const order = (row: PickerRepository) => (row.suggested ? 0 : row.taken === null ? 1 : 2);
+  const order = (row: PickerRepository) => (row.suggested ? 0 : row.inactive === null ? 1 : 2);
   return rows.toSorted(
     (a, b) => order(a) - order(b) || a.repository.fullName.localeCompare(b.repository.fullName),
   );
@@ -264,7 +266,9 @@ export function openingAccount(
     has((repository) => input.fresh.has(repository.fullName.toLowerCase())) ??
     has(
       (repository) =>
-        repository.usedBy === null && nameOf(repository.fullName) === input.repo.toLowerCase(),
+        repository.usedBy === null &&
+        repository.archived !== true &&
+        nameOf(repository.fullName) === input.repo.toLowerCase(),
     ) ??
     accounts[0]?.account ??
     null

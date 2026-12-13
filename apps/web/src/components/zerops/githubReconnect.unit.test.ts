@@ -8,6 +8,7 @@ import {
   heldOutOfReach,
   openingAccount,
   pickerAccounts,
+  pickerRepositories,
 } from "./github/githubConnect.logic";
 
 const app = {
@@ -66,6 +67,44 @@ it("MN-REACHAGAIN: Reconnecting a repository whose account no longer gives Mate'
     says: "https://github.com/organizations/tea-co/settings/installations/1",
     reached: null,
   });
+});
+
+// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts |       repository.archived === true →       repository.archived === false
+it("MN-ARCHIVEDINACTIVE: A repository archived on GitHub is listed inactive with its reason, last, and never suggested, even named like the code; breaks: the picker suggests or lets the person press a repository HQ will refuse to connect", () => {
+  const repository = (name: string, archived: boolean) => ({
+    id: name.length,
+    fullName: `tea-co/${name}`,
+    private: true,
+    defaultBranch: "main",
+    usedBy: null,
+    archived,
+  });
+  const [account] = pickerAccounts(
+    {
+      kind: "ready",
+      apps: [app],
+      installations: [
+        {
+          ...installation("tea-co", []),
+          repositories: [repository("appdev", true), repository("shop", false)],
+        },
+      ],
+    },
+    "u-dana",
+    [],
+  );
+  const rows = pickerRepositories({
+    account: account!,
+    project: "tea",
+    repo: "appdev",
+    held: null,
+    fresh: new Set(),
+    projectNameOf: () => undefined,
+  });
+  expect(rows.map((row) => [row.repository.fullName, row.inactive, row.suggested])).toEqual([
+    ["tea-co/shop", null, false],
+    ["tea-co/appdev", "Archived on GitHub", false],
+  ]);
 });
 
 const archived = (mirror: RepoListEntry["mirror"]): RepoListEntry => ({

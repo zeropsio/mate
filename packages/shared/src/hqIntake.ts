@@ -142,7 +142,18 @@ export const HqSourceHealth = Schema.Struct({
   state: Schema.Literals(["ok", "down"]),
   since: Schema.String,
   cause: Schema.NullOr(
-    Schema.Literals(["bot-removed", "token-revoked", "channel-gone", "access-lost", "unreachable"]),
+    Schema.Literals([
+      "bot-removed",
+      "token-revoked",
+      "channel-gone",
+      "access-lost",
+      "unreachable",
+      // An issue intake's repository only: archived on GitHub, gone from it or the app's reach, or
+      // its code repository's GitHub connection removed.
+      "repository-archived",
+      "repository-gone",
+      "disconnected",
+    ]),
   ),
 });
 export type HqSourceHealth = typeof HqSourceHealth.Type;

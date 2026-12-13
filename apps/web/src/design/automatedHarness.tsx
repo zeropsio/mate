@@ -303,6 +303,36 @@ function Harness() {
                 reposRead
               />
               <AppIntakeView
+                down={{ since: DOWN.since, cause: "repository-archived" }}
+                appId="tea-shop-repository-archived"
+                choices={["acme/tea-shop"]}
+                name="Tea Shop — down, repository archived"
+                onSet={nothing}
+                onStop={nothing}
+                read={TAKING}
+                reposRead
+              />
+              <AppIntakeView
+                down={{ since: DOWN.since, cause: "repository-gone" }}
+                appId="tea-shop-repository-gone"
+                choices={["acme/tea-shop"]}
+                name="Tea Shop — down, repository gone"
+                onSet={nothing}
+                onStop={nothing}
+                read={TAKING}
+                reposRead
+              />
+              <AppIntakeView
+                down={{ since: DOWN.since, cause: "disconnected" }}
+                appId="tea-shop-disconnected"
+                choices={["acme/tea-shop"]}
+                name="Tea Shop — down, disconnected"
+                onSet={nothing}
+                onStop={nothing}
+                read={TAKING}
+                reposRead
+              />
+              <AppIntakeView
                 down={null}
                 appId="shop-front"
                 choices={[]}

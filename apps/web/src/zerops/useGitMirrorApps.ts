@@ -19,6 +19,8 @@ export interface GitMirrorRepository {
   readonly fullName: string;
   readonly private: boolean;
   readonly defaultBranch: string;
+  /** Archived on GitHub: it takes no push, so no connect. Absent: not archived. */
+  readonly archived?: boolean;
   /**
    * The Mate code repository already connected to it (any app or a token), else `null`; both
    * names `null` where it is an application the viewer may not read. `githubAppId`: the org app

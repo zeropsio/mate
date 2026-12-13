@@ -38,6 +38,8 @@ export const HqGithubRepository = Schema.Struct({
   fullName: Schema.String,
   private: Schema.Boolean,
   defaultBranch: Schema.String,
+  /** GitHub's own flag: archived, it takes no push. Absent from an HQ before it read it: not archived. */
+  archived: Schema.optionalKey(Schema.Boolean),
   /**
    * The Mate code repository whose remote (through any app, or a token) is this GitHub repository:
    * its HQ application id and repository name, and the organization's app its remote goes through

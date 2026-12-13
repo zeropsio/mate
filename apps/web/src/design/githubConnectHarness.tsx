@@ -137,6 +137,21 @@ const TWO_APPS: GitMirrorApps = {
   apps: [ACME_MATE, OCTO_MATE],
   installations: [...OTHERS, MINE_TWICE, MINE],
 };
+// One of the viewer's repositories archived on GitHub: listed, inactive, never pressed.
+const WITH_ARCHIVED: GitMirrorApps = {
+  kind: "ready",
+  apps: [ACME_MATE, OCTO_MATE],
+  installations: [
+    ...OTHERS,
+    {
+      ...MINE,
+      repositories: [
+        ...MINE.repositories,
+        { ...repository("octo-dev/tea-shop-2019"), archived: true },
+      ],
+    },
+  ],
+};
 const NO_APP: GitMirrorApps = { kind: "ready", apps: [], installations: [] };
 // The viewer's account lets Mate create repositories, and has none named like the code.
 const CREATES: GitMirrorApps = {
@@ -450,6 +465,8 @@ function pickerFor(dialog: string): Omit<GithubConnectPickerViewProps, "line"> |
       return { ...PICKER, apps: TODAY };
     case "two-apps":
       return { ...PICKER, apps: TWO_APPS };
+    case "archived-repo":
+      return { ...PICKER, apps: WITH_ARCHIVED };
     case "back":
       return {
         ...PICKER,

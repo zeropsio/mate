@@ -40,6 +40,7 @@ export const HqRemoteRefusalReason = Schema.Literals([
   "bad_name",
   "creation_not_granted",
   "creation_refused",
+  "archived",
 ]);
 export type HqRemoteRefusalReason = typeof HqRemoteRefusalReason.Type;
 export const HqGitEnvironmentRefusalReason = Schema.Literals([
@@ -124,6 +125,8 @@ const REMOTE_WORDS: Record<HqRemoteRefusalReason, string> = {
   creation_not_granted:
     "That account hasn't let Mate create repositories yet. Create it on GitHub instead.",
   creation_refused: "GitHub refused to create the repository. Try again, or create it on GitHub.",
+  archived:
+    "This repository is archived on GitHub, so Mate can't push there. Unarchive it on GitHub, then connect it.",
 };
 
 /** The same explanation reaches HTTP clients and internal Git consumers. */

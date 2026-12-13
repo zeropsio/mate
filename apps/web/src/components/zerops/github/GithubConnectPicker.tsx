@@ -504,7 +504,7 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
         ? null
         : NEW_REPOSITORY
       : chosenRepository !== null &&
-          rows.some((row) => row.repository.fullName === chosenRepository && row.taken === null)
+          rows.some((row) => row.repository.fullName === chosenRepository && row.inactive === null)
         ? chosenRepository
         : chosenRepository === null
           ? suggested
@@ -757,8 +757,9 @@ const pickable = (project: string, repo: string) => (account: PickerAccount) =>
   account.mine ||
   account.reach.some(
     ({ repository }) =>
-      repository.usedBy === null ||
-      (repository.usedBy.application === project && repository.usedBy.repo === repo),
+      repository.archived !== true &&
+      (repository.usedBy === null ||
+        (repository.usedBy.application === project && repository.usedBy.repo === repo)),
   );
 
 /** HQ's refusal of a connect, in its words; a lost answer says to check before trying again. */
@@ -1184,7 +1185,7 @@ function RepositoryList({
           )}
           {rows.map((row) => {
             const name = row.repository.fullName;
-            const disabled = row.taken !== null;
+            const disabled = row.inactive !== null;
             const words = [
               row.repository.private ? "Private" : "Public",
               row.current ? "connected now" : null,
@@ -1210,7 +1211,7 @@ function RepositoryList({
                     ) : null
                   }
                   disabled={disabled}
-                  line={row.taken ?? words}
+                  line={row.inactive ?? words}
                   title={<span className="font-mono font-normal">{name}</span>}
                   value={name}
                 />
