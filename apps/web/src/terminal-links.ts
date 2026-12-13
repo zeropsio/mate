@@ -204,6 +204,20 @@ function joinPath(base: string, next: string, separator: "/" | "\\"): string {
   return `${cleanBase}/${next.replace(/^\/+/, "")}`;
 }
 
+// Collapses `.` and `..` the way the filesystem reads them, so `../web/a.ts` from `/var/www/api`
+// is `/var/www/web/a.ts`, and a link names one file one way. `..` stops at the root.
+function normalizeDotSegments(path: string, separator: "/" | "\\"): string {
+  const root = /^(?:\\\\[^\\/]+[\\/][^\\/]+|[A-Za-z]:)?[\\/]/u.exec(path)?.[0];
+  if (root === undefined) return path;
+  const segments: string[] = [];
+  for (const segment of path.slice(root.length).split(/[\\/]/u)) {
+    if (segment === "..") segments.pop();
+    else if (segment !== "." && segment !== "") segments.push(segment);
+  }
+  const trailing = /[\\/]$/u.test(path) && segments.length > 0 ? separator : "";
+  return `${root}${segments.join(separator)}${trailing}`;
+}
+
 function inferHomeFromCwd(cwd: string): string | undefined {
   const posixUser = cwd.match(/^\/Users\/([^/]+)/);
   if (posixUser?.[1]) {
@@ -405,6 +419,7 @@ export function resolvePathLinkTarget(rawPath: string, cwd: string): string {
     const separator: "/" | "\\" = isWindowsPathStyle(cwd) ? "\\" : "/";
     resolvedPath = joinPath(cwd, path, separator);
   }
+  resolvedPath = normalizeDotSegments(resolvedPath, isWindowsPathStyle(resolvedPath) ? "\\" : "/");
 
   if (!line) return resolvedPath;
   return `${resolvedPath}:${line}${column ? `:${column}` : ""}`;

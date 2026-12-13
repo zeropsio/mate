@@ -76,7 +76,7 @@ import { createMarkdownRenderer } from "./chat/markdownRenderer";
 import { renderSkillInlineMarkdownChildren } from "./chat/SkillInlineText";
 import { usePanelDraws } from "./chat/conversationWatch";
 import { CHAT_FILE_TAG_CHIP_CLASS_NAME, FileTagChipContent } from "./chat/FileTagChip";
-import { filesTarget } from "./chat/fileWrites.logic";
+import { linkedFilesPath } from "./chat/fileWrites.logic";
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import {
@@ -2262,11 +2262,7 @@ function useChatMarkdownState({
   );
   const fileLinkChip = useCallback(
     (fileLinkMeta: MarkdownFileLinkMeta, copyMarkdown: string, className?: string) => {
-      const filesPath =
-        fileLinkMeta.workspaceRelativePath ??
-        (cwd && filesTarget(fileLinkMeta.filePath, null)?.kind === "outside"
-          ? fileLinkMeta.filePath
-          : null);
+      const filesPath = linkedFilesPath(fileLinkMeta, cwd);
       const parentSuffix = fileLinkParentSuffixByPath.get(
         fileLinkMeta.filePath.replaceAll("\\", "/"),
       );

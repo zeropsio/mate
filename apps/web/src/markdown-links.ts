@@ -450,7 +450,11 @@ export function isMarkdownFileLinkLabel(
   return destinationPath === labelPath || destinationPath.endsWith(`/${labelPath}`);
 }
 
-function buildFileLinkMetaFromTarget(targetPath: string, cwd?: string): MarkdownFileLinkMeta {
+/** The link to `targetPath`, an absolute path with an optional `:line:col`, read against `cwd`. */
+export function buildFileLinkMetaFromTarget(
+  targetPath: string,
+  cwd?: string,
+): MarkdownFileLinkMeta {
   const { path, line, column } = splitPathAndPosition(targetPath);
   const parsedLine = line ? Number.parseInt(line, 10) : Number.NaN;
   const parsedColumn = column ? Number.parseInt(column, 10) : Number.NaN;

@@ -3005,11 +3005,16 @@ function ConversationView(props: ChatViewProps) {
       : { task: { mate: admissionMate.kind === "mate" ? admissionMate.mate.name : null } }),
   });
   const openFileSurface = useCallback(
-    (relativePath: string) => {
+    (relativePath: string, line?: number) => {
       if (!activeThreadRef || !activeProject) return;
-      useRightPanelStore.getState().openFile(activeThreadRef, relativePath);
+      useRightPanelStore.getState().openFile(activeThreadRef, relativePath, line);
     },
     [activeProject, activeThreadRef],
+  );
+  // A path clicked in the active thread's terminal opens in its Files tab.
+  const terminalFiles = useMemo(
+    () => (activeProject && gitCwd ? { folder: gitCwd, open: openFileSurface } : null),
+    [activeProject, gitCwd, openFileSurface],
   );
   const closePreviewPanel = useCallback(() => {
     if (activeThreadRef) {
@@ -5328,6 +5333,7 @@ function ConversationView(props: ChatViewProps) {
                     splitVerticalShortcutLabel={splitTerminalVerticalShortcutLabel ?? undefined}
                     newShortcutLabel={newTerminalShortcutLabel ?? undefined}
                     closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
+                    files={terminalFiles}
                   />
                 );
               case "agents":
@@ -6186,6 +6192,7 @@ function ConversationView(props: ChatViewProps) {
               closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
               keybindings={keybindings}
               onAddTerminalContext={addTerminalContextToDraft}
+              files={mountedThreadKey === activeThreadKey ? terminalFiles : null}
             />
           ))}
       </div>

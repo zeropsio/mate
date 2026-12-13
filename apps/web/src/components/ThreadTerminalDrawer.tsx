@@ -57,6 +57,8 @@ import type {
 import type { GhosttyColor, GhosttyTheme } from "~/terminal/ghostty/core";
 import { useOpenInPreferredEditor } from "../editorPreferences";
 import { isTerminalUrl, resolveTerminalLinkTarget } from "../terminal-links";
+import { buildFileLinkMetaFromTarget } from "../markdown-links";
+import { linkedFilesPath } from "./chat/fileWrites.logic";
 import {
   isDiffToggleShortcut,
   isTerminalClearShortcut,
@@ -489,6 +491,15 @@ interface TerminalViewportProps {
   keybindings: ResolvedKeybindingsConfig;
   /** False for a terminal embedded in a scrolling page, so swipes pan the page. */
   touchScrollback?: boolean;
+  /** The thread's Files tab, where a path clicked in the terminal opens, as a chat file link does. */
+  files?: TerminalFiles | null;
+}
+
+/** The thread's Files tab as a terminal opens a path in it. */
+export interface TerminalFiles {
+  /** The folder the tab shows. */
+  readonly folder: string;
+  readonly open: (path: string, line: number | undefined) => void;
 }
 
 interface TerminalLaunchLocation {
@@ -512,6 +523,7 @@ export function TerminalViewport({
   drawerHeight,
   keybindings,
   touchScrollback = true,
+  files,
 }: TerminalViewportProps) {
   const { threadId, terminalId } = terminal;
   const { cwd, worktreePath, runtimeEnv } = launch ?? {};
@@ -524,6 +536,19 @@ export function TerminalViewport({
     serverConfig?.availableEditors,
   );
   const openTerminalPath = useEffectEvent((target: string) => openInPreferredEditor(target));
+  // A Mate's container has no editor to open: a path opens in the thread's Files tab, by the rule
+  // chat file links follow, or nowhere. Without the tab (an agent's sign-in terminal) it goes to
+  // the editor.
+  const openTerminalPathInFiles = useEffectEvent(
+    (target: string): "opened" | "unresolved" | "no-files" => {
+      if (!files) return "no-files";
+      const link = buildFileLinkMetaFromTarget(target, files.folder);
+      const filesPath = linkedFilesPath(link, files.folder);
+      if (filesPath === null) return "unresolved";
+      files.open(filesPath, link.line);
+      return "opened";
+    },
+  );
   const readServerHostname = useEffectEvent(() => serverConfig?.hostname);
   const runTerminalWrite = useAtomCommand(terminalEnvironment.write, {
     reportFailure: false,
@@ -1021,6 +1046,18 @@ export function TerminalViewport({
           writeSystemMessage(latestTerminal, "That link names a file on another machine.");
           return;
         }
+        const inFiles = openTerminalPathInFiles(target);
+        if (inFiles === "opened") return;
+        if (inFiles === "unresolved") {
+          // A Mate's terminal cannot tell its home from where it runs, so `~/` names no folder.
+          writeSystemMessage(
+            latestTerminal,
+            text.startsWith("~")
+              ? `Files can't open ${text}: the terminal doesn't know which folder ~ is. Use the full path.`
+              : `Files can't open ${text}.`,
+          );
+          return;
+        }
         void (async () => {
           const result = await openTerminalPath(target);
           if (result._tag === "Success" || isAtomCommandInterrupted(result)) {
@@ -1209,6 +1246,8 @@ interface ThreadTerminalDrawerProps {
   terminalLabelsById?: ReadonlyMap<string, string>;
   /** Prefer per-session launch locations when the server already knows a terminal. */
   terminalLaunchLocationsById?: ReadonlyMap<string, TerminalLaunchLocation>;
+  /** The thread's Files tab; a clicked path opens there when it is known. */
+  files?: TerminalFiles | null;
 }
 
 interface TerminalActionButtonProps {
@@ -1320,6 +1359,7 @@ export default function ThreadTerminalDrawer({
   keybindings,
   terminalLabelsById,
   terminalLaunchLocationsById,
+  files = null,
 }: ThreadTerminalDrawerProps) {
   const isPanel = mode === "panel";
   const [advancedTypography] = typographyAdvancedPreference.useValue();
@@ -1803,6 +1843,7 @@ export default function ThreadTerminalDrawer({
                           resizeEpoch={resizeEpoch}
                           drawerHeight={drawerHeight}
                           keybindings={keybindings}
+                          files={files}
                         />
                       </div>
                     </div>
@@ -1826,6 +1867,7 @@ export default function ThreadTerminalDrawer({
                   resizeEpoch={resizeEpoch}
                   drawerHeight={drawerHeight}
                   keybindings={keybindings}
+                  files={files}
                 />
               </div>
             )}

@@ -54,6 +54,20 @@ export function filesTarget(path: string, cwd: string | null): FilesTarget | nul
   return { kind: "outside", path };
 }
 
+/**
+ * Where the Files tab opens a linked file: by its path in the workspace, or by its absolute path
+ * outside it. Null without a workspace, or for a link that names neither.
+ */
+export function linkedFilesPath(
+  link: { readonly workspaceRelativePath: string | null; readonly filePath: string },
+  cwd: string | null | undefined,
+): string | null {
+  return (
+    link.workspaceRelativePath ??
+    (cwd && filesTarget(link.filePath, null)?.kind === "outside" ? link.filePath : null)
+  );
+}
+
 /** A change that only removed lines, said as a count: its lines are never shown. */
 export function removedWords(count: number): string {
   return `Removed ${count} ${oneOrMany(count, "line", "lines")}`;

@@ -25,7 +25,7 @@ import { terminalStartCwd } from "@t3tools/client-runtime/zerops/terminalCwd";
 import { useMateRepositories } from "../zerops/useMateRepositories";
 import { useThreadLeases } from "../zerops/useThreadLeases";
 import { MAX_HIDDEN_MOUNTED_TERMINAL_THREADS } from "./ChatView.logic";
-import ThreadTerminalDrawer from "./ThreadTerminalDrawer";
+import ThreadTerminalDrawer, { type TerminalFiles } from "./ThreadTerminalDrawer";
 
 export interface TerminalLaunchContext {
   threadId: ThreadId;
@@ -86,6 +86,8 @@ interface PersistentThreadTerminalDrawerProps {
   closeShortcutLabel: string | undefined;
   keybindings: ResolvedKeybindingsConfig;
   onAddTerminalContext: (selection: TerminalContextSelection) => void;
+  /** The thread's Files tab, where a clicked path opens; null when it has none. */
+  files: TerminalFiles | null;
 }
 
 export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerminalDrawer({
@@ -100,6 +102,7 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
   closeShortcutLabel,
   keybindings,
   onAddTerminalContext,
+  files,
 }: PersistentThreadTerminalDrawerProps) {
   const openTerminal = useAtomCommand(terminalEnvironment.open, "terminal open");
   const writeTerminal = useAtomCommand(terminalEnvironment.write, "terminal write");
@@ -447,6 +450,7 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
         onAddTerminalContext={handleAddTerminalContext}
         terminalLabelsById={terminalLabelsById}
         terminalLaunchLocationsById={terminalLaunchLocationsById}
+        files={files}
       />
     </div>
   );
@@ -469,6 +473,8 @@ interface PersistentThreadTerminalPanelProps {
   splitVerticalShortcutLabel?: string | undefined;
   newShortcutLabel?: string | undefined;
   closeShortcutLabel?: string | undefined;
+  /** The thread's Files tab, where a clicked path opens; null when it has none. */
+  files: TerminalFiles | null;
 }
 
 export const PersistentThreadTerminalPanel = memo(function PersistentThreadTerminalPanel({
@@ -488,6 +494,7 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
   splitVerticalShortcutLabel,
   newShortcutLabel,
   closeShortcutLabel,
+  files,
 }: PersistentThreadTerminalPanelProps) {
   const draftThread = useComposerDraftStore((store) => store.getDraftThreadByRef(threadRef));
   const serverThread = useThread(threadRef, { waitForShell: draftThread !== null });
@@ -627,6 +634,7 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
       terminalLabelsById={terminalLabelsById}
       terminalLaunchLocationsById={terminalLaunchLocationsById}
       keybindings={keybindings}
+      files={files}
     />
   );
 });
