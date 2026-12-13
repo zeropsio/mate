@@ -342,19 +342,24 @@ export default defineFlow(states, {
     "try-checking": signedIn({
       process: {
         ...work,
-        step: hqStep("making", "checking · 1 of 2", { tone: "busy" }),
+        step: hqStep("making", "checking · 2 of 4", { tone: "busy" }),
         at: "checking",
         accepted: { by: dana, at: at("16:39") },
         check: [
           { name: "api", state: "done" },
-          { name: "web", state: "running" },
+          { name: "admin", state: "running" },
+          { name: "worker", state: "queued" },
+          { name: "web", state: "queued" },
         ],
       },
       facts: facts({
         checkUsualMs: 300_000,
-        sites: inDraft(
-          part("api", "apipool-1-1df2-8080.prg1.zerops.app"),
-          part("web", "webpool-2-1df2-3000.prg1.zerops.app"),
+        // Its Draft's one copy runs web; the check builds every part, each tile flat until it passes.
+        sites: inPreview(
+          part("api", undefined),
+          part("admin", undefined, BUILDING),
+          part("worker", undefined, BUILDING),
+          part("web", undefined, BUILDING),
         ),
       }),
     }),
