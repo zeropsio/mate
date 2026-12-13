@@ -179,3 +179,68 @@ it("ZV-MATEMAINHEAD: A Mate's main's preview opens only while it runs main's hea
     ["failed", false],
   ]);
 });
+
+/** A monorepo's Draft #24: one dev copy runs its web part, and its Accept builds a preview of every part. */
+const monorepoRuns = [
+  decodeRun({
+    slot: "dev",
+    repo: "mono",
+    part: "webstage",
+    host: "webpool-2",
+    change: 24,
+    commit: null,
+    address: "https://webpool-1df2-4002.prg1.zerops.app",
+    state: "running",
+  }),
+  ...(
+    [
+      ["apistage", "apic24", "building"],
+      ["adminstage", "adminc24", "running"],
+      ["workerstage", "workerc24", "failed"],
+      ["webstage", "webc24", "building"],
+    ] as const
+  ).map(([part, host, state]) =>
+    decodeRun({
+      slot: "preview",
+      repo: "mono",
+      part,
+      host,
+      change: 24,
+      role: "changed",
+      commit: null,
+      address: `https://${host}-1df2.prg1.zerops.app`,
+      state,
+    }),
+  ),
+];
+const accepting = (build: "building" | "failed" | "passed", open: "dev" | "preview") =>
+  changeSites(monorepoRuns, {
+    ...change,
+    number: 24,
+    open: offering(open),
+    previewBuild: { id: "b24", number: 24, repos: [], origin: "accept", state: build, at: "" },
+  });
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | change.previewBuild?.state === "building" && → change.previewBuild?.state === "queued" &&
+it("ZV-ACCEPTPARTS: While an Accept's Preview build runs and HQ still offers the Draft's copy, a change's tiles are the previews that build makes, each in its own state and none to open, and a failed build goes back to the Draft's copy; breaks: a monorepo's Draft whose copy runs one part reads as changing only that part while its Accept builds every part", () => {
+  const drawn = (sites: ReturnType<typeof changeSites>) => [
+    sites?.place,
+    sites?.changed.map((part) => [part.name, part.mark, part.address?.host]),
+  ];
+  expect(drawn(accepting("building", "dev"))).toEqual([
+    "preview",
+    [
+      ["api", "busy", undefined],
+      ["admin", "running", undefined],
+      ["worker", "failed", undefined],
+      ["web", "busy", undefined],
+    ],
+  ]);
+  expect(drawn(accepting("failed", "dev"))).toEqual([
+    "draft",
+    [["web", "running", "webpool-1df2-4002.prg1.zerops.app"]],
+  ]);
+  expect(accepting("passed", "preview")?.changed[1]?.address?.host).toBe(
+    "adminc24-1df2.prg1.zerops.app",
+  );
+});

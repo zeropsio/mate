@@ -2,7 +2,9 @@
  * Where a change runs right now, part by part: the one answer its card's tiles read. Its Draft's
  * dev copies before Accept and after newer work, its preview after a passing Accept (whichever
  * HQ's `open` says, never both; from an HQ that names no `open`, its dev copies until it has an
- * Accepted version), once merged its main's previews, never its deleted preview, and once released
+ * Accepted version); while its Accept's Preview build runs, the previews that build makes, though
+ * HQ still offers the Draft's copy (one copy of a monorepo runs one part; the build makes them
+ * all); once merged its main's previews, never its deleted preview, and once released
  * Production (`placeSites`). A part opens only where it runs the change's code now: one that
  * builds, did not build, or (a main's preview) still runs an older main, offers nothing to open,
  * so no tile points at something not built yet. The parts come from its Mate's runs report (zcp
@@ -147,7 +149,7 @@ function runPart(
 /** The parts a change runs on, those it changed apart from the rest; none where HQ offers no address. */
 export function changeSites(
   runs: ReadonlyArray<HqRun> | undefined,
-  change: Pick<HqChange, "appId" | "mateProjectId" | "number" | "open"> & {
+  change: Pick<HqChange, "appId" | "mateProjectId" | "number" | "open" | "previewBuild"> & {
     readonly acceptedVersion?: { readonly number: number } | undefined;
     readonly mergedAt?: HqChange["mergedAt"] | undefined;
     readonly repos?:
@@ -167,9 +169,16 @@ export function changeSites(
       mainHeads?.get(run.repo),
     ]);
   if (!merged && (change.open === null || change.open?.slot === "main")) return undefined;
-  const slot = merged
+  const offered = merged
     ? "main"
     : (change.open?.slot ?? (change.acceptedVersion === undefined ? "dev" : "preview"));
+  // An Accept's Preview build runs while HQ still offers the Draft's copy: the parts that build
+  // makes stand in its place, each as its preview stands, and open nothing until HQ offers them.
+  const previewing =
+    offered === "dev" &&
+    change.previewBuild?.state === "building" &&
+    change.previewBuild.origin !== "describe";
+  const slot = previewing ? "preview" : offered;
   const ours = (run: HqRun) =>
     merged
       ? change.repos?.some(({ repo }) => repo === run.repo) === true
@@ -179,7 +188,8 @@ export function changeSites(
   const unchanged: Array<ChangePart> = [];
   for (const run of runs ?? []) {
     if (run.slot !== slot || !ours(run)) continue;
-    const part = runPart(run, runStanding(run, olderMain(run)), place);
+    const standing = runStanding(run, olderMain(run));
+    const part = runPart(run, previewing ? { ...standing, serves: false } : standing, place);
     if (part !== undefined) (run.role === "caller" ? unchanged : changed).push(part);
   }
   if (changed.length + unchanged.length === 0) return undefined;
