@@ -29,6 +29,7 @@ import type { FixProblem } from "~/zerops/fixRequest";
 import { fixProblemOf } from "../SidebarProductionChip.logic";
 import type { PlaceItem } from "~/components/zerops/system/placeItem";
 import type { CardProductionVerbs } from "./CardGroupMenu";
+import { ApprovalDetail } from "../../chat/ApprovalDetail";
 import { CardMateLiftActions } from "./ProjectCards";
 import { ProjectHistory } from "./ProjectHistory";
 import {
@@ -255,18 +256,31 @@ export function CardMateWrite({
   });
   if (decision?.kind === "approval")
     return (
-      <CardMateLiftActions
-        {...shared}
-        allowText={false}
-        choices={decision.choices.map((choice) => ({
-          label: choice.label,
-          primary: choice.primary,
-          onPick: () =>
-            settle(write.decide(decision.requestId, choice.value as ProviderApprovalDecision)),
-        }))}
-        onApprove={undefined}
-        onReply={onAsk}
-      />
+      <>
+        {/* What Approve lets it do, read before it is pressed, as the composer's approval shows it. */}
+        {decision.detail ? (
+          <span className="flex min-w-0 basis-full flex-col gap-1">
+            <ApprovalDetail
+              compact
+              label={decision.title}
+              prose={requests.approvals[0]?.requestKind === "mcp-elicitation"}
+              text={decision.detail}
+            />
+          </span>
+        ) : null}
+        <CardMateLiftActions
+          {...shared}
+          allowText={false}
+          choices={decision.choices.map((choice) => ({
+            label: choice.label,
+            primary: choice.primary,
+            onPick: () =>
+              settle(write.decide(decision.requestId, choice.value as ProviderApprovalDecision)),
+          }))}
+          onApprove={undefined}
+          onReply={onAsk}
+        />
+      </>
     );
   if (decision?.kind === "question")
     return (
