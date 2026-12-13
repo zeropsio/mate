@@ -172,6 +172,24 @@ it("CM75: A stopped run's report says where each landing is: in its Draft, only 
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/crewCards.ts |               'naming the pages that show the landed work in shoot=[{"path":"/…","caption":"what it shows"}]: ' + →               "without shoot: " +
+it("CM-SHIPSHOOT: A finished run's report for work pushed to a branch of its own has the Mate describe that Draft with `shoot`, the pages zcp pictures on the dev service that stands at the branch's head; breaks: the crew's Draft reaches the person with no picture of the work its dev service serves", () => {
+  const branch = "crew/footer-line";
+  const { text } = crewRunReport({
+    run: "run-1",
+    crew: "main",
+    ended: "finished",
+    end: { kind: "draft", drafts: [{ host: "appdev", branch, head: "abc" }], holding: [] },
+    landed: ["Footer line"],
+    shippedTo: branch,
+  });
+  const describe = text.slice(text.indexOf('action="describe-change"'));
+  expect([
+    text.includes(`service="appdev" branch="${branch}"`),
+    describe.includes("shoot=[{"),
+  ]).toEqual([true, true]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/cards.ts |         'landed work in shoot=[{"path":"/…","caption":"what it shows"}]: zcp pictures them where ' + →         "landed work: zcp pictures them where " +
 it("CM77: The lead's turn to describe its run's Draft names the describe-change call on the Mate's copy at the Draft's head with `shoot`, the pages zcp pictures where the Draft runs, since the lead has no browser; breaks: the lead is refused a description for want of a picture it has no way to take", () => {
   const head = "4f1c2a9e0b7d3c5a8e6f1b2d4c7a9e0f3b5d8c1a";

@@ -215,11 +215,13 @@ export const crewRunReport = (
       ? ` Open its Draft from that branch, which holds the work already: ${pushed
           .map(
             ({ host, branch }) =>
-              `zerops_workflow action="open-change" service=${JSON.stringify(host)} branch=${JSON.stringify(branch)}, then action="describe-change" for the same service and branch, without shoot.`,
+              `zerops_workflow action="open-change" service=${JSON.stringify(host)} branch=${JSON.stringify(branch)}, then action="describe-change" for the same service and branch ` +
+              'naming the pages that show the landed work in shoot=[{"path":"/…","caption":"what it shows"}]: ' +
+              `zcp pictures them on ${host}, which stands at that branch's head.`,
           )
           .join(
             " ",
-          )} Never check the branch out or move a dev service to ship it: crews build on it as it stands.`
+          )} If zcp answers that no copy serves the Draft, describe it without shoot. Never check the branch out or move a dev service to ship it: crews build on it as it stands.`
       : "") +
     (integrated.length > 0
       ? ` Verify each named branch is still at its integrated head before describing its Draft. If a head moved, report the mismatch and skip that Draft. ${integrated
