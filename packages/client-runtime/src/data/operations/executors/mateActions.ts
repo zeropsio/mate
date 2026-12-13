@@ -75,7 +75,7 @@ export function makeMateActions(options: {
       const record = options.store.state().operations.get(requestId);
       if (record?.intent.kind !== "mate-action" || record.receipt === null) continue;
       const settled = mateAction.settledBy?.(read, record.intent, record.receipt);
-      if (settled == null) continue;
+      if (settled == null || settled.kind === "unresolved") continue;
       observing.delete(requestId);
       options.store.dispatch({
         kind: "operation-receipt",

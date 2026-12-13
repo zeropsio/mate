@@ -1,7 +1,10 @@
 import {
+  actState,
   hqAwaySaidAt,
   operationProgress,
   shownHqNavigationAtom,
+  type ActEnd,
+  type ActState,
   type HqChangeMetadata,
   type OperationProgress,
 } from "@t3tools/client-runtime/data";
@@ -19,6 +22,8 @@ import { useAccountDataOptional, useProjection } from "./accountData";
 import { useAccountOperationsOptional } from "./accountOperations";
 
 const UNPRESSED = Atom.make<OperationProgress>({ stage: "unknown" });
+// No Merge followed here: read as nothing pressed (`merging` guards every use).
+const UNMERGED = Atom.make<ActState>({ stage: "working", sinceMs: null });
 type ReviewWriteAction = Extract<ReviewAction, { readonly write: unknown }>;
 
 /**
@@ -26,6 +31,11 @@ type ReviewWriteAction = Extract<ReviewAction, { readonly write: unknown }>;
  * sent now (`stateOf`, `changePressState`), the one request it submitted, followed until the
  * account has applied HQ's receipt and its own read of the change holds what the request moved, and
  * what came of the last press (`outcome`).
+ *
+ * A Merge is an act that ends on its own attempt (design-system §9, Followed): the account's
+ * operations keep its request id (`pressId`, so a press after a lost answer asks again under it),
+ * and `actState` follows HQ's merge attempt that request claimed until it merged or was refused;
+ * an attempt a newer one displaced is unconfirmed, never credited with the newer one's end.
  */
 export function useChangeReviewPress(read: HqChangeMetadata) {
   const operations = useAccountOperationsOptional();
@@ -48,7 +58,15 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
   // HQ applied the write; the press stays under way until this read holds what it moved.
   const [settling, setSettling] = useState(false);
   const progress = useProjection(operationProgress, request?.id ?? null, UNPRESSED);
-  const receipt = request === null ? null : changeReviewReceipt(progress);
+  const merging = request?.action.press === "merge";
+  const merge = useProjection(
+    actState,
+    merging && orgId != null && request !== null
+      ? { requestId: request.id, orgId, end: "settled" as ActEnd }
+      : null,
+    UNMERGED,
+  );
+  const receipt = request === null || merging ? null : changeReviewReceipt(progress);
   const answer = receipt?.kind;
   const answerReason = receipt !== null && "reason" in receipt ? receipt.reason : undefined;
   const pressed = request?.action.press;
@@ -70,6 +88,25 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
     });
     setRequest(null);
   }, [answer, answerReason, pressed]);
+
+  // A Merge's own attempt ended: merged, the change's record says so; otherwise what it came to.
+  const mergeStage = merging ? merge.stage : undefined;
+  const mergeSaid =
+    merging && merge.stage === "failed"
+      ? merge.code === "revision_moved"
+        ? ({ kind: "moved" } as const)
+        : ({ kind: "refused", reason: merge.reason ?? undefined } as const)
+      : merging && merge.stage === "unconfirmed"
+        ? ({ kind: "unanswered", reason: merge.next ?? undefined } as const)
+        : undefined;
+  useEffect(() => {
+    if (!merging || mergeStage === undefined || mergeStage === "working") return;
+    sending.current = false;
+    if (mergeSaid !== undefined) setLast({ outcome: mergeSaid, press: "merge" });
+    setRequest(null);
+    // mergeSaid is derived from mergeStage and its words, read with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [merging, mergeStage]);
 
   const acceptedId = answer === "read" ? request?.id : undefined;
   const action = request?.action;
@@ -140,6 +177,14 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
     if (answer === "retry" && request?.action.press === next.press) return retry();
     if (operations === null || orgId == null || sending.current || request !== null) return;
     sending.current = true;
+    if (next.press === "merge") {
+      const intent = { ...next.write, orgId };
+      setRequest({ id: operations.pressId(intent).requestId, action: next });
+      setAcknowledged(undefined);
+      setLast(undefined);
+      operations.press(intent).catch(() => undefined);
+      return;
+    }
     const id = randomUUID();
     setRequest({ id, action: next });
     setAcknowledged(undefined);

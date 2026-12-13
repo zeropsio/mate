@@ -12,6 +12,7 @@ import type {
   OperationReceipt,
   OperationResult,
   OperationResults,
+  Unobservable,
 } from "../model.ts";
 import type { DetailDemand } from "../demand.ts";
 import type { ProjectionReads } from "../store.ts";
@@ -77,7 +78,12 @@ export interface OperationKind<Kind extends keyof OperationIntents & string> {
 
 export type Settlement =
   | { readonly kind: "succeeded" }
-  | { readonly kind: "failed"; readonly reason: string; readonly code?: string };
+  | { readonly kind: "failed"; readonly reason: string; readonly code?: string }
+  /**
+   * The owner's facts will never say how this one ended (a newer attempt took its place): open,
+   * with who acts next, never credited with the newer attempt's end.
+   */
+  | ({ readonly kind: "unresolved" } & Unobservable);
 
 /**
  * A kind as the registry holds it, whatever its intent: every `OperationKind` is one, so the

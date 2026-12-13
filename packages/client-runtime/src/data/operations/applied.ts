@@ -1,28 +1,8 @@
-import { hqScopeKey, type HqCommitScope } from "@t3tools/shared/hqStream";
-import type { OperationReceipt } from "../model.ts";
 import { outOfSight } from "../projections/operationEnd.ts";
-import { readsOfState, type AccountStore, type ProjectionReads } from "../store.ts";
+import { readsOfState, type AccountStore } from "../store.ts";
+import { committedReached } from "./committed.ts";
 
-type Committed = NonNullable<
-  Extract<OperationReceipt["acceptance"], { readonly kind: "accepted" }>["committed"]
->;
-
-export const hqDeliveryKey = (orgId: string, scope: HqCommitScope): string =>
-  JSON.stringify([
-    orgId,
-    hqScopeKey(scope.kind === "app-work" ? { kind: scope.kind, appId: scope.appId } : scope),
-  ]);
-
-/** Whether the account holds every HQ delivery an accepted receipt names. */
-export const committedReached = (
-  read: ProjectionReads,
-  orgId: string,
-  committed: Committed,
-): boolean =>
-  committed.every(({ scope, cursor }) => {
-    const held = read.delivery(hqDeliveryKey(orgId, scope));
-    return held !== undefined && BigInt(held) >= BigInt(cursor);
-  });
+export { committedReached, hqDeliveryKey } from "./committed.ts";
 
 /**
  * Follows an accepted receipt on the account store's publications until the account holds every

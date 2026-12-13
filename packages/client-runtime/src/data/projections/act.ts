@@ -4,19 +4,23 @@
  * no surface keeps a "working" of its own. Ready and held are the offer's, read beside it.
  *
  * `end` is how the act ends: `answer`, on its owner's typed answer (a Preview build's Stop says
- * stopped, or that it had already ended); `applied`, once the account holds what the answer names.
+ * stopped, or that it had already ended); `applied`, once the account holds what the answer names;
+ * `settled`, on the owner's later fact for this very attempt (a Merge's own attempt merged or
+ * refused), never on what the account shows of another.
  * No clock decides it: elapsed time is only the surface's words (`sinceMs`).
  *
  * @module data/projections/act
  */
 import { engineResendId, engineSteerMissed } from "@t3tools/shared/engineItems";
 
+import type { OperationProgress } from "../../zerops/operationProgress.ts";
+import type { OperationReceipt } from "../model.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { operationProgress } from "./operation.ts";
 import { pressProgress } from "./project/pressProgress.ts";
 
-export type ActEnd = "answer" | "applied";
+export type ActEnd = "answer" | "applied" | "settled";
 
 export type ActState =
   /** Sent, or on its way: `sinceMs` when it was recorded, by the account's clock. */
@@ -45,6 +49,7 @@ export const actState: Projection<
     const progress = read.derived(operationProgress, requestId);
     const acceptance = record?.receipt?.acceptance;
     const failedEnd = progress.stage === "done" && progress.outcome !== "succeeded";
+    if (end === "settled") return settledAct(progress, record?.sentAt ?? null, acceptance);
     // Its answer is its end: accepted, it is done, whatever the account shows yet.
     if (end === "answer" && acceptance?.kind === "accepted" && !failedEnd)
       return { stage: "done", result: acceptance.result ?? null };
@@ -69,6 +74,52 @@ export const actState: Projection<
     }
   },
 };
+
+const LOST: ActState = { stage: "unconfirmed", taken: false, next: null };
+
+/** An act that ends on its attempt's own settlement: working until the owner's facts say it. */
+function settledAct(
+  progress: OperationProgress,
+  sinceMs: number | null,
+  acceptance: OperationReceipt["acceptance"] | undefined,
+): ActState {
+  switch (progress.stage) {
+    case "unknown":
+    case "submitting":
+    case "accepted":
+    case "reflected":
+      return { stage: "working", sinceMs };
+    case "unsent":
+      return { stage: "failed", code: null, reason: progress.reason ?? null, taken: false };
+    case "refused":
+      return {
+        stage: "failed",
+        code: progress.code ?? null,
+        reason: progress.reason,
+        taken: false,
+      };
+    case "uncertain":
+      return LOST;
+    case "unresolved":
+      return {
+        stage: "unconfirmed",
+        taken: progress.operationId !== null,
+        next: progress.reason ?? progress.nextAction ?? null,
+      };
+    case "done":
+      return progress.outcome === "succeeded"
+        ? {
+            stage: "done",
+            result: acceptance?.kind === "accepted" ? (acceptance.result ?? null) : null,
+          }
+        : {
+            stage: "failed",
+            code: progress.code ?? null,
+            reason: progress.reason ?? null,
+            taken: true,
+          };
+  }
+}
 
 /**
  * Where a person's act on a Mate's conversation stands (a send, an answer, an approval), by the

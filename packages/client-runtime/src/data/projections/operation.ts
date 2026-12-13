@@ -57,6 +57,10 @@ export const operationProgressOf = (
     const kind = operationKind(kinds, record.intent);
     // The owner's facts may say the end before — or instead of — its receipt.
     const settled = kind.settledBy?.(read, record.intent, receipt) ?? null;
+    if (settled?.kind === "unresolved") {
+      const { kind: _settled, ...unresolved } = settled;
+      return { stage: "unresolved", operationId: receipt.operationId, ...unresolved };
+    }
     if (settled !== null)
       return settled.kind === "failed"
         ? {

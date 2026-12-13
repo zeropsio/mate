@@ -46,6 +46,7 @@ import {
 import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 
 import { jobsByService } from "../../zerops/hq/environments.ts";
+import { committedReached } from "./committed.ts";
 import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
 import { GIT_PREFLIGHT_PENDING } from "../../zerops/release.ts";
 import type { ZeropsReleaseOffer } from "../projections/projectFlowJoin.ts";
@@ -401,7 +402,16 @@ const changePresses = CHANGE_PRESS_KINDS.map((kind): OperationKind<ChangePressKi
     : {}),
 }));
 
-/** A versioned Merge follows the exact HQ attempt named by its claim. */
+const MERGE_DISPLACED: Settlement = {
+  kind: "unresolved",
+  nextActor: "person",
+  reason: "A newer merge of this change took its place; its result is not this one's.",
+};
+
+/**
+ * A versioned Merge follows the exact HQ attempt named by its claim: merged or refused as that
+ * attempt ends, and unresolved once a read that holds its claim shows a newer attempt in its place.
+ */
 function mergeSettled(
   read: ProjectionReads,
   intent: ChangePressIntent,
@@ -418,7 +428,16 @@ function mergeSettled(
       fact.kind === "known" && fact.value.kind === "changes"
         ? fact.value.value.find((change) => change.number === number)?.merge
         : undefined;
-    if (latest?.id !== attempt.id) return null;
+    if (latest === undefined) return null;
+    if (latest.id !== attempt.id) {
+      // Another attempt in a read that already holds this claim is a newer one that took its
+      // place: its end is that attempt's, never this press's. Before that, it is an older one.
+      const committed =
+        receipt.acceptance.kind === "accepted" ? receipt.acceptance.committed : undefined;
+      return committed !== undefined && committedReached(read, intent.orgId, committed)
+        ? MERGE_DISPLACED
+        : null;
+    }
     attempt = latest;
   }
   if (attempt.state === "merged") return { kind: "succeeded" };

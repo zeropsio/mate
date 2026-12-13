@@ -135,3 +135,19 @@ it("PJ-MATEACT: A write to a Mate's conversation is nothing until the engine rec
   );
   expect(mateAct(steered)).toEqual({ stage: "done", result: { seq: 4 } });
 });
+
+// witness: packages/client-runtime/src/data/projections/act.ts | if (end === "settled") return settledAct(progress, record?.sentAt ?? null, acceptance); → if (false)
+it("PJ-ACTSETTLED: An act that ends on its own attempt stays working after its owner accepted and the account holds the answer's deliveries, until the owner's facts settle that attempt; breaks: a Merge reads done the moment HQ took the claim, while its merge still runs", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  store.dispatch({ kind: "operation-recorded", requestId: "r1", intent: STOP });
+  store.dispatch(
+    receipt({ kind: "accepted", committed: [], result: { merge: "m1" } }, { kind: "pending" }),
+  );
+  // The account holds every delivery the answer named, so an act that ends there is done.
+  expect(act(store, "applied").stage).toBe("done");
+  expect(act(store, "settled").stage).toBe("working");
+  store.dispatch(
+    receipt({ kind: "accepted", result: { merge: "m1" } }, { kind: "succeeded", evidence: "hq" }),
+  );
+  expect(act(store, "settled")).toEqual({ stage: "done", result: { merge: "m1" } });
+});

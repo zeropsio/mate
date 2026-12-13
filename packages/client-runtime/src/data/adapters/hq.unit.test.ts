@@ -604,7 +604,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/operations/applied.ts | BigInt(held) >= BigInt(cursor) → BigInt(held) > BigInt(cursor)
+// witness: packages/client-runtime/src/data/operations/committed.ts | BigInt(held) >= BigInt(cursor) → BigInt(held) > BigInt(cursor)
 it.effect(
   "AD134: An Accept becomes applied after all its HQ deliveries arrive, in either HTTP and stream order, with only the metadata read owned by the change stream",
   () =>

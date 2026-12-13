@@ -33,6 +33,7 @@ import { projectFlow } from "../projections/projectFlow.ts";
 import { operationProgress } from "../projections/operation.ts";
 import { operationEnd, operationStop } from "../projections/operationEnd.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
+import { hqDeliveryKey } from "./applied.ts";
 import { makeOperations } from "./coordinator.ts";
 import { makeHqExecutor, type HqWrites } from "./executors/hq.ts";
 import { releaseRequestOf, type ChangePressIntent } from "./flowWrites.ts";
@@ -40,12 +41,19 @@ const SHA = "a".repeat(40);
 const HEAD = "b".repeat(40);
 let revision = 0;
 /** HQ's app-detail stream saying records of the Git production's application. */
-function detail(store: AccountStore, records: Readonly<Record<string, HqAppDetailValue>>) {
+function detail(
+  store: AccountStore,
+  records: Readonly<Record<string, HqAppDetailValue>>,
+  cursor?: string,
+) {
   store.dispatch({
     kind: "delivery",
     via: "hq-stream",
     scopes: [{ scope: hqAppDetailScope("org", "shop"), generation: 0 }],
     reset: false,
+    ...(cursor === undefined
+      ? {}
+      : { hq: { key: hqDeliveryKey(ORG, { kind: "app-detail", appId: "shop" }), cursor } }),
     rows: Object.entries(records).map(([id, value]) => ({
       family: "hqAppDetail",
       id: `shop/${id}`,
@@ -493,7 +501,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/operations/flowWrites.ts | if (latest?.id !== attempt.id) return null; → if (latest === undefined) return null;
+// witness: packages/client-runtime/src/data/operations/flowWrites.ts | return committed !== undefined && committedReached(read, intent.orgId, committed) → return true
 it.effect(
   "OP136: A Merge claim stays pending until its own attempt settles, keeping HQ's refusal code and reason",
   () =>
@@ -528,6 +536,36 @@ it.effect(
         reason: "It no longer merges cleanly into main.",
         uncertain: false,
       });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/flowWrites.ts | ? MERGE_DISPLACED → ? null
+it.effect(
+  "OP-MERGE-DISPLACED: A Merge whose own claim the read already holds, shown with a newer attempt in its place, is unresolved and never credited with that attempt's end, while one in a read from before its claim is an older one it still waits past; breaks: a Merge press says merged for another attempt, or waits for ever on one a newer press displaced",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const { status, body } = CHANGE_PRESSES.merge;
+      const { merge } = yield* decodeMerge(body);
+      const committed = [{ scope: { kind: "app-detail", appId: "shop" }, cursor: "7" }];
+      const operations = changeOperations(store, () =>
+        Response.json({ ...body, committed }, { status }),
+      );
+      const requestId = yield* operations.submit(pressIntents.merge);
+      const progress = () => operationProgress.derive(readsOfState(store.state()), requestId);
+      const newer = {
+        changes: {
+          kind: "changes" as const,
+          value: [
+            { ...draftChange, merge: { ...merge, id: "newer-merge", state: "merged" as const } },
+          ],
+          unread: 0,
+        },
+      };
+      detail(store, newer, "6");
+      expect(progress().stage).toBe("accepted");
+      detail(store, newer, "7");
+      expect(progress()).toMatchObject({ stage: "unresolved", operationId: merge.id });
     }),
 );
 
