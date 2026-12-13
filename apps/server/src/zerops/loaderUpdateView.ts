@@ -59,7 +59,6 @@ export const loaderMateStatus = (state: LoaderState): MateStatusResult => {
   return {
     installed: mate,
     latest: nextMate ?? mate,
-    contract: 1,
     updateAvailable: nextMate !== undefined || nextZcp !== undefined,
     checkedAt: state.lastAsk ?? state.lastDiscovery ?? NEVER_ASKED,
     ...(state.lastAskError === undefined ? {} : { error: state.lastAskError }),

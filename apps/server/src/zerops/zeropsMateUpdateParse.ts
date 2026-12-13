@@ -18,7 +18,8 @@ import { zcpVersionText } from "./zcpVersion.ts";
 export interface MateStatusResult {
   readonly installed: string;
   readonly latest: string;
-  readonly contract: number;
+  /** zcp's status contract; the loader's record has none. */
+  readonly contract?: number;
   readonly updateAvailable: boolean;
   readonly checkedAt: string;
   readonly error?: string | undefined;
