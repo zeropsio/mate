@@ -330,7 +330,9 @@ function LineStep({
     case "person": {
       // The reader's own step: their face, what the step needs first, and the card's presses. Its
       // title says what went wrong where it is a failure or a hold; plain "You" the face already
-      // says, so with nothing to press it is no step.
+      // says, so with nothing to press it is no step. Their face marks only a step that holds
+      // their press: a failure whose press stands elsewhere (a card's own row) is a failed step
+      // like any other, under the failed mark.
       const named = item.tone === "failed" || item.title !== PROCESS_STEP_WORDS.you;
       const list = yours ?? undefined;
       if (!named && list === undefined) return null;
@@ -346,6 +348,7 @@ function LineStep({
             )}
           </>
         );
+      const failedOnly = item.tone === "failed" && theirs === null;
       const body = (
         <>
           <span
@@ -355,7 +358,17 @@ function LineStep({
               !named && (needs === undefined ? "self-center" : "mt-0.5"),
             )}
           >
-            <ReaderMark person={item.person} small={flat} />
+            {failedOnly ? (
+              <LineMark
+                actor={undefined}
+                mark="failed"
+                reader={item.person}
+                small={flat}
+                waitsFor={undefined}
+              />
+            ) : (
+              <ReaderMark person={item.person} small={flat} />
+            )}
           </span>
           {named ? (
             <>
@@ -369,7 +382,7 @@ function LineStep({
                   {item.title}
                 </span>
                 {item.cause === undefined ? null : (
-                  <Text render={<span />} variant="remark">
+                  <Text render={<span />} variant={failedOnly ? "error" : "remark"}>
                     {item.cause}
                   </Text>
                 )}
@@ -386,11 +399,11 @@ function LineStep({
           )}
         </>
       );
-      return flat ? (
+      return flat || failedOnly ? (
         <li
           aria-current={current ? "step" : undefined}
           className={stepClass}
-          data-process-mark="yours"
+          data-process-mark={failedOnly ? "failed" : "yours"}
         >
           {body}
         </li>
