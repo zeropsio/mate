@@ -8,6 +8,7 @@ import * as Stream from "effect/Stream";
 import { expect, it } from "@effect/vitest";
 
 import { followZcpGenerations, readLoaderStateFile, type LoaderStateRead } from "./loaderState.ts";
+import { loaderView } from "./loaderUpdateView.ts";
 
 const written = {
   schema: 1,
@@ -109,3 +110,27 @@ it.effect(
       expect(told).toEqual([8, 8, 8]);
     }),
 );
+
+// witness: apps/server/src/zerops/loaderState.ts | const POLICIES = new Set(["hold", "auto", "unknown"]); → const POLICIES = new Set(["hold", "auto", "pool", "unknown"]);
+it("RH-C2REV7: The state file's revision 7 words reach the update line: no pool policy (an old loader's pool reads unknown), enabled false after off, and each receipt's resolved versions and real result, an unknown result word left out; breaks: the page shows a policy the loader no longer has, says automatic updates run while the loader is off, or loses which versions a request chose and how it ended", () => {
+  const read = readOf(
+    JSON.stringify({
+      ...written,
+      policy: "pool",
+      enabled: false,
+      requests: [
+        { ...written.requests[0], done: true, resolved: { mate: "0.16.701" }, result: "partial" },
+        { ...written.requests[0], id: "r-2", result: "someday" },
+      ],
+    }),
+  );
+  if (read.kind !== "read") throw new Error(`not read: ${JSON.stringify(read)}`);
+  expect(read.state.policy).toBe("unknown");
+  const view = loaderView(read.state);
+  expect(view.policy).toBe("unknown");
+  expect(view.enabled).toBe(false);
+  expect(view.requests[0]).toMatchObject({ resolved: { mate: "0.16.701" }, result: "partial" });
+  expect(view.requests[1]).not.toHaveProperty("result");
+  const older = readOf(JSON.stringify(written));
+  expect(older.kind === "read" && older.state.enabled).toBe(true);
+});

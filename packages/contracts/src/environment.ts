@@ -131,7 +131,9 @@ export type ExecutionEnvironmentLoaderOutcome = typeof ExecutionEnvironmentLoade
  */
 export const ExecutionEnvironmentLoader = Schema.Struct({
   phase: Schema.Literals(["idle", "starting", "exiting", "go", "committing", "off"]),
-  policy: Schema.Literals(["hold", "auto", "pool", "unknown"]),
+  policy: Schema.Literals(["hold", "auto", "unknown"]),
+  /** False after an `off` request until an `on`; absent from an older server. */
+  enabled: Schema.optionalKey(Schema.Boolean),
   /** Per component, why what is available waits (a running turn, the policy). */
   waiting: Schema.Record(Schema.String, Schema.String),
   /** The attended requests (update, restart), newest last, at most ten. */
@@ -142,6 +144,12 @@ export const ExecutionEnvironmentLoader = Schema.Struct({
       targets: Schema.Array(Schema.String),
       done: Schema.Boolean,
       outcome: Schema.Record(Schema.String, ExecutionEnvironmentLoaderOutcome),
+      /** Component to the version the loader chose. */
+      resolved: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+      /** The request's real end; absent from an older loader. */
+      result: Schema.optionalKey(
+        Schema.Literals(["pending", "committed", "failed", "partial", "held", "done"]),
+      ),
     }),
   ),
 });

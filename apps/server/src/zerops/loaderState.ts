@@ -41,7 +41,13 @@ export interface LoaderRequest {
   readonly at: string;
   readonly done: boolean;
   readonly outcome: Readonly<Record<string, LoaderRequestOutcome>>;
+  /** Component to the version the loader chose for this request (rev 7). */
+  readonly resolved: Readonly<Record<string, string>>;
+  /** The request's real end (rev 7); absent from an older loader or a word this server does not know. */
+  readonly result?: LoaderRequestResult;
 }
+
+export type LoaderRequestResult = "pending" | "committed" | "failed" | "partial" | "held" | "done";
 
 export interface LoaderState {
   readonly phase: "idle" | "starting" | "exiting" | "go" | "committing" | "off";
@@ -49,7 +55,9 @@ export interface LoaderState {
   /** +1 on every zcp commit: open agent sessions still hold the old zcp (section 6 step 5). */
   readonly zcpGeneration: number;
   readonly available: Readonly<Record<string, string>>;
-  readonly policy: "hold" | "auto" | "pool" | "unknown";
+  readonly policy: "hold" | "auto" | "unknown";
+  /** False after an `off` request until an `on` (rev 7); an older loader writes none: true. */
+  readonly enabled: boolean;
   readonly lastAsk?: string;
   readonly lastAskError?: string;
   readonly lastDiscovery?: string;
@@ -67,7 +75,8 @@ export type LoaderStateRead =
   | { readonly kind: "failed"; readonly why: string };
 
 const PHASES = new Set(["idle", "starting", "exiting", "go", "committing", "off"]);
-const POLICIES = new Set(["hold", "auto", "pool", "unknown"]);
+const POLICIES = new Set(["hold", "auto", "unknown"]);
+const RESULTS = new Set(["pending", "committed", "failed", "partial", "held", "done"]);
 const OUTCOMES = new Set(["committed", "failed", "waiting"]);
 
 type Json = Record<string, unknown>;
@@ -115,6 +124,10 @@ const parseRequest = (value: unknown, index: number): LoaderRequest => {
     at: typeof value.at === "string" ? value.at : "",
     done: value.done === true,
     outcome,
+    resolved: stringMap(value.resolved, `${field}.resolved`),
+    ...(typeof value.result === "string" && RESULTS.has(value.result)
+      ? { result: value.result as LoaderRequestResult }
+      : {}),
   };
 };
 
@@ -173,6 +186,7 @@ export const parseLoaderState = (text: string): LoaderState => {
     zcpGeneration: value.zcpGeneration,
     available: stringMap(value.available, "available"),
     policy: policy as LoaderState["policy"],
+    enabled: value.enabled !== false,
     ...(lastAsk === undefined ? {} : { lastAsk }),
     ...(lastAskError === undefined ? {} : { lastAskError }),
     ...(lastDiscovery === undefined ? {} : { lastDiscovery }),

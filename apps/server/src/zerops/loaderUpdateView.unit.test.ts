@@ -25,6 +25,7 @@ const state = (overrides: Partial<LoaderState> = {}): LoaderState => ({
   zcpGeneration: 3,
   available: {},
   policy: "auto",
+  enabled: true,
   lastAsk: "2026-12-13T09:00:00Z",
   waiting: {},
   requests: [],
@@ -51,6 +52,7 @@ it("RH-LOADERVIEW: Under the loader the update line is state.json's: committed v
     at: "2026-12-13T09:00:00Z",
     done: true,
     outcome: { mate: { state: "committed" as const, version: "0.16.701" } },
+    resolved: {},
   }));
   const receipts = loaderMateStatus(state({ requests })).loader?.requests ?? [];
   expect(receipts.map((request) => request.id)).toEqual(

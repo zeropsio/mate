@@ -21,6 +21,7 @@ export const loaderView = (
 ): NonNullable<ExecutionEnvironmentUpdate["loader"]> => ({
   phase: state.phase,
   policy: state.policy,
+  enabled: state.enabled,
   waiting: { ...state.waiting },
   requests: state.requests
     .filter((request) => ATTENDED.has(request.kind))
@@ -30,6 +31,8 @@ export const loaderView = (
       kind: request.kind,
       targets: [...request.targets],
       done: request.done,
+      resolved: { ...request.resolved },
+      ...(request.result === undefined ? {} : { result: request.result }),
       outcome: Object.fromEntries(
         Object.entries(request.outcome).map(([component, outcome]) => [
           component,
