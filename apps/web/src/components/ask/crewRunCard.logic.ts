@@ -738,9 +738,9 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
       phase === "running" || phase === "planning" || phase === "paused" || phase === "limit";
     const menu: ReadonlyArray<CrewRunMenuItem> = stoppable
       ? [
-          // Should its lead be about to finish a run with every piece in, the reader may first; a
-          // lead that planned nothing leaves the finish to the reader too.
-          ...((allIn && !standing.finishIsReaders && runs) || (waits?.kind === "idle" && runs)
+          // A run with every piece in, or whose lead planned nothing, can be finished whatever
+          // else waits on the reader and whoever's act its finish is.
+          ...(runs && (allIn || waits?.kind === "idle")
             ? [{ label: CREW_PROCESS_WORDS.finishRun, action: finishRun }]
             : []),
           ...stopOf(on.id),

@@ -469,9 +469,37 @@ it("AK45: A crew run with every piece in and nothing asked is its lead's to fini
         face: "lead",
       },
       press: "finish",
-      menu: ["Stop"],
+      menu: ["Finish", "Stop"],
     },
-    { say: null, press: "finish", menu: ["Stop"] },
+    { say: null, press: "finish", menu: ["Finish", "Stop"] },
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |           ...(runs && (allIn || waits?.kind === "idle") →           ...(runs && ((allIn && !standing.finishIsReaders) || waits?.kind === "idle")
+it("AK-FINISHMENU: A crew run with every piece in offers Finish behind ··· while something else of the crew waits on the reader and its lead is not at work; breaks: a run whose one piece landed offers only Stop, and the person can end it only by stopping it", () => {
+  const card = crewRunCard(
+    input(
+      crewOn({
+        attention: [],
+        crewmates: FIXTURE.crewmates.map((crewmate) =>
+          crewmate.handle === "backend" && crewmate.lane !== null
+            ? { ...crewmate, lane: { ...crewmate.lane, state: "failed" as const } }
+            : crewmate,
+        ),
+        board: {
+          tasks: FIXTURE.board.tasks.map((task) => ({
+            ...task,
+            state: "landed" as const,
+            landedAt: "2026-09-27T09:59:00.000Z",
+          })),
+        },
+      }),
+      { working: new Set() },
+    ),
+  );
+  expect([card?.waits?.kind, card?.menu.map((item) => item.label)]).toEqual([
+    "copy",
+    ["Finish", "Stop"],
   ]);
 });
 
