@@ -155,3 +155,26 @@ it("PJ150: A waiting access change offers another reader End and its maker Delet
   expect(withdrawal(waiting, null)).toBe(null);
   expect(withdrawal(running, maker)).toBe(null);
 });
+
+// witness: packages/client-runtime/src/data/projections/accessOperations.ts | if (operation.retrying === "grant_lost" && operation.failure === undefined) → if (false)
+it("PJ-GRANTLOST: A read access grant HQ writes again says Zerops lost it, and one HQ gave up on says the request stays open for an Owner or Admin; breaks: an Admin sees a plain spinner or a machine code while the person still cannot read the environment", () => {
+  const grant = (operation: object) =>
+    accessOperationRows(
+      [
+        decodeAccessOperation({
+          id: "op-read",
+          change: { kind: "readAccess", userId: "eva", projectIds: ["p1"] },
+          operation: { kind: "access", phase: "grants_requested", at, acceptedAt, ...operation },
+        }),
+      ],
+      "ada",
+    )[0]!;
+  const retrying = grant({ retrying: "grant_lost" });
+  expect(retrying.state).toBe("running");
+  expect(retrying.phase).toContain("Zerops didn't show it");
+
+  const ended = grant({ failure: { step: "grants", code: "grant_lost", at, origin: "hq" } });
+  expect(ended.state).toBe("failed");
+  expect(ended.failure).toContain("The request stays open");
+  expect(ended.failure).not.toContain("grant_lost");
+});

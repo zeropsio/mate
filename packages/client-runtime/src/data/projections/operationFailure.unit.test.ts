@@ -71,6 +71,7 @@ it("PJ128: A stopped operation reads by who stopped it: Zerops' refusal as Zerop
     "project_gone",
     "renames_left",
     "effect_failed",
+    "grant_lost",
   ];
   for (const code of hqCodes)
     expect(operationFailureWords(failure("hq", code))).not.toBe(

@@ -90,8 +90,13 @@ const PHASE_WORDS: { readonly [P in Operation["phase"]]: string | null } = {
   invite_requested: "Sending the invitation",
 };
 
+/** A read access grant HQ writes again because Zerops no longer shows the one it wrote. */
+const GRANT_LOST_RETRYING = "Giving the read access again: Zerops didn't show it after HQ gave it";
+
 const phaseWords = (kind: ChangeKind, operation: Operation | null): string => {
   if (operation === null) return KIND_WORDS[kind];
+  if (operation.retrying === "grant_lost" && operation.failure === undefined)
+    return GRANT_LOST_RETRYING;
   if (operation.phase === "removal_requested" && kind === "resend")
     return "Withdrawing the earlier invitation";
   return PHASE_WORDS[operation.phase] ?? KIND_WORDS[kind];

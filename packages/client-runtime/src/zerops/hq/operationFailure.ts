@@ -225,6 +225,10 @@ const HQ_STOPPED = new Map<string, string>([
     "Zerops has no account for this address any more and needs their first and last name. Invite them again.",
   ],
   ["not_member", "They are no longer in the organization."],
+  [
+    "grant_lost",
+    "Zerops still didn't show the read access after HQ gave it several times. The request stays open, so an Owner or Admin can grant it again.",
+  ],
 ]);
 
 /**
