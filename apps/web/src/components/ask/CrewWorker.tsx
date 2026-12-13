@@ -314,7 +314,8 @@ function PieceLine({
         {builder === undefined ? null : (
           <>
             <MateFace size={16} state={piece.busy ? "working" : "idle"} tint={builder.tint} />
-            <span className="truncate">{builder.name}</span>
+            {/* On a narrow card its face says who: the room goes to the piece's title. */}
+            <span className="truncate @max-md:hidden">{builder.name}</span>
           </>
         )}
       </Text>
@@ -329,7 +330,7 @@ function PieceLine({
     </>
   );
   const grid =
-    "grid min-h-8 w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_6rem_6.5rem] items-center gap-2.5 text-start";
+    "grid min-h-8 w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_6rem_6.5rem] items-center gap-2.5 text-start @max-md:grid-cols-[1.25rem_minmax(0,1fr)_1rem_6.5rem]";
   return (
     <Tooltip disabled={piece.words === null}>
       <TooltipTrigger
