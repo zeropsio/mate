@@ -32,7 +32,7 @@ export const loaderView = (
       targets: [...request.targets],
       done: request.done,
       resolved: { ...request.resolved },
-      ...(request.result === undefined ? {} : { result: request.result }),
+      result: request.result,
       outcome: Object.fromEntries(
         Object.entries(request.outcome).map(([component, outcome]) => [
           component,

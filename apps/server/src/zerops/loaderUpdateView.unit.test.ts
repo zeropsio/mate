@@ -53,6 +53,7 @@ it("RH-LOADERVIEW: Under the loader the update line is state.json's: committed v
     done: true,
     outcome: { mate: { state: "committed" as const, version: "0.16.701" } },
     resolved: {},
+    result: "committed" as const,
   }));
   const receipts = loaderMateStatus(state({ requests })).loader?.requests ?? [];
   expect(receipts.map((request) => request.id)).toEqual(

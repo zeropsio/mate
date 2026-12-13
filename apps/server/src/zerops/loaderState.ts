@@ -43,8 +43,8 @@ export interface LoaderRequest {
   readonly outcome: Readonly<Record<string, LoaderRequestOutcome>>;
   /** Component to the version the loader chose for this request (rev 7). */
   readonly resolved: Readonly<Record<string, string>>;
-  /** The request's real end (rev 7); absent from an older loader or a word this server does not know. */
-  readonly result?: LoaderRequestResult;
+  /** The request's real end (rev 7). */
+  readonly result: LoaderRequestResult;
 }
 
 export type LoaderRequestResult = "pending" | "committed" | "failed" | "partial" | "held" | "done";
@@ -56,7 +56,7 @@ export interface LoaderState {
   readonly zcpGeneration: number;
   readonly available: Readonly<Record<string, string>>;
   readonly policy: "hold" | "auto" | "unknown";
-  /** False after an `off` request until an `on` (rev 7); an older loader writes none: true. */
+  /** False after an `off` request until an `on` (rev 7). */
   readonly enabled: boolean;
   readonly lastAsk?: string;
   readonly lastAskError?: string;
@@ -114,6 +114,8 @@ const parseRequest = (value: unknown, index: number): LoaderRequest => {
       };
     }
   }
+  if (typeof value.result !== "string" || !RESULTS.has(value.result))
+    throw new Error(`${field}.result ${String(value.result)} is unknown`);
   const targets = Array.isArray(value.targets)
     ? value.targets.filter((target): target is string => typeof target === "string")
     : [];
@@ -125,9 +127,7 @@ const parseRequest = (value: unknown, index: number): LoaderRequest => {
     done: value.done === true,
     outcome,
     resolved: stringMap(value.resolved, `${field}.resolved`),
-    ...(typeof value.result === "string" && RESULTS.has(value.result)
-      ? { result: value.result as LoaderRequestResult }
-      : {}),
+    result: value.result as LoaderRequestResult,
   };
 };
 
@@ -159,8 +159,10 @@ export const parseLoaderState = (text: string): LoaderState => {
       };
     }
   }
-  const policy =
-    typeof value.policy === "string" && POLICIES.has(value.policy) ? value.policy : "unknown";
+  if (typeof value.policy !== "string" || !POLICIES.has(value.policy))
+    throw new Error(`state.json policy ${String(value.policy)} is unknown`);
+  if (typeof value.enabled !== "boolean") throw new Error("state.json has no enabled");
+  const policy = value.policy;
   const capabilities: Record<string, ReadonlyArray<string>> = {};
   if (isObject(value.capabilities))
     for (const [component, list] of Object.entries(value.capabilities))
@@ -186,7 +188,7 @@ export const parseLoaderState = (text: string): LoaderState => {
     zcpGeneration: value.zcpGeneration,
     available: stringMap(value.available, "available"),
     policy: policy as LoaderState["policy"],
-    enabled: value.enabled !== false,
+    enabled: value.enabled,
     ...(lastAsk === undefined ? {} : { lastAsk }),
     ...(lastAskError === undefined ? {} : { lastAskError }),
     ...(lastDiscovery === undefined ? {} : { lastDiscovery }),

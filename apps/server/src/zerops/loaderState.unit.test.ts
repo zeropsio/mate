@@ -20,6 +20,7 @@ const written = {
   zcpGeneration: 7,
   available: { mate: "0.16.701" },
   policy: "auto",
+  enabled: true,
   lastDiscovery: "2026-12-13T09:00:00Z",
   waiting: { mate: "drain: a turn is running" },
   requests: [
@@ -29,6 +30,7 @@ const written = {
       targets: ["mate", "zcp"],
       at: "2026-12-13T09:00:00Z",
       done: false,
+      result: "pending",
       outcome: { zcp: { state: "committed", version: "9.427.0" }, mate: { state: "waiting" } },
     },
   ],
@@ -112,25 +114,26 @@ it.effect(
 );
 
 // witness: apps/server/src/zerops/loaderState.ts | const POLICIES = new Set(["hold", "auto", "unknown"]); → const POLICIES = new Set(["hold", "auto", "pool", "unknown"]);
-it("RH-C2REV7: The state file's revision 7 words reach the update line: no pool policy (an old loader's pool reads unknown), enabled false after off, and each receipt's resolved versions and real result, an unknown result word left out; breaks: the page shows a policy the loader no longer has, says automatic updates run while the loader is off, or loses which versions a request chose and how it ended", () => {
+it("RH-C2REV7: The state file is read as revision 7's C2 names it: enabled false after off and each receipt's resolved versions and real result reach the update line, and a pool policy or any other word C2 does not name is a failed read; breaks: the page shows a policy the loader no longer has, says automatic updates run while the loader is off, or loses which versions a request chose and how it ended", () => {
   const read = readOf(
     JSON.stringify({
       ...written,
-      policy: "pool",
       enabled: false,
       requests: [
         { ...written.requests[0], done: true, resolved: { mate: "0.16.701" }, result: "partial" },
-        { ...written.requests[0], id: "r-2", result: "someday" },
       ],
     }),
   );
   if (read.kind !== "read") throw new Error(`not read: ${JSON.stringify(read)}`);
-  expect(read.state.policy).toBe("unknown");
   const view = loaderView(read.state);
-  expect(view.policy).toBe("unknown");
   expect(view.enabled).toBe(false);
   expect(view.requests[0]).toMatchObject({ resolved: { mate: "0.16.701" }, result: "partial" });
-  expect(view.requests[1]).not.toHaveProperty("result");
-  const older = readOf(JSON.stringify(written));
-  expect(older.kind === "read" && older.state.enabled).toBe(true);
+  expect(readOf(JSON.stringify({ ...written, policy: "pool" }))).toMatchObject({ kind: "failed" });
+  expect(
+    readOf(
+      JSON.stringify({ ...written, requests: [{ ...written.requests[0], result: "someday" }] }),
+    ),
+  ).toMatchObject({ kind: "failed" });
+  const { enabled: _enabled, ...noEnabled } = written;
+  expect(readOf(JSON.stringify(noEnabled))).toMatchObject({ kind: "failed" });
 });
