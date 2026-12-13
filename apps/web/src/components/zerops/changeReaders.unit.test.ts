@@ -49,7 +49,8 @@ import { overviewStandingRows } from "./projects/projectsPageRows";
 import { cardChanges } from "./projects/projectCard.logic";
 import { gitWorkRows } from "./matePanels.logic";
 import { menuStandingItem } from "./SidebarProjectReview.logic";
-import { releaseOfferView } from "./proposal/productionAsk.logic";
+import { releaseOfferProcess, releaseOfferView } from "./proposal/productionAsk.logic";
+import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { lineMarkOf } from "./system/projectLine.logic";
 
 // witness: packages/shared/src/hqRelease.ts | removed: Schema.optionalKey(Schema.Array(ReleaseHistoryChange)), →
@@ -124,6 +125,41 @@ it("MN-BACK-AGAIN: A release that puts a Mate's work back live after a roll back
   expect(told.map(({ tag }) => tag)).toEqual(["v0.1.18", "v0.1.17"]);
 });
 
+// witness: apps/web/src/zerops/useZeropsChangeLandedEvents.ts |     if (!asked.has(event.tag) && ((its && event.outcome === "failed") || back || again)) →     if ((its && event.outcome === "failed") || back || again)
+it("MN-ASKED-ONCE: A release made after a conversation's release ask is said by that ask's card alone and never also as a line, while one that failed with the Mate's work before anyone asked there still is; breaks: one release is said twice in a conversation, by its card and by a line under it", () => {
+  const history = decodeHistory({
+    ranges: [],
+    changes: [{ number: 3, title: "Change 3" }],
+    removed: [],
+    commitCount: 0,
+    outsideCommitCount: 0,
+  });
+  const failed = (tag: string, at: string) =>
+    ({
+      key: `release-ended:${tag}:failed`,
+      tag,
+      taggedAt: `2026-11-30T${at}:00.000Z`,
+      outcome: "failed",
+      endedAt: `2026-11-30T${at}:30.000Z`,
+      cause: undefined,
+      stillRuns: undefined,
+    }) as const;
+  const before = failed("v0.1.2", "08:10");
+  const after = failed("v0.1.3", "08:30");
+  const told = conversationReleases({
+    events: [before, after],
+    releases: [
+      { tag: after.tag, taggedAt: after.taggedAt, history },
+      { tag: before.tag, taggedAt: before.taggedAt, history },
+    ],
+    messages: [{ text: "", createdAt: "2026-11-30T08:00:00.000Z" }],
+    hqAddress: undefined,
+    asks: ["2026-11-30T08:20:00.000Z"],
+    mine: new Set([3]),
+  });
+  expect(told.map(({ tag }) => tag)).toEqual(["v0.1.2"]);
+});
+
 // witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts |   if (!input.releasesRead || !input.decisionKnown) return view({ kind: "reading" }); →   if (!input.decisionKnown) return view({ kind: "reading" });
 it("MN-ENDED-UNREAD: A release card whose releases HQ has not answered yet offers no Review release and says no waiting, and once HQ answers it says its release went live; breaks: an ended release card flashes Reading what waits for production with a greyed Review release on a cold load", () => {
   const event = {
@@ -141,7 +177,6 @@ it("MN-ENDED-UNREAD: A release card whose releases HQ has not answered yet offer
     newerAsk: false,
     decision: undefined,
     decisionKnown: true,
-    host: undefined,
     by: null,
     at: null,
   };
@@ -196,7 +231,6 @@ it("MN-LIVE-UNENDED: A release card whose release HQ calls live says it is live 
     newerAsk: false,
     decision: undefined,
     decisionKnown: true,
-    host: undefined,
     by: null,
     at: null,
   };
@@ -234,15 +268,48 @@ it("MN-ROLLOUT-WORD: A release card says its release goes live only while HQ's r
     newerAsk: false,
     decision: undefined,
     decisionKnown: true,
-    host: undefined,
     by: null,
     at: null,
   };
   const unread = releaseOfferView({ ...input, live: offer(undefined) });
   const rolling = releaseOfferView({ ...input, live: offer("v0.1.1") });
-  expect([unread.state.kind, rolling.state]).toEqual([
+  expect([unread.state.kind, rolling.state.kind, rolling.suggestion]).toEqual([
     "reading",
-    { kind: "working", words: expect.stringContaining("v0.1.1"), pressed: null },
+    "working",
+    "v0.1.1",
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts |       return { ...base, ...pressed, at: "running", steps: steps ?? [] }; →       return { ...base, ...pressed, at: "running", steps: steps ?? RELEASE_STEPS_AHEAD };
+it("MN-CARD-STEP: A release card on its way draws the step HQ says is under way, and while HQ names no step of it says only that it was started; breaks: a release to a Git repository, or one HQ has not planned yet, reads as waiting to build on its card", () => {
+  const dana = { id: "dana", name: "Dana" };
+  const stepOf = (steps: Parameters<typeof releaseOfferProcess>[0]["steps"]) => {
+    const process = releaseOfferProcess({
+      state: { kind: "working" },
+      tag: "v0.1.1",
+      steps,
+      released: { by: dana, at: "2026-12-12T15:39:33.000Z" },
+      host: undefined,
+      git: false,
+      fixer: { id: "wren", name: "Wren", tint: "slate" },
+      watching: false,
+    });
+    if (process === undefined) throw new Error("no step to draw");
+    const view = processSteps(process, { person: dana, now: 0, clock: () => "" });
+    const step = view.steps[view.current];
+    return step?.kind === "step" ? [step.key, step.mark] : [];
+  };
+  expect([
+    stepOf(undefined),
+    stepOf([
+      { name: "build", state: "done", at: null },
+      { name: "deploy", state: "now", at: null },
+      { name: "check", state: "next", at: null },
+      { name: "live", state: "next", at: null },
+    ]),
+  ]).toEqual([
+    ["release", "done"],
+    ["deploy", "running"],
   ]);
 });
 
@@ -267,7 +334,6 @@ it("MN275: A release ask describes a previous success in the past tense and name
     newerAsk: false,
     decision: undefined,
     decisionKnown: true,
-    host: "app.example.com",
     by: null,
     at: null,
   };

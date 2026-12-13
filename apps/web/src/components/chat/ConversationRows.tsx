@@ -364,9 +364,10 @@ function EventShell({
 }
 
 /**
- * How a production release the Mate asked for ended, or one carrying its work that didn't go live:
- * one line on the text edge as every event is, its version in code ink; red only where it failed.
- * One line at one height, so it moves nothing as it arrives.
+ * How a production release that carried the Mate's work ended, where no ask's card says it: one
+ * that didn't go live, a roll back that took the work out, the release that put it back. One line
+ * on the text edge as every event is, its version in code ink; red only where it failed. One line
+ * at one height, so it moves nothing as it arrives.
  */
 function ReleaseEndedLine({
   event,

@@ -247,6 +247,9 @@ export const NEED_WORDS = {
   putOnBoard: "Put on board",
 } as const;
 
+/** Words with the names in them (a vault key) set apart: a surface draws those in code type. */
+export type NamingWords = ReadonlyArray<string | { readonly code: string }>;
+
 /**
  * A piece of work's steps by their act, done steps in the past where the
  * step's name is the act. Merge and Accept as presses are `changePressWords`'.
@@ -303,6 +306,18 @@ export const PROCESS_STEP_WORDS = {
   notLive: "Not live",
   liveAt: (host: string | undefined) =>
     host === undefined ? "Live in production" : `Live at ${host}`,
+  /**
+   * Under a release's first step: the values added to production's vault for it, by key, past
+   * three their count. A value itself is never said.
+   */
+  valuesAdded: (keys: ReadonlyArray<string>): NamingWords => {
+    if (keys.length > 3) return [`Added ${String(keys.length)} values to production's vault`];
+    const named = keys.flatMap((key, index): NamingWords => [
+      ...(index === 0 ? [] : [index === keys.length - 1 ? " and " : ", "]),
+      { code: key },
+    ]);
+    return ["Added ", ...named, " to production's vault"];
+  },
   /** A release's step in production before it answers, as HQ names it (`ReleaseStep`). */
   rolloutStep: (name: "build" | "deploy" | "check", state: "done" | "now" | "next" | "failed") =>
     ROLLOUT_STEP_WORDS[name][state],

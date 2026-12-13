@@ -1,12 +1,21 @@
 /**
- * The release offer reads HQ's release plan, the flow's releases and HQ's decision record.
+ * The release offer reads HQ's offer, the flow's releases, HQ's steps of the release in production
+ * and HQ's decision record: one card from the ask to live.
  */
-import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { releaseEndedWords, type ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
-import { PROCESS_STEP_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { PROCESS_STEP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import type {
+  ProcessMate,
+  ProcessPerson,
+  ReleaseProcess,
+} from "@t3tools/client-runtime/zerops/work/processSteps";
+import {
+  RELEASE_STEPS_AHEAD,
+  type RolloutStep,
+} from "@t3tools/client-runtime/zerops/work/releaseSteps";
 
-import { type AskState, notNowWords } from "../../ask/ask.logic";
-import { listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { notNowWords } from "../../ask/ask.logic";
+import { countWords } from "@t3tools/shared/listWords";
 import type { ProposalDecision } from "~/zerops/proposalRecord";
 
 /** "Release v0.1.6 to production". */
@@ -19,32 +28,16 @@ export function releaseOfferCardTitle(suggestion: string): string {
   return `Release ${suggestion}`;
 }
 
-/**
- * The card's one quiet line over its changes: how many go out and since which release, and what
- * the release creates first. "2 changes since v0.1.5 · creates cache first". `null` where the
- * card knows none of it yet.
- */
-export function releaseOfferSummary(input: {
-  readonly changes: number;
-  readonly live: string | undefined;
-  readonly creates: ReadonlyArray<string>;
-}): string | null {
-  const count =
-    input.changes === 0
-      ? undefined
-      : `${input.changes} ${oneOrMany(input.changes, "change", "changes")}`;
-  const parts = [
-    count === undefined
-      ? input.live === undefined
-        ? undefined
-        : productionStanding({ chip: { state: "ok", version: input.live } }).text
-      : input.live === undefined
-        ? count
-        : `${count} since ${input.live}`,
-    input.creates.length === 0 ? undefined : `creates ${listWords(input.creates)} first`,
-  ].filter((part) => part !== undefined);
-  return parts.length === 0 ? null : parts.join(" · ");
-}
+/** The card's own words: who asked, and the press that counts what it carries. */
+export const RELEASE_OFFER_WORDS = {
+  asked: (mate: string) => `${mate} asked`,
+  /** How many changes it carries, as the press that opens them: "3 changes". */
+  carries: (changes: number) => countWords(changes, "change"),
+  carriesTip: "Opens the release: what it carries and its steps.",
+  /** After the release production still runs, where one failed: "v0.1.3 still runs". */
+  stillRuns: "still runs",
+  reviewTip: "Opens the release to review. Nothing is released until you press Release there.",
+} as const;
 
 /** The live release offer as the card reads it from the application's flow. */
 export interface ReleaseOfferLive {
@@ -64,24 +57,43 @@ export interface ReleaseOfferLive {
   readonly git: boolean;
 }
 
+/**
+ * Where the card stands, by an ask's state names (`AskStateKind`). Waiting, someone else's, on its way,
+ * failed and live are drawn as the release's own step (`releaseOfferProcess`); `done` carries
+ * words only where production no longer runs it (it went live earlier, it was a roll back), and
+ * Not now and replaced say what became of the ask.
+ */
+export type ReleaseOfferState =
+  | { readonly kind: "reading" }
+  | { readonly kind: "waiting" }
+  | { readonly kind: "othersToAnswer" }
+  | { readonly kind: "working" }
+  | {
+      readonly kind: "failed";
+      /** Why, in a clause, where the flow knows it. */
+      readonly cause: string | undefined;
+      /** The release production still runs, where an earlier one does. */
+      readonly stillRuns: string | undefined;
+    }
+  | {
+      readonly kind: "done";
+      readonly words?: string | undefined;
+      /** When it went live, where production's jobs date it. */
+      readonly endedAt?: string | undefined;
+    }
+  | { readonly kind: "notNow"; readonly words: string }
+  | { readonly kind: "replaced"; readonly words: string };
+
 export interface ReleaseOfferView {
-  readonly state: AskState;
+  readonly state: ReleaseOfferState;
   /** The release the card names: the live offer's where it moved on, else the ask's. */
   readonly suggestion: string;
   /** Collapsed to its title and one line: another ask, or nothing, took its place. */
   readonly collapsed: boolean;
-  /** `main` moved since the Mate asked and no newer ask covers it: what the card now covers. */
-  readonly moved: string | undefined;
   /** Why *Review release* cannot be pressed yet; absent when it can. */
   readonly blocked: string | undefined;
   /** Whether a failed card offers *Review release* again. */
   readonly again: boolean;
-}
-
-/** Production's live standing, followed by its public host when known. */
-function liveWords(tag: string, host: string | undefined): string {
-  const { text } = productionStanding({ chip: { state: "ok", version: tag } });
-  return host === undefined || host === "" ? text : `${text} · ${host}`;
 }
 
 /**
@@ -90,7 +102,7 @@ function liveWords(tag: string, host: string | undefined): string {
  * release* again). Else Not now as HQ records it; replaced where a newer ask stands in the
  * conversation or nothing waits any more; someone else's where HQ does not offer the viewer the
  * release; reading, with no press and no line, while HQ has not answered what it needs to know
- * any of these; else waiting — re-read against the live offer where `main` moved on.
+ * any of these; else waiting, naming the live offer's release where `main` moved on.
  */
 export function releaseOfferView(input: {
   readonly params: { readonly head: string; readonly suggestion: string };
@@ -112,8 +124,6 @@ export function releaseOfferView(input: {
   readonly newerAsk: boolean;
   readonly decision: ProposalDecision | undefined;
   readonly decisionKnown: boolean;
-  /** The host production answers on, once known. */
-  readonly host: string | undefined;
   readonly by: string | null;
   readonly at: string | null;
 }): ReleaseOfferView {
@@ -121,11 +131,13 @@ export function releaseOfferView(input: {
   const asked = Date.parse(input.askedAt);
   const movedOn = live?.head !== undefined && live.head !== params.head;
   const suggestion = movedOn && live.suggestion.trim() !== "" ? live.suggestion : params.suggestion;
-  const view = (state: AskState, more: Partial<ReleaseOfferView> = {}): ReleaseOfferView => ({
+  const view = (
+    state: ReleaseOfferState,
+    more: Partial<ReleaseOfferView> = {},
+  ): ReleaseOfferView => ({
     state,
     suggestion,
     collapsed: false,
-    moved: undefined,
     blocked: undefined,
     again: false,
     ...more,
@@ -145,21 +157,19 @@ export function releaseOfferView(input: {
     const outcome = endOf(went.tag);
     // HQ already says how it ended; production's jobs only date it: no "goes live" meanwhile.
     if (outcome === undefined && went.standing === "live")
-      return view(
-        { kind: "done", words: liveWords(went.tag, input.host), told: null },
-        { suggestion: went.tag },
-      );
+      return view({ kind: "done" }, { suggestion: went.tag });
     if (outcome === undefined && went.standing === "deploy-failed")
       return view({ kind: "reading" });
     if (outcome?.outcome === "live")
       return view(
         {
           kind: "done",
+          // What production runs now is its own step; one it moved past, or a roll back, is words.
           words:
             outcome.historical === true || outcome.rollbackOf !== undefined
               ? releaseEndedWords(outcome)
-              : liveWords(went.tag, input.host),
-          told: null,
+              : undefined,
+          endedAt: outcome.endedAt,
         },
         { suggestion: went.tag },
       );
@@ -168,42 +178,19 @@ export function releaseOfferView(input: {
     if (went.tag === input.releases[0]?.tag && live?.inFlight !== went.tag)
       return view({ kind: "reading" });
     return went.tag === input.releases[0]?.tag
-      ? view(
-          {
-            kind: "working",
-            words: productionStanding({ inFlight: went.tag }).text,
-            pressed: null,
-          },
-          { suggestion: went.tag },
-        )
-      : view(
-          { kind: "done", words: `Released as ${went.tag}`, told: null },
-          { suggestion: went.tag },
-        );
+      ? view({ kind: "working" }, { suggestion: went.tag })
+      : view({ kind: "done", words: `Released as ${went.tag}` }, { suggestion: went.tag });
   }
   if (
     live?.inFlight !== undefined &&
     !input.releases.some((release) => release.tag === live.inFlight)
   )
-    return view(
-      {
-        kind: "working",
-        words: productionStanding({ inFlight: live.inFlight }).text,
-        pressed: null,
-      },
-      { suggestion: live.inFlight },
-    );
+    return view({ kind: "working" }, { suggestion: live.inFlight });
   const failed = after.at(-1);
   if (failed !== undefined) {
     const outcome = endOf(failed.tag);
     return view(
-      {
-        kind: "failed",
-        words:
-          outcome === undefined
-            ? productionStanding({ tag: failed.tag, chip: { state: "failed" } }).text
-            : releaseEndedWords(outcome),
-      },
+      { kind: "failed", cause: outcome?.cause, stillRuns: outcome?.stillRuns },
       { again: mayReview && live?.gate?.allowed === true, suggestion: failed.tag },
     );
   }
@@ -219,22 +206,83 @@ export function releaseOfferView(input: {
       { kind: "replaced", words: "Nothing waits for production any more" },
       { collapsed: true, suggestion: params.suggestion },
     );
-  // Whom its first step waits on, as the release's sheet names them.
-  if (live?.permission?.allowed === false)
-    return view({
-      kind: "othersToAnswer",
-      words: WORK_CARD_WORDS.waitsOn(PROCESS_STEP_WORDS.releaser(live.git)),
-    });
+  // Its first step names whom it waits on, as the release's sheet does (`releaseOfferProcess`).
+  if (live?.permission?.allowed === false) return view({ kind: "othersToAnswer" });
   if (live === undefined || live.gate === undefined) return view({ kind: "reading" });
   const blocked = live.gate.allowed
     ? undefined
     : (live.gate.reason ?? "Release is not offered now.");
-  return view(
-    { kind: "waiting" },
-    {
-      blocked,
-      // The card's own line counts what waits: this one only says the ask is older than it.
-      moved: movedOn ? "Main moved on since: this covers what waits now." : undefined,
-    },
-  );
+  return view({ kind: "waiting" }, { blocked });
 }
+
+/**
+ * The release as the card's one step reads it (`processSteps`, the step under way or waiting):
+ * whoever may release, HQ's step of it in production, the step it failed at, or live where
+ * production answers. None where the card offers the reader its press, or says words instead.
+ * Where HQ names no step of it (not planned yet, a Git production), it stands at what its state
+ * alone says: started, not live, or live.
+ */
+export function releaseOfferProcess(input: {
+  readonly state: ReleaseOfferState;
+  readonly tag: string;
+  /** HQ's steps of the release in production, where production's rollout is its own. */
+  readonly steps: ReadonlyArray<RolloutStep> | undefined;
+  /** When it was released, and by whom where its record names someone the organization knows. */
+  readonly released: { readonly by: ProcessPerson | undefined; readonly at: string } | undefined;
+  /** Where production answers, without its scheme. */
+  readonly host: string | undefined;
+  /** Production is a Git repository: a merger releases it. */
+  readonly git: boolean;
+  /** The Mate that asked: a failure is told to it. */
+  readonly fixer: ProcessMate;
+  /** Read in someone else's conversation: nothing there is the reader's to press. */
+  readonly watching: boolean;
+}): ReleaseProcess | undefined {
+  const { state, steps } = input;
+  const base = { process: "release", tag: input.tag, fixer: input.fixer } as const;
+  const pressed = {
+    mayRelease: false,
+    released: { by: input.released?.by ?? NOBODY, at: input.released?.at ?? "" },
+  } as const;
+  switch (state.kind) {
+    case "waiting":
+    case "othersToAnswer":
+      if (state.kind === "waiting" && !input.watching) return undefined;
+      return {
+        ...base,
+        at: "ready",
+        mayRelease: false,
+        releaser: PROCESS_STEP_WORDS.releaser(input.git),
+        steps: RELEASE_STEPS_AHEAD,
+      };
+    case "working":
+      return { ...base, ...pressed, at: "running", steps: steps ?? [] };
+    case "failed":
+      return {
+        ...base,
+        ...pressed,
+        at: "failed",
+        steps: steps?.some((step) => step.state === "failed") === true ? steps : NOT_LIVE,
+        cause: state.cause,
+      };
+    case "done":
+      return state.words !== undefined
+        ? undefined
+        : {
+            ...base,
+            ...pressed,
+            at: "live",
+            steps: [{ name: "live", state: "done", at: state.endedAt ?? null }],
+            host: input.host,
+          };
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Whoever pressed it, where its record names nobody the organization knows: no name to draw, and
+ * never the reader, whose own id may be empty while their session is read.
+ */
+const NOBODY: ProcessPerson = { id: "nobody", name: "" };
+const NOT_LIVE: ReadonlyArray<RolloutStep> = [{ name: "live", state: "failed", at: null }];

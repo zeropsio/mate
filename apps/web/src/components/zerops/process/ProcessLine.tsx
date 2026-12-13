@@ -1,9 +1,9 @@
 /**
  * A piece of work's steps, drawn from `processSteps`: the one way a change's or a task's sheet,
  * the release sheet, a crew piece's sheet and a crew's set-up show the steps of the stop it stands
- * at, one line each with who and when. It turns the derivation's actors into faces and its presses
- * into the kit's buttons, each with its sentence; what a press does is the caller's (`onPress`, by
- * its act and target).
+ * at, one line each with who and when, and a release's card its one step (`folded`). It turns the
+ * derivation's actors into faces and its presses into the kit's buttons, each with its sentence
+ * under it; what a press does is the caller's (`onPress`, by its act and target).
  */
 import {
   processSteps,
@@ -26,6 +26,7 @@ import { createContext, use, useId, useMemo, type ReactNode } from "react";
 import { GitHubIcon } from "~/components/Icons";
 import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
 import { Chip } from "~/components/ui/chip";
 import { CopyLine } from "~/components/ui/copy-line";
 import { formatElapsed } from "~/components/ui/progress.logic";
@@ -36,7 +37,7 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
-import { MateFace, PersonAvatar } from "../primitives";
+import { MateFace, PersonAvatar, WordsOf } from "../primitives";
 
 /** Runs a press; `press.target` names what it acts on. */
 type OnPress = ((press: ProcessPress) => void) | undefined;
@@ -114,7 +115,10 @@ function Press({ press, onPress }: { readonly press: ProcessPress; readonly onPr
       <span hidden id={tipId}>
         {press.tip}
       </span>
-      <TooltipPopup>{press.tip}</TooltipPopup>
+      {/* Under the press: over it stands the step before it, or the sheet's title. */}
+      <TooltipPopup align="start" side="bottom">
+        {press.tip}
+      </TooltipPopup>
     </Tooltip>
   );
 }
@@ -154,10 +158,26 @@ export interface ProcessLineProps {
   readonly writing?: boolean | undefined;
   /** A step of the surface's own before the derived ones, in their grammar (`ProcessAsk`). */
   readonly lead?: ReactNode;
+  /**
+   * What the reader's step needs before its presses (the values a release adds to production's
+   * vault first): over them, in their block.
+   */
+  readonly needs?: ReactNode;
+  /**
+   * Only the step under way or waiting (`ProcessView.current`), as a card draws it: one row on the
+   * card's own ground, no rail and no block.
+   */
+  readonly folded?: boolean | undefined;
+  /**
+   * What the surface says beside the step under way, after its words and wrapping under them: how
+   * far a release is, where it runs.
+   */
+  readonly beside?: ReactNode;
 }
 
-/** The empty ring of a step still to come. */
+/** The empty ring of a step still to come; on a card, at its lead's size. */
 const RING = "size-6 rounded-full ring-2 ring-foreground/16 ring-inset";
+const RING_SMALL = "size-4.5 rounded-full ring-2 ring-foreground/16 ring-inset";
 
 /**
  * A step's mark, which says who acts at the step under way: the reader's face with the amber dot
@@ -170,46 +190,62 @@ function LineMark({
   actor,
   reader,
   waitsFor,
+  small,
 }: {
   readonly mark: ProcessStepMark;
   readonly actor: ProcessActor | undefined;
   readonly reader: ProcessPerson;
   readonly waitsFor: ProcessPerson | undefined;
+  /** On a card, at its lead's size: the line's one step beside a 16 px glyph. */
+  readonly small: boolean;
 }) {
+  const size = small ? "sm" : "md";
+  const ring = small ? RING_SMALL : RING;
   switch (mark) {
     case "done":
-      return <StepNumber n={0} state="done" />;
+      return <StepNumber n={0} size={size} state="done" />;
     case "failed":
-      return <StepNumber icon={<XIcon strokeWidth={3} />} n={0} state="failed" />;
+      return <StepNumber icon={<XIcon strokeWidth={3} />} n={0} size={size} state="failed" />;
     case "yours":
-      return <ReaderMark person={reader} />;
+      return <ReaderMark person={reader} small={small} />;
     case "running":
       if (actor?.kind === "mate")
         return (
-          <MateFace shape={actor.mate.shape} size={20} state="working" tint={actor.mate.tint} />
+          <MateFace
+            shape={actor.mate.shape}
+            size={small ? 16 : 20}
+            state="working"
+            tint={actor.mate.tint}
+          />
         );
       if (actor?.kind === "crew") return <ActorFace actor={actor} />;
-      return <StepNumber n={0} state="busy" />;
+      return <StepNumber n={0} size={size} state="busy" />;
     case "stopped":
       return (
-        <span className={cn(RING, "flex items-center justify-center")}>
+        <span className={cn(ring, "flex items-center justify-center")}>
           <SquareIcon className="size-2 fill-current text-muted-foreground" />
         </span>
       );
     case "waiting":
       return waitsFor === undefined ? (
-        <span className={RING} />
+        <span className={ring} />
       ) : (
-        <Avatar person={waitsFor} size={24} />
+        <Avatar person={waitsFor} size={small ? 16 : 24} />
       );
   }
 }
 
 /** The reader's face with the amber dot: the step waits on them. */
-function ReaderMark({ person }: { readonly person: ProcessPerson }) {
+function ReaderMark({
+  person,
+  small = false,
+}: {
+  readonly person: ProcessPerson;
+  readonly small?: boolean;
+}) {
   return (
     <WaitsOnYou>
-      <Avatar person={person} size={24} />
+      <Avatar person={person} size={small ? 16 : 24} />
     </WaitsOnYou>
   );
 }
@@ -253,6 +289,15 @@ const LINE_WORDS =
 const LINE_END =
   "col-start-3 row-start-1 flex items-center gap-2 self-start text-line leading-6 whitespace-nowrap text-muted-foreground tabular-nums";
 const LINE_UNDER = "col-span-2 col-start-2 row-start-2 mt-2 min-w-0";
+/**
+ * The reader's own step in a sheet: a block on the inset ground, wider than the line by its own
+ * padding so its face keeps the marks' column; the rail stops at it and starts again under it.
+ */
+const LINE_BLOCK = "relative -mx-3 not-last:pb-3";
+/** The line's one step on a card (`folded`): its mark in the card's 16 px lead column, no rail. */
+const CARD_STEP = "relative grid grid-cols-[16px_minmax(0,1fr)_auto] gap-x-2";
+const CARD_MARK = "col-start-1 row-start-1 flex h-6 w-4 items-center justify-center";
+const BLOCK_GRID = "grid grid-cols-[24px_minmax(0,1fr)_auto] gap-x-3 p-3";
 
 function LineStep({
   item,
@@ -262,6 +307,9 @@ function LineStep({
   run,
   onPress,
   yours,
+  needs,
+  flat,
+  beside,
 }: {
   readonly item: ProcessStepView;
   readonly current: boolean;
@@ -271,23 +319,43 @@ function LineStep({
   readonly run: ChangeCardRun | undefined;
   readonly onPress: ProcessLineProps["onPress"];
   readonly yours: ReactNode | null;
+  readonly needs: ReactNode;
+  /** The step stands alone on a card (`folded`): the reader's step is a row, not a block. */
+  readonly flat: boolean;
+  readonly beside: ReactNode;
 }) {
+  const stepClass = flat ? CARD_STEP : LINE_STEP;
+  const markClass = flat ? CARD_MARK : LINE_MARK;
   switch (item.kind) {
     case "person": {
-      // The reader's own step: their face, and the card's presses beside it. Its title says what
-      // went wrong where it is a failure or a hold; plain "You" the face already says, so with
-      // nothing to press it is no step.
+      // The reader's own step: their face, what the step needs first, and the card's presses. Its
+      // title says what went wrong where it is a failure or a hold; plain "You" the face already
+      // says, so with nothing to press it is no step.
       const named = item.tone === "failed" || item.title !== PROCESS_STEP_WORDS.you;
       const list = yours ?? undefined;
       if (!named && list === undefined) return null;
-      return (
-        <li
-          aria-current={current ? "step" : undefined}
-          className={LINE_STEP}
-          data-process-mark="yours"
-        >
-          <span className={cn(LINE_MARK, !named && "self-center")}>
-            <ReaderMark person={item.person} />
+      const theirs =
+        needs === undefined && list === undefined ? null : (
+          <>
+            {needs}
+            {list === undefined ? null : (
+              <span className="flex min-w-0 flex-wrap items-center gap-2">
+                {list}
+                <StepRemark remark={item.remark} />
+              </span>
+            )}
+          </>
+        );
+      const body = (
+        <>
+          <span
+            className={cn(
+              markClass,
+              // Beside its presses alone, on their middle; over rows, on the first row's.
+              !named && (needs === undefined ? "self-center" : "mt-0.5"),
+            )}
+          >
+            <ReaderMark person={item.person} small={flat} />
           </span>
           {named ? (
             <>
@@ -305,28 +373,44 @@ function LineStep({
                     {item.cause}
                   </Text>
                 )}
+                {beside}
               </span>
-              {list === undefined ? null : (
-                <span className={cn(LINE_UNDER, "flex flex-wrap items-center gap-2")}>
-                  {list}
-                  <StepRemark remark={item.remark} />
-                </span>
+              {theirs === null ? null : (
+                <span className={cn(LINE_UNDER, "grid gap-2.5")}>{theirs}</span>
               )}
             </>
           ) : (
-            <span className="col-span-2 col-start-2 row-start-1 flex min-w-0 flex-wrap items-center gap-2">
-              {list}
-              <StepRemark remark={item.remark} />
+            <span className="col-span-2 col-start-2 row-start-1 grid min-w-0 gap-2.5">
+              {theirs}
             </span>
           )}
+        </>
+      );
+      return flat ? (
+        <li
+          aria-current={current ? "step" : undefined}
+          className={stepClass}
+          data-process-mark="yours"
+        >
+          {body}
+        </li>
+      ) : (
+        <li
+          aria-current={current ? "step" : undefined}
+          className={LINE_BLOCK}
+          data-process-mark="yours"
+        >
+          <Card variant="inset">
+            <div className={BLOCK_GRID}>{body}</div>
+          </Card>
         </li>
       );
     }
     case "link":
       return (
-        <li className={LINE_STEP} data-process-mark="waiting">
-          <span className={LINE_MARK}>
-            <span className={RING} />
+        <li className={stepClass} data-process-mark="waiting">
+          <span className={markClass}>
+            <span className={flat ? RING_SMALL : RING} />
           </span>
           <span className={cn(LINE_WORDS, "text-body")}>
             <InlineButton onClick={() => onPress?.(item.press)} tone="plain">
@@ -362,10 +446,10 @@ function LineStep({
     return (
       <li
         aria-current={current ? "step" : undefined}
-        className={LINE_STEP}
+        className={stepClass}
         data-process-mark="done"
       >
-        <span className={LINE_MARK}>
+        <span className={markClass}>
           <Badge aria-label="Live" dot tone="success" />
         </span>
         <span className="col-span-2 col-start-2 row-start-1 flex min-w-0 items-center gap-1">
@@ -386,11 +470,17 @@ function LineStep({
   return (
     <li
       aria-current={current ? "step" : undefined}
-      className={LINE_STEP}
+      className={stepClass}
       data-process-mark={item.mark}
     >
-      <span className={LINE_MARK}>
-        <LineMark actor={item.actor} mark={item.mark} reader={reader.person} waitsFor={waitsFor} />
+      <span className={markClass}>
+        <LineMark
+          actor={item.actor}
+          mark={item.mark}
+          reader={reader.person}
+          small={flat}
+          waitsFor={waitsFor}
+        />
       </span>
       {running ? (
         <span className="col-span-2 col-start-2 row-start-1 grid min-w-0 gap-2">
@@ -430,14 +520,14 @@ function LineStep({
               </Text>
             )}
             <StepRemark remark={item.remark} />
+            {beside}
           </span>
           {item.meter === undefined &&
           item.figure === undefined &&
           item.parts === undefined &&
           item.since === undefined &&
           quiet === undefined &&
-          item.time === undefined &&
-          item.word === undefined ? null : (
+          item.time === undefined ? null : (
             <span className={LINE_END}>
               {item.meter === undefined ? null : (
                 <span>{`${String(item.meter.done)}/${String(item.meter.total)}`}</span>
@@ -453,10 +543,16 @@ function LineStep({
               {item.since === undefined ? null : <StepClock since={item.since} />}
               {quiet}
               {item.time === undefined ? null : <span>{item.time}</span>}
-              {item.word === undefined ? null : (
-                <span className="font-medium text-status-failed-text">{item.word}</span>
-              )}
             </span>
+          )}
+          {item.note === undefined ? null : (
+            <Text
+              className="col-span-2 col-start-2 row-start-2 mt-0.5 min-w-0"
+              render={<span />}
+              variant="remark"
+            >
+              <WordsOf words={item.note} />
+            </Text>
           )}
           {acts === undefined ? null : (
             <span className={cn(LINE_UNDER, "flex flex-wrap items-center gap-2")}>{acts}</span>
@@ -504,10 +600,11 @@ export function ProcessAsk({
 
 /**
  * A change's steps as its sheet draws them: the line its card says, grown into the steps of the
- * stop it stands at, one line each with who and when, in no box and under no heading. The mark
- * column says who acts at the step under way; the reader's presses stand beside their face. What
- * changed is the sheet's own fold and a site is never offered here, so no step presses either;
- * a step's rows (its check's parts) are the sheet's Checks fold.
+ * stop it stands at, one line each with who and when, under no heading. The mark column says who
+ * acts at the step under way. The reader's own step is the one block, on the inset ground: their
+ * face, what the step needs first and their presses, so a press reads as theirs to make and never
+ * as a step's name. What changed is the sheet's own fold and a site is never offered here, so no
+ * step presses either; a step's rows (its check's parts) are the sheet's Checks fold.
  */
 export function ProcessLine({
   process,
@@ -517,24 +614,32 @@ export function ProcessLine({
   yours,
   writing = false,
   lead,
+  needs,
+  folded = false,
+  beside,
 }: ProcessLineProps) {
   const view = useProcessView(process, reader);
   return (
     <Writing value={writing}>
       <ol aria-label="Steps" className="m-0 grid min-w-0 list-none p-0" data-process-line="">
         {lead}
-        {view.steps.map((item, index) => (
-          <LineStep
-            current={index === view.current}
-            item={item}
-            waitsFor={index === view.current ? view.waitsFor : undefined}
-            key={item.key}
-            onPress={onPress}
-            reader={reader}
-            run={run}
-            yours={yours}
-          />
-        ))}
+        {view.steps.map((item, index) =>
+          folded && index !== view.current ? null : (
+            <LineStep
+              current={index === view.current}
+              flat={folded}
+              item={item}
+              waitsFor={index === view.current ? view.waitsFor : undefined}
+              key={item.key}
+              beside={index === view.current ? beside : undefined}
+              needs={needs}
+              onPress={onPress}
+              reader={reader}
+              run={run}
+              yours={yours}
+            />
+          ),
+        )}
       </ol>
     </Writing>
   );

@@ -220,6 +220,28 @@ const lackingValue = (write: ReleaseValueWrite) =>
     ],
     onSave: noop,
   }) as const;
+/** Two values production's vault lacks: one for every app, one for one app's own vault. */
+const twoValues = (shared: ReleaseValueWrite, own: ReleaseValueWrite) =>
+  ({
+    state: "known",
+    steps: [
+      {
+        id: "shared\u0000AUTH_SECRET",
+        key: "AUTH_SECRET",
+        holder: null,
+        readers: ["app", "api"],
+        write: shared,
+      },
+      {
+        id: "api\u0000SMTP_PASSWORD",
+        key: "SMTP_PASSWORD",
+        holder: "api",
+        readers: ["api"],
+        write: own,
+      },
+    ],
+    onSave: noop,
+  }) as const;
 /**
  * A release whose production's setup gained a cache: HQ creates it, then deploys both parts. HQ
  * names the production "acme-production", and stops the release at the creation because the
@@ -776,9 +798,19 @@ const RELEASE_SHEETS = [
     },
   },
   {
+    id: "release-values-two",
+    props: {
+      over: {
+        ...APP_ALONE,
+        servicePlan: DEPLOY_PLAN,
+        values: twoValues({ kind: "saved" }, { kind: "none" }),
+      },
+    },
+  },
+  {
     id: "release-value-reading",
     props: {
-      over: { ...APP_ALONE, servicePlan: DEPLOY_PLAN, values: { state: "reading", room: true } },
+      over: { ...APP_ALONE, servicePlan: DEPLOY_PLAN, values: { state: "reading" } },
     },
   },
   {
@@ -993,6 +1025,19 @@ const RELEASE_SHEETS = [
         steps: hqSteps(["now", "next", "next", "next"]),
         progress: progressOfJobs(RUNNING_JOBS),
         started: { at: minutesAgo(1.2), by: { id: "dana", name: "Dana" } },
+      },
+    },
+  },
+  {
+    id: "releasing-values-added",
+    props: {
+      outcome: releaseOutcome57({ tagged: tagged57(), jobs: RUNNING_JOBS }),
+      press: { kind: "done" },
+      over: {
+        steps: hqSteps(["now", "next", "next", "next"]),
+        progress: progressOfJobs(RUNNING_JOBS),
+        started: { at: minutesAgo(1.2), by: "you" },
+        values: twoValues({ kind: "saved" }, { kind: "saved" }),
       },
     },
   },

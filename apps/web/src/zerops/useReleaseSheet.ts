@@ -146,8 +146,6 @@ type ReleaseValueStep = {
 type ReleasePlanValues = {
   readonly steps: ReadonlyArray<ReleaseValueStep>;
   readonly onSave: ((id: string, value: string) => void) | undefined;
-  readonly heldBy?: string | undefined;
-  readonly room?: boolean | undefined;
 };
 
 type ReleaseVaultGap = ReleaseSheetServicePlan["vault"]["gaps"][number];
@@ -494,8 +492,8 @@ export type RollbackAskView = {
 };
 
 export type ReleaseSheetValues =
-  | { readonly state: "reading"; readonly room: boolean }
-  | ({ readonly state: "known" } & Omit<ReleasePlanValues, "heldBy" | "room">)
+  | { readonly state: "reading" }
+  | ({ readonly state: "known" } & ReleasePlanValues)
   | undefined;
 
 export type ReleaseSheetPlanWait = ReleasePlanWait;

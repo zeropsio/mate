@@ -1,14 +1,21 @@
 /**
- * Release offer states and how a conversation shows the outcome of a release.
+ * The release card from the ask to live, and the lines a conversation hears of other releases.
  * The proposal harness draws these fixtures at `/design-proposal.html?only=production`.
  */
 import type { ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
+import type {
+  ProcessMate,
+  ProcessPerson,
+  ProcessReader,
+} from "@t3tools/client-runtime/zerops/work/processSteps";
+import { releaseMeter, type RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type { ReactNode } from "react";
 
 import { EventLine } from "~/components/chat/ConversationRows";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 import {
+  releaseOfferProcess,
   releaseOfferView,
   type ReleaseOfferLive,
 } from "~/components/zerops/proposal/productionAsk.logic";
@@ -39,18 +46,49 @@ const LIVE: ReleaseOfferLive = {
   git: false,
 };
 
+const JUNO: ProcessMate = { id: "p-juno", name: "Juno", tint: "sky" };
+const DANA: ProcessPerson = { id: "dana", name: "Dana" };
+const RHEA: ProcessPerson = { id: "rhea", name: "Rhea" };
+const READER: ProcessReader = {
+  person: DANA,
+  now: Date.parse("2026-11-08T14:36:00.000Z"),
+  clock: (iso) => iso.slice(11, 16),
+};
+
 const RELEASED = [{ tag: "v0.1.6", taggedAt: "2026-11-08T14:30:00.000Z" }];
-const ended = (outcome: "live" | "failed", cause?: string): ReadonlyArray<ReleaseEndedEvent> => [
+const NOTHING_WAITS: ReleaseOfferLive = {
+  ...LIVE,
+  gate: { allowed: false, reason: "Nothing waits for production." },
+  waiting: 0,
+};
+const ended = (
+  outcome: "live" | "failed",
+  more: Partial<ReleaseEndedEvent> = {},
+): ReadonlyArray<ReleaseEndedEvent> => [
   {
     key: `release-ended:v0.1.6:${outcome}`,
     tag: "v0.1.6",
     outcome,
     taggedAt: "2026-11-08T14:30:00.000Z",
     endedAt: "2026-11-08T14:34:00.000Z",
-    cause,
+    cause: undefined,
     stillRuns: outcome === "failed" ? "v0.1.3" : undefined,
+    ...more,
   },
 ];
+/** HQ's steps of the release in production, the named one under way or failed. */
+const stepsAt = (
+  at: "build" | "deploy" | "check",
+  state: "now" | "failed" = "now",
+): ReadonlyArray<RolloutStep> => {
+  const names = ["build", "deploy", "check", "live"] as const;
+  const reached = names.indexOf(at);
+  return names.map((name, index) => ({
+    name,
+    state: index < reached ? "done" : index === reached ? state : "next",
+    at: null,
+  }));
+};
 
 const OFFERS: ReadonlyArray<{
   readonly name: string;
@@ -59,35 +97,22 @@ const OFFERS: ReadonlyArray<{
   readonly releases?: typeof RELEASED;
   readonly newerAsk?: boolean;
   readonly decision?: ProposalDecision;
-  readonly creates?: ReadonlyArray<string>;
-  /** How many changes go out; three where unsaid. */
+  readonly steps?: ReadonlyArray<RolloutStep>;
+  /** Who pressed Release; Dana, the reader, where unsaid. */
+  readonly by?: ProcessPerson;
+  /** How many changes it carries; three where unsaid. */
   readonly changes?: number;
+  /** HQ has not answered for its releases yet. */
+  readonly unread?: boolean;
   /** Read in someone else's conversation. */
   readonly watching?: boolean;
 }> = [
-  { name: "waiting", creates: ["db"] },
+  { name: "waiting" },
+  { name: "moved", live: { ...LIVE, head: MOVED, suggestion: "v0.1.7", waiting: 4 }, changes: 4 },
   {
-    name: "moved",
-    live: { ...LIVE, head: MOVED, suggestion: "v0.1.6", waiting: 4 },
-    changes: 4,
+    name: "held",
+    live: { ...LIVE, gate: { allowed: false, reason: "Production still takes v0.1.5." } },
   },
-  { name: "working", releases: RELEASED, live: { ...LIVE, inFlight: "v0.1.6", waiting: 0 } },
-  {
-    name: "failed",
-    releases: RELEASED,
-    ended: ended("failed", "db could not be created"),
-  },
-  {
-    name: "done",
-    releases: RELEASED,
-    ended: ended("live"),
-    live: {
-      ...LIVE,
-      gate: { allowed: false, reason: "Nothing waits for production." },
-      waiting: 0,
-    },
-  },
-  { name: "replaced", newerAsk: true },
   {
     name: "others",
     live: {
@@ -95,7 +120,50 @@ const OFFERS: ReadonlyArray<{
       permission: { allowed: false, reason: "Only an owner or an admin can release Tea Shop." },
     },
   },
-  { name: "watching", creates: ["db"], watching: true },
+  { name: "watching", watching: true },
+  { name: "reading", unread: true },
+  { name: "started", releases: RELEASED, live: { ...LIVE, inFlight: "v0.1.6", waiting: 0 } },
+  {
+    name: "building",
+    releases: RELEASED,
+    live: { ...LIVE, inFlight: "v0.1.6", waiting: 0 },
+    steps: stepsAt("build"),
+  },
+  {
+    name: "checking",
+    releases: RELEASED,
+    live: { ...LIVE, inFlight: "v0.1.6", waiting: 0 },
+    steps: stepsAt("check"),
+  },
+  { name: "live", releases: RELEASED, ended: ended("live"), live: NOTHING_WAITS },
+  {
+    name: "failed",
+    releases: RELEASED,
+    ended: ended("failed", { cause: "db could not be created" }),
+    steps: stepsAt("deploy", "failed"),
+  },
+  {
+    name: "failed-colleague",
+    releases: RELEASED,
+    ended: ended("failed", { cause: "db could not be created" }),
+    steps: stepsAt("deploy", "failed"),
+    by: RHEA,
+    live: NOTHING_WAITS,
+  },
+  { name: "failed-unsaid", releases: RELEASED, ended: ended("failed"), live: NOTHING_WAITS },
+  {
+    name: "went-live",
+    releases: RELEASED,
+    ended: ended("live", { historical: true }),
+    live: NOTHING_WAITS,
+  },
+  {
+    name: "rolled-back",
+    releases: RELEASED,
+    ended: ended("live", { rollbackOf: "v0.1.3" }),
+    live: NOTHING_WAITS,
+  },
+  { name: "replaced", newerAsk: true },
   { name: "notNow", decision: { state: "declined", at: "2026-11-08T14:05:00.000Z" } },
 ];
 
@@ -108,25 +176,38 @@ function Offer(fixture: (typeof OFFERS)[number]) {
     live: fixture.live ?? LIVE,
     ended: fixture.ended ?? [],
     releases: fixture.releases ?? [],
-    releasesRead: true,
+    releasesRead: fixture.unread !== true,
     newerAsk: fixture.newerAsk ?? false,
     decision: fixture.decision,
     decisionKnown: true,
-    host: "tea.example.com",
     by: decided ? "Dana" : null,
     at: decided ? "15:05" : null,
   });
-  const listed = view.state.kind === "waiting" || view.state.kind === "othersToAnswer";
+  const watching = fixture.watching === true;
   return (
-    <ConversationWatchContext value={fixture.watching === true}>
+    <ConversationWatchContext value={watching}>
       <ReleaseOfferAskCard
-        changes={listed ? (fixture.changes ?? 3) : 0}
-        creates={view.state.kind === "waiting" ? (fixture.creates ?? []) : []}
-        mateName="Juno"
-        now={view.state.kind === "done" ? undefined : { tag: "v0.1.3" }}
+        changes={view.state.kind === "reading" || view.collapsed ? 0 : (fixture.changes ?? 3)}
+        mate={JUNO}
+        meter={releaseMeter(fixture.steps)}
         onNotNow={() => undefined}
         onReview={() => undefined}
+        process={releaseOfferProcess({
+          state: view.state,
+          tag: view.suggestion,
+          steps: fixture.steps,
+          released:
+            fixture.releases === undefined
+              ? undefined
+              : { by: fixture.by ?? DANA, at: RELEASED[0]?.taggedAt ?? "" },
+          host: "tea.example.com",
+          git: false,
+          fixer: JUNO,
+          watching,
+        })}
         proposal={proposal}
+        reader={READER}
+        site={{ host: "tea.example.com", url: "https://tea.example.com" }}
         view={view}
       />
     </ConversationWatchContext>
@@ -215,7 +296,7 @@ function Section({ title, children }: { readonly title: string; readonly childre
 export function ProductionAsks() {
   return (
     <>
-      <Section title="Release, asked where the work ends">
+      <Section title="Release: one card from the ask to live">
         {OFFERS.map((fixture) => (
           <div
             className="min-w-0 px-1 py-0.5"

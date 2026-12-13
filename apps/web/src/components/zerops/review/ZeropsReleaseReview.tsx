@@ -3,12 +3,13 @@ import { GitDeliveryStatus } from "../GitDeliveryStatus";
 /**
  * A release's review, and a roll back's (R5, R6), in the work card's anatomy (`WorkCardSheet`).
  *
- * Its title names the version; its card is the release's steps (`ProcessLine`): the reader's own
- * press inline on the first, with Change for the version beside it, or whom it waits on; a deploy
- * per service, `v0.1.8 → v0.1.9` at its end; production answering. Pressed, the same steps tick in
- * place, and it ends live, or stopped on the step that stopped with the way out of that failure
- * (S6). A verdict or why is one line under them. While it reads, its places stand in the ready
- * sheet's size.
+ * Its title names the version; its card is the release's steps (`ProcessLine`), the one timeline:
+ * the reader's own block first, holding the values production's vault lacks, a row each, and
+ * their press with Another number beside it, or whom the step waits on; then build, deploy,
+ * `v0.1.8 → v0.1.9` at its end, the check and production answering. Pressed, the same steps tick
+ * in place, the first saying under it what it added to production's vault, and it ends live, or
+ * stopped on the step that stopped with the way out of that failure (S6). A verdict or why is one
+ * line under them. While it reads, its places stand in the ready sheet's size.
  *
  * Under the rule, What goes out: one row per change, its number, title and maker. Each opens that
  * change's review in place (`ZeropsReleaseSteps`), with "← Release" back to where the release was.
@@ -58,7 +59,7 @@ import {
 } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { ProcessLine, StepPress } from "../process/ProcessLine";
 import { WorkCardSheet, type WorkSheetMenuItem } from "./WorkSheet";
-import { BoardPressWords, MateFace, RunsThen } from "../primitives";
+import { BoardPressWords, MateFace, RunsThen, WordsOf } from "../primitives";
 import { GitHubIcon } from "~/components/Icons";
 import { Badge } from "~/components/ui/badge";
 import { Chip } from "~/components/ui/chip";
@@ -80,12 +81,7 @@ import { ZeropsReadFailure } from "../ZeropsReadFailure";
 import { ReleaseSites } from "../place/NextReleaseLinks";
 
 import { ZeropsChangeReview } from "./ZeropsChangeReview";
-import {
-  ReleaseValues,
-  WordsOf,
-  type ReleasePlanValues,
-  type ReleaseStepLog,
-} from "./ZeropsReleasePlan";
+import { ReleaseValueRows, type ReleasePlanValues, type ReleaseStepLog } from "./ZeropsReleasePlan";
 import { useReleaseSteps, ZeropsReleaseSteps } from "./ZeropsReleaseSteps";
 import {
   inProductionWords,
@@ -95,6 +91,7 @@ import {
   RELEASE_SHEET_WORDS,
   releaseSheetOffers,
   releaseStopReason,
+  valuesAdded,
   valuesHoldWords,
   valuesLacking,
   wordsNaming,
@@ -348,13 +345,12 @@ export interface ReleaseReviewViewProps {
   readonly problems?: ReadonlyArray<ReleaseSheetProblem> | undefined;
   /**
    * What the release reads that production's vault lacks: `reading` while its code and
-   * production's vault are read (the plan stays, the button waits; `room` holds a value step's
-   * place where the release names something only the vault can say), then each value a step
-   * before the deploys, the button waiting on them; none where it cannot be told.
+   * production's vault are read (the plan stays, the button waits), then each value a row of the
+   * reader's step over its press, the button waiting on them; none where it cannot be told.
    */
   readonly values?:
-    | { readonly state: "reading"; readonly room: boolean }
-    | ({ readonly state: "known" } & Omit<ReleasePlanValues, "heldBy" | "room">)
+    | { readonly state: "reading" }
+    | ({ readonly state: "known" } & ReleasePlanValues)
     | undefined;
   /** Read from HQ for these exact immutable release inputs, never reconstructed in the browser. */
   readonly servicePlan?: ReleaseSheetServicePlan | undefined;
@@ -1005,8 +1001,10 @@ function ReleaseSheet(props: {
   readonly presses: (stopped: StoppedStep | undefined) => ReadonlyArray<ProcessPress>;
   readonly beside?: ReactNode;
   readonly onPress: (press: ProcessPress, stopped: StoppedStep | undefined) => void;
-  /** What the release needs before its steps: the values production's vault lacks. */
-  readonly before?: ReactNode;
+  /** What the reader's step needs before its press: the values production's vault lacks. */
+  readonly needs?: ReactNode;
+  /** The keys added to production's vault for it: its first step says them once pressed. */
+  readonly added?: ReadonlyArray<string> | undefined;
   /** Under its steps; given where it stopped where it says that. */
   readonly foot: ReactNode | ((stopped: StoppedStep | undefined) => ReactNode);
   /**
@@ -1034,6 +1032,7 @@ function ReleaseSheet(props: {
     rollback: props.rollback,
     fixer: { id: props.fixer ?? "", name: props.fixer ?? "", tint: "slate" },
     why: props.why,
+    added: props.added,
   });
   const failedStep = process.steps.find((step) => step.state === "failed");
   const stopped: StoppedStep | undefined =
@@ -1062,9 +1061,9 @@ function ReleaseSheet(props: {
       sites={props.sites}
       card={
         props.alone !== undefined ? undefined : (
-          <div className="grid min-w-0 gap-4 pt-2">
-            {props.before}
+          <div className="grid min-w-0 pt-2">
             <ProcessLine
+              needs={props.needs}
               onPress={onPress}
               process={process}
               reader={reader}
@@ -1175,7 +1174,6 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   // What production's vault lacks is added first: the release waits on each, named.
   const values = props.values?.state === "known" ? props.values : undefined;
   const lacking = offered && values !== undefined ? valuesLacking(values.steps) : NO_VALUES;
-  const valuesId = useId();
   const mayRelease =
     offered &&
     model.primary?.enabled === true &&
@@ -1283,9 +1281,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
             }
           : blocked
             ? { words: inProductionWords(model.verdict.why, props.environmentName) }
-            : lacking.length > 0
-              ? { words: valuesHoldWords(lacking) }
-              : undefined;
+            : undefined;
   // Why it stopped, where its failed step is not the reader's own to say it.
   const stopped =
     stops && !theirsStopped
@@ -1324,7 +1320,10 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         <HqProblems problems={problems} />
         {held === undefined ? null : <SheetLine {...held} />}
         {offered ? <ReleaseAskFoot view={props.ask} /> : null}
-        {stopped === undefined ? null : <SheetLine tone="failed" words={stopped} />}
+        {/* A step that failed says why itself: said here only where none did. */}
+        {stopped === undefined || stoppedAt !== undefined ? null : (
+          <SheetLine tone="failed" words={stopped} />
+        )}
         {!fieldShown || props.version === undefined ? null : (
           <ReleaseVersionField
             disabled={press.kind === "running"}
@@ -1367,20 +1366,20 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     <ReleaseSheet
       project={props.project}
       sites={props.sites}
-      before={
-        lacking.length === 0 && values === undefined ? null : (
-          <ReleaseValues
-            values={{
-              steps: values?.steps ?? NO_VALUES,
-              onSave: offered ? values?.onSave : undefined,
-              heldBy: valuesId,
-            }}
-          />
+      added={offered || values === undefined ? undefined : valuesAdded(values.steps)}
+      needs={
+        !offered || values === undefined ? undefined : (
+          <ReleaseValueRows values={{ steps: values.steps, onSave: values.onSave }} />
         )
       }
       beside={
         planWait !== undefined ? (
           <PlanWait onAgain={props.onRetryServicePlan} wait={planWait} />
+        ) : lacking.length > 0 ? (
+          // What the held press waits on, beside it: the rows over it are where it is done.
+          <Text render={<span />} variant="remark">
+            {valuesHoldWords(lacking)}
+          </Text>
         ) : offers.version === "another" ? (
           <AnotherVersion onPress={() => setChanging(true)} />
         ) : null
@@ -1803,22 +1802,26 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
       ? props.leaving.rows.flatMap((row) => (row.change === undefined ? [] : [row.change.number]))
       : [];
   const comesBackEmpty = props.comingBack.state === "known" && props.comingBack.rows.length === 0;
+  const foot = (stoppedAt: StoppedStep | undefined) => (
+    <>
+      <HqProblems problems={problems} />
+      {/* A step that failed says why itself: said here only where none did. */}
+      {said === undefined || releaser !== undefined || stoppedAt !== undefined ? null : (
+        <SheetLine {...said} />
+      )}
+      {refusal === undefined ? null : <SheetLine words={refusal} />}
+      {outcome.kind === "released" ? (
+        <SheetLine words={RELEASE_SHEET_WORDS.savedAs(props.nextTag, left)} />
+      ) : null}
+    </>
+  );
   return (
     <ReleaseSheet
       alone={offers.steps ? undefined : refusal}
       aloneFoot={<RollbackAskFoot offer={offers.ask} reader={reader} view={props.ask} />}
       project={props.project}
       fixer={props.fixer}
-      foot={
-        <>
-          <HqProblems problems={problems} />
-          {said === undefined || releaser !== undefined ? null : <SheetLine {...said} />}
-          {refusal === undefined ? null : <SheetLine words={refusal} />}
-          {outcome.kind === "released" ? (
-            <SheetLine words={RELEASE_SHEET_WORDS.savedAs(props.nextTag, left)} />
-          ) : null}
-        </>
-      }
+      foot={foot}
       onClose={props.onClose}
       onPress={(pressedOne) => {
         if (pressedOne.act === "release") props.onRollBack();

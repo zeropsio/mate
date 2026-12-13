@@ -64,7 +64,8 @@ export default {
     { id: "release-nothing", label: "Release · nothing merged to release" },
     {
       id: "release-value-lacking",
-      label: "Release · the code reads a value production's vault lacks: added first",
+      label:
+        "Release · the code reads a value production's vault lacks: a row of the reader's step",
     },
     { id: "release-value-saving", label: "Release · the lacking value being saved" },
     {
@@ -74,6 +75,10 @@ export default {
     {
       id: "release-value-saved",
       label: "Release · the value added: the release goes on as before",
+    },
+    {
+      id: "release-values-two",
+      label: "Release · two values production lacks, one added: the press waits on the other",
     },
     { id: "release-value-reading", label: "Release · what production's vault lacks is still read" },
     {
@@ -111,6 +116,10 @@ export default {
       label: "Release · stopped at a deploy, the key HQ keeps no longer answers",
     },
     { id: "releasing", label: "Releasing · two services" },
+    {
+      id: "releasing-values-added",
+      label: "Releasing · building, the two values it added said under its first step",
+    },
     { id: "release-late", label: "Releasing · taking longer than usual" },
     { id: "released", label: "Released" },
     { id: "release-failed", label: "Release failed · no job says why" },

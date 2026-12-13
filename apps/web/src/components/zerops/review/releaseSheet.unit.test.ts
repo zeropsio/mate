@@ -19,6 +19,7 @@ import {
   releaseProcessOf,
   releaseSheetOffers,
   releaseStopReason,
+  valuesAdded,
 } from "~/zerops/releaseSheet.logic";
 import { RollbackReviewView } from "./ZeropsReleaseReview.tsx";
 
@@ -340,4 +341,37 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
     ],
   ] as const;
   for (const [input, offers] of cases) expect(releaseSheetOffers(input)).toEqual(offers);
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |   steps.flatMap((step) => (step.write.kind === "saved" ? [step.key] : [])); →   steps.flatMap((step) => (step.write.kind !== "saved" ? [step.key] : []));
+it("RV-VALUES-ADDED: A release under way says under its first step the values that were added to production's vault for it, by key, and never one whose write failed; breaks: what a person added before the press vanishes once the release runs, or a value production still lacks is said as added", () => {
+  const value = (key: string, write: { kind: "saved" } | { kind: "failed"; words: string }) => ({
+    id: key,
+    key,
+    holder: null,
+    readers: ["app"],
+    write,
+  });
+  const dana = { id: "dana", name: "Dana" };
+  const [first] = processSteps(
+    releaseProcessOf({
+      tag: "v0.4.2",
+      outcome: { kind: "releasing" },
+      replaces: { kind: "release", tag: "v0.4.1" },
+      steps: [],
+      released: { by: dana, at: "2026-12-06T16:38:00Z" },
+      mayRelease: true,
+      fixer: { id: "mira", name: "Mira", tint: "slate" },
+      why: undefined,
+      added: valuesAdded([
+        value("AUTH_SECRET", { kind: "saved" }),
+        value("SMTP_PASSWORD", { kind: "failed", words: "Zerops did not take it" }),
+      ]),
+    }),
+    { person: dana, now: 0, clock: () => "" },
+  ).steps;
+  const named = first?.kind === "step" ? (first.note ?? []) : [];
+  expect(named.flatMap((word) => (typeof word === "string" ? [] : [word.code]))).toEqual([
+    "AUTH_SECRET",
+  ]);
 });

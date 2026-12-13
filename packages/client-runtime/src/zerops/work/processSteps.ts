@@ -14,7 +14,6 @@ import { elapsedWords } from "@t3tools/shared/timeWords";
 
 import { changePressWords } from "../applicationLadder.ts";
 import { baseNote, baseNoteSummary } from "../baseNote.ts";
-import { statusLabel } from "../statusPresentation.ts";
 import type { RolloutStep } from "./releaseSteps.ts";
 import { SIGN_IN_WORDS } from "../signInWords.ts";
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
@@ -23,6 +22,7 @@ import {
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
   STOPPED_WORD,
+  type NamingWords,
   type WorkCellId,
 } from "../phaseWords.ts";
 
@@ -335,6 +335,8 @@ export interface ReleaseProcess {
   readonly host?: string | undefined;
   /** Why its failed step failed, in HQ's words, where it said. */
   readonly cause?: string | undefined;
+  /** The values added to production's vault for it, by key: its first step says them once pressed. */
+  readonly added?: ReadonlyArray<string> | undefined;
 }
 
 /**
@@ -513,11 +515,12 @@ export type ProcessStepView =
       readonly tag?: string | undefined;
       readonly figure?: string | undefined;
       readonly time?: string | undefined;
-      readonly word?: string | undefined;
       /** What went wrong at a failed step, after who does it. */
       readonly cause?: string | undefined;
       /** A quiet fact of the step, after who does it: the order a merge goes in. */
       readonly remark?: string | undefined;
+      /** A quiet line under the step: what a release added to production's vault first. */
+      readonly note?: NamingWords | undefined;
       /** The parts it acts on, as tags at its end: the services production is set up with. */
       readonly parts?: ReadonlyArray<string> | undefined;
       /** When a running step began (wall ms): its clock at its end ticks from it. */
@@ -1110,6 +1113,9 @@ function releaseStepViews(
           {
             actor: personActor(release.released.by, reader),
             time: reader.clock(release.released.at),
+            ...(release.added === undefined || release.added.length === 0
+              ? {}
+              : { note: PROCESS_STEP.valuesAdded(release.added) }),
           },
         );
   const presser = release.released?.by;
@@ -1136,7 +1142,8 @@ function releaseStepViews(
           quiet: [{ act: "ask-to-fix", ...fix, look: "quiet" }],
           opens: { act: "open-log", ...PROCESS_PRESS.openLog, look: "quiet", target: fact.name },
         };
-      return step(fact.name, "failed", act, { word: statusLabel("failed"), time });
+      // Its act names what failed, so no state word beside it: why, in HQ's words.
+      return step(fact.name, "failed", act, { cause: release.cause, time });
     }
     if (fact.name === "live")
       return fact.state === "done"

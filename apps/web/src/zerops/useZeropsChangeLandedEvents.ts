@@ -346,11 +346,11 @@ export function useZeropsReleaseEnded(
 }
 
 /**
- * The releases a conversation places: those that carried a change its Mate made or its loaded
- * messages link to (as each release recorded what it put live), and those made after one of its
- * production asks —
- * each one from the ask up to the first that did not fail — that ended after its first loaded
- * message. A Mate's other conversations stay free of releases that were never theirs.
+ * The releases a conversation tells as lines: those that carried a change its Mate made or its
+ * loaded messages link to (as each release recorded what it put live) and that ended after its
+ * first loaded message. A release made after one of its release asks — each one from the ask up
+ * to the first that did not fail — is that ask's card's to say, from started to live, and is
+ * never a line as well. A Mate's other conversations stay free of releases that were never theirs.
  */
 export function conversationReleases(input: {
   readonly events: ReadonlyArray<ReleaseEndedEvent>;
@@ -362,7 +362,7 @@ export function conversationReleases(input: {
   }>;
   readonly messages: ReadonlyArray<SaidMessage>;
   readonly hqAddress: string | undefined;
-  /** When each production ask of the conversation was raised. */
+  /** When each release ask of the conversation was raised: its card says the release it became. */
   readonly asks: ReadonlyArray<string>;
   /** The changes the conversation's own Mate made, by number: a release of its work is its. */
   readonly mine?: ReadonlySet<number> | undefined;
@@ -381,8 +381,8 @@ export function conversationReleases(input: {
   const failed = new Set(
     events.flatMap((event) => (event.outcome === "failed" ? [event.tag] : [])),
   );
-  // The release the Mate asked for here is answered here, however it ended: its first release made
-  // after the ask, or each one up to the first that didn't fail.
+  // The release the Mate asked for here is its ask's card's, however it ended: its first release
+  // made after the ask, or each one up to the first that didn't fail.
   const asked = new Set<string>();
   const oldestFirst = releases.toReversed();
   for (const askedAt of input.asks) {
@@ -406,7 +406,7 @@ export function conversationReleases(input: {
     const its = ours(event.tag);
     const back = its && event.rollbackOf !== undefined;
     const again = its && rolledOut && event.outcome === "live";
-    if (asked.has(event.tag) || (its && event.outcome === "failed") || back || again)
+    if (!asked.has(event.tag) && ((its && event.outcome === "failed") || back || again))
       told.add(event.key);
     if (back) rolledOut = true;
     else if (again) rolledOut = false;

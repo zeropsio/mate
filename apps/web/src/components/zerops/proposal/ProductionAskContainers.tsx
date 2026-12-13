@@ -2,36 +2,45 @@ import { useAppWork } from "~/zerops/useAppWork";
 import { useProjectRelease } from "~/zerops/projectDoor";
 import { releaseOfferRows } from "../review/ZeropsReview.logic";
 /**
- * The release offer reads HQ's plan and how releases made since the ask ended. Its action opens
- * the release review. HQ keeps the person's decision by proposal id (`proposalRecord.ts`).
+ * The release offer reads HQ's offer, the releases made since the ask with how they ended, and
+ * HQ's steps of the one on its way. Its action opens the release review. HQ keeps the person's
+ * decision by proposal id (`proposalRecord.ts`).
  */
 import { projectOperator } from "@t3tools/client-runtime/data";
+import {
+  productionPlace,
+  type ProductionPlace,
+} from "@t3tools/client-runtime/data/projections/place";
 import { productionRelease } from "@t3tools/client-runtime/zerops";
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
+import { releaseMeter, rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { releasePlanCreates } from "@t3tools/shared/hqRelease";
 import { Atom } from "effect/reactivity";
-import { useMemo, useState } from "react";
+import { use, useMemo, useState } from "react";
+
+import { ConversationWatchContext } from "../../chat/conversationWatch";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
-import { useProjection } from "~/zerops/accountData";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useProjectFlows } from "~/zerops/projectFlows";
 import { useProposalDecision } from "~/zerops/proposalRecord";
 import { useOpenReview } from "~/zerops/review";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
-import { useReleaseServicePlan } from "~/zerops/useReleaseServicePlan";
+import { useReleaseSheetReader } from "~/zerops/useReleaseSheet";
 import { useAppOfProject, useAppReleaseEnded } from "~/zerops/useZeropsChangeLandedEvents";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
-import { releaseOfferView } from "./productionAsk.logic";
+import { releaseOfferProcess, releaseOfferView } from "./productionAsk.logic";
 import { ReleaseOfferAskCard } from "./ProductionAskCards";
 import { approveAuthority } from "./proposal.logic";
 import type { ProposalDecision } from "~/zerops/proposalRecord";
+import type { ProcessMate } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 const UNDECIDED = Atom.make<boolean | undefined>(undefined);
+const NO_PRODUCTION = Atom.make<ProductionPlace | undefined>(undefined);
 const NO_APPS: ReadonlyArray<string> = [];
 
 /** The application's flow as the review reads it, while the card still has something to say of it. */
@@ -67,7 +76,12 @@ function useAskDecision(proposal: ZeropsProposal, environmentId: EnvironmentId) 
     known: handle.known && !handle.unreachable,
     decide,
     refusal,
-    mateName: proposer?.name ?? "Your Mate",
+    mate: {
+      id: proposer?.projectId ?? "",
+      name: proposer?.name ?? "Your Mate",
+      tint: proposer?.tint ?? "slate",
+      shape: proposer?.shape,
+    } satisfies ProcessMate,
     /** Why the viewer may not decide it at all; absent where they may. */
     notTheirs: approveAuthority(proposal, operatesHome, undefined),
     by: decision?.by === undefined ? null : (nameOf(decision.by) ?? null),
@@ -101,7 +115,7 @@ export function ReleaseOfferAsk({
   const carried = releaseOfferRows(work) ?? [];
   const openReview = useOpenReview();
   const live = productionRelease(flow);
-  const host = usePlaceAddresses(live?.projectId).open[0]?.host;
+  const site = usePlaceAddresses(live?.projectId).open[0];
   const offer = flow?.release;
   const view = releaseOfferView({
     params: proposal.params,
@@ -129,34 +143,48 @@ export function ReleaseOfferAsk({
     newerAsk,
     decision,
     decisionKnown: ask.known,
-    host,
     by: ask.by,
     at: ask.at,
   });
-  // What the release creates first is HQ's plan's to say, read while the card offers the review.
-  const plan = useReleaseServicePlan(
-    flow,
-    view.suggestion.trim() === "" ? undefined : view.suggestion,
-    view.state.kind === "waiting" && offered,
-    release?.candidate,
+  // The release the card became, once made: who pressed it, what it carried, HQ's steps of it.
+  const made = flow?.releases.find((each) => each.tag === view.suggestion);
+  const orgId = useAccountOrgId();
+  const production = useProjection(
+    productionPlace,
+    orgId === null || groupId === undefined || !reading ? null : { orgId, appId: groupId },
+    NO_PRODUCTION,
   );
-  const creates =
-    plan.view.kind === "ready" && releasePlanCreates(plan.view.plan)
-      ? plan.view.plan.operations.flatMap((operation) =>
-          operation.kind === "create" ? [operation.service] : [],
-        )
-      : [];
+  const steps = rolloutStepsOf(production?.release, view.suggestion);
+  const { personOf, readerAt } = useReleaseSheetReader();
+  const watching = use(ConversationWatchContext);
+  const process = releaseOfferProcess({
+    state: view.state,
+    tag: view.suggestion,
+    steps,
+    released:
+      made === undefined
+        ? undefined
+        : { by: made.by === undefined ? undefined : personOf(made.by), at: made.taggedAt },
+    host: site?.host,
+    git: offer?.git !== undefined,
+    fixer: ask.mate,
+    watching,
+  });
 
   return (
     <ReleaseOfferAskCard
       changes={
-        view.state.kind === "waiting" || view.state.kind === "othersToAnswer"
-          ? Math.max(carried.length, offer?.summary?.changeCount ?? 0)
-          : 0
+        made !== undefined
+          ? (made.history?.changes.length ?? 0)
+          : view.state.kind === "waiting" || view.state.kind === "othersToAnswer"
+            ? Math.max(carried.length, offer?.summary?.changeCount ?? 0)
+            : 0
       }
-      creates={creates}
-      mateName={ask.mateName}
-      now={live === undefined || view.state.kind === "done" ? undefined : { tag: live.tag }}
+      mate={ask.mate}
+      meter={releaseMeter(steps)}
+      process={process}
+      reader={readerAt(Date.parse(askedAt))}
+      site={site === undefined ? undefined : { host: site.host, url: site.url }}
       onNotNow={() => void ask.decide({ state: "declined", at: new Date().toISOString() })}
       onReview={() => {
         if (groupId === undefined) return;

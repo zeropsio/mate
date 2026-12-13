@@ -21,6 +21,7 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
+import type { NamingWords } from "@t3tools/client-runtime/zerops/phaseWords";
 import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 
 import type { FixProblem } from "./fixRequest";
@@ -54,7 +55,7 @@ export const servicePlanUnanswered = (failure: string | undefined): boolean =>
   failure === NO_ANSWER_IN_TIME;
 
 /** Words with the names in them — a service, a version — set apart as code. */
-export type Words = ReadonlyArray<string | { readonly code: string }>;
+export type Words = NamingWords;
 
 const code = (text: string) => ({ code: text });
 
@@ -98,11 +99,6 @@ export interface ReleaseProgress {
   readonly creation: ReleaseCreation | undefined;
   readonly deploys: ReadonlyArray<ReleaseDeployProgress>;
 }
-
-export type ReleaseStepMark = "pending" | "busy" | "done" | "failed" | "attention";
-
-/** How a step's line leads: quietly, or in the tone of how it stands. */
-export type ReleaseStepTone = "quiet" | "busy" | "failed" | "attention";
 
 export type { KeyRenewal };
 
@@ -194,37 +190,36 @@ export function valuesHoldWords(lacking: ReadonlyArray<ReleaseValueStep>): strin
     : `Add ${listWords(keys)} first`;
 }
 
-/** A value step's title and line: who reads it and where it goes, or that it is there now. */
-export function valueStepWords(step: ReleaseValueStep): {
-  readonly title: Words;
-  readonly line: string;
-  readonly mark: ReleaseStepMark;
-  readonly tone: ReleaseStepTone;
+/** The words of a value's row that name no value: its field, its presses. */
+export const RELEASE_VALUE_WORDS = {
+  field: "Paste a value",
+  generate: "Generate",
+} as const;
+
+/**
+ * A value's row in words: under its key (`tip`) who reads it and where it goes, or where it is
+ * now; that it is there (`said`); its press; and Zerops' own words where the write failed.
+ */
+export function valueRowWords(step: ReleaseValueStep): {
+  readonly tip: string;
+  readonly said?: string;
+  readonly save: string;
+  readonly failed?: string;
 } {
   const vault =
     step.holder === null ? "production's vault" : `${step.holder}'s vault in production`;
   if (step.write.kind === "saved")
-    return {
-      title: ["Added ", code(step.key)],
-      line: `In ${vault} · hidden`,
-      mark: "done",
-      tone: "quiet",
-    };
-  if (step.write.kind === "failed")
-    return {
-      title: ["Add ", code(step.key)],
-      line: step.write.words.replace(/\.$/u, ""),
-      mark: "failed",
-      tone: "failed",
-    };
+    return { tip: `In ${vault}, hidden.`, said: "Added", save: "Save" };
   const reads = `${listWords(step.readers)} ${oneOrMany(step.readers.length, "reads", "read")} it`;
-  return {
-    title: ["Add ", code(step.key)],
-    line: `${reads} · ${vault} has none`,
-    mark: step.write.kind === "saving" ? "busy" : "attention",
-    tone: "quiet",
-  };
+  const tip = `${reads}. Saved hidden in ${vault}.`;
+  return step.write.kind === "failed"
+    ? { tip, save: "Try again", failed: step.write.words.replace(/\.$/u, "") }
+    : { tip, save: "Save" };
 }
+
+/** The keys the release's press added to production's vault first: its first step says them. */
+export const valuesAdded = (steps: ReadonlyArray<ReleaseValueStep>): ReadonlyArray<string> =>
+  steps.flatMap((step) => (step.write.kind === "saved" ? [step.key] : []));
 
 /** The services a release deploys to: HQ's plan, else the services it moves. */
 export function releasePlanned(
@@ -256,6 +251,8 @@ export function releaseProcessOf(input: {
   readonly fixer: ProcessMate;
   /** Why it stopped: HQ's reason on what failed, else the release's own. */
   readonly why: string | undefined;
+  /** The keys added to production's vault for it (`valuesAdded`). */
+  readonly added?: ReadonlyArray<string> | undefined;
 }): ReleaseProcess {
   const { outcome } = input;
   const at =
@@ -279,6 +276,7 @@ export function releaseProcessOf(input: {
     steps: input.steps,
     ...(input.host === undefined ? {} : { host: input.host }),
     ...(input.why === undefined ? {} : { cause: input.why }),
+    ...(input.added === undefined || input.added.length === 0 ? {} : { added: input.added }),
   };
 }
 

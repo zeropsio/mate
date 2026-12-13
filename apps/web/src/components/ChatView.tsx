@@ -1923,7 +1923,7 @@ function ConversationView(props: ChatViewProps) {
     timelineMessages,
     zeropsThreadModel.entries,
   );
-  // The conversation hears the end of releases made after the Mate asked to release here.
+  // A release made after the Mate asked to release here is that ask's card's to say.
   const productionAsks = useMemo(
     () =>
       zeropsThreadModel.entries.flatMap((entry) =>
