@@ -405,7 +405,7 @@ export const handBackRefusalWords = (answer: HandBackAnswer, title: string): str
     case "pushed":
       return undefined;
     case "draft-moved":
-      return `${title} changed while the crew worked, so the crew's work is not in it yet.`;
+      return `${title.charAt(0).toUpperCase()}${title.slice(1)} changed while the crew worked, so the crew's work is not in it yet.`;
     case "push-refused":
       return `The crew's work is not in ${title} yet. ${answer.detail}`;
   }

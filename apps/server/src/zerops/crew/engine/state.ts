@@ -421,6 +421,16 @@ export interface RunRecord {
    * checked out as the run started; absent in a Draft, or with no builder on a dev service.
    */
   readonly lands?: ReadonlyArray<{ readonly host: string; readonly branch: string | null }>;
+  /**
+   * A run in no Draft: its branch of its own (`shipBranchOf`) as the crew last put it, and the
+   * run's landings on pool trees it holds. Its builders' pool trees meet there as the run goes, and
+   * its finish ships from there; absent until a landing first went there.
+   */
+  readonly branch?: {
+    readonly name: string;
+    readonly head: string;
+    readonly handed: ReadonlyArray<string>;
+  };
   /** Its finish waits for these hosts' verified heads to be in the Draft's branch. */
   readonly handBack?: {
     readonly hosts: ReadonlyArray<string>;

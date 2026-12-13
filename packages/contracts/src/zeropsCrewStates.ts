@@ -140,8 +140,8 @@ export const CrewAttentionKind = Schema.Literals([
   "sent-back",
   "dependency-gone",
   /**
-   * A queued piece waits for a landing on another builder's pool copy, which reaches its own copy
-   * only through a run in a Draft both share.
+   * A queued piece waits for a landing on another builder's pool copy that no branch of the run on
+   * holds, which reaches its own copy only through a run in the Draft that holds it.
    */
   "dependency-elsewhere",
   "copy-missing",

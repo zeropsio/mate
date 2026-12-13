@@ -61,8 +61,6 @@ import {
   stopRun,
   stopRunOfNobody,
   finishRun,
-  followAgain,
-  followRowHost,
   holdWhileStarting,
 } from "./decide.run.ts";
 import { endRequest, requestClaim, grantClaim, releaseClaim } from "./decide.claims.ts";
@@ -486,9 +484,6 @@ export const pressed = (
       const row = b.state.attention.find((entry) => entry.id === press.operationId);
       if (row === undefined) throw wrongState("that row is gone");
       b.emit({ _tag: "AttentionCleared", id: row.id });
-      // A tree that can't follow the Draft is tried again the way that can work.
-      const host = followRowHost(row.id);
-      if (press._tag === "operationContinue" && host !== undefined) return followAgain(b, host);
       // A failed delivery's row: *Try again* sends it once more; *Not now* only lets it go.
       if (isDeliveryRow(b.state, row.id)) {
         if (press._tag === "operationContinue" && row.redeliver !== undefined) {

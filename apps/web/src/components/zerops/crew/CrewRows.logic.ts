@@ -265,7 +265,8 @@ export function crewNeedActions(
           ];
     }
     case "draft-follow-refused":
-      // The engine hands the tree's work to the Draft again, following it if it moved.
+      // The engine hands the tree's work to the branch the pool trees share again (the Draft's, or
+      // the run's own on main), following it if it moved.
       return handle === null
         ? []
         : [

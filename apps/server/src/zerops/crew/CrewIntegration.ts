@@ -159,8 +159,6 @@ export interface RefChange {
 export interface CrewIntegrationService {
   /** The branch your tree is on; `null` while it is on none. */
   readonly treeBranch: (host: string) => Effect.Effect<string | null, CrewIntegrationError>;
-  /** The commit a builder's tree last fetched (`FETCH_HEAD`); `null` where it fetched none. */
-  readonly fetchedHead: (host: string) => Effect.Effect<string | null, CrewIntegrationError>;
   /** The origin's `branch` as a tree's remote-tracking ref holds it; `null` where it holds none. */
   readonly originHead: (
     host: string,
@@ -566,14 +564,6 @@ export const make = Effect.gen(function* () {
         `printf 'branch\\t%s\\n' "\${ref#refs/heads/}"\n`,
     ).pipe(Effect.map((out) => field(out, "branch") ?? null));
 
-  const fetchedHead: CrewIntegrationService["fetchedHead"] = (host) =>
-    run(
-      host,
-      "fetchedHead",
-      `D=$(${git("integration", ["rev-parse", "-q", "--verify", "FETCH_HEAD^{commit}"])}) || exit 0\n` +
-        `printf 'head\\t%s\\n' "$D"\n`,
-    ).pipe(Effect.map((out) => field(out, "head") ?? null));
-
   const originHead: CrewIntegrationService["originHead"] = (host, branch) =>
     run(
       host,
@@ -860,7 +850,6 @@ export const make = Effect.gen(function* () {
   return CrewIntegration.of({
     pieceHead,
     treeBranch,
-    fetchedHead,
     originHead,
     placeTree,
     mainTree,

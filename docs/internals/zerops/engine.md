@@ -84,8 +84,11 @@ The crew owns the record of what its lead landed. Its end receipt names one Draf
 host once each branch head contains the piece's landings on that host. A run in no Draft lands on
 a dev service's checked-out main, which nothing may push; before it reports, the crew pushes that
 head to a branch of its own and names that branch, so shipping never moves the dev service the
-Mate's crews build on. That head stays on the dev service's main until the next run on main starts,
-which first brings each dev service's checked-out main to the origin's main, judged against every
+Mate's crews build on. Builders' pool trees each land on their own tree, so their landings meet
+only on a branch of the origin: the run's Draft, or in no Draft that same branch of its own, which
+each landing goes to at once and the other pool trees follow; the run ships from there and names it
+once. That head stays on the dev service's main until the next run on main starts,
+which first brings each dev service's checked-out main and each pool tree to the origin's main, judged against every
 branch of the origin (a fetch zcp relays): commits a branch of the origin holds leave it, so no run builds on work shipped but not merged,
 and one holding commits no branch holds refuses the start until they ship, never dropping them.
 The move waits for that start, never the finish, since the Mate describes the shipped Draft on

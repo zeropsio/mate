@@ -1697,7 +1697,6 @@ it.effect(
           snapshotRefs: unused,
           police: unused,
           treeBranch: unused,
-          fetchedHead: unused,
           originHead: unused,
           placeTree: unused,
           mainTree: unused,
@@ -1799,7 +1798,7 @@ it("CD98: Finishing tells the starting Mate once, at the verified head, even if 
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts |             verified.branch === MAIN_BRANCH && !isPoolHost(b.state, verified.host), →             false,
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |             : verified.branch === MAIN_BRANCH, →             : false,
 it("CD-SHIPBRANCH: A finished run in no Draft, landed on a dev service's main, pushes that head to a branch of its own before it reports, and its report has the Mate open the Draft from that branch with the dev service left on main; breaks: the Mate ships by checking a new branch out on the dev service, and the crew up next is refused because that dev service is off main", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));
@@ -2388,7 +2387,7 @@ it("CD127: A finish whose Draft moved while its head was on the way follows it o
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | return run.draft?.handed?.includes(task.landedCommit) === true ? undefined : "draft"; → return undefined;
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | return sharedBranch(state, run).handed.includes(task.landedCommit) ? undefined : "draft"; → return undefined;
 it("CD121: In a Draft two builders' pool trees share, a landing goes to the Draft at once, and a task that depends on it starts on another builder's tree only once the Draft holds it and that tree has followed the Draft; breaks: the dependent starts on a copy without the work it depends on and blocks", () => {
   const w = new CrewWorld();
   w.apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
@@ -2600,12 +2599,13 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (press._tag === "operationContinue" && host !== undefined) return followAgain(b, host); → if (press._tag === "operationContinue" && host === undefined) return followAgain(b, host);
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (b.state.attention.some((row) => row.id === draftRowId("follow", host))) continue; → if (b.state.attention.some((row) => row.id === draftRowId("follow", ""))) continue;
 it("CD129: A builder whose landing its Draft refused waits on a row whose Try again hands its tree's landings the Draft lacks once more, a moved Draft followed, and the row is gone once the Draft holds them; breaks: the row's press lets the builder follow the Draft without its landing and refuses again", () => {
   const w = landingHandedBack();
   const landed = "c".repeat(40);
   const merged = "a".repeat(40);
   w.settle("crew.tree.handBack", "backend", { kind: "draft-moved" });
+  const handedAgain = () => w.pending("crew.tree.handBack", "backend") !== undefined;
   const view = {
     crews: [],
     nowMs: w.now,
@@ -2619,7 +2619,10 @@ it("CD129: A builder whose landing its Draft refused waits on a row whose Try ag
     crewSnapshotOf(w.state, view)
       .attention.filter((entry) => entry.taskId === null)
       .map((entry) => [entry.id, entry.kind]);
-  expect(row()).toEqual([["draft-follow:apppool-1", "draft-follow-refused"]]);
+  expect([row(), handedAgain()]).toEqual([
+    [["draft-follow:apppool-1", "draft-follow-refused"]],
+    false,
+  ]);
   w.press({ _tag: "operationContinue", handle: "backend", operationId: "draft-follow:apppool-1" });
   expect(w.pending("crew.tree.handBack", "backend")?.payload).toMatchObject({
     head: landed,
@@ -2633,7 +2636,7 @@ it("CD129: A builder whose landing its Draft refused waits on a row whose Try ag
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   if (owed.length > 0) return handToDraft(b, starting.run.id, draft, member, owed); →   if (owed.length > 1) return handToDraft(b, starting.run.id, draft, member, owed);
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   if (owed.length > 0) { →   if (owed.length > 1) {
 it("CD130: A landing made with no run on reaches the Draft before the next run in it begins: its tree hands it there first, and a piece that depends on it starts on another builder's tree only once that tree followed the Draft holding it; breaks: the next run counts the landing as in the Draft and the piece builds on a copy without it", () => {
   const w = new CrewWorld();
   w.apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
@@ -2686,7 +2689,7 @@ it("CD130: A landing made with no run on reaches the Draft before the next run i
   expect(w.turns("frontend")).toEqual(["task"]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | return otherTree ? "draft-run" : undefined; → return undefined;
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | return member?.pool != null && member.host !== task.landedHost && pool ? "draft-run" : undefined; → return undefined;
 it("CD124: A piece added while no run is on that depends on work landed on another builder's pool copy waits, its row naming that work, and starts once a run's Start in the Draft brought its copy there; breaks: it starts at once on a copy without the work it depends on, and that work is thrown away", () => {
   const w = new CrewWorld();
   w.apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
@@ -2826,7 +2829,7 @@ const startOnMain = (w: CrewWorld) =>
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |   const trees = [...builderHosts(b.state)]; →   const trees = [...builderHosts(b.state)].filter(([, member]) => member.pool === null);
 it.effect(
-  "CD-MAINBASE: A run on main brings each pool builder's tree to main's head as its fetch brings it before the run begins, so a tree an earlier run left on a Draft's code works on main; breaks: a run on main builds on an old Draft's code and its work drags that Draft along",
+  "CD-MAINBASE: A run on main brings each pool builder's tree to main's head as its fetch of every branch of the origin brings it before the run begins, so a tree an earlier run left on a Draft's code, or on its branch of its own, works on main; breaks: a run on main builds on an old Draft's code and its work drags that Draft along, or is refused for work the last run shipped",
   () =>
     Effect.gen(function* () {
       const w = new CrewWorld().apply(home(lead(), poolWriter("backend")));
@@ -2841,7 +2844,7 @@ it.effect(
       expect([answer, onDraft.moves, onDraft.zcp[0]]).toEqual([
         { kind: "reset" },
         ["reset --keep"],
-        ["git", "apppool-1", "fetch", "origin", "refs/heads/main"],
+        ["git", "apppool-1", "fetch", "origin", "+refs/heads/*:refs/remotes/origin/*"],
       ]);
       w.settle("crew.tree.start", "apppool-1", { kind: "reset" });
       expect(w.state.run?.state).toBe("running");
@@ -2883,6 +2886,70 @@ it("CD-MAINUNSHIPPED: A run on main whose pool builder's tree holds the crew's e
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | return run !== undefined && poolTrees(state) > 1 ? run : undefined; → return run?.draft !== undefined && poolTrees(state) > 1 ? run : undefined;
+it("CD-MAINSHARE: In a run on main two builders' pool trees share, a landing goes at once to the run's branch of its own, and a task that depends on it starts on another builder's tree once that branch holds it and that tree has followed it, never held up for a run while the run is on; breaks: the dependent waits Held up for the very run it is in, and the crew's work never meets", () => {
+  const w = new CrewWorld().apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
+  startOnMain(w);
+  w.settle("crew.tree.start", "backend", { kind: "already-there" });
+  w.settle("crew.tree.start", "frontend", { kind: "already-there" });
+  newTask(w, "backend", "Endpoint");
+  w.start("backend");
+  newTask(w, "frontend", "Page", PERSON, [w.task(1).id]);
+  finish(w, "backend");
+  landIt(w, 1);
+  const push = w.pending("crew.tree.handBack", "backend")?.payload;
+  const branch = push?.kind === "crew.tree.handBack" ? push.branch : "";
+  const heldUp = () =>
+    crewSnapshotOf(w.state, VIEW).attention.filter((row) => row.kind === "dependency-elsewhere");
+  expect([
+    push?.kind === "crew.tree.handBack" && push.head,
+    branch === "main" || branch === "",
+    heldUp(),
+    w.turns("frontend"),
+  ]).toEqual([COMMIT, false, [], []]);
+  w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  expect(w.pending("crew.tree.start", "frontend")?.payload).toMatchObject({ branch, head: COMMIT });
+  w.settle("crew.tree.start", "frontend", { kind: "fast-forwarded" });
+  w.start("frontend");
+  expect([w.turns("frontend"), heldUp()]).toEqual([["task"], []]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | ? commits.some((commit) => !inBranch.has(commit)) → ? false
+it("CD-POOLSHIP: A finished run on main whose builder worked on a pool tree pushes that tree's landings to the run's branch of its own before it reports, and its report has the Mate open the Draft from that branch; breaks: a pool crew's work on main never reaches a branch and stays stranded in its copy", () => {
+  const w = new CrewWorld().apply(home(poolWriter("backend")));
+  w.press({ _tag: "start", ...OPTIONS, from: { conversationId: "mate-thread" } });
+  w.settle("crew.tree.start", "backend", { kind: "already-there" });
+  const runId = w.state.run!.id;
+  newTask(w, "backend", "Navigation");
+  w.start("backend");
+  finish(w, "backend");
+  landIt(w, 1);
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "finish", runId },
+    door: { refusal: null },
+    finishRead: {
+      runId,
+      integrations: [
+        { draft: { host: "apppool-1", branch: "main", head: COMMIT }, commits: [COMMIT] },
+      ],
+    },
+  });
+  const push = w.pending("crew.tree.handBack", "backend")?.payload;
+  if (push !== undefined) w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
+  const report = w.delivered.find(
+    ({ handle, command }) => handle === null && command._tag === "Send",
+  );
+  const text = report?.command._tag === "Send" ? report.command.text : "";
+  const branch = push?.kind === "crew.tree.handBack" ? push.branch : "";
+  expect([
+    push?.kind === "crew.tree.handBack" && push.head,
+    branch === "main" || branch === "",
+    w.state.run?.state,
+    text.includes(`action="open-change" service="apppool-1" branch="${branch}"`),
+  ]).toEqual([COMMIT, false, "finished", true]);
+});
+
 /** A crew on appdev whose next run on main is pressed from its card, its checkout's move held. */
 const devStartOnMain = () => {
   const w = new CrewWorld().apply(home(lead(), writer("backend")));
@@ -2919,7 +2986,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/effects/treeStart.ts |             : yield* cli.gitFetchBranches({ alias: host }); →             : yield* cli.gitFetch({ alias: host, branch });
+// witness: apps/server/src/zerops/crew/engine/effects/treeStart.ts | ? yield* cli.gitFetchBranches({ alias: host }) → ? yield* cli.gitFetch({ alias: host, branch })
 it.effect(
   "CD-DEVMAINBRANCHES: A run on main judges its dev service's checked-out main against every branch of the origin, fetched first, and takes main's head from the origin's main as fetched; breaks: the last run's work, pushed to its branch of its own by a relayed push that left no remote-tracking ref, reads as work in no Draft, and every crew after a shipped run is refused",
   () =>

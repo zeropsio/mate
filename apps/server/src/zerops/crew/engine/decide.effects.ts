@@ -39,7 +39,6 @@ import { type Ending, turnEnded } from "./decide.observed.ts";
 import { frozenWords, timingOf, recovering, recover, thaw } from "./decide.host.ts";
 import {
   draftEffectFailed,
-  handLanding,
   isRunReport,
   reportLateLanding,
   reportQueued,
@@ -633,7 +632,6 @@ const landSettled = (
           number: done.number,
           commit: outcome.commit,
         });
-        handLanding(b, member, outcome.commit);
         handToMate(b, done, member);
         reportLateLanding(b, done);
         // Pieces under way on the same dev service take this code in at their report.
