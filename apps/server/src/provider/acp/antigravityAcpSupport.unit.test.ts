@@ -17,6 +17,7 @@ import {
   buildAntigravityAcpSpawnInput,
   buildAntigravityPrompt,
 } from "./AntigravityAcpSupport.ts";
+import { antigravityProfileMcpSettled } from "./AntigravityProfileMcp.ts";
 
 // witness: apps/server/src/provider/acp/AntigravityAcpSupport.ts | input.runtimeMode === "full-access" ? → input.runtimeMode !== "approval-required" ?
 it("AP16: Antigravity starts with its own approve-everything flag only under full access; supervised, auto-accept-edits and auto start without it, so the person is asked", () => {
@@ -158,3 +159,31 @@ it.effect(
       }).toEqual({ missing: true, oversized: true, overBudget: true });
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+// witness: apps/server/src/provider/acp/AntigravityProfileMcp.ts | "MCP_SERVER_STATUS_READY", → "MCP_SERVER_STATUS_READY", "MCP_SERVER_STATUS_PENDING",
+it("AP-MCPREADY: A new Antigravity session's first prompt waits until agy reports each of its profile's MCP servers ready, failed or turned off by an admin; one still pending or not yet reported holds it, so the first turn never runs without the Zerops tools; a server agy reports that the profile does not list, such as the session's own, is ignored", () => {
+  const names = ["zerops", "docs"];
+  const zeropsReady = { spec: { serverName: "zerops" }, status: "MCP_SERVER_STATUS_READY" };
+  const docs = (status: string) => ({ spec: { serverName: "docs" }, status });
+  const settled = (states: ReadonlyArray<{ spec: { serverName: string }; status?: string }>) =>
+    antigravityProfileMcpSettled(names, { states });
+  expect({
+    pending: settled([zeropsReady, docs("MCP_SERVER_STATUS_PENDING")]),
+    unreported: settled([zeropsReady]),
+    noStatus: settled([zeropsReady, { spec: { serverName: "docs" } }]),
+    ready: settled([zeropsReady, docs("MCP_SERVER_STATUS_READY")]),
+    failed: settled([zeropsReady, docs("MCP_SERVER_STATUS_ERROR")]),
+    disabledByAdmin: settled([zeropsReady, docs("MCP_SERVER_STATUS_DISABLED_BY_ADMIN")]),
+    sessionServerOnly: settled([
+      { spec: { serverName: "crew" }, status: "MCP_SERVER_STATUS_READY" },
+    ]),
+  }).toEqual({
+    pending: false,
+    unreported: false,
+    noStatus: false,
+    ready: true,
+    failed: true,
+    disabledByAdmin: true,
+    sessionServerOnly: false,
+  });
+});

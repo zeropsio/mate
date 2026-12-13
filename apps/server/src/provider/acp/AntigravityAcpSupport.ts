@@ -77,7 +77,8 @@ export function withoutGoogleBilling(environment: NodeJS.ProcessEnv): NodeJS.Pro
  * login while dropping the user's MCP servers and hooks. agy reads its working
  * folder and its temporary folder (`TMPDIR`, else `/tmp`) without asking and
  * puts every other read to `session/request_permission` (measured, agy
- * 1.5.18): `temporaryDirectory` moves the second off `/tmp`.
+ * 1.5.18): `temporaryDirectory` moves the second off `/tmp`. `logFile` is where agy logs, so the
+ * profile's MCP servers can be waited on (`AntigravityProfileMcp.ts`).
  */
 export function buildAntigravityAcpSpawnInput(input: {
   readonly binaryPath: string;
@@ -86,6 +87,7 @@ export function buildAntigravityAcpSpawnInput(input: {
   readonly runtimeMode?: RuntimeMode | undefined;
   readonly geminiDirectory?: string | undefined;
   readonly temporaryDirectory?: string | undefined;
+  readonly logFile?: string | undefined;
 }): AcpSessionRuntime.AcpSpawnInput {
   return {
     command: input.binaryPath || "agy",
@@ -93,6 +95,7 @@ export function buildAntigravityAcpSpawnInput(input: {
       "acp",
       ...(input.runtimeMode === "full-access" ? ["--dangerously-skip-permissions"] : []),
       ...(input.geminiDirectory === undefined ? [] : ["--gemini-dir", input.geminiDirectory]),
+      ...(input.logFile === undefined ? [] : ["--log-file", input.logFile]),
     ],
     cwd: input.cwd,
     env:

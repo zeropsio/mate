@@ -25,9 +25,18 @@ import {
   withoutGoogleBilling,
 } from "../acp/AntigravityAcpSupport.ts";
 import { isolatedAntigravityGeminiDirectory } from "../acp/AntigravityGeminiDirectory.ts";
+import {
+  antigravityProfileMcpLogFile,
+  antigravityTakesLogFile,
+  readAntigravityProfileMcpNames,
+  waitForAntigravityProfileMcpServers,
+} from "../acp/AntigravityProfileMcp.ts";
 import type { ServerProviderDraft } from "../providerSnapshot.ts";
 import { ProviderDriverError } from "../Errors.ts";
-import { makeAntigravityAdapter } from "../Layers/AntigravityAdapter.ts";
+import {
+  type AntigravityAdapterOptions,
+  makeAntigravityAdapter,
+} from "../Layers/AntigravityAdapter.ts";
 import { makeAntigravityProvider, probeAntigravityCli } from "../Layers/AntigravityProvider.ts";
 import { ProviderEventLoggers } from "../Layers/ProviderEventLoggers.ts";
 import * as ModelManifest from "../ModelManifest.ts";
@@ -102,6 +111,7 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
         runtimeMode,
         geminiDirectory,
         temporaryDirectory,
+        logFile,
         ...input
       }: Omit<AntigravityAcpRuntimeInput, "spawn" | "childProcessSpawner"> & {
         readonly runtimeMode?: RuntimeMode;
@@ -109,6 +119,8 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
         readonly geminiDirectory?: string;
         /** agy's temporary folder; default: the server's. */
         readonly temporaryDirectory?: string;
+        /** agy's log; default: agy's own. */
+        readonly logFile?: string;
       }) {
         const runtime = yield* makeAntigravityAcpRuntime({
           ...input,
@@ -120,6 +132,7 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
             runtimeMode,
             geminiDirectory,
             temporaryDirectory,
+            logFile,
           }),
         }).pipe(Effect.provideService(SecureRandom.SecureRandom, crypto));
         return {
@@ -251,9 +264,46 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
       const defaultModel = modelManifest.current.pipe(
         Effect.map((manifest) => ModelManifest.manifestDefaultModel(manifest, DRIVER)),
       );
+      /**
+       * A conversation's agy, in the user's Gemini folder: once it has a session, it waits for
+       * the profile's MCP servers, so its first prompt has their tools (`AntigravityProfileMcp.ts`).
+       */
+      const makeSessionRuntime: AntigravityAdapterOptions["makeRuntime"] = Effect.fn(
+        "AntigravityDriver.makeSessionRuntime",
+      )(function* (input) {
+        const profileMcp = yield* Effect.gen(function* () {
+          if (!antigravityTakesLogFile((yield* provider.snapshot.getSnapshot).version)) return;
+          const names = yield* readAntigravityProfileMcpNames(geminiHome);
+          if (names.length === 0) return;
+          const logFile = antigravityProfileMcpLogFile(path, geminiHome, yield* crypto.uuidV4());
+          yield* fileSystem.makeDirectory(path.dirname(logFile), { recursive: true });
+          return { names, logFile };
+        }).pipe(
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, path),
+          Effect.orElseSucceed(() => undefined),
+        );
+        if (profileMcp === undefined) return yield* makeRuntime(input);
+        // Added before agy starts, so it runs once agy has exited: one log per agy process.
+        yield* Effect.addFinalizer(() => Effect.ignore(fileSystem.remove(profileMcp.logFile)));
+        const runtime = yield* makeRuntime({ ...input, logFile: profileMcp.logFile });
+        return {
+          ...runtime,
+          start: () =>
+            runtime
+              .start()
+              .pipe(
+                Effect.tap(() =>
+                  waitForAntigravityProfileMcpServers(profileMcp.names, profileMcp.logFile).pipe(
+                    Effect.provideService(FileSystem.FileSystem, fileSystem),
+                  ),
+                ),
+              ),
+        };
+      });
       const adapter = yield* makeAntigravityAdapter(settings, {
         instanceId,
-        makeRuntime,
+        makeRuntime: makeSessionRuntime,
         defaultModel,
         onSessionStarted: provider.onSessionStarted,
         onConfigOptionsUpdated: provider.onConfigOptionsUpdated,
