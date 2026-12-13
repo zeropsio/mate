@@ -37,7 +37,6 @@ import type {
   WorkProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
-  ArrowDownIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronsDownUpIcon,
@@ -105,8 +104,6 @@ export interface ChangeCardProps {
   readonly onRelated?: ((number: number) => void) | undefined;
   /** Asks its Mate to fix its main's preview, which did not build. */
   readonly onFixMain?: (() => void) | undefined;
-  /** Goes down to the conversation's newest turn, where its Mate changes it. */
-  readonly onLatest?: (() => void) | undefined;
   /** A press under way: its stop breathes and the presses wait. */
   readonly pressing?: boolean | undefined;
   /**
@@ -263,12 +260,9 @@ function HeadPress({
 function CardWords({
   words,
   mate,
-  onLatest,
 }: {
   readonly words: ChangeCardWords;
   readonly mate: ProcessMate;
-  /** While its Mate works on it, Latest goes down to the turn doing it. */
-  readonly onLatest?: (() => void) | undefined;
 }) {
   return (
     <>
@@ -290,12 +284,6 @@ function CardWords({
           ) : null}
           <span className="min-w-0 truncate">{words.said}</span>
           {words.version === undefined ? null : <Chip form="version">{words.version.tag}</Chip>}
-          {words.working === true && onLatest !== undefined ? (
-            <InlineButton onClick={onLatest} tone="plain">
-              {CHANGE_CARD_WORDS.latest}
-              <ArrowDownIcon aria-hidden="true" />
-            </InlineButton>
-          ) : null}
         </span>
       )}
     </>
@@ -316,7 +304,6 @@ function MinimisedCard({
   onMinimised,
   onOpen,
   onPress,
-  onLatest,
   pressing = false,
   heldOf,
   said,
@@ -381,7 +368,7 @@ function MinimisedCard({
             render={<div />}
             variant="meta"
           >
-            <CardWords mate={mate} onLatest={onLatest} words={model.word} />
+            <CardWords mate={mate} words={model.word} />
           </Text>
         )}
         {crewPress === undefined ? null : (
@@ -668,7 +655,6 @@ function OpenCard({
   onDrop,
   onRelated,
   onFixMain,
-  onLatest,
   pressing = false,
   heldOf,
   said,
@@ -793,7 +779,7 @@ function OpenCard({
                 render={<div />}
                 variant="remark"
               >
-                <CardWords mate={mate} onLatest={onLatest} words={model.line} />
+                <CardWords mate={mate} words={model.line} />
               </Text>
             )}
             {leads || model.relation === undefined ? null : (

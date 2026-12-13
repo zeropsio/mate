@@ -41,7 +41,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { use, useContext, useMemo, useState } from "react";
 
-import { JumpToLatestContext } from "./jumpToLatest";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useHqAddress } from "../../zerops/projectFlows";
@@ -512,14 +511,12 @@ function SettledChatChangeCard({
 }: ChatCardProps) {
   const openReview = useOpenReview();
   const target = targetOf(change);
-  const jumpToLatest = use(JumpToLatestContext) ?? undefined;
   return (
     <ChangeCard
       crew={crew}
       facts={facts}
       minimised={minimised}
       number={change.link.number}
-      onLatest={jumpToLatest}
       onMinimised={onMinimised}
       onOpen={() => openReview(target)}
       onPress={() => openReview(target)}
@@ -564,14 +561,12 @@ function PressingChatChangeCard({
   });
   const process = useMemo(() => mergePressed(card.process, pressing), [card.process, pressing]);
   const { mainFailed } = facts;
-  const jumpToLatest = use(JumpToLatestContext) ?? undefined;
   return (
     <ChangeCard
       crew={crew}
       facts={facts}
       minimised={minimised}
       number={link.number}
-      onLatest={jumpToLatest}
       onDrop={mayDrop ? () => openReview(target, { confirmDrop: true }) : undefined}
       onCopyLink={() => copyToClipboard(changeUrl(hqAddress, link.appId, link.number), undefined)}
       onFixMain={mainFailed === undefined ? undefined : () => fixMain(mainFailed)}

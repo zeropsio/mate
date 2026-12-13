@@ -150,7 +150,6 @@ function ChangeCardView({
       onDrop={nothing}
       onCopyLink={nothing}
       onFixMain={nothing}
-      onLatest={nothing}
       onMinimised={nothing}
       onOpen={nothing}
       onPress={nothing}

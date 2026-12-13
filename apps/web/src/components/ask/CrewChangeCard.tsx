@@ -33,8 +33,6 @@ export interface CrewTaskChange {
   /** HQ asks the reader for its next step. */
   readonly waits: boolean;
   readonly onPress: (act: ProcessAct) => void;
-  /** Its Mate works on the task again (opening its Draft): Latest goes down to that turn. */
-  readonly onLatest?: (() => void) | undefined;
 }
 
 export interface CrewChangeCardProps {
@@ -173,7 +171,6 @@ export function CrewChangeCard({
         minimised={minimised}
         nowMs={nowMs}
         number={change?.number ?? crew.draft ?? undefined}
-        onLatest={change?.onLatest}
         onMinimised={setOwn}
         onOpen={onOpen}
         onPress={(pressed) => change?.onPress(pressed)}

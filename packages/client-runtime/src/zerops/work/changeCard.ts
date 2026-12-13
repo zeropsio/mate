@@ -175,8 +175,6 @@ const numbersOf = (drafts: ReadonlyArray<ProcessNamedDraft>): string =>
 export const CHANGE_CARD_WORDS = {
   openBeside: "Opens beside the chat",
   more: "More",
-  /** Beside "<Mate> is changing it": goes down to the turn doing it. */
-  latest: "Latest",
   stop: "Stop",
   happens: "What happens",
   means: "What it means",
