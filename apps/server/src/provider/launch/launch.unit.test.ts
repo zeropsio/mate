@@ -522,6 +522,13 @@ it("PL-SHIPKEEPS: A Mate's instructions have it ship a crew's work without movin
   );
 });
 
+// witness: apps/server/src/crewAskInstructions.ts | so never reset a dev service's main for a crew yourself. → so reset a dev service's main to the origin's before a crew starts.
+it("PL-NOHANDRESET: A Mate's instructions leave bringing a dev service's main back to the origin's to the crew's start, where its commits are already on a branch, and never have the Mate reset it for a crew itself; breaks: the Mate resets appdev by hand before each crew run on main, a duty the start owns and that can drop the person's edits", () => {
+  expect(buildRuntimeInstructions({ harness: "test harness" })).toContain(
+    "the run's start brings that dev service's main back to the origin's by itself, so never reset a dev service's main for a crew yourself.",
+  );
+});
+
 // witness: apps/server/src/provider/Layers/ClaudeAdapter.ts | alwaysLoad: true, → alwaysLoad: false,
 it.effect(
   "PL12: Claude starts with zcp's MCP tools loaded up front and keeps a crewmate's own tools alongside them",
