@@ -529,16 +529,29 @@ table keeps the decisions.
     - **A BOM-safe lenient JSON parser** (`211e93f91d`): every reader goes through
       `readFileString`, which strips it.
     - **Full-width comma menu triggers**: nothing downstream reads a mention after `，`.
+  - _Taken after the first landing, same range:_
+    - Effect 4.2.1 and `@effect/tsgo` 0.77.1. The fork's Effect patch keeps its three fixes, and
+      the SQLite connection reports `isTransaction`, so a transaction SQLite ends by itself fails
+      as a store error instead of dying.
+    - libghostty-vt 1.0.2 (`6d49f5ec95`): upstream's wasm, headers and Android libraries byte for
+      byte, with the ABI migration of `core.ts` and `runtime.ts`.
+    - A Codex reply abandoned on reconnect is withdrawn once a later final answer completes a
+      completed turn (`f0471c8639`), through a `withdrawn` item status that closes the note empty.
+    - A fresh Antigravity session waits, at most 10 s, for its profile MCP servers before the first
+      prompt (`05d9838e9d`); agy 1.5.30 carries the log flag and state endpoint this reads.
+    - A schedule's brief starts with a cheap check and ends with "Nothing to do." when it finds
+      none.
+  - _Declined after the first landing:_
+    - **A check run before a scheduled chore** (`1e37ea4d89`): schedules run at most daily, so it
+      would save cents per empty run at the cost of a new task state in HQ and a path that runs
+      commands without an agent.
+    - **Compaction prepared in the background** (`62de746ee0`): the engine already compacts as
+      the turn ends, and upstream's swap splices Claude Code's undocumented transcript.
+    - **Releasing idle agents after two minutes** (`1d61429c02`): a person's conversation would
+      pay a session reopen on most replies, and no Mate has shown memory pressure that would
+      justify it for crewmates.
   - _Open for the owner:_
-    - Effect 4.2.1 with tsgo, as its own change.
-    - libghostty-vt 1.0.2: reflow and resize fixes, a frozen ABI, a migration of `core.ts`.
-    - A Codex reply abandoned on reconnect stays as a finished note (`f0471c8639`): the engine
-      needs a way to withdraw an item.
-    - Antigravity waiting for its profile MCP servers on the first turn needs a measurement of
-      the image's agy.
-    - Ideas: a scheduled chore that runs only when a check finds work, compaction prepared in the
-      background, releasing idle agents after minutes, "Ask about this" on a passage.
+    - HQ's Board could fold a scheduled occurrence that ended with no change into its schedule's
+      row instead of a Done card.
   - _Open security candidates:_
-    - zcp's per-service `remoteUrl` is stored as the checkout's origin and reaches clients in its
-      envelope; the clean-up belongs to zcp.
     - Row 7's two still stand.
