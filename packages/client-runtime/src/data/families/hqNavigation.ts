@@ -334,3 +334,4 @@ export const hqStatusScope = (orgId: string): ScopeKey => scopeOf(hqStatusFamily
 export const hqAppsScope = (orgId: string): ScopeKey => scopeOf(hqAppFamily, orgId);
 export const placementsScope = (orgId: string): ScopeKey => scopeOf(placementFamily, orgId);
 export const hqBirthsScope = (orgId: string): ScopeKey => scopeOf(hqBirthFamily, orgId);
+export const matePartsScope = (orgId: string): ScopeKey => scopeOf(matePartsFamily, orgId);

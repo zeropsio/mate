@@ -8,7 +8,8 @@
  * to open, so no tile points at something not built yet. The parts come from its Mate's runs
  * report (zcp `docs/spec-mate.md` §2.8e); a preview's are those the change changed and those that
  * run as on main beside them (`caller`). Its card and its sheet list them, each opening where
- * every address opens, where opening an asleep one wakes it.
+ * every address opens, where opening an asleep one wakes it. A Mate's own main's previews are
+ * judged the same way, against main's head (`mateMainSites`).
  */
 import type { HqChange, HqRun } from "@t3tools/shared/hqChanges";
 
@@ -92,6 +93,46 @@ const hostOf = (url: string): string | undefined => {
   }
 };
 
+/** Where a part's address belongs: its Mate's, in its application. */
+interface PartPlace {
+  readonly groupId: string;
+  readonly mateProjectId: string;
+}
+
+/**
+ * Whether a main's preview still runs an older main: it runs the commit its active version was
+ * deployed from (zcp `spec-mate.md` §2.8e), and main has stood at each of `shas` since. A commit zcp
+ * cannot tell, or nothing to tell it by, leaves its state alone.
+ */
+function runsOlderMain(run: HqRun, shas: ReadonlyArray<string | null | undefined>): boolean {
+  if (run.commit === null) return false;
+  const known = shas.filter((sha): sha is string => typeof sha === "string");
+  return known.length > 0 && !known.includes(run.commit);
+}
+
+/**
+ * One run as its tile draws it, opening only while it serves what is asked of it: not while it
+ * builds, did not build, or (`olderMain`) still runs an older main. None where it has no address
+ * and is not on its way to one: it offers nothing to try.
+ */
+function runPart(run: HqRun, olderMain: boolean, place: PartPlace): ChangePart | undefined {
+  const host = run.address === undefined ? undefined : hostOf(run.address);
+  const behind = run.state !== "failed" && olderMain;
+  const { mark, words } = MARK[behind ? "building" : run.state];
+  if (host === undefined && (mark === "running" || mark === "unknown")) return undefined;
+  // Building, not built, or an older main: what it serves is not what is asked of it.
+  const serves = !behind && run.state !== "building" && run.state !== "failed";
+  return {
+    key: run.host,
+    name: partName(run.part),
+    mark,
+    ...(words === undefined ? {} : { words }),
+    ...(run.address === undefined || host === undefined || !serves
+      ? {}
+      : { address: { url: run.address, host, ...place } }),
+  };
+}
+
 /** The parts a change runs on, those it changed apart from the rest; none where HQ offers no address. */
 export function changeSites(
   runs: ReadonlyArray<HqRun> | undefined,
@@ -107,17 +148,13 @@ export function changeSites(
 ): ChangeSites | undefined {
   // Main took it (`mergedAt`): it runs where main runs.
   const merged = change.mergedAt != null;
-  // A main's preview runs the commit its active version was deployed from (zcp `spec-mate.md`
-  // §2.8e): neither the change's landing nor main's head since is an older main, which zcp builds
-  // again from main. A commit zcp cannot tell, or nothing to tell it by, leaves its state alone.
-  const olderMain = (run: HqRun): boolean => {
-    if (!merged || run.commit === null) return false;
-    const known = [
+  // Neither the change's landing nor main's head since is an older main, which zcp builds again.
+  const olderMain = (run: HqRun): boolean =>
+    merged &&
+    runsOlderMain(run, [
       change.repos?.find(({ repo }) => repo === run.repo)?.mergedSha,
       mainHeads?.get(run.repo),
-    ].filter((sha): sha is string => typeof sha === "string");
-    return known.length > 0 && !known.includes(run.commit);
-  };
+    ]);
   if (!merged && (change.open === null || change.open?.slot === "main")) return undefined;
   const slot = merged
     ? "main"
@@ -126,36 +163,37 @@ export function changeSites(
     merged
       ? change.repos?.some(({ repo }) => repo === run.repo) === true
       : run.change === change.number;
+  const place = { groupId: change.appId, mateProjectId: change.mateProjectId };
   const changed: Array<ChangePart> = [];
   const unchanged: Array<ChangePart> = [];
   for (const run of runs ?? []) {
     if (run.slot !== slot || !ours(run)) continue;
-    const host = run.address === undefined ? undefined : hostOf(run.address);
-    const behind = run.state !== "failed" && olderMain(run);
-    const { mark, words } = MARK[behind ? "building" : run.state];
-    // A run with no address that is not on its way to one offers nothing to try.
-    if (host === undefined && (mark === "running" || mark === "unknown")) continue;
-    // Building, not built, or an older main: what it serves is not the change's code.
-    const serves = !behind && run.state !== "building" && run.state !== "failed";
-    (run.role === "caller" ? unchanged : changed).push({
-      key: run.host,
-      name: partName(run.part),
-      mark,
-      ...(words === undefined ? {} : { words }),
-      ...(run.address === undefined || host === undefined || !serves
-        ? {}
-        : {
-            address: {
-              url: run.address,
-              host,
-              groupId: change.appId,
-              mateProjectId: change.mateProjectId,
-            },
-          }),
-    });
+    const part = runPart(run, olderMain(run), place);
+    if (part !== undefined) (run.role === "caller" ? unchanged : changed).push(part);
   }
   if (changed.length + unchanged.length === 0) return undefined;
   return placedSites(slot === "dev" ? "draft" : slot, changed, unchanged);
+}
+
+/**
+ * A Mate's own stable place, its main's previews: one tile per part, each judged as a merged
+ * change's is (`changeSites`) against main's head, so it opens only while it runs main. Its Drafts'
+ * dev copies, its crewmates' copies and its changes' previews are work in progress, each its
+ * change's card's to open. None where its runs report names no main's preview.
+ */
+export function mateMainSites(
+  runs: ReadonlyArray<HqRun> | undefined,
+  /** Each repository's `main` head as HQ records it, by the repository's name. */
+  mainHeads: ReadonlyMap<string, string>,
+  place: PartPlace,
+): ChangeSites | undefined {
+  const parts: Array<ChangePart> = [];
+  for (const run of runs ?? []) {
+    if (run.slot !== "main") continue;
+    const part = runPart(run, runsOlderMain(run, [mainHeads.get(run.repo)]), place);
+    if (part !== undefined) parts.push(part);
+  }
+  return parts.length === 0 ? undefined : placedSites("main", parts, []);
 }
 
 /**

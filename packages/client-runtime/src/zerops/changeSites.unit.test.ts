@@ -2,7 +2,7 @@ import { HqRun } from "@t3tools/shared/hqChanges";
 import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
 
-import { changeSites, turnParts, type ChangePart } from "./changeSites.ts";
+import { changeSites, mateMainSites, turnParts, type ChangePart } from "./changeSites.ts";
 import status from "./fixtures/zcp/status.runs.json" with { type: "json" };
 
 const recorded = Schema.decodeUnknownSync(Schema.Array(HqRun))(status.runs);
@@ -145,4 +145,37 @@ it("ZV-OPENSNOW: A change's part opens only where it runs the change's code now:
     opens(changeSites([mainRun(older, "running")], merged))?.[0],
     opens(changeSites([mainRun(landing, "running")], merged))?.[0],
   ]).toEqual([false, true]);
+});
+
+const mate = { groupId: "shop", mateProjectId: "mate" };
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | if (run.slot !== "main") continue; → if (run.slot === "preview") continue;
+it("ZV-MATEMAIN: A Mate's own sites are its main's previews, one per part, never its Drafts' dev copies or its changes' previews, which are each its change's card's to open; breaks: a Mate's stable links offer work in progress", () => {
+  const sites = mateMainSites(runs, new Map(), mate);
+  expect([
+    sites?.place,
+    sites?.changed.map((part) => [part.name, part.mark, part.address?.host]),
+  ]).toEqual(["main", [["api", "running", "apistage-1df2-3000.prg1.zerops.app"]]]);
+  expect(
+    mateMainSites(
+      runs.filter(({ slot }) => slot !== "main"),
+      new Map(),
+      mate,
+    ),
+  ).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | const part = runPart(run, runsOlderMain(run, [mainHeads.get(run.repo)]), place); → const part = runPart(run, false, place);
+it("ZV-MATEMAINHEAD: A Mate's main's preview opens only while it runs main's head: one still on an older main is building, one whose build failed offers nothing to open; breaks: a Mate's stable link opens an older main's build while the new one builds", () => {
+  const tile = (commit: string | null, state: HqRun["state"] = "running") => {
+    const part = mateMainSites([mainRun(commit, state)], new Map([["app", later]]), mate)
+      ?.changed[0];
+    return [part?.mark, part?.address !== undefined];
+  };
+  expect([tile(older), tile(later), tile(null), tile(later, "failed")]).toEqual([
+    ["busy", false],
+    ["running", true],
+    ["running", true],
+    ["failed", false],
+  ]);
 });

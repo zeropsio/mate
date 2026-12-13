@@ -8,7 +8,12 @@
 import type { ProcessMate } from "../../../zerops/work/processSteps.ts";
 import { applicationLadder } from "../../../zerops/applicationLadder.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
-import { changeSites, productionSites, type ChangeSites } from "../../../zerops/changeSites.ts";
+import {
+  changeSites,
+  mateMainSites,
+  productionSites,
+  type ChangeSites,
+} from "../../../zerops/changeSites.ts";
 import type { ChangePlacement } from "../../../zerops/changeStatus.ts";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import type { MateMessageAbout } from "@t3tools/contracts";
@@ -26,12 +31,12 @@ import { workTitleOf } from "../../../zerops/work/workTitle.ts";
 import { draftAtWork } from "../../../zerops/work/turnSubject.ts";
 import type { WorkRungTone } from "../../../zerops/work/workLadder.ts";
 import { releaseMeter, rolloutStepsOf } from "../../../zerops/work/releaseSteps.ts";
-import { hqAppsScope, placementsScope } from "../../families/hqNavigation.ts";
+import { hqAppsScope, matePartsScope, placementsScope } from "../../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { appWork, appWorkIsReading, appWorkRows } from "../appWork.ts";
 import { sameValue } from "../equal.ts";
-import { hqAppDetail } from "../hqAppDetail.ts";
+import { hqAppDetail, type HqAppDetailRead } from "../hqAppDetail.ts";
 import { mateRow, projectMatesInOrder, readerReach } from "../mate/index.ts";
 import { mateCardsOf, type MateCardFacts, type MateCardsRead } from "../mate/mateCard.ts";
 import { hqProjectPerson } from "../hqProjectPeople.ts";
@@ -205,12 +210,58 @@ export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> 
     const change = detail.changes?.find((candidate) => candidate.number === number);
     const parts = read.fact("mateParts", mateProjectId);
     if (change === undefined || parts.kind !== "known") return undefined;
-    const mainHeads = new Map(
-      (detail.repos ?? []).flatMap(({ name, mainHead }) =>
-        mainHead === null ? [] : [[name, mainHead] as const],
-      ),
-    );
-    return changeSites(parts.value.runs?.runs, change, mainHeads);
+    return changeSites(parts.value.runs?.runs, change, mainHeadsOf(detail));
+  },
+  equals: sameValue,
+  demand: (_read, { appId }) => [{ family: "hqAppDetail", ownerId: appId }],
+};
+
+/** Each repository's `main` head as the application's detail records it, by the repository's name. */
+const mainHeadsOf = (detail: Pick<HqAppDetailRead, "repos">): ReadonlyMap<string, string> =>
+  new Map(
+    (detail.repos ?? []).flatMap(({ name, mainHead }) =>
+      mainHead === null ? [] : [[name, mainHead] as const],
+    ),
+  );
+
+/** One Mate of one application. */
+export interface MateSitesKey {
+  readonly orgId: string;
+  readonly appId: string;
+  readonly mateProjectId: string;
+}
+
+/** A Mate's own sites (`mateMainSites`); `reading` while its runs report may still come. */
+export interface MateMainSitesRead {
+  readonly reading: boolean;
+  readonly sites: ChangeSites | undefined;
+}
+
+/**
+ * Where a Mate's own stable links lead (`mateMainSites`): its main's previews from its runs report,
+ * judged against main's heads in the application's detail, as a merged change's card judges them.
+ * Its card on the project page, its own page and its card in the app bar read this one answer.
+ * Holds the application's detail.
+ */
+export const mateMainSitesOf: Projection<MateSitesKey, MateMainSitesRead> = {
+  name: "mateMainSitesOf",
+  keyOf: ({ orgId, appId, mateProjectId }) => JSON.stringify([orgId, appId, mateProjectId]),
+  derive: (read, { orgId, appId, mateProjectId }) => {
+    const parts = read.fact("mateParts", mateProjectId);
+    // Unread until HQ's list of runs reports is whole: a Mate it lists none for has no main's preview.
+    if (parts.kind !== "known")
+      return {
+        reading: parts.kind === "unknown" && read.coverage(matePartsScope(orgId)) !== "complete",
+        sites: undefined,
+      };
+    const detail = read.derived(hqAppDetail, { orgId, appId });
+    return {
+      reading: false,
+      sites: mateMainSites(parts.value.runs?.runs, mainHeadsOf(detail), {
+        groupId: appId,
+        mateProjectId,
+      }),
+    };
   },
   equals: sameValue,
   demand: (_read, { appId }) => [{ family: "hqAppDetail", ownerId: appId }],
