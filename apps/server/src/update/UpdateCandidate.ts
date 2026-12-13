@@ -54,6 +54,35 @@ export const awaitUpdateCommitted: Effect.Effect<void> = Effect.suspend(() =>
 /** The loader's attempt this server runs on; none under zcp's updater or outside a container. */
 export const loaderAttempt = (): LoaderAttempt | undefined => attempt;
 
+let extending = 0;
+let onExtend: () => void = () => {};
+
+/**
+ * The watchdog's long-work mark (C3d): while a snapshot or a migration runs, the feeder writes `E`
+ * (systemd extends the start by 120 s) instead of `.`; the first `E` goes out as the work begins,
+ * before a synchronous step can stall the event loop.
+ */
+export const whileWatchdogExtends = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => {
+      extending += 1;
+      onExtend();
+    }),
+    () => work,
+    () =>
+      Effect.sync(() => {
+        extending -= 1;
+      }),
+  );
+
+/** Whether a snapshot or a migration runs now (C3d). */
+export const isWatchdogExtending = (): boolean => extending > 0;
+
+/** The feeder's hook: called as long work begins, to write its first `E` at once. */
+export const onWatchdogExtend = (hook: () => void): void => {
+  onExtend = hook;
+};
+
 /** Whether this process is a candidate nobody has committed yet. */
 export const isUpdateCandidate = (): boolean => candidate;
 

@@ -9,6 +9,7 @@ import { KNOWN_MIGRATION_ID, MIGRATIONS_TABLE, runMigrations } from "../Migratio
 import { ENGINE_MIGRATIONS_TABLE, KNOWN_ENGINE_MIGRATION_ID } from "../../engine/layer.ts";
 import { prepareDatabaseForMigrations } from "../../zerops/mateUpdateDatabase.ts";
 import { ServerConfig } from "../../config.ts";
+import { whileWatchdogExtends } from "../../update/UpdateCandidate.ts";
 
 type RuntimeSqliteLayerConfig = {
   readonly filename: string;
@@ -54,7 +55,7 @@ const setup = Layer.effectDiscard(
     // PASSIVE checkpoints never shrink the -wal file, so it otherwise keeps its
     // largest size until the last connection closes.
     yield* sql.unsafe(`PRAGMA journal_size_limit = ${WAL_SIZE_LIMIT_BYTES};`);
-    yield* runMigrations();
+    yield* whileWatchdogExtends(runMigrations());
   }),
 );
 
@@ -65,10 +66,12 @@ const makeSqlitePersistenceLive = Effect.fn("makeSqlitePersistenceLive")(functio
   const path = yield* Path.Path;
   yield* fs.makeDirectory(path.dirname(dbPath), { recursive: true });
   // Both chains migrate this file once it opens; the snapshot or restore comes before either.
-  yield* prepareDatabaseForMigrations(
-    dbPath,
-    { main: KNOWN_MIGRATION_ID, engine: KNOWN_ENGINE_MIGRATION_ID },
-    { main: MIGRATIONS_TABLE, engine: ENGINE_MIGRATIONS_TABLE },
+  yield* whileWatchdogExtends(
+    prepareDatabaseForMigrations(
+      dbPath,
+      { main: KNOWN_MIGRATION_ID, engine: KNOWN_ENGINE_MIGRATION_ID },
+      { main: MIGRATIONS_TABLE, engine: ENGINE_MIGRATIONS_TABLE },
+    ),
   );
 
   return Layer.provideMerge(

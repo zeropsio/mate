@@ -17,6 +17,7 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
+import { feedLoaderWatchdog, pipeWrite } from "./update/LoaderWatchdog.ts";
 import { beginLoaderAttempt, type LoaderAttempt } from "./update/UpdateCandidate.ts";
 
 const HANDOVER_FD_ENV = "MATE_HANDOVER_FD";
@@ -130,7 +131,12 @@ export const passHandoverGate = Effect.gen(function* () {
     socket.destroy();
     if (answer === "end") return Option.none<GatePassed>();
   }
-  if (attempt !== undefined) beginLoaderAttempt(attempt);
+  if (attempt !== undefined) {
+    beginLoaderAttempt(attempt);
+    // The feeder lives as long as the process (C3d): from go on, before any state opens.
+    if (attempt.watchdogFd !== undefined)
+      yield* Effect.forkDetach(feedLoaderWatchdog(pipeWrite(attempt.watchdogFd)));
+  }
   return Option.some<GatePassed>({ listenFd: Option.getOrUndefined(env.listenFd), attempt });
 });
 

@@ -50,7 +50,7 @@ it.effect(
 
 // witness: apps/server/src/update/UpdateCandidate.ts | isDarkCandidate() ? Effect.promise(() => openedAt) : Effect.void, → Effect.void,
 it.effect(
-  "AW-DARK: A loader's candidate stays dark, what waits for its commit waiting, until the commit opens it; a committed-kind start opens at once; breaks: a candidate nobody committed links to HQ, delivers or sets up, or a committed restart never opens",
+  "RH-DARKOPEN: A loader's candidate stays dark, what waits for its commit waiting, until the commit opens it; a committed-kind start opens at once; breaks: a candidate nobody committed links to HQ, delivers or sets up, or a committed restart never opens",
   () =>
     Effect.gen(function* () {
       beginLoaderAttempt({

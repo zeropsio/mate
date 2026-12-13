@@ -65,6 +65,7 @@ import * as EffectOutboxModule from "./outbox/EffectOutbox.ts";
 import * as TurnPumpModule from "./pump/TurnPump.ts";
 import * as EngineStoreModule from "./store/EngineStore.ts";
 import { runEngineMigrations } from "./store/migrations.ts";
+import { whileWatchdogExtends } from "../update/UpdateCandidate.ts";
 import { recoverV1HistoryAtStart } from "./history/v1Recover.ts";
 import { watchProviderUsage } from "./usageWatch.ts";
 import { makeEngineWire, type EngineWireOptions } from "./wire/EngineWire.ts";
@@ -692,7 +693,9 @@ export const engineRuntimeLayer = (options: LiveEngineOptions = {}) =>
     Layer.provideMerge(Layer.effectDiscard(recoverV1HistoryAtStart)),
     Layer.provideMerge(Layer.mergeAll(EngineStoreModule.layer, EngineSignalsModule.layer)),
     // The engine cannot run on tables it could not migrate: the server stops there.
-    Layer.provideMerge(Layer.orDie(Layer.effectDiscard(runEngineMigrations()))),
+    Layer.provideMerge(
+      Layer.orDie(Layer.effectDiscard(whileWatchdogExtends(runEngineMigrations()))),
+    ),
   );
 
 /** The live `MateEngine` over its runtime. */
