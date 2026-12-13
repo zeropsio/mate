@@ -3,7 +3,6 @@ import { expect, it } from "@effect/vitest";
 import {
   abandonVerdict,
   answersStarting,
-  cancelCommits,
   commitVerdict,
   exitVerdict,
   loaderReadiness,
@@ -92,11 +91,4 @@ it("RH-READY3: Readiness under the loader names its phase, attempt, latched exit
 it("RH-COMMITDUP: A commit repeated while the first is under way awaits the first one's result instead of answering committed at once; breaks: the loader records a commit whose snapshot drop then failed, and the candidate stays dark under a committed record", () => {
   expect(commitVerdict({ ...facts, committing: true })).toEqual({ kind: "await" });
   expect(commitVerdict({ ...facts, dark: false, committing: true })).toEqual({ kind: "done" });
-});
-
-// witness: apps/server/src/zerops/mateLoaderSwitch.ts | }): boolean => input.candidate && input.attempt === undefined; → }): boolean => input.candidate;
-it("RH-CANCELMANAGED: zcp's cancel commits only zcp's own candidate, never one the release loader started; breaks: an old zcp's cancel opens a candidate the loader has not judged, beside its pending abandon", () => {
-  expect(cancelCommits({ candidate: true, attempt: undefined })).toBe(true);
-  expect(cancelCommits({ candidate: true, attempt: "12.ab12cd34.a" })).toBe(false);
-  expect(cancelCommits({ candidate: false, attempt: undefined })).toBe(false);
 });

@@ -107,11 +107,10 @@ export const passHandoverGate = Effect.gen(function* () {
     WATCHDOG_FD_ENV,
     ATTEMPT_ENV,
     ATTEMPT_KIND_ENV,
-    // The loader's own keys, and zcp's candidate flag: a terminal's `mate` is not this attempt.
+    // The loader's own keys: a terminal's `mate` is not this attempt.
     "MATE_LOADER",
     "MATE_SLOT",
     STATE_ENV,
-    "ZCP_UPDATE_CANDIDATE",
   ])
     delete process.env[key];
   const underLoader = Option.getOrUndefined(env.loader) === "1";

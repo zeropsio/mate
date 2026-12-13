@@ -53,7 +53,6 @@ import * as ZeropsLinkValuesModule from "./ZeropsLinkValues.ts";
 import * as ZeropsMateOwnerModule from "./ZeropsMateOwner.ts";
 import * as ZeropsMateConfigureModule from "./ZeropsMateConfigure.ts";
 import * as ZeropsMateKeyModule from "./ZeropsMateKey.ts";
-import { mateAutoUpdatePolicyLayer } from "./MateAutoUpdatePolicy.ts";
 import * as ZeropsMateUpdateModule from "./ZeropsMateUpdate.ts";
 import * as LoaderStateModule from "./loaderState.ts";
 import * as ZeropsConnectionsModule from "./ZeropsConnections.ts";
@@ -260,7 +259,6 @@ const ZeropsHqLinkLive = Layer.unwrap(
 ).pipe(
   Layer.provide(ZeropsZcpStatusModule.layer),
   Layer.provide(ProcessRunner.layer),
-  Layer.provide(mateAutoUpdatePolicyLayer),
   Layer.provide(ZeropsCrewLive),
   Layer.provide(providerInstancesLayer),
   Layer.provide(ZeropsAgentLoginModule.layer),
@@ -444,7 +442,6 @@ const liveLayer = Layer.mergeAll(
   LoaderZcpFollowLive,
   // zcp's steps that need the key, run once at the first key the server holds.
   ZeropsMateConfigureModule.layer.pipe(Layer.provide(ZeropsCliModule.layer)),
-  mateAutoUpdatePolicyLayer,
   ZeropsDataConsoleModule.layer,
   ZeropsGitRemoteProbeModule.layer,
 ).pipe(
@@ -469,4 +466,4 @@ const liveLayer = Layer.mergeAll(
   Layer.provide(ZeropsStandUpReceiptModule.layer),
 );
 
-export const ZeropsLayerLive = liveLayer.pipe(Layer.provideMerge(mateAutoUpdatePolicyLayer));
+export const ZeropsLayerLive = liveLayer;
