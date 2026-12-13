@@ -173,8 +173,9 @@ export function appProjectName(appName: string | undefined, ownName: string): st
 
 /**
  * What a project is renamed to when its person types `typed` as its own name under its
- * application: the full name, or `undefined` where nothing changes — the name shown is kept, or the
- * full name comes out as the project's already.
+ * application: the full name, or `undefined` where nothing changes — the typed name is the one shown
+ * (HQ's). The project's name in Zerops is no test: a project renamed in Zerops already carries a name
+ * HQ does not show, and the rename is what brings HQ's name to it.
  */
 export function renamedProjectName(
   project: { readonly name: string; readonly hq?: HqPlacement | undefined },
@@ -184,8 +185,7 @@ export function renamedProjectName(
   // A typed `"<application> - "` is the prefix already, never a second one.
   const own = nameUnderApp(typed, label);
   if (own === projectNameInApp(project)) return undefined;
-  const full = appProjectName(label, own);
-  return full === project.name.trim() ? undefined : full;
+  return appProjectName(label, own);
 }
 
 export type CanonicalGroupEnvironment =
