@@ -239,24 +239,19 @@ export const editStandingCrew = (threadRef: ScopedThreadRef, crewId: string): vo
 
 /**
  * Words a task's card sends its Mate in the card's conversation, as the person's own message: a
- * builder's copy to fix, the crew's last work to ship. A send that did not go is said on the card,
+ * builder's copy to fix, the crew's last work to ship. One act with every write to that
+ * conversation (`useMateWrite`): sending, its wait, and a send that did not go, said on the card
  * until the next.
  */
 export function useCrewCardAsk(
   threadRef: ScopedThreadRef,
   mateName: string,
 ): { readonly ask: (text: string) => void; readonly refused: string | null } {
-  const write = useMateWrite(threadRef.environmentId, threadRef.threadId);
-  const [refused, setRefused] = useState<string | null>(null);
+  const write = useMateWrite(threadRef.environmentId, threadRef.threadId, mateName);
+  // Pressed before its conversation was read: nothing went.
+  const [unread, setUnread] = useState(false);
   return {
-    refused,
-    ask: (text) => {
-      setRefused(null);
-      const sent = write.send(text);
-      if (sent === undefined) return setRefused(crewAskRefused(mateName));
-      void sent.then((result) => {
-        if (result._tag === "Failure") setRefused(crewAskRefused(mateName));
-      });
-    },
+    refused: unread ? crewAskRefused(mateName) : write.act.view.failure,
+    ask: (text) => setUnread(!write.send(text)),
   };
 }

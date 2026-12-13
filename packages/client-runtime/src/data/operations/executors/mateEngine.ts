@@ -594,6 +594,8 @@ export function makeMateEngineOperations(options: {
         readonly requestId: string;
         readonly answer: EngineAnswer;
         readonly summary: string;
+        /** The answer's own id where its press already made one. */
+        readonly commandId?: string;
       },
     ) =>
       execute(
@@ -612,6 +614,7 @@ export function makeMateEngineOperations(options: {
           answer: target.answer,
           summary: target.summary,
         }),
+        target.commandId,
       ),
     dismiss: (target: EngineOperationTarget & { readonly requestId: string }) =>
       execute(

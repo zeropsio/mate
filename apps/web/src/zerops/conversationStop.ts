@@ -5,6 +5,7 @@
  *
  * @module zerops/conversationStop
  */
+import { engineRefusalCode } from "@t3tools/client-runtime/data";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
@@ -88,7 +89,14 @@ export function useStopConversation(): (target: StopTarget) => Promise<StopAnswe
         store.clear(key);
         return { kind: "dropped" };
       }
-      const reason = stopRefusal(squashAtomCommandFailure(result));
+      const failure = squashAtomCommandFailure(result);
+      const code = engineRefusalCode(failure);
+      // The turn it named had ended: nothing stopped, and the press says so over what runs now.
+      if (code === "run-ended") {
+        store.press(key, { turnId: target.turnId, refused: null, turnOver, ended: true });
+        return { kind: "taken" };
+      }
+      const reason = stopRefusal(code, failure);
       if (reason === null) return { kind: "taken" };
       store.press(key, { turnId: target.turnId, refused: reason, turnOver });
       return { kind: "refused", reason };

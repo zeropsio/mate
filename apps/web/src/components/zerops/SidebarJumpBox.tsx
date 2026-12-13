@@ -22,11 +22,6 @@
  * (D6): it is not offered at all.
  */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-  type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -178,14 +173,16 @@ function useJumpWrite(
     target?.environmentId === undefined ? null : EnvironmentId.make(target.environmentId);
   const threadId =
     target?.conversation === undefined ? null : ThreadId.make(target.conversation.threadId);
-  const write = useMateWrite(environmentId, threadId);
+  const write = useMateWrite(environmentId, threadId, target?.name ?? "The Mate");
   const { shell, detail, requests } = write;
   const readOnly = useMateReadOnly(environmentId);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   // Words sent while the conversation was still being read: they go once it is.
   const queued = useRef<string | null>(null);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | undefined>(undefined);
+  const [reading, setReading] = useState(false);
+  // What the plan refuses before anything is sent; the send's own failure is its act's.
+  const [refusal, setRefusal] = useState<string | undefined>(undefined);
+  const sending = reading || write.act.view.busy;
 
   const decision =
     target?.conversation === undefined
@@ -224,14 +221,6 @@ function useJumpWrite(
         ? "wait"
         : plan.action;
 
-  const failed = (result: Parameters<typeof squashAtomCommandFailure>[0]) => {
-    const failure = squashAtomCommandFailure(result);
-    setError(
-      failure instanceof Error && failure.message.trim().length > 0
-        ? `Not sent: ${failure.message}`
-        : "Not sent. Try again.",
-    );
-  };
   const sent = (mate: JumpMate) => {
     close();
     toastManager.add(
@@ -259,27 +248,22 @@ function useJumpWrite(
       plan === undefined ||
       shell === undefined
     ) {
-      setSending(false);
+      setReading(false);
       return;
     }
-    setSending(true);
-    setError(undefined);
-    const settle = (result: AtomCommandResult<unknown, unknown>) => {
-      setSending(false);
-      if (result._tag === "Success") sent(target);
-      else if (!isAtomCommandInterrupted(result)) failed(result);
-    };
+    setReading(false);
+    setRefusal(undefined);
     if (plan.action === "answer" && decision?.kind === "question") {
-      void write.answer(decision.requestId, decision.questionId, text)?.then(settle);
+      write.answer(decision.requestId, decision.questionId, text, () => sent(target));
       return;
     }
-    void write.send(text)?.then(settle);
+    write.send(text, () => sent(target));
   };
 
   /** What Enter does with the words, as the plan reads now. */
   const act = (text: string) => {
     if (target === undefined || plan === undefined || plan.action === "none") {
-      setSending(false);
+      setReading(false);
       return;
     }
     if (plan.action === "open") {
@@ -299,12 +283,12 @@ function useJumpWrite(
     // goes once they are, as whatever they make it.
     if (detail === undefined) {
       queued.current = text;
-      setSending(true);
+      setReading(true);
       return;
     }
     if (plan.action === "wait") {
-      setSending(false);
-      setError("Not sent: what it waits on could not be read. Open its conversation.");
+      setReading(false);
+      setRefusal("Not sent: what it waits on could not be read. Open its conversation.");
       return;
     }
     deliver(text);
@@ -331,8 +315,9 @@ function useJumpWrite(
         : {
             hint: plan.hint,
             enter: ENTER_WORD[action],
-            error,
+            error: refusal ?? write.act.view.failure ?? undefined,
             sending,
+            line: write.act.view.line,
           },
     send,
   };

@@ -14,6 +14,13 @@ const RESENT = "#next";
  */
 export const engineResendId = (messageId: string) => `${messageId}${RESENT}`;
 
+/** The engine's refusals of a steer that mean its run no longer takes one: it goes as the next run. */
+const STEER_MISSED: ReadonlySet<string> = new Set(["run-not-running", "steer-unsupported"]);
+
+/** Whether a steer's refusal sent its message as the next run (`engineResendId`). */
+export const engineSteerMissed = (code: string | undefined | null) =>
+  code != null && STEER_MISSED.has(code);
+
 /**
  * The id an item is drawn by: a person's message by its send's own id (so its pending bubble is
  * that row), a resend by the message's; any other item by its own id.

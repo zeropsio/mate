@@ -24,13 +24,11 @@ import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import type { CrewAccess, CrewLoginLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
-  crewAskRefused,
   crewAskUnavailable,
   crewLockWords,
   crewRefusalSentence,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { crewHeldAfter, type CrewCardMode } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import type {
@@ -116,7 +114,11 @@ export function CrewPanel({
     threadId,
   );
   const askLock = askChat === undefined ? null : access.login(askChat.modelSelection.instanceId);
-  const write = useMateWrite(environmentId, askChat?.id ?? null);
+  const write = useMateWrite(
+    environmentId,
+    askChat?.id ?? null,
+    whoLivesHere.kind === "mate" ? whoLivesHere.mate.name : "The Mate",
+  );
   const signIn = useMateSignIn(
     whoLivesHere.kind === "mate" ? whoLivesHere.mate.projectId : undefined,
   );
@@ -144,20 +146,24 @@ export function CrewPanel({
     const name = mate?.name ?? "The Mate";
     if (askLock !== null) return crewLockWords(askLock.ownership);
     if (askChat === undefined) return crewAskUnavailable(name);
-    const receipt = write.send(draft);
-    if (receipt === undefined) return crewAskUnavailable(name);
-    const result = await receipt;
-    if (result._tag === "Failure") {
-      const cause = squashAtomCommandFailure(result);
-      return cause instanceof Error ? cause.message : crewAskRefused(name);
-    }
-    if (askChat.id !== threadId) {
-      void navigate({
-        to: "/$environmentId/$threadId",
-        params: buildThreadRouteParams(scopeThreadRef(environmentId, askChat.id)),
-      });
-    }
-    return null;
+    // The ask is the conversation's write act; this section says its end in its own line.
+    return new Promise<string | null>((resolve) => {
+      const pressed = write.send(
+        draft,
+        () => {
+          if (askChat.id !== threadId) {
+            void navigate({
+              to: "/$environmentId/$threadId",
+              params: buildThreadRouteParams(scopeThreadRef(environmentId, askChat.id)),
+            });
+          }
+          resolve(null);
+        },
+        "ask",
+        resolve,
+      );
+      if (!pressed) resolve(crewAskUnavailable(name));
+    });
   };
   return (
     <CrewPanelBody

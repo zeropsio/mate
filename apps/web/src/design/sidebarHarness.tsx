@@ -2287,7 +2287,13 @@ function HarnessJumpBox({
       write={
         plan === undefined
           ? undefined
-          : { hint: plan.hint, enter: enter[plan.action], error: undefined, sending: false }
+          : {
+              hint: plan.hint,
+              enter: enter[plan.action],
+              error: undefined,
+              sending: false,
+              line: null,
+            }
       }
     />
   );

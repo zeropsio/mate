@@ -12,7 +12,6 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
 import { EnvironmentId, ThreadId, type ProviderApprovalDecision } from "@t3tools/contracts";
-import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { useState, type ReactNode } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
@@ -201,24 +200,22 @@ export function CardMateWrite({
   const write = useMateWrite(
     environmentId === undefined ? null : EnvironmentId.make(environmentId),
     threadId === undefined ? null : ThreadId.make(threadId),
+    name,
   );
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | undefined>(undefined);
-  const { detail, requests } = write;
-  const settle = (pending: ReturnType<typeof write.send>) => {
-    if (pending === undefined) {
-      setError("Not sent: its conversation is still being read.");
-      return;
-    }
-    setBusy(true);
-    setError(undefined);
-    void pending.then((result) => {
-      setBusy(false);
-      if (result._tag !== "Success" && !isAtomCommandInterrupted(result))
-        setError("Not sent. Try again.");
-    });
+  // Pressed before its conversation was read: nothing went, and that is said.
+  const [unread, setUnread] = useState(false);
+  const { detail, requests, act } = write;
+  const settle = (pressed: boolean) => setUnread(!pressed && !act.view.busy);
+  const shared = {
+    name,
+    lift,
+    onFix,
+    act: act.view,
+    pressed: act.which,
+    error: unread
+      ? "Not sent: its conversation is still being read."
+      : (act.view.failure ?? undefined),
   };
-  const shared = { name, lift, onFix, busy, error };
   const inPlace = environmentId !== undefined && threadId !== undefined;
   if (lift.kind === "plan") {
     const plan =
@@ -233,11 +230,18 @@ export function CardMateWrite({
             ? onOpen
             : plan === null
               ? undefined
-              : () => settle(write.send(buildPlanImplementationPrompt(plan.planMarkdown)))
+              : () =>
+                  settle(
+                    write.send(
+                      buildPlanImplementationPrompt(plan.planMarkdown),
+                      undefined,
+                      "approve",
+                    ),
+                  )
         }
         onReply={(text) => {
           const request = `Revise the proposed plan using the changes below. Present the revised plan for approval before implementing it.\n\n${text}`;
-          if (inPlace) settle(write.send(request));
+          if (inPlace) settle(write.send(request, undefined, "reply"));
           else onAsk(request);
         }}
       />
@@ -275,7 +279,13 @@ export function CardMateWrite({
             label: choice.label,
             primary: choice.primary,
             onPick: () =>
-              settle(write.decide(decision.requestId, choice.value as ProviderApprovalDecision)),
+              settle(
+                write.decide(
+                  decision.requestId,
+                  choice.value as ProviderApprovalDecision,
+                  choice.label,
+                ),
+              ),
           }))}
           onApprove={undefined}
           onReply={onAsk}
@@ -290,17 +300,27 @@ export function CardMateWrite({
         choices={decision.choices.map((choice) => ({
           label: choice.label,
           primary: false,
-          onPick: () => settle(write.answer(decision.requestId, decision.questionId, choice.value)),
+          onPick: () =>
+            settle(
+              write.answer(
+                decision.requestId,
+                decision.questionId,
+                choice.value,
+                undefined,
+                choice.label,
+              ),
+            ),
         }))}
         onApprove={undefined}
-        onReply={(text) => settle(write.answer(decision.requestId, decision.questionId, text))}
+        onReply={(text) =>
+          settle(write.answer(decision.requestId, decision.questionId, text, undefined, "reply"))
+        }
       />
     );
   // Still being read, several questions at once, or nothing open to answer in: its conversation.
   return (
     <CardMateLiftActions
       {...shared}
-      busy={busy || (inPlace && decision?.kind === "reading")}
       onApprove={undefined}
       onReply={(text) => (decision?.kind === "questions" ? onOpen() : onAsk(text))}
     />

@@ -45,12 +45,15 @@ import {
 } from "./projections/mateEngine.ts";
 import { fitContextLine } from "./projections/agentContext.ts";
 import { readsOfState } from "./store.ts";
-import { engineResendId } from "@t3tools/shared/engineItems";
+import { engineResendId, engineSteerMissed } from "@t3tools/shared/engineItems";
 
 type Command<T extends ClientOrchestrationCommand["type"]> = Omit<
   Extract<ClientOrchestrationCommand, { readonly type: T }>,
   "type" | "commandId" | "createdAt"
->;
+> & {
+  /** The id its press made before it waited for the Mate (`useMateAct`): the operation's own. */
+  readonly commandId?: string;
+};
 
 /**
  * The engine's operation, its acceptance answered as the dispatch the view awaits; refused at once
@@ -95,11 +98,24 @@ export function viaEngine(
               environmentId: environmentId as never,
               message: failure.message,
             })
-          : new OrchestrationDispatchCommandError({ message: failure.message }),
+          : new OrchestrationDispatchCommandError({ message: failure.message, cause: failure }),
       ),
     );
     return { sequence: accepted.seq } as DispatchResult;
   });
+}
+
+const isDispatchFailure = Schema.is(OrchestrationDispatchCommandError);
+const isEngineFailure = Schema.is(EngineOperationFailed);
+
+/**
+ * The engine's own code for a refusal `viaEngine` answered (`run-ended`, `stop-already-asked`),
+ * read from the failure a command settled with; `null` for any other failure.
+ */
+export function engineRefusalCode(failure: unknown): string | null {
+  if (!isDispatchFailure(failure)) return null;
+  const cause: unknown = failure.cause;
+  return isEngineFailure(cause) ? (cause.code ?? null) : null;
 }
 
 /**
@@ -187,14 +203,11 @@ export const engineStartTurn =
           // The run ended (or its session changed) before the steer arrived: as V1 starts a new turn,
           // the message goes as the next run — never refused as if it were a Stop.
           Effect.catchIf(
-            (failure) => failure.outcome === "refused" && STEER_MISSED.has(failure.code ?? ""),
+            (failure) => failure.outcome === "refused" && engineSteerMissed(failure.code),
             () => send(engineResendId(input.message.messageId)),
           ),
         );
     });
-
-/** The engine's refusals of a steer that mean the run it aimed at no longer takes one. */
-const STEER_MISSED: ReadonlySet<string> = new Set(["run-not-running", "steer-unsupported"]);
 
 /** A Stop's input: the conversation's Stop names the turn it drew (`expectTurnId`). */
 export type InterruptConversationInput = Command<"thread.turn.interrupt"> & {
@@ -266,6 +279,7 @@ export const engineRespondToApproval =
       requestId: input.requestId,
       answer: { kind: "approval", decision: input.decision },
       summary: DECISION_WORDS[input.decision] ?? input.decision,
+      ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
     });
 
 /** A question's answer: its words and the pictures attached to each question, by reference. */
@@ -283,6 +297,7 @@ export const engineRespondToUserInput =
           : { attachmentsByQuestionId: input.attachmentsByQuestionId }),
       },
       summary: "Answered",
+      ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
     });
 
 /** How a value the Mate asked the person for ended, on its card: never the value. */

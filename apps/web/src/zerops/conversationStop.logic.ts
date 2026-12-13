@@ -16,6 +16,11 @@ export interface StopPress {
   readonly refused: string | null;
   /** Pressed once its turn was over: it stops the work the turn left running, never the turn. */
   readonly turnOver?: boolean;
+  /**
+   * The Mate answered that the turn it was pressed under had ended (`run-ended`): nothing was
+   * stopped. Said while a later turn works, which this Stop never touched.
+   */
+  readonly ended?: true;
 }
 
 type ConversationStop =
@@ -29,6 +34,8 @@ type ConversationStop =
 export const STOPPING_WORDS = "Stopping…";
 export const STOPPED_WORDS = "Stopped — nothing more will change.";
 export const MISSED_WORDS = "Couldn't stop: it had already finished.";
+export const LATER_TURN_WORDS =
+  "Not stopped: the turn you stopped had ended, and a newer one is working. Press Stop to stop it.";
 
 const NONE: ConversationStop = { kind: "none" };
 const STOPPING: ConversationStop = { kind: "stopping" };
@@ -62,6 +69,9 @@ export function conversationStop(input: {
   readonly turnStopped: boolean;
 }): ConversationStop {
   if (input.stopping && input.working) return STOPPING;
+  // Refused for a turn that had ended while a later one began: said over the later turn's work.
+  if (input.press?.ended === true && input.press.turnId !== input.turnId)
+    return input.working ? { kind: "refused", reason: LATER_TURN_WORDS } : NONE;
   if (!pressedUnder(input.press, input.turnId)) return NONE;
   const press = input.press!;
   if (press.refused !== null) return { kind: "refused", reason: press.refused };
@@ -72,7 +82,8 @@ export function conversationStop(input: {
 
 /**
  * The Mate's refusals that are no refusal of a Stop: another control or device asked first, or
- * what it would stop had already ended. The record says what runs.
+ * what it would stop had already ended (`run-ended`, kept on the press as `ended`). The record
+ * says what runs.
  */
 const NOT_REFUSED: ReadonlySet<string> = new Set([
   "stop-already-asked",
@@ -80,11 +91,14 @@ const NOT_REFUSED: ReadonlySet<string> = new Set([
   "run-ended",
 ]);
 
-/** Why a Stop failed, in the person's words; null when its failure leaves nothing to say. */
-export function stopRefusal(failure: unknown): string | null {
+/**
+ * Why a Stop failed, in the person's words, from the engine's refusal code (`engineRefusalCode`)
+ * and the failure; null when its failure leaves nothing to say.
+ */
+export function stopRefusal(code: string | null, failure: unknown): string | null {
+  if (code !== null && NOT_REFUSED.has(code)) return null;
   if (typeof failure !== "object" || failure === null) return "The Mate could not be stopped.";
-  const { code, message } = failure as { readonly code?: unknown; readonly message?: unknown };
-  if (typeof code === "string" && NOT_REFUSED.has(code)) return null;
+  const { message } = failure as { readonly message?: unknown };
   return typeof message === "string" && message.trim() !== ""
     ? message
     : "The Mate could not be stopped.";

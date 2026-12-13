@@ -4,7 +4,7 @@ import { expect, it } from "vite-plus/test";
 import { ORG } from "../__fixtures__/account.ts";
 import type { OperationIntent } from "../model.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
-import { actState, type ActEnd } from "./act.ts";
+import { actState, mateActState, type ActEnd } from "./act.ts";
 
 const STOP = {
   kind: "stop-preview-build",
@@ -66,4 +66,72 @@ it("PJ-ACTREFUSED: A refused act carries its owner's code and words for its act 
     reason: "Build not found.",
     taken: false,
   });
+});
+
+const SEND = {
+  kind: "mate-engine-send",
+  environmentId: "env-1",
+  conversationId: "c-1",
+  text: "go on",
+  pictures: 0,
+} as unknown as OperationIntent;
+const engineReceipt = (requestId: string, acceptance: unknown, outcome: unknown) =>
+  ({
+    kind: "operation-receipt",
+    receipt: {
+      requestId,
+      operationId: requestId,
+      executor: "mate",
+      affected: [],
+      handles: [],
+      acceptance,
+      outcome,
+    },
+  }) as never;
+const mateAct = (store: AccountStore, commandId = "m1") =>
+  mateActState.derive(readsOfState(store.state()), commandId);
+
+// witness: packages/client-runtime/src/data/projections/act.ts | return { stage: "unconfirmed", taken: false, next: null }; → return { stage: "failed", code: null, reason: null, taken: false };
+it("PJ-MATEACT: A write to a Mate's conversation is nothing until the engine records its press's id, working while sent, failed in the engine's code and words, unconfirmed when its answer is lost, and a steer the run no longer took follows its resend; breaks: a lost answer shown as a failure the person sends twice, or a resent message read as refused", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  expect(mateAct(store)).toBeNull();
+  store.dispatch({ kind: "operation-recorded", requestId: "m1", intent: SEND });
+  expect(mateAct(store)?.stage).toBe("working");
+  store.dispatch({ kind: "operation-uncertain", requestId: "m1" });
+  expect(mateAct(store)).toEqual({ stage: "unconfirmed", taken: false, next: null });
+
+  const refused = makeAccountStore(AtomRegistry.make());
+  refused.dispatch({ kind: "operation-recorded", requestId: "m1", intent: SEND });
+  refused.dispatch(
+    engineReceipt(
+      "m1",
+      { kind: "refused", reason: "This conversation is archived.", code: "archived" },
+      { kind: "pending" },
+    ),
+  );
+  expect(mateAct(refused)).toEqual({
+    stage: "failed",
+    code: "archived",
+    reason: "This conversation is archived.",
+    taken: false,
+  });
+
+  const steered = makeAccountStore(AtomRegistry.make());
+  steered.dispatch({ kind: "operation-recorded", requestId: "m1", intent: SEND });
+  steered.dispatch(
+    engineReceipt(
+      "m1",
+      { kind: "refused", reason: "Nothing is running.", code: "run-not-running" },
+      { kind: "pending" },
+    ),
+  );
+  steered.dispatch({ kind: "operation-recorded", requestId: "m1#next", intent: SEND });
+  steered.dispatch(
+    engineReceipt(
+      "m1#next",
+      { kind: "accepted", result: { seq: 4 } },
+      { kind: "succeeded", evidence: "engine" },
+    ),
+  );
+  expect(mateAct(steered)).toEqual({ stage: "done", result: { seq: 4 } });
 });

@@ -243,6 +243,8 @@ export interface JumpWriteLine {
   readonly enter: string | undefined;
   readonly error: string | undefined;
   readonly sending: boolean;
+  /** Past 10 s under way, whose wait and how long; the send's answer lost, what is known. */
+  readonly line: string | null;
 }
 
 export function JumpBoxView({
@@ -521,7 +523,11 @@ function JumpWriteView({
         data-zerops-surface="jump-write-hint"
         id="jump-write-hint"
       >
-        <p role="status">{write?.sending === true ? `Sending to ${target.name}…` : write?.hint}</p>
+        <p role="status">
+          {write?.sending === true
+            ? (write.line ?? `Sending to ${target.name}…`)
+            : (write?.line ?? write?.hint)}
+        </p>
         {write?.error === undefined ? null : (
           <Text render={<p />} role="alert" variant="error">
             {write.error}

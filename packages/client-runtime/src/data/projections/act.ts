@@ -9,6 +9,8 @@
  *
  * @module data/projections/act
  */
+import { engineResendId, engineSteerMissed } from "@t3tools/shared/engineItems";
+
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { operationProgress } from "./operation.ts";
@@ -64,6 +66,61 @@ export const actState: Projection<
         };
       case "sending":
         return { stage: "working", sinceMs: record?.sentAt ?? null };
+    }
+  },
+};
+
+/**
+ * Where a person's act on a Mate's conversation stands (a send, an answer, an approval), by the
+ * engine command id its press made: `null` until the engine operation is recorded (the press is
+ * still waiting for the Mate). Refused in the engine's code and words; a lost answer the engine
+ * could not settle is unconfirmed, never failed; a steer the run no longer took follows its resend.
+ */
+export const mateActState: Projection<string, ActState | null> = {
+  name: "mateActState",
+  keyOf: (commandId) => commandId,
+  equals: sameValue,
+  derive: (read, commandId) => {
+    const record = read.operation(commandId);
+    if (record === undefined) return null;
+    const progress = read.derived(operationProgress, commandId);
+    if (progress.stage === "refused" && engineSteerMissed(progress.code)) {
+      const resent = engineResendId(commandId);
+      if (read.operation(resent) !== undefined) return read.derived(mateActState, resent);
+    }
+    switch (progress.stage) {
+      case "unknown":
+      case "submitting":
+      case "accepted":
+      case "reflected":
+        return { stage: "working", sinceMs: record.sentAt ?? null };
+      case "unsent":
+        return { stage: "failed", code: null, reason: progress.reason ?? null, taken: false };
+      case "refused":
+        return {
+          stage: "failed",
+          code: progress.code ?? null,
+          reason: progress.reason,
+          taken: false,
+        };
+      case "uncertain":
+        return { stage: "unconfirmed", taken: false, next: null };
+      case "unresolved":
+        return { stage: "unconfirmed", taken: false, next: progress.nextAction ?? null };
+      case "done": {
+        const acceptance = record.receipt?.acceptance;
+        return progress.outcome === "succeeded"
+          ? {
+              stage: "done",
+              result: acceptance?.kind === "accepted" ? (acceptance.result ?? null) : null,
+            }
+          : {
+              stage: "failed",
+              code: progress.code ?? null,
+              reason: progress.reason ?? null,
+              taken: true,
+            };
+      }
     }
   },
 };

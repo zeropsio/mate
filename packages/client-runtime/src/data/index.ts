@@ -348,7 +348,7 @@ export { readProposalDecisions } from "./adapters/hqProposalDecisions.ts";
 export { readVaultOffers } from "./adapters/hqVaultOffers.ts";
 export { recordedEnvironment } from "./projections/recordedEnvironment.ts";
 export { operationProgress } from "./projections/operation.ts";
-export { actState, type ActEnd, type ActState } from "./projections/act.ts";
+export { actState, mateActState, type ActEnd, type ActState } from "./projections/act.ts";
 export type { OperationProgress } from "../zerops/operationProgress.ts";
 export { operationResult } from "./model.ts";
 export { operationEnd, type OperationEnd } from "./projections/operationEnd.ts";
@@ -701,7 +701,7 @@ export {
 export { hqProjectPerson } from "./projections/hqProjectPeople.ts";
 export * from "./families/mateEngine.ts";
 export * from "./adapters/mateEngine.ts";
-export { ENGINE_BRANCH_REFUSAL } from "./engineCommands.ts";
+export { ENGINE_BRANCH_REFUSAL, engineRefusalCode } from "./engineCommands.ts";
 export * from "./engineLive.ts";
 export * from "./engineHost.ts";
 export * from "./operations/mateEngine.ts";

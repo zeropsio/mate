@@ -80,6 +80,7 @@ import { Failure } from "~/components/ui/failure";
 import { CARD_ROOM, RAIL, ROW, ROW_CARD } from "./overviewLayout";
 import { Card } from "~/components/ui/card";
 import { cn } from "~/lib/utils";
+import type { ActView } from "~/zerops/act";
 import { Text } from "~/components/ui/text";
 import { SectionHeader } from "~/components/ui/section";
 
@@ -1083,7 +1084,8 @@ interface CardMateChoice {
  * A lifted Mate's buttons: a plan's Accept and Ask <Mate> to change it, a question's options and
  * Answer…, a failure's Ask <Mate> to fix it. Ask <Mate> to change it and Answer…
  * open a reply in the card; Escape gives the buttons back. What its conversation answers in
- * place (`useMateWrite`) is the page's: `busy` while a send is on its way, `error` when it failed.
+ * place (`useMateWrite`) is one act (`act`): the pressed button says its working word, every press holds while it
+ * is under way, and its wait and failure are said under them.
  */
 export function CardMateLiftActions({
   name,
@@ -1093,7 +1095,8 @@ export function CardMateLiftActions({
   onFix,
   choices = NO_CHOICES,
   allowText = true,
-  busy = false,
+  act,
+  pressed = null,
   error,
 }: {
   readonly name: string;
@@ -1106,15 +1109,30 @@ export function CardMateLiftActions({
   readonly choices?: ReadonlyArray<CardMateChoice>;
   /** Whether it takes an answer in words. */
   readonly allowText?: boolean;
-  readonly busy?: boolean;
+  /** The act its presses send, where it answers in place. */
+  readonly act?: ActView;
+  /** Which press sent the act under way (`approve`, `reply`, a choice's label). */
+  readonly pressed?: string | null;
   readonly error?: string | undefined;
 }) {
   const [replying, setReplying] = useState(false);
   const [text, setText] = useState("");
   const label = lift.kind === "plan" ? `Tell ${name} what to change` : `Answer ${name}`;
+  const busy = act?.busy === true;
+  /** A press's words: the act's working word on the press that sent it. */
+  const wordOf = (which: string, words: string) =>
+    busy && pressed === which ? (
+      <span className={cn(act?.cue === true && "animate-clock-breathe")}>{act?.word}</span>
+    ) : (
+      words
+    );
   const said =
-    error === undefined ? null : (
+    error !== undefined ? (
       <Failure className="basis-full" cause={error} role="status" size="line" />
+    ) : act?.line == null ? null : (
+      <Text className="basis-full" role="status" variant="remark">
+        {act.line}
+      </Text>
     );
   if (replying)
     return (
@@ -1143,7 +1161,7 @@ export function CardMateLiftActions({
             value={text}
           />
           <Button disabled={busy} type="submit">
-            Send
+            {wordOf("reply", "Send")}
           </Button>
         </form>
         {said}
@@ -1154,10 +1172,10 @@ export function CardMateLiftActions({
       return (
         <>
           <Button disabled={onApprove === undefined || busy} onClick={onApprove}>
-            {WORK_PRESS_WORDS.accept}
+            {wordOf("approve", WORK_PRESS_WORDS.accept)}
           </Button>
           <Button disabled={busy} onClick={() => setReplying(true)} variant="secondary">
-            {WORK_PRESS_WORDS.change(name)}
+            {wordOf("reply", WORK_PRESS_WORDS.change(name))}
           </Button>
           {said}
         </>
@@ -1172,12 +1190,12 @@ export function CardMateLiftActions({
               onClick={choice.onPick}
               variant={choice.primary ? "primary" : "secondary"}
             >
-              {choice.label}
+              {wordOf(choice.label, choice.label)}
             </Button>
           ))}
           {allowText ? (
             <Button disabled={busy} onClick={() => setReplying(true)} variant="secondary">
-              Answer…
+              {wordOf("reply", "Answer…")}
             </Button>
           ) : null}
           {said}
