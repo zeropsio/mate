@@ -746,9 +746,10 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         /**
          * The branches the writers' dev services have checked out and the Mate's changes, read now
          * and kept as the crew's last read: its snapshot says where a start would land
-         * (`landsVerdict`) by them, as the start press does. Read at each start, as a feed opens
-         * and as each run of the Mate's own ends (`landsMoves`). A dev service whose tree could not
-         * be read now is judged by its last read (Apply's).
+         * (`landsVerdict`) by them, as the start press does. Read at each start, as a feed opens,
+         * as each run of the Mate's own ends (`landsMoves`) and when a surface saying a dev service
+         * is off main asks (`landing`). A dev service whose tree could not be read now is judged by
+         * its last read (Apply's).
          */
         const readLands = (
           writers: ReadonlyArray<{
@@ -1337,6 +1338,11 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   taskId: task.id,
                   diff: parsePieceDiff(read.patch, read.cut),
                 } satisfies CrewCommandResult;
+              }
+              case "landing": {
+                // A read under way answers it: its verdict reaches the feed as this one's would.
+                yield* Semaphore.withPermitsIfAvailable(landsGate, 1)(readLandsNow);
+                return { _tag: "done" } satisfies CrewCommandResult;
               }
               case "orphanScan": {
                 if (current.applied === null) return yield* refuse("no-crew");

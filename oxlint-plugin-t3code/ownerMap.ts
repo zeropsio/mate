@@ -1039,10 +1039,10 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "a start that waits on the Mate",
-    owner: [`${RUNTIME}/crew/crewRunStanding.ts`],
-    answer: ["crewStartHeld", "CrewStartHeld", "crewStartUnshipped"],
+    owner: [`${RUNTIME}/crew/crewRunStanding.ts`, `${WEB}/zerops/crew/useCrewLandingRead.ts`],
+    answer: ["crewStartHeld", "CrewStartHeld", "crewStartUnshipped", "useCrewLandingRead"],
     derive: [],
-    read: "`crewStartHeld` from `@t3tools/client-runtime/zerops/crew/crewRunStanding`: a task's card says the crew's refusal (a dev service off main, its last work in no Draft) with its one press, which asks the Mate (`crewOnCard`)",
+    read: "`crewStartHeld` from `@t3tools/client-runtime/zerops/crew/crewRunStanding`: a task's card says the crew's refusal (a dev service off main, its last work in no Draft) with its one press, which asks the Mate (`crewOnCard`); a surface saying a dev service is off main asks the crew to read it again through `useCrewLandingRead`",
   },
   {
     concept: "how a crew run starts",

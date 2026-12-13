@@ -1064,6 +1064,11 @@ const crewCommandVariants = {
   appStop: handleRef,
   /** *Review*: the piece's diff, read from its builder's copy against your tree. */
   pieceDiff: taskRef,
+  /**
+   * Where a start would land, read again: the builders' dev services' branches. Sent by a surface
+   * as it says one is off main; the verdict arrives on the feed (`CrewSnapshot.landing`).
+   */
+  landing: {},
 } as const;
 export const CrewCommand = Schema.TaggedUnion(crewCommandVariants);
 export type CrewCommand = typeof CrewCommand.Type;
@@ -1107,7 +1112,7 @@ export type CrewCommandInput = typeof CrewCommandInput.Type;
  * - `stops` — none: any member may stop or pause a running crew, or drop its
  *   task up next, since a colleague must be able to stop what they may not
  *   start (D6) — a runaway crew on somebody's account never waits for them;
- * - `reads` — none: a draft's facts, lost work found, ports proposed.
+ * - `reads` — none: a draft's facts, lost work found, ports proposed, where a start would land.
  */
 export type CrewCommandReach =
   | { readonly kind: "reads" }
@@ -1126,6 +1131,7 @@ export function crewCommandReach(command: CrewCommand): CrewCommandReach {
     case "deliverDraft":
     case "addCrewPorts":
     case "pieceDiff":
+    case "landing":
       return { kind: "reads" };
     case "pause":
     case "stop":

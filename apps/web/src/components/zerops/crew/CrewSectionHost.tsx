@@ -93,6 +93,7 @@ import type { CrewTabView } from "../../../zerops/crew/crewTab";
 import { crewmateSeated, withMember } from "../../../zerops/crew/crewHome";
 import { useCrewCommand, useMateCrewmates } from "../../../zerops/crew/useCrewCommand";
 import { useCrewGive } from "../../../zerops/crew/useCrewGive";
+import { useCrewLandingRead } from "../../../zerops/crew/useCrewLandingRead";
 import { useCrewHome } from "../../../zerops/crew/useCrewHome";
 import type { CrewMeterRead } from "../../../zerops/crew/useCrewMeter";
 import { useCrewPools } from "../../../zerops/crew/useCrewPools";
@@ -561,6 +562,8 @@ export function CrewSectionHost({
           { crewId, needs: snapshot.attention, crewmates: snapshot.crewmates },
           view.handle,
         );
+
+  useCrewLandingRead(environmentId, snapshot?.crewId, snapshot?.landing?.refusal ?? null);
 
   if (view !== null) {
     return (

@@ -80,6 +80,7 @@ import { CrewRunChangeCard, useCrewRunCard, useCrewTaskCardHold } from "./CrewRu
 import { SightedCard } from "./SightedCard";
 import { TaskHeadWays, type TaskWaysRead } from "../zerops/TaskHeadWays";
 import { crewTaskCardId } from "../chat/conversationCards.logic";
+import { useCrewLandingRead } from "~/zerops/crew/useCrewLandingRead";
 import type { CrewProposal } from "./crewOnCard.logic";
 import {
   editStandingCrew,
@@ -446,6 +447,11 @@ function CrewAskCard({
   // any press; a crew still to be made has said nothing.
   const startHeld =
     offersStanding || ours ? crewStartHeld(snapshot, ask.key, runsIn.draft !== undefined) : null;
+  useCrewLandingRead(
+    environmentId,
+    snapshot?.crewId,
+    startHeld?.kind === "offMain" ? startHeld.refusal : null,
+  );
   const drawn = (taskWays: TaskWaysRead | undefined) => (
     <CrewRunChangeCard
       {...runActions}

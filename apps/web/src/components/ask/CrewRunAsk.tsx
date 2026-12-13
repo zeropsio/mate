@@ -20,6 +20,7 @@ import { type ReactNode, use, useMemo, useState } from "react";
 import { type ChapterTask, ChapterTaskContext, WordsItemContext } from "../chat/chapterTask";
 import { TimelineChangesLeftCtx } from "../chat/timelineContext";
 import { useCrew, useCrewOfRunAsk } from "~/zerops/crew/useCrew";
+import { useCrewLandingRead } from "~/zerops/crew/useCrewLandingRead";
 import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { CrewRunChangeCard, useCrewRunCard, useCrewTaskCardHold } from "./CrewRunCard";
@@ -138,6 +139,11 @@ function CrewRunAskCard({
   const putOff = useCrewCardNotNow((state) => state.put.has(putOffKey));
   // What its start waits on the Mate for, as the crew says it before any press.
   const startHeld = crewStartHeld(shown, ask.key, runsIn.draft !== undefined);
+  useCrewLandingRead(
+    environmentId,
+    shown?.crewId,
+    startHeld?.kind === "offMain" ? startHeld.refusal : null,
+  );
   const drawn = (taskWays: TaskWaysRead | undefined) => (
     <CrewRunChangeCard
       {...actions}
