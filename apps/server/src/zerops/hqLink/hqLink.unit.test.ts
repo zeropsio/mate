@@ -140,6 +140,11 @@ class FakeSocket implements LinkSocket {
     for (const listener of this.listeners.get(type) ?? [])
       listener({ data, code: 1006, reason: "" });
   }
+  /** The dial fails before the socket opens, as Node's socket says why. */
+  failDial(message: string) {
+    for (const listener of this.listeners.get("error") ?? [])
+      (listener as unknown as (event: { readonly message: string }) => void)({ message });
+  }
   /** HQ closes the link with `code` and `reason`. */
   closeWith(code: number, reason = "") {
     for (const listener of this.listeners.get("close") ?? [])
@@ -2514,4 +2519,51 @@ it.effect(
       }
       expect(frames).toStrictEqual(held);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (unheard !== undefined && unheard !== warned) { → if (unheard === "") {
+it.effect(
+  "HL-UNHEARD: A link try that fails before HQ hears it, by a throw in the dial or a socket failing before it opens, writes why to the container's log once per cause and the link keeps dialling; breaks: a Mate that never reaches HQ stands at closed with nothing in its journal and nothing at HQ",
+  () => {
+    const logged: Array<string> = [];
+    const logger = Logger.make(({ message }) => void logged.push(JSON.stringify(message)));
+    return Effect.scoped(
+      Effect.gen(function* () {
+        let dials = 0;
+        const sockets: Array<FakeSocket> = [];
+        yield* makeZeropsHqLink({
+          hqOrigin: "https://hq.test",
+          serviceId: "zcp",
+          publicOrigin: "https://mate.test",
+          readKey: Effect.succeed("zk-1"),
+          connect: (url) => {
+            dials += 1;
+            if (dials <= 2) throw new Error("HQ link requires an IPv6 address");
+            const socket = new FakeSocket(url);
+            sockets.push(socket);
+            return socket;
+          },
+          report: Effect.succeed(Option.none()),
+          deliveryId: Effect.die("no delivery on this link"),
+          changes: Stream.never,
+          attention: Stream.never,
+          gitCredential: () => Effect.void,
+          run: RUN,
+          reconnectDelaysMs: [20],
+        });
+        yield* TestClock.adjust(Duration.millis(100));
+        expect(sockets).toHaveLength(1);
+        sockets[0]!.failDial("getaddrinfo ENOTFOUND hq.test");
+        yield* TestClock.adjust(Duration.millis(30));
+        expect(sockets).toHaveLength(2);
+        sockets[1]!.failDial("getaddrinfo ENOTFOUND hq.test");
+        yield* TestClock.adjust(Duration.millis(30));
+        expect(sockets).toHaveLength(3);
+        const said = logged.filter((line) => line.includes("zerops hq link"));
+        expect(said).toHaveLength(2);
+        expect(said[0]).toContain("the link failed: Error: HQ link requires an IPv6 address");
+        expect(said[1]).toContain("the dial failed: getaddrinfo ENOTFOUND hq.test");
+      }),
+    ).pipe(Effect.provide(Logger.layer([logger], { mergeWithExisting: false })));
+  },
 );

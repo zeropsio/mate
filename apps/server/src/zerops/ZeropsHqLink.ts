@@ -107,6 +107,7 @@ import {
   RunsUp,
   type ValuesUp,
 } from "@t3tools/shared/mateLink";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -706,6 +707,8 @@ export const makeZeropsHqLink = (
     const toldSignIns = new Map(
       Object.entries(options.signIns === undefined ? {} : yield* options.signIns.signedAt),
     );
+    // Why the newest dial failed before its socket opened (DNS, refused, TLS): HQ never heard it.
+    let dialError: string | undefined;
     const url = `${options.hqOrigin.replace(/^http/u, "ws").replace(/\/+$/u, "")}/api/mate/link`;
 
     /**
@@ -714,6 +717,7 @@ export const makeZeropsHqLink = (
      * or the socket never opened.
      */
     const openLink = Effect.fnUntraced(function* (handshake: HandshakeSignals) {
+      dialError = undefined;
       const key = yield* options.readKey;
       if (options.publicOrigin === undefined) return Result.fail("no_public_origin" as const);
       if (key === undefined || key === "") return Result.fail("no_key" as const);
@@ -767,9 +771,12 @@ export const makeZeropsHqLink = (
           close: { code: event.code, reason: String(event.reason ?? "") },
         }),
       );
-      socket.addEventListener("error", () =>
-        Queue.offerUnsafe(events, { _tag: "close", close: undefined }),
-      );
+      // Node's socket says why it failed; the type of a socket that does not is `() => void`.
+      socket.addEventListener("error", (event?: { readonly message?: unknown }) => {
+        if (!Deferred.isDoneUnsafe(handshake.opened))
+          dialError = String(event?.message ?? "") || "the socket failed";
+        Queue.offerUnsafe(events, { _tag: "close", close: undefined });
+      });
       const sendFrame = (encode: () => string) =>
         Effect.sync(() => {
           try {
@@ -1375,7 +1382,9 @@ export const makeZeropsHqLink = (
           // The store as it stood before this link read its key.
           const mark = yield* keyStore.revision;
           const ran = yield* runOnce.pipe(
-            Effect.catchCause(() => Effect.succeed({ opened: false } as const)),
+            Effect.catchCause((cause) =>
+              Effect.succeed({ opened: false, failed: String(Cause.squash(cause)) } as const),
+            ),
           );
           const close = "close" in ran ? ran.close : undefined;
           const heard = verdictOf(close);
@@ -1383,6 +1392,18 @@ export const makeZeropsHqLink = (
           yield* options.linked?.(false) ?? Effect.void;
           if (keyRefused(close)) yield* fenceAdmission(admitted?.admission);
           const ended = "ended" in ran ? ran.ended : undefined;
+          // A try that failed before HQ heard it leaves HQ nothing to log and the standing only
+          // "closed": the container's log says why, once per cause.
+          const unheard =
+            "failed" in ran
+              ? `the link failed: ${ran.failed}`
+              : close === undefined && !("stated" in ran && ran.stated) && dialError !== undefined
+                ? `the dial failed: ${dialError}`
+                : undefined;
+          if (unheard !== undefined && unheard !== warned) {
+            warned = unheard;
+            yield* Effect.logWarning(`zerops hq link: ${unheard}`);
+          }
           yield* options.mateState?.notLinked(linkEndOf(ended, heard)) ?? Effect.void;
           if (close?.keyChanged) {
             attempt = 0;
