@@ -5,11 +5,12 @@
  *
  * The description's pictures are the change's own, kept by the organization's HQ. Each is read as
  * the person from HQ's picture projection (`useProjectedHqPicture`). Once read it is drawn from its bytes, at most
- * the column's width; a click opens it large, the description's others beside it. Until then, and
- * wherever it cannot be read, it stands as one quiet line — its words, or "Picture". A picture
- * whose description gives its size (zcp writes `<img alt width height src>`) holds that box from
- * the first paint, its line in it (`reviewPictureBox`), so nothing moves when it arrives or when a
- * read fails; one without a size stands as the line alone. A picture anywhere else stays a plain
+ * the column's width; a click opens it large, the description's others beside it. While it is read
+ * it holds its room as a picture on its way (`PictureFrame waiting`): the box its description gives
+ * it (zcp writes `<img alt width height src>`, `reviewPictureBox`), or, with no size, a screenshot's
+ * 16:9 at the column's width, so the words under it are not pushed down by a whole picture when it
+ * lands. One that cannot be read stands as one quiet line — its words, or "Picture" — in its box
+ * where it has one. A picture anywhere else stays a plain
  * link, never read with the person's session. A file it names opens in the Git browser at the
  * change's code, on the line it names: the review has no checkout to open it in.
  */
@@ -257,62 +258,78 @@ function HqPicture({
   const state = useProjectedHqPicture(source, url, near);
   // Only a picture seen arriving fades in: one already read stands as it was.
   const [arriving] = useState(state.kind === "reading");
+  // A picture with no size has none until its bytes are decoded: till then it keeps its room.
+  const [decoded, setDecoded] = useState(false);
   const box = reviewPictureBox(width, height);
-  if (box === null && state.kind !== "read")
+  if (box === null && state.kind === "failed")
     return (
       <span ref={ref}>
         <PictureLine alt={alt} className="my-2" />
       </span>
     );
+  // While it is read and decoded, a picture with no size holds a screenshot's room.
+  const room = box ?? (state.kind === "read" && decoded ? null : UNSIZED_ROOM);
+  const held = room !== null;
+  const pending = state.kind === "read" && box === null && !decoded;
   return (
     <span
       ref={ref}
       // At most the column's width, its own shape, in the kit's picture frame: its hairline over it,
       // so a screenshot's white edge still meets the page. One its description sizes holds that box
-      // from the first paint (`reviewPictureBox`): its line fills it while it is read or when it
-      // cannot be, the picture once read, so nothing moves either way. The frame is the press's
-      // content, so it never clips the press's focus ring.
+      // from the first paint (`reviewPictureBox`): waiting while it is read, its line when it cannot
+      // be, the picture once read, so nothing moves either way. The frame is the press's content, so
+      // it never clips the press's focus ring.
       className="my-3 block w-fit max-w-full"
-      style={box === null ? undefined : { aspectRatio: box.aspectRatio, width: box.width }}
+      style={room === null ? undefined : { aspectRatio: room.aspectRatio, width: room.width }}
     >
       {state.kind === "read" ? (
         <Button
           aria-label={alt.length > 0 ? `Open ${alt}` : "Open the picture"}
-          className={box === null ? "block" : "block size-full"}
+          className={held ? "block size-full" : "block"}
           onClick={(event) => {
             const view = pictureView(event.currentTarget);
             if (view !== null) onOpen(view);
           }}
           variant="bare"
         >
-          <PictureFrame className={box === null ? undefined : "size-full"}>
+          <PictureFrame className={held ? "size-full" : undefined}>
             <img
               loading="lazy"
               decoding="async"
               alt={alt}
               className={
-                box === null
-                  ? arriving
-                    ? "block h-auto max-h-[560px] w-auto max-w-full cursor-zoom-in motion-safe:animate-zerops-appear"
-                    : "block h-auto max-h-[560px] w-auto max-w-full cursor-zoom-in"
-                  : arriving
-                    ? "block size-full cursor-zoom-in motion-safe:animate-zerops-appear"
-                    : "block size-full cursor-zoom-in"
+                pending
+                  ? "block size-full opacity-0"
+                  : box === null
+                    ? arriving
+                      ? "block h-auto max-h-[560px] w-auto max-w-full cursor-zoom-in motion-safe:animate-zerops-appear"
+                      : "block h-auto max-h-[560px] w-auto max-w-full cursor-zoom-in"
+                    : arriving
+                      ? "block size-full cursor-zoom-in motion-safe:animate-zerops-appear"
+                      : "block size-full cursor-zoom-in"
               }
+              data-image-pending={pending ? "" : undefined}
               data-review-picture=""
               draggable={false}
               height={box === null ? undefined : height}
+              onError={() => setDecoded(true)}
+              onLoad={() => setDecoded(true)}
               src={state.src}
               width={box === null ? undefined : width}
             />
           </PictureFrame>
         </Button>
+      ) : state.kind === "reading" ? (
+        <PictureFrame className="size-full" waiting />
       ) : (
         <PictureLine alt={alt} className="size-full" />
       )}
     </span>
   );
 }
+
+/** The room a picture whose description gives no size holds until it is drawn: a screenshot's. */
+const UNSIZED_ROOM = { aspectRatio: "16 / 9", width: "100%" } as const;
 
 /**
  * A picture not drawn here — being read, or unreadable: its words in its frame. One line, the same
