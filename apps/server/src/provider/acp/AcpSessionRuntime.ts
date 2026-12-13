@@ -92,6 +92,29 @@ const defaultCancelTimeout = Duration.seconds(15);
  * (measured on Grok Build 2.0.15's `authenticate`), so the start fails instead of waiting forever.
  */
 const authenticateTimeout = Duration.seconds(20);
+/** A live agent that never answers `initialize` or `session/new` would hold the start open forever. */
+const startupRequestTimeout = Duration.seconds(90);
+
+/** Fails a request its agent has not answered within `timeout`, so a start never waits forever. */
+const answeredWithin =
+  (method: string, timeout: Duration.Input) =>
+  <A>(
+    request: Effect.Effect<A, EffectAcpErrors.AcpError>,
+  ): Effect.Effect<A, EffectAcpErrors.AcpError> =>
+    request.pipe(
+      Effect.timeoutOption(timeout),
+      Effect.flatMap(
+        Effect.fromOption(
+          () =>
+            new EffectAcpErrors.AcpTransportError({
+              operation: "call-rpc",
+              method,
+              detail: `${method} timed out waiting for the agent response.`,
+              cause: undefined,
+            }),
+        ),
+      ),
+    );
 
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 
@@ -533,6 +556,8 @@ export const make = (
           ...(options.spawn.env ? { env: options.spawn.env } : {}),
           extendEnv: options.spawn.extendEnv ?? true,
           shell: spawnCommand.shell,
+          // Without it, closing the runtime waits forever on an agent that ignores SIGTERM.
+          forceKillAfter: "5 seconds",
         }),
       )
       .pipe(
@@ -815,7 +840,9 @@ export const make = (
     const sendInitialize = runLoggedRequest(
       "initialize",
       initializePayload,
-      acp.agent.initialize(initializePayload),
+      acp.agent
+        .initialize(initializePayload)
+        .pipe(answeredWithin("initialize", startupRequestTimeout)),
     );
 
     const authMethodId = options.authMethodId;
@@ -825,20 +852,9 @@ export const make = (
         : runLoggedRequest(
             "authenticate",
             { methodId: authMethodId } satisfies EffectAcpSchema.AuthenticateRequest,
-            acp.agent.authenticate({ methodId: authMethodId }).pipe(
-              Effect.timeoutOption(authenticateTimeout),
-              Effect.flatMap(
-                Effect.fromOption(
-                  () =>
-                    new EffectAcpErrors.AcpTransportError({
-                      operation: "call-rpc",
-                      method: "authenticate",
-                      detail: "authenticate timed out waiting for the agent response.",
-                      cause: undefined,
-                    }),
-                ),
-              ),
-            ),
+            acp.agent
+              .authenticate({ methodId: authMethodId })
+              .pipe(answeredWithin("authenticate", authenticateTimeout)),
           );
 
     const setupSession = (initializeResult: EffectAcpSchema.InitializeResponse) =>
@@ -868,20 +884,14 @@ export const make = (
           sessionSetupResult = yield* runLoggedRequest(
             "session/resume",
             resumePayload,
-            acp.agent.resumeSession(resumePayload).pipe(
-              Effect.timeoutOption(options.sessionLoadTimeout ?? defaultSessionLoadTimeout),
-              Effect.flatMap(
-                Effect.fromOption(
-                  () =>
-                    new EffectAcpErrors.AcpTransportError({
-                      operation: "call-rpc",
-                      method: "session/resume",
-                      detail: "session/resume timed out waiting for the agent response.",
-                      cause: undefined,
-                    }),
+            acp.agent
+              .resumeSession(resumePayload)
+              .pipe(
+                answeredWithin(
+                  "session/resume",
+                  options.sessionLoadTimeout ?? defaultSessionLoadTimeout,
                 ),
               ),
-            ),
           );
         } else if (options.resumeSessionId) {
           const loadPayload = {
@@ -965,7 +975,9 @@ export const make = (
           const created = yield* runLoggedRequest(
             "session/new",
             createPayload,
-            acp.agent.createSession(createPayload),
+            acp.agent
+              .createSession(createPayload)
+              .pipe(answeredWithin("session/new", startupRequestTimeout)),
           );
           sessionId = created.sessionId;
           sessionSetupResult = created;
