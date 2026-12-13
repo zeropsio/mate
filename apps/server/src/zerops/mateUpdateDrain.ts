@@ -171,6 +171,19 @@ export function mateUpdateExitVerdict(input: {
  * named once, at its first place: the engine proof reads the pump twice and the drain's final
  * proof joins the engine's list again, and repeats would crowd zcp's capped deferral reason.
  */
+/**
+ * Whether an update drain may go, before its idle facts: a person's update always may; an automatic
+ * one on the organisation's word (`ask`), except under the release loader, whose run already asked
+ * HQ's policy before it drains (design section 5, handover step 1), so only the idle facts count.
+ */
+export function drainAllowed<E, R>(input: {
+  readonly automatic: boolean;
+  readonly underLoader: boolean;
+  readonly ask: Effect.Effect<boolean, E, R>;
+}): Effect.Effect<boolean, E, R> {
+  return input.automatic && !input.underLoader ? input.ask : Effect.succeed(true);
+}
+
 export function joinUpdateIdleFacts(...facts: ReadonlyArray<UpdateIdleFacts>): UpdateIdleFacts {
   return {
     idle: facts.every((fact) => fact.idle),

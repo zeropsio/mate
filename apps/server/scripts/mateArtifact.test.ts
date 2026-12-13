@@ -5,7 +5,7 @@ import { artifactProblems } from "./mateArtifact.ts";
 const complete = {
   packageJson: {
     version: "0.16.701",
-    mate: { hqOrigin: "https://hq.example", contract: 1 },
+    mate: { hqOrigin: "https://hq.example", contract: 2 },
     dependencies: { "node-pty": "1.0.0", "msgpackr-extract": "3.0.0" },
   },
   present: new Set([
@@ -17,7 +17,7 @@ const complete = {
   executable: new Set(["bin/mate"]),
 };
 
-it("the loader starts a self-contained artifact: its package.json's version and contract 1, an executable bin/mate, the bundle and every declared dependency inside package/node_modules; anything less is named", () => {
+it("the loader starts a self-contained artifact: its package.json's version and contract 2 (zcp's zcp<->Mate contract), an executable bin/mate, the bundle and every declared dependency inside package/node_modules; anything less is named", () => {
   expect(artifactProblems(complete)).toEqual([]);
   expect(
     artifactProblems({
@@ -38,7 +38,7 @@ it("the loader starts a self-contained artifact: its package.json's version and 
   expect(
     artifactProblems({
       ...complete,
-      packageJson: { ...complete.packageJson, mate: { contract: 2 } },
+      packageJson: { ...complete.packageJson, mate: { contract: 1 } },
     }),
-  ).toEqual(["package/package.json declares contract 2, not 1"]);
+  ).toEqual(["package/package.json declares contract 1, not 2"]);
 });

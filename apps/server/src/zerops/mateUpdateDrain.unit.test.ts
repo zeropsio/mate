@@ -1,7 +1,8 @@
+import * as Effect from "effect/Effect";
 import { expect, it } from "@effect/vitest";
 
 import { forcedUpdateFacts } from "../update/NativeResume.ts";
-import { mateUpdateExitVerdict, updateHeldWhy } from "./mateUpdateDrain.ts";
+import { drainAllowed, mateUpdateExitVerdict, updateHeldWhy } from "./mateUpdateDrain.ts";
 
 const fence = { ownBootId: "boot-b", askedBootId: "boot-b", drainHeld: true, exiting: false };
 
@@ -78,3 +79,15 @@ it("RH-HELDWHOSE: A drain refused for no turn and no question names the crewmate
     "The Mate would lose track of a conversation",
   ]);
 });
+
+// witness: apps/server/src/zerops/mateUpdateDrain.ts | return input.automatic && !input.underLoader ? input.ask : Effect.succeed(true); → return input.automatic ? input.ask : Effect.succeed(true);
+it.effect(
+  "RH-LOADERDRAIN: Under the release loader an automatic drain asks no organisation's word, since the loader's run asked HQ before it drained, so only the idle facts decide; without the loader the automatic drain still goes on HQ's word and a person's never asks; breaks: an idle loader Mate answers drained:false with no blocker whenever its own link's policy read says no or is silent (env-3)",
+  () =>
+    Effect.gen(function* () {
+      const no = Effect.succeed(false);
+      expect(yield* drainAllowed({ automatic: true, underLoader: true, ask: no })).toBe(true);
+      expect(yield* drainAllowed({ automatic: true, underLoader: false, ask: no })).toBe(false);
+      expect(yield* drainAllowed({ automatic: false, underLoader: false, ask: no })).toBe(true);
+    }),
+);

@@ -52,8 +52,8 @@ describe("buildReleaseManifest", () => {
       version: "0.1.8",
     });
 
-    assert.deepStrictEqual(manifest.mate, { hqOrigin: DEFAULT_HQ_ORIGIN, contract: 1 });
-    assert.deepStrictEqual(manifest.mate, { hqOrigin: "https://mate-hq.zerops.io", contract: 1 });
+    assert.deepStrictEqual(manifest.mate, { hqOrigin: DEFAULT_HQ_ORIGIN, contract: 2 });
+    assert.deepStrictEqual(manifest.mate, { hqOrigin: "https://mate-hq.zerops.io", contract: 2 });
   });
 
   // The whole point: everything the bundler inlined is dead weight in the

@@ -1,3 +1,4 @@
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -13,7 +14,12 @@ import { TerminalManager } from "../terminal/Manager.ts";
 import { CrewEngine } from "./crew/CrewEngine.ts";
 import { automaticUpdateAllowed, MateAutoUpdatePolicy } from "./MateAutoUpdatePolicy.ts";
 import { forcedUpdateFacts } from "../update/NativeResume.ts";
-import { drainMateUpdate, joinUpdateIdleFacts, updateHeldWhy } from "./mateUpdateDrain.ts";
+import {
+  drainAllowed,
+  drainMateUpdate,
+  joinUpdateIdleFacts,
+  updateHeldWhy,
+} from "./mateUpdateDrain.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
 import { ZeropsMateKey } from "./ZeropsMateKey.ts";
 
@@ -98,6 +104,10 @@ export const readMateUpdateIdleFacts = Effect.gen(function* () {
  */
 export const makeMateUpdateDrain = Effect.gen(function* () {
   const owners = yield* Effect.context<MateEngine | TerminalManager>();
+  // The release loader starts its slots with MATE_LOADER=1 (handover.ts refuses it without a gate).
+  const underLoader = Option.isSome(
+    yield* Config.String("MATE_LOADER").pipe(Config.option, Effect.orDie),
+  );
   return (input: {
     readonly automatic: boolean;
     /** An operator's forced update: overridable blockers pass (forcedUpdateFacts). */
@@ -165,12 +175,15 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
           const answer = yield* drainMateUpdate({
             // An automatic ask goes only on HQ's word now that the organisation allows it, HQ
             // silent postponing it, except in an unclaimed pool item, which no organisation owns.
-            allowed: input.automatic
-              ? Effect.all([
-                  mateKey?.pooled ?? Effect.succeed(false),
-                  policy?.ask ?? Effect.succeedNone,
-                ]).pipe(Effect.map(([pooled, value]) => automaticUpdateAllowed(pooled, value)))
-              : Effect.succeed(true),
+            // Under the loader its run asked HQ already: only the idle facts count.
+            allowed: drainAllowed({
+              automatic: input.automatic,
+              underLoader,
+              ask: Effect.all([
+                mateKey?.pooled ?? Effect.succeed(false),
+                policy?.ask ?? Effect.succeedNone,
+              ]).pipe(Effect.map(([pooled, value]) => automaticUpdateAllowed(pooled, value))),
+            }),
             hold: engineDrain.hold,
             release: engineDrain.release,
             begin: (rpcAdmission?.begin ?? Effect.void).pipe(
