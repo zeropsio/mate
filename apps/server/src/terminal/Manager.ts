@@ -1760,7 +1760,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     }),
   });
 
-  const queuePersist = Effect.fn("terminal.queuePersist")(function* (
+  // Runs for every output chunk; a span each would flood the trace file.
+  const queuePersist = Effect.fnUntraced(function* (
     threadId: string,
     terminalId: string,
     history: BoundedTerminalHistory,
@@ -2052,7 +2053,8 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     },
   );
 
-  const drainProcessEvents = Effect.fn("terminal.drainProcessEvents")(function* (
+  // Runs for every output burst; a span each would flood the trace file.
+  const drainProcessEvents = Effect.fnUntraced(function* (
     session: TerminalSessionState,
     expectedPid: number,
   ) {
