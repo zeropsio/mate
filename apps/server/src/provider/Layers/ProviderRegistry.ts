@@ -817,6 +817,29 @@ export const ProviderRegistryLive = Layer.effect(
             }).pipe(Effect.ignoreCause({ log: true })),
           { concurrency: "unbounded", discard: true },
         );
+        // A rename keeps its instance live (no new subscription), so the new label is read here.
+        const published = new Map(
+          (yield* Ref.get(providersRef)).map((provider) => [provider.instanceId, provider]),
+        );
+        yield* Effect.forEach(
+          carriedOver.values(),
+          (instance) =>
+            Effect.gen(function* () {
+              const source = buildSnapshotSource(instance);
+              const provider = yield* source.getSnapshot;
+              const previous = published.get(instance.instanceId);
+              if (
+                previous?.displayName === provider.displayName &&
+                previous?.accentColor === provider.accentColor
+              ) {
+                return;
+              }
+              yield* correlateSnapshotWithSource(source, provider).pipe(
+                Effect.flatMap(syncProvider),
+              );
+            }).pipe(Effect.ignoreCause({ log: true })),
+          { concurrency: "unbounded", discard: true },
+        );
         yield* upsertProviders(unavailableProviders, {
           persist: false,
           replace: true,

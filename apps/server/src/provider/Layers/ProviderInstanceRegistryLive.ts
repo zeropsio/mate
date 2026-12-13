@@ -71,6 +71,7 @@ interface LiveEntry {
   readonly instance: ProviderInstance;
   readonly scope: Scope.Closeable;
   readonly entry: ProviderInstanceConfig;
+  readonly setPresentation: (entry: ProviderInstanceConfig) => void;
 }
 
 /**
@@ -92,6 +93,57 @@ interface RegistryState {
  */
 const entryEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean =>
   Equal.equals(a, b);
+
+const withoutPresentation = ({
+  displayName: _displayName,
+  accentColor: _accentColor,
+  ...runtime
+}: ProviderInstanceConfig) => runtime;
+
+/** Display name and accent colour are only labels: changing them must not stop the instance's sessions. */
+const runtimeEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean =>
+  Equal.equals(withoutPresentation(a), withoutPresentation(b));
+
+/**
+ * Drivers stamp the label they were created with into every snapshot, so an instance kept live
+ * through a rename restamps what it reports and answers its current label.
+ */
+const withLivePresentation = (instance: ProviderInstance, created: ProviderInstanceConfig) => {
+  let current = created;
+  const restamp = <S extends ServerProvider>(snapshot: S): S => {
+    const next: { -readonly [K in keyof S]: S[K] } = { ...snapshot };
+    for (const key of ["displayName", "accentColor"] as const) {
+      const value = current[key];
+      if (value === created[key]) continue;
+      if (value) next[key] = value;
+      else delete next[key];
+    }
+    return next;
+  };
+  const { snapshot, snapshotForCwd } = instance;
+  const live: ProviderInstance = {
+    ...instance,
+    get displayName() {
+      return current.displayName;
+    },
+    get accentColor() {
+      return current.accentColor;
+    },
+    snapshot: {
+      ...snapshot,
+      getSnapshot: Effect.map(snapshot.getSnapshot, restamp),
+      refresh: Effect.map(snapshot.refresh, restamp),
+      streamChanges: Stream.map(snapshot.streamChanges, restamp),
+    },
+    ...(snapshotForCwd === undefined
+      ? {}
+      : { snapshotForCwd: (cwd: string) => Effect.map(snapshotForCwd(cwd), restamp) }),
+  };
+  const setPresentation = (entry: ProviderInstanceConfig) => {
+    current = entry;
+  };
+  return { instance: live, setPresentation };
+};
 
 /**
  * Resolve an entry's enabled state. An explicit false on either the
@@ -202,13 +254,14 @@ const buildEntry = <R>(input: {
       };
     }
 
+    // Outermost: the thread-profile stamp spreads the instance, which would freeze the live label.
+    const { instance, setPresentation } = withLivePresentation(
+      withThreadProfile(createResult.success),
+      entry,
+    );
     return {
       kind: "live" as const,
-      live: {
-        instance: withThreadProfile(createResult.success),
-        scope: childScope,
-        entry,
-      },
+      live: { instance, scope: childScope, entry, setPresentation },
     };
   });
 
@@ -267,7 +320,7 @@ const makeReconcile = <R>(input: {
           continue;
         }
         const nextEntry = configMap[instanceId];
-        if (nextEntry !== undefined && !entryEqual(live.entry, nextEntry)) {
+        if (nextEntry !== undefined && !runtimeEqual(live.entry, nextEntry)) {
           replacedIds.add(instanceId);
         }
       }
@@ -283,6 +336,7 @@ const makeReconcile = <R>(input: {
       const builtEntries = new Map<ProviderInstanceId, LiveEntry>();
       const builtUnavailable = new Map<ProviderInstanceId, ServerProvider>();
       let orderChanged = false;
+      let presentationChanged = false;
       const previousOrder = [...previousEntries.keys()];
       const nextOrder: Array<ProviderInstanceId> = [];
 
@@ -292,8 +346,14 @@ const makeReconcile = <R>(input: {
 
         const existing = previousEntries.get(instanceId);
         if (existing !== undefined && !replacedIds.has(instanceId)) {
-          // No-op update: keep the existing live entry and scope.
-          builtEntries.set(instanceId, existing);
+          // Same runtime: keep the live entry and its scope; a new label only restamps it.
+          if (entryEqual(existing.entry, entry)) {
+            builtEntries.set(instanceId, existing);
+          } else {
+            existing.setPresentation(entry);
+            builtEntries.set(instanceId, { ...existing, entry });
+            presentationChanged = true;
+          }
           continue;
         }
 
@@ -323,6 +383,7 @@ const makeReconcile = <R>(input: {
       }
 
       const entriesChanged =
+        presentationChanged ||
         orderChanged ||
         removedIds.length > 0 ||
         replacedIds.size > 0 ||
