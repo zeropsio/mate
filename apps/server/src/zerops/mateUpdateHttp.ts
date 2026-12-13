@@ -3,6 +3,7 @@ import * as FiberHandle from "effect/FiberHandle";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../config.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
@@ -15,6 +16,7 @@ import {
   loaderAttempt,
 } from "../update/UpdateCandidate.ts";
 import { dropDatabaseSnapshots } from "./mateUpdateDatabase.ts";
+import { writeLoaderRequest } from "./loaderState.ts";
 import {
   abandonVerdict,
   answersStarting,
@@ -116,7 +118,26 @@ const refused = HttpServerResponse.empty({ status: 403 });
  */
 const MATE_UPDATE_REOPEN_AFTER_YES = MATE_UPDATE_DRAIN_DEADLINE;
 
-const drainRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandle<void, never>) =>
+/** One `wake` request to the loader's inbox (C4): the Mate turned idle behind a busy answer. */
+const wakeLoader = (newId: Effect.Effect<string>) =>
+  Effect.gen(function* () {
+    const statePath = loaderAttempt()?.statePath;
+    if (statePath === undefined) return;
+    const id = yield* newId;
+    return yield* Effect.try(() => writeLoaderRequest(statePath, { id, kind: "wake" }));
+  }).pipe(
+    Effect.andThen(Effect.logInfo("mate update: idle again; the loader is woken")),
+    Effect.catch((cause) =>
+      Effect.logWarning("mate update: the loader's wake was not written", cause),
+    ),
+  );
+
+const drainRoute = (
+  fence: UpdateFence,
+  reopenAfterYes: FiberHandle.FiberHandle<void, never>,
+  wakeWhenIdle: FiberHandle.FiberHandle<void, never>,
+  newId: Effect.Effect<string>,
+) =>
   HttpRouter.add(
     "POST",
     "/api/mate/update/drain",
@@ -137,8 +158,10 @@ const drainRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandle<
           why: "exiting for the update",
         });
       yield* FiberHandle.clear(reopenAfterYes);
+      // A newer drain answers for itself: the wait behind an older busy answer ends here.
+      yield* FiberHandle.clear(wakeWhenIdle);
       const drain = yield* makeMateUpdateDrain;
-      const { drained, why } = yield* drain({
+      const { drained, why, blockers, whenIdle } = yield* drain({
         automatic: input.value.automatic,
         force: input.value.force === true,
       });
@@ -159,11 +182,19 @@ const drainRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandle<
             ),
           ),
         );
+      if (!drained && whenIdle !== undefined)
+        yield* FiberHandle.run(wakeWhenIdle, whenIdle.pipe(Effect.andThen(wakeLoader(newId))));
       return HttpServerResponse.jsonUnsafe({
         protocol: PROTOCOL,
         drained,
         bootId,
         ...(why === undefined ? {} : { why }),
+        // The loader's reading (rev 7): idle, or busy with what holds it.
+        ...(loaderAttempt() === undefined
+          ? {}
+          : drained
+            ? { state: "idle" }
+            : { state: "busy", blockers: blockers ?? [] }),
       });
     }),
   );
@@ -421,15 +452,18 @@ export const loaderDarkLayer = HttpRouter.middleware(
 
 export const mateUpdateRouteLayer = Layer.unwrap(
   Effect.gen(function* () {
-    const [reopenAfterYes, localReread] = yield* Effect.all([
+    const [reopenAfterYes, localReread, wakeWhenIdle] = yield* Effect.all([
+      FiberHandle.make<void, never>(),
       FiberHandle.make<void, never>(),
       FiberHandle.make<void, never>(),
     ]);
+    const secureRandom = yield* SecureRandom.SecureRandom;
+    const newId = secureRandom.uuidV4().pipe(Effect.orDie);
     const fence: UpdateFence = { held: false, exiting: false, committing: false, abandoned: false };
     if (isUpdateCandidate())
       yield* Effect.logInfo("mate update: a candidate boot; admission closed until zcp commits");
     return Layer.mergeAll(
-      drainRoute(fence, reopenAfterYes),
+      drainRoute(fence, reopenAfterYes, wakeWhenIdle, newId),
       readinessRoute(fence),
       cancelRoute(fence, reopenAfterYes, localReread),
       exitRoute(fence, reopenAfterYes),

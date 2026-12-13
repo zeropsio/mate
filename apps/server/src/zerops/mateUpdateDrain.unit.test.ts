@@ -1,8 +1,16 @@
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
 import { expect, it } from "@effect/vitest";
 
 import { forcedUpdateFacts } from "../update/NativeResume.ts";
-import { drainAllowed, mateUpdateExitVerdict, updateHeldWhy } from "./mateUpdateDrain.ts";
+import {
+  awaitUpdateQuiet,
+  drainAllowed,
+  drainMateUpdate,
+  mateUpdateExitVerdict,
+  updateHeldWhy,
+} from "./mateUpdateDrain.ts";
 
 const fence = { ownBootId: "boot-b", askedBootId: "boot-b", drainHeld: true, exiting: false };
 
@@ -89,5 +97,57 @@ it.effect(
       expect(yield* drainAllowed({ automatic: true, underLoader: true, ask: no })).toBe(true);
       expect(yield* drainAllowed({ automatic: true, underLoader: false, ask: no })).toBe(false);
       expect(yield* drainAllowed({ automatic: false, underLoader: false, ask: no })).toBe(true);
+    }),
+);
+
+const drainPorts = (busy: ReadonlyArray<string>, log: Array<string>) => {
+  // A change clears the work: a drain that waited for it would drain, which at once it must not.
+  let blockers = busy;
+  const facts = Effect.sync(() => ({ idle: blockers.length === 0, blockers }));
+  return {
+    allowed: Effect.succeed(true),
+    hold: Effect.sync(() => log.push("hold")),
+    release: Effect.sync(() => log.push("release")),
+    begin: Effect.sync(() => log.push("begin")),
+    cancel: Effect.sync(() => log.push("cancel")),
+    facts,
+    quiesce: facts,
+    changed: Effect.sync(() => {
+      log.push("waited");
+      blockers = [];
+    }),
+    atOnce: true,
+  };
+};
+
+// witness: apps/server/src/zerops/mateUpdateDrain.ts |           if (ports.atOnce === true) return false; // work came as admission closed: it opens again →           // at once
+it.effect(
+  "RH-DRAINATONCE: The release loader's drain is answered at once: busy with its blockers and admission open again, or idle and closed; an automatic one inside the quiet minute is busy on that minute; breaks: the loader's oneshot hangs in the drain for ten minutes, or an update cuts a running turn",
+  () =>
+    Effect.gen(function* () {
+      const log: Array<string> = [];
+      expect(yield* drainMateUpdate(drainPorts(["a turn is running"], log))).toEqual({
+        drained: false,
+        waitedOn: ["a turn is running"],
+      });
+      expect(log).toEqual(["hold", "begin", "cancel", "release"]);
+      expect(yield* drainMateUpdate(drainPorts([], []))).toEqual({ drained: true });
+      const quiet = Effect.succeed({ idle: true, blockers: [], lastTurnEndedAt: 0 });
+      const automatic = yield* drainMateUpdate({ ...drainPorts([], []), quiet });
+      expect(automatic.drained).toBe(false);
+    }),
+);
+
+// witness: apps/server/src/zerops/mateUpdateDrain.ts |       if (wait === 0) return; →       return;
+it.effect(
+  "RH-DRAINWAKE: Behind a busy answer the server waits, admission open, until the Mate is idle and a quiet minute has passed since its last turn, and only then goes on to wake the loader; breaks: the loader is woken into the same busy answer, or never woken and the update waits for the hourly timer",
+  () =>
+    Effect.gen(function* () {
+      const quiet = Effect.succeed({ idle: true, blockers: [], lastTurnEndedAt: 0 });
+      const waiter = yield* Effect.forkChild(awaitUpdateQuiet({ changed: Effect.never, quiet }));
+      yield* TestClock.adjust("59 seconds");
+      expect(waiter.pollUnsafe()).toBeUndefined();
+      yield* TestClock.adjust("1 second");
+      yield* Fiber.join(waiter);
     }),
 );

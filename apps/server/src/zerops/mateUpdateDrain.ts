@@ -53,6 +53,12 @@ export interface DrainPorts {
    * restart. Absent for an update the person asked for, which closes admission at once.
    */
   readonly quiet?: Effect.Effect<UpdateQuietFacts>;
+  /**
+   * The release loader's drain (rev 7): answered at once. Where the drain would wait (on work, or
+   * on the quiet minute) it answers not drained with what it would wait on; the server's own wait
+   * ({@link awaitUpdateQuiet}) then wakes the loader.
+   */
+  readonly atOnce?: boolean;
 }
 
 /** A drain's answer: drained, or not, with the blockers it last waited on (none when it did not wait). */
@@ -88,6 +94,7 @@ export function drainMateUpdate(
         const read = yield* facts;
         if (!read.idle) {
           yield* waitOn(read);
+          if (ports.atOnce === true) return false;
           yield* ports.changed;
           continue;
         }
@@ -99,6 +106,7 @@ export function drainMateUpdate(
         });
         if (wait === 0) return true;
         yield* waitOn({ idle: false, blockers: [QUIET] });
+        if (ports.atOnce === true) return false;
         // A timed wake: nothing else may happen before the minute is up.
         yield* Effect.raceFirst(ports.changed, Effect.sleep(Duration.millis(wait)));
       }
@@ -124,6 +132,7 @@ export function drainMateUpdate(
             refusedAt = yield* Clock.currentTimeMillis;
             break;
           }
+          if (ports.atOnce === true) return false; // work came as admission closed: it opens again
           yield* ports.changed;
         }
       }
@@ -143,6 +152,38 @@ export function drainMateUpdate(
     ),
   );
 }
+
+/**
+ * The server's own wait behind a busy answer to the release loader's drain (rev 7): admission
+ * open, until the Mate is idle and, for an automatic update, quiet for {@link MATE_UPDATE_QUIET}
+ * past its last turn. Then the caller writes one `wake` request.
+ */
+export const awaitUpdateQuiet = (
+  ports: {
+    readonly changed: Effect.Effect<void>;
+    readonly quiet: Effect.Effect<UpdateQuietFacts>;
+  },
+  quiet: Duration.Input = MATE_UPDATE_QUIET,
+): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const quietMs = Duration.toMillis(quiet);
+    while (true) {
+      const read = yield* ports.quiet;
+      if (!read.idle) {
+        yield* ports.changed;
+        continue;
+      }
+      const now = yield* Clock.currentTimeMillis;
+      const wait = quietWaitMs({
+        lastTurnEndedAt: read.lastTurnEndedAt,
+        refusedAt: undefined,
+        now,
+        quietMs,
+      });
+      if (wait === 0) return;
+      yield* Effect.raceFirst(ports.changed, Effect.sleep(Duration.millis(wait)));
+    }
+  });
 
 /** zcp's own prefix of a blocker an operator's forced update may pass (zcp `mate.Overridable`). */
 export type MateUpdateExitVerdict =

@@ -14,6 +14,7 @@ import { automaticUpdateAllowed, MateAutoUpdatePolicy } from "./MateAutoUpdatePo
 import { forcedUpdateFacts } from "../update/NativeResume.ts";
 import { loaderAttempt } from "../update/UpdateCandidate.ts";
 import {
+  awaitUpdateQuiet,
   drainAllowed,
   drainMateUpdate,
   joinUpdateIdleFacts,
@@ -81,7 +82,14 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
     readonly automatic: boolean;
     /** An operator's forced update: overridable blockers pass (forcedUpdateFacts). */
     readonly force: boolean;
-  }): Effect.Effect<{ readonly drained: boolean; readonly why?: string }> =>
+  }): Effect.Effect<{
+    readonly drained: boolean;
+    readonly why?: string;
+    /** What the drain last waited on. */
+    readonly blockers?: ReadonlyArray<string>;
+    /** Under the loader, after busy: ends once the Mate is idle (and quiet, when automatic). */
+    readonly whenIdle?: Effect.Effect<void>;
+  }> =>
     Effect.gen(function* () {
       const engine = yield* MateEngine;
       const terminals = yield* TerminalManager;
@@ -103,44 +111,65 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
       const logins = Option.getOrUndefined(yield* Effect.serviceOption(ZeropsAgentLogin));
       const rpcAdmission = Option.getOrUndefined(yield* Effect.serviceOption(RpcUpdateAdmission));
       const terminalDrain = terminals.updateDrain;
-      const changed = yield* Queue.unbounded<void>();
-      const offer = Effect.sync(() => {
-        Queue.offerUnsafe(changed, undefined);
+      // Every owner's change wakes a wait: the drain's, and under the loader the wait behind busy.
+      const watchChanges = Effect.gen(function* () {
+        const changed = yield* Queue.unbounded<void>();
+        const offer = Effect.sync(() => {
+          Queue.offerUnsafe(changed, undefined);
+        });
+        if (crew?.subscribeUpdateChanges !== undefined)
+          yield* (yield* crew.subscribeUpdateChanges).changes.pipe(
+            Stream.runForEach(() => offer),
+            Effect.forkChild,
+          );
+        if (logins !== undefined)
+          yield* logins.changes.pipe(
+            Stream.runForEach(() => offer),
+            Effect.forkChild,
+          );
+        yield* (yield* safety.subscribeChanges).changes.pipe(
+          Stream.runForEach(() => offer),
+          Effect.forkChild,
+        );
+        if (rpcAdmission !== undefined)
+          yield* (yield* rpcAdmission.subscribeChanges).changes.pipe(
+            Stream.runForEach(() => offer),
+            Effect.forkChild,
+          );
+        yield* (yield* subscribeChanges).changes.pipe(
+          Stream.runForEach(() => offer),
+          Effect.forkChild,
+        );
+        yield* Effect.acquireRelease(
+          terminals.subscribe(() => offer),
+          (unsubscribe) => Effect.sync(unsubscribe),
+        );
+        return Queue.take(changed);
       });
+      const facts = readMateUpdateIdleFacts.pipe(
+        Effect.provideService(MateEngine, engine),
+        Effect.provideService(TerminalManager, terminals),
+        Effect.map((read) => (input.force ? forcedUpdateFacts(read) : read)),
+      );
+      const quietFacts = Effect.all([
+        facts,
+        engineDrain.lastTurnEndedAt ?? Effect.succeed(undefined),
+      ]).pipe(Effect.map(([idle, lastTurnEndedAt]) => ({ ...idle, lastTurnEndedAt })));
+      // Under the loader a busy answer leaves this wait to wake it once the Mate is idle (rev 7).
+      const whenIdle = Effect.scoped(
+        Effect.gen(function* () {
+          const changed = yield* watchChanges;
+          yield* awaitUpdateQuiet({
+            changed,
+            quiet: input.automatic
+              ? quietFacts
+              : facts.pipe(Effect.map((idle) => ({ ...idle, lastTurnEndedAt: undefined }))),
+          });
+        }),
+      );
       return yield* Effect.scoped(
         Effect.gen(function* () {
-          if (crew?.subscribeUpdateChanges !== undefined)
-            yield* (yield* crew.subscribeUpdateChanges).changes.pipe(
-              Stream.runForEach(() => offer),
-              Effect.forkChild,
-            );
-          if (logins !== undefined)
-            yield* logins.changes.pipe(
-              Stream.runForEach(() => offer),
-              Effect.forkChild,
-            );
-          yield* (yield* safety.subscribeChanges).changes.pipe(
-            Stream.runForEach(() => offer),
-            Effect.forkChild,
-          );
-          if (rpcAdmission !== undefined)
-            yield* (yield* rpcAdmission.subscribeChanges).changes.pipe(
-              Stream.runForEach(() => offer),
-              Effect.forkChild,
-            );
-          yield* (yield* subscribeChanges).changes.pipe(
-            Stream.runForEach(() => offer),
-            Effect.forkChild,
-          );
-          yield* Effect.acquireRelease(
-            terminals.subscribe(() => offer),
-            (unsubscribe) => Effect.sync(unsubscribe),
-          );
-          const facts = readMateUpdateIdleFacts.pipe(
-            Effect.provideService(MateEngine, engine),
-            Effect.provideService(TerminalManager, terminals),
-            Effect.map((read) => (input.force ? forcedUpdateFacts(read) : read)),
-          );
+          const changed = yield* watchChanges;
           const answer = yield* drainMateUpdate({
             // An automatic ask goes only on HQ's word now that the organisation allows it, HQ
             // silent postponing it, except in an unclaimed pool item, which no organisation owns.
@@ -178,16 +207,10 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
               ),
               Effect.tap((settled) => (settled.idle ? Effect.void : engineDrain.unseal)),
             ),
-            changed: Queue.take(changed),
+            changed,
+            atOnce: underLoader,
             // Only the organization's automatic update waits for quiet: the person's own runs now.
-            ...(input.automatic
-              ? {
-                  quiet: Effect.all([
-                    facts,
-                    engineDrain.lastTurnEndedAt ?? Effect.succeed(undefined),
-                  ]).pipe(Effect.map(([idle, lastTurnEndedAt]) => ({ ...idle, lastTurnEndedAt }))),
-                }
-              : {}),
+            ...(input.automatic ? { quiet: quietFacts } : {}),
           });
           if (answer.drained) return { drained: true };
           // A crewmate's conversation is named by its crewmate; any other goes unnamed.
@@ -202,7 +225,12 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
             ),
           );
           const why = updateHeldWhy(answer.waitedOn, (id) => names.get(id));
-          return why === undefined ? { drained: false } : { drained: false, why };
+          return {
+            drained: false,
+            ...(why === undefined ? {} : { why }),
+            blockers: answer.waitedOn,
+            ...(underLoader ? { whenIdle } : {}),
+          };
         }),
       );
     }).pipe(Effect.provideContext(owners));
