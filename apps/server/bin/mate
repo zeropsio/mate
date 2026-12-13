@@ -1,0 +1,4 @@
+#!/bin/sh
+# The release loader's entry point (design section 21, C11): the shim execs <package dir>/package/bin/mate
+# with the serve arguments; the package's own bundle runs on the image's node, with no npm in between.
+exec node "$(dirname "$(readlink -f "$0")")/../dist/bin.mjs" "$@"

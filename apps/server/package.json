@@ -11,7 +11,8 @@
     "mate": "./dist/bin.mjs"
   },
   "files": [
-    "dist"
+    "dist",
+    "bin"
   ],
   "type": "module",
   "scripts": {

@@ -266,15 +266,54 @@ jobs:
             console.log("native addons loaded");
           '
 
+      # The release loader installs this artifact (design sections 8 and 21, C8, C11): package/ with its
+      # dependency closure, extracted and renamed, never npm; the script proves it runs with npm out of
+      # reach (K8). The npm tarball and stable.json stay beside it for Mates not yet crossed to the
+      # loader; their cut is named in docs when the fleet has crossed.
+      - name: Build self-contained loader artifact
+        id: artifact
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          scripts/build-mate-artifact.sh "$TARBALL" "$APP_VERSION" "$(dirname "$TARBALL")" | tee "$RUNNER_TEMP/artifact.log"
+          echo "path=$(sed -n 's/^artifact=//p' "$RUNNER_TEMP/artifact.log")" >> "$GITHUB_OUTPUT"
+          echo "schema=$(node apps/server/scripts/mateArtifact.ts schema)" >> "$GITHUB_OUTPUT"
+
       - name: Write checksum
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
+          ARTIFACT: ${{ steps.artifact.outputs.path }}
         run: |
           release_dir="$(dirname "$TARBALL")"
-          tarball_name="$(basename "$TARBALL")"
           cd "$release_dir"
-          sha256sum "$tarball_name" > SHA256SUMS
+          sha256sum "$(basename "$TARBALL")" "$(basename "$ARTIFACT")" > SHA256SUMS
           cat SHA256SUMS
+
+      # The loader's signed manifest (C8), written by the loader repository's mate-release, never a second
+      # implementation of the canonical bytes. Dark until the release steps set the tool's URL and sha256
+      # (repository variables) and the MATE_RELEASE_KEY secret.
+      - name: Sign the loader manifest
+        if: vars.MATE_RELEASE_TOOL_URL != '' && vars.MATE_RELEASE_TOOL_SHA256 != ''
+        env:
+          MATE_RELEASE_KEY: ${{ secrets.MATE_RELEASE_KEY }}
+          TOOL_URL: ${{ vars.MATE_RELEASE_TOOL_URL }}
+          TOOL_SHA256: ${{ vars.MATE_RELEASE_TOOL_SHA256 }}
+          ZCP_FLOOR: ${{ vars.MATE_ZCP_FLOOR }}
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          ARTIFACT: ${{ steps.artifact.outputs.path }}
+          SCHEMA: ${{ steps.artifact.outputs.schema }}
+        run: |
+          set -euo pipefail
+          tool="$RUNNER_TEMP/mate-release"
+          curl -fsSL --retry 3 -o "$tool" "$TOOL_URL"
+          echo "$TOOL_SHA256  $tool" | sha256sum -c -
+          chmod 0755 "$tool"
+          floor=()
+          if [[ -n "$ZCP_FLOOR" ]]; then floor=(--floor "zcp=$ZCP_FLOOR"); fi
+          "$tool" sign-manifest --key-env MATE_RELEASE_KEY --repository "$GITHUB_REPOSITORY" --component mate \
+            --version "$APP_VERSION" --asset "$(basename "$ARTIFACT")" "${floor[@]}" --schema "$SCHEMA" \
+            > "$(dirname "$ARTIFACT")/manifest.json"
 
       - name: Write stable.json
         env:
@@ -324,8 +363,10 @@ jobs:
           name: mate-release-${{ steps.version.outputs.version }}
           path: |
             ${{ steps.pack.outputs.tarball }}
+            ${{ steps.artifact.outputs.path }}
             ${{ runner.temp }}/release-assets/SHA256SUMS
             ${{ runner.temp }}/release-assets/stable.json
+            ${{ runner.temp }}/release-assets/manifest.json
           if-no-files-found: error
           retention-days: 1
 
@@ -337,6 +378,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      # The loader announce (C7) proves this workflow to HQ with a GitHub OIDC token.
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -371,6 +414,38 @@ jobs:
             gh release create "$RELEASE_TAG" release-assets/* --generate-notes \
               --notes-start-tag "$previous" --verify-tag --latest=false
           fi
+
+      # The loader's order (C8): the signed manifest is on the release, then the loader repository's
+      # index.yml folds it into the signed index and this waits for it, then HQ is told (C7). Without a
+      # signed manifest (the signing step is dark) nothing here runs and old Mates read stable.json.
+      - name: Publish into the loader index and announce to HQ
+        if: hashFiles('release-assets/manifest.json') != '' && vars.MATE_LOADER_REPOSITORY != '' && vars.MATE_HQ_ORIGIN != ''
+        env:
+          GH_TOKEN: ${{ secrets.MATE_LOADER_DISPATCH_TOKEN }}
+          LOADER_REPO: ${{ vars.MATE_LOADER_REPOSITORY }}
+          HQ_ORIGIN: ${{ vars.MATE_HQ_ORIGIN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          APP_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          asset="mate-${APP_VERSION}-linux-amd64.tgz"
+          started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          gh workflow run index.yml --repo "$LOADER_REPO" -f component=mate -f version="$APP_VERSION"
+          for _ in $(seq 1 60); do
+            sleep 10
+            run="$(gh run list --repo "$LOADER_REPO" --workflow index.yml --created ">=$started" --limit 1 --json databaseId,status,conclusion --jq '.[0] // empty')"
+            [[ -z "$run" ]] && continue
+            [[ "$(jq -r .status <<<"$run")" != completed ]] && continue
+            [[ "$(jq -r .conclusion <<<"$run")" == success ]] && break
+            echo "the loader index run failed: $run" >&2
+            exit 1
+          done
+          token="$(curl -fsSL -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=mate-hq" | jq -r .value)"
+          jq -n --slurpfile manifest release-assets/manifest.json \
+            --arg url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/${asset}" \
+            '{manifest: $manifest[0], assetUrl: $url}' |
+            curl -fsS --retry 3 -X POST -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
+              --data-binary @- "$HQ_ORIGIN/api/releases/announce"
 
   # Latest is the highest published release, set after every publication by one job at a time: each
   # run reads after the previous one wrote, so two publications seconds apart cannot leave Latest on
