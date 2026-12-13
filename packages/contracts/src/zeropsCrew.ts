@@ -507,14 +507,18 @@ export const CrewRunStarting = Schema.Struct({
 export type CrewRunStarting = typeof CrewRunStarting.Type;
 
 /**
- * A task given to a crew while another crew of its Mate works (a Mate's crews work one at a time):
- * its run begins once no other crew works. When it was given, its title, and where its start came
- * from: the conversation, and the Board task it is for (`from.task`), as its run's will be.
+ * A task given to a crew while another crew of its Mate has its turn (a Mate's crews work one at a
+ * time, and a crew's turn lasts until its Mate has shipped what it landed): its run begins once
+ * that turn ends. When it was given, its title, and where its start came from: the conversation,
+ * the Board task it is for (`from.task`), as its run's will be, and the crew-run card pressed
+ * (`ask`). `behind`: the crew whose turn it waits out, by name. Each is absent from an older server.
  */
 export const CrewUpNext = Schema.Struct({
   at: IsoDateTime,
   task: Schema.optionalKey(TrimmedNonEmptyString),
   from: Schema.optionalKey(CrewRunFrom),
+  ask: Schema.optionalKey(TrimmedNonEmptyString),
+  behind: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type CrewUpNext = typeof CrewUpNext.Type;
 

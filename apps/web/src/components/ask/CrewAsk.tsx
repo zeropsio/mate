@@ -508,6 +508,7 @@ function CrewAskCard({
       held={startHeld}
       // A task whose report names a crew that is gone: its card outlives the crew.
       removed={taken.removed}
+      upNext={hold.kind === "upNext" ? { behind: hold.behind } : null}
       putOff={hold.kind === "offer" && step.kind === "told" ? step.words : null}
       // A task taken from the Board keeps its own title; a chat's is its goal's first words.
       title={chapter?.title ?? goal.title}

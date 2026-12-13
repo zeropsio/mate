@@ -201,7 +201,7 @@ export function crewAskCrewOf(
 /** A crew of the Mate as a task's card reads it: its feed's snapshot, by its id. */
 export interface CrewRunChoice {
   readonly crewId: string;
-  readonly snapshot: Pick<CrewSnapshot, "status" | "crew" | "run" | "starting"> | null;
+  readonly snapshot: Pick<CrewSnapshot, "status" | "crew" | "run" | "starting" | "upNext"> | null;
 }
 
 /** The crew a crew-run card is for (`crewRunCrewOf`). */
@@ -230,6 +230,11 @@ export type CrewTaskCardHold =
   /** One of the Mate's crews has a run or a start that names the card: the card follows that crew. */
   | { readonly kind: "taken"; readonly crewId: string }
   /**
+   * One of the Mate's crews has the card's start up next, waiting out another crew's turn:
+   * `behind`, that crew's name where the Mate says it.
+   */
+  | { readonly kind: "upNext"; readonly crewId: string; readonly behind: string | null }
+  /**
    * The crew the card created stands, with no run, start or report naming the card: its start
    * never took, so the crew is a standing crew the card offers (Start with it), never Create again.
    */
@@ -238,16 +243,19 @@ export type CrewTaskCardHold =
   | { readonly kind: "offer" };
 
 /**
- * What holds a task's card: a start that names it, else a run that names it and is not the run its
- * report already ended (a new run on what was left follows the card again), else its end report,
- * else the crew it created, else nothing. A crew with a task cannot be removed, so a card taken
- * with no report always still has its crew.
+ * What holds a task's card: a start up next that names it, else a start that names it, else a run
+ * that names it and is not the run its report already ended (a new run on what was left follows
+ * the card again), else its end report, else the crew it created, else nothing. A crew with a task
+ * cannot be removed, so a card taken with no report always still has its crew.
  */
 export function crewTaskCardHold(
   crews: ReadonlyArray<CrewRunChoice>,
   key: string,
   report: Pick<CrewRunEndReceipt, "run" | "crew"> | null,
 ): CrewTaskCardHold {
+  const waits = crews.find(({ snapshot }) => snapshot?.upNext?.ask === key);
+  if (waits !== undefined)
+    return { kind: "upNext", crewId: waits.crewId, behind: waits.snapshot?.upNext?.behind ?? null };
   const starts = crews.find(({ snapshot }) => snapshot?.starting?.ask === key);
   if (starts !== undefined) return { kind: "taken", crewId: starts.crewId };
   const runs = crews.find(({ snapshot }) => snapshot?.run?.ask === key);

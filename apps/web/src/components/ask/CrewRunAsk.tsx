@@ -94,6 +94,8 @@ function CrewRunAskCard({
   const held = useCrewTaskCardHold(environmentId, ask.key);
   const offered = useCrewOfRunAsk(environmentId, ask, picked);
   const offers = held.hold.kind === "offer";
+  // Its start waits up next: the crew it offered stands on it, behind the crew whose turn it is.
+  const upNext = held.hold.kind === "upNext" ? { behind: held.hold.behind } : null;
   const crewId = offers ? offered.feed : held.feed;
   const pick = offers && offered.crew.kind === "pick" ? offered.crew.crews : undefined;
   const shown = useCrew(environmentId, crewId).snapshot;
@@ -162,7 +164,8 @@ function CrewRunAskCard({
       }}
       pick={pick}
       pressed={offer.pressed}
-      proposal={offers ? offer.proposal : null}
+      proposal={offers || upNext !== null ? offer.proposal : null}
+      upNext={upNext}
       putOff={offers && putOff ? crewAloneWord(frame.mate.name) : null}
       // What the crew holds the start on is said with its press: a press it refused adds nothing.
       refused={startHeld === null ? (offer.refused ?? mateAsk.refused ?? refused) : mateAsk.refused}

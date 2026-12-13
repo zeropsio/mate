@@ -1146,6 +1146,9 @@ export const CREW_TASK_WORDS = {
   /** The press taken, before the crew answers. */
   creating: (crew: string) => `Creating ${crew}`,
   starting: (crew: string) => `Starting ${crew}`,
+  /** Its start waits up next for another crew's turn, which the Mate names where it can. */
+  waitsBehind: (crew: string | null) =>
+    crew === null ? "Waits its turn behind the crew at work." : `Waits its turn behind ${crew}.`,
   /** Its builders' copies of the code, while they are made: the card's progress. */
   settingUp: "Setting up",
   copyStep: (builder: string, index: number, total: number) =>

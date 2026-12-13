@@ -330,3 +330,16 @@ it("CA-TASKHOLD: A task's card is held by a crew's start or run that names it, e
     "offer",
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/crew/crews.ts |   const waits = crews.find(({ snapshot }) => snapshot?.upNext?.ask === key); →   const waits = crews.find(({ snapshot }) => snapshot?.upNext?.ask === "");
+it("CA-UPNEXTHOLD: A task's card whose start waits up next is held by the crew it waits in, behind the crew whose turn it is as the Mate names it; breaks: the card offers its crew again after a reload, or spins as starting while its crew only waits its turn", () => {
+  const waiting = crewSnapshotFixture({
+    crewId: "docs",
+    run: null,
+    upNext: { at: "2026-12-13T06:08:19.000Z", ask: "card", behind: "Catalogue crew" },
+  });
+  expect([
+    crewTaskCardHold([{ crewId: "docs", snapshot: waiting }], "card", null),
+    crewTaskCardHold([{ crewId: "docs", snapshot: waiting }], "other", null).kind,
+  ]).toEqual([{ kind: "upNext", crewId: "docs", behind: "Catalogue crew" }, "offer"]);
+});

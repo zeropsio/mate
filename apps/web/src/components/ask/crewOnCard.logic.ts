@@ -28,7 +28,7 @@ import {
   crewShipAskPress,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewStartHeld } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { PROCESS_PRESS_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ChangeCardRun } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { ProcessCrew, ProcessMate } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { ThreadId, ZeropsAgentId } from "@t3tools/contracts";
@@ -118,6 +118,11 @@ export interface CrewOnCardInput {
   readonly pick?: ReadonlyArray<{ readonly crewId: string; readonly name: string }> | undefined;
   /** The crew was removed, while the task was its or since. */
   readonly removed: boolean;
+  /**
+   * The task's start waits up next for another crew's turn (`behind`, that crew's name where the
+   * Mate says it); `null` while it does not.
+   */
+  readonly upNext?: { readonly behind: string | null } | null | undefined;
   /**
    * Why its start cannot begin until the Mate acts, in the crew's words (`crewStartHeld`): a
    * builder's dev service off main, known before any press, or the crew's last work in no Draft
@@ -570,6 +575,22 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
       ended,
       word: ended,
       draft: over ? run.draft : null,
+    };
+  }
+  // Its start waits up next: nobody works it yet, and nothing spins; it says behind whom it waits.
+  if (input.upNext != null) {
+    const seats = proposal?.seats ?? [];
+    return {
+      ...base(proposal?.name ?? run?.crewName ?? ""),
+      offered: true,
+      lineUp: proposal === null ? null : { seats, you: proposal.you, jobs: null },
+      seats: proposal === null ? (run?.seats ?? []) : seatsOfProposal(seats),
+      notice: {
+        tone: "quiet",
+        words: CREW_TASK_WORDS.waitsBehind(input.upNext.behind),
+        face: null,
+      },
+      word: WORK_CARD_WORDS.upNext,
     };
   }
   // A start the Mate has to clear first (a dev service off main, the crew's last work in no

@@ -437,6 +437,8 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     /** The Mate's crews in their order, each feed naming them all. */
     const crewList = yield* SubscriptionRef.make<ReadonlyArray<string>>([]);
     const fronts = new Map<string, FrontOfOne>();
+    /** The name of the crew whose turn the crews up next wait out (`turnHolder`), for their frames. */
+    const turnHeldBy = yield* SubscriptionRef.make<string | undefined>(undefined);
     /** Each commit a crew's frame was refreshed for: an update's drain reads its facts again. */
     const updateChanged = yield* PubSub.sliding<void>(1);
     const inventoryChanged = yield* PubSub.unbounded<"refresh" | "writers">();
@@ -789,6 +791,12 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                 onNone: () => ({}),
                 onSome: (lands) => ({ lands }),
               }),
+              ...Option.match(
+                current.upNext === null
+                  ? Option.none<string>()
+                  : Option.fromUndefinedOr(yield* SubscriptionRef.get(turnHeldBy)),
+                { onNone: () => ({}), onSome: (behind) => ({ behind }) },
+              ),
             } satisfies CrewView;
           });
 
@@ -829,6 +837,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             Stream.map(SubscriptionRef.changes(devHosts), () => undefined),
             Stream.map(SubscriptionRef.changes(crewList), () => undefined),
             Stream.map(SubscriptionRef.changes(landsRead), () => undefined),
+            Stream.map(SubscriptionRef.changes(turnHeldBy), () => undefined),
           ],
           { concurrency: "unbounded" },
         ).pipe(
@@ -1916,7 +1925,8 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
     /**
      * The crew whose turn it is: one at work, else one whose run the Mate still ships (`handsOver`,
-     * `crewId`'s own included); none while the Mate's crews are free. A start waits for it.
+     * `crewId`'s own included); none while the Mate's crews are free. A start waits for it, and
+     * its frame says behind whom (`turnHeldBy`).
      */
     const turnHolder = (crewId?: string): Effect.Effect<string | undefined> =>
       Effect.gen(function* () {
@@ -1943,8 +1953,17 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             next = { front, state: current };
           }
         }
-        if (next === undefined || next.state.upNext === null) return;
-        if ((yield* turnHolder()) !== undefined) return;
+        // Nothing waits: no turn is judged, and no frame names whose it is.
+        const holder = next === undefined ? undefined : yield* turnHolder();
+        const holding = holder === undefined ? undefined : fronts.get(holder);
+        const name =
+          holding === undefined
+            ? undefined
+            : (yield* holding.state).applied?.definition.name.trim() || undefined;
+        if ((yield* SubscriptionRef.get(turnHeldBy)) !== name) {
+          yield* SubscriptionRef.set(turnHeldBy, name);
+        }
+        if (holder !== undefined || next === undefined || next.state.upNext === null) return;
         const reads = yield* next.front.startReads(next.state, next.state.upNext.press, undefined);
         yield* next.front.tell(
           { _tag: "YourTurn", ...reads },

@@ -54,6 +54,11 @@ export default {
       label: "Its crew made, its start never taken: Start with it, never Create again",
     },
     { id: "pressed", group: "Started", label: "The press, taken: it runs where the presses stood" },
+    {
+      id: "up-next",
+      group: "Started",
+      label: "Its start up next: it waits its turn behind the crew at work, nothing spins",
+    },
     { id: "setup", group: "Started", label: "Setting up: the builders' copies coming" },
     {
       id: "setup-failed",

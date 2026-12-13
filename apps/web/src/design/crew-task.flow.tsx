@@ -96,6 +96,10 @@ export default defineFlow(states, {
     pick: scene({ run: RUNS.pick, pick: CREWS }),
     made: scene({ proposal: PROPOSALS.standing }, { said: SAID.made }),
     pressed: scene({ proposal: PROPOSALS.fresh, pressed: true }),
+    "up-next": scene(
+      { proposal: PROPOSALS.standing, pressed: true, upNext: { behind: "Release notes crew" } },
+      { said: SAID.standing },
+    ),
     setup: scene(CARD.setup),
     "setup-failed": scene(CARD.setupFailed),
     refused: scene({ proposal: PROPOSALS.standing, run: run("refused") }, { said: SAID.standing }),

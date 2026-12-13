@@ -89,6 +89,8 @@ export interface CrewView {
   readonly context: Readonly<Record<string, { readonly tokens: number; readonly window: number }>>;
   /** The builders' branches and the Mate's changes as last read (`landsVerdict`); none yet. */
   readonly lands?: LandsRead;
+  /** The crew whose turn a start up next waits out, by its name (`turnHolder`); none unknown. */
+  readonly behind?: string;
 }
 
 /** A crewmate's finished tasks the board keeps; older ones page through `crew.taskPage`. */
@@ -683,6 +685,8 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
             at: iso(state.upNext.at),
             ...(state.upNext.press.goal === undefined ? {} : { task: state.upNext.press.goal }),
             ...(state.upNext.press.from === undefined ? {} : { from: state.upNext.press.from }),
+            ...(state.upNext.press.ask === undefined ? {} : { ask: state.upNext.press.ask }),
+            ...(view.behind === undefined ? {} : { behind: view.behind }),
           },
         };
   if (applied === null) {

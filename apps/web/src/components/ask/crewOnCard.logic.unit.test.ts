@@ -377,7 +377,7 @@ it("AK-UNSHIPPED: A start on main the crew's last work held back says the crew's
 // witness: apps/web/src/components/ask/crewOnCard.logic.ts |                     act: { kind: "move", refusal: held.refusal }, →                     act: { kind: "ship", refusal: held.refusal },
 it("AK-OFFMAIN: A standing crew whose builder's dev service is off main is offered with the crew's own words and one press, Ask the Mate to move it, in place of Start with; breaks: the card offers a Start the crew refuses and then says so in red with no way on, in one tab only", () => {
   const offer: CrewProposal = {
-    name: "README Credits",
+    name: "Catalogue crew",
     kind: "use",
     atWork: false,
     seats: [
@@ -444,5 +444,43 @@ it("AK-SETUPAGAIN: A builder's copy whose setup failed holds the task's card wit
   expect([drawn(false), drawn(true)]).toEqual([
     { failed: true, presses: ["rebuildCopy"], menu: ["fixCopy"] },
     { failed: true, presses: ["rebuildCopy"], menu: [] },
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |   if (input.upNext != null) { →   if (input.upNext === undefined) {
+it("AK-UPNEXT: A task's card whose start waits up next says it waits its turn behind the crew whose turn it is, by name, with nothing running and no stop of its path lit, though its press was taken; breaks: the card says In progress and Starting with a spinner while its crew only waits behind another", () => {
+  const offer: CrewProposal = {
+    name: "Search crew",
+    kind: "use",
+    atWork: false,
+    seats: [
+      { handle: "nell", name: "Nell", tint: "violet", kind: "lead", state: "idle" },
+      { handle: "theo", name: "Theo", tint: "sky", kind: "writer", state: "idle" },
+    ],
+    you: null,
+    jobs: null,
+    held: null,
+    where: null,
+    missing: [],
+    signIns: [],
+    mateName: "Fen",
+    acts: true,
+  };
+  const card = crewOnCard({
+    proposal: offer,
+    pressed: true,
+    copies: null,
+    run: null,
+    short: null,
+    removed: false,
+    upNext: { behind: "Catalogue crew" },
+    endedWhen: null,
+    mateName: "Fen",
+  });
+  expect([card?.notice?.words, card?.progress, card?.pulse, card?.offered]).toEqual([
+    "Waits its turn behind Catalogue crew.",
+    null,
+    false,
+    true,
   ]);
 });

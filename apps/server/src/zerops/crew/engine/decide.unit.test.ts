@@ -4300,6 +4300,23 @@ it("CD163: A start given while another of the Mate's crews works waits as the cr
   ]).toEqual(["Accept", null, "Remember the last address at checkout", OTHER, "Reject"]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/project.ts |             ...(state.upNext.press.ask === undefined ? {} : { ask: state.upNext.press.ask }), →             ...{},
+it("CD-UPNEXTCARD: A start up next names, on the crew's frame, the card pressed and the crew whose turn it waits out; breaks: the card that gave it spins as starting, and after a reload offers its crew again, while its crew only waits its turn", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("builder")));
+  w.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, goal: "Add a changelog line", ask: "card-b" },
+      door: { refusal: null },
+      otherAtWork: true,
+    },
+    OTHER,
+  );
+  const upNext = crewSnapshotOf(w.state, { ...VIEW, behind: "Catalogue crew" }).upNext;
+  expect([upNext?.ask, upNext?.behind]).toEqual(["card-b", "Catalogue crew"]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | startPressed(b, upNext.press, upNext.as); → startPressed(b, upNext.press, b.envelope.principal);
 it("CD164: A crew's turn coming starts its task up next as the person who gave it, and its lead is told to plan and run that task as the run begins", () => {
   const w = new CrewWorld();
