@@ -223,10 +223,10 @@ export function OverviewCardMate({
     </MateRowTime>
   );
   if (card) {
-    // On its project's page (`OverviewMateCard`): its previews are behind its Sites door, its vault is
-    // beside it, and a change of its that waits is words of state — the Board has the change and
-    // its Review. What it asks is answered in its conversation and on the Board, so the card
-    // lifts nothing; only a verb its container needs (Start) stands on it.
+    // On its project's page (`OverviewMateCard`): its main's previews are behind its Sites door,
+    // its vault is beside it, and a change of its that waits is words of state — the Board has the
+    // change and its Review. What it asks is answered in its conversation and on the Board, so the
+    // card lifts nothing; only a verb its container needs (Start) stands on it.
     const doorsAvailable = view.coming === undefined && !deleting && !outsideHq;
     return (
       <OverviewMateCard

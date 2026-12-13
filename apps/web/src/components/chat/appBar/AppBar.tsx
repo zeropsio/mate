@@ -5,7 +5,8 @@
  * press, as the side panel is the Mate's (`pillParts`).
  *
  * The project and the Mate each open a card under the pointer: the project's holds its page,
- * Production's version, Release and the Board; the Mate's holds its settings and its work. Their
+ * Production's version, Release and the Board; the Mate's holds its settings, its main's previews
+ * and its work. Their
  * press goes to their page, the Mate's its own conversation from wherever it is pressed; where
  * nothing hovers, a tap opens the card and its head goes to the project's page or the Mate's
  * settings. While a release is on its way the
@@ -116,6 +117,11 @@ export interface AppBarViewProps {
   readonly panelShortcut?: string | null | undefined;
   /** The Mate's work list, under its card's head. */
   readonly matePopover: ReactNode;
+  /**
+   * Under the Mate's name in its card's head, as Production's line under the project's: its own
+   * stable links, its main's previews (`MateMainSitesLine`); none where it has none.
+   */
+  readonly mateLine?: ReactNode;
   /**
    * The Mate's settings, where its card's head goes; `null` where its project's Mates do not list
    * it: its head only names it.
@@ -489,6 +495,7 @@ export function AppBarView({
   panelOpen,
   panelShortcut,
   matePopover,
+  mateLine,
   onSettings = null,
   crewPopover,
   panelMenu,
@@ -647,6 +654,7 @@ export function AppBarView({
           <div className="grid max-w-140 min-w-72">
             <CardHead
               lead={mateFace(24, current)}
+              line={mateLine}
               name={current.name}
               onOpen={onSettings}
               said={MATE_BAR_WORDS.openSettings(current.name)}

@@ -15,7 +15,7 @@ export interface PlaceSitesDoor {
   readonly kind: PlaceLine["kind"];
   readonly projectId: string;
 }
-/** A Mate whose Sites a door opens: its own previews, by its Zerops project. */
+/** A Mate whose Sites a door opens: its main's previews, by its Zerops project. */
 export interface MateSitesDoor {
   readonly groupId: string;
   readonly mateProjectId: string;

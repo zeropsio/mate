@@ -1,6 +1,8 @@
 /**
- * The project page's Sites popovers: one place's and one Mate's. Each lists the addresses
- * `useApplicationAddresses` reads for the project where they run, each opening in a new tab and copying on its button or on `c`. They are read when opened.
+ * The project page's Sites popovers: one place's and one Mate's. A place's lists the addresses
+ * `useApplicationAddresses` reads for the project where it runs, each opening in a new tab and
+ * copying on its button or on `c`. A Mate's shows its main's previews (`MateMainSitesBody`). They
+ * are read when opened.
  */
 import { ArrowUpRightIcon, CheckIcon, CopyIcon } from "lucide-react";
 import { useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
@@ -14,16 +16,11 @@ import { RealName } from "../../ui/real-name";
 import { Row } from "../../ui/row";
 import { Text } from "../../ui/text";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import { mateAddressesRead } from "~/zerops/appAddressesRead.logic";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
+import { MateMainSitesBody, useMateMainSites } from "./MateMainSites";
 
 const COPIED_MS = 1_200;
-
-/** Which of the project's addresses a popover lists. */
-type Narrow =
-  | { readonly kind: "place"; readonly projectId: string }
-  | { readonly kind: "mate"; readonly mateProjectId: string };
 
 /** One place's addresses: production, or the stage on this Zerops project. */
 export function PlaceSites({
@@ -39,20 +36,27 @@ export function PlaceSites({
   readonly trigger: ReactElement;
   readonly children: ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
   return (
-    <SitesPopover
-      groupId={groupId}
-      label={`Sites of ${name}`}
-      narrow={{ kind: "place", projectId }}
-      surface="place-sites"
-      trigger={trigger}
-    >
-      {children}
-    </SitesPopover>
+    <Popover onOpenChange={setOpen} open={open}>
+      <PopoverTrigger render={trigger}>{children}</PopoverTrigger>
+      <PopoverPopup
+        align="end"
+        aria-label={`Sites of ${name}`}
+        collisionPadding={8}
+        data-zerops-surface="place-sites"
+        padding="none"
+        side="bottom"
+        sideOffset={6}
+        width="lg"
+      >
+        {open ? <SitesList groupId={groupId} projectId={projectId} /> : null}
+      </PopoverPopup>
+    </Popover>
   );
 }
 
-/** One Mate's own Drafts and Preview. */
+/** One Mate's own stable links: its main's previews. */
 export function MateSites({
   groupId,
   mateProjectId,
@@ -66,80 +70,48 @@ export function MateSites({
   readonly trigger: ReactElement;
   readonly children: ReactNode;
 }) {
-  return (
-    <SitesPopover
-      groupId={groupId}
-      label={`Sites of ${name}`}
-      narrow={{ kind: "mate", mateProjectId }}
-      surface="mate-sites"
-      trigger={trigger}
-    >
-      {children}
-    </SitesPopover>
-  );
-}
-
-/** One Mate's own addresses as rows, where its page lists them; its stable Preview among them. */
-export function MateSitesList({
-  groupId,
-  mateProjectId,
-}: {
-  readonly groupId: string;
-  readonly mateProjectId: string;
-}) {
-  return <SitesList groupId={groupId} narrow={{ kind: "mate", mateProjectId }} />;
-}
-
-function SitesPopover({
-  groupId,
-  narrow,
-  surface,
-  label,
-  trigger,
-  children,
-}: {
-  readonly groupId: string;
-  readonly narrow: Narrow;
-  readonly surface: string;
-  readonly label: string;
-  readonly trigger: ReactElement;
-  readonly children: ReactNode;
-}) {
   const [open, setOpen] = useState(false);
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger render={trigger}>{children}</PopoverTrigger>
       <PopoverPopup
         align="end"
-        aria-label={label}
+        aria-label={`Sites of ${name}`}
         collisionPadding={8}
-        data-zerops-surface={surface}
-        padding="none"
+        data-zerops-surface="mate-sites"
+        padding="compact"
         side="bottom"
         sideOffset={6}
-        width="lg"
       >
-        {open ? <SitesList groupId={groupId} narrow={narrow} /> : null}
+        {open ? <MateSitesOpen groupId={groupId} mateProjectId={mateProjectId} /> : null}
       </PopoverPopup>
     </Popover>
   );
 }
 
-function narrowed(addresses: ReadonlyArray<AppAddress>, narrow: Narrow) {
-  return addresses.filter((address) => {
-    // Only open addresses: a sleeping preview is always a change's, which belongs to its task, where
-    // the Browser wakes it (`usePreviewWake`); a plain link here would open a dead tab.
-    if (!address.open) return false;
-    // A Mate's own addresses are its stable ones; a Draft's address belongs to its task (Ales 12-10).
-    if (narrow.kind === "mate")
-      return address.mate?.projectId === narrow.mateProjectId && address.change === undefined;
-    return address.mate === undefined && address.projectId === narrow.projectId;
-  });
+function MateSitesOpen({
+  groupId,
+  mateProjectId,
+}: {
+  readonly groupId: string;
+  readonly mateProjectId: string;
+}) {
+  return (
+    <div className="max-w-96">
+      <MateMainSitesBody read={useMateMainSites(groupId, mateProjectId)} />
+    </div>
+  );
 }
 
-function SitesList({ groupId, narrow }: { readonly groupId: string; readonly narrow: Narrow }) {
+function SitesList({
+  groupId,
+  projectId,
+}: {
+  readonly groupId: string;
+  readonly projectId: string;
+}) {
   const application = useApplicationPlaces(groupId);
-  const { addresses, read, unreadMates } = useApplicationAddresses(groupId, application);
+  const { addresses, read } = useApplicationAddresses(groupId, application);
   const [copiedKey, setCopiedKey] = useState<string | undefined>(undefined);
   // Copied is said only once the clipboard took it; a refused write says nothing.
   const { copyToClipboard, isCopied } = useCopyToClipboard<string>({
@@ -149,11 +121,13 @@ function SitesList({ groupId, narrow }: { readonly groupId: string; readonly nar
   });
   const copy = (address: AppAddress) => copyToClipboard(address.url, address.key);
   const copied = isCopied ? copiedKey : undefined;
-  const listed = narrowed(addresses, narrow);
-  const shown =
-    narrow.kind === "mate" ? mateAddressesRead(read, unreadMates, narrow.mateProjectId) : read;
+  // Only open addresses: a sleeping one is a change's, which belongs to its task, where the
+  // Browser wakes it (`usePreviewWake`); a plain link here would open a dead tab.
+  const listed = addresses.filter(
+    (address) => address.open && address.mate === undefined && address.projectId === projectId,
+  );
   if (listed.length === 0)
-    return shown === "reading" ? (
+    return read === "reading" ? (
       <div className="p-2.5" data-zerops-surface="sidebar-project-sites-reading">
         <Loading className="flex h-6 items-center" label="Addresses" quiet shape="line" />
       </div>

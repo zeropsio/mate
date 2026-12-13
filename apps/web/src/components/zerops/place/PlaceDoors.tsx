@@ -1,8 +1,8 @@
 /**
  * A place's two doors, the same two wherever a place is named — at the end of its line on an
  * overview card and the project page, in its own page's header, and at the foot of a Mate's card
- * on its project's page (a Mate's workspace is a place too): **Sites** (the menu's Sites panel,
- * narrowed to this place or this Mate) and **Vault** (the page's one vault drawer).
+ * on its project's page (a Mate's workspace is a place too): **Sites** (the menu's Sites panel
+ * narrowed to this place, or a Mate's main's previews) and **Vault** (the page's one vault drawer).
  *
  * On a line (`look="line"`) they are quiet and say their word where the line has the room, their
  * icon alone where it has not: the line's box is named `@container/place` by whoever draws it, and

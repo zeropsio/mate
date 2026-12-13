@@ -47,7 +47,7 @@ import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { MatePageLink, SettingsSubPage } from "../SettingsSubPage";
 import { usePlaceFacts } from "../places/PlacePage";
 import { bandServiceRows } from "../places/places.logic";
-import { MateSitesList } from "~/components/zerops/place/SitesPopovers";
+import { MateMainSitesList } from "~/components/zerops/place/MateMainSites";
 import type { MateSubPage, SettingsSearch } from "../settingsNext.logic";
 import { useValues } from "../values/useValues";
 import { vaultCount } from "../values/values.logic";
@@ -483,7 +483,7 @@ function ExistingMatePage({
         onStopHeld: lead.onStopHeld,
       }}
       whose={card?.whose}
-      addresses={<MateSitesList groupId={groupId} mateProjectId={projectId} />}
+      addresses={<MateMainSitesList groupId={groupId} mateProjectId={projectId} />}
       work={reach.live ? work : undefined}
     />
   );

@@ -121,7 +121,7 @@ export interface MatePageViewProps {
   readonly trouble?: string | null | undefined;
   /** Its own Drafts, started tasks and Previews (`devWork` for this Mate); none while read or not reached. */
   readonly work: DevWorkRead | undefined;
-  /** Its own public addresses, its stable Preview first (`MateSitesList`); none before it has a project. */
+  /** Its own stable links, its main's previews (`MateMainSitesList`); none before it has a project. */
   readonly addresses?: ReactNode;
   readonly agents?: ReactNode;
   /** Persona, Tools and Vault (`MateHowItWorks`), where the Mate is reached. */
@@ -210,7 +210,7 @@ export function MatePageView(props: MatePageViewProps) {
 
       {props.addresses === undefined ? null : (
         <Section title="Addresses">
-          <Card size="rows">{props.addresses}</Card>
+          <Card size="sm">{props.addresses}</Card>
         </Section>
       )}
 

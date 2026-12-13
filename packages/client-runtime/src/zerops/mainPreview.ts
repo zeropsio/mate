@@ -48,6 +48,8 @@ export function mainPreviewSites(
 
 export const MAIN_PREVIEW_WORDS = {
   failed: ({ parts }: MainPreviewFailure) => `Main's preview of ${listWords(parts)} didn't build`,
+  /** A Mate whose runs report names no main's preview yet: nothing stable to open. */
+  none: "No main's preview yet",
   /** Where a project without a Stage runs its merged work. */
   runs: "Merged work runs on main's preview",
   /** What "Ask <Mate> to fix it" leaves in its Mate's composer. */
