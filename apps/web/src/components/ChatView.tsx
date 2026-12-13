@@ -5398,6 +5398,7 @@ function ConversationView(props: ChatViewProps) {
                     environmentId={threadRef.environmentId}
                     key={threadRef.environmentId}
                     mate={pageMateName ?? null}
+                    presentation="panel"
                     writable={reach.operate}
                   />
                 );

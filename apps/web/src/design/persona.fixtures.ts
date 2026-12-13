@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 
 import type { PersonaPanelBody } from "~/components/persona/PersonaPanel";
 
+import type mateStates from "./mate-persona.states";
 import type states from "./persona.states";
 
 export type PersonaPanelProps = ComponentProps<typeof PersonaPanelBody>;
@@ -70,9 +71,12 @@ const unchosen = {
   onManageTemplates: ignore,
   onReadOrgAgain: ignore,
   onSaveAsOrg: ignore,
+  onReadMateAgain: ignore,
+  unanswered: false,
   write: async () => null,
   writeWritten: async () => null,
   writable: true,
+  presentation: "panel",
 } satisfies PersonaPanelProps;
 
 const stale = { ...org, failure: "HQ stopped answering." };
@@ -104,6 +108,7 @@ export const personaFixtures = {
     org: { ...org, state: "failed", failure: "HQ did not answer in time.", templates: [] },
   },
   "mate-loading": { ...unchosen, reading: null },
+  unanswered: { ...unchosen, reading: null, unanswered: true },
   write: owner,
   fail: {
     ...saving,
@@ -133,3 +138,11 @@ export const personaFixtures = {
     },
   },
 } satisfies Record<(typeof states.states)[number]["id"], PersonaPanelProps>;
+
+/** The same page in Mate Settings' column, under the Mate (`mate-persona.flow.tsx`). */
+const settings = { ...unchosen, presentation: "page" } as const;
+export const matePersonaFixtures = {
+  default: settings,
+  kept: { ...settings, reading: { persona: reviewer, written: custom } },
+  read: { ...settings, reading: { persona: custom, written: custom }, writable: false },
+} satisfies Record<(typeof mateStates.states)[number]["id"], PersonaPanelProps>;

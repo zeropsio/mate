@@ -71,7 +71,7 @@ One word for each thing:
 - **helpers** — a Mate's own sub-agents; on a crew they are crewmates.
 - **persona** — how a Mate works and talks in every chat: a name and instructions its coding agents follow.
   It starts from a template, **from Zerops** or **{organization}'s**, or is written by hand. Persona is a page of
-  the Mate's side panel (its dial), never a control in the composer.
+  the Mate's side panel (its dial), never a control in the composer; Mate Settings draws the same page.
 - **Dev** — the personal phase: each Mate's own project with its Drafts, its changes' previews and its main's previews.
   Phases read Dev → Stage → Production.
 - **Draft** — its author's working revision, running at its own address, which anyone with access may open; only its

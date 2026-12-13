@@ -11,6 +11,7 @@
 import type { EnvironmentId, MatePersona } from "@t3tools/contracts";
 import { MATE_PERSONA_INSTRUCTIONS_MAX_LENGTH } from "@t3tools/contracts";
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
+import { mateFeedReadsAtom } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -24,6 +25,7 @@ import {
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { RightPanelPageEdge } from "~/components/RightPanelPage";
+import { useEnvironment } from "~/state/environments";
 import { Failure } from "~/components/ui/failure";
 import { Text } from "~/components/ui/text";
 import { askConfirm } from "~/confirmDialog";
@@ -123,16 +125,26 @@ const PERSONA_PAGE_WORDS = {
   readAgain: "Try again",
   writeFailed: "Couldn't save the persona:",
   deleteFailed: "Couldn't delete the persona:",
+  unanswered: (mate: MateName) => `${mateLeads(mate)} is not answering.`,
 } as const;
+
+/**
+ * Where the page stands: the conversation's side panel, under its head, or Mate Settings' column
+ * under the Mate, with a head of its own (as Tools does).
+ */
+export type PersonaPresentation = "panel" | "page";
 
 export function PersonaPanel(props: {
   readonly environmentId: EnvironmentId;
   readonly mate: MateName;
   /** Choosing and editing it are its operator's (`mateReach`): anyone else reads it. */
   readonly writable: boolean;
+  readonly presentation: PersonaPresentation;
 }) {
   const { environmentId, mate } = props;
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
+  const feeds = useAtomValue(mateFeedReadsAtom);
+  const connection = useEnvironment(environmentId)?.connection.phase;
   const org = useOrgPersonaTemplates();
   const templates = usePersonaTemplateSave();
   const navigate = useNavigate();
@@ -157,6 +169,9 @@ export function PersonaPanel(props: {
       mate={mate}
       onManageTemplates={() => void navigate({ to: "/settings/personas" })}
       onReadOrgAgain={org.retry}
+      onReadMateAgain={() => feeds?.retry({ family: "mateServerConfig", environmentId, input: {} })}
+      presentation={props.presentation}
+      unanswered={connection === "offline" || connection === "error"}
       onSaveAsOrg={templates.save}
       org={org}
       orgSave={templates.notice}
@@ -204,7 +219,11 @@ export function PersonaPanelBody(
     readonly onReadOrgAgain: () => void;
     /** Owners' and Admins' way to the organization's templates in Settings. */
     readonly onManageTemplates: () => void;
+    /** The Mate is not answering: until its settings are read, the page says so. */
+    readonly unanswered: boolean;
+    readonly onReadMateAgain: () => void;
     readonly writable: boolean;
+    readonly presentation: PersonaPresentation;
   },
 ) {
   const { mate, reading, org } = props;
@@ -283,150 +302,166 @@ export function PersonaPanelBody(
       <FailureLine message={failure.message} onRetry={failure.retry} />
     ) : null;
 
-  if (model.kind === "loading") {
-    return (
+  /**
+   * The page's frame: the panel scrolls it under the panel's head; in Settings the sub-page's
+   * trail heads it (`MateSettingsPage`).
+   */
+  const frame = (content: ReactNode, mark = "", edge: ReactNode = null) =>
+    props.presentation === "page" ? (
+      <div className="flex min-w-0 flex-col" data-persona-panel={mark} ref={rootRef}>
+        {edge}
+        {content}
+      </div>
+    ) : (
       <ScrollArea className="h-full">
-        <div className="flex w-full max-w-3xl flex-col px-4 pt-3 pb-8" data-persona-panel>
-          <RightPanelPageEdge>
-            <span className="flex size-4 items-center justify-center">
-              <Spinner size="sm" tone="muted" />
-            </span>
-          </RightPanelPageEdge>
+        {/* Starts where the page's head does, however wide the panel is. */}
+        <div
+          className="flex w-full max-w-3xl flex-col px-4 pt-3 pb-8"
+          data-persona-panel={mark}
+          ref={rootRef}
+        >
+          {edge === null ? null : <RightPanelPageEdge>{edge}</RightPanelPageEdge>}
+          {content}
         </div>
       </ScrollArea>
     );
+
+  if (model.kind === "loading") {
+    return props.unanswered
+      ? frame(
+          <Failure
+            action={
+              <InlineButton onClick={props.onReadMateAgain}>
+                {PERSONA_PAGE_WORDS.tryAgain}
+              </InlineButton>
+            }
+            cause={PERSONA_PAGE_WORDS.unanswered(mate)}
+            size="line"
+          />,
+          "unanswered",
+        )
+      : frame(
+          null,
+          "loading",
+          <span className="flex size-4 items-center justify-center">
+            <Spinner size="sm" tone="muted" />
+          </span>,
+        );
   }
 
   if (!props.writable) {
-    return (
-      <ScrollArea className="h-full">
-        <div className="flex w-full max-w-3xl flex-col px-4 pt-3 pb-8" data-persona-panel="read">
-          <ReadPersona mate={mate} persona={persona} summary={model.persona} />
-        </div>
-      </ScrollArea>
-    );
+    return frame(<ReadPersona mate={mate} persona={persona} summary={model.persona} />, "read");
   }
 
   const motion = moved ? "animate-rise-in motion-reduce:animate-run-fade" : undefined;
-  return (
-    <ScrollArea className="h-full">
-      {/* Starts where the page's head does, however wide the panel is. */}
-      <div
-        className="flex w-full max-w-3xl flex-col px-4 pt-3 pb-8"
-        data-persona-panel
-        ref={rootRef}
-      >
-        {view.kind === "editor" ? (
-          <div className={cn("flex flex-col gap-4", motion)} key={`editor:${String(view.session)}`}>
-            <div className="-ms-2">
-              <Button onClick={() => close(true)} size="sm" variant="ghost">
-                <ArrowLeftIcon aria-hidden="true" />
-                {PERSONA_PAGE_WORDS.back}
-              </Button>
-            </div>
-            <EditorHead mate={mate} model={model} start={view.start} />
-            <PersonaEditor
-              base={view.opening.base}
-              failure={failureAt("save") ?? failureAt("delete")}
-              initial={view.opening.draft}
-              mate={mate}
-              onCancel={() => close(true)}
-              onDelete={
-                view.start.kind === "kept" && model.kept !== null
-                  ? () => {
-                      if (model.kept !== null) void deleteKept(model.kept);
-                    }
-                  : undefined
-              }
-              onSave={(draft) => {
-                const read = personaFromOpening(view.opening.base, draft);
-                if (read.ok) void writing("save", read.persona);
-                return read.ok ? {} : read.errors;
-              }}
-              pending={pending === "save" || pending === "delete"}
-              replaces={(draft) =>
-                model.kept !== null &&
-                savingReplacesKept(view.start, view.opening.base, draft, model.kept)
-                  ? PERSONA_PAGE_WORDS.replacesKept(model.kept.name, mate)
-                  : null
-              }
-              saveLabel={view.opening.save}
-            />
+  return frame(
+    <>
+      {view.kind === "editor" ? (
+        <div className={cn("flex flex-col gap-4", motion)} key={`editor:${String(view.session)}`}>
+          <div className="-ms-2">
+            <Button onClick={() => close(true)} size="sm" variant="ghost">
+              <ArrowLeftIcon aria-hidden="true" />
+              {PERSONA_PAGE_WORDS.back}
+            </Button>
           </div>
-        ) : (
-          <div className={cn("flex flex-col gap-8", motion)} key="list">
-            <CurrentPersona
-              mate={mate}
-              model={model}
-              onEdit={() => open({ kind: "edit" })}
-              onNewer={() => open({ kind: "newer" })}
-              onRemove={() => void writing("remove", null)}
-              onSaveAsOrg={props.onSaveAsOrg}
-              onWriteOwn={() => open({ kind: "blank" }, WRITE_OWN_KEY)}
-              orgName={org.orgName}
-              orgSave={props.orgSave}
-              pending={pending}
-              persona={persona}
-              removeFailure={failureAt("remove")}
-            />
-            {model.kept === null ? null : (
-              <section className="flex flex-col gap-2" data-persona-group="written">
-                <SectionHeader level={3} title={PERSONA_WORDS.writtenFor(mate)} />
-                <Card variant="flat">
-                  <Row
-                    aria-disabled={pending !== null || undefined}
-                    data-persona-template={KEPT_KEY}
-                    lead={<PersonaMark icon={PenLineIcon} />}
-                    line={model.kept.instructions}
-                    onClick={() => open({ kind: "kept" }, KEPT_KEY)}
-                    pressable
-                    render={<button disabled={pending !== null} type="button" />}
-                    size="sm"
-                    title={model.kept.name}
-                  />
-                </Card>
-              </section>
-            )}
-            {model.groups.map((group) => (
-              <section
-                className="flex flex-col gap-2"
-                data-persona-group={group.key}
-                key={group.key}
-              >
-                <SectionHeader
-                  action={
-                    group.source === "org" && org.mayWrite ? (
-                      <Button onClick={props.onManageTemplates} size="sm" variant="ghost">
-                        {PERSONA_PAGE_WORDS.manage}
-                      </Button>
-                    ) : null
+          <EditorHead mate={mate} model={model} start={view.start} />
+          <PersonaEditor
+            base={view.opening.base}
+            failure={failureAt("save") ?? failureAt("delete")}
+            initial={view.opening.draft}
+            mate={mate}
+            onCancel={() => close(true)}
+            onDelete={
+              view.start.kind === "kept" && model.kept !== null
+                ? () => {
+                    if (model.kept !== null) void deleteKept(model.kept);
                   }
-                  level={3}
-                  title={group.title}
+                : undefined
+            }
+            onSave={(draft) => {
+              const read = personaFromOpening(view.opening.base, draft);
+              if (read.ok) void writing("save", read.persona);
+              return read.ok ? {} : read.errors;
+            }}
+            pending={pending === "save" || pending === "delete"}
+            replaces={(draft) =>
+              model.kept !== null &&
+              savingReplacesKept(view.start, view.opening.base, draft, model.kept)
+                ? PERSONA_PAGE_WORDS.replacesKept(model.kept.name, mate)
+                : null
+            }
+            saveLabel={view.opening.save}
+          />
+        </div>
+      ) : (
+        <div className={cn("flex flex-col gap-8", motion)} key="list">
+          <CurrentPersona
+            mate={mate}
+            model={model}
+            onEdit={() => open({ kind: "edit" })}
+            onNewer={() => open({ kind: "newer" })}
+            onRemove={() => void writing("remove", null)}
+            onSaveAsOrg={props.onSaveAsOrg}
+            onWriteOwn={() => open({ kind: "blank" }, WRITE_OWN_KEY)}
+            orgName={org.orgName}
+            orgSave={props.orgSave}
+            pending={pending}
+            persona={persona}
+            removeFailure={failureAt("remove")}
+          />
+          {model.kept === null ? null : (
+            <section className="flex flex-col gap-2" data-persona-group="written">
+              <SectionHeader level={3} title={PERSONA_WORDS.writtenFor(mate)} />
+              <Card variant="flat">
+                <Row
+                  aria-disabled={pending !== null || undefined}
+                  data-persona-template={KEPT_KEY}
+                  lead={<PersonaMark icon={PenLineIcon} />}
+                  line={model.kept.instructions}
+                  onClick={() => open({ kind: "kept" }, KEPT_KEY)}
+                  pressable
+                  render={<button disabled={pending !== null} type="button" />}
+                  size="sm"
+                  title={model.kept.name}
                 />
-                <TemplateList
-                  disabled={pending !== null}
-                  mayWrite={org.mayWrite}
-                  note={group.note}
-                  onOpen={(row) => open({ kind: "template", row }, row.key)}
-                  onReadAgain={props.onReadOrgAgain}
-                  orgName={org.orgName}
-                  rows={group.rows}
-                />
-                {group.note?.kind === "stale" ? (
-                  <p
-                    className="text-caption leading-4.5 text-muted-foreground"
-                    data-persona-group-note="stale"
-                  >
-                    {group.note.text}
-                  </p>
-                ) : null}
-              </section>
-            ))}
-          </div>
-        )}
-      </div>
-    </ScrollArea>
+              </Card>
+            </section>
+          )}
+          {model.groups.map((group) => (
+            <section className="flex flex-col gap-2" data-persona-group={group.key} key={group.key}>
+              <SectionHeader
+                action={
+                  group.source === "org" && org.mayWrite ? (
+                    <Button onClick={props.onManageTemplates} size="sm" variant="ghost">
+                      {PERSONA_PAGE_WORDS.manage}
+                    </Button>
+                  ) : null
+                }
+                level={3}
+                title={group.title}
+              />
+              <TemplateList
+                disabled={pending !== null}
+                mayWrite={org.mayWrite}
+                note={group.note}
+                onOpen={(row) => open({ kind: "template", row }, row.key)}
+                onReadAgain={props.onReadOrgAgain}
+                orgName={org.orgName}
+                rows={group.rows}
+              />
+              {group.note?.kind === "stale" ? (
+                <p
+                  className="text-caption leading-4.5 text-muted-foreground"
+                  data-persona-group-note="stale"
+                >
+                  {group.note.text}
+                </p>
+              ) : null}
+            </section>
+          ))}
+        </div>
+      )}
+    </>,
   );
 }
 
@@ -855,7 +890,7 @@ function EditorHead(props: {
   );
 }
 
-function PersonaEditor(props: {
+export function PersonaEditor(props: {
   readonly initial: PersonaDraft;
   /** What an unchanged save writes: its template is left once the text changes. */
   readonly base: MatePersona | null;

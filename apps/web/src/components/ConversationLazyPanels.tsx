@@ -36,11 +36,6 @@ export const ExpressPanel = appLazy(() =>
 export const MatePersonaPanel = appLazy(() =>
   import("./persona/PersonaPanel").then((module) => ({ default: module.PersonaPanel })),
 );
-export const MatePersonaSheet = appLazy(() =>
-  import("./persona/PersonaSheetView").then((module) => ({
-    default: module.ConnectedPersonaSheet,
-  })),
-);
 export const VaultPanelContainer = appLazy(() =>
   import("./zerops/vault/VaultPanelContainer").then((module) => ({
     default: module.VaultPanelContainer,

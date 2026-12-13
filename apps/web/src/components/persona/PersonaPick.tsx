@@ -1,14 +1,14 @@
 /**
  * A persona picked for someone other than the Mate (a crewmate): a quiet chip naming it, and under
- * it the Persona sheet's templates in a popover: None, the templates about the work ("What it
+ * it the Persona page's templates in a popover: None, the templates about the work ("What it
  * focuses on"), the organization's, then *Write your own…*, which turns the popover into the
- * Persona sheet's editor fields. The one in use carries a check. A template is taken with its reference,
+ * Persona page's editor. The one in use carries a check. A template is taken with its reference,
  * as the Mate's own persona keeps it; the templates about working with a person are not offered.
  */
 import type { MatePersona } from "@t3tools/contracts";
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
 import { CheckIcon, ChevronDownIcon, DramaIcon, PenLineIcon, type LucideIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -24,7 +24,7 @@ import {
   type OrgPersonaTemplatesInput,
   type PersonaTemplateRow,
 } from "./PersonaPanel.logic";
-import { PersonaEditorFields, type PersonaEditorState } from "./PersonaSheetView";
+import { PersonaEditor } from "./PersonaPanel";
 import { personaIcon } from "./personaIcon";
 
 export interface PersonaPickWords {
@@ -56,8 +56,7 @@ export function PersonaPick({
   readonly onPick: (persona: MatePersona | null) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [editor, setEditor] = useState<PersonaEditorState | null>(null);
-  const formId = useId();
+  const [editing, setEditing] = useState(false);
   const ref = persona?.template;
   const groups = personaTemplateGroups(PREMADE_PERSONA_TEMPLATES, org).filter(
     (group) => group.key !== "you" && group.rows.length > 0,
@@ -66,28 +65,15 @@ export function PersonaPick({
   const own = persona !== null && ref === undefined ? persona : null;
   const pick = (next: MatePersona | null) => {
     setOpen(false);
-    setEditor(null);
+    setEditing(false);
     onPick(next);
-  };
-  const write = () =>
-    setEditor({
-      kind: own === null ? "write" : "edit",
-      initial: own ?? { name: "", instructions: "" },
-      draft: own ?? { name: "", instructions: "" },
-      errors: {},
-    });
-  const save = () => {
-    if (editor === null) return;
-    const read = personaFromEditor(editor.draft);
-    if (read.ok) pick(read.persona);
-    else setEditor({ ...editor, errors: read.errors });
   };
 
   return (
     <Popover
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) setEditor(null);
+        if (!next) setEditing(false);
       }}
       open={open}
     >
@@ -107,23 +93,22 @@ export function PersonaPick({
         <ChevronDownIcon aria-hidden="true" />
       </PopoverTrigger>
       <PopoverPopup align="start" padding="compact" width="lg">
-        {editor !== null ? (
-          <div className="flex flex-col gap-3">
-            <PersonaEditorFields
-              editor={editor}
-              formId={formId}
-              onEdit={setEditor}
-              onSubmit={save}
-            />
-            <div className="flex justify-end gap-2">
-              <Button onClick={() => setEditor(null)} size="sm" variant="ghost">
-                Cancel
-              </Button>
-              <Button form={formId} size="sm" type="submit">
-                {own === null ? `Use for ${mateIn(name)}` : "Save"}
-              </Button>
-            </div>
-          </div>
+        {editing ? (
+          <PersonaEditor
+            base={own}
+            failure={null}
+            initial={own ?? { name: "", instructions: "" }}
+            mate={name}
+            onCancel={() => setEditing(false)}
+            onSave={(draft) => {
+              const read = personaFromEditor(draft);
+              if (read.ok) pick(read.persona);
+              return read.ok ? {} : read.errors;
+            }}
+            pending={false}
+            replaces={() => null}
+            saveLabel={own === null ? `Use for ${mateIn(name)}` : "Save"}
+          />
         ) : (
           <div className="flex flex-col gap-2" data-persona-pick>
             <Row
@@ -157,7 +142,7 @@ export function PersonaPick({
               aria-current={own === null ? undefined : "true"}
               lead={<PersonaMark icon={PenLineIcon} />}
               meta={own === null ? null : <CheckIcon aria-hidden="true" />}
-              onClick={write}
+              onClick={() => setEditing(true)}
               pressable
               render={<button type="button" />}
               size="sm"

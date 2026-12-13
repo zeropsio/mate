@@ -8,8 +8,8 @@ export type TemplateSaveNotice =
   | { readonly kind: "failed"; readonly message: string; readonly onCheck?: () => void };
 
 /**
- * Saves a persona's text as one of the organization's templates, the Persona page's and the
- * sheet's alike, and says where that save stands.
+ * Saves a persona's text as one of the organization's templates from the Persona page, and says
+ * where that save stands.
  */
 export function usePersonaTemplateSave() {
   const writer = usePersonaTemplateWriter();

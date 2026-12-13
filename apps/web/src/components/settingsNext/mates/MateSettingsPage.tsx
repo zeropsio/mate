@@ -17,7 +17,7 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { Suspense, type ReactElement } from "react";
 
-import { McpPanel, MatePersonaSheet } from "~/components/ConversationLazyPanels";
+import { McpPanel, MatePersonaPanel } from "~/components/ConversationLazyPanels";
 import { Card } from "~/components/ui/card";
 import { Loading } from "~/components/ui/loading";
 import { Section } from "~/components/ui/section";
@@ -334,11 +334,11 @@ function ExistingMatePage({
       sub === "persona" ? (
         controlsEnvironment === undefined ? null : (
           <Suspense fallback={<Loading label="Reading Persona" shape="lines" />}>
-            <MatePersonaSheet
-              automated={automatedKey !== undefined}
+            <MatePersonaPanel
               environmentId={controlsEnvironment}
               key={controlsEnvironment}
               mate={name}
+              presentation="page"
               writable={writable}
             />
           </Suspense>

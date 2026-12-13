@@ -1,7 +1,7 @@
 /**
- * The Persona page's model (the side panel's page) and the Persona sheet's (Mate Settings' page):
- * the persona the Mate follows and the one it keeps written, the templates it can start from, and
- * the settings write each press sends.
+ * The Persona page's model, in the side panel and in Mate Settings alike: the persona the Mate
+ * follows and the one it keeps written, the templates it can start from, and the settings write
+ * each press sends.
  *
  * A template is copied with a reference `{source, id, revision}`; any edit drops the reference, so
  * a persona that still carries one is an unedited copy, and only such a copy is offered its
@@ -24,7 +24,7 @@ import {
 
 export type PersonaTemplateSource = MatePersonaTemplateRef["source"];
 
-/** The organization's templates as the page and the sheet read them (`useOrgPersonaTemplates`). */
+/** The organization's templates as the page reads them (`useOrgPersonaTemplates`). */
 export interface OrgPersonaTemplatesInput {
   readonly state: "loading" | "ready" | "failed";
   /** Why the read failed, or why the list shown may be out of date; `null` while it holds. */
@@ -41,15 +41,6 @@ export type MateName = string | null;
 export const mateIn = (mate: MateName) => mate ?? "this Mate";
 /** The Mate starting one. */
 export const mateLeads = (mate: MateName) => mate ?? "This Mate";
-export const matePossessive = (mate: MateName) => {
-  const name = mateIn(mate);
-  return `${name}${name.endsWith("s") ? "’" : "’s"}`;
-};
-
-export const NO_PERSONA = "No persona";
-const NONE = "none";
-export const WRITTEN_PERSONA_KEY = "written";
-
 export interface PersonaTemplateRow {
   readonly key: string;
   readonly source: PersonaTemplateSource;
@@ -86,8 +77,6 @@ export const PERSONA_WORDS = {
   orgTemplates: (org: string | null) =>
     org === null ? "Your organization's templates" : `${org}'s templates`,
   writtenFor: (mate: MateName) => `Written for ${mateIn(mate)}`,
-  /** What no persona means: the line under "No persona". */
-  noneLine: (mate: MateName) => `${mateLeads(mate)} answers as its agent does`,
   noTemplates: "No templates yet",
   orgStale: (failure: string) => `This list may be out of date: ${failure}`,
   orgFailed: (org: string | null, cause: string) =>
@@ -174,26 +163,6 @@ export function personaFromTemplate(
   };
 }
 
-function orgPossessive(orgName: string | null) {
-  return orgName === null ? "Your organization’s" : `${orgName}’s`;
-}
-
-export interface PersonaRow {
-  readonly key: string;
-  readonly name: string;
-  readonly description?: string;
-  readonly persona: MatePersona | null;
-  readonly newer?: MatePersona;
-  readonly missing?: true;
-}
-
-interface PersonaGroup {
-  readonly key: PersonaTemplateGroup["key"];
-  readonly title: string;
-  readonly rows: readonly PersonaRow[];
-  readonly note: "loading" | "failed" | null;
-}
-
 /** The Mate's own written persona: `null` when none is written, absent on a Mate without the slot. */
 type WrittenPersona = ServerSettings["writtenPersona"];
 
@@ -201,129 +170,6 @@ type WrittenPersona = ServerSettings["writtenPersona"];
 export interface PersonaReading {
   readonly persona: MatePersona | null;
   readonly written: WrittenPersona;
-}
-
-export interface PersonaSheetInput {
-  readonly mate: MateName;
-  readonly automated: boolean;
-  readonly reading: PersonaReading | null;
-  readonly premade: readonly PremadePersonaTemplate[];
-  readonly org: OrgPersonaTemplatesInput;
-  readonly writable: boolean;
-}
-
-export function personaSheet({
-  mate,
-  automated,
-  reading,
-  premade,
-  org,
-  writable,
-}: PersonaSheetInput) {
-  const who = mateIn(mate);
-  const title = mate === null ? "Persona" : `${matePossessive(mate)} persona`;
-  const description = automated
-    ? `Every conversation with ${who} follows it, for everyone who writes to it.`
-    : `Every conversation with ${who} follows it, from its next message.`;
-  const active = reading?.persona ?? null;
-  const ref = active?.template;
-  const kept = reading?.written ?? null;
-  const written =
-    active !== null && ref === undefined
-      ? active
-      : kept === null
-        ? null
-        : { name: kept.name, instructions: kept.instructions };
-  const activeKey =
-    active === null ? NONE : ref === undefined ? WRITTEN_PERSONA_KEY : `${ref.source}:${ref.id}`;
-  const none: PersonaRow = {
-    key: NONE,
-    name: NO_PERSONA,
-    description: PERSONA_WORDS.noneLine(mate),
-    persona: null,
-  };
-  const own: PersonaRow | null =
-    written === null ? null : { key: WRITTEN_PERSONA_KEY, name: written.name, persona: written };
-  const [you, work, organization] = personaTemplateGroups(premade, org, ref);
-  const groups = [
-    { ...organization, title: orgPossessive(org.orgName) },
-    { ...you, title: "With you" },
-    { ...work, title: "On the work" },
-  ];
-  const templateInUse = groups.flatMap((group) => group.rows).find((row) => row.current !== null);
-  const sourceContainsActive = templateInUse !== undefined;
-  const missingActive =
-    active !== null &&
-    ref !== undefined &&
-    !sourceContainsActive &&
-    (ref.source === "premade" || (org.state === "ready" && org.failure === null));
-  return {
-    title,
-    description,
-    activeKey: reading === null ? null : activeKey,
-    none,
-    own,
-    canSaveAsTemplate:
-      writable &&
-      org.mayWrite &&
-      org.state === "ready" &&
-      org.failure === null &&
-      org.templates.length < ORG_PERSONA_TEMPLATES_MAX,
-    saveAsTemplate: `Save as ${orgPossessive(org.orgName)} template`,
-    orgUnread: `${orgPossessive(org.orgName)} templates could not be read.`,
-    losesTextOnSwitch: switchLosesText(active, reading?.written, templateInUse),
-    groups: groups.flatMap((group): PersonaGroup[] => {
-      const isOrg = group.key === "org";
-      const rows = group.rows.map(({ key, source, template }): PersonaRow => {
-        const candidate = personaFromTemplate(source, template);
-        if (key !== activeKey || active === null || ref === undefined)
-          return {
-            key,
-            name: template.name,
-            description: template.description,
-            persona: candidate,
-          };
-        return {
-          key,
-          name: active.name,
-          description: template.description,
-          persona: active,
-          ...(ref.revision < template.revision && { newer: candidate }),
-        };
-      });
-      const missingHere =
-        active !== null &&
-        ref !== undefined &&
-        !sourceContainsActive &&
-        (ref.source === "org" ? isOrg : group.key === "you");
-      if (missingHere) {
-        rows.unshift({
-          key: activeKey,
-          name: active.name,
-          persona: active,
-          ...(missingActive && {
-            missing: true,
-            description: isOrg
-              ? `No longer in ${orgPossessive(org.orgName)} templates`
-              : "No longer in the built-in templates",
-          }),
-        });
-      }
-      const note = isOrg && org.state !== "ready" ? org.state : null;
-      if (isOrg && rows.length === 0 && note === null) return [];
-      return [
-        {
-          key: group.key,
-          rows,
-          note,
-          title:
-            isOrg && org.state === "ready" && org.failure !== null
-              ? `${group.title} · could not be refreshed`
-              : group.title,
-        },
-      ];
-    }),
-  };
 }
 
 export interface PersonaDraft {
@@ -391,20 +237,6 @@ export function writtenPersonaWrite(
   return {
     personaPatch: ownInUse ? { writtenPersona: text, persona: text } : { writtenPersona: text },
   };
-}
-
-/** A switch away from `persona` loses its text unless a template or the written persona keeps it. */
-function switchLosesText(
-  persona: MatePersona | null,
-  written: WrittenPersona,
-  templateInUse: PersonaTemplateRow | undefined,
-): boolean {
-  return (
-    persona !== null &&
-    !(written != null && samePersona(persona, written)) &&
-    (templateInUse === undefined ||
-      !samePersona(persona, personaFromTemplate(templateInUse.source, templateInUse.template)))
-  );
 }
 
 /** Whether the Mate shows the persona a write sent: the write is done only once it does. */
