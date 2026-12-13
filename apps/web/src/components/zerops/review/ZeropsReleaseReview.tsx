@@ -64,6 +64,7 @@ import { Badge } from "~/components/ui/badge";
 import { Chip } from "~/components/ui/chip";
 import { cn } from "~/lib/utils";
 import {
+  LINK_WORDS,
   PLACE_STOP,
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
@@ -1041,16 +1042,22 @@ function ReleaseSheet(props: {
       : { name: failedStep.name, service: props.failedService, reason: process.cause };
   const presses = props.presses(stopped);
   const onPress = (press: ProcessPress) => props.onPress(press, stopped);
-  const title = RELEASE_SHEET_WORDS.title(
-    props.rollback === true ? "rollback" : "release",
-    props.tag,
-    props.outcome,
-  );
+  // Nothing to release: the next release has no version yet and moves production nowhere.
+  const nothing = props.alone !== undefined && props.rollback !== true;
+  const title = nothing
+    ? LINK_WORDS.next
+    : RELEASE_SHEET_WORDS.title(
+        props.rollback === true ? "rollback" : "release",
+        props.tag,
+        props.outcome,
+      );
   return (
     <WorkCardSheet
       {...ProjectWays(props.project)}
       lead={
-        props.replaces.kind === "release" ? <RunsThen version={props.replaces.tag} /> : undefined
+        !nothing && props.replaces.kind === "release" ? (
+          <RunsThen version={props.replaces.tag} />
+        ) : undefined
       }
       sites={props.sites}
       card={
