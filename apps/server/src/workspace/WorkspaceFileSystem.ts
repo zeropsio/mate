@@ -18,15 +18,23 @@ import type {
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 
 import * as WorkspaceEntries from "./WorkspaceEntries.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
 
 const PROJECT_READ_FILE_MAX_BYTES = 1024 * 1024;
+// A workspace is an sshfs mount of its service: while the service is stopped or its link stalls,
+// every call on the mount, a realpath included, holds a libuv pool thread until the kernel answers,
+// and no timeout or interruption frees it. The pool has four threads and also resolves host names,
+// so a read takes one of two lanes and the reader stops waiting after ten seconds.
+const FILE_READ_LANES = 2;
+const FILE_READ_TIMEOUT = "10 seconds";
 
 export class WorkspaceFileSystemOperationError extends Schema.TaggedError<WorkspaceFileSystemOperationError>()(
   "WorkspaceFileSystemOperationError",
@@ -167,14 +175,22 @@ export const make = Effect.gen(function* () {
   const workspacePaths = yield* WorkspacePaths.WorkspacePaths;
   const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
 
-  const readFile: WorkspaceFileSystem["Service"]["readFile"] = Effect.fn(
-    "WorkspaceFileSystem.readFile",
-  )(function* (input) {
-    const target = yield* workspacePaths.resolveRelativePathWithinRoot({
-      workspaceRoot: input.cwd,
-      relativePath: input.relativePath,
-    });
+  const readLanes = yield* Semaphore.make(FILE_READ_LANES);
 
+  // The read runs detached, so one its reader stopped waiting for keeps its lane until the kernel
+  // answers.
+  const inReadLane = <A, E>(read: Effect.Effect<A, E>) =>
+    Effect.uninterruptibleMask((restore) =>
+      restore(readLanes.take(1)).pipe(
+        Effect.andThen(Effect.forkDetach(Effect.ensuring(read, readLanes.release(1)))),
+        Effect.flatMap((fiber) => restore(Fiber.join(fiber))),
+      ),
+    ).pipe(Effect.timeout(FILE_READ_TIMEOUT));
+
+  const readWithinRoot = Effect.fnUntraced(function* (
+    input: ProjectReadFileInput,
+    target: { readonly absolutePath: string; readonly relativePath: string },
+  ) {
     const realWorkspaceRoot = yield* Effect.tryPromise({
       try: () => NodeFSP.realpath(input.cwd),
       catch: (cause) =>
@@ -227,7 +243,10 @@ export const make = Effect.gen(function* () {
 
     return yield* Effect.acquireUseRelease(
       Effect.tryPromise({
-        try: () => NodeFSP.open(realTargetPath, "r"),
+        // A non-blocking open returns at once on a FIFO, which stat then refuses: a blocking one
+        // would hold its read lane until a writer came.
+        try: () =>
+          NodeFSP.open(realTargetPath, NodeFS.constants.O_RDONLY | NodeFS.constants.O_NONBLOCK),
         catch: (cause) =>
           new WorkspaceFileSystemOperationError({
             workspaceRoot: input.cwd,
@@ -311,6 +330,30 @@ export const make = Effect.gen(function* () {
               cause,
             }),
         }),
+    );
+  });
+
+  const readFile: WorkspaceFileSystem["Service"]["readFile"] = Effect.fn(
+    "WorkspaceFileSystem.readFile",
+  )(function* (input) {
+    const target = yield* workspacePaths.resolveRelativePathWithinRoot({
+      workspaceRoot: input.cwd,
+      relativePath: input.relativePath,
+    });
+    return yield* inReadLane(readWithinRoot(input, target)).pipe(
+      Effect.catchTags({
+        TimeoutError: (cause) =>
+          Effect.fail(
+            new WorkspaceFileSystemOperationError({
+              workspaceRoot: input.cwd,
+              relativePath: input.relativePath,
+              resolvedPath: target.absolutePath,
+              operationPath: target.absolutePath,
+              operation: "read",
+              cause,
+            }),
+          ),
+      }),
     );
   });
 
