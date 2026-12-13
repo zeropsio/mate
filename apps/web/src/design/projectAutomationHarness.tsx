@@ -434,7 +434,7 @@ const LARK_CREWS: ReadonlyArray<TakeCrew> = [
     name: "Check crew",
     line: { kind: "give", off: null, need: null },
     current: true,
-    held: "appdev is on Draft #7",
+    held: "appdev is on Draft #7's work",
     meter: "plan",
   },
 ];

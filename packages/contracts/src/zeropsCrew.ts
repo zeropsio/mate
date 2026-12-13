@@ -523,6 +523,18 @@ export const CrewUpNext = Schema.Struct({
 export type CrewUpNext = typeof CrewUpNext.Type;
 
 /**
+ * A task that waited up next and could not start when its crew's turn came, so the crew dropped
+ * it: when, and where its start came from (`CrewUpNext`'s `from` and `ask`). The card pressed says
+ * so in place, with what stops it now, until a start is given again.
+ */
+export const CrewMissedTurn = Schema.Struct({
+  at: IsoDateTime,
+  from: Schema.optionalKey(CrewRunFrom),
+  ask: Schema.optionalKey(TrimmedNonEmptyString),
+});
+export type CrewMissedTurn = typeof CrewMissedTurn.Type;
+
+/**
  * How one of a Mate's crews holds a Board task taken on the Mate: its run works it (or gets its
  * copies to), or its start waits up next behind another crew.
  */
@@ -799,6 +811,8 @@ export const CrewSnapshot = Schema.Struct({
   starting: Schema.optionalKey(CrewRunStarting),
   /** A run Start recorded while another crew of the Mate works, which begins once none does. */
   upNext: Schema.optionalKey(CrewUpNext),
+  /** The start up next that could not start when its turn came; absent while none, and from an older server. */
+  missedTurn: Schema.optionalKey(CrewMissedTurn),
   attention: Schema.Array(CrewAttention),
   operations: Schema.optional(Schema.Array(CrewOperation)),
   /** Where a writer's copy may live (the crewmate editor's *Service*); empty where crew mode is off. */

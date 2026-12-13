@@ -101,6 +101,7 @@ export function CrewRunChangeCard({
   copies = null,
   removed = false,
   upNext = null,
+  missed = false,
   held = null,
   putOff = null,
   pick,
@@ -128,6 +129,8 @@ export function CrewRunChangeCard({
   readonly removed?: boolean | undefined;
   /** Its start waits up next for another crew's turn, behind that crew where the Mate names it. */
   readonly upNext?: { readonly behind: string | null } | null | undefined;
+  /** Its start waited up next and could not begin when its turn came. */
+  readonly missed?: boolean | undefined;
   /** Why its start waits on the Mate, in the crew's words (`crewStartHeld`). */
   readonly held?: CrewStartHeld | null | undefined;
   /** The reader put the proposal off, in the words of how. */
@@ -154,6 +157,7 @@ export function CrewRunChangeCard({
         you: frame.you,
         removed,
         upNext,
+        missed,
         held,
         putOff,
         pick,
@@ -175,6 +179,7 @@ export function CrewRunChangeCard({
       removed,
       taskWays,
       upNext,
+      missed,
       held,
     ],
   );

@@ -573,7 +573,9 @@ export const landsVerdict = (
     return {
       lands,
       refusal:
-        draft === undefined ? `${host} isn't on main` : `${host} is on Draft #${draft.number}`,
+        draft === undefined
+          ? `${host} isn't on main`
+          : `${host} is on Draft #${draft.number}'s work`,
     };
   }
   return { lands, refusal: null };
@@ -1542,8 +1544,9 @@ export const heldBoardTasks = (state: CrewState): ReadonlyArray<readonly [string
 /**
  * HQ stopped the Board task or put it back on the Board: the crew holds it no more. A run that
  * works it is stopped as a person's Stop stops it, a start still getting its copies too; a start
- * up next for it is dropped. A run already finishing ends on its own, and a task the crew does
- * not hold, or no longer holds (HQ telling its stop again), changes nothing.
+ * up next for it is dropped, and a turn it missed forgotten. A run already finishing ends on its
+ * own, and a task the crew does not hold, or no longer holds (HQ telling its stop again), changes
+ * nothing.
  */
 export const boardTaskStopped = (b: Builder, task: string): void => {
   const starting = b.state.starting;
@@ -1555,6 +1558,7 @@ export const boardTaskStopped = (b: Builder, task: string): void => {
   if (b.state.upNext?.press.from?.task === task) {
     b.emit({ _tag: "UpNextUpdated", upNext: null });
   }
+  if (b.state.missedTurn?.from?.task === task) b.emit({ _tag: "TurnMissed", missed: null });
 };
 
 /**

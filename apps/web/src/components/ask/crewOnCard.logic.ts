@@ -124,6 +124,11 @@ export interface CrewOnCardInput {
    */
   readonly upNext?: { readonly behind: string | null } | null | undefined;
   /**
+   * Its start waited up next and could not begin when its turn came, so the crew dropped it: what
+   * holds it now is said as its turn having come.
+   */
+  readonly missed?: boolean | undefined;
+  /**
    * Why its start cannot begin until the Mate acts, in the crew's words (`crewStartHeld`): a
    * builder's dev service off main, known before any press, or the crew's last work in no Draft
    * yet; absent for none.
@@ -597,9 +602,14 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
   // Draft): the crew's words, and one press that asks the Mate from here. Nothing else starts it.
   const heldBack = run === null || run.phase === "proposed" || run.phase === "refused";
   if (input.held != null && heldBack && copies === null && !input.pressed) {
-    const offer = proposal === null ? null : proposed(proposal, false);
+    // The held words say where it stands: no second line of where it would build.
+    const offer = proposal === null ? null : proposed({ ...proposal, where: null }, false);
     const { held } = input;
     const ship = crewShipAskPress(input.mateName);
+    const why = crewNamingTheMate(
+      held.kind === "offMain" ? crewLandingRefusal(held.refusal) : held.refusal,
+      input.mateName,
+    );
     return {
       ...(offer ?? {
         ...base(run?.crewName ?? ""),
@@ -611,10 +621,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
       // The crew's words name "your Mate": the card names the Mate.
       notice: {
         tone: "held",
-        words: crewNamingTheMate(
-          held.kind === "offMain" ? crewLandingRefusal(held.refusal) : held.refusal,
-          input.mateName,
-        ),
+        words: input.missed === true ? CREW_TASK_WORDS.turnCame(why) : why,
         face: null,
       },
       presses:
@@ -637,7 +644,13 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
                   },
             ]
           : NO_PRESSES,
-      word: CREW_TASK_WORDS.heldBackWord,
+      // Its folded row's word: that its turn came, else what holds it.
+      word:
+        input.missed === true
+          ? CREW_TASK_WORDS.turnCameWord
+          : held.kind === "offMain"
+            ? why.replace(/\.$/u, "")
+            : CREW_TASK_WORDS.heldBackWord,
     };
   }
   const started = run !== null && run.phase !== "proposed";

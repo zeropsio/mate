@@ -33,6 +33,7 @@ import type {
   HostRecord,
   LeadRecord,
   MemberRecord,
+  MissedTurn,
   NoteSubject,
   PendingEffect,
   RunRecord,
@@ -91,6 +92,8 @@ export type CrewDomainEventDraft =
   | { readonly _tag: "RunStartUpdated"; readonly starting: StartingRun | null }
   /** A start given while another crew worked waits (`upNext`), or went or was dropped (`null`). */
   | { readonly _tag: "UpNextUpdated"; readonly upNext: UpNext | null }
+  /** A start up next could not start when its turn came (`missed`), or a start was given (`null`). */
+  | { readonly _tag: "TurnMissed"; readonly missed: MissedTurn | null }
   | { readonly _tag: "RunStarted"; readonly run: RunRecord }
   /** The conversation that set the crew up waits while it starts; `null`: it goes on. */
   | { readonly _tag: "HoldUpdated"; readonly holding: ConversationId | null }
@@ -168,6 +171,7 @@ const CREW_EVENT_TAGS: ReadonlySet<string> = new Set<CrewEventTag>([
   "TaskUpdated",
   "RunStartUpdated",
   "UpNextUpdated",
+  "TurnMissed",
   "RunStarted",
   "HoldUpdated",
   "RunUpdated",

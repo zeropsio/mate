@@ -43,7 +43,7 @@ export type TakeMenu =
 /**
  * Why a crew cannot be given a task now, in a few words; `null` where it can. A start the Mate would
  * refuse (its builder's dev service is not on main) says the Mate's own words ("appdev is on Draft
- * #39"); its Crew tab adds the ask that clears it.
+ * #39's work"); its Crew tab adds the ask that clears it.
  */
 const offOf = (crew: TakeCrew): string | null => {
   if (!crew.current) return CREW_WORDS.takeOff.reading;

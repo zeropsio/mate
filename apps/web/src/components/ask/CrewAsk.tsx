@@ -280,8 +280,9 @@ function CrewAskCard({
         seated: (follows?.members.length ?? 0) > 0,
       }) === "written" && crewTabShown,
   });
-  // The crew this card made stands, its start never taken: it is offered as any standing crew is.
-  const made = hold.kind === "made" && step.kind !== "setup";
+  // The crew this card made stands, its start never taken (or dropped when its turn came): it is
+  // offered as any standing crew is.
+  const made = (hold.kind === "made" || hold.kind === "missed") && step.kind !== "setup";
   const offers =
     made ||
     (hold.kind === "offer" &&
@@ -509,6 +510,7 @@ function CrewAskCard({
       // A task whose report names a crew that is gone: its card outlives the crew.
       removed={taken.removed}
       upNext={hold.kind === "upNext" ? { behind: hold.behind } : null}
+      missed={hold.kind === "missed"}
       putOff={hold.kind === "offer" && step.kind === "told" ? step.words : null}
       // A task taken from the Board keeps its own title; a chat's is its goal's first words.
       title={chapter?.title ?? goal.title}

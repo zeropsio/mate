@@ -201,7 +201,10 @@ export function crewAskCrewOf(
 /** A crew of the Mate as a task's card reads it: its feed's snapshot, by its id. */
 export interface CrewRunChoice {
   readonly crewId: string;
-  readonly snapshot: Pick<CrewSnapshot, "status" | "crew" | "run" | "starting" | "upNext"> | null;
+  readonly snapshot: Pick<
+    CrewSnapshot,
+    "status" | "crew" | "run" | "starting" | "upNext" | "missedTurn"
+  > | null;
 }
 
 /** The crew a crew-run card is for (`crewRunCrewOf`). */
@@ -235,6 +238,12 @@ export type CrewTaskCardHold =
    */
   | { readonly kind: "upNext"; readonly crewId: string; readonly behind: string | null }
   /**
+   * One of the Mate's crews had the card's start up next, and when its turn came the start could
+   * not begin, so the crew dropped it (`CrewSnapshot.missedTurn`): the card offers that crew again
+   * and says so, never a fresh offer.
+   */
+  | { readonly kind: "missed"; readonly crewId: string }
+  /**
    * The crew the card created stands, with no run, start or report naming the card: its start
    * never took, so the crew is a standing crew the card offers (Start with it), never Create again.
    */
@@ -245,7 +254,8 @@ export type CrewTaskCardHold =
 /**
  * What holds a task's card: a start up next that names it, else a start that names it, else a run
  * that names it and is not the run its report already ended (a new run on what was left follows
- * the card again), else its end report, else the crew it created, else nothing. A crew with a task
+ * the card again), else its end report, else a turn it missed, else the crew it created, else
+ * nothing. A crew with a task
  * cannot be removed, so a card taken with no report always still has its crew.
  */
 export function crewTaskCardHold(
@@ -262,6 +272,8 @@ export function crewTaskCardHold(
   if (runs !== undefined && (report === null || runs.snapshot?.run?.id !== report.run))
     return { kind: "taken", crewId: runs.crewId };
   if (report !== null) return { kind: "ended", crewId: report.crew ?? runs?.crewId ?? null };
+  const missed = crews.find(({ snapshot }) => snapshot?.missedTurn?.ask === key);
+  if (missed !== undefined) return { kind: "missed", crewId: missed.crewId };
   const made = crews.find(
     ({ snapshot }) => snapshot?.status === "applied" && snapshot.crew?.ask === key,
   );

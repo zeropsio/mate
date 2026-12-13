@@ -80,6 +80,8 @@ export interface CrewTaskCardState {
   readonly held?: CrewStartHeld;
   /** Its start waits up next, behind the crew whose turn it is. */
   readonly upNext?: { readonly behind: string | null };
+  /** Its start waited up next and could not begin when its turn came. */
+  readonly missed?: boolean;
   /** The Mate's crews to pick among, where the card cannot tell which the task is for. */
   readonly pick?: ReadonlyArray<{ readonly crewId: string; readonly name: string }>;
   /** Its Board task's press and ways, the card being that task's one card in its chapter. */
@@ -114,6 +116,7 @@ function crewOf(state: CrewTaskCardState, frame: CrewTaskFrame): CrewOnCard | nu
     removed: state.removed ?? false,
     held: state.held ?? null,
     upNext: state.upNext ?? null,
+    missed: state.missed ?? false,
     putOff: state.putOff ?? null,
     pick: state.pick,
     endedWhen: state.endedWhen ?? null,

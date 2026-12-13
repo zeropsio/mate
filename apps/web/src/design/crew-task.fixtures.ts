@@ -409,6 +409,8 @@ export const UNSHIPPED =
 
 /** The crew's word, before any press, that a builder's dev service is off main. */
 export const OFF_MAIN = "appdev isn't on main";
+/** A builder's dev service the Mate left on a Draft's branch as it shipped the last crew's work. */
+export const ON_DRAFT = "appdev is on Draft #12's work";
 
 /** The card's states the Crew tab and the side panel stand beside. */
 export const CARD = {

@@ -77,6 +77,12 @@ export default {
       label: "A standing crew whose dev service is off main: Ask the Mate to move it",
     },
     {
+      id: "missed-turn",
+      group: "Started",
+      label:
+        "Its start up next could not begin when its turn came: why, and Ask the Mate to move it",
+    },
+    {
       id: "unshipped",
       group: "Started",
       label: "Refused on main, the crew's last work in no Draft: Ask the Mate to ship it",

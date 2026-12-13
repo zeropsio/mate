@@ -23,6 +23,7 @@ import {
   SITES,
   TASK,
   OFF_MAIN,
+  ON_DRAFT,
   UNSHIPPED,
   WRITTEN,
   changeOf,
@@ -109,6 +110,14 @@ export default defineFlow(states, {
     ),
     unshipped: scene(
       { proposal: PROPOSALS.standing, held: { kind: "unshipped", refusal: UNSHIPPED } },
+      { said: SAID.standing },
+    ),
+    "missed-turn": scene(
+      {
+        proposal: { ...PROPOSALS.standing, where: "Builds on main, not on Draft · Add search" },
+        held: { kind: "offMain", refusal: ON_DRAFT },
+        missed: true,
+      },
       { said: SAID.standing },
     ),
     "off-main": scene(

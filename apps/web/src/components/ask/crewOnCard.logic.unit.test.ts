@@ -484,3 +484,65 @@ it("AK-UPNEXT: A task's card whose start waits up next says it waits its turn be
     true,
   ]);
 });
+
+/** A standing crew offered for a task on main while the Mate has a Draft open. */
+const DOCS_CREW: CrewProposal = {
+  name: "Search crew",
+  kind: "use",
+  atWork: false,
+  seats: [
+    { handle: "nell", name: "Nell", tint: "violet", kind: "lead", state: "idle" },
+    { handle: "theo", name: "Theo", tint: "sky", kind: "writer", state: "idle" },
+  ],
+  you: null,
+  jobs: null,
+  held: null,
+  where: "Builds on main, not on Draft · Add a contributors line",
+  missing: [],
+  signIns: [],
+  mateName: "Fen",
+  acts: true,
+};
+
+/** Its card while a builder's dev service stands on Draft #12's work. */
+const offMainCard = (missed: boolean) =>
+  crewOnCard({
+    proposal: DOCS_CREW,
+    pressed: false,
+    copies: null,
+    run: null,
+    short: null,
+    removed: false,
+    missed,
+    held: { kind: "offMain", refusal: "appdev is on Draft #12's work" },
+    endedWhen: null,
+    mateName: "Fen",
+  });
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |         words: input.missed === true ? CREW_TASK_WORDS.turnCame(why) : why, →         words: why,
+it("AK-MISSEDTURN: A task whose start waited up next and could not begin when its turn came says on its card that its turn came and why it couldn't start, with the one press that clears it; breaks: the card falls back to a fresh offer of the crew, and nothing says the task waited and its turn came", () => {
+  const card = offMainCard(true);
+  expect({
+    says: card?.notice?.words,
+    presses: (card?.presses ?? []).map((press) => `${press.act.kind}:${press.label}`),
+  }).toEqual({
+    says: "Its turn came, but it couldn't start: appdev is on Draft #12's work.",
+    presses: ["move:Ask Fen to move it"],
+  });
+});
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |     const offer = proposal === null ? null : proposed({ ...proposal, where: null }, false); →     const offer = proposal === null ? null : proposed(proposal, false);
+it("AK-HELDONELINE: A start held until the Mate acts says why in one line, with no line beside it of where the task would build; breaks: the card says a dev service is on a Draft and beside it that the task builds on main, not on that Draft", () => {
+  expect(offMainCard(false)?.notes).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crews.ts |   if (missed !== undefined) return { kind: "missed", crewId: missed.crewId }; →   if (missed !== undefined) return { kind: "offer" };
+it("AK-MISSEDHOLD: A card whose start up next the crew dropped when its turn came is held by that crew as a turn it missed, never offered afresh, until a start is given again; breaks: with several crews the card asks which crew to pick, as if nothing had waited", () => {
+  const missed = crewSnapshotFixture({
+    missedTurn: { at: "2026-12-13T11:07:00.000Z", ask: "card-c" },
+  });
+  expect([
+    crewTaskCardHold([{ crewId: "docs", snapshot: missed }], "card-c", null),
+    crewTaskCardHold([{ crewId: "docs", snapshot: crewSnapshotFixture() }], "card-c", null).kind,
+  ]).toEqual([{ kind: "missed", crewId: "docs" }, "offer"]);
+});

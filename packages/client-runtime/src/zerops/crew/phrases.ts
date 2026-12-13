@@ -1158,6 +1158,10 @@ export const CREW_TASK_WORDS = {
   /** Its start waits up next for another crew's turn, which the Mate names where it can. */
   waitsBehind: (crew: string | null) =>
     crew === null ? "Waits its turn behind the crew at work." : `Waits its turn behind ${crew}.`,
+  /** Its start waited up next and could not begin when its turn came, for what still holds it. */
+  turnCame: (why: string) =>
+    `Its turn came, but it couldn't start: ${why.charAt(0).toLowerCase()}${why.slice(1)}`,
+  turnCameWord: "Couldn't start at its turn",
   /** Its builders' copies of the code, while they are made: the card's progress. */
   settingUp: "Setting up",
   copyStep: (builder: string, index: number, total: number) =>

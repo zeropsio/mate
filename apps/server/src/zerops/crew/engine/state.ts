@@ -458,6 +458,17 @@ export interface UpNext {
 }
 
 /**
+ * A start up next that could not start when its turn came, and was dropped: when, and where it came
+ * from (the card pressed, its conversation and Board task), so that card says so in place until a
+ * start is given again.
+ */
+export interface MissedTurn {
+  readonly at: number;
+  readonly ask?: string;
+  readonly from?: Extract<CrewCommand, { readonly _tag: "start" }>["from"];
+}
+
+/**
  * A wake the lead was given, by its key; the lead's next run serves it: a piece to review, a
  * crewmate's question, the run's planned work all landed (`finish`), or the run with nothing
  * planned and nothing under way (`plan`); the last two are about no task.
@@ -706,6 +717,8 @@ export interface CrewState {
   readonly starting: StartingRun | null;
   /** A start given while another of the Mate's crews worked: it goes once none does. */
   readonly upNext: UpNext | null;
+  /** The last start up next that could not start when its turn came, until a start is given. */
+  readonly missedTurn: MissedTurn | null;
   /** The conversation that set the crew up, whose queue waits while the crew starts. */
   readonly holding: ConversationId | null;
   readonly lead: LeadRecord;
@@ -764,6 +777,7 @@ export const initialCrewState = (ownerId: ConversationId): CrewState => ({
   run: null,
   starting: null,
   upNext: null,
+  missedTurn: null,
   holding: null,
   lead: EMPTY_LEAD,
   claims: {},

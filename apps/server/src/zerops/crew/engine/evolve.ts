@@ -214,6 +214,8 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
       return { ...state, starting: event.starting };
     case "UpNextUpdated":
       return { ...state, upNext: event.upNext };
+    case "TurnMissed":
+      return { ...state, missedTurn: event.missed };
     case "RunStarted":
       return { ...state, run: event.run, starting: null };
     case "RunUpdated": {

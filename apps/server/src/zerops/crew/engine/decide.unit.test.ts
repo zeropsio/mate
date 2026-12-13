@@ -4436,6 +4436,47 @@ it("CD165: A task up next that can no longer start when its crew's turn comes is
   ]).toEqual([null, true]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |         ...(ask === undefined ? {} : { ask }), →         ...{},
+it("CD-MISSEDTURN: A task up next whose turn came while its builder's dev service stood on an open Draft's branch is dropped, and the crew's frame names its card as a turn it missed until a start is given again; breaks: its card falls back to a fresh offer, and nothing says it waited, its turn came and it could not start", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("builder")));
+  const from = { conversationId: "mate-thread", task: "board-7" };
+  w.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, goal: "Add a contributors line", ask: "card-c", from },
+      door: { refusal: null },
+      otherAtWork: true,
+    },
+    OTHER,
+  );
+  w.tell(
+    {
+      _tag: "YourTurn",
+      branches: { appdev: "contributors-line" },
+      changes: [
+        {
+          number: 12,
+          repos: [],
+          title: "Contributors line",
+          state: "open",
+          branch: "contributors-line",
+        },
+      ],
+    },
+    { kind: "engine" },
+  );
+  const turn = [w.state.upNext, w.state.run];
+  const missed = crewSnapshotOf(w.state, VIEW).missedTurn;
+  w.press({ _tag: "start", ...OPTIONS, goal: "Add a contributors line", ask: "card-c", from });
+  expect([turn, missed?.ask, missed?.from?.task, w.state.missedTurn]).toEqual([
+    [null, null],
+    "card-c",
+    "board-7",
+    null,
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | state.upNext?.press.from?.task, → undefined,
 it("CD171: A crew holds the Board task its start up next is for as waiting, then its run's as worked while it works, and none once the run stopped; breaks: the Mate also works a task a crew was given, in its main conversation", () => {
   const w = new CrewWorld();

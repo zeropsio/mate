@@ -135,7 +135,8 @@ const waitUpNext = (b: Builder, press: StartPress): void => {
 
 /**
  * None of the Mate's other crews works any more: the start up next goes as the person who gave
- * it. One that can no longer start is dropped, and the crew notes why.
+ * it. One that can no longer start is dropped, the crew notes why, and keeps that its turn came
+ * (`missedTurn`), so the card it came from says so in place rather than offering it afresh.
  */
 export const upNextGoes = (b: Builder): void => {
   const upNext = b.state.upNext;
@@ -149,6 +150,15 @@ export const upNextGoes = (b: Builder): void => {
       _tag: "ErrorNoted",
       text: `The task up next did not start: ${error.detail ?? error.reason}`,
       about: "crew",
+    });
+    const { ask, from } = upNext.press;
+    b.emit({
+      _tag: "TurnMissed",
+      missed: {
+        at: b.now,
+        ...(ask === undefined ? {} : { ask }),
+        ...(from === undefined ? {} : { from }),
+      },
     });
   }
 };
@@ -230,6 +240,8 @@ export const pressed = (
         throw new Rejected("invalid-definition", "the crew home is unreadable");
       return saveHome(b, home, press.apply);
     case "start":
+      // A start given again: the turn it missed is behind it, whether it waits or starts.
+      if (b.state.missedTurn !== null) b.emit({ _tag: "TurnMissed", missed: null });
       if (otherAtWork !== undefined) return waitUpNext(b, press);
       // Started at once, it is no longer up next.
       if (b.state.upNext !== null) b.emit({ _tag: "UpNextUpdated", upNext: null });

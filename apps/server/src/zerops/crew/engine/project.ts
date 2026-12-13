@@ -691,6 +691,17 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
             ...(view.behind === undefined ? {} : { behind: view.behind }),
           },
         };
+  const missed = state.missedTurn;
+  const missedTurn =
+    missed === null
+      ? {}
+      : {
+          missedTurn: {
+            at: iso(missed.at),
+            ...(missed.ask === undefined ? {} : { ask: missed.ask }),
+            ...(missed.from === undefined ? {} : { from: missed.from }),
+          },
+        };
   if (applied === null) {
     return {
       ...CREW_OFF_SNAPSHOT,
@@ -711,6 +722,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
     crewId,
     crews: view.crews,
     ...upNext,
+    ...missedTurn,
     status: "applied",
     seq: state.headSeq,
     revision,
