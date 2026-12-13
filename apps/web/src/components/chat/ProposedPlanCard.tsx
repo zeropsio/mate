@@ -214,37 +214,42 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
 
         <Dialog open={!watching && isSaveDialogOpen} onOpenChange={setIsSaveDialogOpen}>
           <DialogPopup className="max-w-xl">
-            <DialogHeader>
-              <DialogTitle>Save plan to workspace</DialogTitle>
-              <DialogDescription>
-                Enter a path relative to <code>{workspaceRoot ?? "the workspace"}</code>.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogPanel>
-              <label htmlFor={savePathInputId} className="grid gap-1.5">
-                <span className="text-caption font-medium text-foreground">Workspace path</span>
-                <Input
-                  id={savePathInputId}
-                  value={savePath}
-                  onChange={(event) => setSavePath(event.target.value)}
-                  placeholder={downloadFilename}
-                  spellCheck={false}
-                  disabled={isSavingToWorkspace}
-                />
-              </label>
-            </DialogPanel>
-            <DialogFooter>
-              <Button variant="secondary" size="sm" onClick={() => setIsSaveDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => void handleSaveToWorkspace()}
-                disabled={isSavingToWorkspace}
-              >
-                {isSavingToWorkspace ? "Saving…" : "Save"}
-              </Button>
-            </DialogFooter>
+            {/* Enter in the path saves, as Save does. */}
+            <form
+              className="flex min-h-0 flex-col"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!isSavingToWorkspace) handleSaveToWorkspace();
+              }}
+            >
+              <DialogHeader>
+                <DialogTitle>Save plan to workspace</DialogTitle>
+                <DialogDescription>
+                  Enter a path relative to <code>{workspaceRoot ?? "the workspace"}</code>.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogPanel>
+                <label htmlFor={savePathInputId} className="grid gap-1.5">
+                  <span className="text-caption font-medium text-foreground">Workspace path</span>
+                  <Input
+                    id={savePathInputId}
+                    value={savePath}
+                    onChange={(event) => setSavePath(event.target.value)}
+                    placeholder={downloadFilename}
+                    spellCheck={false}
+                    disabled={isSavingToWorkspace}
+                  />
+                </label>
+              </DialogPanel>
+              <DialogFooter>
+                <Button variant="secondary" size="sm" onClick={() => setIsSaveDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" disabled={isSavingToWorkspace}>
+                  {isSavingToWorkspace ? "Saving…" : "Save"}
+                </Button>
+              </DialogFooter>
+            </form>
           </DialogPopup>
         </Dialog>
       </div>
