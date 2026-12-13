@@ -26,7 +26,8 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 
 import { cn } from "../../lib/utils";
-import { ensureLocalApi } from "../../localApi";
+import { askConfirm } from "../../confirmDialog";
+import { sigkillAsk } from "./sigkillAsk";
 import { resolveAndPersistPreferredEditor } from "../../editorPreferences";
 import { agoWords, elapsedWords } from "@t3tools/shared/timeWords";
 import { getRelativeTimeState } from "../../timestampFormat";
@@ -883,10 +884,7 @@ export function DiagnosticsSettingsPanel() {
       if (signal === "SIGKILL") {
         let confirmed = false;
         try {
-          confirmed = await ensureLocalApi().dialogs.confirm(
-            `Send SIGKILL to process ${pid}? This cannot be handled by the process.`,
-            { variant: "destructive" },
-          );
+          confirmed = await askConfirm(sigkillAsk(pid));
         } catch (error) {
           clearSignaling();
           toastManager.add({

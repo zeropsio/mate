@@ -1,6 +1,5 @@
-import type { ConfirmDialogOptions, ContextMenuItem, LocalApi } from "@t3tools/contracts";
+import type { ContextMenuItem, LocalApi } from "@t3tools/contracts";
 
-import { requestConfirmDialog } from "./confirmDialog";
 import { dismissContextMenu, showContextMenuFallback } from "./contextMenuFallback";
 import { readBrowserClientSettings, writeBrowserClientSettings } from "./clientPersistenceStorage";
 
@@ -8,11 +7,6 @@ let cachedApi: LocalApi | undefined;
 
 function createBrowserLocalApi(): LocalApi {
   return {
-    dialogs: {
-      confirm: async (message, options?: ConfirmDialogOptions) => {
-        return requestConfirmDialog(message, options) ?? false;
-      },
-    },
     shell: {
       openExternal: async (url) => {
         if (window.desktopBridge) {

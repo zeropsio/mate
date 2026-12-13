@@ -31,7 +31,7 @@ import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
 import * as Schema from "effect/Schema";
 import { useCallback, useState } from "react";
 
-import { requestConfirmDialog } from "../confirmDialog";
+import { askConfirm } from "../confirmDialog";
 import { zeropsCommands } from "../state/zeropsCommands";
 import { useAtomCommand } from "../state/use-atom-command";
 
@@ -62,12 +62,12 @@ export function useAgentSignOut(environmentId: EnvironmentId | null): UseAgentSi
   const signOut = useCallback(
     (agentId: ZeropsAgentId) => {
       if (environmentId === null) return;
-      const confirmed = requestConfirmDialog(
-        `Sign ${ZEROPS_AGENT_NAMES[agentId]} out of this project? Work running in its sessions stops now; the sessions themselves stay.`,
-        { variant: "destructive" },
-      );
-      if (confirmed === undefined) return;
-      void confirmed.then((ok) => {
+      void askConfirm({
+        title: `Sign ${ZEROPS_AGENT_NAMES[agentId]} out of this project?`,
+        description: "Work running in its sessions stops now; the sessions themselves stay.",
+        confirm: "Sign out",
+        tone: "destructive",
+      }).then((ok) => {
         if (!ok) return;
         setErrors((current) => {
           if (!current.has(agentId)) return current;

@@ -4,7 +4,7 @@ import type { ExecutionEnvironmentDescriptor, EnvironmentId } from "@t3tools/con
 import { useState } from "react";
 
 import type { ZeropsMenuAction } from "~/components/zerops/ZeropsProjectMenu";
-import { requestConfirmDialog } from "~/confirmDialog";
+import { askConfirm } from "~/confirmDialog";
 import { useEnvironment } from "~/state/environments";
 import { mateUpdateQuestion, NEWEST_MATE_VERSION } from "~/zerops/mateUpdate";
 import { useMateUpdate } from "~/zerops/useMateUpdate";
@@ -129,7 +129,7 @@ export function useMateLead({
     const offer = mateUpdateOffer(latest);
     if (offer === null) return;
     const restart = offer.restart;
-    const confirmed = await requestConfirmDialog(mateUpdateQuestion(name, offer.mate, restart));
+    const confirmed = await askConfirm(mateUpdateQuestion(name, offer.mate, restart));
     if (confirmed) {
       update.update(offer.mate ?? (restart?.zcp ? offer.name : NEWEST_MATE_VERSION), restart);
     }

@@ -88,7 +88,7 @@ import { buildThreadRouteParams } from "../../../threadRoutes";
 import { crewTaskCardOf } from "../../chat/conversationCards.logic";
 import { useShowCrewTask } from "./useShowCrewTask";
 
-import { requestConfirmDialog } from "../../../confirmDialog";
+import { askConfirm } from "../../../confirmDialog";
 import type { CrewTabView } from "../../../zerops/crew/crewTab";
 import { crewmateSeated, withMember } from "../../../zerops/crew/crewHome";
 import { useCrewCommand, useMateCrewmates } from "../../../zerops/crew/useCrewCommand";
@@ -472,10 +472,11 @@ export function CrewSectionHost({
           : null;
     if (
       confirm !== null &&
-      !(await requestConfirmDialog(
-        confirm,
-        dropped.length > 0 ? { variant: "destructive" } : undefined,
-      ))
+      !(await askConfirm({
+        title: confirm,
+        confirm: "Remove",
+        tone: dropped.length > 0 ? "destructive" : "primary",
+      }))
     )
       return;
     if (!created || !standing.has(handle)) {
@@ -499,8 +500,10 @@ export function CrewSectionHost({
       return;
     }
     if (dropsWork || commands.lastFailure()?.reason !== "unlanded-commits") return;
-    const drop = await requestConfirmDialog(crewRemoveUnlandedConfirm(name, mateName), {
-      variant: "destructive",
+    const drop = await askConfirm({
+      title: crewRemoveUnlandedConfirm(name, mateName),
+      confirm: "Drop and remove",
+      tone: "destructive",
     });
     if (!drop) return;
     if (

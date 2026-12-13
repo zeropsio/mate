@@ -3,19 +3,11 @@
  * stands, and *Delete* where the tier itself dropped it. Deleting is irreversible and a person's
  * act alone, so it asks first.
  */
+import { ConfirmDialog } from "~/components/ConfirmDialog";
 import type { StopTierStop } from "@t3tools/client-runtime/zerops/flow";
 import { useState } from "react";
 
 import { useDeleteService } from "../../zerops/deleteService";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { Text } from "~/components/ui/text";
 import { List } from "~/components/ui/list";
@@ -78,34 +70,19 @@ export function StopTierStops({
           </li>
         ))}
       </List>
-      <AlertDialog
+      <ConfirmDialog
         onOpenChange={(open) => {
           if (!open) setAsking(null);
         }}
         open={asking !== null}
-      >
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete {asking?.hostname}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Zerops deletes {asking?.hostname} and everything it holds. You can’t undo this. Its
-              tier no longer declares it; only a change that declares it again brings a new one
-              back.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="secondary" />}>Cancel</AlertDialogClose>
-            <Button
-              onClick={() => {
-                if (asking !== null) confirm(asking);
-              }}
-              variant="destructive"
-            >
-              Delete {asking?.hostname}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+        title={`Delete ${asking?.hostname}?`}
+        description={`Zerops deletes ${asking?.hostname} and everything it holds. You can’t undo this. Its tier no longer declares it; only a change that declares it again brings a new one back.`}
+        confirm={`Delete ${asking?.hostname}`}
+        tone="destructive"
+        onConfirm={() => {
+          if (asking !== null) confirm(asking);
+        }}
+      />
     </>
   );
 }

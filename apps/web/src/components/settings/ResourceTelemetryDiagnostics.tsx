@@ -42,7 +42,8 @@ import {
   useResourceTelemetryHistory,
 } from "../../lib/resourceTelemetryState";
 import { cn } from "../../lib/utils";
-import { ensureLocalApi } from "../../localApi";
+import { askConfirm } from "../../confirmDialog";
+import { sigkillAsk } from "./sigkillAsk";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { compactAgoParts } from "@t3tools/shared/timeWords";
@@ -902,10 +903,7 @@ export function ResourceTelemetryDiagnostics({ environmentId }: { environmentId:
       if (signal === "SIGKILL") {
         let confirmed = false;
         try {
-          confirmed = await ensureLocalApi().dialogs.confirm(
-            `Send SIGKILL to process ${process.identity.pid}? This cannot be handled by the process.`,
-            { variant: "destructive" },
-          );
+          confirmed = await askConfirm(sigkillAsk(process.identity.pid));
         } catch (error) {
           clearSignaling();
           toastManager.add({

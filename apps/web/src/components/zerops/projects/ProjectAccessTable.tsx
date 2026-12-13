@@ -13,21 +13,13 @@
  * A pure view: the table (`@t3tools/client-runtime/zerops/accessTable`) and what is being changed arrive; each choice
  * goes back to the caller, which writes it.
  */
+import { ConfirmDialog } from "~/components/ConfirmDialog";
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon, EyeOffIcon, MoreHorizontalIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useIsMobile } from "~/hooks/useMediaQuery";
 
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "../../ui/alert-dialog";
 import { Badge } from "../../ui/badge";
 import { Button } from "../../ui/button";
 import { Collapsible, CollapsibleTrigger } from "../../ui/collapsible";
@@ -205,34 +197,23 @@ export function ProjectAccessTable({
           <AddAccess adding={adding} candidates={addable.candidates} onAdd={addable.onAdd} />
         </span>
       )}
-      <AlertDialog
+      <ConfirmDialog
         onOpenChange={(open) => {
           if (!open) setAsking(null);
         }}
         open={asking !== null}
-      >
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{lower.title}</AlertDialogTitle>
-            <AlertDialogDescription>{lower.description}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="secondary" />}>Cancel</AlertDialogClose>
-            <Button
-              onClick={() => {
-                if (asking !== null) {
-                  if (asking.column === null) onEverywhere?.(asking.row, asking.choice);
-                  else onCell?.(asking.row, asking.column, asking.choice);
-                }
-                setAsking(null);
-              }}
-              variant="destructive"
-            >
-              Give it up
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+        title={lower.title}
+        description={lower.description}
+        confirm="Give it up"
+        tone="destructive"
+        onConfirm={() => {
+          if (asking !== null) {
+            if (asking.column === null) onEverywhere?.(asking.row, asking.choice);
+            else onCell?.(asking.row, asking.column, asking.choice);
+          }
+          setAsking(null);
+        }}
+      />
     </section>
   );
 }

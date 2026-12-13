@@ -273,26 +273,17 @@ export interface DesktopBridge {
   onUpdateState: (listener: (state: DesktopUpdateState) => void) => () => void;
 }
 
-export type ConfirmDialogVariant = "default" | "destructive";
-
-export interface ConfirmDialogOptions {
-  readonly variant?: ConfirmDialogVariant;
-}
-
 /**
  * APIs bound to the local app shell, not to any particular backend environment.
  *
  * These capabilities describe the desktop/browser host that the user is
- * currently running: dialogs, external-link opening, context menus, and
+ * currently running: external-link opening, context menus, and
  * app-level settings/config access. They must not be used as a proxy for
  * "whatever environment the user is targeting", because in a multi-environment
  * world the local shell and a selected backend environment are distinct
  * concepts.
  */
 export interface LocalApi {
-  dialogs: {
-    confirm: (message: string, options?: ConfirmDialogOptions) => Promise<boolean>;
-  };
   shell: {
     openExternal: (url: string) => Promise<void>;
   };

@@ -1,4 +1,5 @@
 import { ArchiveIcon, ArchiveX, ChevronRightIcon, SettingsIcon } from "lucide-react";
+import { ConfirmDialog } from "~/components/ConfirmDialog";
 import { NotificationSettings } from "./NotificationSettings";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -49,7 +50,8 @@ import { expressLabNote } from "../express/expressGate.logic";
 import { useExpressGate } from "../express/useExpressGate";
 import { useThreadActions } from "../../hooks/useThreadActions";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
-import { ensureLocalApi, readLocalApi } from "../../localApi";
+import { askConfirm } from "../../confirmDialog";
+import { readLocalApi } from "../../localApi";
 import { isMacPlatform } from "../../lib/utils";
 import { primaryServerObservabilityAtom } from "../../state/server";
 import { useProjects } from "../../state/entities";
@@ -91,15 +93,6 @@ import {
   NumberFieldIncrement,
   NumberFieldInput,
 } from "../ui/number-field";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "../ui/alert-dialog";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Slider } from "../ui/slider";
 import { Switch } from "../ui/switch";
@@ -270,7 +263,7 @@ function AboutVersionSection() {
       setIsUpdateActionPending(true);
       let confirmed = false;
       try {
-        confirmed = await ensureLocalApi().dialogs.confirm(
+        confirmed = await askConfirm(
           getDesktopUpdateInstallConfirmationMessage(
             updateState ?? { availableVersion: null, downloadedVersion: null },
           ),
@@ -490,13 +483,12 @@ export function useSettingsRestore(onRestored?: () => void) {
 
   const restoreDefaults = useCallback(async () => {
     if (changedSettingLabels.length === 0) return;
-    const api = readLocalApi();
-    const confirmed = await (api ?? ensureLocalApi()).dialogs.confirm(
-      ["Restore default settings?", `This will reset: ${changedSettingLabels.join(", ")}.`].join(
-        "\n",
-      ),
-      { variant: "destructive" },
-    );
+    const confirmed = await askConfirm({
+      title: "Restore default settings?",
+      description: `This will reset: ${changedSettingLabels.join(", ")}.`,
+      confirm: "Restore defaults",
+      tone: "destructive",
+    });
     if (!confirmed) return;
 
     // The stored scheme is re-read after the confirmation dialog: another tab
@@ -1394,25 +1386,16 @@ function TokenStreamingWarningDialog({
   onUseParagraphs: () => void;
 }) {
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogPopup>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Token by token is a worse experience</AlertDialogTitle>
-          <AlertDialogDescription>
-            Token streaming repaints the message on every delta. It is slower, harder to read, and
-            costs more CPU on every connected device. This mode stays only for backwards
-            compatibility. Use paragraph streaming instead.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <Button variant="ghost" className="sm:mr-auto" onClick={onConfirm}>
-            Use token by token
-          </Button>
-          <AlertDialogClose render={<Button variant="secondary" />}>Cancel</AlertDialogClose>
-          <Button onClick={onUseParagraphs}>Use paragraphs</Button>
-        </AlertDialogFooter>
-      </AlertDialogPopup>
-    </AlertDialog>
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Token by token is a worse experience"
+      description="Token streaming repaints the message on every delta. It is slower, harder to read, and costs more CPU on every connected device. This mode stays only for backwards compatibility. Use paragraph streaming instead."
+      confirm="Use paragraphs"
+      tone="primary"
+      onConfirm={onUseParagraphs}
+      aside={{ label: "Use token by token", onPress: onConfirm }}
+    />
   );
 }
 

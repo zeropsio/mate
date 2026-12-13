@@ -1,4 +1,4 @@
-import { readLocalApi } from "~/localApi";
+import { askConfirm } from "~/confirmDialog";
 
 let pendingConfirmations = 0;
 
@@ -16,23 +16,24 @@ export function isTerminalCloseConfirmPending(): boolean {
 export async function confirmTerminalClose(
   labels: readonly [string, ...string[]],
 ): Promise<boolean> {
-  const localApi = readLocalApi();
-  if (!localApi) return true;
   pendingConfirmations += 1;
   try {
-    return await localApi.dialogs.confirm(
+    return await askConfirm(
       labels.length === 1
-        ? [
-            `Close terminal "${labels[0]}"?`,
-            "This stops the running process and clears its history.",
-          ].join("\n")
-        : [
-            `Close ${labels.length} terminals?`,
-            `This stops their running processes and clears their histories: ${labels
+        ? {
+            title: `Close terminal "${labels[0]}"?`,
+            description: "This stops the running process and clears its history.",
+            confirm: "Close terminal",
+            tone: "destructive",
+          }
+        : {
+            title: `Close ${labels.length} terminals?`,
+            description: `This stops their running processes and clears their histories: ${labels
               .map((label) => `"${label}"`)
               .join(", ")}.`,
-          ].join("\n"),
-      { variant: "destructive" },
+            confirm: "Close terminals",
+            tone: "destructive",
+          },
     );
   } catch {
     return false;

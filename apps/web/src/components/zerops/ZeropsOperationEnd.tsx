@@ -1,15 +1,7 @@
 /** The End of an operation HQ offers it on, asked once more before it is sent. */
+import { ConfirmDialog } from "~/components/ConfirmDialog";
 import { useState } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { operationEndWords } from "./ZeropsOperationEnd.logic";
 
@@ -31,27 +23,15 @@ export function ZeropsOperationEndDialog({
 }) {
   const words = operationEndWords(kind, name);
   return (
-    <AlertDialog onOpenChange={onOpenChange} open={open}>
-      <AlertDialogPopup>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{words.title}</AlertDialogTitle>
-          <AlertDialogDescription>{words.description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="secondary" />}>Cancel</AlertDialogClose>
-          <Button
-            onClick={() => {
-              onOpenChange(false);
-              onEnd();
-            }}
-            type="button"
-            variant="destructive"
-          >
-            End it
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogPopup>
-    </AlertDialog>
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={words.title}
+      description={words.description}
+      confirm="End it"
+      tone="destructive"
+      onConfirm={onEnd}
+    />
   );
 }
 

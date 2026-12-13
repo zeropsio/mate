@@ -25,7 +25,7 @@ import { mateLoginRows, type MateLoginRow } from "@t3tools/client-runtime/zerops
 import * as Schema from "effect/Schema";
 import { useCallback, useState } from "react";
 
-import { requestConfirmDialog } from "../confirmDialog";
+import { askConfirm, type ConfirmAsk } from "../confirmDialog";
 import { zeropsCommands } from "../state/zeropsCommands";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useCrewsOfMate } from "./crew/useCrew";
@@ -84,12 +84,10 @@ export function useMateLogins(environmentId: EnvironmentId | null): UseMateLogin
   const confirmThen = useCallback(
     (
       login: MateLoginRow,
-      question: string,
+      question: ConfirmAsk,
       action: () => Promise<Awaited<ReturnType<typeof runRemove>>>,
     ) => {
-      const confirmed = requestConfirmDialog(question, { variant: "destructive" });
-      if (confirmed === undefined) return;
-      void confirmed.then((ok) => {
+      void askConfirm(question).then((ok) => {
         if (!ok) return;
         setErrors((current) => {
           if (!current.has(login.id)) return current;
@@ -118,7 +116,12 @@ export function useMateLogins(environmentId: EnvironmentId | null): UseMateLogin
       if (environmentId === null) return;
       confirmThen(
         login,
-        `Sign ${login.title} out of this project? Work running on it stops now; its sessions stay.`,
+        {
+          title: `Sign ${login.title} out of this project?`,
+          description: "Work running on it stops now; its sessions stay.",
+          confirm: "Sign out",
+          tone: "destructive",
+        },
         () => runSignOut({ environmentId, input: { agentId: login.agent, loginId: login.id } }),
       );
     },
@@ -134,7 +137,12 @@ export function useMateLogins(environmentId: EnvironmentId | null): UseMateLogin
           : ` ${login.crewmates.join(", ")} run${oneOrMany(login.crewmates.length, "s", "")} on it and will need another login.`;
       confirmThen(
         login,
-        `Remove ${login.title} from this project? It is signed out and its ${login.kind === "apiKey" ? "key" : "sign-in"} is deleted.${crewmates}`,
+        {
+          title: `Remove ${login.title} from this project?`,
+          description: `It is signed out and its ${login.kind === "apiKey" ? "key" : "sign-in"} is deleted.${crewmates}`,
+          confirm: "Remove",
+          tone: "destructive",
+        },
         () => runRemove({ environmentId, input: { id: login.id } }),
       );
     },

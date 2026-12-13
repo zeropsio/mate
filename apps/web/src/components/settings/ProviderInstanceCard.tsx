@@ -1,5 +1,6 @@
 "use client";
 
+import { ConfirmDialog } from "~/components/ConfirmDialog";
 import {
   AlertTriangleIcon,
   ArrowUpCircleIcon,
@@ -31,15 +32,6 @@ import { cn } from "../../lib/utils";
 import { CopyLine } from "../ui/copy-line";
 import { normalizeProviderAccentColor } from "../../providerInstances";
 import { PanelBar } from "../ui/panel-bar";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "../ui/alert-dialog";
 import { Spinner } from "../ui/spinner";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -627,28 +619,15 @@ export function ProviderInstanceCard({
             <TooltipPopup side="top">Delete instance</TooltipPopup>
           </Tooltip>
           {/* Its settings go with it — sign-in, environment, models — and nothing brings them back. */}
-          <AlertDialog open={deleting} onOpenChange={setDeleting}>
-            <AlertDialogPopup>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete {displayName}?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Its settings go with it, and it can't be brought back.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogClose render={<Button variant="secondary" />}>Cancel</AlertDialogClose>
-                <Button
-                  variant="destructive"
-                  onClick={() => {
-                    setDeleting(false);
-                    onDelete();
-                  }}
-                >
-                  Delete instance
-                </Button>
-              </AlertDialogFooter>
-            </AlertDialogPopup>
-          </AlertDialog>
+          <ConfirmDialog
+            open={deleting}
+            onOpenChange={setDeleting}
+            title={`Delete ${displayName}?`}
+            description="Its settings go with it, and it can't be brought back."
+            confirm="Delete instance"
+            tone="destructive"
+            onConfirm={onDelete}
+          />
         </span>
       ) : null}
     </>

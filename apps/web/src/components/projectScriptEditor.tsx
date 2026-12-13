@@ -3,6 +3,7 @@ import type {
   ProjectScriptIcon,
   ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
+import { ConfirmDialog } from "~/components/ConfirmDialog";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -24,15 +25,6 @@ import {
 } from "~/lib/projectScriptKeybindings";
 import { commandForProjectScript, nextProjectScriptId } from "~/projectScripts";
 import { scriptKeybindingKeydown } from "./projectScriptEditor.logic";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "./ui/alert-dialog";
 import { Button } from "./ui/button";
 import {
   Dialog,
@@ -334,28 +326,19 @@ export function ProjectScriptEditorDialog({
         </DialogPopup>
       </Dialog>
 
-      <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete action "{name}"?</AlertDialogTitle>
-            <AlertDialogDescription>This action cannot be undone.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="secondary" />}>Cancel</AlertDialogClose>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                if (!request?.scriptId) return;
-                setDeleteConfirmOpen(false);
-                onClose();
-                onDelete(request.scriptId);
-              }}
-            >
-              Delete action
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        onOpenChange={setDeleteConfirmOpen}
+        title={`Delete action "${name}"?`}
+        description="This action cannot be undone."
+        confirm="Delete action"
+        tone="destructive"
+        onConfirm={() => {
+          if (!request?.scriptId) return;
+          onClose();
+          onDelete(request.scriptId);
+        }}
+      />
     </>
   );
 }

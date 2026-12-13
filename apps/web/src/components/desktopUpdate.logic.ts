@@ -1,5 +1,7 @@
 import type { DesktopUpdateActionResult, DesktopUpdateState } from "@t3tools/contracts";
 
+import type { ConfirmAsk } from "../confirmDialog";
+
 type DesktopUpdateButtonAction = "download" | "install" | "none";
 
 const DESKTOP_RELEASE_TAG_URL = "https://github.com/pingdotgg/t3code/releases/tag";
@@ -94,9 +96,14 @@ export function getDesktopUpdateButtonTooltip(state: DesktopUpdateState): string
 
 export function getDesktopUpdateInstallConfirmationMessage(
   state: Pick<DesktopUpdateState, "availableVersion" | "downloadedVersion">,
-): string {
+): ConfirmAsk {
   const version = state.downloadedVersion ?? state.availableVersion;
-  return `Install update${version ? ` ${version}` : ""} and restart Zerops Mate?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.`;
+  return {
+    title: `Install update${version ? ` ${version}` : ""} and restart Zerops Mate?`,
+    description: "Any running tasks will be interrupted. Make sure you're ready before continuing.",
+    confirm: "Install and restart",
+    tone: "primary",
+  };
 }
 
 export function getDesktopUpdateActionError(result: DesktopUpdateActionResult): string | null {

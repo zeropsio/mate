@@ -11,6 +11,7 @@
  * for HQ's answer and says a refusal under it; the change's row under their name says how it goes
  * (`AccessOperationRow`). A person Zerops names no account of can't be changed from here.
  */
+import { ConfirmDialog } from "~/components/ConfirmDialog";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { AccessOperationRow as AccessOperation } from "@t3tools/client-runtime/data";
 import type { OrgMembership } from "@t3tools/client-runtime/zerops/teamRoles";
@@ -18,15 +19,6 @@ import { mayChangeAccess } from "@t3tools/client-runtime/zerops/projectAccess";
 import { Trash2Icon } from "lucide-react";
 import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { PageHeader } from "../ui/page-header";
 import { PersonAvatar } from "../zerops/primitives";
@@ -327,55 +319,33 @@ function TeamMemberView({
         </>
       ) : null}
 
-      <AlertDialog onOpenChange={setAskingRemove} open={askingRemove}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {end === "withdraw"
-                ? `Withdraw ${person.name}'s invitation?`
-                : `Remove ${person.name} from ${organizationName}?`}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {end === "withdraw"
-                ? "Their invitation link stops working."
-                : "They lose access to every project here, and their Mates stay in the organization."}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="secondary" />}>Cancel</AlertDialogClose>
-            <Button
-              onClick={() => {
-                setAskingRemove(false);
-                removal.press(() => actions?.remove() ?? Promise.resolve(), onRemoved);
-              }}
-              variant="destructive"
-            >
-              {end === "withdraw" ? "Withdraw" : "Remove"}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        onOpenChange={setAskingRemove}
+        open={askingRemove}
+        title={
+          end === "withdraw"
+            ? `Withdraw ${person.name}'s invitation?`
+            : `Remove ${person.name} from ${organizationName}?`
+        }
+        description={
+          end === "withdraw"
+            ? "Their invitation link stops working."
+            : "They lose access to every project here, and their Mates stay in the organization."
+        }
+        confirm={end === "withdraw" ? "Withdraw" : "Remove"}
+        tone="destructive"
+        onConfirm={() => removal.press(() => actions?.remove() ?? Promise.resolve(), onRemoved)}
+      />
 
-      <AlertDialog onOpenChange={setAskingSelf} open={askingSelf}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{selfWords.title}</AlertDialogTitle>
-            <AlertDialogDescription>{selfWords.description}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="secondary" />}>Cancel</AlertDialogClose>
-            <Button
-              onClick={() => {
-                setAskingSelf(false);
-                saveAccess();
-              }}
-              variant="destructive"
-            >
-              Give it up
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        onOpenChange={setAskingSelf}
+        open={askingSelf}
+        title={selfWords.title}
+        description={selfWords.description}
+        confirm="Give it up"
+        tone="destructive"
+        onConfirm={saveAccess}
+      />
     </div>
   );
 }

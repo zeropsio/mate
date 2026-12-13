@@ -32,7 +32,7 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Row } from "../ui/row";
 import { Text } from "~/components/ui/text";
-import { requestConfirmDialog } from "~/confirmDialog";
+import { askConfirm } from "~/confirmDialog";
 
 /**
  * How OpenCode runs, each one line: its free models, chosen or not, and the model providers it
@@ -248,9 +248,11 @@ export function OpenCodeProviderKeyRow({
             <Button
               disabled={disabled || pending}
               onClick={() => {
-                void requestConfirmDialog(`Remove the ${provider.name} key from OpenCode?`, {
-                  variant: "destructive",
-                })?.then((confirmed) => {
+                void askConfirm({
+                  title: `Remove the ${provider.name} key from OpenCode?`,
+                  confirm: "Remove key",
+                  tone: "destructive",
+                }).then((confirmed) => {
                   if (confirmed) run(false, onRemove);
                 });
               }}

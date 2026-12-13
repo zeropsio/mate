@@ -1,21 +1,32 @@
-import type { ConfirmDialogOptions, ConfirmDialogVariant } from "@t3tools/contracts";
+/**
+ * The one way the app asks before an action (census class 11): a title that is the question, an
+ * optional line on what follows, a button named for the act, and its tone. `askConfirm` asks from
+ * code and answers whether the person went ahead; `ConfirmDialog` (components/ConfirmDialog.tsx)
+ * asks from a component that holds the open state; both draw the same dialog. The dialog primitive
+ * itself is refused anywhere else by the `confirm-owner` lint.
+ */
+
+/** What a confirmation asks. */
+export interface ConfirmAsk {
+  /** The question, ending in "?". */
+  readonly title: string;
+  /** What going ahead does, when the question alone does not say. */
+  readonly description?: string | undefined;
+  /** The going-ahead button, named for the act ("Delete", "Sign out"). */
+  readonly confirm: string;
+  /** "destructive" where going ahead loses something; else "primary". */
+  readonly tone: ConfirmTone;
+}
+
+export type ConfirmTone = "destructive" | "primary";
 
 export type ConfirmDialogState =
   | { readonly status: "idle" }
-  | {
-      readonly status: "confirming";
-      readonly message: string;
-      readonly variant: ConfirmDialogVariant;
-    }
-  | {
-      readonly status: "closing";
-      readonly message: string;
-      readonly variant: ConfirmDialogVariant;
-    };
+  | { readonly status: "confirming"; readonly ask: ConfirmAsk }
+  | { readonly status: "closing"; readonly ask: ConfirmAsk };
 
 type PendingConfirmation = {
-  readonly message: string;
-  readonly variant: ConfirmDialogVariant;
+  readonly ask: ConfirmAsk;
   readonly resolve: (confirmed: boolean) => void;
 };
 
@@ -54,8 +65,8 @@ export function subscribeConfirmDialog(listener: () => void): () => void {
 }
 
 /**
- * Registers the renderer host that can present themed confirmations. The
- * returned cleanup function also cancels any request left without a host.
+ * Registers the host that draws the asks (`ConfirmDialogHost`). The returned cleanup also
+ * answers "no" to any ask left without a host.
  */
 export function registerConfirmDialogHost(): () => void {
   registeredHostCount += 1;
@@ -74,31 +85,22 @@ export function registerConfirmDialogHost(): () => void {
 }
 
 /**
- * Requests a themed confirmation when a host is mounted. An undefined result
- * means no themed host is currently available.
+ * Asks, one ask at a time in the order asked, and answers whether the person went ahead. With no
+ * host drawn it answers "no": nothing goes ahead unasked.
  */
-export function requestConfirmDialog(
-  message: string,
-  options?: ConfirmDialogOptions,
-): Promise<boolean> | undefined {
-  if (registeredHostCount === 0) return undefined;
+export function askConfirm(ask: ConfirmAsk): Promise<boolean> {
+  if (registeredHostCount === 0) return Promise.resolve(false);
 
-  const confirmation = new Promise<boolean>((resolve) => {
-    const pending = {
-      message,
-      variant: options?.variant ?? "default",
-      resolve,
-    } satisfies PendingConfirmation;
+  return new Promise<boolean>((resolve) => {
+    const pending = { ask, resolve } satisfies PendingConfirmation;
     if (activeConfirmation || state.status === "closing") {
       queuedConfirmations.push(pending);
       return;
     }
 
     activeConfirmation = pending;
-    publish({ status: "confirming", message, variant: pending.variant });
+    publish({ status: "confirming", ask });
   });
-
-  return confirmation;
 }
 
 export function respondToConfirmDialog(confirmed: boolean): void {
@@ -107,7 +109,7 @@ export function respondToConfirmDialog(confirmed: boolean): void {
   const confirmation = activeConfirmation;
   activeConfirmation = null;
   confirmation.resolve(confirmed);
-  publish({ status: "closing", message: state.message, variant: state.variant });
+  publish({ status: "closing", ask: state.ask });
 }
 
 export function completeConfirmDialogClose(): void {
@@ -120,5 +122,5 @@ export function completeConfirmDialogClose(): void {
   }
 
   activeConfirmation = next;
-  publish({ status: "confirming", message: next.message, variant: next.variant });
+  publish({ status: "confirming", ask: next.ask });
 }

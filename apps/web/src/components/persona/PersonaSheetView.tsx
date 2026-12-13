@@ -3,7 +3,7 @@ import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
 import { ChevronDownIcon, EllipsisIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
-import { requestConfirmDialog } from "~/confirmDialog";
+import { askConfirm } from "~/confirmDialog";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import { Button, InlineButton } from "../ui/button";
@@ -148,7 +148,7 @@ export function PersonaSheetView(props: PersonaSheetViewProps) {
       editor.draft !== editor.initial &&
       (editor.draft.name !== editor.initial.name ||
         editor.draft.instructions !== editor.initial.instructions) &&
-      !(await requestConfirmDialog("Discard changes?"))
+      !(await askConfirm({ title: "Discard changes?", confirm: "Discard", tone: "destructive" }))
     )
       return;
     setEditor(null);
@@ -178,10 +178,12 @@ export function PersonaSheetView(props: PersonaSheetViewProps) {
     if (
       model.losesTextOnSwitch &&
       reading.persona !== null &&
-      !(await requestConfirmDialog(
-        `Switching drops “${reading.persona.name}”. Its text is not kept.`,
-        { variant: "destructive" },
-      ))
+      !(await askConfirm({
+        title: "Switch persona?",
+        description: `Switching drops “${reading.persona.name}”. Its text is not kept.`,
+        confirm: "Switch",
+        tone: "destructive",
+      }))
     )
       return;
     await writing(`Couldn’t switch to ${row.name}`, () => write(row.persona), key);
@@ -209,13 +211,27 @@ export function PersonaSheetView(props: PersonaSheetViewProps) {
 
   const remove = async (row: PersonaRow) => {
     clearNotice();
-    if (!(await requestConfirmDialog(`Delete “${row.name}”?`, { variant: "destructive" }))) return;
+    if (
+      !(await askConfirm({
+        title: `Delete “${row.name}”?`,
+        confirm: "Delete",
+        tone: "destructive",
+      }))
+    )
+      return;
     await writing("Couldn’t delete the persona", () => writeWritten(null));
   };
 
   const saveAsTemplate = async (row: PersonaRow) => {
     clearNotice();
-    if (row.persona !== null && (await requestConfirmDialog(`${model.saveAsTemplate}?`)))
+    if (
+      row.persona !== null &&
+      (await askConfirm({
+        title: `${model.saveAsTemplate}?`,
+        confirm: model.saveAsTemplate,
+        tone: "primary",
+      }))
+    )
       onSaveAsTemplate(row.persona);
   };
 
@@ -226,8 +242,10 @@ export function PersonaSheetView(props: PersonaSheetViewProps) {
     if (
       reading?.written !== null &&
       reading?.written !== undefined &&
-      !(await requestConfirmDialog(`Replace “${reading.written.name}” with “${name}”?`, {
-        variant: "destructive",
+      !(await askConfirm({
+        title: `Replace “${reading.written.name}” with “${name}”?`,
+        confirm: "Replace",
+        tone: "destructive",
       }))
     )
       return;

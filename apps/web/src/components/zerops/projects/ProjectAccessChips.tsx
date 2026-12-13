@@ -8,6 +8,7 @@
  * them arrive; each choice goes back to the caller, which writes it — or, in a creation's draft,
  * keeps it.
  */
+import { ConfirmDialog } from "~/components/ConfirmDialog";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { Link } from "@tanstack/react-router";
 import {
@@ -22,15 +23,6 @@ import {
 import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
 import { useId, useMemo, useState, type ReactNode } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "../../ui/alert-dialog";
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
 import { EmptyState } from "../../ui/empty";
@@ -384,31 +376,20 @@ function useAskFirst(
   };
   const asking =
     change?.selfLower === undefined ? null : (
-      <AlertDialog
+      <ConfirmDialog
         onOpenChange={(open) => {
           if (!open) setAsked(null);
         }}
         open={asked !== null}
-      >
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{change.selfLower.title}</AlertDialogTitle>
-            <AlertDialogDescription>{change.selfLower.description}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="secondary" />}>Cancel</AlertDialogClose>
-            <Button
-              onClick={() => {
-                if (asked !== null) onChoose?.(asked);
-                setAsked(null);
-              }}
-              variant="destructive"
-            >
-              Give it up
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+        title={change.selfLower.title}
+        description={change.selfLower.description}
+        confirm="Give it up"
+        tone="destructive"
+        onConfirm={() => {
+          if (asked !== null) onChoose?.(asked);
+          setAsked(null);
+        }}
+      />
     );
   return { choose, asking };
 }

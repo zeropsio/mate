@@ -19,7 +19,7 @@ import {
 import { zeropsTokenManagementUrl } from "@t3tools/client-runtime/zerops/gui";
 import { useRef, type ReactNode } from "react";
 
-import { requestConfirmDialog } from "../../confirmDialog";
+import { askConfirm } from "../../confirmDialog";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { zeropsCommands } from "../../state/zeropsCommands";
 import { useMateMacView } from "../../zerops/macViewLinks";
@@ -460,13 +460,13 @@ export function ZeropsMacPanel({ threadRef }: { readonly threadRef: ScopedThread
         ? null
         : removal(live.removeCommands, () => {
             if (environmentId === null) return;
-            void requestConfirmDialog(
-              [
-                `Forget ${macName}?`,
-                "This Mate stops using it, and the Mac tab offers pairing again. Whatever the pairing set up on the Mac stays there until you remove it.",
-              ].join("\n"),
-              { variant: "destructive" },
-            )?.then((yes) => {
+            void askConfirm({
+              title: `Forget ${macName}?`,
+              description:
+                "This Mate stops using it, and the Mac tab offers to connect a Mac again. What was set up on the Mac stays there until you remove it.",
+              confirm: "Forget",
+              tone: "destructive",
+            }).then((yes) => {
               if (yes) void forgetCommand({ environmentId, input: {} });
             });
           })}

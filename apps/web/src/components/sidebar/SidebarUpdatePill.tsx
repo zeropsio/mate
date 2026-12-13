@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { isElectron } from "../../env";
 import { useReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "../../lib/utils";
-import { ensureLocalApi } from "../../localApi";
+import { askConfirm } from "../../confirmDialog";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
 import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import {
@@ -222,9 +222,7 @@ function SidebarUpdateControl() {
     if (action === "install") {
       let confirmed = false;
       try {
-        confirmed = await ensureLocalApi().dialogs.confirm(
-          getDesktopUpdateInstallConfirmationMessage(state),
-        );
+        confirmed = await askConfirm(getDesktopUpdateInstallConfirmationMessage(state));
       } catch (error) {
         setIsActionPending(false);
         toastManager.add(

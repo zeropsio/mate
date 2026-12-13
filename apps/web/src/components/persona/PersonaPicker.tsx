@@ -1,18 +1,10 @@
 import type { MatePersona } from "@t3tools/contracts";
+import { ConfirmDialog } from "~/components/ConfirmDialog";
 import { ChevronDownIcon, ChevronRightIcon, DramaIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useOrgPersonaTemplates } from "~/zerops/usePersonaTemplates";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import {
   Menu,
@@ -241,31 +233,19 @@ export function PersonaPicker({
           </MenuPopup>
         </Menu>
       )}
-      <AlertDialog
+      <ConfirmDialog
         open={currentConfirmation !== null}
         onOpenChange={(shown) => !shown && setConfirmation(null)}
-      >
-        <AlertDialogPopup data-composer-drawer-layer="true">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Switch persona?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Switching drops “{currentConfirmation?.before.name}”. Its text will be lost.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="secondary" />}>Cancel</AlertDialogClose>
-            <AlertDialogClose
-              disabled={!canPick}
-              onClick={() => {
-                if (currentConfirmation !== null) onPick(currentConfirmation.next);
-              }}
-              render={<Button variant="destructive" />}
-            >
-              Switch
-            </AlertDialogClose>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+        title="Switch persona?"
+        description={`Switching drops “${currentConfirmation?.before.name}”. Its text will be lost.`}
+        confirm="Switch"
+        tone="destructive"
+        disabled={!canPick}
+        overDrawer
+        onConfirm={() => {
+          if (currentConfirmation !== null) onPick(currentConfirmation.next);
+        }}
+      />
     </>
   );
 }
