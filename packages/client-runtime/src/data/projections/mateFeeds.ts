@@ -36,6 +36,8 @@ const failureOf = (fault: StreamFault): FailureReason =>
         fault.outcome === "access-unverified"
       ? { kind: "refused", code: fault.code ?? fault.outcome, words: fault.message }
       : { kind: "transport", detail: fault.message };
+/** A stream's phases while it asks its source. */
+const ASKING: ReadonlySet<string> = new Set(["connecting", "baselining"]);
 /** Coverage and freshness come from the stream; a missing payload never asserts a negative. */
 const makeMateFeedProjection = <F extends MateFeedFamily>(
   family: F,
@@ -47,6 +49,13 @@ const makeMateFeedProjection = <F extends MateFeedFamily>(
     const fact = read.fact(family, mateFeedId(key));
     const source = read.stream(mateFeedScope(key));
     const stream = { ...source, fault: read.fault(mateFeedLink(key)) ?? source.fault };
+    // A scope waiting for its link while the link asks the Mate is being read again: a hold taken
+    // anew (a press's read after the Crew tab let its files go) asks before its scope can.
+    const linkAsks =
+      stream.fault === null &&
+      stream.phase === "stale" &&
+      stream.next.kind === "await-parent" &&
+      ASKING.has(read.stream(mateFeedLink(key)).phase);
     let known: Known<MateFeedValues[F]>;
     const retryAtMs = stream.next.kind === "retry" ? stream.next.at : null;
     const blocked =
@@ -76,8 +85,7 @@ const makeMateFeedProjection = <F extends MateFeedFamily>(
           stream.fault === null &&
           (stream.phase === "live" || (stream.mode === "once" && stream.phase === "paused"))
             ? { kind: stream.mode === "realtime" ? "live" : "settled" }
-            : stream.fault === null &&
-                (stream.phase === "baselining" || stream.phase === "connecting")
+            : linkAsks || (stream.fault === null && ASKING.has(stream.phase))
               ? { kind: "revalidating", sinceMs: 0 }
               : {
                   kind: "stale",
@@ -94,9 +102,11 @@ const makeMateFeedProjection = <F extends MateFeedFamily>(
                 },
       };
     else
-      known = ["connecting", "baselining", "recovering", "reauthenticating"].includes(stream.phase)
-        ? { state: "reading", sinceMs: 0, attempt: stream.generation }
-        : { state: "unread", waitingFor: "mate-session" };
+      known =
+        linkAsks ||
+        ["connecting", "baselining", "recovering", "reauthenticating"].includes(stream.phase)
+          ? { state: "reading", sinceMs: 0, attempt: stream.generation }
+          : { state: "unread", waitingFor: "mate-session" };
     return {
       ...known,
       evidence: {

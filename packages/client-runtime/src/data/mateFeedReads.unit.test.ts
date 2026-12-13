@@ -114,3 +114,41 @@ it.effect(
       ).toEqual(crew);
     }),
 );
+
+// witness: packages/client-runtime/src/data/projections/mateFeeds.ts |             : linkAsks || (stream.fault === null && ASKING.has(stream.phase)) →             : stream.fault === null && ASKING.has(stream.phase)
+it.effect(
+  "ST-PRESSAFTERTAB: A press that reads a crew's home after the Crew tab read it and let it go asks the Mate and answers with what it got; breaks: after a crew is edited in the Crew tab, every Start of a crew run fails at once without asking, saying the Mate went away, until a reload",
+  () =>
+    Effect.gen(function* () {
+      const registry = AtomRegistry.make();
+      const store = makeAccountStore(registry);
+      let opens = 0;
+      const feeds = makeMateFeeds({
+        store,
+        wire: {
+          // As the real wire (its session, its request): the Mate answers a turn later.
+          open: () => {
+            opens += 1;
+            return Stream.unwrap(
+              Effect.as(
+                Effect.yieldNow,
+                Stream.make<readonly MateFeedEvent[]>(
+                  { kind: "session" },
+                  { kind: "value", value: home(`v${String(opens)}`) },
+                ),
+              ),
+            );
+          },
+        },
+      });
+      registry.set(mateFeedReadsAtom, { data: store.data, ...feeds });
+      // The Crew tab reads the files, its write and its Apply read them again, and it closes.
+      const tab = feeds.hold(crewFiles);
+      yield* settle;
+      feeds.revalidate(crewFiles);
+      yield* settle;
+      tab();
+      yield* settle;
+      expect([yield* press(registry), yield* press(registry)]).toEqual([home("v3"), home("v4")]);
+    }),
+);
