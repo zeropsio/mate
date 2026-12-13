@@ -354,6 +354,9 @@ function CrewAskCard({
       return;
     }
     if (follows === null) {
+      // Its press holds until the places are read (`placesUnread`): never a crew written without
+      // the places its Mate named.
+      if (places === null) return;
       const files = { files: renderCrewHome(definition) };
       const written =
         crewCardWrite(crew.status) === "named"
@@ -443,6 +446,7 @@ function CrewAskCard({
         mateName,
         // While the Crew tab holds the crew, the card offers nothing the tab offers.
         acts: step.kind !== "edited" && access.reach({ kind: "crew" }) === null,
+        placesUnread: places === null,
       };
   // What a start with the crew that stands waits on the Mate for, as the crew says it before
   // any press; a crew still to be made has said nothing.

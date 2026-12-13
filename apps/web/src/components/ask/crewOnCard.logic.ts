@@ -85,6 +85,12 @@ export interface CrewProposal {
   readonly mateName: string;
   /** The reader may run crews here. */
   readonly acts: boolean;
+  /**
+   * Where its builders can work (the Mate's dev services, the project's dev pools) is still being
+   * read: a crew to be written waits for it, Create and Edit held in place, never written without
+   * the places its Mate named.
+   */
+  readonly placesUnread?: boolean | undefined;
 }
 
 /** One builder's copy of the code while the crew is set up. */
@@ -446,6 +452,8 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
   const noLead = !proposal.seats.some((seat) => seat.kind === "lead");
   const unfit = noBuilder ? CREW_TASK_WORDS.noBuilder : noLead ? CREW_TASK_WORDS.noLead : null;
   const held = unfit ?? proposal.held;
+  // A crew still to be written waits for its places: both its presses hold where they stand.
+  const unread = proposal.kind === "create" && proposal.placesUnread === true;
   const start: CrewCardPress =
     proposal.kind === "create"
       ? {
@@ -453,7 +461,7 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
           label: CREW_TASK_WORDS.createAndStart,
           does: CREW_TASK_WORDS.createAndStartTip,
           look: "primary",
-          disabled: held !== null,
+          disabled: held !== null || unread,
         }
       : {
           act: { kind: "use" },
@@ -470,7 +478,7 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
     does: null,
     // A crew that cannot take the task is changed first: Edit is then the card's one way on.
     look: unfit === null ? "secondary" : "primary",
-    disabled: false,
+    disabled: unread,
   };
   const card: CrewOnCard = {
     ...base(name),

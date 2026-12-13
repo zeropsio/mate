@@ -295,6 +295,45 @@ it("AK-ONEPRESS: A card that offers a crew has one filled press, Create crew and
   ]);
 });
 
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |           disabled: held !== null || unread, →           disabled: held !== null,
+it("AK-PLACESUNREAD: A crew ask's presses wait while the Mate's places are unread: Create crew and start and Edit crew hold where they stand, and take once the places are read; breaks: Edit writes builders without the places the Mate named, or Create does nothing", () => {
+  const offer = (placesUnread: boolean): CrewProposal => ({
+    name: "Catalogue crew",
+    kind: "create",
+    atWork: false,
+    seats: [
+      { handle: "nell", name: "Nell", tint: "violet", kind: "lead", state: "idle" },
+      { handle: "theo", name: "Theo", tint: "sky", kind: "writer", state: "idle" },
+    ],
+    you: null,
+    jobs: null,
+    held: null,
+    where: null,
+    missing: [],
+    signIns: [],
+    mateName: "Fen",
+    acts: true,
+    placesUnread,
+  });
+  const presses = (placesUnread: boolean) =>
+    (
+      crewOnCard({
+        proposal: offer(placesUnread),
+        pressed: false,
+        copies: null,
+        run: null,
+        short: null,
+        removed: false,
+        endedWhen: null,
+        mateName: "Fen",
+      })?.presses ?? []
+    ).map((press) => `${press.act.kind}:${press.disabled ? "held" : "takes"}`);
+  expect([presses(true), presses(false)]).toEqual([
+    ["create:held", "edit:held"],
+    ["create:takes", "edit:takes"],
+  ]);
+});
+
 // witness: apps/web/src/components/ask/crewOnCard.logic.ts |   const heldBack = run === null || run.phase === "proposed" || run.phase === "refused"; →   const heldBack = run === null || run.phase === "proposed";
 it("AK-UNSHIPPED: A start on main the crew's last work held back says the crew's refusal on the task's card with one press, Ask the Mate to ship it, on a crew ask's offer and on a crew run's refused start alike; another refusal keeps Start again; breaks: the card offers Start again into the same refusal, or says it only as text with no way on", () => {
   const words =
