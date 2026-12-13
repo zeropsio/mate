@@ -381,6 +381,7 @@ const PANEL = {
     vault: "available",
     terminal: "available",
     mcp: "available",
+    persona: "available",
     express: "hidden",
     change: "available",
     draft: "available",
@@ -398,7 +399,13 @@ const PAGES_WITH_HELPERS = surfaceActions({
 
 /** The pages a colleague watching the Mate is offered by their project role (`PANEL_DOORS`). */
 const COLLEAGUE_PAGES = {
-  READ_ONLY: { browser: "available", agents: "available", crew: "available", vault: "available" },
+  READ_ONLY: {
+    browser: "available",
+    agents: "available",
+    crew: "available",
+    vault: "available",
+    persona: "available",
+  },
   BASIC_USER: {
     browser: "available",
     git: "available",
@@ -408,6 +415,7 @@ const COLLEAGUE_PAGES = {
     data: "available",
     vault: "available",
     terminal: "available",
+    persona: "available",
   },
 } as const;
 
@@ -425,6 +433,7 @@ const NO_PAGE = {
   vault: "hidden",
   terminal: "hidden",
   mcp: "hidden",
+  persona: "hidden",
   express: "hidden",
   change: "hidden",
   draft: "hidden",

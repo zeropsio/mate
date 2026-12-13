@@ -43,6 +43,10 @@ export function useRightPanelSurfaceOpeners({
     if (!activeThreadRef) return;
     useRightPanelStore.getState().open(activeThreadRef, "vault");
   }, [activeThreadRef]);
+  const addPersonaSurface = useCallback(() => {
+    if (!activeThreadRef) return;
+    useRightPanelStore.getState().open(activeThreadRef, "persona");
+  }, [activeThreadRef]);
   const addExpressSurface = useCallback(() => {
     if (!activeThreadRef) return;
     useRightPanelStore.getState().open(activeThreadRef, "express");
@@ -55,6 +59,7 @@ export function useRightPanelSurfaceOpeners({
     addCodeChangesSurface,
     addCrewSurface,
     addVaultSurface,
+    addPersonaSurface,
     addExpressSurface,
   };
 }

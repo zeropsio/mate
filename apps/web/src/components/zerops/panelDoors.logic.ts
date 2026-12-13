@@ -21,6 +21,8 @@ export const PANEL_DOORS = {
   agents: "read",
   crew: "read",
   mcp: "read",
+  // Read by anyone with a way in; choosing and writing it are its operator's (`PersonaPanel`).
+  persona: "read",
   // The project's values, read with the person's own Zerops session: Zerops hides secret values
   // from Read only itself.
   vault: "read",

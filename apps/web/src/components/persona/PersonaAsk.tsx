@@ -132,7 +132,7 @@ export function PersonaWay({
             ))}
           </MenuRadioGroup>
           <MenuSeparator />
-          <MenuItem onClick={view.onOpenPersonaSheet}>Write your own…</MenuItem>
+          <MenuItem onClick={view.onOpenPersonaPage}>Write your own…</MenuItem>
         </MenuPopup>
       </Menu>
       {view.saving === null ? null : (

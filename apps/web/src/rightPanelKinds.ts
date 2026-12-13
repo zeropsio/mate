@@ -35,6 +35,8 @@ export interface RightPanelAvailabilityInput {
   readonly chief?: boolean;
   /** The person's Adobe Express Labs switch is on in a build with Adobe's key (`useExpressGate`). */
   readonly express?: boolean;
+  /** A crewmate's conversation: its persona is its crew's (`CrewmatePage`), not its Mate's. */
+  readonly crewmate?: boolean;
 }
 
 /** What a Chief's panel offers: the organization's cards, its shell, its helpers and its tools. */
@@ -194,6 +196,20 @@ export const RIGHT_PANEL_KIND_META = {
       line: (mate) => `${mate}'s agents use these while they work.`,
     },
     availability: () => "available",
+  },
+  // How the Mate works and talks in every chat (the owner, 12-13: back in the side panel).
+  persona: {
+    launcher: {
+      label: "Persona",
+      description: "How this Mate works and talks in every chat.",
+      shortcut: "P",
+      unavailableHint: "Available from a Mate's conversation.",
+    },
+    page: {
+      title: "Persona",
+      line: (mate) => `How ${mate} works with you, and what it focuses on.`,
+    },
+    availability: (input) => (input.crewmate === true ? "hidden" : "available"),
   },
   agents: {
     launcher: {

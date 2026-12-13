@@ -70,8 +70,8 @@ One word for each thing:
   uses the one sign-in modal.
 - **helpers** — a Mate's own sub-agents; on a crew they are crewmates.
 - **persona** — how a Mate works and talks in every chat: a name and instructions its coding agents follow.
-  It starts from a template, **from Zerops** or **{organization}'s**, or is written by hand. Persona is the chat's
-  own control beside the model picker, never in its menu.
+  It starts from a template, **from Zerops** or **{organization}'s**, or is written by hand. Persona is a page of
+  the Mate's side panel (its dial), never a control in the composer.
 - **Dev** — the personal phase: each Mate's own project with its Drafts, its changes' previews and its main's previews.
   Phases read Dev → Stage → Production.
 - **Draft** — its author's working revision, running at its own address, which anyone with access may open; only its
@@ -435,8 +435,8 @@ shows the change the moment it lands.
     release is on its way, the project's press opens that release's sheet and no card; after one
     failed, its press opens that sheet and its card still opens under the pointer.
   - An act that cannot be undone, or a short creation with one confirmation, is a modal dialog.
-  - Configuration opened from a conversation (a tool's sign-in, a vault ask, personas, `/mcp`) is a
-    sheet over the chat, holding the same component its sub-page draws.
+  - Configuration opened from a conversation (a tool's sign-in, a vault ask, `/mcp`) is a sheet over
+    the chat, holding the same component its sub-page draws.
 
   A list never opens as a sheet or modal from a page's column, a popover never leads to a page (the
   app bar's cards do), and one choice never takes a modal.

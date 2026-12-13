@@ -344,6 +344,7 @@ const AVAILABILITY = {
   vault: "available",
   terminal: "available",
   mcp: "available",
+  persona: "available",
   express: "available",
   change: "available",
   draft: "available",

@@ -339,8 +339,6 @@ function ExistingMatePage({
               environmentId={controlsEnvironment}
               key={controlsEnvironment}
               mate={name}
-              onClose={() => void navigate(mateSettingsLocation(groupId, mateKey))}
-              presentation="page"
               writable={writable}
             />
           </Suspense>

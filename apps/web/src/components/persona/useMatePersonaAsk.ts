@@ -1,17 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
 import { useState } from "react";
 
 import { matePersonaAsked } from "~/components/zerops/matePersonaAsk.logic";
+import { useRightPanelStore } from "~/rightPanelStore";
 import { serverEnvironment } from "~/state/server";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
 import { useMateReach } from "~/zerops/useMateReadOnly";
 import { useZeropsMateDirectory } from "~/zerops/useZeropsMates";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { personaFromTemplate } from "./PersonaPanel.logic";
-import { openConversationPersonaSheet } from "./PersonaSheet";
 import { useWriteMatePersona } from "./useWriteMatePersona";
 
 /** The Mate works as its agent does. Never a template's id. */
@@ -22,7 +21,8 @@ export interface MatePersonaView {
   readonly saving: string | null;
   readonly failure: { readonly choice: string; readonly words: string } | null;
   readonly onPick: (key: string) => void;
-  readonly onOpenPersonaSheet: () => void;
+  /** Opens the Persona page in the conversation's side panel. */
+  readonly onOpenPersonaPage: () => void;
 }
 
 /**
@@ -74,8 +74,7 @@ export function useMatePersona(input: {
     mateName: mate.name,
     saving,
     failure: current?.words == null ? null : { choice: current.choice, words: current.words },
-    onOpenPersonaSheet: () =>
-      openConversationPersonaSheet({ threadKey: scopedThreadKey(threadRef) }),
+    onOpenPersonaPage: () => useRightPanelStore.getState().open(threadRef, "persona"),
     onPick(choice) {
       if (saving !== null) return;
       const template = PREMADE_PERSONA_TEMPLATES.find(

@@ -6,6 +6,7 @@ import {
   Bot,
   CheckIcon,
   Database,
+  Drama as PersonaIcon,
   Files,
   GitBranch,
   GitPullRequestArrow,
@@ -125,6 +126,7 @@ const SURFACE_DISABLED_REASONS = {
   git: "Only for Git repositories",
   crew: "Opens from a Mate's chat in crew mode",
   mcp: "Opens from a chat",
+  persona: "Update this Mate to give it a persona",
   express: "Adobe Express isn't set up in this build",
   vault: "Opens from a Mate's chat",
   overview: "Opens from the Chief's chat",
@@ -287,6 +289,8 @@ function surfaceLauncherIcon(kind: RightPanelLauncherKind): SurfaceLauncherIcon 
       return Users;
     case "mcp":
       return Plug;
+    case "persona":
+      return PersonaIcon;
     case "express":
       return ExpressLauncherMark;
     case "vault":
@@ -615,6 +619,8 @@ function surfaceTitle(
       return "Crew";
     case "mcp":
       return "Tools";
+    case "persona":
+      return "Persona";
     case "express":
       return "Adobe Express";
     case "vault":
@@ -670,6 +676,8 @@ function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "l
       return <Users className="size-3 shrink-0" />;
     case "mcp":
       return <Plug className="size-3 shrink-0" />;
+    case "persona":
+      return <PersonaIcon className="size-3 shrink-0" />;
     case "express":
       return <ExpressMark className="size-3.5 shrink-0 rounded-mark" />;
     case "vault":

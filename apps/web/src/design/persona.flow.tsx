@@ -1,14 +1,17 @@
-import {
-  PersonaSheetView,
-  type PersonaSheetViewProps,
-} from "~/components/persona/PersonaSheetView";
+import { PersonaPanelBody } from "~/components/persona/PersonaPanel";
+import type { PersonaPageModel } from "~/components/persona/PersonaPanel.logic";
 
 import { defineFlow } from "./mount";
-import { personaFixtures } from "./persona.fixtures";
+import { personaFixtures, type PersonaPanelProps } from "./persona.fixtures";
 import states from "./persona.states";
 
-export default defineFlow<(typeof states.states)[number], PersonaSheetViewProps>(states, {
-  view: PersonaSheetView,
-  frame: "page",
+export default defineFlow<
+  (typeof states.states)[number],
+  PersonaPanelProps,
+  PersonaPageModel["kind"]
+>(states, {
+  view: PersonaPanelBody,
+  frame: "panel",
+  panel: { kind: "persona", mate: personaFixtures.default.mate },
   states: personaFixtures,
 });

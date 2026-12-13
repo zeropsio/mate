@@ -33,6 +33,9 @@ export const McpPanel = appLazy(() =>
 export const ExpressPanel = appLazy(() =>
   import("./express/ExpressPanel").then((module) => ({ default: module.ExpressPanel })),
 );
+export const MatePersonaPanel = appLazy(() =>
+  import("./persona/PersonaPanel").then((module) => ({ default: module.PersonaPanel })),
+);
 export const MatePersonaSheet = appLazy(() =>
   import("./persona/PersonaSheetView").then((module) => ({
     default: module.ConnectedPersonaSheet,

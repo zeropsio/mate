@@ -1,10 +1,9 @@
 import { MATE_PERSONA_INSTRUCTIONS_MAX_LENGTH } from "@t3tools/contracts";
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
 import { ChevronDownIcon, EllipsisIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 
 import { askConfirm } from "~/confirmDialog";
-import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
@@ -15,15 +14,6 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { PageHeader } from "../ui/page-header";
 import { Radio, RadioGroup } from "../ui/radio-group";
 import { Row } from "../ui/row";
-import {
-  Sheet,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetPanel,
-  SheetPopup,
-  SheetTitle,
-} from "../ui/sheet";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
 import { Textarea } from "../ui/textarea";
@@ -41,23 +31,12 @@ import {
   type PersonaSheetInput,
 } from "./PersonaPanel.logic";
 import { usePersonaSheetProps, type ConnectedPersonaSheetProps } from "./usePersonaSheetProps";
+import type { TemplateSaveNotice } from "./usePersonaTemplateSave";
 import type { PersonaWrite, WrittenPersonaWrite } from "./useWriteMatePersona";
-
-export type TemplateSaveNotice =
-  | { readonly kind: "pending" | "saved"; readonly message: string }
-  | { readonly kind: "failed"; readonly message: string; readonly onCheck?: () => void };
 
 export interface PersonaSheetViewProps extends Omit<PersonaSheetInput, "premade"> {
   readonly offline: boolean;
   readonly startExpanded?: string | null;
-  /** The group the sheet opens scrolled to: the composer's "All …" row opens the organization's. */
-  readonly startGroup?: "org" | undefined;
-  /**
-   * Where it stands: a sheet over the conversation (rule E), or a page in Settings' column under
-   * its Mate (rule A), which its trail leaves.
-   */
-  readonly presentation?: "sheet" | "page" | undefined;
-  readonly onClose: () => void;
   readonly onRetryMate: () => void;
   readonly onRetryOrg: () => void;
   readonly onSaveAsTemplate: (persona: NonNullable<PersonaRow["persona"]>) => void;
@@ -83,12 +62,9 @@ type Press =
   | { readonly kind: "failed"; readonly message: string }
   | null;
 
-/** One Mate's persona: a sheet from the composer and the palette, a page in Mate settings. */
-export function ConnectedPersonaSheet({
-  presentation,
-  ...target
-}: ConnectedPersonaSheetProps & Pick<PersonaSheetViewProps, "presentation">) {
-  return <PersonaSheetView {...usePersonaSheetProps(target)} presentation={presentation} />;
+/** One Mate's persona as Mate Settings' page draws it, in the page's column under its Mate. */
+export function ConnectedPersonaSheet(target: ConnectedPersonaSheetProps) {
+  return <PersonaSheetView {...usePersonaSheetProps(target)} />;
 }
 
 export function PersonaSheetView(props: PersonaSheetViewProps) {
@@ -97,8 +73,6 @@ export function PersonaSheetView(props: PersonaSheetViewProps) {
     writable,
     offline,
     startExpanded,
-    startGroup,
-    onClose,
     reading,
     write,
     writeWritten,
@@ -108,9 +82,7 @@ export function PersonaSheetView(props: PersonaSheetViewProps) {
     onClearTemplateNotice,
     templateNotice,
   } = props;
-  const page = props.presentation === "page";
   const model = personaSheet({ ...props, premade: PREMADE_PERSONA_TEMPLATES });
-  const phone = useMediaQuery("max-sm");
   const formId = useId();
   const [expanded, setExpanded] = useState(startExpanded ?? null);
   const [editor, setEditor] = useState<PersonaEditorState | null>(null);
@@ -120,12 +92,6 @@ export function PersonaSheetView(props: PersonaSheetViewProps) {
   const canAct = canWrite && !busy;
   const failure = press?.kind === "failed" ? press.message : null;
   const who = mateIn(mate);
-  const listRef = useRef<HTMLDivElement>(null);
-  const orgShown = model.groups.some((group) => group.key === "org");
-  useEffect(() => {
-    if (startGroup === "org" && orgShown)
-      listRef.current?.querySelector('[data-persona-group="org"]')?.scrollIntoView();
-  }, [startGroup, orgShown]);
 
   const clearNotice = () => {
     if (!busy) setPress(null);
@@ -173,7 +139,7 @@ export function PersonaSheetView(props: PersonaSheetViewProps) {
       (candidate) => candidate?.key === key,
     );
     if (row === undefined || row === null) return;
-    // The composer's rule: a switch asks first only when no template and no written persona keeps
+    // A switch asks first only when no template and no written persona keeps
     // the text in use.
     if (
       model.losesTextOnSwitch &&
@@ -406,10 +372,7 @@ export function PersonaSheetView(props: PersonaSheetViewProps) {
           press?.kind === "pending" && press.key !== null ? press.key : (model.activeKey ?? "")
         }
       >
-        <div
-          className={cn("flex flex-col gap-4", footer !== null && !page && "mb-16")}
-          ref={listRef}
-        >
+        <div className="flex flex-col gap-4">
           <Card size="rows">{row(model.none)}</Card>
           {(model.own !== null || writable) && (
             <PersonaGroup group="written" title={`Written for ${who}`}>
@@ -481,56 +444,18 @@ export function PersonaSheetView(props: PersonaSheetViewProps) {
       </>
     );
 
-  if (page)
-    return (
-      <div className="grid min-w-0 gap-3" data-persona-sheet="">
-        <PageHeader line={description} size="panel" title={title} />
-        {panel}
-        {editorFoot !== null ? (
-          <div className="grid min-w-0 gap-2">{editorFoot}</div>
-        ) : footer === null ? null : (
-          <div className="flex min-w-0 items-center gap-2" data-persona-foot="">
-            {footer}
-          </div>
-        )}
-      </div>
-    );
-
   return (
-    <Sheet
-      open
-      onOpenChange={(open, details) => {
-        if (open) return;
-        if (editor !== null || busy) {
-          details.cancel();
-          void returnToList();
-        } else onClose();
-      }}
-    >
-      <SheetPopup
-        className={phone ? "h-[calc(100dvh-3rem)] max-h-[calc(100dvh-3rem)]" : "max-w-[30rem]"}
-        data-composer-drawer-layer="true"
-        data-persona-sheet=""
-        grab={phone}
-        side={phone ? "bottom" : "right"}
-      >
-        <SheetHeader>
-          <SheetTitle>{title}</SheetTitle>
-          {description === undefined ? null : <SheetDescription>{description}</SheetDescription>}
-        </SheetHeader>
-        <SheetPanel>{panel}</SheetPanel>
-        {editorFoot !== null ? (
-          <SheetFooter className="sm:flex-col">{editorFoot}</SheetFooter>
-        ) : footer === null ? null : (
-          <SheetFooter
-            className="absolute inset-x-0 bottom-0 sm:justify-start"
-            data-persona-foot=""
-          >
-            {footer}
-          </SheetFooter>
-        )}
-      </SheetPopup>
-    </Sheet>
+    <div className="grid min-w-0 gap-3" data-persona-sheet="">
+      <PageHeader line={description} size="panel" title={title} />
+      {panel}
+      {editorFoot !== null ? (
+        <div className="grid min-w-0 gap-2">{editorFoot}</div>
+      ) : footer === null ? null : (
+        <div className="flex min-w-0 items-center gap-2" data-persona-foot="">
+          {footer}
+        </div>
+      )}
+    </div>
   );
 }
 

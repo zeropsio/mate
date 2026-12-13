@@ -280,7 +280,7 @@ export const ComposerAccessControl = memo(function ComposerAccessControl(props: 
               render={
                 <Button
                   aria-label="Access"
-                  className="min-w-0 shrink in-data-composer-persona-controls:min-w-15 in-data-composer-persona-controls:shrink-100"
+                  className="min-w-0 shrink"
                   data-composer-shortcut="composer.mode"
                   size="sm"
                   variant="ghost-muted"

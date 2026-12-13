@@ -350,8 +350,6 @@ import { environmentShell } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { useMatePersona } from "./persona/useMatePersonaAsk";
-import { ConversationPersonaSheet } from "./persona/PersonaSheet";
-import type { ComposerPersonaInput } from "./persona/useComposerPersona";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
@@ -486,6 +484,7 @@ import {
   ZeropsProjectsPage,
   McpPanel,
   ExpressPanel,
+  MatePersonaPanel,
   VaultPanelContainer,
   FilePreviewPanel,
 } from "./ConversationLazyPanels";
@@ -2800,6 +2799,7 @@ function ConversationView(props: ChatViewProps) {
     addCodeChangesSurface,
     addCrewSurface,
     addVaultSurface,
+    addPersonaSurface,
     addExpressSurface,
   } = useRightPanelSurfaceOpeners({ activeThreadRef, activeProject });
   // Turning Express off closes its tab; read only once the switch is known, so a reload keeps it.
@@ -2944,52 +2944,12 @@ function ConversationView(props: ChatViewProps) {
   // A started conversation keeps its login; its admission item explains why Send waits.
   const zeropsSendBlockReason = admission.sendBlockReason;
   const zeropsArrivalHoldsComposer = admission.holdsComposer || mateSignIn;
-  const persona = useAtomValue(
-    serverEnvironment.settingsValueAtom(environmentId),
-    (settings) => settings?.persona,
-  );
-  const writtenPersona = useAtomValue(
-    serverEnvironment.settingsValueAtom(environmentId),
-    (settings) => settings?.writtenPersona,
-  );
   const personaMate =
     admissionMate.kind === "mate" &&
     admissionMate.mate.chief !== true &&
     activeThreadShell?.crew == null
       ? admissionMate.mate
       : null;
-  // Choosing and writing it are its operator's (`mateReach`): anyone else reads it.
-  const mayChangePersona = reach.operate;
-  const personaMateName = personaMate?.name ?? null;
-  const personaMateAutomated = useProjection(
-    mateRow,
-    admissionSignersOrgId === null || personaMate?.projectId === undefined
-      ? null
-      : { orgId: admissionSignersOrgId, projectId: personaMate.projectId },
-    NO_MATE_ROW,
-  ).automated;
-  const personaAvailable = !activeEnvironmentUnavailable && mateAwayWords === null;
-  const composerPersona = useMemo<ComposerPersonaInput | undefined>(
-    () =>
-      personaMateName === null
-        ? undefined
-        : {
-            mate: personaMateName,
-            automated: personaMateAutomated,
-            mayChange: mayChangePersona,
-            available: personaAvailable,
-            persona,
-            written: writtenPersona,
-          },
-    [
-      personaMateName,
-      personaMateAutomated,
-      mayChangePersona,
-      personaAvailable,
-      persona,
-      writtenPersona,
-    ],
-  );
   const heroPersona = useMatePersona({
     environmentId,
     threadRef: routeThreadRef,
@@ -5227,6 +5187,7 @@ function ConversationView(props: ChatViewProps) {
       crewStatus: crew.status,
       chief: chiefConversation,
       express: expressOn,
+      crewmate: activeThreadShell?.crew != null,
     }),
     reach,
   );
@@ -5270,6 +5231,9 @@ function ConversationView(props: ChatViewProps) {
         return;
       case "vault":
         addVaultSurface();
+        return;
+      case "persona":
+        addPersonaSurface();
         return;
       case "express":
         addExpressSurface();
@@ -5424,6 +5388,17 @@ function ConversationView(props: ChatViewProps) {
                   <VaultPanelContainer
                     environmentId={threadRef.environmentId}
                     key={threadRef.environmentId}
+                  />
+                );
+              case "persona":
+                // One Mate's persona: another Mate's draws afresh, no editor or draft carried over.
+                // Choosing and writing it are its operator's (`mateReach`): anyone else reads it.
+                return (
+                  <MatePersonaPanel
+                    environmentId={threadRef.environmentId}
+                    key={threadRef.environmentId}
+                    mate={pageMateName ?? null}
+                    writable={reach.operate}
                   />
                 );
               case "express":
@@ -6010,7 +5985,6 @@ function ConversationView(props: ChatViewProps) {
                               pendingApprovals={pendingApprovals}
                               pendingUserInputs={pendingUserInputs}
                               readOnly={colleagueReadOnly}
-                              personaName={composerPersona?.automated ? persona?.name : undefined}
                             />
                           ) : composerPlace !== null ? (
                             <ComposerPlaceLine notice={composerPlace} />
@@ -6114,7 +6088,6 @@ function ConversationView(props: ChatViewProps) {
                                 zeropsAgentAvailabilityByInstanceId
                               }
                               automatedMate={automatedHere}
-                              persona={composerPersona}
                               activeContextWindow={activeContextWindow}
                               resumeCompaction={resumeCompaction}
                               compactDisabledReason={compactDisabledReason}
@@ -6196,16 +6169,6 @@ function ConversationView(props: ChatViewProps) {
             />
           ))}
       </div>
-
-      {personaMate !== null && reach.read ? (
-        <ConversationPersonaSheet
-          automated={personaMateAutomated}
-          environmentId={environmentId}
-          mate={personaMate.name}
-          threadKey={routeThreadKey}
-          writable={mayChangePersona}
-        />
-      ) : null}
 
       <RightPanelBoundary
         activeSurfaceId={activeRightPanelSurface?.id ?? null}

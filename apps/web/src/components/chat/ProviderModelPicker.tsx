@@ -297,8 +297,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           render={
             <Button
               aria-label={availabilityName(props.triggerAriaLabel ?? text, availability)}
-              // With a persona standing beside it, the model's words give way before access.
-              className="min-w-0 shrink in-data-composer-persona-controls:min-w-15 in-data-composer-persona-controls:shrink-10000"
+              className="min-w-0 shrink"
               data-chat-provider-model-picker="true"
               data-composer-shortcut={props.composer.shortcuts}
               // Unknown catalog evidence reserves the control and keeps its menu shut.

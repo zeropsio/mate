@@ -22,7 +22,6 @@ import { ComposerAskFace, useComposerAskName } from "../chat/ComposerAsk";
 import { ComposerPendingApprovalPanel } from "../chat/ComposerPendingApprovalPanel";
 import { ComposerPendingUserInputReadOnlyPanel } from "../chat/ComposerPendingUserInputPanel";
 import { Button } from "../ui/button";
-import { ComposerPersonaWords } from "../persona/useComposerPersona";
 
 export function ZeropsReadOnlyConversationFooter({
   readOnly,
@@ -30,14 +29,12 @@ export function ZeropsReadOnlyConversationFooter({
   pendingApprovals,
   pendingUserInputs,
   onSignIn,
-  personaName,
 }: {
   readonly readOnly: ZeropsConversationReadOnly;
   /** Where the agent lives: its Mate's face and name ask. */
   readonly environmentId: EnvironmentId;
   readonly pendingApprovals: ReadonlyArray<PendingApproval>;
   readonly pendingUserInputs: PendingUserInput[];
-  readonly personaName?: string | undefined;
   /** Its one action; absent where the viewer has none — a colleague's Mate is only read along. */
   readonly onSignIn?: (() => void) | undefined;
 }) {
@@ -67,7 +64,6 @@ export function ZeropsReadOnlyConversationFooter({
         ) : null}
         <div className="flex min-w-0 flex-col items-center gap-3 px-4 py-3 text-center">
           <p className="min-w-0 flex-1 text-foreground/85 text-body">{readOnly.notice}</p>
-          <ComposerPersonaWords name={personaName} />
           {onSignIn === undefined ? null : (
             <Button size="sm" variant="link" onClick={onSignIn}>
               {AGENT_OWNERSHIP_RECOVERY_LABEL}

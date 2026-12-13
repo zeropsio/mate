@@ -1,6 +1,7 @@
 /**
- * The Persona sheet's model: the persona the Mate follows and the one it keeps written, the
- * templates it can switch to, and the settings write each of the sheet's presses sends.
+ * The Persona page's model (the side panel's page) and the Persona sheet's (Mate Settings' page):
+ * the persona the Mate follows and the one it keeps written, the templates it can start from, and
+ * the settings write each press sends.
  *
  * A template is copied with a reference `{source, id, revision}`; any edit drops the reference, so
  * a persona that still carries one is an unedited copy, and only such a copy is offered its
@@ -23,7 +24,7 @@ import {
 
 export type PersonaTemplateSource = MatePersonaTemplateRef["source"];
 
-/** The organization's templates as the sheet reads them (`useOrgPersonaTemplates`). */
+/** The organization's templates as the page and the sheet read them (`useOrgPersonaTemplates`). */
 export interface OrgPersonaTemplatesInput {
   readonly state: "loading" | "ready" | "failed";
   /** Why the read failed, or why the list shown may be out of date; `null` while it holds. */
@@ -74,6 +75,12 @@ export interface PersonaTemplateGroup {
 }
 
 export const PERSONA_WORDS = {
+  fromZerops: "From Zerops",
+  fromZeropsTemplate: (name: string) => `From Zerops: ${name}`,
+  fromOrg: (org: string | null) =>
+    org === null ? "From your organization's templates" : `From ${org}'s templates`,
+  useFor: (mate: MateName) => `Use for ${mateIn(mate)}`,
+  save: "Save",
   aboutYou: "How it works with you",
   aboutWork: "What it focuses on",
   orgTemplates: (org: string | null) =>
@@ -188,7 +195,7 @@ interface PersonaGroup {
 }
 
 /** The Mate's own written persona: `null` when none is written, absent on a Mate without the slot. */
-export type WrittenPersona = ServerSettings["writtenPersona"];
+type WrittenPersona = ServerSettings["writtenPersona"];
 
 /** What the Mate's settings say: the persona it follows and the one it keeps written. */
 export interface PersonaReading {
@@ -387,7 +394,7 @@ export function writtenPersonaWrite(
 }
 
 /** A switch away from `persona` loses its text unless a template or the written persona keeps it. */
-export function switchLosesText(
+function switchLosesText(
   persona: MatePersona | null,
   written: WrittenPersona,
   templateInUse: PersonaTemplateRow | undefined,
@@ -411,5 +418,183 @@ export function samePersona(written: MatePersona | null, shown: MatePersona | nu
     (a === undefined || b === undefined
       ? a === b
       : a.source === b.source && a.id === b.id && a.revision === b.revision)
+  );
+}
+
+export interface PersonaPageInput {
+  readonly mate: MateName;
+  /** What the Mate's settings say; `null` until they are read. */
+  readonly reading: PersonaReading | null;
+  readonly premade: readonly PremadePersonaTemplate[];
+  readonly org: OrgPersonaTemplatesInput;
+}
+
+export interface PersonaSummary {
+  readonly name: string;
+  readonly instructions: string;
+  /**
+   * Where it came from: "From Zerops" ("From Zerops: Reviewer" once the template is named otherwise),
+   * "From Acme's templates", "Written for Nova".
+   */
+  readonly origin: string;
+  /** Its template now has a higher revision: the copy it would take. */
+  readonly newer: {
+    readonly source: PersonaTemplateSource;
+    readonly template: PersonaTemplate;
+  } | null;
+  /** Owners and Admins may keep it as one of the organization's templates. */
+  readonly saveAsOrg: boolean;
+}
+
+export type PersonaPageModel =
+  | { readonly kind: "loading" }
+  | {
+      readonly kind: "ready";
+      readonly persona: PersonaSummary | null;
+      /** The Mate's written persona while another, or none, is in use: the text to come back to. */
+      readonly kept: PersonaDraft | null;
+      readonly groups: readonly PersonaTemplateGroup[];
+    };
+
+export function personaPage(input: PersonaPageInput): PersonaPageModel {
+  if (input.reading === null) return { kind: "loading" };
+
+  const { org } = input;
+  const { persona, written } = input.reading;
+  const ref = persona?.template;
+  const groups = personaTemplateGroups(input.premade, org, ref);
+  const ownInUse = persona !== null && ref === undefined;
+  const kept =
+    written == null || ownInUse ? null : { name: written.name, instructions: written.instructions };
+
+  if (persona === null) return { kind: "ready", persona: null, kept, groups };
+
+  const orgTemplates = org.state === "ready" ? org.templates : [];
+  const source = ref === undefined ? null : ref.source === "premade" ? input.premade : orgTemplates;
+  const template =
+    ref === undefined ? undefined : source?.find((candidate) => candidate.id === ref.id);
+  const origin =
+    ref === undefined
+      ? PERSONA_WORDS.writtenFor(input.mate)
+      : ref.source === "premade"
+        ? template === undefined || template.name === persona.name
+          ? PERSONA_WORDS.fromZerops
+          : PERSONA_WORDS.fromZeropsTemplate(template.name)
+        : PERSONA_WORDS.fromOrg(org.orgName);
+  const newer =
+    ref !== undefined && template !== undefined && template.revision > ref.revision
+      ? { source: ref.source, template }
+      : null;
+  const saveAsOrg =
+    org.mayWrite &&
+    org.state === "ready" &&
+    org.templates.length < ORG_PERSONA_TEMPLATES_MAX &&
+    ref?.source !== "org";
+
+  return {
+    kind: "ready",
+    persona: { name: persona.name, instructions: persona.instructions, origin, newer, saveAsOrg },
+    kept,
+    groups,
+  };
+}
+
+/** The editor's live count: what the server keeps, the trimmed text, in UTF-16 units. */
+export const personaInstructionsCount = (instructions: string) => instructions.trim().length;
+
+/**
+ * What the page's editor saves over `base`, the persona it opened on (`null` when written from
+ * nothing). Unchanged text keeps the template reference; any change makes it the Mate's own.
+ */
+export function personaFromOpening(base: MatePersona | null, draft: PersonaDraft) {
+  const read = personaFromEditor(draft);
+  if (!read.ok || base?.template === undefined) return read;
+  const unchanged =
+    base.name === read.persona.name && base.instructions === read.persona.instructions;
+  return unchanged
+    ? ({ ok: true, persona: { ...read.persona, template: base.template } } as const)
+    : read;
+}
+
+/**
+ * What the editor opens on: the persona itself, a template, its template's newer version, the
+ * Mate's kept written persona, nothing.
+ */
+export type PersonaEditorStart =
+  | { readonly kind: "edit" }
+  | { readonly kind: "template"; readonly row: PersonaTemplateRow }
+  | { readonly kind: "newer" }
+  | { readonly kind: "kept" }
+  | { readonly kind: "blank" };
+
+export interface PersonaEditorOpening {
+  /** What saving the text unchanged writes: the persona, a template's copy; `null` from nothing. */
+  readonly base: MatePersona | null;
+  readonly draft: PersonaDraft;
+  /** The save's label: the persona's own text saves; anything else is used for the Mate. */
+  readonly save: string;
+}
+
+/**
+ * The editor every persona passes through before the Mate takes it, so a template can be changed
+ * before it is used. `null` where what it would open on is not there.
+ */
+export function personaEditorOpening(
+  start: PersonaEditorStart,
+  input: {
+    readonly mate: MateName;
+    readonly persona: MatePersona | null;
+    readonly page: Extract<PersonaPageModel, { kind: "ready" }>;
+  },
+): PersonaEditorOpening | null {
+  const use = PERSONA_WORDS.useFor(input.mate);
+  const copy = (base: MatePersona, save: string): PersonaEditorOpening => ({
+    base,
+    draft: { name: base.name, instructions: base.instructions },
+    save,
+  });
+  switch (start.kind) {
+    case "blank":
+      return { base: null, draft: { name: "", instructions: "" }, save: use };
+    case "template":
+      return copy(
+        personaFromTemplate(start.row.source, start.row.template),
+        start.row.current === "same" ? PERSONA_WORDS.save : use,
+      );
+    case "edit":
+      return input.persona === null ? null : copy(input.persona, PERSONA_WORDS.save);
+    case "kept":
+      return input.page.kept === null ? null : copy(input.page.kept, use);
+    case "newer": {
+      const newer = input.page.persona?.newer;
+      return input.persona === null || newer === undefined || newer === null
+        ? null
+        : copy(personaFromTemplate(newer.source, newer.template), use);
+    }
+  }
+}
+
+/** The draft no longer matches the template it opened on: saving it makes it the Mate's own. */
+export function personaLeavesTemplate(base: MatePersona | null, draft: PersonaDraft): boolean {
+  return (
+    base?.template !== undefined &&
+    (draft.name.trim() !== base.name || draft.instructions.trim() !== base.instructions)
+  );
+}
+
+/**
+ * Saving the draft writes the Mate's own text, which takes the written persona's place: said while
+ * the Mate keeps another text and the editor did not open on that one.
+ */
+export function savingReplacesKept(
+  start: PersonaEditorStart,
+  base: MatePersona | null,
+  draft: PersonaDraft,
+  kept: PersonaDraft | null,
+): boolean {
+  return (
+    kept !== null &&
+    start.kind !== "kept" &&
+    (base?.template === undefined || personaLeavesTemplate(base, draft))
   );
 }

@@ -54,7 +54,6 @@ import { ComposerAccessControl } from "~/components/chat/ComposerModelControl";
 import { ClaudeAI } from "~/components/Icons";
 import { PersonaAsk, PersonaFailure, PersonaWay } from "~/components/persona/PersonaAsk";
 import { personaFromTemplate } from "~/components/persona/PersonaPanel.logic";
-import { PersonaPicker } from "~/components/persona/PersonaPicker";
 import type { MatePersonaView } from "~/components/persona/useMatePersonaAsk";
 import { RunLine } from "~/components/chat/RunChat";
 import {
@@ -68,7 +67,6 @@ import { cn } from "~/lib/utils";
 import { Dialog, DialogTrigger } from "~/components/ui/dialog";
 import { Textarea } from "~/components/ui/textarea";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
-import { personaFixtures, teacherPersona } from "./persona.fixtures";
 import { MateFace } from "~/components/zerops/primitives";
 import {
   AgentSignInView,
@@ -1299,6 +1297,11 @@ function signInRuntimes(sinceMs: number): ReadonlyArray<BirthRuntimeFact> {
 }
 
 const PICKED = "teacher";
+const TEACHER = {
+  name: "Teacher",
+  instructions: "Explain why you make a change as you build with the person.",
+  template: { source: "premade", id: PICKED, revision: 1 },
+} satisfies MatePersona;
 /** How long the fixture's save takes. */
 const SAVE_MS = 600;
 
@@ -1306,7 +1309,7 @@ const SAVE_MS = 600;
 function usePersonaView(state: HarnessState) {
   const mateName = state.mate.name;
   const [persona, setPersona] = useState<MatePersona | null>(() =>
-    state.persona === "answered" ? teacherPersona : null,
+    state.persona === "answered" ? TEACHER : null,
   );
   const [saving, setSaving] = useState<string | null>(() =>
     state.persona === "saving" ? PICKED : null,
@@ -1332,24 +1335,15 @@ function usePersonaView(state: HarnessState) {
               setSaving(null);
             }, SAVE_MS);
           },
-          onOpenPersonaSheet: () => undefined,
+          onOpenPersonaPage: () => undefined,
         }
       : null;
-  return { view, persona, setPersona };
+  return view;
 }
 
 /** The composer as a Mate's conversation draws it: its words, the model, the access, Send. */
-function ComposerStandIn({
-  mateName,
-  persona,
-  onPick,
-}: {
-  readonly mateName: string;
-  readonly persona: MatePersona | null;
-  readonly onPick: (persona: MatePersona | null) => void;
-}) {
+function ComposerStandIn({ mateName }: { readonly mateName: string }) {
   const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>("full-access");
-  const [open, setOpen] = useState(false);
   return (
     <div
       className="w-full rounded-sheet border border-border bg-card"
@@ -1366,18 +1360,6 @@ function ComposerStandIn({
           <ChevronDownIcon aria-hidden="true" />
         </Button>
         <ComposerAccessControl onRuntimeModeChange={setRuntimeMode} runtimeMode={runtimeMode} />
-        <PersonaPicker
-          available
-          automated={false}
-          mate={mateName}
-          open={open}
-          org={personaFixtures.default.org}
-          persona={persona}
-          written={null}
-          onOpenChange={setOpen}
-          onOpenSheet={() => undefined}
-          onPick={onPick}
-        />
         <span className="flex-1" />
         <Button aria-label="Send" disabled shape="round" size="icon-md" variant="send">
           <ArrowUpIcon aria-hidden="true" />
@@ -1392,7 +1374,7 @@ function ComposerStandIn({
  * works with its person (`PersonaWay`), and the composer.
  */
 function NewProjectPersona({ state }: { readonly state: HarnessState }) {
-  const { view, persona, setPersona } = usePersonaView(state);
+  const view = usePersonaView(state);
   return (
     <div
       className="absolute inset-0 flex flex-col items-center justify-center overflow-y-auto px-6 py-8"
@@ -1413,7 +1395,7 @@ function NewProjectPersona({ state }: { readonly state: HarnessState }) {
           {view === null ? null : <PersonaFailure view={view} />}
         </div>
         <div className="w-full pt-4">
-          <ComposerStandIn mateName={state.mate.name} persona={persona} onPick={setPersona} />
+          <ComposerStandIn mateName={state.mate.name} />
         </div>
       </div>
     </div>
@@ -1421,14 +1403,14 @@ function NewProjectPersona({ state }: { readonly state: HarnessState }) {
 }
 
 function SetupPersonaConversation({ state }: { readonly state: HarnessState }) {
-  const { view, persona, setPersona } = usePersonaView(state);
+  const view = usePersonaView(state);
   return (
     <div className="flex h-full flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
         <Conversation ask={view === null ? null : <PersonaAsk {...view} />} />
       </div>
       <div className="mx-auto w-full max-w-3xl shrink-0 px-6 pb-5" data-harness-composer>
-        <ComposerStandIn mateName={state.mate.name} persona={persona} onPick={setPersona} />
+        <ComposerStandIn mateName={state.mate.name} />
       </div>
     </div>
   );
