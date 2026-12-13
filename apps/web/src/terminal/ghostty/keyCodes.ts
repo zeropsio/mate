@@ -247,21 +247,42 @@ const shiftedToUnshiftedCharacter = new Map<string, string>([
   ["?", "/"],
 ]);
 
-let keyboardLayoutMapPromise: Promise<GhosttyKeyboardLayoutMap | undefined> | undefined;
+interface GhosttyKeyboardLayoutSource extends Partial<
+  Pick<EventTarget, "addEventListener" | "removeEventListener">
+> {
+  getLayoutMap(): Promise<GhosttyKeyboardLayoutMap>;
+}
 
-export function loadGhosttyKeyboardLayoutMap(): Promise<GhosttyKeyboardLayoutMap | undefined> {
-  if (keyboardLayoutMapPromise) return keyboardLayoutMapPromise;
-  const browserNavigator = globalThis.navigator as
-    | (Navigator & {
-        readonly keyboard?: {
-          getLayoutMap(): Promise<GhosttyKeyboardLayoutMap>;
-        };
-      })
-    | undefined;
-  const keyboard = browserNavigator?.keyboard;
-  const promise = keyboard?.getLayoutMap().catch(() => undefined) ?? Promise.resolve(undefined);
-  keyboardLayoutMapPromise = promise;
-  return promise;
+let keyboardLayoutMap: GhosttyKeyboardLayoutMap | undefined;
+let keyboardLayoutTracked = false;
+
+export function ghosttyKeyboardLayoutMap(): GhosttyKeyboardLayoutMap | undefined {
+  return keyboardLayoutMap;
+}
+
+// The page may outlive a keyboard layout switch, so the map is read again when the layout
+// changes (where the browser says so) and whenever the window takes focus.
+export function trackGhosttyKeyboardLayout(): void {
+  if (keyboardLayoutTracked || typeof window === "undefined") return;
+  keyboardLayoutTracked = true;
+  const keyboard = (navigator as Navigator & { keyboard?: GhosttyKeyboardLayoutSource }).keyboard;
+  if (!keyboard) return;
+  let revision = 0;
+  const refresh = (clearMap: boolean) => {
+    const request = ++revision;
+    // A changed layout makes the old map wrong; the keys' own characters serve until it loads.
+    if (clearMap) keyboardLayoutMap = undefined;
+    keyboard.getLayoutMap().then(
+      (layout) => {
+        if (request === revision) keyboardLayoutMap = layout;
+      },
+      // A failed focus refresh keeps the last layout; a layout change already cleared it.
+      () => undefined,
+    );
+  };
+  refresh(true);
+  keyboard.addEventListener?.("layoutchange", () => refresh(true));
+  window.addEventListener("focus", () => refresh(false));
 }
 
 // Browsers do not expose consumed modifiers; treat Shift as consumed for

@@ -1,9 +1,9 @@
 import {
-  type GhosttyKeyboardLayoutMap,
   ghosttyConsumedMods,
+  ghosttyKeyboardLayoutMap,
   ghosttyKeyForEvent,
   ghosttyUnshiftedCodepoint,
-  loadGhosttyKeyboardLayoutMap,
+  trackGhosttyKeyboardLayout,
 } from "./keyCodes";
 import { GhosttyRuntime, loadGhosttyRuntime } from "./runtime";
 
@@ -253,13 +253,10 @@ export class GhosttyTerminalCore {
   // Defaults the cached rows resolved; Ghostty marks no row dirty when OSC 10/11 change them.
   private rowColors: Pick<GhosttySnapshot, "foreground" | "background"> | null = null;
   private disposed = false;
-  private keyboardLayoutMap: GhosttyKeyboardLayoutMap | undefined;
 
   private constructor(runtime: GhosttyRuntime) {
     this.runtime = runtime;
-    void loadGhosttyKeyboardLayoutMap().then((layoutMap) => {
-      if (!this.disposed) this.keyboardLayoutMap = layoutMap;
-    });
+    trackGhosttyKeyboardLayout();
   }
 
   static async create(
@@ -577,7 +574,7 @@ export class GhosttyTerminalCore {
     this.runtime.call(
       "ghostty_key_event_set_unshifted_codepoint",
       this.keyEvent,
-      ghosttyUnshiftedCodepoint(event, this.keyboardLayoutMap),
+      ghosttyUnshiftedCodepoint(event, ghosttyKeyboardLayoutMap()),
     );
 
     const text = event.key.length === 1 ? event.key : "";
