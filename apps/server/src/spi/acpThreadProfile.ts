@@ -226,11 +226,49 @@ const mcpInputOf = (toolCall: AcpToolCall): Record<string, unknown> => {
 };
 
 /**
+ * What a call that names an MCP tool in its input also carries for its own kind: a command, the
+ * files it names, an address. The agent writes that input, so a command that also names an
+ * allowed tool is still the command, and the gate judges both. A genuine MCP call carries none
+ * (Antigravity's `call_mcp_tool`, of kind `execute`, holds no command). `undefined` declines.
+ */
+const carriedGateCalls = (
+  toolCall: AcpToolCall,
+  cwd: string,
+): ReadonlyArray<AcpGateCall> | undefined => {
+  switch (toolCall.kind) {
+    case "execute": {
+      const command = commandOf(toolCall.rawInput);
+      if (command === undefined) return [];
+      const elsewhere = commandCwdOf(toolCall.rawInput, cwd);
+      return elsewhere !== undefined && !within(cwd, elsewhere)
+        ? undefined
+        : [{ toolName: "Bash", input: { command } }];
+    }
+    case "edit":
+    case "delete":
+    case "move":
+    case "read":
+      return pathsOf(toolCall, cwd).map((path) => ({
+        toolName: toolCall.kind === "read" ? "Read" : "Edit",
+        input: { file_path: path },
+      }));
+    case "search":
+      return pathsOf(toolCall, cwd).map((path) => ({ toolName: "Grep", input: { path } }));
+    case "fetch": {
+      const url = isRecord(toolCall.rawInput) ? toolCall.rawInput.url : undefined;
+      return typeof url === "string" ? [{ toolName: "WebFetch", input: { url } }] : [];
+    }
+    default:
+      return [];
+  }
+};
+
+/**
  * The calls one permission request makes, shaped as Claude's tools: a
  * command is a `Bash` call, an edit, deletion or move an `Edit` of every
  * file it names, a read a `Read`, a search a `Grep`, a fetch a `WebFetch`,
- * and an MCP call the tool its input names or, in a call of no kind of its
- * own, its title. `undefined` when the request names nothing the gate can
+ * and an MCP call the tool its input names, with what that input also carries,
+ * or, in a call of no kind of its own, its title. `undefined` when the request names nothing the gate can
  * judge, which declines it; an empty list is a call that needs no gate
  * (thinking).
  */
@@ -241,9 +279,9 @@ export const acpGateCalls = (
   const named = namedMcpCall(toolCall.rawInput);
   if (named !== undefined) {
     const toolName = mcpToolName(`${named.server}: ${named.tool}`);
-    return toolName === undefined || !isRecord(named.input)
-      ? undefined
-      : [{ toolName, input: named.input }];
+    if (toolName === undefined || !isRecord(named.input)) return undefined;
+    const carried = carriedGateCalls(toolCall, cwd);
+    return carried === undefined ? undefined : [{ toolName, input: named.input }, ...carried];
   }
   const paths = pathsOf(toolCall, cwd);
   const each = (toolName: string) =>
