@@ -40,7 +40,10 @@ const MOST_PICTURES = 12;
 const LONGEST_TEXT = 2000;
 
 interface PictureAskHead {
-  /** The ask's name in its conversation: the same fence is the same ask. */
+  /**
+   * The ask's name in its conversation: its message's fence. A Mate that asks it again in a later
+   * message asks anew, unanswered, whatever became of the earlier one.
+   */
   readonly key: string;
   /** A verb and its subject: "Make the homepage hero". */
   readonly title: string;
@@ -85,8 +88,11 @@ function isKey<T extends object>(table: T, value: unknown): value is keyof T {
   return typeof value === "string" && Object.hasOwn(table, value);
 }
 
-/** The ask a `picture-ask` fence sets up, or `null` for words that set up none. */
-export function parsePictureAsk(source: string): PictureAsk | null {
+/**
+ * The ask a `picture-ask` fence of the message `item` sets up, or `null` for words that set up
+ * none.
+ */
+export function parsePictureAsk(source: string, item: string): PictureAsk | null {
   let raw: unknown;
   try {
     raw = JSON.parse(source);
@@ -98,7 +104,7 @@ export function parsePictureAsk(source: string): PictureAsk | null {
   const title = text(fields.title);
   if (title === undefined) return null;
   const head = {
-    key: askKeyOf(source.trim()),
+    key: askKeyOf(`${item}\n${source.trim()}`),
     title,
     why: text(fields.why),
     target: text(fields.for),
@@ -236,7 +242,7 @@ function asksIn(message: ChatMessage): ReadonlyArray<string> {
   let keys = asked.get(message);
   if (keys === undefined) {
     keys = [...message.text.matchAll(FENCE)].flatMap((match) => {
-      const ask = parsePictureAsk(match[1] ?? "");
+      const ask = parsePictureAsk(match[1] ?? "", message.id);
       return ask === null ? [] : [ask.key];
     });
     asked.set(message, keys);

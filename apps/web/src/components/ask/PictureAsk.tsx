@@ -11,6 +11,7 @@ import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contract
 import { createContext, type ReactNode, use, useMemo, useRef, useState } from "react";
 
 import { useMateImage } from "~/assets/MateImages";
+import { WordsItemContext } from "../chat/chapterTask";
 import type { ChatMessage } from "~/types";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { useExpressOpen } from "../express/expressOpen";
@@ -88,7 +89,12 @@ export function PictureAskFence({
   readonly threadRef: ScopedThreadRef | undefined;
   readonly children: ReactNode;
 }) {
-  const ask = useMemo(() => (isStreaming ? null : parsePictureAsk(code)), [code, isStreaming]);
+  // The message it stands in names it with its words (`PictureAskHead.key`).
+  const item = use(WordsItemContext);
+  const ask = useMemo(
+    () => (isStreaming || item === null ? null : parsePictureAsk(code, item)),
+    [code, isStreaming, item],
+  );
   // Half-written JSON is nothing to read: the card appears once the Mate finished it.
   if (isStreaming) return null;
   if (ask === null || threadRef === undefined) return children;
