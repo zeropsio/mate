@@ -1262,6 +1262,12 @@ function sanitizeTerminalHistoryChunk(
             index = cursor + 1;
             break;
           }
+          // An ESC abandons the CSI and starts the next sequence, as in libghostty and xterm.js.
+          if (input.charCodeAt(cursor) === 0x1b) {
+            append(executedControls());
+            index = cursor;
+            break;
+          }
           cursor += 1;
         }
         if (cursor >= input.length) {
