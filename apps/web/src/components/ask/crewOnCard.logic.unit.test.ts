@@ -9,6 +9,7 @@ import {
   crewAtRest,
   crewCardSheet,
   crewOnCard,
+  withCrewPress,
 } from "./crewOnCard.logic";
 import {
   type CrewRunCard,
@@ -444,6 +445,36 @@ it("AK-SETUPAGAIN: A builder's copy whose setup failed holds the task's card wit
   expect([drawn(false), drawn(true)]).toEqual([
     { failed: true, presses: ["rebuildCopy"], menu: ["fixCopy"] },
     { failed: true, presses: ["rebuildCopy"], menu: [] },
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts | ? { ...press, disabled: true, working: { word: pressing.word, cue: pressing.cue } } → ? { ...press }
+it("AK-CREWPRESS: The crew's press under way says its working word on its own button, which holds, with the wait cue past a second, and every other command press of the card holds beside it; with none under way the card is as drawn; breaks: Rebuild its copy pressed shows nothing until the crew's line moves, and a second press sends it again", () => {
+  const card = crewOnCard({
+    proposal: null,
+    pressed: false,
+    copies: { rows: [{ handle: "frontend", name: "Pax", state: "failed", reason: "npm failed" }] },
+    run: null,
+    short: null,
+    removed: false,
+    endedWhen: null,
+    mateName: "Fen",
+  });
+  if (card === null) throw new Error("no card");
+  const key = (command: { readonly _tag: string }) => command._tag;
+  const presses = (pressing: Parameters<typeof withCrewPress>[1]) =>
+    withCrewPress(card, pressing, key).presses.map(({ disabled, working }) => ({
+      disabled,
+      working: working ?? null,
+    }));
+  expect([
+    presses(null),
+    presses({ key: "rebuildCopy", word: "Setting up its copy…", cue: true }),
+    presses({ key: "resume", word: "Sending…", cue: false }),
+  ]).toEqual([
+    [{ disabled: false, working: null }],
+    [{ disabled: true, working: { word: "Setting up its copy…", cue: true } }],
+    [{ disabled: true, working: null }],
   ]);
 });
 

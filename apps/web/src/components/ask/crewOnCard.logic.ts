@@ -208,6 +208,30 @@ export interface CrewCardPress {
   readonly does: string | null;
   readonly look: "primary" | "secondary" | "quiet";
   readonly disabled: boolean;
+  /** This press is under way: its working word, and past a second the wait cue (`withCrewPress`). */
+  readonly working?: { readonly word: string; readonly cue: boolean } | undefined;
+}
+
+/**
+ * The card with the crew's press under way drawn on it (design-system §9): the press it is says
+ * its working word, and every other command press holds while it is under way, one press of a crew
+ * at a time. `keyOf` tells a command's press apart (`crewCommandKey`).
+ */
+export function withCrewPress(
+  crew: CrewOnCard,
+  pressing: { readonly key: string; readonly word: string; readonly cue: boolean } | null,
+  keyOf: (command: Extract<CrewCardAct, { readonly kind: "command" }>["command"]) => string,
+): CrewOnCard {
+  if (pressing === null) return crew;
+  return {
+    ...crew,
+    presses: crew.presses.map((press) => {
+      if (press.act.kind !== "command") return press;
+      return keyOf(press.act.command) === pressing.key
+        ? { ...press, disabled: true, working: { word: pressing.word, cue: pressing.cue } }
+        : { ...press, disabled: true };
+    }),
+  };
 }
 
 /** What the reader writes on the card: a crewmate's question answered, or its lead told. */

@@ -266,6 +266,15 @@ export const CREW_MODE_PRESS_LINES = {
   tryAgain: "It carries on where it stopped.",
 } as const;
 
+/**
+ * A crew press's working word, said from the press until the crew answers (design-system §9); a
+ * command with none of its own says `sending`.
+ */
+export const CREW_PRESS_WORKING = {
+  rebuildCopy: "Setting up its copy…",
+  sending: "Sending…",
+} as const;
+
 /** The crew run card's presses: each label, and what it does as its tooltip says it. */
 export const CREW_RUN_PRESS = {
   start: "Start the crew…",

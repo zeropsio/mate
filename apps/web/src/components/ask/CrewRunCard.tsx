@@ -30,6 +30,7 @@ import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwn
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { crewModePressLock } from "../zerops/crew/CrewHead.logic";
 import { crewPressFailedWords } from "~/zerops/crew/useCrewCommand";
+import { crewCommandKey, useCrewAct, type CrewPressing } from "~/zerops/crew/crewAct";
 import { TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { crewRunEndKey } from "../chat/useCrewRunEnds";
 import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDialog";
@@ -45,6 +46,7 @@ import {
   type CrewProposal,
   crewCardSheet,
   crewOnCard,
+  withCrewPress,
   isCrewOfferAct,
 } from "./crewOnCard.logic";
 import { type CrewTaskPanelRead, useCrewTaskPanelFeed } from "./crewTaskPanel";
@@ -72,6 +74,8 @@ export interface CrewRunCardActions {
   /** Each crewmate's face and chat, for a run only its report tells and Ask … to change it. */
   readonly faces: CrewCardActions["faces"];
   readonly onOpenChat?: CrewCardActions["onOpenChat"];
+  /** The crew's press under way, which the card draws working and holds the others by. */
+  readonly pressing?: CrewPressing | null | undefined;
 }
 
 /** The task a card is, for its head's side panel (`crewCardSheet`). */
@@ -106,6 +110,7 @@ export function CrewRunChangeCard({
   putOff = null,
   pick,
   refused = null,
+  pressing = null,
   endedAt = null,
   onAct,
   onReply,
@@ -146,7 +151,7 @@ export function CrewRunChangeCard({
 }) {
   const clock = useHourClock();
   const nowMs = useNowMs(false);
-  const crew = useMemo(
+  const standing = useMemo(
     () =>
       crewOnCard({
         proposal,
@@ -183,6 +188,7 @@ export function CrewRunChangeCard({
       held,
     ],
   );
+  const crew = standing === null ? null : withCrewPress(standing, pressing, crewCommandKey);
   const act = (pressed: CrewCardAct, from: HTMLElement | null) =>
     pressed.kind === "task"
       ? taskWays?.onWay(pressed.way)
@@ -268,6 +274,7 @@ interface CrewRunSurface {
   readonly onReply: (reply: CrewCardReply, text: string) => void;
   /** Why the last command did not take, until the next one. */
   readonly refused: string | null;
+  readonly pressing: CrewPressing | null;
   readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
   /** This reader may run the crew: a press on it is theirs. */
   readonly acts: boolean;
@@ -313,12 +320,13 @@ function useCrewRunSurface({
   const people = useHqProjectPerson(project?.projectId ?? "");
   const owner = zeropsMateOwnerOf(people?.owner, viewerSubject);
   const [dialog, setDialog] = useState<CrewRunDialogAsk | null>(null);
-  const [refused, setRefused] = useState<string | null>(null);
+  // One press of the crew's at a time, every card of the crew drawing it (`useCrewAct`).
+  const crewAct = useCrewAct(`${environmentId}:${shownCrewId}`, commands.send, () =>
+    crewPressFailedWords(commands.lastFailure(), mateName),
+  );
+  const { refused, pressing } = crewAct;
   const send = (command: CrewCommand) => {
-    setRefused(null);
-    void commands.send(command).then((result) => {
-      if (result === null) setRefused(crewPressFailedWords(commands.lastFailure(), mateName));
-    });
+    crewAct.press(command);
   };
   const run = snapshot?.run ?? null;
   // The run's clock and how long a wait stood move on, by the minute, while the run works.
@@ -436,6 +444,7 @@ function useCrewRunSurface({
           : { _tag: "answer", handle: reply.handle, taskId: reply.taskId, text },
       ),
     refused,
+    pressing,
     onPiece: (piece, from) => {
       if (piece.opens !== null)
         openReview(

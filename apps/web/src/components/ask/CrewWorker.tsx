@@ -433,7 +433,16 @@ function CrewPressButton({
   );
   return (
     <Tooltip disabled={press.does === null}>
-      <TooltipTrigger render={button}>{press.label}</TooltipTrigger>
+      <TooltipTrigger render={button}>
+        {press.working === undefined ? (
+          press.label
+        ) : (
+          <>
+            {press.working.cue ? <Spinner size="xs" /> : null}
+            {press.working.word}
+          </>
+        )}
+      </TooltipTrigger>
       <TooltipPopup className="max-w-xs" side="bottom">
         {press.does}
       </TooltipPopup>
