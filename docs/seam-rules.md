@@ -15,6 +15,15 @@ message, a wire type, an endpoint, a launch argument.
   owner accepts the old and new contracts), then move each consumer to the new contract, then cut
   (the owner removes the old contract). No release waits on another repository's unreleased
   change.
+- **An open value is the spec's word.** A value from a closed list that crosses a seam is strict
+  unless its owning spec marks the field open. A reader decodes an open field through one function
+  of its own, the same for every open field it reads: a value it does not know reads as unknown,
+  keeps the word and never fails the record that carries it. A field stays strict where a missed
+  value would act wrongly: a list a person approves (the reader refuses the action), a snapshot that
+  replaces what the owner holds, a request, a protocol check, a value choosing retry or command
+  behaviour. Making a field open is expand, move, cut: readers decode it open, then the producer
+  sends the new value. A reader's T1 proves its open decoding with an invented value; its gate
+  decodes the real recordings strictly.
 - **Version rules come from the spec.** A seam keeps exactly the version rules its owning spec
   states, and no others. Inside one released part there is no compatibility code
   (engineering rules §3).
