@@ -45,6 +45,10 @@ import {
   type ZeropsStandupStop,
 } from "@t3tools/client-runtime/zerops/model";
 
+import {
+  checksPublishedPage,
+  publishedPageFile,
+} from "@t3tools/client-runtime/zerops/publishedPage";
 import { placeWork } from "@t3tools/client-runtime/zerops/work/workPlacement";
 import { turnSubject, type TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject";
 import {
@@ -2446,12 +2450,22 @@ function fileName(path: string): string {
  * check's when it came back, a look's when the Mate saw it: each page's last
  * take with a picture on each device, and each file the Mate looked at. A picture taken
  * again — the same file, the same pixels — stands once, where it was taken
- * last.
+ * last. A look at a page the turn published is none: the page itself stands
+ * whole above its answer.
  */
 function turnPictures(
   turn: ConversationTurn,
   checks: ReadonlyArray<ZeropsOperation>,
 ): OutcomePicture[] {
+  const entries = turn.stretches.flatMap((stretch) => stretch.entries);
+  const published = new Set(
+    entries.flatMap((entry) => {
+      if (entry.kind !== "work" && entry.kind !== "generic-call") return [];
+      if (entry.entry.publishedPage === undefined) return [];
+      const file = publishedPageFile(entry.entry.detail);
+      return file === null ? [] : [file];
+    }),
+  );
   const taken: Array<{
     readonly same: string;
     readonly at: number;
@@ -2462,6 +2476,7 @@ function turnPictures(
   const lastByPage = new Map<string, ZeropsOperation>();
   for (const check of checks) {
     if (check.screenshot === undefined) continue;
+    if (checksPublishedPage(check, published)) continue;
     lastByPage.set(pageView(browserCheckPage(check), check.deviceName ?? null), check);
   }
   for (const check of lastByPage.values()) {
@@ -2481,7 +2496,7 @@ function turnPictures(
       },
     });
   }
-  for (const entry of turn.stretches.flatMap((stretch) => stretch.entries)) {
+  for (const entry of entries) {
     if (entry.kind !== "work" && entry.kind !== "generic-call") continue;
     const path = pictureSeen(entry.entry);
     if (path === null) continue;

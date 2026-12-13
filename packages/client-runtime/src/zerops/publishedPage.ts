@@ -27,6 +27,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { readRecord } from "./cards/decode.ts";
+import type { ZeropsOperation } from "./model/types.ts";
+import { browserCheckUrl } from "./operations/phrases.ts";
 
 const decodePage = Schema.decodeUnknownOption(CallResultPage);
 /** Each record's page, read once: a record read again gives the page it gave before. */
@@ -42,6 +44,35 @@ export function readCallPage(payload: unknown): CallResultPage | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
   if (!pagesRead.has(raw)) pagesRead.set(raw, Option.getOrUndefined(decodePage(raw)));
   return pagesRead.get(raw);
+}
+
+/**
+ * The file zcp keeps a published page in, as the publish's result names it (`page.file`): the
+ * Mate's own browser opens it there to look at what it published.
+ */
+export function publishedPageFile(resultText: string | undefined): string | null {
+  if (resultText === undefined) return null;
+  try {
+    const file = readRecord(readRecord(JSON.parse(resultText))?.page)?.file;
+    return typeof file === "string" && file.length > 0 ? file : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a browser check opened one of the files published pages are kept in: a look the Mate
+ * took at its own page, which the conversation already draws whole.
+ */
+export function checksPublishedPage(check: ZeropsOperation, files: ReadonlySet<string>): boolean {
+  const address = browserCheckUrl(check);
+  if (address === null) return false;
+  if (address.protocol !== "file:") return false;
+  try {
+    return files.has(decodeURIComponent(address.pathname));
+  } catch {
+    return false;
+  }
 }
 
 /**

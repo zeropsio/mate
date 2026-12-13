@@ -200,6 +200,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Whether a look the Mate's browser took was at a page it published, by the file zcp keeps the
+    // page in: the page stands whole above the answer, so a run's report draws no picture of it.
+    concept: "look at a published page",
+    owner: [`${RUNTIME}/publishedPage.ts`],
+    answer: ["checksPublishedPage"],
+    derive: [],
+  },
+  {
     concept: "work state words",
     owner: [`${RUNTIME}/work/workStep.ts`, `${RUNTIME}/phaseWords.ts`],
     answer: ["workStep", "WORK_CELLS", "workBuildFailed", "withWorkBuilds"],
