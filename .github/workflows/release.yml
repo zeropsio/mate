@@ -291,11 +291,11 @@ jobs:
           cat SHA256SUMS
 
       # The loader's release.json (C8), written by the loader repository's mate-release (downloaded by its
-      # sha256), never a second implementation. Plain JSON, nothing signed. Dark until the release steps set
-      # the tool's URL and sha256 (repository variables): without it HQ takes no release and old Mates read
-      # stable.json.
+      # sha256), never a second implementation. Plain JSON, nothing signed. Mandatory: a release without it
+      # is one HQ and every crossed Mate never see, so the run fails when the tool's URL or sha256
+      # (repository variables, set by the release steps before this workflow lands) is missing on a
+      # release push; another event without them writes none.
       - name: Write release.json
-        if: vars.MATE_RELEASE_TOOL_URL != '' && vars.MATE_RELEASE_TOOL_SHA256 != ''
         env:
           TOOL_URL: ${{ vars.MATE_RELEASE_TOOL_URL }}
           TOOL_SHA256: ${{ vars.MATE_RELEASE_TOOL_SHA256 }}
@@ -305,13 +305,22 @@ jobs:
           SCHEMA: ${{ steps.artifact.outputs.schema }}
         run: |
           set -euo pipefail
+          if [[ -z "$TOOL_URL" || -z "$TOOL_SHA256" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" != "push" ]]; then
+              echo "::notice::no release tool configured for this run; release.json is written only on a release push"
+              exit 0
+            fi
+            echo "MATE_RELEASE_TOOL_URL and MATE_RELEASE_TOOL_SHA256 must be set: without release.json no loader takes this release" >&2
+            exit 1
+          fi
           tool="$RUNNER_TEMP/mate-release"
           curl -fsSL --retry 3 -o "$tool" "$TOOL_URL"
           echo "$TOOL_SHA256  $tool" | sha256sum -c -
           chmod 0755 "$tool"
           floor=()
           if [[ -n "$ZCP_FLOOR" ]]; then floor=(--floor "zcp=$ZCP_FLOOR"); fi
-          "$tool" release-json --repository "$GITHUB_REPOSITORY" --component mate \
+          # --dir: the tool hashes the asset where it lies (runner temp), not in the checkout.
+          "$tool" release-json --dir "$(dirname "$ARTIFACT")" --repository "$GITHUB_REPOSITORY" --component mate \
             --version "$APP_VERSION" --asset "$(basename "$ARTIFACT")" "${floor[@]}" --schema "$SCHEMA" \
             > "$(dirname "$ARTIFACT")/release.json"
           cat "$(dirname "$ARTIFACT")/release.json"
