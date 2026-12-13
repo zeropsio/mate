@@ -6,7 +6,9 @@
  *
  * A press is pinned to the change's own HQ record (`changeReviewActions`), so it can be sent only
  * once that record is read and still offers it; until then the act stands disabled with its
- * reason, never a press that does something else (opens the sheet) or nothing.
+ * reason, never a press that does something else (opens the sheet) or nothing. A record read again
+ * (each time the change's list moves) holds nothing: the press names the revision it was made on,
+ * and HQ refuses one the change moved under (`moved`).
  */
 
 /** The change's own HQ record as the tab holds it (`hqChangeMetadata`). */
@@ -14,8 +16,6 @@ export type ChangePressRead =
   | { readonly kind: "reading" }
   | {
       readonly kind: "read";
-      /** Its stream is connecting again: what it holds may be behind HQ. */
-      readonly refreshing: boolean;
       /** HQ stopped answering it. */
       readonly unavailable: boolean;
     }
@@ -30,8 +30,6 @@ export type ChangePressHeld =
   | "hq-away"
   /** The change's record is being read. */
   | "reading"
-  /** Its record's stream is connecting again. */
-  | "reconnecting"
   /** HQ is not answering. */
   | "not-answering"
   /** HQ no longer has the change. */
@@ -120,7 +118,6 @@ export function changePressState(
     case "unavailable":
       return held("unreadable", CHANGE_PRESS_WORDS.unreadable(read.reason));
     case "read":
-      if (read.refreshing) return held("reconnecting", CHANGE_PRESS_WORDS.reconnecting);
       if (read.unavailable) return held("not-answering", CHANGE_PRESS_WORDS.notAnswering);
       return offered ? READY : held("not-offered", CHANGE_PRESS_WORDS.notOffered);
   }

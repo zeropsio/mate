@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import { changePressSaid, changePressState, type ChangePressRead } from "./changePress.ts";
 
-const settled: ChangePressRead = { kind: "read", refreshing: false, unavailable: false };
+const settled: ChangePressRead = { kind: "read", unavailable: false };
 const idle = { connected: true, hqAway: false, underWay: false, offered: true };
 const kindOf = (read: ChangePressRead, ask: Partial<typeof idle> = {}) => {
   const state = changePressState(read, { ...idle, ...ask });
@@ -10,13 +10,12 @@ const kindOf = (read: ChangePressRead, ask: Partial<typeof idle> = {}) => {
 };
 
 // witness: packages/client-runtime/src/zerops/work/changePress.ts |       return offered ? READY : held("not-offered", CHANGE_PRESS_WORDS.notOffered); →       return READY;
-it("WSA-PRESSREADY: An act HQ writes can be pressed only when the change's record is read, settled, answering and still offers it, with no press of it on its way; otherwise it stands held with its cause; breaks: a press enabled while its record is missing, so it opens the sheet or does nothing", () => {
+it("WSA-PRESSREADY: An act HQ writes can be pressed only when the change's record is read, answering and still offers it, with no press of it on its way; otherwise it stands held with its cause; breaks: a press enabled while its record is missing, so it opens the sheet or does nothing", () => {
   expect([
     kindOf(settled),
     kindOf(settled, { offered: false }),
     kindOf({ kind: "reading" }),
-    kindOf({ kind: "read", refreshing: true, unavailable: false }),
-    kindOf({ kind: "read", refreshing: false, unavailable: true }),
+    kindOf({ kind: "read", unavailable: true }),
     kindOf({ kind: "gone" }),
     kindOf({ kind: "unavailable", reason: "timeout" }),
     kindOf({ kind: "refused", reason: "forbidden" }),
@@ -25,7 +24,6 @@ it("WSA-PRESSREADY: An act HQ writes can be pressed only when the change's recor
     "ready",
     "not-offered",
     "reading",
-    "reconnecting",
     "not-answering",
     "gone",
     "unreadable",
@@ -46,7 +44,7 @@ it("WSA-PRESSHQAWAY: While the link to HQ is lost the press stands held, even th
 it("WSA-PRESSONITSWAY: A press on its way shows as on its way whatever its record is doing meanwhile; breaks: a press already sent offered again during a reconnect, so a second press sends twice", () => {
   expect([
     kindOf(settled, { underWay: true }),
-    kindOf({ kind: "read", refreshing: true, unavailable: false }, { underWay: true }),
+    kindOf({ kind: "read", unavailable: true }, { underWay: true }),
     kindOf({ kind: "reading" }, { underWay: true }),
   ]).toEqual(["on-its-way", "on-its-way", "on-its-way"]);
 });

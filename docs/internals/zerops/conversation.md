@@ -31,12 +31,14 @@ where a test sentence names that row, and updates the row in the same commit.
   point, "Claude compacts at" the point) and "Change when it compacts" opens the provider's settings. _Why:_ Reading a suggestion once is enough to clear its mark. You can
   decide to summarise later. _Held by:_ CS-CONTEXT-SEEN
 - A change's Accept, Merge, Ask and Try again, on its card, its folded row and its sheet, are
-  enabled exactly when the press can be sent: the change's HQ record is read, settled and answering
-  and still offers it, with no press of it on its way. Otherwise the press stands disabled and the
-  surface says why. Every press has one visible outcome: on its way, done, refused with HQ's reason,
-  or unconfirmed. A press never opens the sheet instead, and a request HQ accepted is never said as
-  failed. _Why:_ Presses did nothing, or only opened the sheet, while the record was still read or
-  reconnecting, and a request that went through read "HQ could not complete the request." _Held by:_
+  enabled exactly when the press can be sent: the change's HQ record is read and answering and
+  still offers it, with no press of it on its way. Otherwise the press stands disabled and the
+  surface says why. The record read again as the change moves holds nothing and says nothing: the
+  press is pinned to the revision it was made on, and HQ refuses one the change moved under. Every
+  press has one visible outcome: on its way, done, refused with HQ's reason, or unconfirmed. A press
+  never opens the sheet instead, and a request HQ accepted is never said as failed. _Why:_ Presses did nothing, or only opened the sheet, while the record was still read, a
+  request that went through read "HQ could not complete the request.", and "Reconnecting to HQ…"
+  flashed under the steps, pushing them down, each time the record was read again. _Held by:_
   WSA-PRESSREADY, WSA-PRESSONITSWAY, WSA-PRESSSAID
 - Whether a release is on its way, on the change card, the Board, the project page and the release
   sheet, is HQ's word alone: its release offer's and Work's `inFlight` and its production rollout.
