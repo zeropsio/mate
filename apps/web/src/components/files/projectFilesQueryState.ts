@@ -142,7 +142,8 @@ export function useProjectFilePickerQuery(
   );
 
   return {
-    entries: search.isPending ? [] : search.entries,
+    // Kept entries answer the earlier query, so a picker opens none of them while this is pending.
+    entries: search.entries,
     error: search.error,
     isPending: search.isPending,
     matchedQuery: search.searchedQuery,
