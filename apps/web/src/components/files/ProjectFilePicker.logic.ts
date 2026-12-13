@@ -1,5 +1,5 @@
 import type { ProjectEntry } from "@t3tools/contracts";
-import { normalizeSearchQuery } from "@t3tools/shared/searchRanking";
+import { normalizePathSearchQuery } from "@t3tools/shared/searchRanking";
 
 export const PROJECT_FILE_PICKER_RESULT_LIMIT = 200;
 
@@ -36,11 +36,9 @@ function findMatchIndices(value: string, query: string): number[] | null {
   return null;
 }
 
-/** A typed file query as the server normalizes it: lowercased, no leading `@./`, no spaces. */
+/** A typed file query as the server normalizes it, without spaces. */
 export function normalizeFileQuery(rawQuery: string): string {
-  return normalizeSearchQuery(rawQuery, {
-    trimLeadingPattern: /^[@./]+/,
-  }).replaceAll(/\s/g, "");
+  return normalizePathSearchQuery(rawQuery).replaceAll(/\s/g, "");
 }
 
 /** A path as a picker row, with where a normalized query falls in its name and path. */
