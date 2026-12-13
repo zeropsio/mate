@@ -374,15 +374,8 @@ function ProjectPlaces<T>({
         note === undefined ? null : (
           <p className={PAGE_WORDS}>{note}</p>
         )
-      ) : view.kind === "ready" ? (
-        // The release is work: the Board asks it. Production keeps the fact, quietly.
-        <p className={PAGE_WORDS} data-zerops-release-waits="">
-          {view.title} ·{" "}
-          <InlineButton render={<Link params={{ groupId }} to="/group/$groupId/board" />}>
-            Review on the Board
-          </InlineButton>
-        </p>
-      ) : (
+      ) : view.kind === "ready" ? null : (
+        // What is ready is the next release's to say, on its own row, its sheet one press away.
         <NextRelease {...next} failureSaid={line?.trouble === true} />
       )}
     </>
@@ -871,8 +864,6 @@ function PlaceCard({
     </div>
   );
 }
-
-/** "2 changes ready for production", "At least 3 changes ready for production". */
 
 /**
  * A place whose line is not read, or whose project the grant withholds: its title, which opens it,
