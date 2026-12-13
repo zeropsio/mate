@@ -348,7 +348,8 @@ function PieceLine({
           <span
             className={cn(
               grid,
-              "-mx-1.5 rounded-card px-1.5 transition-colors duration-150 ease-out group-hover/piece:bg-item-hover",
+              // Its ground reaches past both text edges, so its columns stand on the other rows'.
+              "-mx-1.5 w-[calc(100%+0.75rem)] rounded-card px-1.5 transition-colors duration-150 ease-out group-hover/piece:bg-item-hover",
             )}
           >
             {body}
