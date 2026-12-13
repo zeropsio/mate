@@ -180,9 +180,10 @@ export function CrewmateJob({
         ]),
       );
     const writes = nextSeat === "writer";
-    // A builder takes the one place there is, or the first of several until it is moved.
+    // A builder takes the one place there is, or the first of several until it is moved; never
+    // while the project's dev pools are still read.
     const placed =
-      writes && next.host === "" && next.pool === "" && places.length > 0
+      writes && next.host === "" && next.pool === "" && pools !== undefined && places.length > 0
         ? devHosts.length > 0
           ? { ...next, host: devHosts[0]!.host }
           : { ...next, pool: places[0]! }
@@ -221,7 +222,8 @@ export function CrewmateJob({
     <CrewmatePage
       need={need}
       showFailed={standing === undefined ? null : crewShowFailedWords(standing)}
-      busy={adding || commands.pending}
+      // Add holds until the project's dev pools are read: a builder is never seated from unread ones.
+      busy={adding || commands.pending || pools === undefined}
       catalog={catalog}
       modelListPanel={modelListPanel}
       crewName={crewName}
@@ -229,6 +231,7 @@ export function CrewmateJob({
       model={page}
       name={draft.displayName}
       onAdd={() => {
+        if (pools === undefined) return;
         setAdding(true);
         void apply(draft, seat).finally(() => setAdding(false));
       }}

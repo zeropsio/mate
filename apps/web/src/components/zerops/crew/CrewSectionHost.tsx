@@ -239,16 +239,23 @@ export function CrewSectionHost({
   const mateName = mate?.name ?? "the Mate";
   const created = crew !== null;
   const atWork = crewRunActive(run);
-  const places = {
-    devHosts: devHosts.map((host) => host.host),
-    databaseHosts: devHosts.flatMap((host) => (host.database === true ? [host.host] : [])),
-    pools: pools ?? [],
-  };
+  const devHostNames = devHosts.map((host) => host.host);
+  // Where its builders can work; `null` while the project's dev pools are still read: the tab's
+  // one gate, so nothing that places a builder (Create, a seat's pick) is written from unread pools.
+  const places =
+    pools === undefined
+      ? null
+      : {
+          devHosts: devHostNames,
+          databaseHosts: devHosts.flatMap((host) => (host.database === true ? [host.host] : [])),
+          pools,
+        };
+  // An empty crew seats nobody: nobody to place.
   const emptyHome: CrewDefinition = {
     ...crewFromTemplate({
       template: "empty",
       crew: crewId,
-      ...places,
+      devHosts: devHostNames,
       ...(mate?.tint === undefined ? {} : { mateTint: mate.tint }),
     }),
     name: CREW_WORDS.unnamed,
@@ -336,7 +343,7 @@ export function CrewSectionHost({
     crewmates: created && snapshot !== null ? snapshot.crewmates : [],
     leaving: onlyHere.map((handle) => seats.find((seat) => seat.handle === handle)?.name ?? handle),
     drops: crewDrops,
-    placesUnread: pools === undefined,
+    placesUnread: places === null,
   });
   const hasLead = seats.some((seat) => seat.kind === "lead");
   // The Mate's crewmates, from every crew: a ghost seat offers those this crew does not seat yet.
@@ -364,8 +371,8 @@ export function CrewSectionHost({
    * written and applied where it is.
    */
   const create = async (name: string) => {
-    // Its press holds until the pools are read (`placesUnread`): no builder placed from unread ones.
-    if (pools === undefined) return;
+    // Its press holds until the places are read (`placesUnread`).
+    if (places === null) return;
     setFailure(null);
     const placed = withBuildersPlaced(
       { ...definition, name: name.trim() === "" ? crewNameFor(otherNames) : name.trim() },
@@ -440,7 +447,8 @@ export function CrewSectionHost({
   /** A ghost seat's pick: one of the Mate's crewmates sits in `seat` at once. */
   const seat = async (kind: CrewMemberKind, handle: string) => {
     const from = mateCrewmates?.find((crewmate) => crewmate.handle === handle);
-    if (from === undefined) return;
+    // Its pick holds until the places are read, as Create does.
+    if (from === undefined || places === null) return;
     setFailure(null);
     const spec = crewmateSeated(from, kind, places);
     const lock = access.login(spec.login ?? CREW_DEFAULT_LOGIN);
@@ -661,7 +669,11 @@ export function CrewSectionHost({
   const seatMenu = (kind: CrewMemberKind) => (
     <MenuPopup align="start" width="sm">
       {candidates.map((crewmate) => (
-        <MenuItem key={crewmate.handle} onClick={() => void seat(kind, crewmate.handle)}>
+        <MenuItem
+          disabled={places === null}
+          key={crewmate.handle}
+          onClick={() => void seat(kind, crewmate.handle)}
+        >
           <MateFace
             size={20}
             state="idle"
