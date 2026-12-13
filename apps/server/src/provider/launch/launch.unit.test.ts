@@ -508,6 +508,13 @@ it("PL11: A provider's runtime instructions ask it to put independent reads and 
   );
 });
 
+// witness: apps/server/src/matePlacesInstructions.ts | never git's (synced to the remote, a backup branch, reset, rebased) unless they ask; → and how;
+it("PL-GITWORDS: A Mate's instructions have it say what a command changed for the person in their words, never git's words, unless they ask; breaks: the Mate tells a person it synced the development copy to the remote and kept a backup branch", () => {
+  expect(buildRuntimeInstructions({ harness: "test harness" })).toContain(
+    'say what changed for them in their words ("appdev is back on main", "your change is in Draft #4"), never git\'s (synced to the remote, a backup branch, reset, rebased) unless they ask',
+  );
+});
+
 // witness: apps/server/src/crewAskInstructions.ts | Shipping never moves a dev service off the branch it is on, since crews build on it as it stands: → Shipping may move a dev service to the branch it ships:
 it("PL-SHIPKEEPS: A Mate's instructions have it ship a crew's work without moving the dev service it landed on off its branch, opening the Draft from a branch pushed without checking it out; breaks: the Mate ships by checking a new branch out on the dev service, and the crew up next is refused because it is off main", () => {
   expect(buildRuntimeInstructions({ harness: "test harness" })).toContain(
