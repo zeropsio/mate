@@ -114,7 +114,8 @@ function PopoverPopup({
         collisionAvoidance={collisionAvoidance}
         collisionBoundary={collisionBoundary}
         collisionPadding={collisionPadding}
-        className="z-[130] max-w-(--available-width)"
+        // A popover whose trigger scrolled out of view hides with it, never floating over the page.
+        className="z-[130] max-w-(--available-width) data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0"
         data-slot="popover-positioner"
         side={side}
         sideOffset={sideOffset}
