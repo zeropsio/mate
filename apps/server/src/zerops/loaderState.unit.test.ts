@@ -83,8 +83,29 @@ it.effect(
       const told: Array<number> = [];
       yield* followZcpGenerations(
         Stream.make(at(7), at(7), { kind: "failed", why: "torn" }, at(8), at(8), at(10)),
-        (generation) => Effect.sync(() => void told.push(generation)),
+        (generation) => Effect.sync(() => (told.push(generation), true)),
       );
       expect(told).toEqual([8, 10]);
+    }),
+);
+
+// witness: apps/server/src/zerops/loaderState.ts |           } else wanted = generation; →           }
+it.effect(
+  "RH-ZCPKEEP: A zcp generation some open session did not take is told again at the next read until every session took it; breaks: a conversation that could not take the new tools at the moment of the commit keeps the old zcp for its life",
+  () =>
+    Effect.gen(function* () {
+      const at = (zcpGeneration: number): LoaderStateRead => ({
+        kind: "read",
+        state: {
+          ...(readOf(JSON.stringify(written)) as Extract<LoaderStateRead, { kind: "read" }>).state,
+          zcpGeneration,
+        },
+      });
+      const told: Array<number> = [];
+      yield* followZcpGenerations(
+        Stream.make(at(7), at(8), { kind: "failed", why: "torn" }, { kind: "absent" }, at(8)),
+        (generation) => Effect.sync(() => (told.push(generation), told.length >= 3)),
+      );
+      expect(told).toEqual([8, 8, 8]);
     }),
 );

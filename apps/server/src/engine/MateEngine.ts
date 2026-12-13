@@ -194,9 +194,10 @@ export interface MateEngineService {
   /**
    * The agents' tools were replaced (the loader committed zcp generation `generation`): every open
    * session closes once at rest, and its next run resumes on a new one with the new tools; never
-   * under a running turn. Telling one generation twice changes nothing; best-effort, never fails.
+   * under a running turn. Telling one generation twice changes nothing; never fails. Answers
+   * whether every open session took it, so the caller keeps the generation wanted until one does.
    */
-  readonly replaceTools: (generation: number) => Effect.Effect<void>;
+  readonly replaceTools: (generation: number) => Effect.Effect<boolean>;
   readonly wake: (wake: WakeRequest) => Effect.Effect<WakeReceipt, WakeRefused>;
   readonly runOutcome: (id: WakeId) => Effect.Effect<RunOutcome | undefined>;
   /**

@@ -54,7 +54,7 @@ export const inertMateEngine: MateEngineService = {
   changes: Stream.empty,
   runEnds: Stream.empty,
   stopSessionsOn: () => Effect.void,
-  replaceTools: () => Effect.void,
+  replaceTools: () => Effect.succeed(true),
   wake: () => Effect.fail(new WakeRefused({ message: NOT_RUNNING })),
   runOutcome: () => Effect.succeed(undefined),
   assignAgent: () => Effect.succeed(false),

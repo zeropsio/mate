@@ -164,6 +164,7 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
 
     const replaceTools: MateEngineService["replaceTools"] = (generation) =>
       Effect.gen(function* () {
+        let every = true;
         const rows = yield* sql<{ readonly conversation_id: string }>`
           SELECT DISTINCT conversation_id FROM engine_session WHERE state = 'open'
         `;
@@ -178,14 +179,18 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
               command: { _tag: "ReplaceTools" },
             })
             .pipe(
-              Effect.catchCause((cause) =>
-                Effect.logWarning(`Mate engine: ${conversation} kept its old tools`, cause),
-              ),
+              Effect.catchCause((cause) => {
+                every = false;
+                return Effect.logWarning(`Mate engine: ${conversation} kept its old tools`, cause);
+              }),
             );
         }
+        return every;
       }).pipe(
         Effect.catchCause((cause) =>
-          Effect.logWarning("Mate engine: replaced tools did not reach every session", cause),
+          Effect.logWarning("Mate engine: replaced tools did not reach every session", cause).pipe(
+            Effect.as(false),
+          ),
         ),
       );
 

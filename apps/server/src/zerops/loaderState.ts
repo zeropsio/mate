@@ -300,19 +300,29 @@ export const make = (
 /**
  * Moves open agent sessions to every zcp the loader commits after this server started (C3e,
  * section 6 step 5): the first generation read is the one they were started with; each rise is
- * told once, and the engine closes each session at rest, never under a turn.
+ * told until every open session took it (audit F7): one not taken is told again at the next read,
+ * and the engine closes each session at rest, never under a turn.
  */
 export const followZcpGenerations = (
   reads: Stream.Stream<LoaderStateRead>,
-  replaceTools: (generation: number) => Effect.Effect<void>,
+  replaceTools: (generation: number) => Effect.Effect<boolean>,
 ) => {
   let baseline: number | undefined;
+  // A generation committed and not yet taken by every session.
+  let wanted: number | undefined;
   return reads.pipe(
     Stream.runForEach((read) => {
-      const generation = zcpGenerationToReplace(baseline, read);
-      if (read.kind === "read" && (baseline === undefined || read.state.zcpGeneration > baseline))
-        baseline = read.state.zcpGeneration;
-      return generation === undefined ? Effect.void : replaceTools(generation);
+      const generation = zcpGenerationToReplace(baseline, read) ?? wanted;
+      if (read.kind === "read" && baseline === undefined) baseline = read.state.zcpGeneration;
+      if (generation === undefined) return Effect.void;
+      return replaceTools(generation).pipe(
+        Effect.map((taken) => {
+          if (taken) {
+            if (baseline === undefined || generation > baseline) baseline = generation;
+            wanted = undefined;
+          } else wanted = generation;
+        }),
+      );
     }),
   );
 };
