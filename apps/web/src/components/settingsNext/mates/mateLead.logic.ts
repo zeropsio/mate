@@ -83,6 +83,16 @@ function offerOf(answer: UpdateWord) {
   return { mate, restart, name: name || "Mate", available: name === "" ? "" : `${name} available` };
 }
 
+/** The newest finished receipt's failed part in words, if it has one (`loader.requests`, newest last). */
+function newestFailedPart(loader: NonNullable<ExecutionEnvironmentUpdate["loader"]>) {
+  const receipt = loader.requests.findLast((request) => request.done);
+  const entry = Object.entries(receipt?.outcome ?? {}).find(([, part]) => part.state === "failed");
+  if (entry === undefined) return undefined;
+  const [component, part] = entry;
+  const name = component === "zcp" ? "Zerops Control Plane" : "Mate";
+  return [name, part.version].filter(Boolean).join(" ") + (part.why ? `: ${part.why}` : "");
+}
+
 /** The updater phases this row reads (status protocols 1 and 2); any other is shown as named. */
 const KNOWN_PHASES: ReadonlySet<string> = new Set([
   "idle",
@@ -194,6 +204,23 @@ export function mateVersionStanding({
       dot: true,
       press: "retry-update",
     };
+  }
+  // Under the release loader the row reads its record: the newest receipt's failed part, what
+  // the next version waits on, an organisation's hold. A person's Update installs in each.
+  const loader = answer?.loader;
+  if (loader !== undefined && offer !== null && state.phase !== "checking") {
+    const failed = newestFailedPart(loader);
+    if (failed !== undefined)
+      return { line: `Update failed: ${failed}`, tone: "failed", dot: true, press: "retry-update" };
+    const waits = loader.waiting.mate ?? loader.waiting.zcp;
+    if (waits !== undefined)
+      return { line: `Not updated: ${waits}`, tone: "update", press: "update" };
+    if (loader.policy === "hold")
+      return {
+        line: `${offer.available} · automatic updates are on hold`,
+        tone: "update",
+        press: "update",
+      };
   }
   if (heldStanding !== undefined) return heldStanding;
   if (offer !== null) {

@@ -1,3 +1,4 @@
+import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { mateBehind, mateCurrent } from "~/design/project-settings-mates.fixtures";
@@ -193,4 +194,50 @@ it("SNM-HELD: Mate settings says in the version row what an update the Mate answ
       press: "update",
     },
   ]);
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | if (loader !== undefined && offer !== null && state.phase !== "checking") { → if (false) {
+it("SNM-LOADER: Under the release loader the version row reads the loader's record: a switch under way says it updates itself, the newest receipt's failed part is named with its why and a retry, what the next version waits on is said with Update, and an organisation's hold leaves Update beside the offer; breaks: a failed zcp part reads as a plain offer, or the row says nothing of why the Mate stays old", () => {
+  const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
+  const loader = (over: Partial<NonNullable<ExecutionEnvironmentUpdate["loader"]>> = {}) =>
+    ({
+      ...mateBehind,
+      loader: { phase: "idle", policy: "auto", waiting: {}, requests: [], ...over },
+    }) as ExecutionEnvironmentUpdate;
+  expect(mateVersionStanding({ ...idle, answer: loader({ phase: "exiting" }) })).toMatchObject({
+    line: "Updating itself…",
+    busy: true,
+  });
+  expect(
+    mateVersionStanding({
+      ...idle,
+      answer: loader({
+        requests: [
+          {
+            id: "r-1",
+            kind: "update",
+            targets: ["mate", "zcp"],
+            done: true,
+            outcome: {
+              mate: { state: "committed", version: "0.16.701" },
+              zcp: { state: "failed", version: "9.428.0", why: "selfcheck failed" },
+            },
+          },
+        ],
+      }),
+    }),
+  ).toMatchObject({
+    line: "Update failed: Zerops Control Plane 9.428.0: selfcheck failed",
+    press: "retry-update",
+  });
+  expect(
+    mateVersionStanding({
+      ...idle,
+      answer: loader({ waiting: { mate: "drain: a turn is running" } }),
+    }),
+  ).toMatchObject({ line: "Not updated: drain: a turn is running", press: "update" });
+  expect(mateVersionStanding({ ...idle, answer: loader({ policy: "hold" }) })).toMatchObject({
+    line: expect.stringContaining("automatic updates are on hold"),
+    press: "update",
+  });
 });

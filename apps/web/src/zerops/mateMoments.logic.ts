@@ -126,7 +126,13 @@ const UPDATE_RUNNING: ReadonlySet<string> = new Set([
 ]);
 
 /** Whether the Mate's own update word says its updater runs, a person's press or its own. */
+/** The release loader's phases while a new version takes over (state.json, design C2). */
+const LOADER_SWITCHING: ReadonlySet<string> = new Set(["starting", "exiting", "go", "committing"]);
+
 export function mateUpdateRunning(answer: ExecutionEnvironmentUpdate | null | undefined): boolean {
+  // Under the release loader its record's phase says a switch is under way (design C2).
+  const loaderPhase = answer?.loader?.phase;
+  if (loaderPhase !== undefined) return LOADER_SWITCHING.has(loaderPhase);
   const phase = answer?.automatic?.phase;
   return phase !== undefined && UPDATE_RUNNING.has(phase);
 }
