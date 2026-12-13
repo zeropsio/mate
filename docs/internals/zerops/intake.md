@@ -467,3 +467,78 @@ table keeps the decisions.
       Compiler, the screen-reader announcer.
   - _Open security candidates:_
     - Row 7's two still stand.
+- `4480110b5758633c2d736cccca4bec050bc4a3d3` (`upstream/main`, 2026-12-13)
+  - _Date:_ 2026-12-13
+  - _Decisions:_ 5,942 upstream commits since row 8 (upstream v0.1.12–v0.1.17 nightlies); about
+    2,600 touch files the fork still has. The owner: "make sure nothing is done blindly and it's
+    thoroughly thought through". Seven scouts triaged against fork code, six lanes re-confirmed
+    each defect before porting, and an independent reviewer read every lane before it landed.
+    - **Wire packages.** Both re-imported byte for byte at this SHA on Effect 4.1.5 unchanged.
+      They carry Codex skipping stray non-JSON-RPC stdout lines, Vertex AI (`gcp`) accounts, an
+      ACP agent's real exit and stderr when it dies, and ACP v1 bindings at schema 1.35.
+      `imported.lock` records no transform any more; the packages' own tests and unimported
+      sources are checked upstream, not here.
+    - **Security.**
+      - The crew's ACP gate judges a call that names an MCP tool in its input also by the command,
+        files or address it carries (a fork defect found during triage).
+      - HttpApi request bodies stop at 1 MiB (`/oauth/token` answers before sign-in).
+      - A project favicon must resolve to an image when issued and when served.
+      - A repository identity carries no login or query from its git remote.
+      - An unfinished terminal escape sequence no longer costs quadratic CPU on the Mate.
+      - Approval cards name hidden characters (bidi overrides, zero-width, CR) and keep the end
+        of a long command on the card; the projects overview shows the command beside Approve.
+    - **Providers.** A provider update runs in the server's scope, so closing the tab no longer
+      kills an installer, with one lock for all clients and the 5-minute bound kept. Renaming or
+      recolouring an agent keeps its sessions. Partitioned Codex model caches stay private to a
+      shadow login. ACP `initialize`/`session/new` give up after 90 s and the child is killed
+      after 5 s. Antigravity: a failed command is failed, an undecodable text attachment goes by
+      path, relative paths resolve against the session folder, frontmatter with `: ` is read.
+    - **Server.** Workspace reads run in two lanes with a 10 s limit and open files non-blocking,
+      so a stalled sshfs mount cannot pin Node's pool. Git stops at the review cap. Each Git status
+      subscriber keeps a bounded backlog with revisions. `@opencode-ai/sdk` 1.15.13's SSE reader is
+      patched.
+    - **Terminal.** History is 512 KiB on both sides; persist writes run per terminal so close
+      and clear wait only for their own; no trace span per chunk; quiet running commands polled
+      every 5 s; colour setters kept; closed histories cannot be recreated by late output. Browser
+      keys: OS remaps, layout switches, alternate-screen arrows, copy chords, macOS Control-click,
+      the scrollbar wheel, pane activation. URLs end where they end. A path clicked in a Mate's
+      terminal opens in the Files tab by the chat links' rule, with `.` and `..` collapsed.
+    - **Web.** A failed autosave is retried on close only while its draft is current. Provider
+      environment variables save again. Diff comments send one `@@` header per run. Search lists
+      keep their results while the container answers. Dotfile searches keep the dot. Copy as
+      Markdown keeps line breaks and partial tables. Escape and IME guards. Keybinding Reset,
+      conflicts and labels. The picked model holds for runtime-catalog agents. The stash's keys
+      act once. Cmd+S stashes only from the composer. Focus inside shadow roots counts as editing.
+      An office app's paste is text. Money after a currency sign is prose for the menu, the chips
+      and Codex.
+  - _Declined:_
+    - **Symlinks outside the workspace in Files** (`641d082b11`): the fork's read boundary keeps
+      the container's provider credentials out of reach.
+    - **An empty PATH entry meaning the current folder** (`2a7980308e`).
+    - **Direct-route 2 GiB uploads** (`8b316f9f3c`): the direct-peer test means nothing behind
+      Zerops' balancer.
+    - **Upstream's `ws` override**: it pins a version with a published advisory.
+    - **Minified server bundle** (`ca82379a01`): minifying breaks the desktop build's inlined-package
+      scan, blinds the pack's import check and loses readable stack positions; the ASCII-only
+      variant's measured RSS gain was within noise.
+    - **Antigravity's unscanned-folder mark** (`73c48a4341`): nothing in the fork rescans a
+      pending folder, so the mark would stay forever.
+    - **`update_steps` as a plan** (`e6b4825800`): the engine keeps no plan steps.
+    - **Browser trace upload pauses** (`c67f103eae`): the Mate records browser spans into its own
+      trace file even without a target.
+    - **A BOM-safe lenient JSON parser** (`211e93f91d`): every reader goes through
+      `readFileString`, which strips it.
+    - **Full-width comma menu triggers**: nothing downstream reads a mention after `，`.
+  - _Open for the owner:_
+    - Effect 4.2.1 with tsgo, as its own change.
+    - libghostty-vt 1.0.2: reflow and resize fixes, a frozen ABI, a migration of `core.ts`.
+    - A Codex reply abandoned on reconnect stays as a finished note (`f0471c8639`): the engine
+      needs a way to withdraw an item.
+    - Antigravity waiting for its profile MCP servers on the first turn needs a measurement of
+      the image's agy.
+    - Ideas: a scheduled chore that runs only when a check finds work, compaction prepared in the
+      background, releasing idle agents after minutes, "Ask about this" on a passage.
+  - _Open security candidates:_
+    - zcp's per-service `remoteUrl` is stored as the checkout's origin and reaches clients in its
+      envelope; the clean-up belongs to zcp.
+    - Row 7's two still stand.
