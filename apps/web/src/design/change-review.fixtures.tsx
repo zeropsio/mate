@@ -72,7 +72,7 @@ const TRAIL = (
   <WorkspaceBreadcrumb ariaLabel="Zerops breadcrumb" className="min-w-0">
     <WorkspaceBreadcrumbItem>Overview</WorkspaceBreadcrumbItem>
     <WorkspaceBreadcrumbSeparator />
-    <WorkspaceBreadcrumbItem>Beviro</WorkspaceBreadcrumbItem>
+    <WorkspaceBreadcrumbItem>Fernwood</WorkspaceBreadcrumbItem>
     <WorkspaceBreadcrumbSeparator />
     <WorkspaceBreadcrumbItem>#2</WorkspaceBreadcrumbItem>
   </WorkspaceBreadcrumb>

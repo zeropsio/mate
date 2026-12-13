@@ -36,7 +36,12 @@ import { minutesAgo, NOW } from "./time.fixtures";
 
 const noop = () => {};
 /** The project each sheet is of: its name over the title, its Board's count at the foot. */
-const BEVIRO: ReleaseSheetProject = { name: "Beviro", board: 2, onProject: noop, onBoard: noop };
+const FERNWOOD: ReleaseSheetProject = {
+  name: "Fernwood",
+  board: 2,
+  onProject: noop,
+  onBoard: noop,
+};
 const PLANT_SHOP: ReleaseSheetProject = {
   name: "Plant shop",
   board: 3,
@@ -148,7 +153,7 @@ function Rollback({
       ask={ask}
       steps={steps}
       nextTag="v0.1.58"
-      project={BEVIRO}
+      project={FERNWOOD}
       reader={RELEASE_READER}
       now={NOW}
       onClose={noop}
@@ -162,7 +167,7 @@ function Rollback({
           : undefined
       }
       untold={untold}
-      appId="beviro"
+      appId="fernwood"
     />
   );
 }
@@ -441,20 +446,20 @@ function releaseSites(
           name,
           mark: "running",
           words: "Running",
-          address: { url: `https://${host}`, host, groupId: "beviro" },
+          address: { url: `https://${host}`, host, groupId: "fernwood" },
         })),
         unchanged: [],
       }}
     />
   );
 }
-const BEVIRO_NEXT = releaseSites("stage", [
+const FERNWOOD_NEXT = releaseSites("stage", [
   ["app", "app-3847-3000.prg1.zerops.app"],
   ["api", "api-3847-8080.prg1.zerops.app"],
 ]);
-const BEVIRO_LIVE = releaseSites("production", [
-  ["app", "beviro.app"],
-  ["api", "api.beviro.app"],
+const FERNWOOD_LIVE = releaseSites("production", [
+  ["app", "fernwood.example.com"],
+  ["api", "api.fernwood.example.com"],
 ]);
 
 function Release({
@@ -467,18 +472,20 @@ function Release({
   return (
     <ReleaseReviewView
       sites={
-        outcome.kind === "released" || outcome.kind === "superseded" ? BEVIRO_LIVE : BEVIRO_NEXT
+        outcome.kind === "released" || outcome.kind === "superseded" ? FERNWOOD_LIVE : FERNWOOD_NEXT
       }
       onOpenChange={onOpenChange}
       fixer="Juno"
-      project={BEVIRO}
+      project={FERNWOOD}
       reader={RELEASE_READER}
       gate={{ allowed: true }}
       permission={{ allowed: true }}
       hasStage
       production={{
         at: minutesAgo(60 * 24 * 4),
-        addresses: [{ service: "app", url: "https://beviro.app", host: "beviro.app" }],
+        addresses: [
+          { service: "app", url: "https://fernwood.example.com", host: "fernwood.example.com" },
+        ],
         parts: [
           { hostname: "app", version: "v0.1.56" },
           { hostname: "api", version: "v0.1.56" },
@@ -503,7 +510,7 @@ function Release({
         suggestions: [{ tag: "v1.0.0", source: "appdev/package.json" }],
       }}
       untold={[]}
-      appId="beviro"
+      appId="fernwood"
       {...over}
     />
   );
@@ -1193,7 +1200,7 @@ export const releaseReviewFixtures = {
               <ReleaseReadingView
                 kind="release"
                 onClose={noop}
-                project={{ ...BEVIRO, name: undefined, board: null }}
+                project={{ ...FERNWOOD, name: undefined, board: null }}
                 titleId="release-reading-project"
               />
             ) : (

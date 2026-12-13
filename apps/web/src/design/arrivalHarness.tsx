@@ -1053,7 +1053,7 @@ function FixtureSignIn({
 
 const SILENT = { surface: "stage", text: null, actions: [], processes: false } as const;
 
-/** Beviro as a slow first connect finds it: the Mate's container restarting, a stage waiting. */
+/** Fernwood as a slow first connect finds it: the Mate's container restarting, a stage waiting. */
 const PROCESSES: ReadonlyArray<ArrivalService> = [
   { name: "zcp", state: "busy" },
   { name: "appdev", state: "ok" },

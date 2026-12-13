@@ -1,10 +1,10 @@
 /**
  * A Mate's arrival as its own view and its empty conversation draw it — the approved "Arrival"
  * board's Direction A, "Stage": the Mate's face, one headline, one sentence under it and one slot
- * under that. The face and the headline stand where "What should Wren do on Beviro?" will stand,
+ * under that. The face and the headline stand where "What should Wren do on Fernwood?" will stand,
  * so every state from the press to the first answer changes words and the slot, never places.
  *
- * - Coming up: asleep, "Wren is coming up on Beviro." and nothing else: a birth from the pool is
+ * - Coming up: asleep, "Wren is coming up on Fernwood." and nothing else: a birth from the pool is
  *   nearly instant, so it shows no steps and no clock (the owner, 2026-12-09).
  * - Signing in: awake, "Connect your AI provider", and the sign-in itself
  *   (`ZeropsAgentSignIn`). A colleague who opens a Mate nobody has signed in sees the same screen;

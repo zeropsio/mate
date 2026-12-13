@@ -1,5 +1,5 @@
 /**
- * Groups — the user's "project" ("Beviro CRM"), which is a set of Zerops
+ * Groups — the user's "project" ("Fernwood CRM"), which is a set of Zerops
  * projects, each of which is one environment: one `zcp` container, one agent,
  * one conversation.
  *

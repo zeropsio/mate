@@ -656,7 +656,7 @@ export function NoticeAnnouncer({
 
 /**
  * The ask a Mate's first sign-in sends for its person — "You asked Wren to stand up development
- * of Beviro" — as a quiet line on the text edge, never a bubble in the person's words: the words
+ * of Fernwood" — as a quiet line on the text edge, never a bubble in the person's words: the words
  * are the product's, sent for them. Its time on hover, as every event's.
  */
 export function StandUpAskLine({

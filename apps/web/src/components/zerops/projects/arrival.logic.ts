@@ -30,7 +30,7 @@ export interface ArrivalWelcome {
   readonly action: { readonly label: string; readonly groupId: string } | null;
 }
 
-/** "Snap", "Snap and Beviro", "Snap and 2 more projects". */
+/** "Snap", "Snap and Fernwood", "Snap and 2 more projects". */
 function projectsPhrase(apps: ReadonlyArray<ArrivalApp>): string {
   const [first, second] = apps;
   if (apps.length === 2) return `${first!.name} and ${second!.name}`;

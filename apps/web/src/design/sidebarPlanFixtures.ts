@@ -5,14 +5,14 @@ import { HqEnvironmentId, ProjectId, ZeropsUserId } from "@t3tools/contracts";
  * with it.
  *
  * Every chip's every tone stands in one of them: Quillmark with a change
- * waiting for production and a stage, Tiller with neither, Beviro whose last
+ * waiting for production and a stage, Tiller with neither, Fernwood whose last
  * release failed (amber), Brightfold healthy, Ferrow with only a stage,
  * Imperial Titan folded with production down (red) and Maren at work in it,
  * Corvel releasing and Lanternfield stopped on purpose (hollow); Harbourline,
  * a name too long for the heading, whose stage's last deploy failed while its
  * production is down, and Marlow, whose stages are two, one of them down.
  * Hollin holds a Mate in each state of its owner's seat. Every name but
- * Beviro's and Imperial Titan's, and every word, is made up; the hosts are
+ * Fernwood's and Imperial Titan's, and every word, is made up; the hosts are
  * `example.app`.
  *
  * Fixtures only: nothing here ships in the app bundle.
@@ -177,7 +177,7 @@ function stop(
 
 const QUILLMARK = group("quillmark", "Quillmark");
 const TILLER = group("tiller", "Tiller");
-const BEVIRO = group("beviro", "Beviro");
+const FERNWOOD = group("fernwood", "Fernwood");
 const BRIGHTFOLD = group("brightfold", "Brightfold");
 const FERROW = group("ferrow", "Ferrow");
 const TITAN = group("titan", "Imperial Titan");
@@ -198,14 +198,14 @@ export const PLAN_CANDIDATES: ReadonlyArray<CandidateRow> = [
   }),
   mate("tiller-pim", "Pim", TILLER),
   mate("tiller-tamsin", "Tamsin", TILLER),
-  mate("beviro-rue", "Rue", BEVIRO),
-  mate("beviro-vesna", "Vesna", BEVIRO),
-  stop("beviro-stage", "stage", BEVIRO, {
-    hosts: ["beviro-stage.example.app"],
+  mate("fernwood-rue", "Rue", FERNWOOD),
+  mate("fernwood-vesna", "Vesna", FERNWOOD),
+  stop("fernwood-stage", "stage", FERNWOOD, {
+    hosts: ["fernwood-stage.example.app"],
     deployedMinutesAgo: 40,
   }),
-  stop("beviro-prod", "prod", BEVIRO, {
-    hosts: ["beviro.example.app", "admin.beviro.example.app"],
+  stop("fernwood-prod", "prod", FERNWOOD, {
+    hosts: ["fernwood.example.app", "admin.fernwood.example.app"],
   }),
   mate("brightfold-ilo", "Ilo", BRIGHTFOLD),
   mate("brightfold-brin", "Brin", BRIGHTFOLD),
@@ -299,16 +299,16 @@ export const PLAN_ACTIVITY = new Map<string, ZeropsAgentActivity>([
   ],
   ["tiller-tamsin", activity("tiller-tamsin", { minutes: 5 * 24 * 60 })],
   [
-    "beviro-rue",
-    activity("beviro-rue", {
+    "fernwood-rue",
+    activity("fernwood-rue", {
       minutes: 24 * 60,
       subject: "Tidy the invoice footer and move the bank details up",
       snippet: "The bank details sit under the total now; the footer keeps only the address.",
     }),
   ],
   [
-    "beviro-vesna",
-    activity("beviro-vesna", {
+    "fernwood-vesna",
+    activity("fernwood-vesna", {
       minutes: 5,
       kind: "input",
       face: "needs",
@@ -428,8 +428,8 @@ export const PLAN_OWNERS = new Map<string, ZeropsMateOwner>([
   ["quillmark-orla", KAREL],
   ["tiller-pim", VIEWER],
   ["tiller-tamsin", VIEWER],
-  ["beviro-rue", MILO],
-  ["beviro-vesna", VIEWER],
+  ["fernwood-rue", MILO],
+  ["fernwood-vesna", VIEWER],
   ["brightfold-ilo", KAREL],
   ["brightfold-brin", VIEWER],
   ["ferrow-odo", KAREL],
@@ -709,11 +709,11 @@ export const PLAN_FLOWS = new Map<string, FlowFixture>([
   ],
   ["tiller", flow({})],
   [
-    "beviro",
+    "fernwood",
     flow({
       environments: new Map([
-        ["beviro-stage", row("beviro-stage", "stage", sha("58c3e21"))],
-        ["beviro-prod", row("beviro-prod", "production", `${sha("56d4f33")} v0.1.56 petra`)],
+        ["fernwood-stage", row("fernwood-stage", "stage", sha("58c3e21"))],
+        ["fernwood-prod", row("fernwood-prod", "production", `${sha("56d4f33")} v0.1.56 petra`)],
       ]),
       releaseOffered: true,
       releaseContents: waiting("Tidy the invoice footer", "Quicker gallery on slow phones"),

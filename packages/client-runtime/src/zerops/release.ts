@@ -423,7 +423,7 @@ type ReleaseListing = Pick<FlowRelease, "tag" | "entries" | "verdict">;
  *
  * Over one stop's services, it is the release the stop is named by. A release lists every
  * service, and one that moved only some of them leaves the others running a commit an earlier tag
- * named first: Beviro's production ran medusa's commit from v0.1.9 through v0.1.13, and read
+ * named first: Fernwood's production ran medusa's commit from v0.1.9 through v0.1.13, and read
  * v0.1.9 because medusa was its first labelled service.
  */
 export function releaseRunBy(

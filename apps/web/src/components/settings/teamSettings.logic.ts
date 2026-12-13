@@ -146,7 +146,7 @@ export const teamGrantIds = (
   list: ReadonlyArray<ZeropsOrganizationMember>,
 ): ReadonlyArray<string> => list.flatMap((member) => (byGrants(member) ? [member.id] : []));
 
-/** What a person reaches, in words: "everything", "on Snap and Beviro", "on 3 projects". */
+/** What a person reaches, in words: "everything", "on Snap and Fernwood", "on 3 projects". */
 export function reachWords(reach: TeamReach): string {
   if (reach.kind === "everything") return "everything";
   const total = reachedProjectCount(reach);

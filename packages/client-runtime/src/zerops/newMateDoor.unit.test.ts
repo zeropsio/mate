@@ -8,7 +8,7 @@ import type { FlowPullRequest } from "./projectFlow.ts";
 const CLEO = { projectId: "cleo-project", name: "Cleo" };
 const JUNO = { projectId: "juno-project", name: "Juno" };
 const doorInput = {
-  groupName: "Beviro",
+  groupName: "Fernwood",
   recipe: "absent",
   mates: [CLEO],
   change: undefined,
@@ -116,7 +116,7 @@ function change(overrides: Partial<FlowPullRequest> = {}): FlowPullRequest {
     title: "Mate: the group's import files",
     kind: "recipe",
     mateProjectId: "cleo-project",
-    url: "https://hq.example.test/changes/beviro/group/11",
+    url: "https://hq.example.test/changes/fernwood/group/11",
     merged: false,
     mergedAt: undefined,
     baseBranch: "main",
@@ -156,15 +156,15 @@ it("ZV28: No change is known to hold the recipe before the forge has answered fo
 
 // witness: packages/client-runtime/src/zerops/newMateDoor.ts | .filter((member) => member.kind === "mate" && !held.has(member.projectId)) → .filter((member) => member.kind === "mate")
 it("ZV29: A project's Mates are its listed Mates in the listing's order, then those still coming up that the listing does not hold yet, each once; its stage and production are not Mates", () => {
-  /** A project of Beviro, placed by HQ as `kind`; a Mate under the name HQ records, if any. */
+  /** A project of Fernwood, placed by HQ as `kind`; a Mate under the name HQ records, if any. */
   function listed(
     id: string,
     kind: HqPlacement["kind"],
-    name = `Beviro - ${id}`,
+    name = `Fernwood - ${id}`,
   ): { readonly item: ZeropsCandidate } {
     const hq: HqPlacement = {
-      appId: "beviro",
-      appName: "Beviro",
+      appId: "fernwood",
+      appName: "Fernwood",
       kind,
       mate: kind === "mate" ? { face: "" } : null,
     };
@@ -197,17 +197,17 @@ it("ZV29: A project's Mates are its listed Mates in the listing's order, then th
     environments: [
       listed("cleo-project", "mate", "Cleo"),
       listed("stage-project", "stage"),
-      listed("beviro-project", "mate"),
+      listed("fernwood-project", "mate"),
     ],
     pending: [
       coming("wren-project", "mate", "Wren"),
       coming("cleo-project", "mate", "Cleo"),
-      coming("prod-project", "production", "Beviro - production"),
+      coming("prod-project", "production", "Fernwood - production"),
     ],
   });
   expect(mates).toEqual([
     { projectId: "cleo-project", name: "Cleo" },
-    { projectId: "beviro-project", name: "beviro-project" },
+    { projectId: "fernwood-project", name: "fernwood-project" },
     { projectId: "wren-project", name: "Wren" },
   ]);
 });

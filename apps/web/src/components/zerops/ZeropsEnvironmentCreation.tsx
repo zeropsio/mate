@@ -68,7 +68,7 @@ export function ZeropsEnvironmentCreation({
   onStartAgain,
   onDismiss,
 }: {
-  /** What is being set up, e.g. "Beviro CRM - production", or its application where unknown. */
+  /** What is being set up, e.g. "Fernwood CRM - production", or its application where unknown. */
   readonly name: string;
   /** The operation's kind: `environment`, or `deploy_key` for a key alone. */
   readonly kind: string;
