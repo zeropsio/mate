@@ -8,6 +8,7 @@ import {
   commitUpdateCandidate,
   isDarkCandidate,
 } from "../update/UpdateCandidate.ts";
+import { holdWhileDark } from "./mateUpdateHttp.ts";
 
 // witness: apps/server/src/update/UpdateCandidate.ts | isDarkCandidate() ? Effect.promise(() => openedAt) : Effect.void, → Effect.void,
 it.effect(
@@ -38,5 +39,30 @@ it.effect(
       });
       expect(isDarkCandidate()).toBe(false);
       yield* awaitUpdateCommitted;
+    }),
+);
+
+// witness: apps/server/src/zerops/mateUpdateHttp.ts |     ? awaitUpdateCommitted.pipe(Effect.andThen(answer)) →     ? answer
+it.effect(
+  "RH-DARKHOLD: A dark candidate holds a person's request until the commit and then answers it, while the loader's own routes answer at once; breaks: a page or HQ reaches a server nobody committed, or what they sent in the dark window is refused",
+  () =>
+    Effect.gen(function* () {
+      beginLoaderAttempt({
+        id: "14.ab12cd34.a",
+        kind: "candidate",
+        slot: "a",
+        watchdogFd: undefined,
+        statePath: undefined,
+      });
+      expect(yield* holdWhileDark("/api/mate/update/readiness", Effect.succeed("judged"))).toBe(
+        "judged",
+      );
+      const held = yield* Effect.forkChild(
+        holdWhileDark("/api/orchestration", Effect.succeed("answered")),
+      );
+      yield* Effect.yieldNow;
+      expect(held.pollUnsafe()).toBeUndefined();
+      commitUpdateCandidate();
+      expect(yield* Fiber.join(held)).toBe("answered");
     }),
 );

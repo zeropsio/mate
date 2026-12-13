@@ -43,7 +43,7 @@ export const beginLoaderAttempt = (passed: LoaderAttempt): void => {
 
 /**
  * A loader's candidate not yet committed (C3c): dark. No HQ link, delivery, outbox or setup runs
- * and every HTTP answer but the loader's routes is `starting`. zcp's old updater's candidate is
+ * and every HTTP request but the loader's routes waits for the commit. zcp's old updater's candidate is
  * not dark: it only keeps admission closed.
  */
 export const isDarkCandidate = (): boolean => candidate && attempt?.kind === "candidate";

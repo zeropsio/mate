@@ -14,8 +14,8 @@ export const LOADER_PROTOCOL = 3;
 export const UPDATE_ROUTE_PREFIX = "/api/mate/update/";
 
 /**
- * Whether a request meets a dark candidate: every HTTP answer but the loader's routes is 503
- * `{"starting":true}` with `Retry-After: 1` until the commit.
+ * Whether a request meets a dark candidate: every request but the loader's routes is held until
+ * the commit (audit F3).
  */
 export const answersStarting = (dark: boolean, url: string): boolean =>
   dark && !url.startsWith(UPDATE_ROUTE_PREFIX);

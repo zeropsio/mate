@@ -10,6 +10,7 @@ import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
 import { ServerCommandReadiness } from "../spi/serverCommandReadiness.ts";
 import { MATE_UPDATE_DRAIN_DEADLINE, mateUpdateExitVerdict } from "./mateUpdateDrain.ts";
 import {
+  awaitUpdateCommitted,
   commitUpdateCandidate,
   isDarkCandidate,
   isUpdateCandidate,
@@ -432,20 +433,19 @@ const abandonRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandl
   );
 
 /**
- * A dark candidate (C3c): every HTTP request but the loader's routes answers 503 `starting`, so no
- * person, client or HQ reaches a server nobody committed.
+ * A dark candidate (C3c, audit F3): every HTTP request but the loader's routes waits for the
+ * commit, then gets its answer, so no person, client or HQ reaches a server nobody committed and
+ * nothing they sent is refused. An abandon ends the process and the held request with it.
  */
+export const holdWhileDark = <A, E, R>(url: string, answer: Effect.Effect<A, E, R>) =>
+  answersStarting(isDarkCandidate(), url)
+    ? awaitUpdateCommitted.pipe(Effect.andThen(answer))
+    : answer;
+
 export const loaderDarkLayer = HttpRouter.middleware(
   (httpEffect) =>
     Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
-      answersStarting(isDarkCandidate(), request.url)
-        ? Effect.succeed(
-            HttpServerResponse.jsonUnsafe(
-              { starting: true },
-              { status: 503, headers: { "retry-after": "1" } },
-            ),
-          )
-        : httpEffect,
+      holdWhileDark(request.url, httpEffect),
     ),
   { global: true },
 );
