@@ -246,8 +246,10 @@ export function TerminalFontPreview({ family, size }: { family: string; size: nu
       onReply: noop,
       onResize: noop,
       onSelectionChange: noop,
-      // Tab keeps walking the settings page instead of feeding the echo loop.
-      beforeKey: (event) => event.key !== "Tab",
+      // The preview echoes plain typing only. Tab keeps walking the settings page, and Escape and
+      // every Ctrl or Cmd chord reach it, so its shortcuts work while the preview has focus.
+      beforeKey: (event) =>
+        event.key !== "Tab" && event.key !== "Escape" && !event.ctrlKey && !event.metaKey,
       onLinkActivate: noop,
     }).then((surface) => {
       if (cancelled) {
@@ -272,6 +274,9 @@ export function TerminalFontPreview({ family, size }: { family: string; size: nu
   return (
     <div
       ref={mountRef}
+      // The preview fits its transcript; the wheel scrolls the Settings page. Stopping it in the
+      // capture phase keeps it from the canvas, which would cancel it.
+      onWheelCapture={(event) => event.stopPropagation()}
       className="relative mt-1 mb-2 h-52 overflow-hidden rounded-card border border-border"
       aria-label="Terminal font preview"
     />
