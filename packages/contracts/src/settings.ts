@@ -171,8 +171,6 @@ export const ClientSettingsSchema = Schema.Struct({
     ),
     {},
   ),
-  // Labs: the Adobe Express panel (preview), off until a person turns it on in Settings.
-  adobeExpressPanel: clientPreference(Schema.Boolean, false),
   followUpBehavior: clientPreference(Schema.Literals(["queue", "steer"]), "queue"),
   showSkillsInSlashMenu: clientPreference(Schema.Boolean, true),
   sidebarProjectGroupingOverrides: clientPreference(
@@ -914,7 +912,6 @@ export const ClientSettingsPatch = Schema.Struct({
       }),
     ),
   ),
-  adobeExpressPanel: Schema.optionalKey(Schema.Boolean),
   followUpBehavior: Schema.optionalKey(Schema.Literals(["queue", "steer"])),
   showSkillsInSlashMenu: Schema.optionalKey(Schema.Boolean),
   sidebarProjectGroupingOverrides: Schema.optionalKey(

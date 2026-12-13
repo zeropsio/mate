@@ -1,4 +1,4 @@
-import { ArchiveIcon, ArchiveX, ChevronRightIcon, SettingsIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveX, SettingsIcon } from "lucide-react";
 import { ConfirmDialog } from "~/components/ConfirmDialog";
 import { NotificationSettings } from "./NotificationSettings";
 import { Link } from "@tanstack/react-router";
@@ -46,8 +46,6 @@ import {
 import { isElectron } from "../../env";
 import { readAppearanceModePreference, useTheme } from "../../hooks/useTheme";
 import { usePrimarySettings, useUpdatePrimarySettings } from "../../hooks/useSettings";
-import { expressLabNote } from "../express/expressGate.logic";
-import { useExpressGate } from "../express/useExpressGate";
 import { useThreadActions } from "../../hooks/useThreadActions";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
 import { askConfirm } from "../../confirmDialog";
@@ -62,7 +60,6 @@ import { EmptyState } from "../ui/empty";
 import { Loading } from "../ui/loading";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import {
   Dialog,
   DialogDescription,
@@ -1400,79 +1397,6 @@ function TokenStreamingWarningDialog({
   );
 }
 
-/**
- * A settings section folded away by default; a settings-search jump to one of
- * its rows (`targetIds`) unfolds it before the target can mount and scroll.
- */
-function FoldedSettingsSection({
-  title,
-  targetIds,
-  children,
-}: {
-  readonly title: string;
-  readonly targetIds: ReadonlySet<string>;
-  readonly children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const searchTargetId = useSettingsSearchTargetId();
-  // Unfold once per search jump; tracking the handled id lets the user fold
-  // the section back up without the still-set target immediately reopening it.
-  const lastExpandedTargetRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (searchTargetId === null) {
-      // A handled jump clears the target; forgetting it here lets a later
-      // jump to the same row expand the section again.
-      lastExpandedTargetRef.current = null;
-      return;
-    }
-    if (!targetIds.has(searchTargetId)) return;
-    if (lastExpandedTargetRef.current === searchTargetId) return;
-    lastExpandedTargetRef.current = searchTargetId;
-    setOpen(true);
-  }, [searchTargetId, targetIds]);
-
-  return (
-    <section className="space-y-3">
-      <Collapsible open={open} onOpenChange={setOpen}>
-        <CollapsibleTrigger className="group flex min-h-8 w-full items-center gap-2 px-3 sm:px-4">
-          <h2 className="text-emphasis font-semibold tracking-tight text-muted-foreground transition-colors group-hover:text-foreground">
-            {title}
-          </h2>
-          <ChevronRightIcon className="size-4 text-muted-foreground transition-transform duration-200 group-data-panel-open:rotate-90" />
-        </CollapsibleTrigger>
-        <CollapsiblePanel>
-          <div className="relative space-y-1 overflow-visible pt-3 text-foreground">{children}</div>
-        </CollapsiblePanel>
-      </Collapsible>
-    </section>
-  );
-}
-
-const LABS_TARGET_IDS: ReadonlySet<string> = new Set(["labs-adobe-express"]);
-
-function LabsSection() {
-  const settings = usePrimarySettings();
-  const updateSettings = useUpdatePrimarySettings();
-  const express = useExpressGate();
-  return (
-    <FoldedSettingsSection title="Labs" targetIds={LABS_TARGET_IDS}>
-      <SettingsRow
-        {...searchableSetting("labs-adobe-express")}
-        description={expressLabNote(express)}
-        control={
-          <Switch
-            checked={settings.adobeExpressPanel}
-            onCheckedChange={(checked) => {
-              updateSettings({ adobeExpressPanel: Boolean(checked) });
-            }}
-            aria-label="Adobe Express panel (preview)"
-          />
-        }
-      />
-    </FoldedSettingsSection>
-  );
-}
-
 export function GeneralSettingsPanel() {
   const modifierLabel = isMacPlatform(navigator.platform) ? "⌘" : "Ctrl";
   const sendShortcutOptions = [
@@ -1912,8 +1836,6 @@ export function GeneralSettingsPanel() {
           }
         />
       </SettingsSection>
-
-      <LabsSection />
     </SettingsPageContainer>
   );
 }

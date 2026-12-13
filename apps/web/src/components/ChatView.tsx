@@ -176,7 +176,7 @@ import { ExpressHistoryContext, useExpressHistoryScope } from "./express/useExpr
 import { CrewAskSignInContext } from "./ask/CrewAsk";
 import { PictureAskContext, usePictureAsks } from "./ask/PictureAsk";
 import { ScheduleAskContext, useScheduleAsksSetAside } from "./ask/ScheduleAsk";
-import { useExpressGate } from "./express/useExpressGate";
+import { expressAvailable } from "./express/expressSdk";
 import { useThreadOnScreen } from "../zerops/threadOnScreen";
 import { startAskPlaces, startAskPlacesKey } from "./ask/startAsk.logic";
 import { useZeropsMateStanding } from "~/components/zerops/SidebarProjectReview.logic";
@@ -1449,8 +1449,8 @@ function ConversationView(props: ChatViewProps) {
     handleReconnectActiveEnvironment,
   });
   const activeThreadMessages: ReadonlyArray<ChatMessage> | undefined = activeThread?.messages;
-  // Adobe Express is a Labs preview: while the person's switch is off, nothing of it shows.
-  const expressOn = useExpressGate() === "on";
+  // Adobe Express shows wherever the build carries Adobe's key.
+  const expressOn = expressAvailable;
   // What the conversation holds of Express: the panel's history and a design card's picture.
   const expressHistory = useExpressHistoryScope(
     activeThreadEnvironmentId,

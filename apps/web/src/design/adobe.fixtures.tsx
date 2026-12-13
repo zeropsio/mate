@@ -412,10 +412,10 @@ export function AdobeSceneView({ messages, panel }: AdobeScene) {
 
 const viewer: FlowEvidence["viewer"] = { user: null, activeOrganization: null };
 
-/** A scene on the conversation's route, the person's Labs switch for Adobe Express as given. */
+/** A scene on the conversation's route. */
 const scene = (
   props: AdobeScene,
-  options: { readonly express?: boolean; readonly working?: string } = {},
+  options: { readonly working?: string } = {},
 ): EvidenceFixture<AdobeScene> => ({
   kind: "evidence",
   props,
@@ -423,7 +423,6 @@ const scene = (
   evidence: {
     viewer,
     pictures: PICTURES,
-    clientSettings: { adobeExpressPanel: options.express ?? true },
     ...(options.working === undefined ? {} : { expressWorking: { key: options.working, step: 0 } }),
   },
 });
@@ -433,7 +432,6 @@ export const adobeScenes = {
   "design-working": scene({ messages: designAsked }, { working: DESIGN_KEY }),
   "design-sent": scene({ messages: designSent }),
   "design-passed": scene({ messages: designPassed }),
-  "design-no-express": scene({ messages: designAsked }, { express: false }),
   "generate-waiting": scene({ messages: generateAsked }),
   "generate-sent": scene({ messages: generateSent }),
   "edit-waiting": scene({ messages: editSent(0) }),

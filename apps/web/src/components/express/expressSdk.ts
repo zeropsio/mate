@@ -14,6 +14,9 @@ const SDK_URL = "https://cc-embed.adobe.com/sdk/v4/CCEverywhere.js";
 /** The build's Adobe Express API key; without one the panel is hidden. */
 export const expressClientId = import.meta.env.VITE_ADOBE_EXPRESS_CLIENT_ID?.trim() || null;
 
+/** Adobe Express shows wherever the build carries Adobe's key: its tab, its presses, its cards. */
+export const expressAvailable = expressClientId !== null;
+
 export interface ExpressPublishParams {
   /** The saved design's id, which reopens it as a design rather than a flat picture. Adobe's guide
       calls it `projectId`, its reference `documentId`. */
