@@ -110,18 +110,41 @@ function runsOlderMain(run: HqRun, shas: ReadonlyArray<string | null | undefined
   return known.length > 0 && !known.includes(run.commit);
 }
 
-/**
- * One run as its tile draws it, opening only while it serves what is asked of it: not while it
- * builds, did not build, or (`olderMain`) still runs an older main. None where it has no address
- * and is not on its way to one: it offers nothing to try.
- */
-function runPart(run: HqRun, olderMain: boolean, place: PartPlace): ChangePart | undefined {
-  const host = run.address === undefined ? undefined : hostOf(run.address);
+/** How a run stands, as its mark draws it, and whether it serves what is asked of it now. */
+export interface RunStanding {
+  readonly mark: ChangePartMark;
+  readonly words?: string;
+  /** Not while it builds, did not build, or still runs an older main. */
+  readonly serves: boolean;
+}
+
+/** How a run stands; one still on an older main (`olderMain`) is building what is asked of it. */
+function runStanding(run: HqRun, olderMain: boolean): RunStanding {
   const behind = run.state !== "failed" && olderMain;
-  const { mark, words } = MARK[behind ? "building" : run.state];
-  if (host === undefined && (mark === "running" || mark === "unknown")) return undefined;
   // Building, not built, or an older main: what it serves is not what is asked of it.
   const serves = !behind && run.state !== "building" && run.state !== "failed";
+  return { ...MARK[behind ? "building" : run.state], serves };
+}
+
+/**
+ * How a main's preview stands against main's head: the one verdict of whether it runs main, which
+ * a Mate's own links (`mateMainSites`) and a project's Stage row stand-in (`mainPreviewSites`) read.
+ */
+export function mainRunStanding(run: HqRun, mainHeads: ReadonlyMap<string, string>): RunStanding {
+  return runStanding(run, runsOlderMain(run, [mainHeads.get(run.repo)]));
+}
+
+/**
+ * One run as its tile draws it, opening only while it serves what is asked of it (`RunStanding`).
+ * None where it has no address and is not on its way to one: it offers nothing to try.
+ */
+function runPart(
+  run: HqRun,
+  { mark, words, serves }: RunStanding,
+  place: PartPlace,
+): ChangePart | undefined {
+  const host = run.address === undefined ? undefined : hostOf(run.address);
+  if (host === undefined && (mark === "running" || mark === "unknown")) return undefined;
   return {
     key: run.host,
     name: partName(run.part),
@@ -168,7 +191,7 @@ export function changeSites(
   const unchanged: Array<ChangePart> = [];
   for (const run of runs ?? []) {
     if (run.slot !== slot || !ours(run)) continue;
-    const part = runPart(run, olderMain(run), place);
+    const part = runPart(run, runStanding(run, olderMain(run)), place);
     if (part !== undefined) (run.role === "caller" ? unchanged : changed).push(part);
   }
   if (changed.length + unchanged.length === 0) return undefined;
@@ -190,7 +213,7 @@ export function mateMainSites(
   const parts: Array<ChangePart> = [];
   for (const run of runs ?? []) {
     if (run.slot !== "main") continue;
-    const part = runPart(run, runsOlderMain(run, [mainHeads.get(run.repo)]), place);
+    const part = runPart(run, mainRunStanding(run, mainHeads), place);
     if (part !== undefined) parts.push(part);
   }
   return parts.length === 0 ? undefined : placedSites("main", parts, []);

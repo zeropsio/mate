@@ -25,6 +25,7 @@ import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
 import { projectsScope } from "../../families/project.ts";
 import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
+import { hqAppDetail, mainHeadsOf } from "../hqAppDetail.ts";
 import { hqMateOverview, hqMatePresence } from "../hqMates.ts";
 import type { MateProjectKey } from "../mateAttention.ts";
 import { mateLink } from "../mateLinks.ts";
@@ -308,7 +309,7 @@ export const projectMates: Projection<ProjectMatesKey, ReadonlyArray<ProjectMate
   equals: sameValue,
 };
 
-/** A project's main's previews: each with its address, and the parts whose preview did not build. */
+/** A project's main's previews: each as it stands against main, and the parts whose preview did not build. */
 export interface ProjectMainPreviews {
   readonly sites: ReadonlyArray<MainPreviewSite>;
   readonly failure: MainPreviewFailure | undefined;
@@ -317,8 +318,9 @@ export interface ProjectMainPreviews {
 }
 
 /**
- * Facts: `project.mates`, each Mate's runs report (`mateParts`). Question: where do the
- * project's main's previews serve, and did each build? What merged work runs on while the project
+ * Facts: `project.mates`, each Mate's runs report (`mateParts`), the application's main heads.
+ * Question: where do the project's main's previews serve, and does each run main
+ * (`mainRunStanding`)? What merged work runs on while the project
  * has no Stage of its own (product.md: each part's stage is its main's preview); read from the runs
  * report alone, never from a service's name. None once every Mate's report is read and names
  * none (or the project has no Mate): only then is the project known to have nowhere to try a change.
@@ -336,12 +338,16 @@ export const projectMainPreviews: Projection<ProjectMatesKey, ProjectMainPreview
       if (parts.kind !== "known" || parts.value.runs === undefined) unread = true;
       else runs.push(...parts.value.runs.runs);
     }
-    const sites = mainPreviewSites(runs);
+    const sites = mainPreviewSites(
+      runs,
+      mainHeadsOf(read.derived(hqAppDetail, { orgId: key.orgId, appId: key.groupId })),
+    );
     const failure = mainPreviewFailure(runs);
     if (sites.length === 0 && failure === undefined && !unread) return undefined;
     return { sites, failure, unread };
   },
   equals: sameValue,
+  demand: (_read, { groupId }) => [{ family: "hqAppDetail", ownerId: groupId }],
 };
 
 /**

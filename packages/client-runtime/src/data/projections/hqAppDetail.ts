@@ -182,6 +182,14 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
   equals: sameValue,
 };
 
+/** Each repository's `main` head as the application's detail records it, by the repository's name. */
+export const mainHeadsOf = (detail: Pick<HqAppDetailRead, "repos">): ReadonlyMap<string, string> =>
+  new Map(
+    (detail.repos ?? []).flatMap(({ name, mainHead }) =>
+      mainHead === null ? [] : [[name, mainHead] as const],
+    ),
+  );
+
 /** Each named application's detail, by its id: what a surface over several applications reads. */
 export const hqAppDetails: Projection<
   { readonly orgId: string; readonly appIds: ReadonlyArray<string> },

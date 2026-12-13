@@ -43,7 +43,7 @@ it("MN-STAGE-MAIN: A project with no Stage whose Mate's main's preview runs show
   const url = "https://appstage-3cde-3000.prg1.zerops.app";
   const runs = missingStageRow({
     ...words,
-    mainPreviews: { sites: [{ url, state: "running" }], failure: undefined },
+    mainPreviews: { sites: [{ url, mark: "running" }], failure: undefined },
   });
   expect(runs).toMatchObject({ add: false, urls: [url], line: { dot: "running", trouble: false } });
   expect(missingStageRow({ ...words, mainPreviews: undefined })).toMatchObject({
@@ -53,7 +53,7 @@ it("MN-STAGE-MAIN: A project with no Stage whose Mate's main's preview runs show
   expect(
     missingStageRow({
       ...words,
-      mainPreviews: { sites: [{ url, state: "failed" }], failure: { parts: ["app"] } },
+      mainPreviews: { sites: [{ url: undefined, mark: "failed" }], failure: { parts: ["app"] } },
     }),
   ).toMatchObject({ add: false, urls: [], line: { dot: "failed", trouble: true } });
 });

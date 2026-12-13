@@ -7,6 +7,7 @@
 import { listWords } from "@t3tools/shared/listWords";
 import type { HqRun } from "@t3tools/shared/hqChanges";
 
+import { mainRunStanding, type ChangePartMark } from "./changeSites.ts";
 import { partName } from "./recipeTier.ts";
 
 /** The parts whose main's preview did not build, each by the name people read it by. */
@@ -25,25 +26,33 @@ export function mainPreviewFailure(
   return parts.size === 0 ? undefined : { parts: [...parts] };
 }
 
-/** A part's main's preview, the address zcp reports it serves at (none while it reports none), and how its run stands. */
+/**
+ * A part's main's preview, how it stands against main's head (`mainRunStanding`), and the address
+ * zcp reports it serves at while it runs main (none while it builds, did not build, or reports none).
+ */
 export interface MainPreviewSite {
   readonly part: string;
+  readonly mark: ChangePartMark;
   readonly url: string | undefined;
-  readonly state: HqRun["state"];
 }
 
 /**
  * The main's previews its Mates' runs reports name: what merged work runs on while the project has
  * no Stage of its own (product.md: each part's stage is its main's preview), with or without a
  * public address (zcp reports a main run without one when its service has none, as R3's and R9's
- * did on 2026-12-12). Read from the runs report alone, never from a service's name.
+ * did on 2026-12-12). Read from the runs report alone, never from a service's name; whether each
+ * runs main is the one verdict a Mate's own links read too (`mainRunStanding`).
  */
 export function mainPreviewSites(
-  runs: ReadonlyArray<Pick<HqRun, "slot" | "part" | "address" | "state">>,
+  runs: ReadonlyArray<HqRun>,
+  /** Each repository's `main` head as HQ records it, by the repository's name. */
+  mainHeads: ReadonlyMap<string, string>,
 ): ReadonlyArray<MainPreviewSite> {
-  return runs.flatMap((run) =>
-    run.slot === "main" ? [{ part: partName(run.part), url: run.address, state: run.state }] : [],
-  );
+  return runs.flatMap((run) => {
+    if (run.slot !== "main") return [];
+    const { mark, serves } = mainRunStanding(run, mainHeads);
+    return [{ part: partName(run.part), mark, url: serves ? run.address : undefined }];
+  });
 }
 
 export const MAIN_PREVIEW_WORDS = {

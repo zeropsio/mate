@@ -36,7 +36,7 @@ import type { Projection, ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { appWork, appWorkIsReading, appWorkRows } from "../appWork.ts";
 import { sameValue } from "../equal.ts";
-import { hqAppDetail, type HqAppDetailRead } from "../hqAppDetail.ts";
+import { hqAppDetail, mainHeadsOf } from "../hqAppDetail.ts";
 import { mateRow, projectMatesInOrder, readerReach } from "../mate/index.ts";
 import { mateCardsOf, type MateCardFacts, type MateCardsRead } from "../mate/mateCard.ts";
 import { hqProjectPerson } from "../hqProjectPeople.ts";
@@ -215,14 +215,6 @@ export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> 
   equals: sameValue,
   demand: (_read, { appId }) => [{ family: "hqAppDetail", ownerId: appId }],
 };
-
-/** Each repository's `main` head as the application's detail records it, by the repository's name. */
-const mainHeadsOf = (detail: Pick<HqAppDetailRead, "repos">): ReadonlyMap<string, string> =>
-  new Map(
-    (detail.repos ?? []).flatMap(({ name, mainHead }) =>
-      mainHead === null ? [] : [[name, mainHead] as const],
-    ),
-  );
 
 /** One Mate of one application. */
 export interface MateSitesKey {

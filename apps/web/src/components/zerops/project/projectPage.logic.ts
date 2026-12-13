@@ -6,6 +6,7 @@
 import type { AppWorkRead } from "@t3tools/client-runtime/data";
 import type { EnvironmentSlotRow, GroupFlow } from "@t3tools/client-runtime/zerops";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
+import type { ChangePartMark } from "@t3tools/client-runtime/zerops/changeSites";
 import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
@@ -99,17 +100,21 @@ export function mateSpent(
   return spent === undefined || usd === null ? undefined : automatedMateSpent(usd ?? 0);
 }
 
-/** A main's preview's run, as its dot says it. */
-const MAIN_PREVIEW_DOT: Readonly<Record<string, PlaceDot>> = {
+/** A main's preview as its dot says it, by its mark against main (`mainRunStanding`). */
+const MAIN_PREVIEW_DOT: Readonly<Record<ChangePartMark, PlaceDot>> = {
   running: "running",
-  building: "releasing",
-  waking: "releasing",
+  busy: "releasing",
   asleep: "none",
+  unknown: "unknown",
+  failed: "failed",
 };
 
 /** A project's main's previews as `projectMainPreviews` answers them. */
 interface MainPreviewsRead {
-  readonly sites: ReadonlyArray<{ readonly url: string | undefined; readonly state: string }>;
+  readonly sites: ReadonlyArray<{
+    readonly url: string | undefined;
+    readonly mark: ChangePartMark;
+  }>;
   readonly failure: { readonly parts: ReadonlyArray<string> } | undefined;
 }
 
@@ -142,16 +147,16 @@ export function missingStageRow(input: {
   const { sites, failure } = mainPreviews;
   if (sites.length === 0 && failure === undefined)
     return { line: { ...base, dot: "none", words: [input.isFor] }, urls: [], add: false };
-  const serving = sites.filter((site) => site.state !== "failed");
+  const built = sites.find((site) => site.mark !== "failed");
   return {
     line: {
       ...base,
-      dot:
-        failure === undefined ? (MAIN_PREVIEW_DOT[serving[0]?.state ?? ""] ?? "unknown") : "failed",
+      dot: failure === undefined ? MAIN_PREVIEW_DOT[built?.mark ?? "unknown"] : "failed",
       words: [failure === undefined ? MAIN_PREVIEW_WORDS.runs : MAIN_PREVIEW_WORDS.failed(failure)],
       trouble: failure !== undefined,
     },
-    urls: serving.flatMap((site) => (site.url === undefined ? [] : [site.url])),
+    // Only those that run main: one still building it opens nothing yet.
+    urls: sites.flatMap((site) => (site.url === undefined ? [] : [site.url])),
     add: false,
   };
 }
