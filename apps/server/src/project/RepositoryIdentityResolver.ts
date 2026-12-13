@@ -43,6 +43,28 @@ export class RepositoryIdentityResolver extends Context.Service<
   }
 >()("t3/project/RepositoryIdentityResolver") {}
 
+/**
+ * A remote URL can carry a login: userinfo (`https://x-access-token:<token>@host/…`) or a token in
+ * its query. The identity goes to every client, so it names the remote without them. Git reaches
+ * `ssh://` remotes as their user, which stays; their password does not. Git's
+ * `<transport>::<address>` form is cleaned inside its address; scp-like remotes carry only a user.
+ */
+function withoutRemoteLogin(remoteUrl: string): string {
+  const helper = /^([a-z][a-z0-9+.-]*::)(.*)$/is.exec(remoteUrl);
+  if (helper) return `${helper[1]}${withoutRemoteLogin(helper[2] ?? "")}`;
+  const parts = /^([a-z][a-z0-9+.-]*:\/\/)([^/]*)(.*)$/is.exec(remoteUrl);
+  if (!parts) return remoteUrl;
+  const [, scheme = "", authority = "", path = ""] = parts;
+  // Userinfo may hold `@`, `?` and `#`: the last `@` before the path ends it.
+  const at = authority.lastIndexOf("@");
+  const address = authority.slice(at + 1) + path;
+  if (!/^(?:ssh|git\+ssh|ssh\+git):\/\/$/i.test(scheme)) {
+    return `${scheme}${address.replace(/\?[^#]*/, "")}`;
+  }
+  const user = at === -1 ? "" : (authority.slice(0, at).split(":", 1)[0] ?? "");
+  return `${scheme}${user ? `${user}@` : ""}${address}`;
+}
+
 function parseRemoteFetchUrls(stdout: string): Map<string, string> {
   const remotes = new Map<string, string>();
   for (const line of stdout.split("\n")) {
@@ -54,7 +76,7 @@ function parseRemoteFetchUrls(stdout: string): Map<string, string> {
     if (direction !== "fetch" || remoteName.length === 0 || remoteUrl.length === 0) {
       continue;
     }
-    remotes.set(remoteName, remoteUrl);
+    remotes.set(remoteName, withoutRemoteLogin(remoteUrl));
   }
   return remotes;
 }

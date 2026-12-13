@@ -262,3 +262,31 @@ it.effect(
     }).pipe(Effect.provide(resolverOver(git)));
   },
 );
+
+// witness: apps/server/src/project/RepositoryIdentityResolver.ts |     remotes.set(remoteName, withoutRemoteLogin(remoteUrl)); →     remotes.set(remoteName, remoteUrl);
+it.effect(
+  "RI-LOGIN: A remote's login, its userinfo or a token in its query, never reaches the identity clients receive, while an SSH remote keeps its user; breaks: a token embedded in a remote URL is sent to every browser that opens the Mate",
+  () => {
+    const login = ["x-access-token", ["tok", "one"].join("_")].join(":");
+    const answers: GitAnswers = {
+      root: "/repo",
+      remotes:
+        `origin\thttps://${login}@git.example.com/solo.git?private_token=tok_two (fetch)\n` +
+        `upstream\thttps://${login}@github.com/T3Tools/t3code.git (fetch)\n`,
+    };
+    const git = fakeGit(answers);
+    return Effect.gen(function* () {
+      const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
+      const identity = yield* resolver.resolve("/repo");
+      expect(identity?.locator.remoteUrl).toBe("https://github.com/T3Tools/t3code.git");
+      expect(identity?.canonicalKey).toBe("github.com/t3tools/t3code");
+      expect(identity?.origin?.canonicalKey).toBe("https://git.example.com/solo");
+      expect(JSON.stringify(identity)).not.toMatch(/tok_|x-access-token/);
+
+      answers.root = "/ssh";
+      answers.remotes = "origin\tssh://deploy:hunter2@git.example.com/team/app.git (fetch)\n";
+      const ssh = yield* resolver.resolve("/ssh");
+      expect(ssh?.locator.remoteUrl).toBe("ssh://deploy@git.example.com/team/app.git");
+    }).pipe(Effect.provide(resolverOver(git)));
+  },
+);
