@@ -16,8 +16,8 @@ The zcp↔mate release and environment contract belongs to `zeropsio/zcp:docs/ma
 ## 3. Zones
 
 - **Imported** — `packages/effect-codex-app-server/**`, `packages/effect-acp/**`.
-  Never edit them. Re-import a wire package from an upstream SHA in one `import:` commit.
-  `imported.lock` owns its upstream identity and any recorded transform. No unrecorded edit is allowed.
+  Never edit them. Re-import both from one upstream SHA in one `import:` commit.
+  `imported.lock` owns its upstream identity; no edit of ours is allowed.
 - **Ported** — `apps/server/src/provider/**`, `packages/contracts/src/provider*.ts`,
   `apps/server/src/codexModelOptions.ts`. Port upstream changes behind the SPI; keep our edits minimal.
 - **Owned core** — the remaining server and web code, shared packages, desktop and mobile source.
@@ -31,8 +31,7 @@ The zcp↔mate release and environment contract belongs to `zeropsio/zcp:docs/ma
 
 ### 3.1 Boundaries
 
-Imported paths must match their locked upstream trees, accounting only for a recorded transform.
-Re-import replaces that transform rather than accumulating local patches.
+Imported paths match their locked upstream trees byte for byte.
 
 Ported code imports no Zerops code. Owned product reaches providers only through the
 [provider runtime SPI](spi.md). The engine is the product's provider consumer; other product code

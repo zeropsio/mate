@@ -102,8 +102,8 @@ export default defineConfig({
       "apps/mobile/android/**",
       "apps/mobile/ios/**",
       "apps/web/src/lib/vendor/qrcodegen.ts",
-      // The Import zone is upstream's bytes, pinned by imported.lock; its recorded transform
-      // (fork.md §3.1) shortens import paths, which the formatter would reflow.
+      // The Import zone is upstream's bytes, pinned by imported.lock (fork.md §3.1); the
+      // formatter would reflow lines upstream's formatter left long.
       "packages/effect-codex-app-server/**",
       "packages/effect-acp/**",
       // zcp's contract fixtures are zcp's bytes; scripts/sync-zcp-fixtures.ts is their only
