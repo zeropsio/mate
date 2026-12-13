@@ -1,6 +1,11 @@
 import { expect, it } from "vite-plus/test";
 import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
-import { updateOutcome } from "./mateUpdate.ts";
+import {
+  loaderReceiptVerdict,
+  updateOutcome,
+  watchLoader,
+  type LoaderWatch,
+} from "./mateUpdate.ts";
 
 const pressed = { from: "1", bootId: "old" };
 
@@ -63,7 +68,7 @@ it("OP-HELD: A press the Mate answered not now ends with the Mate's words for th
   ]).toEqual([{ kind: "failed", reason: "Theo's turn hasn't finished" }, null]);
 });
 
-// witness: packages/client-runtime/src/data/operations/mateUpdate.ts | return loaderReceiptVerdict(pressed.requestId, loader); → return null;
+// witness: packages/client-runtime/src/data/operations/mateUpdate.ts | return loaderReceiptVerdict(pressed.requestId, loader, watch); → return null;
 it("OP-RECEIPT: Under the release loader a press settles on its own request's receipt by id once done, never on a version change: all parts committed succeed, a failed part names itself and why, a part still waiting says why; breaks: a zcp-only update spins forever, or a two-part update whose zcp part failed reads as success because the Mate's version moved", () => {
   const press = { ...pressed, requestId: "r-1" };
   const line = (
@@ -119,4 +124,47 @@ it("OP-RECEIPT: Under the release loader a press settles on its own request's re
   expect(
     on(line([request(true, { mate: { state: "waiting", why: "a turn is running" } })])),
   ).toEqual({ kind: "failed", reason: "Not installed yet: mate waits (a turn is running)." });
+});
+
+// witness: packages/client-runtime/src/data/operations/mateUpdate.ts | if (watch !== undefined && watch.asks >= 2) → if (false)
+it("OP-UNTAKEN: Under the release loader a press whose receipt never appears ends failed once the loader asked twice since the press (the second ask is a run that started after it, and a run takes the inbox before it asks), and a receipt listed once and gone later ends failed too; one ask alone still waits, since a run already past its intake may ask after the press; breaks: a press under a broken loader, or one whose receipt fell out of the list, shows updating forever", () => {
+  const loader = (lastAsk: string, ids: ReadonlyArray<string> = []) => ({
+    phase: "idle" as const,
+    policy: "auto" as const,
+    enabled: true,
+    waiting: {},
+    lastAsk,
+    requests: ids.map((id) => ({
+      id,
+      kind: "update",
+      targets: ["mate"],
+      done: false,
+      outcome: {},
+      resolved: {},
+      result: "pending" as const,
+    })),
+  });
+  const seen = (...loaders: ReadonlyArray<ReturnType<typeof loader>>) =>
+    loaders.reduce<LoaderWatch | undefined>(
+      (watch, each) => watchLoader(watch, "r-1", each),
+      undefined,
+    );
+  const untaken = [loader("t0"), loader("t0"), loader("t1")];
+  expect(loaderReceiptVerdict("r-1", loader("t1"), seen(...untaken))).toBeNull();
+  expect(loaderReceiptVerdict("r-1", loader("t2"), seen(...untaken, loader("t2")))).toEqual({
+    kind: "failed",
+    reason: "This Mate's loader ran without taking the update.",
+  });
+  const lost = seen(loader("t0", ["r-1"]), loader("t0"));
+  expect(loaderReceiptVerdict("r-1", loader("t0"), lost)).toEqual({
+    kind: "failed",
+    reason: "The update's receipt is gone from this Mate's loader.",
+  });
+  expect(
+    loaderReceiptVerdict(
+      "r-1",
+      loader("t3", ["r-1"]),
+      seen(...untaken, loader("t2"), loader("t3", ["r-1"])),
+    ),
+  ).toBeNull();
 });

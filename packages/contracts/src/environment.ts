@@ -134,6 +134,8 @@ export const ExecutionEnvironmentLoader = Schema.Struct({
   policy: Schema.Literals(["hold", "auto", "unknown"]),
   /** False after an `off` request until an `on`. */
   enabled: Schema.Boolean,
+  /** When the loader last asked for releases; absent until it first asked. */
+  lastAsk: Schema.optionalKey(Schema.String),
   /** Per component, why what is available waits (a running turn, the policy). */
   waiting: Schema.Record(Schema.String, Schema.String),
   /** The attended requests (update, restart), newest last, at most ten. */

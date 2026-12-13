@@ -26,6 +26,8 @@ import {
   updateAnswer,
   updateServer,
   updateVerdict,
+  watchLoader,
+  type LoaderWatch,
   type MateRestartTarget,
   type UpdateServer,
 } from "../operations/mateUpdate.ts";
@@ -154,6 +156,13 @@ export function makeMateUpdates(options: {
       (record.receipt !== null && record.receipt.outcome.kind !== "pending")
     )
       return;
+    // What it saw of the loader since the press, from its first sight on (`watchLoader`).
+    const loader = server?.update?.loader;
+    const watch =
+      loader === undefined
+        ? loaderWatches.get(record.requestId)
+        : watchLoader(loaderWatches.get(record.requestId), record.requestId, loader);
+    if (watch !== undefined) loaderWatches.set(record.requestId, watch);
     // While the send is pending, a different version may predate this press. Owner
     // acceptance, or a lost answer, is needed before its return can settle the receipt.
     if (
@@ -167,6 +176,7 @@ export function makeMateUpdates(options: {
       { ...record.intent, requestId: record.requestId },
       server,
       answer,
+      watch,
     );
     if (verdict === null) return;
     if (verdict === "unconfirmed") {
@@ -190,7 +200,9 @@ export function makeMateUpdates(options: {
     unconfirmed.delete(record.requestId);
     settle(record.requestId, server!.serverVersion, verdict);
   };
-  const settle = (requestId: string, version: string, end: Settlement) =>
+  const loaderWatches = new Map<string, LoaderWatch>();
+  const settle = (requestId: string, version: string, end: Settlement) => {
+    loaderWatches.delete(requestId);
     store.dispatch({
       kind: "operation-receipt",
       receipt: {
@@ -209,6 +221,7 @@ export function makeMateUpdates(options: {
             : { kind: "succeeded", evidence: `Mate returned on ${version}.` },
       },
     });
+  };
   const demands = new Map<string, () => void>();
   const stop = store.subscribe(() => {
     const reads = readsOfState(store.state());

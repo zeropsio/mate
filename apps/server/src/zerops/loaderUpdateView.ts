@@ -22,6 +22,7 @@ export const loaderView = (
   phase: state.phase,
   policy: state.policy,
   enabled: state.enabled,
+  ...(state.lastAsk === undefined ? {} : { lastAsk: state.lastAsk }),
   waiting: { ...state.waiting },
   requests: state.requests
     .filter((request) => ATTENDED.has(request.kind))

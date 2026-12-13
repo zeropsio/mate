@@ -142,6 +142,31 @@ const componentWords = (component: string, version: string | undefined) =>
   `${component === "zcp" ? "Zerops Control Plane" : component}${version === undefined ? "" : ` ${version}`}`;
 
 /**
+ * What a client saw of the loader since a press: how many times its `lastAsk` moved and whether
+ * the press's receipt was ever listed. The loader lists a request (result pending) in the same
+ * save that takes its inbox file, and takes the inbox at the start of a run, before it asks; runs
+ * never overlap. So the second ask seen after the press comes from a run that started after the
+ * press, and a receipt still missing then was never taken: the press ends failed instead of
+ * waiting forever (audit F5). A receipt listed once and gone later is lost the same way.
+ */
+export interface LoaderWatch {
+  readonly lastAsk: string | undefined;
+  readonly asks: number;
+  readonly accepted: boolean;
+}
+export function watchLoader(
+  prior: LoaderWatch | undefined,
+  requestId: string,
+  loader: NonNullable<ExecutionEnvironmentUpdate["loader"]>,
+): LoaderWatch {
+  const accepted =
+    prior?.accepted === true || loader.requests.some((each) => each.id === requestId);
+  if (prior === undefined) return { lastAsk: loader.lastAsk, asks: 0, accepted };
+  const moved = loader.lastAsk !== undefined && loader.lastAsk !== prior.lastAsk;
+  return { lastAsk: loader.lastAsk, asks: prior.asks + (moved ? 1 : 0), accepted };
+}
+
+/**
  * A press under the release loader (design section 21, C2, row D3): settled only by its own
  * request's receipt, by id, once the loader marks it done; a version change never settles it, so
  * a zcp-only update ends and a two-part update whose second part failed does not read as success.
@@ -150,9 +175,17 @@ const componentWords = (component: string, version: string | undefined) =>
 export function loaderReceiptVerdict(
   requestId: string | undefined,
   loader: NonNullable<ExecutionEnvironmentUpdate["loader"]>,
+  watch?: LoaderWatch,
 ): Settlement | null {
   const request = loader.requests.find((each) => each.id === requestId);
-  if (request === undefined || !request.done) return null;
+  if (request === undefined) {
+    if (watch?.accepted === true)
+      return { kind: "failed", reason: "The update's receipt is gone from this Mate's loader." };
+    if (watch !== undefined && watch.asks >= 2)
+      return { kind: "failed", reason: "This Mate's loader ran without taking the update." };
+    return null;
+  }
+  if (!request.done) return null;
   const parts = Object.entries(request.outcome);
   const failed = parts.filter(([, outcome]) => outcome.state === "failed");
   if (failed.length > 0)
@@ -186,11 +219,12 @@ export function updateVerdict(
   pressed: Pressed,
   server: UpdateServer | null,
   answer?: MateUpdateAnswer,
+  watch?: LoaderWatch,
 ): UpdateVerdict {
   if (server === null) return null;
   const loader = server.update?.loader;
   if (loader !== undefined && pressed.requestId !== undefined)
-    return loaderReceiptVerdict(pressed.requestId, loader);
+    return loaderReceiptVerdict(pressed.requestId, loader, watch);
   // The Mate refused the drain this press asked for: it says what its work held it on.
   const held = updateHeld(server.update);
   if (
