@@ -17,6 +17,7 @@ export const MATE_PLACES_INSTRUCTIONS = `<mate_places>When the person asks where
 - Inviting someone (Owners and Admins): account menu → *Team* → *Invite*.
 - The organization's model key (Owners and Admins): Settings › *Automation* › *Model key*.
 - Letting a Mate read its stage and production: the Mate's page → *Stage and Production* → *Authorize*.
+- Read access to a stage or production the person cannot open, or that a Mate's reader lacks: the project's page or its *Places* → that environment's *Ask for read access*; an Owner or Admin grants it.
 - Connecting a tool's MCP server: the card zerops_propose_mcp draws, where they type any key; never in chat.
 - A place this list does not hold: say so and ask for a screenshot of the screen they are on (on a model without image input, what it shows); never read Mate's code or its bundle to find a label.
 </mate_places>`;
