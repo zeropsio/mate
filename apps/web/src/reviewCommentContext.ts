@@ -42,6 +42,9 @@ interface DiffReviewLine {
   readonly change: "context" | "add" | "delete";
   readonly oldLineNumber: number | null;
   readonly newLineNumber: number | null;
+  /** Where the row sits on each side, including the side it does not consume. */
+  readonly oldPosition: number;
+  readonly newPosition: number;
   readonly content: string;
 }
 
@@ -296,6 +299,8 @@ function buildDiffReviewLines(
         change: "context",
         oldLineNumber: oldStart + offset,
         newLineNumber: newStart + offset,
+        oldPosition: oldStart + offset,
+        newPosition: newStart + offset,
         content: stripTrailingNewline(fileDiff.additionLines[newStart + offset - 1] ?? ""),
       });
     }
@@ -310,8 +315,9 @@ function buildDiffReviewLines(
       pushContextGap(oldContextStart, newContextStart, contextLines);
     }
 
-    let oldLineNumber = hunk.deletionStart;
-    let newLineNumber = hunk.additionStart;
+    // A side with no lines names the line before the hunk.
+    let oldLineNumber = hunk.deletionStart + (hunk.deletionCount === 0 ? 1 : 0);
+    let newLineNumber = hunk.additionStart + (hunk.additionCount === 0 ? 1 : 0);
     let deletionLineIndex = hunk.deletionLineIndex;
     let additionLineIndex = hunk.additionLineIndex;
 
@@ -322,6 +328,8 @@ function buildDiffReviewLines(
             change: "context",
             oldLineNumber,
             newLineNumber,
+            oldPosition: oldLineNumber,
+            newPosition: newLineNumber,
             content: stripTrailingNewline(
               fileDiff.additionLines[additionLineIndex] ??
                 fileDiff.deletionLines[deletionLineIndex] ??
@@ -341,6 +349,8 @@ function buildDiffReviewLines(
           change: "delete",
           oldLineNumber,
           newLineNumber: null,
+          oldPosition: oldLineNumber,
+          newPosition: newLineNumber,
           content: stripTrailingNewline(fileDiff.deletionLines[deletionLineIndex] ?? ""),
         });
         oldLineNumber += 1;
@@ -352,6 +362,8 @@ function buildDiffReviewLines(
           change: "add",
           oldLineNumber: null,
           newLineNumber,
+          oldPosition: oldLineNumber,
+          newPosition: newLineNumber,
           content: stripTrailingNewline(fileDiff.additionLines[additionLineIndex] ?? ""),
         });
         newLineNumber += 1;
@@ -505,21 +517,57 @@ function findDiffReviewLineIndex(
     : findOnSide(selectedSide === "left" ? "right" : "left");
 }
 
-function getDiffRange(
-  lines: ReadonlyArray<DiffReviewLine>,
-  key: "oldLineNumber" | "newLineNumber",
-): { start: number; count: number } {
-  const numberedLines = lines.filter((line) => line[key] !== null);
-  return {
-    start: numberedLines[0]?.[key] ?? 0,
-    count: numberedLines.length,
-  };
-}
-
 function getDiffChangeMarker(change: DiffReviewLine["change"]): string {
   if (change === "add") return "+";
   if (change === "delete") return "-";
   return " ";
+}
+
+function getDiffRange(
+  lines: ReadonlyArray<DiffReviewLine>,
+  side: "old" | "new",
+): { start: number; count: number } {
+  const [numberKey, positionKey] =
+    side === "old"
+      ? (["oldLineNumber", "oldPosition"] as const)
+      : (["newLineNumber", "newPosition"] as const);
+  const count = lines.filter((line) => line[numberKey] !== null).length;
+  const position = lines[0]?.[positionKey] ?? 1;
+  // A side with no lines names the line before the change, as unified diffs do.
+  return { start: count === 0 ? position - 1 : position, count };
+}
+
+/**
+ * Formats selected diff rows as a unified diff. A selection can span hunks whose gap is not
+ * loaded, so each run of consecutive lines gets its own header to keep the line numbers.
+ */
+function formatDiffReviewExcerpt(lines: ReadonlyArray<DiffReviewLine>): string {
+  const runs: DiffReviewLine[][] = [];
+  let previous: DiffReviewLine | undefined;
+  for (const line of lines) {
+    const run = runs.at(-1);
+    if (
+      !run ||
+      !previous ||
+      line.oldPosition !== previous.oldPosition + (previous.oldLineNumber === null ? 0 : 1) ||
+      line.newPosition !== previous.newPosition + (previous.newLineNumber === null ? 0 : 1)
+    ) {
+      runs.push([line]);
+    } else {
+      run.push(line);
+    }
+    previous = line;
+  }
+  return runs
+    .flatMap((run) => {
+      const oldRange = getDiffRange(run, "old");
+      const newRange = getDiffRange(run, "new");
+      return [
+        `@@ -${oldRange.start},${oldRange.count} +${newRange.start},${newRange.count} @@`,
+        ...run.map((line) => `${getDiffChangeMarker(line.change)}${line.content}`),
+      ];
+    })
+    .join("\n");
 }
 
 function formatDiffReviewRangeLabel(lines: ReadonlyArray<DiffReviewLine>): string {
@@ -528,7 +576,8 @@ function formatDiffReviewRangeLabel(lines: ReadonlyArray<DiffReviewLine>): strin
   if (!firstLine || !lastLine) return "line";
   const firstNumber = firstLine.newLineNumber ?? firstLine.oldLineNumber;
   const lastNumber = lastLine.newLineNumber ?? lastLine.oldLineNumber;
-  if (firstNumber === null || lastNumber === null) {
+  // A run from a deleted line to an added one can count down across the two sides.
+  if (firstNumber === null || lastNumber === null || firstNumber > lastNumber) {
     return oneOrMany(lines.length, "line", `${lines.length} lines`);
   }
 
@@ -568,12 +617,17 @@ export function buildDiffReviewComment(input: {
 
   const normalizedStartIndex = Math.min(startIndex, endIndex);
   const normalizedEndIndex = Math.max(startIndex, endIndex);
+  // An upward drag starts below where it ends; the selection always runs top to bottom.
+  const startSide = input.range.side ?? "additions";
+  const endSide = input.range.endSide ?? startSide;
+  const selection =
+    startIndex > endIndex
+      ? { start: input.range.end, side: endSide, end: input.range.start, endSide: startSide }
+      : { start: input.range.start, side: startSide, end: input.range.end, endSide };
   const selectedLines = buildDiffReviewLines(input.fileDiff, includeExpandedContext, {
     startIndex: normalizedStartIndex,
     endIndex: normalizedEndIndex,
   });
-  const oldRange = getDiffRange(selectedLines, "oldLineNumber");
-  const newRange = getDiffRange(selectedLines, "newLineNumber");
 
   return {
     id: input.id,
@@ -584,17 +638,9 @@ export function buildDiffReviewComment(input: {
     endIndex: normalizedEndIndex,
     rangeLabel: formatDiffReviewRangeLabel(selectedLines),
     text: input.text.trim(),
-    diff: [
-      `@@ -${oldRange.start},${oldRange.count} +${newRange.start},${newRange.count} @@`,
-      ...selectedLines.map((line) => `${getDiffChangeMarker(line.change)}${line.content}`),
-    ].join("\n"),
+    diff: formatDiffReviewExcerpt(selectedLines),
     fenceLanguage: "diff",
-    selection: {
-      start: input.range.start,
-      side: input.range.side ?? "additions",
-      end: input.range.end,
-      endSide: input.range.endSide ?? input.range.side ?? "additions",
-    },
+    selection,
   };
 }
 
