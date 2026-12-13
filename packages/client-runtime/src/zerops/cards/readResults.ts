@@ -4,6 +4,7 @@
  * reads ONLY the fields its card renders, and returns undefined for a
  * document it does not recognise so the card degrades to its raw detail.
  */
+import { processStatusOf, type ProcessStatus } from "../platformStatus.ts";
 import { readBoolean, readRecord, readRecordArray, readString, readStringArray } from "./decode.ts";
 
 export interface ZeropsLogEntry {
@@ -23,7 +24,7 @@ export interface ZeropsEventEntry {
 export interface ZeropsProcessEntry {
   readonly processId?: string;
   readonly action?: string;
-  readonly status: string;
+  readonly status: ProcessStatus;
   readonly failReason?: string;
 }
 
@@ -124,7 +125,7 @@ function processEntry(entry: Record<string, unknown>): ZeropsProcessEntry | unde
     : {
         ...optional("processId", readString(entry.processId)),
         ...optional("action", readString(entry.actionName)),
-        status,
+        status: processStatusOf(status),
         ...optional("failReason", readString(entry.failReason)),
       };
 }

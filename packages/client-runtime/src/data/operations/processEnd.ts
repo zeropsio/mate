@@ -8,6 +8,7 @@
  *
  * @module data/operations/processEnd
  */
+import type { ProcessStatus } from "../../zerops/platformStatus.ts";
 import { historyScope } from "../families/process.ts";
 import type { ProcessValue } from "../../zerops/projectProcesses.ts";
 import type { OperationIntent, OperationReceipt } from "../model.ts";
@@ -15,7 +16,7 @@ import { effectProcessOf, processEffects } from "../projections/lostAnswer.ts";
 import type { ProjectionReads } from "../store.ts";
 import type { Settlement } from "./kind.ts";
 
-const FAILED_STATUSES: ReadonlySet<string> = new Set(["FAILED", "CANCELED"]);
+const FAILED_STATUSES: ReadonlySet<ProcessStatus> = new Set(["FAILED", "CANCELED"]);
 
 /** The processes an accepted write follows: its receipt's handles, one for most writes. */
 const processesOf = (receipt: OperationReceipt) =>

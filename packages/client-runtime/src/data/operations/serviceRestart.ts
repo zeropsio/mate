@@ -5,6 +5,7 @@
  *
  * @module data/operations/serviceRestart
  */
+import { platformWord } from "../../zerops/platformStatus.ts";
 import type { OperationKind } from "./kind.ts";
 import {
   effectsByProcess,
@@ -29,7 +30,11 @@ export const serviceRestart: OperationKind<"service-restart"> = {
   executor: "zerops",
   reflected: (read, _intent, receipt) => reflectedByProcess(read, receipt),
   settledBy: (read, _intent, receipt) =>
-    settledByProcess(read, receipt, (process) => `The restart ended ${process.status}.`),
+    settledByProcess(
+      read,
+      receipt,
+      (process) => `The restart ended ${platformWord(process.status)}.`,
+    ),
   observedIn: (intent, receipt) => historyHolding(intent.projectId, receipt),
   // After a lost answer: a restart of this very service, running or created since the press.
   effectHandles: effectsByProcess,

@@ -7,6 +7,7 @@
  */
 import {
   platformTone,
+  processRunning,
   serviceStatusIn,
   type BareServiceWord,
   type ServiceStatus,
@@ -16,13 +17,6 @@ import type { ZeropsService } from "@t3tools/client-runtime/zerops";
 import { isManagedDataService, isRuntimeService } from "@t3tools/client-runtime/zerops/topology";
 
 import type { ArrivalService } from "./mateArrival";
-
-const LIVE_PROCESS: ReadonlySet<string> = new Set([
-  "PENDING",
-  "RUNNING",
-  "ROLLBACKING",
-  "CANCELING",
-]);
 
 const ACTIVE: ReadonlySet<BareServiceWord> = new Set(["ACTIVE"]);
 const WAITING: ReadonlySet<BareServiceWord> = new Set(["READY_TO_DEPLOY", "NEW", "CREATING"]);
@@ -47,7 +41,7 @@ export function mateLinkProcesses(input: {
   const services = input.services ?? [];
   const working = new Set(
     (input.processes ?? [])
-      .filter((process) => LIVE_PROCESS.has(process.status))
+      .filter((process) => processRunning(process.status))
       .flatMap((process) => process.serviceStackIds),
   );
   const mate = services.find((service) => service.id === input.mateServiceId);

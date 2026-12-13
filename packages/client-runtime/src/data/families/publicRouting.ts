@@ -13,11 +13,11 @@
  *
  * @module data/families/publicRouting
  */
+import { processEnded, processRunning } from "../../zerops/platformStatus.ts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { ScopeKey } from "../model.ts";
-import { runsStill } from "./process.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
 /**
@@ -187,12 +187,12 @@ export const publicRoutingFamily: FamilySpec<"publicRouting"> = {
           if (
             row.family !== "process" ||
             row.value.projectId !== ownerId ||
-            runsStill(row.value.status)
+            !processEnded(row.value.status)
           )
             return false;
           const held = previous.fact("process", row.id);
           return (
-            (held.kind !== "known" || runsStill(held.value.status)) &&
+            (held.kind !== "known" || processRunning(held.value.status)) &&
             ["stack.enableSubdomainAccess", "stack.disableSubdomainAccess"].includes(
               row.value.actionName,
             )

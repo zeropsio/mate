@@ -1,3 +1,4 @@
+import type { ProcessStatus } from "../../zerops/platformStatus.ts";
 import { expect, it } from "vite-plus/test";
 
 import { AtomRegistry } from "effect/reactivity";
@@ -13,7 +14,7 @@ const process = (
   id: string,
   actionName: string,
   serviceId: string,
-  status: string,
+  status: ProcessStatus,
   created: string,
 ): ProcessValue => ({
   id,
@@ -75,7 +76,7 @@ const key = { orgId: ORG, projectId: "p" };
 const source = {
   id: "original",
   actionName: "stack.restart",
-  status: "RUNNING",
+  status: "RUNNING" as const,
   created: "2026-10-08T10:00:00Z",
   projectId: "p",
   serviceStackIds: ["s"],

@@ -10,6 +10,7 @@
  *
  * @module data/operations/vaultWrite
  */
+import { platformWord, type ProcessStatus } from "../../zerops/platformStatus.ts";
 import { projectVariablesScope } from "../families/projectVariables.ts";
 import { serviceVariablesScope } from "../families/serviceVariables.ts";
 import type { OperationReceipt } from "../model.ts";
@@ -152,7 +153,7 @@ function observed(read: ProjectionReads, { orgId, projectId, scope }: Intent): b
   return read.demanded(listing);
 }
 
-const FAILED_STATUSES: ReadonlySet<string> = new Set(["FAILED", "CANCELED"]);
+const FAILED_STATUSES: ReadonlySet<ProcessStatus> = new Set(["FAILED", "CANCELED"]);
 
 function settled(
   read: ProjectionReads,
@@ -165,7 +166,10 @@ function settled(
   const process = read.fact("process", handle);
   if (process.kind !== "known") return null;
   if (FAILED_STATUSES.has(process.value.status))
-    return { kind: "failed", reason: `Saving ${intent.write.key} ended ${process.value.status}.` };
+    return {
+      kind: "failed",
+      reason: `Saving ${intent.write.key} ended ${platformWord(process.value.status)}.`,
+    };
   if (process.value.status !== "FINISHED") return null;
   // Done once the vault shows it — or where no screen observes the vault any more, by its process.
   return shown(read, intent, receipt) || !observed(read, intent) ? { kind: "succeeded" } : null;

@@ -33,6 +33,7 @@ import {
   serviceStatusIn,
   unknownSaying,
   type BareServiceWord,
+  type ProcessStatus,
   type ServiceStatus,
 } from "../platformStatus.ts";
 import { isStageHostname, servicePairs } from "../servicePairs.ts";
@@ -115,10 +116,10 @@ function halvesOf(services: ReadonlyArray<StandupService>): Halves {
 }
 
 const BUILD_ACTIONS: ReadonlySet<string> = new Set(["stack.build", "stack.deploy"]);
-const BUILT: ReadonlySet<string> = new Set(["FINISHED"]);
-const FAILED: ReadonlySet<string> = new Set(["FAILED", "CANCELED"]);
+const BUILT: ReadonlySet<ProcessStatus> = new Set(["FINISHED"]);
+const FAILED: ReadonlySet<ProcessStatus> = new Set(["FAILED", "CANCELED"]);
 
-function stateOf(status: string): StandupServiceState {
+function stateOf(status: ProcessStatus): StandupServiceState {
   if (BUILT.has(status)) return "up";
   if (FAILED.has(status)) return "failed";
   return "building";

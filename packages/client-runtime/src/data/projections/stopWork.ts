@@ -10,7 +10,8 @@
  *
  * @module data/projections/stopWork
  */
-import { runningScope, runsStill } from "../families/process.ts";
+import { processEnded } from "../../zerops/platformStatus.ts";
+import { runningScope } from "../families/process.ts";
 import type { ProcessValue } from "../../zerops/projectProcesses.ts";
 import { activeVersionsOf } from "./versionSource.ts";
 import type { EndedBuild, StopBuild, StopWork, WorkSource } from "../../zerops/flow/stopWork.ts";
@@ -104,7 +105,7 @@ export const stopWork: Projection<StopWorkKey, StopWork> = {
     }
     const lastBuilds: Record<string, EndedBuild> = {};
     for (const [serviceId, process] of newest) {
-      if (!runsStill(process.status))
+      if (processEnded(process.status))
         lastBuilds[serviceId] = { processId: process.id, status: process.status };
     }
     const active: Record<string, VersionValue> = {};

@@ -14,6 +14,7 @@ import {
   type OperationStatusWordContext,
   platformStatus,
   processActionWord,
+  processStep,
 } from "../../operations/phrases.ts";
 import type {
   ZeropsCall,
@@ -270,7 +271,7 @@ export function buildProcessFields(call: ZeropsCall): BuiltCardFields {
     statusContext: { action: readInputString(call.input, "action") ?? "status" },
     settled: (card) => {
       const steps = card.processes.map((process, index): ZeropsOperationStep => {
-        const { state, word } = platformStatus(process.status);
+        const { state, word } = processStep(process.status);
         return {
           id: process.processId ?? `${index}`,
           label: process.action === undefined ? "Process" : processActionWord(process.action),

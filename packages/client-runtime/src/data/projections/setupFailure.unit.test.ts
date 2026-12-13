@@ -14,7 +14,12 @@ const failed = processValue({
 });
 // witness: packages/client-runtime/src/data/projections/setupFailure.ts | b.created.localeCompare(a.created) → a.created.localeCompare(b.created)
 it("PJ63: A retried container setup never shows the replaced attempt's failure", () => {
-  const retry = { ...failed, id: "retry", status: "RUNNING", created: "2026-10-07T10:02:00Z" };
+  const retry = {
+    ...failed,
+    id: "retry",
+    status: "RUNNING" as const,
+    created: "2026-10-07T10:02:00Z",
+  };
   expect(failedSetupProcess([failed], "zcp")).toEqual(failed);
   expect(failedSetupProcess([failed], "other")).toBeUndefined();
   for (const processes of [

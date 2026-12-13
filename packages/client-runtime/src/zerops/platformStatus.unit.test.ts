@@ -1,7 +1,17 @@
 import { restartWay } from "../data/operations/mateRestart.ts";
 import { expect, it } from "vite-plus/test";
 
-import { serviceStatusOf, platformTone, platformLabel, projectStatusOf } from "./platformStatus.ts";
+import { processStep } from "./operations/phrases.ts";
+import {
+  platformLabel,
+  platformTone,
+  platformWord,
+  processEnded,
+  processRunning,
+  processStatusOf,
+  projectStatusOf,
+  serviceStatusOf,
+} from "./platformStatus.ts";
 
 // The SDK's lists at zerops-go v1.0.29, typed from its enum files, plus a near miss and a new word.
 const SDK_SERVICE =
@@ -52,4 +62,33 @@ it("ZV-FAILEDWAY: A Mate's container Zerops says failed, in any of its failed wo
     "restart",
     "restart",
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/operations/phrases.ts | : { state: "queued", tone: STATE_TONE.queued, word: unknownSaying("process", status) }; → : platformStatus(status.unknown);
+it("ZV-PROCESSWORDS: Every process status the platform's SDK lists is either running or ended, and a word it adds is neither: its step waits and says unknown with the word kept, and a reason quoting it keeps Zerops' word; breaks: a process in a new status shows as a plain step word, or a reason reads [object Object]", () => {
+  const words = [
+    "PENDING",
+    "RUNNING",
+    "ROLLBACKING",
+    "CANCELING",
+    "FINISHED",
+    "FAILED",
+    "CANCELED",
+  ];
+  for (const word of words) {
+    const status = processStatusOf(word);
+    expect(status).toBe(word);
+    expect(processRunning(status) !== processEnded(status)).toBe(true);
+  }
+  const added = processStatusOf("PAUSED");
+  expect(added).toEqual({ unknown: "PAUSED" });
+  expect([processRunning(added), processEnded(added)]).toEqual([false, false]);
+  expect(processStep(added)).toEqual({
+    state: "queued",
+    tone: "off",
+    word: "unknown · process PAUSED",
+  });
+  expect(processStep("CANCELED").word).toBe("Cancelled");
+  expect(`ended ${platformWord(added)}`).toBe("ended PAUSED");
+  expect(platformWord(serviceStatusOf("STOPPED"))).toBe("STOPPED");
 });

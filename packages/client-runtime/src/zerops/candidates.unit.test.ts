@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 import type { ZeropsProject } from "./api/project.ts";
 import type { ZeropsService } from "./api/service.ts";
 import { deriveZeropsCandidates } from "./candidates.ts";
+import { projectStatusOf, serviceStatusOf } from "./platformStatus.ts";
 
 const project: ZeropsProject = {
   id: "project-1",
@@ -60,4 +61,17 @@ it("ZV177: A project Zerops is stopping, holds stopped or is starting again keep
       undefined,
     ]);
   }
+});
+
+// witness: packages/client-runtime/src/zerops/candidates.ts | reason: `container is ${platformWord(service.status)}`, → reason: `container is ${String(service.status)}`,
+it("ZV-UNKNOWNREASON: A Mate container or a project in a status this build does not know is unavailable for Zerops' own word, as Zerops sent it; breaks: the row's reason reads container is [object Object]", () => {
+  const container = { ...service("s1", "workspace", "zcp@1"), status: serviceStatusOf("PAUSED") };
+  const [row] = deriveZeropsCandidates(project, [container], new Map<string, EnvironmentId>());
+  expect(row?.reason).toBe("container is PAUSED");
+  const [held] = deriveZeropsCandidates(
+    { ...project, status: projectStatusOf("ARCHIVED") },
+    [container],
+    new Map<string, EnvironmentId>(),
+  );
+  expect(held?.reason).toBe("project is ARCHIVED");
 });

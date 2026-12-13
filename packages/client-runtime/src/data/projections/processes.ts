@@ -7,7 +7,8 @@
  *
  * @module data/projections/processes
  */
-import { historyScope, runningScope, runsStill } from "../families/process.ts";
+import { processRunning } from "../../zerops/platformStatus.ts";
+import { historyScope, runningScope } from "../families/process.ts";
 import type { Coverage } from "../model.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import type { StreamState } from "../streamMachine.ts";
@@ -99,7 +100,7 @@ export const projectProcesses: Projection<ProjectKey, ProjectProcesses> = {
     // nobody.
     const retained = valuesOf(read.index("project", projectId));
     const held = retained.filter(
-      (process) => !runsStill(process.status) || running.has(process.id),
+      (process) => !processRunning(process.status) || running.has(process.id),
     );
     return {
       retained: complete || retained.length > 0 ? retained : undefined,

@@ -11,6 +11,7 @@
  * identifying field is dropped rather than corrupting the read around it
  * (§7 edge 17).
  */
+import { processStatusOf, type ProcessStatus } from "../platformStatus.ts";
 import { maskSecrets } from "@t3tools/shared/messagePreview";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -118,8 +119,8 @@ export interface ActivityProcess {
   readonly projectId: string;
   /** `serviceStackId` and every `serviceStacks[].id`, deduplicated. */
   readonly serviceStackIds: ReadonlyArray<string>;
-  /** One of `ProcessStatusEnum`: `PENDING`, `RUNNING`, `ROLLBACKING`, `CANCELING`, `FINISHED`, `FAILED`, `CANCELED`. */
-  readonly status: string;
+  /** `ProcessStatusEnum`'s word, read once here, or the word marked unknown. */
+  readonly status: ProcessStatus;
   readonly actionName: string;
   /** ISO timestamp; the platform's own clock, never the browser's. */
   readonly created: string;
@@ -283,7 +284,7 @@ export function readActivityProcess(value: unknown): ActivityProcess | undefined
     id,
     projectId,
     serviceStackIds: readServiceStackIds(entry),
-    status,
+    status: processStatusOf(status),
     actionName,
     created,
     ...(started === undefined ? {} : { started }),

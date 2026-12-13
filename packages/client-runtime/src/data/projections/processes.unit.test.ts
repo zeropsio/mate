@@ -47,7 +47,7 @@ const live = () =>
     ),
   ]);
 
-// witness: packages/client-runtime/src/data/projections/processes.ts | (process) => !runsStill(process.status) || running.has(process.id), → (process) => !runsStill(process.status) || retained.includes(process),
+// witness: packages/client-runtime/src/data/projections/processes.ts | (process) => !processRunning(process.status) || running.has(process.id), → (process) => !processRunning(process.status) || retained.includes(process),
 it("PJ18: A process that stopped running without its end ever being pushed is not shown as still running", () => {
   // A rotation, an outage, a laptop asleep: the running scope's next baseline lists it no more.
   const ended = apply(live(), [

@@ -7,6 +7,7 @@
  *
  * @module data/operations/mateRestart
  */
+import { platformWord } from "../../zerops/platformStatus.ts";
 import { platformTone, type ServiceStatus } from "../../zerops/platformStatus.ts";
 import type { OperationKind } from "./kind.ts";
 import {
@@ -42,7 +43,11 @@ export const mateRestart: OperationKind<"mate-restart"> = {
   executor: "zerops",
   reflected: (read, _intent, receipt) => reflectedByProcess(read, receipt),
   settledBy: (read, _intent, receipt) =>
-    settledByProcess(read, receipt, (process) => `The restart ended ${process.status}.`),
+    settledByProcess(
+      read,
+      receipt,
+      (process) => `The restart ended ${platformWord(process.status)}.`,
+    ),
   // Its process is in its project's history: held until it ends, an end met while away is read.
   observedIn: (intent, receipt) => historyHolding(intent.projectId, receipt),
   // After a lost answer: the restart's process for this very service, running or created since

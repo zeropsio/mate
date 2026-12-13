@@ -1,8 +1,9 @@
+import type { ProcessStatus } from "../../zerops/platformStatus.ts";
 import type { ActivityProcess } from "../../zerops/activity/dto.ts";
 import type { ZeropsCandidate } from "../../zerops/candidates.ts";
 
-const FAILED_PROCESS_STATUSES = new Set(["FAILED", "CANCELED"]);
-const LIVE_PROCESS_STATUSES = new Set(["PENDING", "RUNNING"]);
+const FAILED_PROCESS_STATUSES: ReadonlySet<ProcessStatus> = new Set(["FAILED", "CANCELED"]);
+const LIVE_PROCESS_STATUSES: ReadonlySet<ProcessStatus> = new Set(["PENDING", "RUNNING"]);
 // A failure after the build can leave the process FINISHED and is recorded on its version.
 const FAILED_VERSION_STATUSES = new Set([
   "BUILD_VALIDATION_FAILED",

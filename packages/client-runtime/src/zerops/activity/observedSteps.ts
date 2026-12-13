@@ -5,7 +5,7 @@
  * it, e.g. a start-without-code deploy with no build) is omitted rather than
  * rendered as an empty row.
  */
-import { platformStatus, processActionWord } from "../operations/phrases.ts";
+import { processActionWord, processStep } from "../operations/phrases.ts";
 import { type PipelineState, type PipelineStepStatus, getPipelineState } from "./pipelineState.ts";
 import type { ActivityAppVersion, ActivityProcess } from "./dto.ts";
 
@@ -175,7 +175,7 @@ interface ObservedProcessStep {
 
 /** The row reads the process's status the way every card does (`platformStatus`). */
 export function observedProcessStep(process: ActivityProcess): ObservedProcessStep {
-  const { state, word } = platformStatus(process.status);
+  const { state, word } = processStep(process.status);
   return {
     id: process.id,
     label: processActionWord(process.actionName),

@@ -9,6 +9,7 @@
  * block when one does. That is the normal path for a payload this build does
  * not recognise, and it is what the brief means by a card degrading.
  */
+import { processStatusOf, type ProcessStatus } from "../platformStatus.ts";
 import { ForwardCompatibleArray, ZeropsDevServer, ZeropsLease } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -689,7 +690,7 @@ export interface ZeropsProcessOutcome {
   readonly process?: {
     readonly id: string;
     readonly actionName: string;
-    readonly status: string;
+    readonly status: ProcessStatus;
     readonly failReason?: string;
     readonly created?: string;
     readonly started?: string;
@@ -719,7 +720,7 @@ export function decodeProcessOutcome(document: Record<string, unknown>): ZeropsP
           process: {
             id,
             actionName,
-            status,
+            status: processStatusOf(status),
             ...optional("failReason", readString(raw?.failReason)),
             ...optional("created", readString(raw?.created)),
             ...optional("started", readString(raw?.started)),

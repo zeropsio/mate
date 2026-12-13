@@ -10,6 +10,11 @@
  *
  * @module crewDeployState
  */
+import {
+  processEnded,
+  processRunning,
+  processStatusOf,
+} from "@t3tools/client-runtime/zerops/platformStatus";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
@@ -27,8 +32,6 @@ export class CrewPlatformProcesses extends Context.Service<
 
 /** `running`: a process on the service has not ended; `unknown`: the platform could not say. */
 export type DeployState = "running" | "settled" | "unknown";
-
-const ENDED = new Set(["FINISHED", "FAILED", "CANCELED", "CANCELLED"]);
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -55,12 +58,15 @@ export const deployStateOf = (
       (Array.isArray(services) && services.some(named))
     );
   };
+  let unread = false;
   for (const value of processes) {
     const process = record(value);
     if (process === undefined || !touches(process)) continue;
-    const status = process["status"];
-    if (typeof status !== "string") return "unknown";
-    if (!ENDED.has(status)) return "running";
+    const word = process["status"];
+    const status = typeof word === "string" ? processStatusOf(word) : undefined;
+    if (status !== undefined && processRunning(status)) return "running";
+    // A word this build does not know is neither running nor ended: the platform could not say.
+    if (status === undefined || !processEnded(status)) unread = true;
   }
-  return "settled";
+  return unread ? "unknown" : "settled";
 };

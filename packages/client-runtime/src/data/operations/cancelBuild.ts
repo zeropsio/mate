@@ -5,6 +5,7 @@
  *
  * @module data/operations/cancelBuild
  */
+import type { ProcessStatus } from "../../zerops/platformStatus.ts";
 import type { ProjectionReads } from "../store.ts";
 import type { IntentOf, OperationKind } from "./kind.ts";
 import { shownInFacts } from "./shownInFacts.ts";
@@ -21,7 +22,7 @@ declare module "../model.ts" {
   }
 }
 
-const CANCELED: ReadonlySet<string> = new Set(["CANCELING", "CANCELED"]);
+const CANCELED: ReadonlySet<ProcessStatus> = new Set(["CANCELING", "CANCELED"]);
 
 function cancelShown(read: ProjectionReads, intent: IntentOf<"cancel-build">): boolean {
   if (intent.processId !== null) {

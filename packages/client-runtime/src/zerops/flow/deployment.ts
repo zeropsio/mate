@@ -24,6 +24,7 @@
  *
  * @module flow/deployment
  */
+import type { ProcessStatus } from "../platformStatus.ts";
 import { isZcpService } from "../containerAddress.ts";
 import type { ZeropsServiceDeployedVersion } from "../serviceVersion.ts";
 import type { ProjectRef, ServiceRef } from "../data/types.ts";
@@ -484,7 +485,7 @@ function unstatedDeployment(
 }
 
 /** Zerops' end of a build that deployed nothing, in words; none for any other status. */
-function failedWords(status: string | undefined): string | undefined {
+function failedWords(status: ProcessStatus | undefined): string | undefined {
   switch (status) {
     case "FAILED":
       return "Zerops reports its build failed";

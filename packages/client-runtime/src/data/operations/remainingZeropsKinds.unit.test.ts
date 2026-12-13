@@ -1,3 +1,4 @@
+import type { ProcessStatus } from "../../zerops/platformStatus.ts";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
@@ -17,7 +18,7 @@ const processRow = (
   id: string,
   serviceId: string,
   actionName: string,
-  status: string,
+  status: ProcessStatus,
   version: number,
   finished?: string,
 ) =>

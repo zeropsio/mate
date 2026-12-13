@@ -164,17 +164,6 @@ export const entityKeyOf = (ref: EntityRef): EntityKey => {
   }
 };
 
-export type KnownProcessStatus =
-  | "PENDING"
-  | "RUNNING"
-  | "ROLLBACKING"
-  | "CANCELING"
-  | "FINISHED"
-  | "FAILED"
-  | "CANCELED";
-
-export type ProcessStatus = KnownProcessStatus | { readonly kind: "unknown"; readonly raw: string };
-
 export type ScopeFailure =
   | { readonly kind: "offline" }
   | { readonly kind: "timeout"; readonly afterMs: number }

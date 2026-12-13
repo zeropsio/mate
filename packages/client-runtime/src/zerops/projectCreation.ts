@@ -15,6 +15,8 @@
  * @module projectCreation
  */
 
+import type { ProcessStatus } from "./platformStatus.ts";
+
 /** The platform's own words on a process that did not finish. */
 export interface ZeropsProcessError {
   readonly code: string;
@@ -24,8 +26,8 @@ export interface ZeropsProcessError {
 /** The `project.create` process of one project, as much of it as a verdict needs. */
 export interface ZeropsProjectCreation {
   readonly processId: string;
-  /** The platform's raw status token: `FINISHED`, `FAILED`, `CANCELED`, or a running one. */
-  readonly status: string;
+  /** Its process's status: `FINISHED`, `FAILED`, `CANCELED`, a running one, or unknown. */
+  readonly status: ProcessStatus;
   readonly error: ZeropsProcessError | null;
 }
 

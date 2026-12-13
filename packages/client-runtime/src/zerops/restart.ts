@@ -1,5 +1,5 @@
 /** The single restart interpreter, shared by account projections and rendering consumers. */
-import { platformTone, type ServiceStatus } from "./platformStatus.ts";
+import { platformTone, processEnded, type ServiceStatus } from "./platformStatus.ts";
 import { elapsedWords } from "@t3tools/shared/timeWords";
 import type { ActivityProcess } from "./activity/dto.ts";
 import type { ReachabilityAction } from "./environments/index.ts";
@@ -55,10 +55,9 @@ export function readRestart(evidence: RestartEvidence, source: RestartProcess): 
   const sourceProcessId = evidence.sourceByProcess[source.id] ?? source.id;
   const attempt = evidence.attempts[sourceProcessId];
   const observed = evidence.processes[attempt?.processId ?? sourceProcessId];
-  const terminal = (process: RestartProcess) =>
-    ["FAILED", "FINISHED", "CANCELED"].includes(process.status);
+  const terminal = (process: RestartProcess) => processEnded(process.status);
   const progress = attempt?.progress;
-  let process =
+  let process: RestartProcess =
     observed === undefined
       ? attempt?.processId === undefined
         ? source
@@ -70,7 +69,7 @@ export function readRestart(evidence: RestartEvidence, source: RestartProcess): 
                 ? progress.outcome === "succeeded"
                   ? "FINISHED"
                   : "FAILED"
-                : "UNKNOWN",
+                : { unknown: "UNKNOWN" },
           }
       : attempt === undefined && terminal(source) && !terminal(observed)
         ? source

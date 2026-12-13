@@ -83,8 +83,72 @@ export function projectStatusOf(word: string): ProjectStatus {
   return isProjectWord(word) ? word : { unknown: word };
 }
 
+/** `ProcessStatusEnum` of the SDK, as its list spells it. */
+export const PROCESS_WORDS = [
+  "PENDING",
+  "RUNNING",
+  "ROLLBACKING",
+  "CANCELING",
+  "FINISHED",
+  "FAILED",
+  "CANCELED",
+] as const;
+export type ProcessStatusWord = (typeof PROCESS_WORDS)[number];
+export type ProcessStatus = ProcessStatusWord | UnknownStatus;
+
+const PROCESS_SET: ReadonlySet<string> = new Set(PROCESS_WORDS);
+const PROCESS_RUNNING: ReadonlySet<ProcessStatus> = new Set([
+  "PENDING",
+  "RUNNING",
+  "ROLLBACKING",
+  "CANCELING",
+]);
+const PROCESS_ENDED: ReadonlySet<ProcessStatus> = new Set(["FINISHED", "FAILED", "CANCELED"]);
+
+export function processStatusOf(word: string): ProcessStatus {
+  return PROCESS_SET.has(word) ? (word as ProcessStatusWord) : { unknown: word };
+}
+
+/** The process still runs. A word this build does not know is neither running nor ended. */
+export const processRunning = (status: ProcessStatus): boolean => PROCESS_RUNNING.has(status);
+
+/** The process ended, whichever way. A word this build does not know is neither running nor ended. */
+export const processEnded = (status: ProcessStatus): boolean => PROCESS_ENDED.has(status);
+
+/** `AppVersionStatusEnum` of the SDK, as its list spells it (`CANCELLED`, two Ls, unlike a process). */
+export const APP_VERSION_WORDS = [
+  "UPLOADING",
+  "WAITING_TO_BUILD",
+  "BUILDING",
+  "BUILD_FAILED",
+  "BUILD_VALIDATION_FAILED",
+  "PREPARING_RUNTIME",
+  "PREPARING_RUNTIME_FAILED",
+  "WAITING_TO_DEPLOY",
+  "DEPLOYING",
+  "DEPLOY_FAILED",
+  "ACTIVE",
+  "BACKUP",
+  "CANCELLED",
+] as const;
+export type AppVersionStatusWord = (typeof APP_VERSION_WORDS)[number];
+export type AppVersionStatus = AppVersionStatusWord | UnknownStatus;
+
+const APP_VERSION_SET: ReadonlySet<string> = new Set(APP_VERSION_WORDS);
+
+export function appVersionStatusOf(word: string): AppVersionStatus {
+  return APP_VERSION_SET.has(word) ? (word as AppVersionStatusWord) : { unknown: word };
+}
+
+/** A status of any kind this module decodes. */
+export type PlatformStatusOfAnyKind =
+  | ServiceStatus
+  | ProjectStatus
+  | ProcessStatus
+  | AppVersionStatus;
+
 /** `READY_TO_DEPLOY` reads `Ready to deploy`, `SERVICE_UPGRADING` `Upgrading`; an unknown word as received. */
-export function platformLabel(status: ServiceStatus | ProjectStatus): string {
+export function platformLabel(status: PlatformStatusOfAnyKind): string {
   if (typeof status !== "string") return status.unknown;
   const bare = status.startsWith("SERVICE_") ? status.slice("SERVICE_".length) : status;
   const words = bare.replaceAll("_", " ").toLowerCase();
@@ -137,8 +201,13 @@ export function platformTone(status: ServiceStatus): ZeropsServiceTone {
   return typeof status === "string" ? SERVICE_TONE[status] : "off";
 }
 
+/** The word Zerops sent, known or not, for a reason that quotes the platform: "project is STOPPED". */
+export function platformWord(status: PlatformStatusOfAnyKind): string {
+  return typeof status === "string" ? status : status.unknown;
+}
+
 /** What a surface says where a platform word keeps it from concluding: "unknown · api Upgrading". */
-export function unknownSaying(object: string, status: ServiceStatus | ProjectStatus): string {
+export function unknownSaying(object: string, status: PlatformStatusOfAnyKind): string {
   return `unknown · ${object} ${platformLabel(status)}`;
 }
 

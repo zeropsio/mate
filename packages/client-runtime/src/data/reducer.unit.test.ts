@@ -1,3 +1,4 @@
+import type { ProcessStatus } from "../zerops/platformStatus.ts";
 import { expect, it } from "vite-plus/test";
 import { ORG, processValue } from "./__fixtures__/account.ts";
 import {
@@ -28,7 +29,7 @@ import { readsOfState } from "./store.ts";
 
 const scope = runningScope(ORG);
 
-const row = (id: string, version: number, status = "RUNNING") => ({
+const row = (id: string, version: number, status: ProcessStatus = "RUNNING") => ({
   family: "process" as const,
   id,
   value: processValue({ id, projectId: "x", status }),

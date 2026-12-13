@@ -1,3 +1,4 @@
+import type { ProcessStatus } from "../../zerops/platformStatus.ts";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
@@ -98,7 +99,7 @@ const reflect = (store: AccountStore) =>
     ],
   });
 
-const processRow = (store: AccountStore, id: string, status: string, version: number) =>
+const processRow = (store: AccountStore, id: string, status: ProcessStatus, version: number) =>
   store.dispatch({
     kind: "rows",
     scope: runningScope(ORG),

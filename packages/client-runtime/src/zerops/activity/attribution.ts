@@ -14,6 +14,7 @@
  * (`AttributionInput.exact`), those ids replace the window: the frozen steps
  * and the build log then belong to exactly that operation.
  */
+import type { ProcessStatus } from "../platformStatus.ts";
 import type { ActivityProcess } from "./dto.ts";
 import { getPipelineState } from "./pipelineState.ts";
 
@@ -104,7 +105,7 @@ function matchesFor(input: AttributionInput): (process: ActivityProcess) => bool
   };
 }
 
-const RUNNING_STATUSES: ReadonlySet<string> = new Set(["PENDING", "RUNNING"]);
+const RUNNING_STATUSES: ReadonlySet<ProcessStatus> = new Set(["PENDING", "RUNNING"]);
 
 /** Newest first: the one building, else one that failed, else the last that ended. */
 function batchStepSource(newestFirst: ReadonlyArray<ActivityProcess>): ActivityProcess | undefined {

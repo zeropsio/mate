@@ -1,4 +1,5 @@
-import { HISTORY_PAGE, runsStill } from "../families/process.ts";
+import { processRunning } from "../../zerops/platformStatus.ts";
+import { HISTORY_PAGE } from "../families/process.ts";
 import type { ProcessValue } from "../../zerops/projectProcesses.ts";
 import type { OperationIntent } from "../model.ts";
 
@@ -54,7 +55,7 @@ export function processEffects(
     .filter((process) => {
       if (process.actionName !== ask.action || !process.serviceStackIds.includes(ask.serviceId))
         return false;
-      if (runsStill(process.status)) return true;
+      if (processRunning(process.status)) return true;
       if (since === undefined) return false;
       const created = Date.parse(process.created);
       if (created < since - PRESS_CLOCK_ALLOWANCE_MS) return false;

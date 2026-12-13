@@ -8,10 +8,11 @@
  *
  * @module data/projections/vault
  */
+import { processRunning } from "../../zerops/platformStatus.ts";
 import { serviceStatusIn, type BareServiceWord } from "../../zerops/platformStatus.ts";
 import { isZcpService, mateContainerOf } from "../../zerops/containerAddress.ts";
 import { isManagedDataService, isRuntimeService } from "../../zerops/topology.ts";
-import { historyScope, runsStill } from "../families/process.ts";
+import { historyScope } from "../families/process.ts";
 import { projectVariablesScope, type VariableRow } from "../families/projectVariables.ts";
 import { serviceVariablesScope, type ServiceVariableValue } from "../families/serviceVariables.ts";
 import { projectServicesScope } from "../families/service.ts";
@@ -120,7 +121,7 @@ function startsOf(read: ProjectionReads, projectId: string, services: ReadonlyAr
     const fact = read.fact("process", id);
     if (fact.kind !== "known") continue;
     const process = fact.value;
-    if (runsStill(process.status) && DEPLOY_ACTIONS.has(process.actionName))
+    if (processRunning(process.status) && DEPLOY_ACTIONS.has(process.actionName))
       for (const serviceId of process.serviceStackIds) deploying.add(serviceId);
     if (process.status !== "FINISHED" || !START_ACTIONS.has(process.actionName)) continue;
     if (DEPLOY_ACTIONS.has(process.actionName)) deployedAt = newest(deployedAt, process.finished);

@@ -11,8 +11,10 @@
 
 export { isZcpService } from "./containerAddress.ts";
 import {
+  platformWord,
   serviceStatusIn,
   type BareServiceWord,
+  type ProcessStatus,
   type ProjectStatus,
   type ServiceStatus,
 } from "./platformStatus.ts";
@@ -262,13 +264,13 @@ const SUBDOMAIN_ACTIONS: ReadonlySet<string> = new Set([
   "stack.enableSubdomainAccess",
   "stack.disableSubdomainAccess",
 ]);
-const ENABLE_HOLDS: ReadonlySet<string> = new Set(["PENDING", "RUNNING", "FINISHED"]);
+const ENABLE_HOLDS: ReadonlySet<ProcessStatus> = new Set(["PENDING", "RUNNING", "FINISHED"]);
 
 /** One of a project's processes, as `subdomainEnableOf` reads it. */
 export interface SubdomainProcess {
   readonly actionName: string;
   readonly serviceStackIds: ReadonlyArray<string>;
-  readonly status: string;
+  readonly status: ProcessStatus;
   readonly created: string;
   /** When it ended on Zerops' own clock (ISO 8601); absent while it has not. */
   readonly finished?: string;
@@ -420,7 +422,7 @@ export function deriveZeropsCandidates(
   // A project Zerops is still making is read like an active one: only an open birth says a Mate is
   // on its way, and its status says nothing of that.
   if (!projectReadsServices(project.status)) {
-    return [unavailable(project, `project is ${project.status}`)];
+    return [unavailable(project, `project is ${platformWord(project.status)}`)];
   }
   if (services === null) {
     return [
@@ -434,7 +436,7 @@ export function deriveZeropsCandidates(
   const containers = services.filter(isZcpService);
   // A stopped project without a Mate container is the platform's project alone, as it always was.
   if (containers.length === 0 && projectStopsOrStarts(project.status)) {
-    return [unavailable(project, `project is ${project.status}`)];
+    return [unavailable(project, `project is ${platformWord(project.status)}`)];
   }
   if (containers.length === 0) {
     return [
@@ -464,7 +466,7 @@ export function deriveZeropsCandidates(
         key,
         project,
         group: "unavailable",
-        reason: `project is ${project.status}`,
+        reason: `project is ${platformWord(project.status)}`,
         service: candidateService,
       };
     }
@@ -474,7 +476,7 @@ export function deriveZeropsCandidates(
           key,
           project,
           group: "provisioning",
-          reason: `container is starting (${service.status})`,
+          reason: `container is starting (${platformWord(service.status)})`,
           service: candidateService,
         };
       }
@@ -482,7 +484,7 @@ export function deriveZeropsCandidates(
         key,
         project,
         group: "unavailable",
-        reason: `container is ${service.status}`,
+        reason: `container is ${platformWord(service.status)}`,
         service: candidateService,
       };
     }

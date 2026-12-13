@@ -9,6 +9,7 @@
  * Never render a raw enum in a label: every raw status a card shows goes
  * through `statusWord` first.
  */
+import { unknownSaying, type ProcessStatus } from "../platformStatus.ts";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { listWords, oneOrMany, countWords } from "@t3tools/shared/listWords";
 
@@ -206,6 +207,13 @@ export function platformStatus(raw: string): PlatformStatus {
           ? "running"
           : "queued");
   return { state, tone: STATE_TONE[state], word };
+}
+
+/** A decoded process status as a step: an unknown word is neither running nor ended, so it waits. */
+export function processStep(status: ProcessStatus): PlatformStatus {
+  return typeof status === "string"
+    ? platformStatus(status)
+    : { state: "queued", tone: STATE_TONE.queued, word: unknownSaying("process", status) };
 }
 
 /**

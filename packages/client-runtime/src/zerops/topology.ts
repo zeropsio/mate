@@ -25,7 +25,12 @@ import {
   isSandboxServiceType,
   withoutOsPrefix,
 } from "./infrastructureType.ts";
-import { platformTone, type ProjectStatus, type ServiceStatus } from "./platformStatus.ts";
+import {
+  platformTone,
+  processRunning,
+  type ProjectStatus,
+  type ServiceStatus,
+} from "./platformStatus.ts";
 
 export { isPoolServiceType, isSandboxServiceType };
 
@@ -200,13 +205,10 @@ export function isManagedDataService(service: ZeropsService): boolean {
   return zeropsTopologyServiceGroup(service) === "data";
 }
 
-/** `ProcessStatusEnum` values that mean the process is no longer moving. */
-const TERMINAL_PROCESS_STATUSES: ReadonlySet<string> = new Set(["FINISHED", "FAILED", "CANCELED"]);
-
 function inFlightServiceIds(processes: ReadonlyArray<ActivityProcess>): ReadonlySet<string> {
   const ids = new Set<string>();
   for (const process of processes) {
-    if (TERMINAL_PROCESS_STATUSES.has(process.status)) continue;
+    if (!processRunning(process.status)) continue;
     for (const id of process.serviceStackIds) ids.add(id);
   }
   return ids;

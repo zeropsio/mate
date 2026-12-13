@@ -1,9 +1,16 @@
 // @effect-diagnostics globalDate:off -- the spend day has a fixed expected instant.
+import { processStatusOf } from "../zerops/platformStatus.ts";
 import { expect, it } from "vite-plus/test";
 import { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
 import { HqNavigationApp, HqNavigationChange } from "@t3tools/shared/hqStream";
 import * as Schema from "effect/Schema";
-import { liveProjects, liveZerops, ORG, zeropsVersion } from "./__fixtures__/account.ts";
+import {
+  liveProjects,
+  liveZerops,
+  ORG,
+  processValue,
+  zeropsVersion,
+} from "./__fixtures__/account.ts";
 import { gitRemote } from "./__fixtures__/hqWire.ts";
 import { recordedValue } from "./__fixtures__/recorded.ts";
 import { detailScopeOf, zeropsNavigation } from "./demand.ts";
@@ -13,6 +20,7 @@ import { hqMateFamily, mateSummaryKeyOf } from "./families/hqMate.ts";
 import { mateAttentionFamily } from "./families/mateAttention.ts";
 import { mateHealthFamily } from "./families/mateHealth.ts";
 import { assetUrlExpired } from "./families/mateWorkspace.ts";
+import { processFamily } from "./families/process.ts";
 import { projectFamily, projectsScope } from "./families/project.ts";
 import { monthWindow, organizationMonthSpendFamily } from "./families/organizationMonthSpend.ts";
 import { midnightIn, projectSpendFamily } from "./families/projectSpend.ts";
@@ -434,6 +442,22 @@ it("ST87: A Zerops project's spend is asked of billing for that project alone, a
     complete: true,
   });
   expect(answer?.byProject["project-a"]?.["2026-12-08"]).toBeCloseTo(0.017723, 6);
+});
+
+// witness: packages/client-runtime/src/data/families/process.ts | ended: (value) => processEnded(value.status), → ended: (value) => !processRunning(value.status),
+it("ST-PROCESSEND: A process row ends only on a word Zerops ends a process with, finished, failed or canceled; a running word or one this build does not know keeps it, so the running list is not emptied by a word it cannot read; breaks: a process in a status Zerops adds drops out of the running work as if it had ended, and the work it holds reads as done", () => {
+  const ended = (status: string) =>
+    processFamily.ended!(
+      processValue({ id: "p", projectId: "x", status: processStatusOf(status) }),
+    );
+  expect(["FINISHED", "FAILED", "CANCELED"].map(ended)).toEqual([true, true, true]);
+  expect(["PENDING", "RUNNING", "ROLLBACKING", "CANCELING"].map(ended)).toEqual([
+    false,
+    false,
+    false,
+    false,
+  ]);
+  expect(["PAUSED", "CANCELLED"].map(ended)).toEqual([false, false]);
 });
 
 // witness: packages/client-runtime/src/data/families/organizationMonthSpend.ts | const next = spendMonthStart(addDays(month, 31)); → const next = spendMonthStart(addDays(month, 28));
