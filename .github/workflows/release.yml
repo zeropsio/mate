@@ -290,13 +290,13 @@ jobs:
           sha256sum "$(basename "$TARBALL")" "$(basename "$ARTIFACT")" > SHA256SUMS
           cat SHA256SUMS
 
-      # The loader's signed manifest (C8), written by the loader repository's mate-release, never a second
-      # implementation of the canonical bytes. Dark until the release steps set the tool's URL and sha256
-      # (repository variables) and the MATE_RELEASE_KEY secret.
-      - name: Sign the loader manifest
+      # The loader's release.json (C8), written by the loader repository's mate-release (downloaded by its
+      # sha256), never a second implementation. Plain JSON, nothing signed. Dark until the release steps set
+      # the tool's URL and sha256 (repository variables): without it HQ takes no release and old Mates read
+      # stable.json.
+      - name: Write release.json
         if: vars.MATE_RELEASE_TOOL_URL != '' && vars.MATE_RELEASE_TOOL_SHA256 != ''
         env:
-          MATE_RELEASE_KEY: ${{ secrets.MATE_RELEASE_KEY }}
           TOOL_URL: ${{ vars.MATE_RELEASE_TOOL_URL }}
           TOOL_SHA256: ${{ vars.MATE_RELEASE_TOOL_SHA256 }}
           ZCP_FLOOR: ${{ vars.MATE_ZCP_FLOOR }}
@@ -311,9 +311,10 @@ jobs:
           chmod 0755 "$tool"
           floor=()
           if [[ -n "$ZCP_FLOOR" ]]; then floor=(--floor "zcp=$ZCP_FLOOR"); fi
-          "$tool" sign-manifest --key-env MATE_RELEASE_KEY --repository "$GITHUB_REPOSITORY" --component mate \
+          "$tool" release-json --repository "$GITHUB_REPOSITORY" --component mate \
             --version "$APP_VERSION" --asset "$(basename "$ARTIFACT")" "${floor[@]}" --schema "$SCHEMA" \
-            > "$(dirname "$ARTIFACT")/manifest.json"
+            > "$(dirname "$ARTIFACT")/release.json"
+          cat "$(dirname "$ARTIFACT")/release.json"
 
       - name: Write stable.json
         env:
@@ -366,7 +367,7 @@ jobs:
             ${{ steps.artifact.outputs.path }}
             ${{ runner.temp }}/release-assets/SHA256SUMS
             ${{ runner.temp }}/release-assets/stable.json
-            ${{ runner.temp }}/release-assets/manifest.json
+            ${{ runner.temp }}/release-assets/release.json
           if-no-files-found: error
           retention-days: 1
 
@@ -378,8 +379,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
-      # The loader announce (C7) proves this workflow to HQ with a GitHub OIDC token.
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -395,6 +394,9 @@ jobs:
           cd release-assets
           sha256sum -c SHA256SUMS
 
+      # C8's order: the release is a draft until every asset and release.json is on it, so HQ (which takes
+      # no draft) and GitHub's latest path never see it half-made. Assets are never replaced: a retry skips
+      # an asset already uploaded with the same sha256 and fails on one with other bytes.
       - name: Create GitHub release
         env:
           GH_REPO: ${{ github.repository }}
@@ -402,50 +404,27 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          # A failed attempt can leave the release record as a draft. A retry completes and publishes it.
-          if gh release view "$RELEASE_TAG" --json tagName > /dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" release-assets/* --clobber
-            gh release edit "$RELEASE_TAG" --draft=false --latest=false
-          else
+          if ! gh release view "$RELEASE_TAG" --json tagName > /dev/null 2>&1; then
             # Notes start at the release before this one. A release commit stands beside main, so
             # no earlier tag is its ancestor: unstarted, GitHub writes the whole history's notes
             # inside the create call, 6-8 s that end in a 502 or 504 when GitHub is slow.
             previous="$(gh release view --json tagName --jq .tagName)"
-            gh release create "$RELEASE_TAG" release-assets/* --generate-notes \
+            gh release create "$RELEASE_TAG" --draft --generate-notes \
               --notes-start-tag "$previous" --verify-tag --latest=false
           fi
-
-      # The loader's order (C8): the signed manifest is on the release, then the loader repository's
-      # index.yml folds it into the signed index and this waits for it, then HQ is told (C7). Without a
-      # signed manifest (the signing step is dark) nothing here runs and old Mates read stable.json.
-      - name: Publish into the loader index and announce to HQ
-        if: hashFiles('release-assets/manifest.json') != '' && vars.MATE_LOADER_REPOSITORY != '' && vars.MATE_HQ_ORIGIN != ''
-        env:
-          GH_TOKEN: ${{ secrets.MATE_LOADER_DISPATCH_TOKEN }}
-          LOADER_REPO: ${{ vars.MATE_LOADER_REPOSITORY }}
-          HQ_ORIGIN: ${{ vars.MATE_HQ_ORIGIN }}
-          RELEASE_TAG: ${{ github.ref_name }}
-          APP_VERSION: ${{ needs.build.outputs.version }}
-        run: |
-          set -euo pipefail
-          asset="mate-${APP_VERSION}-linux-amd64.tgz"
-          started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          gh workflow run index.yml --repo "$LOADER_REPO" -f component=mate -f version="$APP_VERSION"
-          for _ in $(seq 1 60); do
-            sleep 10
-            run="$(gh run list --repo "$LOADER_REPO" --workflow index.yml --created ">=$started" --limit 1 --json databaseId,status,conclusion --jq '.[0] // empty')"
-            [[ -z "$run" ]] && continue
-            [[ "$(jq -r .status <<<"$run")" != completed ]] && continue
-            [[ "$(jq -r .conclusion <<<"$run")" == success ]] && break
-            echo "the loader index run failed: $run" >&2
-            exit 1
+          existing="$(mktemp -d)"
+          for asset in release-assets/*; do
+            name="$(basename "$asset")"
+            if gh release download "$RELEASE_TAG" --pattern "$name" --dir "$existing" > /dev/null 2>&1; then
+              if [[ "$(sha256sum < "$existing/$name")" != "$(sha256sum < "$asset")" ]]; then
+                echo "$name is already on $RELEASE_TAG with other bytes; a release's assets are never replaced" >&2
+                exit 1
+              fi
+              continue
+            fi
+            gh release upload "$RELEASE_TAG" "$asset"
           done
-          token="$(curl -fsSL -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=mate-hq" | jq -r .value)"
-          jq -n --slurpfile manifest release-assets/manifest.json \
-            --arg url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/${asset}" \
-            '{manifest: $manifest[0], assetUrl: $url}' |
-            curl -fsS --retry 3 -X POST -H "Authorization: Bearer $token" -H "Content-Type: application/json" \
-              --data-binary @- "$HQ_ORIGIN/api/releases/announce"
+          gh release edit "$RELEASE_TAG" --draft=false --latest=false
 
   # Latest is the highest published release, set after every publication by one job at a time: each
   # run reads after the previous one wrote, so two publications seconds apart cannot leave Latest on

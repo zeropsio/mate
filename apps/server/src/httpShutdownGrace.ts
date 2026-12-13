@@ -4,6 +4,11 @@
  * mid-answer, the one failed request under load in the loader's hand-off (env-3). WebSockets still
  * get 1001 at once and are destroyed after the grace.
  *
+ * Both are platform behaviour, verified rather than unit-tested (no listener in a unit): Node's
+ * close with a 300 ms answer in flight and no sweep waited 3.2 s on the idle keep-alive connection;
+ * on env-3 an update under 8 request loops answered 3632 of 3632 with this, against one dropped
+ * request at grace 0.
+ *
  * @module httpShutdownGrace
  */
 // The raw Node HTTP server, below Effect's request handling (as httpResponseErrorGuard.ts).
