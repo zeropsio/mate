@@ -424,22 +424,35 @@ function Line({
         </>
       );
     case "create":
-      return <CreateLine missing={line.missing} name={name} presses={presses} />;
+      return (
+        <CreateLine
+          missing={line.missing}
+          name={name}
+          placesUnread={line.placesUnread}
+          presses={presses}
+        />
+      );
   }
 }
 
 function CreateLine({
   missing,
   name,
+  placesUnread,
   presses,
 }: {
   readonly missing: ReadonlyArray<CrewMissingSeat>;
   readonly name: string;
+  readonly placesUnread: boolean;
   readonly presses: CrewCardPresses;
 }) {
   const live = missing.length === 0;
   const create = (
-    <Button disabled={!live || presses.busy} onClick={() => presses.onCreate(name)} size="sm">
+    <Button
+      disabled={!live || placesUnread || presses.busy}
+      onClick={() => presses.onCreate(name)}
+      size="sm"
+    >
       {CREW_WORDS.create}
     </Button>
   );

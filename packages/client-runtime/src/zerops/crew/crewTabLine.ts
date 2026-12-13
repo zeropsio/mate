@@ -9,7 +9,7 @@
  * *Ask <Mate> to fix it*. Not at work, a crew that waits on the reader ends that line in one press
  * for what waits (`CrewTabNeed`). Being edited it holds *Remove crew* (off while
  * the crew has a task) and Done; *Remove crew* asks on that same line; a new crew holds *Create
- * crew*, off until a lead and a builder sit.
+ * crew*, off until a lead and a builder sit and where they can work is read.
  *
  * Pure: every fact arrives from the crew's snapshot, its home and the page's own state.
  */
@@ -107,8 +107,15 @@ export type CrewTabLine =
       /** The work not landed that goes with it (`crewWorkDroppedWithCrew`). */
       readonly drops: ReadonlyArray<{ readonly kind: "piece" | "copy"; readonly name: string }>;
     }
-  /** A new crew: *Create crew*, off while a seat it needs is empty (`missing`). */
-  | { readonly kind: "create"; readonly missing: ReadonlyArray<CrewMissingSeat> };
+  /**
+   * A new crew: *Create crew*, off while a seat it needs is empty (`missing`), and held where it
+   * stands while where its builders can work is still read (`placesUnread`).
+   */
+  | {
+      readonly kind: "create";
+      readonly missing: ReadonlyArray<CrewMissingSeat>;
+      readonly placesUnread: boolean;
+    };
 
 export interface CrewTabLineInput {
   readonly mode: CrewCardMode;
@@ -133,6 +140,11 @@ export interface CrewTabLineInput {
   readonly drops?:
     | ReadonlyArray<{ readonly kind: "piece" | "copy"; readonly name: string }>
     | undefined;
+  /**
+   * Where a new crew's builders can work (the project's dev pools) is still being read: its
+   * builders are never placed, nor the crew written, from places not read yet.
+   */
+  readonly placesUnread?: boolean | undefined;
 }
 
 /**
@@ -197,7 +209,11 @@ export function crewTabLine(card: CrewTabLineInput): CrewTabLine {
   const sits = (kind: CrewMemberKind) => card.seats.some((seat) => seat.kind === kind);
   if (card.mode === "new") {
     const needed: ReadonlyArray<CrewMissingSeat> = ["lead", "writer"];
-    return { kind: "create", missing: needed.filter((kind) => !sits(kind)) };
+    return {
+      kind: "create",
+      missing: needed.filter((kind) => !sits(kind)),
+      placesUnread: card.placesUnread === true,
+    };
   }
   // Asked to be removed while it may not be, the card stands as it does.
   if (card.mode === "removing" && crewRemovable(card))

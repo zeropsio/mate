@@ -336,6 +336,7 @@ export function CrewSectionHost({
     crewmates: created && snapshot !== null ? snapshot.crewmates : [],
     leaving: onlyHere.map((handle) => seats.find((seat) => seat.handle === handle)?.name ?? handle),
     drops: crewDrops,
+    placesUnread: pools === undefined,
   });
   const hasLead = seats.some((seat) => seat.kind === "lead");
   // The Mate's crewmates, from every crew: a ghost seat offers those this crew does not seat yet.
@@ -363,6 +364,8 @@ export function CrewSectionHost({
    * written and applied where it is.
    */
   const create = async (name: string) => {
+    // Its press holds until the pools are read (`placesUnread`): no builder placed from unread ones.
+    if (pools === undefined) return;
     setFailure(null);
     const placed = withBuildersPlaced(
       { ...definition, name: name.trim() === "" ? crewNameFor(otherNames) : name.trim() },

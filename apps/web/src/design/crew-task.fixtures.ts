@@ -450,7 +450,7 @@ export const GUESTBOOK: CrewTaskTabCrew = {
 /** The proposed crew as the Crew tab holds it once Edit crew wrote it there: not made yet. */
 export const WRITTEN: CrewTaskTabCrew = {
   name: CREW_NAME,
-  line: { kind: "create", missing: [] },
+  line: { kind: "create", missing: [], placesUnread: false },
   // The tab says no crewmate's agent under its name: its page does.
   seats: SEATS.map(({ note: _note, ...rest }) => rest),
 };

@@ -70,10 +70,29 @@ it("CA61: A new crew offers Create crew, off while nobody leads or nobody builds
     create([lead, reviewer]),
     create([lead, builder]),
   ]).toEqual([
-    { kind: "create", missing: ["lead", "writer"] },
-    { kind: "create", missing: ["lead"] },
-    { kind: "create", missing: ["writer"] },
-    { kind: "create", missing: [] },
+    { kind: "create", missing: ["lead", "writer"], placesUnread: false },
+    { kind: "create", missing: ["lead"], placesUnread: false },
+    { kind: "create", missing: ["writer"], placesUnread: false },
+    { kind: "create", missing: [], placesUnread: false },
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |       placesUnread: card.placesUnread === true, →       placesUnread: false,
+it("CA-PLACESUNREAD: A new crew's Create crew holds where it stands while the project's dev pools are unread, and takes once they are read; breaks: a builder with no place is put on the Mate's only dev service, the pool it would work in not read yet", () => {
+  const create = (placesUnread: boolean) =>
+    crewTabLine({
+      mode: "new",
+      seats: [lead, builder],
+      atWork: false,
+      copies: { kind: "stand" },
+      crewId: "crew2",
+      needs: [],
+      crewmates: [],
+      placesUnread,
+    });
+  expect([create(true), create(false)]).toEqual([
+    { kind: "create", missing: [], placesUnread: true },
+    { kind: "create", missing: [], placesUnread: false },
   ]);
 });
 
