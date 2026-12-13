@@ -10,6 +10,7 @@ import {
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { cn } from "~/lib/utils";
+import { isEditableFocused } from "~/lib/editableFocus";
 import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { Row } from "../ui/row";
@@ -264,14 +265,13 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       // A key another control already handled, or one typed into a dialog, menu or select,
       // belongs to that control.
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      // A field's keys are its own, the Files editor's too (inside its shadow root).
       const target = event.target;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
-        return;
-      }
+      if (isEditableFocused(target)) return;
       if (
         target instanceof HTMLElement &&
         target.closest(
-          'select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [aria-modal="true"], [role="menu"], [role="combobox"], [data-slot$="popup"]',
+          '[role="dialog"], [aria-modal="true"], [role="menu"], [role="combobox"], [data-slot$="popup"]',
         )
       ) {
         return;
@@ -289,6 +289,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       }
       const option = activeQuestion.options[action.index];
       if (!option) return;
+      // A held digit answers once: its repeats would toggle the option back and forth.
+      if (event.repeat) return;
       handleOptionSelection(activeQuestion.id, option.value ?? option.label);
     };
     document.addEventListener("keydown", handler);
