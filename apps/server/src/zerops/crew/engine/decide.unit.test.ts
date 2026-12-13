@@ -1698,6 +1698,7 @@ it.effect(
           police: unused,
           treeBranch: unused,
           fetchedHead: unused,
+          originHead: unused,
           placeTree: unused,
           mainTree: unused,
           followCopy: unused,
@@ -2062,7 +2063,7 @@ interface DraftRig {
   readonly tree: { head: string; outside: ReadonlyArray<string>; unsaved: ReadonlyArray<string> };
   readonly moves: Array<string>;
   readonly zcp: Array<ReadonlyArray<string>>;
-  /** The head a fetch of a branch brings, read back as `FETCH_HEAD`. */
+  /** The head a fetch of a branch brings, read back as `FETCH_HEAD` or its remote-tracking ref. */
   fetched?: string;
 }
 
@@ -2105,7 +2106,8 @@ const runDraftEffect = (
           ? "moved\tyes\n"
           : body.includes("symbolic-ref")
             ? "branch\tmain\n"
-            : body.includes("FETCH_HEAD") && rig.fetched !== undefined
+            : (body.includes("FETCH_HEAD") || body.includes("refs/remotes/origin/")) &&
+                rig.fetched !== undefined
               ? `head\t${rig.fetched}\n`
               : [
                   `tree\t${rig.tree.head}`,
@@ -2907,14 +2909,28 @@ it.effect(
       // appdev's main holds the last run's work, which its branch of its own on the origin holds.
       const shipped = { ...draftRig({ head: COMMIT, outside: [COMMIT] }), fetched: MAIN_HEAD };
       const answer = yield* runDraftEffect(w, "crew.tree.start", "appdev", shipped);
-      expect([answer, shipped.moves, shipped.tree.head, shipped.zcp[0]]).toEqual([
+      expect([answer, shipped.moves, shipped.tree.head]).toEqual([
         { kind: "reset" },
         ["reset --keep"],
         MAIN_HEAD,
-        ["git", "appdev", "fetch", "origin", "refs/heads/main"],
       ]);
       w.settle("crew.tree.start", "appdev", { kind: "reset" });
       expect(w.state.run?.state).toBe("running");
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/effects/treeStart.ts |             : yield* cli.gitFetchBranches({ alias: host }); →             : yield* cli.gitFetch({ alias: host, branch });
+it.effect(
+  "CD-DEVMAINBRANCHES: A run on main judges its dev service's checked-out main against every branch of the origin, fetched first, and takes main's head from the origin's main as fetched; breaks: the last run's work, pushed to its branch of its own by a relayed push that left no remote-tracking ref, reads as work in no Draft, and every crew after a shipped run is refused",
+  () =>
+    Effect.gen(function* () {
+      const w = devStartOnMain();
+      const rig = { ...draftRig({ head: COMMIT, outside: [COMMIT] }), fetched: MAIN_HEAD };
+      yield* runDraftEffect(w, "crew.tree.start", "appdev", rig);
+      expect([rig.zcp[0], rig.tree.head]).toEqual([
+        ["git", "appdev", "fetch", "origin", "+refs/heads/*:refs/remotes/origin/*"],
+        MAIN_HEAD,
+      ]);
     }),
 );
 

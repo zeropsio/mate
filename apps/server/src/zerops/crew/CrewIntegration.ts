@@ -161,6 +161,11 @@ export interface CrewIntegrationService {
   readonly treeBranch: (host: string) => Effect.Effect<string | null, CrewIntegrationError>;
   /** The commit a builder's tree last fetched (`FETCH_HEAD`); `null` where it fetched none. */
   readonly fetchedHead: (host: string) => Effect.Effect<string | null, CrewIntegrationError>;
+  /** The origin's `branch` as a tree's remote-tracking ref holds it; `null` where it holds none. */
+  readonly originHead: (
+    host: string,
+    branch: string,
+  ) => Effect.Effect<string | null, CrewIntegrationError>;
   /**
    * A builder's own tree moved to a Draft's head its objects hold, under its landing lock; a tree
    * holding work no branch of the origin has is left as it is. File contents of the head the tree's
@@ -569,6 +574,14 @@ export const make = Effect.gen(function* () {
         `printf 'head\\t%s\\n' "$D"\n`,
     ).pipe(Effect.map((out) => field(out, "head") ?? null));
 
+  const originHead: CrewIntegrationService["originHead"] = (host, branch) =>
+    run(
+      host,
+      "originHead",
+      `D=$(${git("integration", ["rev-parse", "-q", "--verify", `refs/remotes/origin/${branch}^{commit}`])}) || exit 0\n` +
+        `printf 'head\\t%s\\n' "$D"\n`,
+    ).pipe(Effect.map((out) => field(out, "head") ?? null));
+
   const readTree = (host: string, head: string) => {
     const listed = (name: string, args: ReadonlyArray<string>) =>
       `out=$(${git("integration", args)}) || exit 1\n` +
@@ -848,6 +861,7 @@ export const make = Effect.gen(function* () {
     pieceHead,
     treeBranch,
     fetchedHead,
+    originHead,
     placeTree,
     mainTree,
     followCopy,

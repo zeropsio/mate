@@ -342,6 +342,12 @@ export class ZeropsCli extends Context.Service<
       readonly branch: string;
     }) => Effect.Effect<GitFetchResult>;
     /**
+     * Brings every branch of the origin into a copy's remote-tracking refs (MA-6 `git <alias>
+     * fetch`): a branch a relayed push made has none there, so its commits would read as held by
+     * no branch.
+     */
+    readonly gitFetchBranches: (input: { readonly alias: string }) => Effect.Effect<GitFetchResult>;
+    /**
      * Brings file contents a leased copy's blobless clone lacks into its objects, all in one call
      * (MA-6 `git <alias> fetch origin --stdin`, the object ids on stdin).
      */
@@ -742,6 +748,19 @@ export const make = (options: ZeropsCliOptions) =>
         fetched,
       );
 
+    const gitFetchBranches: ZeropsCli["Service"]["gitFetchBranches"] = ({ alias }) =>
+      Effect.map(
+        copyGit([
+          ...baseArgs,
+          "git",
+          alias,
+          "fetch",
+          "origin",
+          "+refs/heads/*:refs/remotes/origin/*",
+        ]),
+        fetched,
+      );
+
     const gitFetchContents: ZeropsCli["Service"]["gitFetchContents"] = ({ alias, objects }) =>
       Effect.map(
         copyGit(
@@ -923,6 +942,7 @@ export const make = (options: ZeropsCliOptions) =>
       noteLeaseAnswer,
       leaseAcquire,
       gitFetch,
+      gitFetchBranches,
       gitFetchContents,
       gitPush,
       leaseTask,

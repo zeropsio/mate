@@ -16,7 +16,9 @@
 // - `git <alias> fetch origin refs/heads/<branch>`, `git <alias> fetch origin --stdin` and
 //   `git <alias> push origin <commit>:refs/heads/<branch>` (ZeropsCli.ts: a crew builder's copy
 //   takes in the Draft its run works in and the file contents its move there lacks, and hands its
-//   head back, never forced).
+//   head back, never forced);
+// - `git <host> fetch origin +refs/heads/*:refs/remotes/origin/*` (ZeropsCli.ts: before a crew run
+//   on main, every branch of the origin into the dev service's remote-tracking refs).
 // The agent sign-in flag is written through the API (ZeropsAgentFlag.ts), not
 // by spawning `zcp agent mark-oauth`.
 // Everything else the product needs from the platform is read by the client
@@ -47,6 +49,7 @@ const ALLOWED_ARGV = [
 const EXACT_ARGV = [
   "git * fetch origin refs/heads/*",
   "git * fetch origin --stdin",
+  "git * fetch origin +refs/heads/*:refs/remotes/origin/*",
   "git * push origin *:refs/heads/*",
 ];
 

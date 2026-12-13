@@ -7,7 +7,8 @@
  * under its landing lock (`CrewIntegration.placeTree`), so no landing runs beside it; the file
  * contents its blobless clone lacks come through zcp too, the one way its git reaches the origin. A dev
  * service's tree is the Mate's own checkout, never switched: for a run in a Draft it is only read;
- * for a run on main its checked-out main fetches the origin's through zcp and moves there
+ * for a run on main its checked-out main fetches every branch of the origin through zcp and moves to
+ * the origin's main
  * (`CrewIntegration.mainTree`), so the last run's work, shipped to its branch of its own, is not
  * built on again, and work no branch holds refuses the start. Each copy on a tree that moved then
  * follows it (`CrewWorkspace.followTree`): a task carried over from an earlier run works on the
@@ -54,7 +55,11 @@ export const makeTreeStart = Effect.gen(function* () {
               return done((yield* followed(answer)) satisfies PlaceDraftAnswer);
             }
           }
-          const fetched = yield* cli.gitFetch({ alias: host, branch });
+          // A dev service's main is judged against every branch of the origin: the last run's work
+          // went to a branch of its own by a relayed push, which left it no remote-tracking ref.
+          const fetched = pool
+            ? yield* cli.gitFetch({ alias: host, branch })
+            : yield* cli.gitFetchBranches({ alias: host });
           const refused = (detail: string) =>
             decideDraft("place", {
               draft: { branch, head: asked ?? "" },
@@ -63,7 +68,11 @@ export const makeTreeStart = Effect.gen(function* () {
             });
           if (fetched.outcome === "refused") return done(refused(fetched.detail));
           // Main's head is the one this fetch brought.
-          const head = asked ?? (yield* integration.fetchedHead(host));
+          const head =
+            asked ??
+            (pool
+              ? yield* integration.fetchedHead(host)
+              : yield* integration.originHead(host, branch));
           if (head === null) return done(refused(`${branch} came back with no commit.`));
           const fetchContents = (objects: ReadonlyArray<string>) =>
             cli.gitFetchContents({ alias: host, objects });
