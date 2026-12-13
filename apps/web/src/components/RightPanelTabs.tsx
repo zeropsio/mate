@@ -616,7 +616,7 @@ function surfaceTitle(
     case "mcp":
       return "Tools";
     case "express":
-      return "Express";
+      return "Adobe Express";
     case "vault":
       return "Vault";
     case "overview":

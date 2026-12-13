@@ -93,6 +93,12 @@ const controlVariants = cva(
          * Implement pills. Blue only while it can be pressed: held, it is the toolbar's grey.
          */
         send: "border-message-action bg-message-action text-message-action-foreground shadow-xs shadow-message-action/24 transition-[scale,background-color,border-color,color,box-shadow] not-disabled:inset-shadow-[0_1px_--theme(--color-white/16%)] [:active,[data-pressed]]:inset-shadow-[0_1px_--theme(--color-black/8%)] [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed],[data-popup-open]]:bg-message-action-hover [:hover,[data-pressed],[data-popup-open]]:border-message-action-hover disabled:border-transparent disabled:bg-foreground/9 disabled:text-muted-foreground disabled:opacity-100",
+        /**
+         * Adobe Express's own way in (its partner brand guide): a navy pill holding the full-colour
+         * Adobe Express logo and an action "with Adobe Express"; on a dark page, its white alternate.
+         */
+        "adobe-express":
+          "rounded-full border-adobe-express bg-adobe-express text-adobe-express-foreground shadow-xs/24 [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:bg-adobe-express/88",
         /** A ghost in light ink on a picture's always-dark stage (a viewer's Close and arrows). */
         scrim:
           "[--control-icon-color:currentColor] border-transparent text-stage-foreground [:hover,[data-pressed]]:bg-stage-foreground/10",

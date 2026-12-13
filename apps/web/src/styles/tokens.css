@@ -124,6 +124,10 @@
   /* The composer's lift: a soft, low shadow in light; in dark a longer, deeper one, since a light
      ring alone would not lift a surface off a dark canvas. */
   --chat-composer-shadow: 0 1px 2px rgb(15 18 24 / 5%), 0 14px 34px -16px rgb(15 18 24 / 28%);
+  /* Adobe Express's own entry-point button, as its partner brand guide gives it: navy with white
+     words; on a dark page its light alternate, which the guide allows for legibility. */
+  --adobe-express-button: #000b1d;
+  --adobe-express-button-foreground: #ffffff;
   /* A picture opened large stands on a dark stage in both appearances, as a lightbox does. */
   --zerops-stage: #101114;
   --zerops-stage-foreground: #f4f5f7;
@@ -154,6 +158,8 @@
 
   @variant dark {
     color-scheme: dark;
+    --adobe-express-button: #ffffff;
+    --adobe-express-button-foreground: #000b1d;
     --chat-composer-shadow: 0 16px 36px -18px rgb(0 0 0 / 85%);
     --run-tray: oklch(0.19 0.007 180);
     --zerops-series-1: #3987e5;

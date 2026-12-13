@@ -24,6 +24,7 @@ const VARIANTS = variantsOf<ButtonVariant>({
   send: true,
   scrim: true,
   warning: true,
+  "adobe-express": true,
 });
 
 const SIZES = variantsOf<ButtonSize>({

@@ -140,7 +140,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                   variant="secondary"
                 >
                   <ExpressMark className="size-4 rounded-mark" />
-                  Edit in Adobe Express
+                  Edit image with Adobe Express
                 </Button>
               </div>
             ) : null}

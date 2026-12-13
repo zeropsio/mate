@@ -300,21 +300,21 @@ export function ExpressPanel({
           <div className="grid grid-cols-1 gap-2 @lg:grid-cols-3">
             <ExpressTile
               icon={<LayoutTemplateIcon />}
-              line="Start from a blank canvas or one of Adobe's templates."
+              line="Start from a blank canvas or an Adobe Express template."
               onClick={newDesign}
-              title="New design"
+              title="Make a design"
             />
             <ExpressTile
               icon={<ImagePlusIcon />}
-              line="Crop it, remove the background, add text."
+              line="Remove background, crop it, add text."
               onClick={() => pictureInput.current?.click()}
-              title="Edit a picture"
+              title="Edit image"
             />
             <ExpressTile
               icon={<SparklesIcon />}
-              line="Describe it and Adobe Firefly draws it."
+              line="Describe it, and Adobe Firefly draws it."
               onClick={fromWords}
-              title="Picture from words"
+              title="Generate image"
             />
           </div>
           <input
@@ -394,10 +394,17 @@ export function ExpressPanel({
             />
           )}
 
-          <Text className="mt-auto flex items-center gap-2" render={<footer />} variant="note">
-            <ExpressMark className="size-4 rounded-mark" />
-            <span>Powered by Adobe Express · saving asks for your Adobe account</span>
-          </Text>
+          {/* Adobe's credit line, and its trademark attribution (its partner brand guide). */}
+          <footer className="mt-auto grid gap-1.5">
+            <Text className="flex items-center gap-2" render={<p />} variant="note">
+              <ExpressMark className="size-4 rounded-mark" />
+              <span>Powered by Adobe Express · saving asks for your Adobe account</span>
+            </Text>
+            <Text render={<p />} variant="meta">
+              Adobe, Adobe Express, and the Adobe Express logo are either registered trademarks or
+              trademarks of Adobe in the United States and/or other countries.
+            </Text>
+          </footer>
         </div>
       )}
     </div>

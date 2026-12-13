@@ -14,6 +14,7 @@ import { AssetImage } from "~/assets/AssetImage";
 import { useMateImage } from "~/assets/MateImages";
 import type { ChatMessage } from "~/types";
 import { useRightPanelStore } from "../../rightPanelStore";
+import { ExpressMark } from "../express/ExpressMark";
 import { useExpressOpen } from "../express/expressOpen";
 import { useExpressGate } from "../express/useExpressGate";
 import { Button } from "../ui/button";
@@ -152,7 +153,14 @@ function PictureAskCard({
   const main = !live
     ? null
     : express
-      ? { label: expressPress(ask, answered.size), onPress: () => open(next!) }
+      ? {
+          label: expressPress(ask),
+          onPress: () => open(next!),
+          brand: {
+            look: "adobe-express" as const,
+            mark: <ExpressMark className="size-5 rounded-mark" />,
+          },
+        }
       : ownPicture === null
         ? null
         : { label: "Upload a picture", onPress: () => upload.current?.click() };
@@ -210,16 +218,19 @@ function PictureAskCard({
   );
 }
 
-/** The main press while Express is on: what opening it does. */
-function expressPress(ask: PictureAsk, answered: number): string {
+/**
+ * The main press while Adobe Express is on, in Adobe's words for a way into it: the action, then
+ * "with Adobe Express" (its partner brand guide). An edit's press names its tool; its steps say
+ * which picture is next.
+ */
+function expressPress(ask: PictureAsk): string {
   switch (ask.kind) {
     case "generate":
-      return "Generate in Adobe Express";
+      return "Generate image with Adobe Express";
     case "design":
-      return "Design in Adobe Express";
+      return "Design with Adobe Express";
     case "edit":
-      if (ask.pictures.length === 1) return "Edit in Adobe Express";
-      return answered === 0 ? "Start in Adobe Express" : "Next picture in Adobe Express";
+      return `${PICTURE_TOOLS[ask.tool]} with Adobe Express`;
   }
 }
 

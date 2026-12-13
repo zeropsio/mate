@@ -19,15 +19,18 @@ export const PICTURE_SHAPES = {
 } as const;
 export type PictureShape = keyof typeof PICTURE_SHAPES;
 
-/** The editing tools an edit can open on, in Adobe's names, and the words the card says. */
+/**
+ * The editing tools an edit can open on, by Adobe's ids, and their names as Adobe Express says
+ * them, in sentence case (its partner brand guide).
+ */
 export const PICTURE_TOOLS = {
-  "remove-background": "Remove the background",
+  "remove-background": "Remove background",
   "gen-fill": "Generative fill",
-  "remove-object": "Remove an object",
-  "insert-object": "Insert an object",
-  "crop-image": "Crop",
-  "resize-image": "Resize",
-  "auto-enhance": "Enhance",
+  "remove-object": "Remove object",
+  "insert-object": "Insert object",
+  "crop-image": "Crop image",
+  "resize-image": "Resize image",
+  "auto-enhance": "Enhance image",
   erase: "Erase",
 } as const;
 export type PictureTool = keyof typeof PICTURE_TOOLS;

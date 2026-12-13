@@ -222,7 +222,8 @@ export const RIGHT_PANEL_KIND_META = {
   },
   express: {
     launcher: {
-      label: "Express",
+      // Adobe's product name is said in full, never "Express" (its partner brand guide).
+      label: "Adobe Express",
       description: "Design pictures with Adobe Express.",
       shortcut: "E",
       unavailableHint: "Not set up in this build.",

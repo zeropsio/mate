@@ -35,6 +35,7 @@ const VARIANTS = variantsOf<ButtonVariant>({
   scrim: true,
   warning: true,
   bare: true,
+  "adobe-express": true,
 });
 
 /** Drawn on a ground of their own (`scrim` on the picture stage) or by their content (`bare`). */

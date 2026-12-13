@@ -545,7 +545,16 @@ export interface AskFooterProps {
   readonly state: AskState;
   /** The main press, named for its result: "Save to vault", "Set on production". */
   readonly main?:
-    | { readonly label: string; readonly onPress: () => void; readonly disabled?: boolean }
+    | {
+        readonly label: string;
+        readonly onPress: () => void;
+        readonly disabled?: boolean;
+        /**
+         * The press is another product's way in, in that product's own look and mark: Adobe
+         * Express's button opens Express (`PictureAsk`).
+         */
+        readonly brand?: { readonly look: "adobe-express"; readonly mark: ReactNode };
+      }
     | null
     | undefined;
   /** Its target is Production, or it stops or deletes: the main press carries the risk colour. */
@@ -624,9 +633,9 @@ function ConversationPresses(props: AskFooterProps) {
           onClick={main.onPress}
           size="md"
           data-ask-main=""
-          variant={props.destructive === true ? "destructive" : "primary"}
+          variant={main.brand?.look ?? (props.destructive === true ? "destructive" : "primary")}
         >
-          {working?.pressed === "main" ? <Spinner size="xs" /> : null}
+          {working?.pressed === "main" ? <Spinner size="xs" /> : main.brand?.mark}
           {working?.pressed === "main" ? working.words : main.label}
         </Button>
       )}
