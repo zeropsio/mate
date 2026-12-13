@@ -1,18 +1,42 @@
 /**
- * A candidate boot (zcp's in-place updater, zcp `docs/mate-contract.md`, The updater seam): zcp started this process with
- * `ZCP_UPDATE_CANDIDATE=1` to judge a new version, and until its commit the process admits no work.
- * The fact belongs to the process, so it lives here once: every update fence (the engine's, the
- * hold, the clients') refuses from construction on while it stands, and only zcp's commit (its
- * `cancel` to a candidate) ends it. A rollback ends the process instead.
+ * A candidate boot: zcp's in-place updater (zcp `docs/mate-contract.md`, The updater seam) started
+ * this process with `ZCP_UPDATE_CANDIDATE=1`, or the release loader (design section 21, C3a)
+ * started it on an attempt of kind `candidate`, to judge a new version; until its commit the
+ * process admits no work. The fact belongs to the process, so it lives here once: every update
+ * fence (the engine's, the hold, the clients') refuses from construction on while it stands, and
+ * only the commit (zcp's `cancel` to a candidate, the loader's `commit`) ends it. An abandon ends
+ * the process instead.
  *
  * @module update/UpdateCandidate
  */
 let candidate = process.env.ZCP_UPDATE_CANDIDATE === "1";
 
-/** Whether this process is a candidate zcp has not committed yet. */
+/** The release loader's attempt this server was started on (C3a), passed by the shim's env. */
+export interface LoaderAttempt {
+  /** Opaque to the server: `<seq>.<bootid8>.<slot>`. */
+  readonly id: string;
+  /** `candidate`: a new version on trial, dark until commit; `committed`: open at go. */
+  readonly kind: "candidate" | "committed";
+  readonly slot: string;
+  /** The watchdog feeder's pipe (C3d). */
+  readonly watchdogFd: number | undefined;
+}
+
+let attempt: LoaderAttempt | undefined;
+
+/** The gate passed on a loader's attempt: a candidate attempt is a candidate boot until commit. */
+export const beginLoaderAttempt = (passed: LoaderAttempt): void => {
+  attempt = passed;
+  candidate = passed.kind === "candidate";
+};
+
+/** The loader's attempt this server runs on; none under zcp's updater or outside a container. */
+export const loaderAttempt = (): LoaderAttempt | undefined => attempt;
+
+/** Whether this process is a candidate nobody has committed yet. */
 export const isUpdateCandidate = (): boolean => candidate;
 
-/** zcp committed this candidate: from now on the fences answer only to their own drains. */
+/** The candidate was committed: from now on the fences answer only to their own drains. */
 export const commitUpdateCandidate = (): void => {
   candidate = false;
 };

@@ -4,21 +4,41 @@
  * `go`. The supervisor writes it only once the old server has ended, so no two servers ever hold one
  * base dir. End of file or any other line ends this server before it touched anything.
  *
+ * Under the release loader (design section 21, C3a) the gate is bound to an attempt: the shim passes
+ * `MATE_ATTEMPT` and `MATE_ATTEMPT_KIND`, the server says `prepared <attempt>` and opens only on
+ * `go <attempt>`. `MATE_LOADER=1` without a handover descriptor is refused before any state.
+ *
  * @module handover
  */
 import * as NodeNet from "node:net";
 
 import * as Config from "effect/Config";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
+import { beginLoaderAttempt, type LoaderAttempt } from "./update/UpdateCandidate.ts";
+
 const HANDOVER_FD_ENV = "MATE_HANDOVER_FD";
 const LISTEN_FD_ENV = "MATE_LISTEN_FD";
+const WATCHDOG_FD_ENV = "MATE_WATCHDOG_FD";
+const ATTEMPT_ENV = "MATE_ATTEMPT";
+const ATTEMPT_KIND_ENV = "MATE_ATTEMPT_KIND";
 
 const HandoverEnv = Config.all({
   handoverFd: Config.Int(HANDOVER_FD_ENV).pipe(Config.option),
   listenFd: Config.Int(LISTEN_FD_ENV).pipe(Config.option),
+  watchdogFd: Config.Int(WATCHDOG_FD_ENV).pipe(Config.option),
+  loader: Config.String("MATE_LOADER").pipe(Config.option),
+  slot: Config.String("MATE_SLOT").pipe(Config.option),
+  attempt: Config.String(ATTEMPT_ENV).pipe(Config.option),
+  attemptKind: Config.String(ATTEMPT_KIND_ENV).pipe(Config.option),
 });
+
+/** The loader started this server without the gate it always gives: nothing may be opened. */
+export class LoaderGateMissing extends Data.TaggedError("LoaderGateMissing")<{
+  readonly message: string;
+}> {}
 
 /** The supervisor's answer: `go` opens the state; `end` ends this server untouched. */
 export type GateAnswer = "go" | "end";
@@ -38,11 +58,13 @@ export interface GateSocket {
 
 /**
  * Says `prepared` on the supervisor's socket and reads its one answer: the line `go` alone is
- * `go`; any other line, end of file or an error is `end`. It bounds nothing itself: the
- * supervisor's end closing, its exit included, is the bound.
+ * `go`; any other line, end of file or an error is `end`. Bound to a loader's attempt, the lines
+ * are `prepared <attempt>` and `go <attempt>`: a go for another attempt ends the server. It bounds
+ * nothing itself: the supervisor's end closing, its exit included, is the bound.
  */
-export const awaitGo = (socket: GateSocket): Effect.Effect<GateAnswer> =>
+export const awaitGo = (socket: GateSocket, attempt?: string): Effect.Effect<GateAnswer> =>
   Effect.callback<GateAnswer>((resume) => {
+    const goLine = attempt === undefined ? "go" : `go ${attempt}`;
     let received = "";
     const settle = (answer: GateAnswer) => {
       socket.off("data", onData);
@@ -53,31 +75,63 @@ export const awaitGo = (socket: GateSocket): Effect.Effect<GateAnswer> =>
     const onData = (chunk: Buffer | string) => {
       received += String(chunk);
       const newline = received.indexOf("\n");
-      if (newline !== -1) settle(received.slice(0, newline) === "go" ? "go" : "end");
+      if (newline !== -1) settle(received.slice(0, newline) === goLine ? "go" : "end");
     };
     const onEnd = () => settle("end");
     socket.on("data", onData);
     socket.on("end", onEnd);
     socket.on("error", onEnd);
-    socket.write("prepared\n");
+    socket.write(attempt === undefined ? "prepared\n" : `prepared ${attempt}\n`);
   });
 
+/** What the gate hands the server it opens: where to listen, and the loader's attempt if it runs one. */
+export interface GatePassed {
+  readonly listenFd: number | undefined;
+  readonly attempt: LoaderAttempt | undefined;
+}
+
 /**
- * The handover's start: reads both descriptors and removes their keys, so no process this server
- * starts inherits them, then waits at the gate when the supervisor gave one. Answers the listening
- * descriptor to serve on, or none when this server must end before it touches any state.
+ * The handover's start: reads the descriptors and the attempt and removes their keys, so no process
+ * this server starts inherits them, then waits at the gate when the supervisor gave one. Answers
+ * what to serve on, or none when this server must end before it touches any state; fails when the
+ * loader owns the container but gave no gate.
  */
 export const passHandoverGate = Effect.gen(function* () {
-  const { handoverFd, listenFd } = yield* HandoverEnv;
-  delete process.env[HANDOVER_FD_ENV];
-  delete process.env[LISTEN_FD_ENV];
-  if (Option.isSome(handoverFd)) {
-    const socket = new NodeNet.Socket({ fd: handoverFd.value, readable: true, writable: true });
-    const answer = yield* awaitGo(socket);
+  const env = yield* HandoverEnv;
+  for (const key of [
+    HANDOVER_FD_ENV,
+    LISTEN_FD_ENV,
+    WATCHDOG_FD_ENV,
+    ATTEMPT_ENV,
+    ATTEMPT_KIND_ENV,
+  ])
+    delete process.env[key];
+  const underLoader = Option.getOrUndefined(env.loader) === "1";
+  if (underLoader && Option.isNone(env.handoverFd))
+    return yield* new LoaderGateMissing({
+      message: "MATE_LOADER=1 without MATE_HANDOVER_FD: the loader's gate is missing",
+    });
+  const attempt: LoaderAttempt | undefined =
+    underLoader && Option.isSome(env.attempt)
+      ? {
+          id: env.attempt.value,
+          kind: Option.getOrUndefined(env.attemptKind) === "committed" ? "committed" : "candidate",
+          slot: Option.getOrUndefined(env.slot) ?? "",
+          watchdogFd: Option.getOrUndefined(env.watchdogFd),
+        }
+      : undefined;
+  if (underLoader && attempt === undefined)
+    return yield* new LoaderGateMissing({
+      message: "MATE_LOADER=1 without MATE_ATTEMPT: the loader's attempt is missing",
+    });
+  if (Option.isSome(env.handoverFd)) {
+    const socket = new NodeNet.Socket({ fd: env.handoverFd.value, readable: true, writable: true });
+    const answer = yield* awaitGo(socket, attempt?.id);
     socket.destroy();
-    if (answer === "end") return Option.none<{ readonly listenFd: number | undefined }>();
+    if (answer === "end") return Option.none<GatePassed>();
   }
-  return Option.some({ listenFd: Option.getOrUndefined(listenFd) });
+  if (attempt !== undefined) beginLoaderAttempt(attempt);
+  return Option.some<GatePassed>({ listenFd: Option.getOrUndefined(env.listenFd), attempt });
 });
 
 /** Where the API listens: the supervisor's held socket when it passed one, else the host and port. */

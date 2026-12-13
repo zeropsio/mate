@@ -1,7 +1,8 @@
 import { expect, it } from "@effect/vitest";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 
-import { awaitGo, type GateSocket, listenOptions } from "./handover.ts";
+import { awaitGo, type GateSocket, listenOptions, passHandoverGate } from "./handover.ts";
 
 /**
  * The supervisor's end of the handover socket, in memory. Its answer comes once the server has
@@ -11,7 +12,7 @@ const supervisor = (...answer: ReadonlyArray<string | null>) => {
   const written: Array<string> = [];
   const listeners = new Map<string, Set<(chunk: string) => void>>();
   const emit = (event: string, chunk = "") => {
-    for (const listener of [...(listeners.get(event) ?? [])]) listener(chunk);
+    for (const listener of Array.from(listeners.get(event) ?? [])) listener(chunk);
   };
   const socket: GateSocket = {
     on: (event, listener) =>
@@ -28,7 +29,7 @@ const supervisor = (...answer: ReadonlyArray<string | null>) => {
   return { socket, written };
 };
 
-// witness: apps/server/src/handover.ts |     socket.write("prepared\n"); →     socket.write("ready\n");
+// witness: apps/server/src/handover.ts | socket.write(attempt === undefined ? "prepared\n" : → socket.write(attempt === undefined ? "ready\n" :
 it.effect("AW-GO: a server says prepared and opens its state on go", () =>
   Effect.gen(function* () {
     const { socket, written } = supervisor("go\n");
@@ -45,7 +46,7 @@ it.effect("AW-EOF: a server whose supervisor closes before go ends untouched", (
   }),
 );
 
-// witness: apps/server/src/handover.ts |       if (newline !== -1) settle(received.slice(0, newline) === "go" ? "go" : "end"); →       if (newline !== -1) settle("go");
+// witness: apps/server/src/handover.ts |       if (newline !== -1) settle(received.slice(0, newline) === goLine ? "go" : "end"); →       if (newline !== -1) settle("go");
 it.effect("AW-LINE: any line but go ends the server", () =>
   Effect.gen(function* () {
     const { socket } = supervisor("gone\n");
@@ -66,3 +67,36 @@ it("AW-LISTEN: a server serves on the supervisor's held socket in place of host 
   expect(listenOptions({ host: undefined, port: 3773, listenFd: 3 })).toEqual({ fd: 3 });
   expect(listenOptions({ host: undefined, port: 3773 })).toEqual({ host: "127.0.0.1", port: 3773 });
 });
+
+// witness: apps/server/src/handover.ts |     const goLine = attempt === undefined ? "go" : `go ${attempt}`; →     const goLine = "go";
+it.effect(
+  "AW-ATTEMPT: under the loader a server says prepared with its attempt and opens only on go for that attempt; breaks: a go meant for an older or other attempt opens a second server on one store",
+  () =>
+    Effect.gen(function* () {
+      const own = supervisor("go 7.ab12cd34.b\n");
+      expect(yield* awaitGo(own.socket, "7.ab12cd34.b")).toBe("go");
+      expect(own.written).toEqual(["prepared 7.ab12cd34.b\n"]);
+      expect(yield* awaitGo(supervisor("go 6.ab12cd34.a\n").socket, "7.ab12cd34.b")).toBe("end");
+      expect(yield* awaitGo(supervisor("go\n").socket, "7.ab12cd34.b")).toBe("end");
+    }),
+);
+
+// witness: apps/server/src/handover.ts |   if (underLoader && Option.isNone(env.handoverFd)) →   if (underLoader && Option.isNone(env.listenFd))
+it.effect(
+  "AW-NOGATE: a server the loader started without its gate refuses before touching any state; breaks: a hand-started or misconfigured slot opens the store beside the running Mate",
+  () =>
+    Effect.gen(function* () {
+      const outcome = yield* passHandoverGate.pipe(
+        Effect.map(() => "opened"),
+        Effect.catchTags({ LoaderGateMissing: () => Effect.succeed("refused") }),
+        Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromEnv({
+              env: { MATE_LOADER: "1", MATE_LISTEN_FD: "3", MATE_ATTEMPT: "7.ab12cd34.b" },
+            }),
+          ),
+        ),
+      );
+      expect(outcome).toBe("refused");
+    }),
+);
