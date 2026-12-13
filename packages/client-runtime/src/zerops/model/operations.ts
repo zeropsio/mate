@@ -18,13 +18,19 @@ import {
   isEnvironmentSecretAsk,
 } from "./classify.ts";
 import { compareAnchors } from "./order.ts";
-import { draftHandoversByTurn, handoverForRefusal, refusedChangeOfCall } from "./handedChange.ts";
+import {
+  changesLeftByTurn,
+  draftHandoversByTurn,
+  handoverForRefusal,
+  refusedChangeOfCall,
+} from "./handedChange.ts";
 import { ORG_TOOL_PREFIX, readZeropsProposal } from "./proposal.ts";
 import type {
   ZeropsCall,
   ZeropsOperation,
   ZeropsOperationKind,
   ZeropsOperationPhase,
+  ZeropsTimelineEntry,
 } from "./types.ts";
 
 import {
@@ -177,27 +183,50 @@ function changeRefusedOf(
   return { changeRefused: work === undefined ? refused : { ...refused, work } };
 }
 
-/**
- * A refusal no answer or hand-over names a Draft for is about the one Draft its turn pushed to:
- * zcp refusing a Draft it has just opened names it only in its words ("Draft #40 was not reported
- * ready"), and the turn's push carried it. A turn that pushed to more than one leaves it unnamed.
- */
-function refusalsOnPushedDrafts(
+/** The operations and the plain calls among them, as a conversation's timeline holds them. */
+export function zeropsTimelineEntriesOf(
   operations: ReadonlyArray<ZeropsOperation>,
+  genericCalls: ReadonlyArray<ZeropsCall>,
+): ZeropsTimelineEntry[] {
+  return [
+    ...operations.map((operation): ZeropsTimelineEntry => ({
+      kind: "operation",
+      key: operation.key,
+      anchorAt: operation.anchorAt,
+      anchorActivityId: operation.anchorActivityId,
+      operation,
+    })),
+    ...genericCalls.map((call): ZeropsTimelineEntry => ({
+      kind: "generic-call",
+      key: `op:${call.id}`,
+      anchorAt: call.startedAt,
+      anchorActivityId: call.anchorActivityId,
+      call,
+    })),
+  ].sort(compareAnchors);
+}
+
+/**
+ * A refusal no answer or hand-over names a Draft for is about the one Draft its turn left
+ * (`changesLeftByTurn`): one it pushed to, handed over, or an earlier refusal of the turn named.
+ * zcp refusing a Draft it has just opened names it only in its words ("Draft #40 was not reported
+ * ready"), and a retried call says it again without its number. A turn that left more than one
+ * leaves it unnamed.
+ */
+function refusalsOnTheirTurnsDraft(
+  operations: ReadonlyArray<ZeropsOperation>,
+  genericCalls: ReadonlyArray<ZeropsCall>,
 ): ReadonlyArray<ZeropsOperation> {
-  const pushed = new Map<string, Set<number>>();
-  for (const { turnId, pullRequest } of operations) {
-    if (turnId === null || pullRequest === undefined) continue;
-    const numbers = pushed.get(turnId) ?? new Set<number>();
-    numbers.add(pullRequest.number);
-    pushed.set(turnId, numbers);
-  }
-  if (pushed.size === 0) return operations;
+  const unnamed = operations.some(
+    ({ changeRefused }) => changeRefused != null && changeRefused.work === undefined,
+  );
+  if (!unnamed) return operations;
+  const left = changesLeftByTurn(zeropsTimelineEntriesOf(operations, genericCalls));
   return operations.map((operation) => {
     const refused = operation.changeRefused;
     if (refused == null || refused.work !== undefined || operation.turnId === null)
       return operation;
-    const [only, ...more] = pushed.get(operation.turnId) ?? [];
+    const [only, ...more] = left.get(operation.turnId) ?? [];
     return only === undefined || more.length > 0
       ? operation
       : { ...operation, changeRefused: { ...refused, work: { number: only } } };
@@ -558,5 +587,5 @@ export function reduceZeropsOperations(
     ),
   ].sort((a, b) => compareAnchors(a, b));
 
-  return { operations: refusalsOnPushedDrafts(operations), genericCalls };
+  return { operations: refusalsOnTheirTurnsDraft(operations, genericCalls), genericCalls };
 }

@@ -12,8 +12,7 @@ import type { DeployBuildRead } from "../activity/deployBuild.ts";
 import type { Known } from "../knowledge/index.ts";
 
 import { collectZeropsCalls } from "./calls.ts";
-import { compareAnchors } from "./order.ts";
-import { reduceZeropsOperations } from "./operations.ts";
+import { reduceZeropsOperations, zeropsTimelineEntriesOf } from "./operations.ts";
 import { composeSession } from "./session.ts";
 import type {
   ZeropsCall,
@@ -67,22 +66,7 @@ export function deriveZeropsThreadModel(input: ZeropsThreadModelInput): ZeropsTh
     ...(input.restarts === undefined ? {} : { restarts: input.restarts }),
   });
 
-  const entries: ZeropsTimelineEntry[] = [
-    ...operations.map((operation): ZeropsTimelineEntry => ({
-      kind: "operation",
-      key: operation.key,
-      anchorAt: operation.anchorAt,
-      anchorActivityId: operation.anchorActivityId,
-      operation,
-    })),
-    ...genericCalls.map((call): ZeropsTimelineEntry => ({
-      kind: "generic-call",
-      key: `op:${call.id}`,
-      anchorAt: call.startedAt,
-      anchorActivityId: call.anchorActivityId,
-      call,
-    })),
-  ].sort(compareAnchors);
+  const entries = zeropsTimelineEntriesOf(operations, genericCalls);
 
   const session = composeSession(envelope, operations);
 

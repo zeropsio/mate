@@ -382,7 +382,7 @@ it("ZV376: A draft refused by HQ's open limit says the Mate's open drafts fill t
 });
 
 // witness: packages/client-runtime/src/zerops/model/operations.ts | refused.work ?? (handed === undefined ? undefined : { number: handed.change.number }); → refused.work;
-it("ZV-REFUSEDDRAFT: A Draft's failed description that names no Draft is about the one its turn handed over before it, so the notice ends when that Draft merges or is dropped; breaks: a dropped Draft's Draft needs attention stays in its conversation for good", () => {
+it("ZV-REFUSEDDRAFT: A Draft's failed description that names no Draft is about the one its turn handed over on the same service, even where the turn handed over two, so the notice ends when that Draft merges or is dropped; breaks: in a turn of two Drafts, a dropped Draft's Draft needs attention stays in its conversation for good", () => {
   const opened: ZeropsCall = {
     ...callEntry(
       "open",
@@ -413,12 +413,27 @@ it("ZV-REFUSEDDRAFT: A Draft's failed description that names no Draft is about t
       projectId: undefined,
       builds: () => "unobservable",
     }).operations.flatMap(({ changeRefused }) => (changeRefused == null ? [] : [changeRefused]));
-  expect(refusals([opened, failed]).map(({ work }) => work)).toEqual([{ number: 40 }]);
+  const other: ZeropsCall = {
+    ...callEntry(
+      "other",
+      "open-change",
+      "completed",
+      JSON.stringify({
+        pullRequest: 41,
+        pullRequestUrl: "https://hq.example.invalid/changes/app-1/41",
+        service: "apppool-4",
+        branch: "guestbook-hero",
+        created: true,
+      }),
+    ).call,
+    input: { action: "open-change", service: "apppool-4" },
+  };
+  expect(refusals([opened, other, failed]).map(({ work }) => work)).toEqual([{ number: 40 }]);
   expect(refusals([failed]).map(({ work }) => work)).toEqual([undefined]);
 });
 
-// witness: packages/client-runtime/src/zerops/model/operations.ts | return { operations: refusalsOnPushedDrafts(operations), genericCalls }; → return { operations, genericCalls };
-it("ZV-PUSHEDDRAFT: A refused hand-over that names no Draft, in a turn with no hand-over of one, is about the one Draft its turn pushed to, and about none where the turn pushed to two; breaks: a Draft zcp opened and refused in words stays Draft needs attention after it is dropped", () => {
+// witness: packages/client-runtime/src/zerops/model/operations.ts | return { operations: refusalsOnTheirTurnsDraft(operations, genericCalls), genericCalls }; → return { operations, genericCalls };
+it("ZV-PUSHEDDRAFT: A refused hand-over that names no Draft, and no hand-over names for it, is about the one Draft its turn left: pushed to, or named by an earlier refusal of the turn; about none where the turn left two; breaks: a Draft zcp opened and refused in words, or a retry of that refusal, stays Draft needs attention after the Draft is dropped", () => {
   const pushTo = (id: string, number: number): ZeropsCall => ({
     id,
     turnId: "turn-1",
@@ -436,20 +451,24 @@ it("ZV-PUSHEDDRAFT: A refused hand-over that names no Draft, in a turn with no h
     rowIds: new Set([id]),
     agentInternal: false,
   });
-  const refused: ZeropsCall = {
+  const refusal = (id: string, at: string, named: boolean): ZeropsCall => ({
     ...callEntry(
-      "open",
+      id,
       "open-change",
       "failed",
       JSON.stringify({
         code: "PREREQUISITE_MISSING",
         error:
           "Draft #40 was not reported ready: zcp could not check whether it changes how a stage builds.",
+        ...(named
+          ? { pullRequest: 40, pullRequestUrl: "https://hq.example.invalid/changes/app-1/40" }
+          : {}),
       }),
     ).call,
     input: { action: "open-change", service: "appdev" },
-    startedAt: "2026-12-13T11:46:47.000Z",
-  };
+    startedAt: at,
+  });
+  const refused = refusal("open", "2026-12-13T11:46:47.000Z", false);
   const works = (calls: ReadonlyArray<ZeropsCall>) =>
     reduceZeropsOperations(calls, {
       projectId: undefined,
@@ -458,6 +477,10 @@ it("ZV-PUSHEDDRAFT: A refused hand-over that names no Draft, in a turn with no h
       changeRefused == null ? [] : [changeRefused.work],
     );
   expect(works([pushTo("push", 40), refused])).toEqual([{ number: 40 }]);
+  expect(works([refusal("first", "2026-12-13T11:46:35.000Z", true), refused])).toEqual([
+    { number: 40 },
+    { number: 40 },
+  ]);
   expect(works([pushTo("push", 40), pushTo("again", 41), refused])).toEqual([undefined]);
   expect(works([refused])).toEqual([undefined]);
 });
