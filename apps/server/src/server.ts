@@ -111,6 +111,7 @@ import { makeRedactedHttpLogger } from "@t3tools/shared/httpObservability";
 import * as NetService from "@t3tools/shared/Net";
 import { ServerActivation } from "./serverActivation.ts";
 import { listenOptions } from "./handover.ts";
+import { closeIdleOnShutdown, HTTP_PREEMPTIVE_SHUTDOWN_GRACE_MS } from "./httpShutdownGrace.ts";
 
 // MCP handoff thread IDs include escaped provenance and can exceed find-my-way's
 // 100-character default for one path segment.
@@ -118,11 +119,6 @@ const HTTP_ROUTER_CONFIG = {
   maxParamLength: 512,
 } as const;
 
-// Effect's default preemptive shutdown waits 20s before finalizing request scopes.
-// T3's primary transport is long-lived WebSocket RPC, whose Effect scope finalizer
-// already closes the websocket gracefully. Do not add an artificial drain before
-// those finalizers get a chance to run.
-const HTTP_PREEMPTIVE_SHUTDOWN_GRACE_MS = 0;
 const ResourceAttributionLayerLive = ResourceAttribution.layer;
 const ApplicationObservabilityLive = EventLoopMonitor.layer.pipe(
   Layer.provideMerge(ObservabilityLive),
@@ -196,7 +192,10 @@ const HttpServerLive = Layer.unwrap(
         Effect.promise(() => import("node:http")),
       ]);
       return NodeHttpServer.layer(
-        () => holdRequestsUntilServing(guardHttpResponseWriteErrors(NodeHttp.createServer())),
+        () =>
+          closeIdleOnShutdown(
+            holdRequestsUntilServing(guardHttpResponseWriteErrors(NodeHttp.createServer())),
+          ),
         {
           ...listenOptions(config),
           gracefulShutdownTimeout: HTTP_PREEMPTIVE_SHUTDOWN_GRACE_MS,
