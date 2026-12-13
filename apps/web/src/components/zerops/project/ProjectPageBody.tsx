@@ -304,7 +304,7 @@ function ProjectPlaces<T>({
   const { environments } = facts;
   const productionSlot = useProductionSlot(groupId, facts.productionOffer);
   const { slots } = facts;
-  const lineOf = (projectId: string) => lines.find((line) => line.projectId === projectId);
+  const lineOf = (id: string) => lines.find((line) => line.projectId === id);
   const nextInput = {
     release: facts.release,
     ready: cardReady(entry.flow),
@@ -508,7 +508,10 @@ function ProjectPlaces<T>({
         </PlaceCard>
       );
     const { projectId } = environment.target;
-    const line = lineOf(projectId);
+    // The flow keys a place's line by HQ's environment, which HQ mints apart from its Zerops
+    // project; its doors (Sites, Vault) are the project's.
+    const held = lineOf(environment.id);
+    const line = held === undefined ? undefined : { ...held, projectId };
     const notice = facts.withheldNotice?.(projectId) ?? null;
     return (
       <PlaceCard data-zerops-place={environment.tier} key={slot.id}>
