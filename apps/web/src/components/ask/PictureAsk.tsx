@@ -210,7 +210,13 @@ function PictureAskCard({
       why={live && ask.why !== undefined ? { who: name, words: ask.why } : null}
     >
       {live ? (
-        <PictureAskBody answered={answered} ask={ask} next={next} threadRef={threadRef} />
+        <PictureAskBody
+          answered={answered}
+          ask={ask}
+          next={next}
+          onOpen={express && next !== undefined ? () => open(next) : undefined}
+          threadRef={threadRef}
+        />
       ) : state.kind === "done" ? (
         <SentPictures answered={answered} />
       ) : null}
@@ -238,11 +244,14 @@ function PictureAskBody({
   ask,
   answered,
   next,
+  onOpen,
   threadRef,
 }: {
   readonly ask: PictureAsk;
   readonly answered: ReadonlyMap<number, PictureAnswer>;
   readonly next: number | undefined;
+  /** Opens Adobe Express on the ask, as its main press does; none without Adobe Express. */
+  readonly onOpen: (() => void) | undefined;
   readonly threadRef: ScopedThreadRef;
 }) {
   const picture = (path: string, size: "sm" | "lg" | "canvas") => (
@@ -291,25 +300,14 @@ function PictureAskBody({
       );
     }
     case "design":
+      // The design as Adobe Express opens it, in pictures: its canvas, the picture placed on it.
       return (
         <>
-          <PictureFacts
-            picture={
-              ask.canvas === undefined && ask.startWith === undefined ? null : (
-                <DesignCanvas canvas={ask.canvas}>
-                  {ask.startWith === undefined ? null : picture(ask.startWith, "canvas")}
-                </DesignCanvas>
-              )
-            }
-            rows={[
-              ...(ask.canvas === undefined
-                ? []
-                : [{ label: "Size", value: PICTURE_CANVASES[ask.canvas] }]),
-              ...(ask.startWith === undefined
-                ? []
-                : [{ label: "Starts with", value: fileNameOf(ask.startWith) }]),
-            ]}
-          />
+          {ask.canvas === undefined && ask.startWith === undefined ? null : (
+            <DesignCanvas canvas={ask.canvas} onOpen={onOpen} title={ask.title}>
+              {ask.startWith === undefined ? null : picture(ask.startWith, "canvas")}
+            </DesignCanvas>
+          )}
           {ask.words === undefined ? null : (
             <PictureWords copy label="Words for the design" words={ask.words} />
           )}
@@ -392,17 +390,21 @@ function AskPicture({
   const { url } = useMateImage({
     environmentId,
     resource: { _tag: "media-file", threadId, path },
-    // Twice the pixels it is drawn at: 32, 72 or 136 px.
+    // Twice the pixels it is drawn at: 32 or 72 px, or a canvas up to 512 px wide.
     rendition:
       size === "sm"
         ? { width: 64, height: 64 }
         : size === "lg"
           ? { width: 144, height: 144 }
-          : { width: 272, height: 272 },
+          : { width: 1024, height: 1024 },
   });
   if (size === "canvas")
     return url === undefined ? null : (
-      <img alt={fileNameOf(path)} className="size-full rounded-mark object-contain" src={url} />
+      <img
+        alt={fileNameOf(path)}
+        className="size-full rounded-mark object-contain drop-shadow-sm"
+        src={url}
+      />
     );
   return (
     <PictureFrame
@@ -416,33 +418,52 @@ function AskPicture({
   );
 }
 
-/** The design's room in its canvas's shape, the picture it starts with placed in it. */
+/**
+ * The design's canvas across the card, in its own shape, the picture it starts with placed on it:
+ * what Adobe Express opens. A press on it opens Adobe Express, as the card's main press does; its
+ * size is its caption.
+ */
 function DesignCanvas({
   canvas,
+  onOpen,
+  title,
   children,
 }: {
   readonly canvas: keyof typeof PICTURE_CANVASES | undefined;
+  readonly onOpen: (() => void) | undefined;
+  readonly title: string;
   readonly children: ReactNode;
 }) {
   const ratio = canvas === undefined ? 1 : PICTURE_CANVAS_RATIOS[canvas];
-  return (
+  const frame = (
     <PictureFrame
-      className="shrink-0"
+      className="block"
       size="control"
-      style={{
-        width: Math.round(Math.min(CANVAS_WIDTH, CANVAS_HEIGHT * ratio)),
-        aspectRatio: ratio,
-      }}
+      style={{ width: `min(100%, ${Math.round(CANVAS_HEIGHT * ratio)}px)`, aspectRatio: ratio }}
     >
-      {/* The picture placed on the canvas, whole, the canvas showing around it. */}
-      <span className="flex size-full p-1.5">{children}</span>
+      <span className="flex size-full p-3">{children}</span>
     </PictureFrame>
+  );
+  return (
+    <figure className="m-0 grid min-w-0 gap-1.5">
+      {onOpen === undefined ? (
+        frame
+      ) : (
+        <Button aria-label={`${title} in Adobe Express`} onClick={onOpen} variant="bare">
+          {frame}
+        </Button>
+      )}
+      {canvas === undefined ? null : (
+        <Text render={<figcaption />} variant="note">
+          {PICTURE_CANVASES[canvas]}
+        </Text>
+      )}
+    </figure>
   );
 }
 
-/** The design's room: at most 136 px wide and 72 px tall. */
-const CANVAS_WIDTH = 136;
-const CANVAS_HEIGHT = 72;
+/** The tallest a design's canvas stands on its card. */
+const CANVAS_HEIGHT = 240;
 
 /** What the person sent, step by step: the card keeps its pictures once its presses are gone. */
 function SentPictures({ answered }: { readonly answered: ReadonlyMap<number, PictureAnswer> }) {
