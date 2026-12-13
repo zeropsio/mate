@@ -23,6 +23,7 @@ import {
   getTriggerDisplayModelName,
 } from "./providerIconUtils";
 import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
+import { hasRuntimeModelCatalog } from "../../providerModels";
 import {
   composerModelControlLabel,
   composerModelControlText,
@@ -116,9 +117,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       model: props.model,
       options: selectedInstanceOptions,
     }) ??
-    (activeEntry?.driverKind === "opencode" || activeEntry?.driverKind === "antigravity"
-      ? undefined
-      : selectedInstanceOptions[0]);
+    (hasRuntimeModelCatalog(activeEntry?.driverKind) ? undefined : selectedInstanceOptions[0]);
   const triggerTitle =
     props.triggerLabelOverride ??
     (selectedModel

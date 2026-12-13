@@ -10,7 +10,7 @@ import {
   isClaudeUltrathinkPrompt,
   normalizeModelSlug,
 } from "@t3tools/shared/model";
-import { getProviderModelCapabilities } from "../../providerModels";
+import { getProviderModelCapabilities, keepsUnavailableModelOptions } from "../../providerModels";
 
 type ComposerProviderStateInput = {
   provider: ProviderDriverKind;
@@ -45,10 +45,10 @@ export function getComposerProviderState(input: ComposerProviderStateInput): Com
     promptInjectionState = "none",
     preservePlanAgent = false,
   } = input;
-  if (provider === "opencode") {
+  // A picked model the catalog no longer lists keeps the options picked with it.
+  if (keepsUnavailableModelOptions(provider)) {
     const normalizedModel = normalizeModelSlug(model, provider);
-    const modelIsInCatalog = models.some((candidate) => candidate.slug === normalizedModel);
-    if (!modelIsInCatalog) {
+    if (!models.some((candidate) => candidate.slug === normalizedModel)) {
       const preservedOptions = modelOptions?.filter(
         (option) => preservePlanAgent || option.id !== "agent" || option.value !== "plan",
       );

@@ -844,11 +844,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const selectedProvider: ProviderDriverKind =
     selectedProviderEntry?.driverKind ?? requestedDriverKind;
 
+  const threadStarted = threadShellHasStarted(props.activeThreadShell);
   const { modelOptions: composerModelOptions, selectedModel } = useEffectiveComposerModelState({
     threadRef: composerDraftTarget,
     providers: providerStatuses,
     selectedProvider,
     selectedInstanceId,
+    threadStarted,
     threadModelSelection: activeThreadModelSelection,
     projectModelSelection: activeProjectDefaultModelSelection,
     settings,
@@ -964,6 +966,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           settings,
           entry,
           entry.instanceId === selectedInstanceId ? selectedModelForPicker : null,
+          // The composer resolves to a hidden model only where a started conversation keeps its own.
+          { keepHiddenSelection: true },
         ),
       );
     }
@@ -986,7 +990,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const reserveContextWindowMeter = shouldReserveContextWindowMeter({
     meterEnabled: true,
     detailLoading: props.threadDetailLoading,
-    threadStarted: threadShellHasStarted(props.activeThreadShell),
+    threadStarted,
     providerReportsContextWindow: selectedProviderStatus
       ? selectedProviderStatus.reportsContextWindow === true
       : null,

@@ -14,6 +14,28 @@ const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],
 });
 const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
+const RUNTIME_MODEL_CATALOG_DRIVERS: ReadonlySet<string> = new Set([
+  "codex",
+  "grok",
+  "opencode",
+  "antigravity",
+]);
+
+/**
+ * These drivers read their models from the agent at runtime, so a refresh (a failed probe, another
+ * account's catalog) can omit the model a conversation picked: the pick holds, shown unavailable.
+ */
+export function hasRuntimeModelCatalog(driverKind: string | undefined): boolean {
+  return driverKind !== undefined && RUNTIME_MODEL_CATALOG_DRIVERS.has(driverKind);
+}
+
+/**
+ * Whether a picked model the catalog no longer lists keeps the options picked with it. Antigravity
+ * lists its default only as an alias, which a slug lookup would call missing.
+ */
+export function keepsUnavailableModelOptions(driverKind: string): boolean {
+  return driverKind !== "antigravity" && hasRuntimeModelCatalog(driverKind);
+}
 
 export function formatProviderDriverKindLabel(provider: ProviderDriverKind): string {
   return provider

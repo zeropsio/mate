@@ -58,12 +58,21 @@ export function useProviderModelSelect({
     (instanceId: ProviderInstanceId, model: string) => {
       if (!activeThread) return;
       // Model normalization and custom model lookup stay scoped to that exact instance; an
-      // unknown instance resolves no model, and the server remains authoritative too.
+      // unknown instance resolves no model, and the server remains authoritative too. The picker
+      // lists a model the catalog dropped, or one hidden since a started conversation picked it,
+      // only as the conversation's own (the composer keeps a hidden one only once started):
+      // picking it again keeps it.
       const resolvedModel = resolveAppModelSelectionForInstance(
         instanceId,
         settings,
         providerStatuses,
         model,
+        {
+          preserveUnavailableSelection: true,
+          preserveHiddenSelection:
+            activeThread.modelSelection.instanceId === instanceId &&
+            activeThread.modelSelection.model === model,
+        },
       );
       if (!resolvedModel) {
         scheduleComposerFocus();
