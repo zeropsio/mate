@@ -738,7 +738,7 @@ it("AP12: An unusable answer to a native question (empty, free text, several cho
 });
 
 // witness: apps/server/src/provider/acp/AntigravityProtocol.ts | input?.WorkingDirectory ?? → input?.Cwd ??
-it("AP13: A captured Antigravity command shows its command line, working directory, output and exit code under every native field name, and a nonzero exit stays a completed command, not a tool failure", () => {
+it("AP13: A captured Antigravity command shows its command line, working directory, output and exit code under every native field name, and a command that exits nonzero is a failed call, as under every other agent", () => {
   const initial = parseToolUpdate(commandStarted).toolCall;
   const completed = parseToolUpdate(commandCompleted).toolCall;
   expect(normalizeAntigravityToolCall(mergeToolCallState(initial, completed))).toMatchObject({
@@ -790,7 +790,7 @@ it("AP13: A captured Antigravity command shows its command line, working directo
   });
   expect(normalizeAntigravityToolCall(history.toolCall)).toMatchObject({
     kind: "execute",
-    status: "completed",
+    status: "failed",
     command: "test -f missing.txt",
     data: { item: { cwd: "/workspace", aggregatedOutput: "", exitCode: 1 } },
   });

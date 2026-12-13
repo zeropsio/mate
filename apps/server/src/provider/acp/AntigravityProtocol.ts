@@ -445,8 +445,15 @@ export function normalizeAntigravityToolCall(toolCall: AcpToolCallState): AcpToo
       ...(exitCode !== undefined ? { exitCode } : {}),
     };
   }
+  // agy reports run_command completed even when the shell exits non-zero.
+  const failedCommand =
+    kind === "execute" &&
+    toolCall.status === "completed" &&
+    exitCode !== undefined &&
+    exitCode !== 0;
   return {
     ...toolCall,
+    ...(failedCommand ? { status: "failed" as const } : {}),
     ...(kind !== undefined ? { kind } : {}),
     ...(command !== undefined ? { command } : {}),
     ...(asks
