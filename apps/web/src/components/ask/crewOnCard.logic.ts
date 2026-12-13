@@ -31,6 +31,7 @@ import type { CrewStartHeld } from "@t3tools/client-runtime/zerops/crew/crewRunS
 import { PROCESS_PRESS_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ChangeCardRun } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { ProcessCrew, ProcessMate } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { type WorkTitleRow, workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { ThreadId, ZeropsAgentId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 
@@ -874,6 +875,25 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
     ended: run.row ? ended : null,
     draft: run.row && over ? run.draft : null,
   };
+}
+
+/**
+ * What a task's card is called. Until a Draft holds its work, its own words (its Board task's
+ * title, else its goal's first words). Once the card wears a Draft's number it is that change, and
+ * named as every surface names it: by HQ's Work title on the change's own record (`workTitleOf`),
+ * its own words standing only until that record is read.
+ */
+export function crewTaskTitle(input: {
+  /** The task in its own words. */
+  readonly own: string;
+  /** The Draft whose number the card wears (`CrewOnCard.draft`); `null` for none. */
+  readonly draft: number | null;
+  /** That change's Work, as its own record says it; absent until it is read. */
+  readonly work: WorkTitleRow | null | undefined;
+}): string {
+  const { own, draft, work } = input;
+  if (draft === null || work == null || work.state === "unknown") return own;
+  return workTitleOf(draft, work);
 }
 
 /** Whether the crew's line has anything to open: its pieces, or what its report says of them. */

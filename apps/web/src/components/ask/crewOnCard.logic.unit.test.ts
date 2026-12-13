@@ -10,6 +10,7 @@ import {
   crewCardSheet,
   crewOnCard,
   withCrewPress,
+  crewTaskTitle,
 } from "./crewOnCard.logic";
 import {
   type CrewRunCard,
@@ -576,4 +577,16 @@ it("AK-MISSEDHOLD: A card whose start up next the crew dropped when its turn cam
     crewTaskCardHold([{ crewId: "docs", snapshot: missed }], "card-c", null),
     crewTaskCardHold([{ crewId: "docs", snapshot: crewSnapshotFixture() }], "card-c", null).kind,
   ]).toEqual([{ kind: "missed", crewId: "docs" }, "offer"]);
+});
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |   return workTitleOf(draft, work); →   return own;
+it("AK-TASKNAME: A crew task's card that wears a Draft's number is named as that change is named everywhere, by HQ's title for it, and keeps the task's own words until a Draft holds its work or while HQ's title is unread; breaks: an ended run's row and the Draft's card under it name one piece of work by two different titles", () => {
+  const own = "Put a credits line under the title";
+  const work = { title: "Credits on the start screen", state: "draft" };
+  expect([
+    crewTaskTitle({ own, draft: 30, work }),
+    crewTaskTitle({ own, draft: null, work: undefined }),
+    crewTaskTitle({ own, draft: 30, work: undefined }),
+    crewTaskTitle({ own, draft: 30, work: { title: "", state: "unknown" } }),
+  ]).toEqual([work.title, own, own, own]);
 });

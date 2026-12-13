@@ -25,6 +25,7 @@ import { type ReviewTarget, useOpenReview, useReviewShows } from "~/zerops/revie
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useMateAppId } from "~/zerops/useTaskSession";
+import { useWorkChange } from "~/zerops/useAppWork";
 import { useEnvironmentProjectRef } from "~/zerops/useZeropsFeeds";
 import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwners";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
@@ -47,6 +48,7 @@ import {
   crewCardSheet,
   crewOnCard,
   withCrewPress,
+  crewTaskTitle,
   isCrewOfferAct,
 } from "./crewOnCard.logic";
 import { type CrewTaskPanelRead, useCrewTaskPanelFeed } from "./crewTaskPanel";
@@ -96,7 +98,7 @@ export interface CrewRunCardTask {
  */
 export function CrewRunChangeCard({
   frame,
-  title,
+  title: own,
   task,
   taskWays,
   card,
@@ -121,6 +123,7 @@ export function CrewRunChangeCard({
 }: CrewRunCardActions & {
   /** Who the card names beside its crew (`useCrewTaskFrame`). */
   readonly frame: CrewTaskFrameRead;
+  /** The task in its own words, which name it until a Draft holds its work (`crewTaskTitle`). */
   readonly title: string;
   readonly task: CrewRunCardTask;
   /** Its Board task's press and ways, where it is that task's one card in its chapter. */
@@ -189,6 +192,10 @@ export function CrewRunChangeCard({
     ],
   );
   const crew = standing === null ? null : withCrewPress(standing, pressing, crewCommandKey);
+  // Wearing a Draft's number it is that change, named as the Draft's own card names it.
+  const draft = crew?.draft ?? null;
+  const work = useWorkChange(draft === null ? null : frame.appId, { number: draft ?? 0 });
+  const title = crewTaskTitle({ own, draft, work });
   const act = (pressed: CrewCardAct, from: HTMLElement | null) =>
     pressed.kind === "task"
       ? taskWays?.onWay(pressed.way)
