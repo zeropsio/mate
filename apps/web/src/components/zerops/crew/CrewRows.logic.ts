@@ -349,8 +349,10 @@ export function crewNeedActions(
       return handle === null
         ? []
         : [{ kind: "answer", ...labelled("answer", mateName), handle, taskId }];
-    case "nothing-planned": {
-      // The lead planned nothing: your words are its next turn, or the run ends as done or not.
+    case "nothing-planned":
+    case "finish-left": {
+      // The lead planned nothing, or could not finish: your words are its next turn, or the run
+      // ends as done or not.
       const run = crew.run;
       return handle === null || run === null
         ? []

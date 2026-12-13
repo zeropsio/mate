@@ -639,6 +639,8 @@ export function crewAskWords(
       return crewShowOnDevAsk(name);
     case "nothing-planned":
       return on(`${name} planned nothing`, "for");
+    case "finish-left":
+      return on(`${name} couldn't finish`, "on");
     // The digest names no agent or time: the Crew tab's row says them, with its switch.
     case "usage-limit":
       return on(`${name} can't go on: its agent's plan is used up`, "on");

@@ -833,6 +833,21 @@ it("CD178: The lead's wake to finish a run whose work all landed is never sent w
   expect([paused, resumed, w.turns("lead").length]).toEqual([2, 3, 4]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   if (!isFree(state, lead.handle)) return undefined; →   if (isFree(state, lead.handle)) return undefined;
+it("CD-FINISHLEFT: A run whose work all landed and whose lead ended its finish turn without finishing waits on the person: Needs you holds one row on the lead with its last words, while nothing else of the crew does; breaks: a lead whose finish was refused goes quiet and the run hangs with nothing on Needs you until someone stops it", () => {
+  const w = personAccepts("HUD");
+  builtAndLanded(w, 1);
+  w.run("lead");
+  const finishing = crewNeedsYou(w.state, w.now);
+  const lastWords = "I could not finish: the landed branch head moved.";
+  w.says("lead", lastWords);
+  w.end("lead");
+  expect([
+    finishing,
+    crewNeedsYou(w.state, w.now).map(({ kind, handle, text }) => ({ kind, handle, text })),
+  ]).toEqual([[], [{ kind: "finish-left", handle: "lead", text: lastWords }]]);
+});
+
 /** The lead's last words in the live run that sat on: its own piece refused, its read declined. */
 const COULD_NOT =
   "I couldn't verify the README's first heading because the read-only command was denied.";

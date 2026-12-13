@@ -250,6 +250,16 @@ it("CA-NOTHINGPLANNED: A run whose lead planned nothing, with nothing else under
   expect(standing.waits).toMatchObject({ kind: "idle", face: lead.handle, needId: idle.id });
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (running && leftUnfinished?.handle != null) → if (running && leftUnfinished?.handle == null)
+it("CA-FINISHLEFT: A run whose work all landed and whose lead did not finish it waits on the person at its lead with the lead's last words; breaks: the card says the lead finishes the run while its finish was refused and nothing moves", () => {
+  const left = need("finish-left", {
+    handle: lead.handle,
+    text: "The landed branch head moved.",
+  });
+  const standing = crewRunStanding(detail(crew([], [left])), run());
+  expect(standing.waits).toMatchObject({ kind: "unfinished", face: lead.handle, needId: left.id });
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | failure.need?.kind === "check-failed" ? "fails" : "stuck" → failure.need?.kind === "check-failed" ? "stuck" : "fails"
 it("CA28: A failing check with a way forward asks about the failed piece", () => {
   const piece = task(12, "checking");

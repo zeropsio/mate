@@ -173,6 +173,12 @@ export const CrewAttentionKind = Schema.Literals([
    */
   "nothing-planned",
   /**
+   * A running run with every piece landed and nothing else waiting on the person, after its lead
+   * was woken to finish it and did not (its finish refused, the landed work having moved): the
+   * lead's last words (`text`). The person tells the lead how to go on, or finishes or stops it.
+   */
+  "finish-left",
+  /**
    * A crewmate's agent refused its turn at the plan's usage limit (`limit` names the login and when
    * it lifts): its work waits, sent to no agent, until the person continues it on another agent or
    * once the limit lifts.

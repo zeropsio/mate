@@ -91,6 +91,11 @@ export default {
       group: "At work",
       label: "The crew stopped short: the lead's last words, tell it; Finish and Stop behind ···",
     },
+    {
+      id: "finish-left",
+      group: "At work",
+      label: "Every piece in, the lead's finish refused: its last words, Finish, Stop behind ···",
+    },
     { id: "near", group: "At work", label: "A limit at 80 %: it comes up, alone" },
     {
       id: "limit",

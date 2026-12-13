@@ -124,6 +124,7 @@ export default defineFlow(states, {
         words: "I couldn't read the code: my commands were declined, so I have no plan yet.",
       },
     }),
+    "finish-left": scene({ run: run("finishLeft") }),
     near: scene({ run: run("near") }),
     limit: scene({ run: run("limit") }),
     "ended-time": scene({ run: RUNS.pastTime }),

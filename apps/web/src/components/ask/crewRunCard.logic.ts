@@ -629,6 +629,12 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
             does: CREW_RUN_PRESS.finishLine,
           }
         : null;
+    // Every piece in with nothing asked: its lead finishes the run, or the reader does where no
+    // lead is at work on it (`finishIsReaders`).
+    const finishRun: CrewRunPressAction = {
+      kind: "command",
+      command: { _tag: "finish", runId: on.id },
+    };
     const waitPress = (): CrewRunPress | null => {
       if (waits === null) return null;
       switch (waits.kind) {
@@ -649,6 +655,13 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
         case "asks":
         case "idle":
           return null;
+        // Every piece is in and its lead did not finish: the finish is the reader's.
+        case "unfinished":
+          return press(
+            CREW_PROCESS_WORDS.finishRun,
+            CREW_PROCESS_WORDS.finishRunTip(mateName),
+            finishRun,
+          );
         // Let it, its row's first act; Not now stands beside it (`besidePress`).
         case "dev": {
           const [allow] = devActs();
@@ -706,12 +719,6 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
             : press(act.label, act.line, { kind: "command", command: act.command });
         }
       }
-    };
-    // Every piece in with nothing asked: its lead finishes the run, or the reader does where no
-    // lead is at work on it (`finishIsReaders`).
-    const finishRun: CrewRunPressAction = {
-      kind: "command",
-      command: { _tag: "finish", runId: on.id },
     };
     const allIn = phase === "running" && standing.allIn;
     const thePress =
@@ -830,7 +837,8 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
 
   /** The question, or the lead that planned nothing, that waits on this reader's reply. */
   function replyOf(): CrewRunReply | null {
-    if (waits?.kind !== "asks" && waits?.kind !== "idle") return null;
+    if (waits?.kind !== "asks" && waits?.kind !== "idle" && waits?.kind !== "unfinished")
+      return null;
     const need = crew?.attention.find((row) => row.id === waits.needId);
     if (need?.handle == null) return null;
     return { handle: need.handle, taskId: need.taskId, choices: need.choices ?? [] };

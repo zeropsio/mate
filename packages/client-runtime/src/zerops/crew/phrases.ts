@@ -748,6 +748,9 @@ export function crewNeedAct(
       return { phrase: `Help ${name}`, word: "Accept" };
     case "nothing-planned":
       return { phrase: `Tell ${name} what to do next`, word: "Reply" };
+    // Everything landed and the lead could not finish: the person finishes it, or tells the lead.
+    case "finish-left":
+      return { phrase: `Finish ${crewPossessive(name)} run`, word: "Reply" };
     // Its agent's plan is used up: where it is answered, its work goes on with another agent.
     case "usage-limit":
       return { phrase: `Continue ${crewPossessive(name)} work`, word: "Continue" };
@@ -819,6 +822,11 @@ export function crewNeedSentence(
       return row.text === null || row.text.trim() === ""
         ? "Planned nothing, and nothing else is happening."
         : `Planned nothing: ${clause(row.text)}`;
+    case "finish-left":
+      // The lead's own last words say why it did not finish.
+      return row.text === null || row.text.trim() === ""
+        ? "Everything is in, and the run waits for its finish."
+        : `Couldn't finish: ${clause(row.text)}`;
     case "show-on-dev": {
       const claim = crew.hosts.find((host) => host.host === row.host)?.claim;
       if (claim?.refusal === "missing-server")

@@ -421,6 +421,21 @@ export const CREW_RUN_CARD_STATES = {
       working: new Set(["lead"]),
     },
   ),
+  finishLeft: state(
+    "Every piece in, the lead's finish refused: its last words, Finish is the reader's",
+    crew({
+      board: tasks(pieces(1, 17, "landed")),
+      attention: [
+        row(
+          "finish-left",
+          "lead",
+          null,
+          "10:12",
+          "The landed work is no longer on appdev's branch, so I couldn't finish the run.",
+        ),
+      ],
+    }),
+  ),
   allInNoLead: state(
     "Every piece in, no lead: Finish is the reader's",
     crew({

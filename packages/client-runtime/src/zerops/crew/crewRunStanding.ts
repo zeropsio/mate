@@ -154,6 +154,8 @@ type WaitAbout =
   | { readonly kind: "asks"; readonly who: string }
   /** The lead planned nothing and nothing else moves the run: its last words wait on the reader. */
   | { readonly kind: "idle"; readonly who: string }
+  /** Every piece is in and the lead did not finish the run: its last words wait on the reader. */
+  | { readonly kind: "unfinished"; readonly who: string }
   /** A crewmate asks to show its work on the shared dev site; no piece needs to stand for it. */
   | { readonly kind: "dev"; readonly who: string }
   /** A builder at work with no crew port: its service's crew ports are all held. */
@@ -432,6 +434,8 @@ function waitWords(wait: WaitAbout): string {
       return `${wait.who} asks`;
     case "idle":
       return `${wait.who} planned nothing`;
+    case "unfinished":
+      return `${wait.who} couldn't finish`;
     case "dev":
       return crewShowOnDevAsk(wait.who);
     case "port":
@@ -858,6 +862,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   );
   // The lead planned nothing and nothing else moves the run: the reader tells it how to go on.
   const leftIdle = attention.find((need) => need.kind === "nothing-planned");
+  // Every piece is in and the lead's finish did not go: the reader finishes it, or tells the lead.
+  const leftUnfinished = attention.find((need) => need.kind === "finish-left");
   const asks = onPlan.filter(
     (piece) => piece.lane === "build" && (piece.kind === "asks" || piece.kind === "theirs"),
   );
@@ -923,6 +929,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       Number(builderQuestion !== undefined) +
       Number(leadAsks !== undefined) +
       Number(leftIdle !== undefined) +
+      Number(leftUnfinished !== undefined) +
       failures.length +
       Number(brokenCopy !== undefined) +
       Number(devAsk !== undefined) +
@@ -967,6 +974,11 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       return wait(
         { kind: "idle", who: nameOf(leftIdle.handle) },
         { face: leftIdle.handle, need: leftIdle },
+      );
+    if (running && leftUnfinished?.handle != null)
+      return wait(
+        { kind: "unfinished", who: nameOf(leftUnfinished.handle) },
+        { face: leftUnfinished.handle, need: leftUnfinished },
       );
     // So does an ask to show on the shared dev site: it lapses unanswered, a piece to review waits.
     if (running && devAsk !== undefined)
@@ -1027,6 +1039,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       say = `${nameOf(question.face)} asks: ${question.need.text.trim()}`;
     } else if (leftIdle?.handle != null && leftIdle.text != null) {
       say = `${nameOf(leftIdle.handle)} planned nothing: ${leftIdle.text.trim()}`;
+    } else if (leftUnfinished?.handle != null && leftUnfinished.text != null) {
+      say = `${nameOf(leftUnfinished.handle)} couldn't finish: ${leftUnfinished.text.trim()}`;
     } else if (failure !== undefined && snapshot !== null) {
       say = failedPieceWords(failure, snapshot, mateName, clock);
     } else if (brokenCopy !== undefined) {

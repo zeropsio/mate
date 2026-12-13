@@ -168,6 +168,27 @@ export const leftWithNothing = (
   return { lead, at: lead.lastEnd?.at ?? run.startedAt };
 };
 
+/**
+ * A running run whose planned work all landed (`allLanded`), and whose lead was woken to finish it
+ * and is free again without having finished it (its finish refused, the landed work having moved),
+ * or may be woken no more. Nothing finishes the run but the person, who reads the lead's last words
+ * and tells it how to go on, finishes it, or stops it with what landed kept and reported. The
+ * person's *Needs you* shows it only while nothing else of the crew waits on them (`crewNeedsYou`).
+ */
+export const leftUnfinished = (
+  state: CrewState,
+): { readonly lead: MemberRecord; readonly at: number } | undefined => {
+  const lead = leadOf(state);
+  const run = runningRun(state);
+  const done = allLanded(state);
+  if (lead === undefined || run === undefined || done === undefined) return undefined;
+  if (!isFree(state, lead.handle)) return undefined;
+  if (state.lead.woken[done.key] === undefined && run.leadWakes < LEAD_WAKES_MAX) {
+    return undefined;
+  }
+  return { lead, at: lead.lastEnd?.at ?? run.startedAt };
+};
+
 const nextWake = (
   state: CrewState,
   waitsOnPerson: boolean,
@@ -1654,7 +1675,7 @@ export const finishRun = (b: Builder, run: RunRecord): "finished" | "handing-bac
     throw wrongState(
       end.holding.length > 0
         ? `The crew still has work to finish: ${end.holding.map((entry) => entry.task).join(", ")}.`
-        : "The crew could not verify the branch heads for all its landed work.",
+        : "What the crew landed is no longer where it put it, so the run can't finish: stop it instead, and what landed is kept and reported.",
     );
   }
   clearDraftRows(b);
