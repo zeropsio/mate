@@ -3,6 +3,7 @@ import { ORG_PERSONA_TEMPLATES_MAX } from "@t3tools/shared/personaTemplates";
 import * as Schema from "effect/Schema";
 import {
   HqRemoteRefusalReason,
+  REMOTE_REFUSED_UNWORDED,
   remoteRefusalWords,
   HqGitEnvironmentRefusalReason,
   HqGitRequestRefusalReason,
@@ -620,7 +621,7 @@ const GIT_REQUEST_WORDS: Record<HqGitRequestRefusalReason, string> = {
   request_changed:
     "This request was already used for different settings. Close Git setup and start it again.",
 };
-const isRemoteRefusal = Schema.is(HqRemoteRefusalReason);
+const decodeRemoteReason = Schema.decodeSync(HqRemoteRefusalReason);
 const isGitEnvironmentRefusal = Schema.is(HqGitEnvironmentRefusalReason);
 const isGitRequestRefusal = Schema.is(HqGitRequestRefusalReason);
 
@@ -677,8 +678,14 @@ function refusalWords(refusal: Said): string | undefined {
     return creationUnresolvedWords(refusal.tag, refusal.services);
   if (refusal.zerops !== undefined)
     return zeropsRefusedWords(reason ?? refusal.code, refusal.zerops.words);
-  if (refusal.code === "remote_refused")
-    return isRemoteRefusal(reason) ? remoteRefusalWords(refusal.remote ?? { reason }) : undefined;
+  if (refusal.code === "remote_refused") {
+    // An open reason this build does not know has no words of its own: hqRefusalWords says it generally.
+    const remote =
+      refusal.remote ?? (reason === undefined ? undefined : { reason: decodeRemoteReason(reason) });
+    return remote === undefined || typeof remote.reason !== "string"
+      ? undefined
+      : remoteRefusalWords(remote);
+  }
   if (isGitRequestRefusal(reason)) return GIT_REQUEST_WORDS[reason];
   if (
     refusal.gitSetup &&
@@ -709,8 +716,7 @@ function refusalWords(refusal: Said): string | undefined {
 export function hqRefusalWords(refusal: Parameters<typeof knownRefusalWords>[0]): string {
   const words = knownRefusalWords(refusal);
   if (words !== undefined) return words;
-  if (refusal.code === "remote_refused")
-    return "Mate could not change this repository connection. Review its settings and try again.";
+  if (refusal.code === "remote_refused") return REMOTE_REFUSED_UNWORDED;
   if (refusal.gitSetup)
     return "Mate could not complete Git setup. Review the settings and try again.";
   return refusal.unworded ?? HQ_REFUSED_UNWORDED;

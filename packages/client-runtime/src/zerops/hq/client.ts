@@ -1478,7 +1478,7 @@ const WROTE_NOTHING_ZEROPS = "zerops_unanswered";
 /** HQ's code for a defect of its own (`500 internal`); asking again does not mend it. */
 const HQ_INTERNAL = "internal";
 
-const isRemoteRefusal = Schema.is(HqRemoteRefusal);
+const decodeRemoteRefusal = Schema.decodeUnknownOption(HqRemoteRefusal);
 const decodeRefusal = Schema.decodeUnknownOption(HqRefusal);
 
 /** What a call asked, where HQ's refusal of it has words of its own. */
@@ -1569,7 +1569,10 @@ async function errorOf(response: Response, { gitSetup, merge }: CallAsk): Promis
         gitSetup,
         tag: refusal?.tag,
         services: refusal?.services,
-        ...(isRemoteRefusal(body) ? { remote: body } : {}),
+        ...Option.match(decodeRemoteRefusal(body), {
+          onNone: () => ({}),
+          onSome: (remote) => ({ remote }),
+        }),
         ...(refusal?.zerops !== undefined ? { zerops: refusal.zerops } : {}),
       }),
   });

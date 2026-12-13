@@ -1,6 +1,7 @@
 /** Person-facing Git intents and safe, attributable HQ receipts. Candidate tokens are not intents. */
 import * as Schema from "effect/Schema";
 import { HqEnvironmentId } from "@t3tools/contracts";
+import { openLiterals, type UnknownWord } from "./openLiterals.ts";
 import {
   AddGitEnvironmentRequest,
   PreviewGitEnvironmentRequest,
@@ -13,8 +14,12 @@ import { HqGitBranch } from "./hqEnvironment.ts";
 import { HqDeliveryAnswer } from "./hqDeploys.ts";
 import { HqGitReleaseCut, HqGitReleasePreflight } from "./hqRelease.ts";
 
-/** Refusal reasons are shared with the copy owner so adding one requires a next step. */
-export const HqRemoteRefusalReason = Schema.Literals([
+/**
+ * Refusal reasons are shared with the copy owner so adding one requires a next step. The reason is
+ * open (mate-hq spec/conventions.md): one this client does not know reads as unknown and is said in
+ * general words, never failing the refusal that carries it.
+ */
+export const HqRemoteRefusalReason = openLiterals([
   "remote_taken",
   "no_key",
   "no_remote",
@@ -43,6 +48,7 @@ export const HqRemoteRefusalReason = Schema.Literals([
   "archived",
 ]);
 export type HqRemoteRefusalReason = typeof HqRemoteRefusalReason.Type;
+type KnownRemoteRefusalReason = Exclude<HqRemoteRefusalReason, UnknownWord>;
 export const HqGitEnvironmentRefusalReason = Schema.Literals([
   "forbidden",
   "app_not_found",
@@ -58,7 +64,8 @@ export const HqGitEnvironmentRefusalReason = Schema.Literals([
   "history_loss_confirmation_required",
 ]);
 export type HqGitEnvironmentRefusalReason = typeof HqGitEnvironmentRefusalReason.Type;
-export const HqGitProbeRefusalReason = Schema.Literals([
+/** Open as the remote's (mate-hq spec/conventions.md); HQ's message says the remedy. */
+export const HqGitProbeRefusalReason = openLiterals([
   "token_invalid",
   "rate_limited",
   "sso",
@@ -83,7 +90,11 @@ export const HqRemoteRefusal = Schema.Struct({
 });
 export type HqRemoteRefusal = typeof HqRemoteRefusal.Type;
 
-const REMOTE_WORDS: Record<HqRemoteRefusalReason, string> = {
+/** A remote refusal whose reason this client has no words for. */
+export const REMOTE_REFUSED_UNWORDED =
+  "Mate could not change this repository connection. Review its settings and try again.";
+
+const REMOTE_WORDS: Record<KnownRemoteRefusalReason, string> = {
   remote_taken:
     "This repository is already connected to another project. Disconnect it under Repositories on that project's page, or use another repository.",
   no_key:
@@ -139,7 +150,9 @@ export function remoteRefusalWords(
   if (refusal.reason === "in_use" && refusal.environments?.length) {
     return `Git environments ${refusal.environments.join(", ")} still use this connection. Remove them before disconnecting it.`;
   }
-  return REMOTE_WORDS[refusal.reason];
+  return typeof refusal.reason === "string"
+    ? REMOTE_WORDS[refusal.reason]
+    : REMOTE_REFUSED_UNWORDED;
 }
 
 const app = { orgId: Schema.String, appId: Schema.String, hqProjectId: Schema.String };

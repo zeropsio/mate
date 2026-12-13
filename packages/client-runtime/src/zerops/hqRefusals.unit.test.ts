@@ -1,4 +1,12 @@
 import { expect, it } from "vite-plus/test";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import {
+  HqGitProbeRefusalReason,
+  HqRemoteRefusal,
+  REMOTE_REFUSED_UNWORDED,
+  remoteRefusalWords,
+} from "@t3tools/shared/hqGitTargets";
 import { hqRefusalWords } from "./hq/refusals.ts";
 
 // witness: packages/client-runtime/src/zerops/hq/refusals.ts | client_outdated: "This page → client_old: "This page
@@ -9,4 +17,37 @@ it("ZV372: A write HQ refuses as a page's of an older version (client_outdated) 
   expect(hqRefusalWords({ code: "invalid", reason: undefined })).toBe(
     "HQ could not read this request, so nothing was done.",
   );
+});
+
+// witness: packages/shared/src/hqGitTargets.ts | export const HqRemoteRefusalReason = openLiterals([ → export const HqRemoteRefusalReason = Schema.Literals([
+it("ZV-OPENREMOTEREASON: A remote or probe refusal whose reason HQ added after this build decodes with the reason kept as unknown and the rest of the refusal intact, and is said in the general refusal words, as a known reason keeps its own; breaks: a new HQ refusal reason drops the refusal's repository and environments, or reads as a bare code", () => {
+  const decoded = Schema.decodeUnknownOption(HqRemoteRefusal)({
+    code: "remote_refused",
+    reason: "invented_reason",
+    repository: "api",
+    environments: ["stage"],
+  });
+  expect(decoded).toEqual(
+    Option.some({
+      code: "remote_refused",
+      reason: { unknown: "invented_reason" },
+      repository: "api",
+      environments: ["stage"],
+    }),
+  );
+  const remote = Option.getOrThrow(decoded);
+  expect(remoteRefusalWords(remote)).toBe(REMOTE_REFUSED_UNWORDED);
+  expect(hqRefusalWords({ code: "remote_refused", reason: "invented_reason", remote })).toBe(
+    REMOTE_REFUSED_UNWORDED,
+  );
+  expect(hqRefusalWords({ code: "remote_refused", reason: "invented_reason" })).toBe(
+    REMOTE_REFUSED_UNWORDED,
+  );
+  expect(hqRefusalWords({ code: "remote_refused", reason: "bad_branch" })).toBe(
+    "This branch name is not valid. Enter a valid Git branch name.",
+  );
+  expect(Schema.decodeUnknownSync(HqGitProbeRefusalReason)("invented_reason")).toEqual({
+    unknown: "invented_reason",
+  });
+  expect(Schema.decodeUnknownSync(HqGitProbeRefusalReason)("sso")).toBe("sso");
 });
