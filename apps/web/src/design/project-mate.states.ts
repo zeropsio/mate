@@ -7,6 +7,10 @@ export default {
     { id: "mateweb-mate-dax", label: "Mate Web: Dax's work stopped, an admin's page" },
     { id: "mateweb-developer-mate-dax", label: "Mate Web: Dax as a Developer sees it" },
     { id: "p2git-mate-move-stopped", label: "p2-git · Git: its move stopped, End and Continue" },
+    {
+      id: "mateweb-mate-dax-observe-stopped",
+      label: "Mate Web: Dax handed over, Observe stopped until started again",
+    },
     { id: "mateweb-mate-dax-rolled-back", label: "Mate Web: Dax's update rolled back" },
     {
       id: "mateweb-mate-dax-update-held",

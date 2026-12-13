@@ -73,6 +73,19 @@ export function ObserveLineBody(props: {
   if (!props.available) return <span className="text-muted-foreground">Unavailable here</span>;
   if (metadata.state === "known") {
     const { value, stale } = metadata;
+    if (value.stopped !== undefined) {
+      // HQ ended Observe and nobody started it again; the press records it afresh as the owner.
+      return (
+        <span data-observe-credential="stopped">
+          {value.stopped === "owner_changed"
+            ? "Observe stopped when the Mate changed owner"
+            : "Observe stopped for a reason this page can't name"}
+          {stale ? " · last known" : ""}
+          {action("Start Observe again")}
+          {refused}
+        </span>
+      );
+    }
     if (!value.authorized) {
       return (
         <span data-observe-credential="none">

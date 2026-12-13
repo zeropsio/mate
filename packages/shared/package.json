@@ -503,6 +503,10 @@
     "./hqGitTargets": {
       "types": "./src/hqGitTargets.ts",
       "import": "./src/hqGitTargets.ts"
+    },
+    "./openLiterals": {
+      "types": "./src/openLiterals.ts",
+      "import": "./src/openLiterals.ts"
     }
   },
   "scripts": {

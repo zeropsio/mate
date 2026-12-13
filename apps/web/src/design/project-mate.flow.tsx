@@ -112,7 +112,11 @@ export function MateFlowView({ record }: { readonly record: MatePageRecord }) {
               state={{
                 metadata: {
                   state: "known",
-                  value: { authorized: true, userId: "jonah", expiresAt: "2026-12-19T10:00:00Z" },
+                  value: record.observe ?? {
+                    authorized: true,
+                    userId: "jonah",
+                    expiresAt: "2026-12-19T10:00:00Z",
+                  },
                   stale: false,
                 },
               }}

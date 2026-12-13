@@ -11,7 +11,8 @@ type Metadata = ObserveCredentialRead["metadata"];
 
 /**
  * Only the Mate's own person (HQ's `mine`), on a current read that says not authorized, once a
- * session: a last known state or a colleague's Mate never records anybody by itself.
+ * session: a last known state or a colleague's Mate never records anybody by itself. Observe HQ
+ * stopped (an owner change) is started again only by a press, so the person learns it stopped.
  */
 export function authorizesObserveByItself(input: {
   readonly mine: boolean | undefined;
@@ -25,6 +26,7 @@ export function authorizesObserveByItself(input: {
     !input.asked &&
     metadata.state === "known" &&
     !metadata.value.authorized &&
+    metadata.value.stopped === undefined &&
     !metadata.stale
   );
 }

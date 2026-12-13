@@ -6,6 +6,7 @@
  */
 import type { DevWorkRead } from "@t3tools/client-runtime/data/devWork";
 import type { MateCardState } from "@t3tools/client-runtime/data/mateCard";
+import type { ObserveCredentialRead } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 
 import type { MateVersionRow } from "~/components/settingsNext/mates/mateLead.logic";
@@ -31,6 +32,8 @@ export interface MatePageRecord {
   readonly reached: boolean;
   /** Its stopped operation's line, drawn in its alert with HQ's End and Continue. */
   readonly operation?: string;
+  /** Observe as HQ's metadata answers it; absent: authorized, read as Jonah. */
+  readonly observe?: Extract<ObserveCredentialRead["metadata"], { state: "known" }>["value"];
 }
 
 const RUNNING: MateCardState = {
@@ -98,11 +101,17 @@ export type MatePageRecordKey =
   | "p2many-mate-bea"
   | "mateweb-mate-dax-rolled-back"
   | "mateweb-mate-dax-update-held"
-  | "p2git-mate-move-stopped";
+  | "p2git-mate-move-stopped"
+  | "mateweb-mate-dax-observe-stopped";
 
 export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRecord>> = {
   "mateweb-mate-dax": dax,
   "mateweb-developer-mate-dax": { ...dax, menu: ["stop"], held: [] },
+  // Jan handed Dax over: HQ ended Observe (stopped: owner_changed) until someone starts it again.
+  "mateweb-mate-dax-observe-stopped": {
+    ...dax,
+    observe: { authorized: false, userId: null, expiresAt: null, stopped: "owner_changed" },
+  },
   // A move HQ stopped when the maker's Zerops sign-in ran out: its alert offers End and Continue.
   "p2git-mate-move-stopped": {
     ...dax,
