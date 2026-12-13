@@ -212,7 +212,9 @@ function serializeChildren(node: Node): string {
 
 function serializeNode(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) {
-    const text = node.textContent ?? "";
+    let text = node.textContent ?? "";
+    // A <br> already wrote the line ending the renderer puts after it.
+    if (node.previousSibling?.nodeName === "BR") text = text.replace(/^\n/, "");
     // Inter-block formatting whitespace from the renderer collapses to a
     // newline; real inline whitespace passes through untouched.
     if (text.includes("\n") && text.trim().length === 0) return "\n";
@@ -243,6 +245,8 @@ function serializeNode(node: Node): string {
       return serializeCodeBlock(element);
     case "CODE": {
       const content = element.textContent ?? "";
+      // A range ending just before inline code clones it empty: no stray "``".
+      if (!content) return "";
       return isBlockCodeElement(element, content) ? content : wrapInlineCode(content);
     }
     case "STRONG":
@@ -299,6 +303,43 @@ export function serializeTableElementToMarkdown(table: Element): string {
   return serializeTable(table).trim();
 }
 
+const CSV_CELL_BLOCK_TAGS = new Set([
+  "BLOCKQUOTE",
+  "DIV",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "LI",
+  "OL",
+  "P",
+  "PRE",
+  "UL",
+]);
+
+/** A cell's shown text: a line break or block edge is a space, hidden helpers are left out. */
+function csvCellText(node: Node): string {
+  let text = "";
+  for (const child of node.childNodes) {
+    if (child.nodeType === Node.TEXT_NODE) {
+      text += child.textContent ?? "";
+      continue;
+    }
+    if (child.nodeType !== Node.ELEMENT_NODE) continue;
+    const element = child as Element;
+    if (isSkippedElement(element) && !element.hasAttribute("data-markdown-copy")) continue;
+    if (element.tagName === "BR") {
+      text += " ";
+      continue;
+    }
+    const edge = CSV_CELL_BLOCK_TAGS.has(element.tagName) ? " " : "";
+    text += `${edge}${csvCellText(element)}${edge}`;
+  }
+  return text;
+}
+
 function csvCell(value: string): string {
   const normalized = value.replace(/\s+/g, " ").trim();
   return /[",\n]/.test(normalized) ? `"${normalized.replaceAll('"', '""')}"` : normalized;
@@ -312,7 +353,7 @@ export function serializeTableElementToCsv(table: Element): string {
       (cell) => cell.tagName === "TH" || cell.tagName === "TD",
     );
     if (cells.length === 0) continue;
-    lines.push(cells.map((cell) => csvCell(cell.textContent ?? "")).join(","));
+    lines.push(cells.map((cell) => csvCell(csvCellText(cell))).join(","));
   }
   return lines.join("\n");
 }
@@ -333,13 +374,33 @@ function sanitizedHtmlFrom(container: Element): string {
   return `<meta charset="utf-8">${container.innerHTML}`;
 }
 
+const TABLE_CONTAINERS = new Set(["TABLE", "THEAD", "TBODY", "TFOOT", "TR"]);
+
 function isList(node: Node): node is HTMLOListElement | HTMLUListElement {
   return node instanceof Element && (node.tagName === "OL" || node.tagName === "UL");
 }
 
+/** The list, or the table parts up to the table, that a range inside them clones without. */
+function enclosingWrappers(node: Node): Element[] {
+  if (isList(node)) return [node];
+  if (!(node instanceof Element) || !TABLE_CONTAINERS.has(node.tagName)) return [];
+  const wrappers: Element[] = [];
+  for (let current: Element | null = node; current; current = current.parentElement) {
+    if (!TABLE_CONTAINERS.has(current.tagName)) return [];
+    wrappers.push(current);
+    if (current.tagName === "TABLE") return wrappers;
+  }
+  return [];
+}
+
+const hasTableContent = (element: Element): boolean =>
+  Boolean(element.textContent?.trim()) ||
+  element.querySelector("img, [data-markdown-copy], input") !== null;
+
 /**
- * The list item (or list) an endpoint sits at the very edge of: the range clones it as an empty
- * wrapper at any nesting depth, so the copy would start or end with a bare marker.
+ * The list item (or list), or the table cell (or row), an endpoint sits at the very edge of: the
+ * range clones it as an empty wrapper at any nesting depth, so the copy would start or end with a
+ * bare marker or an empty row.
  */
 function emptyListBoundary(
   ancestor: Node,
@@ -369,6 +430,13 @@ function emptyListBoundary(
       boundary = node;
     } else if (boundary && isList(node)) {
       boundary = node;
+    } else if (
+      node instanceof Element &&
+      ((node.tagName === "TD" || node.tagName === "TH") && node.parentElement?.tagName === "TR"
+        ? hasTableContent(node)
+        : TABLE_CONTAINERS.has(node.tagName) && (boundary !== null || hasTableContent(node)))
+    ) {
+      boundary = node;
     }
     remaining = next(node);
     node = node.parentNode;
@@ -377,9 +445,9 @@ function emptyListBoundary(
 }
 
 /**
- * Clones the selection and restores the markers shown for its copied list items: items copied
- * within one list clone without their list, and a list cloned from a later item would renumber
- * from its start.
+ * Clones the selection and restores the markers shown for its copied list items and the table
+ * around its copied cells: items copied within one list, or cells within one table, clone without
+ * their list or table, and a list cloned from a later item would renumber from its start.
  */
 function cloneWithListMarkers(range: Range, container: Element): void {
   const start = emptyListBoundary(
@@ -400,23 +468,29 @@ function cloneWithListMarkers(range: Range, container: Element): void {
     if (end) range.setEndBefore(end);
   }
   const ancestor = range.commonAncestorContainer;
-  const withinList = isList(ancestor);
+  const wrappers = enclosingWrappers(ancestor);
   container.appendChild(range.cloneContents());
-  if (withinList) {
-    const list = ancestor.cloneNode(false) as Element;
-    list.append(...container.childNodes);
-    container.replaceChildren(list);
+  for (const wrapper of wrappers) {
+    const copy = wrapper.cloneNode(false) as Element;
+    copy.append(...container.childNodes);
+    container.replaceChildren(copy);
   }
   // The start's ancestors below the cloned top clone as the fragment's first-child chain.
-  const top = withinList ? ancestor.parentNode : ancestor;
+  const top = wrappers.at(-1)?.parentNode ?? ancestor;
   const chain: Node[] = [];
   for (let node: Node | null = range.startContainer; node && node !== top; node = node.parentNode) {
     chain.unshift(node);
   }
   let clone: Node | null = container;
+  // A row copied from mid-row lacks its earlier cells; padding waits so the chain walk stays intact.
+  const rowPadding: Array<[Element, Element]> = [];
   for (const [depth, source] of chain.entries()) {
     clone = clone?.firstChild ?? null;
     if (!(clone instanceof Element) || !(source instanceof Element)) continue;
+    const firstCopied = chain[depth + 1] ?? source.childNodes[range.startOffset];
+    if (source.tagName === "TR" && firstCopied instanceof Element) {
+      rowPadding.push([clone, firstCopied]);
+    }
     if (source.tagName === "LI" && clone.tagName === "LI") {
       const task = source.querySelector(LIST_ITEM_TASK);
       if (task && !clone.querySelector(LIST_ITEM_TASK)) {
@@ -425,9 +499,7 @@ function cloneWithListMarkers(range: Range, container: Element): void {
       }
       continue;
     }
-    if (source.tagName !== "OL") continue;
-    const firstCopied = chain[depth + 1] ?? source.childNodes[range.startOffset];
-    if (!firstCopied) continue;
+    if (source.tagName !== "OL" || !firstCopied) continue;
     const shown = numberedListItems(source).find(
       ({ item }) =>
         item === firstCopied ||
@@ -437,6 +509,18 @@ function cloneWithListMarkers(range: Range, container: Element): void {
     if (shown && cloned && shown.number !== cloned.number) {
       clone.setAttribute("start", String(shown.number));
     }
+  }
+  for (const [row, firstCell] of rowPadding) {
+    const table = row.closest("table");
+    if (!table || table.querySelectorAll(":scope > tr, :scope > * > tr").length < 2) continue;
+    for (let cell = firstCell.previousElementSibling; cell; cell = cell.previousElementSibling) {
+      row.prepend(cell.cloneNode(false));
+    }
+  }
+  // Text inside one cell copies as that text, not as a one-cell table.
+  if (wrappers.at(-1)?.tagName === "TABLE") {
+    const cells = container.querySelectorAll("th, td");
+    if (cells.length === 1) container.replaceChildren(...cells[0]!.childNodes);
   }
 }
 
