@@ -89,6 +89,40 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
   ("Setup files") among them, in the lane of its standing with the same presses. A surface that
   shows fewer (the application menu lists code changes alone) narrows at its own place.
 
+### One draft
+
+A Mate's **Drafts** setting (its How it works, `ServerSettings.drafts`) chooses between **Step by
+step**, the default and exactly the stream below this section, and **One draft**. One draft changes
+two things only: an ask of a conversation that holds a Draft's branch is told to go on there and
+open no new Draft (one line in its `<zerops-where>`; a task's run and its chapter never hear it, so a
+task opens its own), and the stream draws the Draft as below. Nothing detects same or different
+work, nothing refuses or guards, HQ's change model, offers and Mode stay as they are, and a second
+Draft the Mate opens anyway shows as usual.
+
+- **The reply head.** The author's newest reply that saved a ready Draft carries it on its head:
+  who answered and the run, then **#N** (its tooltip: Saved in commit <sha>, the commit this reply
+  saved), and on the right **▷ Try** and **Accept ▾**. Try opens the Draft's dev copy in the side
+  panel's browser beside the chat; nothing starts a Preview by itself. Accept's main press is HQ's
+  first offer (HQ orders Accept and Accept and merge by the reader's Mode); ▾ holds Accept for
+  review, Accept and merge, and Merge and release…, which asks first: it merges #N, then releases
+  everything merged by then.
+- **Accept decides the save it stands on.** Accept stands on the head only while HQ's current
+  revision of the Draft is the one this reply saved. After a newer save elsewhere the head keeps #N
+  and Try, and Accept is in the card under the turn.
+- **Older replies** of the same Draft keep only #N. The reply's words name the Draft plainly (no
+  chip), there is no Try line, part tile or callout under them: the head is the one press.
+- **After Accept** the head's slot is empty: the card under that turn carries the steps, a person's
+  Merge and any failure, and a merged and live change folds to one line, **Merged #N · Live**.
+- **Anyone else** (a colleague's Draft, a first version waiting on its build, a failure, accepted
+  work) sees the card as before.
+- **Parallel work.** A new conversation or a task gets its own #N from HQ's opening; each Draft's
+  newest reply carries its own head. The way back to another is the Mate pill.
+- **Phone.** The same head, compact (Accept says its verb, the menu the whole line); the side panel
+  opens as a full-screen sheet.
+- **One owner each.** The head is drawn from the same cached HQ change read as the card, by one
+  pure decision (author, ready, an Accept offered, the saved revision current); nothing else holds
+  its state.
+
 ## 5. Surfaces
 
 - **Pill**: Mate · Board · Project · Release. The top bar belongs to the Mate you are in; the side

@@ -18,6 +18,13 @@ import { MoneyRow } from "~/components/ui/money";
 import { PageHeader } from "~/components/ui/page-header";
 import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Spinner } from "~/components/ui/spinner";
 import { StatePill } from "~/components/ui/status-mark";
@@ -65,7 +72,26 @@ export interface MateHowItWorksAnswers {
   /** Whether this tab reaches the Mate: a Mate not reached opens none of its pages. */
   readonly connected: boolean;
   readonly open: (page: MateSubPage) => ReactElement;
+  /** Its drafts setting (`ServerSettings.drafts`) and its change; unread while undefined. */
+  readonly drafts?:
+    | {
+        readonly value: keyof typeof MATE_DRAFTS_WORDS;
+        readonly choose: (value: keyof typeof MATE_DRAFTS_WORDS) => void;
+      }
+    | undefined;
 }
+
+/** The Mate's drafts setting in the person's words (product.md, One draft). */
+export const MATE_DRAFTS_WORDS = {
+  "step-by-step": {
+    label: "Step by step",
+    line: "Each reply shows its Draft's card and steps",
+  },
+  "one-draft": {
+    label: "One draft",
+    line: "A conversation's asks go on with its open Draft; replies show only its head",
+  },
+} as const;
 
 /** Where the Mate runs: its own Zerops project's services and cost, its reach on Stage and Production, and its version. */
 export interface MateWhereItRuns {
@@ -321,6 +347,7 @@ export function MateHowItWorks({
   vault,
   connected,
   open,
+  drafts,
 }: MateHowItWorksAnswers) {
   const rows: ReadonlyArray<{
     readonly id: MateSubPage | "unreached";
@@ -364,6 +391,33 @@ export function MateHowItWorks({
     <Section title="How it works">
       <Card size="rows">
         <List>
+          {!connected || drafts === undefined ? null : (
+            <Row
+              data-mate-drafts={drafts.value}
+              line={MATE_DRAFTS_WORDS[drafts.value].line}
+              meta={
+                <Select
+                  value={drafts.value}
+                  onValueChange={(value) => {
+                    if (value === "step-by-step" || value === "one-draft") drafts.choose(value);
+                  }}
+                >
+                  <SelectTrigger aria-label="Drafts" size="sm">
+                    <SelectValue>{MATE_DRAFTS_WORDS[drafts.value].label}</SelectValue>
+                  </SelectTrigger>
+                  <SelectPopup>
+                    {(["step-by-step", "one-draft"] as const).map((value) => (
+                      <SelectItem key={value} value={value}>
+                        {MATE_DRAFTS_WORDS[value].label}
+                      </SelectItem>
+                    ))}
+                  </SelectPopup>
+                </Select>
+              }
+              size="sm"
+              title="Drafts"
+            />
+          )}
           {rows.map(({ id, line, opens }) => (
             <Row
               key={id}

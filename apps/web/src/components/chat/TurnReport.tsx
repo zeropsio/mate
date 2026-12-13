@@ -594,9 +594,11 @@ function Report({
   const now = facts ?? read;
   const rows = useMemo(() => resultRows(outcome, now), [now, outcome]);
   // What it left running outside any change, as parts: a part a change runs on is its card's.
+  // Where the reply's head carries its Draft, the parts it ran on are the Draft's, said by Try.
+  const headed = rows.some((row) => row.change?.head !== undefined);
   const services = useMemo(
     () =>
-      part === "work"
+      part === "work" || headed
         ? []
         : rows.flatMap((row): ReadonlyArray<TurnService> =>
             row.service === undefined || row.change !== undefined || isBox(row) || isWrong(row)
@@ -611,7 +613,7 @@ function Report({
                   },
                 ],
           ),
-    [part, rows],
+    [headed, part, rows],
   );
   const parts = useProjection(
     turnPartsOf,
@@ -651,7 +653,11 @@ function Report({
   // Arriving while the person watched, it rises once and drops its rise as it ends: a part that
   // turns up later is simply there.
   const [rising, setRising] = useState(settling);
-  const works = part === "said" ? [] : rows.filter((row) => row.change !== undefined);
+  // A Draft its reply's head decides draws no card: the head is its control until Accept.
+  const works =
+    part === "said"
+      ? []
+      : rows.filter((row) => row.change !== undefined && row.change.head?.decides !== true);
   const said = part === "work" ? [] : rows.filter((row) => row.change === undefined);
   const boxes = said.filter(isBox);
   const wrong = said.filter((row) => !isBox(row) && isWrong(row));

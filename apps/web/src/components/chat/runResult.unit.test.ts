@@ -16,6 +16,7 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { EnvironmentId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
+import { revisionKey } from "@t3tools/client-runtime/zerops/model";
 import { handedChanges } from "../../design/handed-work.fixtures";
 import type { OutcomeModel } from "./conversation.logic";
 import {
@@ -389,4 +390,36 @@ it("CS-POOLASLEEP: A dev pool a run left running that has since gone to sleep st
   expect(asleep).toMatchObject({ mark: "asleep", words: "Asleep", action: null, url: null });
   const [broken] = resultRows(outcome, stopped(false)).filter((row) => row.service === "webpool");
   expect(broken).toMatchObject({ group: "broken", action: { kind: "fix" } });
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts |     if (facts.oneDraft !== true) return [row]; →     if (facts.oneDraft === true) return [row];
+it("CS-ONEDRAFT-HEAD: Under a One draft Mate the author's ready Draft rides its reply's head, whose Accept decides only while HQ's revision is the one that reply saved, and a Step by step Mate's reply keeps its card as on main; breaks: a Step by step Mate loses its card, or an older reply's head accepts a later revision", () => {
+  const revision = { heads: { web: "b".repeat(40) }, text: "phone taps", state: "ready" as const };
+  const record = {
+    ...navigationStandingLiteral(2, "Phone taps", standingLiterals.readyAcceptFirst),
+    authorUserId: "ada",
+    revision,
+  };
+  // The author comes from the detail HQ answers for the Drafts a conversation shows.
+  const read = handedOf([record], [{ ...changeDetailLiteral(record), revision }]);
+  const saved = revisionKey(revision.heads, revision.text);
+  const head = (oneDraft: boolean, own: string) =>
+    resultRows(
+      {
+        live: [],
+        created: [],
+        notDone: [],
+        planLeft: [],
+        changes: [],
+        activity: [],
+        later: { services: [], tasks: [], pages: [], views: [], files: [], answered: false },
+        cards: [{ number: 2, revision: own }],
+      } as unknown as OutcomeModel,
+      { changes: read, ...(oneDraft ? { oneDraft: true as const } : {}) },
+    ).flatMap((row) => (row.change?.head === undefined ? [] : [row.change.head]));
+  expect({
+    stepByStep: head(false, saved),
+    current: head(true, saved).map(({ offer, decides }) => [offer, decides]),
+    older: head(true, revisionKey(revision.heads, "earlier")).map(({ decides }) => decides),
+  }).toEqual({ stepByStep: [], current: [["accept", true]], older: [false] });
 });

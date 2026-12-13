@@ -432,6 +432,8 @@ interface CellEvidence {
     | undefined;
   readonly address?: string | undefined;
   readonly rebuilding?: boolean | undefined;
+  /** A running Accept that merges and then releases (HQ's note "then puts live", Merge and release). */
+  readonly goesLive?: boolean | undefined;
   /** The repository whose `main` moved under the accepted version's check (HQ's standing `repo`). */
   readonly moved?: string | undefined;
   readonly taken?: boolean | undefined;
@@ -544,8 +546,16 @@ export const WORK_CELLS = {
           : `${mate} checks the accepted version with a clean build.`) +
         " Main is untouched until you merge.",
     ),
-  C2: ({ progress }) =>
-    running(`${checking(progress)} · then it merges`, "When the check passes it merges into main."),
+  C2: ({ progress, goesLive }) =>
+    goesLive === true
+      ? running(
+          `${checking(progress)} · then it merges and releases`,
+          "When the check passes it merges into main, then releases everything merged by then.",
+        )
+      : running(
+          `${checking(progress)} · then it merges`,
+          "When the check passes it merges into main.",
+        ),
   C3: ({ actor, acceptance, at, canMerge }) => {
     const text = quiet(
       actor === undefined ? checked : `accepted by ${actor}${at === undefined ? "" : ` ${at}`}`,

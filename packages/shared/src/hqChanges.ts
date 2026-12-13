@@ -431,7 +431,8 @@ const UnrecognizedStanding = Schema.Struct({ kind: Schema.String }).pipe(
   ),
 );
 
-const AcceptanceNote = Schema.optionalKey(Schema.Literal("then merges"));
+// The Accept's wish past its check: `merge` reads then merges, `live` (Merge and release) then puts live.
+const AcceptanceNote = Schema.optionalKey(Schema.Literals(["then merges", "then puts live"]));
 const HqChangeNotice = Schema.Literals(["waiting", "taken"]);
 export type HqChangeNotice = typeof HqChangeNotice.Type;
 const Notice = Schema.optionalKey(HqChangeNotice);
@@ -1431,7 +1432,8 @@ export interface ChangeVersionPin {
   readonly expectedVersion: number;
 }
 
-export type AcceptChangeWish = "change" | "merge";
+/** live: Merge and release (HQ's Accept wish `live`: merges, then releases what main holds). */
+export type AcceptChangeWish = "change" | "merge" | "live";
 export type AcceptChangePin = ChangeRevisionPin & { readonly wish?: AcceptChangeWish };
 export type StopBuildPin = { readonly buildId: string } & (ChangeRevisionPin | ChangeVersionPin);
 /** A code change merges its Accepted version; a recipe change its reviewed head. */

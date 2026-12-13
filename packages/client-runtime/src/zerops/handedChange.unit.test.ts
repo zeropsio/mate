@@ -4,6 +4,7 @@ import {
   changeRefusalNotice,
   changesLeftIn,
   handedChangeOfCall,
+  revisionKey,
   refusedChangeOfCall,
 } from "./model/handedChange.ts";
 import { collectZeropsCalls } from "./model/calls.ts";
@@ -31,7 +32,7 @@ it("ZV217: The change a call hands the person is the one zcp's answer to its ope
       completed: over.completed ?? true,
       resultText,
     });
-  const seven = { number: 7 };
+  const seven = { number: 7, appId: "app-1" };
   expect(call("open-change", answer(7))).toEqual(seven);
   expect(call("describe-change", answer(7))).toEqual(seven);
   expect(call("open-change", answer(7, "app-1/7/extra"))).toBeNull();
@@ -253,7 +254,7 @@ it("ZV246: A later handover settles a draft refusal in the same turn when its se
       settled.genericCalls.map((call) =>
         handedChangeOfCall({ ...call, completed: call.status === "completed" }),
       ),
-    ).toEqual([{ number: 7 }]);
+    ).toEqual([{ number: 7, appId: "app-1" }]);
   }
   expect(notices(project([conflictingBranch, opened]))).toEqual([["op:h", reason]]);
   expect(
@@ -483,4 +484,31 @@ it("ZV-PUSHEDDRAFT: A refused hand-over that names no Draft, and no hand-over na
   ]);
   expect(works([pushTo("push", 40), pushTo("again", 41), refused])).toEqual([undefined]);
   expect(works([refused])).toEqual([undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts |       ? (readRecord(handover.answer.description) ?? handover.answer) →       ? handover.answer
+it("ZV-HANDOVER-REVISION: a One draft handover hands HQ's whole revision it saved, heads and words, also from open-change whose describe answer is nested under description; breaks: the reply's head holds no saved head or revision and its Accept would take whatever HQ takes next", () => {
+  const head = "a".repeat(40);
+  const revision = { heads: { web: head, api: "b".repeat(40) }, text: "words-1", state: "draft" };
+  const base = JSON.parse(answer(7)) as Record<string, unknown>;
+  const described = handedChangeOfCall({
+    toolName: "zerops_workflow",
+    input: { action: "describe-change" },
+    completed: true,
+    resultText: JSON.stringify({ ...base, head, revision }),
+  });
+  const want = {
+    number: 7,
+    appId: "app-1",
+    head,
+    revision: revisionKey(revision.heads, "words-1"),
+  };
+  expect(described).toEqual(want);
+  const opened = handedChangeOfCall({
+    toolName: "zerops_workflow",
+    input: { action: "open-change" },
+    completed: true,
+    resultText: JSON.stringify({ ...base, description: { ...base, head, revision } }),
+  });
+  expect(opened).toEqual(want);
 });

@@ -24,10 +24,13 @@ const NO_MARK = Atom.make<DraftMark | undefined>(undefined);
 export function DraftChip({
   appId,
   draft,
+  saved,
 }: {
   /** The application the Draft is a change of; none while the conversation's Mate is unread. */
   readonly appId: string | undefined;
   readonly draft: TurnDraft;
+  /** On a reply head: what the reply saved ("Saved in commit …"), said as its tooltip. */
+  readonly saved?: string | undefined;
 }) {
   const orgId = useAccountOrgId();
   const openReview = useOpenReview();
@@ -37,7 +40,8 @@ export function DraftChip({
     orgId === null || appId === undefined ? null : { orgId, appId, number },
     NO_MARK,
   );
-  const said = `${WORK_CARD_WORDS.number(number)}${mark === undefined ? "" : ` ${mark.title}`}`;
+  const titled = `${WORK_CARD_WORDS.number(number)}${mark === undefined ? "" : ` ${mark.title}`}`;
+  const said = saved === undefined ? titled : `${titled} · ${saved}`;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -72,7 +76,7 @@ export function DraftChip({
           {WORK_CARD_WORDS.number(number)}
         </Chip>
       </TooltipTrigger>
-      <TooltipPopup>{said}</TooltipPopup>
+      <TooltipPopup>{saved ?? said}</TooltipPopup>
     </Tooltip>
   );
 }

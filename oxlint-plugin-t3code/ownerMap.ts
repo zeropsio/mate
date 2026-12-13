@@ -219,7 +219,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "work state words",
     owner: [`${RUNTIME}/work/workStep.ts`, `${RUNTIME}/phaseWords.ts`],
-    answer: ["workStep", "WORK_CELLS", "workBuildFailed", "withWorkBuilds"],
+    answer: [
+      "workStep",
+      "WORK_CELLS",
+      "workBuildFailed",
+      "withWorkBuilds",
+      "headOffer",
+      "HeadOffer",
+    ],
     derive: [],
     inputs: {
       reader: `${RUNTIME}/work/workStep.ts`,
@@ -1011,6 +1018,27 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["brokenNeedsOf", "brokenWords"],
     derive: [],
     read: "`brokenNeedsOf` and `brokenWords` from `components/zerops/projectAutomation/taskBoard.logic.ts`: the Board row, the task's sheet and its Needs you row say what broke",
+  },
+  {
+    concept: "a reply's head under One draft",
+    owner: [`${WEB}/components/chat/replyHeads.ts`],
+    answer: [
+      "useReplyHeads",
+      "useReplyHeadDraft",
+      "HeadedDraft",
+      "ReplyHeadDraftRead",
+      "ReplyHeadChoice",
+      "ReplyConversation",
+    ],
+    derive: [],
+    read: "`useReplyHeads` and `useReplyHeadDraft` from `components/chat/replyHeads.ts`: the reply's head carries its ready Draft's Try and Accept ▾ from the card's own HQ read",
+  },
+  {
+    concept: "a Mate's drafts setting",
+    owner: [`${WEB}/zerops/mateDrafts.ts`],
+    answer: ["useMateDrafts", "useMateDraftsSetting"],
+    derive: [],
+    read: "`useMateDrafts` from `zerops/mateDrafts.ts`: whether the Mate's replies carry heads; its How it works changes it with `useMateDraftsSetting`",
   },
   {
     concept: "an answer's Try it line",

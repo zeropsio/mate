@@ -193,7 +193,7 @@ const started = (conversation: ConversationId, ordinal: number): ReadonlyArray<C
   ];
 };
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | b.state.leases.map(({ lease }) => lease.alias) → b.state.leases.slice(0, 1).map(({ lease }) => lease.alias)
+// witness: apps/server/src/engine/domain/decide.runs.ts | state.leases.map(({ lease }) => lease.alias) → state.leases.slice(0, 1).map(({ lease }) => lease.alias)
 it("ED158: The where preface names every bound alias for task runs, untasked runs and continuations.", () => {
   const chat = ConversationId.make("ana-chat");
   const withA = [leased("webpool-3", "feat-x"), turnEnded(chat, 1)];

@@ -33,6 +33,7 @@ import { useEnvironmentLinks } from "~/routes/-environmentTargets";
 import { useEnvironment } from "~/state/environments";
 import { mcpServersEnvironment } from "~/state/mcpServers";
 import { serverEnvironment } from "~/state/server";
+import { useMateDraftsSetting } from "~/zerops/mateDrafts";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useMateScreenLease } from "~/zerops/accountEnvironments";
 import { menuTreeAtom } from "~/zerops/menuRows";
@@ -507,6 +508,7 @@ function LiveMateHowItWorks({
   readonly vault: string | undefined;
 }) {
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
+  const drafts = useMateDraftsSetting(environmentId);
   const listing = useAtomValue(mcpServersEnvironment.list({ environmentId, input: {} }));
   const servers = Option.getOrUndefined(AsyncResult.value(listing))?.servers;
   return (
@@ -520,6 +522,7 @@ function LiveMateHowItWorks({
             : enabledMateToolNames(servers)
       }
       vault={vault}
+      drafts={drafts}
       connected={connected || arriving}
       name={name}
       open={open}

@@ -1,5 +1,6 @@
 import { listWords } from "@t3tools/shared/listWords";
 import type {
+  AcceptChangeWish,
   ChangeLink,
   ChangeRevisionPin,
   HqChange,
@@ -9,6 +10,7 @@ import type {
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 
 import { changeReference } from "./baseNote.ts";
+import { revisionKey } from "./model/handedChange.ts";
 import type { ChangeReviewLook } from "./draftLook.ts";
 import { isRecipeChange } from "./projectFlow.ts";
 
@@ -53,7 +55,7 @@ function reviewWrite(
         : {
             kind: "accept-revision" as const,
             ...described,
-            wish: press === "accept" ? ("change" as const) : ("merge" as const),
+            wish: (press === "accept" ? "change" : "merge") as AcceptChangeWish,
           };
     case "not-now":
       return version === undefined
@@ -130,6 +132,57 @@ export function changeReviewActions(
       return write === undefined ? [] : [{ press, write: { ...write, link } }];
     });
   });
+}
+
+/**
+ * Merge and release: HQ's offered Accept and merge with the wish `live`, at the same pin; none
+ * where HQ offers no Accept and merge.
+ */
+export function releaseActionOf(
+  actions: ReadonlyArray<ReviewAction>,
+): Extract<ReviewAction, { readonly write: unknown }> | undefined {
+  const merge = actions.find((action) => action.press === "accept-merge");
+  if (merge === undefined || !("write" in merge) || merge.write.kind !== "accept-revision")
+    return undefined;
+  const wish: AcceptChangeWish = "live";
+  return { press: "accept-merge", write: { ...merge.write, wish } };
+}
+
+/**
+ * The reply head's three Accept writes (product.md, One draft), each only while HQ offers it and
+ * its pin is the revision `revision` (`revisionKey`) the reply saved: Accept, Accept and merge,
+ * and Merge and release.
+ */
+export function replyHeadActions(
+  change: HqChange,
+  look: ChangeReviewLook,
+  revision: string | undefined,
+): {
+  readonly accept?: Extract<ReviewAction, { readonly write: unknown }>;
+  readonly "accept-merge"?: Extract<ReviewAction, { readonly write: unknown }>;
+  readonly release?: Extract<ReviewAction, { readonly write: unknown }>;
+} {
+  const actions = changeReviewActions(change, look);
+  const pinned = (action: ReviewAction | undefined) => {
+    if (action === undefined || !("write" in action) || revision === undefined) return undefined;
+    const write = action.write as {
+      readonly expectedHeads?: Readonly<Record<string, string>>;
+      readonly expectedText?: string;
+    };
+    return write.expectedHeads !== undefined &&
+      write.expectedText !== undefined &&
+      revisionKey(write.expectedHeads, write.expectedText) === revision
+      ? action
+      : undefined;
+  };
+  const accept = pinned(actions.find((action) => action.press === "accept"));
+  const merge = pinned(actions.find((action) => action.press === "accept-merge"));
+  const release = pinned(releaseActionOf(actions));
+  return {
+    ...(accept === undefined ? {} : { accept }),
+    ...(merge === undefined ? {} : { "accept-merge": merge }),
+    ...(release === undefined ? {} : { release }),
+  };
 }
 
 /** Route one press to the change's conversation or to the base's review. */

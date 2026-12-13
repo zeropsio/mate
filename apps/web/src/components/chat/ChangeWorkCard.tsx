@@ -46,6 +46,8 @@ import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useHqAddress } from "../../zerops/projectFlows";
 import { useChangeReviewPress } from "../../zerops/changeActs";
 import { openSiteInPanel } from "../../zerops/openInMatePanel";
+import { InlineButton } from "../ui/button";
+import { Separator } from "../ui/separator";
 import { useOpenReview, useReviewShows, type ReviewTarget } from "../../zerops/review";
 import { useAskMate } from "../../zerops/useAskMate";
 import { useCrewOfDraft } from "../../zerops/crew/useCrew";
@@ -417,6 +419,8 @@ function ChatChangeCard({
     picked,
     crew,
   };
+  // Merged and live, the card folds to its chapter break (product.md, One draft).
+  if (card.process.at === "live") return <MergedLiveLine change={change} />;
   if (!session) return <SettledChatChangeCard {...props} />;
   // Folded, it reads no review of the change unless its row carries the reader's press: the press
   // it draws is always one it can send.
@@ -430,6 +434,23 @@ function ChatChangeCard({
       reader={reader}
       settled={<SettledChatChangeCard {...props} />}
     />
+  );
+}
+
+/**
+ * A merged and live change: one labelled rule, "Merged #N · Live", a chapter break; pressed, the
+ * change's sheet.
+ */
+function MergedLiveLine({ change }: { readonly change: ChangeOfRow }) {
+  const openReview = useOpenReview();
+  return (
+    <div data-merged-live={change.link.number}>
+      <Separator>
+        <InlineButton onClick={() => openReview(targetOf(change))}>
+          {`Merged #${String(change.link.number)} · Live`}
+        </InlineButton>
+      </Separator>
+    </div>
   );
 }
 

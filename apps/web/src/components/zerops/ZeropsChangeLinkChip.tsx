@@ -49,12 +49,37 @@ const TONE_GLYPH: Record<ServiceStatusToneId, string> = {
   off: "text-muted-foreground",
 };
 
-export function ZeropsChangeLinkChip({
+/**
+ * The Drafts the reply's head carries (`appId#number`): its words name them plainly, the head is
+ * their one control (product.md, One draft).
+ */
+export const ReplyOwnDraftsContext = createContext<ReadonlySet<string>>(new Set());
+
+export function ZeropsChangeLinkChip(props: {
+  readonly href: string | undefined;
+  readonly words?: ReactNode;
+  readonly children: ReactNode;
+}) {
+  const own = useContext(ReplyOwnDraftsContext);
+  const hqAddress = useHqAddress();
+  const link =
+    props.href === undefined || hqAddress === undefined
+      ? null
+      : parseChangeUrl(props.href, hqAddress);
+  if (link !== null && own.has(`${link.appId}#${String(link.number)}`))
+    return <>{props.words ?? `#${String(link.number)}`}</>;
+  return <ChangeLinkChip {...props} link={link} />;
+}
+
+function ChangeLinkChip({
   href,
+  link,
   words,
   children,
 }: {
   readonly href: string | undefined;
+  /** The change the href names (`parseChangeUrl`), read once by `ZeropsChangeLinkChip`. */
+  readonly link: { readonly appId: string; readonly number: number } | null;
   /**
    * The link's own words — a Mate's "[site pull request](…)" — which the chip
    * keeps in place of the change's line: the sentence was written around them.
@@ -64,9 +89,6 @@ export function ZeropsChangeLinkChip({
 }) {
   const openInApp = useContext(AppLinkContext);
   const writtenAt = useContext(ChangeChipMomentContext);
-  const hqAddress = useHqAddress();
-  const link =
-    href === undefined || hqAddress === undefined ? null : parseChangeUrl(href, hqAddress);
 
   // The application's open changes and its newest landed ones, held while the chip is drawn.
   const appId = link?.appId;

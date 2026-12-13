@@ -50,6 +50,9 @@ import {
 } from "./runCard.logic";
 import { useEngineLiveNow } from "./useEngineLiveMessage";
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
+import { useReplyHeads } from "./replyHeads";
+import { ReplyHeadDraft } from "./ReplyHead";
+import { savedWords } from "./replyHead.logic";
 import { operationNowWords, stepNowWords } from "~/zerops/runSteps/nowWords";
 import type { WorkStep } from "~/zerops/runSteps/steps";
 
@@ -308,6 +311,11 @@ export function NowLine({
   const ctx = use(TimelineRowCtx);
   const { isCompacting, isStopping } = use(TimelineRowActivityCtx);
   const worked = useRunEffort(outcome);
+  // The reader's ready Draft this reply saved: its head carries it (product.md, One draft).
+  const heads = useReplyHeads(head === undefined ? null : outcome);
+  const chips = (head?.drafts ?? []).filter(
+    (draft) => !heads.some((one) => one.number === draft.number),
+  );
   const effort = worked.words;
   const baseLine = nowLineOf({
     status,
@@ -542,11 +550,24 @@ export function NowLine({
             />
           </span>
         )}
-        {head?.drafts === undefined || head.drafts.length === 0 ? null : (
+        {chips.length === 0 ? null : (
           // Its own presses over the line's: each goes to its Draft's card.
           <span className="pointer-events-auto relative z-1 ms-2 inline-flex gap-1 align-middle">
-            {head.drafts.map((draft) => (
+            {chips.map((draft) => (
               <DraftChip appId={ctx.appId} draft={draft} key={draft.number} />
+            ))}
+          </span>
+        )}
+        {heads.length === 0 ? null : (
+          // The reply's own Draft: its number, the commit this reply saved as its tooltip.
+          <span className="pointer-events-auto relative z-1 ms-2 inline-flex gap-1 align-middle">
+            {heads.map((one) => (
+              <DraftChip
+                appId={one.appId}
+                draft={{ number: one.number }}
+                key={one.number}
+                saved={savedWords(one.head.saved)}
+              />
             ))}
           </span>
         )}
@@ -577,6 +598,15 @@ export function NowLine({
             (sub !== null || restWords !== null) && "h-5",
           )}
         >
+          {heads.map((one) => (
+            <ReplyHeadDraft
+              conversation={ctx.threadRef}
+              appId={one.appId}
+              head={one.head}
+              key={one.number}
+              number={one.number}
+            />
+          ))}
           {status.paused !== undefined ? (
             <LimitContinue
               pause={status.paused}

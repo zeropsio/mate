@@ -35,6 +35,7 @@ export {
   changesLeftIn,
   handedChangeOfCall,
   readyDraftOfCall,
+  revisionKey,
 } from "./handedChange.ts";
 export type {
   ChangeRefusal,

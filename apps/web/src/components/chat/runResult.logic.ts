@@ -37,7 +37,11 @@ import type {
   WorkProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { changeWorkProcess } from "@t3tools/client-runtime/zerops/work/changeWork";
-import { changeHoldRepo } from "@t3tools/client-runtime/zerops/work/workStep";
+import {
+  changeHoldRepo,
+  headOffer,
+  type HeadOffer,
+} from "@t3tools/client-runtime/zerops/work/workStep";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { ChangeLink } from "@t3tools/shared/hqChanges";
 import type { WorkChange, WorkReading } from "@t3tools/client-runtime/data/projections/work";
@@ -46,6 +50,7 @@ import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contra
 import {
   browserCheckCaption,
   browserCheckUrl,
+  revisionKey,
   type ZeropsOperation,
   type ZeropsStandupStop,
 } from "@t3tools/client-runtime/zerops/model";
@@ -123,6 +128,8 @@ export interface ResultFacts {
     | undefined;
   /** The Mate's project's services, by hostname. */
   readonly services?: ReadonlyMap<string, ResultServiceNow> | undefined;
+  /** The Mate's drafts setting says One draft (`ServerSettings.drafts`): its replies carry heads. */
+  readonly oneDraft?: true | undefined;
   /**
    * What became of the values the run asked the person for: the engine's records of them (the
    * thread's `vault.requested` activities) and the project's vault, for where each went and who
@@ -227,6 +234,11 @@ export interface ResultRow {
     readonly work: ChangeWork;
     /** It closed without merging (HQ's Work `ended`): its card is the ended row. */
     readonly dropped?: true;
+    /**
+     * Its reply's head carries it instead of a card (`headOffer`): the reader's ready Draft HQ
+     * offers them to Accept, with what this reply's hand-over saved.
+     */
+    readonly head?: ReplyHead;
   };
 }
 
@@ -658,13 +670,43 @@ export function chatStandingRow(
   };
 }
 
-/** Each change this run still owns, in the standing HQ gives this reader. */
+/**
+ * What a reply head draws of its Draft: HQ's first Accept offer, and what the reply saved. The
+ * head's Accept stands only where HQ's current revision is the one this reply saved (`decides`);
+ * else the head keeps #N and Try, and the card under the turn carries Accept.
+ */
+export interface ReplyHead {
+  readonly offer: HeadOffer;
+  readonly decides: boolean;
+  /** The commit the reply's hand-over described; absent where zcp named none. */
+  readonly saved: string | undefined;
+  /** HQ's whole revision the reply saved (`revisionKey`); absent from an older zcp or a push. */
+  readonly revision: string | undefined;
+}
+
+/**
+ * Each change this run still owns, in the standing HQ gives this reader: a change its turn's
+ * hand-over named in another application (its Mate moved since) is that application's #N, never
+ * this one's. The reader's ready Draft is its head's (`headOffer`), the rest are cards.
+ */
 function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
   const changes = facts.changes;
   if (changes === undefined) return [];
   return (outcome.cards ?? []).flatMap((own) => {
+    if (own.appId !== undefined && own.appId !== changes.groupId) return [];
     const row = changeRow(own, changes, outcome.workedMs);
-    return row === null ? [] : [row];
+    if (row?.change === undefined) return row === null ? [] : [row];
+    if (facts.oneDraft !== true) return [row];
+    const change = changes.reading.changes.find(({ number }) => number === own.number);
+    const offer = change === undefined ? undefined : headOffer(change, changes.reading.userId);
+    if (offer === undefined) return [row];
+    const current =
+      change?.revision === undefined
+        ? undefined
+        : revisionKey(change.revision.heads, change.revision.text);
+    const decides = own.revision !== undefined && own.revision === current;
+    const head: ReplyHead = { offer, decides, saved: own.head, revision: own.revision };
+    return [{ ...row, change: { ...row.change, head } }];
   });
 }
 

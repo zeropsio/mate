@@ -272,7 +272,11 @@ export class TakenTasks extends Context.Service<
 export class WorkWhere extends Context.Service<
   WorkWhere,
   {
-    readonly read: (leases: ReadonlyArray<string>) => Effect.Effect<string | null>;
+    /** `continues`: the Draft branches an ask outside a task goes on with under One draft. */
+    readonly read: (
+      leases: ReadonlyArray<string>,
+      continues?: ReadonlyArray<string>,
+    ) => Effect.Effect<string | null>;
   }
 >()("t3/engine/ports/WorkWhere") {}
 

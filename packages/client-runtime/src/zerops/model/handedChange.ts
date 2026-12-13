@@ -62,7 +62,44 @@ export function handedChangeOfCall(
   call: ChangeCall & { readonly completed: boolean },
 ): ZeropsOperationPullRequest | null {
   const handover = readHandoverAnswer(call, call.completed);
-  return handover === null ? null : { number: handover.change.number };
+  if (handover === null) return null;
+  // open-change with words nests describe-change's answer under `description`.
+  const described =
+    call.input?.action === "open-change"
+      ? (readRecord(handover.answer.description) ?? handover.answer)
+      : handover.answer;
+  const head = readString(described.head) ?? readString(handover.answer.head);
+  const revision = readRevision(described.revision) ?? readRevision(handover.answer.revision);
+  return {
+    number: handover.change.number,
+    appId: handover.change.appId,
+    ...(head === undefined || !/^[0-9a-f]{7,64}$/u.test(head) ? {} : { head }),
+    ...(revision === undefined ? {} : { revision }),
+  };
+}
+
+/**
+ * One string for HQ's whole revision of a Draft, its heads by repository and its words: equal only
+ * where both are (a reply's saved revision against the revision HQ's Accept would take).
+ */
+export function revisionKey(heads: Readonly<Record<string, string>>, text: string): string {
+  const sorted = Object.keys(heads)
+    .sort()
+    .map((repo) => [repo, heads[repo]]);
+  return JSON.stringify([sorted, text]);
+}
+
+function readRevision(value: unknown): string | undefined {
+  const revision = readRecord(value);
+  const heads = readRecord(revision?.heads);
+  const text = readString(revision?.text);
+  if (heads === undefined || text === undefined) return undefined;
+  const named: Record<string, string> = {};
+  for (const [repo, head] of Object.entries(heads)) {
+    if (typeof head !== "string") return undefined;
+    named[repo] = head;
+  }
+  return revisionKey(named, text);
 }
 
 /**

@@ -131,6 +131,15 @@ export interface ZeropsOperationStep {
 /** The change an operation handed the person, by its number in the application. */
 export interface ZeropsOperationPullRequest {
   readonly number: number;
+  /** The application a zcp handover named it in; absent where the call names none (a push). */
+  readonly appId?: string;
+  /** The pushed commit the handover described, whole; absent where zcp names none. */
+  readonly head?: string;
+  /**
+   * HQ's whole revision the handover saved (`revisionKey` of its heads and text); absent where zcp
+   * names none (an older zcp, a push).
+   */
+  readonly revision?: string;
 }
 
 export interface ZeropsOperationLink {

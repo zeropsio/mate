@@ -216,10 +216,21 @@ const askAdmission = (b: StepBuilder, run: RunRecord): void => {
     instanceId: b.state.agent?.instanceId ?? null,
     principal: run.principal,
     trigger: run.trigger,
-    ...(told.hearsWhere(run)
-      ? { where: { leases: b.state.leases.map(({ lease }) => lease.alias) } }
-      : {}),
+    ...(told.hearsWhere(run) ? { where: whereAsk(b.state, run) } : {}),
   });
+};
+
+/**
+ * What a run's where read is asked with: the conversation's leases and, outside a task and its
+ * chapter, the Draft branches they hold, which One draft tells the agent to go on with.
+ */
+const whereAsk = (state: ConversationState, run: RunRecord) => {
+  const leases = state.leases.map(({ lease }) => lease.alias);
+  const inTask = run.principal.kind === "task" || chapterTask(state, run) !== null;
+  const continues = inTask
+    ? []
+    : state.leases.flatMap(({ lease }) => (lease.branch === null ? [] : [lease.branch]));
+  return continues.length === 0 ? { leases } : { leases, continues };
 };
 
 /** The model selection a send carries, so a session applies the options it takes per turn. */

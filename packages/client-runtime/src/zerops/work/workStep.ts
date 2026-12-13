@@ -1,4 +1,10 @@
-import type { HqAcceptedVersionFacts, HqChange, HqMergeRoute } from "@t3tools/shared/hqChanges";
+import type {
+  HqAcceptedVersionFacts,
+  HqChange,
+  HqChangeOffer,
+  HqChangeStanding,
+  HqMergeRoute,
+} from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { HqWorkAsk, HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork";
@@ -677,13 +683,14 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         index < 0 || build?.steps === undefined
           ? undefined
           : workStepWords(index + 1, build.steps.length, true);
-      const automatic = draft?.kind === "accepting" && draft.note === "then merges";
+      const automatic = draft?.kind === "accepting" && draft.note !== undefined;
       return cell(
         automatic ? "C2" : "C1",
         {
           progress,
           rebuilding: change?.kind === "rebuilding",
           moved: change?.kind === "rebuilding" ? change.repo : undefined,
+          goesLive: draft?.kind === "accepting" && draft.note === "then puts live",
         },
         writesWith(undefined, write("stop")),
       );
@@ -1026,4 +1033,32 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       { ...primary(open), composer: earlier ? "none" : "receipt", menu: askMate },
     );
   }
+}
+
+/** What a reply head's Accept offers first: Accept alone, or Accept and merge, as HQ orders them. */
+export type HeadOffer = "accept" | "merge";
+
+/**
+ * Whether a change is drawn on its newest reply's head instead of its card (product.md, One
+ * draft): its author reads a ready Draft HQ offers them to Accept. The offer is HQ's first, which
+ * HQ orders by the reader's Mode. `undefined`: the card draws it (anyone else, any other standing,
+ * an Accepted version under it, no Accept offered). `authorUserId` is the author only where HQ's
+ * reads agree on the revision (`workChangeOf`): absent, nothing proves the reader wrote it.
+ */
+export function headOffer(
+  change: {
+    readonly standing?: HqChangeStanding | null | undefined;
+    readonly may?: ReadonlyArray<HqChangeOffer> | undefined;
+    readonly authorUserId?: string | null | undefined;
+  },
+  readerId: string | undefined,
+): HeadOffer | undefined {
+  if (readerId === undefined || change.authorUserId !== readerId) return undefined;
+  if (change.standing?.change != null) return undefined;
+  const draft = change.standing?.draft;
+  if (draft?.kind !== "ready" || draft.note !== undefined) return undefined;
+  const offered = (change.may ?? []).find(
+    (offer) => offer === "accept" || offer === "accept-merge",
+  );
+  return offered === undefined ? undefined : offered === "accept" ? "accept" : "merge";
 }

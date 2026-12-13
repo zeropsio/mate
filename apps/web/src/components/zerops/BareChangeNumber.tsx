@@ -18,6 +18,7 @@ import {
 
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import type { ChangeVerb } from "~/zerops/flowVerbs";
+import { ReplyOwnDraftsContext } from "./ZeropsChangeLinkChip";
 import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetails } from "~/zerops/useHqAppDetail";
 import { useKnownMate } from "~/zerops/useZeropsMates";
@@ -93,6 +94,7 @@ function BareChangeText({
   readonly skills: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">>;
 }) {
   const context = use(ConversationChangesContext);
+  const own = use(ReplyOwnDraftsContext);
   const openReview = useOpenReview();
   if (context === null) return renderSkillInlineMarkdownChildren(text, skills);
   let offset = 0;
@@ -101,7 +103,9 @@ function BareChangeText({
     offset += text.length;
     return (
       <Fragment key={start}>
-        {target === undefined ? (
+        {target === undefined ||
+        // The reply's own Draft: its head carries the number, the words name it plainly.
+        own.has(`${target.groupId}#${String(target.number)}`) ? (
           renderSkillInlineMarkdownChildren(text, skills)
         ) : (
           // A change's number is its token (`ChangeToken`), the face its card and side panel wear.

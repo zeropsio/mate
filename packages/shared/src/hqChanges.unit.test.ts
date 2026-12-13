@@ -42,7 +42,7 @@ it("SH34: HQ can name an accepted change's running Rebuild without clearing its 
   });
 });
 
-// witness: packages/shared/src/hqChanges.ts | const AcceptanceNote = Schema.optionalKey(Schema.Literal("then merges")); → const AcceptanceNote = Schema.optionalKey(Schema.Literal("building"));
+// witness: packages/shared/src/hqChanges.ts | const AcceptanceNote = Schema.optionalKey(Schema.Literals(["then merges", "then puts live"])); → const AcceptanceNote = Schema.optionalKey(Schema.Literal("building"));
 it("SH25: Change standing keeps HQ's notes for an acceptance that will merge and a merge made by rule; breaks: the strip cannot say which work moves automatically", () => {
   const accepting = {
     draft: { kind: "accepting", reason: "building", note: "then merges" },
