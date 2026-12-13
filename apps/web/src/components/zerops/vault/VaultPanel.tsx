@@ -10,6 +10,7 @@
  * (`VaultPanelContainer.tsx`) feeds it from the account's `vault` projection and operations; the
  * harness (`/design-vault.html`) draws it over the fixture.
  */
+import { useNowMs } from "~/zerops/useNowMs";
 import { EmptyState } from "../../ui/empty";
 import { Section } from "../../ui/section";
 import type {
@@ -158,7 +159,8 @@ const EMPTY_LOCAL: Local = { sending: new Set(), refused: new Map(), settled: ne
 
 export function VaultPanelBody(props: VaultPanelBodyProps) {
   const { view } = props;
-  const [clock, setClock] = useState(() => Date.now());
+  const openedMs = useNowMs(false);
+  const [clock, setClock] = useState(openedMs);
   const nowMs = props.nowMs ?? clock;
   const [query, setQuery] = useState("");
   const [openRow, setOpenRow] = useState<string | null>(null);

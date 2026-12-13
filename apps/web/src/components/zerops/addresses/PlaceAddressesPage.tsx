@@ -9,10 +9,11 @@
  * last of each stopped and which may have landed are the place door's answer (`placeWrites`), so a
  * page left and opened again still shows them (`usePlaceWrites`).
  */
+import { useNowMs } from "~/zerops/useNowMs";
 import type { Projection } from "@t3tools/client-runtime/data";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { usePlaceWrites } from "~/zerops/usePlaceAddresses";
@@ -67,20 +68,6 @@ const placeFacts: Projection<PlaceKey, PlaceFacts> = {
 
 const NO_FACTS = Atom.make<PlaceFacts>({ ipv4: { state: "reading" } });
 
-/** How often "Checked 3 minutes ago" moves on. */
-const CLOCK_MS = 30_000;
-
-/** A fresh clock for each place and domain shown, moving while the page stands. */
-function useMinuteClock(shownKey: string): number {
-  const [clock, setClock] = useState(() => ({ shownKey, nowMs: Date.now() }));
-  if (clock.shownKey !== shownKey) setClock({ shownKey, nowMs: Date.now() });
-  useEffect(() => {
-    const timer = setInterval(() => setClock({ shownKey, nowMs: Date.now() }), CLOCK_MS);
-    return () => clearInterval(timer);
-  }, [shownKey]);
-  return clock.nowMs;
-}
-
 /**
  * One place's addresses as a page in the column: Production, a Stage or a Mate's workspace, opened
  * on a domain or in the field that adds one. What the projection needs that nothing else holds is
@@ -106,7 +93,7 @@ export function PlaceAddressesPage({
   const again = useAccountDataOptional()?.retry;
   useDetailDemand("projectAddons", undefined, administer ? orgId : null);
   const facts = useProjection(placeFacts, key, NO_FACTS);
-  const nowMs = useMinuteClock(shownKey);
+  const nowMs = useNowMs();
   const { place: shown, busy, trouble, unsure, write, forget } = usePlaceWrites(key);
   return (
     <AddressesPage

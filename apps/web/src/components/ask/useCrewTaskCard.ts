@@ -5,6 +5,7 @@
  * offer of that crew: the proposal the card draws, the press that starts the task on what the card
  * picked, and what came of it (`useCrewRunOffer`). A card reads these and decides nothing.
  */
+import { useNowMs } from "~/zerops/useNowMs";
 import type { CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { type CrewMeter, crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import {
@@ -71,7 +72,7 @@ export function useCrewTaskFrame(environmentId: EnvironmentId): CrewTaskFrameRea
   const you = useCrewReviewer(mate?.projectId);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
   // The moment the card is read at: it shows no wait of its own, so its first frame is enough.
-  const [now] = useState(() => Date.now());
+  const now = useNowMs(false);
   const appId = useMateAppId(environmentId);
   const app = useProjectName(appId) ?? "";
   return useMemo(

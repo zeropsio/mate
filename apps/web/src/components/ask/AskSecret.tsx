@@ -12,6 +12,9 @@ import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { KEEP_HIDDEN } from "./ask.logic";
 import { Text } from "~/components/ui/text";
+import { useSecondsNowMs } from "~/zerops/useNowMs";
+
+import { secretSecondsLeft } from "./askSecret.logic";
 import { CopyLine } from "~/components/ui/copy-line";
 
 /** No browser or password manager offers to save or fill what is typed here, shown or masked. */
@@ -131,26 +134,25 @@ export function AskRevealed({
   readonly onHide: () => void;
   readonly seconds?: number;
 }) {
-  const [left, setLeft] = useState(seconds);
+  // The shared second clock counts it down from the instant the value was shown.
+  const nowMs = useSecondsNowMs(true);
+  const [shownAt] = useState(nowMs);
+  const left = secretSecondsLeft(seconds, shownAt, nowMs);
   const hide = useEffectEvent(onHide);
   useEffect(() => {
-    const started = Date.now();
-    const tick = window.setInterval(() => {
-      const remaining = seconds - Math.floor((Date.now() - started) / 1000);
-      if (remaining <= 0) hide();
-      else setLeft(remaining);
-    }, 1000);
+    if (left <= 0) hide();
+  }, [left]);
+  useEffect(() => {
     const leave = () => {
       if (document.visibilityState === "hidden" || !document.hasFocus()) hide();
     };
     window.addEventListener("blur", leave);
     document.addEventListener("visibilitychange", leave);
     return () => {
-      window.clearInterval(tick);
       window.removeEventListener("blur", leave);
       document.removeEventListener("visibilitychange", leave);
     };
-  }, [seconds]);
+  }, []);
   return (
     <div className="grid min-w-0 gap-1.5" data-ask-revealed>
       <CopyLine label="the value" value={value} wrap />

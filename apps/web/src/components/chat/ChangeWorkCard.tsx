@@ -11,6 +11,7 @@
  * that carries a builder's own piece stands in the builder's conversation as the same card
  * (`piece`), named after the builder who built it, its steps in its side panel.
  */
+import { useNowMs } from "~/zerops/useNowMs";
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
 import { mainPreviewFailed } from "@t3tools/client-runtime/data/projections/mate";
 import {
@@ -127,7 +128,7 @@ export function ChangeWorkCard({
 }: ChangeWorkCardProps) {
   const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
   const timestampFormat = timeline?.timestampFormat ?? "locale";
-  const [now] = useState(() => Date.now());
+  const now = useNowMs(false);
   const session = useZeropsSessionOptional();
   const { work, link } = change;
   // A Draft its Mate's crew worked in, or put the work of a run on main into, draws that crew.

@@ -7,6 +7,7 @@
  * Every fact is undefined while unread, so a row stays as the run left it
  * until its fact is known. Until the forge answers, no change is known.
  */
+import { useNowMs } from "~/zerops/useNowMs";
 import {
   chatDraftlessWork,
   type MateWorkLine,
@@ -28,7 +29,7 @@ import type {
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useMemo } from "react";
 
 import { crewOfThread } from "../../zerops/crew/crewTab";
 import { useCrew } from "../../zerops/crew/useCrew";
@@ -291,7 +292,7 @@ export function useChangeMoment(
   const number = change?.number;
   const asked = useMemo(() => (number === undefined ? NO_CHANGES : [number]), [number]);
   const changes = useMateWork(change === null ? undefined : groupId, projectId, asked);
-  const [now] = useState(() => Date.now());
+  const now = useNowMs(false);
   const row = useMemo(
     () => (number === undefined || changes === undefined ? null : changeRow({ number }, changes)),
     [changes, number],

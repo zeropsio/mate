@@ -6,6 +6,7 @@
  * copy holds, with Open a Draft sending the Mate that request (d_36d94324). Dropping the work is
  * asked of the Mate in words.
  */
+import { useNowMs } from "~/zerops/useNowMs";
 import { PROCESS_STEP_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ProcessReader, WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { draftlessWorkCards } from "@t3tools/client-runtime/zerops/work/workCard";
@@ -34,7 +35,7 @@ export function DraftlessWorkRow({
   const session = useZeropsSessionOptional();
   const person = useHqPersonNames(session?.activeOrganization?.id);
   const askMate = useAskMate();
-  const [now] = useState(() => Date.now());
+  const now = useNowMs(false);
   const speaker = row?.speaker;
   // A taken task's work is called by the task, never by the first line of its brief.
   const title = draftless.chapterTitle ?? draftless.title;

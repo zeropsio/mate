@@ -9,6 +9,7 @@
  * commit comparisons only once a release is unfolded. What a row says is `projectFlow.ts`'s and
  * `groupHistory.ts`'s (rule R5).
  */
+import { useNowMs } from "~/zerops/useNowMs";
 import type { ProjectId } from "@t3tools/contracts";
 import { hqNavigation } from "@t3tools/client-runtime/data";
 import {
@@ -413,7 +414,7 @@ function usePlaceWork({
   const runningNow = useRunningNow(withheld === null ? projectId : undefined);
   // Only a countdown reads the clock, and nothing here counts down: the time the page was first
   // drawn is enough, as it is for the left menu's rows.
-  const [nowMs] = useState(Date.now);
+  const nowMs = useNowMs(false);
   // Where a stage that runs nothing stands on its first deploy, as its cell and the menu say it.
   const firstDeployOf = useStageFirstDeploys(flow);
   const firstDeploy = stop?.tier === "stage" ? firstDeployOf(projectId) : undefined;
@@ -445,7 +446,7 @@ function usePlaceWork({
           routes,
           offers,
           nowMs,
-          age: (at) => agoWords(at, Date.now(), { style: "compact" }) ?? "",
+          age: (at) => agoWords(at, nowMs, { style: "compact" }) ?? "",
           firstDeploy,
           notCreated: notCreated?.tag,
         });
@@ -483,7 +484,7 @@ function usePlaceWork({
   const releasedAge =
     live?.taggedAt === undefined
       ? ""
-      : (agoWords(live.taggedAt, Date.now(), { style: "compact" }) ?? "");
+      : (agoWords(live.taggedAt, nowMs, { style: "compact" }) ?? "");
   // One failed part is asked again from the verdict; several, each from its own row. None of a
   // release whose services were not created: HQ would deploy the part without them.
   const askedAgain = notCreated === undefined ? failedDeploys : NO_FAILED_DEPLOYS;
@@ -509,7 +510,7 @@ function usePlaceWork({
     since:
       view.activatedAt === null
         ? undefined
-        : agoWords(view.activatedAt, Date.now(), { style: "compact" }),
+        : agoWords(view.activatedAt, nowMs, { style: "compact" }),
     atMainHead: stage && sameCommit(view.version?.sha, mainHead),
     keyGap:
       declared === undefined

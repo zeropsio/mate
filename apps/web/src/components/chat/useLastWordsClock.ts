@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNowMs } from "~/zerops/useNowMs";
 import type { deriveTimelineEntries } from "../../session-logic";
 import { LAST_WORDS_GRACE_MS, latestFinishedWordsAt } from "./conversation.logic";
 
@@ -9,7 +10,8 @@ export function useLastWordsClock(
 ) {
   // A running turn's last words wait a moment once finished: the rows are
   // derived again when the newest wait runs out.
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const nowMs = useNowMs(false);
+  const [waitedUntil, setWaitedUntil] = useState(0);
   const finishedWordsAt = useMemo(
     () => latestFinishedWordsAt(timelineEntries, isWorking),
     [timelineEntries, isWorking],
@@ -19,7 +21,7 @@ export function useLastWordsClock(
     // At most one wait from now, and past it when it fires: a client clock
     // behind the server's never stretches the wait.
     const timer = setTimeout(
-      () => setNowMs(Math.max(Date.now(), finishedWordsAt + LAST_WORDS_GRACE_MS + 1)),
+      () => setWaitedUntil(finishedWordsAt + LAST_WORDS_GRACE_MS + 1),
       Math.min(
         LAST_WORDS_GRACE_MS,
         Math.max(0, finishedWordsAt + LAST_WORDS_GRACE_MS - Date.now()),
@@ -27,5 +29,5 @@ export function useLastWordsClock(
     );
     return () => clearTimeout(timer);
   }, [finishedWordsAt]);
-  return nowMs;
+  return Math.max(nowMs, waitedUntil);
 }

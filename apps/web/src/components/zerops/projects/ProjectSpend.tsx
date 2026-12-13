@@ -320,7 +320,8 @@ export function useAutomatedSpend(
   const orgId = useAccountOrgId();
   const timeZone = useMemo(hostTimeZone, []);
   // The moment the screen opened on: a new month's window comes with the next screen.
-  const [openedMs] = useState(() => Date.now());
+  const opened = useNowMs(false);
+  const [openedMs] = useState(opened);
   const owner = useMemo(
     () => agentUsageOwner(automatedMonthQuery(appId, openedMs, timeZone)),
     [appId, openedMs, timeZone],

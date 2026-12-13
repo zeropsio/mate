@@ -12,6 +12,7 @@
  *   where it stands, and Accept, which adds it to the task's work (`land`), where it waits on a
  *   reader who may run the crew.
  */
+import { useNowMs } from "~/zerops/useNowMs";
 import {
   builderPieceBuilds,
   builderPiecePart,
@@ -88,7 +89,7 @@ export function BuilderPieceRow({
   const crewId = crew?.crewId ?? "";
   const commands = useCrewCommand(environmentId, undefined, crewId);
   const openReview = useOpenReview();
-  const [mounted] = useState(() => Date.now());
+  const mounted = useNowMs(false);
   const task = crew?.tasks.find((entry) => entry.id === piece.taskId);
   const handed = task !== undefined && task.direct !== true;
   const timestampFormat = row?.timestampFormat ?? "locale";
