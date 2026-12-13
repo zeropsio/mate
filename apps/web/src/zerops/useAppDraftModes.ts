@@ -11,14 +11,23 @@ import type {
 } from "@t3tools/shared/hqModes";
 import { useRef, useState } from "react";
 
+import { actView } from "./act";
 import { useAccountOperationsOptional } from "./accountOperations";
+import { useSecondsNowMs } from "./useNowMs";
 
 type Setting = "mode" | "switch" | "new-work-start" | "drop-branch";
 type ModeRow = DraftModeRows["rows"][number];
 type Answer<Value> = { readonly over: Value | undefined; readonly now: Value };
 
+/** A setting saved on choice, said while HQ answers it (§9 Answered). */
+export const SETTING_SAVING = "Saving…";
+
 export interface AppDraftModeControls {
   readonly blocked: boolean;
+  /** The setting HQ is answering: its working word, and past a second the wait cue. */
+  readonly working?:
+    | { readonly setting: Setting; readonly word: string; readonly cue: boolean }
+    | undefined;
   readonly refusal?: { readonly setting: Setting; readonly words: string } | undefined;
   readonly choose: (row: ModeRow, answer?: "confirm" | "cancel") => void;
   readonly setAutomatic: (value: HqAutomaticStepsValue) => void;
@@ -37,7 +46,11 @@ export function useAppDraftModes(
   const orgId = useAtomValue(shownHqNavigationAtom, (read) => read.orgId);
   const operations = useAccountOperationsOptional();
   const inFlight = useRef(false);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<{
+    readonly setting: Setting;
+    readonly sinceMs: number;
+  } | null>(null);
+  const nowMs = useSecondsNowMs(saving !== null);
   const [refusal, setRefusal] = useState<AppDraftModeControls["refusal"]>();
   const [draft, setDraft] = useState<Answer<HqDraftMode> | null>(null);
   const [automatic, setAutomatic] = useState<Answer<HqAutomaticSteps> | null>(null);
@@ -53,12 +66,26 @@ export function useAppDraftModes(
     start !== null && start.over === heldStart ? start.now : heldStart,
     drop !== null && drop.over === heldDrop ? drop.now : heldDrop,
   );
-  const blocked = saving || operations === null || orgId === null;
+  const blocked = saving !== null || operations === null || orgId === null;
+  const savingView =
+    saving === null
+      ? null
+      : actView(
+          {
+            label: "",
+            working: SETTING_SAVING,
+            waitsOn: "HQ",
+            unconfirmed: "",
+            failed: () => "",
+          },
+          { stage: "working", sinceMs: saving.sinceMs },
+          nowMs,
+        );
 
   const save = async (setting: Setting, send: () => Promise<void>) => {
     if (blocked || inFlight.current) return;
     inFlight.current = true;
-    setSaving(true);
+    setSaving({ setting, sinceMs: Date.now() });
     setRefusal(undefined);
     try {
       await send();
@@ -69,12 +96,16 @@ export function useAppDraftModes(
       });
     } finally {
       inFlight.current = false;
-      setSaving(false);
+      setSaving(null);
     }
   };
   const controls: AppDraftModeControls = {
     blocked,
     refusal,
+    working:
+      saving === null || savingView === null
+        ? undefined
+        : { setting: saving.setting, word: savingView.word, cue: savingView.cue },
     choose: (row, confirm) => {
       if (orgId === null || operations === null) return;
       const intent = draftModeWrite({ orgId, appId }, row, confirm);

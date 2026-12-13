@@ -27,7 +27,7 @@ import { useHqNavigation } from "./useHqOffers";
 /** Save, as pressed: under way, or refused in plain words. */
 export type MergingPress =
   | { readonly kind: "idle" }
-  | { readonly kind: "saving" }
+  | { readonly kind: "saving"; readonly sinceMs: number }
   | { readonly kind: "refused"; readonly words: string };
 
 export interface AppMergers {
@@ -70,7 +70,7 @@ export function useAppMergers(appId: string): AppMergers {
   if (answer !== null && held !== undefined && !sameMergers(held, answer.over)) setAnswer(null);
   const save = (people: MergersPeople, onSaved: () => void) => {
     if (operations === null || orgId === null || held === undefined) return;
-    setPress({ kind: "saving" });
+    setPress({ kind: "saving", sinceMs: Date.now() });
     operations
       .run(
         { kind: "set-mergers", orgId, appId, people },

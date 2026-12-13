@@ -98,6 +98,12 @@ interface MergingState {
   readonly open?: ReadonlyArray<OpenMain>;
   readonly modes?: HqApplicationModes;
   readonly confirmMode?: HqDraftModeValue;
+  /** A draft setting HQ is answering, as its line says it. */
+  readonly modeWorking?: {
+    readonly setting: "mode" | "switch" | "new-work-start" | "drop-branch";
+    readonly word: string;
+    readonly cue: boolean;
+  };
 }
 
 const MERGING_STATES = {
@@ -116,7 +122,7 @@ const MERGING_STATES = {
     current: null,
     draft: { limited: true, people: ["u-ada", "u-sam"] },
     editable: true,
-    press: { kind: "saving" },
+    press: { kind: "saving", sinceMs: 0 },
   },
   refused: {
     title: "HQ refused: someone picked left the organization",
@@ -208,6 +214,13 @@ const MODE_STATES = {
     editable: true,
     modes: { ...draftModeLiterals.all, newWorkStart: { value: "ask" } },
   },
+  "G-saving": {
+    title: "A draft setting saving, past a second",
+    current: null,
+    editable: true,
+    modes: draftModeLiterals.all,
+    modeWorking: { setting: "mode", word: "Saving…", cue: true },
+  },
 } satisfies Readonly<Record<string, MergingState>>;
 
 type ModeStateName = keyof typeof MODE_STATES;
@@ -263,7 +276,8 @@ function MergingBody({ state }: { readonly state: MergingState }) {
       {modes === undefined ? null : (
         <ProjectDraftModes
           controls={{
-            blocked: false,
+            blocked: state.modeWorking !== undefined,
+            working: state.modeWorking,
             choose: nothing,
             setAutomatic: nothing,
             setNewWorkStart: nothing,

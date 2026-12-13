@@ -16,7 +16,10 @@ import { MERGERS_WRITERS } from "@t3tools/client-runtime/zerops/hq";
 import { TriangleAlertIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
+import { ACT_CUE_MS } from "~/zerops/act";
+import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
+import { SETTING_SAVING } from "~/zerops/useAppDraftModes";
 import { useMergingMembers, type AppMergers, type MergingPress } from "~/zerops/useAppMergers";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 
@@ -27,6 +30,7 @@ import { Failure } from "../../ui/failure";
 import { Label } from "../../ui/label";
 import { Radio, RadioGroup } from "../../ui/radio-group";
 import { Skeleton } from "../../ui/skeleton";
+import { Spinner } from "../../ui/spinner";
 import { SetupRow } from "../project/SetupCard";
 import { ProjectDraftModes } from "./ProjectDraftModes";
 import {
@@ -224,6 +228,8 @@ export function ProjectMergingView({
   readonly children?: ReactNode;
 }) {
   const saving = press.kind === "saving";
+  const nowMs = useSecondsNowMs(saving);
+  const cue = press.kind === "saving" && nowMs - press.sinceMs >= ACT_CUE_MS;
   if (editable === false)
     return (
       <MergingRead choices={choices} current={current}>
@@ -293,7 +299,8 @@ export function ProjectMergingView({
       {editable === true ? (
         <div className="flex min-h-7 items-center gap-3">
           <Button disabled={!enabled || saving} onClick={onSave} size="sm" variant="primary">
-            {saving ? "Saving…" : "Save"}
+            {cue ? <Spinner size="xs" /> : null}
+            {saving ? SETTING_SAVING : "Save"}
           </Button>
           {press.kind === "refused" ? (
             <Failure cause={press.words} className="min-w-0" role="alert" size="line" />

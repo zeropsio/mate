@@ -16,6 +16,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -47,6 +48,7 @@ import {
 } from "../../state/server";
 import { usePrimaryEnvironment } from "../../state/environments";
 import { Button } from "../ui/button";
+import { Failure } from "../ui/failure";
 import { Input } from "../ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { Kbd, KbdGroup } from "../ui/kbd";
@@ -832,7 +834,7 @@ function KeybindingTableRow({
             disabled={isSaving || keyDraft.trim().length === 0 || !isWhenDraftValid}
             onClick={save}
           >
-            {isSaving ? "Saving" : "Save"}
+            {isSaving ? "Saving…" : "Save"}
           </Button>
         ) : null}
       </div>
@@ -995,7 +997,7 @@ function NewKeybindingTableRow({
           disabled={isSaving || !commandDraft || keyDraft.trim().length === 0 || !isWhenDraftValid}
           onClick={save}
         >
-          {isSaving ? "Saving" : "Save"}
+          {isSaving ? "Saving…" : "Save"}
         </Button>
       </div>
       <div className="pr-4">
@@ -1069,6 +1071,12 @@ export function KeybindingsSettingsPanel() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [savingCommand, setSavingCommand] = useState<KeybindingCommand | null>(null);
   const [isAddingBinding, setIsAddingBinding] = useState(false);
+  // A save or removal HQ refused, said under its row until the next press (§9 Answered).
+  const [refusal, setRefusal] = useState<{
+    /** The row's command, or "new" for the row being added. */
+    readonly command: string;
+    readonly words: string;
+  } | null>(null);
   const hosted = !isElectron && isHostedStaticApp();
   const rows = useMemo(
     () =>
@@ -1129,6 +1137,7 @@ export function KeybindingsSettingsPanel() {
     (input: ServerUpsertKeybindingInput, closesNewRow = false) => {
       if (!primaryEnvironment) return;
       setSavingCommand(input.command);
+      setRefusal(null);
       const payload: ServerUpsertKeybindingInput = {
         command: input.command,
         key: input.key.trim(),
@@ -1147,10 +1156,9 @@ export function KeybindingsSettingsPanel() {
         }
         if (!isAtomCommandInterrupted(result)) {
           const error = squashAtomCommandFailure(result);
-          toastManager.add({
-            title: "Unable to save keybinding",
-            description: error instanceof Error ? error.message : "The keybinding was not saved.",
-            type: "error",
+          setRefusal({
+            command: closesNewRow ? "new" : input.command,
+            words: error instanceof Error ? error.message : "The keybinding was not saved.",
           });
         }
       })();
@@ -1162,6 +1170,7 @@ export function KeybindingsSettingsPanel() {
     (row: KeybindingRow) => {
       if (!primaryEnvironment) return;
       setSavingCommand(row.command);
+      setRefusal(null);
       void (async () => {
         const result = await removeKeybindingMutation({
           environmentId: primaryEnvironment.environmentId,
@@ -1170,10 +1179,9 @@ export function KeybindingsSettingsPanel() {
         setSavingCommand(null);
         if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
           const error = squashAtomCommandFailure(result);
-          toastManager.add({
-            title: "Unable to remove keybinding",
-            description: error instanceof Error ? error.message : "The keybinding was not removed.",
-            type: "error",
+          setRefusal({
+            command: row.command,
+            words: error instanceof Error ? error.message : "The keybinding was not removed.",
           });
         }
       })();
@@ -1290,6 +1298,9 @@ export function KeybindingsSettingsPanel() {
                 onCancel={() => setIsAddingBinding(false)}
               />
             ) : null}
+            {isAddingBinding && refusal?.command === "new" ? (
+              <RowRefusal words={refusal.words} />
+            ) : null}
             {rows.map((row) =>
               hosted ? (
                 <div
@@ -1305,16 +1316,18 @@ export function KeybindingsSettingsPanel() {
                   <div className="min-w-0 truncate pr-4 font-mono text-caption">{row.when}</div>
                 </div>
               ) : (
-                <KeybindingTableRow
-                  key={row.id}
-                  row={row}
-                  allRows={rows}
-                  variables={whenVariables}
-                  isSaving={savingCommand === row.command}
-                  onSave={saveKeybinding}
-                  onReset={resetKeybinding}
-                  onRemove={removeKeybinding}
-                />
+                <Fragment key={row.id}>
+                  <KeybindingTableRow
+                    row={row}
+                    allRows={rows}
+                    variables={whenVariables}
+                    isSaving={savingCommand === row.command}
+                    onSave={saveKeybinding}
+                    onReset={resetKeybinding}
+                    onRemove={removeKeybinding}
+                  />
+                  {refusal?.command === row.command ? <RowRefusal words={refusal.words} /> : null}
+                </Fragment>
               ),
             )}
             {rows.length === 0 && !isAddingBinding ? (
@@ -1326,5 +1339,14 @@ export function KeybindingsSettingsPanel() {
         </ScrollArea>
       </SettingsSection>
     </SettingsPageContainer>
+  );
+}
+
+/** A keybinding's save or removal refused, said under its row. */
+function RowRefusal({ words }: { readonly words: string }) {
+  return (
+    <div className="px-4 pb-1.5">
+      <Failure cause={words} role="alert" size="line" />
+    </div>
   );
 }

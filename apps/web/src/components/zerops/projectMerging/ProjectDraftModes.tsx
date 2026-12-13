@@ -7,6 +7,7 @@ import { Alert, AlertAction, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
 import { RadioGroup, RadioRow } from "~/components/ui/radio-group";
+import { Spinner } from "~/components/ui/spinner";
 import { Switch } from "~/components/ui/switch";
 import { Text } from "~/components/ui/text";
 import type { AppDraftModeControls } from "~/zerops/useAppDraftModes";
@@ -41,7 +42,7 @@ export function ProjectDraftModes({
   const automatic = modes.switch;
   const dropBranch = modes.dropBranch;
   const setBy = automatic?.setBy === undefined ? undefined : nameOf(automatic.setBy);
-  const { blocked, refusal } = controls;
+  const { blocked } = controls;
   return (
     <div className="flex flex-col gap-5">
       {show === "drafts" || automatic === undefined ? null : (
@@ -62,9 +63,7 @@ export function ProjectDraftModes({
             <RadioRow title="Allowed" value="allowed" />
             <RadioRow title="Off" value="off" line="Everyone accepts and merges by hand." />
           </RadioGroup>
-          {refusal?.setting === "switch" ? (
-            <Failure cause={refusal.words} role="alert" size="line" />
-          ) : null}
+          <SettingLine controls={controls} setting="switch" />
         </section>
       )}
       {show === "drafts" || dropBranch === undefined ? null : (
@@ -85,9 +84,7 @@ export function ProjectDraftModes({
               }}
             />
           </label>
-          {refusal?.setting === "drop-branch" ? (
-            <Failure cause={refusal.words} role="alert" size="line" />
-          ) : null}
+          <SettingLine controls={controls} setting="drop-branch" />
         </section>
       )}
       {show === "automatic" ? null : (
@@ -165,9 +162,7 @@ export function ProjectDraftModes({
               </AlertAction>
             </Alert>
           )}
-          {refusal?.setting === "mode" ? (
-            <Failure cause={refusal.words} role="alert" size="line" />
-          ) : null}
+          <SettingLine controls={controls} setting="mode" />
           {modes.newWorkStart === undefined ? null : (
             <div className="mt-2 flex flex-col gap-2">
               <Text id={startHeading} render={<h4 />} variant="heading">
@@ -190,13 +185,37 @@ export function ProjectDraftModes({
                 <RadioRow title="Build on the newest" value="newest" />
                 <RadioRow title="Start from main" value="main" />
               </RadioGroup>
-              {refusal?.setting === "new-work-start" ? (
-                <Failure cause={refusal.words} role="alert" size="line" />
-              ) : null}
+              <SettingLine controls={controls} setting="new-work-start" />
             </div>
           )}
         </section>
       )}
     </div>
   );
+}
+
+/** Under a setting saved on choice: its working word while HQ answers, or HQ's refusal (§9 Answered). */
+function SettingLine({
+  controls,
+  setting,
+}: {
+  readonly controls: Parameters<typeof ProjectDraftModes>[0]["controls"];
+  readonly setting: "mode" | "switch" | "new-work-start" | "drop-branch";
+}) {
+  const { refusal, working } = controls;
+  if (working?.setting === setting)
+    return (
+      <Text
+        className="inline-flex items-center gap-1.5"
+        render={<p />}
+        role="status"
+        variant="note"
+      >
+        {working.cue ? <Spinner size="xs" /> : null}
+        {working.word}
+      </Text>
+    );
+  return refusal?.setting === setting ? (
+    <Failure cause={refusal.words} role="alert" size="line" />
+  ) : null;
 }
