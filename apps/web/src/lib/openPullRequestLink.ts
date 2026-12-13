@@ -3,9 +3,9 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import * as Schema from "effect/Schema";
 import { type MouseEvent, useCallback } from "react";
 
-import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { readLocalApi } from "../localApi";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 export class PullRequestLinkOpenError extends Schema.TaggedError<PullRequestLinkOpenError>()(
   "PullRequestLinkOpenError",
@@ -175,13 +175,13 @@ export function useOpenChangeRequestLink(): (
     event.stopPropagation();
     const api = readLocalApi();
     if (!api) {
-      toastManager.add({ type: "error", title: "Link opening is unavailable." });
+      noticeDoor.add({ type: "error", title: "Link opening is unavailable." });
       return;
     }
     void openPullRequestLink(api.shell, targetUrl).catch((error) => {
       console.error(error);
-      toastManager.add(
-        stackedThreadToast({
+      noticeDoor.add(
+        noticeDoor.stacked({
           type: "error",
           title: "Unable to open the change's link",
           description: failureWords(error, "An error occurred."),

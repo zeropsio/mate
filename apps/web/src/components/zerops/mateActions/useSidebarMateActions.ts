@@ -4,7 +4,6 @@ import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { useCallback, useMemo, useState } from "react";
 
-import { toastManager } from "~/lib/toasts";
 import { useUiStateStore } from "~/uiStateStore";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useStopConversation } from "~/zerops/conversationStop";
@@ -14,6 +13,7 @@ import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
 import { mateOperationPresses } from "./mateMenu.logic";
 import { useMateActions } from "./useMateActions";
+import { noticeDoor } from "~/lib/notices";
 
 /** A stopped operation's press on the row (`mateOperationPresses`). */
 export interface SidebarOperationPress {
@@ -150,7 +150,7 @@ export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadSh
                   turnOver: activity.waitsOnHelpers === true,
                 }).then((answer) => {
                   if (answer.kind === "refused") {
-                    toastManager.add({
+                    noticeDoor.add({
                       type: "error",
                       title: `Could not stop ${rowName(mateRows, candidate.project.id)}`,
                       description: answer.reason,

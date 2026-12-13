@@ -5,7 +5,6 @@ import { useReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "../../lib/utils";
 import { askConfirm } from "../../confirmDialog";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
-import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import {
   canCheckForUpdate,
   getArm64IntelBuildWarningDescription,
@@ -29,6 +28,7 @@ import {
   shouldShowDesktopUpdateCheckIcon,
 } from "./DesktopUpdateStatusIcon";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 function resolveSidebarUpdatePresentation({
   action,
@@ -199,8 +199,8 @@ function SidebarUpdateControl() {
           if (!shouldToastDesktopUpdateActionResult(result)) return;
           const actionError = getDesktopUpdateActionError(result);
           if (!actionError) return;
-          toastManager.add(
-            stackedThreadToast({
+          noticeDoor.add(
+            noticeDoor.stacked({
               type: "error",
               title: "Could not download update",
               description: actionError,
@@ -208,8 +208,8 @@ function SidebarUpdateControl() {
           );
         })
         .catch((error) => {
-          toastManager.add(
-            stackedThreadToast({
+          noticeDoor.add(
+            noticeDoor.stacked({
               type: "error",
               title: "Could not start update download",
               description: failureWords(error, "An unexpected error occurred."),
@@ -226,8 +226,8 @@ function SidebarUpdateControl() {
         confirmed = await askConfirm(getDesktopUpdateInstallConfirmationMessage(state));
       } catch (error) {
         setIsActionPending(false);
-        toastManager.add(
-          stackedThreadToast({
+        noticeDoor.add(
+          noticeDoor.stacked({
             type: "error",
             title: "Could not confirm update",
             description: failureWords(error, "Update confirmation failed."),
@@ -245,8 +245,8 @@ function SidebarUpdateControl() {
           if (!shouldToastDesktopUpdateActionResult(result)) return;
           const actionError = getDesktopUpdateActionError(result);
           if (!actionError) return;
-          toastManager.add(
-            stackedThreadToast({
+          noticeDoor.add(
+            noticeDoor.stacked({
               type: "error",
               title: "Could not install update",
               description: actionError,
@@ -254,8 +254,8 @@ function SidebarUpdateControl() {
           );
         })
         .catch((error) => {
-          toastManager.add(
-            stackedThreadToast({
+          noticeDoor.add(
+            noticeDoor.stacked({
               type: "error",
               title: "Could not install update",
               description: failureWords(error, "An unexpected error occurred."),
@@ -274,8 +274,8 @@ function SidebarUpdateControl() {
       .checkForUpdate()
       .then((result) => {
         if (result.checked) return;
-        toastManager.add(
-          stackedThreadToast({
+        noticeDoor.add(
+          noticeDoor.stacked({
             type: "error",
             title: "Could not check for updates",
             description:
@@ -284,8 +284,8 @@ function SidebarUpdateControl() {
         );
       })
       .catch((error) => {
-        toastManager.add(
-          stackedThreadToast({
+        noticeDoor.add(
+          noticeDoor.stacked({
             type: "error",
             title: "Could not check for updates",
             description: failureWords(error, "Update check failed."),

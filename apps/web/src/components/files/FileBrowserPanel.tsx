@@ -12,7 +12,6 @@ import { PanelBar } from "~/components/ui/panel-bar";
 import { Spinner } from "~/components/ui/spinner";
 import { Button } from "~/components/ui/button";
 import { InputGroup, InputGroupInput } from "~/components/ui/input-group";
-import { toastManager } from "~/lib/toasts";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useComposerHandleContext } from "~/composerHandleContext";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
@@ -25,6 +24,7 @@ import { FileBrowserPanelState } from "./FileBrowserPanelState";
 import { TREE_UNSAFE_CSS } from "./treeStyle";
 import { useProjectEntriesQuery } from "./projectFilesQueryState";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 interface FileBrowserPanelProps {
   environmentId: EnvironmentId;
@@ -166,9 +166,9 @@ export default function FileBrowserPanel({
       if (clicked === "copy-mention") {
         try {
           await writeTextToClipboard(mention);
-          toastManager.add({ type: "success", title: "Mention copied", description: relativePath });
+          noticeDoor.add({ type: "success", title: "Mention copied", description: relativePath });
         } catch (error) {
-          toastManager.add({
+          noticeDoor.add({
             type: "error",
             title: "Failed to copy mention",
             description: failureWords(error, "An error occurred."),
@@ -179,7 +179,7 @@ export default function FileBrowserPanel({
       if (clicked === "add-to-chat") {
         const composer = composerRef?.current;
         if (!composer) {
-          toastManager.add({
+          noticeDoor.add({
             type: "error",
             title: "Unable to add to chat",
             description: "Open a chat for this project and try again.",
@@ -188,7 +188,7 @@ export default function FileBrowserPanel({
         }
         const inserted = composer.insertTextAtEnd(`${mention} `, { ensureLeadingBoundary: true });
         if (!inserted) {
-          toastManager.add({
+          noticeDoor.add({
             type: "error",
             title: "Unable to add to chat",
             description: "The chat isn't ready to accept input right now.",

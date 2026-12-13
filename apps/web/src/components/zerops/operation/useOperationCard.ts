@@ -51,7 +51,6 @@ import type { ZeropsTopologyView } from "@t3tools/client-runtime/zerops/topology
 import { projectRestarts, readRestart } from "@t3tools/client-runtime/data";
 import { AccountOperationsContext } from "~/zerops/accountOperations";
 import { useAccountDataOptional } from "~/zerops/ZeropsAccountData";
-import { toastManager } from "~/lib/toasts";
 import { ZeropsBuildLog } from "../ZeropsBuildLog";
 import { browserPageUrl } from "./subject";
 import type { BrowserScreenshot, LiveBrowserFrame, ObservedRegion } from "../ZeropsOperationCard";
@@ -65,6 +64,7 @@ import {
   type ObservationTarget,
   type SettledRead,
 } from "~/zerops/activity/useOperationObservation";
+import { noticeDoor } from "~/lib/notices";
 
 const OBSERVED_KINDS: ReadonlySet<ZeropsOperationKind> = new Set<ZeropsOperationKind>([
   "deploy",
@@ -678,7 +678,7 @@ function useReadOperationCard(
                   randomUUID(),
                 );
             } catch {
-              toastManager.add({
+              noticeDoor.add({
                 type: "error",
                 title:
                   "Zerops could not confirm the restart request. Check it before trying again.",

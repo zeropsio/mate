@@ -5,9 +5,9 @@ import {
 import { MessageSquareIcon } from "lucide-react";
 
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
-import { toastManager } from "~/lib/toasts";
 import type { ConversationNotice } from "./ConversationRows";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 /** `/feedback` in a Codex conversation, as its row at the conversation's end: sending, sent, failed. */
 export function feedbackNotice(
@@ -38,7 +38,7 @@ export function feedbackNotice(
             onAction: () => {
               void writeTextToClipboard(submission.feedbackId, "Codex feedback thread ID").catch(
                 (error: unknown) => {
-                  toastManager.add({
+                  noticeDoor.add({
                     type: "error",
                     title: "Could not copy thread ID",
                     description: failureWords(error, "An error occurred."),

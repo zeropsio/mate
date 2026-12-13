@@ -235,6 +235,7 @@ export default defineConfig({
       "t3code/stored-state-owner": "error",
       "t3code/clipboard-owner": "error",
       "t3code/failure-words-owner": "error",
+      "t3code/notice-door": "error",
       "t3code/date-words-owner": "error",
       "t3code/list-words-owner": "error",
       "t3code/tone-meaning": "error",

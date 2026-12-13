@@ -94,7 +94,6 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Slider } from "../ui/slider";
 import { Switch } from "../ui/switch";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
-import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   backgroundActivityOverrideSettings,
@@ -120,6 +119,7 @@ import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreamingMode, string> = {
   turn: "Wait for the full response",
@@ -222,8 +222,8 @@ function AboutVersionSection() {
       void bridge
         .setUpdateChannel(channel)
         .catch((error: unknown) => {
-          toastManager.add(
-            stackedThreadToast({
+          noticeDoor.add(
+            noticeDoor.stacked({
               type: "error",
               title: "Could not change update track",
               description: failureWords(error, "Update track change failed."),
@@ -245,8 +245,8 @@ function AboutVersionSection() {
 
     if (action === "download") {
       void bridge.downloadUpdate().catch((error: unknown) => {
-        toastManager.add(
-          stackedThreadToast({
+        noticeDoor.add(
+          noticeDoor.stacked({
             type: "error",
             title: "Could not download update",
             description: failureWords(error, "Download failed."),
@@ -268,8 +268,8 @@ function AboutVersionSection() {
         );
       } catch (error) {
         setIsUpdateActionPending(false);
-        toastManager.add(
-          stackedThreadToast({
+        noticeDoor.add(
+          noticeDoor.stacked({
             type: "error",
             title: "Could not confirm update",
             description: failureWords(error, "Update confirmation failed."),
@@ -284,8 +284,8 @@ function AboutVersionSection() {
       void bridge
         .installUpdate()
         .catch((error: unknown) => {
-          toastManager.add(
-            stackedThreadToast({
+          noticeDoor.add(
+            noticeDoor.stacked({
               type: "error",
               title: "Could not install update",
               description: failureWords(error, "Install failed."),
@@ -301,8 +301,8 @@ function AboutVersionSection() {
       .checkForUpdate()
       .then((result) => {
         if (!result.checked) {
-          toastManager.add(
-            stackedThreadToast({
+          noticeDoor.add(
+            noticeDoor.stacked({
               type: "error",
               title: "Could not check for updates",
               description:
@@ -312,8 +312,8 @@ function AboutVersionSection() {
         }
       })
       .catch((error: unknown) => {
-        toastManager.add(
-          stackedThreadToast({
+        noticeDoor.add(
+          noticeDoor.stacked({
             type: "error",
             title: "Could not check for updates",
             description: failureWords(error, "Update check failed."),
@@ -493,8 +493,8 @@ export function useSettingsRestore(onRestored?: () => void) {
     // or this one may have changed it while the dialog was open. A failed
     // write leaves the other settings unrestored too.
     if (readAppearanceModePreference() !== "system" && !setAppearanceMode("system")) {
-      toastManager.add(
-        stackedThreadToast({
+      noticeDoor.add(
+        noticeDoor.stacked({
           type: "error",
           title: "Couldn’t restore the color scheme",
           description: "Try again.",
@@ -705,8 +705,8 @@ export function AppearanceSettingsPanel() {
               onValueChange={(next) => {
                 const picked = COLOR_SCHEMES.find((scheme) => scheme.mode === next[0]);
                 if (picked === undefined || setAppearanceMode(picked.mode)) return;
-                toastManager.add(
-                  stackedThreadToast({
+                noticeDoor.add(
+                  noticeDoor.stacked({
                     type: "error",
                     title: "Couldn’t save the color scheme",
                     description: "Try again.",
@@ -1920,8 +1920,8 @@ export function ArchivedThreadsPanel() {
           refreshArchivedThreads();
         } else if (!isAtomCommandInterrupted(result)) {
           const error = squashAtomCommandFailure(result);
-          toastManager.add(
-            stackedThreadToast({
+          noticeDoor.add(
+            noticeDoor.stacked({
               type: "error",
               title: "Failed to unarchive thread",
               description: failureWords(error, "An error occurred."),
@@ -1993,8 +1993,8 @@ export function ArchivedThreadsPanel() {
                     );
                     if (result._tag === "Failure") {
                       const error = squashAtomCommandFailure(result);
-                      toastManager.add(
-                        stackedThreadToast({
+                      noticeDoor.add(
+                        noticeDoor.stacked({
                           type: "error",
                           title: "Archived thread action failed",
                           description: failureWords(error, "An error occurred."),
@@ -2039,8 +2039,8 @@ export function ArchivedThreadsPanel() {
                         }
                         if (!isAtomCommandInterrupted(result)) {
                           const error = squashAtomCommandFailure(result);
-                          toastManager.add(
-                            stackedThreadToast({
+                          noticeDoor.add(
+                            noticeDoor.stacked({
                               type: "error",
                               title: "Failed to unarchive thread",
                               description: failureWords(error, "An error occurred."),

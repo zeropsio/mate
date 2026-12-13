@@ -55,7 +55,6 @@ import { Button } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { toastManager } from "~/lib/toasts";
 import {
   resourceHistoryBarHeight,
   resourceHistoryCpuScaleMax,
@@ -78,6 +77,7 @@ import {
 import { List } from "~/components/ui/list";
 import { Separator } from "~/components/ui/separator";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 const HISTORY_WINDOWS = [
   { label: "5m", windowMs: 5 * 60_000, bucketMs: 15_000 },
@@ -907,7 +907,7 @@ export function ResourceTelemetryDiagnostics({ environmentId }: { environmentId:
           confirmed = await askConfirm(sigkillAsk(process.identity.pid));
         } catch (error) {
           clearSignaling();
-          toastManager.add({
+          noticeDoor.add({
             type: "error",
             title: "Could not confirm signal",
             description: failureWords(error, `Failed to send ${signal}.`),
@@ -933,7 +933,7 @@ export function ResourceTelemetryDiagnostics({ environmentId }: { environmentId:
             throw squashAtomCommandFailure(result);
           }
           if (result.value.signaled) return;
-          toastManager.add({
+          noticeDoor.add({
             type: "error",
             title: `Could not send ${signal}`,
             description: Option.getOrElse(
@@ -943,7 +943,7 @@ export function ResourceTelemetryDiagnostics({ environmentId }: { environmentId:
           });
         })
         .catch((error: unknown) => {
-          toastManager.add({
+          noticeDoor.add({
             type: "error",
             title: `Could not send ${signal}`,
             description: failureWords(error, `Failed to send ${signal}.`),
@@ -960,7 +960,7 @@ export function ResourceTelemetryDiagnostics({ environmentId }: { environmentId:
     setIsRetrying(true);
     void retryTelemetry()
       .catch((error: unknown) => {
-        toastManager.add({
+        noticeDoor.add({
           type: "error",
           title: "Could not restart resource monitor",
           description: failureWords(error, "The resource monitor retry failed."),

@@ -7,7 +7,7 @@ import type {
 } from "@t3tools/contracts";
 import { collectProviderUsageLimits, hasProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import { usageLimitsNotice } from "./chat/UsageLimitsNotice";
-import { toastManager } from "~/lib/toasts";
+import { noticeDoor } from "~/lib/notices";
 
 /** What `/usage-limits` answers in this conversation (`ConversationView`): the open answer row,
  * whether the client owns the command, and its open and clear. */
@@ -102,7 +102,7 @@ export function useUsageLimitsPanel({
       return true;
     }
     setUsageLimitsPanel(null);
-    toastManager.add({ type: "info", title: "Usage limits are unavailable for this provider" });
+    noticeDoor.add({ type: "info", title: "Usage limits are unavailable for this provider" });
     return false;
   }, [
     activeProviderInstanceId,

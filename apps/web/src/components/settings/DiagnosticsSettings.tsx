@@ -46,7 +46,6 @@ import { Button, InlineButton } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
-import { toastManager } from "~/lib/toasts";
 import { EmptyState } from "../ui/empty";
 import { Loading } from "../ui/loading";
 import { ResourceTelemetryDiagnostics } from "./ResourceTelemetryDiagnostics";
@@ -56,6 +55,7 @@ import { Text } from "~/components/ui/text";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { Separator } from "~/components/ui/separator";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 const NUMBER_FORMAT = new Intl.NumberFormat();
 
@@ -886,7 +886,7 @@ export function DiagnosticsSettingsPanel() {
           confirmed = await askConfirm(sigkillAsk(pid));
         } catch (error) {
           clearSignaling();
-          toastManager.add({
+          noticeDoor.add({
             type: "error",
             title: "Could not confirm signal",
             description: failureWords(error, `Failed to send ${signal}.`),
@@ -917,7 +917,7 @@ export function DiagnosticsSettingsPanel() {
         if (result._tag === "Failure") {
           if (!isAtomCommandInterrupted(result)) {
             const error = squashAtomCommandFailure(result);
-            toastManager.add({
+            noticeDoor.add({
               type: "error",
               title: `Could not send ${signal}`,
               description: failureWords(error, `Failed to send ${signal}.`),
@@ -929,7 +929,7 @@ export function DiagnosticsSettingsPanel() {
           const message = Option.getOrUndefined(result.value.message);
           refreshProcesses();
           if (isStaleProcessSignalMessage(message)) {
-            toastManager.add({
+            noticeDoor.add({
               type: "info",
               title: "Process already exited",
               description:
@@ -938,7 +938,7 @@ export function DiagnosticsSettingsPanel() {
             return;
           }
 
-          toastManager.add({
+          noticeDoor.add({
             type: "error",
             title: `Could not send ${signal}`,
             description: message ?? `Failed to send ${signal}.`,

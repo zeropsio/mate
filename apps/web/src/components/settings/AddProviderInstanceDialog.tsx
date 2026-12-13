@@ -26,7 +26,6 @@ import { Badge } from "../ui/badge";
 import { Input } from "../ui/input";
 import { RadioCard, RadioGroup } from "../ui/radio-group";
 import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
-import { toastManager } from "~/lib/toasts";
 import { DRIVER_OPTION_BY_VALUE, DRIVER_OPTIONS } from "./providerDriverMeta";
 import { ProviderSettingsForm, deriveProviderSettingsFields } from "./ProviderSettingsForm";
 import { AnimatedHeight } from "../AnimatedHeight";
@@ -38,6 +37,7 @@ import {
 import { AddProviderInstanceWizardSteps } from "./AddProviderInstanceWizardSteps";
 import { Text } from "~/components/ui/text";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 /**
  * Normalize a user-provided label into a slug suffix for the instance id.
@@ -206,14 +206,14 @@ export function AddProviderInstanceDialog({
     };
     try {
       updateSettings({ providerInstances: nextMap });
-      toastManager.add({
+      noticeDoor.add({
         type: "success",
         title: "Provider instance added",
         description: `${driverOption.label} instance '${instanceId}' was added.`,
       });
       onOpenChange(false);
     } catch (error) {
-      toastManager.add({
+      noticeDoor.add({
         type: "error",
         title: "Could not add provider instance",
         description: failureWords(error, "Update failed."),

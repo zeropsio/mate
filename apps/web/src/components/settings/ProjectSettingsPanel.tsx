@@ -79,7 +79,6 @@ import {
 } from "../ui/menu";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { SidebarInset } from "../ui/sidebar";
-import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import {
   WorkspaceBreadcrumb,
   WorkspaceBreadcrumbItem,
@@ -91,6 +90,7 @@ import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsL
 import { projectSettingsState } from "./ProjectSettingsPanel.logic";
 import { Text } from "~/components/ui/text";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 const PROJECT_GROUPING_MODE_LABELS: Record<SidebarProjectGroupingMode, string> = {
   repository: "Group by repository",
@@ -306,8 +306,8 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
   const reportFailure = useCallback((title: string, result: AtomCommandResult<void, unknown>) => {
     if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
     const error = squashAtomCommandFailure(result);
-    toastManager.add(
-      stackedThreadToast({
+    noticeDoor.add(
+      noticeDoor.stacked({
         type: "error",
         title,
         description: failureWords(error, "An error occurred."),

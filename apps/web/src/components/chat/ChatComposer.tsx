@@ -241,7 +241,6 @@ import { ComposerPromptLengthValidation } from "./ComposerPromptLengthValidation
 import { ComposerCommandMenuLayer } from "./ComposerCommandMenuLayer";
 import { Button } from "../ui/button";
 import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { toastManager } from "~/lib/toasts";
 import { CircleAlertIcon } from "lucide-react";
 import { providerAvailability, providerNameOf } from "./providerAvailability.logic";
 import { useAgentLimitClock } from "./agentUsageLimit";
@@ -275,6 +274,7 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import type { ReviewCommentContext } from "../../reviewCommentContext";
 import { Text } from "~/components/ui/text";
 import { Textarea } from "~/components/ui/textarea";
+import { noticeDoor } from "~/lib/notices";
 
 /** Stable empty skills and commands while no provider is selected, so the menu items keep their identity. */
 const NO_PROVIDER_SKILLS: ServerProvider["skills"] = [];
@@ -2447,7 +2447,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     });
     if (refusal !== null) {
       if (refusal === "compressing") {
-        toastManager.add({
+        noticeDoor.add({
           type: "info",
           title: "Still compressing a pasted image.",
           description: "Compact again once its thumbnail appears.",
@@ -2915,7 +2915,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     insertMentionAtEnd: (text) => insertComposerTextAtEnd(text, { ensureLeadingBoundary: true }),
     setDragActive: setIsDragOverComposer,
     onInsertRejected: () => {
-      toastManager.add({
+      noticeDoor.add({
         type: "error",
         title: "Unable to add to chat",
         description: "The composer is busy; try again once it is ready.",

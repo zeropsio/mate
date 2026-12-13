@@ -75,7 +75,6 @@ import { composerAttachmentCount, optimisticFileAttachments } from "../../lib/co
 import { optimisticPictureAttachments } from "../../lib/composerPictures";
 import type { createConversationSendFlights } from "../../lib/conversationSendFlights";
 import { formatTerminalContextLabel, type TerminalContextDraft } from "../../lib/terminalContext";
-import { stackedThreadToast, toastManager } from "../../lib/toasts";
 import { newCommandId, newMessageId, newThreadId } from "../../lib/utils";
 import {
   beginQueuedSend,
@@ -117,6 +116,7 @@ import type { useLocalDispatchState } from "../useLocalDispatchState";
 import { readComposerFileDataUrl, type ChatComposerHandle } from "./ChatComposer";
 import { sendRoute, type SendRoute } from "./conversationSend.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 /** A turn was accepted, or the asker gets the reason the composer declined. */
 type ComposerSendEnd = "sent" | { readonly declined: string };
@@ -391,8 +391,8 @@ export function useConversationSend(input: ConversationSendInput) {
         holdUntilUserAction: true,
         createdAt: new Date().toISOString(),
       });
-      toastManager.add(
-        stackedThreadToast({
+      noticeDoor.add(
+        noticeDoor.stacked({
           type: "info",
           title: "Some attachments stayed queued",
           description: `A message holds at most ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} attachments. Use Send now on the queued message when you want the rest to go.`,
@@ -476,8 +476,8 @@ export function useConversationSend(input: ConversationSendInput) {
     const effect = route.effect;
     switch (effect?.kind) {
       case "warning":
-        toastManager.add(
-          stackedThreadToast({
+        noticeDoor.add(
+          noticeDoor.stacked({
             type: "warning",
             title: effect.title,
             description: effect.description,
@@ -493,7 +493,7 @@ export function useConversationSend(input: ConversationSendInput) {
             effect.expiredTerminalContextCount,
             "empty",
           );
-          toastManager.add(stackedThreadToast({ type: "warning", ...toast }));
+          noticeDoor.add(noticeDoor.stacked({ type: "warning", ...toast }));
         }
         // An empty replay would block the queue on every boundary.
         if (queuedMessage && activeThreadKey) {
@@ -877,8 +877,8 @@ export function useConversationSend(input: ConversationSendInput) {
           expiredTerminalContextCount,
           "omitted",
         );
-        toastManager.add(
-          stackedThreadToast({
+        noticeDoor.add(
+          noticeDoor.stacked({
             type: "warning",
             title: toastCopy.title,
             description: toastCopy.description,
@@ -1116,8 +1116,8 @@ export function useConversationSend(input: ConversationSendInput) {
           );
           if (nextDraft) {
             finalizePromotedDraftThreadByRef(backgroundThreadRef);
-            toastManager.add(
-              stackedThreadToast({
+            noticeDoor.add(
+              noticeDoor.stacked({
                 type: "success",
                 title: "Started in background",
                 timeout: 5_000,
@@ -1133,8 +1133,8 @@ export function useConversationSend(input: ConversationSendInput) {
         } catch (error) {
           clearBackgroundDraftSubmissionByRef(backgroundThreadRef);
           resetLocalDispatch();
-          toastManager.add(
-            stackedThreadToast({
+          noticeDoor.add(
+            noticeDoor.stacked({
               type: "warning",
               title: "Task started in the background",
               description:

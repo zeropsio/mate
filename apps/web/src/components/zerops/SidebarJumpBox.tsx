@@ -35,7 +35,6 @@ import { useMateWrite } from "~/zerops/useMateWrite";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 
-import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import {
   chooseJumpItem,
   JumpBoxView,
@@ -56,6 +55,7 @@ import {
 } from "./JumpBox.logic";
 import { useMateFaceViews } from "./mateFaceLine";
 import { mateDecision } from "./mateDecision.logic";
+import { noticeDoor } from "~/lib/notices";
 
 /** Enter's word in the keys row, for what Enter does now. */
 const ENTER_WORD: Record<JumpWriteAction, string | undefined> = {
@@ -223,8 +223,8 @@ function useJumpWrite(
 
   const sent = (mate: JumpMate) => {
     close();
-    toastManager.add(
-      stackedThreadToast({
+    noticeDoor.add(
+      noticeDoor.stacked({
         type: "success",
         title: `Sent to ${mate.name}`,
         timeout: 5_000,

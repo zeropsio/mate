@@ -55,7 +55,6 @@ import { ChiefSetupHost } from "../components/zerops/chief/ChiefSetupHost";
 import { Button } from "../components/ui/button";
 import { Failure } from "../components/ui/failure";
 import { AnchoredToastProvider, ToastProvider } from "../components/ui/toast";
-import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { reportRenderFailure } from "../connection/platform";
 import { resolveAndPersistPreferredEditor } from "../editorPreferences";
 import { applyAppearanceFontVariables } from "~/appearanceFonts";
@@ -103,6 +102,7 @@ import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useAccountOrgId } from "~/zerops/accountData";
 import { Text } from "~/components/ui/text";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 const NO_ENVIRONMENT = EnvironmentId.make("none");
 const SILENT_VOICE: MateVoice = { surface: "none" };
@@ -641,7 +641,7 @@ function EventRouter() {
     }
 
     if (decision._tag === "Success") {
-      toastManager.add({
+      noticeDoor.add({
         type: "success",
         title: "Keybindings updated",
         description: "Keybindings configuration reloaded successfully.",
@@ -649,8 +649,8 @@ function EventRouter() {
       return;
     }
 
-    toastManager.add(
-      stackedThreadToast({
+    noticeDoor.add(
+      noticeDoor.stacked({
         type: "warning",
         title: "Invalid keybindings configuration",
         description: decision.message,
@@ -678,8 +678,8 @@ function EventRouter() {
                 return;
               }
               const error = squashAtomCommandFailure(result);
-              toastManager.add(
-                stackedThreadToast({
+              noticeDoor.add(
+                noticeDoor.stacked({
                   type: "error",
                   title: "Unable to open keybindings file",
                   description: failureWords(error, "Unknown error opening file."),

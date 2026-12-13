@@ -4,9 +4,9 @@ import { useHourClock } from "../hooks/useHourClock";
 import { useEffect, useRef } from "react";
 
 import { type SlowRpcAckRequest, useSlowRpcAckRequests } from "../rpc/requestLatencyState";
-import { toastManager } from "~/lib/toasts";
 import { Text } from "~/components/ui/text";
 import { List } from "~/components/ui/list";
+import { noticeDoor } from "~/lib/notices";
 
 function describeSlowRequests(requests: ReadonlyArray<SlowRpcAckRequest>): string {
   const count = requests.length;
@@ -38,12 +38,12 @@ function SlowRequestDetails({ requests }: { requests: ReadonlyArray<SlowRpcAckRe
 
 export function SlowRpcRequestToastCoordinator() {
   const slowRequests = useSlowRpcAckRequests();
-  const toastIdRef = useRef<ReturnType<typeof toastManager.add> | null>(null);
+  const toastIdRef = useRef<ReturnType<typeof noticeDoor.add> | null>(null);
 
   useEffect(() => {
     if (slowRequests.length === 0) {
       if (toastIdRef.current !== null) {
-        toastManager.close(toastIdRef.current);
+        noticeDoor.close(toastIdRef.current);
         toastIdRef.current = null;
       }
       return;
@@ -62,16 +62,16 @@ export function SlowRpcRequestToastCoordinator() {
     };
 
     if (toastIdRef.current === null) {
-      toastIdRef.current = toastManager.add(nextToast);
+      toastIdRef.current = noticeDoor.add(nextToast);
     } else {
-      toastManager.update(toastIdRef.current, nextToast);
+      noticeDoor.update(toastIdRef.current, nextToast);
     }
   }, [slowRequests]);
 
   useEffect(
     () => () => {
       if (toastIdRef.current !== null) {
-        toastManager.close(toastIdRef.current);
+        noticeDoor.close(toastIdRef.current);
       }
     },
     [],

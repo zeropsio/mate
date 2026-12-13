@@ -25,8 +25,8 @@ import {
   type PromptStashEntry,
 } from "../../promptStashStore";
 import type { ComposerPromptEditorHandle } from "../ComposerPromptEditor";
-import { toastManager } from "~/lib/toasts";
 import { randomUUID } from "~/lib/utils";
+import { noticeDoor } from "~/lib/notices";
 
 /** The composer's prompt stash (⌘S): stash the draft with its pictures, restore or delete an entry (`ChatComposer`). */
 export function useComposerStash({
@@ -94,7 +94,7 @@ export function useComposerStash({
       const { entry: taken, durable } = takeStashEntry(entry.id);
       if (!taken) return;
       if (!durable) {
-        toastManager.add({
+        noticeDoor.add({
           type: "warning",
           title: "Restored prompt may reappear in the stash",
           description:
@@ -162,7 +162,7 @@ export function useComposerStash({
         );
       }
       if (missingImageReasons.length > 0) {
-        toastManager.add({
+        noticeDoor.add({
           type: "warning",
           title: "Some images were not restored",
           description: missingImageReasons.join(" "),
@@ -193,7 +193,7 @@ export function useComposerStash({
     (entry: PromptStashEntry) => {
       const { durable } = takeStashEntry(entry.id);
       if (!durable) {
-        toastManager.add({
+        noticeDoor.add({
           type: "warning",
           title: "Stash entry may come back",
           description:
@@ -252,7 +252,7 @@ export function useComposerStash({
       // so leave the composer untouched rather than making it the second
       // casualty of a reload.
       if (!written) {
-        toastManager.add({
+        noticeDoor.add({
           type: "error",
           title: "Could not stash this prompt",
           description:
@@ -265,7 +265,7 @@ export function useComposerStash({
       // the entry is visible and restorable this session, so proceed with the
       // clear, but say it won't survive a reload.
       if (!durable) {
-        toastManager.add({
+        noticeDoor.add({
           type: "warning",
           title: "Stashed prompt will not survive a reload",
           description:
@@ -287,7 +287,7 @@ export function useComposerStash({
       pulseStashBadge();
 
       if (evicted) {
-        toastManager.add({
+        noticeDoor.add({
           type: "warning",
           title: "Oldest stashed prompt discarded",
           description: `The stash holds ${MAX_STASH_ENTRIES} prompts; the oldest was removed to make room.`,
@@ -337,7 +337,7 @@ export function useComposerStash({
         // entry write having been durable: on the in-memory fallback nothing
         // is ever durable, and the session-only warning already covered it.
         if (!imagesDurable && durable && images.length > 0) {
-          toastManager.add({
+          noticeDoor.add({
             type: "warning",
             title: "Stashed images were not saved",
             description:
@@ -349,7 +349,7 @@ export function useComposerStash({
         // The entry was restored or deleted before its images finished
         // encoding, so they have nowhere to land. Say so rather than letting
         // them evaporate.
-        toastManager.add({
+        noticeDoor.add({
           type: "warning",
           title: "Stashed images did not attach",
           description: `That prompt was restored or deleted before ${kept.length} image${oneOrMany(kept.length, "", "s")} finished saving. Re-attach ${oneOrMany(kept.length, "it", "them")} if you still need ${oneOrMany(kept.length, "it", "them")}.`,

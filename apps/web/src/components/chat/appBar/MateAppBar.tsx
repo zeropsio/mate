@@ -66,7 +66,6 @@ import {
   SurfaceSheetRows,
   type SurfaceAction,
 } from "~/components/RightPanelTabs";
-import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { crewCommands } from "~/zerops/crew/crewCommands";
@@ -108,6 +107,7 @@ import {
   showsNextRelease,
   useNextReleaseLinks,
 } from "~/components/zerops/place/NextReleaseLinks";
+import { noticeDoor } from "~/lib/notices";
 
 /**
  * Where a Mate's pill stands in its header: centred on the header's whole width. Below md the
@@ -279,8 +279,8 @@ function useCrewmatePresses({
     });
     setClearing(false);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      toastManager.add(
-        stackedThreadToast({
+      noticeDoor.add(
+        noticeDoor.stacked({
           type: "error",
           title: crewMenuFailureWord("clear", name),
           description: crewFailureSentence(squashAtomCommandFailure(result)),

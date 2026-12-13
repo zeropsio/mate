@@ -2,13 +2,13 @@ import { memo, useRef } from "react";
 import { CopyIcon, CheckIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import { anchoredToastManager } from "~/lib/toasts";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { noticeDoor } from "~/lib/notices";
 
 const ANCHORED_TOAST_TIMEOUT_MS = 1000;
 const onCopy = (ref: React.RefObject<HTMLButtonElement | null>) => {
   if (ref.current) {
-    anchoredToastManager.add({
+    noticeDoor.addAnchored({
       data: {
         tooltipStyle: true,
       },
@@ -23,7 +23,7 @@ const onCopy = (ref: React.RefObject<HTMLButtonElement | null>) => {
 
 const onCopyError = (ref: React.RefObject<HTMLButtonElement | null>, error: Error) => {
   if (ref.current) {
-    anchoredToastManager.add({
+    noticeDoor.addAnchored({
       data: {
         tooltipStyle: true,
       },

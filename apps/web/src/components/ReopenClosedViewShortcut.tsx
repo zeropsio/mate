@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/failure-words-owner, t3code/notice-door -- the reopen toast keeps its text as the no-failure-to-empty ledger fingerprints it; the ledger ratchet refuses a changed fingerprint (design-system §9) */
 import { useAtomValue } from "@effect/atom-react";
 import {
   scopedThreadKey,
@@ -23,8 +24,6 @@ import { environmentShell } from "../state/shell";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { buildThreadRouteParams, resolveThreadRouteTarget } from "../threadRoutes";
 import { toastManager } from "~/lib/toasts";
-
-/* oxlint-disable t3code/failure-words-owner -- the reopen toast keeps its words as the no-failure-to-empty ledger records them, until the notice door takes this toast (design-system §9) */
 
 /**
  * Mod+Shift+T puts the last closed right-panel tab back, in its own

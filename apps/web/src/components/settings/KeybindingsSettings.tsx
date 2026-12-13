@@ -57,7 +57,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { ScrollArea } from "../ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Toggle } from "../ui/toggle";
-import { toastManager } from "~/lib/toasts";
 import {
   buildKeybindingRows,
   buildKeybindingCommandOptions,
@@ -84,6 +83,7 @@ import { Card } from "~/components/ui/card";
 import { Overlay } from "~/components/ui/overlay";
 import { List } from "~/components/ui/list";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 /** A shortcut's keycaps, the key last: a "+" key is a keycap of its own. */
 function KeybindingPill({ parts }: { parts: ReadonlyArray<string> }) {
@@ -1124,7 +1124,7 @@ export function KeybindingsSettingsPanel() {
         return;
       }
       const error = squashAtomCommandFailure(result);
-      toastManager.add({
+      noticeDoor.add({
         title: "Unable to open keybindings file",
         description: failureWords(error, "The keybindings file was not opened."),
         type: "error",

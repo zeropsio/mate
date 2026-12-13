@@ -12,7 +12,7 @@ import {
   ComboboxTrigger,
 } from "../ui/combobox";
 import { SelectButton } from "../ui/select";
-import { stackedThreadToast, toastManager } from "~/lib/toasts";
+import { noticeDoor } from "~/lib/notices";
 
 const DEFAULT_FONT_VALUE = "__default__";
 
@@ -162,8 +162,8 @@ export function FontFamilyPicker({
   const handlePick = (value: string) => {
     setOpen(false);
     if (value !== DEFAULT_FONT_VALUE && requireMonospace && !isMonospaceFamily(value)) {
-      toastManager.add(
-        stackedThreadToast({
+      noticeDoor.add(
+        noticeDoor.stacked({
           type: "error",
           title: `"${value}" isn't monospace`,
           description: "Code and terminal need a fixed-width font, so the current font was kept.",

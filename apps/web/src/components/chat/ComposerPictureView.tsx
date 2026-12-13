@@ -41,8 +41,8 @@ import { StepNumber } from "../ui/step-number";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { Toolbar } from "../ui/toolbar";
-import { toastManager } from "~/lib/toasts";
 import { Text } from "~/components/ui/text";
+import { noticeDoor } from "~/lib/notices";
 
 type Mode = "mark" | "crop";
 type CropHandle = "nw" | "ne" | "sw" | "se" | "n" | "s" | "e" | "w";
@@ -389,7 +389,7 @@ export function ComposerPictureView(props: ComposerPictureViewProps) {
     const cropped = cropPictureMarks(marks, next);
     change({ crop: next, marks: cropped.marks });
     if (cropped.removed > 0) {
-      toastManager.add({
+      noticeDoor.add({
         type: "info",
         title: oneOrMany(
           cropped.removed,

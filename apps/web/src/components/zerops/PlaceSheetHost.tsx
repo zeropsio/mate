@@ -19,7 +19,6 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useAccountOrgId } from "~/zerops/accountData";
 import { useTakenBotNames, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
-import { toastManager } from "~/lib/toasts";
 import { stageSheet, stageSheetNow } from "~/zerops/addStage.logic";
 import { usePlaceSheet, type PlaceSheetAsk } from "~/zerops/placeSheet";
 import { useCompactProjectFlows } from "~/zerops/projectFlows";
@@ -49,6 +48,7 @@ import {
   proposedEnvironmentName,
   READING_PEOPLE,
 } from "./ZeropsEnvironmentCreationDialog.logic";
+import { noticeDoor } from "~/lib/notices";
 
 /** The dialog either sheet stands in, over the page. */
 export function PlaceSheetDialog({
@@ -188,7 +188,7 @@ function SetUpYourselfForm({
         close();
         void create({ group, environments: members, role: "stage", choice }).then((run) => {
           if (run.kind === "refused" && run.reason !== null)
-            toastManager.add({ type: "error", title: run.reason });
+            noticeDoor.add({ type: "error", title: run.reason });
         });
       }}
       onOpenChange={(open) => {

@@ -6,10 +6,9 @@
  */
 import { EnvironmentId } from "@t3tools/contracts";
 
-import { toastManager } from "~/lib/toasts";
-
 import { crewDevAskOf, type WaitingItem } from "../waiting.logic";
 import { crewPressFailedWords, useCrewRequests } from "./useCrewCommand";
+import { noticeDoor } from "~/lib/notices";
 
 /** The row's presses; `null` for an item its row opens where it is answered. */
 export function useCrewDevAsk(
@@ -22,7 +21,7 @@ export function useCrewDevAsk(
   const press = (tag: "claimGrant" | "claimDeny") => {
     void requests.send({ _tag: tag, host: ask.host }).then((answer) => {
       if (answer === null)
-        toastManager.add({ type: "error", title: crewPressFailedWords(requests.lastFailure()) });
+        noticeDoor.add({ type: "error", title: crewPressFailedWords(requests.lastFailure()) });
     });
   };
   return { letIt: () => press("claimGrant"), notNow: () => press("claimDeny") };

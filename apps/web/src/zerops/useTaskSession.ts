@@ -13,14 +13,13 @@ import type { EnvironmentId, MateTaskSource } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { createContext, use, useEffect, useRef } from "react";
 
-import { toastManager } from "~/lib/toasts";
-
 import { hqPlacementsAtom } from "../state/zerops";
 import { sessionTaskId, taskSession, type TaskSession } from "./taskSession.logic";
 import { useBoardOffers } from "./useBoardTasks";
 import { useAppTaskStops, useBoardTaskWrites, useTaskRecord } from "./useTaskSourceSettings";
 import { useReleaseStanding } from "./useAppWork";
 import { useKnownMate } from "./useZeropsMates";
+import { noticeDoor } from "~/lib/notices";
 
 interface TaskSessionView {
   readonly session: TaskSession;
@@ -94,7 +93,7 @@ export function useTaskSession(
     if (stop === said.current) return;
     said.current = stop;
     if (announce && (stop?.kind === "failed" || stop?.kind === "unresolved"))
-      toastManager.add({ type: "error", title: stop.words });
+      noticeDoor.add({ type: "error", title: stop.words });
   }, [announce, stop]);
   const offer = taskId === null ? undefined : offers?.tasks?.[taskId];
   const writes = useBoardTaskWrites(appId);

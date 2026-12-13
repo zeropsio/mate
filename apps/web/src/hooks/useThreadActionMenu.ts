@@ -12,7 +12,6 @@ import {
   buildThreadActionMenuItems,
   type ThreadActionMenuId,
 } from "../components/threadActionMenu.logic";
-import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { readThreadShell } from "../state/entities";
 import { readLocalApi } from "../localApi";
 import { useUiStateStore } from "../uiStateStore";
@@ -20,10 +19,11 @@ import { useCopyToClipboard } from "./useCopyToClipboard";
 import { useNewThreadHandler } from "./useHandleNewThread";
 import { useThreadActions } from "./useThreadActions";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 function failureToast(title: string, error: unknown) {
-  toastManager.add(
-    stackedThreadToast({
+  noticeDoor.add(
+    noticeDoor.stacked({
       type: "error",
       title,
       description: failureWords(error, "An error occurred."),
@@ -50,20 +50,20 @@ export function useThreadActionMenu(input: {
   const markThreadUnread = useUiStateStore((s) => s.markThreadUnread);
   const { copyToClipboard: copyPathToClipboard } = useCopyToClipboard<{ path: string }>({
     onCopy: ({ path }) => {
-      toastManager.add({ type: "success", title: "Path copied", description: path });
+      noticeDoor.add({ type: "success", title: "Path copied", description: path });
     },
     onError: (error) => failureToast("Failed to copy path", error),
   });
   const { copyToClipboard: copyBranchToClipboard } = useCopyToClipboard<{ branch: string }>({
     target: "branch name",
     onCopy: ({ branch }) => {
-      toastManager.add({ type: "success", title: "Branch copied", description: branch });
+      noticeDoor.add({ type: "success", title: "Branch copied", description: branch });
     },
     onError: (error) => failureToast("Failed to copy branch", error),
   });
   const { copyToClipboard: copyThreadIdToClipboard } = useCopyToClipboard<{ threadId: ThreadId }>({
     onCopy: ({ threadId }) => {
-      toastManager.add({ type: "success", title: "Thread ID copied", description: threadId });
+      noticeDoor.add({ type: "success", title: "Thread ID copied", description: threadId });
     },
     onError: (error) => failureToast("Failed to copy thread ID", error),
   });
@@ -113,8 +113,8 @@ export function useThreadActionMenu(input: {
           case "copy-path": {
             const workspacePath = thread.worktreePath ?? projectCwd;
             if (!workspacePath) {
-              toastManager.add(
-                stackedThreadToast({
+              noticeDoor.add(
+                noticeDoor.stacked({
                   type: "error",
                   title: "Path unavailable",
                   description: "This thread does not have a workspace path to copy.",

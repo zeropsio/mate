@@ -24,7 +24,6 @@ import {
   useFileLineReveal,
 } from "~/components/files/useFileLineReveal";
 import { Button } from "~/components/ui/button";
-import { toastManager } from "~/lib/toasts";
 import { Toggle } from "~/components/ui/toggle";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { useTheme } from "~/hooks/useTheme";
@@ -36,6 +35,7 @@ import type { GitBrowseSearch, GitView } from "./GitBrowseView";
 import { RepoMarkdown, type RepoPathTarget } from "./RepoMarkdown";
 import { Text } from "~/components/ui/text";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 interface GitFileViewProps {
   readonly appId: string;
@@ -52,9 +52,9 @@ interface GitFileViewProps {
 
 const lines = (n: number) => `${n} ${oneOrMany(n, "line", "lines")}`;
 
-const copied = (title: string) => toastManager.add({ type: "success", title });
+const copied = (title: string) => noticeDoor.add({ type: "success", title });
 const notCopied = (error: unknown) =>
-  toastManager.add({
+  noticeDoor.add({
     type: "error",
     title: "Could not copy",
     description: failureWords(error, undefined),

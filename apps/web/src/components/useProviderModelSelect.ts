@@ -10,8 +10,8 @@ import { useCallback } from "react";
 
 import type { ComposerThreadTarget } from "../composerDraftStore";
 import { resolveAppModelSelectionForInstance } from "../modelSelection";
-import { toastManager } from "~/lib/toasts";
 import { getStartedThreadModelChangeBlockReason } from "./ChatView.logic";
+import { noticeDoor } from "~/lib/notices";
 
 /**
  * Which model the conversation on screen may switch to, and the switch (`ConversationView`'s model
@@ -90,7 +90,7 @@ export function useProviderModelSelect({
         nextModelSelection,
       });
       if (modelChangeBlockReason) {
-        toastManager.add({
+        noticeDoor.add({
           type: "warning",
           title: modelChangeBlockReason.title,
           description: modelChangeBlockReason.description,

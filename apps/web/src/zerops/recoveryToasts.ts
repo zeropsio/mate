@@ -1,4 +1,4 @@
-import { toastManager, stackedThreadToast } from "~/lib/toasts";
+import { noticeDoor } from "~/lib/notices";
 
 /** What the shell shows of one outcome: a floating notification, never a region in the page. */
 export interface RecoveryToast {
@@ -21,7 +21,7 @@ function appToastSink(): RecoveryToastSink {
   const toastId = (requestId: string) => `recovery-${requestId}`;
   return {
     show: (requestId, toast) => {
-      const options = stackedThreadToast({
+      const options = noticeDoor.stacked({
         type: toast.type,
         title: toast.title,
         // null, not undefined: an update omits undefined keys and would keep the old details.
@@ -49,11 +49,11 @@ function appToastSink(): RecoveryToastSink {
       });
       if (open.has(requestId)) {
         open.set(requestId, toast);
-        toastManager.update(toastId(requestId), options);
+        noticeDoor.update(toastId(requestId), options);
         return;
       }
       open.set(requestId, toast);
-      toastManager.add({
+      noticeDoor.add({
         ...options,
         id: toastId(requestId),
         onClose: () => {
@@ -68,7 +68,7 @@ function appToastSink(): RecoveryToastSink {
     close: (requestId) => {
       pressedLabel.delete(requestId);
       if (!open.delete(requestId)) return;
-      toastManager.close(toastId(requestId));
+      noticeDoor.close(toastId(requestId));
     },
   };
 }

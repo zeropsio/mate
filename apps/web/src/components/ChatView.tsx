@@ -268,7 +268,6 @@ import {
 import { XIcon } from "lucide-react";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
-import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { projectScriptIdFromCommand } from "~/projectScripts";
 import { getProviderModelCapabilities } from "../providerModels";
@@ -489,6 +488,7 @@ import {
 } from "./ConversationLazyPanels";
 import { Text } from "~/components/ui/text";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 const NO_WORDS_BACK = Atom.make<ReturnType<typeof engineWordsBack.derive>>([]);
 const NOTHING_WAITS = Atom.make<ReturnType<typeof engineSendWaiting.derive>>({
@@ -1372,7 +1372,7 @@ function ConversationView(props: ChatViewProps) {
   const handleReconnectActiveEnvironment = useCallback(
     async (environmentId: EnvironmentId) => {
       const toast = environmentRetryFailureToast(await retryEnvironment(environmentId));
-      if (toast !== null) toastManager.add(stackedThreadToast({ type: "error", ...toast }));
+      if (toast !== null) noticeDoor.add(noticeDoor.stacked({ type: "error", ...toast }));
     },
     [retryEnvironment],
   );
@@ -3161,15 +3161,15 @@ function ConversationView(props: ChatViewProps) {
   const copyRightPanelFilePath = useCallback((relativePath: string) => {
     void writeTextToClipboard(relativePath, "path").then(
       () => {
-        toastManager.add({
+        noticeDoor.add({
           type: "success",
           title: "Path copied",
           description: relativePath,
         });
       },
       (error) => {
-        toastManager.add(
-          stackedThreadToast({
+        noticeDoor.add(
+          noticeDoor.stacked({
             type: "error",
             title: "Failed to copy path",
             description: failureWords(error, "An error occurred."),
@@ -4011,8 +4011,8 @@ function ConversationView(props: ChatViewProps) {
             void unarchiveThread(activeThreadRef)
               .then((result) => {
                 if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-                  toastManager.add(
-                    stackedThreadToast({
+                  noticeDoor.add(
+                    noticeDoor.stacked({
                       type: "error",
                       title: "Couldn't restore the conversation",
                       description: chatActionErrorMessage(squashAtomCommandFailure(result)),
@@ -4762,8 +4762,8 @@ function ConversationView(props: ChatViewProps) {
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       const blocked = isThreadArchiveBlockedError(error);
-      toastManager.add(
-        stackedThreadToast({
+      noticeDoor.add(
+        noticeDoor.stacked({
           type: "warning",
           title: blocked ? "Stop the agent before starting fresh" : "Couldn't start fresh",
           description: blocked ? undefined : String(error),
@@ -5562,7 +5562,7 @@ function ConversationView(props: ChatViewProps) {
     // Every environment here is remote, so a local folder path means nothing
     // to the agent; the drop is refused instead of uploading an empty file.
     addFolders: () => {
-      toastManager.add({
+      noticeDoor.add({
         type: "error",
         title: "Folders can't be dropped into remote environments",
         description: "Drop the files themselves instead.",

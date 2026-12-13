@@ -31,7 +31,6 @@ import { useRemoteOpenState } from "~/remoteOpen";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useTheme } from "~/hooks/useTheme";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import { toastManager } from "~/lib/toasts";
 import { storedValue } from "~/lib/storedState";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { resolvePathLinkTarget } from "~/terminal-links";
@@ -74,6 +73,7 @@ import {
   setProjectFileDraft,
   useProjectFileQuery,
 } from "./projectFilesQueryState";
+import { noticeDoor } from "~/lib/notices";
 
 interface FilePreviewPanelProps {
   environmentId: EnvironmentId;
@@ -628,7 +628,7 @@ function WorkspaceFilePreviewPanel({
   const { copyToClipboard, isCopied } = useCopyToClipboard({
     target: "file",
     onError: (error) =>
-      toastManager.add({ type: "error", title: "Could not copy file", description: error.message }),
+      noticeDoor.add({ type: "error", title: "Could not copy file", description: error.message }),
   });
   const isImage = previewPath !== null && isWorkspaceImagePreviewPath(previewPath);
   const [explorerOpen, setExplorerOpen] = useState(fileExplorerPreference.read);

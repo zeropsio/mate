@@ -27,7 +27,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { useParams } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { resolveThreadRouteRef } from "~/threadRoutes";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
@@ -44,6 +43,7 @@ import { useCrew } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { crewFailureSentence } from "~/zerops/crew/useCrewCommand";
 import { useOpenCopyAddress } from "../useOpenCopyAddress";
+import { noticeDoor } from "~/lib/notices";
 
 /** How long a press waits for the work to open: the engine's own wait on a Show-on-dev request. */
 const CREW_TRY_WAIT_MS = 10 * 60_000;
@@ -132,8 +132,8 @@ export function useCrewTry(
   const name = row?.crewmate.displayName ?? handle ?? "";
   /** What went wrong with a press, said once in a toast. */
   const say = (title: string, description?: string) =>
-    toastManager.add(
-      stackedThreadToast({
+    noticeDoor.add(
+      noticeDoor.stacked({
         type: "error",
         title,
         ...(description === undefined ? {} : { description }),

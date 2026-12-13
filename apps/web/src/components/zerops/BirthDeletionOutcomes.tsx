@@ -7,9 +7,9 @@ import {
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { useContext, useEffect } from "react";
-import { toastManager } from "~/lib/toasts";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { useAccountDataOptional, useProjection } from "~/zerops/ZeropsAccountData";
+import { noticeDoor } from "~/lib/notices";
 
 const EMPTY = Atom.make([] as ReturnType<typeof birthDeletionOutcomes.derive>);
 
@@ -44,7 +44,7 @@ export function BirthDeletionOutcomes() {
           ...(resources.includes("mate_key") ? ["Mate key"] : []),
           ...(resources.includes("zcp_service") ? ["zcp service"] : []),
         ];
-        toastManager.add({
+        noticeDoor.add({
           id: requestId,
           type: "warning",
           title: "Check the setup in Platform",
@@ -52,7 +52,7 @@ export function BirthDeletionOutcomes() {
           timeout: 0,
         });
       } else if (outcome.operation.failure !== undefined) {
-        toastManager.add({
+        noticeDoor.add({
           id: requestId,
           type: "error",
           title: "Mate setup could not be deleted",
@@ -67,14 +67,14 @@ export function BirthDeletionOutcomes() {
         )
         .then(({ progress }) => {
           if (progress.stage === "done" && progress.outcome === "succeeded") return;
-          toastManager.add({
+          noticeDoor.add({
             type: "error",
             title: "HQ could not acknowledge the deletion result",
             description: "The result may be shown again when you return.",
           });
         })
         .catch(() => {
-          toastManager.add({
+          noticeDoor.add({
             type: "error",
             title: "HQ could not acknowledge the deletion result",
             description: "The result may be shown again when you return.",

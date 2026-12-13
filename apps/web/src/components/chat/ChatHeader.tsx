@@ -33,7 +33,6 @@ import { Input } from "../ui/input";
 import { Button, InlineButton } from "../ui/button";
 import { ChiefOverviewButton } from "../zerops/chief/ChiefOverviewButton";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
-import { toastManager } from "~/lib/toasts";
 import ProjectScriptsControl, {
   type NewProjectScriptInput,
   type ProjectScriptActionResult,
@@ -68,6 +67,7 @@ import { usePanelDraws } from "./conversationWatch";
 import { useIsMobile, useMediaQuery } from "~/hooks/useMediaQuery";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
@@ -330,7 +330,7 @@ export const ChatHeader = memo(function ChatHeader({
       setRenaming(null);
       const resolution = resolveRenameCommit({ title, originalTitle: activeThreadTitle });
       if (resolution.action === "reject-empty") {
-        toastManager.add({ type: "warning", title: "Thread title cannot be empty" });
+        noticeDoor.add({ type: "warning", title: "Thread title cannot be empty" });
         return;
       }
       if (resolution.action === "noop") return;
@@ -340,7 +340,7 @@ export const ChatHeader = memo(function ChatHeader({
       }).then((result) => {
         if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
           const error = squashAtomCommandFailure(result);
-          toastManager.add({
+          noticeDoor.add({
             type: "error",
             title: "Failed to rename thread",
             description: failureWords(error, "An error occurred."),

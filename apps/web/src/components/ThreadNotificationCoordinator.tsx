@@ -32,9 +32,9 @@ import {
   type MatesBaseline,
   type WatchedMate,
 } from "./ThreadNotificationCoordinator.logic";
-import { toastManager } from "~/lib/toasts";
 import { threadStatusToneTextClass } from "./Sidebar.logic";
 import { cn } from "~/lib/utils";
+import { noticeDoor } from "~/lib/notices";
 
 const NO_ATTENTION_READ: Readonly<Record<string, MateAttentionRead>> = {};
 const NO_ATTENTION = Atom.make(NO_ATTENTION_READ);
@@ -189,7 +189,7 @@ function MatesNotifications({
         foreground &&
         (activeEnvironmentId !== environmentId || activeThreadId !== threadId)
       ) {
-        const toastId = toastManager.add({
+        const toastId = noticeDoor.add({
           type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
           title,
           description: maskSecrets(ring.title),
@@ -210,7 +210,7 @@ function MatesNotifications({
           actionProps: {
             children: "Open thread",
             onClick: () => {
-              toastManager.close(toastId);
+              noticeDoor.close(toastId);
               void navigate({
                 to: "/$environmentId/$threadId",
                 params: { environmentId, threadId },

@@ -11,7 +11,6 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { KeyRoundIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { toastManager } from "~/lib/toasts";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
@@ -23,6 +22,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { VaultAddCard } from "./VaultEditors";
 import { useProjectVault, useVaultWriter } from "./VaultPanelContainer";
 import { refusalWords, vaultName } from "./vault.logic";
+import { noticeDoor } from "~/lib/notices";
 
 /** The keys of a Mate's vault, each with the vault it is in: what the composer draws as keys. */
 export function useComposerVaultKeys(environmentId: EnvironmentId): ReadonlyMap<string, string> {
@@ -133,7 +133,7 @@ function ComposerVaultAdd({
     recordVaultWrite(project.projectId, written);
     // The key in the message says it all; only where the message took none is it said here.
     if (!onAdded(change.key)) {
-      toastManager.add({
+      noticeDoor.add({
         type: "success",
         title: `${change.key} is in ${vaultName(scope, mateName)}`,
         description: `${mateName} hears its name with your next message, never its value.`,

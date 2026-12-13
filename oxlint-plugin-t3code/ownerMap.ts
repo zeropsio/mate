@@ -114,6 +114,14 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // The notice door (design-system §9): every notice the app raises goes through it, and the
+    // toast managers and the stacked builder are private to it and the kit (lint notice-door).
+    concept: "notice",
+    owner: [`${WEB}/lib/notices.ts`],
+    answer: ["noticeDoor"],
+    derive: [],
+  },
+  {
     // A folder's commands and skills as the Mate states them: absent, marked pending, or complete.
     // The composer asks and draws from this answer; it never guesses the scan's state.
     concept: "workspace snapshot state",

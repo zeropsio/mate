@@ -13,7 +13,6 @@ import { useRouter, useSearch } from "@tanstack/react-router";
 import { presetMembership, type OrgMembership } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useEffect, useId, useState, type ComponentProps } from "react";
 
-import { toastManager } from "~/lib/toasts";
 import { rememberInvitedName } from "~/zerops/invitationMemory";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -45,6 +44,7 @@ import {
 import { useTeam } from "./useTeam";
 import { SectionHeader } from "../ui/section";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 /** What the invitation asks Zerops and HQ; each rejects with what to tell the person. */
 interface TeamInviteActions {
@@ -141,7 +141,7 @@ function TeamInviteView({
         membership,
         grants: level === null ? [] : inviteGrants({ projects, picked, level }),
       });
-      toastManager.add({ type: "success", title: `Invitation sent to ${address}` });
+      noticeDoor.add({ type: "success", title: `Invitation sent to ${address}` });
       onSent(address);
     } catch (cause) {
       setTrouble(messageOf(cause));

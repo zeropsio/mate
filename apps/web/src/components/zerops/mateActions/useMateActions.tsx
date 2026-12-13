@@ -86,7 +86,6 @@ import { formatMateFace } from "@t3tools/shared/mateFaces";
 import { useMateOffers } from "~/zerops/useHqOffers";
 import { useAccountDataOptional, useDetailDemand } from "~/zerops/ZeropsAccountData";
 import { useComposerDraftStore } from "~/composerDraftStore";
-import { toastManager } from "~/lib/toasts";
 import type { ZeropsMenuEntry } from "../ZeropsProjectMenu";
 import { ZeropsAssignMateDialog } from "../ZeropsAssignMateDialog";
 import { ZeropsChangeFaceDialog } from "../ZeropsChangeFaceDialog";
@@ -153,6 +152,7 @@ import { useBirthActions } from "~/zerops/useBirthActions";
 import { useSharedBirths } from "~/zerops/sharedBirths";
 import { ZeropsOperationEndDialog } from "../ZeropsOperationEnd";
 import { mateOperationEndTargetName } from "../ZeropsOperationEnd.logic";
+import { noticeDoor } from "~/lib/notices";
 
 /** Which Mate a dialog is about, and which dialog it is. */
 type MateDialog =
@@ -268,7 +268,7 @@ export function tellKept(
   openGit: (appId: string) => void,
 ) {
   if (where.place === "gone") return;
-  toastManager.add({
+  noticeDoor.add({
     type: "info",
     title: project.name,
     description: where.line,

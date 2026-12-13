@@ -4,7 +4,7 @@
  * itself.
  */
 import { newVersionNotice } from "./newVersion.logic";
-import { toastManager } from "./toasts";
+import { noticeDoor } from "~/lib/notices";
 
 export const NEW_VERSION_WORDS = {
   title: "A new version is out",
@@ -20,7 +20,7 @@ export function makeNewVersionNotice(page: string) {
   return (worker: string | null): void => {
     if (newVersionNotice({ page, worker, raised }) === "nothing") return;
     raised = worker;
-    toastManager.add({
+    noticeDoor.add({
       id: TOAST_ID,
       type: "info",
       ...NEW_VERSION_WORDS,

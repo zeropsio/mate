@@ -9,7 +9,6 @@ import type { TargetKey } from "@t3tools/client-runtime/zerops/environments";
 import { useRecoveryCommand } from "./recoveryOutcomes";
 import { useCallback } from "react";
 
-import { toastManager } from "~/lib/toasts";
 import { randomUUID } from "~/lib/utils";
 
 import { useAccountOperations } from "./accountOperations";
@@ -18,6 +17,7 @@ import { restartRefusal } from "./mateNoticeVoice";
 import { useAccountData } from "./accountData";
 import { useHeldZeropsDetailCandidates } from "./useZeropsCandidates";
 import { intendContainer } from "./zeropsContainers";
+import { noticeDoor } from "~/lib/notices";
 
 interface RestartTarget {
   /** The Mate's container. */
@@ -73,7 +73,7 @@ export function useReviveFailedMate(): (serviceId: string | undefined) => boolea
         })
         .then(({ progress }) => {
           const refusal = restartRefusal(progress);
-          if (refusal !== null) toastManager.add({ type: "error", title: refusal });
+          if (refusal !== null) noticeDoor.add({ type: "error", title: refusal });
         });
       return true;
     },

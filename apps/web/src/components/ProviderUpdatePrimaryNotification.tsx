@@ -24,11 +24,12 @@ import {
   shouldShowPrimaryProviderUpdateToast,
   type ProviderUpdateToastView,
 } from "./ProviderUpdateLaunchNotification.logic";
-import { hiddenToastActionProps, stackedThreadToast, toastManager } from "~/lib/toasts";
+import { hiddenToastActionProps } from "~/lib/toasts";
 import { useAtomCommand } from "../state/use-atom-command";
+import { noticeDoor } from "~/lib/notices";
 
 const seenProviderUpdateNotificationKeys = new Set<string>();
-type ProviderUpdateToastId = ReturnType<typeof toastManager.add>;
+type ProviderUpdateToastId = ReturnType<typeof noticeDoor.add>;
 
 type ActiveProviderUpdateToast =
   | { readonly kind: "prompt"; readonly key: string; readonly toastId: ProviderUpdateToastId }
@@ -65,7 +66,7 @@ function addProviderUpdateToast(input: {
   readonly openSettings: (toastId: ProviderUpdateToastId) => void;
 }) {
   if (input.view.type === "loading" || input.view.type === "success") {
-    return toastManager.add({
+    return noticeDoor.add({
       type: input.view.type,
       title: input.view.title,
       description: input.view.description,
@@ -81,8 +82,8 @@ function addProviderUpdateToast(input: {
   }
 
   let toastId!: ProviderUpdateToastId;
-  toastId = toastManager.add(
-    stackedThreadToast({
+  toastId = noticeDoor.add(
+    noticeDoor.stacked({
       type: input.view.type,
       title: input.view.title,
       description: input.view.description,
@@ -122,7 +123,7 @@ export function ProviderUpdatePrimaryNotification() {
     return () => {
       const activeToast = activeToastRef.current;
       if (activeToast?.kind === "prompt") {
-        toastManager.close(activeToast.toastId);
+        noticeDoor.close(activeToast.toastId);
       }
       activeToastRef.current = null;
     };
@@ -150,9 +151,9 @@ export function ProviderUpdatePrimaryNotification() {
     (toastId?: ProviderUpdateToastId) => {
       const activeToast = activeToastRef.current;
       if (toastId !== undefined) {
-        toastManager.close(toastId);
+        noticeDoor.close(toastId);
       } else if (activeToast?.kind === "prompt") {
-        toastManager.close(activeToast.toastId);
+        noticeDoor.close(activeToast.toastId);
       }
       if (
         activeToast &&
@@ -190,7 +191,7 @@ export function ProviderUpdatePrimaryNotification() {
   useEffect(() => {
     const activeToast = activeToastRef.current;
     if (activeToast?.kind === "prompt" && activeToast.key !== notificationKey) {
-      toastManager.close(activeToast.toastId);
+      noticeDoor.close(activeToast.toastId);
       activeToastRef.current = null;
     }
 
@@ -230,7 +231,7 @@ export function ProviderUpdatePrimaryNotification() {
       };
       activeToastRef.current = activeUpdate;
 
-      toastManager.close(toastId);
+      noticeDoor.close(toastId);
 
       void (async () => {
         const results = [];
@@ -276,8 +277,8 @@ export function ProviderUpdatePrimaryNotification() {
       })();
     };
 
-    toastId = toastManager.add(
-      stackedThreadToast({
+    toastId = noticeDoor.add(
+      noticeDoor.stacked({
         type: initialView.type,
         title: initialView.title,
         description: initialView.description,

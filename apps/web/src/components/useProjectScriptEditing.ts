@@ -20,7 +20,6 @@ import { useCallback } from "react";
 import { isElectron } from "../env";
 import type { EnvironmentPresentation } from "../state/environments";
 import { decodeProjectScriptKeybindingRule } from "~/lib/projectScriptKeybindings";
-import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import {
   buildProjectScript,
   commandForProjectScript,
@@ -30,6 +29,7 @@ import {
 import { projectScriptKeybindingWrites } from "./ChatView.logic";
 import type { NewProjectScriptInput } from "./ProjectScriptsControl";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 /** Adding, changing and deleting the active project's actions, with their keybindings (`ConversationView`'s action editor). */
 export function useProjectScriptEditing({
@@ -202,14 +202,14 @@ export function useProjectScriptEditing({
         keybindingCommand: commandForProjectScript(scriptId),
       });
       if (result._tag === "Success") {
-        toastManager.add({
+        noticeDoor.add({
           type: "success",
           title: `Deleted action "${deletedName ?? "Unknown"}"`,
         });
       } else if (!isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
-        toastManager.add(
-          stackedThreadToast({
+        noticeDoor.add(
+          noticeDoor.stacked({
             type: "error",
             title: "Could not delete action",
             description: failureWords(error, "An unexpected error occurred."),

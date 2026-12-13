@@ -5,8 +5,8 @@ import {
   getDesktopUpdateDownloadedVersion,
   getDesktopUpdateReleaseUrl,
 } from "./desktopUpdate.logic";
-import { toastManager } from "~/lib/toasts";
 import { InlineButton } from "~/components/ui/button";
+import { noticeDoor } from "~/lib/notices";
 
 type DesktopUpdateShell = Pick<DesktopBridge, "openExternal">;
 
@@ -28,7 +28,7 @@ function ReleaseNotesLink({
           } catch {
             // Surface rejected IPC calls through the same user-visible fallback.
           }
-          toastManager.add({ type: "error", title: "Unable to open release notes" });
+          noticeDoor.add({ type: "error", title: "Unable to open release notes" });
         })();
       }}
     >
@@ -43,7 +43,7 @@ export function showDesktopUpdateDownloadedToast(
   state: DesktopUpdateState,
 ): void {
   const releaseUrl = getDesktopUpdateReleaseUrl(getDesktopUpdateDownloadedVersion(state));
-  toastManager.add({
+  noticeDoor.add({
     type: "success",
     title: "Update downloaded",
     description: (

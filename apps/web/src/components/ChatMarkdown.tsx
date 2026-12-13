@@ -98,7 +98,6 @@ import { CodeFrame } from "./ui/code-block";
 import { PictureFrame } from "./ui/picture-frame";
 import { Toolbar } from "./ui/toolbar";
 import { Text } from "./ui/text";
-import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import {
   PreferredEditorEnvironmentRequiredError,
   useOpenInPreferredEditor,
@@ -159,6 +158,7 @@ import {
 import { useCopyToClipboard, writeTextToClipboard } from "../hooks/useCopyToClipboard";
 import { resolvePathLinkTarget } from "../terminal-links";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 /** A markdown heading's level under its message's author (for the accessibility tree only). */
 export const MESSAGE_HEADING_LEVEL = 3;
@@ -1784,8 +1784,8 @@ const MarkdownFileLink = memo(function MarkdownFileLink({
           result.cause,
         );
         const error = squashAtomCommandFailure(result);
-        toastManager.add(
-          stackedThreadToast({
+        noticeDoor.add(
+          noticeDoor.stacked({
             type: "error",
             title: "Unable to open file",
             description: failureWords(error, "An error occurred."),
@@ -1796,8 +1796,8 @@ const MarkdownFileLink = memo(function MarkdownFileLink({
           { operation: "open-file-in-editor", target: targetPath },
           cause,
         );
-        toastManager.add(
-          stackedThreadToast({
+        noticeDoor.add(
+          noticeDoor.stacked({
             type: "error",
             title: "Unable to open file",
             description: failureWords(cause, "An error occurred."),
@@ -1830,8 +1830,8 @@ const MarkdownFileLink = memo(function MarkdownFileLink({
           result.cause,
         );
         const error = squashAtomCommandFailure(result);
-        toastManager.add(
-          stackedThreadToast({
+        noticeDoor.add(
+          noticeDoor.stacked({
             type: "error",
             title: "Unable to reveal file",
             description: failureWords(error, "An error occurred."),
@@ -1842,8 +1842,8 @@ const MarkdownFileLink = memo(function MarkdownFileLink({
           { operation: "reveal-file-in-file-manager", target: targetPath },
           cause,
         );
-        toastManager.add(
-          stackedThreadToast({
+        noticeDoor.add(
+          noticeDoor.stacked({
             type: "error",
             title: "Unable to reveal file",
             description: failureWords(cause, "An error occurred."),
@@ -1857,7 +1857,7 @@ const MarkdownFileLink = memo(function MarkdownFileLink({
     (value: string, title: string) => {
       void writeTextToClipboard(value, title.toLowerCase()).then(
         () => {
-          toastManager.add({
+          noticeDoor.add({
             type: "success",
             title: `${title} copied`,
             description: value,
@@ -1868,8 +1868,8 @@ const MarkdownFileLink = memo(function MarkdownFileLink({
             { operation: "copy-file-path", target: targetPath, copyTarget: title },
             error,
           );
-          toastManager.add(
-            stackedThreadToast({
+          noticeDoor.add(
+            noticeDoor.stacked({
               type: "error",
               title: `Failed to copy ${title.toLowerCase()}`,
               description: failureWords(error, "An error occurred."),
@@ -2603,8 +2603,8 @@ const CHAT_MARKDOWN_COMPONENTS = {
                   operation === "link-pull-request-to-thread" ||
                   operation === "unlink-pull-request-from-thread"
                 ) {
-                  toastManager.add(
-                    stackedThreadToast({
+                  noticeDoor.add(
+                    noticeDoor.stacked({
                       type: "error",
                       title:
                         operation === "link-pull-request-to-thread"

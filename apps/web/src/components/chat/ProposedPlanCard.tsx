@@ -29,13 +29,13 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../ui/dialog";
-import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { projectEnvironment } from "~/state/projects";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 export const ProposedPlanCard = memo(function ProposedPlanCard({
   planMarkdown,
@@ -61,8 +61,8 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
   const { copyToClipboard, isCopied } = useCopyToClipboard({
     target: "plan",
     onError: (error) => {
-      toastManager.add(
-        stackedThreadToast({
+      noticeDoor.add(
+        noticeDoor.stacked({
           type: "error",
           title: "Could not copy plan",
           description: failureWords(error, "An error occurred while copying."),
@@ -91,8 +91,8 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
 
   const openSaveDialog = () => {
     if (!workspaceRoot) {
-      toastManager.add(
-        stackedThreadToast({
+      noticeDoor.add(
+        noticeDoor.stacked({
           type: "error",
           title: "Workspace path is unavailable",
           description: "This thread does not have a workspace path to save into.",
@@ -110,7 +110,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
       return;
     }
     if (!relativePath) {
-      toastManager.add({
+      noticeDoor.add({
         type: "warning",
         title: "Enter a workspace path",
       });
@@ -130,7 +130,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
       setIsSavingToWorkspace(false);
       if (result._tag === "Success") {
         setIsSaveDialogOpen(false);
-        toastManager.add({
+        noticeDoor.add({
           type: "success",
           title: "Plan saved to workspace",
           description: result.value.relativePath,
@@ -139,8 +139,8 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
       }
       if (!isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
-        toastManager.add(
-          stackedThreadToast({
+        noticeDoor.add(
+          noticeDoor.stacked({
             type: "error",
             title: "Could not save plan",
             description: failureWords(error, "An error occurred while saving."),

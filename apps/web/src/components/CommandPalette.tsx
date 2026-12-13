@@ -123,7 +123,6 @@ import { deriveProviderInstanceEntries, type ProviderInstanceEntry } from "../pr
 import { resolveShortcutCommand, threadJumpIndexFromCommand } from "../keybindings";
 import { Button } from "./ui/button";
 import { CommandDialog, CommandDialogPopup } from "./ui/command";
-import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { ComposerHandleContext, useComposerHandleContext } from "../composerHandleContext";
 import type { ChatComposerHandle } from "./chat/ChatComposer";
 import { selectProjectGroupingSettings } from "../logicalProject";
@@ -135,6 +134,7 @@ import {
 } from "../sidebarProjectGrouping";
 import type { Project } from "../types";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 const selectCommandPaletteSortOrders = (settings: ClientSettings) => ({
   sidebarProjectSortOrder: settings.sidebarProjectSortOrder,
@@ -148,8 +148,8 @@ const APPEARANCE_OPTIONS = [
 ] as const;
 
 function notifyThemeSaveFailure(): void {
-  toastManager.add(
-    stackedThreadToast({
+  noticeDoor.add(
+    noticeDoor.stacked({
       type: "error",
       title: "Couldn't save the appearance",
       description: "Try again.",
@@ -259,7 +259,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
         if (!setAppearanceMode(nextMode)) {
           notifyThemeSaveFailure();
         } else {
-          toastManager.add({
+          noticeDoor.add({
             id: "appearance-cycle",
             title: `Appearance: ${APPEARANCE_OPTIONS.find((option) => option.mode === nextMode)?.label}`,
             timeout: 1500,
@@ -1167,8 +1167,8 @@ export function OpenCommandPaletteDialog(props: {
     }
 
     void item.run().catch((error: unknown) => {
-      toastManager.add(
-        stackedThreadToast({
+      noticeDoor.add(
+        noticeDoor.stacked({
           type: "error",
           title: "Unable to run command",
           description: failureWords(error, "An unexpected error occurred."),

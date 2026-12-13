@@ -4,9 +4,9 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 
-import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import type * as ThreadUndo from "./threadUndo";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { noticeDoor } from "~/lib/notices";
 
 // Undo toasts still on screen, oldest first, so the `thread.undo` shortcut
 // mirrors the newest toast's button without knowing which action it was.
@@ -40,8 +40,8 @@ export function showUndoToast({
   let undoStarted = false;
   let toastId: string | undefined;
   const reportFailure = (error: unknown) => {
-    toastManager.add(
-      stackedThreadToast({
+    noticeDoor.add(
+      noticeDoor.stacked({
         type: "error",
         title: failureTitle,
         description: failureWords(error, "An error occurred."),
@@ -57,7 +57,7 @@ export function showUndoToast({
     if (undoStarted || !claim.isCurrent()) return null;
     undoStarted = true;
     claim.finish();
-    if (toastId !== undefined) toastManager.close(toastId);
+    if (toastId !== undefined) noticeDoor.close(toastId);
     return undo()
       .then((result) => {
         if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
@@ -67,8 +67,8 @@ export function showUndoToast({
       .catch(reportFailure);
   };
   liveUndos.push(run);
-  toastId = toastManager.add({
-    ...stackedThreadToast({
+  toastId = noticeDoor.add({
+    ...noticeDoor.stacked({
       type: "success",
       title,
       description,
