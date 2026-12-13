@@ -2,7 +2,7 @@ import {
   EnvironmentAuthorizationError,
   ZeropsMateUpdateError,
   type EnvironmentId,
-  type ZeropsMateUpdateResult,
+  type ZeropsMateUpdateAnswer,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -20,7 +20,10 @@ const unregistered = Schema.is(EnvironmentNotRegisteredError);
 const MATE_UPDATE_UNSENT =
   "This Mate is not connected, so the update was not sent. Update again once it is.";
 export function makeMateUpdateExecutor<E>(options: {
-  readonly call: (environmentId: EnvironmentId) => Effect.Effect<ZeropsMateUpdateResult, E>;
+  readonly call: (
+    environmentId: EnvironmentId,
+    requestId: string,
+  ) => Effect.Effect<ZeropsMateUpdateAnswer, E>;
   readonly isCurrent: () => boolean;
 }): OperationExecutor {
   return {
@@ -32,7 +35,7 @@ export function makeMateUpdateExecutor<E>(options: {
             outcome: "definitive-refusal",
             message: "This account is no longer active.",
           } as const);
-        const value = yield* options.call(intent.environmentId).pipe(
+        const value = yield* options.call(intent.environmentId, requestId).pipe(
           Effect.catchCause((cause) => {
             const error = Cause.squash(cause);
             // Its link never came up: nothing left this browser, so the answer is not lost.
@@ -57,6 +60,25 @@ export function makeMateUpdateExecutor<E>(options: {
             outcome: "uncertain-acceptance",
             message: "The account changed before the update answered.",
           } as const);
+        // Under the release loader the answer is only the request's acceptance: its receipt in
+        // the Mate's update line settles it.
+        if ("accepted" in value)
+          return {
+            requestId,
+            operationId: requestId,
+            executor: "mate",
+            affected: [],
+            handles: [],
+            acceptance: {
+              kind: "accepted",
+              result: {
+                alreadyCurrent: false,
+                version: null,
+                ...(value.bootId === undefined ? {} : { bootId: value.bootId }),
+              },
+            },
+            outcome: { kind: "pending" },
+          } satisfies OperationReceipt;
         return {
           requestId,
           operationId: requestId,

@@ -30,6 +30,7 @@ import {
   type WsRpcGroup,
   ZeropsGrantExtensionError,
   ZeropsGrantExtensionUnansweredError,
+  type ZeropsMateUpdateInput,
   zeropsUserIdOf,
 } from "@t3tools/contracts";
 import * as ZeropsDataConsoleModule from "./ZeropsDataConsole.ts";
@@ -126,6 +127,7 @@ const runZeropsMateUpdate = (
     RegisterZeropsRpcDeps,
     "zeropsMateUpdate" | "isZeropsEnvironment" | "serverVersion" | "bootId"
   >,
+  input: ZeropsMateUpdateInput,
 ) =>
   Effect.gen(function* () {
     if (!deps.isZeropsEnvironment) {
@@ -134,7 +136,7 @@ const runZeropsMateUpdate = (
         requiredScope: AuthExecOperateScope,
       });
     }
-    const result = yield* deps.zeropsMateUpdate.update;
+    const result = yield* deps.zeropsMateUpdate.update(input);
     const boot = deps.bootId === undefined ? {} : { bootId: deps.bootId };
     return { ...result, ...boot, serverVersion: deps.serverVersion };
   });
@@ -285,8 +287,8 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
     [WS_METHODS.zeropsMacInput]: (input) =>
       admit(WS_METHODS.zeropsMacInput, zeropsMacStream.sendInput(input)),
     [WS_METHODS.zeropsMacForget]: () => admit(WS_METHODS.zeropsMacForget, zeropsMacStream.forget),
-    [WS_METHODS.zeropsMateUpdate]: (_input) =>
-      admit(WS_METHODS.zeropsMateUpdate, runZeropsMateUpdate(deps)),
+    [WS_METHODS.zeropsMateUpdate]: (input) =>
+      admit(WS_METHODS.zeropsMateUpdate, runZeropsMateUpdate(deps, input)),
     [WS_METHODS.zeropsMateCheckUpdate]: (_input) => runZeropsMateCheckUpdate(deps),
     [WS_METHODS.zeropsExtendGrant]: (input) => runZeropsExtendGrant(deps, input),
     [WS_METHODS.zeropsDataConsoleCall]: (input) => zeropsDataConsole.call(input),

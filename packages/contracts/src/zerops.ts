@@ -1210,6 +1210,43 @@ export const ZeropsMateUpdateResult = Schema.Struct({
 });
 export type ZeropsMateUpdateResult = typeof ZeropsMateUpdateResult.Type;
 
+/** A component a person's Update asks for. */
+export const ZeropsMateUpdateTarget = Schema.Literals(["mate", "zcp"]);
+export type ZeropsMateUpdateTarget = typeof ZeropsMateUpdateTarget.Type;
+
+/**
+ * `zerops.mate.update`'s input. `request` is the browser's request id: under the release loader it
+ * names the loader's request (a file name there), so a retry with the same id finds the same
+ * request. Older clients send neither field.
+ */
+export const ZeropsMateUpdateInput = Schema.Struct({
+  request: Schema.optionalKey(
+    Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u)),
+  ),
+  targets: Schema.optionalKey(Schema.Array(ZeropsMateUpdateTarget)),
+});
+export type ZeropsMateUpdateInput = typeof ZeropsMateUpdateInput.Type;
+
+/**
+ * `zerops.mate.update`'s answer under the release loader (design section 21, C4): the request is
+ * durable in the loader's record. What became of it is its receipt in the descriptor's
+ * `update.loader.requests`, by this id.
+ */
+export const ZeropsMateUpdateAccepted = Schema.Struct({
+  request: Schema.String,
+  accepted: Schema.Literal(true),
+  bootId: Schema.optional(Schema.String),
+  serverVersion: Schema.String,
+});
+export type ZeropsMateUpdateAccepted = typeof ZeropsMateUpdateAccepted.Type;
+
+/** Either answer of `zerops.mate.update`: zcp's own run, or the loader's acceptance. */
+export const ZeropsMateUpdateAnswer = Schema.Union([
+  ZeropsMateUpdateResult,
+  ZeropsMateUpdateAccepted,
+]);
+export type ZeropsMateUpdateAnswer = typeof ZeropsMateUpdateAnswer.Type;
+
 /**
  * `zerops.mate.update`'s domain error: `zcp` itself could not be run or did
  * not answer, as distinct from {@link EnvironmentAuthorizationError} (the RPC

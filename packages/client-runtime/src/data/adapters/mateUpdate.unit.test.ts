@@ -134,7 +134,8 @@ it.effect(
       const { host, read } = setup({
         wire: {
           ...wire,
-          update: (id) => wire.update(id).pipe(Effect.provideService(Clock.Clock, clock)),
+          update: (id, requestId) =>
+            wire.update(id, requestId).pipe(Effect.provideService(Clock.Clock, clock)),
         },
       });
       const update = host.update(env, server, "2");

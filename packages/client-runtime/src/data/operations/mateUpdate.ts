@@ -46,6 +46,8 @@ export interface UpdateServer {
   readonly update?: ExecutionEnvironmentUpdate | null | undefined;
 }
 interface Pressed {
+  /** The press's request id: under the release loader its receipt settles the press. */
+  readonly requestId?: string | undefined;
   readonly from: string;
   readonly bootId?: string | undefined;
   readonly pressedAt?: number | undefined;
@@ -135,6 +137,45 @@ function restartVerdict(
   return parts.some((part) => part.state === "unknown") ? "unconfirmed" : { kind: "succeeded" };
 }
 
+/** How a component reads in a receipt's words. */
+const componentWords = (component: string, version: string | undefined) =>
+  `${component === "zcp" ? "Zerops Control Plane" : component}${version === undefined ? "" : ` ${version}`}`;
+
+/**
+ * A press under the release loader (design section 21, C2, row D3): settled only by its own
+ * request's receipt, by id, once the loader marks it done; a version change never settles it, so
+ * a zcp-only update ends and a two-part update whose second part failed does not read as success.
+ * A part failed names each failure; a part still waiting (done, but held back) names why.
+ */
+export function loaderReceiptVerdict(
+  requestId: string | undefined,
+  loader: NonNullable<ExecutionEnvironmentUpdate["loader"]>,
+): Settlement | null {
+  const request = loader.requests.find((each) => each.id === requestId);
+  if (request === undefined || !request.done) return null;
+  const parts = Object.entries(request.outcome);
+  const failed = parts.filter(([, outcome]) => outcome.state === "failed");
+  if (failed.length > 0)
+    return {
+      kind: "failed",
+      reason: `The update of ${listWords(
+        failed.map(([component, outcome]) => componentWords(component, outcome.version)),
+      )} failed${failed.length === 1 && failed[0]![1].why !== undefined ? `: ${failed[0]![1].why}` : "."}`,
+    };
+  const waiting = parts.filter(([, outcome]) => outcome.state === "waiting");
+  if (waiting.length > 0)
+    return {
+      kind: "failed",
+      reason: `Not installed yet: ${waiting
+        .map(
+          ([component, outcome]) =>
+            `${componentWords(component, outcome.version)} waits${outcome.why === undefined ? "" : ` (${outcome.why})`}`,
+        )
+        .join("; ")}.`,
+    };
+  return { kind: "succeeded" };
+}
+
 /**
  * How a press ended, as far as the server's facts say: a press whose check read that only a
  * restart gets the Mate current is judged by what the next boot reads, any other by the version
@@ -147,6 +188,9 @@ export function updateVerdict(
   answer?: MateUpdateAnswer,
 ): UpdateVerdict {
   if (server === null) return null;
+  const loader = server.update?.loader;
+  if (loader !== undefined && pressed.requestId !== undefined)
+    return loaderReceiptVerdict(pressed.requestId, loader);
   // The Mate refused the drain this press asked for: it says what its work held it on.
   const held = updateHeld(server.update);
   if (
@@ -193,7 +237,15 @@ export const mateUpdate: OperationKind<"mate-update"> = {
   kind: "mate-update",
   executor: "mate",
   reflected: (read, intent, receipt) =>
-    updateOutcome(intent, updateServer(read, intent.environmentId), updateAnswer(receipt)) !== null,
+    updateOutcome(
+      { ...intent, requestId: receipt?.requestId },
+      updateServer(read, intent.environmentId),
+      updateAnswer(receipt),
+    ) !== null,
   settledBy: (read, intent, receipt) =>
-    updateOutcome(intent, updateServer(read, intent.environmentId), updateAnswer(receipt)),
+    updateOutcome(
+      { ...intent, requestId: receipt?.requestId },
+      updateServer(read, intent.environmentId),
+      updateAnswer(receipt),
+    ),
 };

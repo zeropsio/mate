@@ -57,12 +57,13 @@ export const makeMateUpdateWire = (
   registry: EnvironmentRegistry["Service"],
   options: { readonly connectWaitMs?: number } = {},
 ) => ({
-  update: (environmentId: EnvironmentId) =>
+  // The press's id goes with it: under the release loader it names the loader's request.
+  update: (environmentId: EnvironmentId, requestId: string) =>
     registry.run(
       environmentId,
       linkUp(options.connectWaitMs ?? MATE_UPDATE_CONNECT_WAIT_MS).pipe(
         Effect.andThen(
-          request(WS_METHODS.zeropsMateUpdate, {}).pipe(
+          request(WS_METHODS.zeropsMateUpdate, { request: requestId }).pipe(
             Effect.timeout(STREAM_POLICY.baselineTimeoutMs),
           ),
         ),
@@ -162,7 +163,11 @@ export function makeMateUpdates(options: {
     )
       return;
     const answer = record.receipt === null ? undefined : updateAnswer(record.receipt);
-    const verdict = updateVerdict(record.intent, server, answer);
+    const verdict = updateVerdict(
+      { ...record.intent, requestId: record.requestId },
+      server,
+      answer,
+    );
     if (verdict === null) return;
     if (verdict === "unconfirmed") {
       // Back, but its reading cannot say yet: bounded by the restart's own wait, never forever.

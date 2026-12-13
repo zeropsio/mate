@@ -30,6 +30,8 @@ export interface MateStatusResult {
   readonly restartNeeded?: boolean | undefined;
   /** zcp's one line saying why a restart is needed. */
   readonly why?: string | undefined;
+  /** The release loader's word, when the loader runs this Mate (`loaderUpdateView.ts`). */
+  readonly loader?: ExecutionEnvironmentUpdate["loader"] | undefined;
 }
 
 /**
@@ -132,6 +134,27 @@ const RawMateUpdateResult = Schema.Struct({
 });
 
 const decodeMateUpdateResult = Schema.decodeUnknownOption(RawMateUpdateResult);
+
+/** `zcp mate update --request <id> --json`'s answer once the loader holds the request (C4). */
+export interface MateUpdateAccepted {
+  readonly request: string;
+  readonly accepted: true;
+}
+
+const decodeMateUpdateAccepted = Schema.decodeUnknownOption(
+  Schema.Struct({ request: Schema.String, accepted: Schema.Literal(true) }),
+);
+
+/** The acceptance of a loader request, or undefined when the text is not one. Never throws. */
+export const parseMateUpdateAccepted = (text: string): MateUpdateAccepted | undefined => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text.trim());
+  } catch {
+    return undefined;
+  }
+  return Option.getOrUndefined(decodeMateUpdateAccepted(parsed));
+};
 
 /**
  * The result of a `mate update` run, or undefined when the text is not one.

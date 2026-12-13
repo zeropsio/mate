@@ -167,7 +167,8 @@ import {
   ZeropsGrantExtension,
   ZeropsGrantExtensionError,
   ZeropsGrantExtensionUnansweredError,
-  ZeropsMateUpdateResult,
+  ZeropsMateUpdateAnswer,
+  ZeropsMateUpdateInput,
 } from "./zerops.ts";
 import {
   CrewCommandInput,
@@ -906,8 +907,8 @@ const WsZeropsMacForgetRpc = Rpc.make(WS_METHODS.zeropsMacForget, {
  * the same pairing upstream's own self-update RPC uses.
  */
 const WsZeropsMateUpdateRpc = Rpc.make(WS_METHODS.zeropsMateUpdate, {
-  payload: Schema.Struct({}),
-  success: ZeropsMateUpdateResult,
+  payload: ZeropsMateUpdateInput,
+  success: ZeropsMateUpdateAnswer,
   error: Schema.Union([ZeropsMateUpdateError, EnvironmentAuthorizationError]),
 });
 

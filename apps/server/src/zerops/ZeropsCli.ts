@@ -34,8 +34,10 @@ import { ServerConfig } from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import {
   parseMateStatusOutput,
+  parseMateUpdateAccepted,
   parseMateUpdateOutput,
   type MateStatusResult,
+  type MateUpdateAccepted,
   type MateUpdateResult,
 } from "./zeropsMateUpdateParse.ts";
 import { zcpVersionText } from "./zcpVersion.ts";
@@ -315,6 +317,15 @@ export class ZeropsCli extends Context.Service<
      */
     readonly mateUpdate: () => Effect.Effect<MateUpdateResult, ZeropsCliError | ZeropsCliTimedOut>;
     /**
+     * Runs `zcp mate update --request <id> --targets <list> --json` under the release loader
+     * (design section 21, C4): zcp writes the loader's request and answers once it is durable; the
+     * same id again answers the same request. Anything but `{"request","accepted":true}` fails.
+     */
+    readonly mateUpdateRequest: (input: {
+      readonly request: string;
+      readonly targets: ReadonlyArray<string>;
+    }) => Effect.Effect<MateUpdateAccepted, ZeropsCliError | ZeropsCliTimedOut>;
+    /**
      * Runs `zcp mate configure`: zcp's steps that need the Mate's key, safe to run again. Fails
      * with zcp's first diagnostic line on a non-zero exit, an older zcp's usage line included.
      */
@@ -471,11 +482,12 @@ export const make = (options: ZeropsCliOptions) =>
     // A failed `mate update` is a successful call to this method (spec-mate.md
     // §2.9 MU-2): the exit code is read only to help pick the diagnostic when
     // there is no parseable JSON at all, never to fail the Effect on its own.
-    const mateUpdate = (): Effect.Effect<MateUpdateResult, ZeropsCliError | ZeropsCliTimedOut> =>
+    /** One `zcp mate update` run with these arguments; its exit code is read by the caller. */
+    const runMateUpdate = (args: ReadonlyArray<string>) =>
       processRunner
         .run({
           command,
-          args: [...baseArgs, "mate", "update", "--json"],
+          args: [...baseArgs, "mate", "update", ...args],
           cwd,
           timeout: MATE_UPDATE_TIMEOUT,
           maxOutputBytes: MATE_UPDATE_MAX_OUTPUT_BYTES,
@@ -489,21 +501,52 @@ export const make = (options: ZeropsCliOptions) =>
                 ? new ZeropsCliTimedOut({ command, reason: cause.message })
                 : new ZeropsCliFailed({ command, reason: cause.message }),
           ),
-          Effect.flatMap((result) => {
-            const parsed = parseMateUpdateOutput(result.stdout);
-            return parsed === undefined
-              ? Effect.fail(
-                  new ZeropsCliFailed({
-                    command,
-                    reason: firstDiagnosticLine(
-                      result.stderr,
-                      `mate update did not print a result document (exited ${result.code})`,
-                    ),
-                  }),
-                )
-              : Effect.succeed(parsed);
-          }),
         );
+
+    const mateUpdateRequest = (input: {
+      readonly request: string;
+      readonly targets: ReadonlyArray<string>;
+    }): Effect.Effect<MateUpdateAccepted, ZeropsCliError | ZeropsCliTimedOut> =>
+      runMateUpdate([
+        "--request",
+        input.request,
+        "--targets",
+        input.targets.join(","),
+        "--json",
+      ]).pipe(
+        Effect.flatMap((result) => {
+          const accepted = parseMateUpdateAccepted(result.stdout);
+          return accepted !== undefined && accepted.request === input.request
+            ? Effect.succeed(accepted)
+            : Effect.fail(
+                new ZeropsCliFailed({
+                  command,
+                  reason: firstDiagnosticLine(
+                    result.stderr,
+                    `mate update did not accept request ${input.request} (exited ${result.code})`,
+                  ),
+                }),
+              );
+        }),
+      );
+
+    const mateUpdate = (): Effect.Effect<MateUpdateResult, ZeropsCliError | ZeropsCliTimedOut> =>
+      runMateUpdate(["--json"]).pipe(
+        Effect.flatMap((result) => {
+          const parsed = parseMateUpdateOutput(result.stdout);
+          return parsed === undefined
+            ? Effect.fail(
+                new ZeropsCliFailed({
+                  command,
+                  reason: firstDiagnosticLine(
+                    result.stderr,
+                    `mate update did not print a result document (exited ${result.code})`,
+                  ),
+                }),
+              )
+            : Effect.succeed(parsed);
+        }),
+      );
 
     const mateConfigure: Effect.Effect<void, ZeropsCliError> = processRunner
       .run({
@@ -935,6 +978,7 @@ export const make = (options: ZeropsCliOptions) =>
     return {
       mateStatus,
       mateUpdate,
+      mateUpdateRequest,
       mateConfigure,
       where,
       inventory,

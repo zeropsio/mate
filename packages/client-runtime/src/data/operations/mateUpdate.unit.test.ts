@@ -62,3 +62,53 @@ it("OP-HELD: A press the Mate answered not now ends with the Mate's words for th
     updateOutcome(press, server("2026-12-12T09:21:19Z")),
   ]).toEqual([{ kind: "failed", reason: "Theo's turn hasn't finished" }, null]);
 });
+
+// witness: packages/client-runtime/src/data/operations/mateUpdate.ts | return loaderReceiptVerdict(pressed.requestId, loader); → return null;
+it("OP-RECEIPT: Under the release loader a press settles on its own request's receipt by id once done, never on a version change: all parts committed succeed, a failed part names itself and why, a part still waiting says why; breaks: a zcp-only update spins forever, or a two-part update whose zcp part failed reads as success because the Mate's version moved", () => {
+  const press = { ...pressed, requestId: "r-1" };
+  const line = (
+    requests: NonNullable<ExecutionEnvironmentUpdate["loader"]>["requests"],
+  ): ExecutionEnvironmentUpdate => ({
+    installed: "2",
+    latest: "2",
+    available: false,
+    checkedAt: "now",
+    loader: { phase: "idle", policy: "auto", waiting: {}, requests },
+  });
+  const request = (
+    done: boolean,
+    outcome: NonNullable<ExecutionEnvironmentUpdate["loader"]>["requests"][number]["outcome"],
+    id = "r-1",
+  ) => ({ id, kind: "update", targets: ["mate", "zcp"], done, outcome });
+  const on = (update: ExecutionEnvironmentUpdate) =>
+    updateOutcome(press, { serverVersion: "2", bootId: "new", update });
+  expect(on(line([]))).toBeNull();
+  expect(on(line([request(true, { mate: { state: "committed" } }, "r-0")]))).toBeNull();
+  expect(on(line([request(false, { mate: { state: "committed", version: "2" } })]))).toBeNull();
+  expect(
+    on(
+      line([
+        request(true, {
+          mate: { state: "committed", version: "2" },
+          zcp: { state: "committed", version: "9.427.0" },
+        }),
+      ]),
+    ),
+  ).toEqual({ kind: "succeeded" });
+  expect(
+    on(
+      line([
+        request(true, {
+          mate: { state: "committed", version: "2" },
+          zcp: { state: "failed", version: "9.427.0", why: "selfcheck failed" },
+        }),
+      ]),
+    ),
+  ).toEqual({
+    kind: "failed",
+    reason: "The update of Zerops Control Plane 9.427.0 failed: selfcheck failed",
+  });
+  expect(
+    on(line([request(true, { mate: { state: "waiting", why: "a turn is running" } })])),
+  ).toEqual({ kind: "failed", reason: "Not installed yet: mate waits (a turn is running)." });
+});

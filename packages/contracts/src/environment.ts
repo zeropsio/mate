@@ -116,6 +116,37 @@ export const ExecutionEnvironmentZcp = Schema.Struct({
   behind: Schema.Boolean,
 });
 
+/** What the release loader says of one component of one request (design section 21, C2). */
+export const ExecutionEnvironmentLoaderOutcome = Schema.Struct({
+  state: Schema.Literals(["committed", "failed", "waiting"]),
+  why: Schema.optionalKey(Schema.String),
+  version: Schema.optionalKey(Schema.String),
+});
+export type ExecutionEnvironmentLoaderOutcome = typeof ExecutionEnvironmentLoaderOutcome.Type;
+
+/**
+ * The release loader's word on this container, from its `state.json` (design section 21, C2):
+ * present only when the loader runs the Mate. A person's Update settles on its own request's
+ * receipt here, by the request id the browser gave, never on a version change.
+ */
+export const ExecutionEnvironmentLoader = Schema.Struct({
+  phase: Schema.Literals(["idle", "starting", "exiting", "go", "committing", "off"]),
+  policy: Schema.Literals(["hold", "auto", "pool", "unknown"]),
+  /** Per component, why what is available waits (a running turn, the policy). */
+  waiting: Schema.Record(Schema.String, Schema.String),
+  /** The attended requests (update, restart), newest last, at most ten. */
+  requests: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      kind: Schema.String,
+      targets: Schema.Array(Schema.String),
+      done: Schema.Boolean,
+      outcome: Schema.Record(Schema.String, ExecutionEnvironmentLoaderOutcome),
+    }),
+  ),
+});
+export type ExecutionEnvironmentLoader = typeof ExecutionEnvironmentLoader.Type;
+
 export const ExecutionEnvironmentUpdate = Schema.Struct({
   installed: TrimmedNonEmptyString,
   /** Empty when zcp has no manifest evidence; availability is unknown. */
@@ -155,6 +186,8 @@ export const ExecutionEnvironmentUpdate = Schema.Struct({
       why: Schema.optionalKey(Schema.String),
     }),
   ),
+  /** See {@link ExecutionEnvironmentLoader}; absent when the loader does not run this Mate. */
+  loader: Schema.optionalKey(ExecutionEnvironmentLoader),
 });
 export type ExecutionEnvironmentUpdate = typeof ExecutionEnvironmentUpdate.Type;
 

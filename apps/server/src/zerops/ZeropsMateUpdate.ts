@@ -12,9 +12,14 @@
  * local status read is logged and keeps the previous answer, if any. An on-demand check reports
  * release source or command failures to its caller while the descriptor keeps its last answer.
  */
-import { ZeropsMateUpdateError, type ExecutionEnvironmentUpdate } from "@t3tools/contracts";
+import {
+  ZeropsMateUpdateError,
+  type ExecutionEnvironmentUpdate,
+  type ZeropsMateUpdateInput,
+} from "@t3tools/contracts";
 import type { ReadState } from "@t3tools/shared/readState";
 import * as Context from "effect/Context";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
@@ -23,11 +28,14 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { ServerConfig } from "../config.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
-import { ZeropsCli, type ZeropsCliError } from "./ZeropsCli.ts";
+import { ZeropsCli, ZeropsCliFailed, type ZeropsCliError } from "./ZeropsCli.ts";
+import { LoaderStateReader, type LoaderStateRead } from "./loaderState.ts";
+import { loaderMateStatus } from "./loaderUpdateView.ts";
 import {
   zcpChangesProtocol,
   zcpPreviewsProtocol,
   type MateStatusResult,
+  type MateUpdateAccepted,
   type MateUpdateResult,
 } from "./zeropsMateUpdateParse.ts";
 
@@ -75,7 +83,9 @@ export class ZeropsMateUpdate extends Context.Service<
      * updated. A failed update (a non-zero exit with zcp's answer) is a normal answer; zcp
      * absent, not answering or past its time fails with {@link ZeropsMateUpdateError}.
      */
-    readonly update: Effect.Effect<MateUpdateResult, ZeropsMateUpdateError>;
+    readonly update: (
+      input: ZeropsMateUpdateInput,
+    ) => Effect.Effect<MateUpdateResult | MateUpdateAccepted, ZeropsMateUpdateError>;
   }
 >()("t3/zerops/ZeropsMateUpdate") {}
 
@@ -86,6 +96,7 @@ const toDescriptorUpdate = (status: MateStatusResult): ExecutionEnvironmentUpdat
   checkedAt: status.checkedAt,
   ...(status.updater === undefined ? {} : { automatic: status.updater }),
   ...(status.zcp === undefined ? {} : { zcp: status.zcp }),
+  ...(status.loader === undefined ? {} : { loader: status.loader }),
   ...(status.restartNeeded === undefined
     ? {}
     : {
@@ -104,9 +115,22 @@ const sameAnswer = (held: MateStatusResult, next: MateStatusResult): boolean => 
 };
 
 export interface ZeropsMateUpdateOptions {
-  readonly cli: Pick<ZeropsCli["Service"], "mateStatus" | "mateUpdate">;
+  readonly cli: Pick<ZeropsCli["Service"], "mateStatus" | "mateUpdate" | "mateUpdateRequest">;
   readonly isZeropsEnvironment: boolean;
+  /**
+   * The release loader's `state.json` (C2): while it reads, the update line comes from it instead
+   * of `zcp mate status`, and a person's Update becomes a loader request.
+   */
+  readonly loader?: {
+    readonly current: Effect.Effect<LoaderStateRead>;
+    readonly changes: Stream.Stream<LoaderStateRead>;
+    /** A request id for a caller that gave none (an older client). */
+    readonly newRequestId: Effect.Effect<string>;
+  };
 }
+
+/** Every component a person's Update asks for when the caller names none. */
+const ALL_TARGETS = ["mate", "zcp"] as const;
 
 const answered = (status: MateStatusResult | undefined) => ({
   read: "answered" as const,
@@ -131,9 +155,21 @@ export const make = (options: ZeropsMateUpdateOptions) =>
       local: boolean,
     ): Effect.Effect<MateStatusResult | undefined, ZeropsCliError> => {
       if (!options.isZeropsEnvironment) return Effect.undefined;
-      return Effect.suspend(() =>
+      const zcp = Effect.suspend(() =>
         local ? options.cli.mateStatus({ local: true }) : options.cli.mateStatus(),
       );
+      if (options.loader === undefined) return zcp;
+      return Effect.flatMap(options.loader.current, (read) => {
+        switch (read.kind) {
+          case "absent":
+            return zcp;
+          case "read":
+            return Effect.succeed(loaderMateStatus(read.state));
+          case "failed":
+            // Unreadable is an error to the reader, never "nothing committed" (C2).
+            return Effect.fail(new ZeropsCliFailed({ command: "state.json", reason: read.why }));
+        }
+      });
     };
     const localStatus = readStatus(true).pipe(
       Effect.map(answered),
@@ -180,7 +216,12 @@ export const make = (options: ZeropsMateUpdateOptions) =>
       ),
     );
 
-    const update = options.cli.mateUpdate().pipe(
+    const loader = options.loader;
+    const crossed =
+      loader === undefined
+        ? Effect.succeed(false)
+        : Effect.map(loader.current, (read) => read.kind !== "absent");
+    const zcpUpdate = options.cli.mateUpdate().pipe(
       Effect.catchTags({
         ZeropsCliNotFound: () =>
           new ZeropsMateUpdateError({
@@ -203,6 +244,43 @@ export const make = (options: ZeropsMateUpdateOptions) =>
           : Effect.void,
       ),
     );
+    // Under the loader the answer is the request's acceptance; its receipt reaches the page
+    // through the update line, which follows state.json.
+    const loaderUpdate = (input: ZeropsMateUpdateInput, newRequestId: Effect.Effect<string>) =>
+      Effect.gen(function* () {
+        const request = input.request ?? (yield* newRequestId);
+        return yield* options.cli.mateUpdateRequest({
+          request,
+          targets: input.targets ?? ALL_TARGETS,
+        });
+      }).pipe(
+        Effect.catchTags({
+          ZeropsCliNotFound: () =>
+            new ZeropsMateUpdateError({
+              reason: "zcp-not-found",
+              message: "zcp is not available in this environment.",
+            }),
+          ZeropsCliTimedOut: (error) =>
+            new ZeropsMateUpdateError({ reason: "timed-out", message: error.message }),
+          ZeropsCliFailed: (error) =>
+            new ZeropsMateUpdateError({ reason: "zcp-failed", message: error.message }),
+        }),
+      );
+    const update = (input: ZeropsMateUpdateInput) =>
+      Effect.flatMap(
+        crossed,
+        (yes): Effect.Effect<MateUpdateResult | MateUpdateAccepted, ZeropsMateUpdateError> =>
+          yes && loader !== undefined ? loaderUpdate(input, loader.newRequestId) : zcpUpdate,
+      );
+    const readLocal = localStatus.pipe(Effect.flatMap(hold), Effect.asVoid);
+    // Every write of state.json re-reads the line: a receipt or a commit shows without a poll.
+    if (options.loader !== undefined)
+      yield* Effect.forkScoped(
+        options.loader.changes.pipe(
+          Stream.drop(1),
+          Stream.runForEach(() => readLocal),
+        ),
+      );
 
     return {
       observation,
@@ -212,7 +290,7 @@ export const make = (options: ZeropsMateUpdateOptions) =>
         Stream.changes,
       ),
       check,
-      readLocal: localStatus.pipe(Effect.flatMap(hold), Effect.asVoid),
+      readLocal,
       update,
     } satisfies ZeropsMateUpdate["Service"];
   });
@@ -222,6 +300,12 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const cli = yield* ZeropsCli;
     const config = yield* ServerConfig;
-    return yield* make({ cli, isZeropsEnvironment: isZeropsEnvironment(config) });
+    const reader = yield* LoaderStateReader;
+    const secureRandom = yield* SecureRandom.SecureRandom;
+    return yield* make({
+      cli,
+      isZeropsEnvironment: isZeropsEnvironment(config),
+      loader: { ...reader, newRequestId: secureRandom.uuidV4().pipe(Effect.orDie) },
+    });
   }),
 );

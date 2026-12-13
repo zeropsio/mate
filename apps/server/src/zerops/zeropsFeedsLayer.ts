@@ -227,15 +227,16 @@ const ZeropsMateAttentionLive = ZeropsMateAttentionModule.layer.pipe(Layer.provi
  * restart drains the same owners zcp's drain route reads: the crew and the agent logins are the
  * instances the branches below build (memoized by reference).
  */
-const ZeropsMateUpdateLive = ZeropsMateUpdateModule.layer.pipe(
-  Layer.provideMerge(ZeropsCliModule.layer),
-);
-
 /**
  * The release loader's public state (design section 21, C2), read once for every reader; beside it
  * the engine follows the zcp it commits: open sessions move to a new zcp at rest (C3e).
  */
 const LoaderStateLive = LoaderStateModule.layer;
+
+const ZeropsMateUpdateLive = ZeropsMateUpdateModule.layer.pipe(
+  Layer.provideMerge(ZeropsCliModule.layer),
+  Layer.provide(LoaderStateLive),
+);
 const LoaderZcpFollowLive = Layer.effectDiscard(
   Effect.gen(function* () {
     const reader = yield* LoaderStateModule.LoaderStateReader;

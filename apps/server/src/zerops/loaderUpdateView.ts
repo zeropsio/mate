@@ -1,0 +1,69 @@
+/**
+ * The Mate's update line read from the release loader's `state.json` (design section 21, C2) in
+ * place of `zcp mate status`: under the loader zcp no longer decides versions, the loader's record
+ * does, and the server reads it from the file the loader writes.
+ */
+import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
+
+import type { LoaderState } from "./loaderState.ts";
+import type { MateStatusResult } from "./zeropsMateUpdateParse.ts";
+
+/** The requests a person waits on: their receipts settle the page. */
+const ATTENDED = new Set(["update", "restart"]);
+/** The receipts the descriptor carries, newest last. */
+export const LOADER_RECEIPTS = 10;
+
+/** When the loader never asked yet: the update line still needs a moment it was read. */
+const NEVER_ASKED = "1970-01-01T00:00:00.000Z";
+
+export const loaderView = (
+  state: LoaderState,
+): NonNullable<ExecutionEnvironmentUpdate["loader"]> => ({
+  phase: state.phase,
+  policy: state.policy,
+  waiting: { ...state.waiting },
+  requests: state.requests
+    .filter((request) => ATTENDED.has(request.kind))
+    .slice(-LOADER_RECEIPTS)
+    .map((request) => ({
+      id: request.id,
+      kind: request.kind,
+      targets: [...request.targets],
+      done: request.done,
+      outcome: Object.fromEntries(
+        Object.entries(request.outcome).map(([component, outcome]) => [
+          component,
+          {
+            state: outcome.state,
+            ...(outcome.why === undefined ? {} : { why: outcome.why }),
+            ...(outcome.version === undefined ? {} : { version: outcome.version }),
+          },
+        ]),
+      ),
+    })),
+});
+
+/**
+ * The loader's record as a status answer: the committed Mate and zcp, what the loader would install
+ * next of each (`available`), the committed zcp's capabilities, its last ask's error, and the
+ * loader's own word. An Update is offered while either component has something available.
+ */
+export const loaderMateStatus = (state: LoaderState): MateStatusResult => {
+  const mate = state.committed["mate"]?.version ?? "unknown";
+  const zcp = state.committed["zcp"]?.version;
+  const nextMate = state.available["mate"];
+  const nextZcp = state.available["zcp"];
+  return {
+    installed: mate,
+    latest: nextMate ?? mate,
+    contract: 1,
+    updateAvailable: nextMate !== undefined || nextZcp !== undefined,
+    checkedAt: state.lastAsk ?? state.lastDiscovery ?? NEVER_ASKED,
+    ...(state.lastAskError === undefined ? {} : { error: state.lastAskError }),
+    ...(state.capabilities["zcp"] === undefined ? {} : { capabilities: state.capabilities["zcp"] }),
+    ...(zcp === undefined
+      ? {}
+      : { zcp: { installed: zcp, latest: nextZcp ?? zcp, behind: nextZcp !== undefined } }),
+    loader: loaderView(state),
+  };
+};

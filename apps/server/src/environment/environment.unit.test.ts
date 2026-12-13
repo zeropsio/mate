@@ -144,6 +144,7 @@ it.effect(
           cli: {
             mateStatus: (options) => (options?.local ? initial : next),
             mateUpdate: () => Effect.die("zcp mate update was not asked"),
+            mateUpdateRequest: () => Effect.die("zcp mate update was not asked"),
           },
         });
         const observed = descriptor.pipe(Effect.provideService(ZeropsMateUpdate, status));

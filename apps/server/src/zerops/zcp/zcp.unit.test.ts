@@ -142,7 +142,11 @@ const stubCli = (
   mateStatus: (options?: {
     readonly local?: boolean;
   }) => Effect.Effect<MateStatusResult, ZeropsCli.ZeropsCliNotFound | ZeropsCli.ZeropsCliFailed>,
-) => ({ mateStatus, mateUpdate: () => Effect.die("zcp mate update was not asked") });
+) => ({
+  mateStatus,
+  mateUpdate: () => Effect.die("zcp mate update was not asked"),
+  mateUpdateRequest: () => Effect.die("zcp mate update was not asked"),
+});
 
 // witness: apps/server/src/cli/config.ts | export const basePathFlag = Flag.String("base-path").pipe( → export const basePathFlag = Flag.String("basepath").pipe(
 it.effect(
@@ -446,7 +450,7 @@ it.effect(
         Effect.gen(function* () {
           const cli = yield* zcpAnswering(answer).cli;
           const service = yield* makeMateUpdate({ cli, isZeropsEnvironment: true });
-          return yield* Effect.match(service.update, {
+          return yield* Effect.match(service.update({}), {
             onFailure: (error) => ({ reason: error.reason, message: error.message }),
             onSuccess: () => ({ reason: "answered", message: "" }),
           });
