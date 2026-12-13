@@ -555,7 +555,7 @@ export function WorkCardSheet({
         {card}
         {/* Its height its own: the sheet never squeezes it while it opens or closes; with nothing
             to say it takes no room. */}
-        <div className="min-w-0 has-[[data-work-sheet-foot]:empty]:hidden">
+        <div className="min-w-0 [&:not(:has([data-work-sheet-foot]:not(:empty)))]:hidden">
           <WorkSheetReveal>
             {foot === undefined ? null : (
               <div className="grid min-w-0 gap-3" data-work-sheet-foot="">

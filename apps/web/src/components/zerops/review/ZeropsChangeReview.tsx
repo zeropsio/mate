@@ -31,12 +31,17 @@ import type {
   ProcessPress,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { DROP_WORK } from "@t3tools/client-runtime/zerops/work/workDrop";
+import { pathStopOf } from "@t3tools/client-runtime/zerops/work/changeCard";
+import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
+import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button, InlineButton } from "~/components/ui/button";
+import { Loading } from "~/components/ui/loading";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Stops } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import {
@@ -59,7 +64,7 @@ import {
 import { TaskBrief } from "../TaskBrief";
 import { ProcessSteps, type ProcessSubRow } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
-import { ChangeCardExpanded, HeadSeat } from "../process/ChangeCard";
+import { ChangeCardExpanded, HeadSeat, WorkPath } from "../process/ChangeCard";
 import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ProcessLine } from "../process/ProcessLine";
@@ -120,12 +125,15 @@ function LinkedChangeReview({
 }: ChangeReviewProps) {
   const sheet = useChangeSheetRead(target, initialVersion);
   const { read, version } = sheet;
+  // What the page already holds of it (its token's face) heads the sheet while its record is read.
+  const face = useChangeTokenFace(target.groupId, target);
   useReviewHold(read.kind === "reading");
   if (read.kind !== "read")
     return (
       <ChangeReviewView
         {...props}
         frame={frame}
+        known={{ appId: target.groupId, face }}
         reading={read.kind === "reading"}
         onReadAgain={read.kind === "reading" ? undefined : sheet.readAgain}
       />
@@ -385,6 +393,11 @@ export interface ChangeReviewViewProps {
   readonly frame?: ReviewFrame | undefined;
   readonly trail?: ReactNode;
   readonly reading?: boolean | undefined;
+  /**
+   * What the page holds of the change before its record is read: its application, and its token's
+   * face (number, HQ's Work title and stop). The reading sheet stands in the read one's shape.
+   */
+  readonly known?: { readonly appId: string; readonly face: ChangeTokenFace } | undefined;
   readonly titleId?: string | undefined;
   readonly selectedVersion?: number | undefined;
   readonly modeHintLink?: ReactNode;
@@ -524,7 +537,7 @@ export function ChangeReviewView({
 }: ChangeReviewViewProps) {
   const sheetWide = useReviewWide();
   const wide = sheetWide?.wide === true && frame !== "page";
-  const appName = useProjectName(detail?.change.appId);
+  const appName = useProjectName(detail?.change.appId ?? props.known?.appId);
   // What its card's path says of its application, as its card in the conversation says it.
   const cardFacts = useMemo(
     () => ({
@@ -579,6 +592,60 @@ export function ChangeReviewView({
   const versions = useReviewFold(props.openFold === "versions");
   const commits = useReviewFold();
   const conversation = useReviewFold(props.openFold === "conversation");
+  if (detail === undefined && props.reading === true && props.known !== undefined) {
+    const { face } = props.known;
+    const words = face.title ?? workTitleOf(face.number);
+    return (
+      <WorkCardSheet
+        back={
+          props.back === undefined
+            ? undefined
+            : { label: props.back.label, onPress: props.back.onPress }
+        }
+        card={
+          <>
+            <WorkPath
+              app={cardFacts.app}
+              at={face.state === "phase" || face.state === "failed" ? pathStopOf(face.stop) : null}
+              failed={face.state === "failed"}
+              mate={sources.mate}
+              pulse={false}
+              reader={{ person: { id: props.viewerId ?? "", name: "" }, now, clock: timeOf }}
+              waits={false}
+            />
+            <ReadingSteps />
+          </>
+        }
+        frame={frame === "page" ? "page" : wide ? "wide" : "sheet"}
+        number={<HeadSeat number={face.number} size="sheet" />}
+        onClose={props.onClose}
+        onExpand={frame === "page" ? undefined : sheetWide?.toggle}
+        title={words}
+        titleId={props.titleId}
+        titleWords={
+          face.title === undefined ? (
+            <>
+              <span className="sr-only">{words}</span>
+              <Skeleton
+                aria-hidden="true"
+                className="inline-block h-4 w-72 max-w-full align-middle"
+                shape="pill"
+                surface="card"
+              />
+            </>
+          ) : undefined
+        }
+        trail={props.trail}
+      >
+        <ReviewDescription
+          description={undefined}
+          fold={description}
+          onOpenRun={undefined}
+          reading
+        />
+      </WorkCardSheet>
+    );
+  }
   if (detail === undefined) {
     const title = props.reading === true ? "Reading change…" : "Change unavailable";
     return (
@@ -1157,6 +1224,27 @@ export function ChangeReviewView({
     >
       {folds}
     </WorkCardSheet>
+  );
+}
+
+/**
+ * The steps' room while the change's record is read: the read sheet's usual two rows, what was
+ * done and the reader's step with its press, at their size, so the steps land in place.
+ */
+function ReadingSteps() {
+  return (
+    <Loading className="mt-2" label="The change's steps">
+      <div className="grid">
+        <div className="flex items-center gap-3 pb-4">
+          <Skeleton className="size-6 shrink-0" shape="pill" surface="card" />
+          <Skeleton className="h-3 w-36" shape="pill" surface="card" />
+        </div>
+        <div className="flex h-8 items-center gap-3">
+          <Skeleton className="size-6 shrink-0" shape="pill" surface="card" />
+          <Skeleton className="h-8 w-22" surface="card" />
+        </div>
+      </div>
+    </Loading>
   );
 }
 

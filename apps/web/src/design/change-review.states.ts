@@ -14,6 +14,7 @@ export default {
     { id: "description-missing", label: "Its description, a picture that cannot be read" },
     { id: "description-unread", label: "Its description, none of its pictures readable" },
     { id: "no-words", label: "No description" },
+    { id: "opening", label: "Opened before HQ answered for the change: what the page knows of it" },
     { id: "reading", label: "Everything HQ answers, still being read" },
     { id: "unread", label: "Nothing HQ answers could be read" },
     { id: "not-recorded", label: "Files and commits HQ has not recorded" },

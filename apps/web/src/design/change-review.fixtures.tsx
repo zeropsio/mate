@@ -291,6 +291,25 @@ export const changeReviewFixtures = {
     unreadable: true,
   }),
   "no-words": { sheet: <Change described={false} /> },
+  opening: {
+    sheet: (
+      <ChangeReviewView
+        known={{
+          appId: KIT_CHANGE.appId,
+          face: {
+            state: "phase",
+            stop: 1,
+            number: 24,
+            title: "Add a status page admins open to see whether the app is healthy",
+            said: "In progress",
+          },
+        }}
+        now={NOW}
+        onClose={noop}
+        reading
+      />
+    ),
+  },
   reading: {
     sheet: (
       <Change conversation={comments({ kind: "reading" })} described={false} readout={READING} />

@@ -21,6 +21,7 @@ import {
   PROCESS_PRESS_WORDS,
   STOP_WORDS,
   STOPPED_WORD,
+  type WorkStop,
 } from "../phaseWords.ts";
 import {
   draftAcceptor,
@@ -467,6 +468,11 @@ function waitingOn(base: CardState, process: WorkProcess, reader: ProcessReader)
 /** Long and short words of one state, said once each. */
 const said = (line: string, word: string) => ({ line: { said: line }, word: { said: word } });
 
+/** The path's stop for a Work stop: Backlog has none of its own, a change stands at least in progress. */
+export function pathStopOf(stop: WorkStop): PathStop {
+  return Math.min(3, Math.max(0, stop - 1)) as PathStop;
+}
+
 /** The card of a change at its moment, for this reader, with what its application offers. */
 export function changeCard(
   process: WorkProcess,
@@ -474,7 +480,7 @@ export function changeCard(
   facts: ChangeCardFacts,
 ): ChangeCardModel {
   const standing = cardStanding(process);
-  const at = Math.min(3, Math.max(0, standing.stop - 1)) as PathStop;
+  const at = pathStopOf(standing.stop);
   const builderName = process.part?.builder.name;
   const mate = process.mate.name;
   // Where the card has nothing of its own to say, HQ's step says it, unless it only names the stop.
