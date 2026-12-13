@@ -196,7 +196,7 @@ it("SNM-HELD: Mate settings says in the version row what an update the Mate answ
   ]);
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | if (loader !== undefined && offer !== null && state.phase !== "checking") { → if (false) {
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | if (answer != null && loader !== undefined && offer !== null && state.phase !== "checking") { → if (false) {
 it("SNM-LOADER: Under the release loader the version row reads the loader's record: a switch under way says it updates itself, the newest receipt's failed part is named with its why and a retry, what the next version waits on is said with Update, and an organisation's hold leaves Update beside the offer; breaks: a failed zcp part reads as a plain offer, or the row says nothing of why the Mate stays old", () => {
   const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
   const loader = (over: Partial<NonNullable<ExecutionEnvironmentUpdate["loader"]>> = {}) =>
@@ -254,4 +254,34 @@ it("SNM-LOADERCHECK: Under the release loader an up-to-date row offers no Check 
     press: undefined,
   });
   expect(mateVersionStanding({ ...idle, answer: mateCurrent }).press).toBe("check");
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | (part.version === undefined || !offered(component) || part.version === offered(component)), → true,
+it("SNM-STALEFAIL: Under the release loader a failed receipt is named only while the version it failed is still the one offered; once a newer one is offered the row offers it; breaks: an old failure stays on the row after the loader moved past it", () => {
+  const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
+  const failedAt = (version: string) =>
+    ({
+      ...mateBehind,
+      loader: {
+        phase: "idle",
+        policy: "auto",
+        waiting: {},
+        requests: [
+          {
+            id: "r-1",
+            kind: "update",
+            targets: ["mate"],
+            done: true,
+            outcome: { mate: { state: "failed", version, why: "judge failed" } },
+          },
+        ],
+      },
+    }) as ExecutionEnvironmentUpdate;
+  expect(mateVersionStanding({ ...idle, answer: failedAt(mateBehind.latest) })).toMatchObject({
+    line: `Update failed: Mate ${mateBehind.latest}: judge failed`,
+  });
+  expect(mateVersionStanding({ ...idle, answer: failedAt("0.16.110") })).toMatchObject({
+    line: `${mateBehind.latest} available`,
+    press: "update",
+  });
 });

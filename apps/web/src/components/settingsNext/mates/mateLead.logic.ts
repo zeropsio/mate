@@ -83,10 +83,18 @@ function offerOf(answer: UpdateWord) {
   return { mate, restart, name: name || "Mate", available: name === "" ? "" : `${name} available` };
 }
 
-/** The newest finished receipt's failed part in words, if it has one (`loader.requests`, newest last). */
-function newestFailedPart(loader: NonNullable<ExecutionEnvironmentUpdate["loader"]>) {
-  const receipt = loader.requests.findLast((request) => request.done);
-  const entry = Object.entries(receipt?.outcome ?? {}).find(([, part]) => part.state === "failed");
+/**
+ * The newest finished receipt's failed part in words, if it has one (`loader.requests`, newest
+ * last), while the version it failed is still the one offered: a newer offer leaves it behind.
+ */
+function newestFailedPart(answer: ExecutionEnvironmentUpdate) {
+  const receipt = answer.loader?.requests.findLast((request) => request.done);
+  const offered = (component: string) => (component === "zcp" ? answer.zcp?.latest : answer.latest);
+  const entry = Object.entries(receipt?.outcome ?? {}).find(
+    ([component, part]) =>
+      part.state === "failed" &&
+      (part.version === undefined || !offered(component) || part.version === offered(component)),
+  );
   if (entry === undefined) return undefined;
   const [component, part] = entry;
   const name = component === "zcp" ? "Zerops Control Plane" : "Mate";
@@ -208,8 +216,8 @@ export function mateVersionStanding({
   // Under the release loader the row reads its record: the newest receipt's failed part, what
   // the next version waits on, an organisation's hold. A person's Update installs in each.
   const loader = answer?.loader;
-  if (loader !== undefined && offer !== null && state.phase !== "checking") {
-    const failed = newestFailedPart(loader);
+  if (answer != null && loader !== undefined && offer !== null && state.phase !== "checking") {
+    const failed = newestFailedPart(answer);
     if (failed !== undefined)
       return { line: `Update failed: ${failed}`, tone: "failed", dot: true, press: "retry-update" };
     const waits = loader.waiting.mate ?? loader.waiting.zcp;
