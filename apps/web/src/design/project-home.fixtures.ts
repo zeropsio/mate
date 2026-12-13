@@ -1028,7 +1028,184 @@ function unpricedTokens(fixture: EvidenceFixture<HomeProps>): EvidenceFixture<Ho
   return { ...fixture, evidence: { ...fixture.evidence, account: { ...account, usageReport } } };
 }
 
+/**
+ * Almanac, live at v0.1.4 since 12:21 with three changes merged since: its Production and Stage
+ * rows as the place names say them (`stage`), its next release on its one Mate's main's preview
+ * where it has no Stage (`mate`), and on each of two Mates' (`mates`).
+ */
+function almanac(variant: "stage" | "mate" | "mates"): EvidenceFixture<HomeProps> {
+  const id = "almanac";
+  const name = "Almanac";
+  const prod = "almanac-production";
+  const stage = "almanac-stage";
+  const lark = "almanac-lark";
+  const wren = "almanac-wren";
+  const head = "c0ffee1".padEnd(40, "0");
+  const withStage = variant === "stage";
+  const mates = variant === "mates" ? [lark, wren] : [lark];
+  const services = (projectId: string, hosts: ReadonlyArray<readonly [string, string]>) =>
+    hosts.map(([service, host]) => ({
+      service: {
+        ...projectFixtureWeb(projectId),
+        id: `${projectId}-${service}`,
+        name: service,
+        activeAppVersion: {
+          id: head,
+          name: `v0.1.4 ${head.slice(0, 7)}`,
+          source: "GIT",
+          created: "2026-12-13T12:21:00.000Z",
+          lastUpdate: "2026-12-13T12:21:00.000Z",
+        },
+      },
+      routing: {
+        id: `${projectId}-${service}-route`,
+        value: {
+          projectId,
+          sslEnabled: true,
+          isEditable: false,
+          domains: [{ domainName: host, dnsCheckStatus: "OK", sslStatus: "ACTIVE" }],
+          locations: [{ path: "/", port: 80, serviceStackId: `${projectId}-${service}` }],
+        },
+      },
+    }));
+  const places = [
+    ...services(prod, [
+      ["app", "almanac.example.com"],
+      ["api", "api.almanac.example.com"],
+    ]),
+    ...(withStage
+      ? services(stage, [
+          ["app", "app-3847-3000.prg1.zerops.app"],
+          ["api", "api-3847-8080.prg1.zerops.app"],
+        ])
+      : []),
+  ];
+  const listing = (projectId: string) =>
+    projectFixtureBaseline(
+      `zerops:${projectFixtureOrg}:project-services:${projectId}`,
+      places
+        .filter(({ service }) => service.projectId === projectId)
+        .map(({ service }) => ({ family: "service", id: service.id, value: service, revision })),
+    );
+  const main = (mate: string, part: string, state: "running" | "building") => ({
+    slot: "main" as const,
+    repo: "almanac",
+    part: `${part}stage`,
+    host: `${part}stage`,
+    commit: state === "running" ? head : "b".repeat(40),
+    address: `https://${part}stage-${mate.slice(-4)}-3000.prg1.zerops.app`,
+    state,
+  });
+  const runs: Readonly<Record<string, ReadonlyArray<ReturnType<typeof main>>>> = {
+    [lark]: [
+      main(lark, "app", "running"),
+      main(lark, "api", "running"),
+      main(lark, "admin", "building"),
+    ],
+    [wren]: [main(wren, "app", "running"), main(wren, "api", "running")],
+  };
+  const mateName = (projectId: string) => (projectId === lark ? "Lark" : "Wren");
+  return overviewFixture(
+    id,
+    {
+      viewerId: "ada",
+      membershipId: "studio-membership",
+      roleCode: "OWNER",
+      apps: [
+        projectApp(id, name, {
+          projectIds: [...mates, prod, ...(withStage ? [stage] : [])],
+          environments: [
+            projectFixtureEnvironment(prod, "production", "Production"),
+            ...(withStage ? [projectFixtureEnvironment(stage, "stage", "Stage")] : []),
+          ],
+        }),
+      ],
+      placements: mates.map((mate) => matePlacement(id, mate, mateName(mate))),
+      projects: [
+        ...mates.map((mate) => zeropsProject(mate, mateName(mate), ["mate"])),
+        zeropsProject(prod, "almanac-production"),
+        ...(withStage ? [zeropsProject(stage, "almanac-stage")] : []),
+      ],
+      services: places.map(({ service }) => service),
+      routings: places.map(({ routing }) => routing),
+      commits: [
+        listing(prod),
+        ...(withStage ? [listing(stage)] : []),
+        projectDetail(id, [
+          {
+            kind: "repos",
+            value: [
+              { role: "project", name: "almanac", mainHead: head, updatedAt: liveAt, remote: null },
+            ],
+          },
+          {
+            kind: "releases",
+            value: [
+              {
+                tag: "v0.1.4",
+                sha: head,
+                entries: [
+                  { service: "app", sha: head },
+                  { service: "api", sha: head },
+                ],
+                by: "ada",
+                at: "2026-12-13T12:21:00.000Z",
+                state: "approved",
+                reason: null,
+                rollbackOf: null,
+              },
+            ],
+          },
+        ]),
+        projectFixtureBaseline(
+          `hq:${projectFixtureOrg}:hq-mate-parts`,
+          mates.map((mate) => ({
+            family: "mateParts",
+            id: mate,
+            revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+            value: { everSignedIn: {}, runs: { at: liveAt, runs: runs[mate] ?? [] } },
+          })),
+        ),
+        ...mates.flatMap((mate) => overviewMateActivity(mate, "Hourly forecast", "Merged.", 3)),
+      ],
+    },
+    [
+      ...mates.map((mate) => overviewCandidate(mate, mateName(mate), id, name)),
+      overviewStop(prod, "Production", "production", ["almanac.example.com"], "ACTIVE", id, name),
+      ...(withStage
+        ? [
+            overviewStop(
+              stage,
+              "Stage",
+              "stage",
+              ["app-3847-3000.prg1.zerops.app"],
+              "ACTIVE",
+              id,
+              name,
+            ),
+          ]
+        : []),
+    ],
+    {},
+    {
+      ...noOpenRelease,
+      release: {
+        ...noOpenRelease.release,
+        candidate: head,
+        carries: ["c:23", "c:26", "c:27"],
+        gate: "open",
+        reason: null,
+        tag: "v0.1.5",
+      },
+      live: { tag: "v0.1.4", at: "2026-12-13T12:21:00.000Z" },
+    },
+  );
+}
+
 export const projectHomeFixtures = {
+  "names-stage": almanac("stage"),
+  "names-mate": almanac("mate"),
+  "names-mates": almanac("mates"),
   "overview-wizzard": wizzard({}),
   "overview-unpriced": unpricedTokens(wizzard({})),
   "overview-harbor": stoppedOverview(),

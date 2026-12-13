@@ -3,6 +3,21 @@ export default {
   area: "Projects",
   states: [
     { id: "overview-wizzard", label: "Wizzard · Overview", shows: "overview" },
+    {
+      id: "names-stage",
+      label: "Almanac · Production live, Stage holding the next release",
+      shows: "overview",
+    },
+    {
+      id: "names-mate",
+      label: "Almanac · no Stage: the next release on its Mate's main's preview",
+      shows: "overview",
+    },
+    {
+      id: "names-mates",
+      label: "Almanac · no Stage, two Mates: a tile group each",
+      shows: "overview",
+    },
     { id: "overview-unpriced", label: "Wizzard · Tokens HQ has no price for", shows: "overview" },
     { id: "overview-harbor", label: "Harbor shop · Production down", shows: "overview" },
     {
