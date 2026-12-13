@@ -14,6 +14,8 @@ import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess"
 
 /** The verb, in the Mate's menu and as its refused page's primary action. */
 export const HAND_OVER_VERB = "Hand over this Mate";
+/** The press HQ offers beside a failed hand-over (`again`): its person is chosen again. */
+export const HAND_OVER_AGAIN = "Hand over again";
 
 /**
  * A person a Mate may be handed to: their person id (HQ's `ownerUserId`), their name, and the line

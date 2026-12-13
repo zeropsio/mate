@@ -89,7 +89,7 @@ export function matePageOffers<Action extends OfferedAction>(
     rename: action("rename-agent"),
     face: action("face"),
     stop: action("stop"),
-    handOver: action("assign"),
+    handOver: action("assign") ?? action("again-handover"),
     delete: action("delete"),
     // Its stopped operation's End and Continue, which its alert draws.
     recovery: mateOperationPresses(actions),

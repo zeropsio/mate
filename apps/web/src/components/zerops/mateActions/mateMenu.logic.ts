@@ -15,7 +15,7 @@ import type {
 import type { ZeropsMembership } from "@t3tools/client-runtime/zerops";
 
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
-import { HAND_OVER_VERB } from "~/zerops/mateHandOver.logic";
+import { HAND_OVER_AGAIN, HAND_OVER_VERB } from "~/zerops/mateHandOver.logic";
 import { CHANGE_FACE_VERB } from "../ZeropsChangeFaceDialog.logic";
 import { deleteMateVerb } from "../ZeropsDeleteMateDialog.logic";
 import { endProjectOperationIntent } from "../ZeropsOperationEnd.logic";
@@ -303,10 +303,12 @@ export function mateMenuOffers(
   } else if (verbs.face === "held") {
     entries.push({ id: "face", label: CHANGE_FACE_VERB, disabled: true, intent: { kind: "none" } });
   }
-  if (verbs.assign) {
+  // HQ's offer of a new start after a failed hand-over is the verb, said as such beside its line.
+  const handOverAgain = handingOver.kind === "failed" && handingOver.again === true;
+  if (verbs.assign || handOverAgain) {
     entries.push({
-      id: "assign",
-      label: HAND_OVER_VERB,
+      id: handOverAgain ? "again-handover" : "assign",
+      label: handOverAgain ? HAND_OVER_AGAIN : HAND_OVER_VERB,
       disabled: busy || handOverRuns,
       intent: { kind: "assign", candidate },
     });
@@ -362,26 +364,36 @@ export function mateMenuOffers(
   return { setupOnly: false, entries };
 }
 
+/** A press beside a stopped or failed operation's line: End, Continue, or a new hand-over. */
+export type MateOperationWord = "End" | "Continue" | typeof HAND_OVER_AGAIN;
+
 /**
- * The presses HQ offers for a Mate's stopped operation (`offerOperation`), out of its menu's entries:
- * End, then Continue, a held one left out. The Mate's page, its card and its menu row draw these
+ * The presses HQ offers for a Mate's stopped or failed operation (`offerOperation`, a failed
+ * hand-over's `again`), out of its menu's entries: End, then Continue or Hand over again, a held one
+ * left out. The Mate's page, its card and its menu row draw these
  * beside the stopped line, so every line that says an operation stopped carries what HQ offers for it.
  */
 export function mateOperationPresses<
   Action extends { readonly id: string; readonly disabled?: boolean | undefined },
 >(
   entries: ReadonlyArray<Action | ZeropsMenuSeparator>,
-): ReadonlyArray<Action & { readonly word: "End" | "Continue" }> {
+): ReadonlyArray<Action & { readonly word: MateOperationWord }> {
   return entries
     .filter(
       (entry): entry is Action =>
         !("separator" in entry) &&
         !entry.disabled &&
-        (entry.id.startsWith("continue-") || entry.id.startsWith("end-")),
+        (entry.id.startsWith("continue-") ||
+          entry.id.startsWith("end-") ||
+          entry.id.startsWith("again-")),
     )
-    .map((entry) => ({
+    .map((entry): Action & { readonly word: MateOperationWord } => ({
       ...entry,
-      word: entry.id.startsWith("continue-") ? ("Continue" as const) : ("End" as const),
+      word: entry.id.startsWith("continue-")
+        ? ("Continue" as const)
+        : entry.id.startsWith("again-")
+          ? HAND_OVER_AGAIN
+          : ("End" as const),
     }))
-    .sort((left, right) => Number(left.word === "Continue") - Number(right.word === "Continue"));
+    .sort((left, right) => Number(left.word !== "End") - Number(right.word !== "End"));
 }

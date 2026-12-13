@@ -127,8 +127,11 @@ export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadSh
             (target?.threadId === activity.threadId ? target.completedAt : undefined));
       return readActions(candidate, {
         muted: environmentId !== undefined && muted.includes(environmentId),
-        operation: mateOperationPresses(actionsFor(candidate).entries).map(
-          ({ id, word, label, onSelect }) => ({ id, word, label, onSelect }),
+        // A failed hand-over's Hand over again stays in the row's menu: the row's narrow line end
+        // holds End and Continue, and the failure words it would cover.
+        operation: mateOperationPresses(actionsFor(candidate).entries).flatMap(
+          ({ id, word, label, onSelect }) =>
+            word === "End" || word === "Continue" ? [{ id, word, label, onSelect }] : [],
         ),
         toggleUnread:
           activity === undefined || finished === undefined

@@ -30,8 +30,17 @@ export interface MatePageRecord {
   readonly version: MateVersionRow;
   /** Its How it works rows open: a Reader's tab does not reach the Mate. */
   readonly reached: boolean;
-  /** Its stopped operation's line, drawn in its alert with HQ's End and Continue. */
-  readonly operation?: string;
+  /**
+   * Its stopped or failed operation's line, drawn in its alert with what HQ offers for it: End and
+   * Continue for a stopped one, Hand over again for a failed hand-over (`again`).
+   */
+  readonly operation?: {
+    readonly cause: string;
+    readonly presses: ReadonlyArray<{
+      readonly id: string;
+      readonly word: "End" | "Continue" | "Hand over again";
+    }>;
+  };
   /** Observe as HQ's metadata answers it; absent: authorized, read as Jonah. */
   readonly observe?: Extract<ObserveCredentialRead["metadata"], { state: "known" }>["value"];
 }
@@ -102,6 +111,7 @@ export type MatePageRecordKey =
   | "mateweb-mate-dax-rolled-back"
   | "mateweb-mate-dax-update-held"
   | "p2git-mate-move-stopped"
+  | "p2git-mate-handover-failed"
   | "mateweb-mate-dax-observe-stopped";
 
 export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRecord>> = {
@@ -117,7 +127,23 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     ...dax,
     name: "Git",
     state: RUNNING,
-    operation: "Moving stopped: your Zerops sign-in ran out",
+    operation: {
+      cause: "Moving stopped: your Zerops sign-in ran out",
+      presses: [
+        { id: "end-move", word: "End" },
+        { id: "continue-move", word: "Continue" },
+      ],
+    },
+  },
+  // Zerops refused the hand-over's service write: HQ offers its Owner or Admin a new start.
+  "p2git-mate-handover-failed": {
+    ...dax,
+    name: "Git",
+    state: RUNNING,
+    operation: {
+      cause: "Hand-over failed · Zerops refused to change the Mate's service",
+      presses: [{ id: "again-handover", word: "Hand over again" }],
+    },
   },
   // zcp's in-place updater rolled 0.16.112 back: the row as mateVersionStanding answers it.
   "mateweb-mate-dax-rolled-back": {

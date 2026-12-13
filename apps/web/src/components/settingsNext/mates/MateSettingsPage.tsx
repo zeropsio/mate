@@ -43,6 +43,7 @@ import { useProjectDevWork } from "~/components/zerops/system/useProjectDevWork"
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useHeldZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
+import { HAND_OVER_AGAIN } from "~/zerops/mateHandOver.logic";
 
 import { MatePageLink, SettingsSubPage } from "../SettingsSubPage";
 import { usePlaceFacts } from "../places/PlacePage";
@@ -299,9 +300,11 @@ function ExistingMatePage({
   const arriving = phase === "available" || phase === "connecting";
   const spent = useAutomatedSpend(groupId, member.automated);
   const recovering = offers.recovery.length > 0;
+  // A stopped operation holds the Mate until End or Continue; a failed hand-over left it as it was.
+  const stopped = offers.recovery.some((press) => press.word !== HAND_OVER_AGAIN);
   const operationReason =
     operationLine !== undefined && "text" in operationLine ? operationLine.text : undefined;
-  const recoveryReason = recovering
+  const operationCause = recovering
     ? (actions.trouble ?? operationReason ?? "The operation stopped.")
     : undefined;
   const lead = useMateLead({
@@ -316,11 +319,11 @@ function ExistingMatePage({
       operationLine?.kind === "restarting" ||
       operationLine?.kind === "handing-over" ||
       operationLine?.kind === "mate-changing",
-    operationStopped: operationLine?.kind === "move-stopped" || recovering,
+    operationStopped: operationLine?.kind === "move-stopped" || stopped,
     projectChange: reading.projectChange,
     restart: reading.restart,
     recovery: offers.recovery,
-    recoveryReason,
+    recoveryReason: stopped ? operationCause : undefined,
     mayConnect: reading.person?.entry !== "read_only" && reading.person?.entry !== "none",
     operates: reading.person?.entry === "operates",
     mayUpdate: reach.update,
@@ -454,16 +457,16 @@ function ExistingMatePage({
       menu={matePageMenu(offers)}
       name={name}
       operation={
-        recoveryReason === undefined
+        operationCause === undefined
           ? undefined
-          : { cause: recoveryReason, presses: offers.recovery }
+          : { cause: operationCause, presses: offers.recovery }
       }
       openConversation={
         reach.openConversation ? () => openMate(candidate ?? { projectId }) : undefined
       }
       readsConversation={reach.readOnly}
       state={state}
-      trouble={recoveryReason === undefined ? actions.trouble : null}
+      trouble={operationCause === undefined ? actions.trouble : null}
       whereItRuns={{
         costCents: card?.costCents,
         services:

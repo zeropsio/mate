@@ -137,7 +137,10 @@ A Mate's operation that stopped (a birth, move, restart, rename, stop, start, ha
 waiting on its maker) carries HQ's offered presses wherever the web says it stopped: the Mate page's
 alert, its card on the Mates tab and its row in the menu each draw the End and Continue that
 `mateOperationPresses` takes from the Mate's menu (`mateMenuOffers`), so a stopped line never stands
-without what HQ offers for it, and no surface decides them on its own. A Mate deletion HQ refuses with
+without what HQ offers for it, and no surface decides them on its own. A hand-over that ended failed
+with HQ's `again` offer carries Hand over again beside its line on the Mate page and its card, the
+menu's hand-over verb renamed so: it opens the hand-over dialog, where the person is chosen again, and
+posts a fresh start. The menu row keeps it in its menu, its line end holding End and Continue alone. A Mate deletion HQ refuses with
 `operation_in_flight` (a running operation, or a waiting one the deletion may not supersede: another
 person's, a deletion's, an effect's) is worded from that operation's kind and whether it stopped
 (`mateDeletionInFlightWords`), never as already being deleted unless a deletion runs.

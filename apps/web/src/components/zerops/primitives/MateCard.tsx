@@ -15,6 +15,7 @@ import { Card } from "~/components/ui/card";
 import { MoneyRow } from "~/components/ui/money";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
+import type { MateOperationWord } from "~/components/zerops/mateActions/mateMenu.logic";
 
 import { MateFace } from "./MateFace";
 import { PlatformLink } from "./PlatformLink";
@@ -103,13 +104,13 @@ export function MateCard({
   readonly platformHref?: string | undefined;
   readonly onFix?: (() => void) | undefined;
   /**
-   * Its stopped operation's End and Continue as HQ offers them (`mateOperationPresses`), beside
-   * the red line that says it stopped; they take the fix's place.
+   * Its stopped operation's End and Continue, or a failed hand-over's Hand over again, as HQ offers
+   * them (`mateOperationPresses`), beside the red line that says so; they take the fix's place.
    */
   readonly operation?:
     | ReadonlyArray<{
         readonly id: string;
-        readonly word: "End" | "Continue";
+        readonly word: MateOperationWord;
         readonly label: string;
         readonly onSelect?: (() => void) | undefined;
       }>
@@ -166,7 +167,7 @@ export function MateCard({
                     key={press.id}
                     onClick={press.onSelect}
                     size="xs"
-                    variant={press.word === "Continue" ? "primary" : "secondary"}
+                    variant={press.word === "End" ? "secondary" : "primary"}
                   >
                     {press.word}
                   </Button>

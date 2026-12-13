@@ -202,3 +202,57 @@ it("MMO-PRESS: A stopped move's offered End and Continue are the presses beside 
   ]);
   expect(presses(candidate.key)).toEqual([]);
 });
+
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | const handOverAgain = handingOver.kind === "failed" && handingOver.again === true; → const handOverAgain = handingOver.kind === "failed";
+it("MMO-AGAIN: A failed hand-over HQ offers again carries Hand over again beside its line, opening the hand-over dialog; without the offer, no press", () => {
+  const handOver = (offers: ReadonlyArray<string>): ZeropsCandidatePresentation => ({
+    ...mate,
+    project: {
+      ...mate.project,
+      hq: {
+        ...app,
+        // The navigation row HQ shows after Zerops refused the hand-over's service write.
+        operation: {
+          id: "handover-1",
+          kind: "mate_handover",
+          phase: "container_write",
+          at,
+          acceptedAt: at,
+          failure: {
+            step: "container_write",
+            code: "serviceWriteRefused",
+            at,
+            origin: "zerops",
+            zerops: { words: null, status: 403 },
+          },
+          offers,
+        },
+      },
+    },
+  });
+  const assigning = {
+    ...viewer,
+    state: { ...viewer.state, verbs: { ...viewer.state.verbs, assign: true } },
+  };
+  const offered = handOver(["again"]);
+  const entries = mateMenuOffers(offered, tags, noDeletion, noBirths, null, assigning, row).entries;
+  expect(mateOperationPresses(entries)).toMatchObject([
+    {
+      id: "again-handover",
+      word: "Hand over again",
+      intent: { kind: "assign", candidate: offered },
+    },
+  ]);
+  expect(entries.some(({ id }) => id === "assign")).toBe(false);
+  const plain = mateMenuOffers(
+    handOver([]),
+    tags,
+    noDeletion,
+    noBirths,
+    null,
+    assigning,
+    row,
+  ).entries;
+  expect(mateOperationPresses(plain)).toEqual([]);
+  expect(plain.some(({ id }) => id === "assign")).toBe(true);
+});

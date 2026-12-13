@@ -8,6 +8,10 @@ export default {
     { id: "mateweb-developer-mate-dax", label: "Mate Web: Dax as a Developer sees it" },
     { id: "p2git-mate-move-stopped", label: "p2-git · Git: its move stopped, End and Continue" },
     {
+      id: "p2git-mate-handover-failed",
+      label: "p2-git · Git: its hand-over failed, Hand over again",
+    },
+    {
       id: "mateweb-mate-dax-observe-stopped",
       label: "Mate Web: Dax handed over, Observe stopped until started again",
     },

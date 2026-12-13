@@ -23,6 +23,7 @@ import { Spinner } from "~/components/ui/spinner";
 import { StatePill } from "~/components/ui/status-mark";
 import { Text } from "~/components/ui/text";
 import { MateAutomatedMark } from "~/components/zerops/MateAutomatedMark";
+import type { MateOperationWord } from "~/components/zerops/mateActions/mateMenu.logic";
 import { DraftRow, DraftsTogether } from "~/components/zerops/primitives/DraftRow";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PlatformLink } from "~/components/zerops/primitives/PlatformLink";
@@ -106,14 +107,15 @@ export interface MatePageViewProps {
   /** Its ⋯ menu's groups (`matePageMenu`); none draws no ⋯. */
   readonly menu: ReadonlyArray<MatePageMenuGroup<MatePagePress & { readonly id: string }>>;
   /**
-   * Its stopped operation (`mateOperationPresses`): why it stopped, with HQ's offered End and
-   * Continue beside it in the alert; it takes the alert's place of its cause and fix.
+   * Its stopped or failed operation (`mateOperationPresses`): why, with HQ's offered End and
+   * Continue, or Hand over again, beside it in the alert; it takes the alert's place of its cause
+   * and fix.
    */
   readonly operation?:
     | {
         readonly cause: string;
         readonly presses: ReadonlyArray<
-          MatePagePress & { readonly id: string; readonly word: "End" | "Continue" }
+          MatePagePress & { readonly id: string; readonly word: MateOperationWord }
         >;
       }
     | undefined;
@@ -180,7 +182,7 @@ export function MatePageView(props: MatePageViewProps) {
                   key={press.id}
                   onClick={press.onSelect}
                   size="sm"
-                  variant={press.word === "Continue" ? "primary" : "secondary"}
+                  variant={press.word === "End" ? "secondary" : "primary"}
                 >
                   {press.word}
                 </Button>

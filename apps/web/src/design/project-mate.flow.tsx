@@ -90,11 +90,12 @@ export function MateFlowView({ record }: { readonly record: MatePageRecord }) {
           record.operation === undefined
             ? undefined
             : {
-                cause: record.operation,
-                presses: [
-                  { id: "end-move", word: "End", label: "End", onSelect: noop },
-                  { id: "continue-move", word: "Continue", label: "Continue", onSelect: noop },
-                ],
+                cause: record.operation.cause,
+                presses: record.operation.presses.map((press) => ({
+                  ...press,
+                  label: press.word,
+                  onSelect: noop,
+                })),
               }
         }
         openConversation={noop}
