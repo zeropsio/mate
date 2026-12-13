@@ -666,9 +666,12 @@ export const make = (options: ZeropsAgentLoginOptions) =>
         yield* Ref.set(session.bufferRef, stepped.clearBuffer ? "" : buffer);
 
         if (stepped.write !== undefined) {
-          yield* terminalManager
-            .write({ ...session.terminal, data: stepped.write })
-            .pipe(Effect.ignore);
+          yield* terminalManager.write({ ...session.terminal, data: stepped.write }).pipe(
+            Effect.ignore({
+              log: "Warn",
+              message: "agent login: a reply to the login did not reach its terminal",
+            }),
+          );
         }
 
         yield* settle(key, token, session, before, stepped);
@@ -808,7 +811,7 @@ export const make = (options: ZeropsAgentLoginOptions) =>
             Stream.debounce(Duration.millis(STALL_TIMEOUT_MS)),
             Stream.mapEffect(() => fireStall(key, token)),
             Stream.runDrain,
-            Effect.catchCause(() => Effect.void),
+            Effect.ignoreCause({ log: "Warn", message: "agent login: the stall timer stopped" }),
             Effect.forkDetach,
           );
 

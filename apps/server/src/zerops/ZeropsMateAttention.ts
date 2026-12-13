@@ -130,7 +130,12 @@ export const makeZeropsMateAttention = <E>(
         chats.set(thread.shell.id, thread);
       }
       project = found;
-    }).pipe(Effect.ignore);
+    }).pipe(
+      Effect.ignore({
+        log: "Warn",
+        message: "mate attention: the chats were not read; kept as held",
+      }),
+    );
 
     /** Reads one chat again; a chat new to the Mate goes last (`mateAttentionOf`'s order). */
     const refresh = (id: ThreadId) =>
@@ -142,7 +147,7 @@ export const makeZeropsMateAttention = <E>(
             chats.delete(id);
           }
         }),
-        Effect.ignore,
+        Effect.ignore({ log: "Warn", message: "mate attention: a chat was not read again" }),
       );
 
     // Started by the first reader — the link once it opens, or a client — and then kept for the

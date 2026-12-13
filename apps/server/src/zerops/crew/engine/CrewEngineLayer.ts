@@ -128,6 +128,7 @@ import { CrewPlatformProcesses } from "../crewDeployState.ts";
 import { CrewInputUnrecorded, observeCrew } from "./CrewObserver.ts";
 import { crewDomain, crewRefusalOf, type CrewAccepted } from "./CrewOwner.ts";
 import { makeEngineCrewDirectory } from "./crewEngineDirectory.ts";
+import { crewMoves } from "./crewFeed.ts";
 import { CrewWorkspaceDirectory } from "./CrewWorkspaceDirectory.ts";
 import { doorLogins, filesDoorLogins } from "./decide.home.ts";
 import {
@@ -794,20 +795,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         const hub = yield* SubscriptionRef.make<CrewSnapshot>(first);
         /** The frame of the crew's latest commit, its revision too, published or not. */
         const latest = yield* Ref.make<CrewSnapshot>(first);
-        const copyEffects = new Set<string>([
-          "crew.copy.acquire",
-          "crew.tree.start",
-          "crew.lane.create",
-          "crew.lane.remove",
-          "crew.lane.reset",
-          "crew.lane.keep",
-          "crew.checkpoint",
-          "crew.mergeIn",
-          "crew.land",
-          "crew.app.run",
-          "crew.app.stop",
-          "crew.app.probe",
-        ]);
         /** What in the crew's record still holds an update back; an unreadable record holds it. */
         const updateFacts = Effect.flatMap(state, frameOf).pipe(
           Effect.map(crewEngineUpdateFacts),
@@ -835,30 +822,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         ).pipe(Stream.changesWith((a, b) => crewFrameContent(a) === crewFrameContent(b)));
         yield* Stream.mergeAll(
           [
-            Stream.map(door.subscribe(ownerId, (yield* state).headSeq), (event) => {
-              if (event._tag === "EffectOutcomeRecorded" && copyEffects.has(event.kind)) {
-                return "refresh" as const;
-              }
-              // Whether the crew works moved: the crews' turn is judged again.
-              if (
-                event._tag === "RunStarted" ||
-                event._tag === "CrewRemoved" ||
-                (event._tag === "RunUpdated" && event.set.state !== undefined)
-              ) {
-                return "writers+turn" as const;
-              }
-              if (event._tag === "RunStartUpdated" || event._tag === "UpNextUpdated") {
-                return "turn" as const;
-              }
-              if (
-                event._tag === "CrewApplied" ||
-                event._tag === "TaskCreated" ||
-                event._tag === "TaskStepped"
-              ) {
-                return "writers" as const;
-              }
-              return undefined;
-            }).pipe(Stream.catchCause(() => Stream.empty)),
+            crewMoves((afterSeq) => door.subscribe(ownerId, afterSeq), (yield* state).headSeq),
             Stream.map(SubscriptionRef.changes(devHosts), () => undefined),
             Stream.map(SubscriptionRef.changes(crewList), () => undefined),
             Stream.map(SubscriptionRef.changes(landsRead), () => undefined),
@@ -1601,7 +1565,13 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             if (press._tag === "discard") yield* discardSettled(press.taskId);
             // Taken out of crew.yaml too, so the next Apply does not bring it back (V1's).
             if (press._tag === "removeCrewmate")
-              yield* removeFromHome(press.handle).pipe(Effect.ignore);
+              yield* removeFromHome(press.handle).pipe(
+                Effect.ignore({
+                  log: "Warn",
+                  message:
+                    "crew: a removed crewmate stays in crew.yaml; the next Apply brings it back",
+                }),
+              );
             // The crew goes with its home; its crewmates stay for the Mate's other crews.
             if (press._tag === "removeCrew") {
               yield* home.remove(crewId);

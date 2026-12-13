@@ -40,8 +40,8 @@ export class CrewInputUnrecorded extends Data.TaggedError("CrewInputUnrecorded")
   readonly detail: string;
 }> {}
 
-/** How long a catch-up that failed waits before it reads again: doubling, at most 30 s. */
-const catchUpRetryMs = (failures: number): number =>
+/** How long a read of a record the crew follows waits after failures in a row: doubling, at most 30 s. */
+export const readRetryMs = (failures: number): number =>
   Math.min(30_000, 500 * 2 ** Math.max(0, failures - 1));
 
 /**
@@ -152,7 +152,7 @@ export const observeCrew = (inputs: CrewObserverInputs): Effect.Effect<void, nev
             const failed = (failures.get(conversationId) ?? 0) + 1;
             failures.set(conversationId, failed);
             yield* Effect.logWarning("crew: a conversation's record was not taken in", cause);
-            yield* Effect.sleep(catchUpRetryMs(failed)).pipe(
+            yield* Effect.sleep(readRetryMs(failed)).pipe(
               Effect.andThen(enqueue(conversationId)),
               Effect.forkIn(scope),
             );

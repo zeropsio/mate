@@ -164,7 +164,13 @@ export const make = Effect.gen(function* () {
         const changes = yield* zcpStatus.changes;
         while (!(yield* pass(call))) yield* changes.next;
       }),
-    ).pipe(Effect.timeout(CHECK_RELAY_LIMIT), Effect.ignore);
+    ).pipe(
+      Effect.timeout(CHECK_RELAY_LIMIT),
+      Effect.ignore({
+        log: "Warn",
+        message: "zerops check relay: a call was not followed to its end",
+      }),
+    );
 
   const unfollow = (threadId: string) =>
     Effect.gen(function* () {

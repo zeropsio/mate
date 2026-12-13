@@ -671,9 +671,20 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
             const fresh = yield* readCards(conversation, run.id, failed);
             const record = keptRecordOf(fresh);
             if (held !== undefined && record !== undefined)
-              yield* records.keepCards(run.id, held.rev, record).pipe(Effect.ignore);
+              yield* records.keepCards(run.id, held.rev, record).pipe(
+                Effect.ignore({
+                  log: "Warn",
+                  message: "engine wire: a run's cards were not kept",
+                }),
+              );
             return fresh;
-          }).pipe(Effect.orElseSucceed(() => undefined));
+          }).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("engine wire: a run's cards were not read", cause).pipe(
+                Effect.as(undefined),
+              ),
+            ),
+          );
           if (read === undefined) continue;
           const shown = { items: read.items, more: read.more };
           const bytes = bytesOf(shown);

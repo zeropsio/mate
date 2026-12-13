@@ -339,7 +339,11 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
         if (input.lessons !== undefined && input.lessons.length > 0) {
           const state = yield* inputs.state;
           const open = openTaskOf(state, member.handle);
-          yield* inputs.memory.recordLessons(member, input.lessons, open?.id).pipe(Effect.ignore);
+          yield* inputs.memory
+            .recordLessons(member, input.lessons, open?.id)
+            .pipe(
+              Effect.ignore({ log: "Warn", message: "crew: a report's lessons were not recorded" }),
+            );
         }
         return yield* tool(member, { tool: "report", input });
       }),

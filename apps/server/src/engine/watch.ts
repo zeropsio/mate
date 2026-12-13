@@ -123,4 +123,9 @@ export const watchCommit = (
     {
       discard: true,
     },
-  ).pipe(Effect.catchCause(() => Effect.void));
+  ).pipe(
+    Effect.ignoreCause({
+      log: "Warn",
+      message: "engine watch: a run's lines or trace were not written",
+    }),
+  );
