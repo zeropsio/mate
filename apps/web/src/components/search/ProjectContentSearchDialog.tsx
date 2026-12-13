@@ -64,7 +64,16 @@ function SearchOptionButton(props: {
 }) {
   return (
     <Tooltip>
-      <TooltipTrigger render={<Toggle aria-label={props.label} value={props.value} />}>
+      <TooltipTrigger
+        render={
+          <Toggle
+            aria-label={props.label}
+            value={props.value}
+            // A press keeps the typing in the search field.
+            onMouseDown={(event) => event.preventDefault()}
+          />
+        }
+      >
         <Text variant="code">{props.children}</Text>
       </TooltipTrigger>
       <TooltipPopup side="top">{props.label}</TooltipPopup>
@@ -100,6 +109,8 @@ function OpenContentSearchDialog(props: {
   const [wholeWord, setWholeWord] = useState(false);
   const [useRegex, setUseRegex] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  // A row picked by the pointer is already in view: scrolling to it would slide another under it.
+  const [scrollSelectionIntoView, setScrollSelectionIntoView] = useState(true);
 
   const [visibleCount, setVisibleCount] = useState(VISIBLE_MATCH_WINDOW);
 
@@ -118,6 +129,7 @@ function OpenContentSearchDialog(props: {
 
   useEffect(() => {
     setSelectedIndex(0);
+    setScrollSelectionIntoView(true);
     setVisibleCount(VISIBLE_MATCH_WINDOW);
   }, [matches]);
 
@@ -126,10 +138,11 @@ function OpenContentSearchDialog(props: {
       setVisibleCount(selectedIndex + VISIBLE_MATCH_WINDOW);
       return;
     }
+    if (!scrollSelectionIntoView) return;
     document
       .querySelector<HTMLElement>(`[data-content-search-result="${selectedIndex}"]`)
       ?.scrollIntoView({ block: "nearest" });
-  }, [selectedIndex, visibleCount]);
+  }, [scrollSelectionIntoView, selectedIndex, visibleCount]);
 
   const observeLoadMoreSentinel = useCallback((sentinel: HTMLElement | null) => {
     if (!sentinel) return;
@@ -190,9 +203,11 @@ function OpenContentSearchDialog(props: {
         onKeyDown: (event) => {
           if (event.key === "ArrowDown" && matches.length > 0) {
             event.preventDefault();
+            setScrollSelectionIntoView(true);
             setSelectedIndex((current) => (current + 1) % matches.length);
           } else if (event.key === "ArrowUp" && matches.length > 0) {
             event.preventDefault();
+            setScrollSelectionIntoView(true);
             setSelectedIndex((current) => (current - 1 + matches.length) % matches.length);
           } else if (event.key === "Enter") {
             // While a newer query is debouncing or in flight, the visible
@@ -271,7 +286,10 @@ function OpenContentSearchDialog(props: {
                       pressable
                       data-content-search-result={match.resultIndex}
                       data-highlighted={match.resultIndex === selectedIndex ? "" : undefined}
-                      onMouseEnter={() => setSelectedIndex(match.resultIndex)}
+                      onMouseEnter={() => {
+                        setScrollSelectionIntoView(false);
+                        setSelectedIndex(match.resultIndex);
+                      }}
                       onClick={() => openMatch(match)}
                       render={<button type="button" disabled={!canOpenMatches} />}
                       title={

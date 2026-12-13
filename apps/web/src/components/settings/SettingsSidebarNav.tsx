@@ -56,17 +56,19 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [activeResultIndex, setActiveResultIndex] = useState(0);
+  // A result picked by the pointer is already in view: scrolling to it would slide another under it.
+  const [scrollActiveResult, setScrollActiveResult] = useState(true);
   const results = useMemo(() => searchSettings(query), [query]);
   const isSearching = query.trim().length > 0;
   const hasResults = results.length > 0;
 
   useEffect(() => {
     const result = results[activeResultIndex];
-    if (!result) return;
+    if (!result || !scrollActiveResult) return;
     document
       .getElementById(`settings-search-result-${result.id}`)
       ?.scrollIntoView({ block: "nearest" });
-  }, [activeResultIndex, results]);
+  }, [activeResultIndex, results, scrollActiveResult]);
 
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -111,6 +113,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   );
   const clearSearch = useCallback(() => {
     setQuery("");
+    setScrollActiveResult(true);
     setActiveResultIndex(0);
   }, []);
   const handleSearchResultClick = useCallback(
@@ -141,11 +144,13 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
       if (results.length === 0) return;
       if (event.key === "ArrowDown") {
         event.preventDefault();
+        setScrollActiveResult(true);
         setActiveResultIndex((index) => (index + 1) % results.length);
         return;
       }
       if (event.key === "ArrowUp") {
         event.preventDefault();
+        setScrollActiveResult(true);
         setActiveResultIndex((index) => (index - 1 + results.length) % results.length);
         return;
       }
@@ -172,6 +177,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                 value={query}
                 onChange={(event) => {
                   setQuery(event.currentTarget.value);
+                  setScrollActiveResult(true);
                   setActiveResultIndex(0);
                 }}
                 onKeyDown={handleSearchKeyDown}
@@ -233,7 +239,10 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                       size="sm"
                       isActive={index === activeResultIndex}
                       className="h-auto min-h-10 items-start"
-                      onMouseMove={() => setActiveResultIndex(index)}
+                      onMouseMove={() => {
+                        setScrollActiveResult(false);
+                        setActiveResultIndex(index);
+                      }}
                       onClick={() => handleSearchResultClick(item)}
                     >
                       <SettingsSectionIcon to={item.to} />
