@@ -480,15 +480,45 @@ shows the change the moment it lands.
 - **Places** draws no grey inset block: a Mate's services read as plain rows, with few labels and
   headers and no figure repeated.
 
-## 9. Acts: what a press causes, and where it shows (proposed, not built)
+## 9. Acts: what a press causes, and where it shows
 
-Reported 2026-12-12: a press waits on something and it is not clear whether the action started.
-Behind it is no single bug but a missing concept: about 44 components keep their own "working" flag
-and 130 places raise a toast, each deciding alone what a person sees. This section names the
-situations a press can cause, gives each one place to show, and gives that state one owner in the
-data layer. Nothing in the web follows it yet.
+Reported 2026-12-12: you press something, it waits, and you cannot tell whether the action started.
+There was no single bug behind it but a missing concept: about 44 components kept their own
+"working" flag and 130 places raised a toast, each deciding alone what a person sees. This section
+names the situations a press can cause, gives each one place to show, and gives that state one owner
+in the data layer. Karel 12-12: keep it conceptual and simple; most answers are instant, and a
+second's wait is fine.
 
-### Today (inventory, 2026-12-12)
+### As built (2026-12-13)
+
+| Piece               | Where                                                 | What it does                                                                                                                                                                        |
+| ------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `actState`          | `packages/client-runtime/src/data/projections/act.ts` | an act's one state (working, unconfirmed, failed, done) derived from its attempt's operation record; `end` is `answer`, `applied` or `settled`; no clock decides it                 |
+| `actView`, `useAct` | `apps/web/src/zerops/act.ts`                          | the one display function: the working word in the same frame, the cue at `ACT_CUE_MS` (1 s), "Waiting on {who} · N s" at `ACT_WHOSE_MS` (10 s), the failure under the press         |
+| `failureWords`      | `packages/shared/src/failureWords.ts`                 | turns a caught failure into words: its `detail`, else its `message`, else the caller's fallback; lint `t3code/failure-words-owner` refuses a new `instanceof Error ? .message` copy |
+| `noticeDoor`        | `apps/web/src/lib/notices.ts`                         | the only way to raise a notice (`add`, `addAnchored`, `update`, `close`, `stacked`); lint `t3code/notice-door` keeps the toast managers private to it, `lib/toasts.ts` and the kit  |
+
+Presses on it, each live on production in this order:
+
+| Press                                  | Act                                                                                              | Ends on                                    |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------ |
+| Preview Stop                           | `previewStop.ts`                                                                                 | HQ's typed answer (stopped, already ended) |
+| A Mate's Start, Stop, Restart          | `mateAct.ts` over `useMateCommand`, on the engine's record                                       | the hand-over: the Mate's row takes it     |
+| Merge                                  | `changeActs.ts`: its own HQ attempt; the card's merge step says "Merging…" while it is under way | that attempt merged or refused (`settled`) |
+| The crew's Rebuild                     | `crewAct.ts`: one act per crew, its working word from the press until the crew answers           | the crew's answer                          |
+| Settings saved on choice (draft modes) | `useAppDraftModes.ts`: the working word under the setting, a refusal in place under it           | HQ's answer                                |
+
+Counts at `d12f891bde`: `failureWords` called at 121 places (2 `instanceof Error` words left
+on purpose: a code name in diagnostics and a stack in the looks harness); 135 notice calls in 49
+files, all through `noticeDoor`.
+
+**Not built yet.** The notice door still takes a generic notice, not only typed eligible events, and
+it does not dedupe by an event's identity; about 100 of today's notices report something that belongs
+in view (below) and move to their place one surface at a time. The write door (every mutation
+capability exported only to the act module) and `Button act`/`ActLine` in the kit are not built;
+the busy flags of the other presses go as each one moves onto `useAct`.
+
+### Before (inventory, 2026-12-12)
 
 Read from the code at `654b133274`. Waits are production's HQ rows of the last 30 days, every
 organization (`hq_operation` accepted to ended, `hq_preview_build` created to taken), and HQ's keyed
@@ -577,9 +607,10 @@ conversation is their process.
 ### Failures and notices
 
 - **Failure words have one owner.** A writer's failure is typed where it is received and turned into
-  words once, by the act's declaration (`failureWords(act, failure)`): what failed, the writer's own
-  words, its one action. The 98 `instanceof Error` copies go; `useAtomCommand`'s reporter hands its
-  failure to the act instead of the log.
+  words once: an act words it through its declaration (`ActWords.failed`, from the owner's code and
+  words); any other caught failure goes through `failureWords(cause, fallback)` in
+  `@t3tools/shared`. The 98 `instanceof Error` copies are gone. `useAtomCommand`'s reporter still
+  only logs.
 - **A notice is an event that is eligible in its own right** (the event's owner says so: a deletion
   outcome, a new version, a finished background task, Undo), never a press's failure re-routed.
   Today's eligibility rules stay (notification preferences, muted Mates, the foreground and background
@@ -591,7 +622,8 @@ conversation is their process.
 - **An actionable notice stays until it is acknowledged**, and that acknowledgement is HQ's, not a
   tab's (a deletion warning about a kept key survives a closed tab and is seen on the other device).
   Undo keeps its own claim and its key.
-- **One builder.** `toastManager` and `stackedThreadToast` are reached only through the notice door.
+- **One door.** `toastManager`, `anchoredToastManager` and `stackedThreadToast` are reached only through
+  `noticeDoor` (`lib/notices.ts`); the owner map names the door the notice owner.
 
 ### One owner: act state in the data layer
 
@@ -601,9 +633,9 @@ the attempt (operation record, typed evidence)            ├─► actState(sub
 the act's declaration (words, end, failure words)       ─┘      data layer                   the kit only draws it
 ```
 
-`actState(subject, act)` is a projection beside `pressProgress` in
+`actState` is a projection beside `pressProgress` in
 `packages/client-runtime/src/data/projections`, derived, never kept in a component. A surface calls
-`useAct(subject, act)` and gets the state and the press; it keeps no flag and writes no words. The
+`useAct(words, end, intent)` and gets the view and the press; it keeps no flag and writes no words. The
 clock for the 1 s and 10 s words stays in the surface (§1's motion rule).
 
 | State       | The press                        | Under it, or on the object                                                                                   |
@@ -644,12 +676,12 @@ the import boundary is the rule. Each act's working, unconfirmed and failed are 
 
 **Before and after**
 
-|                                  | Today                                                                                                  | After                                   |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------- |
-| Places that keep a press's state | 44 components by name (38 boolean, 6 keyed), 119 setters; `pressProgress` read by the repository press | 1 projection, `actState`                |
-| Places that word a failure       | 98 `instanceof Error` copies; `useAtomCommand` logs only                                               | the act's `failureWords`                |
-| Toast calls                      | 130 in 51 files, two builders                                                                          | 1 notice door, about 28 eligible events |
-| Ways to write from a component   | 38 `submit`, 24 `.run`, 4 `.press`, 7 `useMateCommand`, 24 `commands.send`, mutating `useAtomCommand`  | 1, `useAct`                             |
+|                                  | Today                                                                                                  | After                                                     |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| Places that keep a press's state | 44 components by name (38 boolean, 6 keyed), 119 setters; `pressProgress` read by the repository press | 1 projection, `actState`                                  |
+| Places that word a failure       | 98 `instanceof Error` copies; `useAtomCommand` logs only                                               | the act's `failureWords`                                  |
+| Toast calls                      | 130 in 51 files, two builders                                                                          | 1 notice door (built); about 28 eligible events (not yet) |
+| Ways to write from a component   | 38 `submit`, 24 `.run`, 4 `.press`, 7 `useMateCommand`, 24 `commands.send`, mutating `useAtomCommand`  | 1, `useAct`                                               |
 
 Deleted as each act moves: its flag and `try/finally`, its `disabled={busy}`, its
 `instanceof Error` words and its toast. Added: one projection, one hook, `failureWords`, one notice
