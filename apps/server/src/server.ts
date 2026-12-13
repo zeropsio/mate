@@ -27,6 +27,7 @@ import {
   holdRequestsUntilServing,
 } from "./httpResponseErrorGuard.ts";
 import { websocketRpcRouteLayer } from "./ws.ts";
+import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import { layerConfig as SqlitePersistenceLayerLive } from "./persistence/Layers/Sqlite.ts";
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
@@ -421,6 +422,9 @@ const makeRuntimeDependencies = (options: ServerLayerOptions) =>
     // Puts `mac` (work on a paired Mac) on the agents' PATH inside a Zerops container.
     MacCommandShim.layer,
   ).pipe(
+    // One runner for the server: an update outlives the socket that started it, and its lock
+    // holds across every client.
+    Layer.provideMerge(ProviderMaintenanceRunner.layer),
     Layer.provideMerge(providerUpdateSafetyLayer),
     Layer.provideMerge(ProviderRuntimeEventBusLayerLive),
     Layer.provideMerge(makeRuntimeBaseDependencies(options)),

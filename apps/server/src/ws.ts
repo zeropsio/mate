@@ -483,7 +483,6 @@ export const websocketRpcRouteLayer = HttpRouter.add(
           // Request fibers run in the handlers' context, so this reporter sees
           // their defects, not the rest of the server's.
           Layer.provide(DefectReporter.layer),
-          Layer.provide(ProviderMaintenanceRunner.layer),
           Layer.provide(ProcessRunner.layer),
         ),
       ),
