@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { ConfirmTone } from "~/confirmDialog";
+import { actThenClose, type ConfirmTone } from "~/confirmDialog";
 
 import {
   AlertDialog,
@@ -16,7 +16,7 @@ import { Button } from "./ui/button";
 /**
  * The app's one confirmation (census class 11), for a component that holds whether it is open:
  * the question as the title, what going ahead does, Cancel, and the button named for the act in
- * its tone. Going ahead closes it first. `askConfirm` (`~/confirmDialog`) draws this same dialog
+ * its tone. Going ahead acts, then closes it. `askConfirm` (`~/confirmDialog`) draws this same dialog
  * from code.
  */
 export function ConfirmDialog(props: {
@@ -35,10 +35,7 @@ export function ConfirmDialog(props: {
   /** Drawn above the composer's drawer, which it is asked from. */
   readonly overDrawer?: boolean | undefined;
 }) {
-  const press = (act: () => void) => () => {
-    props.onOpenChange(false);
-    act();
-  };
+  const press = (act: () => void) => () => actThenClose(act, () => props.onOpenChange(false));
   return (
     <AlertDialog
       open={props.open}

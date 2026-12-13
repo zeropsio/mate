@@ -1,0 +1,8 @@
+["/settings/general",".logs/look/confirm-restore-1440.png","--width","1440","--as","alfa:test-rw","--theme","dark","--click","main button:has-text(\"Restore defaults\")","--wait","[role=alertdialog]"]
+["/settings/team/CseMe6rNQxqaBRnnFRhMKQ",".logs/look/confirm-member-remove-1440.png","--width","1440","--as","alfa:test-rw","--click","button:has-text(\"Remove from KRLS\")","--wait","[role=alertdialog]"]
+["/settings/general",".logs/look/confirm-restore-390.png","--width","390","--as","alfa:test-rw","--theme","dark","--click","main button:has-text(\"Restore defaults\")","--wait","[role=alertdialog]"]
+["/settings/team/CseMe6rNQxqaBRnnFRhMKQ",".logs/look/confirm-member-remove-390.png","--width","390","--as","alfa:test-rw","--click","button:has-text(\"Remove from KRLS\")","--wait","[role=alertdialog]"]
+["/design-confirm.html?state=destructive&bare=1",".logs/look/design-confirm-destructive-1440.png","--width","1440","--wait","[role=alertdialog]"]
+["/design-confirm.html?state=primary&bare=1",".logs/look/design-confirm-primary-1440.png","--width","1440","--wait","[role=alertdialog]"]
+["/design-confirm.html?state=destructive&bare=1",".logs/look/design-confirm-destructive-390.png","--width","390","--wait","[role=alertdialog]"]
+["/design-confirm.html?state=primary&bare=1",".logs/look/design-confirm-primary-390.png","--width","390","--wait","[role=alertdialog]"]

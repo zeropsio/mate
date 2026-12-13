@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import {
+  actThenClose,
   askConfirm,
   completeConfirmDialogClose,
   readConfirmDialogState,
@@ -32,4 +33,24 @@ it("RP-CONFIRMASK: A confirmation asks one question at a time and nothing goes a
   unregister();
   expect(await second).toBe(false);
   expect(readConfirmDialogState()).toEqual({ status: "idle" });
+});
+
+// witness: apps/web/src/confirmDialog.ts | act(); → void act;
+it("RP-CONFIRMPRESS: Pressing the act's button in the asked dialog answers yes, and dismissing it answers no", async () => {
+  const unregister = registerConfirmDialogHost();
+  // The host's own wiring: the act's button answers yes, any close answers no.
+  const press = () =>
+    actThenClose(
+      () => respondToConfirmDialog(true),
+      () => respondToConfirmDialog(false),
+    );
+  const pressed = askConfirm(ask("Delete the pressed?"));
+  press();
+  expect(await pressed).toBe(true);
+  completeConfirmDialogClose();
+
+  const dismissed = askConfirm(ask("Delete the dismissed?"));
+  respondToConfirmDialog(false);
+  expect(await dismissed).toBe(false);
+  unregister();
 });

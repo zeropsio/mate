@@ -103,6 +103,15 @@ export function askConfirm(ask: ConfirmAsk): Promise<boolean> {
   });
 }
 
+/**
+ * A press in the dialog: the act answers first, then the dialog closes. The host reads a close as
+ * "no", so closing first would turn every "yes" into "no".
+ */
+export function actThenClose(act: () => void, close: () => void): void {
+  act();
+  close();
+}
+
 export function respondToConfirmDialog(confirmed: boolean): void {
   if (state.status !== "confirming" || !activeConfirmation) return;
 

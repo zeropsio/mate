@@ -228,7 +228,7 @@ export function PersonaSheetView(props: PersonaSheetViewProps) {
       row.persona !== null &&
       (await askConfirm({
         title: `${model.saveAsTemplate}?`,
-        confirm: model.saveAsTemplate,
+        confirm: "Save template",
         tone: "primary",
       }))
     )

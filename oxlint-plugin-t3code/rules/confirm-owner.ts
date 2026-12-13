@@ -9,7 +9,7 @@ import { getPropertyName } from "../utils.ts";
  * component, both drawing one dialog: the question, what follows, Cancel and the act's own button
  * in its tone. The alert-dialog primitive under them is the raw door, so importing it is refused
  * outside its owner, `components/ui/`, the kit and the design pages, and so is the browser's own
- * `window.confirm`. Deleting a whole project keeps its heavier SlideConfirm on purpose.
+ * `confirm` (bare or on `window`). Deleting a whole project keeps its heavier SlideConfirm on purpose.
  */
 const RULE_NAME = "confirm-owner";
 const SOURCE_PATH = /(?:^|\/)(apps\/web\/src\/.+)$/u;
@@ -41,6 +41,18 @@ export default defineRule({
     return {
       ImportDeclaration(node: ESTree.ImportDeclaration) {
         if (PRIMITIVE.test(String(node.source.value))) report(node);
+      },
+      // The bare global `confirm(…)`; a local named `confirm` is the file's own.
+      CallExpression(node: ESTree.CallExpression) {
+        const callee = node.callee;
+        if (callee.type !== "Identifier" || callee.name !== "confirm") return;
+        let scope: ReturnType<typeof context.sourceCode.getScope> | null =
+          context.sourceCode.getScope(callee);
+        while (scope !== null) {
+          if (scope.set.get("confirm") !== undefined) return;
+          scope = scope.upper;
+        }
+        report(node);
       },
       MemberExpression(node: ESTree.MemberExpression) {
         if (node.object.type !== "Identifier" || !WINDOWS.has(node.object.name)) return;
