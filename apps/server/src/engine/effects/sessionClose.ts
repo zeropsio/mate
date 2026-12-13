@@ -1,7 +1,7 @@
 /**
  * `session.close` (process-bound, lane `control`): stops the session, with no recovery —
- * ProviderService never re-creates a session to close it. An idle close keeps a session whose
- * background work still lives.
+ * ProviderService never re-creates a session to close it. An idle close, or one for replaced
+ * tools, keeps a session whose background work still lives.
  *
  * @module engine/effects/sessionClose
  */
@@ -18,7 +18,7 @@ import { bounded, ok, recovering, timedOut } from "./shared.ts";
 
 /** What a session close asks of the bridge, by the engine's reason. */
 const askOf = (reason: SessionCloseReason): SessionCloseAsk =>
-  reason === "model" ? "rotate" : reason === "idle" ? "idle" : "asked";
+  reason === "model" ? "rotate" : reason === "idle" || reason === "tools" ? "idle" : "asked";
 
 export const makeSessionClose = Effect.gen(function* () {
   const provider = yield* ProviderService;
@@ -35,7 +35,8 @@ export const makeSessionClose = Effect.gen(function* () {
         const host = yield* pump.existing(row.conversationId);
         // Not the host's session any more (it closed, or a restart came between): nothing to do.
         if (host === undefined || (yield* host.current) !== payload.sessionId) return ok();
-        if (payload.reason === "idle" && (yield* host.liveWork) > 0) return ok({ kept: true });
+        if ((payload.reason === "idle" || payload.reason === "tools") && (yield* host.liveWork) > 0)
+          return ok({ kept: true });
         yield* host.record({ kind: "stop", cause: askOf(payload.reason) });
         const stopped = yield* bounded(provider.stopSession({ threadId: host.thread })).pipe(
           Effect.catchCause((cause) =>

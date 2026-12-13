@@ -1,0 +1,90 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+import { expect, it } from "@effect/vitest";
+
+import { followZcpGenerations, readLoaderStateFile, type LoaderStateRead } from "./loaderState.ts";
+
+const written = {
+  schema: 1,
+  phase: "idle",
+  committed: {
+    mate: { version: "0.16.700", sha256: "aa" },
+    zcp: { version: "9.427.0", sha256: "bb" },
+  },
+  zcpGeneration: 7,
+  available: { mate: "0.16.701" },
+  policy: "auto",
+  lastDiscovery: "2026-12-13T09:00:00Z",
+  waiting: { mate: "drain: a turn is running" },
+  requests: [
+    {
+      id: "r-1",
+      kind: "update",
+      targets: ["mate", "zcp"],
+      at: "2026-12-13T09:00:00Z",
+      done: false,
+      outcome: { zcp: { state: "committed", version: "9.427.0" }, mate: { state: "waiting" } },
+    },
+  ],
+  capabilities: { zcp: ["previews"] },
+  later: "a field the loader added",
+};
+
+const readOf = (content: string | undefined): LoaderStateRead => {
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "loader-state-"));
+  const path = NodePath.join(dir, "state.json");
+  if (content !== undefined) NodeFS.writeFileSync(path, content);
+  try {
+    return readLoaderStateFile(path);
+  } finally {
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+// witness: apps/server/src/zerops/loaderState.ts | if (value.schema !== LOADER_STATE_SCHEMA) → if (value.schema === undefined)
+it("RH-LOADERSTATE: The loader's state file is read whole as schema 1, absent means not crossed, and a file of another schema or half written is a failed read, never nothing committed; breaks: the Mate takes a foreign or torn file for no version and offers or blocks the wrong update", () => {
+  const read = readOf(JSON.stringify(written));
+  expect(read).toMatchObject({
+    kind: "read",
+    state: {
+      phase: "idle",
+      committed: { mate: { version: "0.16.700" }, zcp: { version: "9.427.0" } },
+      zcpGeneration: 7,
+      available: { mate: "0.16.701" },
+      policy: "auto",
+      waiting: { mate: "drain: a turn is running" },
+      requests: [{ id: "r-1", done: false, outcome: { zcp: { state: "committed" } } }],
+      capabilities: { zcp: ["previews"] },
+    },
+  });
+  expect(readOf(undefined)).toEqual({ kind: "absent" });
+  expect(readOf(JSON.stringify({ ...written, schema: 2 })).kind).toBe("failed");
+  expect(readOf(JSON.stringify(written).slice(0, 40)).kind).toBe("failed");
+  expect(readOf(JSON.stringify({ ...written, zcpGeneration: undefined })).kind).toBe("failed");
+});
+
+// witness: apps/server/src/zerops/loaderState.ts | read.kind === "read" && baseline !== undefined && read.state.zcpGeneration > baseline → read.kind === "read" && baseline !== undefined && read.state.zcpGeneration >= baseline
+it.effect(
+  "RH-ZCPGEN: Sessions are moved to a new zcp once for each generation the loader commits after the server started, never for the one it started with nor on a failed read; breaks: every session restarts at boot or on each rewrite of the file, or keeps the old zcp after a commit",
+  () =>
+    Effect.gen(function* () {
+      const at = (zcpGeneration: number): LoaderStateRead => ({
+        kind: "read",
+        state: {
+          ...(readOf(JSON.stringify(written)) as Extract<LoaderStateRead, { kind: "read" }>).state,
+          zcpGeneration,
+        },
+      });
+      const told: Array<number> = [];
+      yield* followZcpGenerations(
+        Stream.make(at(7), at(7), { kind: "failed", why: "torn" }, at(8), at(8), at(10)),
+        (generation) => Effect.sync(() => void told.push(generation)),
+      );
+      expect(told).toEqual([8, 10]);
+    }),
+);

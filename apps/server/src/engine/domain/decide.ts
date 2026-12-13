@@ -26,7 +26,7 @@ import {
 import type { Command, Decision, Envelope } from "./command.ts";
 import type { ConversationState } from "./state.ts";
 import { Rejected, StepBuilder } from "./decide.step.ts";
-import { closeSession } from "./decide.sessions.ts";
+import { closeSession, replaceTools } from "./decide.sessions.ts";
 import { admitNext, recordLoose } from "./decide.runs.ts";
 import { rotateSession, switchModel, setRuntimeMode, chooseAgent } from "./decide.settings.ts";
 import { steer } from "./decide.steer.ts";
@@ -140,6 +140,8 @@ const handle = (b: StepBuilder, command: Command): void => {
       return;
     case "CloseSession":
       return closeSession(b, command.reason);
+    case "ReplaceTools":
+      return replaceTools(b);
     case "RotateSession":
       return rotateSession(b, command);
     case "MarkSeam":

@@ -161,6 +161,33 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         ),
       );
 
+    const replaceTools: MateEngineService["replaceTools"] = (generation) =>
+      Effect.gen(function* () {
+        const rows = yield* sql<{ readonly conversation_id: string }>`
+          SELECT DISTINCT conversation_id FROM engine_session WHERE state = 'open'
+        `;
+        for (const row of rows) {
+          const conversation = ConversationId.make(row.conversation_id);
+          // One conversation that cannot take it never keeps the others on the old tools.
+          yield* conversations
+            .tell({
+              commandId: CommandId.make(`tools:${conversation}:${generation}`),
+              conversationId: conversation,
+              principal: ENGINE,
+              command: { _tag: "ReplaceTools" },
+            })
+            .pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning(`Mate engine: ${conversation} kept its old tools`, cause),
+              ),
+            );
+        }
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Mate engine: replaced tools did not reach every session", cause),
+        ),
+      );
+
     const wake: MateEngineService["wake"] = (request) =>
       conversations
         .ask({
@@ -624,6 +651,7 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         ),
       ),
       stopSessionsOn,
+      replaceTools,
       wake,
       runOutcome,
       assignAgent,

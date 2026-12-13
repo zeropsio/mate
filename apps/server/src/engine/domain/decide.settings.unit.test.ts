@@ -80,7 +80,7 @@ it("ED92: A setting never cuts a running turn: it applies at the next run", () =
   expect(next.effects).toMatchObject([{ kind: "session.close", payload: { reason: "settings" } }]);
 });
 
-// witness: apps/server/src/engine/domain/decide.sessions.ts | return inSession === "all" || changed.every((id) => inSession.includes(id)) ? null : "settings"; → return inSession === "all" ? null : "settings";
+// witness: apps/server/src/engine/domain/decide.sessions.ts | if (inSession !== "all" && !changed.every((id) => inSession.includes(id))) return "settings"; → if (inSession !== "all") return "settings";
 it("ED93: An option its driver reads per turn goes with the next message in the same session; an option only a new session runs with closes the session between runs, and the next one resumes it", () => {
   const effort = play([...firstRunOver(["effort"]), effortLow, send("next"), prepared(2)]);
   expect(effort.effects).toMatchObject([

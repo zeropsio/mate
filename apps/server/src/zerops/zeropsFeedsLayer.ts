@@ -55,6 +55,7 @@ import * as ZeropsMateConfigureModule from "./ZeropsMateConfigure.ts";
 import * as ZeropsMateKeyModule from "./ZeropsMateKey.ts";
 import { mateAutoUpdatePolicyLayer } from "./MateAutoUpdatePolicy.ts";
 import * as ZeropsMateUpdateModule from "./ZeropsMateUpdate.ts";
+import * as LoaderStateModule from "./loaderState.ts";
 import * as ZeropsConnectionsModule from "./ZeropsConnections.ts";
 import * as ZeropsTicketDoorModule from "./ZeropsTicketDoor.ts";
 import * as ZeropsToldToStopModule from "./ZeropsToldToStop.ts";
@@ -229,6 +230,21 @@ const ZeropsMateAttentionLive = ZeropsMateAttentionModule.layer.pipe(Layer.provi
 const ZeropsMateUpdateLive = ZeropsMateUpdateModule.layer.pipe(
   Layer.provideMerge(ZeropsCliModule.layer),
 );
+
+/**
+ * The release loader's public state (design section 21, C2), read once for every reader; beside it
+ * the engine follows the zcp it commits: open sessions move to a new zcp at rest (C3e).
+ */
+const LoaderStateLive = LoaderStateModule.layer;
+const LoaderZcpFollowLive = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const reader = yield* LoaderStateModule.LoaderStateReader;
+    const engine = yield* MateEngine;
+    yield* Effect.forkScoped(
+      LoaderStateModule.followZcpGenerations(reader.changes, engine.replaceTools),
+    );
+  }),
+).pipe(Layer.provide(LoaderStateLive), Layer.provide(MateEngineLive));
 
 /**
  * The Mate's one link to its HQ (SPEC §3.4): its overview up — its chats, its logins as the
@@ -423,6 +439,8 @@ const liveLayer = Layer.mergeAll(
   ).pipe(Layer.provide(MateEngineLive)),
   ZeropsMacStreamModule.layer,
   ZeropsMateUpdateLive,
+  LoaderStateLive,
+  LoaderZcpFollowLive,
   // zcp's steps that need the key, run once at the first key the server holds.
   ZeropsMateConfigureModule.layer.pipe(Layer.provide(ZeropsCliModule.layer)),
   mateAutoUpdatePolicyLayer,

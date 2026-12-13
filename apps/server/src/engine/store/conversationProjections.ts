@@ -197,6 +197,7 @@ const projectWith = (
     case "AgentAssigned":
     case "BriefGiven":
     case "SessionClosing":
+    case "SessionToolsReplaced":
     case "SessionRotated":
     case "ModelSwitched":
     case "RuntimeModeSet":

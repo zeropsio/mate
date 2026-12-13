@@ -41,7 +41,14 @@ import {
   workLives,
 } from "./decide.lostWork.ts";
 import { chapterTask, tellTaskStarted } from "./decide.taskChange.ts";
-import { armIdle, endTurnDue, cancelIdle, closeSession, misfit } from "./decide.sessions.ts";
+import {
+  armIdle,
+  endTurnDue,
+  cancelIdle,
+  closeSession,
+  endStaleTools,
+  misfit,
+} from "./decide.sessions.ts";
 import { answerCarried, reopenCarried, askAgainByMessage } from "./decide.carried.ts";
 
 /** Silence after which the watchdog marks a run unresponsive. */
@@ -125,6 +132,7 @@ export const admitNext = (b: StepBuilder): void => {
   const head = paused(b) || b.state.heldBy !== null ? undefined : b.state.queue[0];
   if (head === undefined) {
     releaseLostWork(b);
+    endStaleTools(b);
     return armIdle(b);
   }
   cancelIdle(b);
@@ -242,7 +250,7 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
       session === null ||
       b.state.closing !== null ||
       session.id !== joined?.sessionId ||
-      misfit(b.state, session) !== null
+      (misfit(b.state, session) ?? "tools") !== "tools"
     ) {
       endRun(b, run, { kind: "stopped", by: ENGINE }, "inferred-from-effect");
       return admitNext(b);
@@ -267,7 +275,9 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
   const session = b.state.session;
   const lacks = session === null || justOpened ? null : misfit(b.state, session);
   if (lacks === "settings" && workLives(b.state)) return;
-  if (lacks !== null) return closeSession(b, lacks);
+  // Old tools never end the agent's background work: the run goes on the session holding it.
+  const closeFor = lacks === "tools" && workLives(b.state) ? null : lacks;
+  if (closeFor !== null) return closeSession(b, closeFor);
   if (session !== null) {
     const selection = selectionOf(b.state);
     const refused = told.refusedWith(withLostWorkNote(b, run), run);

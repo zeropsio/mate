@@ -4,6 +4,7 @@
  * @module engine/domain/decide.sessions
  */
 import {
+  isCardAsk,
   wakeId as deriveWakeId,
   type SessionCloseReason,
   type SessionId,
@@ -13,7 +14,7 @@ import { changedOptionIds } from "@t3tools/shared/modelOptions";
 
 import type { ConversationState, SessionRecord } from "./state.ts";
 import { ENGINE, type StepBuilder } from "./decide.step.ts";
-import { LOST_HOW, noteLostWork } from "./decide.lostWork.ts";
+import { LOST_HOW, noteLostWork, workLives } from "./decide.lostWork.ts";
 
 /** How long an open session sits with nothing to do before the engine closes it. */
 export const SESSION_IDLE_MS = 30 * 60_000;
@@ -94,6 +95,32 @@ export const closeSession = (b: StepBuilder, reason: SessionCloseReason): void =
 };
 
 /**
+ * The agent's tools were replaced under its session (a zcp commit, design section 6 step 5): the CLI
+ * and its `zcp serve` keep the old ones for their life, so the session is marked and closed once at
+ * rest; the next run resumes it on a new one with the new tools.
+ */
+export const replaceTools = (b: StepBuilder): void => {
+  const session = b.state.session;
+  if (session === null || b.state.closing !== null) return;
+  if (session.toolsStale !== true) b.emit({ _tag: "SessionToolsReplaced", sessionId: session.id });
+  endStaleTools(b);
+};
+
+/**
+ * A session whose tools were replaced closes when it is at rest: no run on or waiting, no question
+ * open but a card's, no background work of the agent's that a close would end. Called on the
+ * replacement and whenever the conversation comes to rest; never under a running turn.
+ */
+export const endStaleTools = (b: StepBuilder): void => {
+  const session = b.state.session;
+  if (session?.toolsStale !== true || b.state.closing !== null) return;
+  if (b.state.queue.length > 0 || b.state.activeRunId !== null) return;
+  if (!Object.values(b.state.requests).every((request) => isCardAsk(request.kind))) return;
+  if (workLives(b.state)) return;
+  closeSession(b, "tools");
+};
+
+/**
  * What a live session lacks to run the conversation's next run, or null when it fits — the one
  * place a session is closed to be opened again. A rotation asked since it opened replaces it. It fits by
  * what the engine asked for when it opened it — the model, the instance and the driver, never the
@@ -103,7 +130,7 @@ export const closeSession = (b: StepBuilder, reason: SessionCloseReason): void =
 export const misfit = (
   state: ConversationState,
   session: SessionRecord,
-): "closed" | "model" | "settings" | null => {
+): "closed" | "model" | "settings" | "tools" | null => {
   // Read loosely: a record from before the rotation was kept carries none.
   if (state.rotation != null) return "closed";
   const agent = state.agent;
@@ -122,10 +149,12 @@ export const misfit = (
   ) {
     return "settings";
   }
-  if (session.options === null) return null;
-  const changed = changedOptionIds(session.options, agent?.options);
-  const inSession = session.capabilities.inSessionOptions ?? [];
-  return inSession === "all" || changed.every((id) => inSession.includes(id)) ? null : "settings";
+  if (session.options !== null) {
+    const changed = changedOptionIds(session.options, agent?.options);
+    const inSession = session.capabilities.inSessionOptions ?? [];
+    if (inSession !== "all" && !changed.every((id) => inSession.includes(id))) return "settings";
+  }
+  return session.toolsStale === true ? "tools" : null;
 };
 
 /**

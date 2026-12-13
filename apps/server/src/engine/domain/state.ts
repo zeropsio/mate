@@ -322,6 +322,11 @@ export interface SessionRecord {
   readonly capabilities: SessionCapabilities;
   /** Closes asked of it: one an idle check kept is asked again later as a new effect. */
   readonly closeAttempts: number;
+  /**
+   * Its agent's tools were replaced since it opened (`SessionToolsReplaced`): it closes once at
+   * rest. Read loosely: a record from before it carries none.
+   */
+  readonly toolsStale?: boolean;
 }
 
 export interface ConversationState {

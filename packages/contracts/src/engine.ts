@@ -1336,6 +1336,7 @@ export const SESSION_CLOSE_REASONS = [
   "usage-limit",
   "idle",
   "settings",
+  "tools",
 ] as const;
 export const SessionCloseReason = forwardCompatibleLiterals(SESSION_CLOSE_REASONS);
 export type SessionCloseReason = typeof SessionCloseReason.Type;
@@ -1613,6 +1614,12 @@ export const SessionClosed = event("SessionClosed", {
   sessionId: SessionId,
   reason: SessionCloseReason,
 });
+/**
+ * The tools the session's agent was started with were replaced under it (a zcp commit: the CLI and
+ * its `zcp serve` keep the old ones for their life). The session closes once it is at rest and the
+ * next one resumes it with the new tools; never under a running turn.
+ */
+export const SessionToolsReplaced = event("SessionToolsReplaced", { sessionId: SessionId });
 /** Why a conversation's session is rotated between turns (`zeropsCrewStates.ts` says each). */
 export const RotateSessionReason = forwardCompatibleLiterals(CREW_SESSION_REASONS);
 export type RotateSessionReason = typeof RotateSessionReason.Type;
@@ -1853,6 +1860,7 @@ const knownEvents = [
   BriefGiven,
   SessionClosing,
   SessionClosed,
+  SessionToolsReplaced,
   SessionRotated,
   UsagePauseLifted,
   QueueHeld,

@@ -313,7 +313,7 @@ const sessionCloseSettled = (
 ): void => {
   if (closing === null) return admitNext(b);
   const kept =
-    closing.reason === "idle" &&
+    (closing.reason === "idle" || closing.reason === "tools") &&
     outcome.kind === "ok" &&
     typeof outcome.value === "object" &&
     outcome.value !== null &&

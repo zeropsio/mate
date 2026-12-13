@@ -33,6 +33,9 @@ import {
 } from "./state.ts";
 
 /** Stamps drafts with the header the store writes: gapless seq after the head, one time. */
+/** Closes that replace a session (a model switch, a setting, replaced tools): the next one resumes it. */
+const REPLACING_CLOSES: ReadonlySet<string> = new Set(["model", "settings", "tools"]);
+
 export const stampEvents = (
   headSeq: number,
   envelope: Pick<Envelope, "commandId" | "conversationId">,
@@ -650,10 +653,14 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         closing: state.closing?.sessionId === event.sessionId ? null : state.closing,
         // A session replaced (a model switch, a setting, a rotation) hands its place to the next one.
         rotatingFrom:
-          event.reason === "model" || event.reason === "settings" || state.rotation != null
+          REPLACING_CLOSES.has(event.reason) || state.rotation != null
             ? event.sessionId
             : state.rotatingFrom,
       };
+    case "SessionToolsReplaced":
+      return state.session?.id === event.sessionId
+        ? { ...state, session: { ...state.session, toolsStale: true } }
+        : state;
     case "SessionRotated":
       // A fresh session opens on a thread of its own: the provider's saved one stays behind, and
       // so does how full its context was.
