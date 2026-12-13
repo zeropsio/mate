@@ -1,3 +1,4 @@
+import type { ServiceStatus } from "../platformStatus.ts";
 import type { ZeropsDoor } from "../api.ts";
 
 /** The service stack's records as the Zerops REST API returns them, and the calls that restart,
@@ -130,7 +131,7 @@ export interface ZeropsAutoscaling {
 export interface ZeropsService {
   readonly id: string;
   readonly name: string;
-  readonly status: string;
+  readonly status: ServiceStatus;
   readonly isSystem?: boolean;
   readonly subdomainAccess?: boolean;
   readonly ports?: ReadonlyArray<ZeropsServicePort>;

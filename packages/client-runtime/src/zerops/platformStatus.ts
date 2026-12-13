@@ -141,3 +141,33 @@ export function platformTone(status: ServiceStatus): ZeropsServiceTone {
 export function unknownSaying(object: string, status: ServiceStatus | ProjectStatus): string {
   return `unknown · ${object} ${platformLabel(status)}`;
 }
+
+/** A stack word without its `SERVICE_` form: `SERVICE_ACTIVE` and `ACTIVE` mean one state. */
+export type BareServiceWord = Exclude<ServiceStatusWord, `SERVICE_${string}`>;
+
+/** The word without its `SERVICE_` prefix; an unknown word stays unknown. */
+export function bareStatus(status: ServiceStatus): BareServiceWord | UnknownStatus {
+  if (typeof status !== "string") return status;
+  return (
+    status.startsWith("SERVICE_") ? status.slice("SERVICE_".length) : status
+  ) as BareServiceWord;
+}
+
+/** Whether the status is one of an owner's words, in either form; an unknown word is none. */
+export function serviceStatusIn(
+  status: ServiceStatus,
+  words: ReadonlySet<BareServiceWord>,
+): boolean {
+  const bare = bareStatus(status);
+  return typeof bare === "string" && words.has(bare);
+}
+
+/** Whether two reads say the same word: an unknown word equals the same unknown word. */
+export function sameStatus(
+  left: ServiceStatus | ProjectStatus | null,
+  right: ServiceStatus | ProjectStatus | null,
+): boolean {
+  const word = (status: ServiceStatus | ProjectStatus | null) =>
+    status === null || typeof status === "string" ? status : `?${status.unknown}`;
+  return word(left) === word(right);
+}

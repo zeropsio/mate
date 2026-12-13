@@ -49,7 +49,14 @@ import {
   type ZeropsOperation,
   type ZeropsStandupStop,
 } from "@t3tools/client-runtime/zerops/model";
-import { serviceStatusOf, platformLabel } from "@t3tools/client-runtime/zerops/platformStatus";
+import {
+  bareStatus,
+  platformLabel,
+  platformTone,
+  serviceStatusIn,
+  type BareServiceWord,
+  type ServiceStatus,
+} from "@t3tools/client-runtime/zerops/platformStatus";
 
 import type { FixProblem } from "../../zerops/fixRequest";
 import {
@@ -82,7 +89,7 @@ import {
 /** A service of the Mate's project, as the platform has it now. */
 export interface ResultServiceNow {
   /** The platform's status: ACTIVE, STOPPED, a *FAILED one. */
-  readonly status: string;
+  readonly status: ServiceStatus;
   /** When its status last changed. */
   readonly since: string | null;
   /** When the version it runs was made: one made after the run is someone else's. */
@@ -344,14 +351,10 @@ function textSub(text: string | null): ResultSub | null {
   return text === null ? null : { kind: "text", text };
 }
 
-const NOT_RUNNING_STATUSES: ReadonlySet<string> = new Set(["STOPPED", "READY_TO_DEPLOY"]);
-const GONE_STATUSES: ReadonlySet<string> = new Set(["DELETED", "DELETING"]);
+const NOT_RUNNING_STATUSES: ReadonlySet<BareServiceWord> = new Set(["STOPPED", "READY_TO_DEPLOY"]);
+const GONE_STATUSES: ReadonlySet<BareServiceWord> = new Set(["DELETED", "DELETING"]);
 /** A pool stopped or on its way there: asleep until a press or a turn wakes it (§2.8f). */
-const ASLEEP_STATUSES: ReadonlySet<string> = new Set(["STOPPED", "STOPPING"]);
-
-function platformStatus(now: ResultServiceNow): string {
-  return now.status.startsWith("SERVICE_") ? now.status.slice("SERVICE_".length) : now.status;
-}
+const ASLEEP_STATUSES: ReadonlySet<BareServiceWord> = new Set(["STOPPED", "STOPPING"]);
 
 /** Later than `than`, both read as times; false where either is unknown. */
 function after(at: string | null, than: string): boolean {
@@ -417,8 +420,8 @@ function serviceRow(
   pages: ReadonlyArray<CheckedPage>,
   now: ResultServiceNow | undefined,
 ): ResultRow | null {
-  const status = now === undefined ? null : platformStatus(now);
-  if (status !== null && GONE_STATUSES.has(status)) return null;
+  const status = now === undefined ? null : now.status;
+  if (status !== null && serviceStatusIn(status, GONE_STATUSES)) return null;
   // Deployed past since, by someone else — fixed, or running because of them.
   if (now !== undefined && after(now.versionAt, service.at)) return null;
   const base = {
@@ -428,7 +431,7 @@ function serviceRow(
     url: service.url ?? pages[0]?.url ?? null,
   };
   // A dev pool asleep was put to sleep, unused for an hour: asleep, with nothing to fix or open.
-  if (now?.pool === true && status !== null && ASLEEP_STATUSES.has(status)) {
+  if (now?.pool === true && status !== null && serviceStatusIn(status, ASLEEP_STATUSES)) {
     return {
       ...base,
       group: "running",
@@ -446,9 +449,10 @@ function serviceRow(
   if (
     service.tone === "ok" &&
     status !== null &&
-    (/FAIL/u.test(status) || NOT_RUNNING_STATUSES.has(status))
+    (platformTone(status) === "failed" || serviceStatusIn(status, NOT_RUNNING_STATUSES))
   ) {
-    const word = platformLabel(serviceStatusOf(status));
+    const word = platformLabel(status);
+    const bare = bareStatus(status);
     const since = now?.since ?? null;
     return {
       ...base,
@@ -463,7 +467,7 @@ function serviceRow(
         kind: "fix",
         problem: {
           ...PLATFORM_PROBLEM[
-            status === "STOPPED" ? "stopped" : status === "READY_TO_DEPLOY" ? "empty" : "failed"
+            bare === "STOPPED" ? "stopped" : bare === "READY_TO_DEPLOY" ? "empty" : "failed"
           ](service.hostname, word),
           ...(since === null ? {} : { at: since }),
         },
@@ -489,7 +493,9 @@ function serviceRow(
   const ok = service.tone === "ok";
   // Not running where nothing is meant to run — stopped, holding nothing — says so, never amber.
   const atRest =
-    service.tone === "attention" && status !== null && NOT_RUNNING_STATUSES.has(status);
+    service.tone === "attention" &&
+    status !== null &&
+    serviceStatusIn(status, NOT_RUNNING_STATUSES);
   return {
     ...base,
     group: ok ? "running" : "waiting",

@@ -12,6 +12,11 @@
  *
  * Pure: no React, no clock except the `nowMs` a caller passes.
  */
+import {
+  bareStatus,
+  type BareServiceWord,
+  type ServiceStatus as PlatformServiceStatus,
+} from "@t3tools/client-runtime/zerops/platformStatus";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { type VaultAsk, vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import {
@@ -1755,21 +1760,22 @@ export function incidentsStanding(
 }
 
 /** What a service the platform holds nothing running on says instead of "not running", by its status. */
-const AT_REST_WORDS: Readonly<Record<string, string>> = {
+const AT_REST_WORDS: Partial<Record<BareServiceWord, string>> = {
   READY_TO_DEPLOY: "nothing deployed yet",
   STOPPED: "stopped",
 };
 
 /** A service as the platform and zcp state it now: its status, and what zcp holds it for, if anything. */
-type ServiceStatus = {
+type ServiceNow = {
   readonly hostname: string;
-  readonly status: string;
+  readonly status: PlatformServiceStatus;
   readonly standIn?: { readonly for: string };
 };
 
 /** Why nothing is meant to run on a service now, by its status; undefined where something is. */
-function atRestWords(status: string): string | undefined {
-  return AT_REST_WORDS[status.replace(/^SERVICE_/u, "")];
+function atRestWords(status: PlatformServiceStatus): string | undefined {
+  const bare = bareStatus(status);
+  return typeof bare === "string" ? AT_REST_WORDS[bare] : undefined;
 }
 
 /** What a stand-in is held for, in words, by what zcp names; a reason this build has no words for, as named. */
@@ -1783,9 +1789,11 @@ function standInWords(standIn: { readonly for: string }): string {
 
 /** The services the topology lists, each with what zcp holds it for; undefined while unread. */
 export function servicesWithStandIns(
-  services: ReadonlyArray<{ readonly hostname: string; readonly status: string }> | undefined,
+  services:
+    | ReadonlyArray<{ readonly hostname: string; readonly status: PlatformServiceStatus }>
+    | undefined,
   standInOf: (hostname: string) => { readonly for: string } | undefined,
-): ReadonlyArray<ServiceStatus> | undefined {
+): ReadonlyArray<ServiceNow> | undefined {
   return services?.map(({ hostname, status }) => {
     const standIn = standInOf(hostname);
     return { hostname, status, ...(standIn === undefined ? {} : { standIn }) };
@@ -1802,7 +1810,7 @@ export function servicesWithStandIns(
  */
 export function incidentsAtRest(
   incidents: ReadonlyArray<IncidentModel>,
-  services: ReadonlyArray<ServiceStatus> | undefined,
+  services: ReadonlyArray<ServiceNow> | undefined,
 ): ReadonlyArray<IncidentModel> {
   if (services === undefined) return [];
   return incidents.flatMap((incident) => {
@@ -1829,7 +1837,7 @@ export function incidentsAtRest(
  */
 export function incidentToneNow(
   incident: IncidentModel,
-  services: ReadonlyArray<ServiceStatus> | undefined,
+  services: ReadonlyArray<ServiceNow> | undefined,
 ): IncidentModel {
   const service = services?.find((one) => one.hostname === incident.hostname);
   if (

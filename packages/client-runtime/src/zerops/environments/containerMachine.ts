@@ -38,6 +38,13 @@
  *   the readings say what it is, as if none was announced. HQ's live word held from before it
  *   began says nothing of it.
  */
+import {
+  platformTone,
+  serviceStatusIn,
+  type BareServiceWord,
+  type ProjectStatus,
+  type ServiceStatus,
+} from "../platformStatus.ts";
 import type { Instant } from "./exchange.ts";
 import type { ContainerVerdict } from "./environmentMachine.ts";
 import type { ProbeCadence, ProbeReading } from "./probe.ts";
@@ -46,8 +53,8 @@ import type { ProbeCadence, ProbeReading } from "./probe.ts";
 
 /** The platform's statuses for the target's project and its zcp service; null service = unread. */
 export interface PlatformStatus {
-  readonly project: string;
-  readonly service: string | null;
+  readonly project: ProjectStatus;
+  readonly service: ServiceStatus | null;
   /** When the zcp service was made, as the listing reads it: a first build's wait runs from it. */
   readonly serviceCreated?: string;
 }
@@ -115,7 +122,7 @@ export type ContainerLevel =
   | { readonly level: "needs-enable" }
   | { readonly level: "needs-update" }
   | { readonly level: "not-yet-available" }
-  | { readonly level: "inactive"; readonly status: string };
+  | { readonly level: "inactive"; readonly status: ServiceStatus | ProjectStatus };
 
 export interface ContainerMachine {
   readonly state: ContainerLevel;
@@ -341,7 +348,8 @@ export const platformSaysDown = (machine: ContainerMachine): boolean => {
  * HQ says it is live. A failed restart can leave that status on a container that runs.
  */
 const failedButLinked = (machine: ContainerMachine): boolean =>
-  machine.platform?.service?.endsWith("FAILED") === true &&
+  machine.platform?.service != null &&
+  platformTone(machine.platform.service) === "failed" &&
   (machine.connectedSince !== null || machine.hq === "live");
 
 /**
@@ -378,19 +386,25 @@ export const unansweredSinceUp = (machine: ContainerMachine): boolean =>
 
 // ── Transition ────────────────────────────────────────────────────────────────────────────────
 
-const PROJECT_CREATING: ReadonlySet<string> = new Set(["NEW", "CREATING"]);
+const PROJECT_CREATING: ReadonlySet<ProjectStatus> = new Set(["NEW", "CREATING"]);
 /**
  * A zcp service on its way up. `READY_TO_DEPLOY` is its first build: a Mate's container is never
  * deployed by hand, so one with no app version yet waits for the build its import started — it is
  * coming up, never "not running" (measured 2026-10-02: 45 s of an Add read that way).
  */
-const SERVICE_PROVISIONING: ReadonlySet<string> = new Set([
+const SERVICE_PROVISIONING: ReadonlySet<BareServiceWord> = new Set([
   "NEW",
   "CREATING",
   "STARTING",
   "READY_TO_DEPLOY",
 ]);
-const SERVICE_RESTARTING: ReadonlySet<string> = new Set(["RESTARTING", "UPGRADING", "RELOADING"]);
+const SERVICE_RESTARTING: ReadonlySet<BareServiceWord> = new Set([
+  "RESTARTING",
+  "UPGRADING",
+  "RELOADING",
+]);
+const restartingNow = (status: ServiceStatus | null | undefined): boolean =>
+  status != null && serviceStatusIn(status, SERVICE_RESTARTING);
 
 const after = (instant: Instant, ms: number): Instant => ({
   wall: instant.wall + ms,
@@ -630,7 +644,7 @@ const settleFacts = (machine: ContainerMachine, now: Instant): ContainerMachine 
       return moveTo(machine, { level: "inactive", status: platform.project });
     }
     const service = platform.service;
-    if (service !== null && SERVICE_PROVISIONING.has(service)) {
+    if (service !== null && serviceStatusIn(service, SERVICE_PROVISIONING)) {
       const since = state.level === "provisioning" ? state.since : now;
       const built = service === "READY_TO_DEPLOY" ? firstBuildSince(platform, now) : null;
       return moveTo(machine, {
@@ -638,7 +652,7 @@ const settleFacts = (machine: ContainerMachine, now: Instant): ContainerMachine 
         since: built !== null && built.wall < since.wall ? built : since,
       });
     }
-    if (service !== null && SERVICE_RESTARTING.has(service)) {
+    if (restartingNow(service)) {
       // A socket connected since the platform began restarting outranks the status it still
       // shows (§0A): the restart is over, and the reads say so.
       const restartAt = machine.platformRestartAt;
@@ -774,8 +788,8 @@ const apply = (
   switch (event.type) {
     case "PLATFORM": {
       if (sameJson(machine.platform, event.status)) return machine;
-      const wasRestarting = SERVICE_RESTARTING.has(machine.platform?.service ?? "");
-      const restarting = SERVICE_RESTARTING.has(event.status.service ?? "");
+      const wasRestarting = restartingNow(machine.platform?.service);
+      const restarting = restartingNow(event.status.service);
       const next = {
         ...machine,
         platform: event.status,

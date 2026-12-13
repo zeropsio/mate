@@ -26,6 +26,13 @@
  *
  * @module stopComing
  */
+import {
+  platformTone,
+  serviceStatusIn,
+  type BareServiceWord,
+  type ProjectStatus,
+  type ServiceStatus,
+} from "./platformStatus.ts";
 import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
 
 import { deployFollowText } from "./hq/deployAnswer.ts";
@@ -71,7 +78,7 @@ export type FirstDeploy =
 /** Whether HQ is still bringing an environment up: its birth told, and not ended. */
 const beingBorn = (birth: EnvironmentBirth | null | undefined): boolean => birth?.ended === false;
 
-const failing = (status: string) => /FAIL/u.test(status);
+const failing = (status: ServiceStatus) => platformTone(status) === "failed";
 
 /** A first deploy that failed, with HQ's words for why where it has some. */
 const failedFirst = (job: HqJob): FirstDeploy => ({
@@ -131,7 +138,8 @@ const AWAITED: FirstDeploy = { kind: "awaited" };
 const MAKING_PROJECT = "CREATING";
 
 /** A runtime the platform is still making: its container, then the import's no-code deploy. */
-const MAKING: ReadonlySet<string> = new Set(["NEW", "CREATING"]);
+const MAKING_WORDS: ReadonlySet<BareServiceWord> = new Set(["NEW", "CREATING"]);
+const making = (status: ServiceStatus): boolean => serviceStatusIn(status, MAKING_WORDS);
 
 /**
  * Whether a stage or a production is coming up, and at which step, from what the platform says
@@ -147,7 +155,7 @@ export function stopComing(input: {
   readonly tier: "stage" | "production";
   /** Its creation was accepted and the listing does not hold its project yet. */
   readonly pending: boolean;
-  readonly projectStatus: string | undefined;
+  readonly projectStatus: ProjectStatus | undefined;
   /** HQ bringing it up (`HqEnvironment.birth`); none where HQ did not, or nothing told yet. */
   readonly birth: EnvironmentBirth | null | undefined;
   /** Its services as the platform lists them; `undefined` while unread. */
@@ -171,7 +179,7 @@ export function stopComing(input: {
   if (input.services === undefined) return undefined;
   const runtimes = input.services.filter((service) => service.runtime);
   const others = input.services.filter((service) => !service.runtime);
-  const running = (status: string) => status === "ACTIVE";
+  const running = (status: ServiceStatus) => status === "ACTIVE";
   // The platform turns a stage's address on only after its first build: one serving has run a
   // deploy, read or not (a reload, a refused process demand). A deploy over it — a redeploy, a
   // release, its runtime UPGRADING — is that deploy's to say, never the place coming up again.
@@ -183,8 +191,8 @@ export function stopComing(input: {
     pending: input.addressPending,
   });
   if (!beingBorn(input.birth)) {
-    if (others.some(({ status }) => MAKING.has(status))) return coming("database");
-    if (runtimes.some(({ status }) => MAKING.has(status))) return coming("app");
+    if (others.some(({ status }) => making(status))) return coming("database");
+    if (runtimes.some(({ status }) => making(status))) return coming("app");
     // A completed birth can still have a publication in progress.
     const up = input.services.every(({ status }) => running(status));
     return input.tier === "stage" && deployed === true && up && turningOn
@@ -209,7 +217,7 @@ export function stopComing(input: {
   // listing no runtime yet is still having it added (run 5: "awaits the runner" at +696 s, while
   // the import ran until +710 s).
   if (runtimes.length === 0 && deployed !== true) return coming("app");
-  if (runtimes.some(({ status }) => MAKING.has(status))) return coming("app");
+  if (runtimes.some(({ status }) => making(status))) return coming("app");
   if (deployed !== true) {
     if (input.tier === "production") return undefined;
     // What runs there not known yet: the neutral wait, never a claim about its deploy.
@@ -245,7 +253,7 @@ export function addressComing(input: {
 /** One service of an environment, as the platform lists it (`summarizeEnvironmentServices`). */
 export interface PlatformService {
   readonly hostname: string;
-  readonly status: string;
+  readonly status: ServiceStatus;
   readonly runtime: boolean;
 }
 
@@ -259,7 +267,7 @@ export interface PlatformService {
  * the projects page's cell says nothing of a first deploy, or of the runner, before this is done.
  */
 export function stopImport(input: {
-  readonly projectStatus: string | undefined;
+  readonly projectStatus: ProjectStatus | undefined;
   /** HQ bringing it up (`HqEnvironment.birth`); none where HQ did not, or nothing told yet. */
   readonly birth: EnvironmentBirth | null | undefined;
   /** Its services as the platform lists them; `undefined` while unread. */
@@ -271,15 +279,15 @@ export function stopImport(input: {
   if (input.services.some(({ status }) => failing(status))) return undefined;
   const runtimes = input.services.filter((service) => service.runtime);
   if (!beingBorn(input.birth)) {
-    if (input.services.some((service) => !service.runtime && MAKING.has(service.status))) {
+    if (input.services.some((service) => !service.runtime && making(service.status))) {
       return "database";
     }
-    return runtimes.some(({ status }) => MAKING.has(status)) ? "app" : undefined;
+    return runtimes.some(({ status }) => making(status)) ? "app" : undefined;
   }
   if (input.services.some((service) => !service.runtime && service.status !== "ACTIVE")) {
     return "database";
   }
-  if (runtimes.length === 0 || runtimes.some(({ status }) => MAKING.has(status))) return "app";
+  if (runtimes.length === 0 || runtimes.some(({ status }) => making(status))) return "app";
   return undefined;
 }
 
@@ -293,7 +301,7 @@ export interface ListedStop {
     /** HQ bringing it up (`HqEnvironment.birth`). */
     readonly birth?: EnvironmentBirth | null | undefined;
   };
-  readonly projectStatus: string | undefined;
+  readonly projectStatus: ProjectStatus | undefined;
   readonly services: Parameters<typeof stopComing>[0]["services"];
   /** A deploy runs on it (`deployBuilding`). */
   readonly building: boolean;

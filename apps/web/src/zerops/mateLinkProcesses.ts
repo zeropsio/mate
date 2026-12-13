@@ -5,6 +5,12 @@
  * build containers, its core or another tool's container — one name and one dot each, as the
  * arrival draws them (`ArrivalServices`). Pure.
  */
+import {
+  platformTone,
+  serviceStatusIn,
+  type BareServiceWord,
+  type ServiceStatus,
+} from "@t3tools/client-runtime/zerops/platformStatus";
 import type { ActivityProcess } from "@t3tools/client-runtime/zerops/activity/dto";
 import type { ZeropsService } from "@t3tools/client-runtime/zerops";
 import { isManagedDataService, isRuntimeService } from "@t3tools/client-runtime/zerops/topology";
@@ -18,12 +24,16 @@ const LIVE_PROCESS: ReadonlySet<string> = new Set([
   "CANCELING",
 ]);
 
+const ACTIVE: ReadonlySet<BareServiceWord> = new Set(["ACTIVE"]);
+const WAITING: ReadonlySet<BareServiceWord> = new Set(["READY_TO_DEPLOY", "NEW", "CREATING"]);
+const STOPPED: ReadonlySet<BareServiceWord> = new Set(["STOPPED"]);
+
 /** A service's own status, where no process is working on it. */
-function serviceState(status: string): ArrivalService["state"] {
-  if (status === "ACTIVE") return "ok";
-  if (status === "READY_TO_DEPLOY" || status === "NEW" || status === "CREATING") return "waiting";
-  if (status.includes("FAIL")) return "failed";
-  if (status === "STOPPED" || status === "DISABLED") return "empty";
+function serviceState(status: ServiceStatus): ArrivalService["state"] {
+  if (serviceStatusIn(status, ACTIVE)) return "ok";
+  if (serviceStatusIn(status, WAITING)) return "waiting";
+  if (platformTone(status) === "failed") return "failed";
+  if (serviceStatusIn(status, STOPPED)) return "empty";
   return "busy";
 }
 

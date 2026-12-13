@@ -263,7 +263,7 @@ it("PJ183: A Mate HQ's open birth brings reads as coming from HQ's steps until i
 const service = {
   id: "s1",
   name: "zcp",
-  status: "READY_TO_DEPLOY",
+  status: "READY_TO_DEPLOY" as const,
   created: "2026-11-27T10:00:00Z",
   activeAppVersion: null,
 };

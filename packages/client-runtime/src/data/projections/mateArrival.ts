@@ -1,3 +1,9 @@
+import {
+  platformTone,
+  serviceStatusIn,
+  type BareServiceWord,
+  type ServiceStatus,
+} from "../../zerops/platformStatus.ts";
 import type { EnvironmentId, MateHqKey } from "@t3tools/contracts";
 import {
   applyProjectCreationVerdict,
@@ -35,7 +41,8 @@ export const TAKING_LONGER_LINE = "Taking longer than usual.";
 /** A creation this tab made stopped on a step, and says no more of why. */
 export const NOT_SET_UP_LINE = "Could not be set up.";
 /** Service statuses the inventory files under provisioning that restart a container it has. */
-export const RESTARTING_SERVICE_STATUSES: ReadonlySet<string> = new Set([
+const STOPPED: ReadonlySet<BareServiceWord> = new Set(["STOPPED"]);
+export const RESTARTING_SERVICE_STATUSES: ReadonlySet<BareServiceWord> = new Set([
   "RESTARTING",
   "UPGRADING",
 ]);
@@ -97,7 +104,7 @@ export interface MateComingInput {
         readonly service?:
           | {
               readonly id?: string;
-              readonly status: string;
+              readonly status: ServiceStatus;
               readonly created?: string | undefined;
               readonly activeAppVersion?: ZeropsCandidateService["activeAppVersion"];
             }
@@ -190,10 +197,12 @@ export function asSentence(reason: string): string {
 }
 
 /** A container that failed, stopped, or is restarting: its own state, never "Coming up". */
-function containerDown(status: string | undefined): boolean {
+function containerDown(status: ServiceStatus | undefined): boolean {
   if (status === undefined) return false;
   return (
-    status.endsWith("FAILED") || status === "STOPPED" || RESTARTING_SERVICE_STATUSES.has(status)
+    platformTone(status) === "failed" ||
+    serviceStatusIn(status, STOPPED) ||
+    serviceStatusIn(status, RESTARTING_SERVICE_STATUSES)
   );
 }
 
@@ -324,7 +333,10 @@ function comingWords(input: MateComingInput): MateComing | undefined {
     press === undefined &&
     !answered &&
     candidate?.group === "provisioning" &&
-    !RESTARTING_SERVICE_STATUSES.has(candidate.service?.status ?? "") &&
+    !(
+      candidate.service !== undefined &&
+      serviceStatusIn(candidate.service.status, RESTARTING_SERVICE_STATUSES)
+    ) &&
     !startsAgain(candidate.service)
   ) {
     return { kind: "coming", line: COMING_UP_LINE };

@@ -1,3 +1,4 @@
+import type { ProjectStatus, ServiceStatus } from "@t3tools/client-runtime/zerops/platformStatus";
 import type { PublicAddress } from "@t3tools/client-runtime/data/projections/place";
 
 /** What an application's places need of an environment: how its services stand, where they answer. */
@@ -6,7 +7,7 @@ export interface PlaceItem {
   readonly project: {
     readonly id: string;
     readonly name: string;
-    readonly status?: string | undefined;
+    readonly status?: ProjectStatus | undefined;
   };
   /** Its addresses by the `applicationPlaces` rule; absent while unread. */
   readonly addresses?: ReadonlyArray<PublicAddress> | undefined;
@@ -15,7 +16,7 @@ export interface PlaceItem {
         readonly deployedAt?: string | undefined;
         readonly statuses: ReadonlyArray<{
           readonly hostname: string;
-          readonly status: string;
+          readonly status: ServiceStatus;
           readonly runtime: boolean;
         }>;
       }

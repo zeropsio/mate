@@ -45,7 +45,12 @@ import {
   type DataConsoleNodeListing,
   type SortDirection,
 } from "@t3tools/client-runtime/zerops/dataConsole";
-import { serviceStatusOf, platformLabel } from "@t3tools/client-runtime/zerops/platformStatus";
+import {
+  platformLabel,
+  serviceStatusIn,
+  serviceStatusOf,
+  type BareServiceWord,
+} from "@t3tools/client-runtime/zerops/platformStatus";
 import { serviceStatusTone, zeropsTypeShort } from "@t3tools/client-runtime/zerops/serviceMap";
 import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
 import type {
@@ -83,6 +88,9 @@ import { Loading } from "~/components/ui/loading";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
+
+/** A service stopped or stopping: nothing runs to browse. */
+const AT_REST_WORDS: ReadonlySet<BareServiceWord> = new Set(["STOPPED", "STOPPING"]);
 
 interface ZeropsDataPanelProps {
   readonly threadRef: ScopedThreadRef | null;
@@ -556,7 +564,10 @@ export function ZeropsDataPanel({
   const platformService = serviceRows.find(
     (row) => row.service.hostname === service,
   )?.topologyService;
-  const platformStatus = platformService?.status ?? selectedService?.status;
+  // zcp's inventory says its word in lower case; it is the same word.
+  const platformStatus =
+    platformService?.status ??
+    (selectedService ? serviceStatusOf(selectedService.status.toUpperCase()) : undefined);
   const affordances = selectedService ? resolveServiceAffordances(selectedService) : null;
   const layout = resolveDataLayout(
     widthForTest ?? measuredWidth ?? (maximized ? ASSUMED_WIDTH_MAXIMIZED : ASSUMED_WIDTH_INLINE),
@@ -720,7 +731,7 @@ export function ZeropsDataPanel({
                   data-zerops-data-service-status
                   tone={STATUS_BADGE_TONE[serviceStatusTone(row.topologyService)]}
                 >
-                  {platformLabel(serviceStatusOf(row.topologyService.status))}
+                  {platformLabel(row.topologyService.status)}
                 </Badge>
               ) : null}
               {row.viewOnly ? <Badge data-zerops-data-service-view-only>View only</Badge> : null}
@@ -1295,7 +1306,8 @@ export function ZeropsDataPanel({
         This service can't be browsed yet.
       </Text>
     ) : null;
-  const serviceStopped = ["STOPPED", "STOPPING", "stopped"].includes(platformStatus ?? "");
+  const serviceStopped =
+    platformStatus !== undefined && serviceStatusIn(platformStatus, AT_REST_WORDS);
   const showBrowse =
     sessionLine === null && notBrowsableLine === null && !database.withheld && !serviceStopped;
 
@@ -1317,8 +1329,7 @@ export function ZeropsDataPanel({
               {platformService
                 ? zeropsTypeShort(platformService)
                 : (selectedService?.type ?? "Type unknown")}{" "}
-              · {platformStatus ? platformLabel(serviceStatusOf(platformStatus)) : "Status unknown"}{" "}
-              ·{" "}
+              · {platformStatus ? platformLabel(platformStatus) : "Status unknown"} ·{" "}
               {database.summary?.size === undefined ? "Size unknown" : `${database.summary.size} B`}
             </span>
             <span>Read only</span>

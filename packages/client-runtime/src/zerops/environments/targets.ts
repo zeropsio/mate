@@ -28,6 +28,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import type { Known } from "../knowledge/known.ts";
 import { heldCandidates, type CandidateRow } from "../projections/candidates.ts";
 import { projectStopsOrStarts } from "../candidates.ts";
+import type { ProjectStatus, ServiceStatus } from "../platformStatus.ts";
 import type { PlatformStatus } from "./containerMachine.ts";
 import type { Presence, ServiceTransition } from "./environmentMachine.ts";
 import type { TargetKey } from "./exchange.ts";
@@ -51,7 +52,7 @@ export interface RememberedTarget {
   readonly orgId: string | null;
 }
 
-const SERVICE_TRANSITIONS: ReadonlySet<string> = new Set<ServiceTransition>([
+const SERVICE_TRANSITIONS: ReadonlySet<ServiceStatus | ProjectStatus> = new Set<ServiceTransition>([
   "NEW",
   "CREATING",
   "STARTING",

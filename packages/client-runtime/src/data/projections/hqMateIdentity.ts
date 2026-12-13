@@ -81,7 +81,7 @@ export const hqMateIdentities: Projection<string, Readonly<Record<string, HqMate
         project: {
           id: projectId,
           name: projectName,
-          status: "UNKNOWN",
+          status: { unknown: "UNKNOWN" },
           hq,
         },
       });

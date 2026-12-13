@@ -8,6 +8,7 @@
  *
  * @module data/families/service
  */
+import { serviceStatusOf } from "../../zerops/platformStatus.ts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -129,7 +130,8 @@ const decodeVariable = Schema.decodeUnknownOption(Variable);
 const KEPT_VARIABLES: ReadonlySet<string> = new Set(["appVersionId", "appVersionName"]);
 
 function valueOf(row: typeof Row.Type): ServiceValue {
-  const { _version: _ignored, userData, ...fields } = row;
+  const { _version: _ignored, userData, status, ...rest } = row;
+  const fields = { ...rest, status: serviceStatusOf(status) };
   if (!Array.isArray(userData)) return fields;
   const kept = userData.flatMap((entry: unknown) => {
     const variable = Option.getOrUndefined(decodeVariable(entry));

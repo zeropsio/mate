@@ -23,6 +23,7 @@
  *
  * It is not "is tagged into a group": a group tag is grouping, not membership.
  */
+import type { ProjectStatus } from "./platformStatus.ts";
 import type { ZeropsCandidate } from "./candidates.ts";
 import { readZeropsMembership } from "./groups.ts";
 
@@ -43,7 +44,7 @@ export function hasMate(candidate: ZeropsCandidate): boolean {
 }
 
 /** The platform's words for a project on its way off Zerops. */
-export const PROJECT_GOING_STATUSES: ReadonlySet<string> = new Set(["DELETING", "DELETED"]);
+export const PROJECT_GOING_STATUSES: ReadonlySet<ProjectStatus> = new Set(["DELETING"]);
 
 /**
  * Whether a project's *Delete* is offered, on the menu and the projects page alike: a project with

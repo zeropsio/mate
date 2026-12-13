@@ -1,3 +1,4 @@
+import { serviceStatusIn } from "@t3tools/client-runtime/zerops/platformStatus";
 import {
   COMING_UP_LINE,
   ALMOST_THERE_LINE,
@@ -457,7 +458,10 @@ export function deriveZeropsRowPresentation(input: ZeropsRowInput): ZeropsRowPre
     };
   }
   if (candidate.group === "provisioning") {
-    if (RESTARTING_SERVICE_STATUSES.has(candidate.service?.status ?? "")) {
+    if (
+      candidate.service !== undefined &&
+      serviceStatusIn(candidate.service.status, RESTARTING_SERVICE_STATUSES)
+    ) {
       return {
         status: { label: "Restarting", pulse: true, tone: "busy" },
         // The container already exists; "Coming up" would say it is being made.

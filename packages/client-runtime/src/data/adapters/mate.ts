@@ -25,6 +25,7 @@
  *
  * @module data/adapters/mate
  */
+import { sameStatus, type ProjectStatus, type ServiceStatus } from "../../zerops/platformStatus.ts";
 import type { EnvironmentId } from "@t3tools/contracts";
 
 import {
@@ -331,13 +332,15 @@ const polls = (cadence: ProbeCadence): cadence is Extract<ProbeCadence, { kind: 
 
 /** The platform's status as last read: a service the listing could not say keeps its last. */
 interface KnownStatus {
-  readonly project: string;
-  readonly service: string | null;
+  readonly project: ProjectStatus | null;
+  readonly service: ServiceStatus | null;
 }
 
 const statusMoved = (known: KnownStatus, platform: PlatformStatus): boolean =>
-  platform.project !== known.project ||
-  (platform.service !== null && known.service !== null && platform.service !== known.service);
+  !sameStatus(platform.project, known.project) ||
+  (platform.service !== null &&
+    known.service !== null &&
+    !sameStatus(platform.service, known.service));
 
 // ── Entries ──────────────────────────────────────────────────────────────────────────────────
 
@@ -445,7 +448,7 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
       userReason: null,
       container: { ...initialContainer(), offline: !online },
       containerTimer: null,
-      known: { project: "", service: null },
+      known: { project: null, service: null },
       readingFlag: false,
       socket: false,
       descriptorOwed: null,

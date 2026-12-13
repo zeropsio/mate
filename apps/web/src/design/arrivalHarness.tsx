@@ -1,3 +1,4 @@
+import { serviceStatusOf } from "@t3tools/client-runtime/zerops/platformStatus";
 import { RUN_TRAY_SLICE } from "~/components/chat/runTray";
 import { comingSentenceOf } from "~/zerops/mateNoticeVoice";
 import { NO_RESTARTS, readRestartRecovery, type MateRecovery } from "@t3tools/client-runtime/data";
@@ -266,7 +267,12 @@ const recoveryFixtures: ReadonlyArray<readonly [string, MateRecovery]> = [
     (stop) =>
       [
         stop,
-        { standing: { kind: "unknown" }, status: stop.toUpperCase(), process: undefined, stop },
+        {
+          standing: { kind: "unknown" },
+          status: serviceStatusOf(stop.toUpperCase()),
+          process: undefined,
+          stop,
+        },
       ] as const,
   ),
   [

@@ -13,6 +13,7 @@
  *
  * @module data/families/project
  */
+import { projectStatusOf } from "../../zerops/platformStatus.ts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -78,7 +79,8 @@ const SAID_NONE: ReadonlySet<string> = new Set(["publicIpV4"]);
  * everybody's where it names them, else the viewer's own one as `viewerRoleCode`.
  */
 function valueOf(row: typeof Row.Type): ProjectValue {
-  const { _version: _ignored, userRoles, ...fields } = row;
+  const { _version: _ignored, userRoles, status, ...rest } = row;
+  const fields = { ...rest, status: projectStatusOf(status) };
   const everybody = (userRoles ?? []).flatMap(({ clientUserId, roleCode }) =>
     clientUserId === undefined ? [] : [{ clientUserId, roleCode }],
   );

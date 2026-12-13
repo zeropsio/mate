@@ -239,7 +239,7 @@ export function placedMenuRows(input: {
       row?.project ?? {
         id,
         name: input.names.get(id) ?? id,
-        status: "UNKNOWN",
+        status: { unknown: "UNKNOWN" },
         clientId: input.organizationId,
       };
     return [

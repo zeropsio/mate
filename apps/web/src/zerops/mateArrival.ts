@@ -18,6 +18,12 @@
  *
  * Pure: the words and the face; the views draw them.
  */
+import {
+  platformTone,
+  serviceStatusIn,
+  type BareServiceWord,
+  type ServiceStatus,
+} from "@t3tools/client-runtime/zerops/platformStatus";
 import type { BirthRuntimeFact } from "@t3tools/client-runtime/zerops/birthProgress";
 import type { MateSetupFailure } from "@t3tools/client-runtime/zerops/mateSetup";
 import { TAKING_LONGER_LINE, restartWay, type MateComing } from "@t3tools/client-runtime/data";
@@ -333,7 +339,7 @@ export function arrivalLink(
     /** HQ's word on its link (`hqMateLink`). */
     readonly link: HqPresence | null;
     /** Its container's status at Zerops, where the listing read one. */
-    readonly containerStatus: string | undefined;
+    readonly containerStatus: ServiceStatus | undefined;
     /** HQ's refusal on its open birth (`hqMateLinkRefusal`). */
     readonly refusal: HqLinkRefusal | null;
     readonly nowMs: number;
@@ -383,17 +389,10 @@ export function inFirstSeenOrder(
 // ── The runtimes while the person signs it in ────────────────────────────────────────────────
 
 /** The statuses of a runtime on its way up: made, being created, or a dev half awaiting its build. */
-const RUNTIME_COMING_STATUSES: ReadonlySet<string> = new Set([
+const RUNTIME_COMING_STATUSES: ReadonlySet<BareServiceWord> = new Set([
   "NEW",
   "CREATING",
   "READY_TO_DEPLOY",
-]);
-
-const RUNTIME_FAILED_STATUSES: ReadonlySet<string> = new Set([
-  "FAILED",
-  "ACTION_FAILED",
-  "CONTAINER_FAILED",
-  "REPAIR_FAILED",
 ]);
 
 function runtimeDrawn(runtime: BirthRuntimeFact): {
@@ -407,8 +406,8 @@ function runtimeDrawn(runtime: BirthRuntimeFact): {
   if (status === "ACTIVE" || (runtime.role === "stage" && status === "READY_TO_DEPLOY")) {
     return { state: "ok", coming: false };
   }
-  if (RUNTIME_FAILED_STATUSES.has(status)) return { state: "failed", coming: false };
-  if (RUNTIME_COMING_STATUSES.has(status)) return { state: "busy", coming: true };
+  if (platformTone(status) === "failed") return { state: "failed", coming: false };
+  if (serviceStatusIn(status, RUNTIME_COMING_STATUSES)) return { state: "busy", coming: true };
   // Stopped, or anything else no import is bringing up.
   return { state: "waiting", coming: false };
 }

@@ -28,6 +28,13 @@
  *
  * Pure: the caller reads the topology and the processes and hands them here.
  */
+import {
+  platformTone,
+  serviceStatusIn,
+  unknownSaying,
+  type BareServiceWord,
+  type ServiceStatus,
+} from "../platformStatus.ts";
 import { isStageHostname, servicePairs } from "../servicePairs.ts";
 import type { ActivityProcess } from "./dto.ts";
 import { CALCULATING_SENTENCE, readPipeline } from "./pipelineReadout.ts";
@@ -53,7 +60,7 @@ export interface StandupService {
   /** A deploy put code there: its active version is not the empty start. */
   readonly runsCode: boolean;
   /** The platform's status: `ACTIVE`, `READY_TO_DEPLOY`, `CREATING`… */
-  readonly status: string;
+  readonly status: ServiceStatus;
   /** When it was created, where the platform says: one made after a call is none of it. */
   readonly createdAt?: string;
 }
@@ -157,25 +164,20 @@ function rankOf(service: StandupService, half: StandupHalf, halves: Halves): Ran
   return half === "development" && !isStageHostname(service.hostname) ? 1 : null;
 }
 
-const FAILED_STATUSES: ReadonlySet<string> = new Set([
-  "FAILED",
-  "ACTION_FAILED",
-  "CONTAINER_FAILED",
-  "REPAIR_FAILED",
-]);
-const UP_STATUSES: ReadonlySet<string> = new Set(["ACTIVE", "RUNNING"]);
+const STOPPED: ReadonlySet<BareServiceWord> = new Set(["STOPPED"]);
 
 /** A service no build of the call names, as its status says it stands. */
 function standing(service: StandupService): StandupServiceRow {
-  const status = service.status.startsWith("SERVICE_")
-    ? service.status.slice("SERVICE_".length)
-    : service.status;
-  const { hostname } = service;
-  if (FAILED_STATUSES.has(status)) return { hostname, state: "failed" };
+  const { hostname, status } = service;
+  if (platformTone(status) === "failed") return { hostname, state: "failed" };
+  // A word this build does not know says neither up nor starting: it is named as Zerops said it.
+  if (typeof status !== "string") {
+    return { hostname, state: "waits", note: unknownSaying("service", status) };
+  }
   // A runtime with no code yet has nothing to run: it waits for its build.
   if (service.group === "runtimes" && !service.runsCode) return { hostname, state: "waits" };
-  if (UP_STATUSES.has(status)) return { hostname, state: "up" };
-  if (status === "STOPPED") return { hostname, state: "waits", note: "stopped" };
+  if (platformTone(status) === "ok") return { hostname, state: "up" };
+  if (serviceStatusIn(status, STOPPED)) return { hostname, state: "waits", note: "stopped" };
   return { hostname, state: "building", sentence: "Starting" };
 }
 

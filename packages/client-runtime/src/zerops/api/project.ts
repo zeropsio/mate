@@ -1,3 +1,4 @@
+import type { ProjectStatus } from "../platformStatus.ts";
 import type { ZeropsDoor } from "../api.ts";
 import type { HqPlacement } from "../hq/placement.ts";
 /** The project resource of `../api.ts`'s client. */
@@ -6,7 +7,7 @@ export interface ZeropsProject {
   readonly userRoles?: ReadonlyArray<{ readonly clientUserId: string; readonly roleCode: string }>;
   readonly id: string;
   readonly name: string;
-  readonly status: string;
+  readonly status: ProjectStatus;
   readonly clientId?: string;
   readonly created?: string;
   readonly publicZone?: string;

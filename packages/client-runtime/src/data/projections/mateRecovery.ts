@@ -2,6 +2,7 @@
  * Current container status and latest lifecycle evidence for the open web Mate. HQ's link
  * (presence `online`) outranks the service's Zerops status: a linked Mate has no failed lifecycle.
  */
+import type { ServiceStatus } from "../../zerops/platformStatus.ts";
 import type { ActivityProcess } from "../../zerops/activity/dto.ts";
 import type { Projection } from "../store.ts";
 import { readRestartRecovery, type RestartRecovery } from "../../zerops/restart.ts";
@@ -16,7 +17,7 @@ import { mateStopStanding } from "./mate/mateState.ts";
 
 export interface MateRecovery {
   readonly standing: ProjectStanding;
-  readonly status: string | undefined;
+  readonly status: ServiceStatus | undefined;
   readonly process: ActivityProcess | undefined;
   readonly diskFull?: boolean;
   readonly lifecycle?: RestartRecovery | undefined;

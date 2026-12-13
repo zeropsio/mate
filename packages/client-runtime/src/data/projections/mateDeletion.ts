@@ -9,6 +9,7 @@
  *
  * @module data/projections/mateDeletion
  */
+import type { ProjectStatus } from "../../zerops/platformStatus.ts";
 import { PROJECT_GOING_STATUSES } from "../../zerops/mateEnvironments.ts";
 import type { HqOperation } from "../../zerops/hq/client.ts";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
@@ -46,7 +47,7 @@ export interface MateDeletionEvidence {
   /** The operation HQ's navigation shows on the Mate's project; absent where it shows none. */
   readonly operation: HqOperation | undefined;
   /** Its project's status in the person's Zerops listing; absent where the listing lacks it. */
-  readonly status: string | undefined;
+  readonly status: ProjectStatus | undefined;
 }
 
 const NONE: MateDeletion = { kind: "none" };
@@ -69,7 +70,7 @@ export function mateDeletionOf(evidence: MateDeletionEvidence): MateDeletion {
 
 /** A Mate's deletion from its project as the listing joins HQ's placement onto it. */
 export const mateDeletionOfProject = (project: {
-  readonly status: string;
+  readonly status: ProjectStatus;
   readonly hq?: { readonly operation?: HqOperation | undefined } | undefined;
 }): MateDeletion => mateDeletionOf({ operation: project.hq?.operation, status: project.status });
 

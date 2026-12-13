@@ -1,3 +1,4 @@
+import type { ServiceStatus } from "../../zerops/platformStatus.ts";
 import { expect, it } from "vite-plus/test";
 import {
   liveScopes,
@@ -69,7 +70,13 @@ it("PJ-CONTAINERS: A project's Mate container is read from the organization's li
           {
             family: "service",
             id: "zcp1",
-            value: { id: "zcp1", projectId: "p1", name: "zcp", base: "zcp@1", status: "ACTIVE" },
+            value: {
+              id: "zcp1",
+              projectId: "p1",
+              name: "zcp",
+              base: "zcp@1",
+              status: "ACTIVE" as const,
+            },
             revision: zeropsVersion(1),
           },
         ],
@@ -85,7 +92,7 @@ it("PJ-CONTAINERS: A project's Mate container is read from the organization's li
 const setService = (id: string, projectId: string) => ({
   family: "service" as const,
   id,
-  value: { id, projectId, name: id, status: "ACTIVE" },
+  value: { id, projectId, name: id, status: "ACTIVE" as const },
   revision: zeropsVersion(1),
 });
 
@@ -145,7 +152,12 @@ it("PJ-SETONE: A set of one project asks that project's own listing, the one its
   ).toEqual([{ family: "service", listing: PROJECT_SERVICES, ownerId: "p1" }]);
 });
 
-const servedAt = (id: string, status: string, lastUpdate: string, version: number | null) => ({
+const servedAt = (
+  id: string,
+  status: ServiceStatus,
+  lastUpdate: string,
+  version: number | null,
+) => ({
   family: "service" as const,
   id,
   value: { id, projectId: "p1", name: id, status, lastUpdate },
@@ -224,7 +236,13 @@ it("PJ-AHEAD-KEPT: The route's project the roster lists no newer than its read a
 // witness: packages/client-runtime/src/data/families/service.ts | aheadOf: PROJECT_SERVICES, → aheadOf: undefined,
 it("PJ-AHEAD-CONTAINERS: The route's project's services read ahead stay known as the organization's listing, which names only Mate containers, lands; breaks: the turn's report draws a service it had dropped as that listing lands, and drops it again once the project's own listing answers", () => {
   const at = "2026-12-09T21:17:12Z";
-  const container = { id: "zcp1", projectId: "p1", name: "zcp", base: "zcp@1", status: "ACTIVE" };
+  const container = {
+    id: "zcp1",
+    projectId: "p1",
+    name: "zcp",
+    base: "zcp@1",
+    status: "ACTIVE" as const,
+  };
   const state = apply([
     ...listingRead(ROUTE_SERVICES, [
       servedAt("app", "ACTIVE", at, null),

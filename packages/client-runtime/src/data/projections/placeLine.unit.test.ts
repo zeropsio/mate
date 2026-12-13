@@ -1,3 +1,4 @@
+import { serviceStatusOf, type ServiceStatus } from "../../zerops/platformStatus.ts";
 import { expect, it } from "vite-plus/test";
 
 import type { GroupFlowStop } from "../../zerops/groupFlow.ts";
@@ -14,10 +15,10 @@ const version = (label: string) => ({
 const NO_MAIN = { head: undefined, hasCode: undefined, notLive: 0, notLiveAtLeast: false };
 
 const SERVING = {
-  status: "ACTIVE",
+  status: "ACTIVE" as const,
   services: {
     deployedAt: undefined,
-    statuses: [{ hostname: "app", status: "ACTIVE", runtime: true }],
+    statuses: [{ hostname: "app", status: "ACTIVE" as const, runtime: true }],
   },
 };
 
@@ -90,7 +91,7 @@ it("PJ295: Production's chip says failed only where HQ says its last release end
   expect([failedDeployChip(false), failedDeployChip(true)]).toEqual(["ok", "failed"]);
 });
 
-const productionRuntime = (status: string) =>
+const productionRuntime = (status: ServiceStatus) =>
   applicationPlaceFacts({
     flow: {
       production: { kind: "deploy-failed", stop: failedDeploy, line: "", candidate: undefined },
@@ -112,7 +113,7 @@ const productionRuntime = (status: string) =>
 // witness: packages/client-runtime/src/data/projections/place/placeLine.ts | status === "ACTIVE" || status === "SERVICE_ACTIVE" → status !== "STOPPED"
 it("PJ-RUNTIMESTATE: Production reads healthy only while the runtime serving it is ACTIVE; one the platform is deleting, creating, has nothing deployed on or names in a word Mate does not know reads unknown with that word; breaks: a Production runtime being deleted outside Mate wears a green healthy chip, or no chip says why its state is unknown", () => {
   const read = (status: string) => {
-    const chip = productionRuntime(status);
+    const chip = productionRuntime(serviceStatusOf(status));
     return [chip?.state, unknownWords(chip?.platform)];
   };
   expect(["ACTIVE", "DELETING", "READY_TO_DEPLOY", "HIBERNATING"].map(read)).toEqual([

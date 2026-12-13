@@ -42,7 +42,7 @@ const shopMate = {
   id: "shop-mate",
   name: "Shop - Ada",
   clientId: orgId,
-  status: "ACTIVE",
+  status: "ACTIVE" as const,
   tagList: ["mate"],
 };
 const importYaml =

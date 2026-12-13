@@ -224,7 +224,7 @@ function candidate(
   const base = {
     key: `${id}:zcp`,
     presence: "known" as const,
-    project: { id, name, status: "ACTIVE", tagList, hq: signed },
+    project: { id, name, status: "ACTIVE" as const, tagList, hq: signed },
     group: connected ? ("connected" as const) : ("ready" as const),
     // Where its conversation lives: what the jump box searches.
     ...(connected && container ? { environmentId: EnvironmentId.make(`env-${id}`) } : {}),
@@ -239,11 +239,11 @@ function candidate(
           hostnames: ["app"],
           deployedAt: hoursAgo(3),
           deployable: [],
-          statuses: [{ hostname: "app", status: "ACTIVE", runtime: true }],
+          statuses: [{ hostname: "app", status: "ACTIVE" as const, runtime: true }],
         },
       };
   return container
-    ? { ...withRoutes, service: { id: "zcp", name: "zcp", status: "ACTIVE" } }
+    ? { ...withRoutes, service: { id: "zcp", name: "zcp", status: "ACTIVE" as const } }
     : {
         ...read,
         group: "unavailable",
@@ -1109,7 +1109,7 @@ function stageComingSet() {
       candidate("harbor-juno", "Juno", harbor.mate()),
       {
         ...stage,
-        project: { ...stage.project, status: "CREATING" },
+        project: { ...stage.project, status: "CREATING" as const },
         services: { hostnames: [], statuses: [] },
       },
     ],
@@ -1197,7 +1197,7 @@ function rowRoomSet() {
         hostnames: ["app"],
         deployedAt: hoursAgo(3),
         deployable: [],
-        statuses: [{ hostname: "app", status: "ACTION_FAILED", runtime: true }],
+        statuses: [{ hostname: "app", status: "ACTION_FAILED" as const, runtime: true }],
       },
     } as CandidateRow;
   };

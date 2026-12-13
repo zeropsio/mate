@@ -32,6 +32,7 @@
  * @module groupFlow
  */
 
+import type { ProjectStatus } from "./platformStatus.ts";
 import type { PlaceDoor } from "./placeAddresses.ts";
 import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
 import type { HqNavigationReleaseOffer } from "@t3tools/shared/hqStream";
@@ -102,7 +103,7 @@ export interface GroupFlowPending extends GroupFlowComing {
 
 /** One group stage or the production, as the surfaces hold it. */
 export interface GroupFlowStopInput {
-  readonly projectStatus?: string | undefined;
+  readonly projectStatus?: ProjectStatus | undefined;
   readonly services?: ReadonlyArray<PlatformService> | undefined;
   /** HQ's id of the environment, or the listed project's while HQ records none for it. */
   readonly id: string;
@@ -398,7 +399,7 @@ function withFirstDeploy(stop: GroupFlowStop, input: GroupFlowStopInput): GroupF
  */
 function stageSettingUp(input: {
   readonly birth?: EnvironmentBirth | null | undefined;
-  readonly projectStatus?: string | undefined;
+  readonly projectStatus?: ProjectStatus | undefined;
   readonly services?: ReadonlyArray<PlatformService> | undefined;
 }): ReturnType<typeof stopImport> {
   return stopImport({
@@ -412,7 +413,7 @@ export function stageFirstDeploy(input: {
   /** HQ bringing it up (`EnvironmentRow.birth`): its setting up is said only while it does. */
   readonly birth?: EnvironmentBirth | null | undefined;
   /** Its project's status, as the platform lists it. */
-  readonly projectStatus?: string | undefined;
+  readonly projectStatus?: ProjectStatus | undefined;
   /** Its services as the platform lists them; with them, nothing is said while it is being made. */
   readonly services?: ReadonlyArray<PlatformService> | undefined;
   /** What it runs, as the platform pushed it (`ZeropsProjectFlowValue.deployments`). */

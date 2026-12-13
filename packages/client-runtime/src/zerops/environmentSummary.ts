@@ -9,6 +9,7 @@
  * The deploy age is the newest active app version across those services: an
  * environment "was deployed" when any of its services last was.
  */
+import type { ServiceStatus } from "./platformStatus.ts";
 import type { ZeropsService } from "./api/service.ts";
 import { isZcpService } from "./candidates.ts";
 import { isPoolServiceType } from "./infrastructureType.ts";
@@ -34,7 +35,7 @@ export interface ZeropsEnvironmentServices {
    */
   readonly statuses: ReadonlyArray<{
     readonly hostname: string;
-    readonly status: string;
+    readonly status: ServiceStatus;
     readonly runtime: boolean;
     /**
      * A runtime the platform says holds no deploy (`activeAppVersion: null`): its container may

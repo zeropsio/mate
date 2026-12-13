@@ -1,3 +1,5 @@
+import { platformTone } from "../../zerops/platformStatus.ts";
+import type { ServiceStatus } from "../../zerops/platformStatus.ts";
 import { readBirthIntent } from "../../zerops/birthIntent.ts";
 import { mateContainerOf } from "../../zerops/containerAddress.ts";
 import {
@@ -33,7 +35,11 @@ export interface BirthEvidence {
   /** The bound project's retained process facts, including a service's import and first build. */
   readonly processes?: ReadonlyArray<ProcessValue>;
   /** `undefined` is unread, `null` is absent, and `several` is an ambiguous live read. */
-  readonly service: { readonly id: string; readonly status: string } | "several" | null | undefined;
+  readonly service:
+    | { readonly id: string; readonly status: ServiceStatus }
+    | "several"
+    | null
+    | undefined;
 }
 
 export interface BirthProgress {
@@ -515,7 +521,7 @@ export function birthProgressOf(evidence: BirthEvidence): BirthProgress {
   const containerReason =
     build.kind === "failed"
       ? build.why
-      : service?.status.endsWith("FAILED") === true
+      : service != null && platformTone(service.status) === "failed"
         ? "Container failed."
         : service?.status === "STOPPED"
           ? "Container stopped."

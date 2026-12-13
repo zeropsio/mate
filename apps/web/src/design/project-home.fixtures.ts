@@ -1,3 +1,4 @@
+import type { ServiceStatus } from "@t3tools/client-runtime/zerops/platformStatus";
 import {
   draftModeLiterals,
   newWorkStartLiteral,
@@ -436,7 +437,7 @@ function overviewStop(
   title: string,
   tier: "production" | "stage",
   hosts: ReadonlyArray<string>,
-  status: string,
+  status: ServiceStatus,
   appId: string,
   appName: string,
 ): ZeropsCandidatePresentation & CandidateHolding {
@@ -556,7 +557,10 @@ function overviewFixture(
   };
 }
 
-function stoppedOverview(search: SettingsSearch = {}, prodStatus = "CONTAINER_FAILED") {
+function stoppedOverview(
+  search: SettingsSearch = {},
+  prodStatus: ServiceStatus = "CONTAINER_FAILED",
+) {
   const id = "harbor";
   const name = "Harbor shop";
   const prod = "harbor-production";

@@ -318,6 +318,20 @@ it("ST16: A service keeps only the variables surfaces read; every other is dropp
   expect(JSON.stringify(row)).not.toContain("hunter2");
 });
 
+// witness: packages/client-runtime/src/data/families/service.ts | const fields = { ...rest, status: serviceStatusOf(status) }; → const fields = { ...rest, status };
+it("ST-STATUSDOOR: A service's and a project's status are read once at the door into Zerops' own word, and a word this build does not know arrives marked unknown, so no reader takes it for running, failed or stopped; breaks: a status Zerops adds reads as a plain word every reader compares against its own list, and one reader calls it running while another calls it down", () => {
+  const service = (status: string) =>
+    serviceFamily.zerops!.decode({ id: "s1", projectId: "p1", name: "app", status })?.value.status;
+  const project = (status: string) =>
+    projectFamily.zerops!.decode({ id: "p1", name: "Shop", clientId: "org", status })?.value.status;
+  expect([service("ACTIVE"), service("SERVICE_STOPPED"), service("HIBERNATING")]).toEqual([
+    "ACTIVE",
+    "SERVICE_STOPPED",
+    { unknown: "HIBERNATING" },
+  ]);
+  expect([project("STOPPED"), project("DELETED")]).toEqual(["STOPPED", { unknown: "DELETED" }]);
+});
+
 // witness: packages/client-runtime/src/data/families/version.ts | value.status === "ACTIVE" && listed !== "removed" → value.status === "ACTIVE" || listed !== "removed"
 it("ST17: A version the active list never admitted is never counted while its row says it is not active", () => {
   const live = apply(

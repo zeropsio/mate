@@ -10,6 +10,12 @@
  */
 
 export { isZcpService } from "./containerAddress.ts";
+import {
+  serviceStatusIn,
+  type BareServiceWord,
+  type ProjectStatus,
+  type ServiceStatus,
+} from "./platformStatus.ts";
 import type { ZeropsProject } from "./api/project.ts";
 import type { ZeropsService } from "./api/service.ts";
 import {
@@ -35,7 +41,7 @@ export function candidateContainerRuns(candidate: Pick<ZeropsCandidate, "group">
 export interface ZeropsCandidateService {
   readonly id: string;
   readonly name: string;
-  readonly status: string;
+  readonly status: ServiceStatus;
   /** Omitted means unread; null is the platform's affirmative absence of a deployment. */
   readonly activeAppVersion?: ZeropsService["activeAppVersion"];
   /** When the platform made it: a young one may still be in its press's hands. */
@@ -161,29 +167,29 @@ function unavailable(project: ZeropsProject, reason: string, key = project.id): 
   return { key, project, group: "unavailable", reason };
 }
 
-/**
- * `ZeropsProject.status` / `ZeropsService.status` are plain `string`s in
- * `packages/client-runtime/src/zerops/api.ts` — there is no status union to
- * derive this from, so these sets are curated from the known Zerops status
- * values that mean "still on its way up", not "wrong" or "gone".
- */
-const PROJECT_PROVISIONING_STATUSES = new Set(["NEW", "CREATING"]);
+/** The project words that mean "still on its way up", not "wrong" or "gone". */
+const PROJECT_PROVISIONING_STATUSES: ReadonlySet<ProjectStatus> = new Set(["NEW", "CREATING"]);
 
 /** A project Zerops is still making: its services are read as an active one's are. */
-export const projectBeingMade = (status: string): boolean =>
+export const projectBeingMade = (status: ProjectStatus): boolean =>
   PROJECT_PROVISIONING_STATUSES.has(status);
 
-const PROJECT_STOP_STATUSES = new Set(["STOPPING", "STOPPED", "STARTING"]);
+const PROJECT_STOP_STATUSES: ReadonlySet<ProjectStatus> = new Set([
+  "STOPPING",
+  "STOPPED",
+  "STARTING",
+]);
 
 /**
  * A project Zerops is stopping, holds stopped or is starting again: its services are read as an
  * active one's are, so each Mate container in it stays the row it was while running — the same
  * key, the same Mate — and only its status says it is not running.
  */
-export const projectStopsOrStarts = (status: string): boolean => PROJECT_STOP_STATUSES.has(status);
+export const projectStopsOrStarts = (status: ProjectStatus): boolean =>
+  PROJECT_STOP_STATUSES.has(status);
 
 /** A project whose services are read, and whose Mate containers are its rows. */
-export const projectReadsServices = (status: string): boolean =>
+export const projectReadsServices = (status: ProjectStatus): boolean =>
   status === "ACTIVE" || projectBeingMade(status) || projectStopsOrStarts(status);
 
 /**
@@ -201,7 +207,7 @@ export function mateHasNoContainer(
     candidate.missingContainer === true
   );
 }
-const SERVICE_PROVISIONING_STATUSES = new Set([
+const SERVICE_PROVISIONING_STATUSES: ReadonlySet<BareServiceWord> = new Set([
   "NEW",
   "CREATING",
   "STARTING",
@@ -332,7 +338,11 @@ export type AddressSeen =
  * A container's first build, as its statuses say it: made, or waiting for the build its import
  * started. A start or a restart is a container already made, never its arrival.
  */
-const FIRST_BUILD_STATUSES: ReadonlySet<string> = new Set(["NEW", "CREATING", "READY_TO_DEPLOY"]);
+const FIRST_BUILD_STATUSES: ReadonlySet<BareServiceWord> = new Set([
+  "NEW",
+  "CREATING",
+  "READY_TO_DEPLOY",
+]);
 
 /** What a reader judges a container's address by, beside what the listing reads. */
 export interface AddressFacts {
@@ -366,7 +376,8 @@ export function addressSeenAfter(
   if (held !== undefined) return held;
   return candidate.addressAwaited === true ||
     (candidate.group === "provisioning" &&
-      FIRST_BUILD_STATUSES.has(candidate.service?.status ?? ""))
+      candidate.service !== undefined &&
+      serviceStatusIn(candidate.service.status, FIRST_BUILD_STATUSES))
     ? { addressed: false, building: true }
     : undefined;
 }
@@ -458,7 +469,7 @@ export function deriveZeropsCandidates(
       };
     }
     if (service.status !== "ACTIVE") {
-      if (SERVICE_PROVISIONING_STATUSES.has(service.status)) {
+      if (serviceStatusIn(service.status, SERVICE_PROVISIONING_STATUSES)) {
         return {
           key,
           project,

@@ -1,4 +1,5 @@
 /** The single restart interpreter, shared by account projections and rendering consumers. */
+import { platformTone, type ServiceStatus } from "./platformStatus.ts";
 import { elapsedWords } from "@t3tools/shared/timeWords";
 import type { ActivityProcess } from "./activity/dto.ts";
 import type { ReachabilityAction } from "./environments/index.ts";
@@ -249,7 +250,7 @@ export interface RestartRecovery {
 export function readRestartRecovery(
   evidence: RestartEvidence,
   process: RestartProcess | undefined,
-  status: string | undefined,
+  status: ServiceStatus | undefined,
   linked: boolean,
 ): RestartRecovery | undefined {
   const reading = process === undefined ? undefined : readRestart(evidence, process);
@@ -259,7 +260,7 @@ export function readRestartRecovery(
     actionName === "stack.restart" ? "restart" : actionName === "stack.start" ? "start" : null;
   if (verb !== null && reading?.phase === "running")
     return { state: "running", verb, cause: "", actions: [] };
-  if (linked || !status?.endsWith("FAILED")) return undefined;
+  if (linked || status === undefined || platformTone(status) !== "failed") return undefined;
   const failed = reading?.phase === "failed";
   return {
     state: "failed",

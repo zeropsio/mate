@@ -44,7 +44,7 @@ const SERVICES = [
     id: "s-build",
     projectId: PROJECT,
     name: "buildappdevv1790258582",
-    status: "STOPPED",
+    status: "STOPPED" as const,
     serviceStackTypeInfo: { serviceStackTypeCategory: "BUILD" },
   },
 ];
@@ -56,7 +56,7 @@ const PROCESSES = [
   {
     id: "deploy",
     projectId: PROJECT,
-    status: "FINISHED",
+    status: "FINISHED" as const,
     actionName: "stack.build",
     serviceStackIds: ["s-app"],
     finished: T(10),
@@ -64,7 +64,7 @@ const PROCESSES = [
   {
     id: "restart",
     projectId: PROJECT,
-    status: "FINISHED",
+    status: "FINISHED" as const,
     actionName: "stack.restart",
     serviceStackIds: ["s-stage"],
     finished: T(12),
@@ -72,7 +72,7 @@ const PROCESSES = [
   {
     id: "failed-restart",
     projectId: PROJECT,
-    status: "FAILED",
+    status: "FAILED" as const,
     actionName: "stack.restart",
     serviceStackIds: ["s-app"],
     finished: T(14),
@@ -80,7 +80,7 @@ const PROCESSES = [
   {
     id: "variables",
     projectId: PROJECT,
-    status: "FINISHED",
+    status: "FINISHED" as const,
     actionName: "stack.updateUserData",
     serviceStackIds: ["s-app"],
     finished: T(15),

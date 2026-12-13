@@ -14,6 +14,7 @@
  * - Every non-terminal credential state holds a timer, waits on a named input, or waits for the
  *   user (I7).
  */
+import type { ProjectStatus, ServiceStatus } from "../platformStatus.ts";
 import type { EnvironmentId } from "@t3tools/contracts";
 
 import type { ConnectionBlockedReason } from "../../connection/model.ts";
@@ -59,7 +60,7 @@ export type Presence =
    * like a transition — never `no-origin` while the platform is still enabling it.
    */
   | { readonly kind: "address-pending" }
-  | { readonly kind: "inactive"; readonly status: string }
+  | { readonly kind: "inactive"; readonly status: ServiceStatus | ProjectStatus }
   | { readonly kind: "no-origin"; readonly reason: NoOriginReason }
   /** Only with absence evidence (§3.1): a confirmed project denial, or a confirmed service removal. */
   | { readonly kind: "gone"; readonly evidence: AbsenceEvidence };
@@ -90,7 +91,7 @@ export type ContainerVerdict =
   | { readonly level: "needs-enable" }
   | { readonly level: "needs-update" }
   | { readonly level: "not-yet-available" }
-  | { readonly level: "inactive"; readonly status: string };
+  | { readonly level: "inactive"; readonly status: ServiceStatus | ProjectStatus };
 
 // ── Region L: link ────────────────────────────────────────────────────────────────────────────
 

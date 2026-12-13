@@ -3,6 +3,7 @@
  * container. A missing identity or unread process stays pending; neither project age nor a
  * different project.create result settles this accepted setup.
  */
+import type { ProjectStatus } from "@t3tools/client-runtime/zerops/platformStatus";
 import { creationImports, projectCreations } from "@t3tools/client-runtime/data";
 import { projectCreationOutcome, type ZeropsProjectCreation } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
@@ -11,7 +12,7 @@ import { useEffect, useMemo } from "react";
 
 import { useAccountDataOptional, useProjection } from "./ZeropsAccountData";
 
-const ON_ITS_WAY = new Set(["NEW", "CREATING"]);
+const ON_ITS_WAY: ReadonlySet<ProjectStatus> = new Set(["NEW", "CREATING"]);
 
 /** The projects whose creation is worth asking about: on their way up, each once. */
 export function creationVerdictTargets(

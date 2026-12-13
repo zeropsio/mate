@@ -199,7 +199,12 @@ const activeOrganization = {
   roleCode: "OWNER",
   canCreateProjects: true,
 };
-const project = { id: projectId, name: "Inventory - Nova", clientId: orgId, status: "ACTIVE" };
+const project = {
+  id: projectId,
+  name: "Inventory - Nova",
+  clientId: orgId,
+  status: "ACTIVE" as const,
+};
 export const change: HqNavigationChange = {
   number: 8,
   title: "Hide sold-out products",

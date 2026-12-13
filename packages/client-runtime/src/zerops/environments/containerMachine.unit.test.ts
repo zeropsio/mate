@@ -1,3 +1,4 @@
+import type { ServiceStatus } from "../platformStatus.ts";
 import { EnvironmentId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import {
@@ -35,7 +36,7 @@ const READY: ProbeReading = {
   initAt: null,
 };
 
-const platform = (service: string): ContainerEvent => ({
+const platform = (service: ServiceStatus): ContainerEvent => ({
   type: "PLATFORM",
   status: { project: "ACTIVE", service },
 });

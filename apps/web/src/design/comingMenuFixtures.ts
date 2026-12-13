@@ -19,6 +19,7 @@
  *
  * Fixtures only: nothing here ships, and no route imports this module.
  */
+import type { ProjectStatus, ServiceStatus } from "@t3tools/client-runtime/zerops/platformStatus";
 import type { ZeropsPlacedBirth } from "@t3tools/client-runtime/zerops";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import type { HqMate, HqPlacement } from "@t3tools/client-runtime/zerops/hq";
@@ -79,10 +80,10 @@ function mate(
   face: string,
   record: Partial<HqMate>,
   over: {
-    readonly status?: string;
+    readonly status?: ProjectStatus;
     readonly group?: CandidateRow["group"];
     /** Its container, as the platform reads it; `null` while it has none. */
-    readonly service?: { readonly status: string } | null;
+    readonly service?: { readonly status: ServiceStatus } | null;
     /** Reachable at its origin, and connected here. */
     readonly reached?: boolean;
     readonly connected?: boolean;

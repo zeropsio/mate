@@ -5,6 +5,7 @@
  * @module birthProgress
  */
 
+import type { ServiceStatus } from "./platformStatus.ts";
 import type { ZeropsService } from "./api/service.ts";
 import type { RecipeRuntimeRole } from "./recipeTier.ts";
 import { isStageHostname } from "./servicePairs.ts";
@@ -15,7 +16,7 @@ export interface BirthRuntimeFact {
   readonly hostname: string;
   readonly role: RecipeRuntimeRole;
   /** The service, once the project lists it. */
-  readonly service?: { readonly id: string; readonly status: string };
+  readonly service?: { readonly id: string; readonly status: ServiceStatus };
 }
 
 export type BirthStepState = "waiting" | "active" | "done" | "failed";

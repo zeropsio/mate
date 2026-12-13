@@ -25,7 +25,7 @@ import {
   isSandboxServiceType,
   withoutOsPrefix,
 } from "./infrastructureType.ts";
-import { serviceStatusOf, platformTone } from "./platformStatus.ts";
+import { platformTone, type ProjectStatus, type ServiceStatus } from "./platformStatus.ts";
 
 export { isPoolServiceType, isSandboxServiceType };
 
@@ -34,7 +34,7 @@ export type ZeropsTopologyGroup = "runtimes" | "data" | "infrastructure";
 export interface ZeropsTopologyProject {
   readonly id: string;
   readonly name: string;
-  readonly status?: string;
+  readonly status?: ProjectStatus;
 }
 
 /**
@@ -116,7 +116,7 @@ export interface ZeropsTopologyService {
   readonly version?: string;
   /** `HA` or `NON_HA`; managed services only. */
   readonly mode?: string;
-  readonly status: string;
+  readonly status: ServiceStatus;
   readonly group: ZeropsTopologyGroup;
   /** True while `status` is unsettled, or an in-flight process names this service. */
   readonly transient: boolean;
@@ -340,8 +340,7 @@ export function projectTopology(
         ...withKey("mode", present(service.mode)),
         status: service.status,
         group: zeropsTopologyServiceGroup(service),
-        transient:
-          platformTone(serviceStatusOf(service.status)) === "busy" || inFlight.has(service.id),
+        transient: platformTone(service.status) === "busy" || inFlight.has(service.id),
         ...(subdomainUrl === undefined ? {} : { subdomainUrl }),
         routes,
         ports: service.ports ?? [],
@@ -357,7 +356,7 @@ export function projectTopology(
     project: {
       id: project.id,
       name: project.name,
-      ...(project.status ? { status: project.status } : {}),
+      ...(project.status === undefined ? {} : { status: project.status }),
     },
     services: rows,
     warnings: [],

@@ -583,7 +583,11 @@ it("ZV596: A preview of a Mate that wakes previews stands by its run: asleep or 
     }).sites,
     deployments: new Map<string, string>(),
   });
-  const stopped = (name: string) => ({ ...previewStageRead.runtime, name, status: "STOPPED" });
+  const stopped = (name: string) => ({
+    ...previewStageRead.runtime,
+    name,
+    status: "STOPPED" as const,
+  });
   const addresses = appAddresses({
     places: [],
     mates: [

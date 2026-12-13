@@ -4,6 +4,7 @@
  * (`start-mate-restart`), whose operation every device reads from navigation. Its container is
  * then intended to come up as a restart's is (`intendContainer`).
  */
+import type { ServiceStatus } from "@t3tools/client-runtime/zerops/platformStatus";
 import { restartWay } from "@t3tools/client-runtime/data";
 import type { TargetKey } from "@t3tools/client-runtime/zerops/environments";
 import { useRecoveryCommand } from "./recoveryOutcomes";
@@ -25,7 +26,7 @@ interface RestartTarget {
   readonly projectId: string;
   readonly serviceId: string;
   /** The container's status as the listing reads it: a failed one is HQ's to restart. */
-  readonly status: string | undefined;
+  readonly status: ServiceStatus | undefined;
 }
 
 /**

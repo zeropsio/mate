@@ -1,3 +1,4 @@
+import type { ServiceStatus } from "@t3tools/client-runtime/zerops/platformStatus";
 import { HqEnvironmentId, ProjectId, ZeropsUserId } from "@t3tools/contracts";
 import type { Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
@@ -412,7 +413,10 @@ const running = (version: typeof stageVersion | typeof productionVersion): Shown
 const stageRunning = running(stageVersion);
 const productionRunning = running(productionVersion);
 
-export const projectFixtureWeb = (projectId: string, status = "ACTIVE"): Service => ({
+export const projectFixtureWeb = (
+  projectId: string,
+  status: ServiceStatus = "ACTIVE",
+): Service => ({
   id: `${projectId}-web`,
   projectId,
   name: "web",

@@ -32,8 +32,6 @@ import { summarizeEnvironmentServices } from "../../../zerops/environmentSummary
 import type { ReleaseFailure } from "../../../zerops/releaseFacts.ts";
 import { cannotTellWhatRuns, changesCountWords } from "../../../zerops/projectAttention.ts";
 import {
-  projectStatusOf,
-  serviceStatusOf,
   unknownSaying,
   type ProjectStatus,
   type ServiceStatus,
@@ -91,11 +89,11 @@ const isStopped = (status: ServiceStatus) => status === "STOPPED" || status === 
  * project's status other than active or stopped is.
  */
 function stopServing(input: {
-  readonly projectStatus: string | undefined;
+  readonly projectStatus: ProjectStatus | undefined;
   readonly services:
     | ReadonlyArray<{
         readonly hostname: string;
-        readonly status: string;
+        readonly status: ServiceStatus;
         readonly runtime: boolean;
       }>
     | undefined;
@@ -103,7 +101,7 @@ function stopServing(input: {
   readonly routes: ReadonlyArray<{ readonly service: string }>;
 }): StopServing {
   if (input.projectStatus !== undefined) {
-    const project = projectStatusOf(input.projectStatus);
+    const project = input.projectStatus;
     if (project === "STOPPED") return { kind: "stopped" };
     if (project !== "ACTIVE")
       return { kind: "unknown", blocked: { object: "project", status: project } };
@@ -112,10 +110,7 @@ function stopServing(input: {
   const runtimes = input.services.filter((service) => service.runtime);
   const routed = new Set(input.routes.map((route) => route.service));
   const behindRoutes = runtimes.filter((service) => routed.has(service.hostname));
-  const serving = (behindRoutes.length > 0 ? behindRoutes : runtimes).map((service) => ({
-    hostname: service.hostname,
-    status: serviceStatusOf(service.status),
-  }));
+  const serving = behindRoutes.length > 0 ? behindRoutes : runtimes;
   if (serving.length === 0) return { kind: "serving" };
   const failed = serving
     .filter(({ status }) => typeof status === "string" && DOWN.has(status))
@@ -617,13 +612,13 @@ function releasesAnswer(
 
 /** What the platform says of a stop's project: its status, its services and its addresses. */
 export interface PlatformItem {
-  readonly status: string;
+  readonly status: ProjectStatus;
   readonly services?:
     | {
         readonly deployedAt: string | undefined;
         readonly statuses: ReadonlyArray<{
           readonly hostname: string;
-          readonly status: string;
+          readonly status: ServiceStatus;
           readonly runtime: boolean;
         }>;
       }

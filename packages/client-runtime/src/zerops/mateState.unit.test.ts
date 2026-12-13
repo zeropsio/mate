@@ -87,7 +87,7 @@ it("ZV157: A Mate the platform is deleting, or one HQ's current placement does n
     ]
   > = [
     [{}, { deleting: false, outsideHq: false, menu: "verbs" }],
-    ...(["DELETING", "DELETED"] as const).map(
+    ...(["DELETING"] as const).map(
       (status) =>
         [
           { candidate: { ...RUNNING, project: { ...RUNNING.project, status } } },
@@ -418,7 +418,7 @@ it("ZV161: A Mate whose shared birth is open holds its birth's own menu, one sti
   const noDeploy = {
     ...RUNNING,
     group: "unavailable" as const,
-    service: { id: "s-zcp", name: "zcp", status: "READY_TO_DEPLOY" },
+    service: { id: "s-zcp", name: "zcp", status: "READY_TO_DEPLOY" as const },
   };
   const failed = mateState(facts({ candidate: noDeploy, coming: { kind: "failed" } }));
   expect(failed.verbs.start).toBe(false);

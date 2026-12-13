@@ -354,7 +354,7 @@ it("CS-CREWPIECE: A builder's finished piece in its own conversation offers Revi
   ]).toEqual(["docs", "docs"]);
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |   if (now?.pool === true && status !== null && ASLEEP_STATUSES.has(status)) { →   if (false) {
+// witness: apps/web/src/components/chat/runResult.logic.ts |   if (now?.pool === true && status !== null && serviceStatusIn(status, ASLEEP_STATUSES)) { →   if (false) {
 it("CS-POOLASLEEP: A dev pool a run left running that has since gone to sleep stands asleep in its report, with nothing to fix or open; any other service stopped since is still broken with its fix; breaks: every pool that sleeps reads Stopped in red with Ask its Mate to fix it", () => {
   const left: OutcomeModel["live"][number] = {
     hostname: "webpool",

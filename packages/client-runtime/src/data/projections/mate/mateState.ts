@@ -7,6 +7,7 @@
  * platform write the platform refuses from the person's role, or an HQ write HQ refuses, is never
  * drawn: an offer that fails afterwards turns a permission into an error message.
  */
+import type { ProjectStatus, ServiceStatus } from "../../../zerops/platformStatus.ts";
 import { projectReach, type ZeropsOrgRole } from "@t3tools/shared/zeropsRoles";
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
 
@@ -104,7 +105,7 @@ const inTransition = (candidate: ZeropsCandidate): boolean =>
 
 /** A container STARTING that ran before: it starts again, where one never deployed comes up. */
 export const startsAgain = (
-  service: { readonly status: string; readonly activeAppVersion?: unknown } | undefined,
+  service: { readonly status: ServiceStatus; readonly activeAppVersion?: unknown } | undefined,
 ): boolean => service?.status === "STARTING" && service.activeAppVersion != null;
 
 /**
@@ -112,8 +113,10 @@ export const startsAgain = (
  * read, its container: undefined while it runs, or comes up the first time (`startsAgain`).
  */
 export function mateStopStanding(candidate: {
-  readonly project?: { readonly status: string } | undefined;
-  readonly service?: { readonly status: string; readonly activeAppVersion?: unknown } | undefined;
+  readonly project?: { readonly status: ProjectStatus } | undefined;
+  readonly service?:
+    | { readonly status: ServiceStatus; readonly activeAppVersion?: unknown }
+    | undefined;
 }): MateStopStanding | undefined {
   const project = candidate.project?.status ?? "ACTIVE";
   const status = project === "ACTIVE" ? candidate.service?.status : project;
@@ -130,7 +133,7 @@ export function mateStopStanding(candidate: {
 }
 
 /** Whether a Mate is on its way off Zerops: HQ's deletion of it runs, or the platform says so. */
-function mateDeleting(status: string, going: boolean): boolean {
+function mateDeleting(status: ProjectStatus, going: boolean): boolean {
   return going || PROJECT_GOING_STATUSES.has(status);
 }
 

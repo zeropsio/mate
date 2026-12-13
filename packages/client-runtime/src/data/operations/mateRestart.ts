@@ -7,6 +7,7 @@
  *
  * @module data/operations/mateRestart
  */
+import { platformTone, type ServiceStatus } from "../../zerops/platformStatus.ts";
 import type { OperationKind } from "./kind.ts";
 import {
   effectsByProcess,
@@ -28,17 +29,12 @@ declare module "../model.ts" {
   }
 }
 
-const SERVICE_STATUS_PREFIX = "SERVICE_";
-
 /**
  * How a Mate's container in the status the listing reads for it is brought back: restarted at
  * Zerops, or — failed — by HQ's restart.
  */
-export function restartWay(status: string | undefined): "restart" | "hq" {
-  const normalized = status?.startsWith(SERVICE_STATUS_PREFIX)
-    ? status.slice(SERVICE_STATUS_PREFIX.length)
-    : status;
-  return normalized !== undefined && normalized.endsWith("FAILED") ? "hq" : "restart";
+export function restartWay(status: ServiceStatus | undefined): "restart" | "hq" {
+  return status !== undefined && platformTone(status) === "failed" ? "hq" : "restart";
 }
 
 export const mateRestart: OperationKind<"mate-restart"> = {

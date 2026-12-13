@@ -1,3 +1,4 @@
+import { restartWay } from "../data/operations/mateRestart.ts";
 import { expect, it } from "vite-plus/test";
 
 import { serviceStatusOf, platformTone, platformLabel, projectStatusOf } from "./platformStatus.ts";
@@ -37,5 +38,18 @@ it("ZV-STATUSVIEW: A status shows the platform's word without its SERVICE_ prefi
     ["Active", "ok"],
     ["Ready to deploy", "off"],
     ["HIBERNATING", "off"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/operations/mateRestart.ts | status !== undefined && platformTone(status) === "failed" ? "hq" → status !== undefined && platformTone(status) !== "ok" ? "hq"
+it("ZV-FAILEDWAY: A Mate's container Zerops says failed, in any of its failed words with or without the SERVICE_ prefix, is brought back by HQ, and one in a word this build does not know is restarted at Zerops like any other; breaks: a container in a new status is sent to HQ's stop-and-start as if it had failed, or a REPAIR_FAILED one is restarted at Zerops, which refuses it", () => {
+  expect(
+    ["SERVICE_ACTION_FAILED", "REPAIR_FAILED", "ACTIVE", "STOPPED"].map((word) =>
+      restartWay(serviceStatusOf(word)),
+    ),
+  ).toEqual(["hq", "hq", "restart", "restart"]);
+  expect([restartWay(serviceStatusOf("HIBERNATING")), restartWay(undefined)]).toEqual([
+    "restart",
+    "restart",
   ]);
 });

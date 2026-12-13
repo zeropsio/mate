@@ -1,3 +1,4 @@
+import type { ServiceStatus } from "@t3tools/client-runtime/zerops/platformStatus";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import {
@@ -70,7 +71,7 @@ interface RecoveryTarget {
   readonly key: TargetKey;
   readonly projectId: string;
   readonly serviceId: string;
-  readonly status: string | undefined;
+  readonly status: ServiceStatus | undefined;
   readonly name: string;
 }
 

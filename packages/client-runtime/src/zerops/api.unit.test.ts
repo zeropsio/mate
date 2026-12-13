@@ -15,11 +15,11 @@ import { servicePortOrigin } from "./containerAddress.ts";
 const project = {
   id: "p1",
   name: "z3-eval",
-  status: "ACTIVE",
+  status: "ACTIVE" as const,
   publicZone: "fte2334ab.prg1-zerops.zone",
   zeropsSubdomainHost: "26a7",
 };
-const service = { id: "s1", name: "weatherdash", status: "ACTIVE", subdomainAccess: true };
+const service = { id: "s1", name: "weatherdash", status: "ACTIVE" as const, subdomainAccess: true };
 
 // witness: packages/client-runtime/src/zerops/containerAddress.ts | return port.port === 80 → return port.port !== 80
 it("ZV9: A service port's public origin carries no port segment on port 80 and its own port on every other port, as Zerops serves them", () => {
@@ -37,7 +37,7 @@ it("ZV10: A port has no public origin when its service's subdomain access is off
   expect(servicePortOrigin(project, { ...service, subdomainAccess: false }, port)).toBeUndefined();
   expect(servicePortOrigin(project, service, { port: 3306, scheme: "mysql" })).toBeUndefined();
   expect(
-    servicePortOrigin({ id: "p1", name: "z3-eval", status: "ACTIVE" }, service, port),
+    servicePortOrigin({ id: "p1", name: "z3-eval", status: "ACTIVE" as const }, service, port),
   ).toBeUndefined();
 });
 
@@ -48,25 +48,25 @@ const user = {
     {
       id: "cu-1",
       clientId: "org-1",
-      status: "ACTIVE",
+      status: "ACTIVE" as const,
       roleCode: "OWNER",
       client: { id: "org-1", accountName: "Example Org" },
     },
     {
       id: "cu-2",
       clientId: "org-2",
-      status: "ACTIVE",
+      status: "ACTIVE" as const,
       roleCode: "NO_ACCESS",
       canCreateProjects: true,
       canViewFinances: false,
       client: { id: "org-2", accountName: "Second" },
     },
-    { id: "cu-3", clientId: "org-3", status: "INACTIVE" },
-    { id: "cu-4", clientId: "org-1", status: "ACTIVE" },
+    { id: "cu-3", clientId: "org-3", status: "INACTIVE" as const },
+    { id: "cu-4", clientId: "org-1", status: "ACTIVE" as const },
     {
       id: "cu-5",
       clientId: "org-4",
-      status: "WAITING_AUTHORIZATION",
+      status: "WAITING_AUTHORIZATION" as const,
       client: { id: "org-4", accountName: "Fourth" },
     },
   ],
@@ -101,15 +101,15 @@ it("ZV13: An organization is offered as an invitation only while the account's m
     id: ZeropsUserId.make("user-1"),
     email: "a@b.c",
     clientUserList: [
-      { id: "cu-1", clientId: "org-1", status: "ACTIVE" },
+      { id: "cu-1", clientId: "org-1", status: "ACTIVE" as const },
       {
         id: "cu-5",
         clientId: "org-4",
-        status: "WAITING_AUTHORIZATION",
+        status: "WAITING_AUTHORIZATION" as const,
         client: { id: "org-4", accountName: "Fourth" },
       },
-      { id: "cu-6", clientId: "org-1", status: "WAITING_AUTHORIZATION" },
-      { id: "cu-7", clientId: "org-4", status: "WAITING_AUTHORIZATION" },
+      { id: "cu-6", clientId: "org-1", status: "WAITING_AUTHORIZATION" as const },
+      { id: "cu-7", clientId: "org-4", status: "WAITING_AUTHORIZATION" as const },
     ],
   });
   expect(invitations).toEqual([{ id: "org-4", name: "Fourth" }]);

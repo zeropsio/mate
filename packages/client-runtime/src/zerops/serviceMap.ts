@@ -55,12 +55,7 @@ import type {
   ZeropsTopologyView,
   ZeropsUsageSample,
 } from "./topology.ts";
-import {
-  serviceStatusOf,
-  platformTone,
-  platformLabel,
-  type ZeropsServiceTone,
-} from "./platformStatus.ts";
+import { platformTone, platformLabel, type ZeropsServiceTone } from "./platformStatus.ts";
 
 /**
  * One figure of a service's live strip — what the Zerops dashboard shows as
@@ -157,7 +152,7 @@ export function zeropsTypeLabel(type: string): string {
  * platform's still works on it.
  */
 export function serviceStatusTone(service: ZeropsTopologyService): ZeropsServiceTone {
-  const tone = platformTone(serviceStatusOf(service.status));
+  const tone = platformTone(service.status);
   return tone !== "failed" && service.transient ? "busy" : tone;
 }
 
@@ -416,7 +411,7 @@ export function zeropsServiceRow(
     isControlPlane,
     kind,
     service: entry,
-    statusLabel: platformLabel(serviceStatusOf(entry.status)),
+    statusLabel: platformLabel(entry.status),
     statusNeedsWord: serviceStatusNeedsWord(entry),
     typeLabel: zeropsTypeLabel(entry.type),
     ...(isControlPlane ? {} : { typeShort: isPool ? POOL_TYPE_SHORT : zeropsTypeShort(entry) }),
