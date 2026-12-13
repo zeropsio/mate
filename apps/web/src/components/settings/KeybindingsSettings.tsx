@@ -38,7 +38,6 @@ import {
 import { isHostedStaticApp } from "../../hostedPairing";
 import { isElectron } from "../../env";
 import { useOpenInPreferredEditor } from "../../editorPreferences";
-import { formatShortcutLabel } from "../../keybindings";
 import { cn } from "../../lib/utils";
 import {
   primaryServerAvailableEditorsAtom,
@@ -83,29 +82,33 @@ import { Card } from "~/components/ui/card";
 import { Overlay } from "~/components/ui/overlay";
 import { List } from "~/components/ui/list";
 
-function KeybindingPill({ value }: { value: string }) {
-  const parts = value.split("+");
+/** A shortcut's keycaps, the key last: a "+" key is a keycap of its own. */
+function KeybindingPill({ parts }: { parts: ReadonlyArray<string> }) {
+  const isMac = navigator.platform.toLowerCase().includes("mac");
+  const modifierParts = parts.slice(0, -1);
+  const keyPart = parts.at(-1);
   return (
     <KbdGroup>
-      {parts.map((part) => (
+      {modifierParts.map((part) => (
         <Kbd key={part}>
           {part === "mod"
-            ? navigator.platform.toLowerCase().includes("mac")
+            ? isMac
               ? "⌘"
               : "Ctrl"
             : part === "shift"
               ? "⇧"
               : part === "alt"
-                ? navigator.platform.toLowerCase().includes("mac")
+                ? isMac
                   ? "⌥"
                   : "Alt"
                 : part === "ctrl"
                   ? "⌃"
-                  : part.length === 1
-                    ? part.toUpperCase()
-                    : part}
+                  : part}
         </Kbd>
       ))}
+      {keyPart === undefined ? null : (
+        <Kbd key="key">{keyPart.length === 1 ? keyPart.toUpperCase() : keyPart}</Kbd>
+      )}
     </KbdGroup>
   );
 }
@@ -745,7 +748,6 @@ function KeybindingTableRow({
   const { keyDraft, whenDraft, isRecording, isWhenDraftValid } = draft;
   const whenDraftExpression = whenAstToExpression(whenDraft);
   const isDirty = keyDraft !== row.key || whenDraftExpression !== row.when;
-  const displayShortcut = formatShortcutLabel(row.binding.shortcut);
   const canReset = row.source === "Custom" && row.defaultKey !== null;
   const canRemove = row.source !== "Default";
   const hasRowActions = canReset || canRemove;
@@ -803,7 +805,7 @@ function KeybindingTableRow({
             onClick={() => setDraft({ isRecording: true })}
             aria-label={`Edit shortcut for ${commandLabel(row.command)}`}
           >
-            <KeybindingPill value={row.key} />
+            <KeybindingPill parts={row.keyParts} />
             <span className="text-3xs uppercase tracking-wider text-muted-foreground/70 opacity-0 transition-opacity duration-150 ease-out-strong group-hover:opacity-100 group-focus-visible:opacity-100">
               Edit
             </span>
@@ -892,7 +894,7 @@ function KeybindingTableRow({
             </MenuPopup>
           </Menu>
         ) : null}
-        <span className="sr-only">{displayShortcut}</span>
+        <span className="sr-only">{row.label}</span>
       </div>
     </div>
   );
@@ -1073,6 +1075,7 @@ export function KeybindingsSettingsPanel() {
       buildKeybindingRows(
         hosted ? hostedKeybindings(keybindings, navigator.platform) : keybindings,
         query,
+        navigator.platform,
       ),
     [hosted, keybindings, query],
   );
@@ -1296,7 +1299,7 @@ export function KeybindingsSettingsPanel() {
                     {commandLabel(row.command)}
                   </div>
                   <div className="pr-4">
-                    <KeybindingPill value={row.key} />
+                    <KeybindingPill parts={row.keyParts} />
                   </div>
                   <div className="min-w-0 truncate pr-4 font-mono text-caption">{row.when}</div>
                 </div>

@@ -11,7 +11,7 @@ import {
   parseKeybindingWhenExpression,
 } from "@t3tools/shared/keybindings";
 
-import { hostedKeybindingAvailable } from "../../keybindings";
+import { formatShortcutLabel, hostedKeybindingAvailable } from "../../keybindings";
 import { isMacPlatform } from "../../lib/utils";
 import { METRIC_OPTIONS, WINDOW_OPTIONS } from "../usage/usageShortcuts";
 
@@ -21,6 +21,10 @@ export interface KeybindingRow {
   readonly id: string;
   readonly command: KeybindingCommand;
   readonly key: string;
+  /** The key's parts for its keycaps, the key last. */
+  readonly keyParts: ReadonlyArray<string>;
+  /** The shortcut as the app writes it on this platform ("Ctrl+K", "⌘K"). */
+  readonly label: string;
   readonly when: string;
   readonly source: KeybindingSource;
   readonly defaultKey: string | null;
@@ -52,7 +56,8 @@ export const DEFAULT_WHEN_VARIABLE =
   ) ?? "terminalFocus";
 const KNOWN_WHEN_VARIABLES = new Set(DEFAULT_WHEN_VARIABLES);
 
-export function shortcutToKeybindingInput(shortcut: KeybindingShortcut): string {
+/** A shortcut's parts as the keybindings file writes them, the key last: a "+" key is one part. */
+function shortcutToKeybindingParts(shortcut: KeybindingShortcut): ReadonlyArray<string> {
   const parts: string[] = [];
   if (shortcut.modKey) parts.push("mod");
   if (shortcut.metaKey) parts.push("meta");
@@ -60,7 +65,13 @@ export function shortcutToKeybindingInput(shortcut: KeybindingShortcut): string 
   if (shortcut.altKey) parts.push("alt");
   if (shortcut.shiftKey) parts.push("shift");
   parts.push(shortcut.key === " " ? "space" : shortcut.key === "escape" ? "esc" : shortcut.key);
-  return parts.join("+");
+  return parts;
+}
+
+export function shortcutToKeybindingInput(
+  shortcut: Parameters<typeof shortcutToKeybindingParts>[0],
+): string {
+  return shortcutToKeybindingParts(shortcut).join("+");
 }
 
 export function whenAstToExpression(node: KeybindingWhenNode | undefined): string {
@@ -170,16 +181,20 @@ export function hostedKeybindings(keybindings: ResolvedKeybindingsConfig, platfo
 export function buildKeybindingRows(
   keybindings: ResolvedKeybindingsConfig,
   query: string,
+  platform: string,
 ): ReadonlyArray<KeybindingRow> {
   const normalizedQuery = query.trim().toLowerCase();
   const rows = keybindings.map((binding, index) => {
     const defaultBinding = defaultBindingForBinding(binding);
-    const key = shortcutToKeybindingInput(binding.shortcut);
+    const keyParts = shortcutToKeybindingParts(binding.shortcut);
+    const key = keyParts.join("+");
     const when = whenAstToExpression(binding.whenAst);
     return {
       id: `${keybindingRowId(binding.command, key, when)}\u0000${index}`,
       command: binding.command,
       key,
+      keyParts,
+      label: formatShortcutLabel(binding.shortcut, platform),
       when,
       source: sourceForBinding(binding),
       defaultKey: defaultBinding ? shortcutToKeybindingInput(defaultBinding.shortcut) : null,
@@ -215,6 +230,8 @@ export function buildKeybindingRows(
       row.command.toLowerCase().includes(normalizedQuery) ||
       commandLabel(row.command).toLowerCase().includes(normalizedQuery) ||
       row.key.toLowerCase().includes(normalizedQuery) ||
+      // The row also says the platform's label ("Ctrl+K", "⌘K"), not only the stored "mod+k".
+      row.label.toLowerCase().includes(normalizedQuery) ||
       row.when.toLowerCase().includes(normalizedQuery) ||
       row.source.toLowerCase().includes(normalizedQuery)
     );
