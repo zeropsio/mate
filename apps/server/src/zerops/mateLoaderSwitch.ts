@@ -1,8 +1,8 @@
 /**
  * The release loader's loopback protocol 3 (design section 21, C3c), decided without IO: the attempt
  * a server was started on is judged by its readiness (READY, then one readiness read), then either committed (its migration stands,
- * it opens) or abandoned (it exits; the next start restores its snapshot). Protocols 1 and 2 stay beside
- * it for zcp's old updater until the cut. The routes (mateUpdateHttp) hold the state and run these.
+ * it opens) or abandoned (it exits; the next start restores its snapshot). zcp's old updater's protocol 2
+ * and its candidate are cut (design section 16). The routes (mateUpdateHttp) hold the state and run these.
  *
  * @module zerops/mateLoaderSwitch
  */
@@ -64,15 +64,6 @@ export function commitVerdict(input: AttemptFacts): AttemptVerdict {
   return input.dark ? { kind: "act" } : { kind: "done" };
 }
 
-/**
- * zcp's `cancel` commits zcp's own candidate (The updater seam); a candidate the release loader
- * started is committed only by the loader's commit for its attempt.
- */
-export const cancelCommits = (input: {
-  readonly candidate: boolean;
-  readonly attempt: string | undefined;
-}): boolean => input.candidate && input.attempt === undefined;
-
 /** `abandon`: refused once committed (or committing) and for another attempt; repeated, it answers again. */
 export function abandonVerdict(input: AttemptFacts): AttemptVerdict {
   const other = sameAttempt(input);
@@ -82,14 +73,14 @@ export function abandonVerdict(input: AttemptFacts): AttemptVerdict {
 }
 
 /**
- * Protocol 3's fenced exit: protocol 2's rule (this boot, a drain holding admission) bound to the
- * switch's attempt. Once latched, only the same attempt hears `exiting` again.
+ * Protocol 3's fenced exit: this boot, a drain holding admission, bound to the switch's attempt. Once
+ * latched, only the same attempt hears `exiting` again.
  */
 export function exitVerdict(input: {
   readonly ownBootId: string;
   readonly askedBootId: string;
   readonly drainHeld: boolean;
-  /** The attempt the latched exit was for; `null`: latched by something else (protocol 2, an abandon). */
+  /** The attempt the latched exit was for; `null`: latched by an abandon. */
   readonly latched: string | null | undefined;
   readonly askedAttempt: string;
 }): { readonly exiting: true } | { readonly exiting: false; readonly why: string } {

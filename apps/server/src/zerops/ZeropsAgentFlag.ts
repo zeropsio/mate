@@ -286,7 +286,7 @@ const deleteUserDataRow = Effect.fn("ZeropsAgentFlag.deleteRow")(function* (inpu
   }
 });
 
-const PROCESS_STATUSES = [
+const PROCESS_STATUSES = new Set([
   "PENDING",
   "RUNNING",
   "ROLLBACKING",
@@ -294,13 +294,13 @@ const PROCESS_STATUSES = [
   "FINISHED",
   "FAILED",
   "CANCELED",
-];
+]);
 
 /** The registration process `id` as `body` (a read's answer or a frame's row) states it, if it does. */
 const registrationOf = (id: string, body: unknown): RegistrationProcess | undefined => {
   const status =
     typeof body === "object" && body !== null && "status" in body ? body.status : undefined;
-  if (typeof status !== "string" || !PROCESS_STATUSES.includes(status)) return undefined;
+  if (typeof status !== "string" || !PROCESS_STATUSES.has(status)) return undefined;
   const reason = registrationProcessReason(body);
   return { id, status, ...(reason === undefined ? {} : { reason }) };
 };

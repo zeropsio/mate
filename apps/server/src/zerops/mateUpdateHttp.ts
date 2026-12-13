@@ -9,7 +9,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ServerConfig } from "../config.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
 import { ServerCommandReadiness } from "../spi/serverCommandReadiness.ts";
-import { MATE_UPDATE_DRAIN_DEADLINE, mateUpdateExitVerdict } from "./mateUpdateDrain.ts";
+import { MATE_UPDATE_DRAIN_DEADLINE } from "./mateUpdateDrain.ts";
 import {
   awaitUpdateCommitted,
   commitUpdateCandidate,
@@ -22,7 +22,6 @@ import { writeLoaderRequest } from "./loaderState.ts";
 import {
   abandonVerdict,
   answersStarting,
-  cancelCommits,
   commitVerdict,
   exitVerdict,
   LOADER_PROTOCOL,
@@ -34,15 +33,14 @@ import {
   readMateUpdateIdleFacts,
   reopenMateUpdateAdmission,
 } from "./mateUpdateDrainLive.ts";
-import { ZeropsMateUpdate } from "./ZeropsMateUpdate.ts";
 
 /**
- * The loopback updater protocol of readiness, drain and cancel (zcp `docs/mate-contract.md`, The updater seam): the zcp out there
- * reads 1, and `force` and the candidate change none of these answers. `exit` is protocol 2
- * (The updater seam), the updater's own route: a zcp that knows it knows this Mate by its version.
+ * Readiness, drain and cancel answer with `"protocol":1` as before the loader: zcp's start and init
+ * and the loader's crossing read them by it. The old updater's own parts are cut (design section 16,
+ * the Mate-side cut): no protocol 2 exit, no candidate of zcp's, no cancel that commits. The exit,
+ * commit and abandon are protocol 3's (C3c).
  */
 const PROTOCOL = 1;
-const EXIT_PROTOCOL = 2;
 
 const DrainInput = Schema.Struct({
   version: Schema.String,
@@ -50,23 +48,18 @@ const DrainInput = Schema.Struct({
   automatic: Schema.Boolean,
   force: Schema.optional(Schema.Boolean),
 });
-const ExitInput = Schema.Union([
-  Schema.Struct({
-    protocol: Schema.Literal(EXIT_PROTOCOL),
-    bootId: Schema.NonEmptyString,
-  }),
-  Schema.Struct({
-    protocol: Schema.Literal(LOADER_PROTOCOL),
-    bootId: Schema.NonEmptyString,
-    attempt: Schema.NonEmptyString,
-  }),
-]);
+/** The loader's fenced exit (C3c); a protocol 2 body (zcp's old updater) is a bare 400 since the cut. */
+export const ExitInput = Schema.Struct({
+  protocol: Schema.Literals([LOADER_PROTOCOL]),
+  bootId: Schema.NonEmptyString,
+  attempt: Schema.NonEmptyString,
+});
 const AttemptInput = Schema.Struct({
   protocol: Schema.Literal(LOADER_PROTOCOL),
   attempt: Schema.NonEmptyString,
 });
 
-/** The readiness blocker of a candidate boot: zcp's commit, not idleness, opens it. */
+/** The readiness blocker of a candidate boot: the loader's commit, not idleness, opens it. */
 const CANDIDATE_BLOCKER = "candidate: awaiting the updater's verdict";
 
 /**
@@ -78,7 +71,7 @@ const CANDIDATE_BLOCKER = "candidate: awaiting the updater's verdict";
 interface UpdateFence {
   held: boolean;
   exiting: boolean;
-  /** The switch's attempt a protocol 3 exit latched for; `null`: latched by protocol 2 or an abandon. */
+  /** The switch's attempt the exit latched for; `null`: latched by an abandon. */
   exitAttempt?: string | null;
   /** The loader's commit of this candidate is under way or done: no abandon from here on. */
   committing: boolean;
@@ -233,17 +226,10 @@ const readinessRoute = (fence: UpdateFence) =>
     }),
   );
 /**
- * zcp's call that no restart follows the drain it asked for: admission opens again now. zcp
- * records a postponement (or clears one) before it cancels, so the update line re-reads zcp's
- * local status then (§2.9 step 2) — in a fiber of the route layer's, never inside this answer:
- * zcp waits for the answer far shorter than a status read may take. A later cancel replaces an
- * unfinished re-read.
+ * The call that no restart follows the drain asked for (the loader's switch given up, the crossing
+ * busy): admission opens again now. A candidate stays closed: only the loader's commit opens it.
  */
-const cancelRoute = (
-  fence: UpdateFence,
-  reopenAfterYes: FiberHandle.FiberHandle<void, never>,
-  localReread: FiberHandle.FiberHandle<void, never>,
-) =>
+const cancelRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandle<void, never>) =>
   HttpRouter.add(
     "POST",
     "/api/mate/update/cancel",
@@ -252,32 +238,16 @@ const cancelRoute = (
       if (!(yield* endHold(fence)))
         return HttpServerResponse.jsonUnsafe({ protocol: PROTOCOL, reopened: false });
       yield* FiberHandle.clear(reopenAfterYes);
-      if (isUpdateCandidate()) {
-        // A candidate the loader started is the loader's to commit or abandon: it stays closed.
-        if (!cancelCommits({ candidate: true, attempt: loaderAttempt()?.id }))
-          return HttpServerResponse.jsonUnsafe({ protocol: PROTOCOL, reopened: false });
-        // A candidate's only cancel is zcp's commit (The updater seam): its migration stands from here on, so
-        // the snapshot before it goes first; while it stays, the candidate stays closed.
-        const dropped = yield* dropDatabaseSnapshots((yield* ServerConfig).dbPath).pipe(
-          Effect.as(true),
-          Effect.catchCause((cause) =>
-            Effect.logError(
-              "mate update: database snapshot not dropped; not committed",
-              cause,
-            ).pipe(Effect.as(false)),
-          ),
-        );
-        if (!dropped) return HttpServerResponse.jsonUnsafe({ protocol: PROTOCOL, reopened: false });
-        commitUpdateCandidate();
-      }
+      // A candidate is the loader's to commit or abandon: it stays closed.
+      if (isUpdateCandidate())
+        return HttpServerResponse.jsonUnsafe({ protocol: PROTOCOL, reopened: false });
       yield* reopenMateUpdateAdmission;
-      yield* FiberHandle.run(localReread, (yield* ZeropsMateUpdate).readLocal);
       return HttpServerResponse.jsonUnsafe({ protocol: PROTOCOL, reopened: true });
     }),
   );
 
 /**
- * zcp's fenced exit (The updater seam). The check and the latch run in one synchronous step, so no drain,
+ * The loader's fenced exit (C3c). The check and the latch run in one synchronous step, so no drain,
  * cancel or turn's admission lands between them. The answer goes out before the stop: the stop is
  * the runtime's own SIGTERM path (sockets close as a restart, stores close), and the process ends
  * with status 0, since this stop is the update's, not an interruption.
@@ -297,41 +267,25 @@ const exitRoute = (fence: UpdateFence, reopenAfterYes: FiberHandle.FiberHandle<v
       const { bootId } = yield* (yield* ServerEnvironment).getDescriptor;
       const body = input.value;
       const verdict = yield* Effect.sync(() => {
-        const decided =
-          body.protocol === LOADER_PROTOCOL
-            ? exitVerdict({
-                ownBootId: bootId ?? "",
-                askedBootId: body.bootId,
-                drainHeld: fence.held,
-                latched: fence.exiting ? (fence.exitAttempt ?? null) : undefined,
-                askedAttempt: body.attempt,
-              })
-            : mateUpdateExitVerdict({
-                ownBootId: bootId ?? "",
-                askedBootId: body.bootId,
-                drainHeld: fence.held,
-                exiting: fence.exiting,
-              });
+        const decided = exitVerdict({
+          ownBootId: bootId ?? "",
+          askedBootId: body.bootId,
+          drainHeld: fence.held,
+          latched: fence.exiting ? (fence.exitAttempt ?? null) : undefined,
+          askedAttempt: body.attempt,
+        });
         const first = decided.exiting && !fence.exiting;
-        if (first) fence.exitAttempt = body.protocol === LOADER_PROTOCOL ? body.attempt : null;
+        if (first) fence.exitAttempt = body.attempt;
         if (decided.exiting) fence.exiting = true;
         return { decided, first };
       });
-      if (!verdict.decided.exiting)
-        return body.protocol === LOADER_PROTOCOL
-          ? HttpServerResponse.jsonUnsafe({ why: verdict.decided.why }, { status: 409 })
-          : HttpServerResponse.jsonUnsafe(
-              { protocol: EXIT_PROTOCOL, exiting: false, why: verdict.decided.why },
-              { status: 409 },
-            );
+      if (!verdict.decided.exiting) return conflict(verdict.decided.why);
       if (verdict.first) {
         yield* FiberHandle.clear(reopenAfterYes);
-        yield* Effect.logInfo("mate update: exiting for zcp's update");
+        yield* Effect.logInfo(`mate update: exiting for attempt ${body.attempt}`);
         yield* exitForUpdate;
       }
-      return body.protocol === LOADER_PROTOCOL
-        ? HttpServerResponse.jsonUnsafe({ exiting: true })
-        : HttpServerResponse.jsonUnsafe({ protocol: EXIT_PROTOCOL, exiting: true });
+      return HttpServerResponse.jsonUnsafe({ exiting: true });
     }),
   );
 /**
@@ -476,8 +430,7 @@ export const loaderDarkLayer = HttpRouter.middleware(
 
 export const mateUpdateRouteLayer = Layer.unwrap(
   Effect.gen(function* () {
-    const [reopenAfterYes, localReread, wakeWhenIdle] = yield* Effect.all([
-      FiberHandle.make<void, never>(),
+    const [reopenAfterYes, wakeWhenIdle] = yield* Effect.all([
       FiberHandle.make<void, never>(),
       FiberHandle.make<void, never>(),
     ]);
@@ -485,11 +438,13 @@ export const mateUpdateRouteLayer = Layer.unwrap(
     const newId = secureRandom.uuidV4().pipe(Effect.orDie);
     const fence: UpdateFence = { held: false, exiting: false, committing: false, abandoned: false };
     if (isUpdateCandidate())
-      yield* Effect.logInfo("mate update: a candidate boot; admission closed until zcp commits");
+      yield* Effect.logInfo(
+        "mate update: a candidate boot; admission closed until the loader commits",
+      );
     return Layer.mergeAll(
       drainRoute(fence, reopenAfterYes, wakeWhenIdle, newId),
       readinessRoute(fence),
-      cancelRoute(fence, reopenAfterYes, localReread),
+      cancelRoute(fence, reopenAfterYes),
       exitRoute(fence, reopenAfterYes),
       commitRoute(fence),
       abandonRoute(fence, reopenAfterYes),

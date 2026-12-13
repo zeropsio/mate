@@ -10,18 +10,15 @@ import { RpcUpdateAdmission } from "../RpcUpdateAdmission.ts";
 import { ProviderUpdateSafety } from "../spi/ProviderUpdateSafety.ts";
 import { TerminalManager } from "../terminal/Manager.ts";
 import { CrewEngine } from "./crew/CrewEngine.ts";
-import { automaticUpdateAllowed, MateAutoUpdatePolicy } from "./MateAutoUpdatePolicy.ts";
 import { forcedUpdateFacts } from "../update/NativeResume.ts";
 import { loaderAttempt } from "../update/UpdateCandidate.ts";
 import {
   awaitUpdateQuiet,
-  drainAllowed,
   drainMateUpdate,
   joinUpdateIdleFacts,
   updateHeldWhy,
 } from "./mateUpdateDrain.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
-import { ZeropsMateKey } from "./ZeropsMateKey.ts";
 
 /** The schema generation this server's migrations bring the database to (design C12). */
 export const MATE_SCHEMA_GENERATION = schemaGeneration({
@@ -95,9 +92,6 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
       const terminals = yield* TerminalManager;
       const safety = Option.getOrUndefined(yield* Effect.serviceOption(ProviderUpdateSafety));
       const engineDrain = engine.updateDrain;
-      const policyOption = yield* Effect.serviceOption(MateAutoUpdatePolicy);
-      const policy = Option.getOrUndefined(policyOption);
-      const mateKey = Option.getOrUndefined(yield* Effect.serviceOption(ZeropsMateKey));
       const subscribeChanges = engineDrain?.subscribeChanges;
       if (
         engineDrain === undefined ||
@@ -171,17 +165,8 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
         Effect.gen(function* () {
           const changed = yield* watchChanges;
           const answer = yield* drainMateUpdate({
-            // An automatic ask goes only on HQ's word now that the organisation allows it, HQ
-            // silent postponing it, except in an unclaimed pool item, which no organisation owns.
-            // Under the loader its run asked HQ already: only the idle facts count.
-            allowed: drainAllowed({
-              automatic: input.automatic,
-              underLoader,
-              ask: Effect.all([
-                mateKey?.pooled ?? Effect.succeed(false),
-                policy?.ask ?? Effect.succeedNone,
-              ]).pipe(Effect.map(([pooled, value]) => automaticUpdateAllowed(pooled, value))),
-            }),
+            // Only the idle facts decide: the loader's run asked HQ's policy before it drained, and
+            // an operator's crossing is a person's word (design section 16: no policy as input).
             hold: engineDrain.hold,
             release: engineDrain.release,
             begin: (rpcAdmission?.begin ?? Effect.void).pipe(

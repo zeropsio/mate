@@ -179,8 +179,6 @@ import {
   type ZeropsUserId,
   zeropsUserIdOf,
 } from "@t3tools/contracts";
-import { MateAutoUpdatePolicy } from "./MateAutoUpdatePolicy.ts";
-import type { HqAutoUpdatePolicy } from "@t3tools/shared/mateAutoUpdatePolicy";
 import type { UsageLink } from "../usage/UsageLink.ts";
 import { makeUsageCapture } from "../usage/UsageCapture.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -322,7 +320,6 @@ interface InventorySource {
 
 interface ZeropsHqLinkOptions {
   /** Where the update drain asks HQ's policy: this link installs its ask from its welcome. */
-  readonly autoUpdatePolicy?: Pick<MateAutoUpdatePolicy["Service"], "open">;
   readonly health?: Stream.Stream<MateHealth>;
   readonly usage?: UsageLink;
   /** The HQ the Mate links to, as `https://host`. */
@@ -847,19 +844,6 @@ export const makeZeropsHqLink = (
       const messages = options.messages
         ? yield* options.messages.open(send, SubscriptionRef.get(up))
         : undefined;
-      let requestSerial = 0;
-      const policyRequests = new Map<string, Deferred.Deferred<HqAutoUpdatePolicy>>();
-      // HQ's policy asked now; none with no answer within the bound.
-      const askPolicy = Effect.gen(function* () {
-        const requestId = String(++requestSerial);
-        const answer = yield* Deferred.make<HqAutoUpdatePolicy>();
-        policyRequests.set(requestId, answer);
-        return yield* send({ type: "auto-update-policy", requestId }).pipe(
-          Effect.andThen(Deferred.await(answer)),
-          Effect.timeoutOption(HQ_AUTO_UPDATE_ASK_BUDGET),
-          Effect.ensuring(Effect.sync(() => policyRequests.delete(requestId))),
-        );
-      });
 
       const answered = yield* Deferred.make<void>();
       // HQ counts nothing the Mate says before it admitted the key with its welcome.
@@ -1068,12 +1052,9 @@ export const makeZeropsHqLink = (
         );
       const receive = (frame: KeyLinkDown): Effect.Effect<void> => {
         switch (frame.type) {
-          case "auto-update-policy": {
-            const answer = policyRequests.get(frame.requestId);
-            return answer === undefined
-              ? Effect.void
-              : Effect.asVoid(Deferred.succeed(answer, frame.policy));
-          }
+          // The Mate asks no policy since the cut (design section 16): an answer is ignored.
+          case "auto-update-policy":
+            return Effect.void;
           case "ping":
             return send({ type: "pong" }).pipe(Effect.andThen(usage?.ping ?? Effect.void));
           case "welcome":
@@ -1327,18 +1308,6 @@ export const makeZeropsHqLink = (
                   ]),
               keyRefusals,
               carrying,
-              // The update drain asks this link's HQ from its welcome until it ends.
-              ...(options.autoUpdatePolicy === undefined
-                ? []
-                : [
-                    onceAnswered(
-                      Effect.acquireUseRelease(
-                        options.autoUpdatePolicy.open(askPolicy),
-                        () => Effect.never,
-                        (uninstall) => uninstall,
-                      ),
-                    ),
-                  ]),
             ],
             { concurrency: "unbounded" },
           ).pipe(Effect.as(undefined)),
@@ -1506,7 +1475,6 @@ const LINK_STABLE_MS = 30_000;
  */
 export const HQ_TASK_HOLD = Duration.seconds(30);
 /** How long the policy question waits; past it the update is postponed. */
-const HQ_AUTO_UPDATE_ASK_BUDGET = Duration.seconds(5);
 
 /**
  * The link inside a Zerops container; elsewhere, none: the Mate is never linked. The overview is of the project at the workspace root (the threads the
@@ -1668,7 +1636,6 @@ export const layer = (
         messages: yield* ZeropsMateMessages,
         command: yield* makeLinkCommands,
         loaderWake: makeLoaderWake(yield* ProcessRunner.ProcessRunner),
-        autoUpdatePolicy: yield* MateAutoUpdatePolicy,
         attention: attention.changes,
         health: attention.healthChanges,
         inventory: {

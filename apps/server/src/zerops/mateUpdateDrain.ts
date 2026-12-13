@@ -35,7 +35,6 @@ function quietWaitMs(input: {
 }
 
 export interface DrainPorts {
-  readonly allowed: Effect.Effect<boolean>;
   /**
    * From the drain's start until it is called off: a turn the crew sends on its own waits, so a
    * Mate whose crew works finds a moment with no turn running. A turn running is never cut.
@@ -85,11 +84,10 @@ export function drainMateUpdate(
   const quietMs = Duration.toMillis(quiet);
   // When admission last closed onto work: the quiet wait starts over from there.
   let refusedAt: number | undefined;
-  /** Waits, admission open, until the Mate is idle and quiet; false when the policy says no. */
+  /** Waits, admission open, until the Mate is idle and quiet; false when the loader's drain answers busy at once. */
   const awaitQuiet = (facts: Effect.Effect<UpdateQuietFacts>) =>
     Effect.gen(function* () {
       while (true) {
-        if (!(yield* ports.allowed)) return false;
         const now = yield* Clock.currentTimeMillis;
         const read = yield* facts;
         if (!read.idle) {
@@ -116,14 +114,12 @@ export function drainMateUpdate(
     const wait = Effect.gen(function* () {
       while (true) {
         if (ports.quiet !== undefined && !(yield* awaitQuiet(ports.quiet))) return false;
-        if (!(yield* ports.allowed)) return false;
         yield* ports.begin;
         while (true) {
-          if (!(yield* ports.allowed)) return false;
           const facts = yield* ports.facts;
           if (facts.idle) {
             const settled = yield* ports.quiesce;
-            if (settled.idle && (yield* ports.allowed)) return true;
+            if (settled.idle) return true;
             yield* waitOn(settled);
           } else yield* waitOn(facts);
           if (ports.quiet !== undefined) {
@@ -185,46 +181,11 @@ export const awaitUpdateQuiet = (
     }
   });
 
-/** zcp's own prefix of a blocker an operator's forced update may pass (zcp `mate.Overridable`). */
-export type MateUpdateExitVerdict =
-  | { readonly exiting: true }
-  | { readonly exiting: false; readonly why: string };
-
-/**
- * zcp's fenced exit (zcp `docs/mate-contract.md`, The updater seam): it goes only on this boot's own id while the drain that
- * answered yes still holds, so a stale or early exit never cuts a turn. Once exiting, it stays so.
- */
-export function mateUpdateExitVerdict(input: {
-  readonly ownBootId: string;
-  readonly askedBootId: string;
-  readonly drainHeld: boolean;
-  readonly exiting: boolean;
-}): MateUpdateExitVerdict {
-  if (input.exiting) return { exiting: true };
-  if (input.askedBootId !== input.ownBootId)
-    return { exiting: false, why: `another boot: this server is ${input.ownBootId}` };
-  if (!input.drainHeld) return { exiting: false, why: "no drain holds admission closed" };
-  return { exiting: true };
-}
-
 /**
  * Every owner must affirm idle, including the completed native-close receipt. Each blocker is
  * named once, at its first place: the engine proof reads the pump twice and the drain's final
  * proof joins the engine's list again, and repeats would crowd zcp's capped deferral reason.
  */
-/**
- * Whether an update drain may go, before its idle facts: a person's update always may; an automatic
- * one on the organisation's word (`ask`), except under the release loader, whose run already asked
- * HQ's policy before it drains (design section 5, handover step 1), so only the idle facts count.
- */
-export function drainAllowed<E, R>(input: {
-  readonly automatic: boolean;
-  readonly underLoader: boolean;
-  readonly ask: Effect.Effect<boolean, E, R>;
-}): Effect.Effect<boolean, E, R> {
-  return input.automatic && !input.underLoader ? input.ask : Effect.succeed(true);
-}
-
 export function joinUpdateIdleFacts(...facts: ReadonlyArray<UpdateIdleFacts>): UpdateIdleFacts {
   return {
     idle: facts.every((fact) => fact.idle),
