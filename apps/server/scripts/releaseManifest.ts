@@ -12,6 +12,12 @@ import { DEFAULT_HQ_ORIGIN } from "../src/zerops/ZeropsEnvironment.ts";
  */
 export const RELEASE_PACKAGE_NAME = "zerops-mate";
 
+/**
+ * The release loader's contract this Mate speaks (design section 21, C12): 1 is the first a loader
+ * starts in a slot; a package without it is pre-loader and never started there.
+ */
+export const MATE_LOADER_CONTRACT = 1;
+
 /** The fields of `apps/server/package.json` the release manifest is built from. */
 export interface ReleaseManifestSource {
   readonly repository: { readonly type: string; readonly url: string; readonly directory: string };
@@ -36,7 +42,7 @@ export interface ReleaseManifest {
    * default of its own: the HQ the server links to unless `T3CODE_ZEROPS_HQ_ORIGIN` names another
    * (spec-mate §3.5).
    */
-  readonly mate: { readonly hqOrigin: string };
+  readonly mate: { readonly hqOrigin: string; readonly contract: number };
 }
 
 /**
@@ -81,7 +87,7 @@ export function buildReleaseManifest(input: {
     engines: input.serverPackageJson.engines,
     files: input.serverPackageJson.files,
     dependencies,
-    mate: { hqOrigin: DEFAULT_HQ_ORIGIN },
+    mate: { hqOrigin: DEFAULT_HQ_ORIGIN, contract: MATE_LOADER_CONTRACT },
   };
 }
 

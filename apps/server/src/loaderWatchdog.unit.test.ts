@@ -3,8 +3,8 @@ import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { expect, it } from "@effect/vitest";
 
-import { feedLoaderWatchdog } from "./LoaderWatchdog.ts";
-import { whileWatchdogExtends } from "./UpdateCandidate.ts";
+import { feedLoaderWatchdog } from "./update/LoaderWatchdog.ts";
+import { whileWatchdogExtends } from "./update/UpdateCandidate.ts";
 
 // witness: apps/server/src/update/LoaderWatchdog.ts | export const watchdogByte = (): "E" | "." => (isWatchdogExtending() ? "E" : "."); → export const watchdogByte = (): "E" | "." => ".";
 it.effect(
