@@ -358,7 +358,7 @@ export function isTerminalCopyShortcut(
 ) {
   const keys = resolveEventKeys(event);
   if (keys.has("insert") && !isMacPlatform(platform)) {
-    return event.ctrlKey && !event.shiftKey && !event.metaKey;
+    return event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey;
   }
   if (!keys.has("c")) return false;
   return isMacPlatform(platform) ? event.metaKey : event.ctrlKey;
@@ -1216,6 +1216,20 @@ export class GhosttyTerminalSurface {
           });
         }
       }
+      this.suppressedKeyCodes.add(event.code);
+      return;
+    }
+    // A copy-only chord with nothing selected copies nothing and must not reach the shell as an
+    // escape code. A plain Ctrl+C off macOS is not one: it stays SIGINT.
+    const mac = isMacPlatform(navigator.platform);
+    const primaryModifier = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+    const copyChord =
+      primaryModifier &&
+      !event.altKey &&
+      (mac ? !event.shiftKey : event.shiftKey || event.key.toLowerCase() === "insert");
+    if (copyChord && isTerminalCopyShortcut(event)) {
+      event.preventDefault();
+      event.stopPropagation();
       this.suppressedKeyCodes.add(event.code);
       return;
     }
