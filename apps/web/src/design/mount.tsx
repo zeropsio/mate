@@ -3,6 +3,7 @@ import {
   accountReadsAtom,
   agentUsage,
   makeAccountStore,
+  makeMateImages,
   mateFeedReadsAtom,
   platformMembership,
   shownHqAppChangesAtom,
@@ -41,11 +42,15 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ClientSettingsPatch } from "@t3tools/contracts/settings";
 import type { ComponentProps, ComponentType, CSSProperties, ReactElement } from "react";
 
 import { ChevronRightIcon } from "lucide-react";
 
+import { MateImagesContext } from "~/assets/MateImages";
+import { imagePresentationsOf } from "~/assets/imagePresentation";
+import { useExpressOpen } from "~/components/express/expressOpen";
 import { RightPanelPage } from "~/components/RightPanelPage";
 import { Button } from "~/components/ui/button";
 import { PreviewPanelShell } from "~/components/RightPanelShell";
@@ -53,6 +58,7 @@ import { TEXT_EDGE } from "~/components/chat/runTray";
 import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
 import { StatusPage } from "~/components/ui/status-page";
 import { ToastProvider } from "~/components/ui/toast";
+import { useUpdateClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { deriveTimelineEntries, deriveWorkLogEntries } from "~/session-logic";
 import { harnessRunCards, type HarnessTimeline } from "~/components/chat/__fixtures__/runCards";
@@ -160,6 +166,15 @@ export interface FlowEvidence {
   }>;
   /** The application the person pressed Add a Mate on. */
   readonly addMateTo?: string;
+  /**
+   * A Mate's pictures, drawn instead of read from its container: by the path a conversation names
+   * (a picture ask's) or a sent picture's attachment id, the SVG each is drawn from.
+   */
+  readonly pictures?: Readonly<Record<string, string>>;
+  /** The person's settings on this device, as Settings holds them (its Labs switches). */
+  readonly clientSettings?: ClientSettingsPatch;
+  /** The picture ask's step open in Adobe Express, its card saying so (`useExpressOpen`). */
+  readonly expressWorking?: { readonly key: string; readonly step: number };
   /**
    * Reads that land after the first frame, each at its own time from the mount, as a cold load
    * meets them. What is listed here is absent from the first frame.
@@ -378,6 +393,8 @@ export const kitExecutors: AccountOperationExecutors = {
 function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement {
   const { addMateTo, arrivals = [], atomSeeds, viewer, running } = evidence;
   if (addMateTo !== undefined) useNewMateDialog.getState().ask(addMateTo);
+  // Every state says what is open in Express, so a state swapped in place never keeps another's.
+  useExpressOpen.getState().work(evidence.expressWorking ?? null);
   const candidates =
     atomSeeds?.candidates ??
     (arrivals.some((arrival) => arrival.candidates !== undefined) ? UNREAD_CANDIDATES : undefined);
@@ -402,6 +419,8 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
   const registry = AtomRegistry.make({ initialValues: seeds });
   const store = makeAccountStore(registry);
   const operations = accountOperations(store, registry, kitExecutors);
+  const pictures =
+    evidence.pictures === undefined ? null : drawnMateImages(store, evidence.pictures);
   let account: AccountData | null = null;
   if (evidence.account !== undefined) {
     const { orgId, commits, recoveryInvocations, usageReport, usageAtMs } = evidence.account;
@@ -491,7 +510,13 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
                   seeds={atomSeeds?.stopServices}
                   store={store}
                 >
-                  {view}
+                  <ClientSettingsSeed settings={evidence.clientSettings}>
+                    {pictures === null ? (
+                      view
+                    ) : (
+                      <MateImagesContext value={pictures}>{view}</MateImagesContext>
+                    )}
+                  </ClientSettingsSeed>
                 </FixtureArrivals>
               </RunningNowFixture>
             </AccountOperationsContext>
@@ -500,6 +525,47 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
       </ZeropsSessionContext>
     </RegistryContext>
   );
+}
+
+/** A Mate's pictures from their drawings (`FlowEvidence.pictures`), as its container would serve them. */
+function drawnMateImages(store: AccountStore, pictures: Readonly<Record<string, string>>) {
+  const images = makeMateImages({
+    store,
+    wire: {
+      read: (key) => {
+        const id =
+          key.resource._tag === "media-file"
+            ? key.resource.path
+            : key.resource._tag === "attachment"
+              ? key.resource.attachmentId
+              : undefined;
+        const svg = id === undefined ? undefined : pictures[id];
+        return svg === undefined || id === undefined
+          ? Effect.fail({ outcome: "definitive-refusal", message: "Image unavailable" } as const)
+          : Effect.succeed({ blob: new Blob([svg], { type: "image/svg+xml" }), digest: id });
+      },
+      repair: () => Effect.void,
+    },
+  });
+  return { store, images, presentations: imagePresentationsOf(store) };
+}
+
+/** The device's settings a state names, held before its view first draws. */
+function ClientSettingsSeed({
+  settings,
+  children,
+}: {
+  readonly settings: ClientSettingsPatch | undefined;
+  readonly children: ReactElement;
+}) {
+  const update = useUpdateClientSettings();
+  const [held, hold] = useState(settings === undefined);
+  useLayoutEffect(() => {
+    if (settings === undefined) return;
+    update(settings);
+    hold(true);
+  }, [settings, update]);
+  return held ? children : null;
 }
 
 function withRouter(view: ReactElement, route: FlowRoute | undefined): ReactElement {
