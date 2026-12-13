@@ -421,6 +421,7 @@ const ROW_STATE: Readonly<Record<PipelineTone, Pick<BatchServiceRow, "state" | "
   finished: { state: "done", stateLabel: "Deployed" },
   failed: { state: "failed", stateLabel: "Failed" },
   cancelled: { state: "cancelled", stateLabel: "Cancelled" },
+  unknown: { state: "waiting", stateLabel: "Unknown" },
 };
 
 /**

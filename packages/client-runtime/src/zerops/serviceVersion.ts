@@ -1,3 +1,5 @@
+import type { AppVersionStatus } from "./platformStatus.ts";
+
 // What a service runs and where an app version came from, as values: the data layer's `serviceRuns`
 // and `versionSource` projections derive them.
 
@@ -30,7 +32,7 @@ export interface VersionValue {
   readonly id: string;
   readonly projectId: string;
   readonly serviceId: string;
-  readonly status: string;
+  readonly status: AppVersionStatus;
   /** `GIT`, `CLI`, or `NONE` on a runtime nothing was ever deployed to; `null` where unstated. */
   readonly source: string | null;
 }

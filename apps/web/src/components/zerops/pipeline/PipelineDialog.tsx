@@ -161,6 +161,7 @@ const TONE: Readonly<Record<PipelineTone, BadgeTone>> = {
   finished: "success",
   failed: "danger",
   cancelled: "neutral",
+  unknown: "neutral",
 };
 
 function PipelineBody({
@@ -247,7 +248,11 @@ function PipelineBody({
         </div>
       </DialogPanel>
       <DialogFooter>
-        <CancelBuildControl pipeline={pipeline} process={view.process} />
+        <CancelBuildControl
+          cancelable={view.cancelable}
+          pipeline={pipeline}
+          process={view.process}
+        />
         <Button
           render={
             <a
@@ -265,17 +270,16 @@ function PipelineBody({
   );
 }
 
-/** Statuses a build can still be cancelled in: the GUI offers Cancel build in these alone. */
-const CANCELABLE: ReadonlySet<string> = new Set(["UPLOADING", "WAITING_TO_BUILD", "BUILDING"]);
-
 /**
  * Cancel build, while the build has not ended and the viewer's role operates the project. It says
  * it is cancelling from the press until the build's process says canceled, and why Zerops refused.
  */
 function CancelBuildControl({
+  cancelable,
   pipeline,
   process,
 }: {
+  readonly cancelable: boolean;
   readonly pipeline: PipelineValue;
   readonly process: ActivityProcess | undefined;
 }): JSX.Element | null {
@@ -285,9 +289,8 @@ function CancelBuildControl({
     appVersionId: pipeline.id,
     processId: process?.id ?? null,
   });
-  const status = process?.appVersion?.status ?? pipeline.status;
   const canceling = cancelling || process?.status === "CANCELING";
-  if (!offers.cancelBuild || (!CANCELABLE.has(status) && !canceling)) return null;
+  if (!offers.cancelBuild || (!cancelable && !canceling)) return null;
   return (
     <div className="mr-auto flex min-w-0 items-center gap-3">
       <Button disabled={canceling} onClick={() => void cancel()} variant="destructive-ghost">

@@ -8,6 +8,7 @@
  *
  * @module data/families/version
  */
+import { appVersionStatusOf } from "../../zerops/platformStatus.ts";
 import type { ScopeKey } from "../model.ts";
 import type { FamilySpec, ScopeOwner } from "./spec.ts";
 import type { VersionValue } from "../../zerops/serviceVersion.ts";
@@ -33,7 +34,7 @@ function readVersion(raw: unknown): VersionValue | null {
   const serviceId = text(row.serviceStackId);
   const status = text(row.status);
   if (id === null || projectId === null || serviceId === null || status === null) return null;
-  return { id, projectId, serviceId, status, source: text(row.source) };
+  return { id, projectId, serviceId, status: appVersionStatusOf(status), source: text(row.source) };
 }
 
 const organization = (orgId: string) => ({ name: "clientId", operator: "eq", value: orgId });

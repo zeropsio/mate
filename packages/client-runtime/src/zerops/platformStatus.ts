@@ -140,6 +140,20 @@ export function appVersionStatusOf(word: string): AppVersionStatus {
   return APP_VERSION_SET.has(word) ? (word as AppVersionStatusWord) : { unknown: word };
 }
 
+const APP_VERSION_RUNNING: ReadonlySet<AppVersionStatus> = new Set([
+  "UPLOADING",
+  "WAITING_TO_BUILD",
+  "BUILDING",
+  "PREPARING_RUNTIME",
+  "WAITING_TO_DEPLOY",
+  "DEPLOYING",
+]);
+
+/** Whether a version's pipeline still runs, on a word that says so; an unknown word does not. */
+export function appVersionRunning(status: AppVersionStatus): boolean {
+  return APP_VERSION_RUNNING.has(status);
+}
+
 /** A status of any kind this module decodes. */
 export type PlatformStatusOfAnyKind =
   | ServiceStatus
@@ -233,10 +247,10 @@ export function serviceStatusIn(
 
 /** Whether two reads say the same word: an unknown word equals the same unknown word. */
 export function sameStatus(
-  left: ServiceStatus | ProjectStatus | null,
-  right: ServiceStatus | ProjectStatus | null,
+  left: PlatformStatusOfAnyKind | null,
+  right: PlatformStatusOfAnyKind | null,
 ): boolean {
-  const word = (status: ServiceStatus | ProjectStatus | null) =>
+  const word = (status: PlatformStatusOfAnyKind | null) =>
     status === null || typeof status === "string" ? status : `?${status.unknown}`;
   return word(left) === word(right);
 }

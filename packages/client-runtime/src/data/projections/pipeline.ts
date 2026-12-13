@@ -6,6 +6,7 @@
  * @module data/projections/pipeline
  */
 import { pipelineScope, type PipelineValue } from "../families/pipeline.ts";
+import type { AppVersionStatus } from "../../zerops/platformStatus.ts";
 import type { Projection } from "../store.ts";
 import { streamTrouble } from "../streamMachine.ts";
 import { sameValue } from "./equal.ts";
@@ -38,3 +39,15 @@ export const pipelineRead: Projection<
   },
   equals: sameValue,
 };
+
+/** Statuses a build can still be cancelled in: the GUI offers Cancel build in these alone. */
+const CANCELABLE: ReadonlySet<AppVersionStatus> = new Set([
+  "UPLOADING",
+  "WAITING_TO_BUILD",
+  "BUILDING",
+]);
+
+/** Whether Zerops still lets this pipeline's build be cancelled; a word this build does not know does not. */
+export function buildCancelable(status: AppVersionStatus): boolean {
+  return CANCELABLE.has(status);
+}

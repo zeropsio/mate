@@ -5,6 +5,8 @@
  * read by: the build's, the runtime prepare's, and, for a deploy that failed, the service's own
  * around the failure. A log is read only while the dialog shows it (`PipelineViewer`).
  */
+import { appVersionRunning } from "@t3tools/client-runtime/zerops/platformStatus";
+import { buildCancelable } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import {
   listedProjectAtom,
@@ -63,6 +65,8 @@ export interface PipelineView {
   readonly readout: PipelineReadout | undefined;
   /** The pipeline runs: its steps tick, and the running step's log streams. */
   readonly live: boolean;
+  /** Zerops still lets the build be cancelled: its version (as its process last read it) is uploading, waiting to build or building. */
+  readonly cancelable: boolean;
   readonly logs: Readonly<Partial<Record<PipelineLogKind, PipelineLog>>>;
   /** The log that tells most now: the running step's, else the failed step's, else the build's. */
   readonly telling: PipelineLogKind | null;
@@ -103,7 +107,7 @@ export function usePipeline(versionId: string, orgId: string | null): PipelineVi
       : { ...carried, name: ran.name };
   const running =
     process === undefined
-      ? pipeline !== null && !SETTLED.has(pipeline.status)
+      ? pipeline !== null && appVersionRunning(pipeline.status)
       : process.status === "RUNNING" || process.status === "PENDING";
   const live =
     appVersion !== undefined &&
@@ -137,6 +141,8 @@ export function usePipeline(versionId: string, orgId: string | null): PipelineVi
     process,
     readout,
     live,
+    cancelable:
+      pipeline !== null && buildCancelable(process?.appVersion?.status ?? pipeline.status),
     logs,
     telling: tellingLog(readout, logs),
     again: () => retryDetail?.({ family: "pipeline", ownerId: versionId }),
@@ -210,14 +216,3 @@ function tellingLog(
 
 /** The processes that run a pipeline (the GUI's pipeline history lists these alone). */
 const PIPELINE_ACTIONS: ReadonlySet<string> = new Set(["stack.build", "stack.deploy"]);
-
-/** Statuses a version stays in once its pipeline ended. */
-const SETTLED: ReadonlySet<string> = new Set([
-  "ACTIVE",
-  "BACKUP",
-  "BUILD_FAILED",
-  "DEPLOY_FAILED",
-  "PREPARING_RUNTIME_FAILED",
-  "BUILD_VALIDATION_FAILED",
-  "CANCELLED",
-]);

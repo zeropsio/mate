@@ -17,6 +17,7 @@
  * Pure: every duration is measured against the `nowMs` it is read with — the
  * render clock — never against the moment the app version was read.
  */
+import { platformLabel, type AppVersionStatus } from "../platformStatus.ts";
 import type { ActivityAppVersion } from "./dto.ts";
 import { type PipelineState, type PipelineStepStatus, getPipelineState } from "./pipelineState.ts";
 
@@ -29,12 +30,18 @@ export type PipelineStepLabel =
   | "Prepare runtime"
   | "Deploy";
 
-export type PipelineTone = "waiting" | "running" | "finished" | "failed" | "cancelled";
+export type PipelineTone = "waiting" | "running" | "finished" | "failed" | "cancelled" | "unknown";
 
 /** The pipeline as one word, in the GUI's words. */
 export interface PipelineHeadline {
   readonly tone: PipelineTone;
-  readonly word: "Waiting to run" | "Running" | "Finished" | "Failed" | "Cancelled";
+  readonly word:
+    | "Waiting to run"
+    | "Running"
+    | "Finished"
+    | "Failed"
+    | "Cancelled"
+    | `unknown · ${string}`;
 }
 
 type PipelineOverallLabel = "Running for" | "Finished in" | "Failed after" | "Cancelled after";
@@ -306,7 +313,7 @@ function overallLine(appVersion: ActivityAppVersion, nowMs: number): PipelineOve
       };
 }
 
-const FAILED_STATUSES: ReadonlySet<string> = new Set([
+const FAILED_STATUSES: ReadonlySet<AppVersionStatus> = new Set([
   "BUILD_VALIDATION_FAILED",
   "BUILD_FAILED",
   "DEPLOY_FAILED",
@@ -325,6 +332,10 @@ function headline(state: PipelineState, appVersion: ActivityAppVersion): Pipelin
   }
   if (appVersion.status !== undefined && FAILED_STATUSES.has(appVersion.status)) {
     return { tone: "failed", word: "Failed" };
+  }
+  // A word this build does not know concludes nothing: not finished, not running.
+  if (appVersion.status !== undefined && typeof appVersion.status !== "string") {
+    return { tone: "unknown", word: `unknown · pipeline ${platformLabel(appVersion.status)}` };
   }
   if (
     state.INIT_BUILD_CONTAINER === "running" ||

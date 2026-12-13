@@ -1,4 +1,5 @@
 /** The latest container setup attempt, and a reason grounded in its result and log. */
+import type { AppVersionStatus } from "../../zerops/platformStatus.ts";
 import type { ActivityProcess } from "../../zerops/activity/dto.ts";
 import type { BuildLogQuery } from "../../zerops/activity/buildLog.ts";
 
@@ -9,7 +10,7 @@ const SETUP_ACTIONS = new Set([
   "stack.build",
   "stack.deploy",
 ]);
-const FAILED_VERSIONS = new Set([
+const FAILED_VERSIONS: ReadonlySet<AppVersionStatus> = new Set([
   "BUILD_VALIDATION_FAILED",
   "BUILD_FAILED",
   "PREPARING_RUNTIME_FAILED",
@@ -32,7 +33,9 @@ export function failedSetupProcess(
   if (
     latest.status === "FAILED" ||
     latest.status === "CANCELED" ||
-    (latest.status === "FINISHED" && FAILED_VERSIONS.has(latest.appVersion?.status ?? ""))
+    (latest.status === "FINISHED" &&
+      latest.appVersion?.status !== undefined &&
+      FAILED_VERSIONS.has(latest.appVersion.status))
   )
     return latest;
   return undefined;

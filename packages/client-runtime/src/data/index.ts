@@ -199,7 +199,7 @@ export {
 export { addressControlOf } from "./operations/addressWrites.ts";
 export { type BillingTone, type OrganizationBilling } from "./projections/billing.ts";
 export { type PipelineValue } from "./families/pipeline.ts";
-export { type PipelineRead } from "./projections/pipeline.ts";
+export { buildCancelable, type PipelineRead } from "./projections/pipeline.ts";
 export { dayIn, spendMonthStart, type SpendDay } from "./families/projectSpend.ts";
 export {
   automatedMonthQuery,

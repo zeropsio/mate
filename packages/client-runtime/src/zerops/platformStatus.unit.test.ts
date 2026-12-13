@@ -1,8 +1,12 @@
 import { restartWay } from "../data/operations/mateRestart.ts";
 import { expect, it } from "vite-plus/test";
 
+import { buildCancelable } from "../data/projections/pipeline.ts";
+import { readPipeline } from "./activity/pipelineReadout.ts";
 import { processStep } from "./operations/phrases.ts";
 import {
+  appVersionRunning,
+  appVersionStatusOf,
   platformLabel,
   platformTone,
   platformWord,
@@ -91,4 +95,44 @@ it("ZV-PROCESSWORDS: Every process status the platform's SDK lists is either run
   expect(processStep("CANCELED").word).toBe("Cancelled");
   expect(`ended ${platformWord(added)}`).toBe("ended PAUSED");
   expect(platformWord(serviceStatusOf("STOPPED"))).toBe("STOPPED");
+});
+
+// witness: packages/client-runtime/src/zerops/activity/pipelineReadout.ts | if (appVersion.status !== undefined && typeof appVersion.status !== "string") { → if (false) {
+it("ZV-VERSIONWORDS: Every app-version status the platform's SDK lists reads as its own word; a pipeline runs only on a word that says so and can be cancelled only while uploading, waiting to build or building; a word Zerops adds neither runs nor can be cancelled, and its pipeline reads unknown with the word kept, never Finished; breaks: a version in a new status shows its pipeline Finished, ticks a clock, or offers Cancel build", () => {
+  const words = [
+    "UPLOADING",
+    "WAITING_TO_BUILD",
+    "BUILDING",
+    "BUILD_FAILED",
+    "BUILD_VALIDATION_FAILED",
+    "PREPARING_RUNTIME",
+    "PREPARING_RUNTIME_FAILED",
+    "WAITING_TO_DEPLOY",
+    "DEPLOYING",
+    "DEPLOY_FAILED",
+    "ACTIVE",
+    "BACKUP",
+    "CANCELLED",
+  ];
+  for (const word of words) expect(appVersionStatusOf(word)).toBe(word);
+  expect(words.filter((word) => appVersionRunning(appVersionStatusOf(word)))).toEqual([
+    "UPLOADING",
+    "WAITING_TO_BUILD",
+    "BUILDING",
+    "PREPARING_RUNTIME",
+    "WAITING_TO_DEPLOY",
+    "DEPLOYING",
+  ]);
+  expect(words.filter((word) => buildCancelable(appVersionStatusOf(word)))).toEqual([
+    "UPLOADING",
+    "WAITING_TO_BUILD",
+    "BUILDING",
+  ]);
+  const added = appVersionStatusOf("PAUSED");
+  expect([appVersionRunning(added), buildCancelable(added)]).toEqual([false, false]);
+  expect(readPipeline({ id: "v1", status: added }, { nowMs: 0 }).status).toEqual({
+    tone: "unknown",
+    word: "unknown · pipeline PAUSED",
+  });
+  expect(readPipeline({ id: "v1", status: "ACTIVE" }, { nowMs: 0 }).status.tone).toBe("finished");
 });

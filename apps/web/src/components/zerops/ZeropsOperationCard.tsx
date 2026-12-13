@@ -282,6 +282,7 @@ const PIPELINE_DOT_TONE: Readonly<Record<PipelineTone, ServiceStatusToneId>> = {
   finished: "ok",
   failed: "failed",
   cancelled: "off",
+  unknown: "off",
 };
 
 /** The operation's own time in the card's one format: to now while it runs, else to its result. */

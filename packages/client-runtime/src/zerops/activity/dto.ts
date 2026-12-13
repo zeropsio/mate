@@ -11,7 +11,12 @@
  * identifying field is dropped rather than corrupting the read around it
  * (§7 edge 17).
  */
-import { processStatusOf, type ProcessStatus } from "../platformStatus.ts";
+import {
+  appVersionStatusOf,
+  processStatusOf,
+  type AppVersionStatus,
+  type ProcessStatus,
+} from "../platformStatus.ts";
 import { maskSecrets } from "@t3tools/shared/messagePreview";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -93,8 +98,8 @@ export interface ActivityAppVersion {
   readonly id?: string;
   /** The name the deploy was given — the commit sha on a Mate's deploys. */
   readonly name?: string;
-  /** One of the `AppVersionStatusEnum` values, e.g. `BUILDING`, `WAITING_TO_DEPLOY`. */
-  readonly status?: string;
+  /** Its `AppVersionStatusEnum` word, e.g. `BUILDING`, `WAITING_TO_DEPLOY`, or unknown. */
+  readonly status?: AppVersionStatus;
   /** When the version was created. */
   readonly created?: string;
   /** Where the version came from: `CLI`, `GUI`, `GITHUB`, `GITLAB` or `GIT`. */
@@ -233,8 +238,10 @@ export function readActivityAppVersion(value: unknown): ActivityAppVersion | und
   }
   const build = readRecord(record.build);
   const prepareCustomRuntime = readRecord(record.prepareCustomRuntime);
+  const { status, ...fields } = readStringFields(record, APP_VERSION_FIELDS);
   return {
-    ...readStringFields(record, APP_VERSION_FIELDS),
+    ...fields,
+    ...(status === undefined ? {} : { status: appVersionStatusOf(status) }),
     ...(build === undefined ? {} : { build: readStringFields(build, BUILD_FIELDS) }),
     ...(prepareCustomRuntime === undefined
       ? {}

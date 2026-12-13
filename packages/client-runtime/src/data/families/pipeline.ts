@@ -10,6 +10,11 @@
  *
  * @module data/families/pipeline
  */
+import {
+  appVersionStatusOf,
+  sameStatus,
+  type AppVersionStatus,
+} from "../../zerops/platformStatus.ts";
 import { readActivityAppVersion, type ActivityAppVersion } from "../../zerops/activity/dto.ts";
 import type { ScopeKey } from "../model.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
@@ -34,8 +39,8 @@ export interface PipelineValue {
   readonly organizationId: string;
   readonly projectId: string;
   readonly serviceId: string;
-  /** One of the platform's `AppVersionStatusEnum` values as this read found it. */
-  readonly status: string;
+  /** Its `AppVersionStatusEnum` word as this read found it, or unknown. */
+  readonly status: AppVersionStatus;
   readonly created: string | null;
   /** `CLI`, `GUI`, `GITHUB`, `GITLAB` or `GIT`; `null` where unstated. */
   readonly source: string | null;
@@ -115,7 +120,7 @@ function readPipelineRow(raw: unknown): PipelineValue | null {
     organizationId,
     projectId,
     serviceId,
-    status,
+    status: appVersionStatusOf(status),
     created: text(raw.created),
     source: text(raw.source),
     startedBy: readStarter(raw.createdByUser),
@@ -137,7 +142,7 @@ export const pipelineFamily: FamilySpec<"pipeline"> = {
     refreshOn: ({ ownerId }, row, previous) => {
       if (row.family !== "version" || row.id !== ownerId) return false;
       const held = previous.fact("pipeline", ownerId);
-      return held.kind !== "known" || held.value.status !== row.value.status;
+      return held.kind !== "known" || !sameStatus(held.value.status, row.value.status);
     },
   },
 };
