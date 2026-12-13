@@ -3395,6 +3395,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   <ComposerCommandMenuLayer anchor={composerMenuAnchor} canOverflowTop>
                     <ComposerStashMenu
                       entries={stashQueue}
+                      composerFormRef={composerFormRef}
                       onRestore={restoreStashEntry}
                       onDelete={deleteStashEntry}
                       onClose={() => setIsStashMenuOpen(false)}

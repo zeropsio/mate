@@ -2,7 +2,7 @@ import { oneOrMany } from "@t3tools/shared/listWords";
 import { cn } from "~/lib/utils";
 import { COMPOSER_ATTACHED_OUTLINE, COMPOSER_ATTACHED_RAISED } from "./composerAttached";
 import { XIcon } from "lucide-react";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, type RefObject, useEffect, useRef, useState } from "react";
 
 import { agoWords } from "@t3tools/shared/timeWords";
 import { stripInlinePicturePlaceholders } from "../../lib/composerPictures";
@@ -11,6 +11,28 @@ import { Command, CommandGroup, CommandItem, CommandList } from "../ui/command";
 import { Button } from "../ui/button";
 
 const SNIPPET_MAX_CHARS = 90;
+
+/**
+ * A stash action can close the menu while its key is still held: the key's repeats, which would
+ * then send the restored prompt (Enter) or delete in the composer (⌘⌫), are swallowed until it
+ * is let go. A fresh press or the window losing focus ends it too, should a keyup never come.
+ */
+function suppressHeldKey(key: "Backspace" | "Enter") {
+  const held = new AbortController();
+  const capture = { capture: true, signal: held.signal };
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key !== key) return;
+    if (event.type === "keyup" || !event.repeat) {
+      held.abort();
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  window.addEventListener("keydown", onKey, capture);
+  window.addEventListener("keyup", onKey, capture);
+  window.addEventListener("blur", () => held.abort(), { signal: held.signal });
+}
 
 /** Images that did not make it into the entry, whatever the reason. */
 function missingImageCount(entry: PromptStashEntry): number {
@@ -34,11 +56,13 @@ function stashEntrySnippet(entry: PromptStashEntry): string {
  */
 export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
   entries: ReadonlyArray<PromptStashEntry>;
+  /** The composer whose text field shares the menu's keys. */
+  composerFormRef: RefObject<HTMLFormElement | null>;
   onRestore: (entry: PromptStashEntry) => void;
   onDelete: (entry: PromptStashEntry) => void;
   onClose: () => void;
 }) {
-  const { entries, onRestore, onDelete, onClose } = props;
+  const { entries, composerFormRef, onRestore, onDelete, onClose } = props;
   const drawerRef = useRef<HTMLDivElement>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(entries[0]?.id ?? null);
 
@@ -69,6 +93,20 @@ export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
+      // A key that confirms an input method's candidate is the method's own.
+      if (event.isComposing || event.keyCode === 229) return;
+      // The menu's keys come from the composer's text field, the drawer, the stash badge or no
+      // focus at all: Enter on Send, Stop or the model picker stays theirs.
+      const target = event.target;
+      if (
+        !(target instanceof Node) ||
+        (target !== document.body &&
+          !(target instanceof Element && target.closest('[data-prompt-stash-badge="true"]')) &&
+          !drawerRef.current?.contains(target) &&
+          !composerFormRef.current?.querySelector('[role="textbox"]')?.contains(target))
+      ) {
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -77,6 +115,8 @@ export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
       }
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         if (entries.length === 0) return;
+        // Shift+Arrow selects text in the composer; a modified arrow is never the menu's.
+        if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return;
         event.preventDefault();
         event.stopPropagation();
         const currentIndex = entries.findIndex((entry) => entry.id === highlightedId);
@@ -87,27 +127,45 @@ export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
         return;
       }
       if (event.key === "Enter") {
-        // A focused control inside the row (the delete button) owns its own
-        // activation; swallowing Enter here would restore instead of delete.
-        if (event.target instanceof HTMLElement && event.target.closest("button[aria-label]")) {
+        // ⇧↵ and ⌘↵ are the composer's (a new line, a send), never a restore.
+        if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return;
+        // A focused control inside a row (the delete button) owns its own activation; the
+        // stash badge outside the drawer does not, so Enter there restores the highlighted row.
+        const drawer = drawerRef.current;
+        if (
+          event.target instanceof Element &&
+          drawer?.contains(event.target) &&
+          event.target.closest("button[aria-label]")
+        ) {
           return;
         }
         if (!highlightedEntry) return;
         event.preventDefault();
         event.stopPropagation();
+        if (event.repeat) return;
+        suppressHeldKey("Enter");
         onRestore(highlightedEntry);
         return;
       }
-      if (event.key === "Backspace" && (event.metaKey || event.ctrlKey)) {
+      if (
+        event.key === "Backspace" &&
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey &&
+        !event.altKey
+      ) {
         if (!highlightedEntry) return;
         event.preventDefault();
         event.stopPropagation();
-        onDelete(highlightedEntry);
+        // A held ⌘⌫ deletes one prompt: there is no undo for the rest.
+        if (!event.repeat) {
+          suppressHeldKey("Backspace");
+          onDelete(highlightedEntry);
+        }
       }
     };
     window.addEventListener("keydown", handler, true);
     return () => window.removeEventListener("keydown", handler, true);
-  }, [entries, highlightedEntry, highlightedId, onClose, onDelete, onRestore]);
+  }, [composerFormRef, entries, highlightedEntry, highlightedId, onClose, onDelete, onRestore]);
 
   return (
     <Command autoHighlight={false} mode="none">
