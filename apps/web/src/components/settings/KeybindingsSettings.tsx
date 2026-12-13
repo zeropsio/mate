@@ -1124,8 +1124,9 @@ export function KeybindingsSettingsPanel() {
     })();
   }, [keybindingsConfigPath, openInPreferredEditor]);
 
+  // Only the new keybinding row's own save closes it; saving another row keeps its draft.
   const saveKeybinding = useCallback(
-    (input: ServerUpsertKeybindingInput) => {
+    (input: ServerUpsertKeybindingInput, closesNewRow = false) => {
       if (!primaryEnvironment) return;
       setSavingCommand(input.command);
       const payload: ServerUpsertKeybindingInput = {
@@ -1141,7 +1142,7 @@ export function KeybindingsSettingsPanel() {
         });
         setSavingCommand(null);
         if (result._tag === "Success") {
-          setIsAddingBinding(false);
+          if (closesNewRow) setIsAddingBinding(false);
           return;
         }
         if (!isAtomCommandInterrupted(result)) {
@@ -1285,7 +1286,7 @@ export function KeybindingsSettingsPanel() {
                 allRows={rows}
                 variables={whenVariables}
                 isSaving={savingCommand !== null}
-                onSave={saveKeybinding}
+                onSave={(input) => saveKeybinding(input, true)}
                 onCancel={() => setIsAddingBinding(false)}
               />
             ) : null}
