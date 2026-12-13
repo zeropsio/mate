@@ -168,7 +168,7 @@ it("ZV397: A Codex call's tool item arguments are its input, as a Claude call's 
   expect(changeRefusalNotice(refusedChangeOfCall(call!)!).title).toBe("Open limit reached");
 });
 
-// witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (!branch) return changes.size === 1 ? changes.values().next().value?.latest : undefined; → if (!branch) return undefined;
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (!branch) return changes.size === 1 ? changes.values().next().value : undefined; → if (!branch) return undefined;
 it("ZV246: A later handover settles a draft refusal in the same turn when its service or branch identifies the change, or it had neither and the turn names one change. Other and ambiguous refusals stay visible.", () => {
   const branch = "home-thanks-line";
   const reason = "No working copy was found.";
@@ -379,4 +379,42 @@ it("ZV376: A draft refused by HQ's open limit says the Mate's open drafts fill t
     expect(notice).toEqual(expected);
     expect(Object.values(notice).join(" ")).not.toContain("Nothing was opened");
   }
+});
+
+// witness: packages/client-runtime/src/zerops/model/operations.ts | const work = refused.work ?? handed?.change; → const work = refused.work;
+it("ZV-REFUSEDDRAFT: A Draft's failed description that names no Draft is about the one its turn handed over before it, so the notice ends when that Draft merges or is dropped; breaks: a dropped Draft's Draft needs attention stays in its conversation for good", () => {
+  const opened: ZeropsCall = {
+    ...callEntry(
+      "open",
+      "open-change",
+      "completed",
+      JSON.stringify({
+        pullRequest: 40,
+        pullRequestUrl: "https://hq.example.invalid/changes/app-1/40",
+        service: "apppool-3",
+        branch: "guestbook-og",
+        created: true,
+      }),
+    ).call,
+    input: { action: "open-change", service: "apppool-3" },
+  };
+  const failed: ZeropsCall = {
+    ...callEntry(
+      "describe",
+      "describe-change",
+      "failed",
+      JSON.stringify({ code: "PREREQUISITE_MISSING", error: "Readiness could not be read." }),
+    ).call,
+    input: { action: "describe-change", service: "apppool-3" },
+    startedAt: "2026-11-27T22:32:00.000Z",
+  };
+  const refusals = (calls: ReadonlyArray<ZeropsCall>) =>
+    reduceZeropsOperations(calls, {
+      projectId: undefined,
+      builds: () => "unobservable",
+    }).operations.flatMap(({ changeRefused }) => (changeRefused == null ? [] : [changeRefused]));
+  expect(refusals([opened, failed]).map(({ work }) => work)).toEqual([
+    { appId: "app-1", number: 40 },
+  ]);
+  expect(refusals([failed]).map(({ work }) => work)).toEqual([undefined]);
 });

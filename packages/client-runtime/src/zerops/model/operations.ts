@@ -166,10 +166,14 @@ function changeRefusedOf(
   const refused = refusedChangeOfCall(call);
   if (refused === undefined) return {};
   const handed = handoverForRefusal(call, handovers);
-  if (handed !== undefined && compareAnchors(anchorOf(call), anchorOf(handed)) < 0)
+  if (handed !== undefined && compareAnchors(anchorOf(call), anchorOf(handed.latest)) < 0)
     return { changeRefused: null };
   // With nothing to say and nothing settling it, it is the failed call it was.
-  return refused === null ? {} : { changeRefused: refused };
+  if (refused === null) return {};
+  // zcp's failure names no Draft; the one its turn handed over is the Draft it was about, so the
+  // notice ends with that Draft, merged or dropped.
+  const work = refused.work ?? handed?.change;
+  return { changeRefused: work === undefined ? refused : { ...refused, work } };
 }
 
 function anchorOf(call: ZeropsCall): { anchorAt: string; anchorActivityId: string } {

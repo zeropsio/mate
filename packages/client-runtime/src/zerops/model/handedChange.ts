@@ -2,7 +2,11 @@
  * The change a call handed the person: the Draft zcp's handover names, which a turn's finishing
  * message can link to.
  */
-import { changeOfZcpAnswer, MATE_OPEN_CHANGES_MAX } from "@t3tools/shared/hqChanges";
+import {
+  type ChangeLink,
+  changeOfZcpAnswer,
+  MATE_OPEN_CHANGES_MAX,
+} from "@t3tools/shared/hqChanges";
 
 import { readRecord, readString, readStringArray } from "../cards/decode.ts";
 import type {
@@ -138,6 +142,8 @@ function readBranch(value: unknown): string | undefined {
 
 interface ChangeHandovers {
   latest: ZeropsCall;
+  /** The Draft the handovers name. */
+  readonly change: ChangeLink;
   readonly services: Set<string>;
   readonly branches: Set<string>;
 }
@@ -167,6 +173,7 @@ export function draftHandoversByTurn(calls: ReadonlyArray<ZeropsCall>): DraftHan
     const key = JSON.stringify([change.appId, change.number]);
     const handed = changes.get(key) ?? {
       latest: call,
+      change,
       services: new Set<string>(),
       branches: new Set<string>(),
     };
@@ -206,11 +213,14 @@ function changesOfService(
   return matches;
 }
 
-/** Match by service or branch. Without a selector, only a turn with one change can settle it. */
+/**
+ * The Draft a refusal is about, by its service or branch, with its turn's latest handover of it.
+ * Without a selector, only a turn with one change names it.
+ */
 export function handoverForRefusal(
   call: ZeropsCall,
   handovers: DraftHandovers,
-): ZeropsCall | undefined {
+): Pick<ChangeHandovers, "latest" | "change"> | undefined {
   const changes = call.turnId === null ? undefined : handovers.turns.get(call.turnId);
   if (changes === undefined) return undefined;
   const service = readString(call.input.service)?.trim();
@@ -222,13 +232,13 @@ export function handoverForRefusal(
         ? changesOfService(pool, changes, call.startedAt, handovers)
         : addressed;
     const [key] = matching;
-    return matching.size === 1 && key !== undefined ? changes.get(key)?.latest : undefined;
+    return matching.size === 1 && key !== undefined ? changes.get(key) : undefined;
   }
 
   const branch = readBranch(call.input.branch);
-  if (!branch) return changes.size === 1 ? changes.values().next().value?.latest : undefined;
+  if (!branch) return changes.size === 1 ? changes.values().next().value : undefined;
   const matching = [...changes.values()].filter((handed) => handed.branches.has(branch));
-  return matching.length === 1 ? matching[0]?.latest : undefined;
+  return matching.length === 1 ? matching[0] : undefined;
 }
 
 const NO_CHANGES: ReadonlySet<number> = new Set();
