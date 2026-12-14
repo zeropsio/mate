@@ -440,8 +440,11 @@ export function CrewPopover({
   readonly you: CrewLineUpReader | null;
   /** In a crewmate's conversation, that crewmate. */
   readonly crewmate?: CrewPopoverCrewmate | null;
-  /** A face's press in a crew's block (`crewSeatOpens` says where it goes). */
-  readonly onFace: (crew: MateBarCrew, handle: string) => void;
+  /**
+   * A face's press in a crew's block (`useOpenCrewSeat`): where `crewSeatOpens` says, `null`
+   * where it opens nothing here, and the face is no press.
+   */
+  readonly onFace: (crew: MateBarCrew, handle: string) => (() => void) | null;
   /** Opens the Crew tab; `undefined` where this conversation's panel shows no Crew tab. */
   readonly onCrewTab: (() => void) | undefined;
   /** A crew's task as the Mate's work list draws it, and where its press goes. */
@@ -497,7 +500,8 @@ export function CrewPopover({
                 you,
                 crewmate?.crewId === crew.id ? crewmate.handle : null,
               )}
-              onFace={(handle) => onFace(crew, handle)}
+              onFace={(handle) => onFace(crew, handle)?.()}
+              pressable={(handle) => onFace(crew, handle) !== null}
             />
           </section>
         </Fragment>

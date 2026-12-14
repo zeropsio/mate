@@ -297,8 +297,11 @@ export interface CrewCardActions {
   /** Each crewmate's face and chat, for a run only its report tells. */
   readonly faces: ReadonlyArray<CrewReportFace>;
   readonly onOpenChat?: ((chat: ThreadId) => void) | undefined;
-  /** A face on the crew's line: where `crewSeatOpens` says; absent, its faces are not presses. */
-  readonly onFace?: ((handle: string) => void) | undefined;
+  /**
+   * A crewmate's face, on the crew's line and its line-up: its press (`useOpenCrewSeat`), `null`
+   * where it opens nothing; absent, no face is a press.
+   */
+  readonly faceOpens?: ((handle: string) => (() => void) | null) | undefined;
 }
 
 /** The end of the crew's line: its pieces done of planned, or before a plan its state in a word. */

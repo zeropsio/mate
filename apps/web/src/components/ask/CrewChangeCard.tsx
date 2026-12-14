@@ -57,7 +57,7 @@ export interface CrewChangeCardProps {
   readonly onOpen: () => void;
   readonly faces: CrewCardActions["faces"];
   readonly onOpenChat?: CrewCardActions["onOpenChat"];
-  readonly onFace?: CrewCardActions["onFace"];
+  readonly faceOpens?: CrewCardActions["faceOpens"];
   /** Why the reader's last press did not take, said in place until the next one. */
   readonly refused?: string | null | undefined;
   /** An older chapter's: one row. */
@@ -79,10 +79,10 @@ export function crewCardActions({
   onPiece,
   faces,
   onOpenChat,
-  onFace,
+  faceOpens,
 }: Pick<
   CrewChangeCardProps,
-  "onAct" | "onReply" | "onPiece" | "faces" | "onOpenChat" | "onFace"
+  "onAct" | "onReply" | "onPiece" | "faces" | "onOpenChat" | "faceOpens"
 >): CrewCardActions {
   const act = (pressed: CrewCardAct, from: HTMLElement | null) => {
     if (pressed.kind !== "chat") return onAct(pressed, from);
@@ -96,7 +96,7 @@ export function crewCardActions({
     onPiece,
     faces,
     onOpenChat,
-    onFace,
+    faceOpens,
   };
 }
 
@@ -114,7 +114,7 @@ export function CrewChangeCard({
   onOpen,
   faces,
   onOpenChat,
-  onFace,
+  faceOpens,
   refused = null,
   folded = false,
   picked = false,
@@ -148,7 +148,7 @@ export function CrewChangeCard({
     }),
     [carried, crew, faces, onOpenChat],
   );
-  const actions = crewCardActions({ onAct, onReply, onPiece, faces, onOpenChat, onFace });
+  const actions = crewCardActions({ onAct, onReply, onPiece, faces, onOpenChat, faceOpens });
   // Before a Draft holds it, the task stands In progress on what the crew says.
   const process = useMemo(
     (): WorkProcess =>

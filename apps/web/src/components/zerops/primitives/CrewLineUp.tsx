@@ -47,6 +47,8 @@ export interface CrewLineUpProps {
   readonly lineUp: CrewLineUpModel;
   /** Opens a crewmate (its page, its conversation, its job); absent, faces are not presses. */
   readonly onFace?: ((handle: string) => void) | undefined;
+  /** Which faces `onFace` opens; absent, every face is a press where `onFace` is given. */
+  readonly pressable?: ((handle: string) => boolean) | undefined;
   /** A ghost seat's press; absent with no `ghostMenu`, the ghost seat is drawn only. */
   readonly onGhost?: ((kind: CrewMemberKind) => void) | undefined;
   /** A ghost seat that opens a menu: its popup (a `MenuPopup` with its items). Wins over `onGhost`. */
@@ -139,6 +141,7 @@ const GLIDE =
 export function CrewLineUp({
   lineUp,
   onFace,
+  pressable,
   onGhost,
   ghostMenu,
   onRemove,
@@ -159,6 +162,7 @@ export function CrewLineUp({
           onFace={onFace}
           onGhost={onGhost}
           onRemove={lineUp.editing ? onRemove : undefined}
+          pressable={pressable}
           size={lineUp.size}
         />
       ))}
@@ -191,6 +195,7 @@ function Group({
   size,
   look,
   onFace,
+  pressable,
   onGhost,
   ghostMenu,
   onRemove,
@@ -199,6 +204,7 @@ function Group({
   readonly size: CrewLineUpSize;
   readonly look: Look;
   readonly onFace: CrewLineUpProps["onFace"];
+  readonly pressable: CrewLineUpProps["pressable"];
   readonly onGhost: CrewLineUpProps["onGhost"];
   readonly ghostMenu: CrewLineUpProps["ghostMenu"];
   readonly onRemove: CrewLineUpProps["onRemove"];
@@ -252,7 +258,9 @@ function Group({
                   face={item.face}
                   kind={group.kind}
                   look={look}
-                  onFace={onFace}
+                  onFace={
+                    pressable === undefined || pressable(item.face.handle) ? onFace : undefined
+                  }
                   onRemove={onRemove}
                   size={size}
                 />

@@ -53,29 +53,30 @@ import { PiecesMeter } from "./EndedRunRow";
  */
 function SeatFace({
   face,
-  onFace,
+  press,
 }: {
   readonly face: CrewRunSeatFace;
-  readonly onFace: ((handle: string) => void) | undefined;
+  /** Where it opens it; `null`, it is no press. */
+  readonly press: (() => void) | null;
 }) {
   return (
     <Tooltip>
       <TooltipTrigger
         render={
-          onFace === undefined ? (
+          press === null ? (
             <span aria-label={face.words} className="relative flex shrink-0" role="img" />
           ) : (
             <Button
               aria-label={face.words}
               className="group/face relative flex shrink-0"
-              onClick={() => onFace(face.handle)}
+              onClick={press}
               shape="round"
               variant="bare"
             />
           )
         }
       >
-        {onFace === undefined ? null : (
+        {press === null ? null : (
           <span
             aria-hidden="true"
             className="absolute -inset-1.5 rounded-full transition-colors duration-150 ease-out pointer-fine:group-hover/face:bg-item-hover"
@@ -105,12 +106,12 @@ export function CrewLine({
   crew,
   open,
   onFold,
-  onFace,
+  faceOpens,
 }: {
   readonly crew: CrewOnCard;
   readonly open: boolean;
-  /** A crewmate's face (`CrewCardActions.onFace`); absent, its faces are not presses. */
-  readonly onFace?: ((handle: string) => void) | undefined;
+  /** A crewmate's face (`CrewCardActions.faceOpens`); absent, its faces are not presses. */
+  readonly faceOpens?: CrewCardActions["faceOpens"];
   /** Opens and closes the pieces; `null` where the line holds none. */
   readonly onFold: (() => void) | null;
 }) {
@@ -129,7 +130,7 @@ export function CrewLine({
           <span className="flex shrink-0 items-center gap-2" key={seat.kind}>
             <Text variant="note">{seat.caption}</Text>
             {seat.faces.map((face) => (
-              <SeatFace face={face} key={face.handle} onFace={onFace} />
+              <SeatFace face={face} key={face.handle} press={faceOpens?.(face.handle) ?? null} />
             ))}
           </span>
         ))}
@@ -190,17 +191,21 @@ function JobOpen({ job }: { readonly job: CrewCardJob }) {
 /**
  * The crew as a crew is drawn everywhere: its name, then its line-up at 44. On a card that
  * proposes it, a face opens that crewmate's job under the line-up, one at a time; in the task's
- * side panel it is the crew at work, each face at what it is at (`seats`, `you`).
+ * side panel it is the crew at work, each face at what it is at (`seats`, `you`), opening that
+ * crewmate as the app bar's crews do (`faceOpens`).
  */
 export function CrewProposed({
   crew,
   seats,
   you,
+  faceOpens,
 }: {
   readonly crew: CrewOnCard;
   /** The crew at work, in place of the one proposed: the side panel's. */
   readonly seats?: ReadonlyArray<CrewLineUpSeat>;
   readonly you?: CrewLineUpReader | null;
+  /** A face of the crew at work (`CrewCardActions.faceOpens`). */
+  readonly faceOpens?: CrewCardActions["faceOpens"];
 }) {
   const [opened, setOpened] = useState<string | null>(null);
   const { lineUp } = crew;
@@ -221,7 +226,16 @@ export function CrewProposed({
             open: job === null ? null : opened,
           })}
           onFace={
-            jobs === null ? undefined : (handle) => setOpened(opened === handle ? null : handle)
+            jobs !== null
+              ? (handle) => setOpened(opened === handle ? null : handle)
+              : faceOpens === undefined
+                ? undefined
+                : (handle) => faceOpens(handle)?.()
+          }
+          pressable={
+            jobs === null && faceOpens !== undefined
+              ? (handle) => faceOpens(handle) !== null
+              : undefined
           }
         />
         <AnimatedHeight>{job === null ? null : <JobOpen job={job} />}</AnimatedHeight>

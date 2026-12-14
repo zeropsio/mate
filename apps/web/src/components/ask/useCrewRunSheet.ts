@@ -42,7 +42,7 @@ export function useCrewRunSheet(
     environmentId,
     crewId,
   });
-  const { crewName, faces } = useCrewReportFaces(environmentId, null, crewId);
+  const { crewName, faces, faceOpens } = useCrewReportFaces(environmentId, null, crewId);
   const frame = useCrewTaskFrame(environmentId);
   const navigate = useNavigate();
   const clock = useHourClock();
@@ -80,7 +80,23 @@ export function useCrewRunSheet(
         crewCommandKey,
       ),
       frame,
-      actions: crewCardActions({ onAct, onReply, onPiece, faces, onOpenChat }),
+      actions: crewCardActions({
+        onAct,
+        onReply,
+        onPiece,
+        faces,
+        onOpenChat,
+        // A crewmate's conversation, as the app bar's crews open it: the sheet gives way.
+        faceOpens: (handle) => {
+          const press = faceOpens?.(handle) ?? null;
+          return press === null
+            ? null
+            : () => {
+                onClose();
+                press();
+              };
+        },
+      }),
       brief: null,
       usage: card?.usage ?? [],
     };
@@ -90,6 +106,7 @@ export function useCrewRunSheet(
     crewName,
     endedAt,
     environmentId,
+    faceOpens,
     faces,
     frame,
     navigate,

@@ -76,7 +76,7 @@ export interface CrewRunCardActions {
   /** Each crewmate's face and chat, for a run only its report tells and Ask … to change it. */
   readonly faces: CrewCardActions["faces"];
   readonly onOpenChat?: CrewCardActions["onOpenChat"];
-  readonly onFace?: CrewCardActions["onFace"];
+  readonly faceOpens?: CrewCardActions["faceOpens"];
   /** The crew's press under way, which the card draws working and holds the others by. */
   readonly pressing?: CrewPressing | null | undefined;
 }
@@ -121,7 +121,7 @@ export function CrewRunChangeCard({
   onPropose,
   faces,
   onOpenChat,
-  onFace,
+  faceOpens,
 }: CrewRunCardActions & {
   /** Who the card names beside its crew (`useCrewTaskFrame`). */
   readonly frame: CrewTaskFrameRead;
@@ -236,7 +236,7 @@ export function CrewRunChangeCard({
           title,
           crew,
           frame,
-          actions: crewCardActions({ onAct: act, onReply, onPiece, faces, onOpenChat, onFace }),
+          actions: crewCardActions({ onAct: act, onReply, onPiece, faces, onOpenChat, faceOpens }),
           brief: task.brief,
           usage: card?.usage ?? [],
         };
@@ -250,7 +250,7 @@ export function CrewRunChangeCard({
       reader={frame.reader}
       faces={faces}
       onAct={act}
-      onFace={onFace}
+      faceOpens={faceOpens}
       onOpen={open}
       onOpenChat={onOpenChat}
       onPiece={onPiece}
@@ -511,7 +511,7 @@ export function useCrewRunCard({
   const ended = useRunEnded(ask);
   const report = ended?.receipt ?? null;
   // The card's own crew's faces: Ask ‹lead› to change it opens that lead's conversation.
-  const { faces, onOpenChat, onFace } = useCrewReportFaces(
+  const { faces, onOpenChat, faceOpens } = useCrewReportFaces(
     threadRef.environmentId,
     threadRef,
     crewId,
@@ -533,7 +533,7 @@ export function useCrewRunCard({
         draftClosed,
       }),
   });
-  return { ...surface, faces, onOpenChat, onFace, endedAt: ended?.at ?? null };
+  return { ...surface, faces, onOpenChat, faceOpens, endedAt: ended?.at ?? null };
 }
 
 /**

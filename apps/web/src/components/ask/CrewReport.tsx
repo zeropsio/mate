@@ -83,8 +83,8 @@ export function useCrewReportFaces(
   readonly crewName: string | null;
   readonly faces: ReadonlyArray<CrewReportFace>;
   readonly onOpenChat: ((chat: ThreadId) => void) | undefined;
-  /** A crewmate's face: where `crewSeatOpens` says, as the app bar's crews open it. */
-  readonly onFace: ((handle: string) => void) | undefined;
+  /** A crewmate's face: its press where `crewSeatOpens` says, as the app bar's crews open it. */
+  readonly faceOpens: ((handle: string) => (() => void) | null) | undefined;
 } {
   const { view, snapshot } = useCrew(environmentId, crewId);
   const opensCrew = usePanelDraws({ kind: "crew" });
@@ -104,13 +104,17 @@ export function useCrewReportFaces(
   );
   const opens = threadRef !== null && opensCrew ? threadRef : null;
   const openSeat = useOpenCrewSeat(environmentId, opens);
+  const faceOpens = useMemo(
+    () =>
+      crewId === ""
+        ? undefined
+        : (handle: string) => openSeat({ id: crewId, seats: faces }, handle),
+    [crewId, faces, openSeat],
+  );
   return {
     crewName: snapshot?.crew?.name ?? null,
     faces,
-    onFace:
-      opens === null || crewId === ""
-        ? undefined
-        : (handle) => openSeat({ id: crewId, seats: faces }, handle),
+    faceOpens,
     onOpenChat:
       opens === null
         ? undefined

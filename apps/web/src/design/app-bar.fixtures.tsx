@@ -510,7 +510,7 @@ const crewPopoverOf = (
       held={held}
       mateName={mateName}
       onCrewTab={nothing}
-      onFace={nothing}
+      onFace={() => nothing}
       rowOf={listRowOf()}
       you={DANA}
     />

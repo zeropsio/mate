@@ -878,7 +878,7 @@ function OpenCard({
             <div className="grid min-w-0">
               <CrewLine
                 crew={crew}
-                onFace={crewActions.onFace}
+                faceOpens={crewActions.faceOpens}
                 onFold={crewHoldsPieces(crew) ? () => setPieces(!piecesShown) : null}
                 open={piecesShown}
               />

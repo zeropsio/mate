@@ -164,7 +164,7 @@ export function CrewTaskStill({
       mate={frame.mate}
       nowMs={frame.reader.now}
       onAct={onAct}
-      onFace={() => {}}
+      faceOpens={() => () => {}}
       onOpen={() => {}}
       onOpenChat={() => {}}
       onPiece={() => {}}
@@ -428,6 +428,7 @@ function Panel({
           onPiece: () => {},
           faces: frame.faces,
           onOpenChat: () => {},
+          faceOpens: () => () => {},
         }}
         app={frame.app}
         brief={frame.brief}

@@ -68,7 +68,9 @@ export function CrewChangeSheet({
     <div className="pt-2">
       <CrewProposed
         crew={crew}
-        {...(crew.lineUp === null ? { seats: crewLineUpSeats(crew), you: crew.you } : {})}
+        {...(crew.lineUp === null
+          ? { seats: crewLineUpSeats(crew), you: crew.you, faceOpens: actions.faceOpens }
+          : {})}
       />
     </div>
   );
