@@ -1255,8 +1255,8 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   /**
    * Where a queued message stands, by its run, where that is not where it was sent: where its own
    * turn begins, the card it waited behind having answered before its run took it (the run's
-   * start, else that answer's end); or, still waiting behind a run begun after it was sent, the
-   * moment after that run began, under the message that heads it.
+   * start, else that answer's end); or, still waiting behind a run begun after it was sent, where
+   * that run began, under the message that heads it.
    */
   const placed = new Map<string, number>();
   /**
@@ -1291,7 +1291,7 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     if (behind !== undefined && answeredAt !== undefined)
       placed.set(run.id, run.startedAt ?? answeredAt);
     else if (queued?.startedAt != null && queued.startedAt >= run.queuedAt)
-      placed.set(run.id, queued.startedAt + 1);
+      placed.set(run.id, queued.startedAt);
     roots.set(run.id, root);
     // A run still working may name its words so far its answer: only its end answers the card.
     if (
@@ -1520,6 +1520,17 @@ export function engineThreadOf(
         : [],
     ),
   );
+  // Messages that stand at one place (folded into one turn, or waiting under the head of the run
+  // at work) keep the order they were sent in: each a millisecond after the one sent before it.
+  // Items come in their order (`seq`).
+  const sentBefore = new Map<number, number>();
+  const placedInOrder = (runId: string | null): number | null => {
+    const at = placedAt(runId);
+    if (at === null) return null;
+    const before = sentBefore.get(at) ?? 0;
+    sentBefore.set(at, before + 1);
+    return at + before;
+  };
   // A try the limit refused again says nothing new: the card keeps the limit's first words.
   const refusedTries = new Set(runs.filter(refusedUsageTry).map((run) => run.id as string));
   for (const item of items) {
@@ -1533,7 +1544,7 @@ export function engineThreadOf(
       mateNamesOf,
       (itemId) => answers.get(itemId),
       (runId) => runById.get(turnRunOf(runId) ?? runId)?.startedAt ?? null,
-      placedAt,
+      placedInOrder,
     );
     if (message !== null) messages.push(message);
     switch (item.kind) {

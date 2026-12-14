@@ -490,6 +490,47 @@ it("PJ-QUEUE-ORDER: Two messages queued behind a working turn keep their order o
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     return at + before; →     return at;
+it("PJ-FOLD-ORDER: Two messages queued behind a working turn and folded into one run when it answered stand in the order they were sent, the first first; breaks: both stand at the run's start and the conversation draws the second above the first", () => {
+  const T = engineRun("thread-ada", 1).startedAt ?? 0;
+  const run2 = "thread-ada/r/2";
+  const run3 = "thread-ada/r/3";
+  const sec = (n: number) => T + n * 1000;
+  const state = held({
+    runs: [
+      engineRun("thread-ada", 1, {
+        endedAt: sec(10),
+        summary: { items: 2, calls: {}, answerItemId: `${run1}/i/2` as never, lastItemSeq: 2 },
+      }),
+      engineRun("thread-ada", 2, {
+        queuedAt: sec(2),
+        admittedAt: null,
+        startedAt: null,
+        endedAt: sec(11),
+        end: { kind: "folded", into: run3 as never },
+      }),
+      engineRun("thread-ada", 3, {
+        queuedAt: sec(4),
+        admittedAt: sec(11),
+        startedAt: sec(11),
+        state: "running",
+        end: null,
+        endedAt: null,
+      }),
+    ],
+    items: [
+      personItem(run1, 1, "Fix the header", { at: sec(0), seq: 1 }),
+      personItem(run2, 1, "Also the footer", { at: sec(2), seq: 2 }),
+      personItem(run3, 1, "And the logo", { at: sec(4), seq: 3 }),
+      noteItem(run1, 2, "Header fixed.", { at: sec(9), seq: 4 }),
+    ],
+  });
+  const at = (text: string) =>
+    Date.parse(thread(state)?.messages.find((message) => message.text === text)?.createdAt ?? "");
+  expect(at("Header fixed.")).toBeLessThan(at("Also the footer"));
+  expect(at("Also the footer")).toBeLessThan(at("And the logo"));
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | const status = header?.runStatus === "unknown" ? "stopped" : (header?.runStatus ?? "stopped"); → const status = header?.runStatus === "unknown" ? "stopped" : (header?.runStatus ?? "running");
 it("PJ106: A missing or unknown run verdict from the server reads stopped, and no turn is guessed from the run records; breaks: a conversation on a Mate that does not say its run state reads as working, with a Stop that ends nothing", () => {
   for (const runStatus of [undefined, "unknown"] as const) {
