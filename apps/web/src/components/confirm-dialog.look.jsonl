@@ -6,3 +6,7 @@
 ["/design-confirm.html?state=primary&bare=1",".logs/look/design-confirm-primary-1440.png","--width","1440","--wait","[role=alertdialog]"]
 ["/design-confirm.html?state=destructive&bare=1",".logs/look/design-confirm-destructive-390.png","--width","390","--wait","[role=alertdialog]"]
 ["/design-confirm.html?state=primary&bare=1",".logs/look/design-confirm-primary-390.png","--width","390","--wait","[role=alertdialog]"]
+["/design-confirm.html?state=mate-update-anyway&bare=1",".logs/look/design-confirm-mate-update-anyway-1440.png","--width","1440","--wait","[role=alertdialog]"]
+["/design-confirm.html?state=mate-update-anyway&bare=1",".logs/look/design-confirm-mate-update-anyway-390.png","--width","390","--wait","[role=alertdialog]"]
+["/design-confirm.html?state=mate-update-zcp&bare=1",".logs/look/design-confirm-mate-update-zcp-1440.png","--width","1440","--wait","[role=alertdialog]"]
+["/design-confirm.html?state=mate-update-zcp&bare=1",".logs/look/design-confirm-mate-update-zcp-390.png","--width","390","--wait","[role=alertdialog]"]

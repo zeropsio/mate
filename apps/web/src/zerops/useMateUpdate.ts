@@ -9,6 +9,7 @@ import {
   type AccountStore,
   type MateRestartTarget,
   type MateUpdateHost,
+  type MateUpdateTargets,
   type MateUpdateState,
 } from "@t3tools/client-runtime/data";
 import type {
@@ -36,7 +37,7 @@ export interface MateUpdate {
   readonly notice?: string | undefined;
   /** `restart`: the press found that only a container restart gets the Mate current, and what
       it installs. */
-  readonly update: (to: string, restart?: MateRestartTarget) => void;
+  readonly update: (to: string, restart?: MateRestartTarget, targets?: MateUpdateTargets) => void;
   readonly check: () => Promise<ExecutionEnvironmentUpdate | null | undefined>;
   /** Stops the run of the conversation the Mate's update waits on (`updateHeld`). */
   readonly stop: (conversationId: string) => void;
@@ -95,9 +96,9 @@ export function useMateUpdate(
   }, [host, environmentId, version, boot, line]);
   return {
     ...read,
-    update: (to, restart) => {
+    update: (to, restart, targets) => {
       if (host !== null && server !== null && environmentId !== null)
-        void host.update(environmentId, server, to, restart);
+        void host.update(environmentId, server, to, restart, targets);
     },
     check: () =>
       (environmentId === null ? undefined : host?.check(environmentId)) ??

@@ -28,8 +28,18 @@ declare module "../model.ts" {
        * mate's when that moves too. Its next boot reading them is the proof.
        */
       readonly restart?: MateRestartTarget | undefined;
+      /**
+       * Under the release loader: the components the person confirmed, with the version each was
+       * offered at. The request asks for these alone (`zerops.mate.update`'s `targets`).
+       */
+      readonly targets?: MateUpdateTargets | undefined;
     };
   }
+}
+/** The components an Update under the release loader asks for, each with its offered version. */
+export interface MateUpdateTargets {
+  readonly mate?: string | undefined;
+  readonly zcp?: string | undefined;
 }
 export interface MateRestartTarget {
   readonly zcp?: string | undefined;
@@ -154,17 +164,46 @@ export interface LoaderWatch {
   readonly lastAsk: string | undefined;
   readonly asks: number;
   readonly accepted: boolean;
+  /** The `lastAsk` of the reading that first listed the receipt. */
+  readonly acceptedAsk?: string | undefined;
+  /**
+   * Whether the reading just seen is current: one older than the newest seen (a stale container
+   * reading replayed by an unrelated store publication) proves nothing missing.
+   */
+  readonly current: boolean;
 }
+/** Whether ask `a` came after ask `b`; an absent ask is before every ask. */
+const askAfter = (a: string | undefined, b: string | undefined) =>
+  a !== undefined && (b === undefined || Date.parse(a) > Date.parse(b));
 export function watchLoader(
   prior: LoaderWatch | undefined,
   requestId: string,
   loader: NonNullable<ExecutionEnvironmentUpdate["loader"]>,
 ): LoaderWatch {
-  const accepted =
-    prior?.accepted === true || loader.requests.some((each) => each.id === requestId);
-  if (prior === undefined) return { lastAsk: loader.lastAsk, asks: 0, accepted };
-  const moved = loader.lastAsk !== undefined && loader.lastAsk !== prior.lastAsk;
-  return { lastAsk: loader.lastAsk, asks: prior.asks + (moved ? 1 : 0), accepted };
+  const listed = loader.requests.some((each) => each.id === requestId);
+  if (prior === undefined)
+    return {
+      lastAsk: loader.lastAsk,
+      asks: 0,
+      accepted: listed,
+      ...(listed ? { acceptedAsk: loader.lastAsk } : {}),
+      current: true,
+    };
+  // The asks only move forward: a reading behind the newest seen counts no run and is not current.
+  const behind = askAfter(prior.lastAsk, loader.lastAsk);
+  const moved = askAfter(loader.lastAsk, prior.lastAsk);
+  const accepted = prior.accepted || listed;
+  return {
+    lastAsk: behind ? prior.lastAsk : loader.lastAsk,
+    asks: prior.asks + (moved ? 1 : 0),
+    accepted,
+    ...(prior.accepted
+      ? { acceptedAsk: prior.acceptedAsk }
+      : listed
+        ? { acceptedAsk: loader.lastAsk }
+        : {}),
+    current: !behind,
+  };
 }
 
 /**
@@ -180,7 +219,10 @@ export function loaderReceiptVerdict(
 ): Settlement | null {
   const request = loader.requests.find((each) => each.id === requestId);
   if (request === undefined) {
-    if (watch?.accepted === true)
+    // A receipt is gone only from a reading of a run after the one that listed it: an older
+    // reading, or one of the same ask, may predate the press.
+    if (watch?.current === false) return null;
+    if (watch?.accepted === true && askAfter(watch.lastAsk, watch.acceptedAsk))
       return { kind: "failed", reason: "The update's receipt is gone from this Mate's loader." };
     if (watch !== undefined && watch.asks >= 2)
       return { kind: "failed", reason: "This Mate's loader ran without taking the update." };
@@ -189,11 +231,14 @@ export function loaderReceiptVerdict(
   if (!request.done) return null;
   const parts = Object.entries(request.outcome);
   const failed = parts.filter(([, outcome]) => outcome.state === "failed");
+  // A failed part names the version it was going to (`resolved`), not the one it stayed on.
   if (failed.length > 0)
     return {
       kind: "failed",
       reason: `The update of ${listWords(
-        failed.map(([component, outcome]) => componentWords(component, outcome.version)),
+        failed.map(([component, outcome]) =>
+          componentWords(component, request.resolved[component] ?? outcome.version),
+        ),
       )} failed${failed.length === 1 && failed[0]![1].why !== undefined ? `: ${failed[0]![1].why}` : "."}`,
     };
   const waiting = parts.filter(([, outcome]) => outcome.state === "waiting");

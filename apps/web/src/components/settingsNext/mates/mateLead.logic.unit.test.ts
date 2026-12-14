@@ -7,6 +7,7 @@ import { mateUpdateQuestion } from "~/zerops/mateUpdate";
 import {
   matePowerFailure,
   mateUpdateAnswer,
+  mateUpdateOffer,
   mateVersionRow,
   mateVersionStanding,
 } from "./mateLead.logic";
@@ -382,4 +383,54 @@ it("SNM-STALEFAIL: Under the release loader a failed receipt is named only while
     line: `${mateBehind.latest} available`,
     press: "update",
   });
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | answer?.available === true && answer.latest !== "" && answer.latest !== answer.installed → answer?.available === true
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | zcpOf(reportedOffer) === state.zcp; → reportedOffer.restart?.zcp === state.zcp;
+it("SNM-LOADERZCP: Under the release loader a zcp-only release is offered as zcp alone, its press asks for zcp alone, and a second zcp-only release after a successful update is offered again; breaks: the row names the running Mate version as available, and after one update the next zcp release reads Up to date", () => {
+  const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
+  const zcpOnly = (latest: string) =>
+    ({
+      ...mateCurrent,
+      available: true,
+      latest: mateCurrent.installed,
+      zcp: { installed: "9.427.0", latest, behind: true },
+      loader: { phase: "idle", policy: "auto", enabled: true, waiting: {}, requests: [] },
+    }) as ExecutionEnvironmentUpdate;
+  expect(mateUpdateOffer(zcpOnly("9.428.0"))).toMatchObject({
+    mate: null,
+    targets: { zcp: "9.428.0" },
+    available: "Zerops Control Plane 9.428.0 available",
+  });
+  expect(mateVersionStanding({ ...idle, answer: zcpOnly("9.428.0") })).toMatchObject({
+    line: "Zerops Control Plane 9.428.0 available",
+    press: "update",
+  });
+  const after = { phase: "updated", to: null, zcp: "9.428.0" } as const;
+  expect(
+    mateVersionStanding({ ...idle, state: after, answer: zcpOnly("9.428.0") }).press,
+  ).toBeUndefined();
+  expect(mateVersionStanding({ ...idle, state: after, answer: zcpOnly("9.429.0") })).toMatchObject({
+    line: "Zerops Control Plane 9.429.0 available",
+    press: "update",
+  });
+  const both = { ...zcpOnly("9.428.0"), latest: "0.99.37" } as ExecutionEnvironmentUpdate;
+  expect(mateUpdateOffer(both)?.targets).toEqual({ mate: "0.99.37", zcp: "9.428.0" });
+  expect(mateUpdateOffer(mateBehind)?.targets).toBeUndefined();
+});
+
+// witness: apps/web/src/zerops/mateUpdate.ts | if (loader !== undefined) { → if (false) {
+it("SNM-LOADERASK: Under the release loader the confirmation names every component the press installs and promises no drain deadline: the loader waits on the Mate's work as long as it lasts, and a zcp-only update stops nothing; breaks: Update anyway installs zcp the dialog never named, or the dialog says the update is dropped after ten minutes while the loader installs it later", () => {
+  const both = mateUpdateQuestion("Otto", "0.99.37", undefined, true, { zcp: "9.428.0" });
+  expect(both.title).toBe("Update Otto to 0.99.37 and Zerops Control Plane 9.428.0?");
+  expect(both.description).not.toContain("minutes, ");
+  expect(both.description).toContain("waits for that work however long it takes");
+  expect(both.confirm).toBe("Update anyway");
+  const zcp = mateUpdateQuestion("Otto", null, undefined, false, { zcp: "9.428.0" });
+  expect(zcp.title).toBe("Update Otto to Zerops Control Plane 9.428.0?");
+  expect(zcp.description).toContain("without stopping any work");
+  expect(mateUpdateQuestion("Otto", "0.99.37", undefined, false, {}).title).toBe(
+    "Update Otto to 0.99.37?",
+  );
+  expect(mateUpdateQuestion("Otto", "0.99.37").description).toContain("within 10 minutes");
 });

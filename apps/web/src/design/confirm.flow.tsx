@@ -1,4 +1,5 @@
 import { ConfirmAskView } from "~/components/ConfirmDialogHost";
+import { mateUpdateQuestion } from "~/zerops/mateUpdate";
 
 import states from "./confirm.states";
 import { defineFlow } from "./mount";
@@ -31,6 +32,17 @@ export default defineFlow<(typeof states.states)[number], Parameters<typeof Conf
           confirm: "Install and restart",
           tone: "primary",
         },
+      },
+      // The questions the Mate page asks under the release loader (`mateUpdateQuestion`).
+      "mate-update-anyway": {
+        open: true,
+        onAnswer: ignore,
+        ask: mateUpdateQuestion("Ellis", "0.99.37", undefined, true, { zcp: "9.428.0" }),
+      },
+      "mate-update-zcp": {
+        open: true,
+        onAnswer: ignore,
+        ask: mateUpdateQuestion("Ellis", null, undefined, false, { zcp: "9.428.0" }),
       },
     },
   },

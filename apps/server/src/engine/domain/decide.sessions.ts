@@ -116,9 +116,17 @@ export const endStaleTools = (b: StepBuilder): void => {
   if (session?.toolsStale !== true || b.state.closing !== null) return;
   if (b.state.queue.length > 0 || b.state.activeRunId !== null) return;
   if (!Object.values(b.state.requests).every((request) => isCardAsk(request.kind))) return;
-  if (workLives(b.state)) return;
+  if (agentOwes(b.state)) return;
   closeSession(b, "tools");
 };
+
+/**
+ * Whether a close would cut the agent off from work it still owes: background work alive, or
+ * finished results its agent has not yet taken up in a turn of its own (`reportsDue`, which a close
+ * clears). The pump's drain holds for the same two (`SessionHost.updateBlockers`).
+ */
+export const agentOwes = (state: ConversationState): boolean =>
+  workLives(state) || state.reportsDue > 0;
 
 /**
  * What a live session lacks to run the conversation's next run, or null when it fits — the one

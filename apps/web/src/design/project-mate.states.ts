@@ -20,6 +20,23 @@ export default {
       id: "mateweb-mate-dax-update-held",
       label: "Mate Web: Dax's update waits on a crewmate's turn",
     },
+    {
+      id: "mateweb-mate-dax-loader-zcp",
+      label: "Release loader: only zcp is newer, Update offers it",
+    },
+    {
+      id: "mateweb-mate-dax-loader-held",
+      label: "Release loader: the organisation holds updates, Update anyway",
+    },
+    {
+      id: "mateweb-mate-dax-loader-waiting",
+      label: "Release loader: the next version waits on work",
+    },
+    { id: "mateweb-mate-dax-loader-mark", label: "Release loader: 0.16.112 failed its check" },
+    {
+      id: "mateweb-mate-dax-loader-part-failed",
+      label: "Release loader: the zcp part of an update failed",
+    },
     { id: "xyz-reader-mate-toby", label: "xyz as a Reader: no fix, no menu, who fixes it" },
     { id: "kanboard-mate-tam", label: "Kanboard: Tam running with a Draft and a Preview" },
     { id: "mateweb-mate-fia", label: "Mate Web · Fia: its disk is nearly full, Ales's" },

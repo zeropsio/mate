@@ -218,8 +218,10 @@ export const make = (options: ZeropsMateUpdateOptions) =>
             message: "zcp couldn't check for updates.",
           }),
       }),
+      // Under the loader its offer governs: a release GitHub gave stands beside HQ's error (the
+      // loader's fallback discovery), and an Update may take it.
       Effect.flatMap((status) =>
-        status?.error === undefined
+        status?.error === undefined || (status.loader !== undefined && status.updateAvailable)
           ? hold(answered(status))
           : new ZeropsMateUpdateError({
               reason: "zcp-failed",

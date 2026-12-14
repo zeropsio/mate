@@ -6,6 +6,7 @@ import {
   type MateProjectChange,
   type MateRestartTarget,
   type MateUpdateState,
+  type MateUpdateTargets,
 } from "@t3tools/client-runtime/data";
 import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
 
@@ -74,7 +75,12 @@ export function mateUpdateOffer(answer: UpdateWord) {
 }
 
 function offerOf(answer: UpdateWord) {
-  const mate = answer?.available === true ? answer.latest : null;
+  // `available` says an Update has something to install; under the release loader that may be zcp
+  // alone, with `latest` the installed Mate, which is no Mate version to offer.
+  const mate =
+    answer?.available === true && answer.latest !== "" && answer.latest !== answer.installed
+      ? answer.latest
+      : null;
   const zcp = answer?.zcp?.behind === true && answer.zcp.latest !== "" ? answer.zcp.latest : null;
   if (mate === null && zcp === null && answer?.restart?.needed !== true) return null;
   const name = listWords(
@@ -86,8 +92,25 @@ function offerOf(answer: UpdateWord) {
     answer?.restart?.needed === true
       ? { ...(mate === null ? {} : { mate }), ...(zcp === null ? {} : { zcp }) }
       : undefined;
-  return { mate, restart, name: name || "Mate", available: name === "" ? "" : `${name} available` };
+  // Under the release loader a press asks for exactly the components its confirmation names.
+  const targets: MateUpdateTargets | undefined =
+    answer?.loader === undefined
+      ? undefined
+      : { ...(mate === null ? {} : { mate }), ...(zcp === null ? {} : { zcp }) };
+  return {
+    mate,
+    restart,
+    targets,
+    name: name || "Mate",
+    available: name === "" ? "" : `${name} available`,
+  };
 }
+
+/** The zcp version an offer or a finished press names: the loader's target, else a restart's. */
+const zcpOf = (offer: {
+  readonly targets?: MateUpdateTargets | undefined;
+  readonly restart?: MateRestartTarget | undefined;
+}) => (offer.targets === undefined ? offer.restart?.zcp : offer.targets.zcp);
 
 /**
  * The newest finished receipt's failed part in words, if it has one (`loader.requests`, newest
@@ -96,15 +119,23 @@ function offerOf(answer: UpdateWord) {
 function newestFailedPart(answer: ExecutionEnvironmentUpdate) {
   const receipt = answer.loader?.requests.findLast((request) => request.done);
   const offered = (component: string) => (component === "zcp" ? answer.zcp?.latest : answer.latest);
-  const entry = Object.entries(receipt?.outcome ?? {}).find(
-    ([component, part]) =>
+  // The version a part failed is the one it was going to (`resolved`); its `version` is the one it
+  // stayed on.
+  const versionOf = (component: string, part: { readonly version?: string | undefined }) =>
+    receipt?.resolved[component] ?? part.version;
+  const entry = Object.entries(receipt?.outcome ?? {}).find(([component, part]) => {
+    const version = versionOf(component, part);
+    return (
       part.state === "failed" &&
-      (part.version === undefined || !offered(component) || part.version === offered(component)),
-  );
+      (version === undefined || !offered(component) || version === offered(component))
+    );
+  });
   if (entry === undefined) return undefined;
   const [component, part] = entry;
   const name = component === "zcp" ? "Zerops Control Plane" : "Mate";
-  return [name, part.version].filter(Boolean).join(" ") + (part.why ? `: ${part.why}` : "");
+  return (
+    [name, versionOf(component, part)].filter(Boolean).join(" ") + (part.why ? `: ${part.why}` : "")
+  );
 }
 
 /** The loader's words for an organisation's hold (`waiting`, loader discover.go). */
@@ -183,7 +214,7 @@ export function mateVersionStanding({
     state.phase === "updated" &&
     reportedOffer !== null &&
     reportedOffer.mate === state.to &&
-    reportedOffer.restart?.zcp === state.zcp;
+    zcpOf(reportedOffer) === state.zcp;
   const offer = tookReportedOffer ? null : reportedOffer;
   // The Mate said not now to its update: the work it waited on, and the press that ends it.
   const held = offer === null || state.phase === "checking" ? undefined : updateHeld(answer);

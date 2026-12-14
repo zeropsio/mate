@@ -129,11 +129,22 @@ export function useMateLead({
     const offer = mateUpdateOffer(latest);
     if (offer === null) return;
     const restart = offer.restart;
+    const targets = offer.targets;
     const confirmed = await askConfirm(
-      mateUpdateQuestion(name, offer.mate, restart, latest?.loader?.policy === "hold"),
+      mateUpdateQuestion(
+        name,
+        offer.mate,
+        restart,
+        latest?.loader?.policy === "hold",
+        targets === undefined ? undefined : { zcp: targets.zcp },
+      ),
     );
     if (confirmed) {
-      update.update(offer.mate ?? (restart?.zcp ? offer.name : NEWEST_MATE_VERSION), restart);
+      update.update(
+        offer.mate ?? (restart?.zcp || targets?.zcp ? offer.name : NEWEST_MATE_VERSION),
+        restart,
+        targets,
+      );
     }
   }
 

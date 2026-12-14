@@ -3,6 +3,7 @@ import {
   ZeropsMateUpdateError,
   type EnvironmentId,
   type ZeropsMateUpdateAnswer,
+  type ZeropsMateUpdateTarget,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -23,6 +24,7 @@ export function makeMateUpdateExecutor<E>(options: {
   readonly call: (
     environmentId: EnvironmentId,
     requestId: string,
+    targets?: ReadonlyArray<ZeropsMateUpdateTarget>,
   ) => Effect.Effect<ZeropsMateUpdateAnswer, E>;
   readonly isCurrent: () => boolean;
 }): OperationExecutor {
@@ -35,7 +37,13 @@ export function makeMateUpdateExecutor<E>(options: {
             outcome: "definitive-refusal",
             message: "This account is no longer active.",
           } as const);
-        const value = yield* options.call(intent.environmentId, requestId).pipe(
+        const targets =
+          intent.targets === undefined
+            ? undefined
+            : (["mate", "zcp"] as const).filter(
+                (component) => intent.targets?.[component] !== undefined,
+              );
+        const value = yield* options.call(intent.environmentId, requestId, targets).pipe(
           Effect.catchCause((cause) => {
             const error = Cause.squash(cause);
             // Its link never came up: nothing left this browser, so the answer is not lost.

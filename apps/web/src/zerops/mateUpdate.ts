@@ -23,9 +23,32 @@ export function mateUpdateQuestion(
   restart?: { readonly zcp?: string | undefined },
   /** The organisation holds automatic updates: this Update installs past its hold, once. */
   held?: boolean,
+  /**
+   * The release loader runs this Update: `zcp` is the zcp version it installs beside `latest`.
+   * The loader waits on the Mate's work as long as it lasts (its request stays until the Mate is
+   * idle), so no drain deadline is promised.
+   */
+  loader?: { readonly zcp?: string | undefined },
 ): ConfirmAsk {
   const who = mateName ?? "It";
   const name = mateName ?? "this Mate";
+  if (loader !== undefined) {
+    const parts = [latest, loader.zcp === undefined ? null : `Zerops Control Plane ${loader.zcp}`];
+    const named = parts.filter((part) => part !== null);
+    const target = named.length === 0 ? NEWEST_MATE_VERSION : named.join(" and ");
+    // Only the Mate's own switch waits on its work (the loader's handover drains it); a zcp-only
+    // update installs at once, and each conversation takes the new tools when it comes to rest.
+    const what =
+      latest === null
+        ? `This installs it now, without stopping any work; each of ${name === "this Mate" ? "its" : `${name}'s`} conversations picks it up once it comes to rest.`
+        : `${who} finishes the work it's doing first, its helpers' too, then restarts on the new version, which takes about a minute. Its conversations stay. The update waits for that work however long it takes, and never stops it.`;
+    return {
+      title: `Update ${name} to ${target}?`,
+      description: `${held ? `Your organisation holds automatic updates; this updates ${name} anyway, this once. ` : ""}${what}`,
+      confirm: held ? "Update anyway" : "Update",
+      tone: "primary",
+    };
+  }
   const target =
     restart?.zcp === undefined
       ? (latest ?? NEWEST_MATE_VERSION)

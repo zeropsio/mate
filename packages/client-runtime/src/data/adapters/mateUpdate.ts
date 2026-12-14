@@ -4,6 +4,7 @@ import {
   WS_METHODS,
   type EnvironmentId,
   type ExecutionEnvironmentUpdate,
+  type ZeropsMateUpdateTarget,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Cause from "effect/Cause";
@@ -29,6 +30,7 @@ import {
   watchLoader,
   type LoaderWatch,
   type MateRestartTarget,
+  type MateUpdateTargets,
   type UpdateServer,
 } from "../operations/mateUpdate.ts";
 import type { Settlement } from "../operations/kind.ts";
@@ -60,14 +62,20 @@ export const makeMateUpdateWire = (
   options: { readonly connectWaitMs?: number } = {},
 ) => ({
   // The press's id goes with it: under the release loader it names the loader's request.
-  update: (environmentId: EnvironmentId, requestId: string) =>
+  // Under the loader the components the person confirmed go too: the request asks for those alone.
+  update: (
+    environmentId: EnvironmentId,
+    requestId: string,
+    targets?: ReadonlyArray<ZeropsMateUpdateTarget>,
+  ) =>
     registry.run(
       environmentId,
       linkUp(options.connectWaitMs ?? MATE_UPDATE_CONNECT_WAIT_MS).pipe(
         Effect.andThen(
-          request(WS_METHODS.zeropsMateUpdate, { request: requestId }).pipe(
-            Effect.timeout(STREAM_POLICY.baselineTimeoutMs),
-          ),
+          request(WS_METHODS.zeropsMateUpdate, {
+            request: requestId,
+            ...(targets === undefined ? {} : { targets }),
+          }).pipe(Effect.timeout(STREAM_POLICY.baselineTimeoutMs)),
         ),
       ),
     ),
@@ -83,6 +91,8 @@ export interface MateUpdateHost {
     to: string,
     /** The press found that only a container restart gets the Mate current, and what it installs. */
     restart?: MateRestartTarget,
+    /** Under the release loader: the components the person confirmed, at their offered versions. */
+    targets?: MateUpdateTargets,
   ) => Promise<void>;
   readonly check: (
     environmentId: EnvironmentId,
@@ -247,7 +257,7 @@ export function makeMateUpdates(options: {
   const checks = new Map<EnvironmentId, Promise<ExecutionEnvironmentUpdate | null | undefined>>();
   return {
     observe,
-    async update(environmentId, server, to, restart) {
+    async update(environmentId, server, to, restart, targets) {
       if (!current()) return;
       const previous = readsOfState(store.state()).fact("mateUpdateRequest", environmentId);
       if (previous.kind === "known" && previous.value.requestId !== null) {
@@ -279,6 +289,7 @@ export function makeMateUpdates(options: {
             to,
             pressedAt: Effect.runSync(Clock.currentTimeMillis),
             ...(restart === undefined ? {} : { restart }),
+            ...(targets === undefined ? {} : { targets }),
           },
           requestId,
         ),

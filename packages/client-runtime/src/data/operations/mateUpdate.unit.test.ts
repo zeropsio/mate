@@ -127,13 +127,16 @@ it("OP-RECEIPT: Under the release loader a press settles on its own request's re
 });
 
 // witness: packages/client-runtime/src/data/operations/mateUpdate.ts | if (watch !== undefined && watch.asks >= 2) → if (false)
+// witness: packages/client-runtime/src/data/operations/mateUpdate.ts | if (watch?.current === false) return null; → if (false) return null;
+
 it("OP-UNTAKEN: Under the release loader a press whose receipt never appears ends failed once the loader asked twice since the press (the second ask is a run that started after it, and a run takes the inbox before it asks), and a receipt listed once and gone later ends failed too; one ask alone still waits, since a run already past its intake may ask after the press; breaks: a press under a broken loader, or one whose receipt fell out of the list, shows updating forever", () => {
-  const loader = (lastAsk: string, ids: ReadonlyArray<string> = []) => ({
+  const at = (ask: string) => `2026-12-14T08:0${ask.slice(1)}:00Z`;
+  const loader = (ask: string, ids: ReadonlyArray<string> = []) => ({
     phase: "idle" as const,
     policy: "auto" as const,
     enabled: true,
     waiting: {},
-    lastAsk,
+    lastAsk: at(ask),
     requests: ids.map((id) => ({
       id,
       kind: "update",
@@ -155,8 +158,8 @@ it("OP-UNTAKEN: Under the release loader a press whose receipt never appears end
     kind: "failed",
     reason: "This Mate's loader ran without taking the update.",
   });
-  const lost = seen(loader("t0", ["r-1"]), loader("t0"));
-  expect(loaderReceiptVerdict("r-1", loader("t0"), lost)).toEqual({
+  const lost = seen(loader("t0", ["r-1"]), loader("t1"));
+  expect(loaderReceiptVerdict("r-1", loader("t1"), lost)).toEqual({
     kind: "failed",
     reason: "The update's receipt is gone from this Mate's loader.",
   });
@@ -167,4 +170,26 @@ it("OP-UNTAKEN: Under the release loader a press whose receipt never appears end
       seen(...untaken, loader("t2"), loader("t3", ["r-1"])),
     ),
   ).toBeNull();
+  // A stale reading replayed after the receipt was listed (an unrelated store publication carrying
+  // the container's pre-press reading) proves nothing gone, and a later success still settles.
+  const listed = seen(loader("t0"), loader("t1", ["r-1"]));
+  const replayed = watchLoader(listed, "r-1", loader("t0"));
+  expect(loaderReceiptVerdict("r-1", loader("t0"), replayed)).toBeNull();
+  expect(
+    loaderReceiptVerdict("r-1", loader("t1"), watchLoader(listed, "r-1", loader("t1"))),
+  ).toBeNull();
+  const done = {
+    ...loader("t2"),
+    requests: [
+      {
+        ...loader("t2", ["r-1"]).requests[0]!,
+        done: true,
+        result: "done" as const,
+        outcome: { mate: { state: "committed" as const, version: "0.99.37" } },
+      },
+    ],
+  };
+  expect(loaderReceiptVerdict("r-1", done, watchLoader(replayed, "r-1", done))).toEqual({
+    kind: "succeeded",
+  });
 });

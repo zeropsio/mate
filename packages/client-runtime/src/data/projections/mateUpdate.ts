@@ -62,6 +62,17 @@ export const mateUpdate: Projection<string, MateUpdateRead> = {
                       "The update did not take."),
               },
             };
+          // Under the loader: the components the person confirmed, at the versions offered.
+          const targets = record.intent.targets;
+          if (targets !== undefined)
+            return {
+              checked: undefined,
+              state: {
+                phase: "updated",
+                to: targets.mate ?? null,
+                ...(targets.zcp === undefined ? {} : { zcp: targets.zcp }),
+              },
+            };
           // What the press's own check read a restart installs.
           const restart = record.intent.restart;
           if (restart !== undefined)

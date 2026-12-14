@@ -9,7 +9,13 @@ import type { MateCardState } from "@t3tools/client-runtime/data/mateCard";
 import type { ObserveCredentialRead } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 
-import type { MateVersionRow } from "~/components/settingsNext/mates/mateLead.logic";
+import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
+
+import {
+  mateVersionRow,
+  mateVersionStanding,
+  type MateVersionRow,
+} from "~/components/settingsNext/mates/mateLead.logic";
 
 import { devWorkFixtures } from "./project-work.fixtures";
 
@@ -112,9 +118,106 @@ export type MatePageRecordKey =
   | "mateweb-mate-dax-update-held"
   | "p2git-mate-move-stopped"
   | "p2git-mate-handover-failed"
-  | "mateweb-mate-dax-observe-stopped";
+  | "mateweb-mate-dax-observe-stopped"
+  | "mateweb-mate-dax-loader-zcp"
+  | "mateweb-mate-dax-loader-held"
+  | "mateweb-mate-dax-loader-waiting"
+  | "mateweb-mate-dax-loader-mark"
+  | "mateweb-mate-dax-loader-part-failed";
+
+/** A loader's record for the version row (`update.loader`), over Dax's 0.16.111 with 0.16.112 out. */
+const underLoader = (
+  over: Partial<NonNullable<ExecutionEnvironmentUpdate["loader"]>>,
+  answer: Partial<ExecutionEnvironmentUpdate> = {},
+): ExecutionEnvironmentUpdate => ({
+  installed: "0.16.111",
+  latest: "0.16.112",
+  available: true,
+  checkedAt: "2026-12-14T08:00:00Z",
+  zcp: { installed: "9.427.0", latest: "9.427.0", behind: false },
+  ...answer,
+  loader: { phase: "idle", policy: "auto", enabled: true, waiting: {}, requests: [], ...over },
+});
+/** The version row as `mateVersionStanding` and `mateVersionRow` answer it for that record. */
+const loaderRow = (answer: ExecutionEnvironmentUpdate): MateVersionRow =>
+  mateVersionRow({
+    version: "0.16.111",
+    link: "ready",
+    standing: mateVersionStanding({
+      state: { phase: "idle" },
+      answer,
+      justChecked: false,
+      justUpdated: false,
+    }),
+    mayUpdate: true,
+  });
 
 export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRecord>> = {
+  // Under the release loader: zcp 9.428.0 is out and the Mate is current, so zcp alone is offered.
+  "mateweb-mate-dax-loader-zcp": {
+    ...dax,
+    version: loaderRow(
+      underLoader(
+        {},
+        {
+          latest: "0.16.111",
+          zcp: { installed: "9.427.0", latest: "9.428.0", behind: true },
+        },
+      ),
+    ),
+  },
+  // The organisation holds automatic updates: Update anyway installs past it, once.
+  "mateweb-mate-dax-loader-held": {
+    ...dax,
+    version: loaderRow(
+      underLoader({ policy: "hold", waiting: { mate: "held by the organisation" } }),
+    ),
+  },
+  // The next version waits on the Mate's work.
+  "mateweb-mate-dax-loader-waiting": {
+    ...dax,
+    version: loaderRow(underLoader({ waiting: { mate: "busy: a turn is running" } })),
+  },
+  // 0.16.112 failed its check and the loader went back: no Update beside it.
+  "mateweb-mate-dax-loader-mark": {
+    ...dax,
+    version: loaderRow(
+      underLoader({
+        waiting: { mate: "marked bad: selfcheck failed" },
+        failed: { mate: { version: "0.16.112", why: "selfcheck failed", class: "bad-artifact" } },
+      }),
+    ),
+  },
+  // The newest receipt's zcp part failed while the Mate part committed.
+  "mateweb-mate-dax-loader-part-failed": {
+    ...dax,
+    version: loaderRow(
+      underLoader(
+        {
+          requests: [
+            {
+              id: "r-1",
+              kind: "update",
+              targets: ["mate", "zcp"],
+              done: true,
+              resolved: { zcp: "9.428.0" },
+              result: "partial",
+              outcome: {
+                mate: { state: "committed", version: "0.16.112" },
+                zcp: { state: "failed", version: "9.427.0", why: "selfcheck failed" },
+              },
+            },
+          ],
+        },
+        {
+          installed: "0.16.112",
+          latest: "0.16.112",
+          available: true,
+          zcp: { installed: "9.427.0", latest: "9.428.0", behind: true },
+        },
+      ),
+    ),
+  },
   "mateweb-mate-dax": dax,
   "mateweb-developer-mate-dax": { ...dax, menu: ["stop"], held: [] },
   // Jan handed Dax over: HQ ended Observe (stopped: owner_changed) until someone starts it again.

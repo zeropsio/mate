@@ -42,6 +42,7 @@ import {
 } from "./decide.lostWork.ts";
 import { chapterTask, tellTaskStarted } from "./decide.taskChange.ts";
 import {
+  agentOwes,
   armIdle,
   endTurnDue,
   cancelIdle,
@@ -276,7 +277,7 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
   const lacks = session === null || justOpened ? null : misfit(b.state, session);
   if (lacks === "settings" && workLives(b.state)) return;
   // Old tools never end the agent's background work: the run goes on the session holding it.
-  const closeFor = lacks === "tools" && workLives(b.state) ? null : lacks;
+  const closeFor = lacks === "tools" && agentOwes(b.state) ? null : lacks;
   if (closeFor !== null) return closeSession(b, closeFor);
   if (session !== null) {
     const selection = selectionOf(b.state);

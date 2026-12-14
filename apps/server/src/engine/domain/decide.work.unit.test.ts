@@ -117,6 +117,26 @@ it("ED78: A helper finishing after its run keeps the conversation going until th
   ]);
 });
 
+// witness: apps/server/src/engine/domain/decide.sessions.ts | workLives(state) || state.reportsDue > 0; → workLives(state);
+it("ED79b: Tools replaced under a self-turning agent close its session only once no finished result is still due", () => {
+  const replaced: Command = { _tag: "ReplaceTools" };
+  const steps = [
+    ...selfTurning,
+    work("running"),
+    second("running"),
+    replaced,
+    turnEnded,
+    work("completed"),
+    second("completed"),
+    selfStarted,
+    selfEnded,
+  ];
+  const { log, state } = play(steps);
+  expect(log.filter((e) => e._tag === "SessionClosing")).toEqual([]);
+  expect(state.session?.toolsStale).toBe(true);
+  expect(turnDue(state)).toHaveLength(1);
+});
+
 // witness: apps/server/src/engine/domain/evolve.ts | ? { ...state, reportsDue: Math.max(0, state.reportsDue - 1) } → ? { ...state, reportsDue: 0 }
 it("ED79: Each turn the agent opens itself takes one finished result and the rest stay due, unless the turn reports several at once", () => {
   const both = [
