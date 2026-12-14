@@ -36,6 +36,10 @@ zerops:
         # the web build peaks near 4.5 GB, and both passes in one process near 7 GB, which got
         # builds killed (exit 137): no worker pool and no harness pass beside the app's build.
         MATE_BUILD_WORKERS: "0"
+        # The app pass with source maps also outgrew it (12-14: production builds web-v0.1.1269
+        # to 1280 killed while rendering chunks); without them it takes about 1.4 GB less. A hosted
+        # build ships none: nothing reads them, and the Mate's own artifact carries none either.
+        T3CODE_WEB_SOURCEMAP: "false"
         # Each pass compiles only the files the React Compiler's per-file cache lacks
         # (`apps/web/scripts/reactCompilerCache.ts`): about 95 s of each pass otherwise. It lives in
         # the cached node_modules, which the build can write into.
