@@ -74,8 +74,8 @@ jobs:
           echo "dispatched Deploy alfa web at $tag"
 
       # Production's Zerops git trigger builds every web-v* tag, one pipeline at a time, so tags cut
-      # minutes apart queue though only the newest is served: the new tag supersedes the builds of
-      # older tags still waiting or running, and they are cancelled.
+      # minutes apart queue though only the newest is served: the new tag cancels the builds of older
+      # tags still waiting; a running build finishes (scripts/cancel-superseded-web-builds.ts).
       - name: Cancel production builds the new tag supersedes
         env:
           ZEROPS_TOKEN: ${{ secrets.ZEROPS_PROD_BUILD_TOKEN }}

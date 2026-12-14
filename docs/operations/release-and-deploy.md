@@ -57,9 +57,12 @@ How mate reaches users. Each step names the file that owns its detail.
   run releases the change (`superseded`). Configure the production web service's
   Zerops pipeline trigger to **New Tag** with regex `^web-v` and setup `prod`. Keep `main` releasable;
   never break signing in with a Zerops account.
+  A newer web tag cancels only the production builds of older tags still queued: a running build
+  finishes, and Mates' projects are never touched (`scripts/cancel-superseded-web-builds.ts`).
   Before landing a higher Mate server floor, check installed versions in HQ's operator fleet view.
-  Restart any Mate below the floor and verify the fleet meets it
-  (`zeropsio/mate-hq:docs/operations/mate-command.md`, “Read every Mate's versions”).
+  Update any Mate below the floor and verify the fleet meets it
+  (`zeropsio/mate-hq:docs/operations/mate-command.md`, “Restart or update a Mate” and “Read every
+  Mate's versions”).
 - **Web build cache.** The static web setups install pnpm in the Zerops base layer and preserve its
   store and workspace dependency directories across builds. The frozen install checks the current
   lockfile on every build. They keep the React Compiler's output per file too, inside the cached
@@ -75,14 +78,14 @@ How mate reaches users. Each step names the file that owns its detail.
   `staging` setup of that commit on the machine that runs it and sends the files with
   `zcli service deploy`: no Zerops build, about a minute with a warm cache (the pnpm store and
   the built files per commit, in `~/.cache/mate-web-deploy`). It is the one way a test target's
-  web is deployed: by a person, by CI and by the board's `env prepare`.
+  web is deployed: by a person and by CI.
   Alfa's web follows web releases, so its web and HQ speak one protocol: **Deploy alfa web**
   (`.github/workflows/deploy-alfa-web.yml`) runs the script on each `web-v*` tag (a tag pushed by hand
   starts it; **Release hosted web** dispatches it at the tag it cuts, since a tag pushed with
   `GITHUB_TOKEN` starts no workflow) with the
-  repository secret `ZEROPS_ALFA_TOKEN`; a manual run deploys any commit. Alfa's web service has
-  no Zerops git trigger. CI cannot see who is checking a candidate on alfa: a release replaces a
-  candidate deployed there, and whoever checks one deploys it again after the release.
+  repository secret `ZEROPS_ALFA_TOKEN`. Alfa's web service has no Zerops git trigger. Alfa runs
+  released versions only, after production and never blocking it: a manual run takes a `web-v*`
+  tag, and a candidate is checked on a dev environment, never on alfa.
 - **Dev environments' web.** `zerops.yml`'s `dev` setup serves `https://mate.<host>` of each dev
   environment, one service per environment, named after it. Deploy a branch with the manual
   **Deploy dev Mate** workflow (`.github/workflows/deploy-dev.yml`). It reads the GitHub `dev`
@@ -107,7 +110,8 @@ How mate reaches users. Each step names the file that owns its detail.
 - **Shared production HQ.** Deployment is owned by the private `zeropsio/mate-hq` repository.
 - **Mate server release.** `node scripts/release-mate.ts` (`--minor` when the client's compatibility
   floor rises, `--dry-run` prints the plan). It calls GitHub through `gh`; set `MATE_GH` to use a
-  wrapper that holds the release token instead. zcp installs the latest stable release in containers by itself.
+  wrapper that holds the release token instead. It refuses a source that does not contain the last
+  release's commit, so the newest release is always the highest version.
   Each release carries the self-contained loader artifact with `release.json`: what a crossed
   container's release loader installs and what HQ takes into its catalog. The npm tarball (zcp's old
   updater's channel) is no longer published, and every release's `stable.json` is the same frozen
@@ -138,9 +142,7 @@ How mate reaches users. Each step names the file that owns its detail.
 - **Unreleased server build in a running container.** `eval/scripts/mate-dev-push.sh {zcp|mate|all}`
   in a `zeropsio/zcp` checkout; `MATE_REPO` names this checkout when it is not at the script's
   default. It needs the project VPN and an explicit `EVAL_REMOTE_HOST`.
-  It is not a release: without a dev pin a dev Mate build stays only until a release newer than its
-  base is known. `zcp mate pin --for <duration> --reason <text>` keeps every dev build in the
-  container (24 h by default, at most 7 days, the reason is required); `zcp mate pin --end` removes
-  it and `zcp mate pin` shows it. A container restart replaces a dev zcp with the latest release
-  whatever the pin says, but the pin, kept across the restart, still covers a dev Mate; a redeploy
-  loses the bundles and the pin (`zeropsio/zcp:docs/spec-mate.md` §2.1a, §2.6).
+  It is not a release: the script places a dev pin first (`zcp mate pin --for <duration> --reason
+  <text>`), and the dev builds stay only while it holds. End the work with `zcp mate pin --end`, so
+  the container goes back to the release. In a container the release loader owns, the pin and the
+  dev builds are the loader's requests (`zeropsio/zcp:docs/mate-contract.md`, The release loader).
