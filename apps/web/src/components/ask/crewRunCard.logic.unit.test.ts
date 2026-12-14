@@ -21,7 +21,6 @@ import {
   CREW_ROW_VERBS,
   CREW_YOUR_ROW,
   crewAcceptWaitsWords,
-  crewReviewVerdictWords,
   crewShowFailedWords,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 
@@ -668,7 +667,7 @@ it("AK-LAPSED: A crew run card says once a builder's ask to show its work on the
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |         return waits === null ? null : crewAcceptWaitsWords(waits); →         return null;
-it("AK-REVIEWROW: A crew run card counts only the pieces of work, never a review of one, and its rows say who reviews a piece while they do and, once they did, their verdict, as the piece's sheet says them; breaks: the card says 0 of 2 pieces while the sheet says Piece 1/1, and its rows read Checking and Reviewed while the sheet names the reviewer and the verdict", () => {
+it("AK-REVIEWROW: A crew run card counts only the pieces of work, never a review of one, and its rows say who reviews a piece while they do and, once they did, nothing on hover, the verdict being the piece's sheet's; breaks: the card says 0 of 2 pieces while the sheet says Piece 1/1, its rows read Checking while the sheet names the reviewer, or a given review's whole note pops up on hover", () => {
   const built: CrewTask = {
     ...taskOf("task-12"),
     id: "task-built",
@@ -709,7 +708,7 @@ it("AK-REVIEWROW: A crew run card counts only the pieces of work, never a review
       total: 1,
       rows: [
         ["task-built", null],
-        ["task-review", crewReviewVerdictWords(verdict, "Erik")],
+        ["task-review", null],
       ],
     },
   ]);

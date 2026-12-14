@@ -69,7 +69,6 @@ import {
   crewClaimLapsedWords,
   crewShowOnDevAsk,
   crewAcceptWaitsWords,
-  crewReviewVerdictWords,
   crewShowFailedWords,
 } from "./phrases.ts";
 
@@ -1341,10 +1340,6 @@ export function crewRunPieceWords(
 ) {
   return { place: placeOf(), words: pieceWords() };
 
-  function nameOfHandle(handle: string): string {
-    return snapshot.crewmates.find((crewmate) => crewmate.handle === handle)?.displayName ?? handle;
-  }
-
   /** What a piece's row in the fold adds to its group's name; `null` where the group says it all. */
   function pieceWords(): string | null {
     // Its builder's copy did not start on dev at its last Show on dev: why, beside the piece it
@@ -1390,11 +1385,8 @@ export function crewRunPieceWords(
       case null: {
         if (piece.lane !== "off") return null;
         if (piece.task.state === "discarded") return "Taken off the plan";
-        // A review piece says its verdict, in the words the sheet of the piece it judged says it.
-        const verdict = piece.task.verdict;
-        return piece.task.state === "reviewed" && verdict !== undefined
-          ? crewReviewVerdictWords(verdict, nameOfHandle(piece.task.owner))
-          : "Nothing to add";
+        // A review given waits for nothing: its verdict is the judged piece's sheet's to say.
+        return piece.task.state === "reviewed" ? null : "Nothing to add";
       }
     }
   }

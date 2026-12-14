@@ -651,17 +651,6 @@ export function crewReviewVerdict(
   };
 }
 
-/** A reviewer's verdict on a piece, as its run's line says it: "Theo accepts it: tidy.", "You sent it back." */
-export function crewReviewVerdictWords(
-  review: { readonly verdict: "accept" | "reject"; readonly note: string },
-  reviewer: string | null,
-): string {
-  const who = reviewer ?? "You";
-  const act = review.verdict === "accept" ? "accepts it" : "sent it back";
-  const note = review.note.trim();
-  return note === "" ? `${who} ${act}.` : `${who} ${act}: ${clause(note)}`;
-}
-
 /** Why a built piece's Accept waits, beside it: "Theo is reviewing it", "Pax is working on it". */
 export function crewAcceptWaitsWords(
   waits:
