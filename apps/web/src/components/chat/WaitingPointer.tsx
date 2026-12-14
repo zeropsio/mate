@@ -1,49 +1,53 @@
 /**
  * The pointer over the conversation's foot, just above the composer at its trailing corner, while
  * anything in this conversation waits on the reader (`waitingPointer`): the amber dot, the one
- * card's title or how many wait, and the way up. Its press goes to the next card in the
- * conversation's order, each press to the one after it. It stands whatever the scroll: it rises in
- * when a card begins to wait and sinks away when the last is answered (`FloatingAction`), floating
- * over the list, so nothing under it moves. Its parent places it.
+ * card's title or how many wait, and an arrow the way the next card lies (`pointerWay`), none
+ * where that is not known. It stands whatever the scroll: it rises in when a card begins to wait
+ * and sinks away when the last is answered (`FloatingAction`), floating over the list, so nothing
+ * under it moves; while it sinks it says what it said last. Its parent places it.
  */
-import { ArrowUpIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Dot } from "../ui/dot";
 import { FloatingAction } from "../ui/floating-action";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { type PointedCard, WAITING_POINTER_WORDS } from "./waitingPointer.logic";
+import { type PointedCard, type PointerWay, WAITING_POINTER_WORDS } from "./waitingPointer.logic";
+
+interface Said {
+  /** How many cards wait here. */
+  readonly count: number;
+  /** The card a press goes to. */
+  readonly next: Pick<PointedCard, "key" | "title"> | undefined;
+  readonly way: PointerWay;
+}
 
 export function WaitingPointer({
-  cards,
   onGo,
-}: {
-  /** What waits here, top to bottom. */
-  readonly cards: ReadonlyArray<Pick<PointedCard, "key" | "title">>;
-  /** Takes the reader to the card with this key. */
-  readonly onGo: (key: string) => void;
+  ...now
+}: Said & {
+  /** Takes the reader to the next card. */
+  readonly onGo: () => void;
 }) {
-  // The card the last press went to: the next press goes to the one after it.
-  const [went, setWent] = useState<string | null>(null);
-  // What it said last while something waited, said on while it sinks away.
-  const [shown, setShown] = useState(cards);
-  if (cards.length > 0 && cards !== shown) setShown(cards);
-  const after = went === null ? -1 : shown.findIndex(({ key }) => key === went);
-  const next = shown[(after + 1) % Math.max(1, shown.length)];
-  const several = shown.length > 1;
+  const [said, setSaid] = useState<Said>(now);
+  const shown = now.count > 0;
+  if (shown && (said.count !== now.count || said.next !== now.next || said.way !== now.way))
+    setSaid(now);
+  const { count, next, way } = shown ? now : said;
+  const several = count > 1;
   const pointer = (
     <FloatingAction
-      label={WAITING_POINTER_WORDS.label(shown.length)}
+      label={WAITING_POINTER_WORDS.label(count)}
       mark={<Dot tone="warning" />}
-      onClick={() => {
-        if (next === undefined) return;
-        setWent(next.key);
-        onGo(next.key);
-      }}
-      shown={cards.length > 0}
-      words={several ? WAITING_POINTER_WORDS.count(shown.length) : (next?.title ?? "")}
+      onClick={onGo}
+      shown={shown}
+      words={several ? WAITING_POINTER_WORDS.count(count) : (next?.title ?? "")}
     >
-      <ArrowUpIcon aria-hidden="true" />
+      {way === "up" ? (
+        <ArrowUpIcon aria-hidden="true" />
+      ) : way === "down" ? (
+        <ArrowDownIcon aria-hidden="true" />
+      ) : null}
     </FloatingAction>
   );
   if (!several || next === undefined) return pointer;

@@ -104,7 +104,7 @@ import { useCrewCardsNewest } from "../ask/CrewRunCard";
 import { useEarlierTurnsAnchor } from "./useEarlierTurnsAnchor";
 import { useOpensInPlace } from "./useOpensInPlace";
 import { useTaskCardReveal } from "./taskCardReveal";
-import { ARRIVAL_GLIDE, type RowReveal, useAskReveal, WAY_BACK_ROOM } from "../ask/askReveal";
+import { ARRIVAL_GLIDE, footRoom, type RowReveal, useAskReveal } from "../ask/askReveal";
 import { usePublishConversationCards } from "./conversationCards";
 import { useRememberPosition } from "./useRememberPosition";
 import { useAskRoom } from "./useAskRoom";
@@ -785,7 +785,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         index,
         animated: way === "foot" && glides,
         viewPosition: 1,
-        viewOffset: -(WAY_BACK_ROOM + short),
+        viewOffset: -(footRoom() + short),
       });
     },
     [letEarlierAnchorGo, listRef, notePersonSession, onManualNavigation],

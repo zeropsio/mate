@@ -5838,6 +5838,7 @@ function ConversationView(props: ChatViewProps) {
                         bottom={
                           watching ? 0 : Math.max(composerOverlayHeight, composerAskingHeight)
                         }
+                        listRef={legendListRef}
                         threadKey={routeThreadKey}
                       />
                     ) : null}

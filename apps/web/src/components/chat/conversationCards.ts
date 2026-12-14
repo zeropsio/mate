@@ -4,18 +4,24 @@
  * list while shown; what waits, read from the engine's open vault asks (`waitingPointer`); and the
  * way to one, shown as any ask is shown and rung in the attention ink.
  */
+import type { LegendListRef } from "@legendapp/list/react";
 import type { OrchestrationThreadActivity } from "@t3tools/contracts";
-import { useEffect, useMemo } from "react";
+import { type RefObject, useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
 
+import { watchIntersections } from "../../lib/restingIntersections";
 import { showAskInConversation } from "../ask/askReveal";
 import { rowCardAnchors } from "./conversationCards.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import {
+  type CardSide,
   type DrawnCard,
   drawnCards,
   openVaultAsks,
   type PointedCard,
+  pointerWay,
+  type PointerWay,
+  type WaitingCard,
   waitingPointer,
 } from "./waitingPointer.logic";
 
@@ -65,7 +71,7 @@ export function useWaitingCards(input: {
   readonly activities: ReadonlyArray<OrchestrationThreadActivity>;
   /** The reader answers this conversation's asks: it is theirs to write in. */
   readonly answers: boolean;
-}): ReadonlyArray<PointedCard> {
+}): ReadonlyArray<WaitingCard> {
   const { threadKey, activities, answers } = input;
   const drawn = useConversationCards(threadKey);
   // As one string, so a streaming conversation's new activities draw nothing until an ask changes.
@@ -86,4 +92,104 @@ export function showWaitingCard(card: PointedCard, threadKey: string): void {
     known: true,
     attention: true,
   });
+}
+
+/** Where a card's row stands against the rows the list holds, read from the list itself. */
+interface RowPlace {
+  readonly index: number | null | undefined;
+  readonly rendered: { readonly start: number; readonly end: number } | null;
+}
+
+const UNPLACED: RowPlace = { index: undefined, rendered: null };
+
+/** The card's row against the rows the list holds now (`pointerWay`). */
+function rowPlace(list: LegendListRef | null, row: string | null): RowPlace {
+  if (row === null) return { index: null, rendered: null };
+  const state = list?.getState();
+  if (state === undefined) return UNPLACED;
+  return {
+    index: state.indexByKey(row),
+    rendered: { start: state.startBuffered, end: state.endBuffered },
+  };
+}
+
+/**
+ * Which way the card the pointer leads to lies (`pointerWay`). Its element, while the list holds
+ * it, is watched crossing the view (`watchIntersections` on the list's scroller, the view ending
+ * where `bottom` stands over the composer), so nothing runs while it stays on one side. The
+ * list's own nodes are watched only for the card's element coming and going, which happens as the
+ * list draws rows near the view; a card it does not hold lies by its row against the rows it does,
+ * whatever it was last seen doing (a jump carries the view past a card unseen).
+ */
+export function useCardWay(
+  card: WaitingCard | undefined,
+  listRef: RefObject<LegendListRef | null>,
+  bottom: number,
+): PointerWay {
+  const askId = card?.askId;
+  const row = card?.row ?? null;
+  const [seen, setSeen] = useState<{ readonly askId: string; readonly side: CardSide } | null>(
+    null,
+  );
+  const [place, setPlace] = useState<RowPlace>(UNPLACED);
+  const [last, setLast] = useState<PointerWay>(null);
+  useEffect(() => {
+    const list = listRef.current;
+    const scroller = list?.getScrollableNode() ?? null;
+    if (askId === undefined || scroller === null) return;
+    // A place equal to the one held draws nothing: the list's nodes change as it streams.
+    const placeNow = () =>
+      setPlace((held) => {
+        const now = rowPlace(list, row);
+        return now.index === held.index &&
+          now.rendered?.start === held.rendered?.start &&
+          now.rendered?.end === held.rendered?.end
+          ? held
+          : now;
+      });
+    placeNow();
+    const selector = `[data-ask-id="${CSS.escape(askId)}"]`;
+    const sight = watchIntersections(
+      (entries) => {
+        const entry = entries.at(-1);
+        if (entry === undefined) return;
+        const top = entry.rootBounds?.top ?? 0;
+        const side: CardSide = entry.isIntersecting
+          ? "here"
+          : entry.boundingClientRect.bottom <= top
+            ? "above"
+            : "below";
+        setSeen({ askId, side });
+      },
+      { root: scroller, rootMargin: `0px 0px -${String(Math.round(bottom))}px 0px` },
+    );
+    if (sight === undefined) return;
+    let watched: Element | null = null;
+    const follow = () => {
+      if (watched?.isConnected === true) return;
+      if (watched !== null) sight.unobserve(watched);
+      watched = scroller.querySelector(selector);
+      if (watched !== null) {
+        sight.observe(watched);
+        return;
+      }
+      setSeen((held) => (held === null ? held : null));
+      placeNow();
+    };
+    follow();
+    const drawn = new MutationObserver(follow);
+    drawn.observe(scroller, { childList: true, subtree: true });
+    return () => {
+      drawn.disconnect();
+      sight.disconnect();
+    };
+  }, [askId, bottom, listRef, row]);
+  const way = pointerWay({
+    seen: seen !== null && seen.askId === askId ? seen.side : null,
+    index: place.index,
+    rendered: place.rendered,
+    last,
+  });
+  if (way !== null && way !== last) setLast(way);
+  return way;
 }

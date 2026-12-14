@@ -1,21 +1,29 @@
 /**
- * The vault values a made-up conversation waits on, for `waiting-pointer.flow.tsx`: the cards as
- * the pointer lists them (`waitingPointer`), top to bottom.
+ * The vault values a made-up conversation waits on, for `waiting-pointer.flow.tsx`: how many
+ * wait, the one a press goes to (`nextWaitingCard`) and which way its card lies (`pointerWay`).
  */
-import type { PointedCard } from "~/components/chat/waitingPointer.logic";
+import type { PointedCard, PointerWay } from "~/components/chat/waitingPointer.logic";
 
-type Cards = ReadonlyArray<Pick<PointedCard, "key" | "title">>;
+interface Pointed {
+  readonly count: number;
+  readonly next: Pick<PointedCard, "key" | "title"> | undefined;
+  readonly way: PointerWay;
+}
 
 const vault = { key: "request-vault", title: "Add Test account password" } as const;
 
-export const waitingPointerCards = {
-  none: [],
-  "one-vault": [vault],
-  "two-vault": [vault, { key: "request-smtp", title: "Add SMTP password" }],
-  "long-title": [
-    {
+export const waitingPointerFixtures = {
+  none: { count: 0, next: undefined, way: null },
+  "one-vault": { count: 1, next: vault, way: "up" },
+  below: { count: 1, next: vault, way: "down" },
+  "way-unknown": { count: 1, next: vault, way: null },
+  "two-vault": { count: 2, next: vault, way: "up" },
+  "long-title": {
+    count: 1,
+    next: {
       key: "request-long",
       title: "Add Payment provider secret key for the staging checkout and the order emails",
     },
-  ],
-} as const satisfies Record<string, Cards>;
+    way: "up",
+  },
+} as const satisfies Record<string, Pointed>;

@@ -326,9 +326,11 @@ numbered steps of these. Every ask is the same card, in two densities, both comp
 - **Words**: the second press is always "Not now", never Decline or Dismiss. A hidden value is
   "hidden" and "Keep hidden", never "secret". A title never says what the Mate needs or wants.
 - **Placement**: the card stands in the conversation where it was asked and is answered there.
-  Above the composer stands only the indicator, which counts every card waiting on the reader
-  and leads to it; the composer's top holds only the ask the Mate's turn stopped on (an approval,
-  a question).
+  Above the composer's trailing corner floats only the pointer, while a vault value asked here
+  waits on the reader: the one value's title, or "N vault values wait", with an arrow the way the
+  next one's card lies; each press goes to the next. It floats over the conversation and never
+  comes, goes or moves with scrolling. The composer's top holds only the ask the Mate's turn
+  stopped on (an approval, a question).
 - **Secrets go card to store**: a value travels from the card to where it is stored, as the
   person. It never enters the agent's context, the conversation, logs, telemetry or a tool
   result; cards show names, masks and facts. The Mate hears outcomes, including Not now, never

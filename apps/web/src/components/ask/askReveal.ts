@@ -270,7 +270,7 @@ function ringAsk(ask: HTMLElement, block: "nearest" | "end", attention: boolean)
 }
 
 /** The way back to the end's room over the composer, where it stands (`ScrollToEndButton`). */
-export const WAY_BACK_ROOM = 52;
+const WAY_BACK_ROOM = 52;
 /**
  * How far short of its card's place a jump lands, on the side it came from, for the card to glide
  * the rest: the jump and the glide read as one arrival.
@@ -290,6 +290,33 @@ function coveredBelow(node: HTMLElement): number {
   return Math.max(0, Math.round(window.innerHeight - composer.getBoundingClientRect().top));
 }
 
+/** The room a card shown keeps over the pointer to what waits: a spacing step. */
+const POINTER_ROOM = 8;
+
+/**
+ * Where the pointer over the conversation's foot begins, while it stands (`WaitingPointer`): a card
+ * shown lands with its foot above it, never under it. `null` where none stands.
+ */
+function pointerTop(node: HTMLElement): number | null {
+  const pointer = node.ownerDocument.querySelector(
+    '[data-waiting-pointer] [data-slot="floating-action"][data-shown]',
+  );
+  return pointer === null ? null : pointer.getBoundingClientRect().top;
+}
+
+/**
+ * How far over the composer a card's foot lands: clear of the way back to the end, and of the
+ * pointer to what waits where it stands higher (`revealRow`'s first glide, so the card arrives
+ * where `bringWhole` keeps it, in one move).
+ */
+export function footRoom(): number {
+  const composer = document.querySelector("[data-footer-composer]");
+  const pointer = composer === null ? null : pointerTop(composer as HTMLElement);
+  if (composer === null || pointer === null) return WAY_BACK_ROOM;
+  const above = composer.getBoundingClientRect().top - pointer + POINTER_ROOM;
+  return Math.max(WAY_BACK_ROOM, Math.ceil(above));
+}
+
 /** The nearest ancestor that scrolls the node vertically: the conversation's list. */
 function scrollerOf(node: HTMLElement): HTMLElement | null {
   for (let at = node.parentElement; at !== null; at = at.parentElement) {
@@ -302,7 +329,8 @@ function scrollerOf(node: HTMLElement): HTMLElement | null {
 
 /**
  * The room a card shows in, in the window's terms: from under the view's top to over the
- * composer and the way back to the end; and how far the view runs on under that floor.
+ * composer, the way back to the end and the pointer to what waits; and how far the view runs on
+ * under that floor.
  */
 function roomOf(ask: HTMLElement): {
   readonly top: number;
@@ -316,7 +344,9 @@ function roomOf(ask: HTMLElement): {
     bottom: window?.innerHeight ?? 0,
   };
   // The composer covers the window's foot; the list may end above it, or run under it.
-  const floor = (window?.innerHeight ?? box.bottom) - covered - (covered > 0 ? WAY_BACK_ROOM : 0);
+  const over = (window?.innerHeight ?? box.bottom) - covered - (covered > 0 ? WAY_BACK_ROOM : 0);
+  const pointer = pointerTop(ask);
+  const floor = pointer === null ? over : Math.min(over, pointer - POINTER_ROOM);
   return { top: box.top + TOP_ROOM, floor, under: Math.max(0, Math.round(box.bottom - floor)) };
 }
 
