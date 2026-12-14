@@ -3,6 +3,7 @@ import type { HourClock } from "@t3tools/shared/dateWords";
 import {
   CREW_NO_CODE_TASK_STATES,
   type CrewAttention,
+  type CrewLandingMode,
   type CrewRun,
   type CrewRunEndReceipt,
   type CrewRunOptions,
@@ -247,15 +248,26 @@ export function crewPieceStory(
   };
 }
 
+/** Where a run the person starts stops: at 80 % of a plan where a plan limits the crew. */
+export const crewUsageStop = (meter: CrewMeter): number | null =>
+  crewShowsPlan(meter) ? 80 : null;
+
+/**
+ * Who adds a finished piece to the Mate's code when the person picks nobody: the lead, after its
+ * review, in a crew with a lead; the person, in a crew without one.
+ */
+export const crewDefaultLanding = (hasLead: boolean): CrewLandingMode =>
+  hasLead ? "lead" : "person";
+
 /**
  * How a run the person starts works, whatever starts it (a task's card, Give it a task, the Board's
- * Take): it stops at 80 % of a plan where a plan limits the crew (`crewShowsPlan`), each finished
- * piece waits for the person, and crewmates ask before they show work on dev. A run has no spend or
- * time limit, and whether its lead asks first is the crew's own setting, which the Mate reads.
+ * Take): it stops where `crewUsageStop` says, each finished piece lands as `crewDefaultLanding`
+ * says, and crewmates ask before they show work on dev. A run has no spend or time limit, and
+ * whether its lead asks first is the crew's own setting, which the Mate reads.
  */
-export const crewStartOptions = (meter: CrewMeter): CrewRunOptions => ({
-  stopAtUsagePercent: crewShowsPlan(meter) ? 80 : null,
-  landing: "person",
+export const crewStartOptions = (meter: CrewMeter, hasLead: boolean): CrewRunOptions => ({
+  stopAtUsagePercent: crewUsageStop(meter),
+  landing: crewDefaultLanding(hasLead),
   devGrant: false,
 });
 const PHASE_WORDS = {
@@ -1110,7 +1122,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       : ownRun.elapsedMs +
         (countingFrom == null ? 0 : Math.max(0, nowMs - Date.parse(countingFrom)));
   const parts = ownRun === null ? [] : crewRunLimitParts(ownRun, meter, plan);
-  const options = (ownRun ?? run)?.options ?? crewStartOptions(meter);
+  const options = (ownRun ?? run)?.options ?? crewStartOptions(meter, lead !== undefined);
   const keeps = crewRunKeepsWords(options, meter, plan);
   const figures =
     phase === "proposed" && crewShowsPlan(meter) && options.stopAtUsagePercent !== null

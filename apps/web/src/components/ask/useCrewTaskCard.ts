@@ -173,7 +173,7 @@ export function useCrewRunOffer({
       (await saveCrewGoal(ask)(commands)) &&
       (await commands.send({
         _tag: "start",
-        ...crewStartOptions(meter),
+        ...crewStartOptions(meter, hasLead),
         ask: ask.key,
         from,
         ...(draft === undefined ? {} : { draft }),

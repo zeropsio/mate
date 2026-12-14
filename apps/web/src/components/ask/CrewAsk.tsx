@@ -314,7 +314,8 @@ function CrewAskCard({
   });
   const logins = definition.members.map((member) => member.login ?? CREW_DEFAULT_LOGIN);
   const meter = crewMetered(logins, providers);
-  const startOf = () => ({ _tag: "start" as const, ...crewStartOptions(meter) });
+  const hasLead = definition.members.some((member) => member.kind === "lead");
+  const startOf = () => ({ _tag: "start" as const, ...crewStartOptions(meter, hasLead) });
   const plan = (() => {
     if (places === null) return null;
     const { _tag, ...options } = startOf();

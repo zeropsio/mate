@@ -18,7 +18,7 @@ const start = (
     current: true,
     error: null,
     hasLead: true,
-    initial: { landing: "person", devGrant: false },
+    initial: { landing: "lead", devGrant: false },
     mateName: "Fen",
     orMain,
     meter: "plan",

@@ -1071,9 +1071,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "how a crew run starts",
     owner: [`${RUNTIME}/crew/crewRunStanding.ts`],
-    answer: ["crewStartOptions"],
+    answer: ["crewStartOptions", "crewDefaultLanding", "crewUsageStop"],
     derive: [],
-    read: "`crewStartOptions` from `@t3tools/client-runtime/zerops/crew/crewRunStanding`: every start of a crew run, its usage stop by the crew's meter",
+    read: "`crewStartOptions` from `@t3tools/client-runtime/zerops/crew/crewRunStanding`: every start of a crew run, its usage stop by the crew's meter (`crewUsageStop`) and who lands its pieces by whether the crew has a lead (`crewDefaultLanding`), which the run dialog opens on",
   },
   {
     concept: "crewmate need",

@@ -529,7 +529,7 @@ export function CrewSectionHost({
   const giveTask = async (taskId: string) => {
     setFailure(null);
     setGiving(true);
-    const given = await give.give(taskId, { _tag: "start", ...crewStartOptions(meter) });
+    const given = await give.give(taskId, { _tag: "start", ...crewStartOptions(meter, hasLead) });
     setGiving(false);
     if (!given.given) setFailure(crewGiveRefusalWords(given.why, mateName));
   };

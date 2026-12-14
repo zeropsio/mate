@@ -1,12 +1,15 @@
 /**
  * The run dialog's choices (PRD §4.8) — *Let the crew work on its own*: what happens to a finished
  * piece of work, and whether crewmates may show their work at the Mate's dev address. A run has no
- * spend or time limit; it stops at the plan's usage its start sets (`crewStartOptions`), and
+ * spend or time limit; it stops at the plan's usage its start sets (`crewUsageStop`), and
  * whether its lead asks first is the crew's own setting. Every later run starts from the last one's
  * choices.
  */
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
-import { crewStartOptions } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import {
+  crewDefaultLanding,
+  crewUsageStop,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_RUN_WORDS, crewLandingWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 
 import type {
@@ -39,12 +42,16 @@ export function crewLandingOptions(
   return crewLandingModes(hasLead).map((mode) => ({ mode, ...crewLandingWords(mode, mateName) }));
 }
 
-/** The dialog's choices as it opens: the last run's, else each finished piece waits for the person. */
+/**
+ * The dialog's choices as it opens: the last run's, else the crew's default landing
+ * (`crewDefaultLanding`: the lead lands with a lead, the person without one).
+ */
 export function crewRunDraft(lastRun: CrewRun | null, hasLead: boolean): CrewRunDraft {
-  if (lastRun === null) return { landing: "person", devGrant: false };
+  const landing = crewDefaultLanding(hasLead);
+  if (lastRun === null) return { landing, devGrant: false };
   const { options } = lastRun;
   return {
-    landing: crewLandingModes(hasLead).includes(options.landing) ? options.landing : "person",
+    landing: crewLandingModes(hasLead).includes(options.landing) ? options.landing : landing,
     devGrant: options.devGrant,
   };
 }
@@ -59,14 +66,14 @@ export function crewStartBlocker(current: boolean, planUsedUp: string | null): s
   return null;
 }
 
-/** The dialog's *Start*: the crew's start (`crewStartOptions`) with the choices made here. */
+/** The dialog's *Start*: the crew's usage stop (`crewUsageStop`) with the choices made here. */
 export function crewStartCommand(
   draft: CrewRunDraft,
   meter: CrewMeter,
 ): Extract<CrewCommand, { readonly _tag: "start" }> {
   return {
     _tag: "start",
-    ...crewStartOptions(meter),
+    stopAtUsagePercent: crewUsageStop(meter),
     landing: draft.landing,
     devGrant: draft.devGrant,
   };

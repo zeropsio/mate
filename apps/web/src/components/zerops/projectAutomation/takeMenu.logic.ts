@@ -82,7 +82,7 @@ export function takeMenu(input: {
     crews: mate.crews.map((crew) => ({
       crewId: crew.crewId,
       name: crew.name,
-      start: { _tag: "start" as const, ...crewStartOptions(crew.meter) },
+      start: { _tag: "start" as const, ...crewStartOptions(crew.meter, crew.hasLead) },
       off: offOf(crew),
     })),
   }));

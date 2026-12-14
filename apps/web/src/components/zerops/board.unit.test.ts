@@ -1180,6 +1180,7 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates every cr
     current: more.current ?? true,
     held: more.held ?? null,
     meter: "plan",
+    hasLead: true,
   });
   const free = { kind: "give", off: null, need: null } as const;
   const crews: Record<string, ReadonlyArray<TakeCrew>> = {

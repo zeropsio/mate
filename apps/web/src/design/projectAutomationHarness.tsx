@@ -412,6 +412,7 @@ const LARK_CREWS: ReadonlyArray<TakeCrew> = [
     current: true,
     held: null,
     meter: "plan",
+    hasLead: true,
   },
   {
     crewId: "checkout",
@@ -420,6 +421,7 @@ const LARK_CREWS: ReadonlyArray<TakeCrew> = [
     current: true,
     held: null,
     meter: "plan",
+    hasLead: true,
   },
   {
     crewId: "docs",
@@ -428,6 +430,7 @@ const LARK_CREWS: ReadonlyArray<TakeCrew> = [
     current: true,
     held: null,
     meter: "plan",
+    hasLead: true,
   },
   {
     crewId: "check",
@@ -436,6 +439,7 @@ const LARK_CREWS: ReadonlyArray<TakeCrew> = [
     current: true,
     held: "appdev is on Draft #7's work",
     meter: "plan",
+    hasLead: true,
   },
 ];
 const VERBS: BoardVerbs = {

@@ -39,6 +39,8 @@ export interface TakeCrew {
   readonly held: string | null;
   /** Its logins as they bill (`crewMetered`), which its start's usage stop follows. */
   readonly meter: CrewMeter;
+  /** It seats a lead, which lands each finished piece of its start (`crewDefaultLanding`). */
+  readonly hasLead: boolean;
 }
 
 /** A Mate's made crews in their order, and the environment a give reaches them in. */
@@ -111,6 +113,7 @@ export function useBoardTakeCrews(
                   current: crew.current,
                   held: snapshot.landing?.refusal ?? null,
                   meter,
+                  hasLead: snapshot.crewmates.some((row) => row.kind === "lead"),
                 },
               ];
             }),
