@@ -63,6 +63,10 @@ export interface LoaderState {
   /** +1 on every zcp commit: open agent sessions still hold the old zcp (section 6 step 5). */
   readonly zcpGeneration: number;
   readonly available: Readonly<Record<string, string>>;
+  /** Per component, what an attended update request would install now, decided by the loader
+      (recovery to stable after a held dev pin ends included, even below the committed dev); a
+      component with nothing is absent. Absent from a loader before 1.2.17. */
+  readonly offer?: Readonly<Record<string, string>>;
   readonly policy: "hold" | "auto" | "unknown";
   /** False after an `off` request until an `on` (rev 7). */
   readonly enabled: boolean;
@@ -203,6 +207,7 @@ export const parseLoaderState = (text: string): LoaderState => {
           (entry): entry is string => typeof entry === "string",
         );
   const lastAsk = optionalString(value.lastAsk, "lastAsk");
+  const offer = value.offer === undefined ? undefined : stringMap(value.offer, "offer");
   const lastAskError = optionalString(value.lastAskError, "lastAskError");
   const lastDiscovery = optionalString(value.lastDiscovery, "lastDiscovery");
   const abandoned =
@@ -219,6 +224,7 @@ export const parseLoaderState = (text: string): LoaderState => {
     committed,
     zcpGeneration: value.zcpGeneration,
     available: stringMap(value.available, "available"),
+    ...(offer === undefined ? {} : { offer }),
     policy: policy as LoaderState["policy"],
     enabled: value.enabled,
     ...(lastAsk === undefined ? {} : { lastAsk }),

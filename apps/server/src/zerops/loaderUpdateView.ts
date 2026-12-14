@@ -57,19 +57,22 @@ export const loaderView = (
 });
 
 /**
- * The loader's record as a status answer: the committed Mate and zcp, what the loader would install
- * next of each (`available`), the committed zcp's capabilities, its last ask's error, and the
- * loader's own word. An Update is offered while either component has something available.
+ * The loader's record as a status answer: the committed Mate and zcp, what an attended update would
+ * install of each (the loader's `offer`), the committed zcp's capabilities, its last ask's error,
+ * and the loader's own word. An Update is offered while the loader offers anything: the loader
+ * alone decides eligibility, recovery after a held dev pin ends included. A loader before 1.2.17
+ * publishes no offer; its `available` is then its word.
  */
 export const loaderMateStatus = (state: LoaderState): MateStatusResult => {
   const mate = state.committed["mate"]?.version ?? "unknown";
   const zcp = state.committed["zcp"]?.version;
-  const nextMate = state.available["mate"];
-  const nextZcp = state.available["zcp"];
+  const offer = state.offer ?? state.available;
+  const nextMate = offer["mate"];
+  const nextZcp = offer["zcp"];
   return {
     installed: mate,
     latest: nextMate ?? mate,
-    updateAvailable: nextMate !== undefined || nextZcp !== undefined,
+    updateAvailable: Object.keys(offer).length > 0,
     checkedAt: state.lastAsk ?? state.lastDiscovery ?? NEVER_ASKED,
     ...(state.lastAskError === undefined ? {} : { error: state.lastAskError }),
     ...(state.capabilities["zcp"] === undefined ? {} : { capabilities: state.capabilities["zcp"] }),

@@ -7,7 +7,12 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { expect, it } from "@effect/vitest";
 
-import { followZcpGenerations, readLoaderStateFile, type LoaderStateRead } from "./loaderState.ts";
+import {
+  followZcpGenerations,
+  parseLoaderState,
+  readLoaderStateFile,
+  type LoaderStateRead,
+} from "./loaderState.ts";
 import { loaderView } from "./loaderUpdateView.ts";
 
 const written = {
@@ -48,6 +53,15 @@ const readOf = (content: string | undefined): LoaderStateRead => {
     NodeFS.rmSync(dir, { recursive: true, force: true });
   }
 };
+
+// witness: apps/server/src/zerops/loaderState.ts | const offer = value.offer === undefined ? undefined : stringMap(value.offer, "offer"); → const offer = undefined;
+it("RH-C2OFFER: state.json's offer, what an attended update installs now, reaches the record per component, and a loader that writes none leaves it absent rather than empty; breaks: the page falls back to available on a loader that decided to offer nothing, or never sees the loader's decision", () => {
+  expect(
+    parseLoaderState(JSON.stringify({ ...written, offer: { mate: "0.16.699" } })).offer,
+  ).toEqual({ mate: "0.16.699" });
+  expect(parseLoaderState(JSON.stringify({ ...written, offer: {} })).offer).toEqual({});
+  expect("offer" in parseLoaderState(JSON.stringify(written))).toBe(false);
+});
 
 // witness: apps/server/src/zerops/loaderState.ts | if (value.schema !== LOADER_STATE_SCHEMA) → if (value.schema === undefined)
 it("RH-LOADERSTATE: The loader's state file is read whole as schema 1, absent means not crossed, and a file of another schema or half written is a failed read, never nothing committed; breaks: the Mate takes a foreign or torn file for no version and offers or blocks the wrong update", () => {

@@ -143,7 +143,8 @@ const componentWords = (component: string, version: string | undefined) =>
 
 /**
  * What a client saw of the loader since a press: how many times its `lastAsk` moved and whether
- * the press's receipt was ever listed. The loader lists a request (result pending) in the same
+ * the press's receipt was ever listed. The loader moves `lastAsk` once per discovery (one HQ ask
+ * per run, never per switch), so each move counted is one run. The loader lists a request (result pending) in the same
  * save that takes its inbox file, and takes the inbox at the start of a run, before it asks; runs
  * never overlap. So the second ask seen after the press comes from a run that started after the
  * press, and a receipt still missing then was never taken: the press ends failed instead of
