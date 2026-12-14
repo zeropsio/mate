@@ -126,6 +126,15 @@ export default defineFlow(states, {
     ),
     planning: scene(CARD.planning),
     plan: scene(CARD.plan),
+    // Press Accept: the crew answered 770 ms after the press, its record showed the plan taken at
+    // 850 ms and the builders' first pieces at 3.65 s (a live Mate, 12-14).
+    "plan-accepted": scene(CARD.plan, {
+      play: [
+        { atMs: 770, answer: true },
+        { atMs: 850, card: CARD.accepted },
+        { atMs: 3650, card: CARD.started },
+      ],
+    }),
     building: scene(CARD.building),
     "building-open": scene({ ...CARD.building, piecesOpen: true }),
     review: scene(CARD.review),

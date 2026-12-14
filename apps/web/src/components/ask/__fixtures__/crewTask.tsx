@@ -11,12 +11,14 @@ import {
   type CrewLineUpSeat,
 } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import type { CrewStartHeld } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { CREW_PRESS_WORKING } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewTabLine } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { UsersIcon } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 
 import { cn } from "~/lib/utils";
+import { type CrewCommandPress, crewCommandKey, crewPressState } from "~/zerops/crew/crewAct";
 import { ANSWER_CARD, ANSWER_CARD_EDGE, TEXT_EDGE } from "../../chat/runTray";
 import { Button } from "../../ui/button";
 import { Text } from "../../ui/text";
@@ -27,6 +29,7 @@ import { useWorkSheetWide, WorkSheetCard } from "../../zerops/review/WorkSheet";
 import { CrewChangeCard, type CrewTaskChange } from "../CrewChangeCard";
 import { CrewChangeSheet } from "../CrewChangeSheet";
 import {
+  type CrewCardAct,
   type CrewCopy,
   type CrewOnCard,
   type CrewOnCardInput,
@@ -34,6 +37,7 @@ import {
   crewAtRest,
   crewLineUpSeats,
   crewOnCard,
+  withCrewPress,
 } from "../crewOnCard.logic";
 import type { CrewReportFace } from "../CrewReport";
 import { type CrewRunCard, type CrewRunCardInput, crewRunCard } from "../crewRunCard.logic";
@@ -126,16 +130,22 @@ function crewOf(state: CrewTaskCardState, frame: CrewTaskFrame): CrewOnCard | nu
   });
 }
 
+/** A still's presses do nothing. */
+const STILL = () => {};
+
 /** The task's lifecycle card in a state, as a conversation draws it. */
 export function CrewTaskStill({
   state,
   frame,
   crew: given,
+  onAct = STILL,
 }: {
   readonly state: CrewTaskCardState;
   readonly frame: CrewTaskFrame;
   /** The card's crew, where its scene already read it. */
   readonly crew?: CrewOnCard | null;
+  /** A press of the crew's on it; a still does nothing. */
+  readonly onAct?: (act: CrewCardAct) => void;
 }) {
   const crew = given === undefined ? crewOf(state, frame) : given;
   if (crew === null) return null;
@@ -148,7 +158,7 @@ export function CrewTaskStill({
       folded={state.folded}
       mate={frame.mate}
       nowMs={frame.reader.now}
-      onAct={() => {}}
+      onAct={onAct}
       onOpen={() => {}}
       onOpenChat={() => {}}
       onPiece={() => {}}
@@ -230,6 +240,68 @@ export interface CrewTaskSceneProps {
    * the crew that built it on its line at rest.
    */
   readonly later?: { readonly said: string; readonly change: CrewTaskChange };
+  /**
+   * A press of the card's played as a live Mate answered it: from the press, the crew's answer and
+   * the record's frames, each at its time. The press stands as the product draws it
+   * (`crewPressState`) over the record its step shows.
+   */
+  readonly play?: ReadonlyArray<CrewTaskPlayStep>;
+}
+
+/** What reaches the card at `atMs` from the press: the crew's answer, or a frame of its record. */
+export type CrewTaskPlayStep =
+  | { readonly atMs: number; readonly answer: true }
+  | { readonly atMs: number; readonly card: CrewTaskCardState };
+
+/** The card's state and its press, `played` from the press on (`CrewTaskSceneProps.play`). */
+function usePlayedCard(
+  card: CrewTaskCardState,
+  frame: CrewTaskFrame,
+  play: ReadonlyArray<CrewTaskPlayStep> | undefined,
+) {
+  const [press, setPress] = useState<CrewCommandPress | null>(null);
+  const [shown, setShown] = useState(card);
+  // Played once from its press: the answer's own change of the press restarts nothing.
+  const started = press !== null;
+  useEffect(() => {
+    if (!started || play === undefined) return;
+    const timers = play.map((step) =>
+      window.setTimeout(() => {
+        if ("answer" in step) setPress((pressed) => pressed && { ...pressed, taken: true });
+        else setShown(step.card);
+      }, step.atMs),
+    );
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [started, play]);
+  const crew = crewOf(shown, frame);
+  const record = shown.run?.crew ?? null;
+  const working = crewPressState(press, record)?.stage === "working";
+  const drawn =
+    crew === null || press === null || !working
+      ? crew
+      : withCrewPress(
+          crew,
+          {
+            key: press.key,
+            word:
+              press.command._tag === "planAccept"
+                ? CREW_PRESS_WORKING.planAccept
+                : CREW_PRESS_WORKING.sending,
+            cue: false,
+          },
+          crewCommandKey,
+        );
+  const onAct = (act: CrewCardAct) => {
+    if (play === undefined || act.kind !== "command" || press !== null) return;
+    setPress({
+      key: crewCommandKey(act.command),
+      command: act.command,
+      pressedAt: Date.now(),
+      taken: false,
+      failure: null,
+    });
+  };
+  return { shown, crew: drawn, onAct };
 }
 
 const NO_PRESSES: Omit<CrewCardPresses, "work" | "mateName"> = {
@@ -366,8 +438,10 @@ export function CrewTaskScene({
   panel = false,
   shown: shownAtFirst = false,
   later,
+  play,
 }: CrewTaskSceneProps) {
-  const crew = crewOf(card, frame);
+  const played = usePlayedCard(card, frame, play);
+  const crew = played.crew;
   const [shown, setShown] = useState(shownAtFirst);
   const cardRef = useRef<HTMLDivElement>(null);
   // The Crew tab's task pressed: its card is brought into view and rung for a moment.
@@ -402,7 +476,12 @@ export function CrewTaskScene({
               )}
               ref={cardRef}
             >
-              <CrewTaskStill crew={crew} frame={frame} state={{ ...card, picked: panel }} />
+              <CrewTaskStill
+                crew={crew}
+                frame={frame}
+                onAct={played.onAct}
+                state={{ ...played.shown, picked: panel }}
+              />
             </div>
           </div>
           {later === undefined ? null : (

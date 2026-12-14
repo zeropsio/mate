@@ -90,6 +90,12 @@ export default {
     { id: "planning", group: "At work", label: "The lead plans: a ring on the lead" },
     { id: "plan", group: "At work", label: "The plan waits on you: Accept over its open pieces" },
     {
+      id: "plan-accepted",
+      group: "At work",
+      label:
+        "Accept pressed, at a live Mate's pace: Accepting… through the answer until the record shows the plan taken, then the work at once",
+    },
+    {
       id: "building",
       group: "At work",
       label: "Building: a ring on each builder, pieces done of planned",

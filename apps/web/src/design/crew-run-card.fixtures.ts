@@ -320,6 +320,15 @@ export const CREW_RUN_CARD_STATES = {
       attention: [row("plan", "lead", null, "09:54")],
     }),
   ),
+  accepted: state(
+    "The plan accepted: its pieces up next, nothing started yet",
+    crew({ board: tasks(pieces(1, 17, "queued")) }),
+  ),
+  started: state(
+    "Each builder on its first piece: a ring on each builder",
+    crew({ board: tasks(pieces(1, 3, "working"), pieces(4, 17, "queued")) }),
+    { working: BUILDERS },
+  ),
   working: state(
     "Building: a ring on each builder, the meter moving",
     crew({

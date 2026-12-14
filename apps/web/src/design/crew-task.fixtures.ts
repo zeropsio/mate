@@ -425,6 +425,8 @@ export const ON_DRAFT = "appdev is on Draft #12's work";
 export const CARD = {
   planning: { run: run("planning") },
   plan: { run: run("plan") },
+  accepted: { run: run("accepted") },
+  started: { run: run("started") },
   building: { run: run("working") },
   review: { run: run("review") },
   stopped: { run: withNoDraft("stopped"), endedWhen: "11:42 AM" },
