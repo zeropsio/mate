@@ -53,12 +53,11 @@ export function useReplyOwnDrafts(
   return useMemo(
     () =>
       new Set(
-        outcome === null || facts.oneDraft !== true
+        outcome === null || facts.oneDraft !== true || facts.changes === undefined
           ? []
-          : resultRows(outcome, facts).flatMap((row) =>
-              row.change === undefined
-                ? []
-                : [`${row.change.link.appId}#${String(row.change.link.number)}`],
+          : // What its run handed over, also where a later turn now carries that change's card.
+            (outcome.cards ?? []).map(
+              (own) => `${own.appId ?? facts.changes!.groupId}#${String(own.number)}`,
             ),
       ),
     [facts, outcome],
