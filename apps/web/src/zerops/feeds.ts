@@ -1,5 +1,5 @@
 /** The web and desktop read the account's retained feed projections. Mobile keeps its current path. */
-import { mateFeedAtom } from "@t3tools/client-runtime/data";
+import { crewFeedAtom, mateFeedAtom } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 const lifecycle = Atom.family((key: string) => {
@@ -15,12 +15,6 @@ const agentAuth = Atom.family((environmentId: EnvironmentId) =>
 const copies = Atom.family((environmentId: EnvironmentId) =>
   mateFeedAtom({ family: "mateCopies", environmentId, input: {} }),
 );
-/** A crew's feed; `""` the Mate's crew at work, else its first that stands. */
-const crew = Atom.family((environmentId: EnvironmentId) =>
-  Atom.family((crewId: string) =>
-    mateFeedAtom({ family: "mateCrew", environmentId, input: crewId === "" ? {} : { crewId } }),
-  ),
-);
 const standUpVerdict = Atom.family((environmentId: EnvironmentId) =>
   mateFeedAtom({ family: "mateStandUpVerdict", environmentId, input: {} }),
 );
@@ -34,10 +28,11 @@ export const zeropsFeeds = {
     readonly environmentId: EnvironmentId;
     readonly input: Record<string, never>;
   }) => agentAuth(target.environmentId),
+  /** A crew's feed; `""` the Mate's crew at work, else its first that stands (`crewFeedAtom`). */
   crew: (target: {
     readonly environmentId: EnvironmentId;
     readonly input: { readonly crewId?: string };
-  }) => crew(target.environmentId)(target.input.crewId ?? ""),
+  }) => crewFeedAtom(target.environmentId)(target.input.crewId ?? ""),
   /** zcp's stand-up verdict, from the Mate's signed-in socket. */
   standUpVerdict: (environmentId: EnvironmentId) => standUpVerdict(environmentId),
 };

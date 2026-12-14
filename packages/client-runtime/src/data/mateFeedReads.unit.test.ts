@@ -8,7 +8,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { settle } from "./__fixtures__/zeropsWire.ts";
 import { makeMateFeeds, type MateFeedEvent } from "./adapters/mateFeeds.ts";
 import type { MateFeedKey } from "./families/mateFeeds.ts";
-import { mateFeedReadsAtom, readMateFeed } from "./mateFeedReads.ts";
+import { crewFeedAtom, mateFeedReadsAtom, readMateFeed } from "./mateFeedReads.ts";
 import { crewSnapshotFixture } from "../zerops/crew/testing/fixtures.ts";
 import { makeAccountStore } from "./store.ts";
 import type { StreamFault } from "./streamMachine.ts";
@@ -150,5 +150,56 @@ it.effect(
       tab();
       yield* settle;
       expect([yield* press(registry), yield* press(registry)]).toEqual([home("v3"), home("v4")]);
+    }),
+);
+
+/** A Mate of two crews that shows `shown`: each crew feed opened, by its input, and its frames. */
+const mateOfTwoCrews = (shown: string) => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const opened: Array<string> = [];
+  const feeds = makeMateFeeds({
+    store,
+    wire: {
+      open: (key) => {
+        const crewId = typeof key.input?.crewId === "string" ? key.input.crewId : shown;
+        opened.push(JSON.stringify(key.input));
+        return Stream.concat(
+          Stream.make<readonly MateFeedEvent[]>(
+            { kind: "session" },
+            {
+              kind: "value",
+              value: crewSnapshotFixture({ crewId, crews: ["main", "crew2"], seq: 3 }),
+            },
+          ),
+          Stream.never,
+        );
+      },
+    },
+  });
+  registry.set(mateFeedReadsAtom, { data: store.data, ...feeds });
+  return { registry, opened };
+};
+
+// witness: packages/client-runtime/src/data/mateFeedReads.ts |           if (shown.state !== "known" || shown.value.crewId === crewId) return shown; →           if (shown.state !== "known") return shown;
+it.effect(
+  "ST-ONECREWFEED: The app bar's shown crew and a run card naming that same crew read one subscription of it, and a card naming another crew opens that crew's own; breaks: every frame of the crew the person looks at arrives twice, once per subscription",
+  () =>
+    Effect.gen(function* () {
+      const read = (shown: string, named: string) =>
+        Effect.gen(function* () {
+          const { registry, opened } = mateOfTwoCrews(shown);
+          const bar = registry.mount(crewFeedAtom("mate")(""));
+          const card = registry.mount(crewFeedAtom("mate")(named));
+          yield* settle;
+          const seen = registry.get(crewFeedAtom("mate")(named));
+          bar();
+          card();
+          return [opened, seen.state === "known" ? seen.value.crewId : seen.state];
+        });
+      expect([yield* read("main", "main"), yield* read("main", "crew2")]).toEqual([
+        [["{}"], "main"],
+        [["{}", '{"crewId":"crew2"}'], "crew2"],
+      ]);
     }),
 );

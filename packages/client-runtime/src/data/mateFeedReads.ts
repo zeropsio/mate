@@ -28,6 +28,40 @@ export function mateFeedAtom<F extends MateFeedFamily>(key: MateFeedKey<F>) {
     return get(host.data.project(mateFeed(key.family), key));
   });
 }
+/** The Mate's shown crew's feed (`{}`): its crew at work, else its first that stands. */
+const shownCrewFeed = Atom.family((environmentId: string) =>
+  mateFeedAtom({ family: "mateCrew", environmentId, input: {} }),
+);
+const ownCrewFeed = Atom.family((environmentId: string) =>
+  Atom.family((crewId: string) =>
+    mateFeedAtom({ family: "mateCrew", environmentId, input: { crewId } }),
+  ),
+);
+
+/**
+ * A crew's feed, `""` the Mate's shown crew, with one subscription per crew on the wire. A reader
+ * of a named crew reads the shown feed while that feed's frames are of its crew, and its crew's
+ * own feed only while the shown feed shows another; until the shown feed answers it waits on it.
+ * When the shown feed moves to another crew, the reader keeps its crew's last frame until its own
+ * feed answers.
+ */
+export const crewFeedAtom = Atom.family((environmentId: string) =>
+  Atom.family((crewId: string) =>
+    crewId === ""
+      ? shownCrewFeed(environmentId)
+      : Atom.make((get): MateFeedReading<MateFeedValues["mateCrew"]> => {
+          const shown = get(shownCrewFeed(environmentId));
+          if (shown.state !== "known" || shown.value.crewId === crewId) return shown;
+          const own = get(ownCrewFeed(environmentId)(crewId));
+          if (own.state === "known") return own;
+          const before = Option.getOrUndefined(
+            get.self<MateFeedReading<MateFeedValues["mateCrew"]>>(),
+          );
+          return before?.state === "known" && before.value.crewId === crewId ? before : own;
+        }),
+  ),
+);
+
 export function mateFeedAsyncAtom<F extends MateFeedFamily>(key: MateFeedKey<F>) {
   const source = mateFeedAtom(key);
   // Refresh invalidates this registry-owned node; ordinary reads and account changes do not retry.
