@@ -1064,8 +1064,9 @@ export type RecordItem =
   /**
    * Where the person spoke into the run: a message sent into it stands on
    * the page above the card, and the chat marks here, in one line, where it
-   * reached the Mate; their answer to its question stands here whole, under
-   * the question, and nowhere else.
+   * reached the Mate, or, still queued behind the run, that it is next; their
+   * answer to its question stands here whole, under the question, and nowhere
+   * else.
    */
   | {
       readonly kind: "person";
@@ -3959,14 +3960,14 @@ export function deriveMessagesTimelineRows(input: {
           : null;
       if (person !== null && stretch.lead !== null) {
         exchanges.push(person);
-        // Its line marks where the Mate read it: one still waiting in the queue it has not read.
-        if (stretch.lead.message.queued !== true)
-          items.push({
-            kind: "person",
-            key: `person:${stretch.lead.id}`,
-            at: stretch.lead.createdAt,
-            message: stretch.lead.message,
-          });
+        // Its line in the card: where the Mate read it, or, still waiting in the queue behind this
+        // run, that it is next (the owner, 2026-10-13: above the card and a line of it, every agent).
+        items.push({
+          kind: "person",
+          key: `person:${stretch.lead.id}`,
+          at: stretch.lead.createdAt,
+          message: stretch.lead.message,
+        });
       }
       const recordInput = {
         stretch,

@@ -48,12 +48,22 @@ function ThoughtMark() {
   return <OwnFace state="working" />;
 }
 
-/** Where a message the person sent into the run reached the Mate: "Read your message". */
-function ReadYourMessage() {
+/**
+ * Where a message the person sent into the run reached the Mate: "Read your message"; one still
+ * waiting in the queue behind the run has not reached it, and is next.
+ */
+function ReadYourMessage({ waiting }: { readonly waiting: boolean }) {
   const { asker } = use(TimelineRowCtx);
+  const yours = asker === undefined || asker === YOU;
   return (
     <Bubble kind="person-read" size={ROW} tone="tool">
-      {asker === undefined || asker === YOU ? "Read your message" : `Read ${asker}'s message`}
+      {waiting
+        ? yours
+          ? "Your message is next"
+          : `${asker}'s message is next`
+        : yours
+          ? "Read your message"
+          : `Read ${asker}'s message`}
     </Bubble>
   );
 }
@@ -138,7 +148,7 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
       if (item.words === undefined)
         return {
           key: item.key,
-          bubble: <ReadYourMessage />,
+          bubble: <ReadYourMessage waiting={item.message?.queued === true} />,
           mark: (
             <CornerDownRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
           ),

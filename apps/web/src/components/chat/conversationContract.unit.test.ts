@@ -84,10 +84,16 @@ const states: Record<string, () => EngineRecords> = {
   }),
   queuedUnread: () => ({
     runs: [
-      run(1, 0, null),
-      engineRun("c1", 2, {
+      run(1, 0, 10, {
+        summary: { items: 2, calls: {}, answerItemId: `${r(1)}/i/2`, lastItemSeq: 2 },
+      }),
+      run(2, 30, null, {
+        joins: r(1),
+        trigger: { kind: "wake", cause: "self", wakeId: "w1" },
+      }),
+      engineRun("c1", 3, {
         state: "queued",
-        queuedAt: s(5),
+        queuedAt: s(40),
         admittedAt: null,
         startedAt: null,
         endedAt: null,
@@ -96,8 +102,9 @@ const states: Record<string, () => EngineRecords> = {
     ],
     items: [
       at(personItem(r(1), 1, "One."), 0),
-      at(callItem(r(1), 2), 2),
-      at(personItem(r(2), 1, "Two.", { delivery: { state: "queued", at: null } }), 5),
+      at(noteItem(r(1), 2, "Started."), 9),
+      at(callItem(r(2), 1), 32),
+      at(personItem(r(3), 1, "Two.", { delivery: { state: "queued", at: null } }), 40),
     ],
   }),
   queuedAfter: () => ({
@@ -331,14 +338,16 @@ it("CS-QUEUED-LINE: A message sent while a run works stands as a line above that
   });
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (stretch.lead.message.queued !== true) → if (stretch.lead.message.queued !== false)
-it('CS-QUEUED-UNREAD: A message still waiting in the queue behind the working run stands queued above its card and the card says nothing of reading it; breaks: the card reads "Read your message" while the message waits and can still be taken back', () => {
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |         items.push({ →         if (stretch.lead.message.queued !== true) items.push({
+it("CS-QUEUED-UNREAD: A message still waiting in the queue behind the working run, a turn the agent opened itself included, stands queued above that run's card and is a line of the card; breaks: the queued message stands above the card alone and the card holds no line of it", () => {
   expect(shapeOfState("queuedUnread")).toEqual([
     "kind=seam seam=day",
     "kind=message receipt=seen aside=false msg=user:One.",
+    "kind=work-line turnId=c1/r/1 live=false face=idle worked=false wrote=true workedMs=10000",
+    "kind=message aside=false askedSince=send-c1/r/3-1 msg=assistant:Started.",
     "kind=message receipt=queued aside=true msg=user:Two.",
-    "kind=record turnId=c1/r/1 live=true items=step | live=true face=working worked=true",
-    "kind=working cardKey=msg:send-c1/r/1-1",
+    "kind=record turnId=c1/r/2 live=true items=step,person | live=true face=working worked=true",
+    "kind=working cardKey=turn:c1/r/2",
     "kind=card-end",
   ]);
 });
