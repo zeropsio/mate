@@ -34,6 +34,7 @@ import {
   SidebarOverviewLink,
 } from "~/components/sidebar/SidebarChrome";
 import { SidebarWaitingCount } from "~/components/zerops/SidebarWaiting";
+import { SidebarScopeButton } from "~/components/zerops/SidebarScopeButton";
 import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
 import { MateComingHeader } from "~/components/zerops/ZeropsMateComingPage";
 import type { AppRouter } from "~/router";
@@ -170,6 +171,7 @@ function Harness() {
           }
           actions={
             <>
+              <SidebarScopeButton onScope={() => {}} scope="everyone" />
               <SidebarJumpButton onJump={() => {}} shortcut="⌘K" />
               <SidebarCreateButton onNewProject={() => {}} />
             </>

@@ -4,6 +4,7 @@ import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import type { WaitingItem } from "~/zerops/waiting.logic";
 import { SidebarCreateButton, SidebarOverviewLink } from "~/components/sidebar/SidebarChrome";
 import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
+import { SidebarScopeButton } from "~/components/zerops/SidebarScopeButton";
 import { SidebarWaitingCount } from "~/components/zerops/SidebarWaiting";
 
 import { appTasksRead } from "./project-board.fixtures";
@@ -357,6 +358,7 @@ const head = (
     ),
     actions: (
       <>
+        <SidebarScopeButton onScope={ignore} scope="everyone" />
         <SidebarJumpButton onJump={ignore} shortcut="⌘K" />
         <SidebarCreateButton onNewProject={ignore} />
       </>

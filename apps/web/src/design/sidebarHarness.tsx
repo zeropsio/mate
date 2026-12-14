@@ -95,7 +95,6 @@ import {
 } from "~/components/sidebar/SidebarChrome";
 import { SidebarChiefRow, SidebarChiefTile } from "~/components/zerops/chief/SidebarChiefRow";
 import { SidebarScopeButton } from "~/components/zerops/SidebarScopeButton";
-import { SidebarScopeSwitch } from "~/components/zerops/SidebarScopeSwitch";
 import { SidebarWaitingCount } from "~/components/zerops/SidebarWaiting";
 import { SidebarRail, useRailTiles } from "~/components/zerops/SidebarRail";
 import type {
@@ -1830,8 +1829,8 @@ function SidebarFrame({
   readonly open: string;
   readonly setOpen: (projectId: string) => void;
 }) {
-  // Mine / All, from the switch under the menu's head, as the app reads it.
-  const [scope, setScope] = useMateScope();
+  // Mine / Everyone, from the account menu, as the app reads it.
+  const [scope] = useMateScope();
   const outerRegistry = useContext(RegistryContext);
   const candidates = coming?.candidates ?? FIXTURES.candidates;
   const reloaded = useReloadedRows(candidates);
@@ -1892,13 +1891,12 @@ function SidebarFrame({
         }
         actions={
           <>
+            <SidebarScopeButton onScope={() => menuActions.push("scope")} scope="everyone" />
             <SidebarJumpButton onJump={onJump} shortcut={JUMP_KEY} />
             <SidebarCreateButton onNewProject={() => menuActions.push("new project")} />
           </>
         }
       />
-      {/* Whose Mates the list shows, under the head as the app draws it (`SidebarScopeSwitch`). */}
-      <SidebarScopeSwitch onScope={setScope} scope={scope} />
       {/* The list scrolls as the app's does (`SidebarContent`): fading into
           the canvas at an edge only while something is scrolled under it.
           Its inset is the app's list's (`Sidebar`): the menu's 0.75rem, a pixel more at the start. */}

@@ -1,2 +1,0 @@
-["/zerops",".logs/look/sidebar-scope-mine-1440.png","--width","1440","--as","alfa:test-rw","--click","[data-zerops-scope=\"mine\"]","--wait","[data-zerops-scope=\"mine\"][aria-pressed=\"true\"]"]
-["/zerops",".logs/look/sidebar-scope-all-1440.png","--width","1440","--as","alfa:test-rw","--click","[data-zerops-scope=\"everyone\"]","--wait","[data-zerops-scope=\"everyone\"][aria-pressed=\"true\"]"]
