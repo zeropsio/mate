@@ -25,7 +25,11 @@ this page adds only what a design needs on top. User-facing words are the
 - Three journeys: (a) from nothing to production, (b) iterating over production, (c) several
   people working over production. Design for (a) first: a newcomer asks for something and
   iterates to the first launch.
-- What people want first is to see and try whether the result is what they asked for.
+- The loop binds every surface: a person states an intent and wants to see the result, look it
+  over and adjust it, or turn to something else in parallel, or keep several things going at once.
+  Once satisfied, they want it to become a pull request, merged into main or released. Mate stays
+  out of the way where it is not needed and is exactly where it is needed when the person may want
+  it. What people want first is to see and try whether the result is what they asked for.
 - One model, no modes. A team's steps appear through settings (V: **Mode**). Copy never splits
   the world into "mine" and "ours".
 - Work shows your own things and your own crew first.
@@ -131,7 +135,8 @@ Draft the Mate opens anyway shows as usual.
 
 ## 5. Surfaces
 
-- **Pill**: Mate · Board · Project · Release. The top bar belongs to the Mate you are in; the side
+- **Pill**: Mate · Board · Project with its version, then Release only where it does something.
+  The top bar belongs to the Mate you are in; the side
   panel's button sits beside it. No Mate list or home icon in it.
 - **Menu**: Orientation and notifications. A group has a project link on its row; a button goes
   straight to a Mate's settings. A Mate's row line is its main conversation's last message, never a
@@ -146,13 +151,15 @@ Draft the Mate opens anyway shows as usual.
   new tab. Shows the phase colour and the number.
 - **Board**: Shared, per project (V: **Board**). In the hierarchy the Mate part comes first, then
   the Board, with the project above them.
-- **Project page**: Project only. Opens on Overview with links to what matters most, then the tabs
-  Places, Mates, Access and Code. Overview tells every address in phase boxes (Dev: Drafts and
-  previews; Stage; Production), none twice, none missing.
+- **Project page**: Project only, a signpost: its Production and Stage, its Mates (each card opens
+  its detail), one card of what is set up once (access, merging, spend, code), then the project's
+  quiet verbs. The work itself (what waits on the person, changes, the next release) is the Board's.
 - **Places**: Each place with its services, resources and cost. For Stage and Production: add, put
   live, set a domain, see the addresses (V: **Place**).
 - **Mate settings**: Reached from the menu, not the pill. Version, restart, stop, update, agents and
-  sign-in. The Mate computer is kept apart from other services.
+  sign-in. The Mate computer is kept apart from other services. Deleting a Mate keeps its
+  production by default: deleting the production with it takes its own toggle and a slide, since a
+  production is what people use.
 
 ## 6. Standing UI principles
 
@@ -177,11 +184,12 @@ Draft the Mate opens anyway shows as usual.
   wrong".
 - Show a person where who did it changes what the reader understands: who wrote a message, who must
   answer, whose change it is. A surface where nobody acts shows no one.
-- The project pill (Mate · Board · project with its version · Release) is how a person moves
+- The project pill (Mate · Board · project with its version · Release where it does something) is how a person moves
   between a project's places and states, so every project surface keeps it on top and no page
   draws a head that replaces or repeats it.
 - The pill's controls keep their place when the view changes, so a hand finds each where it was; a
-  control that does nothing in a view stays in place, greyed out.
+  control that does nothing in a view stays in place, greyed out. Release is the exception: it
+  stands only where it does something, and the version chip then ends the pill.
 - Notices sit in one place, by the composer, stacked and expandable. One event shows as one
   coherent thing, and an HQ outage shows as one calm notice, never as a flicker of many.
 - The UI is instant and live: the menu changes the moment its data does and never re-renders
