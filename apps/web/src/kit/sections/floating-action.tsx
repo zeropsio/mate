@@ -1,5 +1,6 @@
-import { ArrowDownIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 
+import { Dot } from "~/components/ui/dot";
 import { FloatingAction } from "~/components/ui/floating-action";
 
 import { defineKitSection } from "../kitSection";
@@ -17,6 +18,35 @@ function FloatingActionSpecimens() {
           <Specimen label={specimenLabel({ shown: true })}>
             <FloatingAction label="Scroll to end" onClick={() => undefined} shown>
               <ArrowDownIcon aria-hidden="true" />
+            </FloatingAction>
+          </Specimen>
+        </SpecimenGrid>
+      </SpecimenBlock>
+      <SpecimenBlock
+        note="With words it is a pill: its mark, the words cut to its room, its icon last."
+        title="Words"
+      >
+        <SpecimenGrid>
+          <Specimen label={specimenLabel({ words: "one" })}>
+            <FloatingAction
+              label="Go to the card that waits"
+              mark={<Dot tone="warning" />}
+              onClick={() => undefined}
+              shown
+              words="Add Test account password"
+            >
+              <ArrowUpIcon aria-hidden="true" />
+            </FloatingAction>
+          </Specimen>
+          <Specimen label={specimenLabel({ words: "count" })}>
+            <FloatingAction
+              label="Go to the next card that waits"
+              mark={<Dot tone="warning" />}
+              onClick={() => undefined}
+              shown
+              words="2 wait for you"
+            >
+              <ArrowUpIcon aria-hidden="true" />
             </FloatingAction>
           </Specimen>
         </SpecimenGrid>
