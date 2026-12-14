@@ -311,7 +311,7 @@ it("CS-TURN-CARD: A person's turn is one card under their message: at work, its 
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ? queuedBehind(runs, run) → ? undefined
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ? waitsBehind(run) → ? undefined
 it("CS-QUEUED-LINE: A message sent while a run works stands as a line above that run's working card, its words in the card, until a run of that card ended with an answer; then it stands under the answer and its run is a card of its own; breaks: a queued message joins a finished card for good and its work stands above the answer", () => {
   expect(
     Object.fromEntries(["queuedWaiting", "queuedAfter"].map((name) => [name, shapeOfState(name)])),

@@ -360,7 +360,7 @@ it("PJ107: A message queued behind a working run leaves the working run the turn
   expect(engineStopTarget(readsOfState(state), key, run1)).toBe(run1);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |       const storyAt = iso(ownTurnAt(item.runId) ?? personStoryAt({ ...item, delivery }) ?? item.at); →       const storyAt = iso(personStoryAt({ ...item, delivery }) ?? item.at);
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |       const storyAt = iso(placedAt(item.runId) ?? personStoryAt({ ...item, delivery }) ?? item.at); →       const storyAt = iso(personStoryAt({ ...item, delivery }) ?? item.at);
 it("PJ187: A message queued behind a working run draws its run on that run's card until that run ends with an answer; then its run is a card of its own under the answer, and the message heads that card where its turn begins; breaks: the working card stands above a finished answer and its asks, or the message stands above an answer that never read it while its own turn's head stands alone below", () => {
   const run2 = "thread-ada/r/2";
   const first = engineRun("thread-ada", 1);
@@ -412,6 +412,82 @@ it("PJ187: A message queued behind a working run draws its run on that run's car
     ["Add some state tracking too", run2],
   ]);
   expect(thread(answered)?.session?.activeTurnId).toBe(run2);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |         ? waitsBehind(run) →         ? queuedBehind(runs, run)
+it("PJ-QUEUE-ORDER: Two messages queued behind a working turn keep their order once that turn answers: the first heads the run that took it, the second waits behind that run, under its head and a line of its card, and after that run answers it stands under that answer; breaks: the message still waiting jumps above the one taken before it, under an answer a later turn already followed", () => {
+  const T = engineRun("thread-ada", 1).startedAt ?? 0;
+  const run2 = "thread-ada/r/2";
+  const run3 = "thread-ada/r/3";
+  const sec = (n: number) => T + n * 1000;
+  const items = [
+    personItem(run1, 1, "Fix the header", { at: sec(0), seq: 1 }),
+    personItem(run2, 1, "Also the footer", { at: sec(2), seq: 2 }),
+    personItem(run3, 1, "And the logo", {
+      at: sec(4),
+      seq: 3,
+      delivery: { state: "queued", at: null },
+    }),
+    noteItem(run1, 2, "Header fixed.", { at: sec(9), seq: 4 }),
+  ];
+  const working = engineRun("thread-ada", 1, {
+    endedAt: sec(10),
+    summary: { items: 2, calls: {}, answerItemId: `${run1}/i/2` as never, lastItemSeq: 2 },
+  });
+  const waiting = engineRun("thread-ada", 3, {
+    queuedAt: sec(4),
+    state: "queued",
+    admittedAt: null,
+    startedAt: null,
+    endedAt: null,
+    end: null,
+  });
+  const taken = held({
+    runs: [
+      working,
+      engineRun("thread-ada", 2, {
+        queuedAt: sec(2),
+        admittedAt: sec(11),
+        startedAt: sec(11),
+        state: "running",
+        end: null,
+        endedAt: null,
+      }),
+      waiting,
+    ],
+    items,
+  });
+  const answered = held({
+    runs: [
+      working,
+      engineRun("thread-ada", 2, {
+        queuedAt: sec(2),
+        admittedAt: sec(11),
+        startedAt: sec(11),
+        endedAt: sec(20),
+        summary: { items: 2, calls: {}, answerItemId: `${run2}/i/2` as never, lastItemSeq: 2 },
+      }),
+      waiting,
+    ],
+    items: [...items, noteItem(run2, 2, "Footer done.", { at: sec(19), seq: 5 })],
+  });
+  const story = (state: AccountState) =>
+    [...(thread(state)?.messages ?? [])]
+      .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
+      .map((message) => [message.text, message.turnId]);
+  expect(story(taken)).toEqual([
+    ["Fix the header", run1],
+    ["Header fixed.", run1],
+    ["Also the footer", run2],
+    ["And the logo", run2],
+  ]);
+  expect(story(answered)).toEqual([
+    ["Fix the header", run1],
+    ["Header fixed.", run1],
+    ["Also the footer", run2],
+    ["Footer done.", run2],
+    ["And the logo", run3],
+  ]);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | const status = header?.runStatus === "unknown" ? "stopped" : (header?.runStatus ?? "stopped"); → const status = header?.runStatus === "unknown" ? "stopped" : (header?.runStatus ?? "running");

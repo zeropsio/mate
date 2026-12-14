@@ -282,7 +282,7 @@ function messageOf(
     itemId: string,
   ) => { readonly to: MateMessageFrom; readonly followUp: boolean } | undefined = () => undefined,
   runStartedAt: (runId: string) => number | null = () => null,
-  ownTurnAt: (runId: string | null) => number | null = () => null,
+  placedAt: (runId: string | null) => number | null = () => null,
 ): EngineMessage | null {
   const base = {
     turnId: cardOf(item.runId) as OrchestrationMessage["turnId"],
@@ -304,8 +304,9 @@ function messageOf(
         item.delivery.state === "queued" && started !== null
           ? ({ state: "delivered", at: started } as const)
           : item.delivery;
-      // Queued behind a card that answered without it, it heads its own turn under that answer.
-      const storyAt = iso(ownTurnAt(item.runId) ?? personStoryAt({ ...item, delivery }) ?? item.at);
+      // Queued behind a card that answered without it, it heads its own turn under that answer;
+      // still waiting behind a run begun since it was sent, it stands under that run's head.
+      const storyAt = iso(placedAt(item.runId) ?? personStoryAt({ ...item, delivery }) ?? item.at);
       return {
         ...base,
         createdAt: storyAt,
@@ -1237,9 +1238,12 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   // working card, a line of it, and its run goes on in that card (the owner, 2026-10-13: the same
   // for every agent and every message) — until a run on that card ended with an answer. Then its run
   // goes on as any continuation does, on its own card under that answer, and the message goes with
-  // it: it stands where its turn begins (`ownTurnAt`), never above an answer that did not read it
-  // while its own turn's head stands alone under that answer. A task's brief is a turn of its own
-  // where its run took it (`personStoryAt`).
+  // it: it stands where its turn begins (`placedAt`), never above an answer that did not read it
+  // while its own turn's head stands alone under that answer. A message still waiting waits behind
+  // the run at work now, which may have begun after it was sent (a message queued before it, taken
+  // up first): it stands after every turn that began, a line of that run's card, and never moves up
+  // the conversation as the queue ahead of it drains. A task's brief is a turn of its own where its
+  // run took it (`personStoryAt`).
   const briefRuns = new Set(
     valuesOf(read, "mateEngineItem", "engineItemsIn", conversationKey).flatMap((item) =>
       item.kind === "person" && item.runId !== null && isBrief(item.from)
@@ -1249,10 +1253,25 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   );
   const roots = new Map<string, RunRecord>();
   /**
-   * Where the turn of a queued message begins, by its run, where the card it was sent into answered
-   * before its run took it: the run's start, else that answer's end.
+   * Where a queued message stands, by its run, where that is not where it was sent: where its own
+   * turn begins, the card it waited behind having answered before its run took it (the run's
+   * start, else that answer's end); or, still waiting behind a run begun after it was sent, the
+   * moment after that run began, under the message that heads it.
    */
-  const ownTurns = new Map<string, number>();
+  const placed = new Map<string, number>();
+  /**
+   * The run a person's message waits behind: once its own run began, the one it was queued behind
+   * (`queuedBehind`); still waiting, the newest run begun since, unless that ended before it was sent.
+   */
+  const waitsBehind = (run: RunRecord): RunRecord | undefined => {
+    if (run.startedAt !== null) return queuedBehind(runs, run);
+    const newest = runs.findLast(
+      (earlier) => earlier.ordinal < run.ordinal && earlier.startedAt !== null,
+    );
+    return newest !== undefined && (newest.endedAt === null || newest.endedAt > run.queuedAt)
+      ? newest
+      : undefined;
+  };
   /** When each card's first answer ended, by its root run. */
   const answered = new Map<string, number>();
   for (const run of every) {
@@ -1263,14 +1282,16 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     }
     const queued =
       run.joins === null && run.trigger.kind === "person" && !briefRuns.has(run.id)
-        ? queuedBehind(runs, run)
+        ? waitsBehind(run)
         : undefined;
     const behind = queued === undefined ? undefined : (roots.get(queued.id) ?? queued);
     const continues = behind ?? (run.joins === null ? undefined : roots.get(run.joins));
     const answeredAt = continues === undefined ? undefined : answered.get(continues.id);
     const root = continues === undefined || answeredAt !== undefined ? run : continues;
     if (behind !== undefined && answeredAt !== undefined)
-      ownTurns.set(run.id, run.startedAt ?? answeredAt);
+      placed.set(run.id, run.startedAt ?? answeredAt);
+    else if (queued?.startedAt != null && queued.startedAt >= run.queuedAt)
+      placed.set(run.id, queued.startedAt + 1);
     roots.set(run.id, root);
     // A run still working may name its words so far its answer: only its end answers the card.
     if (
@@ -1288,12 +1309,12 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     return run === undefined ? runId : rootOf(run).id;
   };
   /**
-   * Where a queued message's own turn begins (`ownTurns`); none while it is a line of the card it
-   * was sent into. A message folded into a later run's turn goes with that run (`turnRunOf`).
+   * Where a queued message stands (`placed`); none where it was sent. A message folded into a
+   * later run's turn goes with that run (`turnRunOf`).
    */
-  const ownTurnAt = (runId: string | null): number | null => {
+  const placedAt = (runId: string | null): number | null => {
     const turnRun = turnRunOf(runId);
-    return turnRun === null ? null : (ownTurns.get(turnRun) ?? null);
+    return turnRun === null ? null : (placed.get(turnRun) ?? null);
   };
   // The turn is the live run; a queued run is a message waiting its turn (behind a working run, or
   // held by a usage-limit pause), never the work Stop ends.
@@ -1329,7 +1350,7 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     runs,
     rootOf,
     cardOf,
-    ownTurnAt,
+    placedAt,
     turnRunOf,
     latest,
     turn: compacting ? { ...turn, status: "ready" as const } : turn,
@@ -1443,7 +1464,7 @@ export function engineThreadOf(
   if (conversation.kind !== "known") return null;
   const { header } = conversation.value;
   const conversationKey = engineConversationId(key);
-  const { runs, rootOf, cardOf, ownTurnAt, turnRunOf, latest, turn, withdrawn } = cardsOf(
+  const { runs, rootOf, cardOf, placedAt, turnRunOf, latest, turn, withdrawn } = cardsOf(
     read,
     conversationKey,
     header,
@@ -1512,7 +1533,7 @@ export function engineThreadOf(
       mateNamesOf,
       (itemId) => answers.get(itemId),
       (runId) => runById.get(turnRunOf(runId) ?? runId)?.startedAt ?? null,
-      ownTurnAt,
+      placedAt,
     );
     if (message !== null) messages.push(message);
     switch (item.kind) {
