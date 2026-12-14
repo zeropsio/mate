@@ -57,7 +57,7 @@ export default defineFlow(states, {
   states: {
     none: { cards: waitingPointerCards.none },
     "one-vault": { cards: waitingPointerCards["one-vault"] },
-    several: { cards: waitingPointerCards.several },
+    "two-vault": { cards: waitingPointerCards["two-vault"] },
     "long-title": { cards: waitingPointerCards["long-title"] },
   },
 });

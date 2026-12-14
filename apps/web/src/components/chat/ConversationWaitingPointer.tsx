@@ -1,6 +1,6 @@
 /**
  * The open conversation's pointer over its foot (`WaitingPointer`), at the composer's trailing
- * corner, fed with what waits on the reader here (`useWaitingCards`); a press shows the card
+ * corner, fed with the vault values that wait on the reader here (`useWaitingCards`); a press shows the card
  * (`showWaitingCard`).
  */
 import { useCallback } from "react";

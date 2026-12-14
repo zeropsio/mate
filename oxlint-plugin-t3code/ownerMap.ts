@@ -1352,16 +1352,16 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     inputs: { reader: `${PROJECTIONS}/stopWork.ts`, families: ["version", "active"] },
   },
   {
-    // The pointer over a conversation's foot reads what already says what waits: the engine's
-    // open card asks of the conversation and Needs you, ordered by the cards its list draws.
-    concept: "the cards of a conversation that wait on the reader",
+    // The pointer over a conversation's foot reads the engine's open vault asks of the
+    // conversation, ordered by the cards its list draws.
+    concept: "the vault values a conversation waits on the reader for",
     owner: [
       `${WEB}/components/chat/waitingPointer.logic.ts`,
       `${WEB}/components/chat/conversationCards.ts`,
     ],
     answer: [
       "waitingPointer",
-      "openCardAsks",
+      "openVaultAsks",
       "drawnCards",
       "DrawnCard",
       "PointedCard",
@@ -1371,7 +1371,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "showWaitingCard",
     ],
     derive: [],
-    read: "`useWaitingCards` from `components/chat/conversationCards.ts`: the engine's open asks on this conversation's cards for a reader who answers here, then Needs you where the list draws the card, top to bottom",
+    read: "`useWaitingCards` from `components/chat/conversationCards.ts`: the engine's open vault asks of this conversation for a reader who answers here, top to bottom",
   },
   {
     concept: "waiting for you",

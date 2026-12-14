@@ -5838,8 +5838,6 @@ function ConversationView(props: ChatViewProps) {
                         bottom={
                           watching ? 0 : Math.max(composerOverlayHeight, composerAskingHeight)
                         }
-                        mateName={admissionMate.mate.name}
-                        projectId={admissionMate.mate.projectId}
                         threadKey={routeThreadKey}
                       />
                     ) : null}

@@ -1,6 +1,6 @@
 /**
- * What waits in a made-up conversation, for `waiting-pointer.flow.tsx`: the cards as the pointer
- * lists them (`waitingPointer`), top to bottom.
+ * The vault values a made-up conversation waits on, for `waiting-pointer.flow.tsx`: the cards as
+ * the pointer lists them (`waitingPointer`), top to bottom.
  */
 import type { PointedCard } from "~/components/chat/waitingPointer.logic";
 
@@ -11,16 +11,11 @@ const vault = { key: "request-vault", title: "Add Test account password" } as co
 export const waitingPointerCards = {
   none: [],
   "one-vault": [vault],
-  several: [
-    vault,
-    { key: "request-mirror", title: "Connect shop-api to GitHub" },
-    { key: "change-7", title: "Checkout shows the delivery date" },
-  ],
+  "two-vault": [vault, { key: "request-smtp", title: "Add SMTP password" }],
   "long-title": [
     {
-      key: "change-12",
-      title:
-        "The order history page lists every order with its delivery address, payment and the items in it",
+      key: "request-long",
+      title: "Add Payment provider secret key for the staging checkout and the order emails",
     },
   ],
 } as const satisfies Record<string, Cards>;

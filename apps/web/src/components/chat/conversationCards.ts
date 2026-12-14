@@ -1,21 +1,20 @@
 /**
- * The cards of a conversation that wait on the reader, for the pointer over its foot: what its
+ * The vault values a conversation waits on the reader for, for the pointer over its foot: what its
  * list last drew of the cards that may wait (`drawnCards`), in the rows' order, published by the
- * list while shown; what waits, read from the engine's open asks and Needs you (`waitingPointer`);
- * and the way to one, shown as any ask is shown and rung in the attention ink.
+ * list while shown; what waits, read from the engine's open vault asks (`waitingPointer`); and the
+ * way to one, shown as any ask is shown and rung in the attention ink.
  */
 import type { OrchestrationThreadActivity } from "@t3tools/contracts";
 import { useEffect, useMemo } from "react";
 import { create } from "zustand";
 
-import { useMateNeedsYou } from "../../zerops/useNeedsYou";
 import { showAskInConversation } from "../ask/askReveal";
 import { rowCardAnchors } from "./conversationCards.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import {
   type DrawnCard,
   drawnCards,
-  openCardAsks,
+  openVaultAsks,
   type PointedCard,
   waitingPointer,
 } from "./waitingPointer.logic";
@@ -56,34 +55,29 @@ function useConversationCards(threadKey: string): ReadonlyArray<DrawnCard> {
 const NO_ACTIVITIES: ReadonlyArray<OrchestrationThreadActivity> = [];
 
 /**
- * The cards here that wait on the reader, top to bottom: the engine's open asks of the
- * conversation, only for a reader who answers here, and its Mate's Needs you where the list draws
- * the card.
+ * The vault values here that wait on the reader, top to bottom (`waitingPointer`): none for a
+ * reader who does not answer here (one watching someone else's Mate, or reading a colleague's).
  */
 export function useWaitingCards(input: {
   /** The conversation (`scopedThreadKey`), as its list publishes its cards. */
   readonly threadKey: string;
-  /** Its Mate's project, whose Needs you it reads. */
-  readonly projectId: string | undefined;
-  readonly mateName: string;
   /** The conversation's activities, where the engine's asks stand. */
   readonly activities: ReadonlyArray<OrchestrationThreadActivity>;
   /** The reader answers this conversation's asks: it is theirs to write in. */
   readonly answers: boolean;
 }): ReadonlyArray<PointedCard> {
-  const { threadKey, projectId, mateName, activities, answers } = input;
-  const needs = useMateNeedsYou(projectId).items;
+  const { threadKey, activities, answers } = input;
   const drawn = useConversationCards(threadKey);
   // As one string, so a streaming conversation's new activities draw nothing until an ask changes.
   const asked = useMemo(
-    () => JSON.stringify(openCardAsks(answers ? activities : NO_ACTIVITIES, mateName)),
-    [activities, answers, mateName],
+    () => JSON.stringify(openVaultAsks(answers ? activities : NO_ACTIVITIES)),
+    [activities, answers],
   );
-  const asks = useMemo(() => JSON.parse(asked) as ReturnType<typeof openCardAsks>, [asked]);
-  return useMemo(() => waitingPointer({ asks, needs, drawn }), [asks, drawn, needs]);
+  const asks = useMemo(() => JSON.parse(asked) as ReturnType<typeof openVaultAsks>, [asked]);
+  return useMemo(() => waitingPointer({ asks, drawn }), [asks, drawn]);
 }
 
-/** Shows a waiting card in its conversation, read back to where it stands earlier, rung in the attention ink. */
+/** Shows a waiting value's card in its conversation, read back to where it stands earlier, rung in the attention ink. */
 export function showWaitingCard(card: PointedCard, threadKey: string): void {
   showAskInConversation({
     askId: card.askId,
