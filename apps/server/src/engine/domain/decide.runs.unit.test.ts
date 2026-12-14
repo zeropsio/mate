@@ -698,7 +698,7 @@ it("ED176: A message to a Mate whose crew is starting waits in its queue, drawn 
 });
 
 // witness: apps/server/src/engine/domain/decide.runs.ts |   const inTask = run.principal.kind === "task" || chapterTask(state, run) !== null; →   const inTask = false;
-it("ED-ONEDRAFT-CONTINUES: A run's where read is asked with the Draft branches its conversation's leases hold, so One draft can tell the agent to go on there, and with none for a lease of no branch; breaks: a follow-up under One draft opens a second Draft beside the conversation's own", () => {
+it("ED-ONEDRAFT-CONTINUES: A run's where read is asked with the Draft branches its conversation's leases hold, so One draft can tell the agent to go on there, and with none for a lease of no branch or for a task's run, whose Draft is its task's; breaks: a follow-up under One draft opens a second Draft beside the conversation's own", () => {
   const bind = (branch: string | null) =>
     ({
       command: { _tag: "BindLease", lease: { alias: "webpool-1", pool: "webpool", branch } },
@@ -712,6 +712,10 @@ it("ED-ONEDRAFT-CONTINUES: A run's where read is asked with the Draft branches i
     { where: { leases: ["webpool-1"] } },
   ]);
   expect(play([bind(null), send("go")]).effects[0]?.payload).not.toHaveProperty("where.continues");
+  const task = { kind: "task", taskId: "task-1" } as const;
+  const tasked = play([bind("feat-x"), { command: send("go", { from: task }), by: task }]);
+  expect(tasked.effects[0]?.payload).toHaveProperty("where.leases", ["webpool-1"]);
+  expect(tasked.effects[0]?.payload).not.toHaveProperty("where.continues");
 });
 
 // witness: apps/server/src/engine/domain/decide.runs.ts |           ...new Set( →           ...Array.from(
