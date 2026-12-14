@@ -36,6 +36,7 @@ import * as OpenCodeServerOwner from "../OpenCodeServerOwner.ts";
 import { mergeProviderInstanceEnvironment } from "../ProviderInstanceEnvironment.ts";
 import { makeClaudeAdapter } from "../Layers/ClaudeAdapter.ts";
 import { buildRuntimeInstructions } from "../RuntimeInstructions.ts";
+import { buildCodexAdditionalContext } from "../CodexDeveloperInstructions.ts";
 
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
 
@@ -615,3 +616,19 @@ it.effect(
       ),
     ),
 );
+
+// witness: apps/server/src/provider/CodexDeveloperInstructions.ts | const CODEX_RUNTIME_KEYS = ["mate_runtime", "mate_runtime_2"] as const; → const CODEX_RUNTIME_KEYS = ["mate_runtime"] as const;
+it("PL-CODEX-ENTRY-CAP: Every entry Codex gets fits its 4,000-byte cap, and the runtime entry's pieces join back to the whole runtime text", () => {
+  const runtime = {
+    model: "gpt-6.3-astra",
+    modelName: "GPT-6.3 Astra with an unusually long display name for a model picker",
+    reasoningEffort: "medium",
+  };
+  const entries = buildCodexAdditionalContext(runtime, "A persona.");
+  for (const [key, entry] of Object.entries(entries)) {
+    expect({ key, bytes: Buffer.byteLength(entry.value) <= 4_000 }).toEqual({ key, bytes: true });
+  }
+  expect(`${entries.mate_runtime?.value ?? ""}${entries.mate_runtime_2?.value ?? ""}`).toBe(
+    buildRuntimeInstructions({ harness: "Codex", ...runtime, places: false }),
+  );
+});

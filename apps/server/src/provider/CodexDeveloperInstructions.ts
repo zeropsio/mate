@@ -176,18 +176,19 @@ export function buildCodexAdditionalContext(
   persona?: string,
 ): Record<string, V2TurnStartParams__AdditionalContextEntry> {
   return {
-    mate_runtime: {
-      kind: "application",
-      value: buildRuntimeInstructions({ harness: "Codex", ...runtime, places: false }),
-    },
-    // An entry of its own: the runtime entry alone sits near Codex's per-entry cap.
+    // In pieces: the runtime entry alone sits near Codex's per-entry cap, and a model's name or a
+    // line of the content contract would push it over, losing its middle.
+    ...codexEntriesInKeys(
+      CODEX_RUNTIME_KEYS,
+      buildRuntimeInstructions({ harness: "Codex", ...runtime, places: false }),
+    ),
     mate_places: { kind: "application", value: MATE_PLACES_INSTRUCTIONS },
     mate_picture_ask: { kind: "application", value: PICTURE_ASK_INSTRUCTIONS },
     // Longer than one entry keeps whole: in pieces, so its middle (where a crew builds) is read.
     ...codexEntriesInPieces("mate_crew_ask", CREW_ASK_INSTRUCTIONS),
     mate_crew_steer: { kind: "application", value: CREW_STEER_INSTRUCTIONS },
     mate_schedule_ask: { kind: "application", value: SCHEDULE_ASK_INSTRUCTIONS },
-    ...(persona === undefined ? {} : codexPersonaEntries(persona)),
+    ...(persona === undefined ? {} : codexEntriesInKeys(CODEX_PERSONA_KEYS, persona)),
   };
 }
 
@@ -195,27 +196,28 @@ export function buildCodexAdditionalContext(
 const CODEX_ENTRY_MAX_BYTES = 4_000;
 /** How far back from the cap a piece may end early, to break at whitespace. */
 const CODEX_ENTRY_BREAK_WINDOW_BYTES = 400;
+/** The persona: 3,000 UTF-16 units are at most 9,000 UTF-8 bytes, so three entries always hold it. */
 const CODEX_PERSONA_KEYS = ["mate_persona", "mate_persona_2", "mate_persona_3"] as const;
+/** The runtime entry: about 4,000 bytes, so two entries hold it with room to spare. */
+const CODEX_RUNTIME_KEYS = ["mate_runtime", "mate_runtime_2"] as const;
 
 /**
- * The persona block in pieces under Codex's per-entry cap: 3,000 UTF-16 units are at most
- * 9,000 UTF-8 bytes, so three entries always hold it. All three are always sent: a persona
- * that shrinks empties its later pieces, and Codex re-sends only the entries that changed.
+ * A text that varies (the persona, the runtime entry) in pieces under Codex's per-entry cap, one
+ * per key. Every key is always sent: a text that shrinks empties its later pieces, and Codex
+ * re-sends only the entries that changed.
  */
-function codexPersonaEntries(
-  persona: string,
+function codexEntriesInKeys(
+  keys: ReadonlyArray<string>,
+  text: string,
 ): Record<string, V2TurnStartParams__AdditionalContextEntry> {
-  const pieces = splitUnderCodexEntryCap(persona);
+  const pieces = splitUnderCodexEntryCap(text);
   return Object.fromEntries(
-    CODEX_PERSONA_KEYS.map((key, index) => [
+    keys.map((key, index) => [
       key,
       {
         kind: "application" as const,
-        // The last key takes any remainder; the persona's length cap keeps it under the cap.
-        value:
-          index === CODEX_PERSONA_KEYS.length - 1
-            ? pieces.slice(index).join("")
-            : (pieces[index] ?? ""),
+        // The last key takes any remainder; the text's own length keeps it under the cap.
+        value: index === keys.length - 1 ? pieces.slice(index).join("") : (pieces[index] ?? ""),
       },
     ]),
   );
