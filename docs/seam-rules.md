@@ -1,7 +1,7 @@
 # Seam rules
 
-Part of the [engineering rules](engineering-rules.md) (§1) for `zeropsio/mate`, `zeropsio/zcp` and
-`zeropsio/mate-hq`. Read this file before changing what two separately released parts exchange: a
+Part of the [engineering rules](engineering-rules.md) (§1) for `zeropsio/mate`, `zeropsio/zcp`,
+`zeropsio/mate-loader` and `zeropsio/mate-hq`. Read this file before changing what two separately released parts exchange: a
 message, a wire type, an endpoint, a launch argument.
 
 - **A spec is the contract of one seam** between separately released parts, in the repository of

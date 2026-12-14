@@ -1,8 +1,8 @@
 # Engineering rules
 
-Zerops Mate is built in three repositories: `zeropsio/mate` (this one: the Mate server and the web
-client), `zeropsio/zcp` (the container side) and the private `zeropsio/mate-hq` (HQ, the control
-plane). These rules bind every change to any of them, by a person or by an agent, and this file is
+Zerops Mate is built in four repositories: `zeropsio/mate` (this one: the Mate server and the web
+client), `zeropsio/zcp` (the container side), `zeropsio/mate-loader` (the release loader, which
+decides the versions a container runs) and the private `zeropsio/mate-hq` (HQ, the control plane). These rules bind every change to any of them, by a person or by an agent, and this file is
 their only home: each repository's `AGENTS.md` adds its own map, commands and traps. When a rule
 fights the task, state the conflict and get a maintainer's word before breaking it.
 
@@ -118,6 +118,9 @@ platform outage) is handled as its contract says.
   and make the work cost what the need costs. Spreading it in time, jitter, pacing, caps, retries,
   bigger or partitioned pools and caches hide the cost and are no fix: they belong only where the
   work already costs what the need costs and the load is truly bursty, and the change says why. A
+  call to a service we do not own (Zerops, GitHub, npm, a model provider) is the other place: such
+  a service fails now and then, so every wait on it is bounded, it is retried at 10 s, 1 min and
+  5 min, a failure names the service's own id, and the step stays repeatable. A
   resend or diff mechanism exists only where data must live on both sides. Size every design for
   the target scale by a back-of-the-envelope estimate written in the change: the cost per unit
   times the target (10,000 Mates and their people).
@@ -137,7 +140,8 @@ platform outage) is handled as its contract says.
 - **The smallest thing that is correct.** Add a mechanism (abstraction, flag, cache, timer, retry
   layer) only for a current, concrete constraint, named in one line of the commit message. A fix
   uses the events and parts that already exist; a new part (a route, secret, trigger or deploy
-  change) names its consequences and waits for a maintainer's yes. Remove shallow wrappers that
+  change, and in the product new stored state, a refusal, a guard or a lock) names its
+  consequences and waits for a maintainer's yes. Remove shallow wrappers that
   add caller knowledge. Leave room for a shape the near future needs (storage, a private API)
   without building it.
 - **Delete, don't disable.** No commented-out code, "just in case" flag or shim. A replacement
@@ -159,8 +163,9 @@ platform outage) is handled as its contract says.
   no backfill job, no code for old and new instances side by side. When a change gives existing
   data a shape the new code does not accept, its description lists that data and the new shape,
   and maintainers bring the data over by hand when it goes live, stopping the service if they
-  must. Releases move forward only: a bad one is repaired by the next, never rolled back over
-  what people wrote since.
+  must. Inside a Mate's container nobody brings data over by hand: there the release that changes
+  a store's shape migrates it, in the normal update. Releases move forward only: a bad one is
+  repaired by the next, never rolled back over what people wrote since.
 - **Stated levels.** Each repository's `AGENTS.md` states its levels and imports go only down: a
   read goes straight to the owner, an effect goes up as an event. A boundary is a package or an
   `exports` list, and wiring is constructors with required parameters. A very long file is split
@@ -203,7 +208,7 @@ change, live journeys run after a release and hold nothing, and no new blocking 
   instruction file, read the [documentation rules](doc-rules.md).
 - **Platform facts** come from the Zerops documentation or a live check, never from memory.
 - **English** in code, comments, docs and commit messages.
-- **The public repositories** (`mate`, `zcp`) never name a customer, organisation, project or
+- **The public repositories** (`mate`, `zcp`, `mate-loader`) never name a customer, organisation, project or
   person, an internal host or id, or a private repository's internals beyond a pointer to its
   documentation.
 - **Credentials** are never printed, echoed, committed or pasted, and never read out of a file by a

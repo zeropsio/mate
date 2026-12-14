@@ -1,7 +1,7 @@
 # Documentation rules
 
-Part of the [engineering rules](engineering-rules.md) (§6) for `zeropsio/mate`, `zeropsio/zcp` and
-`zeropsio/mate-hq`. Read this file before adding or editing a document, a spec, an `AGENTS.md` or
+Part of the [engineering rules](engineering-rules.md) (§6) for `zeropsio/mate`, `zeropsio/zcp`,
+`zeropsio/mate-loader` and `zeropsio/mate-hq`. Read this file before adding or editing a document, a spec, an `AGENTS.md` or
 another instruction file.
 
 - **A line is written outside code only when code and tests cannot say it and a named reader acts

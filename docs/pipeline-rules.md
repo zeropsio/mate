@@ -1,7 +1,7 @@
 # Pipeline rules
 
-Part of the [engineering rules](engineering-rules.md) (§5) for `zeropsio/mate`, `zeropsio/zcp` and
-`zeropsio/mate-hq`. Read this file before changing CI, a Zerops build (`zerops.yml`) or its
+Part of the [engineering rules](engineering-rules.md) (§5) for `zeropsio/mate`, `zeropsio/zcp`,
+`zeropsio/mate-loader` and `zeropsio/mate-hq`. Read this file before changing CI, a Zerops build (`zerops.yml`) or its
 settings, a gate, a landing or a release.
 
 Several people build Mate, each with their own workflow, and a Mate develops Mate inside Mate. A

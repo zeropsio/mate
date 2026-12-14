@@ -1,7 +1,7 @@
 # Pattern rules
 
-Part of the [engineering rules](engineering-rules.md) (§2) for `zeropsio/mate`, `zeropsio/zcp` and
-`zeropsio/mate-hq`. Each kind of problem is solved with the one established pattern named here, so
+Part of the [engineering rules](engineering-rules.md) (§2) for `zeropsio/mate`, `zeropsio/zcp`,
+`zeropsio/mate-loader` and `zeropsio/mate-hq`. Each kind of problem is solved with the one established pattern named here, so
 a reader knows the shape before reading the code. Read the entry before building one of its kind.
 A problem that fits none gets its pattern named here, in the same change, before its code.
 

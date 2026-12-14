@@ -1,7 +1,7 @@
 # Testing rules
 
-Part of the [engineering rules](engineering-rules.md) (§4) for `zeropsio/mate`, `zeropsio/zcp`
-and `zeropsio/mate-hq`. Each repository's testing guide maps these rules to its fixtures, checks
+Part of the [engineering rules](engineering-rules.md) (§4) for `zeropsio/mate`, `zeropsio/zcp`,
+`zeropsio/mate-loader` and `zeropsio/mate-hq`. Each repository's testing guide maps these rules to its fixtures, checks
 and live program. Read this file before adding, changing, removing or running a test, a recording
 or test machinery.
 
