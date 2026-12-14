@@ -110,24 +110,28 @@ function DialogPopup({
   /**
    * `top` stands it a little under the window's top, holding its tallest height; `center` in the
    * window's middle with even margins, for a form sized to what it asks: it follows its content,
-   * so it stays centred as it grows or shrinks.
+   * so it stays centred as it grows or shrinks; `window` fills the window but a margin, for a
+   * document shown as large as it goes.
    */
-  placement?: "top" | "center";
+  placement?: "top" | "center" | "window";
 }) {
   const held = useHeldHeight(props.ref, placement === "top");
+  const fills = placement === "window";
   return (
     <DialogPortal keepMounted={keepMounted}>
       <DialogBackdrop tint={backdrop} />
       <DialogViewport
         className={cn(
           placement === "center" && "grid-rows-[minmax(0,1fr)_auto_minmax(0,1fr)] p-6",
+          fills && "grid-rows-[minmax(0,1fr)]",
           bottomStickOnMobile && "max-sm:grid-rows-[1fr_auto] max-sm:p-0 max-sm:pt-12",
         )}
       >
         <DialogPrimitive.Popup
           className={cn(
             DIALOG_POPUP_CLASS,
-            "row-start-2 max-h-full max-w-lg text-popover-foreground",
+            "text-popover-foreground",
+            fills ? "row-start-1 size-full" : "row-start-2 max-h-full max-w-lg",
             bottomStickOnMobile && DIALOG_MOBILE_SHEET_CLASS,
             className,
           )}

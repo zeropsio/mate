@@ -8,7 +8,7 @@ import { useMateImage } from "~/assets/MateImages";
 import { useTheme } from "~/hooks/useTheme";
 import { watchIntersections } from "~/lib/restingIntersections";
 import { Button } from "../ui/button";
-import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
+import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Failure } from "../ui/failure";
 import { Skeleton } from "../ui/skeleton";
 import { keepFrameOnMove } from "./keepFrameOnMove";
@@ -297,7 +297,7 @@ export function PublishedPageFrame(props: PublishedPageFrameProps) {
       ref={boxRef}
       // The page is the answer: it stands at its full height on the conversation's own ground, with
       // no card around it. Before a client ever measured it, a modest first box it glides from.
-      className="h-60 overflow-hidden rounded-card data-glide:transition-[height] data-glide:duration-260 data-glide:ease-out-strong data-full:h-[min(80svh,900px)] data-full:transition-none motion-reduce:transition-none"
+      className="h-60 overflow-hidden rounded-card data-glide:transition-[height] data-glide:duration-260 data-glide:ease-out-strong data-full:h-full data-full:transition-none motion-reduce:transition-none"
       data-full={full ? "" : undefined}
       data-glide={glides ? "" : undefined}
       data-state={left ? "left" : failed ? "failed" : document_ === null ? "reading" : "ready"}
@@ -432,13 +432,14 @@ export function PublishedPage(props: {
         failed={failed}
       />
       <Dialog open={full} onOpenChange={setFull}>
-        <DialogPopup className="max-w-6xl">
+        {/* The page full size has the window: a box of the conversation's width cut it at the foot. */}
+        <DialogPopup placement="window" bottomStickOnMobile={false}>
           <DialogHeader>
             <DialogTitle>{page.title}</DialogTitle>
           </DialogHeader>
-          <DialogPanel>
+          <div className="min-h-0 flex-1 px-6 pb-6">
             {full ? <PublishedPageFrame title={page.title} html={html} theme={theme} full /> : null}
-          </DialogPanel>
+          </div>
         </DialogPopup>
       </Dialog>
     </figure>
