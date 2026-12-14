@@ -1,11 +1,10 @@
 import { cn } from "~/lib/utils";
 import { RUN_BAND, TEXT_EDGE_OUT } from "./runTray";
-import { use, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { takePanelStand, panelLeftRecently, usePanelStand } from "./timelinePanelStand";
 import { TurnReport } from "./TurnReport";
 import { ConversationWorking } from "./ConversationWorking";
 import { easeRooms, type Rooms } from "./runRoom";
-import { scrollOwn } from "./timelineEndFollow";
 import { TimelineRowCtx, TimelineWorkingCtx } from "./timelineContext";
 import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
 import type { OutcomeModel } from "./conversation.logic";
@@ -25,11 +24,9 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
     watchedTurnKeys.add(row.turnKey);
   }, [row.turnKey]);
   const standRef = usePanelStand(row.turnKey, row.cardKey);
-  const follow = useCallback(() => followsClose(standRef.current), [standRef]);
   return (
     <div ref={standRef} className="contents">
       <ConversationWorking
-        follow={follow}
         dock={dock}
         environmentId={ctx.activeThreadEnvironmentId}
         incidents={row.incidents}
@@ -38,21 +35,6 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
       />
     </div>
   );
-}
-
-/**
- * What keeps a live card's edge where it stands as what runs alongside gives its room back
- * (`ConversationWorking`), from inside that card's working part: following its end, the view comes
- * down by each step the room closes, in the frame it closes, so the card's line goes down and its
- * edge stands still. The card is one row of the list, so its parts move with it. Else the list
- * keeps its place, and the card's edge comes up; and a turn landing under its held head keeps its
- * place too.
- */
-function followsClose(from: HTMLElement | null): ((taken: number) => void) | null {
-  const list = from?.closest<HTMLElement>(".timeline-legend-list") ?? null;
-  if (list === null || list.closest("[data-timeline-follows-end]") === null) return null;
-  if (list.hasAttribute("data-timeline-holds-head")) return null;
-  return (taken) => scrollOwn(list, list.scrollTop - taken);
 }
 
 export function OutcomeTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "outcome" }> }) {

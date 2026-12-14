@@ -323,9 +323,6 @@ export function useAnswerLanding({
           (landingRef.current === null
             ? followRoomRef.current > 0
             : landingRef.current.edge === "top" && heldOver() === null),
-        // Under a held head past its wait, the fold takes room under the end, never the view's place;
-        // its own head comes down with it instead (`carried`).
-        follows: () => followingEndRef.current && landingRef.current?.edge !== "top",
         // A held head comes down as its work folds under it, from the fold's first frame: the
         // history above comes down, the words under it stay where they were read. Folded under a
         // still head, the work carried those words up and the view's way out of the room brought

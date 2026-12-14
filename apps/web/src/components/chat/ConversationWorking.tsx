@@ -610,14 +610,12 @@ function roomOf(panel: HTMLElement): HTMLElement {
  * folds into its line (the owner, 2026-09-30, of a finished deploy's room
  * kept under a live line: "what's up with the big space … at the bottom").
  * Measured after each draw: the room it stood at is held for the frame it
- * would have jumped, then stepped down to what it holds now (`stepHeight`),
- * each step heard by what keeps its card's edge (`follow`).
+ * would have jumped, then stepped down to what it holds now (`stepHeight`).
+ * Its card is one row of the list: following the end, the list measures each
+ * step in the frame it takes it and the view, clamped at the shorter end,
+ * comes down with it, so the card's edge stands still.
  */
-function usePanelRoom({
-  follow,
-}: {
-  readonly follow?: (() => ((taken: number) => void) | null) | undefined;
-}) {
+function usePanelRoom() {
   const panelRef = useRef<HTMLDivElement>(null);
   // The room it stood at: its height once drawn, as it last settled.
   const stoodRef = useRef(0);
@@ -659,18 +657,12 @@ function usePanelRoom({
       stoodRef.current = holds;
       return;
     }
-    const follows = follow?.() ?? null;
-    let height = stood;
     const stop = stepHeight({
       element: room,
       from: stood,
       to: holds,
       duration: ROOM_CLOSE_MS,
       ease: drawerEase,
-      each: (_eased, next) => {
-        follows?.(height - next);
-        height = next;
-      },
       done: () => {
         room.style.height = "";
         closingRef.current = null;
@@ -930,17 +922,14 @@ export function ConversationWorking({
   environmentId,
   threadRef,
   onOpenAgents,
-  follow,
 }: {
   readonly incidents: ReadonlyArray<IncidentModel>;
   readonly dock: DockModel | null;
   readonly environmentId: EnvironmentId | null;
   readonly threadRef: ScopedThreadRef | null;
   readonly onOpenAgents: () => void;
-  /** What keeps its card's edge as its room closes (`usePanelRoom`); none outside a list. */
-  readonly follow?: () => ((taken: number) => void) | null;
 }) {
-  const { panelRef, settle } = usePanelRoom({ follow });
+  const { panelRef, settle } = usePanelRoom();
   // Drawn once: from here on, what arrives arrives live.
   const shownRef = useRef(false);
   useEffect(() => {
