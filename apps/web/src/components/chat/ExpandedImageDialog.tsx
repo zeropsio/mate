@@ -49,8 +49,10 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
       event.stopPropagation();
       navigateImage(1);
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    // Heard as it goes down: the dialog's popup stops the arrows on their way back up (Base UI keeps
+    // them for composite widgets), so from its focused close press they never reached the window.
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [navigateImage, preview.images.length]);
 
   const item = preview.images[index];
