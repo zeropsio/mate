@@ -17,7 +17,7 @@ A remembered value grants no access. Each write is authorized by its owner when 
   The right panel remembers which changes it has opened per conversation. Mine belongs to the
   application so its conversations share the filter. Whose work a list shows is never one switch
   for the account: the menu keeps its own scope (`mateScope`), and each work list filters by its own
-  situation, per application or view (d_0da33479). An open look belongs to the current Work
+  situation, per application or view. An open look belongs to the current Work
   page and names its target in memory.
 - The menu tree and rail share the browser-local project fold preference in `menuFolds`.
   The store loads it when the verified account opens and writes it under that account's key.
@@ -49,7 +49,7 @@ its observations before disposing their state.
 
 Share account-wide observations. A view reads the data it really shows: when what it shows
 changes (a list after a roll back, an old change's title), it reads that then, so it never stands
-empty or wrong (d_ab5373c2). Hold detail only while a consumer or an accepted operation
+empty or wrong. Hold detail only while a consumer or an accepted operation
 needs it; share demand and release it at the last holder. A view's demand opens when the view is
 shown and never while it is only rendered: React may hold a render or throw it away. Forgetting returns released detail to
 unknown; it never claims deletion. The last release forgets detail unless its family declares it
@@ -195,7 +195,7 @@ load it shows no project rows and says so.
   supplies the conversation's browser panel. Drafts and crew copies enter the list only when they
   serve an open HQ Draft. The Mate bar and Sites show only the current places, an open Draft, a
   change's preview, main's preview, Stage and Production, never an older Draft or history
-  (d_8f2854ad). Groups follow ladder order,
+  . Groups follow ladder order,
   with the reader's Mates first in each place. The pill
   reads work reports from HQ navigation, which carries the lines visible to each reader.
   Unattached inventory belongs to the pill's Not a draft yet list. A crew action can open its
@@ -390,7 +390,7 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   standing from its own record (`namedWork`): the application's detail, else that change's
   metadata read, held while the surface naming it is shown. A rolled-back Production reads the
   changes its release carries when it is shown, and a card of an old change reads its title once;
-  no surface stands empty or says "change #N" in their place (d_f1f95ff5). A release names its changes by the
+  no surface stands empty or says "change #N" in their place. A release names its changes by the
   Work titles its history recorded. The composer scopes work by HQ's `mate`
   assignment, including work held by a person, and uses the Board task's put origin for its
   conversation queue. A null assignment keeps the Work row on the Board and its waits mark on the
@@ -440,7 +440,7 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   Preview while HQ's `open` is the change's preview, which runs only its latest Accepted version.
   Per-work Stage reads HQ's Stage standing, activity and failure. Git Stage CI belongs to
   the Work's repository and merge commit. Named standing supplies Stop pins. Busy work shows
-  one activity line, the same on every surface, from one owner (d_72cf8dae). It uses the reported
+  one activity line, the same on every surface, from one owner. It uses the reported
   activity code and renders progress, its start and its reason when HQ supplies those fields.
   The first reported failure supplies the status ahead of an ask or activity in the menu,
   conversation, Board and Work bars. In an offered release, a carried Work with HQ's Stage
@@ -456,7 +456,7 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   The Mate bar groups each copy by its serving place. A change's preview stops while its newer
   Draft runs, so only one of them serves. The Mate bar loads the version it shows itself: on a static service its
   frame's address names that version, so a page the platform still caches from an older deploy
-  never stands in for it; the platform's caching default is left as it is (d_2cf68765).
+  never stands in for it; the platform's caching default is left as it is.
 - Named standing also provides the next move and actor. The shared standing table names and
   orders the presses HQ authorizes. HQ's reconnect ask carries the reader's organization structure
   permission. `acceptedBy` belongs to the selected Accepted version and

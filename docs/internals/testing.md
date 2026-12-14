@@ -44,7 +44,7 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   gesture sends with its lines.
 
 - `apps/web/src/components/zerops/project/` and the project page's projection are units: their
-  behaviour is held by T1 cases (d_4e24f1a4).
+  behaviour is held by T1 cases.
 - A unit is a directory holding `*.unit.test.ts` files. Its sentence list is its cases' titles, and
   no file holds it: `node scripts/check-sentences.ts list [<unit>]` prints it. The sentence check,
   always in the gate, holds the titles' form, one case per id, witness lines and admission, and

@@ -83,7 +83,7 @@ review, main's preview and Stage at Merged, Production at Live.
   a task without a change have none. Production runs a release, not one change: it names the
   release by its version and lists the #N of the changes it carries. The one rule is
   `showsWorkNumber`, and the one format `WORK_CARD_WORDS.number`, in `phaseWords.ts`. The number
-  holds as far as one change is named, and each stop keeps its one colour, below (d_b6ed1d6f).
+  holds as far as one change is named, and each stop keeps its one colour, below.
 - Each of the four stops has one colour, its phase ink, from one owner, `stopInk` in the web's
   `components/ui/stops.tsx`: the stop glyph, a ladder's lit stop and the #N beside them wear it
   on every surface that shows a phase. Only the failed ink stands over it. Work that waits on the

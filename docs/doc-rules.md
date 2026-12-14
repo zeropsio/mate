@@ -13,6 +13,9 @@ another instruction file.
 - **A document states what holds now.** No status, landing date, superseded row, former name,
   pinned revision as evidence, review reply, plan, research note or scratch file: history is git,
   plans are never committed, and there is no archive.
+- **Rule text carries its reason and its scope,** never a decision id, a date or a person's name:
+  the reason lets a reader apply the rule to a case it does not name, and who decided it when is
+  history, which is git.
 - **A document points to another repository's document, never to its code;** to its own code only
   by a path a check holds.
 - **References work from any checkout.** Never a path that leaves the repository, a home directory
