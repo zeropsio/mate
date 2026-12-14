@@ -4,7 +4,12 @@ import * as TestClock from "effect/testing/TestClock";
 import { expect, it } from "@effect/vitest";
 
 import { forcedUpdateFacts } from "../update/NativeResume.ts";
-import { awaitUpdateQuiet, drainMateUpdate, updateHeldWhy } from "./mateUpdateDrain.ts";
+import {
+  awaitUpdateQuiet,
+  drainMateUpdate,
+  holdUntilNextDrain,
+  updateHeldWhy,
+} from "./mateUpdateDrain.ts";
 
 // witness: apps/server/src/update/NativeResume.ts | return at >= 0 && blocker.slice(at + 2).startsWith(NATIVE_RESUME_BLOCKER); → return at >= 0;
 it("RH27: An operator's forced update passes only a native resume blocker, bare or after its conversation's id; every other blocker, a running turn among them, still holds it; breaks: a forced update cuts a person's running turn", () => {
@@ -98,7 +103,7 @@ it.effect(
         drained: false,
         waitedOn: ["a turn is running"],
       });
-      expect(log).toEqual(["hold", "begin", "cancel", "release"]);
+      expect(log).toEqual(["hold", "begin", "cancel"]);
       expect(yield* drainMateUpdate(drainPorts([], []))).toEqual({ drained: true });
       const quiet = Effect.succeed({ idle: true, blockers: [], lastTurnEndedAt: 0 });
       const automatic = yield* drainMateUpdate({ ...drainPorts([], []), quiet });
@@ -117,5 +122,55 @@ it.effect(
       expect(waiter.pollUnsafe()).toBeUndefined();
       yield* TestClock.adjust("1 second");
       yield* Fiber.join(waiter);
+    }),
+);
+
+// witness: apps/server/src/zerops/mateUpdateDrain.ts |     handedOver = !drained && ports.atOnce === true; →     handedOver = false;
+it.effect(
+  "RH-DRAINHOLD: A busy answer to the loader's drain opens admission but keeps the crew held for the wait behind it, while a drain the server waits out itself lets the crew go when it gives up; breaks: a crew that hands its next turn on as one ends is never quiet, and its Mate never updates",
+  () =>
+    Effect.gen(function* () {
+      const atOnce: Array<string> = [];
+      yield* drainMateUpdate(drainPorts(["c1: active run"], atOnce));
+      expect(atOnce).toEqual(["hold", "begin", "cancel"]);
+      const waited: Array<string> = [];
+      const ports = {
+        ...drainPorts(["c1: active run"], waited),
+        atOnce: false,
+        changed: Effect.never,
+      };
+      const drain = yield* Effect.forkChild(drainMateUpdate(ports, "10 minutes"));
+      yield* TestClock.adjust("10 minutes");
+      yield* Fiber.join(drain);
+      expect(waited).toEqual(["hold", "begin", "cancel", "release"]);
+    }),
+);
+
+// witness: apps/server/src/zerops/mateUpdateDrain.ts |       yield* Fiber.join(bound); →       yield* Effect.void;
+it.effect(
+  "RH-DRAINHOLDBOUND: Behind a busy answer the crew stays held through the quiet wait and past the loader's wake, until a newer drain takes the hold over, which releases nothing, or the drain deadline, which lets the crew go; breaks: the crew starts a turn between the wake and the loader's drain, or stays held for good when the loader never comes",
+  () =>
+    Effect.gen(function* () {
+      const log: Array<string> = [];
+      const ports = {
+        changed: Effect.never,
+        quiet: Effect.succeed({ idle: true, blockers: [], lastTurnEndedAt: 0 }),
+        release: Effect.sync(() => log.push("release")),
+        wake: Effect.sync(() => log.push("wake")),
+      };
+      const waiter = yield* Effect.forkChild(holdUntilNextDrain(ports));
+      yield* TestClock.adjust("1 minute");
+      expect(log).toEqual(["wake"]);
+      yield* TestClock.adjust("9 minutes");
+      yield* Fiber.join(waiter);
+      expect(log).toEqual(["wake", "release"]);
+      const taken: Array<string> = [];
+      const older = yield* Effect.forkChild(
+        holdUntilNextDrain({ ...ports, release: Effect.sync(() => taken.push("release")) }),
+      );
+      yield* TestClock.adjust("2 minutes");
+      yield* Fiber.interrupt(older);
+      yield* TestClock.adjust("10 minutes");
+      expect(taken).toEqual([]);
     }),
 );

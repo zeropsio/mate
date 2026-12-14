@@ -156,44 +156,52 @@ const drainRoute = (
           why: "exiting for the update",
         });
       yield* FiberHandle.clear(reopenAfterYes);
-      // A newer drain answers for itself: the wait behind an older busy answer ends here.
+      // A newer drain answers for itself: the wait behind an older busy answer ends here, and the
+      // crew hold it kept passes to this drain, which takes it again (interrupted, it releases nothing).
       yield* FiberHandle.clear(wakeWhenIdle);
       const drain = yield* makeMateUpdateDrain;
-      const { drained, why, blockers, whenIdle } = yield* drain({
-        automatic: input.value.automatic,
-        force: input.value.force === true,
-      });
-      fence.held = drained;
-      if (drained)
-        yield* FiberHandle.run(
-          reopenAfterYes,
-          Effect.sleep(MATE_UPDATE_REOPEN_AFTER_YES).pipe(
-            Effect.andThen(
-              Effect.suspend(() => {
-                if (fence.exiting) return Effect.void;
-                fence.held = false;
-                // A candidate stays closed whatever this opens (UpdateCandidate), until zcp commits.
-                return Effect.logWarning(
-                  "mate update: no restart followed the drain; reopening",
-                ).pipe(Effect.andThen(reopenMateUpdateAdmission));
-              }),
-            ),
-          ),
-        );
-      if (!drained && whenIdle !== undefined)
-        yield* FiberHandle.run(wakeWhenIdle, whenIdle.pipe(Effect.andThen(wakeLoader(newId))));
-      return HttpServerResponse.jsonUnsafe({
-        protocol: PROTOCOL,
-        drained,
-        bootId,
-        ...(why === undefined ? {} : { why }),
-        // The loader's reading (rev 7): idle, or busy with what holds it.
-        ...(loaderAttempt() === undefined
-          ? {}
-          : drained
-            ? { state: "idle" }
-            : { state: "busy", blockers: blockers ?? [] }),
-      });
+      // From the answer to the wait that owns its crew hold nothing may stop in between.
+      return yield* Effect.uninterruptibleMask((restore) =>
+        Effect.gen(function* () {
+          const { drained, why, blockers, whenIdle } = yield* restore(
+            drain({
+              automatic: input.value.automatic,
+              force: input.value.force === true,
+            }),
+          );
+          fence.held = drained;
+          if (drained)
+            yield* FiberHandle.run(
+              reopenAfterYes,
+              Effect.sleep(MATE_UPDATE_REOPEN_AFTER_YES).pipe(
+                Effect.andThen(
+                  Effect.suspend(() => {
+                    if (fence.exiting) return Effect.void;
+                    fence.held = false;
+                    // A candidate stays closed whatever this opens (UpdateCandidate), until zcp commits.
+                    return Effect.logWarning(
+                      "mate update: no restart followed the drain; reopening",
+                    ).pipe(Effect.andThen(reopenMateUpdateAdmission));
+                  }),
+                ),
+              ),
+            );
+          if (!drained && whenIdle !== undefined)
+            yield* FiberHandle.run(wakeWhenIdle, whenIdle(wakeLoader(newId)));
+          return HttpServerResponse.jsonUnsafe({
+            protocol: PROTOCOL,
+            drained,
+            bootId,
+            ...(why === undefined ? {} : { why }),
+            // The loader's reading (rev 7): idle, or busy with what holds it.
+            ...(loaderAttempt() === undefined
+              ? {}
+              : drained
+                ? { state: "idle" }
+                : { state: "busy", blockers: blockers ?? [] }),
+          });
+        }),
+      );
     }),
   );
 const readinessRoute = (fence: UpdateFence) =>

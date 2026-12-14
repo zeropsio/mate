@@ -3,6 +3,7 @@ import { overridableBlocker } from "../update/NativeResume.ts";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import { MATE_UPDATE_DRAIN_MINUTES } from "@t3tools/shared/mateAutoUpdatePolicy";
 
@@ -37,7 +38,9 @@ function quietWaitMs(input: {
 export interface DrainPorts {
   /**
    * From the drain's start until it is called off: a turn the crew sends on its own waits, so a
-   * Mate whose crew works finds a moment with no turn running. A turn running is never cut.
+   * Mate whose crew works finds a moment with no turn running. A turn running is never cut. Under
+   * the loader a busy answer keeps it: the wait behind that answer ({@link holdUntilNextDrain})
+   * owns it from there.
    */
   readonly hold: Effect.Effect<void>;
   readonly release: Effect.Effect<void>;
@@ -55,7 +58,7 @@ export interface DrainPorts {
   /**
    * The release loader's drain (rev 7): answered at once. Where the drain would wait (on work, or
    * on the quiet minute) it answers not drained with what it would wait on; the server's own wait
-   * ({@link awaitUpdateQuiet}) then wakes the loader.
+   * ({@link holdUntilNextDrain}) then wakes the loader, the crew held meanwhile.
    */
   readonly atOnce?: boolean;
 }
@@ -72,6 +75,9 @@ export function drainMateUpdate(
   quiet: Duration.Input = MATE_UPDATE_QUIET,
 ): Effect.Effect<MateUpdateDrained> {
   let drained = false;
+  // Under the loader a busy answer hands the crew hold to the wait behind it; any other end of a
+  // drain that did not drain (a deadline, an interruption) lets the crew go.
+  let handedOver = false;
   // What the drain last waited on: a refused drain names it in the runtime log and its answer.
   let waitedOn: ReadonlyArray<string> = [];
   const waitOn = (facts: UpdateIdleFacts) =>
@@ -135,6 +141,7 @@ export function drainMateUpdate(
     });
     const result = yield* wait.pipe(Effect.timeoutOption(deadline));
     drained = Option.isSome(result) && result.value;
+    handedOver = !drained && ports.atOnce === true;
     if (Option.isNone(result))
       yield* Effect.logInfo(
         `mate update: not idle before the drain deadline: ${waitedOn.join("; ")}`,
@@ -143,7 +150,11 @@ export function drainMateUpdate(
   }).pipe(
     Effect.ensuring(
       Effect.suspend(() =>
-        drained ? Effect.void : ports.cancel.pipe(Effect.andThen(ports.release)),
+        drained
+          ? Effect.void
+          : handedOver
+            ? ports.cancel
+            : ports.cancel.pipe(Effect.andThen(ports.release)),
       ),
     ),
   );
@@ -180,6 +191,37 @@ export const awaitUpdateQuiet = (
       yield* Effect.raceFirst(ports.changed, Effect.sleep(Duration.millis(wait)));
     }
   });
+
+/**
+ * The wait behind a busy answer to the loader's drain, holding the crew the drain held: a turn the
+ * crew sends on its own waits, so the turns running end, the Mate goes quiet ({@link
+ * awaitUpdateQuiet}) and the loader is woken (`wake`). Without the hold a crew that hands its next
+ * turn on as one ends is never quiet and the Mate never updates. The hold lasts until a newer drain
+ * takes it over, which interrupts this wait and so releases nothing, or until `deadline`; then the
+ * crew goes on and the wait goes on without it. A person's work is never held, a running turn never
+ * cut.
+ */
+export const holdUntilNextDrain = (
+  ports: {
+    readonly changed: Effect.Effect<void>;
+    readonly quiet: Effect.Effect<UpdateQuietFacts>;
+    readonly release: Effect.Effect<void>;
+    readonly wake: Effect.Effect<void>;
+  },
+  deadline: Duration.Input = MATE_UPDATE_DRAIN_DEADLINE,
+  quiet: Duration.Input = MATE_UPDATE_QUIET,
+): Effect.Effect<void> =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const bound = yield* Effect.forkScoped(
+        Effect.sleep(deadline).pipe(Effect.andThen(ports.release)),
+      );
+      yield* awaitUpdateQuiet(ports, quiet);
+      yield* ports.wake;
+      // Held until the loader's drain, which the wake brings, takes the hold over.
+      yield* Fiber.join(bound);
+    }),
+  );
 
 /**
  * Every owner must affirm idle, including the completed native-close receipt. Each blocker is

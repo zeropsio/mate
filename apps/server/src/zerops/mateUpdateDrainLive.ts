@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -13,8 +14,8 @@ import { CrewEngine } from "./crew/CrewEngine.ts";
 import { forcedUpdateFacts } from "../update/NativeResume.ts";
 import { loaderAttempt } from "../update/UpdateCandidate.ts";
 import {
-  awaitUpdateQuiet,
   drainMateUpdate,
+  holdUntilNextDrain,
   joinUpdateIdleFacts,
   updateHeldWhy,
 } from "./mateUpdateDrain.ts";
@@ -84,8 +85,11 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
     readonly why?: string;
     /** What the drain last waited on. */
     readonly blockers?: ReadonlyArray<string>;
-    /** Under the loader, after busy: ends once the Mate is idle (and quiet, when automatic). */
-    readonly whenIdle?: Effect.Effect<void>;
+    /**
+     * Under the loader, after busy: holds the crew, runs `wake` once the Mate is idle (and quiet,
+     * when automatic), and keeps the hold until a newer drain interrupts it or its bound.
+     */
+    readonly whenIdle?: (wake: Effect.Effect<void>) => Effect.Effect<void>;
   }> =>
     Effect.gen(function* () {
       const engine = yield* MateEngine;
@@ -149,18 +153,22 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
         facts,
         engineDrain.lastTurnEndedAt ?? Effect.succeed(undefined),
       ]).pipe(Effect.map(([idle, lastTurnEndedAt]) => ({ ...idle, lastTurnEndedAt })));
-      // Under the loader a busy answer leaves this wait to wake it once the Mate is idle (rev 7).
-      const whenIdle = Effect.scoped(
-        Effect.gen(function* () {
-          const changed = yield* watchChanges;
-          yield* awaitUpdateQuiet({
-            changed,
-            quiet: input.automatic
-              ? quietFacts
-              : facts.pipe(Effect.map((idle) => ({ ...idle, lastTurnEndedAt: undefined }))),
-          });
-        }),
-      );
+      // Under the loader a busy answer leaves this wait, the crew held, to wake it once the Mate
+      // is idle (rev 7).
+      const whenIdle = (wake: Effect.Effect<void>) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const changed = yield* watchChanges;
+            yield* holdUntilNextDrain({
+              changed,
+              quiet: input.automatic
+                ? quietFacts
+                : facts.pipe(Effect.map((idle) => ({ ...idle, lastTurnEndedAt: undefined }))),
+              release: engineDrain.release,
+              wake,
+            });
+          }),
+        );
       return yield* Effect.scoped(
         Effect.gen(function* () {
           const changed = yield* watchChanges;
@@ -217,6 +225,9 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
             ...(underLoader ? { whenIdle } : {}),
           };
         }),
+      ).pipe(
+        // A busy answer that never reached its caller hands the crew hold to nobody: let it go.
+        Effect.onExit((exit) => (Exit.isFailure(exit) ? engineDrain.release : Effect.void)),
       );
     }).pipe(Effect.provideContext(owners));
 });
