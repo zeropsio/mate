@@ -7,3 +7,5 @@
 ["/group/{checks.appId}/settings",".logs/look/board-before-390.png","--width","390","--wait","[data-zerops-surface=\"project-settings-next\"]","--within","60s"]
 ["/group/{checks.appId}/board",".logs/look/board-entered-390.png","--width","390","--frames","12","--every","100ms"]
 ["/design-project-automation.html?state=board",".logs/look/board-lanes-words-390.png","--viewport","390x1150"]
+["/design-project-automation.html?state=page-byline",".logs/look/board-byline-1440.png","--width","1440"]
+["/design-project-automation.html?state=page-byline",".logs/look/board-byline-390.png","--width","390","--touch"]

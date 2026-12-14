@@ -71,6 +71,7 @@ import { MateFace } from "../primitives";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { useRowMotion } from "./useRowMotion";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
+import { ChangeBylineMark } from "../board/ChangeBylineMark";
 import { Loading } from "../../ui/loading";
 import type { RowPress } from "./projectAutomation.logic";
 import {
@@ -510,6 +511,7 @@ function BoardItemRow({
   option,
   task,
   state,
+  after = null,
 }: {
   /** The key the keyboard finds the row by. */
   readonly rowKey: string;
@@ -525,6 +527,8 @@ function BoardItemRow({
   /** The task it is, for its panel to hand the keyboard back to it. */
   readonly task?: string | undefined;
   readonly state?: string | undefined;
+  /** Who it is by, right after its title, which is cut before it. */
+  readonly after?: ReactNode;
 }) {
   // A title cut at the row's end says itself whole on the row's hover and focus.
   const titleRef = useRef<HTMLSpanElement | null>(null);
@@ -566,14 +570,34 @@ function BoardItemRow({
               tabIndex={option.tabIndex}
             >
               <span className={LEAD}>{mark}</span>
-              <Text className={TITLE} ref={titleRef} render={<span />} truncate variant="heading">
-                {title}
-                {part === undefined ? null : (
-                  <Text className="ms-2" render={<span />} variant="meta">
-                    {part}
+              {after === null ? (
+                <Text className={TITLE} ref={titleRef} render={<span />} truncate variant="heading">
+                  {title}
+                  {part === undefined ? null : (
+                    <Text className="ms-2" render={<span />} variant="meta">
+                      {part}
+                    </Text>
+                  )}
+                </Text>
+              ) : (
+                <span className={cn(TITLE, "flex items-center gap-3")}>
+                  <Text
+                    className="min-w-0"
+                    ref={titleRef}
+                    render={<span />}
+                    truncate
+                    variant="heading"
+                  >
+                    {title}
+                    {part === undefined ? null : (
+                      <Text className="ms-2" render={<span />} variant="meta">
+                        {part}
+                      </Text>
+                    )}
                   </Text>
-                )}
-              </Text>
+                  {after}
+                </span>
+              )}
               <span className={WORDS}>{words}</span>
             </Row>
           }
@@ -861,6 +885,9 @@ function ChangeItem({
   const ask = changeRowAsk(item);
   return (
     <BoardItemRow
+      after={
+        <ChangeBylineMark byline={change.byline} className="shrink-0" face={face} names="wide" />
+      }
       end={
         ask === null || mate === undefined ? null : (
           <AskChangeMate ask={ask} item={item} mateName={mate.name} />

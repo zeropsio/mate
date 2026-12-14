@@ -62,6 +62,7 @@ import {
   type GitRepoAt,
 } from "../gitBrowser/GitBrowserLink";
 import { TaskBrief } from "../TaskBrief";
+import { ChangeBylineMark } from "../board/ChangeBylineMark";
 import { ProcessSteps, type ProcessSubRow } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
 import { ChangeCardExpanded, HeadSeat, WorkPath } from "../process/ChangeCard";
@@ -1094,6 +1095,14 @@ export function ChangeReviewView({
     onExpand: frame === "page" ? undefined : sheetWide?.toggle,
     title: look.title,
     titleId: props.titleId,
+    byline: (
+      <ChangeBylineMark
+        byline={verdict.byline}
+        className="flex-wrap"
+        face={sources.mate}
+        names="always"
+      />
+    ),
     trail: props.trail,
     walk: props.queue,
   } satisfies WorkCardSheetProps;

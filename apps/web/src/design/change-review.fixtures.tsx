@@ -6,7 +6,7 @@
 import type { ReactElement } from "react";
 import { ZeropsUserId } from "@t3tools/contracts";
 import type { CrewTask } from "@t3tools/contracts";
-import type { HqChangeComment } from "@t3tools/shared/hqChanges";
+import type { HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
 import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import {
   kitComment,
@@ -85,8 +85,11 @@ function Change({
   open,
   conversation = TALKING,
   frame,
+  by,
 }: {
   readonly over?: Partial<FlowPullRequest>;
+  /** Who HQ recorded it is by, over the reader's own change. */
+  readonly by?: Partial<Pick<HqChange, "authorUserId" | "merge">>;
   readonly described?: boolean;
   readonly readout?: ReviewReadout;
   readonly open?: ReadonlyArray<string>;
@@ -94,11 +97,15 @@ function Change({
   readonly frame?: ChangeReviewViewProps["frame"];
 }) {
   const change = reviewChange({ over, described, readout });
+  const detail =
+    by === undefined || change.record === undefined
+      ? change.record
+      : { ...change.record, change: { ...change.record.change, ...by } };
   return (
     <ChangeReviewView
       comments={conversation}
       commits={change.commits}
-      detail={change.record}
+      detail={detail}
       diffs={{ diffOf: change.diffOf }}
       frame={frame}
       sources={{
@@ -253,6 +260,31 @@ export const changeReviewFixtures = {
     page: true,
     sheet: (
       <Change
+        frame="page"
+        over={{
+          merged: true,
+          mergedAt: minutesAgo(2),
+          state: "closed",
+          repos: [{ repo: "appdev", pullRequest: { ...PR_14, state: "merged" } }],
+        }}
+        readout={REVIEW_READ_3}
+      />
+    ),
+  },
+  "page-by": {
+    page: true,
+    sheet: (
+      <Change
+        by={{
+          authorUserId: "u-wren",
+          merge: {
+            id: "merge-14",
+            version: 1,
+            by: "u-ada",
+            state: "merged",
+            repos: [],
+          },
+        }}
         frame="page"
         over={{
           merged: true,

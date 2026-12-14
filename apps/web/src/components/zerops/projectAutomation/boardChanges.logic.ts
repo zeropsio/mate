@@ -20,6 +20,7 @@ import {
   unnamedStandingReader,
 } from "@t3tools/client-runtime/zerops";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
+import { changeByline, type ChangeByline } from "@t3tools/client-runtime/zerops/work/changeByline";
 import type { DraftMark } from "@t3tools/client-runtime/data/projections/work";
 import type { ProcessWho } from "@t3tools/client-runtime/zerops/work/processSteps";
 
@@ -58,6 +59,8 @@ export interface BoardChangeRow {
     | { readonly kind: "mate" }
     | { readonly kind: "nobody"; readonly words?: string };
   readonly who: string;
+  /** Who it is by, and who else accepted or merged it (`changeByline`). */
+  readonly byline: ChangeByline;
   /** Its number as every lane says it: "#8". */
   readonly numberLabel: string;
   readonly status: ChangeStatus;
@@ -178,6 +181,7 @@ export function overviewSections(input: {
           state: step.state,
           holder: { kind: "mate" },
           who,
+          byline: changeByline(pull, reader),
           numberLabel: `#${pull.number}`,
           status: {
             ...line.status,
@@ -199,6 +203,7 @@ export function overviewSections(input: {
         state: step.state,
         holder: changeRowHolder(line.people.holder, reader),
         who,
+        byline: changeByline(pull, reader),
         numberLabel: `#${pull.number}`,
         status: line.status,
         waitsOnAuthor,
@@ -239,12 +244,14 @@ export function overviewSections(input: {
     );
     if (release === undefined && status.step.cell !== "C12") return [];
     const ask = input.workAsks?.get(key);
+    const mateName = input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate";
     const row: BoardChangeRow = {
       pull,
       title: changeWorkTitle(pull),
       state: release === undefined ? "ended" : "merged",
       holder: { kind: "nobody" },
-      who: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
+      who: mateName,
+      byline: changeByline(pull, { ...input.reader, mateName }),
       numberLabel: `#${pull.number}`,
       status,
       next: undefined,

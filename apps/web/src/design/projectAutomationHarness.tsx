@@ -42,9 +42,11 @@ import { Button } from "~/components/ui/button";
 import { Dialog } from "~/components/ui/dialog";
 import {
   changeRowHolder,
+  type BoardChangeOverview,
   type BoardChangeRow,
 } from "~/components/zerops/projectAutomation/boardChanges.logic";
 import { changeWorkPeople } from "@t3tools/client-runtime/zerops/work/workCard";
+import { changeByline } from "@t3tools/client-runtime/zerops/work/changeByline";
 import type {
   BoardChangesView,
   BoardVerbs,
@@ -1803,6 +1805,13 @@ function BoardMotionPage() {
   );
 }
 
+/** The reader the harness's rows name people for: Mara, and each change's Mate by its face. */
+const bylineReader = (mate: string) => ({
+  userId: ME,
+  person: (id: string) => PEOPLE[id],
+  mateName: faceOf(mate)?.name ?? "Its Mate",
+});
+
 /** One of the shop's open changes that asks Mara, as the Board's box reads it. */
 const waitingChange = (
   number: number,
@@ -1831,6 +1840,7 @@ const waitingChange = (
   state: place === "draft" ? "making" : "checked",
   holder: { kind: "person", userId: ME, name: "you" },
   who,
+  byline: changeByline({ authorUserId: ME }, bylineReader(mateProjectId)),
   numberLabel: `#${String(number)}`,
   status: {
     place,
@@ -1954,6 +1964,7 @@ const ONE_WAITING_CHANGE: BoardChangesView = {
  * without its code reaching main. Who holds each change is the client layer's answer
  * (`changeWorkPeople`) to what HQ names next.
  */
+
 const grammarChange = (input: {
   readonly number: number;
   readonly title: string;
@@ -1967,8 +1978,26 @@ const grammarChange = (input: {
   readonly asks?: string;
   readonly stuck?: boolean;
   readonly minutes: number;
+  /** Who asked for it; absent: the reader, `null`: nobody, its Mate's own. */
+  readonly author?: string | null;
+  readonly acceptedBy?: string;
+  readonly mergedBy?: string;
 }): BoardChangeRow => {
   const merged = input.state === "merged" || input.state === "live";
+  const facts = {
+    authorUserId: input.author === undefined ? ME : input.author,
+    ...(input.acceptedBy === undefined
+      ? {}
+      : {
+          acceptedVersion: {
+            number: 1,
+            title: input.title,
+            acceptedAt: ago(input.minutes),
+            acceptedBy: input.acceptedBy,
+          },
+        }),
+    ...(input.mergedBy === undefined ? {} : { mergedBy: input.mergedBy }),
+  };
   return {
     pull: {
       repos: [{ repo: "shop" }],
@@ -1983,7 +2012,9 @@ const grammarChange = (input: {
       line: `shop #${String(input.number)}`,
       updatedAt: ago(input.minutes),
       ...(input.next === undefined ? {} : { next: input.next }),
+      ...facts,
     },
+    byline: changeByline(facts, bylineReader(input.mate)),
     title: input.title,
     state: input.state,
     // Merged and live work holds nobody, as the Board's landed rows say (`overviewSections`).
@@ -2121,6 +2152,148 @@ const GRAMMAR_CHANGES: BoardChangesView = {
   onOpenChange: nothing,
   onReconnectGithub: nothing,
 };
+
+/**
+ * Who each change is by, shaped as a real application's list stands (In progress one, In review one,
+ * Merged five, Stopped one): one person's own work, a colleague's merged by another, accepted by one
+ * and merged by a third, and a Mate's own with no person behind it.
+ */
+const BYLINE_SECTIONS: BoardChangeOverview = {
+  inProgress: [
+    grammarChange({
+      number: 69,
+      title: "Design kit pages scroll; the kit shows a two-paragraph thought",
+      mate: "p-lark",
+      who: "Ivo",
+      author: "u-ivo",
+      state: "making",
+      place: "draft",
+      kind: "open",
+      word: "Ready to accept",
+      next: { who: ["u-ivo"], move: "accept" },
+      minutes: 40,
+    }),
+  ],
+  inReview: [
+    grammarChange({
+      number: 86,
+      title: "Project page: Publishing, Previews, Mates and Access redesign",
+      mate: "p-moss",
+      who: "Rhea",
+      author: RHEA,
+      acceptedBy: RHEA,
+      state: "checked",
+      place: "preview",
+      kind: "stuck",
+      word: "Check didn't pass",
+      stuck: true,
+      minutes: 3 * HOUR,
+    }),
+  ],
+  merged: [
+    {
+      ...grammarChange({
+        number: 101,
+        title: "Mine / All switch at the top of the project list",
+        mate: "p-lark",
+        who: "You",
+        acceptedBy: ME,
+        mergedBy: ME,
+        state: "merged",
+        place: "stage",
+        kind: "arrived",
+        word: "merged",
+        minutes: 2 * HOUR,
+      }),
+      release: "waiting" as const,
+    },
+    {
+      ...grammarChange({
+        number: 92,
+        title: "Persona fits a phone's composer",
+        mate: "p-lark",
+        who: "Ivo",
+        author: "u-ivo",
+        acceptedBy: "u-ivo",
+        mergedBy: "u-ivo",
+        state: "merged",
+        place: "stage",
+        kind: "arrived",
+        word: "merged",
+        minutes: 5 * HOUR,
+      }),
+      release: "waiting" as const,
+    },
+    {
+      ...grammarChange({
+        number: 85,
+        title: "New Mate notice asks for any AI subscription",
+        mate: "p-moss",
+        who: "Rhea",
+        author: RHEA,
+        acceptedBy: RHEA,
+        mergedBy: "u-ivo",
+        state: "merged",
+        place: "stage",
+        kind: "arrived",
+        word: "merged",
+        minutes: 9 * HOUR,
+      }),
+      release: "waiting" as const,
+    },
+    {
+      ...grammarChange({
+        number: 72,
+        title: "Sidebar layout tweaks",
+        mate: "p-moss",
+        who: "Rhea",
+        author: RHEA,
+        acceptedBy: "u-ivo",
+        mergedBy: ME,
+        state: "merged",
+        place: "stage",
+        kind: "arrived",
+        word: "merged",
+        minutes: 20 * HOUR,
+      }),
+      release: "waiting" as const,
+    },
+    {
+      ...grammarChange({
+        number: 95,
+        title: "Bring HQ main in step with GitHub main",
+        mate: WREN.projectId,
+        who: "Wren",
+        author: null,
+        state: "merged",
+        place: "stage",
+        kind: "arrived",
+        word: "merged",
+        minutes: 26 * HOUR,
+      }),
+      release: "waiting" as const,
+    },
+  ],
+  dropped: [
+    grammarChange({
+      number: 82,
+      title: "Hand work off from any conversation to a crewmate",
+      mate: WREN.projectId,
+      who: "Wren",
+      author: null,
+      state: "ended",
+      place: "draft",
+      kind: "open",
+      word: "Dropped",
+      minutes: 30 * HOUR,
+    }),
+  ],
+};
+const BYLINE_CHANGES: BoardChangesView = {
+  ...GRAMMAR_CHANGES,
+  read: { state: "known", sections: BYLINE_SECTIONS },
+};
+
 /** The tasks of the Board in one grammar: one in every lane but the merged ones, which are changes. */
 const GRAMMAR_TASKS: ReadonlyArray<HqAppTask> = [
   FERTILISER,
@@ -2458,6 +2631,18 @@ const PAGE_STATES: ReadonlyArray<{
           live: new Map(),
           waiting: new Set([FERTILISER.id]),
         })}
+      />
+    ),
+  },
+  {
+    id: "page-byline",
+    title:
+      "The Board's page, who each change is by right after its title: its author, and another person who accepted or merged it",
+    view: (
+      <BoardPageAt
+        changes={BYLINE_CHANGES}
+        open={null}
+        view={board([], "$9.12 of $50", { live: new Map() })}
       />
     ),
   },

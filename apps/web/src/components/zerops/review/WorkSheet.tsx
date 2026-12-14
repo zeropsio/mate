@@ -426,6 +426,8 @@ export interface WorkCardSheetProps {
   readonly titleField?: ReactNode;
   /** Where it sits, over its title: on its own page its trail, in a sheet its project's press. */
   readonly trail?: ReactNode;
+  /** Under its title, in its column: who it is by (`ChangeBylineMark`). */
+  readonly byline?: ReactNode;
   /** Under its title, the running app it is of: a release's service links, a tile each. */
   readonly sites?: ReactNode;
   /** Stepped into from another review (a release's change): the way back to it. */
@@ -477,6 +479,7 @@ export function WorkCardSheet({
   headingRef,
   titleField,
   trail,
+  byline,
   sites,
   back,
   card,
@@ -523,15 +526,17 @@ export function WorkCardSheet({
             <span className="flex h-7 shrink-0 items-center gap-1.5">{lead}</span>
           )}
           {titleField === undefined ? null : <span className="min-w-0 flex-1">{titleField}</span>}
-          <Title
-            className="m-0 line-clamp-3 min-w-0 flex-1 text-title font-semibold text-balance wrap-anywhere text-foreground outline-none"
-            hidden={titleField !== undefined}
-            id={titleId}
-            ref={headingRef}
-            tabIndex={-1}
-          >
-            {titleWords ?? title}
-          </Title>
+          <span className="grid min-w-0 flex-1 gap-1.5" hidden={titleField !== undefined}>
+            <Title
+              className="m-0 line-clamp-3 min-w-0 text-title font-semibold text-balance wrap-anywhere text-foreground outline-none"
+              id={titleId}
+              ref={headingRef}
+              tabIndex={-1}
+            >
+              {titleWords ?? title}
+            </Title>
+            {byline}
+          </span>
           {page ? (
             // A change's own page has no close or walk, yet its ··· holds what ends the work (Drop).
             items.length === 0 ? null : (

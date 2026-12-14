@@ -20,6 +20,7 @@ import type { MainPreviewFailure } from "../../../zerops/mainPreview.ts";
 import type { ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
 import { previewBuildParts, previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import { mirrorDivergedSince } from "../../../zerops/repoState.ts";
+import { changeByline, mergedByOf } from "../../../zerops/work/changeByline.ts";
 import { changeWorkProcess } from "../../../zerops/work/changeWork.ts";
 import {
   changeSheetVerdict,
@@ -264,6 +265,11 @@ export function changeSheetOf(
     line,
     unmapped,
     footReconnect,
+    /** Who it is by, and who else accepted or merged it, as its Board row says it. */
+    byline: changeByline(
+      { ...change, mergedBy: mergedByOf(change.merge) },
+      { userId: ask.viewerId, person: nameOf, mateName },
+    ),
     // A sheet that moved says only that: the notes are of the standing it no longer names.
     notes: ask.moved ? [] : words.notes,
     stage: ask.moved ? undefined : words.stage,

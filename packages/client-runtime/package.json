@@ -215,6 +215,10 @@
       "types": "./src/zerops/work/turnSubject.ts",
       "default": "./src/zerops/work/turnSubject.ts"
     },
+    "./zerops/work/changeByline": {
+      "types": "./src/zerops/work/changeByline.ts",
+      "default": "./src/zerops/work/changeByline.ts"
+    },
     "./zerops/work/workCard": {
       "types": "./src/zerops/work/workCard.ts",
       "default": "./src/zerops/work/workCard.ts"

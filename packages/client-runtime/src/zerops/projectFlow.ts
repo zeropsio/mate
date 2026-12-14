@@ -40,6 +40,7 @@ import { isSlashCommand } from "@t3tools/shared/userAsk";
 import { productionProjectOf, type EnvironmentPlace } from "./groupRows.ts";
 import { changePressWords } from "./applicationLadder.ts";
 import { movedCount, type Moved } from "./releaseCompare.ts";
+import { mergedByOf } from "./work/changeByline.ts";
 import { changeWorkTitle } from "./work/workTitle.ts";
 
 export type FlowPullRequestKind = "code" | "recipe";
@@ -115,6 +116,8 @@ export interface FlowPullRequest extends ChangeStandingRecord {
   /** HQ's Work verdict: only its detail record carries it; absent on a row from navigation. */
   readonly work?: HqChange["work"] | undefined;
   readonly authorUserId?: string | null | undefined;
+  /** The person HQ recorded for the Merge that landed it (`HqChange.merge.by`); absent until it merged. */
+  readonly mergedBy?: string | undefined;
   readonly task?: HqChange["task"];
   readonly recipeValidation?: HqChange["recipeValidation"] | undefined;
   readonly problems?: HqChange["problems"] | undefined;
@@ -195,6 +198,7 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
     ...changeStandingRecord(change),
     ...(change.work === undefined ? {} : { work: change.work }),
     ...(change.authorUserId === undefined ? {} : { authorUserId: change.authorUserId }),
+    mergedBy: mergedByOf(change.merge),
     ...(change.task === undefined ? {} : { task: change.task }),
     ...(change.recipeValidation === undefined ? {} : { recipeValidation: change.recipeValidation }),
     ...(change.problems === undefined ? {} : { problems: change.problems }),
