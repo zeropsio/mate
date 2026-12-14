@@ -17,7 +17,6 @@ import {
   type MateBarTask,
 } from "./mateBar.ts";
 import { hqFiled } from "./__fixtures__/hqTaskFiled.ts";
-import { WORK_CARD_WORDS } from "./phaseWords.ts";
 import { crewSeatOpens } from "./crew/crewLineUp.ts";
 import { crewAsking } from "./crew/crewRunStanding.ts";
 import type { MergedGateState } from "./work/mergedGate.ts";
@@ -143,17 +142,18 @@ describe("mateBar", () => {
     expect(bar.inReview?.map(({ title, waits }) => [title, waits])).toEqual([["tips", true]]);
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts | work.ask?.kind === "mark-done" ? WORK_CARD_WORDS.replied → work.ask !== undefined ? WORK_CARD_WORDS.replied
-  it("ZV-REPLIEDASK: A task its Mate replied to says Replied on the Mate's app bar and waits on the reader exactly where HQ asks them to mark it done, the one answer its menu row, Needs you and the Board read; breaks: the pill says Replied while nothing asks the reader, or wears the waits-on-you mark while the menu row and Needs you hold nothing", () => {
-    const row = (ask: MateBarHqWork["ask"]) =>
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |       ...(work.ask == null ? {} : { need: workNeedWord(work.ask.kind) }), →       ...(work.ask?.kind !== "mark-done" ? {} : { need: workNeedWord(work.ask.kind) }),
+  it("ZV-TASKACT: A task with no Draft yet ends its row on the Mate's app bar in the act HQ asks of the reader, Mark done where its Mate replied without a change and Try again where it failed, and waits on them exactly there, the one answer its menu row, Needs you and the Board read; with nothing asked it says No Draft yet and wears no mark; breaks: the row says Replied or No Draft yet under a mark that already says it waits, never the press the reader would make, or wears the mark while nothing asks the reader", () => {
+    const row = (ask: MateBarHqWork["ask"], failed: MateBarHqWork["failed"] = []) =>
       mateBar(
         input({
           tasks: [task("box", { state: "taken", taker: takenInto(LARK), startedAt: "t1" })],
-          openWork: [held("box", { ask })],
+          openWork: [held("box", { ask, failed })],
         }),
-      ).inProgress?.map(({ word, waits }) => [word === WORK_CARD_WORDS.replied, waits]);
-    expect(row({ kind: "mark-done", since: "t2" })).toEqual([[true, true]]);
-    expect(row(null)).toEqual([[false, false]]);
+      ).inProgress?.map(({ need, word, waits }) => [need, word, waits]);
+    expect(row({ kind: "mark-done", since: "t2" })).toEqual([["Mark done", undefined, true]]);
+    expect(row({ kind: "retry", since: "t2" }, ["task"])).toEqual([["Try again", undefined, true]]);
+    expect(row(null)).toEqual([[undefined, "No Draft yet", false]]);
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |     crewRun: true, →     crewRun: undefined,

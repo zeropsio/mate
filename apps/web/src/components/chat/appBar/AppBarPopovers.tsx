@@ -134,7 +134,12 @@ function WorkRow({ row }: { readonly row: MatePopoverRow }) {
         {WORK_CARD_WORDS.number(row.number)}
       </Chip>
     ) : (
-      <Chip form="mark" muted>
+      // A failed task's mark wears the failed ink, as a failed Draft's #N does.
+      <Chip
+        form="mark"
+        ink={row.failed === true ? { stop: row.stop, tone } : undefined}
+        muted={row.failed !== true}
+      >
         {row.knownBy === "task" ? (
           <SquareKanbanIcon aria-hidden="true" />
         ) : (

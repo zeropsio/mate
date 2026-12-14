@@ -331,7 +331,7 @@ const ASKED_TASK_BAR: MateBar = {
       key: "task:task-404",
       title: "Add a 404 page",
       stop: 1,
-      word: "No Draft yet",
+      need: "Try again",
       knownBy: "task",
       waits: true,
       failed: true,
@@ -341,8 +341,8 @@ const ASKED_TASK_BAR: MateBar = {
 };
 
 /**
- * P1: a task Dana took into Lark, which Lark answered without a change: Replied, waiting on her
- * Mark done, as `mateBar` lists it.
+ * P1: a task Dana took into Lark, which Lark answered without a change: it waits on her Mark
+ * done, the act its row ends in, as `mateBar` lists it.
  */
 const REPLIED_TASK_BAR: MateBar = {
   ...QUIET_BAR,
@@ -351,7 +351,7 @@ const REPLIED_TASK_BAR: MateBar = {
       key: "task:task-cats",
       title: "Which plants are safe for cats?",
       stop: 1,
-      word: "Replied",
+      need: "Mark done",
       knownBy: "task",
       waits: true,
       open: { kind: "task", taskId: "task-cats" },
