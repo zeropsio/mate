@@ -38,7 +38,7 @@ import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDialog";
 import { CrewChangeCard, crewCardActions } from "./CrewChangeCard";
 import { changeCardId, showAskInConversation } from "./askReveal";
-import { changeAnchor, rowCardAnchors } from "../chat/conversationCards.logic";
+import { changeAnchor } from "../chat/conversationCards.logic";
 import {
   type CrewCardAct,
   type CrewCardActions,
@@ -223,7 +223,7 @@ export function CrewRunChangeCard({
     // The Draft's own card, where the conversation holds it; its sheet where no turn read does.
     showAskInConversation({
       askId: changeCardId(sheet),
-      holds: (row) => rowCardAnchors(row).includes(changeAnchor(sheet.number)),
+      holds: (row, anchorsOf) => anchorsOf(row).includes(changeAnchor(sheet.number)),
       elsewhere: () => openReview(opens),
     });
   };

@@ -74,6 +74,32 @@ it("CS13: A turn's change card is anchored to the row that draws it, the answer 
   expect(holding.map((row) => row.id)).toEqual(["answer-filter"]);
 });
 
+// witness: apps/web/src/components/chat/conversationCards.logic.ts |         : heads(row.outcome).map(changeAnchor); →         : [];
+it("CS-ONEDRAFT-HEADROW: Under One draft, a Draft whose reply head decides is claimed by the turn's record row, whose line draws that head, and no longer by its answer, which drops the card; a Draft its head does not decide stays with the answer; breaks: pressing the Draft's number lands at the answer's foot, where nothing is drawn, and Try and Accept stay out of view", () => {
+  const timelineEntries = [
+    said("ask-filter", "10:00", "user", "Hide the sold-out products from the shop."),
+    opened,
+    said("answer-filter", "10:05", "assistant", "The shop lists only what is in stock now."),
+  ];
+  const rows = deriveMessagesTimelineRows({
+    runCards: turnRunCards(timelineEntries),
+    isWorking: false,
+    activeTurnStartedAt: null,
+    mate: { name: "Lark", projectId: "p-lark" },
+    timelineEntries,
+  });
+  const holding = (
+    heads: (outcome: {
+      readonly cards?: ReadonlyArray<{ number: number }>;
+    }) => ReadonlyArray<number>,
+  ) =>
+    rows
+      .filter((row) => rowCardAnchors(row, heads).includes(changeAnchor(8)))
+      .map((row) => row.kind);
+  expect(holding(() => [8])).toEqual(["record"]);
+  expect(holding(() => [])).toEqual(["message"]);
+});
+
 /** The Mate offered a release mid-run, then went on working: an offer, nothing waits on it. */
 const { pullRequest: _changeOpened, ...anOperation } = opened.operation;
 const offered: TimelineEntry = {

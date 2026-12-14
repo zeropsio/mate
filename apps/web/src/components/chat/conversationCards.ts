@@ -11,7 +11,6 @@ import { create } from "zustand";
 
 import { watchIntersections } from "../../lib/restingIntersections";
 import { showAskInConversation } from "../ask/askReveal";
-import { rowCardAnchors } from "./conversationCards.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import {
   type CardSide,
@@ -87,7 +86,7 @@ export function useWaitingCards(input: {
 export function showWaitingCard(card: PointedCard, threadKey: string): void {
   showAskInConversation({
     askId: card.askId,
-    holds: (row) => rowCardAnchors(row).includes(card.anchor),
+    holds: (row, anchorsOf) => anchorsOf(row).includes(card.anchor),
     conversation: threadKey,
     known: true,
     attention: true,

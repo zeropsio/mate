@@ -15,7 +15,7 @@ import { changeCardId, showAskInConversation } from "../ask/askReveal";
 import { Button } from "../ui/button";
 import { Chip } from "../ui/chip";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { changeAnchor, rowCardAnchors } from "./conversationCards.logic";
+import { changeAnchor } from "./conversationCards.logic";
 import type { TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject";
 
 const NO_MARK = Atom.make<DraftMark | undefined>(undefined);
@@ -55,7 +55,7 @@ export function DraftChip({
               const anchor = changeAnchor(number);
               showAskInConversation({
                 askId: changeCardId({ groupId: appId, number }),
-                holds: (row) => rowCardAnchors(row).includes(anchor),
+                holds: (row, anchorsOf) => anchorsOf(row).includes(anchor),
                 // Its card stands under the newest turn that changed it: never earlier than its number.
                 known: true,
                 elsewhere: () => openReview({ kind: "change", groupId: appId, number }),

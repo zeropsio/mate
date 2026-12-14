@@ -730,6 +730,17 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
   });
 }
 
+/**
+ * The Drafts whose reply head decides (`ReplyHead.decides`), by number: the head, not the card, is
+ * each one's control. The one placement the conversation's rows claim a Draft by (`rowCardAnchors`),
+ * read from the same rows the head and the card are drawn from.
+ */
+export function decidingHeads(outcome: OutcomeModel, facts: ResultFacts): ReadonlyArray<number> {
+  return changeRows(outcome, facts).flatMap((row) =>
+    row.change?.head?.decides === true ? [row.change.link.number] : [],
+  );
+}
+
 /** Who reads a Mate's changes, as its reading names them, told by the reader's clock. */
 function changeReaderOf({ reading, clock }: NonNullable<ResultFacts["changes"]>): ChangeReader {
   return {

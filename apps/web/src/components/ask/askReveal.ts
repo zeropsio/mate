@@ -15,8 +15,15 @@ import { revealStep } from "./askReveal.logic";
 
 interface AskRevealTarget {
   readonly askId: string;
-  /** Whether a conversation row holds the ask's card; the last row that does is the one shown. */
-  readonly holds: (row: MessagesTimelineRow) => boolean;
+  /**
+   * Whether a conversation row holds the ask's card; the last row that does is the one shown. The
+   * list hands the cards each row draws as its rows place them (`rowCardAnchors`, a Draft's head
+   * included).
+   */
+  readonly holds: (
+    row: MessagesTimelineRow,
+    anchorsOf: (row: MessagesTimelineRow) => ReadonlyArray<string>,
+  ) => boolean;
   /**
    * The conversation that holds the card (`scopedThreadKey`), where the press opens it first: only
    * its list takes the reveal, once placed. Without one, the list shown takes it.
@@ -78,9 +85,15 @@ export function useAskReveal(
   rows: ReadonlyArray<MessagesTimelineRow>,
   scrollTo: (index: number, way: RowReveal) => Promise<void> | undefined,
   earlier: EarlierTurns | null,
-  list: { readonly shown: boolean; readonly placed: boolean; readonly conversation: string },
+  list: {
+    readonly shown: boolean;
+    readonly placed: boolean;
+    readonly conversation: string;
+    /** The cards each row draws (`rowCardAnchors` with the conversation's Draft heads). */
+    readonly anchorsOf: (row: MessagesTimelineRow) => ReadonlyArray<string>;
+  },
 ): void {
-  const { shown, placed, conversation } = list;
+  const { shown, placed, conversation, anchorsOf } = list;
   const target = useReveal((state) => state.target);
   // The reveal this list holds, and the page of earlier turns it asked for.
   const held = useRef<HeldReveal | null>(null);
@@ -99,7 +112,7 @@ export function useAskReveal(
     held.current = mine;
     if (mine.asked !== null && loading) mine.asked.seenLoading = true;
     const next = revealStep({
-      index: rows.findLastIndex(target.holds),
+      index: rows.findLastIndex((row) => target.holds(row, anchorsOf)),
       earlier: from === null ? null : { from, loading },
       asked: mine.asked,
       elsewhere: target.elsewhere !== undefined,
@@ -144,6 +157,7 @@ export function useAskReveal(
         return;
     }
   }, [
+    anchorsOf,
     conversation,
     from,
     loading,

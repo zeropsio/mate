@@ -46,7 +46,7 @@ import { WaitsOnYou } from "../ui/stops";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { changeCardId, showAskInConversation } from "../ask/askReveal";
-import { changeAnchor, rowCardAnchors } from "../chat/conversationCards.logic";
+import { changeAnchor } from "../chat/conversationCards.logic";
 import { githubHoldLocation } from "./gitMirror.logic";
 import { BOARD_ROW } from "./projectAutomation/BoardList";
 import { RailTip } from "./SidebarRailTip";
@@ -288,7 +288,7 @@ function WaitingList({
         verbs.onOpenMate(item.mate.projectId, (conversation) => {
           showAskInConversation({
             askId: changeCardId(change),
-            holds: (row) => rowCardAnchors(row).includes(changeAnchor(number)),
+            holds: (row, anchorsOf) => anchorsOf(row).includes(changeAnchor(number)),
             conversation: scopedThreadKey(conversation),
             elsewhere: () => openReview({ kind: "change", groupId, number }),
           });

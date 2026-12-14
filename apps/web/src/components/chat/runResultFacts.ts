@@ -44,7 +44,15 @@ import { useMateOfEnvironment } from "../../zerops/accountEnvironments";
 import { useHqAppMateWork } from "../../zerops/useZeropsMateNextStep";
 import { useMateDrafts } from "../../zerops/mateDrafts";
 import type { OutcomeModel } from "./conversation.logic";
-import { changeRow, runEffortFacts, runEffortWords, type ResultFacts } from "./runResult.logic";
+import type { DraftHeads } from "./conversationCards.logic";
+import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import {
+  changeRow,
+  decidingHeads,
+  runEffortFacts,
+  runEffortWords,
+  type ResultFacts,
+} from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 
 export function readRunResultFacts(input: {
@@ -237,6 +245,42 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
     [asks, changes, crewId, environmentId, groupId, oneDraft, projectId, services, tasks],
   );
   return handed ?? read;
+}
+
+/**
+ * Under One draft, which settled replies' heads decide their Drafts (`decidingHeads`), for the
+ * conversation's rows to place each Draft where its control is drawn (`rowCardAnchors`): read
+ * from the same HQ reading the heads and cards are drawn from. None on Step by step.
+ */
+export function useDraftHeads(
+  environmentId: EnvironmentId | null,
+  projectId: string | undefined,
+  rows: ReadonlyArray<MessagesTimelineRow>,
+): DraftHeads | undefined {
+  const oneDraft = useMateDrafts(environmentId) === "one-draft";
+  const { groupId } = useMateGroup(projectId);
+  // The Drafts the settled replies left, as one string: a streaming row asks nothing anew.
+  const asked = oneDraft
+    ? [
+        ...new Set(
+          rows.flatMap((row) =>
+            row.kind === "record" && row.outcome !== null
+              ? (row.outcome.cards ?? []).map(({ number }) => number)
+              : [],
+          ),
+        ),
+      ].join(",")
+    : "";
+  const numbers = useMemo(
+    () => (asked === "" ? NO_CHANGES : asked.split(",").map(Number)),
+    [asked],
+  );
+  const changes = useMateWork(groupId, oneDraft ? projectId : undefined, numbers);
+  return useMemo(() => {
+    if (!oneDraft || changes === undefined) return undefined;
+    const facts: ResultFacts = { oneDraft: true, changes };
+    return (outcome) => decidingHeads(outcome, facts);
+  }, [changes, oneDraft]);
 }
 
 const NO_WORK = Atom.make<WorkReading | undefined>(undefined);

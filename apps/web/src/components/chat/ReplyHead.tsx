@@ -34,9 +34,14 @@ export function ReplyHeadDraft({
   // Why a press is held, else what HQ answered it: said at every width, a phone included.
   const note = held ?? read.said;
   // The head is its Draft's control while it decides: a reveal of the Draft (its number pressed
-  // elsewhere, Needs you) finds and rings it here, as it would the card (`SightedCard`).
+  // elsewhere, Needs you) finds and rings it here, as it would the card (`SightedCard`); its row
+  // claims the Draft then (`rowCardAnchors`). A Try-only head leaves that to the card.
   return (
-    <span data-ask-density="full" data-ask-id={changeCardId({ groupId: appId, number })}>
+    <span
+      {...(head.decides
+        ? { "data-ask-density": "full", "data-ask-id": changeCardId({ groupId: appId, number }) }
+        : {})}
+    >
       <span
         className="inline-flex min-w-0 flex-wrap items-center justify-end gap-1"
         data-reply-head={number}
