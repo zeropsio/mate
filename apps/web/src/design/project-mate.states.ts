@@ -22,7 +22,7 @@ export default {
     },
     {
       id: "mateweb-mate-dax-loader-zcp",
-      label: "Release loader: only zcp is newer, Update offers it",
+      label: "Release loader: only Zerops Control Plane is newer, Update offers it",
     },
     {
       id: "mateweb-mate-dax-loader-held",
@@ -35,7 +35,7 @@ export default {
     { id: "mateweb-mate-dax-loader-mark", label: "Release loader: 0.16.112 failed its check" },
     {
       id: "mateweb-mate-dax-loader-part-failed",
-      label: "Release loader: the zcp part of an update failed",
+      label: "Release loader: the Zerops Control Plane part of an update failed",
     },
     { id: "xyz-reader-mate-toby", label: "xyz as a Reader: no fix, no menu, who fixes it" },
     { id: "kanboard-mate-tam", label: "Kanboard: Tam running with a Draft and a Preview" },

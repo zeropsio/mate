@@ -6,8 +6,9 @@ export default {
     { id: "primary", label: "Going ahead" },
     {
       id: "mate-update-anyway",
-      label: "A Mate's update past its organisation's hold, Mate and zcp, under the release loader",
+      label:
+        "A Mate's update past its organisation's hold, Mate and Zerops Control Plane, under the release loader",
     },
-    { id: "mate-update-zcp", label: "A zcp-only update under the release loader" },
+    { id: "mate-update-zcp", label: "A Zerops Control Plane only update under the release loader" },
   ],
 } as const;

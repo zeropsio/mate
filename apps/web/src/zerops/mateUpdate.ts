@@ -1,3 +1,4 @@
+import { listWords } from "@t3tools/shared/listWords";
 import { MATE_UPDATE_DRAIN_MINUTES } from "@t3tools/shared/mateAutoUpdatePolicy";
 
 import type { ConfirmAsk } from "../confirmDialog";
@@ -35,7 +36,7 @@ export function mateUpdateQuestion(
   if (loader !== undefined) {
     const parts = [latest, loader.zcp === undefined ? null : `Zerops Control Plane ${loader.zcp}`];
     const named = parts.filter((part) => part !== null);
-    const target = named.length === 0 ? NEWEST_MATE_VERSION : named.join(" and ");
+    const target = named.length === 0 ? NEWEST_MATE_VERSION : listWords(named);
     // Only the Mate's own switch waits on its work (the loader's handover drains it); a zcp-only
     // update installs at once, and each conversation takes the new tools when it comes to rest.
     const what =
