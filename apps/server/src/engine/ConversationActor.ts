@@ -77,8 +77,11 @@ export const makeOwnerActor = Effect.fn("makeOwnerActor")(function* <
   store: OwnerStore<S, C, E, D>,
   signals: EngineSignalsShape,
   options: ConversationActorOptions = {},
-  /** What a conversation's commit writes beside its events (its watch lines). */
-  afterCommit?: (events: ReadonlyArray<E>) => Effect.Effect<void>,
+  /**
+   * What an owner's commit does beside its events: a conversation's watch lines, a crew's word
+   * that its work in flight moved (`outboxChanged`: an effect asked or its outcome recorded).
+   */
+  afterCommit?: (events: ReadonlyArray<E>, outboxChanged: boolean) => Effect.Effect<void>,
 ) {
   const initial = yield* store.load(conversationId);
   const state = yield* Ref.make(initial);
@@ -112,7 +115,9 @@ export const makeOwnerActor = Effect.fn("makeOwnerActor")(function* <
       if (publishesChanges) {
         yield* PubSub.publish(signals.commits, conversationId);
       }
-      if (afterCommit !== undefined) yield* afterCommit(committed.events);
+      if (afterCommit !== undefined) {
+        yield* afterCommit(committed.events, committed.outboxChanged);
+      }
     }
     if (committed.outboxChanged) yield* signals.effects.ring;
     if (committed.wakesChanged) yield* signals.wakes.ring;

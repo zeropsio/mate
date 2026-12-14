@@ -231,19 +231,28 @@ const WORKING_STATES = ["admitted", "sending", "running"] as const;
 const ON_STATES = [...WORKING_STATES, "waiting"] as const;
 const ON: ReadonlySet<string> = new Set(ON_STATES);
 
-/** Whether a run works in the Mate now and when that last changed, in epoch milliseconds. */
+/**
+ * Whether a run or a crew's work on a copy works in the Mate now and when that last changed, in
+ * epoch milliseconds.
+ */
 export interface MateTurn {
   readonly running: boolean;
   readonly at: number;
 }
 
+/** The states of an effect asked and its outcome not yet recorded by its owner. */
+const IN_FLIGHT_EFFECT_STATES = ["pending", "running", "settling"] as const;
+
 /**
  * Whether any conversation, a crewmate's among them, has a run that works now, never one only
- * waiting on its person (the engine's `waiting`), dated from the record alone, so a restart moves
- * nothing: while runs work, the latest admission or resumption of a working run (each is a turn
- * starting); otherwise the later of the newest run's end and when the newest waiting run began
- * waiting; and with no run ever, the engine store's creation, its first migration. A run's
- * resumption and wait are its own events, read from its queueing on.
+ * waiting on its person (the engine's `waiting`), or a crew's own work on a copy is in flight (an
+ * effect it asked whose outcome it has not recorded: a landing, a check, a merge-in, a sweep, run
+ * on the copy's host outside any crewmate's turn), dated from the record alone, so a restart moves
+ * nothing: while work runs, the latest admission or resumption of a working run or ask of a crew's
+ * effect in flight (each is a turn starting); otherwise the later of the newest run's end, when the
+ * newest waiting run began waiting and the newest outcome a crew recorded; and with nothing ever,
+ * the engine store's creation, its first migration. A run's resumption and wait are its own events,
+ * read from its queueing on; an effect is asked in the step that wrote its `created_seq`.
  */
 export const readMateTurn = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -256,6 +265,8 @@ export const readMateTurn = Effect.gen(function* () {
     readonly working_since: number | null;
     readonly waiting_since: number | null;
     readonly ended_at: number | null;
+    readonly crew_asked_at: number | null;
+    readonly crew_recorded_at: number | null;
     readonly created_at: number;
   }>`
     SELECT
@@ -267,11 +278,27 @@ export const readMateTurn = Effect.gen(function* () {
         WHERE c.owner_kind = 'conversation' AND r.state = 'waiting') AS waiting_since,
       (SELECT MAX(r.ended_at) FROM engine_run r JOIN engine_conversation c ON c.conversation_id = r.conversation_id
         WHERE c.owner_kind = 'conversation' AND r.state = 'ended') AS ended_at,
+      (SELECT MAX(e.at) FROM engine_effect f
+        JOIN engine_event e ON e.conversation_id = f.conversation_id AND e.seq = f.created_seq
+        WHERE f.owner_kind = 'crew' AND ${sql.in("f.state", IN_FLIGHT_EFFECT_STATES)}) AS crew_asked_at,
+      (SELECT MAX((SELECT e.at FROM engine_event e
+          WHERE e.conversation_id = c.conversation_id AND e.type = 'EffectOutcomeRecorded'
+          ORDER BY e.seq DESC LIMIT 1))
+        FROM engine_conversation c WHERE c.owner_kind = 'crew') AS crew_recorded_at,
       (SELECT CAST(strftime('%s', MIN(created_at)) AS INTEGER) * 1000 FROM ${sql(ENGINE_MIGRATIONS_TABLE)}) AS created_at
   `;
   if (row === undefined) return yield* Effect.die("the turn lookup returned no row");
-  if (row.working_since !== null) return { running: true, at: row.working_since };
-  const settled = Math.max(row.ended_at ?? -Infinity, row.waiting_since ?? -Infinity);
+  if (row.working_since !== null || row.crew_asked_at !== null) {
+    return {
+      running: true,
+      at: Math.max(row.working_since ?? -Infinity, row.crew_asked_at ?? -Infinity),
+    };
+  }
+  const settled = Math.max(
+    row.ended_at ?? -Infinity,
+    row.waiting_since ?? -Infinity,
+    row.crew_recorded_at ?? -Infinity,
+  );
   return { running: false, at: Number.isFinite(settled) ? settled : row.created_at };
 });
 

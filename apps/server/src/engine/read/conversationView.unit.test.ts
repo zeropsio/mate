@@ -1,15 +1,32 @@
 import { expect, it } from "@effect/vitest";
-import { effectId, RequestId } from "@t3tools/contracts";
+import {
+  CommandId,
+  crewOwnerId,
+  effectId,
+  EffectId,
+  RequestId,
+  type Principal,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as Stream from "effect/Stream";
+import { TestClock } from "effect/testing";
 
 import * as Conversations from "../Conversations.ts";
 import type { Command } from "../domain/command.ts";
 import { initialState } from "../domain/state.ts";
 import * as EngineSignals from "../EngineSignals.ts";
+import { OwnerDomains } from "../owners.ts";
+import { crewDomain, type CrewOwnerCommand } from "../../zerops/crew/engine/CrewOwner.ts";
+import { home, writer } from "../../zerops/crew/engine/crewDecideFixture.ts";
+import type { CrewState } from "../../zerops/crew/engine/state.ts";
 import { EngineStore, makeEngineStore } from "../store/EngineStore.ts";
 import {
   T0,
+  ana,
   conversation,
   drive,
   ended,
@@ -230,4 +247,121 @@ it.effect(
         next: undefined,
       });
     }).pipe(Effect.provide(engine)),
+);
+
+const crew = crewOwnerId("main");
+const ENGINE: Principal = { kind: "engine" };
+let crewCommands = 0;
+const crewEnvelope = (command: CrewOwnerCommand, principal: Principal) => ({
+  commandId: CommandId.make(`crew-${(crewCommands += 1)}`),
+  conversationId: crew,
+  principal,
+  command,
+});
+
+/** A crew home applied: the crew asks to tell its crewmate and to make its copy. */
+const applied: CrewOwnerCommand = {
+  _tag: "Press",
+  press: { _tag: "apply" },
+  door: { refusal: null },
+  home: home(writer("ana")),
+};
+
+/** Decides and commits each crew input in turn, as the crew's actor would. */
+const driveCrew = Effect.fnUntraced(function* (
+  state: CrewState,
+  inputs: ReadonlyArray<readonly [CrewOwnerCommand, Principal]>,
+  now: number,
+) {
+  const store = (yield* EngineStore).owner(crewDomain);
+  let current = state;
+  for (const [command, principal] of inputs) {
+    const envelope = crewEnvelope(command, principal);
+    ({ state: current } = yield* store.commit({
+      envelope,
+      decision: crewDomain.decide(current, envelope, now),
+      state: current,
+      now,
+    }));
+  }
+  return current;
+});
+
+/** Every effect the crew asked for and has not recorded, settled as its worker answered it. */
+const crewWorkDone = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const asked = yield* sql<{ readonly effect_id: string; readonly kind: string }>`
+    SELECT effect_id, kind FROM engine_effect WHERE owner_kind = 'crew' AND state = 'pending'
+  `;
+  return asked.map(({ effect_id, kind }): readonly [CrewOwnerCommand, Principal] => [
+    {
+      _tag: "EffectSettled",
+      effectId: EffectId.make(effect_id),
+      outcome: { kind: "ok", value: kind === "crew.lane.create" ? { _tag: "ready" } : {} },
+    },
+    ENGINE,
+  ]);
+});
+
+// witness: apps/server/src/engine/read/conversationView.ts | WHERE f.owner_kind = 'crew' AND → WHERE f.owner_kind = 'conversation' AND
+it.effect(
+  "RS-CREW-WORK: A crew's own work on a copy reads as a turn working from when the crew asks for it until it records its outcome, with no crewmate's turn running; breaks: a landing pressed after the dev pools slept meets a stopped pool, and only starting the pools by hand gets it through",
+  () =>
+    Effect.gen(function* () {
+      const running = Effect.map(readMateTurn, (turn) => turn.running);
+      const before = yield* running;
+      const asked = yield* driveCrew(crewDomain.initial(crew), [[applied, ana]], T0);
+      const working = yield* running;
+      yield* driveCrew(asked, yield* crewWorkDone, T0 + 60_000);
+      const after = yield* running;
+      expect({ before, working, after }).toStrictEqual({
+        before: false,
+        working: true,
+        after: false,
+      });
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/read/conversationView.ts | AND e.type = 'EffectOutcomeRecorded' → AND e.type = 'EffectAsked'
+it.effect(
+  "RS-CREW-DATED: A crew's work dates the Mate's turn by its record: while in flight by the crew's newest ask, and once every outcome is recorded by the newest of them; breaks: a dev pool sleeps within the hour after a crew worked on it, or each restart starts its quiet hour again",
+  () =>
+    Effect.gen(function* () {
+      const asked = yield* driveCrew(crewDomain.initial(crew), [[applied, ana]], T0);
+      const working = yield* readMateTurn;
+      yield* driveCrew(asked, yield* crewWorkDone, T0 + 60_000);
+      const settled = yield* readMateTurn;
+      expect({ working, settled }).toStrictEqual({
+        working: { running: true, at: T0 },
+        settled: { running: false, at: T0 + 60_000 },
+      });
+    }).pipe(Effect.provide(engine)),
+);
+
+const crewEngine = Conversations.layer().pipe(
+  Layer.provideMerge(
+    Layer.mergeAll(
+      Layer.effect(EngineStore, makeEngineStore()),
+      EngineSignals.layer,
+      Layer.succeed(OwnerDomains, [crewDomain]),
+    ),
+  ),
+  Layer.provideMerge(sqliteWithEngineTables),
+);
+
+// witness: apps/server/src/engine/Conversations.ts | (outboxChanged ? turnMoved : Effect.void) → (outboxChanged ? Effect.void : turnMoved)
+it.effect(
+  "RS-CREW-RINGS: A crew's ask for work tells the Mate's turn to read again, as a run's start does; breaks: the state file keeps saying nothing works while a landing runs, so no dev pool wakes for it",
+  () =>
+    Effect.gen(function* () {
+      const conversations = yield* Conversations.Conversations;
+      const rung = yield* Stream.runHead(conversations.turnChanges).pipe(
+        Effect.timeoutOption("1 minute"),
+        Effect.map(Option.flatten),
+        Effect.forkChild({ startImmediately: true }),
+      );
+      yield* conversations.owner(crewDomain).ask(crewEnvelope(applied, ana));
+      yield* TestClock.adjust("1 minute");
+      expect(Option.isSome(yield* Fiber.join(rung))).toBe(true);
+    }).pipe(Effect.provide(crewEngine)),
 );

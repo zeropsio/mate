@@ -173,17 +173,19 @@ export interface MateEngineService {
   ) => Effect.Effect<ConversationView | undefined, ViewUnreadable>;
   /** The conversation whose record moved, each time it does: its view may have changed. */
   readonly changes: Stream.Stream<ConversationId>;
-  /**
-   * A committed writer change, a run starting or stopping to wait on its person, or the settle of
-   * a turn or a helper.
-   */
+  /** A committed writer change, or the settle of a turn or a helper. */
   readonly inventoryChanges?: Stream.Stream<"writers" | "settled">;
   /** The conversation whose run ended, each time one does, a crewmate's included. */
   readonly runEnds: Stream.Stream<ConversationId>;
   /**
+   * Whether {@link turn} may have moved: a run started, waited on its person, resumed or settled,
+   * or a crew asked for work or recorded its outcome.
+   */
+  readonly turnChanges?: Stream.Stream<void>;
+  /**
    * Whether a run works in the Mate now, any conversation's run that is on and not waiting on its
-   * person, a crewmate's included, and when that last changed, from the record alone; none while it
-   * cannot be read. It moves only with `inventoryChanges`.
+   * person, a crewmate's included, or a crew's own work on a copy is in flight, and when that last
+   * changed, from the record alone; none while it cannot be read. It moves only with `turnChanges`.
    */
   readonly turn?: Effect.Effect<MateTurn | undefined>;
   /** Stops every live session on these instances (a sign-out); best-effort, never fails. */

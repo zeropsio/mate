@@ -86,6 +86,11 @@ export interface ConversationsShape {
   readonly updateAdmission?: UpdateAdmission;
   readonly updateHold?: UpdateHold;
   readonly inventoryChanges: Stream.Stream<"writers" | "settled">;
+  /**
+   * Whether a run or a crew's work works may have moved (`readMateTurn`): a run started, waited on
+   * its person, resumed or settled, or a crew commit asked for work or recorded its outcome.
+   */
+  readonly turnChanges: Stream.Stream<void>;
   /** The conversation whose run ended, each time one does. */
   readonly runEnds: Stream.Stream<ConversationId>;
   /** People and the wire: the accepted result, or why it was refused. */
@@ -172,6 +177,9 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
   const updateHold = yield* makeUpdateHold;
   const inventoryChanges = yield* PubSub.unbounded<"writers" | "settled">();
   const runEnds = yield* PubSub.unbounded<ConversationId>();
+  const turnChanges = yield* PubSub.unbounded<void>();
+  /** Whether a run or a crew's work works may have moved: the turn reads again. */
+  const turnMoved = Effect.asVoid(PubSub.publish(turnChanges, undefined));
   const watchConversation = (owner: ConversationId, events: ReadonlyArray<KnownEngineEvent>) =>
     Effect.gen(function* () {
       yield* watchCommit(sql, owner, events);
@@ -184,13 +192,11 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
             event.body.workKind === "helper")
         ) {
           yield* PubSub.publish(inventoryChanges, "settled");
+          yield* turnMoved;
         } else if (
           event._tag === "RunAdmitted" ||
           event._tag === "RunStarted" ||
           event._tag === "RunRequeued" ||
-          // Whether a run works moved, its writers did not: the turn reads again.
-          event._tag === "RunWaiting" ||
-          event._tag === "RunResumed" ||
           event._tag === "LeaseBound" ||
           event._tag === "LeaseUnbound" ||
           (event._tag === "ItemOpened" &&
@@ -199,6 +205,10 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
             WORK_ALIVE.has(event.body.status))
         ) {
           yield* PubSub.publish(inventoryChanges, "writers");
+          yield* turnMoved;
+        } else if (event._tag === "RunWaiting" || event._tag === "RunResumed") {
+          // Whether a run works moved, its writers did not.
+          yield* turnMoved;
         }
       }
     });
@@ -220,7 +230,9 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
           options.mailboxCapacity === undefined ? {} : { mailboxCapacity: options.mailboxCapacity },
           domain === conversationDomain
             ? (events) => watchConversation(owner, events as ReadonlyArray<KnownEngineEvent>)
-            : undefined,
+            : domain.kind === "crew"
+              ? (_events, outboxChanged) => (outboxChanged ? turnMoved : Effect.void)
+              : undefined,
         )) as AnyActor;
       }),
     idleTimeToLive: options.idleTimeToLive ?? DEFAULT_IDLE_TIME_TO_LIVE,
@@ -312,6 +324,7 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
     updateAdmission,
     updateHold,
     inventoryChanges: Stream.fromPubSub(inventoryChanges),
+    turnChanges: Stream.fromPubSub(turnChanges),
     runEnds: Stream.fromPubSub(runEnds),
     ask: (envelope) =>
       updateAdmission.run(envelope.command._tag, conversations.ask(envelope)).pipe(

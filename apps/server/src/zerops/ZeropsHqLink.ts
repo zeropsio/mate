@@ -1552,8 +1552,9 @@ export const layer = (
       const descriptor = yield* (yield* ServerEnvironment).getDescriptor;
       const update = yield* ZeropsMateUpdate;
       const zcpStatus = yield* ZeropsZcpStatus;
-      // Whether a run works and since when, from the engine's runs, read again each time one starts,
-      // waits on its person, resumes or settles; the file carries it from its first write.
+      // Whether a run or a crew's work on a copy works and since when, from the engine's record, read
+      // again each time a run starts, waits on its person, resumes or settles, and each time a crew
+      // asks for work or records its outcome; the file carries it from its first write.
       const turn = engine.turn;
       const mateState =
         zerops.mateStateFile === undefined
@@ -1565,10 +1566,7 @@ export const layer = (
             );
       if (mateState !== undefined && turn !== undefined)
         // Read once more as it subscribes: a run that started or settled since the first read.
-        yield* Stream.merge(
-          Stream.succeed(undefined),
-          engine.inventoryChanges ?? Stream.empty,
-        ).pipe(
+        yield* Stream.merge(Stream.succeed(undefined), engine.turnChanges ?? Stream.empty).pipe(
           Stream.mapEffect(() => turn),
           Stream.runForEach((read) => (read === undefined ? Effect.void : mateState.turn(read))),
           Effect.forkScoped,

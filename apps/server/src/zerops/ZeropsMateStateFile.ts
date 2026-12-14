@@ -148,7 +148,10 @@ export interface MateStateFile {
    * names it.
    */
   readonly wake: (wake: MateWake) => Effect.Effect<boolean>;
-  /** Whether a run works in the Mate now and when that last changed, as the engine dates it. */
+  /**
+   * Whether a run or a crew's work on a copy works in the Mate now and when that last changed, as
+   * the engine dates it.
+   */
   readonly turn: (turn: Turn) => Effect.Effect<void>;
   /** HQ's Chief value now: the project of the Chief this Mate answers to, `null` for none. */
   readonly chief: (projectId: string | null) => Effect.Effect<void>;
