@@ -388,7 +388,8 @@ function CrewTab({
             presses={{
               ...NO_PRESSES,
               mateName: frame.mate.name,
-              work: row.work === undefined ? null : { ...row.work, onOpen: onShow },
+              work:
+                row.work === undefined ? null : { ...row.work, onOpen: onShow, onAnswer: onShow },
             }}
             removable={row.line.kind === "create" ? null : row.line.kind === "give"}
           />

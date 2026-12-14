@@ -49,6 +49,11 @@ export type ReviewTarget =
    */
   | { readonly kind: "crew-card"; readonly key: string }
   /**
+   * The task of a crew's run in no Draft and for no Board task, or of its start up next: its card
+   * expanded, read off the crew's own feed, so it opens wherever its card is not shown.
+   */
+  | { readonly kind: "crew-run"; readonly environmentId: EnvironmentId; readonly crewId: string }
+  /**
    * Work a Mate makes in a conversation that no Draft holds yet, by its card's key: the card
    * expanded, drawn from what its card hands it while it is shown (`draftlessPanel.ts`).
    */
@@ -130,6 +135,8 @@ export function reviewTargetKey(target: ReviewTarget): string {
       return `crew-task:${target.environmentId}:${target.crewId}:${target.taskId}`;
     case "crew-card":
       return `crew-card:${target.key}`;
+    case "crew-run":
+      return `crew-run:${target.environmentId}:${target.crewId}`;
     case "making":
       return `making:${target.key}`;
   }

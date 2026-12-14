@@ -82,6 +82,9 @@ const ZeropsCrewTaskReview = preloadable(() =>
 const CrewTaskReview = preloadable(() =>
   import("../../ask/CrewTaskReview").then((module) => module.CrewTaskReview),
 );
+const CrewRunReview = preloadable(() =>
+  import("../../ask/CrewTaskReview").then((module) => module.CrewRunReview),
+);
 const DraftlessWorkReview = preloadable(() =>
   import("../../chat/DraftlessWorkSheet").then((module) => module.DraftlessWorkReview),
 );
@@ -251,6 +254,8 @@ function ReviewBody({
         return <ZeropsCrewTaskReview onClose={close} target={target} titleId={titleId} />;
       case "crew-card":
         return <CrewTaskReview onClose={close} target={target} />;
+      case "crew-run":
+        return <CrewRunReview onClose={close} target={target} />;
       case "making":
         return <DraftlessWorkReview onClose={close} target={target} />;
     }

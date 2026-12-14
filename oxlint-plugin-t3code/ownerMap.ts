@@ -538,6 +538,16 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "a crew piece's sheet reads its piece, faces, story and reader through `useCrewTaskSheet`, and sends its presses through `useCrewTaskPress`",
   },
   {
+    // Every press on a crew's task (its row in the Mate's and the crews' cards, its task in the
+    // Crew tab) opens the work where `crewRunOpen` says, and a run no Draft or Board task holds
+    // opens its task's sheet read off the crew's own feed.
+    concept: "a crew's work, opened",
+    owner: [`${WEB}/zerops/crew/useOpenCrewWork.ts`, `${WEB}/components/ask/useCrewRunSheet.ts`],
+    answer: ["CrewWorkOpen", "useOpenCrewWork", "CrewRunSheetTarget", "useCrewRunSheet"],
+    derive: [],
+    read: "`useOpenCrewWork` opens a crew's task as its sheet over the page, where `crewRunOpen` from `@t3tools/client-runtime/zerops/mateBar` says; the `crew-run` sheet reads its task through `useCrewRunSheet`",
+  },
+  {
     concept: "crew task card",
     owner: [
       `${WEB}/components/ask/crewOnCard.logic.ts`,

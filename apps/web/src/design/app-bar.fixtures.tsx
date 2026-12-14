@@ -113,6 +113,7 @@ const FEATURE_AT_WORK: MateBarCrewInput = {
   doing: {
     kind: "at-work",
     task: { id: "task-gift", title: GIFT_WRAP },
+    draft: null,
   },
   seats: [
     seat("nell", "olive", { kind: "lead" }),
@@ -198,7 +199,7 @@ const GIFT_ROW: MateBarRow = {
   waits: true,
   knownBy: "task",
   crewRun: true,
-  open: { kind: "crew-run" },
+  open: { kind: "task", taskId: "task-gift" },
 };
 /** A crew's task up next, its row in the crews' card. */
 const upNextRow = (taskId: string, title: string): MateBarRow => ({
@@ -766,14 +767,14 @@ const HEART_AT_WORK: MateBarRow = {
   knownBy: "task",
   crewRun: true,
   waits: true,
-  open: { kind: "crew-run" },
+  open: { kind: "task", taskId: "task-heart" },
 };
 const OPAL_AT_WORK: MateBar = {
   ...OPAL_BAR,
   inProgress: [HEART_AT_WORK],
   crew: crewsOf(
     opalCrews(
-      { kind: "at-work", task: { id: "task-heart", title: HEART } },
+      { kind: "at-work", task: { id: "task-heart", title: HEART }, draft: null },
       { kind: "up-next", taskId: "task-readme", title: "Write the README" },
     ),
     { guestbook: HEART_AT_WORK, docs: upNextRow("task-readme", "Write the README") },

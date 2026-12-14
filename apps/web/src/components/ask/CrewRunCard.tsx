@@ -15,7 +15,6 @@ import {
 import type { CrewCommand, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { type ReactNode, use, useMemo, useRef, useState } from "react";
 
-import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrew, useCrewTaskHold } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { useCrewCommand } from "~/zerops/crew/useCrewCommand";
@@ -537,22 +536,14 @@ export function useCrewRunCard({
 export function useCrewRunNow({
   environmentId,
   crewId,
-  threadRef,
-  opensTab = false,
   runId = null,
 }: {
   readonly environmentId: EnvironmentId;
   /** The crew, as its feed is read; by default the Mate's crew at work. */
   readonly crewId?: string;
-  /** The conversation on screen, whose Crew tab a press opens; `null` for one being started. */
-  readonly threadRef: ScopedThreadRef | null;
-  /** Whether the Crew tab opens here (the conversation's header): its `onOpen`. */
-  readonly opensTab?: boolean;
   /** The run its card stands for in a conversation, whose report says when it ended. */
   readonly runId?: string | null;
 }): CrewRunSurface & {
-  /** The Crew tab, where it opens here; absent elsewhere. */
-  readonly onOpen: (() => void) | undefined;
   /** When that run ended, as its report came; `null` before one. */
   readonly endedAt: string | null;
 } {
@@ -570,7 +561,6 @@ export function useCrewRunNow({
   });
   return {
     ...surface,
-    onOpen: opensTab && threadRef !== null ? () => openCrewTab(threadRef) : undefined,
     endedAt: ended?.at ?? null,
   };
 }

@@ -1,0 +1,106 @@
+/**
+ * The task of a crew's run as its sheet draws it away from its card (the review's `crew-run`):
+ * read off the crew's own feed, as the run's card in a conversation is (`CrewRunRow`), with the
+ * card's presses, so the sheet opens from any page. A start up next with no run yet says so.
+ */
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { useNavigate } from "@tanstack/react-router";
+import { type ReactNode, useMemo } from "react";
+
+import { useHourClock } from "../../hooks/useHourClock";
+import { buildThreadRouteParams } from "~/threadRoutes";
+import { crewCommandKey } from "~/zerops/crew/crewAct";
+import { useCrew } from "~/zerops/crew/useCrew";
+import { useNowMs } from "~/zerops/useNowMs";
+import { crewCardActions } from "./CrewChangeCard";
+import { useCrewReportFaces } from "./CrewReport";
+import { useCrewRunNow } from "./CrewRunCard";
+import { crewOnCard, withCrewPress } from "./crewOnCard.logic";
+import type { CrewTaskPanelRead } from "./crewTaskPanel";
+import { endedWhen } from "./EndedRunRow";
+import { useCrewTaskFrame } from "./useCrewTaskCard";
+
+/** The crew whose run's task the sheet shows, in its Mate. */
+export interface CrewRunSheetTarget {
+  readonly environmentId: EnvironmentId;
+  readonly crewId: string;
+}
+
+export function useCrewRunSheet(
+  { environmentId, crewId }: CrewRunSheetTarget,
+  /** Closes the sheet: a crewmate's conversation it opens takes its place. */
+  onClose: () => void,
+): {
+  /** `null` while the crew has neither a run nor a start up next. */
+  readonly read: CrewTaskPanelRead | null;
+  /** The run dialog its presses open, mounted beside the sheet. */
+  readonly dialog: ReactNode;
+} {
+  const { snapshot } = useCrew(environmentId, crewId);
+  const { card, dialog, endedAt, onAct, onReply, onPiece, pressing } = useCrewRunNow({
+    environmentId,
+    crewId,
+  });
+  const { crewName, faces } = useCrewReportFaces(environmentId, null, crewId);
+  const frame = useCrewTaskFrame(environmentId);
+  const navigate = useNavigate();
+  const clock = useHourClock();
+  const nowMs = useNowMs(false);
+  // Its start waits up next while no run of the crew's stands.
+  const upNext = card === null ? (snapshot?.upNext ?? null) : null;
+  const title = upNext?.task ?? snapshot?.crew?.briefTitle ?? "";
+  const read = useMemo((): CrewTaskPanelRead | null => {
+    const standing = crewOnCard({
+      proposal: null,
+      pressed: false,
+      copies: null,
+      run: card,
+      short: null,
+      you: frame.you,
+      removed: false,
+      upNext: upNext === null ? null : { behind: upNext.behind ?? null },
+      endedWhen: endedWhen(endedAt, nowMs, clock),
+      mateName: frame.mate.name,
+    });
+    if (standing === null) return null;
+    // A crewmate's conversation, where the reader tells it what to change: the sheet gives way.
+    const onOpenChat = (chat: ThreadId) => {
+      onClose();
+      void navigate({
+        to: "/$environmentId/$threadId",
+        params: buildThreadRouteParams(scopeThreadRef(environmentId, chat)),
+      });
+    };
+    return {
+      title,
+      crew: withCrewPress(
+        { ...standing, name: crewName ?? standing.name },
+        pressing,
+        crewCommandKey,
+      ),
+      frame,
+      actions: crewCardActions({ onAct, onReply, onPiece, faces, onOpenChat }),
+      brief: null,
+      usage: card?.usage ?? [],
+    };
+  }, [
+    card,
+    clock,
+    crewName,
+    endedAt,
+    environmentId,
+    faces,
+    frame,
+    navigate,
+    nowMs,
+    onAct,
+    onClose,
+    onPiece,
+    onReply,
+    pressing,
+    title,
+    upNext,
+  ]);
+  return { read, dialog };
+}

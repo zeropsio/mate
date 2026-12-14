@@ -77,6 +77,8 @@ export type MateBarCrewDoing =
   | {
       readonly kind: "at-work";
       readonly task: { readonly id: string | null; readonly title: string };
+      /** The Draft its run works in, by number (`CrewRun.draft`); `null` for a run on main. */
+      readonly draft: number | null;
     }
   /**
    * A task given to it waits until no other crew works: its task on the Board (`null`: the person's
@@ -216,8 +218,8 @@ export interface MateBarInput {
 export type MateBarOpen =
   /** A Draft or change: its review. */
   | { readonly kind: "change"; readonly number: number }
-  /** The crew's run: its card, or the Crew tab. */
-  | { readonly kind: "crew-run" }
+  /** The run of the crew at work, in no Draft and for no Board task: its task's card, expanded. */
+  | { readonly kind: "crew-run"; readonly crewId: string }
   /** A builder's own piece: its builder's conversation. */
   | { readonly kind: "piece"; readonly taskId: string }
   /** A task HQ holds as the Mate's Work with no Draft yet: the task on the Board. */
@@ -361,10 +363,26 @@ export function mateBarSeats(
   });
 }
 
-const sameChange = (a: { readonly number: number } | null | undefined, number: number) =>
-  a != null && a.number === number;
-
 const keyOf = (number: number) => `#${String(number)}`;
+
+/**
+ * Where the work of the crew at work opens, as every press on it does (its row in either card, its
+ * task in the Crew tab): the Draft its work is in, else its task on the Board, else its own task's
+ * card, expanded. Always the work itself, never the crew.
+ */
+export function crewRunOpen(
+  crewId: string,
+  work: {
+    /** The Draft its work is in, by number; `null` for none yet. */
+    readonly draft: number | null;
+    /** Its task on the Board, by HQ's id; `null` for the person's request, which no task holds. */
+    readonly taskId: string | null;
+  },
+): Exclude<MateBarOpen, { readonly kind: "piece" }> {
+  if (work.draft !== null) return { kind: "change", number: work.draft };
+  if (work.taskId !== null) return { kind: "task", taskId: work.taskId };
+  return { kind: "crew-run", crewId };
+}
 
 const SEAT_ORDER: Record<CrewMemberKind, number> = { lead: 0, writer: 1, reader: 2 };
 
@@ -375,9 +393,13 @@ const seatState = (seat: MateBarSeat): CrewFaceState =>
 /**
  * A crew's task, as the Mate's work list draws it and opens it: at work, the row its run works;
  * up next, its task's row ending in Up next, which opens the task where the Board holds one and
- * the crew's run where only the person's request does; none while it has no task.
+ * its own task's card where only the person's request does; none while it has no task.
  */
-function crewWork(doing: MateBarCrewDoing, rows: ReadonlyArray<MateBarRow>): MateBarRow | null {
+function crewWork(
+  crewId: string,
+  doing: MateBarCrewDoing,
+  rows: ReadonlyArray<MateBarRow>,
+): MateBarRow | null {
   switch (doing.kind) {
     case "at-work":
       return rows.find((row) => row.crewRun === true) ?? null;
@@ -389,7 +411,7 @@ function crewWork(doing: MateBarCrewDoing, rows: ReadonlyArray<MateBarRow>): Mat
         waits: false,
         word: WORK_CARD_WORDS.upNext,
         knownBy: doing.taskId === null ? "request" : "task",
-        open: doing.taskId === null ? { kind: "crew-run" } : { kind: "task", taskId: doing.taskId },
+        open: crewRunOpen(crewId, { draft: null, taskId: doing.taskId }),
       };
     case "setting-up":
     case "free":
@@ -469,6 +491,8 @@ export function mateBar(input: MateBarInput): MateBar {
   });
   const mine = (tasks ?? []).filter((task) => task.taker?.mateProjectId === mateProjectId);
   const runTask = mine.find((task) => runDoing?.task.id != null && task.id === runDoing.task.id);
+  // The Draft the run's work is in: its task's, else the one the run works in.
+  const runDraft = runTask?.change?.number ?? runDoing?.draft ?? null;
   // The Mate's Drafts and changes are the open Work rows HQ lists as its own, at their state's stop,
   // with HQ's ask of the reader.
   const listed = (input.openWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
@@ -486,9 +510,11 @@ export function mateBar(input: MateBarInput): MateBar {
       ...(failed ? { failed: true } : {}),
       open: { kind: "change", number: change },
     } as const;
-    if (sameChange(runTask?.change, change)) return [runRow(row, waits)];
+    if (runDraft === change) return [runRow(row, waits)];
     return [{ ...row, waits }];
   });
+  // The Draft the run's work is in is one of the Mate's listed: that row is the run's.
+  const runInDraft = runDraft !== null && listed.some((row) => row.number === runDraft);
   // The hold two or more of its Drafts share is said once: their rows keep their mark alone.
   const holdOf = (row: MateBarRow) =>
     row.number === undefined ? undefined : input.marks?.[changeWorkKey(row.number)]?.hold;
@@ -527,7 +553,7 @@ export function mateBar(input: MateBarInput): MateBar {
       knownBy: "task",
       ...(failed ? { failed: true } : {}),
     } as const;
-    if (taskId !== runTask?.id)
+    if (run === undefined || taskId !== runTask?.id || runInDraft)
       return [
         {
           ...row,
@@ -536,18 +562,14 @@ export function mateBar(input: MateBarInput): MateBar {
           open: { kind: "task", taskId },
         },
       ];
-    return [runRow({ ...row, open: { kind: "crew-run" } }, asks)];
+    return [runRow({ ...row, open: crewRunOpen(run.id, { draft: runDraft, taskId }) }, asks)];
   });
-  // The row the crew's run works: its task's Draft, else its task's own row.
-  const runChange = runTask?.change ?? null;
-  const runCarrier =
-    runTask === undefined
-      ? null
-      : runChange !== null && drafted.some((row) => row.key === keyOf(runChange.number))
-        ? keyOf(runChange.number)
-        : started.some((row) => row.key === `task:${runTask.id}`)
-          ? `task:${runTask.id}`
-          : null;
+  // The row the crew's run works: the Draft its work is in, else its task's own row.
+  const runCarrier = runInDraft
+    ? keyOf(runDraft)
+    : runTask !== undefined && started.some((row) => row.key === `task:${runTask.id}`)
+      ? `task:${runTask.id}`
+      : null;
   // The crew's run for no work HQ holds of the Mate's, or one whose task is not read: a row of its own.
   const runAlone =
     run === undefined || runDoing === null || runCarrier !== null
@@ -559,7 +581,7 @@ export function mateBar(input: MateBarInput): MateBar {
               title: runDoing.task.title,
               stop: 1,
               knownBy: runDoing.task.id === null ? "request" : "task",
-              open: { kind: "crew-run" },
+              open: crewRunOpen(run.id, { draft: runDraft, taskId: runDoing.task.id }),
             },
             false,
           ),
@@ -610,7 +632,7 @@ export function mateBar(input: MateBarInput): MateBar {
           ...drawn,
           crews: drawn.crews.map((each) => ({
             ...each,
-            work: crewWork(each.doing, [...inProgress, ...inReview]),
+            work: crewWork(each.id, each.doing, [...inProgress, ...inReview]),
           })),
         };
   return {

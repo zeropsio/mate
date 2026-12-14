@@ -87,6 +87,8 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { buildThreadRouteParams } from "../../../threadRoutes";
 import { crewTaskCardOf } from "../../chat/conversationCards.logic";
 import { useShowCrewTask } from "./useShowCrewTask";
+import { useOpenCrewWork } from "~/zerops/crew/useOpenCrewWork";
+import { crewRunOpen } from "@t3tools/client-runtime/zerops/mateBar";
 
 import { askConfirm } from "../../../confirmDialog";
 import type { CrewTabView } from "../../../zerops/crew/crewTab";
@@ -229,6 +231,7 @@ export function CrewSectionHost({
   // The card of the task its run works, in the conversation the run reports to.
   const taskCard = run === null ? null : crewTaskCardOf(run);
   const showTask = useShowCrewTask(environmentId);
+  const openWork = useOpenCrewWork(environmentId, appId);
   // A Needs you row of this crew's asked for its task's card: shown once the crew is read, then
   // the ask is spent.
   useEffect(() => {
@@ -747,8 +750,19 @@ export function CrewSectionHost({
                   title: runTask?.title ?? snapshot?.crew?.briefTitle ?? "",
                   count:
                     progress == null ? null : crewPiecesCounted(progress.inCode, progress.total),
+                  // The work itself, as its row in the app bar's cards opens it.
+                  onOpen:
+                    run === null
+                      ? null
+                      : () =>
+                          openWork(
+                            crewRunOpen(crewId, {
+                              draft: run.draft?.number ?? null,
+                              taskId: run.from?.task ?? null,
+                            }),
+                          ),
                   // Its task's card where it stands; a run that names no conversation is words.
-                  onOpen: taskCard === null ? null : () => showTask(taskCard),
+                  onAnswer: taskCard === null ? null : () => showTask(taskCard),
                 }
               : null,
           onPutBack: upNextTask === undefined ? null : () => void putUpNextBack(upNextTask),

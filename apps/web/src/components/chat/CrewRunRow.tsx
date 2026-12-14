@@ -37,16 +37,9 @@ function CrewRunHere({
   const { environmentId } = threadRef;
   // Named as the pill and the Crew tab name the run: its Board task, else the crew's brief.
   const title = useCrewTask(environmentId, run.taskId)?.title ?? run.title;
-  const {
-    card,
-    dialog,
-    endedAt,
-    onOpen: _tab,
-    ...actions
-  } = useCrewRunNow({
+  const { card, dialog, endedAt, ...actions } = useCrewRunNow({
     environmentId,
     crewId: run.crewId,
-    threadRef,
     runId: run.runId,
   });
   const { faces, onOpenChat } = useCrewReportFaces(environmentId, threadRef, run.crewId);

@@ -132,6 +132,7 @@ describe("mateBar", () => {
             {
               kind: "at-work",
               task: { id: "wrap", title: "Offer gift wrapping at checkout" },
+              draft: null,
             },
             [seat("nell", { kind: "lead" }), seat("pax", { asks: true })],
           ),
@@ -173,9 +174,11 @@ describe("mateBar", () => {
             held("faq", { change: 7, title: "FAQ" }),
           ],
           crews: [
-            crewOf("Feature crew", { kind: "at-work", task: { id: "wrap", title: "Wrap" } }, [
-              seat("nell", { kind: "lead" }),
-            ]),
+            crewOf(
+              "Feature crew",
+              { kind: "at-work", task: { id: "wrap", title: "Wrap" }, draft: null },
+              [seat("nell", { kind: "lead" })],
+            ),
           ],
         }),
       ).inProgress?.map(({ title, crewRun }) => [title, crewRun === true]);
@@ -189,33 +192,47 @@ describe("mateBar", () => {
     ]);
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts |         open: doing.taskId === null ? { kind: "crew-run" } : { kind: "task", taskId: doing.taskId }, →         open: { kind: "crew-run" },
-  it("ZV-CREWWORK: A crew's task in the crews' card is the row the Mate's work list draws for it and opens where that row does: at work the Draft that carries its task, up next its task on the Board ending in Up next, else the crew's run; a free crew has none; breaks: a crew's task up next on the Board opens the crew at work in place of the task the person gave it", () => {
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |   const runDraft = runTask?.change?.number ?? runDoing?.draft ?? null; →   const runDraft = runTask?.change?.number ?? null;
+  it("ZV-CREWWORK: A crew's task in the crews' card is the row the Mate's work list draws for it, and its press opens the work itself: at work the Draft its run works in, whose row it is, else its task on the Board, else its own task's card; up next its task on the Board ending in Up next; a free crew has none; breaks: a crew at work in a Draft on what the person asked in the chat stands beside that Draft as a second row whose press opens no work", () => {
     const taken = { state: "taken", taker: takenInto(LARK), startedAt: "t1" } as const;
     const lead = [seat("nell", { kind: "lead" })];
-    const bar = mateBar(
-      input({
-        tasks: [task("wrap", { ...taken, change: { repo: "shop", number: 12 } })],
-        openWork: [held("wrap", { change: 12, title: "Wrap" })],
-        crews: [
-          crewOf("Feature crew", { kind: "at-work", task: { id: "wrap", title: "Wrap" } }, lead),
-          crewOf("Docs crew", { kind: "up-next", taskId: "care", title: "Care guide" }, lead),
-          crewOf("Copy crew", { kind: "up-next", taskId: null, title: "Fix the footer" }, lead),
-          crewOf("Fix crew", { kind: "free" }, lead),
-        ],
-      }),
-    );
-    expect(bar.crew?.crews[0]?.work).toEqual(bar.inProgress?.[0]);
-    expect(
-      bar.crew?.crews.map(({ work }) =>
-        work === null ? null : [work.title, work.number ?? work.word, work.open],
-      ),
-    ).toEqual([
-      ["Wrap", 12, { kind: "change", number: 12 }],
-      ["Care guide", WORK_CARD_WORDS.upNext, { kind: "task", taskId: "care" }],
-      ["Fix the footer", WORK_CARD_WORDS.upNext, { kind: "crew-run" }],
+    const works = (doing: MateBarCrewInput["doing"], tasks: ReadonlyArray<MateBarTask> = []) => {
+      const bar = mateBar(
+        input({
+          tasks,
+          openWork: [
+            held("box", { task: null, change: 25, title: "Redesign the box" }),
+            held("wrap", { title: "Wrap" }),
+          ],
+          crews: [
+            crewOf("Feature crew", doing, lead),
+            crewOf("Docs crew", { kind: "up-next", taskId: "care", title: "Care guide" }, lead),
+            crewOf("Fix crew", { kind: "free" }, lead),
+          ],
+        }),
+      );
+      return bar.crew?.crews.map(({ work }) =>
+        work === null ? null : [work.title, work.number ?? work.word ?? work.knownBy, work.open],
+      );
+    };
+    const upNext = ["Care guide", WORK_CARD_WORDS.upNext, { kind: "task", taskId: "care" }];
+    const request = (draft: number | null) =>
+      ({ kind: "at-work", task: { id: null, title: "Redesign the box" }, draft }) as const;
+    expect(works(request(25))).toEqual([
+      ["Redesign the box", 25, { kind: "change", number: 25 }],
+      upNext,
       null,
     ]);
+    expect(works(request(null))).toEqual([
+      ["Redesign the box", "request", { kind: "crew-run", crewId: "Feature crew" }],
+      upNext,
+      null,
+    ]);
+    expect(
+      works({ kind: "at-work", task: { id: "wrap", title: "Wrap" }, draft: null }, [
+        task("wrap", taken),
+      ]),
+    ).toEqual([["Wrap", "task", { kind: "task", taskId: "wrap" }], upNext, null]);
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |     .sort((a, b) => (a.takenAt ?? "").localeCompare(b.takenAt ?? "")); →     .slice();
@@ -351,7 +368,7 @@ describe("mateBar", () => {
   it("ZV-KNOWNBY: Every row of a Mate's work list that no Draft numbers says what it is known by, as its card's head does: a task HQ holds for the Mate, the one its crew works included, by its task on the Board; a crew's run no task holds and a builder's own piece by the person's request, the piece with its builder; breaks: a crew's task with no Draft yet stands in the Mate's card as a bare title with nothing before it, while its card in the chat wears the Board's mark", () => {
     const taken = { state: "taken", taker: takenInto(LARK), startedAt: "t1" } as const;
     const atWork = (id: string | null, title: string) =>
-      crewOf("Feature crew", { kind: "at-work", task: { id, title } }, [
+      crewOf("Feature crew", { kind: "at-work", task: { id, title }, draft: null }, [
         seat("nell", { kind: "lead" }),
       ]);
     const bar = mateBar(
@@ -375,7 +392,7 @@ describe("mateBar", () => {
         builder?.name,
       ]),
     ).toEqual([
-      ["wrap", "task", "crew-run", undefined],
+      ["wrap", "task", "task", undefined],
       ["cats", "task", "task", undefined],
       ["sort", "request", "piece", "Pax"],
       ["pot", 15, "change", undefined],
@@ -452,10 +469,11 @@ describe("mateBar", () => {
             seat("theo"),
             seat("nell", { kind: "lead" }),
           ]),
-          crewOf("Feature crew", { kind: "at-work", task: { id: null, title: "Gift wrapping" } }, [
-            seat("nell", { kind: "lead", working: true }),
-            seat("pax", { asks: true }),
-          ]),
+          crewOf(
+            "Feature crew",
+            { kind: "at-work", task: { id: null, title: "Gift wrapping" }, draft: null },
+            [seat("nell", { kind: "lead", working: true }), seat("pax", { asks: true })],
+          ),
         ],
       }),
     );

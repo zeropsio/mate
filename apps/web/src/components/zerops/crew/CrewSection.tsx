@@ -92,8 +92,10 @@ export interface CrewCardPresses {
   readonly work: {
     readonly title: string;
     readonly count: { readonly done: number; readonly total: number } | null;
-    /** Brings the task's card into view in its conversation; `null` where it has none to show. */
+    /** Opens the work over the page (`crewRunOpen`); `null` while the crew has no run. */
     readonly onOpen: (() => void) | null;
+    /** Brings the task's card into view in its conversation, where what waits is answered. */
+    readonly onAnswer: (() => void) | null;
   } | null;
   /** Put back on the task up next; `null` where it names no Board task to put back. */
   readonly onPutBack: (() => void) | null;
@@ -328,7 +330,7 @@ function Line({
           )}
           {line.need !== null ? (
             // What waits on the reader, where the count stood: the task's card answers it.
-            <WorkNeedPress need={line.need} onOpen={work?.onOpen ?? null} />
+            <WorkNeedPress need={line.need} onOpen={work?.onAnswer ?? null} />
           ) : work?.count == null ? null : (
             <span className="ms-auto flex shrink-0 items-center gap-2 text-line text-muted-foreground tabular-nums">
               <span className="w-10">

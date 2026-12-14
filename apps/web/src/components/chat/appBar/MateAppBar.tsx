@@ -81,7 +81,8 @@ import { placeLineAtom } from "~/zerops/applicationFlow";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { unreadChangesWords } from "@t3tools/client-runtime/zerops/phaseWords";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { useMateMainConversation, useOpenAskedTask } from "~/zerops/useBoardTasks";
+import { useMateMainConversation } from "~/zerops/useBoardTasks";
+import { useOpenCrewWork } from "~/zerops/crew/useOpenCrewWork";
 import { useMateFaceFacts } from "~/zerops/useMateFace";
 import { useMateHeaderCues } from "~/zerops/useMateMoments";
 import { useMateReach, useMateWatching } from "~/zerops/useMateReadOnly";
@@ -492,7 +493,6 @@ export function MateAppBar({
   readonly sidePanel?: AppBarSidePanel | null;
 }) {
   const navigate = useNavigate();
-  const openReview = useOpenReview();
   const page = mateProjectPage(mate);
   const groupId = page.kind === "page" ? page.groupId : null;
   // HQ's project list names it once read; until then the Mate's own identity holds HQ's name for
@@ -526,10 +526,10 @@ export function MateAppBar({
   const threadRef = threadId === null ? null : scopeThreadRef(environmentId, threadId);
   const reach = useMateReach(environmentId);
   const opensCrewTab = panelDraws({ kind: "crew" }, reach);
-  const run = useCrewRunNow({ environmentId, threadRef, opensTab: opensCrewTab });
+  const run = useCrewRunNow({ environmentId });
   const mainThread = useMateMainConversation(environmentId);
   const openMate = useOpenMate();
-  const openTask = useOpenAskedTask();
+  const openWork = useOpenCrewWork(environmentId, groupId);
 
   const card = run.card;
   const crewAtWork = card !== null && AT_WORK.has(card.phase);
@@ -571,6 +571,7 @@ export function MateAppBar({
                   runTask === null
                     ? { id: null, title: held.crew.briefTitle }
                     : { id: runTask.taskId, title: runTask.title ?? held.crew.briefTitle },
+                draft: held.run?.draft?.number ?? null,
               }
             : held.upNext !== undefined
               ? {
@@ -657,26 +658,10 @@ export function MateAppBar({
   // Each row goes where `mateBar` says it opens.
   const openRow = (row: MateBarRow) => {
     const open = row.open;
-    switch (open.kind) {
-      case "change":
-        if (groupId !== null)
-          openReview({
-            kind: "change",
-            groupId,
-            number: open.number,
-          });
-        return;
-      case "crew-run":
-        run.onOpen?.();
-        return;
-      case "piece":
-        openThread(pieces.find((piece) => piece.task.id === open.taskId)?.builder.currentThreadId);
-        return;
-      case "task":
-        // Its sheet over the page, as a Draft's row opens its own.
-        if (groupId !== null) openTask({ taskId: open.taskId, appId: groupId });
-        return;
-    }
+    if (open.kind === "piece")
+      openThread(pieces.find((piece) => piece.task.id === open.taskId)?.builder.currentThreadId);
+    // Its sheet over the page: a Draft's, a Board task's, a crew's own task's.
+    else openWork(open);
   };
   // A work's row as both cards draw it, the Mate's work list and a crew's task in the crews':
   // what only its card says of where it stands, and where its press goes.

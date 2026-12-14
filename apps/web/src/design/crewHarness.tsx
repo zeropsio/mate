@@ -1801,6 +1801,7 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
                   total: pieces.length,
                 },
                 onOpen: noop,
+                onAnswer: noop,
               }
             : null,
           onPutBack: snapshot.upNext === undefined ? null : noop,
