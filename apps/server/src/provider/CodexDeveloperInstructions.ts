@@ -1,5 +1,6 @@
 import type { ProviderInteractionMode } from "@t3tools/contracts";
 import type { V2TurnStartParams__AdditionalContextEntry } from "effect-codex-app-server/schema";
+import { MAC_HOST_INSTRUCTIONS } from "../macHostInstructions.ts";
 import { MATE_PLACES_INSTRUCTIONS } from "../matePlacesInstructions.ts";
 import { CREW_ASK_INSTRUCTIONS, CREW_STEER_INSTRUCTIONS } from "../crewAskInstructions.ts";
 import { PICTURE_ASK_INSTRUCTIONS } from "../pictureAskInstructions.ts";
@@ -176,12 +177,13 @@ export function buildCodexAdditionalContext(
   persona?: string,
 ): Record<string, V2TurnStartParams__AdditionalContextEntry> {
   return {
-    // In pieces: the runtime entry alone sits near Codex's per-entry cap, and a model's name or a
-    // line of the content contract would push it over, losing its middle.
-    ...codexEntriesInKeys(
-      CODEX_RUNTIME_KEYS,
-      buildRuntimeInstructions({ harness: "Codex", ...runtime, places: false }),
-    ),
+    mate_runtime: {
+      kind: "application",
+      value: buildRuntimeInstructions({ harness: "Codex", ...runtime, places: false }),
+    },
+    // An entry of its own: the runtime entry alone sits near Codex's per-entry cap, and a
+    // command cut across two entries is no command.
+    mate_mac_host: { kind: "application", value: MAC_HOST_INSTRUCTIONS },
     mate_places: { kind: "application", value: MATE_PLACES_INSTRUCTIONS },
     mate_picture_ask: { kind: "application", value: PICTURE_ASK_INSTRUCTIONS },
     // Longer than one entry keeps whole: in pieces, so its middle (where a crew builds) is read.
@@ -198,11 +200,9 @@ const CODEX_ENTRY_MAX_BYTES = 4_000;
 const CODEX_ENTRY_BREAK_WINDOW_BYTES = 400;
 /** The persona: 3,000 UTF-16 units are at most 9,000 UTF-8 bytes, so three entries always hold it. */
 const CODEX_PERSONA_KEYS = ["mate_persona", "mate_persona_2", "mate_persona_3"] as const;
-/** The runtime entry: about 4,000 bytes, so two entries hold it with room to spare. */
-const CODEX_RUNTIME_KEYS = ["mate_runtime", "mate_runtime_2"] as const;
 
 /**
- * A text that varies (the persona, the runtime entry) in pieces under Codex's per-entry cap, one
+ * The persona in pieces under Codex's per-entry cap, one
  * per key. Every key is always sent: a text that shrinks empties its later pieces, and Codex
  * re-sends only the entries that changed.
  */
