@@ -117,6 +117,19 @@ export function placeSlot(list: HTMLOListElement | null): void {
   writeStyle(chat, "--run-slot-room", `${Math.ceil(slotRect.bottom - from - given)}px`);
 }
 
+/**
+ * How tall a run's card stands as the list holds it: the list's row it stands in, its edge and the
+ * room under it included, so a part of the card that comes or goes (its edge as it folds, its open
+ * room) is counted where the list counts it. Outside a list, the card's own box.
+ */
+export function cardHeightOf(chat: HTMLElement | null): number | null {
+  const row =
+    typeof chat?.closest === "function"
+      ? (chat.closest<HTMLElement>("[data-timeline-root]")?.parentElement ?? chat)
+      : chat;
+  return heightOf(row ?? null);
+}
+
 /** How tall a box stands as laid out; null drawn outside a page (a test's renderer). */
 export function heightOf(element: HTMLElement | null): number | null {
   return element === null || typeof element.getBoundingClientRect !== "function"

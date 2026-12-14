@@ -58,7 +58,7 @@ import { itemLine } from "./RunItemLine";
 import { LiveSlot } from "./RunLiveSlot";
 import { RunScroll } from "./RunScroll";
 import { easeFeedHeight, type FeedRoom, roomOf, shutFeed } from "./runFeedFold";
-import { bubbleHeights, heightOf, lineTops, rowByKey, rowTops } from "./runSlotGeometry";
+import { bubbleHeights, cardHeightOf, lineTops, rowByKey, rowTops } from "./runSlotGeometry";
 import { glideBy, glideLines, stopGliding, visibleTravel } from "./runGlide";
 import { foldQuickCalls, quickCallsAtEnd } from "./quickCalls.logic";
 import { AsPainted } from "./AsPainted";
@@ -187,8 +187,11 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   const hold = useHoldReading();
   const rootRef = useRef<HTMLDivElement>(null);
   const aboveRef = useRef<HTMLDivElement>(null);
-  // How tall the card stood in its last draw while live: its settle's fold starts there.
+  // How tall the card stood as last painted while live: its settle's fold starts there.
   const liveHeightRef = useRef<number | null>(null);
+  // Whether its turn's answer is on its way, as last drawn (`liveHeightOf`).
+  const answeringRef = useRef(row.answering);
+  answeringRef.current = row.answering;
   // Whether the person reads the work this moment — scrolled up in it, or
   // something in it opened: a run settling then stays open.
   const readingRef = useRef(false);
@@ -274,6 +277,7 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       paintedScrollRef.current = scrollIn(aboveRef.current)?.scrollTop ?? null;
       const head = root.querySelector<HTMLElement>(":scope > [data-run-head]");
       if (head !== null) headStood(head, head.getBoundingClientRect().top);
+      liveHeightRef.current = liveHeightOf(root, slotRef.current, answeringRef.current);
     });
   }, [live]);
   const { onTurnLands } = ctx;
@@ -525,20 +529,6 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   });
   // Every commit, before the list's row measures the card in its own.
   useLayoutEffect(() => cardRoomsRef.current?.flush());
-  // While live, how tall the card stands without its slot, which leaves with the turn's last words
-  // as the answer lands under the card: read after the room's flush, in each draw. Its history
-  // folds from the height it showed, never first growing into the room the slot gave back.
-  useLayoutEffect(() => {
-    if (!row.live) return;
-    const height = heightOf(rootRef.current);
-    const slotBox = slotRef.current;
-    liveHeightRef.current =
-      height === null || slotBox === null || typeof getComputedStyle !== "function"
-        ? height
-        : height -
-          slotBox.getBoundingClientRect().height -
-          parseFloat(getComputedStyle(slotBox).marginTop || "0");
-  });
   const holds = slotted ? slotHoldsIn(slot, recordKeys) : NO_HOLDS;
   // A folded line whose call the slot still holds stands unfolded, that call
   // left out: it folds in once the call lands.
@@ -899,6 +889,30 @@ function chatLines(
   if (cache.size > drawn.size)
     for (const key of cache.keys()) if (!drawn.has(key)) cache.delete(key);
   return lines;
+}
+
+/**
+ * How tall a live card stands as painted, for its settle's fold to start from, so its foot holds
+ * as its slot goes. With an answer on its way, the slot leaves with the turn's last words as the
+ * answer lands under the card, in that room: the card's height without its slot, and its history
+ * folds from the height it showed, never first growing into the room the answer took. With none,
+ * the slot's room is the fold's to close, from the card's whole height: dropped at once, the card's
+ * foot jumped 46 px up and the view glided it back. Read as painted (`watchPainted`), not as last
+ * drawn: the slot eases its own height between draws.
+ */
+function liveHeightOf(
+  root: HTMLElement,
+  slot: HTMLElement | null,
+  answering: boolean,
+): number | null {
+  const height = cardHeightOf(root);
+  if (!answering || height === null || slot === null || typeof getComputedStyle !== "function")
+    return height;
+  return (
+    height -
+    slot.getBoundingClientRect().height -
+    parseFloat(getComputedStyle(slot).marginTop || "0")
+  );
 }
 
 /** Where an element stands on screen; null drawn outside a page (a test's renderer). */

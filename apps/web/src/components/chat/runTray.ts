@@ -36,7 +36,8 @@ export const RUN_CARD_WHOLE =
 export const RUN_TRAY_SLICE_WHOLE = {
   top: "border-x border-t border-transparent px-4 pt-2.75 max-sm:px-3",
   middle: "border-x border-transparent px-4 max-sm:px-3",
-  bottom: "h-2 border-x border-b border-transparent group-has-data-[run-fold=folded]/card:hidden",
+  bottom:
+    "h-2 border-x border-b border-transparent group-has-data-[run-fold=folding]/card:hidden group-has-data-[run-fold=folded]/card:hidden",
 } as const;
 
 /**

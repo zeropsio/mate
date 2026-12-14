@@ -4,7 +4,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { runFoldOf, subscribeRunFolds, transitionRunFold, type RunFold } from "./runCard.logic";
 import { foldAway } from "./runFeedFold";
 import type { Rooms } from "./runRoom";
-import { heightOf } from "./runSlotGeometry";
+import { cardHeightOf, heightOf } from "./runSlotGeometry";
 import type { TimelineRowSharedState } from "./timelineContext";
 
 /**
@@ -75,7 +75,7 @@ export function useRunFold({
   // It folds from the height it stands at now, easing the work shut under the head — at once under
   // reduced motion.
   const foldNow = () => {
-    settledAtRef.current = measure(heightOf(rootRef.current));
+    settledAtRef.current = measure(cardHeightOf(rootRef.current));
     transitionRunFold(conversation, run, { kind: "hide", measured: settledAtRef.current !== null });
   };
   const observe = useEffectEvent((wasLive: boolean) => {
@@ -130,11 +130,11 @@ export function useRunFold({
     // the line to fold, the card eased out what its slot left). A fold takes over from it at the
     // height its live draw stood: both easing, the card went on shrinking after the fold was done
     // (the owner's 29-step close, 2026-10-19: 17 px).
-    if ((heightOf(above) ?? 0) + from - (heightOf(root) ?? from) >= 1) {
+    if ((heightOf(above) ?? 0) + from - (cardHeightOf(root) ?? from) >= 1) {
       foldShutsRef.current = true;
       roomsRef.current?.settle();
     }
-    const cancel = foldAway(above, from - (heightOf(root) ?? from), done, onFoldWork);
+    const cancel = foldAway(above, from - (cardHeightOf(root) ?? from), done, onFoldWork);
     return () => {
       active = false;
       foldShutsRef.current = false;
