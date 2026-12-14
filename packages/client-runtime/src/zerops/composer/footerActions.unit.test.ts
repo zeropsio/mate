@@ -19,7 +19,8 @@ const PLAIN = {
   connecting: false,
   busy: false,
   running: false,
-};
+  followUp: "queue",
+} as const;
 
 // witness: packages/client-runtime/src/zerops/composer/footerActions.ts | if (input.answering) return "answer"; → if (input.answering && !input.running) return "answer";
 it("CP38: A waiting question's answer is the footer's action even while the Mate's turn runs", () => {
@@ -64,9 +65,10 @@ it("CP43: A send is held while another is on its way, while a reason blocks it, 
   expect(sendHeld(OPEN)).toBe(false);
 });
 
-// witness: packages/client-runtime/src/zerops/composer/footerActions.ts | input.running ? "queue" : "send" → input.running ? "send" : "queue"
-it("CP44: While the Mate's turn runs Send says it queues the message, and a send already on its way says so first", () => {
+// witness: packages/client-runtime/src/zerops/composer/footerActions.ts | return input.running && input.followUp === "queue" ? "queue" : "send"; → return input.running ? "queue" : "send";
+it("CP44: While the Mate's turn runs Send says it queues the message where the person queues follow-ups and sends it where they steer, and a send already on its way says so first", () => {
   expect(sendSays({ ...PLAIN, running: true })).toBe("queue");
+  expect(sendSays({ ...PLAIN, running: true, followUp: "steer" })).toBe("send");
   expect(sendSays({ ...PLAIN, busy: true, running: true })).toBe("sending");
   expect(sendSays(PLAIN)).toBe("send");
 });

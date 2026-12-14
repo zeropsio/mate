@@ -24,6 +24,8 @@ interface ComposerPrimaryActionsProps {
   compact: boolean;
   pendingAction: PendingActionState | null;
   isRunning: boolean;
+  /** The person's follow-up choice: a message sent while the Mate works waits its turn, or steers. */
+  followUp: "queue" | "steer";
   isSendBusy: boolean;
   sendDisabledReason: string | null;
   /** What Send's hover says before it sends: the Mate at work in another chat on the same files. */
@@ -84,6 +86,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   compact,
   pendingAction,
   isRunning,
+  followUp,
   isSendBusy,
   sendDisabledReason,
   sendHint = null,
@@ -211,6 +214,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
                 connecting: false,
                 busy: isSendBusy,
                 running: isRunning,
+                followUp,
               })
             ](unavailableAgentName).label
       }

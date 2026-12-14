@@ -171,7 +171,7 @@ export const ClientSettingsSchema = Schema.Struct({
     ),
     {},
   ),
-  followUpBehavior: clientPreference(Schema.Literals(["queue", "steer"]), "queue"),
+  followUpBehavior: clientPreference(Schema.Literals(["queue", "steer"]), "steer"),
   showSkillsInSlashMenu: clientPreference(Schema.Boolean, true),
   sidebarProjectGroupingOverrides: clientPreference(
     ForwardCompatibleRecord(SidebarProjectGroupingMode, TrimmedNonEmptyString),

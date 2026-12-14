@@ -799,6 +799,7 @@ function Composer({ mode }: { readonly mode: ComposerMode | null }) {
         compact={false}
         hasSendableContent
         isRunning={false}
+        followUp="steer"
         isSendBusy={false}
         onInterrupt={nothing}
         onPreviousPendingQuestion={nothing}

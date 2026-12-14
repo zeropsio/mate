@@ -46,15 +46,19 @@ export function sendAway(input: {
   return null;
 }
 
-/** What does Send say of itself where no reason blocks it? */
+/**
+ * What does Send say of itself where no reason blocks it? While the Mate works, a message the
+ * person's follow-up choice queues waits its turn; one they steer with goes into the work.
+ */
 export function sendSays(input: {
   away: ReturnType<typeof sendAway>;
   connecting: boolean;
   busy: boolean;
   running: boolean;
+  followUp: "queue" | "steer";
 }): NonNullable<ReturnType<typeof sendAway>> | "connecting" | "sending" | "queue" | "send" {
   if (input.away !== null) return input.away;
   if (input.connecting) return "connecting";
   if (input.busy) return "sending";
-  return input.running ? "queue" : "send";
+  return input.running && input.followUp === "queue" ? "queue" : "send";
 }
