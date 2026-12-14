@@ -9,14 +9,15 @@
  *   glyph, its name, its count). A row leads with what the work is known by: its #N in its phase's
  *   ink, and before a Draft numbers it the Board's mark or a quote on the number's own ground; the
  *   reader's mark stands on it where its step is theirs. Then its title, and at its end where it
- *   stands: the act it needs of the reader in the attention ink, else what its card says, a crew's
- *   pieces done of planned, a builder's face. No row stands with its lead or its end empty but a
+ *   stands: the act it needs of the reader in the attention ink, else a task's own word, a
+ *   builder's face, a crew's pieces done of planned on the row its run works, what a Draft's card
+ *   says. No row stands with its lead or its end empty but a
  *   Draft whose card says nothing. The whole row is one press: a Draft's opens its side panel,
  *   where its presses are. With no row it says "Nothing in progress"; the tasks taken into the
  *   Mate that wait their turn are said under it.
  * - The crews' card: one block per crew in the order they were made, hairlines between them:
- *   its name, at its end the meter with figures, "Up next" or Setting up; under it its task while
- *   it has one; then its line-up at 32. A face opens that crewmate's conversation in that crew (its
+ *   its name, at its end "Up next" or Setting up; under it its task while it has one, whose row in
+ *   the Mate's work list says how far it is; then its line-up at 32. A face opens that crewmate's conversation in that crew (its
  *   page in the Crew tab where it has none there yet). In a crewmate's conversation its face stands
  *   marked in its crew, and under a hairline its own presses. Its foot: the Crew tab.
  */
@@ -44,14 +45,13 @@ import { Fragment, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Chip } from "~/components/ui/chip";
-import { Meter } from "~/components/ui/meter";
 import { PopoverClose } from "~/components/ui/popover";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
 import { StateWord } from "~/components/ui/state-word";
 import { StopGlyph, WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
-import { PiecesMeter as RunMeter } from "~/components/ask/EndedRunRow";
+import { PiecesMeter } from "~/components/ask/EndedRunRow";
 import type { CrewRunMeter } from "~/components/ask/crewRunCard.logic";
 import {
   BoardPressWords,
@@ -78,27 +78,6 @@ export interface MatePopoverGroup {
   readonly rows: ReadonlyArray<MatePopoverRow>;
 }
 
-function PiecesMeter({
-  meter,
-}: {
-  readonly meter: { readonly done: number; readonly total: number };
-}) {
-  const said = MATE_BAR_WORDS.piecesIn(meter.done, meter.total);
-  return (
-    <span className="flex shrink-0 items-center gap-2 text-line text-muted-foreground tabular-nums">
-      <span className="flex w-10">
-        <Meter
-          label={said}
-          size="sm"
-          tone="primary"
-          value={meter.total === 0 ? 0 : meter.done / meter.total}
-        />
-      </span>
-      {`${String(meter.done)}/${String(meter.total)}`}
-    </span>
-  );
-}
-
 /** A row's words at its end, muted; nothing where its card says none. */
 export function WorkRowWords({ words }: { readonly words: string | null }) {
   return words === null || words === "" ? null : (
@@ -122,7 +101,7 @@ export function CrewRunSaid({
   return meter === null ? (
     <WorkRowWords words={word} />
   ) : (
-    <RunMeter meter={meter} words={`${String(meter.done)} of ${String(meter.total)}`} />
+    <PiecesMeter meter={meter} words={`${String(meter.done)} of ${String(meter.total)}`} />
   );
 }
 
@@ -412,11 +391,12 @@ export function MatePopover({
   );
 }
 
-/** What a crew does, at its block's end: its meter with figures, Up next, Setting up, or nothing. */
+/**
+ * What a crew does, at its block's end: Up next, Setting up, or nothing. At work it says nothing
+ * here: its task stands under its name, and how far it is on that task's row of the work list.
+ */
 function CrewDoingEnd({ doing }: { readonly doing: MateBarCrew["doing"] }) {
   switch (doing.kind) {
-    case "at-work":
-      return doing.meter === null ? null : <PiecesMeter meter={doing.meter} />;
     case "up-next":
       return (
         <Text render={<span />} variant="remark">
@@ -430,6 +410,7 @@ function CrewDoingEnd({ doing }: { readonly doing: MateBarCrew["doing"] }) {
           {CREW_WORDS.settingUp}
         </Text>
       );
+    case "at-work":
     case "free":
       return null;
   }

@@ -122,8 +122,8 @@ export interface CrewRunDetail {
  * A run's count of its pieces in its Mate's code, where a count says something: a run of more
  * than one piece. A run of one piece has none, its piece's own mark and word say where it is: an
  * empty meter and "0/1" beside a building piece, or a full one beside a piece in, say nothing more.
- * Every surface that counts a run's pieces reads it: the work card's Build, the run's card, the
- * Crew tab's task, the Board's row, the pill's popover.
+ * Every surface that counts a run's pieces in its Mate's code reads it: the work card's Build, the
+ * run's card, the Crew tab's task, the Board's row.
  */
 export function crewPiecesCounted(
   done: number,

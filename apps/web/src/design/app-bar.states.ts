@@ -49,6 +49,10 @@ export default {
     { id: "p4-reading", label: "While its reads come in: no count yet" },
     { id: "p72-mate", label: "The Mate's card" },
     { id: "p78-mate", label: "The Mate's card, a busy day" },
+    {
+      id: "p143-crew-draft",
+      label: "A crew's task once its Draft is open: the Draft's row says how far the run is",
+    },
     { id: "p51-builder-work", label: "A builder's own work in the Mate's card (P51)" },
     { id: "p53-two-parts", label: "Two parts: a Draft to accept, a builder at work (P53)" },
     { id: "p115-opal", label: "Opal: three crews of three crewmates, one cluster" },

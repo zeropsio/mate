@@ -132,7 +132,6 @@ describe("mateBar", () => {
             {
               kind: "at-work",
               task: { id: "wrap", title: "Offer gift wrapping at checkout" },
-              meter: { done: 0, total: 4 },
             },
             [seat("nell", { kind: "lead" }), seat("pax", { asks: true })],
           ),
@@ -155,6 +154,39 @@ describe("mateBar", () => {
       ).inProgress?.map(({ word, waits }) => [word === WORK_CARD_WORDS.replied, waits]);
     expect(row({ kind: "mark-done", since: "t2" })).toEqual([[true, true]]);
     expect(row(null)).toEqual([[false, false]]);
+  });
+
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |     crewRun: true, →     crewRun: undefined,
+  it("ZV-RUNROW: The row the crew's run works says so, the Draft that carries its task once one does and its task's own row before, and no other row of the Mate's does; breaks: the crew's pieces done of planned stand on another Draft's row, or on no row once the crew's task has a Draft, so the Mate's card no longer says how far the run is", () => {
+    const taken = { state: "taken", taker: takenInto(LARK), startedAt: "t1" } as const;
+    const rows = (change: number | null) =>
+      mateBar(
+        input({
+          tasks: [
+            task("wrap", {
+              ...taken,
+              change: change === null ? null : { repo: "shop", number: change },
+            }),
+          ],
+          openWork: [
+            held("wrap", { change, title: "Wrap" }),
+            held("faq", { change: 7, title: "FAQ" }),
+          ],
+          crews: [
+            crewOf("Feature crew", { kind: "at-work", task: { id: "wrap", title: "Wrap" } }, [
+              seat("nell", { kind: "lead" }),
+            ]),
+          ],
+        }),
+      ).inProgress?.map(({ title, crewRun }) => [title, crewRun === true]);
+    expect(rows(null)).toEqual([
+      ["Wrap", true],
+      ["FAQ", false],
+    ]);
+    expect(rows(12)).toEqual([
+      ["Wrap", true],
+      ["FAQ", false],
+    ]);
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |     .sort((a, b) => (a.takenAt ?? "").localeCompare(b.takenAt ?? "")); →     .slice();
@@ -326,7 +358,7 @@ describe("mateBar", () => {
   it("ZV-KNOWNBY: Every row of a Mate's work list that no Draft numbers says what it is known by, as its card's head does: a task HQ holds for the Mate, the one its crew works included, by its task on the Board; a crew's run no task holds and a builder's own piece by the person's request, the piece with its builder; breaks: a crew's task with no Draft yet stands in the Mate's card as a bare title with nothing before it, while its card in the chat wears the Board's mark", () => {
     const taken = { state: "taken", taker: takenInto(LARK), startedAt: "t1" } as const;
     const atWork = (id: string | null, title: string) =>
-      crewOf("Feature crew", { kind: "at-work", task: { id, title }, meter: null }, [
+      crewOf("Feature crew", { kind: "at-work", task: { id, title } }, [
         seat("nell", { kind: "lead" }),
       ]);
     const bar = mateBar(
@@ -427,11 +459,10 @@ describe("mateBar", () => {
             seat("theo"),
             seat("nell", { kind: "lead" }),
           ]),
-          crewOf(
-            "Feature crew",
-            { kind: "at-work", task: { id: null, title: "Gift wrapping" }, meter: null },
-            [seat("nell", { kind: "lead", working: true }), seat("pax", { asks: true })],
-          ),
+          crewOf("Feature crew", { kind: "at-work", task: { id: null, title: "Gift wrapping" } }, [
+            seat("nell", { kind: "lead", working: true }),
+            seat("pax", { asks: true }),
+          ]),
         ],
       }),
     );

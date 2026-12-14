@@ -79,11 +79,10 @@ export interface MateBarSeat {
 
 /** What one of the Mate's crews does now, in the Crew tab's terms. */
 export type MateBarCrewDoing =
-  /** Its run works a task, with its pieces in the Mate's code, of all; `null` before a plan. */
+  /** Its run works a task: the task's row in the Mate's work list says how far it is. */
   | {
       readonly kind: "at-work";
       readonly task: { readonly id: string | null; readonly title: string };
-      readonly meter: { readonly done: number; readonly total: number } | null;
     }
   /** A task given to it waits until no other crew works. */
   | { readonly kind: "up-next"; readonly title: string }
@@ -248,6 +247,8 @@ export interface MateBarRow {
    * its row ends in the act, in place of where its card stands. A failed Draft keeps its cause.
    */
   readonly need?: string | undefined;
+  /** The crew's run works it: its row ends in the run, as the run's card counts it. */
+  readonly crewRun?: true | undefined;
   readonly failed?: boolean | undefined;
   readonly number?: number | undefined;
   /**
@@ -441,6 +442,7 @@ export function mateBar(input: MateBarInput): MateBar {
   // The row the crew's run works waits on the reader where a crewmate of it asks them.
   const runRow = (row: Omit<MateBarRow, "waits">, waits: boolean): MateBarRow => ({
     ...row,
+    crewRun: true,
     waits: waits || (runDoing !== null && runAsks),
   });
   const mine = (tasks ?? []).filter((task) => task.taker?.mateProjectId === mateProjectId);
@@ -629,5 +631,4 @@ export const MATE_BAR_WORDS = {
   openSettings: (mate: string) => `Open ${mate}’s settings`,
   /** The Mate's own start-over: its conversation archived, a fresh one in its place. */
   startFresh: "Archive and start fresh",
-  piecesIn: (done: number, total: number) => `${String(done)} of ${String(total)} pieces are in`,
 } as const;

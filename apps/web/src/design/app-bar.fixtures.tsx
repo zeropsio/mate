@@ -112,7 +112,6 @@ const FEATURE_AT_WORK: MateBarCrewInput = {
   doing: {
     kind: "at-work",
     task: { id: "task-gift", title: GIFT_WRAP },
-    meter: { done: 0, total: 4 },
   },
   seats: [
     seat("nell", "olive", { kind: "lead" }),
@@ -194,6 +193,7 @@ const GIFT_ROW: MateBarRow = {
   stop: 1,
   waits: true,
   knownBy: "task",
+  crewRun: true,
   open: { kind: "crew-run" },
 };
 /** A Draft waiting on the reader: to accept at In progress, to merge at In review. */
@@ -292,6 +292,12 @@ const CALM_BAR: MateBar = {
 /** The crew's task with no Draft yet, then a Draft that waits on the reader's Accept. */
 export const CREW_AND_DRAFT_BAR: MateBar = { ...CALM_BAR, inProgress: [GIFT_ROW, SORT_ROW] };
 
+/** The crew's task once its Draft is open: the Draft's row is the one the run works. */
+const CREW_DRAFT_BAR: MateBar = {
+  ...CALM_BAR,
+  inProgress: [{ ...quiet(draftRow(17, GIFT_WRAP, 1)), crewRun: true }, SORT_ROW],
+};
+
 /** P83: the crew's task at work with nothing waiting on the person. */
 const AT_REST_BAR: MateBar = {
   ...CALM_BAR,
@@ -371,7 +377,7 @@ const groupsOf = (
   words: Readonly<Record<string, ReactNode>> = {},
 ): ReadonlyArray<MatePopoverGroup> => {
   const rowOf = (row: MateBarRow): MatePopoverGroup["rows"][number] => {
-    const said = words[row.key] ?? (row.open.kind === "crew-run" ? GIFT_RUN : null);
+    const said = words[row.key] ?? (row.crewRun === true ? GIFT_RUN : null);
     return {
       ...row,
       said: typeof said === "string" ? <WorkRowWords words={said} /> : said,
@@ -739,13 +745,14 @@ const OPAL_AT_WORK: MateBar = {
       title: HEART,
       stop: 1,
       knownBy: "task",
+      crewRun: true,
       waits: true,
       open: { kind: "crew-run" },
     },
   ],
   crew: crewsOf(
     opalCrews(
-      { kind: "at-work", task: { id: "task-heart", title: HEART }, meter: { done: 2, total: 4 } },
+      { kind: "at-work", task: { id: "task-heart", title: HEART } },
       { kind: "up-next", title: "Write the README" },
     ),
   ),
@@ -872,6 +879,7 @@ export const appBarFixtures = {
   "p72-mate": stage(WIDE, CALM_BAR, { open: "mate" }),
   "p114-both-stops": stage(WIDE, BOTH_STOPS_BAR),
   "p78-mate": stage(WIDE, BAR, { open: "mate" }),
+  "p143-crew-draft": stage(WIDE, CREW_DRAFT_BAR, { open: "mate" }),
   "p81-panel-menu": stage(WIDE, BAR, { open: "panel" }),
   "p82-panel-tip": stage(WIDE, BAR, { open: "panel-tip" }),
   "p83-panel-open": stage(812, AT_REST_BAR, {

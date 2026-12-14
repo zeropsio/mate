@@ -21,7 +21,7 @@ import {
 import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
 import { crewSeatOpens } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
-import { crewAsking, crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewAsking } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   MATE_BAR_WORDS,
   mateBar,
@@ -223,13 +223,14 @@ function DraftWords({ appId, number }: { readonly appId: string; readonly number
 }
 
 /**
- * What only a row's card says of where it stands: a Draft's word, read while the list is open; the
- * crew's run on the task it works, as its card counts it (`crewRun`).
+ * What only a row's card says of where it stands: on the row the crew's run works, the run as its
+ * card counts it (`crewRun`; none while it says nothing yet); else a Draft's word, read while the
+ * list is open.
  */
 const cardSaidOf =
   (appId: string | null, crewRun: ReactNode) =>
-  ({ open }: MateBarRow): ReactNode =>
-    open.kind === "crew-run" ? (
+  ({ open, crewRun: runs }: MateBarRow): ReactNode =>
+    runs === true && crewRun !== null ? (
       crewRun
     ) : appId === null || open.kind !== "change" ? null : (
       <DraftWords appId={appId} number={open.number} />
@@ -585,10 +586,6 @@ export function MateAppBar({
                   runTask === null
                     ? { id: null, title: held.crew.briefTitle }
                     : { id: runTask.taskId, title: runTask.title ?? held.crew.briefTitle },
-                meter:
-                  card?.progress == null
-                    ? null
-                    : crewPiecesCounted(card.progress.inCode, card.progress.total),
               }
             : held.upNext !== undefined
               ? { kind: "up-next", title: held.upNext.task ?? held.crew.briefTitle }
@@ -746,7 +743,9 @@ export function MateAppBar({
               groups,
               cardSaidOf(
                 groupId,
-                card === null ? null : <CrewRunSaid meter={card.meter} word={card.phaseWords} />,
+                card === null || (card.meter === null && card.phaseWords === null) ? null : (
+                  <CrewRunSaid meter={card.meter} word={card.phaseWords} />
+                ),
               ),
             )}
             hold={
