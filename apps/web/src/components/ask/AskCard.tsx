@@ -33,14 +33,18 @@ import {
   UsersIcon,
   VariableIcon,
 } from "lucide-react";
+import { MOTION } from "@t3tools/shared/brand";
 import {
   Children,
   type ComponentType,
   type MouseEvent,
   type ReactNode,
   use,
+  useLayoutEffect,
+  useRef,
   useState,
 } from "react";
+import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { ConversationWatchContext } from "../chat/conversationWatch";
 
 import { Button } from "../ui/button";
@@ -336,6 +340,45 @@ function pressOnGround(event: MouseEvent<HTMLElement>): boolean {
 }
 
 /**
+ * A card turning told, its presses giving way to what became of it, makes that one change in one
+ * move: from the height it stood at it eases to its new one, what stands under its head fading in;
+ * under reduced motion it only fades. A card drawn told is placed. `boxRef` is the card's inside,
+ * `underRef` what stands under its head.
+ */
+function useToldEase(told: boolean) {
+  const box = useRef<HTMLDivElement | null>(null);
+  const under = useRef<HTMLDivElement | null>(null);
+  const stood = useRef<{ readonly told: boolean; readonly height: number } | null>(null);
+  const easing = useRef<Animation | null>(null);
+  useLayoutEffect(() => {
+    const node = box.current;
+    if (node === null) return;
+    const before = stood.current;
+    // Its laid-out height, which an ease under way sets: what stood stays until the ease ends.
+    const eased = easing.current?.playState === "running";
+    if (before === null || before.told === told) {
+      if (!eased) stood.current = { told, height: node.offsetHeight };
+      return;
+    }
+    const from = eased ? node.offsetHeight : before.height;
+    easing.current?.cancel();
+    const to = node.offsetHeight;
+    stood.current = { told, height: to };
+    const timing = { duration: MOTION.duration.base, easing: MOTION.easing.out };
+    under.current?.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+    if (prefersReducedMotion() || Math.abs(to - from) < 1) return;
+    easing.current = node.animate(
+      [
+        { height: `${String(from)}px`, overflow: "clip" },
+        { height: `${String(to)}px`, overflow: "clip" },
+      ],
+      timing,
+    );
+  });
+  return { boxRef: box, underRef: under };
+}
+
+/**
  * The one look of a card in the conversation, an ask's, a task's and a crew's alike, in the change
  * card's anatomy (`ChangeCard`'s open card): a head of its lead (its kind's glyph, a face), its
  * title and only its own controls (···, a fold); under it, on the card's left edge, its line, then
@@ -388,6 +431,7 @@ export function ConversationCard({
   readonly folded?: boolean | undefined;
   readonly children?: ReactNode;
 }) {
+  const { boxRef, underRef } = useToldEase(told);
   // Each part after the head keeps its 10 px above it, inside its fold, so a shut fold leaves none.
   const holds = <div className="grid min-w-0 gap-2.5 pt-2.5 empty:hidden">{children}</div>;
   const lead = (
@@ -410,7 +454,7 @@ export function ConversationCard({
       render={onGround === undefined ? undefined : <div />}
       variant="default"
     >
-      <div className="grid min-w-0 px-3 py-3.5 sm:px-4">
+      <div className="grid min-w-0 px-3 py-3.5 sm:px-4" ref={boxRef}>
         {/* The head and the line it owns, 8 px apart. */}
         <div className="grid min-w-0 gap-2">
           <div className="flex min-w-0 items-start gap-2">
@@ -440,36 +484,39 @@ export function ConversationCard({
             <div className="flex min-w-0 flex-col gap-0.5 empty:hidden">{lines}</div>
           )}
         </div>
-        {folded === undefined ? (
-          holds
-        ) : (
-          <Collapsible open={!folded}>
-            <CollapsiblePanel>{holds}</CollapsiblePanel>
-          </Collapsible>
-        )}
-        {end === null ? null : (
-          // Its presses in one row at the card's left edge, last; told, what became of it, quiet,
-          // in their place and at their height, so nothing under the head moves.
-          <div className="grid min-w-0 pt-2.5 has-[>:empty]:hidden">
-            {told ? (
-              <Text
-                className="flex min-h-8 min-w-0 flex-wrap items-center gap-2"
-                render={<div />}
-                variant="remark"
-                data-slot="presses"
-              >
-                {end}
-              </Text>
-            ) : (
-              <div
-                className="flex min-h-8 min-w-0 flex-wrap items-center gap-2 text-body"
-                data-slot="presses"
-              >
-                {end}
-              </div>
-            )}
-          </div>
-        )}
+        {/* What stands under the head: what it holds, then its row. */}
+        <div className="grid min-w-0" ref={underRef}>
+          {folded === undefined ? (
+            holds
+          ) : (
+            <Collapsible open={!folded}>
+              <CollapsiblePanel>{holds}</CollapsiblePanel>
+            </Collapsible>
+          )}
+          {end === null ? null : (
+            // Its presses in one row at the card's left edge, last; told, what became of it, quiet,
+            // in their place and at their height, so nothing under the head moves.
+            <div className="grid min-w-0 pt-2.5 has-[>:empty]:hidden">
+              {told ? (
+                <Text
+                  className="flex min-h-8 min-w-0 flex-wrap items-center gap-2"
+                  render={<div />}
+                  variant="remark"
+                  data-slot="presses"
+                >
+                  {end}
+                </Text>
+              ) : (
+                <div
+                  className="flex min-h-8 min-w-0 flex-wrap items-center gap-2 text-body"
+                  data-slot="presses"
+                >
+                  {end}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </Card>
   );
