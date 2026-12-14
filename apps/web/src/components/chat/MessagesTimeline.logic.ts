@@ -1318,6 +1318,14 @@ function isPersonRow(row: MessagesTimelineRow): boolean {
   return (row.kind === "message" && row.message.role === "user") || row.kind === "queued-message";
 }
 
+/** A person's message with a line of its standing under its bubble. */
+function linedUnder(row: MessagesTimelineRow): boolean {
+  return (
+    row.kind === "message" &&
+    (row.receipt === "queued" || row.receipt === "held" || row.receipt === "unconfirmed")
+  );
+}
+
 function closesTurn(row: MessagesTimelineRow): boolean {
   return (row.kind === "message" && row.message.role === "assistant") || row.kind === "outcome";
 }
@@ -1522,7 +1530,9 @@ export function rowGap(
   if (previous.kind === "crew-seam" && row.kind !== "crew-card")
     return isMateProse(row) ? "part-words" : "part";
   if (isPersonRow(row)) {
-    if (isPersonRow(previous)) return "tight";
+    // A message's line under its bubble (queued, held, not confirmed) hugs that bubble: the next
+    // message keeps a line's room from it, or it reads as that line's.
+    if (isPersonRow(previous)) return linedUnder(previous) ? "line" : "tight";
     // A message waiting to be sent goes into the run on screen, and what the
     // person said into a run nobody typed is that run's: parts of its turn.
     if (opensRun(previous) || (row.kind === "queued-message" && !isMateProse(previous)))
