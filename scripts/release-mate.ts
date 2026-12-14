@@ -268,9 +268,9 @@ const serverChangesSince = (repo: string, tag: string, from: string, to: string)
 };
 
 interface Manifest {
-  readonly version?: string;
-  readonly asset?: string;
-  readonly sha256?: string;
+  readonly version?: string | undefined;
+  readonly asset?: string | undefined;
+  readonly sha256?: string | undefined;
 }
 
 /** release.json's version and its unpacked asset (the loader's release metadata, C8). */
