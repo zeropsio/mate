@@ -214,7 +214,10 @@ const publishedInputs = (repo: string, tag: string, dir: string): ReadonlyArray<
   let listed: string | undefined;
   try {
     listed = releaseAsset(repo, tag, SERVER_INPUTS);
-  } catch {
+  } catch (error) {
+    // Only a release published before the asset existed falls back; a failed read stays an error.
+    const stderr = String((error as { readonly stderr?: unknown }).stderr ?? "");
+    if (!stderr.includes("no assets match")) throw error;
     listed = undefined;
   }
   if (listed !== undefined) return JSON.parse(listed) as ReadonlyArray<string>;

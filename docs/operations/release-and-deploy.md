@@ -109,9 +109,10 @@ How mate reaches users. Each step names the file that owns its detail.
   floor rises, `--dry-run` prints the plan). It calls GitHub through `gh`; set `MATE_GH` to use a
   wrapper that holds the release token instead. zcp installs the latest stable release in containers by itself.
   Each release carries the self-contained loader artifact with `release.json`: what a crossed
-  container's release loader installs and what HQ takes into its catalog. The npm tarball and
-  `stable.json` (zcp's old updater's channel) are no longer published, so a container that has not
-  crossed keeps its Mate until its zcp crosses it. `server-inputs.json` lists what the artifact was
+  container's release loader installs and what HQ takes into its catalog. The npm tarball (zcp's old
+  updater's channel) is no longer published, and every release's `stable.json` is the same frozen
+  one (`apps/server/scripts/legacy-stable.json`) naming v0.16.623, the last Mate before the cut: a
+  container that has not crossed reaches it, then today's zcp, which crosses it. `server-inputs.json` lists what the artifact was
   built from, for the next release's `nothing to release` check. A release push fails
   without the repository variables `MATE_RELEASE_TOOL_URL` and `MATE_RELEASE_TOOL_SHA256`, which name
   the loader repository's `mate-release` that writes `release.json` (`MATE_ZCP_FLOOR` optionally

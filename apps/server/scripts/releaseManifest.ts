@@ -4,7 +4,6 @@ import {
 } from "../../../scripts/lib/cli-external-packages.ts";
 import { resolveCatalogDependencies } from "../../../scripts/lib/resolve-catalog.ts";
 import { DEFAULT_HQ_ORIGIN } from "../src/zerops/ZeropsEnvironment.ts";
-import { RELEASE_MANIFEST_CONTRACT } from "./releaseManifestAsset.ts";
 
 /**
  * The workspace keeps upstream's `t3` name because 124 Effect service-tag keys
@@ -18,7 +17,7 @@ export const RELEASE_PACKAGE_NAME = "zerops-mate";
  * SupportedContract, the release manifest's `contract`); its presence in package.json marks a Mate the
  * release loader may start in a slot, and a package without it is pre-loader.
  */
-export const MATE_LOADER_CONTRACT = RELEASE_MANIFEST_CONTRACT;
+export const MATE_LOADER_CONTRACT = 2;
 
 /** The fields of `apps/server/package.json` the release manifest is built from. */
 export interface ReleaseManifestSource {

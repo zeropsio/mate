@@ -50,7 +50,7 @@ work on.
 
 Server releases are published on [GitHub](https://github.com/zeropsio/mate/releases). Each carries
 the self-contained server artifact `mate-<version>-linux-amd64.tgz`, its `release.json` (what the
-release loader in each container and HQ read), `SHA256SUMS` and `server-inputs.json`. Zerops users
+release loader in each container and HQ read), `SHA256SUMS`, `server-inputs.json` and a frozen `stable.json` for containers not yet crossed. Zerops users
 do not install it themselves: the release loader owns the installation. The hosted web client is released by
 `web-v*` tags.
 

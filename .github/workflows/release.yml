@@ -268,8 +268,8 @@ jobs:
 
       # The release loader installs this artifact (design sections 8 and 21, C8, C11): package/ with its
       # dependency closure, extracted and renamed, never npm; the script proves it runs with npm out of
-      # reach (K8). The npm tarball it is built from is not published, nor stable.json: they were the
-      # channel of zcp's old updater, and since the cut no Mate that has not crossed may take a release.
+      # reach (K8). The npm tarball it is built from is not published: it was the channel of zcp's old
+      # updater, and since the cut no Mate that has not crossed may take a release.
       - name: Build self-contained loader artifact
         id: artifact
         env:
@@ -333,6 +333,17 @@ jobs:
             > "$(dirname "$ARTIFACT")/release.json"
           cat "$(dirname "$ARTIFACT")/release.json"
 
+      # The old updater reads releases/latest/download/stable.json. Every release carries the same frozen
+      # one, naming v0.16.623's tarball: the last Mate before the cut, the first an uncrossed container
+      # must reach (it declares mate.contract), so its zcp can cross it. The cut Mate is never offered.
+      # TODO(legacy-end): delete this step and legacy-stable.json when the crossing list shows no
+      # uncrossed Mate (today one), or on 2027-01-14 at the latest (lead 12-14).
+      - name: Write the frozen legacy stable.json
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          cp apps/server/scripts/legacy-stable.json "$(dirname "$TARBALL")/stable.json"
+
       - name: Verify serve --help advertises contract 2
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
@@ -362,6 +373,7 @@ jobs:
             ${{ steps.artifact.outputs.path }}
             ${{ runner.temp }}/release-assets/SHA256SUMS
             ${{ runner.temp }}/release-assets/server-inputs.json
+            ${{ runner.temp }}/release-assets/stable.json
             ${{ runner.temp }}/release-assets/release.json
           if-no-files-found: error
           retention-days: 1
