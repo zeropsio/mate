@@ -431,14 +431,21 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           const result = yield* releasing;
           if (result.outcome === "ended") return done({ _tag: "lease-ended" });
           if (result.outcome === "failed")
-            return done({ _tag: "lease-kept", detail: result.reason });
+            return done({ _tag: "lease-kept", reason: result.reason });
           if (result.outcome === "refused") {
-            const detail = result.leases
+            const reason = result.leases
               .map(({ lease, unsaved }) => [lease, ...unsaved.files, ...unsaved.commits].join(" "))
               .join("\n");
             return done({
               _tag: "lease-kept",
-              detail: asked.lease ? detail.replaceAll(asked.lease.id, "[lease id]") : detail,
+              reason: asked.lease ? reason.replaceAll(asked.lease.id, "[lease id]") : reason,
+              unsaved: {
+                files: result.leases.reduce((sum, { unsaved }) => sum + unsaved.files.length, 0),
+                commits: result.leases.reduce(
+                  (sum, { unsaved }) => sum + unsaved.commits.length,
+                  0,
+                ),
+              },
             });
           }
         }

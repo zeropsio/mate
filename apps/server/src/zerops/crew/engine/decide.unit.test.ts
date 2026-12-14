@@ -1091,11 +1091,26 @@ it("CD21: A copy's lease zcp keeps at its removal is named, and the crewmate is 
   });
   w.settle("crew.lane.remove", "bob", {
     _tag: "lease-kept",
-    detail: "commit abc123 saved locally",
+    reason: "[lease id] src/cart.ts abc123",
+    unsaved: { files: 1, commits: 1 },
   });
   expect(w.state.members.bob).toBeUndefined();
   expect(w.state.lastError?.text).toContain("tinypool-1");
-  expect(w.state.lastError?.text).toContain("commit abc123 saved locally");
+  expect(w.state.lastError?.text).toContain("(1 file, 1 commit)");
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | stays: ${leaseKeptWords(removed.unsaved)}` → stays: ${removed.reason}`
+it("CD-PLAINLEASE: A copy's lease zcp could not give back at its removal says so in plain words, never zcp's own words about why; breaks: the person reads zcp's raw failure they can do nothing with", () => {
+  const w = new CrewWorld();
+  w.apply(home(bobOnPool));
+  w.press({ _tag: "removeCrewmate", handle: "bob", discardUnlanded: false });
+  w.settle("crew.lane.remove", "bob", {
+    _tag: "lease-kept",
+    reason: "lease store: database is locked (SQLITE_BUSY)",
+  });
+  expect(w.state.lastError?.text).toBe(
+    "@bob's copy is removed; its lease tinypool-1 stays: it couldn't be given back just now.",
+  );
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.home.ts | leaseId: writer ? (spec.leaseId ?? null) : null → leaseId: writer && existing === undefined ? (spec.leaseId ?? null) : null
@@ -4726,7 +4741,7 @@ it("CD-HANDOVER: A crew's ended run is handed over to the conversation it report
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | text: `The task up next did not start: ${error.detail ?? error.reason}`, → text: "",
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | text: `The task up next did not start: ${error.detail ?? "the crew is no longer set up"}`, → text: "",
 it("CD165: A task up next that can no longer start when its crew's turn comes is dropped, and the crew says why", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("builder")));

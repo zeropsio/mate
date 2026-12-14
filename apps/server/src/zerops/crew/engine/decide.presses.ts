@@ -146,7 +146,8 @@ export const upNextGoes = (b: Builder): void => {
     if (!(error instanceof Rejected)) throw error;
     b.emit({
       _tag: "ErrorNoted",
-      text: `The task up next did not start: ${error.detail ?? error.reason}`,
+      // Only a crew no longer set up refuses a start without words of its own (`requireApplied`).
+      text: `The task up next did not start: ${error.detail ?? "the crew is no longer set up"}`,
       about: "crew",
     });
     const { ask, from } = upNext.press;

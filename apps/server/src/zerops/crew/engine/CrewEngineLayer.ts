@@ -631,7 +631,13 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   onSuccess: () => undefined,
                 }),
               );
-              if (refused !== undefined) problems.push(`${host} could not be verified: ${refused}`);
+              if (refused === undefined) continue;
+              // The person reads what didn't happen; why is the observer's, for diagnosis.
+              yield* Effect.logWarning("Mate crew: a writer's service could not be verified", {
+                host,
+                reason: refused,
+              });
+              problems.push(`Mate can't reach ${host}'s code right now. Try again in a moment.`);
             }
             return problems;
           });

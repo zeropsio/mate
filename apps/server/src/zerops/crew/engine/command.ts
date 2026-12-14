@@ -564,7 +564,15 @@ export interface CrewEffectValues {
     | { readonly _tag: "failed"; readonly detail: string; readonly reason?: string };
   readonly "crew.lane.remove":
     | { readonly _tag: "removed" | "lease-ended" | "unlanded-commits" }
-    | { readonly _tag: "lease-kept"; readonly detail: string };
+    /**
+     * zcp kept the copy's lease: `unsaved`, the work it holds that nothing else does, when that is
+     * why; `reason`, zcp's own words, for diagnosis only.
+     */
+    | {
+        readonly _tag: "lease-kept";
+        readonly reason: string;
+        readonly unsaved?: { readonly files: number; readonly commits: number };
+      };
   readonly "crew.checkpoint":
     | { readonly _tag: "committed" | "unchanged"; readonly stats?: LaneStatsValue }
     /** `rework`: an open merge still carries conflict markers; nothing was committed. */

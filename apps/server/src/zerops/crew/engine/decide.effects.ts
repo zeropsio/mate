@@ -202,7 +202,7 @@ export const settled = (
       if (removed._tag === "lease-kept") {
         b.emit({
           _tag: "ErrorNoted",
-          text: `@${pending.handle}'s copy is removed; its lease ${pending.host} stays: ${removed.detail}`,
+          text: `@${pending.handle}'s copy is removed; its lease ${pending.host} stays: ${leaseKeptWords(removed.unsaved)}`,
           about: "crew",
         });
       } else if (removed._tag === "lease-ended") {
@@ -521,6 +521,22 @@ const goalOnceBegun = (b: Builder, begun: StartingRun | undefined): void => {
   if (begun?.goal != null && b.state.members[begun.goal.handle] !== undefined) {
     tellGoal(b, begun.goal, begun.as);
   }
+};
+
+/**
+ * Why a removed copy's lease stays, in plain words: the work only it holds, or that it could not be
+ * given back now. zcp's own words stay with the effect.
+ */
+const leaseKeptWords = (
+  unsaved: { readonly files: number; readonly commits: number } | undefined,
+): string => {
+  if (unsaved === undefined) return "it couldn't be given back just now.";
+  const counted = (count: number, one: string) =>
+    count === 0 ? [] : [`${count} ${one}${count === 1 ? "" : "s"}`];
+  const work = [...counted(unsaved.files, "file"), ...counted(unsaved.commits, "commit")];
+  return work.length === 0
+    ? "it holds work saved nowhere else."
+    : `it holds work saved nowhere else (${work.join(", ")}).`;
 };
 
 /**
