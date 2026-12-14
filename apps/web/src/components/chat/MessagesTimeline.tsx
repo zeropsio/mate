@@ -42,6 +42,7 @@ import {
 } from "react";
 import { ownListScrolls } from "./timelineEndFollow";
 import { AsPainted } from "./AsPainted";
+import { useMovedMessageGlide } from "./useMovedMessageGlide";
 import { TimelineLoadEarlierHeader } from "./TimelineLoadEarlierHeader";
 import { TimelineProviders } from "./TimelineEarlierSeam";
 import { TimelineMinimap } from "./TimelineMinimap";
@@ -767,6 +768,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     timelineViewportElement,
     measuredRowsRef,
   });
+
+  useMovedMessageGlide(listRef, rows);
 
   const rememberPosition = useRememberPosition(
     listRef,

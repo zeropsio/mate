@@ -124,9 +124,10 @@ where a test sentence names that row, and updates the row in the same commit.
   agent that starts writing its answer early the message stood between the two replies, elsewhere
   above both (3b2c243ea8). _Held by:_ CS-TAKENPLACE
 - A queued run draws on the card it waited behind until a run of that card ended with an answer;
-  then it is a card of its own under that answer, and the message stands under the answer. While it
-  waits, the message is a line above the working card, its words in the card. _Why:_ The working
-  card stood thousands of pixels above finished work at the bottom. _Held by:_ CS-QUEUED-LINE, PJ187
+  then it is a card of its own under that answer, and the message glides from above the card to
+  under the answer. While it waits, the message is a line above the working card, its words in the
+  card. _Why:_ The working card stood thousands of pixels above finished work at the bottom; moved
+  in one frame, the message jumped 732 px. _Held by:_ CS-QUEUED-LINE, CS-QUEUED-GLIDE, PJ187
 - Messages queued in a row behind a turn go as one turn. _Why:_ The agent answered the first message
   without having seen the second. _Held by:_ engine tests
 - Every ask stays its own row after its turn's answer, in the order asked, open or settled; its card

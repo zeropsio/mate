@@ -1198,6 +1198,44 @@ export function endArrivals(
   return new Set(next.slice(end + 1).filter((id) => !known.has(id)));
 }
 
+/**
+ * The messages that waited in the queue as a line of the run's card above it and now stand under
+ * that card: their run gone on to a card of its own under the card's answer (CS-QUEUED-LINE).
+ * Each glides from where it stood to its new place, never a jump.
+ */
+export function messagesMovedUnderCard(
+  previous: ReadonlyArray<MovedRow>,
+  next: ReadonlyArray<MovedRow>,
+): ReadonlySet<string> {
+  const at = new Map(next.map((row, index) => [row.id, index]));
+  const moved = new Set<string>();
+  // The first card under each row, read from the end: one pass.
+  let cardUnder: string | undefined;
+  for (let index = previous.length - 1; index >= 0; index -= 1) {
+    const row = previous[index]!;
+    if (row.kind === "card" || row.kind === "record") cardUnder = row.id;
+    if (!waitsInQueue(row) || cardUnder === undefined) continue;
+    const now = at.get(row.id);
+    const cardNow = at.get(cardUnder);
+    if (now !== undefined && cardNow !== undefined && cardNow < now) moved.add(row.id);
+  }
+  return moved;
+}
+
+/** What `messagesMovedUnderCard` reads of a row: its kind, its id, and a message's queue. */
+export interface MovedRow {
+  readonly kind: string;
+  readonly id: string;
+  readonly message?: object;
+}
+
+/** A message row waiting in the queue behind a run. */
+export const waitsInQueue = (row: MovedRow): boolean =>
+  row.kind === "message" &&
+  row.message !== undefined &&
+  "queued" in row.message &&
+  row.message.queued === true;
+
 /** Streamed words carry their line, including its first words; other arrivals still glide. */
 export function streamedRecordGrowth(
   previous: Pick<Extract<MessagesTimelineRow, { kind: "record" }>, "items" | "slot"> | undefined,

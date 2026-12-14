@@ -8,6 +8,7 @@ import {
   historicalInsertions,
   earlierTurnsHold,
   idleSeamDrops,
+  messagesMovedUnderCard,
   type MessagesTimelineRow,
 } from "./MessagesTimeline.logic";
 import { turnRunCards } from "./__fixtures__/runCards";
@@ -139,4 +140,33 @@ it("CS-QUEUEDWAITS: A message sent while the Mate works and held in the queue fo
   };
   expect(receiptOf(true)).toEqual(["queued"]);
   expect(receiptOf(false)).toEqual(["seen"]);
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (now !== undefined && cardNow !== undefined && cardNow < now) moved.add(row.id); →     if (now !== undefined && cardNow !== undefined && cardNow > now) moved.add(row.id);
+it("CS-QUEUED-GLIDE: A message that waited in the queue above the working card and stands under that card once its run ends is told as moved, so it glides there; one still waiting above the card, and the person's message that opened the card, stay put; breaks: the waiting message jumps hundreds of pixels in one frame, or a message that never moved glides", () => {
+  const person = (id: string, queued: boolean) =>
+    ({ kind: "message", id, message: { queued } }) as const;
+  const card = (id: string) => ({ kind: "card", id }) as const;
+  const answer = (id: string) => ({ kind: "message", id, message: {} }) as const;
+  const waiting = [person("asks", false), person("next", true), card("card-1")];
+  expect({
+    waiting: [...messagesMovedUnderCard(waiting, waiting)],
+    steered: [
+      ...messagesMovedUnderCard(waiting, [
+        person("asks", false),
+        person("next", true),
+        card("card-1"),
+        answer("done"),
+      ]),
+    ],
+    ended: [
+      ...messagesMovedUnderCard(waiting, [
+        person("asks", false),
+        card("card-1"),
+        answer("done"),
+        person("next", true),
+        card("card-2"),
+      ]),
+    ],
+  }).toEqual({ waiting: [], steered: [], ended: ["next"] });
 });
