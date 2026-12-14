@@ -26,7 +26,9 @@
  * a switch it started itself, `.say("mira", text)` lands a message at a
  * conversation's end, `.probeFollow("nova")` measures what a person
  * reading it meets as messages land, `.send(key)` and `.probeSend(key)` send
- * at a conversation's end (`?send=1`) and measure it, and `.follows()` says
+ * at a conversation's end (`?send=1`) and measure it — sent to a live Mate, the message waits
+ * as a line of its run's card until `.endRun()` (or `?end=`) ends that run with its answer, then
+ * its own run starts — and `.follows()` says
  * whether the shown conversation follows its end. `?work=1` leaves a change in Nova's last turn
  * but one; `.workTo(step)` and `.probeWork()` walk its card through its states (`probeWork`);
  * `&aim=1` aims the composer at it, as its card's "Ask Nova to change it" does.
@@ -676,7 +678,10 @@ if (LANDED_MS !== null) {
   };
   requestAnimationFrame(sample);
 }
-const runEnded = () => END_MS > 0 && Date.now() - STREAM_STARTED >= END_MS;
+/** When the live runs end: `?end=` after the page loads, or `endRun()` at once. */
+let liveEndAt: number | null = END_MS > 0 ? STREAM_STARTED + END_MS : null;
+const runEnded = () => liveEndAt !== null && Date.now() >= liveEndAt;
+const ENDED_EVENT = "switch-harness-ended";
 const streamTick = () => Math.floor((Date.now() - STREAM_STARTED) / STREAM_EVERY_MS);
 const STREAM_WORDS =
   "The checkout now asks the payment service once per basket instead of once per line, so a basket of twelve items makes one call where it made twelve. I kept the old path behind the flag for a day in case the service rejects batched requests under load, and wrote down what to watch in the logs before we remove it.".split(
@@ -837,7 +842,7 @@ function latestTurnOf(thread: HarnessThread, ended: boolean) {
       turnId,
       state: "completed" as const,
       startedAt: liveAt(0),
-      completedAt: new Date(STREAM_STARTED + END_MS).toISOString(),
+      completedAt: new Date(liveEndAt ?? STREAM_STARTED).toISOString(),
     };
   }
   return thread.live
@@ -900,6 +905,8 @@ interface HarnessSend {
   readonly at: string;
   /** When the server started the run it opens; null until then. */
   readonly startedAt: string | null;
+  /** The live run's card it was sent behind, waiting until that run ends; null sent at rest. */
+  readonly behind: string | null;
 }
 const sends = new Map<string, HarnessSend>();
 const SENT_EVENT = "switch-harness-sent";
@@ -914,15 +921,46 @@ const sentTurnOf = (key: string) => {
   const thread = THREADS.find((candidate) => candidate.key === key)!;
   return TurnId.make(`${thread.key}-turn-${thread.turns}`);
 };
+/** The card of a live Mate's run, at work until the live runs end, then answered. */
+function liveCard(thread: HarnessThread): EngineRunCard {
+  const turn = thread.turns - 1;
+  const ended = runEnded();
+  return {
+    runs: [
+      engineRun(thread.key, thread.turns, {
+        id: `${thread.key}-turn-${turn}` as RunRecord["id"],
+        queuedAt: LIVE_STARTED as RunRecord["queuedAt"],
+        admittedAt: LIVE_STARTED as RunRecord["queuedAt"],
+        startedAt: LIVE_STARTED as RunRecord["queuedAt"],
+        ...(ended
+          ? { endedAt: liveEndAt as RunRecord["queuedAt"] }
+          : { state: "running", end: null, endedAt: null }),
+        summary: {
+          items: 0,
+          calls: {},
+          answerItemId: ended
+            ? (`${thread.key}-answer-${turn}` as RunRecord["summary"]["answerItemId"])
+            : null,
+          lastItemSeq: null,
+        },
+      }),
+    ],
+    limitWaits: [],
+    liveCalls: [],
+    openerMessageId: `${thread.key}-ask-${turn}`,
+  };
+}
 /**
  * With `?send=1` the conversations are the engine's, as a Mate's are: a run is live by its card,
  * which the server's start of it brings with the message's own run (`useEngineRunCards`).
  */
 const engineCardsAtom = Atom.make<Readonly<Record<string, EngineRunCard>>>(
   Object.fromEntries(
-    THREADS.filter((thread) => thread.live !== true).flatMap((thread) =>
+    THREADS.filter((thread) => thread.unreached !== true).flatMap((thread) =>
       Array.from({ length: thread.turns }, (_, turn) => {
         const turnId = `${thread.key}-turn-${turn}`;
+        if (thread.live === true && turn === thread.turns - 1)
+          return [turnId, liveCard(thread)] as const;
         const calls =
           turn === thread.turns - 1 && thread.lastCalls !== undefined
             ? thread.lastCalls
@@ -948,11 +986,29 @@ const engineCardsAtom = Atom.make<Readonly<Record<string, EngineRunCard>>>(
   ),
 );
 const noEnginePages = Atom.make<Readonly<Record<string, never>>>({});
+/** Each conversation's own cards, as the engine projects them by conversation. */
+const conversationCards = new Map<string, Atom.Atom<Readonly<Record<string, EngineRunCard>>>>();
+const cardsOfConversation = (conversationId: string) => {
+  let cards = conversationCards.get(conversationId);
+  if (cards === undefined) {
+    cards = Atom.make((get) =>
+      Object.fromEntries(
+        Object.entries(get(engineCardsAtom)).filter(([id]) =>
+          id.startsWith(`${conversationId}-turn-`),
+        ),
+      ),
+    );
+    conversationCards.set(conversationId, cards);
+  }
+  return cards;
+};
 const harnessEngine = {
   store: {
     data: {
-      project: (projection: { readonly name: string }) =>
-        projection.name === "engineRunCards" ? engineCardsAtom : noEnginePages,
+      project: (projection: { readonly name: string }, key: { readonly conversationId: string }) =>
+        projection.name === "engineRunCards"
+          ? cardsOfConversation(key.conversationId)
+          : noEnginePages,
     },
   },
 } as unknown as MateEngineHost;
@@ -961,50 +1017,95 @@ function send(key: string, text = "Ship it to stage when the tests pass.") {
   const optimistic = personSaid(`${key}-sent`, sentAt, text);
   if (optimistic.kind !== "message") return;
   const turnId = sentTurnOf(key);
+  const thread = THREADS.find((candidate) => candidate.key === key)!;
+  // Sent while its Mate's run works, it waits behind that run's card (CS-QUEUED-LINE): a line
+  // of it, from its first frame, until that run ends with its answer.
+  const behind = thread.live === true && !runEnded() ? `${key}-turn-${thread.turns - 1}` : null;
   const told = () => window.dispatchEvent(new Event(SENT_EVENT));
-  // The server's word on the run: its card, as `engineRunCards` gives it.
-  const runIs = (patch: Partial<RunRecord>) =>
-    inventoryRegistry.set(engineCardsAtom, {
-      ...inventoryRegistry.get(engineCardsAtom),
-      [turnId]: {
-        runs: [
-          engineRun(key, 99, {
-            id: String(turnId) as RunRecord["id"],
-            end: null,
-            endedAt: null,
-            queuedAt: Date.parse(sentAt) as RunRecord["queuedAt"],
-            ...patch,
-          }),
-        ],
+  const sending = (patch: Partial<typeof optimistic.message>, startedAt: string | null = null) =>
+    sends.set(key, {
+      entry: { ...optimistic, message: { ...optimistic.message, ...patch } },
+      at: sentAt,
+      startedAt,
+      behind,
+    });
+  // The server's word on the message's run: its card, as `engineRunCards` gives it — on the
+  // card it waits behind while that one works (`waitsBehind`), else its own.
+  const runIs = (patch: Partial<RunRecord>) => {
+    const run = engineRun(key, 99, {
+      id: String(turnId) as RunRecord["id"],
+      end: null,
+      endedAt: null,
+      queuedAt: Date.parse(sentAt) as RunRecord["queuedAt"],
+      ...patch,
+    });
+    const cards = { ...inventoryRegistry.get(engineCardsAtom) };
+    if (behind !== null && !runEnded()) {
+      cards[behind] = { ...liveCard(thread), runs: [...liveCard(thread).runs, run] };
+    } else {
+      if (behind !== null) cards[behind] = liveCard(thread);
+      cards[turnId] = {
+        runs: [run],
         limitWaits: [],
         liveCalls: [],
         openerMessageId: optimistic.message.id,
-      },
+      };
+    }
+    inventoryRegistry.set(engineCardsAtom, cards);
+  };
+  const queued = () => {
+    sending({
+      turnId: behind !== null && !runEnded() ? TurnId.make(behind) : turnId,
+      queued: true,
     });
-  sends.set(key, { entry: optimistic, at: sentAt, startedAt: null });
+    runIs({ state: "queued", admittedAt: null, startedAt: null });
+    told();
+  };
+  const start = () => {
+    const startedAt = Date.now() as RunRecord["queuedAt"];
+    sending({ turnId }, new Date(startedAt).toISOString());
+    runIs({ state: "running", admittedAt: startedAt, startedAt });
+    told();
+  };
+  // Waiting behind a working run, it says so from its first frame, as the composer's queue does.
+  sending(behind === null ? {} : { queued: true });
   told();
   setTimeout(() => {
     // A start that came first has said all the echo would.
     if (sends.get(key)?.startedAt !== null) return;
-    sends.set(key, {
-      entry: { ...optimistic, message: { ...optimistic.message, turnId, queued: true } },
-      at: sentAt,
-      startedAt: null,
-    });
-    runIs({ state: "queued", admittedAt: null, startedAt: null });
-    told();
+    queued();
   }, ECHO_MS);
-  setTimeout(() => {
-    const startedAt = Date.now() as RunRecord["queuedAt"];
-    sends.set(key, {
-      entry: { ...optimistic, message: { ...optimistic.message, turnId } },
-      at: sentAt,
-      startedAt: new Date(startedAt).toISOString(),
-    });
-    runIs({ state: "running", admittedAt: startedAt, startedAt });
-    told();
-  }, ACCEPT_MS);
+  if (behind === null) {
+    setTimeout(start, ACCEPT_MS);
+    return;
+  }
+  // The run it waits behind ends with its answer: its own run is a card of its own under that
+  // answer, and the engine admits it a moment later.
+  const ended = () => {
+    window.removeEventListener(ENDED_EVENT, ended);
+    queued();
+    setTimeout(start, ACCEPT_MS);
+  };
+  window.addEventListener(ENDED_EVENT, ended);
 }
+
+/**
+ * `__switchHarness.endRun()`: the live Mates' runs end now with their answers, their records and
+ * their words in one change; a message waiting behind one goes next (`send`).
+ */
+let endedTold = false;
+function endLiveRuns() {
+  if (endedTold) return;
+  endedTold = true;
+  if (liveEndAt === null || liveEndAt > Date.now()) liveEndAt = Date.now();
+  const cards = { ...inventoryRegistry.get(engineCardsAtom) };
+  for (const thread of THREADS)
+    if (thread.live === true && thread.unreached !== true)
+      cards[`${thread.key}-turn-${thread.turns - 1}`] = liveCard(thread);
+  inventoryRegistry.set(engineCardsAtom, cards);
+  window.dispatchEvent(new Event(ENDED_EVENT));
+}
+if (liveEndAt !== null) setTimeout(endLiveRuns, Math.max(0, liveEndAt - Date.now()));
 
 /** The shown conversation's scroll: a kept one stands inert beside it. */
 function shownList(): HTMLElement | undefined {
@@ -1260,9 +1361,19 @@ function useHarnessThread(key: string) {
       if (runEnded()) setEnded(true);
       else setStreamed(streamTick());
     }, STREAM_EVERY_MS);
-    return () => clearInterval(stream);
+    // Its run's end comes with its record's (`endLiveRuns`), never a stream tick later.
+    const end = () => setEnded(true);
+    window.addEventListener(ENDED_EVENT, end);
+    return () => {
+      clearInterval(stream);
+      window.removeEventListener(ENDED_EVENT, end);
+    };
   }, [thread.live, ended]);
-  const tick = thread.live ? (ended ? Math.floor(END_MS / STREAM_EVERY_MS) : streamed) : 0;
+  const tick = thread.live
+    ? ended
+      ? Math.floor(((liveEndAt ?? STREAM_STARTED) - STREAM_STARTED) / STREAM_EVERY_MS)
+      : streamed
+    : 0;
   const [heard, setHeard] = useState(() => new Map(said));
   useEffect(() => {
     const hear = () => setHeard(new Map(said));
@@ -1624,7 +1735,11 @@ function Pane({ threadKey }: { readonly threadKey: string }) {
     [thread, ended, sent],
   );
   const runningTurnId = live && latestTurn.state === "running" ? latestTurn.turnId : null;
-  const workStartedAt = sent === null ? latestTurn.startedAt : (sent.startedAt ?? sent.at);
+  // Waiting behind the live run, the work going on is that run's.
+  const workStartedAt =
+    sent === null || (sent.startedAt === null && latestTurn.state === "running")
+      ? latestTurn.startedAt
+      : (sent.startedAt ?? sent.at);
   // What runs alongside the live run, as ChatView gives it the timeline.
   const dock = useMemo(
     () =>
@@ -1774,6 +1889,7 @@ function Harness() {
       say,
       probeFollow,
       send,
+      endRun: endLiveRuns,
       probeSend,
       workTo,
       probeWork: (options?: Parameters<typeof probeWork>[1]) => {
