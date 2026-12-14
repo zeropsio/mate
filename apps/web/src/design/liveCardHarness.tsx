@@ -2248,7 +2248,6 @@ function rememberLeftMidRead(routeThreadKey: string) {
     rowId: params.get("leftrow") ?? "row-since-gone",
     offsetWithinRow: 0,
     rowHeight: 0,
-    cardTopId: null,
     previousRowId: null,
     atEnd: false,
   });

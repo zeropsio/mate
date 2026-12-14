@@ -151,10 +151,8 @@
   --zerops-agent-grok: color-mix(in oklab, var(--contrast-foreground) 72%, var(--background));
   --zerops-agent-opencode: #5b9bbd;
   --zerops-agent-antigravity: #8c7bd1;
-  /* The run's card: a quiet tray one small step above the canvas, with a hairline edge
-     (chat-markdown.css draws the joints between its slices with them). */
+  /* The run's card: a quiet tray one small step above the canvas. */
   --run-tray: oklch(0.968 0.004 255.5);
-  --run-tray-ring: color-mix(in oklab, var(--foreground) 7%, transparent);
 
   @variant dark {
     color-scheme: dark;

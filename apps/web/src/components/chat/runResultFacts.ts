@@ -263,11 +263,13 @@ export function useDraftHeads(
   const asked = oneDraft
     ? [
         ...new Set(
-          rows.flatMap((row) =>
-            row.kind === "record" && row.outcome !== null
-              ? (row.outcome.cards ?? []).map(({ number }) => number)
-              : [],
-          ),
+          rows
+            .flatMap((row) => (row.kind === "card" ? row.parts : [row]))
+            .flatMap((row) =>
+              row.kind === "record" && row.outcome !== null
+                ? (row.outcome.cards ?? []).map(({ number }) => number)
+                : [],
+            ),
         ),
       ].join(",")
     : "";

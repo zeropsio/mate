@@ -202,7 +202,9 @@ export function useAnswerLanding({
     const queued = new Set(rows.flatMap((row) => (row.kind === "queued-message" ? [row.id] : [])));
     const left = [...queuedRowIdsRef.current].some((id) => !queued.has(id));
     queuedRowIdsRef.current = queued;
-    const live = rows.findLast((row) => row.kind === "record" && row.live);
+    const live = rows
+      .flatMap((row) => (row.kind === "card" ? row.parts : [row]))
+      .findLast((row) => row.kind === "record" && row.live);
     if (!left || live === undefined || landingRef.current !== null) return;
     const head = listRef.current
       ?.getScrollableNode()

@@ -12,7 +12,7 @@
 
 /* A middle slice is drawn as the rounded ones are, with a radius nobody sees: a side with no
    radius snaps to whole device pixels at a fractional pixel ratio, and the card's side jogged at
-   every joint (chat-markdown.css draws the joints). 0.05px is below the radius scale, and the
+   every joint. 0.05px is below the radius scale, and the
    guard refuses it as an arbitrary radius. */
 [data-run-tray="middle"] {
   border-radius: 0.05px;

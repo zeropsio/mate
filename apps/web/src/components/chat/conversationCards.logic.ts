@@ -93,6 +93,9 @@ export function rowCardAnchors(
   heads?: DraftHeads,
 ): ReadonlyArray<string> {
   switch (row.kind) {
+    case "card":
+      // A run's card: the cards its parts draw.
+      return row.parts.flatMap((part) => rowCardAnchors(part, heads));
     case "vault-request":
     case "operation":
     case "proposal": {

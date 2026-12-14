@@ -600,7 +600,12 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // background line — enters one after another (`usePace`); a card's own
   // slices and the person's words enter as they come.
   const pacedRowIds = useMemo(
-    () => stableRows.flatMap((row) => (pacedRow(row) ? [row.id] : [])),
+    () =>
+      stableRows.flatMap((row) =>
+        (row.kind === "card" ? row.parts : [row]).flatMap((part) =>
+          pacedRow(part) ? [part.id] : [],
+        ),
+      ),
     [stableRows],
   );
   // What a settle brings is paced once the conversation worked in sight: one drawn at rest
@@ -624,8 +629,22 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const rows = useMemo(() => {
     if (rowsHeldKey === "") return stableRows;
     const held = new Set(rowsHeldKey.split("\n"));
-    return stableRows.filter((row) => !held.has(row.id));
+    return stableRows.flatMap((row) =>
+      held.has(row.id)
+        ? []
+        : row.kind === "card" && row.parts.some((part) => held.has(part.id))
+          ? [{ ...row, parts: row.parts.filter((part) => !held.has(part.id)) }]
+          : [row],
+    );
   }, [stableRows, rowsHeldKey]);
+  // The list row a row stands in: a card's part stands in its card.
+  const listIndexOf = useCallback(
+    (id: string) =>
+      rows.findIndex(
+        (row) => row.id === id || (row.kind === "card" && row.parts.some((part) => part.id === id)),
+      ),
+    [rows],
+  );
   const newestReleaseAsk = useTimelineProposals(stableRows);
   const crewEnds = useCrewRunEnds(stableRows, turnsLeft);
   const crewCards = useCrewCardsNewest(stableRows);
@@ -654,28 +673,31 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   );
   const minimapItems = useMemo(() => deriveTimelineMinimapItems(rows), [rows]);
   // The rows a reading position may land on stay drawn while it is put
-  // back: its own, the run's line and the row above it.
+  // back: its own and the row above it.
   const restoringAlwaysRender = useMemo(() => {
     const position =
       noticeReadingPosition ?? (restoringReadingPosition ? rememberedPosition : undefined);
     if (!position) return undefined;
-    const { rowId, cardTopId, previousRowId } = position;
-    const indices = [rowId, cardTopId, previousRowId].flatMap((id) => {
-      const index = id === null ? -1 : rows.findIndex((row) => row.id === id);
+    const { rowId, previousRowId } = position;
+    const indices = [rowId, previousRowId].flatMap((id) => {
+      const index = id === null ? -1 : listIndexOf(id);
       return index >= 0 ? [index] : [];
     });
     return indices.length > 0 ? { indices } : undefined;
-  }, [noticeReadingPosition, rememberedPosition, restoringReadingPosition, rows]);
+  }, [listIndexOf, noticeReadingPosition, rememberedPosition, restoringReadingPosition]);
   const [timelineViewportElement, setTimelineViewportElement] = useState<HTMLDivElement | null>(
     null,
   );
   // Selected rows stay drawn, so a selection dragged past the draw buffer keeps its ends.
   const selectedRowIds = useSelectedTimelineRowIds(timelineViewportElement);
   const alwaysRender = useMemo(() => {
-    const selected = selectedTimelineRowSpan(rows, selectedRowIds);
+    const selected = selectedTimelineRowSpan(
+      rows,
+      selectedRowIds.map((id) => rows[listIndexOf(id)]?.id ?? id),
+    );
     if (selected.length === 0) return restoringAlwaysRender;
     return { indices: [...(restoringAlwaysRender?.indices ?? []), ...selected] };
-  }, [restoringAlwaysRender, rows, selectedRowIds]);
+  }, [listIndexOf, restoringAlwaysRender, rows, selectedRowIds]);
   const [pauseViewportHeight, setPauseViewportHeight] = useState<number | undefined>();
   const [listReady, setListReady] = useState(false);
   const measuredRowsRef = useRef(new Map<string, MessagesTimelineRow>());

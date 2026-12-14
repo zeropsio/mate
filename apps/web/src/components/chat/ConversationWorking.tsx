@@ -76,7 +76,7 @@ import { standupLine } from "./standupBar.logic";
 import { OperationDetail } from "./RunOperationBubbles";
 import { useHoldReading } from "./runCardContext";
 import { PlanSteps } from "./RunPlanSteps";
-import { drawerEase, stepHeight, type CarriedRow } from "./stepHeight";
+import { drawerEase, stepHeight } from "./stepHeight";
 import { useEasedRoom } from "./runRoom";
 import { backgroundBand, TASK_TONE, type BandLine } from "./workingBands.logic";
 
@@ -611,15 +611,12 @@ function roomOf(panel: HTMLElement): HTMLElement {
  * kept under a live line: "what's up with the big space … at the bottom").
  * Measured after each draw: the room it stood at is held for the frame it
  * would have jumped, then stepped down to what it holds now (`stepHeight`),
- * carrying the rows of its card the list moves (`carry`); `onRoom` hears the
- * room it holds while it closes, and null once it holds none.
+ * each step heard by what keeps its card's edge (`follow`).
  */
 function usePanelRoom({
-  carry,
-  onRoom,
+  follow,
 }: {
-  readonly carry?: (() => ReadonlyArray<CarriedRow> | null) | undefined;
-  readonly onRoom?: ((room: number | null) => void) | undefined;
+  readonly follow?: (() => ((taken: number) => void) | null) | undefined;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   // The room it stood at: its height once drawn, as it last settled.
@@ -660,27 +657,27 @@ function usePanelRoom({
       panel.closest("[data-timeline-holds-head]") !== null
     ) {
       stoodRef.current = holds;
-      if (closing !== null) onRoom?.(null);
       return;
     }
-    const carried = carry?.() ?? null;
+    const follows = follow?.() ?? null;
+    let height = stood;
     const stop = stepHeight({
       element: room,
       from: stood,
       to: holds,
       duration: ROOM_CLOSE_MS,
       ease: drawerEase,
-      carried,
-      each: (_eased, height) => onRoom?.(height),
+      each: (_eased, next) => {
+        follows?.(height - next);
+        height = next;
+      },
       done: () => {
         room.style.height = "";
         closingRef.current = null;
         stoodRef.current = holds;
-        onRoom?.(null);
       },
     });
     closingRef.current = { stop, to: holds };
-    onRoom?.(stood);
   };
   useLayoutEffect(settle);
   useLayoutEffect(() => {
@@ -933,20 +930,17 @@ export function ConversationWorking({
   environmentId,
   threadRef,
   onOpenAgents,
-  carry,
-  onRoom,
+  follow,
 }: {
   readonly incidents: ReadonlyArray<IncidentModel>;
   readonly dock: DockModel | null;
   readonly environmentId: EnvironmentId | null;
   readonly threadRef: ScopedThreadRef | null;
   readonly onOpenAgents: () => void;
-  /** The rows the list moves as its room closes (`usePanelRoom`); none outside a list. */
-  readonly carry?: () => ReadonlyArray<CarriedRow> | null;
-  /** The room it holds while it closes, and null once it holds none. */
-  readonly onRoom?: (room: number | null) => void;
+  /** What keeps its card's edge as its room closes (`usePanelRoom`); none outside a list. */
+  readonly follow?: () => ((taken: number) => void) | null;
 }) {
-  const { panelRef, settle } = usePanelRoom({ carry, onRoom });
+  const { panelRef, settle } = usePanelRoom({ follow });
   // Drawn once: from here on, what arrives arrives live.
   const shownRef = useRef(false);
   useEffect(() => {

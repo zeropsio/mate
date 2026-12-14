@@ -32,7 +32,9 @@ function runAfter(
   index: number,
 ): { readonly row: MessagesTimelineRow; readonly status: RunStatus } | null {
   for (let cursor = index + 1; cursor < rows.length; cursor += 1) {
-    const row = rows[cursor]!;
+    // A run's card is one row: its line heads it.
+    const listed = rows[cursor]!;
+    const row = listed.kind === "card" ? (listed.parts[0] ?? listed) : listed;
     if (row.kind === "work-line") return { row, status: row };
     if (row.kind === "record" && row.status !== null) return { row, status: row.status };
     if (row.kind === "message" && row.message.role === "user" && !row.aside) return null;

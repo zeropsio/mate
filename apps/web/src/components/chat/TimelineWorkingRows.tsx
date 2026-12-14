@@ -5,7 +5,7 @@ import { takePanelStand, panelLeftRecently, usePanelStand } from "./timelinePane
 import { TurnReport } from "./TurnReport";
 import { ConversationWorking } from "./ConversationWorking";
 import { easeRooms, type Rooms } from "./runRoom";
-import type { CarriedRow } from "./stepHeight";
+import { scrollOwn } from "./timelineEndFollow";
 import { TimelineRowCtx, TimelineWorkingCtx } from "./timelineContext";
 import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
 import type { OutcomeModel } from "./conversation.logic";
@@ -25,34 +25,11 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
     watchedTurnKeys.add(row.turnKey);
   }, [row.turnKey]);
   const standRef = usePanelStand(row.turnKey, row.cardKey);
-  const { cardKey } = row;
-  const carry = useCallback(() => cardRowsCarried(standRef.current, cardKey), [standRef, cardKey]);
-  // The card's line it lent room to: taken back when the room closes, and when this row leaves
-  // mid-close — a run that settled as its panel closed kept the room as an empty band of card
-  // at its foot, under the composer (the owner, 0.15.44, a stopped run's two helpers).
-  const lentRef = useRef<HTMLElement | null>(null);
-  const onRoom = useCallback(
-    (room: number | null) => {
-      lentRef.current = holdCardRoom(standRef.current, cardKey, room) ?? lentRef.current;
-      if (room === null || room < 0.5) {
-        lentRef.current?.style.removeProperty("--card-room");
-        lentRef.current = null;
-      }
-    },
-    [standRef, cardKey],
-  );
-  useEffect(
-    () => () => {
-      lentRef.current?.style.removeProperty("--card-room");
-      lentRef.current = null;
-    },
-    [],
-  );
+  const follow = useCallback(() => followsClose(standRef.current), [standRef]);
   return (
     <div ref={standRef} className="contents">
       <ConversationWorking
-        carry={carry}
-        onRoom={onRoom}
+        follow={follow}
         dock={dock}
         environmentId={ctx.activeThreadEnvironmentId}
         incidents={row.incidents}
@@ -64,59 +41,18 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
 }
 
 /**
- * The room a live card's panel holds while it closes (`ConversationWorking`),
- * on the card's line: drawn whole by that row (`[data-card-whole]`), the card
- * reaches over it (`--card-room`).
+ * What keeps a live card's edge where it stands as what runs alongside gives its room back
+ * (`ConversationWorking`), from inside that card's working part: following its end, the view comes
+ * down by each step the room closes, in the frame it closes, so the card's line goes down and its
+ * edge stands still. The card is one row of the list, so its parts move with it. Else the list
+ * keeps its place, and the card's edge comes up; and a turn landing under its held head keeps its
+ * place too.
  */
-function holdCardRoom(
-  from: HTMLElement | null,
-  cardKey: string,
-  room: number | null,
-): HTMLElement | null {
+function followsClose(from: HTMLElement | null): ((taken: number) => void) | null {
   const list = from?.closest<HTMLElement>(".timeline-legend-list") ?? null;
-  const line = list?.querySelector<HTMLElement>(
-    `[data-timeline-row-id="${CSS.escape(`record:${cardKey}`)}"] > [data-run-tray]`,
-  );
-  if (line === null || line === undefined) return null;
-  if (room === null || room < 0.5) {
-    line.style.removeProperty("--card-room");
-    return null;
-  }
-  line.style.setProperty("--card-room", `${room}px`);
-  return line;
-}
-
-/**
- * The rows of a live card the list moves as what runs alongside gives its
- * room back (`ConversationWorking`), from inside that card's working row.
- * Following its end, the list re-pins to it, and what stands above the room
- * goes down with it — the card's line and the room's own row — while the
- * card's edge stands still. Else the list keeps its place, and the card's
- * edge comes up.
- */
-function cardRowsCarried(
-  from: HTMLElement | null,
-  cardKey: string,
-): ReadonlyArray<CarriedRow> | null {
-  const own = from?.closest<HTMLElement>("[data-card-slice]") ?? null;
-  const list = own?.closest<HTMLElement>(".timeline-legend-list") ?? null;
-  if (own === null || list === null) return null;
-  const find = (id: string) =>
-    list.querySelector<HTMLElement>(`[data-timeline-row-id="${CSS.escape(id)}"]`);
-  const line = find(`record:${cardKey}`);
-  const edge = find(`card-end:${cardKey}`);
-  // A turn landing under its held head keeps its place: the card's edge comes up.
-  if (
-    own.closest("[data-timeline-follows-end]") !== null &&
-    !list.hasAttribute("data-timeline-holds-head")
-  ) {
-    return [
-      ...(line === null ? [] : [{ row: line, direction: 1 as const }]),
-      { row: own, direction: 1 },
-      ...(edge === null ? [] : [{ row: edge, direction: 0 as const }]),
-    ];
-  }
-  return edge === null ? [] : [{ row: edge, direction: -1 }];
+  if (list === null || list.closest("[data-timeline-follows-end]") === null) return null;
+  if (list.hasAttribute("data-timeline-holds-head")) return null;
+  return (taken) => scrollOwn(list, list.scrollTop - taken);
 }
 
 export function OutcomeTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "outcome" }> }) {

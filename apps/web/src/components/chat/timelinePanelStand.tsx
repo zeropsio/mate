@@ -45,9 +45,14 @@ export function markPanelsGone(
   previous: ReadonlyArray<MessagesTimelineRow>,
   rows: ReadonlyArray<MessagesTimelineRow>,
 ): void {
-  const live = new Set(rows.flatMap((row) => (row.kind === "working" ? [row.turnKey] : [])));
+  // A run's working panel stands in its card (`kind: "card"`).
+  const working = (list: typeof rows) =>
+    list.flatMap((row) => (row.kind === "card" ? row.parts : [row]));
+  const live = new Set(
+    working(rows).flatMap((row) => (row.kind === "working" ? [row.turnKey] : [])),
+  );
   const now = performance.now();
-  for (const row of previous) {
+  for (const row of working(previous)) {
     if (row.kind !== "working" || live.has(row.turnKey)) continue;
     // A hand-off plays only from what the person saw: a panel that left out of the view hands
     // nothing over, and what takes its place stands at its own height.

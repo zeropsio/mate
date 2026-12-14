@@ -620,57 +620,6 @@
   animation: ultrathink-chroma-shift 10s linear infinite;
 }
 
-/* A run's card is drawn a slice per row, and rows stand on eighth-of-a-pixel
-   positions, each clipped to its own box by the list (`contain: content`):
-   where two slices met, each row's clip snapped away from the joint and the
-   page showed through as a hairline across the card and a notch in its side
-   (under a run's status line, 2026-09-29). A slice with another under it now
-   paints past its box — its row keeps layout and style containment, not
-   paint — and lays a strip of its ground and its sides across the joint, so
-   no edge falls in the joint's pixel. (An outer shadow is clipped at the very
-   edge it had to cover; a strip beneath went under the pane's own ground.)
-   The strip hangs off the slice's row, whose box is the tray's border box: hung
-   off the bordered tray a pixel outside its padding box, it snapped to another
-   device pixel than the tray's own sides at a fractional pixel ratio. And a
-   side is drawn one of two ways: along its corners' curve where the box has a
-   radius, snapped to whole device pixels where it has none — at the owner's
-   1.58× the top slice's side took one device column and the middle slice's
-   two, and the side jogged at every joint (2026-09-29). So every slice and
-   strip takes a radius, the middle ones one nobody can see, and all their
-   sides are drawn the same way. A card drawn whole has no joints. The row
-   is the list's own bare div, so the test runs on every div: it looks for
-   the timeline's row root first, so on any other div it stops at its
-   children — or at the room a slice joining in sight opens in. */
-.timeline-legend-list
-  .legend-list-content-container
-  > div
-  > div:has(
-    > [data-timeline-root] > :is([data-card-slice="top"], [data-card-slice="middle"]),
-    > [data-timeline-root]
-      > [data-row-room]
-      > :is([data-card-slice="top"], [data-card-slice="middle"])
-  ) {
-  contain: layout style !important;
-}
-
-:is([data-card-slice="top"], [data-card-slice="middle"]) {
-  position: relative;
-}
-
-:is([data-card-slice="top"], [data-card-slice="middle"]):not([data-card-whole]):not(
-    [data-card-bare]
-  )::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  border-radius: 0.05px;
-  bottom: -1.5px;
-  height: 3px;
-  border-inline: 1px solid var(--run-tray-ring);
-  background: var(--run-tray);
-  pointer-events: none;
-}
-
 /* The timeline shows a conversation once the list has put it in place (its
    rows are held at opacity 0 until then). It was a cut from nothing to the
    whole conversation in one frame on every switch between Mates; it now

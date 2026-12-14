@@ -533,6 +533,17 @@ export type AskRow =
 
 type MessagesTimelineRowBody =
   | {
+      /**
+       * A run's card as one row of the list: its line, log, panel, outcome, jobs and edge, each a
+       * part with its own slice (`card`), drawn together in one box (`groupCardRows`). Keyed by its
+       * line's row, so the card keeps its key as its parts come and go.
+       */
+      kind: "card";
+      id: string;
+      createdAt: string;
+      parts: ReadonlyArray<MessagesTimelineRow>;
+    }
+  | {
       /** The person's message, or the Mate's answer to a settled turn. */
       kind: "message";
       id: string;
@@ -1250,12 +1261,15 @@ export function carriedRowGrowth(row: {
   const growth = Math.max(0, row.size - row.previousSize);
   if (row.inserted) return row.previous === undefined ? row.size : growth;
   if (row.arriving) return 0;
+  // A card grows as its line does: the record heads it.
+  const previous = row.previous?.kind === "card" ? row.previous.parts[0] : row.previous;
+  const next = row.next?.kind === "card" ? row.next.parts[0] : row.next;
   if (
-    row.next?.kind === "record" &&
-    row.next.live &&
-    row.previous !== undefined &&
-    row.previous !== row.next &&
-    !streamedRecordGrowth(row.previous.kind === "record" ? row.previous : undefined, row.next)
+    next?.kind === "record" &&
+    next.live &&
+    previous !== undefined &&
+    previous !== next &&
+    !streamedRecordGrowth(previous.kind === "record" ? previous : undefined, next)
   )
     return 0;
   return growth;
@@ -3011,7 +3025,8 @@ export function assembleRecordCard(input: {
  * The one live usage-limit pause: the newest notice not picked up again, unless a card waiting on
  * the limit stands after it (a later run that worked holds the live pause itself).
  */
-export function livePauseId(rows: ReadonlyArray<MessagesTimelineRow>): string | null {
+export function livePauseId(listRows: ReadonlyArray<MessagesTimelineRow>): string | null {
+  const rows = withParts(listRows);
   for (let index = rows.length - 1; index >= 0; index -= 1) {
     const row = rows[index]!;
     if (row.kind === "record" && row.status?.paused !== undefined) return null;
@@ -3032,7 +3047,7 @@ export function livePauseStageId(
 ): string | null {
   if (limit.kind !== "limited" || serverPause === null) return null;
   // A notice at the end (S6) is the person's to read, not something that followed the pause.
-  const last = rows.findLast((row) => row.kind !== "notice");
+  const last = withParts(rows).findLast((row) => row.kind !== "notice");
   return last?.kind === "pause" && last.resumedAt === null ? last.id : null;
 }
 
@@ -4966,16 +4981,53 @@ export function deriveMessagesTimelineRows(input: {
   });
 }
 
+/** The rows with each run's card's parts in its place (`cardRows`). */
+function withParts(rows: ReadonlyArray<MessagesTimelineRow>): MessagesTimelineRow[] {
+  return rows.flatMap((row) => (row.kind === "card" ? row.parts : [row]));
+}
+
+/**
+ * The rows as the list draws them: each run's card, told as slices (`card`), one row of its own,
+ * keyed by its line's row (`kind: "card"`), so it paints only inside the one box the list measures
+ * and places, and a change of its height moves nothing the list does not know about.
+ */
+function cardRows(rows: MessagesTimelineRow[]): MessagesTimelineRow[] {
+  const out: MessagesTimelineRow[] = [];
+  let parts: MessagesTimelineRow[] = [];
+  const close = () => {
+    const top = parts[0];
+    if (top !== undefined) out.push({ kind: "card", id: top.id, createdAt: top.createdAt, parts });
+    parts = [];
+  };
+  for (const row of rows) {
+    if (row.card === "top") close();
+    if (row.card === "top" || (parts.length > 0 && row.card !== undefined)) {
+      parts.push(row);
+      if (row.card === "bottom") close();
+      continue;
+    }
+    close();
+    out.push(row);
+  }
+  close();
+  return out;
+}
+
+/**
+ * The rows as the list draws them (`cardRows`), structurally shared with the last ones: a row whose
+ * content has not changed is the previous object, and a card that changed keeps its unchanged parts.
+ */
 export function computeStableMessagesTimelineRows(
-  rows: MessagesTimelineRow[],
+  derived: MessagesTimelineRow[],
   previous: StableMessagesTimelineRowsState,
 ): StableMessagesTimelineRowsState {
+  const rows = cardRows(derived);
   const next = new Map<string, MessagesTimelineRow>();
   let anyChanged = rows.length !== previous.byId.size;
 
   const result = rows.map((row, index) => {
     const prevRow = previous.byId.get(row.id);
-    const nextRow = prevRow && isRowUnchanged(prevRow, row) ? prevRow : row;
+    const nextRow = prevRow && isRowUnchanged(prevRow, row) ? prevRow : stableParts(prevRow, row);
     next.set(row.id, nextRow);
     if (!anyChanged && previous.result[index] !== nextRow) {
       anyChanged = true;
@@ -5023,6 +5075,22 @@ export function sameRecordItem(a: RecordItem, b: RecordItem): boolean {
   }
 }
 
+/** A card that changed keeps the parts of it that did not, so only those draw again. */
+function stableParts(
+  previous: MessagesTimelineRow | undefined,
+  row: MessagesTimelineRow,
+): MessagesTimelineRow {
+  if (previous?.kind !== "card" || row.kind !== "card") return row;
+  const held = new Map(previous.parts.map((part) => [part.id, part]));
+  return {
+    ...row,
+    parts: row.parts.map((part) => {
+      const kept = held.get(part.id);
+      return kept !== undefined && isRowUnchanged(kept, part) ? kept : part;
+    }),
+  };
+}
+
 function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean {
   if (a === b) return true;
   if (
@@ -5038,6 +5106,13 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
     return false;
   }
   switch (a.kind) {
+    case "card": {
+      const bc = b as typeof a;
+      return (
+        a.parts.length === bc.parts.length &&
+        a.parts.every((part, index) => isRowUnchanged(part, bc.parts[index]!))
+      );
+    }
     case "message": {
       const bm = b as typeof a;
       return (

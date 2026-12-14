@@ -25,16 +25,18 @@ export const RUN_TRAY_SLICE = {
 } as const;
 
 /**
- * A card nothing stands in but its line's row (`cardWhole`) is drawn whole by that row: one box
- * over the edge row's 16 px and over the room its panel holds while it closes (`--card-room`),
- * so its corners are its own. A finished run folded to its line paints no box: its line is its
- * Mate's name line, and the tray stands only while the run works or its work is open. Its other slices keep their geometry and paint nothing; its panel,
- * with nothing in it, takes no room.
+ * A card nothing stands in but its line (`cardWhole`) is drawn whole by its row's box: one ground
+ * over its line, the room its panel holds while it closes and its 8 px edge, so its corners are its
+ * own. A finished run folded to its line paints no box and keeps no edge: its line is its Mate's
+ * name line, and the tray stands only while the run works or its work is open. Its slices keep their
+ * geometry and paint nothing; its panel, with nothing in it, takes no room.
  */
+export const RUN_CARD_WHOLE =
+  "group/card rounded-sheet bg-run-tray transition-colors duration-200 ease-out-strong has-data-[run-fold=folded]:bg-transparent has-data-[run-fold=shown]:mb-4 has-data-[run-fold=watched]:mb-4 motion-reduce:transition-none";
 export const RUN_TRAY_SLICE_WHOLE = {
-  top: "relative isolate border-x border-t border-transparent px-4 pt-2.75 before:absolute before:-inset-x-px before:-top-px before:-bottom-[calc(8px+var(--card-room,0px))] before:-z-1 before:rounded-sheet before:border before:border-transparent before:bg-run-tray before:transition-opacity before:duration-200 before:ease-out-strong has-data-[run-fold=folded]:-mb-2 has-data-[run-fold=shown]:mb-4 has-data-[run-fold=watched]:mb-4 has-data-[run-fold=folded]:before:opacity-0 motion-reduce:before:transition-none max-sm:px-3",
+  top: "border-x border-t border-transparent px-4 pt-2.75 max-sm:px-3",
   middle: "border-x border-transparent px-4 max-sm:px-3",
-  bottom: "h-2 border-x border-b border-transparent",
+  bottom: "h-2 border-x border-b border-transparent group-has-data-[run-fold=folded]/card:hidden",
 } as const;
 
 /**
@@ -71,18 +73,19 @@ export const ANSWER_CARD = "rounded-sheet border border-transparent bg-run-tray"
 export const ANSWER_CARD_EDGE = "px-4 max-sm:px-3";
 
 /**
- * A finished run's line with its answer under it is the head of the answer's card: its box is
- * painted folded or open, keeps the card's top corners only, and holds no room under it, so it
- * reaches the answer's body through the edge row (`ANSWER_CARD_BODY`). Its work open, a rule under
- * the log parts what it did from what it said. Added to the whole card's top slice.
+ * A finished run's line with its answer under it is the head of the answer's card: the card's box
+ * is painted folded or open and keeps its top corners only, and folded its edge takes no room, so
+ * the answer's body (`ANSWER_CARD_BODY`) meets the head. Its work open, a rule under the log parts
+ * what it did from what it said, and the edge is a band of the card under the rule.
  */
+export const RUN_CARD_HEADED = "group/card rounded-t-sheet bg-run-tray";
+/** The head's line, added to the whole card's top slice. */
 export const RUN_TRAY_HEAD =
-  "before:rounded-b-none has-data-[run-fold=folded]:before:opacity-100 has-data-[run-fold=shown]:mb-0 has-data-[run-fold=shown]:border-b has-data-[run-fold=shown]:border-b-rule has-data-[run-fold=shown]:pb-3 has-data-[run-fold=watched]:mb-0 has-data-[run-fold=watched]:border-b has-data-[run-fold=watched]:border-b-rule has-data-[run-fold=watched]:pb-3";
+  "has-data-[run-fold=shown]:border-b has-data-[run-fold=shown]:border-b-rule has-data-[run-fold=shown]:pb-3 has-data-[run-fold=watched]:border-b has-data-[run-fold=watched]:border-b-rule has-data-[run-fold=watched]:pb-3";
 /** A card with rows under its line and its answer under those: its edge row is a band of it. */
 export const RUN_TRAY_JOINT = "h-2 border-x border-transparent bg-run-tray";
-/** The answer under its run's line: the card's body, 2 px under the head so no joint shows. */
-export const ANSWER_CARD_BODY =
-  "-mt-0.5 rounded-b-sheet border border-transparent border-t-0 bg-run-tray";
+/** The answer under its run's line: the card's body, from where the card's row ends. */
+export const ANSWER_CARD_BODY = "rounded-b-sheet border border-transparent border-t-0 bg-run-tray";
 
 export const RUN_LINE_BARE = "border-x border-t border-transparent px-4 pt-2.75 max-sm:px-3";
 

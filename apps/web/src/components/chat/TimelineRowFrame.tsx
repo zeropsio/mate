@@ -1,4 +1,6 @@
 import {
+  RUN_CARD_HEADED,
+  RUN_CARD_WHOLE,
   RUN_TRAY_HEAD,
   RUN_TRAY_JOINT,
   RUN_TRAY_SLICE,
@@ -133,10 +135,11 @@ function rowInset(row: TimelineRow): string {
 }
 
 /**
- * A stretch's card, a slice per row (`MessagesTimelineRow.card`): its line is
- * the top, with the room above it outside the card; each row of its body is
- * a band of the card with its room inside; a row of its own is the bottom
- * edge. One frame, one surface, one inner edge — the composer's.
+ * A stretch's card, one row of the list (`groupCardRows`), its parts a slice each
+ * (`MessagesTimelineRow.card`): its line is the top, with the room above it outside the card; each
+ * part of its body is a band of the card with its room inside; a part of its own is the bottom
+ * edge. One frame, one surface, one inner edge — the composer's. A card drawn whole paints its
+ * ground on the card's box (`cardClassName`), and its slices paint nothing.
  */
 function sliceClassName(
   card: CardSlice,
@@ -147,11 +150,10 @@ function sliceClassName(
 ): string {
   // Its answer stands in it: the line is the card's head, painted folded or open.
   if (worded) {
-    if (whole) {
+    if (whole)
       return card === "top"
         ? cn(RUN_TRAY_SLICE_WHOLE.top, RUN_TRAY_HEAD)
         : RUN_TRAY_SLICE_WHOLE[card];
-    }
     return card === "bottom" ? RUN_TRAY_JOINT : RUN_TRAY_SLICE[card];
   }
   if (whole) return RUN_TRAY_SLICE_WHOLE[card];
@@ -161,15 +163,65 @@ function sliceClassName(
   return finished && card === "bottom" ? cn(RUN_TRAY_SLICE.bottom, "mb-5") : RUN_TRAY_SLICE[card];
 }
 
+/** The card's own box: the ground of a card drawn whole; a sliced card's slices paint their own. */
+function cardClassName(whole: boolean, worded: boolean): string | undefined {
+  if (!whole) return undefined;
+  return worded ? RUN_CARD_HEADED : RUN_CARD_WHOLE;
+}
+
 /** Whether a finished run's card stands folded to its line (`cardOver`): its slices paint nothing. */
 function useCardFolded(conversation: string, run: string | undefined): boolean {
   return useSyncExternalStore(subscribeRunFolds, () =>
     run === undefined ? false : runFoldOf(conversation, run) === "folded",
   );
 }
-// Where two slices meet, each row's clip snapped away from the joint and the
-// page showed through as a hairline (2026-09-29): a slice with another under
-// it lays its ground across the joint (`[data-card-slice]` in index.css).
+
+/** A part of a run's card: its slice, drawn in the card's row. */
+const CardPart = memo(function CardPart({
+  row,
+  conversation,
+}: Parameters<typeof TimelineRowBody>[0] & { readonly conversation: string }) {
+  const card = row.card ?? "middle";
+  const bare = useCardFolded(conversation, row.cardOver) && row.cardWhole !== true;
+  // A turn's own background jobs are part of its record: its card opened says them on their
+  // commands, and folded lists them only while one runs or a failure of theirs still stands
+  // (`jobsListStands`); otherwise they take no room.
+  const tucked =
+    row.kind === "background" &&
+    row.id.startsWith("jobs:") &&
+    !jobsListStands(row, bare || row.cardOver === undefined ? "folded" : "open");
+  if (tucked)
+    return (
+      <div data-timeline-row-id={row.id} data-timeline-row-kind={row.kind} data-row-tucked="" />
+    );
+  return (
+    <div
+      data-card-slice={card}
+      data-card-whole={row.cardWhole ? "" : undefined}
+      data-card-bare={bare ? "" : undefined}
+      data-timeline-row-id={row.id}
+      data-timeline-row-kind={row.kind}
+    >
+      <div
+        className={cn(
+          sliceClassName(
+            card,
+            row.cardWhole === true,
+            bare,
+            row.cardOver !== undefined,
+            row.cardWords === true,
+          ),
+          // A card drawn whole holds no room in its panel.
+          card === "middle" && row.cardWhole !== true ? GAP_CLASS[row.gap ?? "none"] : null,
+        )}
+        data-run-tray={card}
+        data-tray-bare={bare ? "" : undefined}
+      >
+        <TimelineRowBody row={row} />
+      </div>
+    </div>
+  );
+});
 
 /**
  * The messages that have risen into place once: the list draws a row again
@@ -180,14 +232,14 @@ const enteredMessages = new Set<string>();
 /**
  * Whether a row, joining the conversation in sight, enters by opening its room: a row of the
  * project's flow (a change landing, a release ending), read from HQ apart from the conversation,
- * and the seam it brings with it (a new day, a quiet hour); and a run's card, its rows joining
- * together under the message that started it (they stood there at once, and the list stepped a
- * card's height under the person's message).
+ * and the seam it brings with it (a new day, a quiet hour); and a run's card, joining under the
+ * message that started it (it stood there at once, and the list stepped a card's height under the
+ * person's message).
  */
 export function opensRoom(row: TimelineRow): boolean {
   if (row.kind === "event")
     return row.event.type === "change-notice" || row.event.type === "release";
-  if (row.kind === "record" || row.kind === "working" || row.kind === "card-end") return true;
+  if (row.kind === "card") return true;
   return row.kind === "seam" && row.flow === true;
 }
 
@@ -206,17 +258,7 @@ export function messageEnters(row: TimelineRow, arrivedAfter: number | null): bo
 
 export const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: TimelineRow }) {
   const gap = GAP_CLASS[row.gap ?? "none"];
-  const card = row.card;
-  const content = <TimelineRowBody row={row} />;
   const { arrivedAfter, standUpAsk, rooms, routeThreadKey } = use(TimelineRowCtx);
-  const bare = useCardFolded(routeThreadKey, row.cardOver) && row.cardWhole !== true;
-  // A turn's own background jobs are part of its record: its card opened says them on their
-  // commands, and folded lists them only while one runs or a failure of theirs still stands
-  // (`jobsListStands`); otherwise they take no room.
-  const tucked =
-    row.kind === "background" &&
-    row.id.startsWith("jobs:") &&
-    !jobsListStands(row, bare || row.cardOver === undefined ? "folded" : "open");
   const [entering] = useState(() => messageEnters(row, arrivedAfter));
   const [roomOpens] = useState(() => opensRoom(row) && rooms?.joinedInSight(row.id) === true);
   // Landed from the run's slot, it never rose in: drawn again, it still has arrived.
@@ -266,62 +308,50 @@ export const TimelineRowContent = memo(function TimelineRowContent({ row }: { ro
   // Its entrance plays once: the list moves a row among its siblings by putting it back in the
   // page, which plays a running entrance again (recheck on 0.15.44: every answer rose in twice).
   const [entered, setEntered] = useState(false);
-  const drawn = tucked ? (
-    <div
-      ref={ref}
-      data-timeline-row-id={row.id}
-      data-timeline-row-kind={row.kind}
-      data-row-tucked=""
-    />
-  ) : (
-    <div
-      ref={ref}
-      className={cn(
-        card === undefined || card === "top" ? gap : null,
-        card === undefined ? rowInset(row) : null,
-        row.kind === "message" && row.message.role === "assistant" ? "group/assistant" : null,
-        held
-          ? "opacity-0"
-          : entering &&
-              !entered &&
-              (person
-                ? "origin-bottom-right animate-bubble-in motion-reduce:animate-none"
-                : "animate-rise-in motion-reduce:animate-none"),
-      )}
-      onAnimationEnd={(event) => {
-        if (event.target === event.currentTarget) setEntered(true);
-      }}
-      data-card-slice={card}
-      data-card-whole={row.cardWhole ? "" : undefined}
-      data-card-bare={bare ? "" : undefined}
-      data-timeline-row-id={row.id}
-      data-timeline-row-kind={row.kind}
-      data-message-id={row.kind === "message" ? row.message.id : undefined}
-      data-message-role={row.kind === "message" ? row.message.role : undefined}
-    >
-      {card === undefined ? (
-        content
-      ) : (
-        <div
-          className={cn(
-            sliceClassName(
-              card,
-              row.cardWhole === true,
-              bare,
-              row.cardOver !== undefined,
-              row.cardWords === true,
-            ),
-            // A card drawn whole holds no room in its panel.
-            card === "middle" && row.cardWhole !== true ? gap : null,
-          )}
-          data-run-tray={card}
-          data-tray-bare={bare ? "" : undefined}
-        >
-          {content}
+  const top = row.kind === "card" ? row.parts[0] : undefined;
+  const drawn =
+    row.kind === "card" ? (
+      // A run's card: its parts in one box, the room above it outside the card.
+      <div
+        ref={ref}
+        className={GAP_CLASS[top?.gap ?? "none"]}
+        data-timeline-card={row.id}
+        data-timeline-row-kind={row.kind}
+      >
+        <div className={cardClassName(top?.cardWhole === true, top?.cardWords === true)}>
+          {row.parts.map((part) => (
+            <CardPart key={part.id} conversation={routeThreadKey} row={part} />
+          ))}
         </div>
-      )}
-    </div>
-  );
+      </div>
+    ) : row.card !== undefined ? (
+      <CardPart conversation={routeThreadKey} row={row} />
+    ) : (
+      <div
+        ref={ref}
+        className={cn(
+          gap,
+          rowInset(row),
+          row.kind === "message" && row.message.role === "assistant" ? "group/assistant" : null,
+          held
+            ? "opacity-0"
+            : entering &&
+                !entered &&
+                (person
+                  ? "origin-bottom-right animate-bubble-in motion-reduce:animate-none"
+                  : "animate-rise-in motion-reduce:animate-none"),
+        )}
+        onAnimationEnd={(event) => {
+          if (event.target === event.currentTarget) setEntered(true);
+        }}
+        data-timeline-row-id={row.id}
+        data-timeline-row-kind={row.kind}
+        data-message-id={row.kind === "message" ? row.message.id : undefined}
+        data-message-role={row.kind === "message" ? row.message.role : undefined}
+      >
+        <TimelineRowBody row={row} />
+      </div>
+    );
   // Its room holds the row's gap too: a gap is padding, which a height of nothing keeps.
   return roomOpens ? (
     <div ref={roomRef} data-row-room>
