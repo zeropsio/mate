@@ -15,10 +15,11 @@
  *   nothing. The whole row is one press: a Draft's opens its side panel, where its presses are. With no row it says "Nothing in progress"; the tasks taken into the
  *   Mate that wait their turn are said under it.
  * - The crews' card: one block per crew in the order they were made, hairlines between them:
- *   its name, at its end "Up next" or Setting up; under it its task while it has one, whose row in
- *   the Mate's work list says how far it is; then its line-up at 32. A face opens that crewmate's conversation in that crew (its
- *   page in the Crew tab where it has none there yet). In a crewmate's conversation its face stands
- *   marked in its crew, and under a hairline its own presses. Its foot: the Crew tab.
+ *   its name, at its end Setting up; under it its task while it has one, the very row the Mate's
+ *   work list draws for it and opening where that row does (up next, ending in Up next); then its
+ *   line-up at 32. A face opens that crewmate's conversation in that crew (its page in the Crew
+ *   tab where it has none there yet). In a crewmate's conversation its face stands marked in its
+ *   crew, and under a hairline its own presses. Its foot: the Crew tab.
  */
 import { WORK_EMPTY_WORDS } from "@t3tools/client-runtime/zerops";
 import type { CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
@@ -121,6 +122,9 @@ function WorkRowEnd({ row }: { readonly row: MatePopoverRow }) {
     );
   return row.said;
 }
+
+/** The work list's three columns, every row's on one grid: its mark, its title, where it stands. */
+const WORK_COLUMNS = "grid-cols-[auto_minmax(0,1fr)_fit-content(15rem)] gap-x-2.5";
 
 /** A work's row: one press, what it is known by, its title and where it stands. */
 function WorkRow({ row }: { readonly row: MatePopoverRow }) {
@@ -324,7 +328,10 @@ export function MatePopover({
       // A row's words take at most their column's cap, so a long one truncates before its title.
       // As wide as its card: its rows ask the card's width, up to where a long title truncates,
       // and reach its end edge where its head is the wider.
-      className="grid max-w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_fit-content(15rem)] gap-x-2.5 gap-y-2.5 py-2 [--mark-ground:var(--color-popover)]"
+      className={cn(
+        "grid max-w-full min-w-0 gap-y-2.5 py-2 [--mark-ground:var(--color-popover)]",
+        WORK_COLUMNS,
+      )}
     >
       {hold === undefined ? null : (
         <p className="col-span-full mx-1.5 flex items-center justify-between gap-3 px-2.5 py-1">
@@ -388,48 +395,6 @@ export function MatePopover({
   );
 }
 
-/**
- * What a crew does, at its block's end: Up next, Setting up, or nothing. At work it says nothing
- * here: its task stands under its name, and how far it is on that task's row of the work list.
- */
-function CrewDoingEnd({ doing }: { readonly doing: MateBarCrew["doing"] }) {
-  switch (doing.kind) {
-    case "up-next":
-      return (
-        <Text render={<span />} variant="remark">
-          {WORK_CARD_WORDS.upNext}
-        </Text>
-      );
-    case "setting-up":
-      return (
-        <Text className="flex items-center gap-1.5" render={<span />} variant="remark">
-          <Spinner aria-hidden="true" size="xs" tone="busy" />
-          {CREW_WORDS.settingUp}
-        </Text>
-      );
-    case "at-work":
-    case "free":
-      return null;
-  }
-}
-
-/** A crew's task under its name while it has one: its stop's glyph, its title on one line. */
-function CrewTask({ doing }: { readonly doing: MateBarCrew["doing"] }) {
-  const task =
-    doing.kind === "at-work"
-      ? { stop: 1 as const, title: doing.task.title }
-      : doing.kind === "up-next"
-        ? { stop: 0 as const, title: doing.title }
-        : null;
-  if (task === null) return null;
-  return (
-    <Text className="mt-0.5 flex min-w-0 items-center gap-1.5" render={<p />} variant="remark">
-      <StopGlyph label={WORK_PHASE_WORDS[task.stop]} stop={task.stop} />
-      <span className="min-w-0 truncate">{task.title}</span>
-    </Text>
-  );
-}
-
 /** The crewmate whose conversation is open, and its own presses in the crews' card. */
 export interface CrewPopoverCrewmate {
   /** The crew whose conversation it is: its face stands marked there. */
@@ -464,6 +429,7 @@ export function CrewPopover({
   held = null,
   onFace,
   onCrewTab,
+  rowOf,
 }: {
   readonly mateName: string;
   /** The crew at work held where only the reader can move it; `null` while none is. */
@@ -478,6 +444,8 @@ export function CrewPopover({
   readonly onFace: (crew: MateBarCrew, handle: string) => void;
   /** Opens the Crew tab; `undefined` where this conversation's panel shows no Crew tab. */
   readonly onCrewTab: (() => void) | undefined;
+  /** A crew's task as the Mate's work list draws it, and where its press goes. */
+  readonly rowOf: (row: MateBarRow) => MatePopoverRow;
 }) {
   return (
     <div
@@ -493,9 +461,20 @@ export function CrewPopover({
               <h4 className="min-w-0 flex-1 truncate text-body font-semibold text-foreground">
                 {crew.name}
               </h4>
-              <CrewDoingEnd doing={crew.doing} />
+              {/* Its builders' copies are still being made. */}
+              {crew.doing.kind === "setting-up" ? (
+                <Text className="flex items-center gap-1.5" render={<span />} variant="remark">
+                  <Spinner aria-hidden="true" size="xs" tone="busy" />
+                  {CREW_WORDS.settingUp}
+                </Text>
+              ) : null}
             </div>
-            <CrewTask doing={crew.doing} />
+            {crew.work === null ? null : (
+              // On the work list's columns, its ground on the card's inset as the Mate card's rows.
+              <div className={cn("-mx-2.5 mt-1 grid", WORK_COLUMNS)}>
+                <WorkRow row={rowOf(crew.work)} />
+              </div>
+            )}
             {held?.crewId === crew.id ? (
               <div className="mt-1.5 flex min-w-0 items-center gap-2">
                 <Text className="min-w-0 flex-1" render={<p />} variant="remark">

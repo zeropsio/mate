@@ -189,6 +189,35 @@ describe("mateBar", () => {
     ]);
   });
 
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |         open: doing.taskId === null ? { kind: "crew-run" } : { kind: "task", taskId: doing.taskId }, →         open: { kind: "crew-run" },
+  it("ZV-CREWWORK: A crew's task in the crews' card is the row the Mate's work list draws for it and opens where that row does: at work the Draft that carries its task, up next its task on the Board ending in Up next, else the crew's run; a free crew has none; breaks: a crew's task up next on the Board opens the crew at work in place of the task the person gave it", () => {
+    const taken = { state: "taken", taker: takenInto(LARK), startedAt: "t1" } as const;
+    const lead = [seat("nell", { kind: "lead" })];
+    const bar = mateBar(
+      input({
+        tasks: [task("wrap", { ...taken, change: { repo: "shop", number: 12 } })],
+        openWork: [held("wrap", { change: 12, title: "Wrap" })],
+        crews: [
+          crewOf("Feature crew", { kind: "at-work", task: { id: "wrap", title: "Wrap" } }, lead),
+          crewOf("Docs crew", { kind: "up-next", taskId: "care", title: "Care guide" }, lead),
+          crewOf("Copy crew", { kind: "up-next", taskId: null, title: "Fix the footer" }, lead),
+          crewOf("Fix crew", { kind: "free" }, lead),
+        ],
+      }),
+    );
+    expect(bar.crew?.crews[0]?.work).toEqual(bar.inProgress?.[0]);
+    expect(
+      bar.crew?.crews.map(({ work }) =>
+        work === null ? null : [work.title, work.number ?? work.word, work.open],
+      ),
+    ).toEqual([
+      ["Wrap", 12, { kind: "change", number: 12 }],
+      ["Care guide", WORK_CARD_WORDS.upNext, { kind: "task", taskId: "care" }],
+      ["Fix the footer", WORK_CARD_WORDS.upNext, { kind: "crew-run" }],
+      null,
+    ]);
+  });
+
   // witness: packages/client-runtime/src/zerops/mateBar.ts |     .sort((a, b) => (a.takenAt ?? "").localeCompare(b.takenAt ?? "")); →     .slice();
   it("ZV533: The tasks waiting their turn on a Mate are those taken into it and not started, in the order they were taken, the order they start; breaks: the chat folds a later task above an earlier one, or one taken into another Mate", () => {
     const taken = (

@@ -101,6 +101,7 @@ import {
   WorkRowWords,
   type CrewPopoverCrewmate,
   type MatePopoverGroup,
+  type MatePopoverRow,
 } from "./AppBarPopovers";
 import { useMergedGate, useProjectName } from "~/zerops/projectDoor";
 import {
@@ -196,22 +197,6 @@ const NO_DRAFTS: never[] = [];
 const openingSlot = (face: ReactElement<MateFaceProps>) => (
   <ConversationOpeningAvatar>{face}</ConversationOpeningAvatar>
 );
-
-/** A stop's rows of the Mate's work list, each with where its press goes. */
-interface WorkGroup {
-  readonly stop: 1 | 2;
-  readonly rows: ReadonlyArray<{ readonly row: MateBarRow; readonly onOpen: () => void }>;
-}
-
-/** A row as the list draws it, with what only its card says of where it stands. */
-const listed = (
-  groups: ReadonlyArray<WorkGroup>,
-  saidOf: (row: MateBarRow) => ReactNode,
-): ReadonlyArray<MatePopoverGroup> =>
-  groups.map(({ stop, rows }) => ({
-    stop,
-    rows: rows.map(({ row, onOpen }) => ({ ...row, said: saidOf(row), onOpen })),
-  }));
 
 const NO_MARK = Atom.make(undefined);
 
@@ -588,7 +573,11 @@ export function MateAppBar({
                     : { id: runTask.taskId, title: runTask.title ?? held.crew.briefTitle },
               }
             : held.upNext !== undefined
-              ? { kind: "up-next", title: held.upNext.task ?? held.crew.briefTitle }
+              ? {
+                  kind: "up-next",
+                  taskId: held.upNext.from?.task ?? null,
+                  title: held.upNext.task ?? held.crew.briefTitle,
+                }
               : crewCopies(held.crewmates).kind === "stand"
                 ? { kind: "free" }
                 : { kind: "setting-up" },
@@ -689,10 +678,22 @@ export function MateAppBar({
         return;
     }
   };
-  const rowOf = (row: MateBarRow) => ({ row, onOpen: () => openRow(row) });
-  const groups: ReadonlyArray<WorkGroup> = [
-    { stop: 1, rows: (bar.inProgress ?? []).map(rowOf) },
-    { stop: 2, rows: (bar.inReview ?? []).map(rowOf) },
+  // A work's row as both cards draw it, the Mate's work list and a crew's task in the crews':
+  // what only its card says of where it stands, and where its press goes.
+  const saidOf = cardSaidOf(
+    groupId,
+    card === null || (card.meter === null && card.phaseWords === null) ? null : (
+      <CrewRunSaid meter={card.meter} word={card.phaseWords} />
+    ),
+  );
+  const listRow = (row: MateBarRow): MatePopoverRow => ({
+    ...row,
+    said: saidOf(row),
+    onOpen: () => openRow(row),
+  });
+  const groups: ReadonlyArray<MatePopoverGroup> = [
+    { stop: 1, rows: (bar.inProgress ?? []).map(listRow) },
+    { stop: 2, rows: (bar.inReview ?? []).map(listRow) },
   ];
   const panelActions = sidePanel?.actions;
   const panelOpenKinds = sidePanel?.open;
@@ -726,6 +727,7 @@ export function MateAppBar({
                 opensCrewTab && threadRef !== null ? () => openCrewTab(threadRef) : undefined
               }
               onFace={openFace}
+              rowOf={listRow}
               you={reviewer}
             />
           )
@@ -739,15 +741,7 @@ export function MateAppBar({
         }
         matePopover={
           <MatePopover
-            groups={listed(
-              groups,
-              cardSaidOf(
-                groupId,
-                card === null || (card.meter === null && card.phaseWords === null) ? null : (
-                  <CrewRunSaid meter={card.meter} word={card.phaseWords} />
-                ),
-              ),
-            )}
+            groups={groups}
             hold={
               bar.hold === undefined || groupId === null
                 ? undefined

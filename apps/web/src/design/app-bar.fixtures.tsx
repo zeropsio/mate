@@ -15,6 +15,7 @@ import {
   type CrewPopoverCrewmate,
   type CrewPopoverHeld,
   type MatePopoverGroup,
+  type MatePopoverRow,
 } from "~/components/chat/appBar/AppBarPopovers";
 
 import type { ReactNode } from "react";
@@ -136,19 +137,24 @@ const FIX_CREW: MateBarCrewInput = {
 const DOCS_CREW: MateBarCrewInput = {
   id: "crew3",
   name: "Docs crew",
-  doing: { kind: "up-next", title: "Write a care guide for each plant" },
+  doing: { kind: "up-next", taskId: "task-care", title: "Write a care guide for each plant" },
   seats: [seat("rue", "sand", { kind: "lead" }), seat("edda", "amber")],
 };
 
 /**
  * Crews on the pill as `mateBar` stands them: in the order they were made, each crewmate in seat
- * order, and every crewmate once in one cluster, its corner asking over working.
+ * order, and every crewmate once in one cluster, its corner asking over working; each crew's task
+ * the row its bar lists for it, by the crew's id (`crewWork`).
  */
 const SEAT_ORDER = { lead: 0, writer: 1, reader: 2 } as const;
-const crewsOf = (crews: ReadonlyArray<MateBarCrewInput>): MateBar["crew"] => {
+const crewsOf = (
+  crews: ReadonlyArray<MateBarCrewInput>,
+  works: Readonly<Record<string, MateBarRow>> = {},
+): MateBar["crew"] => {
   const drawn = crews.map((crew) => ({
     ...crew,
     seats: [...crew.seats].sort((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind]),
+    work: works[crew.id] ?? null,
   }));
   const once = new Map<string, MateBarSeat>();
   for (const each of drawn.flatMap((crew) => crew.seats))
@@ -185,8 +191,6 @@ const crewsOf = (crews: ReadonlyArray<MateBarCrewInput>): MateBar["crew"] => {
     })),
   };
 };
-const THREE_CREWS = crewsOf([FEATURE_AT_WORK, FIX_CREW, DOCS_CREW]);
-
 const GIFT_ROW: MateBarRow = {
   key: "task:task-gift",
   title: GIFT_WRAP,
@@ -196,6 +200,21 @@ const GIFT_ROW: MateBarRow = {
   crewRun: true,
   open: { kind: "crew-run" },
 };
+/** A crew's task up next, its row in the crews' card. */
+const upNextRow = (taskId: string, title: string): MateBarRow => ({
+  key: `up-next:${taskId}`,
+  title,
+  stop: 1,
+  waits: false,
+  word: "Up next",
+  knownBy: "task",
+  open: { kind: "task", taskId },
+});
+const THREE_CREWS = crewsOf([FEATURE_AT_WORK, FIX_CREW, DOCS_CREW], {
+  [FEATURE_AT_WORK.id]: GIFT_ROW,
+  [DOCS_CREW.id]: upNextRow("task-care", "Write a care guide for each plant"),
+});
+
 /** A Draft waiting on the reader: to accept at In progress, to merge at In review. */
 const draftRow = (number: number, title: string, stop: 1 | 2): MateBarRow => ({
   key: `plant-shop#${String(number)}`,
@@ -283,7 +302,7 @@ const BAR: MateBar = {
 const CALM_BAR: MateBar = {
   ...QUIET_BAR,
   inProgress: [GIFT_ROW],
-  crew: crewsOf([FEATURE_AT_WORK]),
+  crew: crewsOf([FEATURE_AT_WORK], { [FEATURE_AT_WORK.id]: GIFT_ROW }),
 };
 
 /** The crew's task with no Draft yet, then a Draft that waits on the reader's Accept. */
@@ -299,7 +318,9 @@ const CREW_DRAFT_BAR: MateBar = {
 const AT_REST_BAR: MateBar = {
   ...CALM_BAR,
   inProgress: [{ ...GIFT_ROW, waits: false }],
-  crew: crewsOf([{ ...FEATURE_AT_WORK, seats: AT_REST(FEATURE_AT_WORK.seats) }]),
+  crew: crewsOf([{ ...FEATURE_AT_WORK, seats: AT_REST(FEATURE_AT_WORK.seats) }], {
+    [FEATURE_AT_WORK.id]: { ...GIFT_ROW, waits: false },
+  }),
 };
 
 /** P114: work at both stops; the crew's task waits on the person, the Draft in review on nobody. */
@@ -369,11 +390,9 @@ const GIFT_RUN = (
  * it stands: a Draft's word (`changeCard`'s), by its key, the crew's run on the task it works; none
  * where the card says nothing.
  */
-const groupsOf = (
-  bar: MateBar,
-  words: Readonly<Record<string, ReactNode>> = {},
-): ReadonlyArray<MatePopoverGroup> => {
-  const rowOf = (row: MateBarRow): MatePopoverGroup["rows"][number] => {
+const listRowOf =
+  (words: Readonly<Record<string, ReactNode>> = {}) =>
+  (row: MateBarRow): MatePopoverRow => {
     const said = words[row.key] ?? (row.crewRun === true ? GIFT_RUN : null);
     return {
       ...row,
@@ -381,6 +400,11 @@ const groupsOf = (
       onOpen: nothing,
     };
   };
+const groupsOf = (
+  bar: MateBar,
+  words: Readonly<Record<string, ReactNode>> = {},
+): ReadonlyArray<MatePopoverGroup> => {
+  const rowOf = listRowOf(words);
   return [
     { stop: 1, rows: (bar.inProgress ?? []).map(rowOf) },
     { stop: 2, rows: (bar.inReview ?? []).map(rowOf) },
@@ -486,6 +510,7 @@ const crewPopoverOf = (
       mateName={mateName}
       onCrewTab={nothing}
       onFace={nothing}
+      rowOf={listRowOf()}
       you={DANA}
     />
   );
@@ -734,24 +759,24 @@ const OPAL_BAR: MateBar = {
   release: readyRelease(3, "v0.1.13"),
 };
 /** Guestbook crew at its heart button, Mira asking; Docs crew's README up next. */
+const HEART_AT_WORK: MateBarRow = {
+  key: HEART_ROW.key,
+  title: HEART,
+  stop: 1,
+  knownBy: "task",
+  crewRun: true,
+  waits: true,
+  open: { kind: "crew-run" },
+};
 const OPAL_AT_WORK: MateBar = {
   ...OPAL_BAR,
-  inProgress: [
-    {
-      key: HEART_ROW.key,
-      title: HEART,
-      stop: 1,
-      knownBy: "task",
-      crewRun: true,
-      waits: true,
-      open: { kind: "crew-run" },
-    },
-  ],
+  inProgress: [HEART_AT_WORK],
   crew: crewsOf(
     opalCrews(
       { kind: "at-work", task: { id: "task-heart", title: HEART } },
-      { kind: "up-next", title: "Write the README" },
+      { kind: "up-next", taskId: "task-readme", title: "Write the README" },
     ),
+    { guestbook: HEART_AT_WORK, docs: upNextRow("task-readme", "Write the README") },
   ),
 };
 /** Lark's one crew of six: three faces in the cluster and "+3" beside it. */

@@ -78,8 +78,11 @@ export type MateBarCrewDoing =
       readonly kind: "at-work";
       readonly task: { readonly id: string | null; readonly title: string };
     }
-  /** A task given to it waits until no other crew works. */
-  | { readonly kind: "up-next"; readonly title: string }
+  /**
+   * A task given to it waits until no other crew works: its task on the Board (`null`: the person's
+   * request, which no task holds).
+   */
+  | { readonly kind: "up-next"; readonly taskId: string | null; readonly title: string }
   /** A builder's copy of the code is still being made. */
   | { readonly kind: "setting-up" }
   | { readonly kind: "free" };
@@ -262,6 +265,8 @@ export interface MateBarCrew {
   readonly doing: MateBarCrewDoing;
   /** Its crewmates in seat order (lead, builders, reviewers), each as it is in THIS crew. */
   readonly seats: ReadonlyArray<MateBarSeat>;
+  /** Its task as the Mate's work list draws it (`crewWork`); `null` while it has none. */
+  readonly work: MateBarRow | null;
 }
 
 /** The Mate's crews on the pill: one cluster of their crewmates, and the crews it opens. */
@@ -368,6 +373,31 @@ const seatState = (seat: MateBarSeat): CrewFaceState =>
   seat.asks ? "asks" : seat.working ? "working" : "idle";
 
 /**
+ * A crew's task, as the Mate's work list draws it and opens it: at work, the row its run works;
+ * up next, its task's row ending in Up next, which opens the task where the Board holds one and
+ * the crew's run where only the person's request does; none while it has no task.
+ */
+function crewWork(doing: MateBarCrewDoing, rows: ReadonlyArray<MateBarRow>): MateBarRow | null {
+  switch (doing.kind) {
+    case "at-work":
+      return rows.find((row) => row.crewRun === true) ?? null;
+    case "up-next":
+      return {
+        key: `up-next:${doing.taskId ?? doing.title}`,
+        title: doing.title,
+        stop: 1,
+        waits: false,
+        word: WORK_CARD_WORDS.upNext,
+        knownBy: doing.taskId === null ? "request" : "task",
+        open: doing.taskId === null ? { kind: "crew-run" } : { kind: "task", taskId: doing.taskId },
+      };
+    case "setting-up":
+    case "free":
+      return null;
+  }
+}
+
+/**
  * The Mate's crews on the pill, in the order they were made, each crewmate in seat order and
  * working where its crew's run or its own piece works; and their one cluster. `null` while it has
  * none.
@@ -375,7 +405,7 @@ const seatState = (seat: MateBarSeat): CrewFaceState =>
 function crewsOf(
   crews: ReadonlyArray<MateBarCrewInput>,
   pieces: ReadonlyArray<MateBarBuilderPiece>,
-): MateBarCrews | null {
+): (Omit<MateBarCrews, "crews"> & { readonly crews: ReadonlyArray<MateBarCrewInput> }) | null {
   if (crews.every((crew) => crew.seats.length === 0)) return null;
   const building = new Set(
     pieces.flatMap((piece) => (builderPieceSeat(piece).working ? [piece.builder.handle] : [])),
@@ -427,8 +457,8 @@ export function mateBarLineUp(
 
 export function mateBar(input: MateBarInput): MateBar {
   const { mateProjectId, tasks, crews } = input;
-  const crew = crews === null ? null : crewsOf(crews, input.builderWork);
-  const run = crew?.crews.find((row) => row.doing.kind === "at-work");
+  const drawn = crews === null ? null : crewsOf(crews, input.builderWork);
+  const run = drawn?.crews.find((row) => row.doing.kind === "at-work");
   const runDoing = run?.doing.kind === "at-work" ? run.doing : null;
   const runAsks = run?.seats.some((seat) => seat.asks) === true;
   // The row the crew's run works waits on the reader where a crewmate of it asks them.
@@ -564,17 +594,29 @@ export function mateBar(input: MateBarInput): MateBar {
     ...pieces,
     ...drafted.filter((row) => row.stop === 1),
   ];
+  const inProgress = [
+    ...atStop1.filter((row) => row.key === runKey),
+    ...atStop1.filter((row) => row.key !== runKey),
+  ];
+  const inReview = [
+    ...started.filter((row) => row.stop === 2),
+    ...drafted.filter((row) => row.stop === 2),
+  ];
+  // Each crew with its task's row, the very row the list draws for it.
+  const crew =
+    drawn === null
+      ? null
+      : {
+          ...drawn,
+          crews: drawn.crews.map((each) => ({
+            ...each,
+            work: crewWork(each.doing, [...inProgress, ...inReview]),
+          })),
+        };
   return {
     board: boardCount(tasks),
-    inProgress: whole
-      ? [
-          ...atStop1.filter((row) => row.key === runKey),
-          ...atStop1.filter((row) => row.key !== runKey),
-        ]
-      : null,
-    inReview: whole
-      ? [...started.filter((row) => row.stop === 2), ...drafted.filter((row) => row.stop === 2)]
-      : null,
+    inProgress: whole ? inProgress : null,
+    inReview: whole ? inReview : null,
     queued: upNext.length,
     crew: whole ? crew : null,
     version: input.live,
