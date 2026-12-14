@@ -67,8 +67,8 @@ edit. The zcp-side names and `/mate` base path belong to the zcp↔mate seam.
 
 Knowledge homes and documentation rules live in
 [AGENTS.md](../../../AGENTS.md#where-knowledge-lives).
-Worktree, checks and shipping commands live in
-[Size the work, then verify](../../../AGENTS.md#size-the-work-then-verify).
+Worktree, checks and shipping commands live in [Commands](../../../AGENTS.md#commands) and
+[Verification](../../../AGENTS.md#verification).
 
 ## 6. Upstream constraints
 

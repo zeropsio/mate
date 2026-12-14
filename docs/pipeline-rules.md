@@ -6,13 +6,15 @@ settings, a gate, a landing or a release.
 
 Several people build Mate, each with their own workflow, and a Mate develops Mate inside Mate. A
 repository's CI on GitHub, its Zerops build, its landing and its release run the same for every
-contributor: a person, an agent on a laptop, the board, or a Mate in its container.
+contributor: a person, an agent on a laptop, or a Mate in its container.
 
 - **One list of checks.** A repository's gate runs every check its required CI jobs run for the
   files the change touches, from one list of checks.
 - **No step assumes its runner.** No step needs a particular machine, path, secret store, tool,
-  branch name or the board. A host's extra (a queue, a build pool, a RAM disk) is optional: without
+  or branch name. A host's extra (a queue, a build pool, a RAM disk) is optional: without
   it the step runs the same.
+- **CI may get faster, never thinner.** An optimisation of CI is proven by a comparison run before
+  it lands: identical artifacts, and still red on a broken commit.
 - **What a contributor provides is written down.** Every environment variable, checkout, tool,
   repository secret or variable a step needs is named in the repository's docs at that step, and
   a new requirement lands with its line.

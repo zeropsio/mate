@@ -10,8 +10,7 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   The summary reports the Vitest workers' user and system CPU time and the wall time; neither
   blocks, since on a shared runner both measure the runner (the same cases took 42 to 100 CPU-s
   on CI). A red case blocks. A wrong or flaky
-  case is retired forward: one commit, on a card naming
-  its id, deletes the case; it is never skipped or retried.
+  case is retired forward: one commit naming its id deletes the case; it is never skipped or retried.
 - `vp test run <file> -t <pattern>` (Vitest's `--testNamePattern`) takes a regular expression:
   escape a case title's `(`, `[` and `.`, or give only its id, as in `-t 'GA-WORDED-IDS:'`.
 - The gate (`scripts/gate-changed.ts`) and CI's required jobs run the same stage table. A ship's
@@ -22,8 +21,8 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   and the resource monitor's checks run only in CI on `main`, and the bench that broke one fixes it
   forward. The gate keeps no receipt and reuses no stage's verdict. Each stage's verdict and minutes go to `MATE_GATE_CHECKS_LOG` when it is set, with the CPU seconds witness replay measures (`MATE_GATE_CPU`). A part built to land with others as one whole runs `--item`: the sentence
   check, its touched files, the owner map, typecheck of its packages and T1's cases of the units its
-  diff reaches (`t1.ts units`); the whole's ship and CI run the rest. Before a board
-  builder's gate, the runner runs `--fix` and commits what it wrote: the formatter on the touched
+  diff reaches (`t1.ts units`); the whole's ship and CI run the rest. Before its gate, the landing
+  runs `--fix` and amends what it wrote into the branch's last commit: the formatter on the touched
   files. Sentences, lint findings and grown counts stay the builder's. The web build takes the switches of the `prod` setup in `zerops.yml`, including
   the service worker and the design harness, and fails if they are missing. CI runs its stages against
   a clean checkout.
