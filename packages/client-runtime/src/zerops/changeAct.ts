@@ -1,6 +1,5 @@
 import { listWords } from "@t3tools/shared/listWords";
 import type {
-  AcceptChangeWish,
   ChangeLink,
   ChangeRevisionPin,
   HqChange,
@@ -55,7 +54,7 @@ function reviewWrite(
         : {
             kind: "accept-revision" as const,
             ...described,
-            wish: (press === "accept" ? "change" : "merge") as AcceptChangeWish,
+            wish: press === "accept" ? ("change" as const) : ("merge" as const),
           };
     case "not-now":
       return version === undefined
@@ -135,23 +134,9 @@ export function changeReviewActions(
 }
 
 /**
- * Merge and release: HQ's offered Accept and merge with the wish `live`, at the same pin; none
- * where HQ offers no Accept and merge.
- */
-export function releaseActionOf(
-  actions: ReadonlyArray<ReviewAction>,
-): Extract<ReviewAction, { readonly write: unknown }> | undefined {
-  const merge = actions.find((action) => action.press === "accept-merge");
-  if (merge === undefined || !("write" in merge) || merge.write.kind !== "accept-revision")
-    return undefined;
-  const wish: AcceptChangeWish = "live";
-  return { press: "accept-merge", write: { ...merge.write, wish } };
-}
-
-/**
- * The reply head's three Accept writes (product.md, One draft), each only while HQ offers it and
- * its pin is the revision `revision` (`revisionKey`) the reply saved: Accept, Accept and merge,
- * and Merge and release.
+ * The reply head's two Accept writes (product.md, One draft), each only while HQ offers it and
+ * its pin is the revision `revision` (`revisionKey`) the reply saved: Accept, and Accept and
+ * merge. Release stays the project's own action: a head never publishes what others merge.
  */
 export function replyHeadActions(
   change: HqChange,
@@ -160,7 +145,6 @@ export function replyHeadActions(
 ): {
   readonly accept?: Extract<ReviewAction, { readonly write: unknown }>;
   readonly "accept-merge"?: Extract<ReviewAction, { readonly write: unknown }>;
-  readonly release?: Extract<ReviewAction, { readonly write: unknown }>;
 } {
   const actions = changeReviewActions(change, look);
   const pinned = (action: ReviewAction | undefined) => {
@@ -177,11 +161,9 @@ export function replyHeadActions(
   };
   const accept = pinned(actions.find((action) => action.press === "accept"));
   const merge = pinned(actions.find((action) => action.press === "accept-merge"));
-  const release = pinned(releaseActionOf(actions));
   return {
     ...(accept === undefined ? {} : { accept }),
     ...(merge === undefined ? {} : { "accept-merge": merge }),
-    ...(release === undefined ? {} : { release }),
   };
 }
 

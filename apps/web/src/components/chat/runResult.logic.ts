@@ -682,6 +682,8 @@ export interface ReplyHead {
   readonly saved: string | undefined;
   /** HQ's whole revision the reply saved (`revisionKey`); absent from an older zcp or a push. */
   readonly revision: string | undefined;
+  /** The Drafts HQ combined into it, as its card says them: accepting it accepts them too. */
+  readonly includes?: ReadonlyArray<number> | undefined;
 }
 
 /**
@@ -697,6 +699,16 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
     const row = changeRow(own, changes, outcome.workedMs);
     if (row?.change === undefined) return row === null ? [] : [row];
     if (facts.oneDraft !== true) return [row];
+    // The card's decision holds for both: a Draft its Mate is changing, held, or still checking
+    // keeps its card, so the head never offers Accept on a save that is being replaced.
+    const process = row.change.work.process;
+    if (
+      process?.at !== "draft" ||
+      process.changing === true ||
+      process.hold !== undefined ||
+      process.stageCheck !== undefined
+    )
+      return [row];
     const change = changes.reading.changes.find(({ number }) => number === own.number);
     const offer = change === undefined ? undefined : headOffer(change, changes.reading.userId);
     if (offer === undefined) return [row];
@@ -705,7 +717,15 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
         ? undefined
         : revisionKey(change.revision.heads, change.revision.text);
     const decides = own.revision !== undefined && own.revision === current;
-    const head: ReplyHead = { offer, decides, saved: own.head, revision: own.revision };
+    const head: ReplyHead = {
+      offer,
+      decides,
+      saved: own.head,
+      revision: own.revision,
+      ...(process.includes === undefined
+        ? {}
+        : { includes: process.includes.map(({ number }) => number) }),
+    };
     return [{ ...row, change: { ...row.change, head } }];
   });
 }

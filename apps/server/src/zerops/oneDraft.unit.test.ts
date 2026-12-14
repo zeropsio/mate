@@ -1,10 +1,13 @@
 import { expect, it } from "vite-plus/test";
 import { continueLine, oneDraftWhere } from "./oneDraft.ts";
 
-// witness: apps/server/src/zerops/oneDraft.ts | open no new Draft → open a new Draft
-it("RH-ONEDRAFTLINE: One draft's line names the branch to go on with and says to open no new Draft; breaks: the agent reads it as leave to open another Draft", () => {
-  expect(continueLine(["feat-x"])).toContain("branch feat-x");
-  expect(continueLine(["feat-x"])).toContain("open no new Draft");
+// witness: apps/server/src/zerops/oneDraft.ts |   branches.length === 1 →   branches.length >= 1
+it("RH-ONEDRAFTLINE: One draft's line continues only the conversation's one open Draft and leaves an ask aimed elsewhere or meant separately its own Draft; with several open it has the agent ask which by title; breaks: the agent mixes a separate ask into the open Draft, or picks the first of several branches unasked", () => {
+  expect(continueLine(["feat-x"])).toContain("on branch feat-x");
+  expect(continueLine(["feat-x"])).toContain('says "separately"');
+  expect(continueLine(["feat-x"])).not.toContain("open no new Draft");
+  expect(continueLine(["feat-x", "feat-y"])).toContain("ask the person which");
+  expect(continueLine(["feat-x", "feat-y"])).not.toContain("acquire branch=");
 });
 
 // witness: apps/server/src/zerops/oneDraft.ts | never say what to try → say what to try

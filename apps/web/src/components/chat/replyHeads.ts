@@ -65,7 +65,7 @@ export function useReplyOwnDrafts(
   );
 }
 
-export type ReplyHeadChoice = "accept" | "accept-merge" | "release";
+export type ReplyHeadChoice = "accept" | "accept-merge";
 
 /** The conversation a reply stands in: Try opens its Draft beside it. */
 export type ReplyConversation = Parameters<typeof openSiteInPanel>[0];
@@ -104,7 +104,7 @@ export function useReplyHeadDraft(
     };
   }, [addresses, detail, head.revision, work]);
   const pinned = (choice: ReplyHeadChoice) => (head.decides ? reviewed?.offers[choice] : undefined);
-  const choices = (["accept", "accept-merge", "release"] as const).filter(
+  const choices = (["accept", "accept-merge"] as const).filter(
     (choice) => pinned(choice) !== undefined,
   );
   const first = head.offer === "merge" ? "accept-merge" : "accept";

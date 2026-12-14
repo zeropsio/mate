@@ -423,3 +423,49 @@ it("CS-ONEDRAFT-HEAD: Under a One draft Mate the author's ready Draft rides its 
     older: head(true, revisionKey(revision.heads, "earlier")).map(({ decides }) => decides),
   }).toEqual({ stepByStep: [], current: [["accept", true]], older: [false] });
 });
+
+// witness: apps/web/src/components/chat/runResult.logic.ts |       process.changing === true || →       process.changing === false ||
+it("CS-ONEDRAFT-HEADCARD: Under One draft a Draft its Mate is changing keeps its card, so no head offers Accept on the save being replaced, and a combined Draft's head says what it includes beside the press; breaks: Accept on a reply head merges the previous save while the card says the Mate is editing, or merges the Drafts combined into it unseen", () => {
+  const revision = {
+    heads: { web: "c".repeat(40) },
+    text: "phone polish",
+    state: "ready" as const,
+  };
+  const record = {
+    ...navigationStandingLiteral(25, "Phone polish", standingLiterals.readyAcceptFirst),
+    holds: [{ number: 21, admitted: "combined" as const }],
+    authorUserId: "ada",
+    revision,
+  };
+  const read = handedOf([record], [{ ...changeDetailLiteral(record), revision }]);
+  const saved = revisionKey(revision.heads, revision.text);
+  const rows = (atWork: boolean) =>
+    resultRows(
+      {
+        live: [],
+        created: [],
+        notDone: [],
+        planLeft: [],
+        changes: [],
+        activity: [],
+        later: { services: [], tasks: [], pages: [], views: [], files: [], answered: false },
+        cards: [{ number: 25, revision: saved }],
+      } as unknown as OutcomeModel,
+      {
+        changes: {
+          ...read,
+          reading: {
+            ...read.reading,
+            changes: read.reading.changes.map((change) =>
+              atWork ? { ...change, atWork: true as const } : change,
+            ),
+          },
+        },
+        oneDraft: true as const,
+      },
+    ).flatMap((row) => (row.change === undefined ? [] : [row.change.head ?? "card"]));
+  expect({ idle: rows(false), editing: rows(true) }).toEqual({
+    idle: [expect.objectContaining({ decides: true, includes: [21] })],
+    editing: ["card"],
+  });
+});

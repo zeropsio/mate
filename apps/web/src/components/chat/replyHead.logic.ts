@@ -15,16 +15,9 @@ export const REPLY_HEAD_WORDS = {
     menu: "Accept and merge",
     tip: (number: number) => `Merges #${String(number)} into main once its check passes.`,
   },
-  release: {
-    label: "Merge and release…",
-    short: "Release…",
-    menu: "Merge and release…",
-    tip: (number: number) => `Merges #${String(number)}, then releases everything merged by then.`,
-    title: (number: number) => `Merge and release #${String(number)}?`,
-    description: (number: number) =>
-      `This merges #${String(number)}, then releases everything merged by then to Production.`,
-    confirm: "Merge and release",
-  },
+  /** Beside the press, as the card says it: accepting this Draft accepts these too. */
+  includes: (numbers: ReadonlyArray<number>) =>
+    `Includes ${numbers.map((number) => `#${String(number)}`).join(", ")}`,
 } as const;
 
 /** #N's tooltip on the head: the commit this reply saved, short; none where zcp named none. */

@@ -93,9 +93,11 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
 
 A Mate's **Drafts** setting (its How it works, `ServerSettings.drafts`) chooses between **Step by
 step**, the default and exactly the stream below this section, and **One draft**. One draft changes
-two things only: an ask of a conversation that holds a Draft's branch is told to go on there and
-open no new Draft (one line in its `<zerops-where>`; a task's run and its chapter never hear it, so a
-task opens its own), and the stream draws the Draft as below. Nothing detects same or different
+two things only: an ask of a conversation with one open Draft goes on with it, unless it says
+"separately", asks for something unrelated or is aimed at another Draft, which get a Draft of their
+own; with several open and no target named the Mate asks which, by title (one line in its
+`<zerops-where>`; a task's run and its chapter never hear it, so a task opens its own), and the
+stream draws the Draft as below. Nothing detects same or different
 work, nothing refuses or guards, HQ's change model, offers and Mode stay as they are, and a second
 Draft the Mate opens anyway shows as usual.
 
@@ -104,8 +106,12 @@ Draft the Mate opens anyway shows as usual.
   saved), and on the right **▷ Try** and **Accept ▾**. Try opens the Draft's dev copy in the side
   panel's browser beside the chat; nothing starts a Preview by itself. Accept's main press is HQ's
   first offer (HQ orders Accept and Accept and merge by the reader's Mode); ▾ holds Accept for
-  review, Accept and merge, and Merge and release…, which asks first: it merges #N, then releases
-  everything merged by then.
+  review and Accept and merge. Release stays the project's own action: a head never publishes what
+  others merged meanwhile. A Draft HQ combined others into says **Includes #M** beside the press,
+  as its card does; why a press is held, or what HQ answered it, is said beside it at every width.
+- **The card decides first.** While its Mate is changing the Draft, a hold stands on it or its
+  stage check runs, the card under the turn draws it (the Mate is editing it), and no head offers
+  Accept on the save being replaced.
 - **Accept decides the save it stands on.** Accept stands on the head only while HQ's current
   revision of the Draft is the one this reply saved. After a newer save elsewhere the head keeps #N
   and Try, and Accept is in the card under the turn.

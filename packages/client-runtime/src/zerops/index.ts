@@ -451,7 +451,6 @@ export {
   baseRepairWords,
   repairRelated,
   changeReviewActions,
-  releaseActionOf,
   replyHeadActions,
   changeReviewReceipt,
   reviewChangeVersion,

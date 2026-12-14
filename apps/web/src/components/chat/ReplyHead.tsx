@@ -3,7 +3,6 @@
  * Try and Accept ▾ beside its number; what it reads and presses is `useReplyHeadDraft`'s.
  */
 import { ChevronDownIcon, PlayIcon } from "lucide-react";
-import { useState } from "react";
 
 import { Group } from "~/components/ui/group";
 import {
@@ -15,7 +14,6 @@ import {
   MenuTrigger,
 } from "~/components/ui/menu";
 import { useReplyHeadDraft, type HeadedDraft, type ReplyConversation } from "./replyHeads";
-import { ConfirmDialog } from "../ConfirmDialog";
 import { Button } from "../ui/button";
 import { Text } from "../ui/text";
 import { REPLY_HEAD_WORDS } from "./replyHead.logic";
@@ -31,26 +29,31 @@ export function ReplyHeadDraft({
   readonly conversation: ReplyConversation | null | undefined;
 }) {
   const read = useReplyHeadDraft({ appId, number, head, conversation });
-  const [confirming, setConfirming] = useState(false);
   const { tryIt, lead, choices, held } = read;
-  const send = (choice: (typeof choices)[number]) =>
-    choice === "release" ? setConfirming(true) : read.press(choice);
-  const said = read.said === undefined ? undefined : { line: read.said };
+  // Why a press is held, else what HQ answered it: said at every width, a phone included.
+  const note = held ?? read.said;
   return (
-    <span className="inline-flex min-w-0 items-center gap-1" data-reply-head={number}>
+    <span
+      className="inline-flex min-w-0 flex-wrap items-center justify-end gap-1"
+      data-reply-head={number}
+    >
       {tryIt === undefined ? null : (
         <Button data-reply-try="" onClick={tryIt} size="xs" variant="ghost">
           <PlayIcon />
           {REPLY_HEAD_WORDS.try}
         </Button>
       )}
+      {lead === undefined || head.includes === undefined ? null : (
+        <Text data-reply-includes="" variant="note">
+          {REPLY_HEAD_WORDS.includes(head.includes)}
+        </Text>
+      )}
       {lead === undefined ? null : (
         <Group data-reply-accept={lead}>
           <Button
             disabled={held !== undefined}
-            onClick={() => send(lead)}
+            onClick={() => read.press(lead)}
             size="xs"
-            title={held}
             variant="primary"
           >
             <span className="sm:hidden">{REPLY_HEAD_WORDS[lead].short}</span>
@@ -77,7 +80,7 @@ export function ReplyHeadDraft({
                     className="items-start"
                     data-accept-choice={choice}
                     key={choice}
-                    onClick={() => send(choice)}
+                    onClick={() => read.press(choice)}
                   >
                     <span className="grid min-w-0 flex-1 gap-0.5">
                       <span className="font-medium">{REPLY_HEAD_WORDS[choice].menu}</span>
@@ -90,20 +93,11 @@ export function ReplyHeadDraft({
           </Menu>
         </Group>
       )}
-      {said === undefined ? null : (
-        <Text className="max-sm:hidden" data-reply-said="" variant="note">
-          {said.line}
+      {note === undefined ? null : (
+        <Text className="max-sm:basis-full max-sm:text-right" data-reply-said="" variant="note">
+          {note}
         </Text>
       )}
-      <ConfirmDialog
-        confirm={REPLY_HEAD_WORDS.release.confirm}
-        description={REPLY_HEAD_WORDS.release.description(number)}
-        onConfirm={() => read.press("release")}
-        onOpenChange={setConfirming}
-        open={confirming}
-        title={REPLY_HEAD_WORDS.release.title(number)}
-        tone="primary"
-      />
     </span>
   );
 }

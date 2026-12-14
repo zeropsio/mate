@@ -222,14 +222,18 @@ const askAdmission = (b: StepBuilder, run: RunRecord): void => {
 
 /**
  * What a run's where read is asked with: the conversation's leases and, outside a task and its
- * chapter, the Draft branches they hold, which One draft tells the agent to go on with.
+ * chapter, the Draft branches they hold, which One draft offers the agent to go on with. A message
+ * aimed at a Draft names its own target: no branch is offered beside it.
  */
 const whereAsk = (state: ConversationState, run: RunRecord) => {
   const leases = state.leases.map(({ lease }) => lease.alias);
   const inTask = run.principal.kind === "task" || chapterTask(state, run) !== null;
-  const continues = inTask
-    ? []
-    : state.leases.flatMap(({ lease }) => (lease.branch === null ? [] : [lease.branch]));
+  const from = run.personBody?.from;
+  const aimed = from?.kind === "aimed" && from.about !== undefined;
+  const continues =
+    inTask || aimed
+      ? []
+      : state.leases.flatMap(({ lease }) => (lease.branch === null ? [] : [lease.branch]));
   return continues.length === 0 ? { leases } : { leases, continues };
 };
 
