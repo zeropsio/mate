@@ -76,3 +76,89 @@ it("ZV210: A page a run publishes again under its title shows once, as its newes
     "call-3",
   ]);
 });
+
+/**
+ * The page's own first script (`PAGE_BOOTSTRAP`) run against a document holding `decodes.length`
+ * pictures, each decoding when its promise settles: what it says to its wrapper, and the steps a
+ * browser takes as the page loads.
+ */
+function bootstrapRun(decodes: ReadonlyArray<Promise<void>>) {
+  const script = /<script>([\s\S]*?)<\/script>/.exec(
+    innerDocumentOf(pageDocument("", theme))!,
+  )![1]!;
+  const said: Array<{ kind?: unknown; height?: unknown }> = [];
+  const on = new Map<string, Array<() => void>>();
+  const listen = (type: string, listener: () => void) =>
+    on.set(type, [...(on.get(type) ?? []), listener]);
+  let frames: Array<() => void> = [];
+  let resized = () => {};
+  const root = {
+    nodeType: 1,
+    getBoundingClientRect: () => ({ height: 900 }),
+    matches: () => false,
+    querySelectorAll: () => [],
+  };
+  const scope = {
+    window: { parent: { postMessage: (message: string) => said.push(JSON.parse(message)) } },
+    document: {
+      documentElement: root,
+      body: { scrollHeight: 900 },
+      images: decodes.map((decoded) => ({ decoded })),
+      fonts: { ready: Promise.resolve() },
+      getElementById: () => null,
+      addEventListener: listen,
+    },
+    HTMLImageElement: {
+      prototype: {
+        decode(this: { decoded: Promise<void> }) {
+          return this.decoded;
+        },
+      },
+    },
+    MutationObserver: class {
+      observe() {}
+    },
+    ResizeObserver: class {
+      constructor(callback: () => void) {
+        resized = callback;
+      }
+      observe() {}
+    },
+    innerHeight: 600,
+    addEventListener: listen,
+    setTimeout: () => 0,
+    requestAnimationFrame: (frame: () => void) => frames.push(frame),
+  };
+  // The page's script reads the browser's globals; here they are the scope's.
+  new Function("scope", `with (scope) { ${script} }`)(scope);
+  const fire = (type: string) => on.get(type)?.forEach((listener) => listener());
+  const settle = async () => {
+    for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+    const due = frames;
+    frames = [];
+    due.forEach((frame) => frame());
+  };
+  return { said, fire, resized: () => resized(), settle };
+}
+
+// witness: packages/client-runtime/src/zerops/publishedPage.ts | if(!v||!loaded)return; → if(!v)return;
+it("ZV-PAGE-SETTLES: A published page says its height only once it has loaded and every picture in it has decoded, never while its pictures arrive; breaks: the page's frame follows each picture as it decodes, and the conversation under it moves with every one", async () => {
+  let decodeFirst = () => {};
+  let decodeSecond = () => {};
+  const run = bootstrapRun([
+    new Promise<void>((resolve) => (decodeFirst = resolve)),
+    new Promise<void>((resolve) => (decodeSecond = resolve)),
+  ]);
+  run.fire("DOMContentLoaded");
+  run.resized();
+  run.fire("load");
+  decodeFirst();
+  await run.settle();
+  run.resized();
+  expect(run.said.filter((message) => message.kind === "height")).toEqual([]);
+  decodeSecond();
+  await run.settle();
+  expect(run.said.filter((message) => message.kind === "height")).toEqual([
+    { mate: "page", kind: "height", height: 900, viewport: 600 },
+  ]);
+});

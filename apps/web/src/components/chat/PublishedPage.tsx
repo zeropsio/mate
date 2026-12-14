@@ -194,7 +194,7 @@ export function PublishedPageFrame(props: PublishedPageFrameProps) {
     if (view !== null) observer.observe(view);
     return () => observer.disconnect();
   }, []);
-  // The page's height once it holds still after it loads is what a later view stands at: once per
+  // The page's height once it holds still after it settles is what a later view stands at: once per
   // frame and width, never what the person's clicks in it made of it later.
   const reportedAt = useRef<number | null>(null);
   const measured = useEffectEvent((at: number, tall: number) => {
@@ -227,15 +227,12 @@ export function PublishedPageFrame(props: PublishedPageFrameProps) {
     : width === null
       ? pageFirstDrawHeight(heights)
       : pageFitStand({ fit, heights, width, screen });
-  // The page spoke: its frame's height is decided for now, its own or the one recorded for it,
-  // which it keeps until the page has loaded (`pageFitHeard`).
+  // The page spoke, once settled (`PAGE_BOOTSTRAP`): until then its frame stands where it stood.
   const [spoke, setSpoke] = useState(false);
-  const heard = useEffectEvent(
-    (said: { height: number; viewport: number | null; loaded: boolean }) => {
-      setSpoke(true);
-      if (height !== null) setFit((held) => pageFitHeard(held, said, height, heights.length > 0));
-    },
-  );
+  const heard = useEffectEvent((said: { height: number; viewport: number | null }) => {
+    setSpoke(true);
+    if (height !== null) setFit((held) => pageFitHeard(held, said, height));
+  });
 
   useEffect(() => {
     const listen = (event: MessageEvent) => {

@@ -135,8 +135,8 @@ function themeRule(theme: PageTheme): string {
 }
 
 /**
- * The longest a page is waited for to load before what it says is taken as its height: a picture
- * that never arrives holds its load for good.
+ * The longest a page is waited for to settle before it says its height anyway: a picture that
+ * never arrives holds its load for good, and one that never decodes its decoding.
  */
 const PAGE_LOAD_BOUND_MS = 8000;
 
@@ -146,12 +146,17 @@ const PAGE_LOAD_BOUND_MS = 8000;
  * with its viewport always hears back (`pageFitHeard`) — never before it has a viewport: a frame
  * its wrapper has not laid out yet is no viewport tall, and the page said a height of nothing
  * there, which took its frame down to a line from the height it stood at (2,014 px to 48, the
- * owner 2026-11-11) — and whether the page has loaded: its pictures and fonts in, or
- * `PAGE_LOAD_BOUND_MS` gone by without that (`pageFitHeard`) — and
- * hands a link the person clicked (http and https only) to the conversation, and takes the
- * conversation's colours and its screen when they change. Every function it needs is captured
- * first, and its messages are JSON strings of literals: a page's own script can neither replace
- * what it calls nor reach into what it says through a prototype.
+ * owner 2026-11-11) — and never before the page has settled: loaded, every picture in it decoded
+ * and its fonts ready, or `PAGE_LOAD_BOUND_MS` gone by without that. Until then the frame stands
+ * where it stood. A page's pictures arrive one by one, each pushing what is under it down, and the
+ * frame followed each (a gallery of screenshots grew in five steps of 300 to 1,000 px under the
+ * reader's eye, the owner 2026-12-14: "the images inside load async"). A picture the page asks to
+ * load lazily loads at once: the page carries it already, and a lazy one loaded only as the
+ * conversation scrolled to it, growing the page after it settled. It also hands a link the person
+ * clicked (http and https only) to the conversation, and takes the conversation's colours and its
+ * screen when they change. Every function it needs is captured first, and its messages are JSON
+ * strings of literals: a page's own script can neither replace what it calls nor reach into what
+ * it says through a prototype.
  *
  * It also pins the page's viewport units to a screen of the conversation (`pageScreenHeight`), as
  * the page's styles arrive and change: `vh` and its kin in every rule and `style` attribute, and
@@ -165,7 +170,8 @@ const PAGE_LOAD_BOUND_MS = 8000;
  */
 const PAGE_BOOTSTRAP = `(function(){
 var host=window.parent,send=host.postMessage.bind(host),stringify=JSON.stringify,parse=JSON.parse;
-var root=document.documentElement,last=-1,lastView=-1,loaded=false;
+var root=document.documentElement,last=-1,lastView=-1,loaded=false,all=Promise.all.bind(Promise);
+var decode=HTMLImageElement.prototype.decode,fonts=document.fonts;
 var themeStyle=document.getElementById("mate-page-theme"),screenStyle=document.getElementById("mate-page-screen");
 var units=/url\\([^)]*\\)|"(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*'|(^|[^\\w.-])(-?(?:\\d*\\.)?\\d+)([sld]?)(vh|vb|vmin|vmax)(?![\\w-])/gi;
 var shares=/(^|[^\\w.-])(-?(?:\\d*\\.)?\\d+)%/g;
@@ -181,21 +187,26 @@ if(r.selectorText)try{onRoot=root.matches(r.selectorText)}catch(_){}
 if(r.style)pin(r.style,onRoot);if(r.cssRules)pinRules(r.cssRules);}};
 var pinSheet=function(el){if(el===themeStyle||el===screenStyle||!el.sheet)return;var rules;
 try{rules=el.sheet.cssRules}catch(_){return}pinRules(rules);};
-var pinElement=function(el){if(el.tagName==="STYLE")pinSheet(el);if(el.style&&el.hasAttribute("style"))pin(el.style,el===root);};
-var pinTree=function(n){if(n.nodeType!==1)return;pinElement(n);var all=n.querySelectorAll("style,[style]");
-for(var i=0;i<all.length;i++)pinElement(all[i]);};
+var pinElement=function(el){if(el.tagName==="STYLE")pinSheet(el);if(el.style&&el.hasAttribute("style"))pin(el.style,el===root);
+if(el.tagName==="IMG"&&el.getAttribute("loading")==="lazy")el.setAttribute("loading","eager");};
+var pinTree=function(n){if(n.nodeType!==1)return;pinElement(n);var found=n.querySelectorAll("style,[style],img[loading]");
+for(var i=0;i<found.length;i++)pinElement(found[i]);};
 new MutationObserver(function(records){for(var i=0;i<records.length;i++){var r=records[i];
 if(r.type==="attributes"){pinElement(r.target);continue;}
 var t=r.type==="characterData"?r.target.parentNode:r.target;if(t&&t.tagName==="STYLE")pinSheet(t);
 for(var j=0;j<r.addedNodes.length;j++)pinTree(r.addedNodes[j]);}})
 .observe(root,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["style"]});
-var measure=function(){var b=document.body,v=innerHeight;if(!v)return;
+var measure=function(){var b=document.body,v=innerHeight;if(!v||!loaded)return;
 var h=Math.ceil(Math.max(root.getBoundingClientRect().height,b?b.scrollHeight:0));
-if(h!==last||v!==lastView){last=h;lastView=v;send(stringify({mate:"page",kind:"height",height:h,viewport:v,loaded:loaded}),"*");}};
-var done=function(){if(loaded)return;loaded=true;last=-1;measure();};
+if(h!==last||v!==lastView){last=h;lastView=v;send(stringify({mate:"page",kind:"height",height:h,viewport:v}),"*");}};
+var done=function(){if(loaded)return;loaded=true;measure();};
+var settle=function(){var waits=[],images=document.images,i;
+for(i=0;i<images.length;i++)waits.push(decode.call(images[i]).then(null,function(){}));
+if(fonts&&fonts.ready)waits.push(fonts.ready.then(null,function(){}));
+all(waits).then(function(){requestAnimationFrame(done);});};
 var ro=new ResizeObserver(measure);ro.observe(root);addEventListener("resize",function(){requestAnimationFrame(measure);});
-document.addEventListener("DOMContentLoaded",function(){pinTree(root);if(document.body)ro.observe(document.body);measure();});
-addEventListener("load",done);setTimeout(done,${PAGE_LOAD_BOUND_MS});
+document.addEventListener("DOMContentLoaded",function(){pinTree(root);if(document.body)ro.observe(document.body);});
+addEventListener("load",settle);setTimeout(done,${PAGE_LOAD_BOUND_MS});
 document.addEventListener("click",function(e){if(!e.isTrusted||e.defaultPrevented)return;
 var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a)return;
 var u;try{u=new URL(a.getAttribute("href"),document.baseURI)}catch(_){return}
@@ -290,7 +301,7 @@ frame.contentWindow.postMessage(stringify({mate:"page-theme",rule:d.rule}),"*");
 else if(d.mate==="page-screen"&&typeof d.height==="number"&&!gone&&frame.contentWindow)
 frame.contentWindow.postMessage(stringify({mate:"page-screen",height:d.height}),"*");return;}
 if(gone||e.source!==frame.contentWindow||d.mate!=="page")return;
-if(d.kind==="height"&&typeof d.height==="number")send({mate:"page",kind:"height",height:d.height,viewport:typeof d.viewport==="number"?d.viewport:null,loaded:d.loaded===true});
+if(d.kind==="height"&&typeof d.height==="number")send({mate:"page",kind:"height",height:d.height,viewport:typeof d.viewport==="number"?d.viewport:null});
 else if(d.kind==="open"&&typeof d.url==="string")send({mate:"page",kind:"open",url:d.url});},true);
 })();`;
 }
@@ -333,16 +344,11 @@ export function innerDocumentOf(document: string): string | null {
 }
 
 /**
- * What a page said to the conversation: its height, the viewport it was laid out in (null from a
- * page that says none) and whether it has loaded; a link the person clicked; its leaving.
+ * What a page said to the conversation: its height once settled, with the viewport it was laid out
+ * in (null from a page that says none); a link the person clicked; its leaving.
  */
 type PageMessage =
-  | {
-      readonly kind: "height";
-      readonly height: number;
-      readonly viewport: number | null;
-      readonly loaded: boolean;
-    }
+  | { readonly kind: "height"; readonly height: number; readonly viewport: number | null }
   | { readonly kind: "open"; readonly url: string }
   | { readonly kind: "left" };
 
@@ -362,7 +368,6 @@ export function readPageMessage(
     kind?: unknown;
     height?: unknown;
     viewport?: unknown;
-    loaded?: unknown;
     url?: unknown;
     token?: unknown;
   };
@@ -384,7 +389,6 @@ export function readPageMessage(
             typeof message.viewport === "number" && Number.isFinite(message.viewport)
               ? Math.max(0, Math.round(message.viewport))
               : null,
-          loaded: message.loaded === true,
         }
       : null;
   if (message.kind === "open" && typeof message.url === "string") {
@@ -481,25 +485,15 @@ export function pageFitReaches(fit: PageFit): boolean {
  * only fills the viewport it was given (`min-height: 100vh` over content shorter than it), at the
  * height it said before. One that grows by half or more is asked once more, its viewport back at
  * the frame: it grows with its viewport only when it comes back down to where it stood. A page
- * whose content was still arriving grew on its own, and stood a screen tall with all of it
- * scrolling inside (8,660 px in 800, a page building its sections as it loads): it is asked again
- * from where it stands while it loads, and stands at its own height once it has loaded.
- *
- * Until its page has loaded, a frame standing at a height known for the page — recorded for it
- * (`recorded`), or said by it before — keeps that height, and the page's height once loaded is
- * taken: loading, a page says a height short of its pictures and grows as each arrives, and the
- * frame went down to the first word and back up under the person's eye (5,138 px down, then the
- * conversation crawling after it for seconds, the owner 2026-11-15).
+ * says its height only once it has settled (`PAGE_BOOTSTRAP`): one that grows after that — a
+ * switch in it pressed — is followed, never asked again.
  */
 export function pageFitHeard(
   fit: PageFit,
-  said: { readonly height: number; readonly viewport: number | null; readonly loaded?: boolean },
+  said: { readonly height: number; readonly viewport: number | null },
   standing: number,
-  recorded = false,
 ): PageFit {
   if (fit.sizedBy === "viewport") return fit;
-  if (said.loaded === false && fit.asking === null && (recorded || fit.content !== null))
-    return fit;
   if (fit.asking !== null && !fit.grew) {
     // A height said before the viewport reached past the frame answers nothing yet.
     if (said.viewport === null || Math.abs(said.viewport - (standing + PAGE_PROBE)) > 1) return fit;
@@ -513,9 +507,7 @@ export function pageFitHeard(
     if (said.viewport === null || Math.abs(said.viewport - standing) > 1) return fit;
     if (said.height <= fit.asking + 1)
       return { content: null, sizedBy: "viewport", asking: null, grew: false };
-    return said.loaded === false
-      ? { ...fit, asking: said.height, grew: false }
-      : contentFit(said.height);
+    return contentFit(said.height);
   }
   if (said.height > standing && fit.sizedBy === null && said.viewport !== null)
     return { ...fit, asking: said.height };
