@@ -80,6 +80,12 @@ compatibility boundary.
   `strained`. A partial sample with no observed strain yields `unknown`, and four quiet readings
   yield `ok`. Unread files and failed watches are named in `unavailable`.
 
+A crew run owns the pieces made while it runs. A run that ends unfinished drops those still
+proposed or queued, so the next run starts with only its own plan. A started one stays its
+builder's open work for the person: a built one waits for their Accept, one stopped mid-way goes on
+once they start a run again. The lead's plan never has a piece wait on an earlier run's piece that
+is not in the code.
+
 The crew owns the record of what its lead landed. Its end receipt names one Draft per integration
 host once each branch head contains the piece's landings on that host. A run in no Draft lands on
 a dev service's checked-out main, which nothing may push; before it reports, the crew pushes that

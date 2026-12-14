@@ -18,6 +18,7 @@ import type { CrewToolCall } from "./command.ts";
 import {
   appAddressOf,
   copyWriting,
+  earlierRunsOpenPiece,
   leadAnswered,
   leadReviews,
   openTaskOf,
@@ -306,6 +307,10 @@ const reviewsOf = (task: CrewProposedTask): string | undefined =>
     ? undefined
     : task.reviews;
 
+/** Why a piece of this plan may not wait on an earlier run's piece that is not in the code. */
+const earlierRunWords = (number: number): string =>
+  `#${number} is an earlier run's piece and isn't in the code: plan what it still needs in this run.`;
+
 /** `crew_propose`: pieces into the crew's plan, proposed for the person's Start or queued in a run. */
 const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
   const board = tasksInOrder(b.state);
@@ -330,6 +335,12 @@ const propose = (b: Builder, plan: ReadonlyArray<CrewProposedTask>): void => {
       ...unknown.map(
         (ref) => `${task.title}: no piece "${ref}" in this proposal or the crew's plan`,
       ),
+      ...(task.dependsOn ?? []).flatMap((ref) => {
+        const earlier = board.find((row) => `#${row.number}` === ref.trim());
+        return earlier !== undefined && earlierRunsOpenPiece(b.state, earlier)
+          ? [`${task.title}: ${earlierRunWords(earlier.number)}`]
+          : [];
+      }),
       // Only a review names the writer whose app its reader opens: the lead says whether it is one.
       ...(owner?.kind === "reader" && task.reviews === undefined
         ? [
@@ -473,6 +484,7 @@ const edit = (b: Builder, input: CrewEditInput): void => {
   for (const number of new Set(input.dependsOn ?? [])) {
     const on = tasksInOrder(b.state).find((row) => row.number === number);
     if (on === undefined) return replyError(b, `There is no #${number} in the crew's plan.`);
+    if (earlierRunsOpenPiece(b.state, on)) return replyError(b, earlierRunWords(number));
     if (waitsOn(b.state, on.id, task.id)) {
       return replyError(b, `#${number} waits on #${task.number}: it can't also go first.`);
     }

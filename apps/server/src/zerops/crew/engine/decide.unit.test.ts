@@ -3567,6 +3567,20 @@ it("CD137: The lead changes what a piece it planned waits for until the piece st
   expect([looped, starting(2), starting(3), w.reply()?.isError]).toEqual([true, false, true, true]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |     if (task.runId !== run.id || (task.state !== "proposed" && task.state !== "queued")) continue; →     if (task.runId !== run.id || task.state !== "proposed") continue;
+it("CD-RUNOWNS: A stopped run drops the pieces it made that never started, so the next run starts with only its own plan, while its builder's started piece stays its open work; the next run's plan may not wait on that piece; breaks: a stopped run's queued pieces start in the next run, one waiting on a piece the person dropped, and the new run's card counts work it never planned", () => {
+  const w = leadPlans({ title: "Line C" }, { title: "Line D", dependsOn: ["Line C"] });
+  w.press({ _tag: "stop", runId: w.state.run!.id }, PERSON);
+  const stopped = [w.task(1).state, w.task(2).state, w.task(3).state];
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  w.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "backend", title: "Line E", brief: "Line E.", dependsOn: ["#1"] }],
+  });
+  expect([...stopped, w.reply()?.isError]).toEqual(["working", "discarded", "discarded", true]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | sendTurn(b, member, sent, member.active.principal, "message", open.id, [], member.active.runId); → sendTurn(b, member, sent, member.active.principal, "message", open.id, [], undefined);
 it("CD138: The lead's message reaches a crewmate on its open piece, into the turn it is running or as the next turn of a built piece, which stays waiting for its Accept; a crewmate with no open piece is refused; breaks: the lead reaches a builder only by asking the person to pass a note, or its note reopens a built piece", () => {
   const w = leadPlans();

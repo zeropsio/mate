@@ -10,6 +10,7 @@
  */
 import {
   CREW_FINISHED_TASK_STATES,
+  CREW_NO_CODE_TASK_STATES,
   crewIdOfOwner,
   type ChatAttachment,
   type ConversationId,
@@ -995,6 +996,16 @@ export const leadOf = (state: CrewState): MemberRecord | undefined =>
 
 export const runningRun = (state: CrewState): RunRecord | undefined =>
   state.run?.state === "running" ? state.run : undefined;
+
+/**
+ * A piece of an earlier run not in the code: a piece made now never waits on it, since what becomes
+ * of it is its own run's end, never this run's plan.
+ */
+export const earlierRunsOpenPiece = (state: CrewState, task: TaskRecord): boolean =>
+  task.runId !== null &&
+  task.runId !== (runningRun(state)?.id ?? null) &&
+  task.state !== "landed" &&
+  !CREW_NO_CODE_TASK_STATES.has(task.state);
 
 /** A run is on: running or paused. */
 export const runOn = (state: CrewState): RunRecord | undefined =>

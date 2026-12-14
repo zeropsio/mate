@@ -87,6 +87,7 @@ import {
   userOf,
   crewAs,
   dispatchPrincipal,
+  step,
   stopApp,
 } from "./decide.step.ts";
 import {
@@ -1496,8 +1497,22 @@ export const stopRun = (b: Builder, runId: string, why?: RunStopWhy): void => {
   for (const member of membersInOrder(b.state)) {
     if (member.kind === "writer" && member.crewPort !== null) stopApp(b, member);
   }
+  // Its report still names what it dropped among what did not land.
   const tasks = pieceTasks(b.state, run);
+  dropUnstarted(b, run);
   reportRun(b, run, tasks, decidePieceEnd(tasks, [], true), "stopped", why);
+};
+
+/**
+ * A run owns the pieces made while it ran: one that ends unfinished drops those still proposed or
+ * queued, a first turn on its way included, so no later run takes them up and none holds a built
+ * piece's Accept for its review. A started piece stays its builder's open work.
+ */
+const dropUnstarted = (b: Builder, run: RunRecord): void => {
+  for (const task of tasksInOrder(b.state)) {
+    if (task.runId !== run.id || (task.state !== "proposed" && task.state !== "queued")) continue;
+    step(b, task, { type: "discard" }, { cantStart: null, starting: null });
+  }
 };
 
 /** The run owns the tasks it made and the work it landed from an earlier run. */
@@ -1536,7 +1551,11 @@ const pieceOf = (state: CrewState, run: RunRecord, task: TaskRecord): PieceTask 
   ) {
     return { kind: "read-only" };
   }
-  const copy = member?.lane != null && member.lane.state !== "missing" ? member.displayName : null;
+  // A piece that never started holds nothing in its crewmate's copy.
+  const copy =
+    task.started && member?.lane != null && member.lane.state !== "missing"
+      ? member.displayName
+      : null;
   const waitsToLand =
     task.landAs !== null ||
     state.heldLandings[task.id] !== undefined ||
