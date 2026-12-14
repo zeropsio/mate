@@ -8,9 +8,10 @@
  * (`.crew/<crew>-<handle>`) and never spell `/var/www`.
  *
  * - **Verified hosts only.** A host resolves to a repository whose project and
- *   service ids were verified; the ids are re-checked in the same remote shell
- *   (`identityGuard`) before anything runs, so a reused hostname never
- *   receives a crew write.
+ *   service ids were verified; one mounted but not yet verified (every host
+ *   after a restart) is observed first, as the git spawner does. The ids are
+ *   re-checked in the same remote shell (`identityGuard`) before anything
+ *   runs, so a reused hostname never receives a crew write.
  * - **Bounded.** The remote side runs under `timeout -k`, the local ssh under
  *   a slightly longer one; at most {@link MAX_CREW_SESSIONS_PER_HOST} crew
  *   sessions per host at a time, beside the git spawner's own pool.
@@ -32,8 +33,16 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
 import * as ProcessRunner from "../../processRunner.ts";
-import { ZeropsRepositorySource, type ZeropsRepository } from "../ZeropsRepositorySource.ts";
+import {
+  ZeropsRepositorySource,
+  type ZeropsRepositories,
+  type ZeropsRepository,
+} from "../ZeropsRepositorySource.ts";
 import { identityGuard, shellQuote, sshArguments } from "../ZeropsWorkspaceAccess.ts";
+import {
+  ZeropsWorkspaceObserver,
+  type ZeropsWorkspaceObservation,
+} from "../ZeropsWorkspaceObserver.ts";
 import { laneDirectory, type CrewSeat } from "./crewLanes.ts";
 
 /** Crew ssh sessions per host (ARCHITECTURE §2); the git spawner keeps its own 4. */
@@ -197,8 +206,12 @@ export class CrewShell extends Context.Service<CrewShell, CrewShellService>()(
 
 export interface CrewShellOptions {
   readonly runner: ProcessRunner.ProcessRunner["Service"];
-  /** Verified bindings; a host without one is refused. */
+  /** Remembered bindings; a verified one is used as it is. */
   readonly known: Effect.Effect<ReadonlyArray<ZeropsRepository>>;
+  /** A fresh read of the mounts, for a host no verified binding names. */
+  readonly mounted: Effect.Effect<ZeropsRepositories>;
+  /** Verifies a mounted host's identity and remembers it; a host it cannot verify is refused. */
+  readonly observe: (repository: ZeropsRepository) => Effect.Effect<ZeropsWorkspaceObservation>;
 }
 
 export const makeCrewShell = (options: CrewShellOptions): CrewShellService => {
@@ -212,20 +225,23 @@ export const makeCrewShell = (options: CrewShellOptions): CrewShellService => {
   };
 
   const repository = (host: string) =>
-    options.known.pipe(
-      Effect.flatMap((known) => {
-        const found = known.find((entry) => entry.host === host && entry.identity !== undefined);
-        return found === undefined
-          ? Effect.fail(
-              new CrewShellError({
-                host,
-                reason: "unverified",
-                detail: "no verified repository binding for this host",
-              }),
-            )
-          : Effect.succeed(found);
-      }),
-    );
+    Effect.gen(function* () {
+      const known = yield* options.known;
+      const verified = known.find((entry) => entry.host === host && entry.identity !== undefined);
+      if (verified !== undefined) return verified;
+      const mounts = yield* options.mounted;
+      const mounted =
+        mounts._tag === "available"
+          ? mounts.repositories.find((entry) => entry.host === host)
+          : undefined;
+      const seen = mounted === undefined ? undefined : yield* options.observe(mounted);
+      if (seen?._tag === "available") return seen.repository;
+      return yield* new CrewShellError({
+        host,
+        reason: "unverified",
+        detail: seen?.reason ?? "it is not mounted",
+      });
+    });
 
   const run: CrewShellService["run"] = (host, body, runOptions) =>
     Effect.gen(function* () {
@@ -293,6 +309,14 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const runner = yield* ProcessRunner.ProcessRunner;
     const source = yield* ZeropsRepositorySource;
-    return CrewShell.of(makeCrewShell({ runner, known: source.known }));
+    const observer = yield* ZeropsWorkspaceObserver;
+    return CrewShell.of(
+      makeCrewShell({
+        runner,
+        known: source.known,
+        mounted: source.refresh,
+        observe: observer.observe,
+      }),
+    );
   }),
 );

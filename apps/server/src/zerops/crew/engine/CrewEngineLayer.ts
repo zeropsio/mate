@@ -91,7 +91,6 @@ import {
   ZeropsTurnAdmission,
   type TurnPrincipal,
 } from "../../ZeropsTurnAdmission.ts";
-import { ZeropsWorkspaceObserver } from "../../ZeropsWorkspaceObserver.ts";
 import { crewLane } from "../CrewDefinition.ts";
 import { portsLeftFor, readDeclaredPorts } from "../crewPorts.ts";
 import { CrewWorkspace } from "../CrewWorkspace.ts";
@@ -406,7 +405,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     // The crew's words for HQ's silence are `null`: HQ unreachable.
     const mateChanges = Effect.map(hqState.current, (state) => state?.changes ?? null);
     const repositories = yield* ZeropsRepositorySource;
-    const observer = yield* ZeropsWorkspaceObserver;
     const instances = yield* ProviderInstances;
     const admission = yield* ZeropsTurnAdmission;
     const logins = yield* ZeropsLogins;
@@ -608,27 +606,19 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             ),
           );
 
-        const verify = (
-          writers: ReadonlyArray<{ readonly host?: string | null }>,
-          mounts?: ZeropsRepositories,
-        ) =>
+        const verify = (writers: ReadonlyArray<{ readonly host?: string | null }>) =>
           Effect.gen(function* () {
             const problems: string[] = [];
-            const listed = mounts ?? (yield* listServices);
             for (const writer of writers) {
               const { host } = writer;
               if (host == null) continue;
-              if (Option.isSome(yield* repositoryOf(host))) continue;
-              const mounted =
-                listed._tag === "available"
-                  ? listed.repositories.find((repo) => repo.host === host)
-                  : undefined;
-              const seen = mounted === undefined ? undefined : yield* observer.observe(mounted);
-              if (seen?._tag !== "available") {
-                problems.push(
-                  `${host} could not be verified: ${seen?.reason ?? "it is not a mounted dev service"}`,
-                );
-              }
+              const refused = yield* shell.repository(host).pipe(
+                Effect.match({
+                  onFailure: (error) => error.detail,
+                  onSuccess: () => undefined,
+                }),
+              );
+              if (refused !== undefined) problems.push(`${host} could not be verified: ${refused}`);
             }
             return problems;
           });
@@ -643,14 +633,12 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           }
         });
 
-        /** Each mounted dev service verified and asked whether it reaches a database (ssh). */
+        /** Each mounted dev service asked, through the shell that verifies it, whether it reaches a database. */
         const probeDevHosts = Effect.gen(function* () {
           const listed = yield* refreshServices;
           if (listed._tag !== "available") return;
           const databases = new Map<string, boolean>();
           for (const repository of listed.repositories) {
-            const seen = yield* observer.observe(repository);
-            if (seen._tag !== "available") continue;
             const reaches = yield* Effect.option(reads.reachesDatabase(repository.host));
             if (Option.isSome(reaches)) databases.set(repository.host, reaches.value);
           }
@@ -887,7 +875,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               }
               hosts.add(member.host);
             }
-            const problems = yield* verify(definition.members, listed);
+            const problems = yield* verify(definition.members);
             if (problems.length > 0)
               return yield* refuse("invalid-definition", problems.join("\n"));
             for (const host of hosts) {
@@ -1744,7 +1732,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                 runtimeMode: "approval-required",
               });
             }
-            if ((yield* verify([member])).length > 0) return Option.none<WorkspaceSetup>();
             const repository = yield* repositoryOf(member.host);
             if (Option.isNone(repository)) return Option.none<WorkspaceSetup>();
             return Option.some<WorkspaceSetup>({
@@ -1765,7 +1752,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         yield* readShippedOnce;
         const booted = yield* state;
         if (booted.applied !== null) {
-          yield* verify(membersInOrder(booted)).pipe(Effect.ignore);
           yield* activate;
         }
 
