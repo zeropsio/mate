@@ -210,11 +210,12 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       }
       // A run that has ended never holds an open item: what arrives after its end is filed closed.
       if (signal.kind === "item-closed" || run.state === "ended") {
+        const body = stoppedCall(signal.body, run);
         b.emit({
           _tag: "ItemClosed",
           runId: run.id,
           itemId: id,
-          body: run.end === null ? signal.body : settledBody(signal.body, run.end),
+          body: run.end === null ? body : settledBody(body, run.end),
         });
       }
       if (signal.detail !== undefined) {
@@ -617,3 +618,13 @@ const turnEnd = (run: RunRecord, outcome: TurnOutcome, driver: string | undefine
         : { kind: "crashed", reason: outcome.words ?? outcome.cause };
   }
 };
+
+/**
+ * A call that comes back failed once the person asked its run to stop was stopped, not broken: the
+ * agent's own refusal of the call it was stopped in (Claude Code's "The user doesn't want to
+ * proceed with this tool use…") is the stop's echo, never a failure to fix.
+ */
+const stoppedCall = (body: ItemBody, run: RunRecord): ItemBody =>
+  body.kind === "call" && body.state === "failed" && run.stopAsked !== null
+    ? { ...body, state: "stopped" }
+    : body;

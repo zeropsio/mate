@@ -29,6 +29,31 @@ const helper = (run: number) =>
     title: "Explore",
   });
 
+/** The agent's call coming back failed, as Claude Code answers a call its turn was stopped in. */
+const failedCall = signal({
+  kind: "item-closed",
+  turn: T(1),
+  key: "browser",
+  body: {
+    kind: "call",
+    step: "mcp",
+    tool: { name: "zerops_browser" },
+    words: null,
+    state: "failed",
+    endedAt: T0,
+  },
+});
+const closedCallState = (scene: ReturnType<typeof play>) =>
+  scene.log.flatMap((e) =>
+    e._tag === "ItemClosed" && e.body.kind === "call" ? [e.body.state] : [],
+  );
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | body.kind === "call" && body.state === "failed" && run.stopAsked !== null → body.kind === "call" && body.state === "failed" && run.stopAsked === undefined
+it("ED-STOPPED-CALL: A call that comes back failed after the person asked its run to stop is stopped, never failed; one that fails with no Stop asked stays failed; breaks: the agent's refusal of the call it was stopped in reads as a failure to fix", () => {
+  expect(closedCallState(play([...running, stop(), failedCall]))).toEqual(["stopped"]);
+  expect(closedCallState(play([...running, failedCall]))).toEqual(["failed"]);
+});
+
 // witness: apps/server/src/engine/domain/decide.send.ts | return closeSession(b, "stop"); → return closeSession(b, "idle");
 it("ED43: A second Stop on a turn whose first was not confirmed closes its session, and the closed session ends the run and admits the next", () => {
   const closing = play([...running, stop(), stop()]);
