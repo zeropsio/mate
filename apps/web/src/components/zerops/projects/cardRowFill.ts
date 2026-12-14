@@ -1,5 +1,5 @@
 /**
- * The overview's cards have had their first fill in this document (`CardList`): the page's fill,
+ * The overview's cards have had their first fill in this document (`CardRow`): the page's fill,
  * which its filters come in with, so the page's words and its cards stand in one frame. After
  * that the filters wait for nothing: a later visit's cards answer for themselves.
  */

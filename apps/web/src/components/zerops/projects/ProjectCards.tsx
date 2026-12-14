@@ -1,6 +1,6 @@
 /**
- * The overview's cards: a card per project with Mates, one under another in a list the page
- * scrolls, each card as tall as what it holds.
+ * The overview's cards: a card per project with Mates, side by side in a row that scrolls sideways;
+ * the row fits the window, and a card taller than it scrolls inside.
  *
  * A card carries the project's state and what waits on the viewer, never lists or rare verbs: its
  * name and menu, a line per place, its waits lifted, its Mates (`ProjectCard`).
@@ -12,8 +12,9 @@ import type { GroupFlow } from "@t3tools/client-runtime/zerops";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { PRODUCTION_RELEASING } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
-import { PackageIcon, PlusIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, PackageIcon, PlusIcon } from "lucide-react";
 import {
   createContext,
   Fragment,
@@ -76,7 +77,7 @@ import { Input } from "~/components/ui/input";
 import { Row } from "~/components/ui/row";
 import { ProjectCreditLine } from "./ProjectCreditLine";
 import { Failure } from "~/components/ui/failure";
-import { CARD_ROOM, LIST, LIST_CARD } from "./overviewLayout";
+import { CARD_ROOM, CARD_ROW, RAIL, ROW_CARD } from "./overviewLayout";
 import { Card } from "~/components/ui/card";
 import { cn } from "~/lib/utils";
 import type { ActView } from "~/zerops/act";
@@ -92,11 +93,26 @@ export const flowProjectIds = (flow: Pick<GroupFlow, "mates" | "stages" | "produ
   ...("stop" in flow.production ? [flow.production.stop.id] : []),
 ];
 
+/** One card's width and the gap between cards: a step of the back and forward buttons. */
+const CARD_STEP = 380 + 16;
+
+/** The row never shrinks below this, however little window is left under the page's head. */
+const ROW_MIN_PX = 320;
+
+/** Room kept under the row, for the cards' shadow and the window's edge. */
+const ROW_FOOT_PX = 20;
+
 /**
- * A card is at least this tall: as many as the window's height holds are certain to be seen first,
- * and a card this far below sight reads its Board ahead of coming into it.
+ * At most this much of what follows the row in the page (its padding, a note) is kept in sight;
+ * a longer section after it (projects without Mates) is scrolled to, never squeezes the row.
  */
-const CARD_MIN_PX = 200;
+const BELOW_KEPT_PX = 64;
+
+/**
+ * The row the cards scroll in, which a card watches itself come into sight against: a row that
+ * scrolls sideways is the only reliable root for that (the window missed cards scrolled into sight).
+ */
+const CardRowRoot = createContext<HTMLElement | null>(null);
 
 /**
  * The row's first fill (`loadFills`: the overview's cards are its page's fill): the cards in sight
@@ -154,17 +170,144 @@ function scrollingParent(element: HTMLElement): HTMLElement | null {
 }
 
 /**
- * The list of cards: one under another, as wide as the page; the page scrolls them, and a card
- * watches itself come into sight against that scroll (`useBoardWhileSeen`).
+ * The row of cards: one width each, side by side; past the window's edge the row scrolls sideways
+ * under a fade, with a round back and forward button on the side there is more. The row is as tall
+ * as the window leaves under the page's head, so reading a card never scrolls the page; a card
+ * taller than the row scrolls inside (`CardBody`).
  */
-export function CardList({ children }: { readonly children: ReactNode }) {
+export function CardRow({
+  children,
+  contentsKey,
+}: {
+  readonly children: ReactNode;
+  readonly contentsKey: string;
+}) {
+  const row = useRef<HTMLDivElement>(null);
   const rowFill = useCardRowFill();
+  const [rowElement, setRowElement] = useState<HTMLDivElement | null>(null);
+  const rowRef = useCallback((element: HTMLDivElement | null) => {
+    row.current = element;
+    setRowElement(element);
+  }, []);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const measure = useCallback(() => {
+    const element = row.current;
+    if (element === null) return;
+    const max = element.scrollWidth - element.clientWidth;
+    const next = { left: element.scrollLeft > 2, right: element.scrollLeft < max - 2 };
+    setEdges((current) =>
+      current.left === next.left && current.right === next.right ? current : next,
+    );
+  }, []);
+  // The row's height: what the scroll's visible height leaves under the row's top, measured in the
+  // scroll's own content so scrolling does not move it.
+  const fit = useCallback(() => {
+    const element = row.current;
+    if (element === null) return;
+    const scroller = scrollingParent(element);
+    const viewTop = scroller === null ? 0 : scroller.getBoundingClientRect().top;
+    const scrolled = scroller === null ? window.scrollY : scroller.scrollTop;
+    const top = element.getBoundingClientRect().top - viewTop + scrolled;
+    const visible = scroller === null ? window.innerHeight : scroller.clientHeight;
+    const content =
+      scroller === null ? document.documentElement.scrollHeight : scroller.scrollHeight;
+    const below = Math.min(BELOW_KEPT_PX, Math.max(0, content - (top + element.offsetHeight)));
+    const height = Math.max(ROW_MIN_PX, Math.floor(visible - top - Math.max(below, ROW_FOOT_PX)));
+    element.style.setProperty("--card-row-height", `${String(height)}px`);
+  }, []);
+  useLayoutEffect(() => {
+    const element = row.current;
+    if (element === null) return;
+    // Read where the browser lays the page out anyway: an observer's first notice comes after the
+    // frame's layout and before its paint. Read here in the commit, every pass that drew cards
+    // forced a layout of its own, one per answer while a page's reads arrive.
+    let observer: ResizeObserver | null = null;
+    let first = true;
+    const settle = () => {
+      if (first) {
+        first = false;
+        // A different set starts at its first card; scroll snap must not retain a filtered card.
+        element.scrollLeft = 0;
+        const scroller = scrollingParent(element);
+        if (scroller !== null) observer?.observe(scroller);
+      }
+      measure();
+      fit();
+    };
+    if (typeof ResizeObserver === "undefined") settle();
+    else observer = new ResizeObserver(settle);
+    observer?.observe(element);
+    if (element.parentElement !== null) observer?.observe(element.parentElement);
+    window.addEventListener("resize", fit);
+    element.addEventListener("scroll", measure, { passive: true });
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", fit);
+      element.removeEventListener("scroll", measure);
+    };
+  }, [measure, fit, contentsKey]);
+  const step = (direction: -1 | 1) => {
+    const reduced = prefersReducedMotion();
+    row.current?.scrollBy({ left: direction * CARD_STEP, behavior: reduced ? "auto" : "smooth" });
+  };
   return (
-    <div aria-label="Projects" className={LIST} data-zerops-surface="project-cards" role="list">
-      <CardRowFill value={rowFill}>{children}</CardRowFill>
+    <div
+      className={RAIL}
+      data-can-left={edges.left ? "true" : undefined}
+      data-can-right={edges.right ? "true" : undefined}
+    >
+      <div
+        aria-label="Projects"
+        className={CARD_ROW}
+        data-zerops-surface="project-cards"
+        ref={rowRef}
+        role="list"
+      >
+        <CardRowRoot value={rowElement}>
+          <CardRowFill value={rowFill}>{children}</CardRowFill>
+        </CardRowRoot>
+      </div>
+      <span
+        className={cn(
+          NAV,
+          "left-3 group-data-can-left/rail:pointer-events-auto group-data-can-left/rail:opacity-100",
+        )}
+      >
+        <Button
+          aria-label="Back"
+          onClick={() => step(-1)}
+          shape="round"
+          size="icon-md"
+          tabIndex={-1}
+          variant="secondary"
+        >
+          <ChevronLeftIcon aria-hidden="true" />
+        </Button>
+      </span>
+      <span
+        className={cn(
+          NAV,
+          "right-3 group-data-can-right/rail:pointer-events-auto group-data-can-right/rail:opacity-100",
+        )}
+      >
+        <Button
+          aria-label="More projects"
+          onClick={() => step(1)}
+          shape="round"
+          size="icon-md"
+          tabIndex={-1}
+          variant="secondary"
+        >
+          <ChevronRightIcon aria-hidden="true" />
+        </Button>
+      </span>
     </div>
   );
 }
+
+/** The row's back and forward presses: on the side where there is more; a finger swipes instead. */
+const NAV =
+  "pointer-events-none absolute top-2.5 z-2 flex opacity-0 transition-[opacity,scale] duration-150 ease-out-strong active:scale-94 pointer-coarse:hidden";
 
 const PLACE_DOT: Readonly<
   Record<Exclude<PlaceLineData["dot"], "none">, { tone: BadgeTone; word: string }>
@@ -196,7 +339,7 @@ const BOARD_PATIENCE_MS = 3_000;
  * until HQ said them, and where the reader may not read the Board or the read failed). Outside an
  * account there is nothing to wait for.
  *
- * `ahead`: the card is among the first screen's, which are certain to be seen: it reads its Board from
+ * `ahead`: the card is among the first row's, which are certain to be seen: it reads its Board from
  * mount, so the read starts under the overview's wait rather than at its reveal. Read once, it stays
  * read while mounted, as a seen card does: a reorder must not release it and read again.
  */
@@ -206,6 +349,7 @@ function useBoardWhileSeen(groupId: string, ahead: boolean) {
   const [seen, setSeen] = useState(false);
   const [heldAhead, setHeldAhead] = useState(ahead);
   if (ahead && !heldAhead) setHeldAhead(true);
+  const root = useContext(CardRowRoot);
   const [waitedOut, setWaitedOut] = useState(false);
   const [painted, setPainted] = useState(false);
   const orgId = useAccountOrgId();
@@ -235,8 +379,7 @@ function useBoardWhileSeen(groupId: string, ahead: boolean) {
       (records) => {
         if (records.at(-1)?.isIntersecting === true) setSeen(true);
       },
-      // Against the page's scroll, not the window: a margin reaches only as far as its root's edge.
-      { root: scrollingParent(element), rootMargin: `${String(CARD_MIN_PX)}px 0px` },
+      { root, rootMargin: `0px ${String(CARD_STEP)}px` },
     );
     if (observer === undefined) {
       setSeen(true);
@@ -246,7 +389,7 @@ function useBoardWhileSeen(groupId: string, ahead: boolean) {
     return () => {
       observer.disconnect();
     };
-  }, [element, seen]);
+  }, [element, root, seen]);
   // When it was first answered, perhaps out of sight under the overview's wait: the row's wait
   // counts from there.
   const answeredAt = useRef<number | undefined>(undefined);
@@ -280,7 +423,7 @@ function useBoardWhileSeen(groupId: string, ahead: boolean) {
       fadeFillOver(element);
     }
   }, [shown, element]);
-  // `unread`: out of sight and outside the first screen, nothing reads its Board yet.
+  // `unread`: out of sight and outside the first row, nothing reads its Board yet.
   return {
     ref,
     answered: shown,
@@ -690,13 +833,13 @@ function ProjectCard<T>({
     // rings once.
     <article
       aria-label={group.name}
-      className={cn(LIST_CARD, focused && "motion-safe:animate-card-ring")}
+      className={cn(ROW_CARD, focused && "motion-safe:animate-card-ring")}
       data-zerops-group={group.groupId}
       id={cardId(group.groupId)}
       ref={board.ref}
       role="listitem"
     >
-      <Card className="w-full" variant="sheet">
+      <Card className="min-h-0 w-full" variant="sheet">
         <div className={CARD_ROOM}>
           <header className="px-1.5">
             <div className="flex h-7 min-w-0 items-center gap-2">
@@ -773,26 +916,28 @@ function ProjectCard<T>({
               <QuietPlace>No stage</QuietPlace>
             ) : null}
           </div>
-          <CardWaits groupId={group.groupId} project={group.name} waits={waits} />
-          {releaseShown ? (
-            <CardWaits
-              groupId={group.groupId}
-              heading={READY_FOR_PRODUCTION}
-              project={group.name}
-              waits={[releaseWait]}
+          <CardBody>
+            <CardWaits groupId={group.groupId} project={group.name} waits={waits} />
+            {releaseShown ? (
+              <CardWaits
+                groupId={group.groupId}
+                heading={READY_FOR_PRODUCTION}
+                project={group.name}
+                waits={[releaseWait]}
+              />
+            ) : null}
+            {boardTasks === null ? null : (
+              <CardBoard groupId={group.groupId} project={group.name} tasks={boardTasks} />
+            )}
+            <CardMates
+              addWhy={addMate?.why ?? null}
+              entry={entry}
+              moreLinked={waits.length <= CARD_WAITS}
+              onAdd={addMate?.onAdd}
+              props={props}
             />
-          ) : null}
-          {boardTasks === null ? null : (
-            <CardBoard groupId={group.groupId} project={group.name} tasks={boardTasks} />
-          )}
-          <CardMates
-            addWhy={addMate?.why ?? null}
-            entry={entry}
-            moreLinked={waits.length <= CARD_WAITS}
-            onAdd={addMate?.onAdd}
-            props={props}
-          />
-          <StopReads entry={entry} />
+            <StopReads entry={entry} />
+          </CardBody>
         </div>
       </Card>
     </article>
@@ -826,6 +971,43 @@ function CardPlace({
 }
 
 /**
+ * What a card holds under its name and places. It scrolls inside the card once the card meets the
+ * row's height, its bottom edge fading while more lies below (`data-more`) so a cut row reads as
+ * one that continues.
+ */
+export function CardBody({ children }: { readonly children: ReactNode }) {
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = body.current;
+    if (element === null) return;
+    const mark = () => {
+      const more = element.scrollTop + element.clientHeight < element.scrollHeight - 1;
+      if (more) element.dataset.more = "";
+      else delete element.dataset.more;
+    };
+    // Marked on the observer's first notice, after the frame's own layout (`CardRow`): marked
+    // here, each card mounted forced a layout, and its mark invalidated the next card's.
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(mark);
+    if (observer === null) mark();
+    observer?.observe(element);
+    for (const child of element.children) observer?.observe(child);
+    element.addEventListener("scroll", mark, { passive: true });
+    return () => {
+      observer?.disconnect();
+      element.removeEventListener("scroll", mark);
+    };
+  }, []);
+  return (
+    <div
+      className="flex min-h-0 flex-col overflow-y-auto overscroll-y-contain [scrollbar-width:thin] data-more:[mask-image:linear-gradient(to_bottom,var(--color-black)_calc(100%-28px),transparent)]"
+      ref={body}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
  * Every project with Mates, in the overview's order (`overviewOrder`: what waits on the person
  * first, then the menu's own order). `focusGroup` (`?group=`) scrolls its card into
  * view and pulses it, once when it is first there, and again while cards before it arrive — until
@@ -845,8 +1027,8 @@ export function ProjectCards<T>({
   const scrolledTo = useRef<string | undefined>(undefined);
   const following = useRef(true);
   const [pulsed, setPulsed] = useState<string | undefined>(undefined);
-  // How many cards the first screen shows, read once: they read their Board from mount.
-  const [aheadCount] = useState(() => Math.ceil(window.innerHeight / CARD_MIN_PX));
+  // How many cards the first row shows, read once: they read their Board from mount.
+  const [aheadCount] = useState(() => Math.ceil(window.innerWidth / CARD_STEP));
   useEffect(() => {
     if (focusGroup === undefined) return;
     following.current = true;
@@ -865,7 +1047,9 @@ export function ProjectCards<T>({
       scrolledTo.current = focusGroup;
       setPulsed(focusGroup);
     } else if (!following.current) return;
-    document.getElementById(cardId(focusGroup))?.scrollIntoView({ block: "nearest" });
+    document
+      .getElementById(cardId(focusGroup))
+      ?.scrollIntoView({ block: "nearest", inline: "start" });
   }, [focusGroup, shown, orderKey]);
   // What the next load's stand-in draws (`OverviewCardsStandIn`).
   useEffect(() => {
@@ -873,7 +1057,7 @@ export function ProjectCards<T>({
   }, [groups.length]);
   if (groups.length === 0) return null;
   return (
-    <CardList>
+    <CardRow contentsKey={orderKey}>
       {groups.map((entry, index) => (
         <ProjectCard
           ahead={index < aheadCount}
@@ -883,7 +1067,7 @@ export function ProjectCards<T>({
           props={props}
         />
       ))}
-    </CardList>
+    </CardRow>
   );
 }
 
