@@ -604,6 +604,7 @@ function changeWork(
       builtMs,
       ladder,
       atWork: change.atWork,
+      crew: change.crew,
       merging: change.ending,
     }).process,
     reader: people.reader,

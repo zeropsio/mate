@@ -5,6 +5,7 @@
 import type { CrewSnapshot, Crewmate } from "@t3tools/contracts";
 
 import type { ProcessCrew, ProcessMate } from "../work/processSteps.ts";
+import { crewRunActive } from "./crewRunStanding.ts";
 
 const processMate = (crewmate: Pick<Crewmate, "handle" | "displayName" | "tint">): ProcessMate => ({
   id: crewmate.handle,
@@ -37,4 +38,22 @@ export function crewOfDraft(
     standing.find((snapshot) => snapshot.run?.draft?.number === draft.number) ??
     (builtBy === undefined ? undefined : standing.find((snapshot) => snapshot.crewId === builtBy));
   return built === undefined ? undefined : crewOf(built);
+}
+
+/**
+ * The crews whose runs work in a Draft now, by its number: a run on (`crewRunActive`: running,
+ * paused or finishing) in a Draft lands its pieces there, so the Draft's next step is the crew's
+ * until the run is finished or stopped. Each crew names its run (`ProcessCrew.run`).
+ */
+export function crewsAtWorkInDrafts(
+  crews: ReadonlyArray<CrewSnapshot>,
+  environmentId: string,
+): ReadonlyMap<number, ProcessCrew> {
+  const atWork = new Map<number, ProcessCrew>();
+  for (const snapshot of crews) {
+    const number = snapshot.run?.draft?.number;
+    if (snapshot.crew === null || number === undefined || !crewRunActive(snapshot.run)) continue;
+    atWork.set(number, { ...crewOf(snapshot), run: { environmentId, crewId: snapshot.crewId } });
+  }
+  return atWork;
 }

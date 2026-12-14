@@ -55,6 +55,12 @@ export interface ProcessCrew {
   readonly name: string;
   readonly lead?: ProcessMate | undefined;
   readonly builders: ReadonlyArray<ProcessMate>;
+  /**
+   * Its run works in this Draft now (`crewsAtWorkInDrafts`), by its Mate's environment and the
+   * crew's id, whose feed tells the run: the Draft's next step is the crew's until the run ends.
+   * Absent for a crew that only built it.
+   */
+  readonly run?: { readonly environmentId: string; readonly crewId: string } | undefined;
 }
 
 /** Who reads the block, the time it is read at, and how a clock time is written for them. */

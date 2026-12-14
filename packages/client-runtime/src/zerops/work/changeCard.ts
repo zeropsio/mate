@@ -213,6 +213,11 @@ export const CHANGE_CARD_WORDS = {
         : `Checking again: other work reached ${mainMoved}`
       : `${mainMoved === undefined ? "Building" : "Checking again ·"} ${part} · ${String(index + 1)} of ${String(total)}`,
   changing: (mate: string) => ({ line: `${mate} is changing it.`, word: `${mate} is changing it` }),
+  /** A crew's run works in it: its next landing changes it, so nobody accepts it yet. */
+  crewWorking: (crew: string) => ({
+    line: `${crew} is working on it.`,
+    word: `${crew} is working on it`,
+  }),
   /** A builder's own piece before its Draft: built on its part, checked there, then its Mate's Draft. */
   pieceBuilding: (builder: string) => ({
     line: `${builder} is building it.`,
@@ -546,11 +551,17 @@ export function changeCard(
             : holdModel(base, process.hold, reader);
         // Its Mate at it again outranks every Accept: nobody accepts what is still being changed.
         if (process.changing === true) {
-          const words = CHANGE_CARD_WORDS.changing(mate);
+          // A crew's run in it: the crew says it, its lead's face leading.
+          const crew = process.crew?.run === undefined ? undefined : process.crew;
+          const words =
+            crew === undefined
+              ? CHANGE_CARD_WORDS.changing(mate)
+              : CHANGE_CARD_WORDS.crewWorking(crew.name);
+          const face = crew?.lead === undefined ? {} : { face: crew.lead };
           return own(
             {
-              line: { said: words.line, working: true },
-              word: { said: words.word, working: true },
+              line: { said: words.line, working: true, ...face },
+              word: { said: words.word, working: true, ...face },
             },
             { pulse: true },
           );

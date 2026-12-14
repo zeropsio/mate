@@ -218,7 +218,12 @@ function LineMark({
             tint={actor.mate.tint}
           />
         );
-      if (actor?.kind === "crew") return <ActorFace actor={actor} />;
+      // A crew at it is its lead's working face: the column holds one face, the crew's line who all.
+      const face = actor?.kind === "crew" ? (actor.crew.lead ?? actor.crew.builders[0]) : undefined;
+      if (face !== undefined)
+        return (
+          <MateFace shape={face.shape} size={small ? 16 : 20} state="working" tint={face.tint} />
+        );
       return <StepNumber n={0} size={size} state="busy" />;
     case "stopped":
       return (

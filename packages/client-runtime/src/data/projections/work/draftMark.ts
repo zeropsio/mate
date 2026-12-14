@@ -40,7 +40,7 @@ export function draftMarkOf(reading: WorkReading, own: number): DraftMark | unde
     change,
     { step: line.step, people: line.people, presses: line.presses },
     reader,
-    { ladder: reading.placement.ladder, atWork: change.atWork },
+    { ladder: reading.placement.ladder, atWork: change.atWork, crew: change.crew },
   );
   if (process === null) return undefined;
   // Neither the card's standing nor an open card's word reads the time.

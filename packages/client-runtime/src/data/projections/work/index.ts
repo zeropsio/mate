@@ -5,7 +5,7 @@
  *
  * @module data/projections/work
  */
-import type { ProcessMate } from "../../../zerops/work/processSteps.ts";
+import type { ProcessCrew, ProcessMate } from "../../../zerops/work/processSteps.ts";
 import { applicationLadder } from "../../../zerops/applicationLadder.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import { changeSites, placeSites, type ChangeSites } from "../../../zerops/changeSites.ts";
@@ -51,7 +51,7 @@ import { releasesEnded } from "../releasesEnded.ts";
 import { projectsServices } from "../services.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
-import { mateTurnsAtWork } from "./atWork.ts";
+import { mateCrewsAtWork, mateTurnsAtWork } from "./atWork.ts";
 import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
@@ -80,6 +80,8 @@ export type WorkChange = (HqNavigationChange | HqChange) & {
   readonly named?: Readonly<Record<number, string>> | undefined;
   /** Its Mate is at work on it (`draftAtWork`), as the account holds the Mate's conversations. */
   readonly atWork?: true | undefined;
+  /** The crew whose run works in it now (`mateCrewsAtWork`): its next step is the crew's. */
+  readonly crew?: ProcessCrew | undefined;
   /**
    * Navigation no longer lists it open while its detail record does not say it ended yet: its
    * merge goes through, and it stands merging until the record says how it ended.
@@ -413,6 +415,7 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
     if (app.kind !== "known" || app.value.changes === undefined) return undefined;
     const rows = app.value.changes;
     const turns = mateTurnsAtWork(read, { orgId, appId, mateProjectId });
+    const crews = mateCrewsAtWork(read, { orgId, mateProjectId });
     const changes =
       key.changes.length === 0
         ? []
@@ -421,11 +424,16 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
             ended: read.derived(hqAppDetail, { orgId, appId }).changes,
             nextRelease: read.derived(nextRelease, { orgId, appId }),
             releasesEnded: () => read.derived(releasesEnded, { orgId, appId, viewer: key.viewer }),
-          }).map((change) =>
-            draftAtWork({ number: change.number }, turns)
-              ? { ...change, atWork: true as const }
-              : change,
-          );
+          }).map((change) => {
+            const crew = crews.get(change.number);
+            const atWork = draftAtWork({ number: change.number }, turns);
+            if (!atWork && crew === undefined) return change;
+            return {
+              ...change,
+              ...(atWork ? { atWork: true as const } : {}),
+              ...(crew === undefined ? {} : { crew }),
+            };
+          });
     const row = read.derived(mateRow, { orgId, projectId: mateProjectId });
     const people: Record<string, string> = {};
     const pictures: Record<string, string> = {};

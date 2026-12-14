@@ -53,7 +53,7 @@ import { mainPreviewFailed, mateRow } from "../mate/index.ts";
 import { projectPlacesOf } from "../project/places.ts";
 import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople } from "../zeropsPeople.ts";
-import { mateTurnsAtWork } from "./atWork.ts";
+import { mateCrewsAtWork, mateTurnsAtWork } from "./atWork.ts";
 import { draftAtWork } from "../../../zerops/work/turnSubject.ts";
 
 /** A change whose sheet is read, and the reader's organization as they see it. */
@@ -96,7 +96,7 @@ export interface ChangeSheetSources {
   readonly dropDeletesBranch: boolean;
   /** The application's changes a note of it may name, by number, with their Work titles. */
   readonly related: ReadonlyArray<RelatedChange & { readonly number: number }>;
-  /** Its crew's faces, beside its Mate's in the head: a design state's. */
+  /** The crew whose run works in it now (`mateCrewsAtWork`): its steps are the crew's. */
   readonly crew?: ProcessCrew | undefined;
 }
 
@@ -334,6 +334,7 @@ export function changeSheetSourcesOf(
     ? read.fact("hqApp", appId)
     : undefined;
   const listed = app?.kind === "known" ? (app.value.changes ?? []) : [];
+  const crew = mateCrewsAtWork(read, { orgId, mateProjectId }).get(number);
   const repo = detail.changes?.find((change) => change.number === number)?.repos[0]?.repo;
   const checkUsualMs = repo === undefined ? undefined : previewCheckUsualMs(detail.changes, repo);
   const related = [...(detail.changes ?? []), ...listed].map((change) => ({
@@ -355,6 +356,7 @@ export function changeSheetSourcesOf(
     },
     releasesEnded: read.derived(releasesEnded, { orgId, appId, viewer }),
     atWork: draftAtWork({ number }, mateTurnsAtWork(read, { orgId, appId, mateProjectId })),
+    ...(crew === undefined ? {} : { crew }),
     mainFailed: read.derived(mainPreviewFailed, mateProjectId),
     ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
     pausedRepos: (detail.repos ?? []).flatMap((repo) =>
