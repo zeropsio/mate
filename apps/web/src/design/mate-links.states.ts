@@ -9,7 +9,7 @@ export default {
     { id: "main-building", label: "Next release builds main again: a tile with nothing to open" },
     { id: "main-failed", label: "Next release did not build: a crossed tile with nothing to open" },
     { id: "same", label: "Nothing merged since the last release: the same as live" },
-    { id: "first", label: "No production yet: not live yet" },
+    { id: "first", label: "Never released, four services: the label and a tile per service" },
     { id: "stage", label: "The project has a Stage: the next release opens it" },
     {
       id: "no-main",

@@ -86,7 +86,8 @@ One word for each thing:
 - **Next release**, **Live** — what a link to the running app opens, named by what it holds. A change's tiles
   carry only its services' names, since its card's lit stop says where it is. **Next release** is everything
   merged and not live: the label, a press to the release's sheet, then a tile per service; beside it only
-  **Same as live** or **Not live yet**, and on the project page "N merged since" the live version. **Live** is
+  **Same as live**, and on the project page "N merged since" the live version; before the first release nothing
+  stands beside it, since the project says **Not live yet** itself. **Live** is
   Production by its version, a press to that release's sheet. Draft, Preview, main's preview and Stage are
   never a link's word: they name places only where places are managed. A merged change's card says **In the
   next release with N others**. A tile's tooltip says how its service stands and its address, never what the

@@ -2,8 +2,8 @@
  * The next release where a person opens it (`nextReleaseLinksOf`): everything merged and not live,
  * on the project's Stage where it has one, else on its Mates' main's previews. Its label is the
  * door to the release's own sheet, the one Release opens; a tile per service opens that service,
- * as a change's card's tiles do (`ChangeSiteTiles`). Beside the label, only what is not plain:
- * the same as live, or not live yet. A Mate's app bar card, its Sites and its page draw it.
+ * as a change's card's tiles do (`ChangeSiteTiles`). Beside the label, only what the label does
+ * not say: that it holds the same as live. A Mate's app bar card, its Sites and its page draw it.
  */
 import {
   nextReleaseLinksOf,
@@ -117,9 +117,10 @@ export function LiveLabel({
 }
 
 /**
- * What the next release holds against Live, beside its label: the same as live, not live yet,
- * and, where `counted`, how many merged since; nothing while it is unread. `inLine`, in the size of
- * the line it stands in (the project page's rows); else in its label's.
+ * What the next release holds against Live, beside its label: the same as live and, where
+ * `counted`, how many merged since; nothing while it is unread, and nothing before the first
+ * release, where there is no Live to hold it against. `inLine`, in the size of the line it stands
+ * in (the project page's rows); else in its label's.
  */
 export function NextReleaseStandingWords({
   standing,
@@ -130,14 +131,9 @@ export function NextReleaseStandingWords({
   readonly counted?: boolean;
   readonly inLine?: boolean;
 }) {
-  if (standing === undefined) return null;
+  if (standing === undefined || standing.kind === "first") return null;
   if (standing.kind === "ahead" && (!counted || standing.count === undefined)) return null;
-  const words =
-    standing.kind === "first"
-      ? LINK_WORDS.first
-      : standing.kind === "same"
-        ? LINK_WORDS.same
-        : LINK_WORDS.ahead(standing.count ?? 0);
+  const words = standing.kind === "same" ? LINK_WORDS.same : LINK_WORDS.ahead(standing.count ?? 0);
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       {inLine ? (
@@ -147,12 +143,15 @@ export function NextReleaseStandingWords({
           {words}
         </Text>
       )}
-      {standing.kind === "first" ? null : <Chip>{standing.live}</Chip>}
+      <Chip>{standing.live}</Chip>
     </span>
   );
 }
 
-/** One Mate's next release on one line: its label, what it holds, then a tile per service. */
+/**
+ * One Mate's next release: its label and what it holds, then a tile per service. Tiles that take
+ * more than the line wrap under the first tile, never under the label.
+ */
 export function NextReleaseLine({
   groupId,
   links,
@@ -167,10 +166,11 @@ export function NextReleaseLine({
       <NextReleaseStandingWords standing={links.standing} />
     </>
   );
-  return sites === undefined ? (
-    <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-2">{lead}</div>
-  ) : (
-    <ChangeSiteTiles lead={lead} sites={sites} />
+  return (
+    <div className="flex min-w-0 items-start gap-2">
+      <span className="flex min-h-7 shrink-0 items-center gap-2">{lead}</span>
+      {sites === undefined ? null : <ChangeSiteTiles sites={sites} />}
+    </div>
   );
 }
 
@@ -222,7 +222,7 @@ export function MateNextReleaseBarLine({
   readonly links: NextReleaseLinks;
 }) {
   return (
-    <div className="flex min-h-8 min-w-0 items-center ps-2.5" data-mate-next-release="">
+    <div className="flex min-h-8 min-w-0 items-center px-2.5" data-mate-next-release="">
       <NextReleaseLine groupId={groupId} links={links} />
     </div>
   );

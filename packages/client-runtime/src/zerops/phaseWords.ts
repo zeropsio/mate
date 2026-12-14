@@ -144,8 +144,6 @@ export const LINK_WORDS = {
   live: "Live",
   /** Nothing merged since the live version, which follows as a chip. */
   same: "Same as live",
-  /** No release went live yet: the next one is the first. */
-  first: WORK_PLACE_WORDS.first,
   /** When the live version went live, after its chip. */
   since: (moment: string) => `since ${moment}`,
   /** How many merged changes it holds beyond the live version, which follows as a chip. */

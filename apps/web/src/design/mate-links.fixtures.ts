@@ -123,7 +123,10 @@ const evidence = (runs: ReadonlyArray<HqRun>, answer: HqWork, stage: boolean): F
           family: "hqAppDetail",
           id: `${MATE_LINKS.groupId}/repos`,
           revision: hqRevision,
-          value: { kind: "repos", value: [repo("app"), repo("api"), repo("admin")] },
+          value: {
+            kind: "repos",
+            value: [repo("app"), repo("api"), repo("admin"), repo("docs")],
+          },
         },
       ]),
       projectWork(MATE_LINKS.groupId, answer),
@@ -161,6 +164,9 @@ const THREE = [
   main("admin", "adminstage", "building", OLDER),
 ];
 
+/** Every service of the shop on main, each running. */
+const FOUR = ["app", "api", "admin", "docs"].map((name) => main(name, `${name}stage`, "running"));
+
 export const mateLinksFixtures = {
   "main-running": fixture(ONE),
   "three-parts": fixture(THREE),
@@ -168,7 +174,7 @@ export const mateLinksFixtures = {
   "main-building": fixture([main("app", "appstage", "running", OLDER)]),
   "main-failed": fixture([main("app", "appstage", "failed")]),
   same: fixture(ONE, work("v0.1.4", [])),
-  first: fixture(ONE, work(null, null)),
+  first: fixture(FOUR, work(null, null)),
   stage: fixture(ONE, AHEAD, true),
   "no-main": fixture([], work("v0.1.4", [])),
 };
