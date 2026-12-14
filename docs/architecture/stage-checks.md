@@ -22,11 +22,8 @@ an Accept's, through zcp; neither the Mate server nor zcp keeps a check of its o
   `revision_not_ready` once it failed; the card offers whatever HQ's `may` offers, Stop included.
 - **A failure is told once, by HQ,** to the task or Mate that holds the change, as for any failed
   Preview build.
-- **The Mate relays no check of its own.** Before zcp's `previews-check` zcp ran the check in
-  `describe-change` and the Mate relayed its status file's `checks`; zcp at protocol 4 writes
-  none, and the Mate no longer reads them. A Mate on a zcp below 4 shows no stage check until its
-  zcp updates. The cut landed when every linked Mate but one ran zcp at 4, and that one held no
-  open check; its updater takes the Mate first, so a check it started in that window and that then
-  failed is never told: the Mate describes again.
+- **The Mate relays no check of its own.** zcp at protocol 4 writes no `checks` into its status
+  file and the Mate reads none. A Mate on a zcp below 4 shows no stage check until its zcp
+  updates.
 
 HQ's side: the changes spec in HQ's repository, _Stage checks (`describe`)_.

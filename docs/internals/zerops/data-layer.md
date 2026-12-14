@@ -151,7 +151,9 @@ person's, a deletion's, an effect's) is worded from that operation's kind and wh
 - Zerops pushes project membership changes on the open receiver. An inventory reload refreshes
   project and service memberships on that receiver. During a birth, a project missing from the
   roster remains unconfirmed until the birth or the project's own read supplies a verdict.
-- The descriptor's tooling read owns the version-floor answer. An older descriptor, a failed read
+- The update offer is the release loader's: it publishes the newest version its policy allows
+  (`zeropsio/zcp:docs/mate-contract.md`, The release loader), the Mate's descriptor carries it,
+  and `mateUpdate` draws Update from it. The descriptor's tooling read owns the version-floor answer. An older descriptor, a failed read
   or an unreadable update leaves Restart available to an operator.
   Older servers' reported update status still feeds update displays and operation settlement.
 - The Mate connection gate establishes RPC availability for observations. An unknown RPC is an
@@ -503,59 +505,3 @@ New families, projections and operations use these same boundaries. Replacing an
 every existing product test sentence and follows all affected clients. Keep source-specific wire
 shapes, policies and surface behavior in code and tests; platform assumptions belong beside the
 code that depends on them or in a short ledger with a verification command.
-
-## Plan: Stage and Production behind the place door
-
-Audit 2026-12-11 rows 17-19 (client read path behind doors; row 5 and row 18 have landed). This section is deleted with
-the step that makes the search below print nothing.
-
-Model. Where an application's Stage and Production stand, and every word for it, is answered by the place door
-(`data/projections/place`), keyed by application (a release by application and tag). HQ owns the rollout's state; the
-door joins it with Zerops and the tab and owns the words. The place and release formulas become private modules of the
-door: no `package.json` export, no line in the `zerops` or `data` barrel. A surface reads a door projection by key
-and decides layout only. Only interfaces cross the door as types.
-
-Old way, found by search (2026-12-11, origin/main 0f31bc60e7): UI files (`apps/web/src`, `apps/mobile/src`) that
-import `zerops/work/placeLine` (22 lines: productionStanding 10, environmentTitle 9), `zerops/work/releaseSteps` (4
-files), `zerops/placeAddresses` (2 direct, 31 by barrel, mostly types), and through the `zerops` barrel `release.ts`
-(18 files), `releaseCompare` (7), `releaseFacts` (4), `releaseVersion` (2), `releaseCarried` (1),
-`releaseRecorded` (1), `applicationLadder` (6). End (narrowed 2026-12-11, steps 5-7 dropped): steps 4 and 9 have
-shipped; the formulas 5-7 would have moved stay where they are.
-
-Steps, each shipped whole with the product working:
-
-1. Address types. Surfaces name address types through the place door. Deletes
-   `./zerops/placeAddresses` from exports and the address type lines of both barrels.
-2. Address formulas. Each address says `listed` in the door's answer (`isListed` leaves the barrels);
-   `usePlacePage` is the one web read of `placePage`. Deletes `isListed` and `NOT_READ_ADDRESSES` from the barrels.
-3. DNS records. The store lists each project's operations by kind (`operations` index); the door's `placeWrites`
-   reads the Addresses page's writes from it (under way, why the last stopped, maybe landed; a let-go stop is the
-   record's `dismissed`) and answers each domain's records (`dns`), those added this minute too. Deletes `dnsAdvice`
-   from the `data` barrel, the web's `addressFlights` store, `recordsOf` and `withOwnWrites`, and the
-   `restartOperations` index.
-4. Ladder. A reader holding an application's environments asks the work door where a change is placed
-   (`changePlacement`). Deletes `applicationLadder` from the `zerops` barrel; the
-   `ApplicationLadder` type and `changePressWords` words stay there (moving them is step 7's kind, dropped).
-5. Production's history. Release rows (`FlowReleaseRow`, carried and moved commits, rollback target, live versions)
-   are one door projection keyed by application; the project card, history, Places and the Board read it. Deletes the
-   barrel lines of `release.ts`, `releaseCarried`, `releaseCompare` that surfaces used.
-6. The release sheet. `useReleaseSheet` keeps the verbs and layout; facts, steps, follows, version suggestions and
-   rollback reads are one door projection keyed by application and tag. Deletes `./zerops/work/releaseSteps`,
-   `./zerops/releaseFacts` from exports and the barrel lines of `releaseFacts`, `releaseRecorded`,
-   `releaseVersion`.
-7. Words of a place. `environmentTitle`, `runsWords`, `PRODUCTION_RELEASING`, `PRODUCTION_FAILED`,
-   `placeStandingLine` come in `placeLine`'s answer. `./zerops/work/stageLine` loses its export.
-8. Row 17, mate-hq half (its own bench): `ReleaseRollout` (`internal/releases/admission/standing.go` `Rollout`)
-   carries one closed `state` HQ decides (planned, rolling, live, failed, refused), including a failed release
-   followed by a refused attempt; `planned`, `ended`, `landed` leave the wire once z3 reads `state`.
-9. Row 17, z3 half (after 8): Production's standing is HQ's `state` joined over productions by one formula
-   (`zerops/productionRollout.ts`): the door's `productionRollout`, keyed by application, answers the Board wait and
-   the project's failed pill; the flow join reads the same formula for the release on its way, the one landing and the
-   stall (`ReleaseStall.state`), which the menu chip, project card and release review read; the store's acceptance
-   retires on it. The release review's "Didn't go live" is HQ's `refused`, never a refused job beside a failed one.
-   Deletes `lastReleaseFailed`, `releaseDeploy` and `releaseInFlight`; `releaseLanding` and `releaseStalled` read the
-   standing. A failed-then-refused fixture (`zerops/__fixtures__/failedThenRefused.ts`) shows one state on the four.
-   `productionStanding` and `./zerops/work/placeLine` keep their export: moving them is step 7's, dropped.
-
-Dropped by the lead, 2026-12-11: 5, 6 and 7. Moving formulas between files changes nothing a person or a builder pays
-for; the person-visible defect was 8 and 9.
