@@ -121,7 +121,7 @@ import { CrewShell } from "../CrewShell.ts";
 import { CrewStoreError, type CrewMemoryRow } from "../CrewStore.ts";
 import { CLOSED_SEAM_WORDS, landedSeamWords, sweptSeamWords } from "../crewCards.ts";
 import { decideDraft, isStartRefusal, startRefusalWords } from "../crewDraft.ts";
-import type { CrewInput, CrewPieceHead, HostRead } from "./command.ts";
+import type { CrewEffectValues, CrewInput, CrewPieceHead, HostRead } from "./command.ts";
 import { CrewDeliveryContext, type CrewDeliveryContextShape } from "./CrewDeliveryContext.ts";
 import { CrewPlatformProcesses } from "../crewDeployState.ts";
 import { CrewInputUnrecorded, observeCrew } from "./CrewObserver.ts";
@@ -303,7 +303,10 @@ export const crewEngineHooksLayer = Layer.effectContext(
         Effect.flatMap(front, (found) =>
           Option.isSome(found)
             ? found.value.acquireCopy(input)
-            : Effect.succeed({ _tag: "failed", detail: "the crew was not up yet" } as const),
+            : Effect.succeed<CrewEffectValues["crew.copy.acquire"]>({
+                _tag: "failed",
+                detail: "the crew was not up yet",
+              }),
         ),
       // Copies asked before the front is up are none: the next landing asks again.
       mateCopies: (branch) =>
@@ -336,6 +339,16 @@ export const crewEngineHooksLayer = Layer.effectContext(
 
 const refuse = (reason: CrewRefusalReason, detail: string | null = null) =>
   new CrewCommandError({ reason, detail });
+
+/** A pool writer's copy refused: in the crew's words, or none, a failure's own kept for diagnosis. */
+const copyRefused = (error: {
+  readonly _tag: string;
+  readonly message: string;
+  readonly detail?: string | null | undefined;
+}): Extract<CrewEffectValues["crew.copy.acquire"], { readonly _tag: "failed" }> =>
+  error._tag === "CrewCommandError" && typeof error.detail === "string"
+    ? { _tag: "failed", detail: error.detail }
+    : { _tag: "failed", detail: "", reason: error.message };
 
 /** A press's principal on the engine. */
 export const principalOf = (principal: TurnPrincipal): Principal =>
@@ -999,16 +1012,20 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         /**
          * A pool writer's own copy, after Apply answered: zcp's lease on the writer's branch, then the
          * fresh kernel table (zcp can hold a reservation whose mount failed) and the copy's service read
-         * as Apply reads a dev service. A refusal is the copy's, in its own words.
+         * as Apply reads a dev service. A refusal is the copy's, in zcp's or the crew's words; a
+         * failure has none (its row says the copy isn't set up), its own words kept for diagnosis.
          */
         const acquireCopy: CrewFront["acquireCopy"] = ({ handle, pool }) =>
-          Effect.gen(function* () {
+          Effect.gen(function* (): Effect.fn.Return<CrewEffectValues["crew.copy.acquire"]> {
             const lease = yield* cli.leaseAcquire({
               pool,
               branch: leaseBranch({ crew: crewId, handle }),
             });
-            if (lease.outcome !== "acquired")
-              return { _tag: "failed", detail: lease.detail } as const;
+            if (lease.outcome !== "acquired") {
+              return lease.outcome === "refused"
+                ? ({ _tag: "failed", detail: lease.detail } as const)
+                : ({ _tag: "failed", detail: "", reason: lease.detail } as const);
+            }
             const placedCopy = Effect.gen(function* () {
               const current = yield* state;
               const member = current.members[handle];
@@ -1026,11 +1043,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                 container: lease.container,
                 read: read ?? { crewPorts: [], integration: null },
               } as const;
-            }).pipe(
-              Effect.catch((error) =>
-                Effect.succeed({ _tag: "failed", detail: error.detail ?? error.reason } as const),
-              ),
-            );
+            }).pipe(Effect.match({ onFailure: copyRefused, onSuccess: (placed) => placed }));
             return yield* copyHeldOnlyAcquired(
               placedCopy,
               cli.leaseReleaseCopy({ leaseId: lease.leaseId }),

@@ -7,7 +7,9 @@
 import * as Effect from "effect/Effect";
 
 /** An acquire's answer after zcp leased the copy: its copy, or its refusal in its own words. */
-type Answer = { readonly _tag: "acquired" } | { readonly _tag: "failed"; readonly detail: string };
+type Answer =
+  | { readonly _tag: "acquired" }
+  | { readonly _tag: "failed"; readonly detail: string; readonly reason?: string };
 
 /** zcp's answer to releasing one writer's holding (`ZeropsCli.leaseReleaseCopy`). */
 type Released =
@@ -31,8 +33,9 @@ export const copyHeldOnlyAcquired = <A extends Answer, R, R2>(
     const released = yield* release;
     if (released.outcome === "released" || released.outcome === "ended") return answer;
     const why = released.outcome === "failed" ? released.reason : "zcp refused";
+    const unreleased = `Its copy's lease could not be released (${why}).`;
     return {
-      _tag: "failed",
-      detail: `${answer.detail} Its copy's lease could not be released (${why}).`,
+      ...answer,
+      detail: answer.detail === "" ? unreleased : `${answer.detail} ${unreleased}`,
     } as const;
   });

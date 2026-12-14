@@ -545,7 +545,8 @@ export interface CrewEffectValues {
         readonly container: string;
         readonly read: HostRead;
       }
-    | { readonly _tag: "failed"; readonly detail: string };
+    /** `detail`, why in the person's words; `reason`, a failure's own words, for diagnosis only. */
+    | { readonly _tag: "failed"; readonly detail: string; readonly reason?: string };
   readonly "crew.lane.create":
     | { readonly _tag: "ready" }
     | {
@@ -559,7 +560,8 @@ export interface CrewEffectValues {
     | { readonly _tag: "dirty" | "frozen" | "lane-missing" | "moved" };
   readonly "crew.lane.keep":
     | { readonly _tag: "kept" }
-    | { readonly _tag: "failed"; readonly detail: string };
+    /** `detail`, why in the person's words; `reason`, a failure's own words, for diagnosis only. */
+    | { readonly _tag: "failed"; readonly detail: string; readonly reason?: string };
   readonly "crew.lane.remove":
     | { readonly _tag: "removed" | "lease-ended" | "unlanded-commits" }
     | { readonly _tag: "lease-kept"; readonly detail: string };

@@ -148,10 +148,6 @@ interface Translation<K extends CrewEffectKind, P, V> {
   ) => ReturnType<NonNullable<EffectHandler["waitsOn"]>>;
 }
 
-/** A failure's first line, the words a row or a refusal gives. */
-const firstLine = (text: string): string =>
-  text.split("\n").find((line) => line.trim() !== "") ?? text;
-
 const bridged = <K extends CrewEffectKind, P, V>(
   kind: K,
   handler: EffectHandler,
@@ -378,7 +374,8 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
   /**
    * A discard is the person's press, answered as V1 answered it: a copy that cannot be reset
    * now (a git lock, a failed command) reads as not kept at once, its task as it was, rather
-   * than a reset retried behind the person's back; pressed again, it goes again.
+   * than a reset retried behind the person's back; pressed again, it goes again. Its refusal says
+   * so in plain words; the failure's own stays in the effect's record.
    */
   const laneKeep: EffectHandler = {
     ...keepAside,
@@ -389,7 +386,11 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
               _tag: "Done",
               outcome: {
                 kind: "ok",
-                value: { _tag: "failed", detail: firstLine(result.reason) },
+                value: {
+                  _tag: "failed",
+                  detail: "its copy couldn't be changed just now; try again in a moment",
+                  reason: result.reason,
+                },
               },
             }
           : result,
