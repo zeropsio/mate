@@ -306,7 +306,9 @@ export function useAnswerLanding({
         foldExecutionsRef.current.delete(execution);
         followEnd();
       };
-      const share = { from: input.from, taken: 0, under: 0 };
+      // What the fold took, the way to the end it shares out, and what arrived under the end since
+      // it began (`arrived`), read off the list's height from where it began (`height`).
+      const share = { from: input.from, taken: 0, under: 0, height: 0, arrived: 0 };
       // The held head over the work that folds: its card's own.
       const heldOver = () => {
         const landing = landingRef.current;
@@ -331,6 +333,12 @@ export function useAnswerLanding({
         // fold's frame's end a frame late — goes along on the fold's curve, never after it: the
         // view went up to the answer, then the fold brought it all back down (the owner's
         // 29-step close, 2026-10-19: 232 px up, 461 px down; streamed, 250 ms still).
+        // Rows arriving under the end as it folds — the next run's card, an answer unrolling —
+        // move the end on by as much: the head comes down that much less, or it went past where
+        // the view stands at the end and the view took it back up (a queued message's run starting
+        // as its card folded: 199 px down, then 92 up). The list draws a fold's step a frame late,
+        // so the steps before this one are what its height has shed: counted short, an arrival is
+        // never missed, and what the head did not come down it comes down once the room goes.
         carried: (taken) => {
           const left = share.from - share.taken;
           share.taken += taken;
@@ -339,7 +347,17 @@ export function useAnswerLanding({
           const part = left > 0 ? Math.min(1, taken / left) : 1;
           const way = share.under * part;
           share.under -= way;
-          landing.at += taken - way;
+          const scroller = listRef.current?.getScrollableNode();
+          const arrived =
+            scroller === undefined || scroller === null
+              ? 0
+              : Math.max(
+                  0,
+                  scroller.scrollHeight - share.height + share.taken - taken - share.arrived,
+                );
+          const absorbed = Math.min(arrived, Math.max(0, taken - way));
+          share.arrived += absorbed;
+          landing.at += taken - way - absorbed;
           if (landing.words !== undefined) {
             landing.words.left *= 1 - part;
             landing.words.travel.currentTime = (1 - landing.words.left) * WORDS_LAND_MS;
@@ -351,6 +369,7 @@ export function useAnswerLanding({
           endFollowRef.current?.stop();
           const landing = heldOver();
           const scroller = listRef.current?.getScrollableNode();
+          if (scroller) share.height = scroller.scrollHeight;
           if (landing !== null && scroller)
             share.under = headUnderEnd(landing, scroller, askRoomRef.current);
         },
