@@ -648,7 +648,10 @@ export interface DraftMark {
   readonly rung: WorkRungTone;
   /** Its step is the reader's: the one answer to whether it waits on them. */
   readonly waits: boolean;
-  /** Its card's short word while it is open (In progress, In review); none once it is merged. */
+  /**
+   * Its card's short word while it is open (In progress, In review); none once it is merged, and
+   * none where its step is the reader's and its card says it with a press alone.
+   */
   readonly word?: string;
   /** Its Mate is at work on it (`draftAtWork`): its card holds its Accept until the turn stops. */
   readonly atWork?: true;

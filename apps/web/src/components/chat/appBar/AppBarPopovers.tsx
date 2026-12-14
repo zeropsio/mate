@@ -9,11 +9,10 @@
  *   glyph, its name, its count). A row leads with what the work is known by: its #N in its phase's
  *   ink, and before a Draft numbers it the Board's mark or a quote on the number's own ground; the
  *   reader's mark stands on it where its step is theirs. Then its title, and at its end where it
- *   stands: the act it needs of the reader in the attention ink, else a task's own word, a
- *   builder's face, a crew's pieces done of planned on the row its run works, what a Draft's card
- *   says. No row stands with its lead or its end empty but a
- *   Draft whose card says nothing. The whole row is one press: a Draft's opens its side panel,
- *   where its presses are. With no row it says "Nothing in progress"; the tasks taken into the
+ *   stands: a task's own word, a builder's face, a crew's pieces done of planned on the row its
+ *   run works, what a Draft's card says. A row never names the act it waits for (Accept, Merge):
+ *   the mark says that it waits, and a Draft whose card says its step by its press alone ends in
+ *   nothing. The whole row is one press: a Draft's opens its side panel, where its presses are. With no row it says "Nothing in progress"; the tasks taken into the
  *   Mate that wait their turn are said under it.
  * - The crews' card: one block per crew in the order they were made, hairlines between them:
  *   its name, at its end "Up next" or Setting up; under it its task while it has one, whose row in
@@ -48,7 +47,6 @@ import { Chip } from "~/components/ui/chip";
 import { PopoverClose } from "~/components/ui/popover";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
-import { StateWord } from "~/components/ui/state-word";
 import { StopGlyph, WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { PiecesMeter } from "~/components/ask/EndedRunRow";
@@ -109,7 +107,6 @@ export function CrewRunSaid({
 function WorkRowEnd({ row }: { readonly row: MatePopoverRow }) {
   // The list says what holds it once (`MatePopover`'s `hold`): its row keeps its mark alone.
   if (row.held === true) return null;
-  if (row.need !== undefined) return <StateWord tone="warning">{row.need}</StateWord>;
   if (row.word !== undefined) return <WorkRowWords words={row.word} />;
   if (row.builder !== undefined)
     return (
@@ -134,12 +131,7 @@ function WorkRow({ row }: { readonly row: MatePopoverRow }) {
         {WORK_CARD_WORDS.number(row.number)}
       </Chip>
     ) : (
-      // A failed task's mark wears the failed ink, as a failed Draft's #N does.
-      <Chip
-        form="mark"
-        ink={row.failed === true ? { stop: row.stop, tone } : undefined}
-        muted={row.failed !== true}
-      >
+      <Chip form="mark" muted>
         {row.knownBy === "task" ? (
           <SquareKanbanIcon aria-hidden="true" />
         ) : (

@@ -114,7 +114,8 @@ One word for each thing:
   **Open its site** the one look. **Open the Draft's site** shows the Draft's address in the side panel's
   browser. **Drop** lives in the work's ··· menu.
 - A need is said by its act, in the attention ink: Accept, Merge, Answer, Fix, Enter value, Open a Draft, Release
-  again, Create crew, Use crew. A failure is its glyph and its reason, never the need word.
+  again, Create crew, Use crew. A failure is its glyph and its reason, never the need word. A Mate's work list in
+  the app bar names no act: a row's mark says that it waits, and its press opens what it asks.
 - A step is named by its act, in the past once done: Plan, Planned; Build, Built; Open a Draft, Draft opened.
 - **Side panel** — the app bar's last press opens pages for a conversation's work. The Mate's
   settings page owns its version, computer, agents and workspace.

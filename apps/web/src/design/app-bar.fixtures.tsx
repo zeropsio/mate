@@ -203,7 +203,6 @@ const draftRow = (number: number, title: string, stop: 1 | 2): MateBarRow => ({
   stop,
   number,
   waits: true,
-  need: stop === 1 ? "Accept" : "Merge",
   open: { kind: "change", number },
 });
 const SORT_ROW = draftRow(11, "Sort the plant list by price", 1);
@@ -227,8 +226,7 @@ const QUIET_BAR: MateBar = {
 const HOURS_ROW = draftRow(14, "Show opening hours", 1);
 const NEWS_ROW = draftRow(15, "Move the newsletter sign-up to the footer", 1);
 const DATE_ROW = draftRow(16, "Show the delivery date in the cart", 1);
-/** The same row with nothing asked of the reader: no mark, no act at its end. */
-const quiet = (row: MateBarRow): MateBarRow => ({ ...row, waits: false, need: undefined });
+const quiet = (row: MateBarRow): MateBarRow => ({ ...row, waits: false });
 const THREE_DRAFTS: MateBar = {
   ...QUIET_BAR,
   inProgress: [HOURS_ROW, DATE_ROW, quiet(NEWS_ROW)],
@@ -236,7 +234,7 @@ const THREE_DRAFTS: MateBar = {
 const DRAFTS_LATER: MateBar = {
   ...QUIET_BAR,
   inProgress: [quiet(HOURS_ROW), quiet(DATE_ROW)],
-  inReview: [draftRow(15, NEWS_ROW.title, 2)],
+  inReview: [{ ...NEWS_ROW, stop: 2 }],
 };
 const DRAFTS_WORDS = { [NEWS_ROW.key]: "Running its tests · 1 of 3" };
 /** GitHub's lost connection holds two of Lark's Drafts In review: the list says it once. */
@@ -261,11 +259,10 @@ const DRAFTS_LATER_WORDS = {
 
 /**
  * P134: one Draft In review whose check failed on a merge conflict: its row keeps its title, and
- * ends in the failure's cause, never the act.
+ * ends in the failure's cause.
  */
 const CONFLICT_ROW: MateBarRow = {
-  ...quiet(draftRow(86, "Restyle the sign-in form to match the landing page", 2)),
-  waits: true,
+  ...draftRow(86, "Restyle the sign-in form to match the landing page", 2),
   failed: true,
 };
 const CONFLICT_BAR: MateBar = { ...QUIET_BAR, inReview: [CONFLICT_ROW] };
@@ -331,7 +328,7 @@ const ASKED_TASK_BAR: MateBar = {
       key: "task:task-404",
       title: "Add a 404 page",
       stop: 1,
-      need: "Try again",
+      word: "No Draft yet",
       knownBy: "task",
       waits: true,
       failed: true,
@@ -341,8 +338,8 @@ const ASKED_TASK_BAR: MateBar = {
 };
 
 /**
- * P1: a task Dana took into Lark, which Lark answered without a change: it waits on her Mark
- * done, the act its row ends in, as `mateBar` lists it.
+ * P1: a task Dana took into Lark, which Lark answered without a change: Replied, waiting on her
+ * Mark done, as `mateBar` lists it.
  */
 const REPLIED_TASK_BAR: MateBar = {
   ...QUIET_BAR,
@@ -351,7 +348,7 @@ const REPLIED_TASK_BAR: MateBar = {
       key: "task:task-cats",
       title: "Which plants are safe for cats?",
       stop: 1,
-      need: "Mark done",
+      word: "Replied",
       knownBy: "task",
       waits: true,
       open: { kind: "task", taskId: "task-cats" },
