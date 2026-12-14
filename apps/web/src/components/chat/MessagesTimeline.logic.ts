@@ -895,7 +895,7 @@ type MessagesTimelineRowBody =
   | { kind: "up-next"; id: string; createdAt: string; task: UpNextTask }
   /**
    * A crew's run that reports here as a card of its own (`crewRunsIn`): at its task's chapter's
-   * foot, else where it started.
+   * foot, else where it started; once a piece it worked lands, under what was said before that.
    */
   | { kind: "crew-run"; id: string; createdAt: string; run: CrewRunHere }
   /** A task the person put from here as written (`boardPutsHere`): its trace card, where it was put. */
@@ -3105,6 +3105,11 @@ interface AttachedRow {
    * stays in reach; `false`, it ended and stands only at its own chapter or item. A put names neither.
    */
   readonly live?: boolean;
+  /**
+   * A crew run's: when its work last changed (a piece it worked went into the Mate's code), by the
+   * Mate's clock; `null` before it did. A put names none.
+   */
+  readonly changedAt?: string | null;
 }
 
 /** Words that hold a crew's card: a `crew-run` or `crew-ask` fence (`ChatMarkdown`). */
@@ -3154,8 +3159,11 @@ export function holdsItem(row: MessagesTimelineRow, itemId: string): boolean {
  * neither held here it is not drawn. One whose item is in the turns not loaded yet stands there,
  * not here, unless it is live: a live one stands no higher than the loaded turns' line
  * (`seam:earlier`), right under it when its item is above. Never inside another card: a card's
- * rows (`cardRanges`) move down under it. No clock places one: HQ's, the crew's,
- * the Mate's and the browser's disagree.
+ * rows (`cardRanges`) move down under it. No clock places one where it began: HQ's, the crew's,
+ * the Mate's and the browser's disagree. Its work changed since (`changedAt`), it follows that
+ * change down as a Draft's card follows the turn that changed it: after the newest item the Mate
+ * drew before the change, within its chapter, before the first thing that opened after that, so
+ * what is said later stacks under it. The Mate's own clock dates both that change and its items.
  */
 function placeAttached(
   rows: MessagesTimelineRow[],
@@ -3164,17 +3172,32 @@ function placeAttached(
   allLoaded: boolean,
   cardOfItem: (itemId: string) => string | null,
 ): void {
-  for (const { row, itemId, taskId, live } of attached) {
+  for (const { row, itemId, taskId, live, changedAt } of attached) {
     const head =
       taskId === null ? -1 : rows.findLastIndex((other) => headedTask(other)?.taskId === taskId);
     const own =
       head >= 0 || itemId === null ? -1 : rows.findIndex((other) => holdsItem(other, itemId));
     // Its item in a stretch of a card the page holds but not that item yet: that card's last row.
     const card = own < 0 && itemId !== null ? cardOfItem(itemId) : null;
-    const item =
+    const began =
       head >= 0 || own >= 0 || card === null
         ? own
         : rows.findLastIndex((other) => other.kind === "record" && other.turnId === card);
+    const foot =
+      head < 0 ? -1 : rows.findIndex((other, index) => index > head && headedTask(other) !== null);
+    // The newest of its chapter's items the Mate drew before its work last changed: never above
+    // where it began.
+    const changed =
+      changedAt == null
+        ? -1
+        : rows.findLastIndex(
+            (other, index) =>
+              index > head &&
+              (foot < 0 || index < foot) &&
+              (other.kind === "message" || other.kind === "record") &&
+              Date.parse(other.createdAt) <= Date.parse(changedAt),
+          );
+    const item = Math.max(began, changed);
     const floor = live === true ? rows.findIndex((other) => other.id === EARLIER_SEAM_ID) + 1 : 0;
     const above = head < 0 && itemId !== null && item < 0 && !allLoaded;
     // Not live, it stands among the turns not loaded yet; live, under the load-earlier line, at the
@@ -3184,10 +3207,10 @@ function placeAttached(
     if (live === false && head < 0 && item < 0) continue;
     const anchor = above ? floor - 1 : Math.max(head, item);
     const next =
-      head >= 0
-        ? rows.findIndex((other, index) => index > head && headedTask(other) !== null)
-        : item >= 0
-          ? rows.findIndex((other, index) => index > item && opens(other))
+      item >= 0
+        ? rows.findIndex((other, index) => index > item && opens(other))
+        : head >= 0
+          ? foot
           : -1;
     let at = Math.max(above ? floor : next < 0 ? rows.length : next, floor);
     while (at > Math.max(anchor + 1, floor) && rows[at - 1]?.kind === "seam") at -= 1;
@@ -4689,6 +4712,7 @@ export function deriveMessagesTimelineRows(input: {
         itemId: run.itemId,
         taskId: run.taskId,
         live: run.live,
+        changedAt: run.landedAt,
       })),
       ...(input.boardPuts ?? []).map((put) => ({
         row: {

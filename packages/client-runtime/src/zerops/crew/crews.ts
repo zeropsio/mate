@@ -342,6 +342,11 @@ export interface CrewRunHere {
    * task; `null` where its crew named none (an older Mate's), and it stands at the end.
    */
   readonly itemId: string | null;
+  /**
+   * When the newest piece it worked went into the Mate's code, by the Mate's clock (its pieces
+   * landed since it started); `null` before one did. Its card follows it down the conversation.
+   */
+  readonly landedAt: string | null;
 }
 
 /**
@@ -353,23 +358,35 @@ export interface CrewRunHere {
 export function crewRunsIn(
   crews: ReadonlyArray<{
     readonly crewId: string;
-    readonly snapshot: Pick<CrewSnapshot, "run" | "crew"> | null;
+    readonly snapshot: Pick<CrewSnapshot, "run" | "crew" | "board"> | null;
   }>,
   conversationId: string,
 ): ReadonlyArray<CrewRunHere> {
   return crews.flatMap(({ crewId, snapshot }): ReadonlyArray<CrewRunHere> => {
-    const run = snapshot?.run;
+    if (snapshot == null) return [];
+    const run = snapshot.run;
     if (run == null || run.ask !== undefined || run.from?.conversationId !== conversationId)
       return [];
+    const started = Date.parse(run.startedAt);
     return [
       {
         runId: run.id,
         crewId,
         taskId: run.from.task ?? null,
-        title: snapshot?.crew?.briefTitle ?? "",
+        title: snapshot.crew?.briefTitle ?? "",
         startedAt: run.startedAt,
         live: crewRunActive(run),
         itemId: run.from.itemId ?? null,
+        landedAt: snapshot.board.tasks.reduce<string | null>(
+          (newest, { state, landedAt }) =>
+            state === "landed" &&
+            landedAt !== null &&
+            Date.parse(landedAt) >= started &&
+            (newest === null || Date.parse(landedAt) > Date.parse(newest))
+              ? landedAt
+              : newest,
+          null,
+        ),
       },
     ];
   });

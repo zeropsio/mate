@@ -53,10 +53,11 @@ const crew = (
   task: string,
   ask?: string,
   itemId?: string,
-): Pick<CrewSnapshot, "run" | "crew"> => {
+): Pick<CrewSnapshot, "run" | "crew" | "board"> => {
   const base = crewSnapshotFixture();
   return {
     crew: base.crew,
+    board: { tasks: [] },
     run: {
       ...base.run!,
       id: `run-${task}`,

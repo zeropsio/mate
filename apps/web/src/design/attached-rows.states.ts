@@ -9,5 +9,9 @@ export default {
       id: "run-live-unloaded",
       label: "A live crew run started in turns not loaded yet: under the load-earlier line",
     },
+    {
+      id: "run-landed",
+      label: "A crew piece went into Fen's code after later talk: the card under that talk",
+    },
   ],
 } as const;

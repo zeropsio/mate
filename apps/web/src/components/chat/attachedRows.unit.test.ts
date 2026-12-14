@@ -51,11 +51,23 @@ const card = (id: string, time: string, taskId: string): TimelineEntry => ({
   },
 });
 
-/** The crew's latest run, reporting to conversation main for no Board task, started where its crew says. */
-const crew = (startedAt: string, itemId?: string): Pick<CrewSnapshot, "run" | "crew"> => {
+type Feed = Pick<CrewSnapshot, "run" | "crew" | "board">;
+
+/**
+ * The crew's latest run, reporting to conversation main for no Board task, started where its crew
+ * says; with `landedAt`, a piece it worked went into Lark's code then.
+ */
+const crew = (startedAt: string, itemId?: string, landedAt?: string): Feed => {
   const base = crewSnapshotFixture();
   return {
     crew: base.crew,
+    board: {
+      tasks: base.board.tasks.map((task) =>
+        landedAt !== undefined && task.state === "landed"
+          ? { ...task, landedAt: at(landedAt) }
+          : task,
+      ),
+    },
     run: {
       ...base.run!,
       id: "run-1",
@@ -73,7 +85,7 @@ const main = [
   said("answer-2", "10:21:00", "turn-2"),
 ];
 
-const runOrder = (snapshot: Pick<CrewSnapshot, "run" | "crew">) =>
+const runOrder = (snapshot: Feed) =>
   deriveMessagesTimelineRows({
     runCards: turnRunCards(main),
     isWorking: false,
@@ -231,7 +243,7 @@ it("CS-LIVE-UNLOADED: A live crew run started at an item of turns not loaded yet
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (live === false && head < 0 && item < 0) continue; →     if (live === false && head < 0 && item < 0 && itemId !== null) continue;
 it("CS-ENDED-UNPLACED: A crew run that ended, whose item is in turns not loaded yet or which named none, is not drawn among the loaded turns, while a live one stands at their top; breaks: a run stopped hours ago stands under the Mate's latest answer as if it had just happened", () => {
-  const order = (snapshot: Pick<CrewSnapshot, "run" | "crew">) =>
+  const order = (snapshot: Feed) =>
     deriveMessagesTimelineRows({
       runCards: turnRunCards(main.slice(2)),
       isWorking: false,
@@ -286,4 +298,100 @@ it("CS-UNHELD-ITEM: A crew run or put whose item is a note in a stretch of a car
     row.kind === "crew-run" ? ["run"] : row.kind === "message" ? [row.message.id] : [],
   );
   expect(order).toEqual(["ask-1", "answer-1", "run", "ask-2", "answer-2"]);
+});
+
+/** A Board task's brief, which opens its chapter in Lark's conversation. */
+const brief = (id: string, time: string, taskId: string): TimelineEntry => {
+  const entry = said(id, time);
+  return entry.kind === "message"
+    ? {
+        ...entry,
+        message: {
+          ...entry.message,
+          task: { kind: "board", putBy: "u-rhea", title: `Task ${taskId}` },
+          taskId,
+        },
+      }
+    : entry;
+};
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |         changedAt: run.landedAt, →         changedAt: null,
+it("CS-CREW-FOLLOWS: A crew run's card follows the newest piece of its work that landed in the Mate's code: it stands after what was said before that landing, what is said after it stacks under the card, and it stays there once the run ended, in the Mate's main conversation and in its task's chapter alike; breaks: the crew lands its work while the person and the Mate talk on, and its card stays far up where the run started, lost above the talk", () => {
+  const entries = [...main, said("ask-3", "10:30:00"), said("answer-3", "10:31:00", "turn-3")];
+  const order = (snapshot: Feed) =>
+    deriveMessagesTimelineRows({
+      runCards: turnRunCards(entries),
+      isWorking: false,
+      activeTurnStartedAt: null,
+      timelineEntries: entries,
+      crewRuns: crewRunsIn([{ crewId: "", snapshot }], "main"),
+    }).flatMap((row) =>
+      row.kind === "crew-run" ? ["run"] : row.kind === "message" ? [row.message.id] : [],
+    );
+  const ended = (snapshot: Feed): Feed => ({
+    ...snapshot,
+    run: { ...snapshot.run!, state: "finished" },
+  });
+  const landed = ["ask-1", "answer-1", "ask-2", "answer-2", "run", "ask-3", "answer-3"];
+  // Started at Lark's first answer; nothing landed yet.
+  expect(order(crew("10:10:00", "answer-1"))).toEqual([
+    "ask-1",
+    "answer-1",
+    "run",
+    "ask-2",
+    "answer-2",
+    "ask-3",
+    "answer-3",
+  ]);
+  // A piece landed a minute after Lark's second answer, before the person asked again.
+  expect(order(crew("10:10:00", "answer-1", "10:22:00"))).toEqual(landed);
+  expect(order(ended(crew("10:10:00", "answer-1", "10:22:00")))).toEqual(landed);
+
+  // The same in the hours task's chapter, before the tips task's.
+  const chapter = [
+    brief("brief-hours", "10:00:00", "t-hours"),
+    said("answer-1", "10:01:00", "turn-1"),
+    said("ask-2", "10:20:00"),
+    said("answer-2", "10:21:00", "turn-2"),
+    said("ask-3", "10:30:00"),
+    said("answer-3", "10:31:00", "turn-3"),
+    brief("brief-tips", "11:00:00", "t-tips"),
+    said("answer-tips", "11:01:00", "turn-tips"),
+  ];
+  const inChapter = (snapshot: Feed) =>
+    deriveMessagesTimelineRows({
+      runCards: turnRunCards(chapter),
+      isWorking: false,
+      activeTurnStartedAt: null,
+      timelineEntries: chapter,
+      crewRuns: crewRunsIn(
+        [
+          {
+            crewId: "",
+            snapshot: {
+              ...snapshot,
+              run: { ...snapshot.run!, from: { conversationId: "main", task: "t-hours" } },
+            },
+          },
+        ],
+        "main",
+      ),
+    }).flatMap((row) =>
+      row.kind === "crew-run"
+        ? ["run"]
+        : row.kind === "message" && !row.message.id.startsWith("brief")
+          ? [row.message.id]
+          : [],
+    );
+  const landedInChapter = [
+    "answer-1",
+    "ask-2",
+    "answer-2",
+    "run",
+    "ask-3",
+    "answer-3",
+    "answer-tips",
+  ];
+  expect(inChapter(crew("10:10:00", undefined, "10:22:00"))).toEqual(landedInChapter);
+  expect(inChapter(ended(crew("10:10:00", undefined, "10:22:00")))).toEqual(landedInChapter);
 });

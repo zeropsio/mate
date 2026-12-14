@@ -2,7 +2,8 @@
  * The Mate's own chat with a crew run that reports to it, the run's card placed by the item the
  * conversation had last when the run was started (`from.itemId`), never by a clock: after the
  * Mate's answer, after the card that holds a note it wrote mid-run, or, named by no item (an older
- * Mate's), at the end. Fixtures only: nothing here ships.
+ * Mate's), at the end; once a piece it worked landed, after what was said before that landing.
+ * Fixtures only: nothing here ships.
  */
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import { EnvironmentId, MessageId, TurnId, type CrewSnapshot } from "@t3tools/contracts";
@@ -62,11 +63,25 @@ const entries: ReadonlyArray<TimelineEntry> = [
   said("answer-footer", 49, "The footer is grey now, on the dev copy.", "turn-footer"),
 ];
 
-const crewStarted = (itemId: string | undefined): CrewSnapshot => {
+// Said after a piece of the crew's landed: it stacks under the run's card.
+const afterLanding: ReadonlyArray<TimelineEntry> = [
+  said("ask-title", 30, "And the page title: say Seasons."),
+  said("answer-title", 29, "The title says Seasons now.", "turn-title"),
+];
+
+/** The crew's run started at `itemId`; with `landedAgo`, a piece it worked landed then. */
+const crewStarted = (itemId: string | undefined, landedAgo?: number): CrewSnapshot => {
   const base = crewSnapshotFixture();
   const { ask: _ask, ...run } = base.run!;
   return {
     ...base,
+    board: {
+      tasks: base.board.tasks.map((task) =>
+        landedAgo !== undefined && task.state === "landed"
+          ? { ...task, landedAt: at(landedAgo) }
+          : task,
+      ),
+    },
     // One crew, read at the default feed: the run's card is the Mate's own.
     crews: [],
     run: {
@@ -95,6 +110,13 @@ const state = (itemId: string | undefined, loadedFrom?: number): Props => ({
   ...(loadedFrom === undefined ? {} : { earlierFrom: at(loadedFrom) }),
 });
 
+/** Started at the Mate's answer; a piece landed after the footer talk, then more was said. */
+const landed = (): Props => ({
+  ...state("answer-seasons"),
+  snapshot: crewStarted("answer-seasons", 45),
+  entries: [...entries, ...afterLanding],
+});
+
 // The chat reads its address (a card to show): it is drawn on a route, as the app draws it.
 const routed = (props: Props) => ({
   kind: "route" as const,
@@ -108,4 +130,5 @@ export const attachedRowsFixtures = {
   "run-older-mate": routed(state(undefined)),
   // The seasons turns not loaded yet: the live run stands right under the load-earlier line.
   "run-live-unloaded": routed(state("answer-seasons", 50)),
+  "run-landed": routed(landed()),
 } as const;
