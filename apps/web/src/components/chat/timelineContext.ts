@@ -169,9 +169,10 @@ export interface TimelineRowSharedState {
    */
   syncing: boolean;
   /**
-   * The person opened or closed something to read: the conversation stops
-   * following its end, so the line they clicked stays where it is and only
-   * what is under it moves (K12).
+   * The person opened something to read: the conversation stops following its
+   * end, so the line they clicked stays where it is and only what is under it
+   * moves (K12). Closing never stops it: at the end, what shut is the page's
+   * own change, and the end goes on being followed through it and after.
    */
   onHoldReading: () => void;
 }

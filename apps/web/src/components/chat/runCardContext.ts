@@ -134,12 +134,15 @@ export function useRisesIn(): boolean {
 const HOLD_NOTHING = () => {};
 
 /**
- * What the person opened or closed is theirs to read (K12): the conversation
- * stops following its end, and so does the run's scroll it stands in, so the
- * line they clicked stays where it is and only what is under it moves. Drawn
- * outside a conversation, it holds nothing. The run's scroll counts each
- * switch on its own: its `part` of the line keeps it one switch as the row
- * lands from the slot, and a holder of several names each (`which`).
+ * What the person opened is theirs to read (K12): the conversation stops
+ * following its end, and so does the run's scroll it stands in, so the line
+ * they clicked stays where it is and only what is under it moves. Closing
+ * tells only the run's scroll: at the conversation's end a fold is the page's
+ * own change, not the person leaving, and held there, later growth was left
+ * below the view for good. Drawn outside a conversation, it holds nothing. The
+ * run's scroll counts each switch on its own: its `part` of the line keeps it
+ * one switch as the row lands from the slot, and a holder of several names
+ * each (`which`).
  */
 export function useHoldReading(part?: string): (opens: boolean, which?: string) => void {
   const ctx = use(TimelineRowCtx) as TimelineRowSharedState | null;
@@ -150,7 +153,7 @@ export function useHoldReading(part?: string): (opens: boolean, which?: string) 
   const holdPage = ctx?.onHoldReading ?? HOLD_NOTHING;
   return (opens, which) => {
     holdScroll?.(which === undefined ? key : `${key}#${which}`, opens);
-    holdPage();
+    if (opens) holdPage();
   };
 }
 
