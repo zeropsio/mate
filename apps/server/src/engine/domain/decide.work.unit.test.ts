@@ -118,7 +118,7 @@ it("ED78: A helper finishing after its run keeps the conversation going until th
 });
 
 // witness: apps/server/src/engine/domain/decide.sessions.ts | workLives(state) || state.reportsDue > 0; → workLives(state);
-it("ED79b: Tools replaced under a self-turning agent close its session only once no finished result is still due", () => {
+it("ED-TOOLSREPORTS: Tools replaced under a self-turning agent close its session only once no finished result is still due", () => {
   const replaced: Command = { _tag: "ReplaceTools" };
   const steps = [
     ...selfTurning,

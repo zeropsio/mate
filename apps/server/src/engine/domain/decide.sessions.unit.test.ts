@@ -61,7 +61,7 @@ it("ED-TOOLS: Replaced tools close a session at rest at once and a busy one only
   expect(after.effects).toMatchObject([{ kind: "session.close", payload: { reason: "tools" } }]);
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | const closeFor = lacks === "tools" && workLives(b.state) ? null : lacks; → const closeFor = lacks;
+// witness: apps/server/src/engine/domain/decide.runs.ts | const closeFor = lacks === "tools" && agentOwes(b.state) ? null : lacks; → const closeFor = lacks;
 it("ED-TOOLSWORK: Replaced tools never end the agent's background work: its session stays and the next run goes on it", () => {
   const work = signal({
     kind: "work-upserted",

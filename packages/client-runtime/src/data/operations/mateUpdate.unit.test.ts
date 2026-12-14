@@ -127,8 +127,6 @@ it("OP-RECEIPT: Under the release loader a press settles on its own request's re
 });
 
 // witness: packages/client-runtime/src/data/operations/mateUpdate.ts | if (watch !== undefined && watch.asks >= 2) → if (false)
-// witness: packages/client-runtime/src/data/operations/mateUpdate.ts | if (watch?.current === false) return null; → if (false) return null;
-
 it("OP-UNTAKEN: Under the release loader a press whose receipt never appears ends failed once the loader asked twice since the press (the second ask is a run that started after it, and a run takes the inbox before it asks), and a receipt listed once and gone later ends failed too; one ask alone still waits, since a run already past its intake may ask after the press; breaks: a press under a broken loader, or one whose receipt fell out of the list, shows updating forever", () => {
   const at = (ask: string) => `2026-12-14T08:0${ask.slice(1)}:00Z`;
   const loader = (ask: string, ids: ReadonlyArray<string> = []) => ({

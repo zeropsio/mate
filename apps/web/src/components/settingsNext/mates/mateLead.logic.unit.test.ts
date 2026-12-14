@@ -328,7 +328,7 @@ it("SNM-HOLDBOTH: Under an organisation's hold a bad version keeps the hold on i
   });
 });
 
-// witness: apps/web/src/zerops/mateUpdate.ts | confirm: held ? "Update anyway" : "Update", → confirm: "Update",
+// witness: apps/web/src/zerops/mateUpdate.ts | const confirm = held ? "Update anyway" : "Update"; → const confirm = "Update";
 it("SNM-HOLDASK: Updating past an organisation's hold asks in words that say so and confirms with Update anyway; breaks: a person overrides the organisation's hold without being told", () => {
   const ask = mateUpdateQuestion("Otto", "0.99.29", undefined, true);
   expect(ask.description).toContain(
@@ -352,7 +352,7 @@ it("SNM-LOADERCHECK: Under the release loader an up-to-date row offers no Check 
   expect(mateVersionStanding({ ...idle, answer: mateCurrent }).press).toBe("check");
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | (part.version === undefined || !offered(component) || part.version === offered(component)), → true,
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | (version === undefined || !offered(component) || version === offered(component)) → true
 it("SNM-STALEFAIL: Under the release loader a failed receipt is named only while the version it failed is still the one offered; once a newer one is offered the row offers it; breaks: an old failure stays on the row after the loader moved past it", () => {
   const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
   const failedAt = (version: string) =>
@@ -386,7 +386,6 @@ it("SNM-STALEFAIL: Under the release loader a failed receipt is named only while
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | answer?.available === true && answer.latest !== "" && answer.latest !== answer.installed → answer?.available === true
-// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | zcpOf(reportedOffer) === state.zcp; → reportedOffer.restart?.zcp === state.zcp;
 it("SNM-LOADERZCP: Under the release loader a zcp-only release is offered as zcp alone, its press asks for zcp alone, and a second zcp-only release after a successful update is offered again; breaks: the row names the running Mate version as available, and after one update the next zcp release reads Up to date", () => {
   const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
   const zcpOnly = (latest: string) =>

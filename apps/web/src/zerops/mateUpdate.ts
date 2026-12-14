@@ -32,6 +32,7 @@ export function mateUpdateQuestion(
   loader?: { readonly zcp?: string | undefined },
 ): ConfirmAsk {
   const who = mateName ?? "It";
+  const confirm = held ? "Update anyway" : "Update";
   const name = mateName ?? "this Mate";
   if (loader !== undefined) {
     const parts = [latest, loader.zcp === undefined ? null : `Zerops Control Plane ${loader.zcp}`];
@@ -46,7 +47,7 @@ export function mateUpdateQuestion(
     return {
       title: `Update ${name} to ${target}?`,
       description: `${held ? `Your organisation holds automatic updates; this updates ${name} anyway, this once. ` : ""}${what}`,
-      confirm: held ? "Update anyway" : "Update",
+      confirm,
       tone: "primary",
     };
   }
@@ -63,7 +64,7 @@ export function mateUpdateQuestion(
   return {
     title: `Update ${name} to ${target}?`,
     description: `${held ? `Your organisation holds automatic updates; this updates ${name} anyway, this once. ` : ""}${who} finishes the work it's doing first, its helpers' too, ${how}. Its conversations stay. If that work isn't done within ${MATE_UPDATE_DRAIN_MINUTES} minutes, ${mateName ?? "it"} doesn't update and keeps working.`,
-    confirm: held ? "Update anyway" : "Update",
+    confirm,
     tone: "primary",
   };
 }
