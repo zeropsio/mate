@@ -9,7 +9,7 @@ import {
   type PutLiveProcess,
   type WorkProcess,
 } from "./processSteps.ts";
-import { stepPressOpens } from "./sheetPresses.ts";
+import { sheetFootPresses, stepPressOpens } from "./sheetPresses.ts";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };
 const rhea: ProcessPerson = { id: "rhea", name: "Rhea" };
@@ -390,4 +390,39 @@ it("WSA-PUTLIVE-STEPS: A first Put it live keeps the same rows from ready to its
     "failed",
     "Zerops refused: project limit reached",
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |       if (work.changing === true && work.crew?.run !== undefined) →       if (work.changing === true && work.crew?.run === undefined)
+it("WSA-CREWTELL: While a crew's run works in a Draft its steps end in the crew's work, whose one press for its owner is Tell the crew… naming the lead, with no Accept step and no Send back; once the run ended, Accept is the owner's step again; breaks: the person is offered Send back, which sets its Mate reworking the Draft the crew lands into", () => {
+  const crew = { name: "Feature crew", lead: nell, builders: [theo, pax] };
+  const atWork: WorkProcess = {
+    ...draft,
+    changing: true,
+    crew: { ...crew, run: { environmentId: "wren", crewId: "main" } },
+  };
+  const writes = [{ press: "accept" }, { press: "send-back" }];
+  const sheet = (work: WorkProcess, person: ProcessPerson) => {
+    const { steps } = processSteps(work, reader(person));
+    return {
+      steps: steps.map((each) =>
+        each.kind === "step"
+          ? [each.key, each.mark, each.presses.map(({ act, tip }) => [act, tip])]
+          : [each.key, each.kind],
+      ),
+      foot: sheetFootPresses(writes, {
+        unmapped: false,
+        steps,
+        crewAtWork: work.crew?.run !== undefined,
+      }).map(({ press }) => press),
+    };
+  };
+  expect(sheet(atWork, dana)).toEqual({
+    steps: [
+      ["build", "running", [["tell-crew", "Nell gets your note and the crew goes on with it."]]],
+    ],
+    foot: [],
+  });
+  expect(sheet(atWork, rhea)).toEqual({ steps: [["build", "running", []]], foot: [] });
+  const ended = sheet({ ...draft, crew }, dana);
+  expect(ended.steps.at(-1)).toEqual(["accept", "person"]);
 });

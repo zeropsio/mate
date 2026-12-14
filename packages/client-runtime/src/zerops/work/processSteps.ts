@@ -490,7 +490,8 @@ export type ProcessAct =
   | "unarchive-github"
   | "open-review"
   | "rebuild-copy"
-  | "sign-in";
+  | "sign-in"
+  | "tell-crew";
 
 /**
  * A press: what it does, its label and what happens on click. `primary` is the step's one filled
@@ -895,6 +896,24 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
         openDraft("running"),
       ];
     case "draft":
+      // A crew's run in it: its Work is the crew's, and so is the reader's part until the run
+      // ends: no Accept stands waiting, and its owner tells the crew, never sends it back.
+      if (work.changing === true && work.crew?.run !== undefined)
+        return [
+          step("build", "running", PROCESS_STEP.build, {
+            actor: builder,
+            presses:
+              work.owner.id === reader.person.id
+                ? [
+                    {
+                      act: "tell-crew",
+                      ...PROCESS_PRESS.tellCrew(work.crew.lead?.name),
+                      look: "secondary",
+                    },
+                  ]
+                : [],
+          }),
+        ];
       // Its Mate is at it again: its Work runs, and its Accept waits with no press until it stops.
       if (work.changing === true)
         return [

@@ -72,8 +72,10 @@ function stepPresses(step: ProcessStepView): ReadonlyArray<ProcessPress> {
  * The presses under the sheet's steps: each offer of HQ's no step draws, Drop aside (it stands in
  * the menu), every one where the block draws no steps for the standing (`unmapped`). A step that
  * asks the Draft's Mate (Ask ‹Mate› to change it, to fix it) is its reader's one way to send it
- * back: Send back stands for a reviewer who cannot ask it. A Mate that needs the reader's sign-in
- * is asked nothing (`ProcessReader.signIn`): no Ask ‹Mate› to merge main into it.
+ * back: Send back stands for a reviewer who cannot ask it. While a crew's run works in it, its Mate
+ * is sent nothing back: the crew lands into it, and its owner tells the crew (`tell-crew`). A Mate
+ * that needs the reader's sign-in is asked nothing (`ProcessReader.signIn`): no Ask ‹Mate› to
+ * merge main into it.
  */
 export function sheetFootPresses<Write extends { readonly press: string }>(
   writes: ReadonlyArray<Write>,
@@ -81,6 +83,8 @@ export function sheetFootPresses<Write extends { readonly press: string }>(
     readonly unmapped: boolean;
     readonly steps: ReadonlyArray<ProcessStepView>;
     readonly signIn?: true | undefined;
+    /** A crew's run works in it (`ProcessCrew.run`). */
+    readonly crewAtWork?: boolean | undefined;
   },
 ): ReadonlyArray<Write> {
   const acts = facts.steps.flatMap(stepPresses).map(({ act }) => act);
@@ -89,7 +93,7 @@ export function sheetFootPresses<Write extends { readonly press: string }>(
   return writes.filter(
     ({ press }) =>
       press !== "drop" &&
-      !(asks && press === "send-back") &&
+      !((asks || facts.crewAtWork === true) && press === "send-back") &&
       !(facts.signIn === true && press === "ask-mate") &&
       (facts.unmapped || (!PERSON_STEP_PRESSES.has(press) && !drawn.has(press))),
   );

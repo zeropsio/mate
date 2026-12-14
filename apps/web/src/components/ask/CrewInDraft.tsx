@@ -5,12 +5,13 @@
  * pieces done of planned, the pieces behind the meter; in the sheet, the same line with the pieces
  * open and, where something of the crew waits on the reader, their part between them.
  */
+import { CREW_TASK_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { type ReactNode, useState } from "react";
 
 import { CrewLineBlock } from "../zerops/process/ChangeCard";
-import type { CrewCardActions, CrewOnCard } from "./crewOnCard.logic";
-import { CrewTurn } from "./CrewWorker";
+import type { CrewCardActions, CrewCardReply, CrewOnCard } from "./crewOnCard.logic";
+import { CrewReplyField, CrewTurn } from "./CrewWorker";
 import { useCrewRunSheet } from "./useCrewRunSheet";
 
 type CrewRunIn = NonNullable<ProcessCrew["run"]>;
@@ -65,6 +66,44 @@ export function CrewInDraftNote({
           yours={crew.waits ? <CrewTurn actions={actions} crew={crew} /> : null}
         />
       </div>
+      {dialog}
+    </>
+  );
+}
+
+/**
+ * The Draft's Tell the crew…, opened: the crew's own tell field, its words going to the lead as
+ * the crew's card sends them (the crew's `tell`). Sent, it closes.
+ */
+export function CrewTellField({
+  crew,
+  onClose,
+  onDone,
+}: {
+  readonly crew: ProcessCrew & { readonly run: CrewRunIn };
+  /** Closes the sheet: a crewmate's conversation it opens takes its place. */
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}) {
+  const { read, dialog } = useCrewInDraft(crew.run, onClose);
+  const lead = crew.lead;
+  const reply: CrewCardReply = {
+    kind: "tell",
+    handle: lead?.id ?? "",
+    taskId: null,
+    choices: [],
+    placeholder: CREW_TASK_WORDS.tellField(lead?.name ?? crew.name),
+  };
+  if (read === null) return dialog;
+  return (
+    <>
+      <CrewReplyField
+        onReply={(sent, text) => {
+          read.actions.onReply(sent, text);
+          onDone();
+        }}
+        reply={reply}
+      />
       {dialog}
     </>
   );

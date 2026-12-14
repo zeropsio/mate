@@ -71,7 +71,7 @@ import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ProcessLine } from "../process/ProcessLine";
 import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
-import { CrewInDraftNote } from "../../ask/CrewInDraft";
+import { CrewInDraftNote, CrewTellField } from "../../ask/CrewInDraft";
 import { PullRequestLinks } from "../system/ChangeRow";
 import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
@@ -575,6 +575,8 @@ export function ChangeReviewView({
   const [confirmation, setConfirmation] = useState<OfferedWrite | null>(null);
   // Send back's note field: open once its press is pressed, closed again by Cancel or the send.
   const [sendingBack, setSendingBack] = useState(false);
+  // Tell the crew…'s field, while a crew's run works in it: open once pressed, closed once sent.
+  const [tellingCrew, setTellingCrew] = useState(false);
   const [initialConfirm, setInitialConfirm] = useState(props.confirmsDrop === true);
   const [baseRefusal, setBaseRefusal] = useState<string>();
   // The Description stands open beside the conversation, where the Draft is tried; wide, the files
@@ -776,6 +778,11 @@ export function ChangeReviewView({
       openReview(opens);
       return;
     }
+    // Telling the crew writes nothing to HQ: it opens the crew's own tell field.
+    if (press.act === "tell-crew") {
+      setTellingCrew((open) => !open);
+      return;
+    }
     // The review on GitHub that asked for changes opens there, whatever a press in flight holds.
     if (press.act === "open-review") {
       if (press.url !== undefined) window.open(press.url, "_blank", "noopener,noreferrer");
@@ -830,6 +837,10 @@ export function ChangeReviewView({
     }
   };
   const { reader, line, unmapped, speaks, heading } = verdict;
+  // The crew whose run works in it: its owner's note goes to the crew (`tell-crew`).
+  const crewAtWork = process?.crew;
+  const tellsCrew =
+    crewAtWork?.run === undefined ? undefined : { ...crewAtWork, run: crewAtWork.run };
   const footReconnect = reconnectTo(verdict.footReconnect);
   const extraPresses = verdict.footPresses;
   const nowFoot = (
@@ -995,6 +1006,13 @@ export function ChangeReviewView({
           }}
         />
       )}
+      {tellingCrew && tellsCrew !== undefined ? (
+        <CrewTellField
+          crew={tellsCrew}
+          onClose={props.onClose ?? NOTHING_TO_CLOSE}
+          onDone={() => setTellingCrew(false)}
+        />
+      ) : null}
       {pressLine === undefined ? null : (
         <Text render={<p role="status" />} variant="description">
           {pressLine}
@@ -1066,7 +1084,7 @@ export function ChangeReviewView({
     pullRequest === undefined ? [] : [{ repo, pullRequest }],
   );
   // A crew's run at work in it: the crew's line under its path, who works and how far, its pieces.
-  const crewRun = process?.crew?.run;
+  const crewRun = tellsCrew?.run;
   const crewNote =
     crewRun === undefined ? undefined : (
       <CrewInDraftNote onClose={props.onClose ?? NOTHING_TO_CLOSE} run={crewRun} />

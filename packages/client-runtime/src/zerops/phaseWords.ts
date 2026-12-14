@@ -345,6 +345,11 @@ export const PROCESS_PRESS_WORDS = {
   releaseAgain: { label: NEED_WORDS.releaseAgain, tip: "Runs the same release again." },
   openLog: { label: "Open the log", tip: "Opens the deploy's log." },
   openRelease: (tag: string) => ({ label: `Open the release ${tag}`, tip: undefined }),
+  /** The crew's run works in the Draft: the reader's note goes to its lead, as the crew's tell. */
+  tellCrew: (lead: string | undefined) => ({
+    label: "Tell the crew…",
+    tip: `${lead ?? "The crew"} gets your note and the crew goes on with it.`,
+  }),
 } as const;
 
 export function workStepWords(step: number, of: number, batch = false): string {

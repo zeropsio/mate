@@ -522,7 +522,7 @@ function CrewPressButton({
  * What the reader writes on the card, as every Mate's question card takes it: a press per choice
  * its asker offers, numbered, then a field for their own words, which Enter sends.
  */
-function CrewReplyField({
+export function CrewReplyField({
   reply,
   onReply,
 }: {
