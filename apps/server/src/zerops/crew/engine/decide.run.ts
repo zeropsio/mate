@@ -1713,8 +1713,11 @@ const inDraft = (
   return { ...end, drafts: [named(first), ...rest.map(named)] };
 };
 
-const isPoolHost = (state: CrewState, host: string): boolean =>
-  (builderHosts(state).get(host)?.pool ?? null) !== null;
+/** The pool whose lease a builder's host is, `null` for a dev service. */
+const poolOf = (state: CrewState, host: string): string | null =>
+  builderHosts(state).get(host)?.pool ?? null;
+
+const isPoolHost = (state: CrewState, host: string): boolean => poolOf(state, host) !== null;
 
 const endRun = (
   b: Builder,
@@ -2040,6 +2043,18 @@ const reportsTo = (state: CrewState, run: RunRecord): ConversationId | undefined
     : to;
 };
 
+/** The pool of each reported host that is a lease of one, by host; a dev service is absent. */
+const leasedHosts = (
+  state: CrewState,
+  drafts: ReadonlyArray<CrewRunDraft>,
+): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    drafts.flatMap(({ host }) => {
+      const pool = poolOf(state, host);
+      return pool === null ? [] : [[host, pool]];
+    }),
+  );
+
 const reportRun = (
   b: Builder,
   run: RunRecord,
@@ -2064,6 +2079,7 @@ const reportRun = (
     ...goalOf(b.state),
     ...(why === undefined ? {} : { why }),
     ...(shippedTo === undefined ? {} : { shippedTo }),
+    ...(end.kind === "draft" ? { pools: leasedHosts(b.state, end.drafts) } : {}),
     ended,
     end,
     landed,

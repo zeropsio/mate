@@ -2914,8 +2914,8 @@ it("CD-MAINSHARE: In a run on main two builders' pool trees share, a landing goe
   expect([w.turns("frontend"), heldUp()]).toEqual([["task"], []]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | ? commits.some((commit) => !inBranch.has(commit)) → ? false
-it("CD-POOLSHIP: A finished run on main whose builder worked on a pool tree pushes that tree's landings to the run's branch of its own before it reports, and its report has the Mate open the Draft from that branch; breaks: a pool crew's work on main never reaches a branch and stays stranded in its copy", () => {
+/** A run on main whose builder on apppool-1 landed one task, finished: its push and its report. */
+const shipPoolRunOnMain = () => {
   const w = new CrewWorld().apply(home(poolWriter("backend")));
   w.press({ _tag: "start", ...OPTIONS, from: { conversationId: "mate-thread" } });
   w.settle("crew.tree.start", "backend", { kind: "already-there" });
@@ -2940,14 +2940,34 @@ it("CD-POOLSHIP: A finished run on main whose builder worked on a pool tree push
   const report = w.delivered.find(
     ({ handle, command }) => handle === null && command._tag === "Send",
   );
-  const text = report?.command._tag === "Send" ? report.command.text : "";
-  const branch = push?.kind === "crew.tree.handBack" ? push.branch : "";
+  return {
+    w,
+    push,
+    branch: push?.kind === "crew.tree.handBack" ? push.branch : "",
+    text: report?.command._tag === "Send" ? report.command.text : "",
+  };
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | ? commits.some((commit) => !inBranch.has(commit)) → ? false
+it("CD-POOLSHIP: A finished run on main whose builder worked on a pool tree pushes that tree's landings to the run's branch of its own before it reports, and its report has the Mate open the Draft from that branch; breaks: a pool crew's work on main never reaches a branch and stays stranded in its copy", () => {
+  const { w, push, branch, text } = shipPoolRunOnMain();
   expect([
     push?.kind === "crew.tree.handBack" && push.head,
     branch === "main" || branch === "",
     w.state.run?.state,
-    text.includes(`action="open-change" service="apppool-1" branch="${branch}"`),
+    text.includes(`branch="${branch}"`),
   ]).toEqual([COMMIT, false, "finished", true]);
+});
+
+// witness: apps/server/src/zerops/crew/crewCards.ts |             return pool === undefined →             return pool !== undefined
+it("CD-POOLSHIPLEASE: A finished run on main whose work a pool tree pushed to the run's branch of its own has the Mate take a lease of that branch from the tree's pool and open and describe the Draft on that lease, and never says the tree stays on main or stands at the branch's head; breaks: the Mate names the builder's lease, which holds its own crew branch, and zcp refuses to open or describe the Draft", () => {
+  const { branch, text } = shipPoolRunOnMain();
+  expect([
+    text.includes(`zerops_lease action="acquire" pool="apppool" branch="${branch}"`),
+    text.includes('service="apppool-1"'),
+    text.includes("apppool-1 stays on main"),
+    text.includes("stands at that branch's head"),
+  ]).toEqual([true, false, false, false]);
 });
 
 /** A crew on appdev whose next run on main is pressed from its card, its checkout's move held. */

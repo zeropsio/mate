@@ -172,7 +172,7 @@ it("CM75: A stopped run's report says where each landing is: in its Draft, only 
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/crewCards.ts |               'naming the pages that show the landed work in shoot=[{"path":"/…","caption":"what it shows"}]: ' + →               "without shoot: " +
+// witness: apps/server/src/zerops/crew/crewCards.ts |     'naming the pages that show the landed work in shoot=[{"path":"/…","caption":"what it shows"}]: '; →     "without shoot: ";
 it("CM-SHIPSHOOT: A finished run's report for work pushed to a branch of its own has the Mate describe that Draft with `shoot`, the pages zcp pictures on the dev service that stands at the branch's head; breaks: the crew's Draft reaches the person with no picture of the work its dev service serves", () => {
   const branch = "crew/footer-line";
   const { text } = crewRunReport({

@@ -121,7 +121,11 @@ const quoted = (titles: ReadonlyArray<string>): string =>
   titles.map((title) => `“${title}”`).join(", ");
 
 /** The Mate's agent describes the run's work, as the crew finished it in each integration tree. */
-const workDescription = (end: CrewRunEnd, shippedTo: string | undefined): string => {
+const workDescription = (
+  end: CrewRunEnd,
+  shippedTo: string | undefined,
+  pools: Readonly<Record<string, string>>,
+): string => {
   switch (end.kind) {
     case "draft":
       return end.drafts
@@ -129,7 +133,7 @@ const workDescription = (end: CrewRunEnd, shippedTo: string | undefined): string
           number !== undefined
             ? `The crew's work is in Draft #${number} (branch ${branch}) at ${head}. Bring your copy of ${branch} up to it, then describe the Draft again.`
             : branch === shippedTo
-              ? `The crew's work on ${JSON.stringify(host)} is pushed as branch ${JSON.stringify(branch)} at ${head}; ${host} stays on main.`
+              ? `The crew's work on ${JSON.stringify(host)} is pushed as branch ${JSON.stringify(branch)} at ${head}${pools[host] === undefined ? `; ${host} stays on main` : ""}.`
               : `The integrated head on ${JSON.stringify(host)} is ${head} on branch ${JSON.stringify(branch)}.`,
         )
         .join(" ");
@@ -176,13 +180,20 @@ export const crewRunReport = (
     /** Why a run stopped that no Stop of the person's stopped. */
     readonly why?: "plan-dropped" | undefined;
     /**
-     * The branch of its own a finished run's work in no Draft was pushed to from each dev service it
-     * landed on main, which stays there: the Mate opens the Draft from it.
+     * The branch of its own a finished run's work in no Draft was pushed to from each tree it landed
+     * in, a dev service staying on main: the Mate opens the Draft from it.
      */
     readonly shippedTo?: string | undefined;
+    /**
+     * The pool of each reported host that is a lease of one, by host; a dev service is absent. A
+     * lease keeps its builder's branch, so a branch pushed from it is described from a lease of its
+     * own.
+     */
+    readonly pools?: Readonly<Record<string, string>> | undefined;
   },
 ): { readonly text: string; readonly card: CrewCard } => {
   const { end, landed } = run;
+  const pools = run.pools ?? {};
   // Where each landing stands is the report's word for a run that did not finish alone: a
   // finished run's landings are in the Drafts it names.
   const places =
@@ -203,25 +214,35 @@ export const crewRunReport = (
     ...(holding.length === 0
       ? []
       : [`Did not land: ${quoted(holding.map((entry) => entry.task))}.`]),
-    workDescription(end, run.shippedTo),
+    workDescription(end, run.shippedTo, pools),
   ].join(" ");
   // A Draft the run worked in holds the crew's work already: its own sentence says what is next.
   const ownTrees =
     end.kind === "draft" ? end.drafts.filter(({ number }) => number === undefined) : [];
   const pushed = ownTrees.filter(({ branch }) => branch === run.shippedTo);
   const integrated = ownTrees.filter(({ branch }) => branch !== run.shippedTo);
+  const shoot =
+    'naming the pages that show the landed work in shoot=[{"path":"/…","caption":"what it shows"}]: ';
   const instruction =
     (pushed.length > 0
       ? ` Open its Draft from that branch, which holds the work already: ${pushed
-          .map(
-            ({ host, branch }) =>
-              `zerops_workflow action="open-change" service=${JSON.stringify(host)} branch=${JSON.stringify(branch)}, then action="describe-change" for the same service and branch ` +
-              'naming the pages that show the landed work in shoot=[{"path":"/…","caption":"what it shows"}]: ' +
-              `zcp pictures them on ${host}, which stands at that branch's head.`,
-          )
-          .join(
-            " ",
-          )} If zcp answers that no copy serves the Draft, describe it without shoot. Never check the branch out or move a dev service to ship it: crews build on it as it stands.`
+          .map(({ host, branch }) => {
+            const pool = pools[host];
+            // A lease holds its builder's branch, never the pushed one: a lease of that branch,
+            // which stands at its head, opens and pictures the Draft.
+            return pool === undefined
+              ? `zerops_workflow action="open-change" service=${JSON.stringify(host)} branch=${JSON.stringify(branch)}, then action="describe-change" for the same service and branch ` +
+                  shoot +
+                  `zcp pictures them on ${host}, which stands at that branch's head.`
+              : `zerops_lease action="acquire" pool=${JSON.stringify(pool)} branch=${JSON.stringify(branch)}, then zerops_workflow action="open-change" service="<the lease alias it returns>", then action="describe-change" for the same service ` +
+                  shoot +
+                  `zcp pictures them on that lease. ${host} holds its builder's own branch: never name it for this Draft.`;
+          })
+          .join(" ")} If zcp answers that no copy serves the Draft, describe it without shoot.${
+          pushed.some(({ host }) => pools[host] === undefined)
+            ? " Never check the branch out or move a dev service to ship it: crews build on it as it stands."
+            : ""
+        }`
       : "") +
     (integrated.length > 0
       ? ` Verify each named branch is still at its integrated head before describing its Draft. If a head moved, report the mismatch and skip that Draft. ${integrated
