@@ -243,6 +243,7 @@ const rig = (
     readonly mateRecord?: Parameters<typeof makeZeropsHqLink>[0]["mateRecord"];
     readonly usage?: UsageLink;
     readonly end?: Parameters<typeof makeZeropsHqLink>[0]["end"];
+    readonly loaderWake?: Parameters<typeof makeZeropsHqLink>[0]["loaderWake"];
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -323,6 +324,7 @@ const rig = (
       ...(options.mateRecord === undefined ? {} : { mateRecord: options.mateRecord }),
       ...(options.usage === undefined ? {} : { usage: options.usage }),
       ...(options.end === undefined ? {} : { end: options.end }),
+      ...(options.loaderWake === undefined ? {} : { loaderWake: options.loaderWake }),
       reconnectDelaysMs: options.reconnectDelaysMs ?? [20],
       ...(options.everyMs === undefined ? {} : { overviewEveryMs: options.everyMs }),
     });
@@ -1956,6 +1958,40 @@ it.effect(
           {
             writes: ["linked", `merged ${deliveryIdOf(7)} app ${"b".repeat(40)}`],
             acks: [{ type: "delivery-ack", id: deliveryIdOf(7) }],
+          },
+        );
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | : options.loaderWake.pipe(Effect.forkIn(commands), Effect.asVoid); → : Effect.void;
+it.effect(
+  "HL-RELEASEWAKE: A release HQ tells starts the loader's wake once per frame and answers nothing, the frames after it heard as before; breaks: a new release waits for the loader's timer, 10 to 20 minutes, though HQ told the Mate at once",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        let woken = 0;
+        const { file, mateState } = stateFile();
+        const { sockets } = yield* rig({
+          mateState,
+          loaderWake: Effect.sync(() => void (woken += 1)),
+        });
+        const socket = yield* linked(sockets, 0);
+        socket.hear({ type: "release", component: "mate", version: "0.16.620" });
+        socket.hear({ type: "release", component: "zcp", version: "9.454.0" });
+        socket.hear({
+          type: "merged",
+          repo: "app",
+          sha: "b".repeat(40),
+          delivery: deliveryIdOf(7),
+        });
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(
+          { woken, acks: acksOf(socket), writes: file.writes },
+          {
+            woken: 2,
+            acks: [{ type: "delivery-ack", id: deliveryIdOf(7) }],
+            writes: ["linked", `merged ${deliveryIdOf(7)} app ${"b".repeat(40)}`],
           },
         );
       }),

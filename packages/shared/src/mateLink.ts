@@ -974,6 +974,16 @@ export const KeyLinkDown = Schema.Union([
     branch: Schema.optionalKey(Schema.String),
     delivery: DeliveryId,
   }),
+  /**
+   * HQ took a new release (`mate`, `zcp` or `loader`) into its catalog: the Mate starts its
+   * loader's wake, so the loader asks HQ now rather than at its timer, which stays the floor. Sent
+   * on the live link alone, spread over the fleet by HQ; no delivery, nothing answered.
+   */
+  Schema.Struct({
+    type: Schema.Literal("release"),
+    component: Schema.String,
+    version: Schema.String,
+  }),
   Schema.Struct({
     type: Schema.Literal("git-credential"),
     credential: Schema.NullOr(Schema.String),

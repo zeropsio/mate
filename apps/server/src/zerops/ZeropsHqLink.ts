@@ -183,6 +183,8 @@ import { MateAutoUpdatePolicy } from "./MateAutoUpdatePolicy.ts";
 import type { HqAutoUpdatePolicy } from "@t3tools/shared/mateAutoUpdatePolicy";
 import type { UsageLink } from "../usage/UsageLink.ts";
 import { makeUsageCapture } from "../usage/UsageCapture.ts";
+import * as ProcessRunner from "../processRunner.ts";
+import { makeLoaderWake } from "../update/LoaderWake.ts";
 
 /** The part of a WebSocket the link uses; the global `WebSocket` is one. */
 export interface LinkSocket {
@@ -399,6 +401,8 @@ interface ZeropsHqLinkOptions {
    * frame is passed by.
    */
   readonly command?: (frame: LinkCommandDown) => Effect.Effect<LinkCommandResultUp>;
+  /** Starts the release loader's wake on HQ's `release` frame (`update/LoaderWake.ts`); none: passed by. */
+  readonly loaderWake?: Effect.Effect<void>;
   /** The waits before each next attempt; the last one repeats. */
   readonly reconnectDelaysMs?: ReadonlyArray<number>;
   /** The least time between two frames of the overview (`MATE_OVERVIEW_EVERY_MS`). */
@@ -1216,6 +1220,11 @@ export const makeZeropsHqLink = (
             const ended = options.end?.({ session: frame.sessionId }) ?? Effect.void;
             return Effect.andThen(ended, ackDelivery(frame.delivery));
           }
+          case "release":
+            // The loader asks HQ itself; run aside, so the frames after it are not held back.
+            return options.loaderWake === undefined
+              ? Effect.void
+              : options.loaderWake.pipe(Effect.forkIn(commands), Effect.asVoid);
           case "command":
             // Run aside, past this link's end, so pings and the frames after it are not held back.
             return options.command === undefined
@@ -1658,6 +1667,7 @@ export const layer = (
         crewsLetGo: crew.letGoOfTask ?? NOTHING_TO_LET_GO,
         messages: yield* ZeropsMateMessages,
         command: yield* makeLinkCommands,
+        loaderWake: makeLoaderWake(yield* ProcessRunner.ProcessRunner),
         autoUpdatePolicy: yield* MateAutoUpdatePolicy,
         attention: attention.changes,
         health: attention.healthChanges,
@@ -1682,4 +1692,4 @@ export const layer = (
         ...feed,
       });
     }),
-  );
+  ).pipe(Layer.provide(ProcessRunner.layer));
