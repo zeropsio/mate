@@ -299,10 +299,40 @@ export function vaultAskAnchor(ask: Pick<VaultAsk, "key" | "scope" | "environmen
 // ---------------------------------------------------------------------------
 
 /**
- * A press on the card that is still under way in this tab; `restart`, the services that read the
- * value restarting once it is saved.
+ * A press on the card that is still under way in this tab: what was pressed — Save (the value typed
+ * or made on the card), the value given in the Vault since it was asked (Use that one, Restart …),
+ * Not now — and the step it is on: the vault write, the services that read the value restarting,
+ * the Mate being told.
  */
-export type VaultAskPress = "save" | "restart" | "useGiven" | "notNow";
+export interface VaultAskPress {
+  readonly pressed: "save" | "useGiven" | "notNow";
+  readonly step: "write" | "restart" | "tell";
+}
+
+/**
+ * Whether the vault holds a value given since the Mate asked, as the card offers it: the key
+ * written there since, and not by this tab's own Save still under way — that press's write is the
+ * one the vault now reads, so the card keeps what it was pressed from until the record says saved.
+ */
+const givenSince = (vault: VaultAskState, pending: VaultAskPress | null): boolean =>
+  vault.kind === "filled" && pending?.pressed !== "save";
+
+/** The working line of a press under way, in the words of where the value goes. */
+function pressWorking(
+  pending: VaultAskPress,
+  saving: string,
+  restarting: string | null,
+  mateName: string,
+): AskState {
+  if (pending.pressed === "notNow") return { kind: "working", words: NOT_NOW, pressed: "notNow" };
+  const words =
+    pending.step === "write"
+      ? saving
+      : pending.step === "restart"
+        ? `Restarting ${restarting ?? "it"}…`
+        : `Telling ${mateName}…`;
+  return { kind: "working", words, pressed: "main" };
+}
 
 /**
  * What the card reads. What the person said lives in the engine's record (`record`: saved or
@@ -438,38 +468,25 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
   }
 
   const settledInVault = vault.kind === "reserved" || vault.kind === "unplaced";
-  const body: VaultAskView["body"] =
-    vault.kind === "filled"
-      ? { kind: "given", words: `Added in the Vault since ${mateName} asked${hidden}` }
-      : settledInVault
-        ? none
-        : { kind: "field", ready: vault.kind === "open" };
-  const main =
-    vault.kind === "filled"
-      ? restarting === null
-        ? USE_GIVEN
-        : { label: `Restart ${restarting}`, does: "useGiven" as const }
-      : settledInVault
-        ? null
-        : restarting === null
-          ? SAVE
-          : { label: `Save and restart ${restarting}`, does: "save" as const };
+  const given = givenSince(vault, source.pending);
+  const body: VaultAskView["body"] = given
+    ? { kind: "given", words: `Added in the Vault since ${mateName} asked${hidden}` }
+    : settledInVault
+      ? none
+      : { kind: "field", ready: vault.kind === "open" };
+  const main = given
+    ? restarting === null
+      ? USE_GIVEN
+      : { label: `Restart ${restarting}`, does: "useGiven" as const }
+    : settledInVault
+      ? null
+      : restarting === null
+        ? SAVE
+        : { label: `Save and restart ${restarting}`, does: "save" as const };
   const open = { ...frame, body, main };
 
   if (source.pending !== null) {
-    const working: AskState =
-      source.pending === "notNow"
-        ? { kind: "working", words: NOT_NOW, pressed: "notNow" }
-        : {
-            kind: "working",
-            words:
-              source.pending === "save"
-                ? "Saving to vault…"
-                : source.pending === "restart"
-                  ? `Restarting ${restarting ?? "it"}…`
-                  : `Telling ${mateName}…`,
-            pressed: "main",
-          };
+    const working = pressWorking(source.pending, "Saving to vault…", restarting, mateName);
     return { ...open, state: working };
   }
   if (source.refusal !== null) return { ...open, state: { kind: "failed", words: source.refusal } };
@@ -546,24 +563,21 @@ function environmentAskView(
   }
 
   const settledInVault = vault.kind === "reserved" || vault.kind === "unplaced";
-  const body: VaultAskView["body"] =
-    vault.kind === "filled"
-      ? { kind: "given", words: `Added in ${environment.name} since ${mateName} asked` }
-      : settledInVault
-        ? none
-        : { kind: "field", ready: vault.kind === "open" };
-  const main: VaultAskView["main"] =
-    vault.kind === "filled"
-      ? { label: restarting === null ? "Use that one" : `Restart ${restarting}`, does: "useGiven" }
-      : settledInVault
-        ? null
-        : {
-            label:
-              restarting === null
-                ? `Save to ${environment.name}`
-                : `Save and restart ${restarting}`,
-            does: "save",
-          };
+  const given = givenSince(vault, source.pending);
+  const body: VaultAskView["body"] = given
+    ? { kind: "given", words: `Added in ${environment.name} since ${mateName} asked` }
+    : settledInVault
+      ? none
+      : { kind: "field", ready: vault.kind === "open" };
+  const main: VaultAskView["main"] = given
+    ? { label: restarting === null ? "Use that one" : `Restart ${restarting}`, does: "useGiven" }
+    : settledInVault
+      ? null
+      : {
+          label:
+            restarting === null ? `Save to ${environment.name}` : `Save and restart ${restarting}`,
+          does: "save",
+        };
   const recipe = readSecretRecipe(ask.generate);
   const made =
     recipe === null || body.kind !== "field"
@@ -576,17 +590,8 @@ function environmentAskView(
   const open = { ...frame, body, main, made };
 
   if (source.pending !== null) {
-    const words =
-      source.pending === "save"
-        ? `Saving to ${environment.name}…`
-        : source.pending === "restart"
-          ? `Restarting ${restarting ?? "it"}…`
-          : `Telling ${mateName}…`;
-    const working: AskState =
-      source.pending === "notNow"
-        ? { kind: "working", words: NOT_NOW, pressed: "notNow" }
-        : { kind: "working", words, pressed: "main" };
-    return { ...open, state: working };
+    const saving = `Saving to ${environment.name}…`;
+    return { ...open, state: pressWorking(source.pending, saving, restarting, mateName) };
   }
   if (source.refusal !== null) return { ...open, state: { kind: "failed", words: source.refusal } };
   if (vault.kind === "reserved") {

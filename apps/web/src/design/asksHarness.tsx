@@ -60,7 +60,9 @@ import {
 } from "~/components/zerops/vault/vaultFixture";
 import {
   type VaultAsk as VaultAskModel,
+  type VaultAskPress,
   type VaultAskSource,
+  type VaultAskState,
   vaultAskIsMates,
   vaultAskOf,
   vaultAskState,
@@ -246,6 +248,8 @@ const asked = (over: Partial<VaultAskModel> = {}): VaultAskModel => ({
   ...over,
 });
 const ADA = { by: { kind: "person", subject: "user-ada" }, at: VAULT_FIXTURE_NOW } as const;
+/** Save pressed, its vault write under way. */
+const SAVING: VaultAskPress = { pressed: "save", step: "write" };
 
 function provideSource(state: ProvideState): VaultAskSource {
   const ask =
@@ -265,7 +269,7 @@ function provideSource(state: ProvideState): VaultAskSource {
           : { state: "open", answer: null },
     vault: vaultAskState(VAULT_FIXTURE, ask),
     matesOwn: false,
-    pending: state === "working" ? "save" : null,
+    pending: state === "working" ? SAVING : null,
     refusal: state === "failed" ? "Zerops refused it: the key exists already." : null,
     nameOf: (subject) => (subject === "user-ada" ? "Ada" : undefined),
     clock: () => "15:11",
@@ -371,7 +375,7 @@ function ownSource(state: OwnState, ask: VaultAskModel): VaultAskSource {
     record: state === "done" ? { state: "saved", answer: ADA } : { state: "open", answer: null },
     vault: vaultAskState(VAULT_MATE_FIXTURE, ask),
     matesOwn: vaultAskIsMates(VAULT_MATE_FIXTURE, ask),
-    pending: state === "working" ? "save" : null,
+    pending: state === "working" ? SAVING : null,
     refusal: null,
     nameOf: (subject) => (subject === "user-ada" ? "Ada" : undefined),
     clock: () => "15:11",
@@ -479,7 +483,12 @@ function elsewhereSource(
     // The restart that failed came after the save: the value is in Production already.
     vault: state === "failed" ? SAVED_IN_PRODUCTION : vaultAskState(VAULT_FIXTURE, ask),
     matesOwn: false,
-    pending: state === "saving" ? "save" : state === "restarting" ? "restart" : null,
+    pending:
+      state === "saving"
+        ? SAVING
+        : state === "restarting"
+          ? { pressed: "save", step: "restart" }
+          : null,
     refusal:
       state === "failed"
         ? "It's saved in Production, but app didn't restart: the service is busy with another process."
@@ -558,6 +567,108 @@ function ProvideGenerated() {
         vault={source.vault}
         view={vaultAskView(source)}
       />
+    </Specimen>
+  );
+}
+
+// ── a press, as it plays: Save, through the vault write, to the answer ───────────────────────
+
+const PLAY_ASKS = [
+  ["own", "The Mate's own vault"],
+  ["production", "Production, restarting app"],
+] as const;
+type PlayAsk = (typeof PLAY_ASKS)[number][0];
+
+/** How long each step of the press takes here: the vault write, a restart, telling the Mate. */
+const PLAY_MS = { write: 900, restart: 900, tell: 500 } as const;
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** The vault once the press's write went in: the key there, written now. */
+const writtenNow = (key: string): VaultAskState => ({
+  kind: "filled",
+  held: {
+    id: `env-${key}`,
+    key,
+    sensitive: true,
+    value: null,
+    createdAt: new Date(VAULT_FIXTURE_NOW).toISOString(),
+    changedAt: new Date(VAULT_FIXTURE_NOW).toISOString(),
+    madeByZerops: false,
+    readers: [],
+  },
+});
+
+const OWN_ASK = vaultAskOf(ownCall("waiting"));
+
+/**
+ * The card as the conversation's container plays a press (`VaultAskContainer`): the press under
+ * way, the vault reading the value once its write went in, the readers restarting, the Mate told,
+ * then the engine's record saying saved. Type a value and press Save to see it through.
+ */
+function PlayedPress({ which }: { readonly which: PlayAsk }) {
+  const ask = which === "own" ? OWN_ASK : PRODUCTION_ASK;
+  const fixture = which === "own" ? VAULT_MATE_FIXTURE : VAULT_FIXTURE;
+  const mateName = which === "own" ? OWN_MATE : MATE;
+  const [pending, setPending] = useState<VaultAskPress | null>(null);
+  const [written, setWritten] = useState(false);
+  const [saved, setSaved] = useState(false);
+  if (ask === null) throw new Error("The Mate's own call reads as no ask");
+  const vault = written ? writtenNow(ask.key) : vaultAskState(fixture, ask);
+  const source: VaultAskSource = {
+    ask,
+    mateName,
+    record: saved ? { state: "saved", answer: ADA } : { state: "open", answer: null },
+    vault,
+    matesOwn: vaultAskIsMates(fixture, ask),
+    pending,
+    refusal: null,
+    nameOf: (subject) => (subject === "user-ada" ? "Ada" : undefined),
+    clock: () => "15:11",
+  };
+  const onSave = async () => {
+    setPending(SAVING);
+    await wait(PLAY_MS.write);
+    setWritten(true);
+    if ((ask.restart ?? []).length > 0) {
+      setPending({ pressed: "save", step: "restart" });
+      await wait(PLAY_MS.restart);
+    }
+    setPending({ pressed: "save", step: "tell" });
+    await wait(PLAY_MS.tell);
+    setSaved(true);
+    return true;
+  };
+  return (
+    <VaultAsk
+      ask={ask}
+      askId={`played-${which}`}
+      mateName={mateName}
+      onNotNow={NOTHING}
+      onSave={onSave}
+      onUseGiven={NOTHING}
+      vault={vault}
+      view={vaultAskView(source)}
+    />
+  );
+}
+
+function ProvidePlayed() {
+  const [which, setWhich] = useState<PlayAsk>("own");
+  const [round, setRound] = useState(0);
+  return (
+    <Specimen
+      chips={
+        <div className="flex items-center gap-3">
+          <States label="Played press" onChange={setWhich} states={PLAY_ASKS} value={which} />
+          <Button onClick={() => setRound((n) => n + 1)} size="md" variant="ghost">
+            Play again
+          </Button>
+        </div>
+      }
+      name="Provide: Save, as it plays"
+    >
+      <PlayedPress key={`${which}-${round}`} which={which} />
     </Specimen>
   );
 }
@@ -1230,6 +1341,7 @@ function Harness() {
           <ProvideOwn />
           <ProvideElsewhere />
           <ProvideGenerated />
+          <ProvidePlayed />
           <Connect />
           <Reveal />
           <Choose />

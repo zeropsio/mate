@@ -251,9 +251,17 @@ function VaultAskHome({
     },
     [answerVaultAsk, elsewhere, environmentId, mateName, requestId, running, threadRef.threadId],
   );
+  /** The press under way moves on to its next step; what was pressed stays. */
+  const stepTo = useCallback(
+    (step: VaultAskPress["step"]) => setPending((under) => under && { ...under, step }),
+    [],
+  );
   const press = useCallback(
-    async (kind: VaultAskPress, run: () => Promise<string | null>): Promise<boolean> => {
-      setPending(kind);
+    async (
+      pressed: VaultAskPress["pressed"],
+      run: () => Promise<string | null>,
+    ): Promise<boolean> => {
+      setPending({ pressed, step: pressed === "save" ? "write" : "tell" });
       setRefusal(null);
       const refused = await run();
       if (refused === null) return true;
@@ -270,13 +278,13 @@ function VaultAskHome({
   const restartReaders = useCallback(async (): Promise<NotRestarted | null> => {
     const restart = ask.restart ?? [];
     if (project === undefined || restart.length === 0) return null;
-    setPending("restart");
+    stepTo("restart");
     const { restarted, failed } = await restartInTurn(run, project, restart);
     restartedHere.current = [
       ...new Set([...restartedHere.current, ...restarted.map((service) => service.hostname)]),
     ];
     return failed === null ? null : { hostname: failed.hostname, reason: failed.reason };
-  }, [ask.restart, project, run]);
+  }, [ask.restart, project, run, stepTo]);
   /** The Mate hears saved once the value runs: restarted where it names readers. */
   const savedAndTold = useCallback(async (): Promise<string | null> => {
     setUnrestarted(null);
@@ -285,10 +293,10 @@ function VaultAskHome({
       setUnrestarted(notRestarted);
       return `It's saved in ${elsewhere?.name ?? "the vault"}, but ${notRestarted.hostname} didn't restart: ${notRestarted.reason}`;
     }
-    setPending("useGiven");
+    stepTo("tell");
     const refused = await answer("saved");
     return refused === null ? null : `It's saved, but ${mateName} wasn't told: ${refused}`;
-  }, [answer, elsewhere, mateName, restartReaders]);
+  }, [answer, elsewhere, mateName, restartReaders, stepTo]);
   const onSave = useCallback(
     (scope: Parameters<typeof write>[0], vaultWrite: Parameters<typeof write>[1]) =>
       press("save", async () => {
