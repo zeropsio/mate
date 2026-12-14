@@ -1,8 +1,8 @@
 /**
- * Whose Mates the left menu lists — *Mine* or *Everyone* — as this browser
- * remembers it, under the signed-in account's key, beside the project order
- * in the account menu. A per-viewer convenience: nothing is hidden from
- * anybody but the viewer who chose it.
+ * Whose Mates the left menu lists — *Mine* or *All* — as this browser
+ * remembers it, under the signed-in account's key, chosen on the switch under
+ * the menu's head (`SidebarScopeSwitch`). A per-viewer convenience: nothing is
+ * hidden from anybody but the viewer who chose it.
  */
 import { mineMates } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
@@ -16,13 +16,13 @@ export const MateScopeSchema = Schema.Literals(["everyone", "mine"]);
 export type MateScope = typeof MateScopeSchema.Type;
 const mateScopePreference = storedValue(MATE_SCOPE_STORAGE_KEY, MateScopeSchema, "everyone");
 
-/** The two scopes, in the words the account menu offers them. */
+/** The two scopes, in the words the menu's switch offers them. */
 export const MATE_SCOPE_CHOICES: ReadonlyArray<{
   readonly value: MateScope;
   readonly label: string;
 }> = [
   { value: "mine", label: "Mine" },
-  { value: "everyone", label: "Everyone" },
+  { value: "everyone", label: "All" },
 ];
 
 export function useMateScope(): readonly [MateScope, (next: MateScope) => void] {

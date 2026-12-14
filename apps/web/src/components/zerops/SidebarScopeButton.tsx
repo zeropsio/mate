@@ -1,7 +1,7 @@
 /**
- * Whose Mates the menu lists, in the Chief Mate's bar (the owner, 2026-10-12: "the show is more
- * important than compact"): a quiet square that flips Mine and Everyone, its icon saying which
- * one the menu shows now.
+ * Whose Mates the menu lists, on the closed menu's rail (the owner, 2026-10-12: "the show is more
+ * important than compact"): a quiet square that flips Mine and All, its icon saying which one the
+ * menu shows now. The open menu says it on its switch under its head (`SidebarScopeSwitch`).
  */
 import { UserIcon, UsersIcon } from "lucide-react";
 

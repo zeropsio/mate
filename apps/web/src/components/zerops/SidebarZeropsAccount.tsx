@@ -47,7 +47,6 @@ import {
   readMenuProjectOrder,
   useProjectOrder,
 } from "~/zerops/projectOrderPreference";
-import { MATE_SCOPE_CHOICES, useMateScope } from "~/zerops/mateScope";
 import { useChiefSetupEntry } from "~/zerops/chiefSetup";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { useViewerCalled, useViewerCalledPending } from "~/zerops/useZeropsMateOwners";
@@ -316,7 +315,6 @@ export function SidebarZeropsAccountMenu({
 }: Omit<SidebarZeropsAccountProps, "collapsed">) {
   const choices = sidebarAccountOrganizationChoices(organizations);
   const projectOrder = useProjectOrder();
-  const [mateScope, setMateScope] = useMateScope();
   return (
     <>
       <div className="flex items-center gap-3 px-2 py-2" data-zerops-account-identity="true">
@@ -341,38 +339,19 @@ export function SidebarZeropsAccountMenu({
 
       {unlisted ? null : (
         <>
-          {/* How the list above reads — whose Mates, and in which order the
-              projects — both set once and left alone, so they live here rather
-              than as chrome over the list; moving one project is the project's own
-              heading and menu. *Custom* starts from the menu's order
-              (`projectOrderPreference.ts`). */}
+          {/* How the list above reads — in which order the projects — set once
+              and left alone, so it lives here rather than as chrome over the
+              list; moving one project is the project's own heading and menu.
+              *Custom* starts from the menu's order (`projectOrderPreference.ts`).
+              Whose Mates it lists is the switch over the list
+              (`SidebarScopeSwitch`). */}
           <MenuSeparator />
-          {/* Each a switch, as the approved prototype drew them: its label, then
-              its choices on one track with the chosen one raised — a list of
-              radio rows only greyed the chosen one, which read as the pointer
-              (the owner, 2026-09-28: "much more shit"). Still the menu's own
-              radio items, so the keys and the reader treat them as before; the
-              menu stays open to show the list changing under it. */}
-          <MenuSwitch
-            label="Show"
-            onValueChange={(value) => {
-              const choice = MATE_SCOPE_CHOICES.find((entry) => entry.value === value);
-              if (choice !== undefined) setMateScope(choice.value);
-            }}
-            value={mateScope}
-          >
-            {MATE_SCOPE_CHOICES.map((choice) => (
-              <MenuRadioItem
-                closeOnClick={false}
-                data-zerops-account-scope={choice.value}
-                key={choice.value}
-                value={choice.value}
-                variant="segment"
-              >
-                {choice.label}
-              </MenuRadioItem>
-            ))}
-          </MenuSwitch>
+          {/* A switch, as the approved prototype drew it: its label, then its
+              choices on one track with the chosen one raised — a list of radio
+              rows only greyed the chosen one, which read as the pointer (the
+              owner, 2026-09-28: "much more shit"). Still the menu's own radio
+              items, so the keys and the reader treat them as before; the menu
+              stays open to show the list changing under it. */}
           <MenuSwitch
             label="Order"
             onValueChange={(value) => {

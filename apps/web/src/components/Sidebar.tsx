@@ -76,6 +76,7 @@ import {
   usePlatformProjects,
 } from "../zerops/platformProjects";
 import { SidebarScopeButton } from "./zerops/SidebarScopeButton";
+import { SidebarScopeSwitch } from "./zerops/SidebarScopeSwitch";
 import { SidebarJumpButton } from "./zerops/SidebarJumpButton";
 import { openCrewTask } from "./zerops/crew/useShowCrewTask";
 import { useOpenMate as useOpenMateAction } from "../zerops/useOpenMate";
@@ -330,7 +331,7 @@ export default function Sidebar() {
   // "Ask <your Mate> to fix it" from the production chip's menu (S6).
   // The person's Chief, kept out of the listing for a top of its own.
   const zeropsChief = useAtomValue(ownChiefCandidateAtom);
-  // Whose Mates the menu lists (the account menu's Mine / Everyone): the
+  // Whose Mates the menu lists (the switch under its head, Mine / All): the
   // tree and the waiting faces read the same answer.
   const [zeropsMateScope, setZeropsMateScope] = useMateScope();
   const showEveryoneMates = useCallback(() => setZeropsMateScope("everyone"), [setZeropsMateScope]);
@@ -626,7 +627,6 @@ export default function Sidebar() {
               zeropsCreate
             ) : (
               <>
-                <SidebarScopeButton onScope={setZeropsMateScope} scope={zeropsMateScope} />
                 {zeropsJump}
                 {zeropsCreate}
               </>
@@ -634,6 +634,9 @@ export default function Sidebar() {
           ) : undefined
         }
       />
+      {zeropsSignedIn && !zeropsFirstRun ? (
+        <SidebarScopeSwitch onScope={setZeropsMateScope} scope={zeropsMateScope} />
+      ) : null}
       <SidebarContent>
         <SidebarGroup variant="list">
           {zeropsChiefTop(false)}
