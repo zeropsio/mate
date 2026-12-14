@@ -1352,6 +1352,28 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     inputs: { reader: `${PROJECTIONS}/stopWork.ts`, families: ["version", "active"] },
   },
   {
+    // The pointer over a conversation's foot reads what already says what waits: the engine's
+    // open card asks of the conversation and Needs you, ordered by the cards its list draws.
+    concept: "the cards of a conversation that wait on the reader",
+    owner: [
+      `${WEB}/components/chat/waitingPointer.logic.ts`,
+      `${WEB}/components/chat/conversationCards.ts`,
+    ],
+    answer: [
+      "waitingPointer",
+      "openCardAsks",
+      "drawnCards",
+      "DrawnCard",
+      "PointedCard",
+      "WAITING_POINTER_WORDS",
+      "usePublishConversationCards",
+      "useWaitingCards",
+      "showWaitingCard",
+    ],
+    derive: [],
+    read: "`useWaitingCards` from `components/chat/conversationCards.ts`: the engine's open asks on this conversation's cards for a reader who answers here, then Needs you where the list draws the card, top to bottom",
+  },
+  {
     concept: "waiting for you",
     owner: [`${WEB}/zerops/waiting.logic.ts`, `${WEB}/components/zerops/useNeedsYouRowSaid.ts`],
     answer: ["needsYouList", "heldOpenList", "waitingCountWords", "useNeedsYouRowSaid"],

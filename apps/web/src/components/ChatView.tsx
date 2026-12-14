@@ -407,6 +407,7 @@ import {
 } from "./chat/draftHeroTransition";
 import { useDraftHeroLayoutTransition } from "./useDraftHeroLayoutTransition";
 import { ScrollToEndButton } from "./chat/ScrollToEndButton";
+import { ConversationWaitingPointer } from "./chat/ConversationWaitingPointer";
 import { WorkspaceFileDropOverlay } from "./chat/WorkspaceFileDropOverlay";
 import { ConversationTitlebarControls } from "./chat/ConversationTitlebarControls";
 import { releaseChatTimelineAnchor } from "./chat/conversationScroll";
@@ -5830,6 +5831,18 @@ function ConversationView(props: ChatViewProps) {
                       composerOverlayHeight={watching ? 0 : composerOverlayHeight}
                       onJumpToLatest={jumpToLatest}
                     />
+                    {admissionMate.kind === "mate" && !isDraftHeroState ? (
+                      <ConversationWaitingPointer
+                        activities={threadActivities}
+                        answers={!readAlong}
+                        bottom={
+                          watching ? 0 : Math.max(composerOverlayHeight, composerAskingHeight)
+                        }
+                        mateName={admissionMate.mate.name}
+                        projectId={admissionMate.mate.projectId}
+                        threadKey={routeThreadKey}
+                      />
+                    ) : null}
                   </>
                 }
               />

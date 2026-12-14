@@ -7,7 +7,7 @@ import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
 import { AskCard, AskFooter } from "./AskCard";
 import type { AskState } from "./ask.logic";
-import { startAskAnswered, type startAskRows } from "./startAsk.logic";
+import { startAskAnswered, type startAskRows, startAskTitle } from "./startAsk.logic";
 
 type Choices = ReturnType<typeof startAskRows>;
 
@@ -177,11 +177,7 @@ export function StartAsk({
       line={situation(choices)}
       note={leftWords(choices)}
       state={state.kind}
-      title={
-        work === undefined
-          ? `Where should ${mateName} start the new work?`
-          : `Where should "${work}" start?`
-      }
+      title={startAskTitle(mateName, work)}
       where={null}
     >
       {standing.kind !== "open" ? null : (

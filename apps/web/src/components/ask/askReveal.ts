@@ -26,6 +26,11 @@ interface AskRevealTarget {
   readonly elsewhere?: (() => void) | undefined;
   /** The conversation is known to hold the card (its Work row names it): it is read back to. */
   readonly known?: boolean | undefined;
+  /**
+   * The card is rung in the attention ink: it waits on the person, and the pointer over the
+   * conversation's foot led here. Otherwise in the focus ring's.
+   */
+  readonly attention?: true | undefined;
 }
 
 const useReveal = create<{ readonly target: AskRevealTarget | null }>()(() => ({ target: null }));
@@ -110,7 +115,13 @@ export function useAskReveal(
     switch (step.kind) {
       case "show": {
         settle();
-        void revealCard(scrollTo, step.index, rows[step.index]?.id, target.askId);
+        void revealCard(
+          scrollTo,
+          step.index,
+          rows[step.index]?.id,
+          target.askId,
+          target.attention === true,
+        );
         return;
       }
       case "elsewhere":
@@ -190,12 +201,13 @@ async function revealCard(
   index: number,
   rowId: string | undefined,
   askId: string,
+  attention: boolean,
 ): Promise<void> {
   if (rowId === undefined) return;
   const drawn = cardIn(rowId, askId);
   await scrollTo(index, drawn === null ? "jump" : wholeInView(drawn) ? "here" : "foot");
   const card = drawn?.isConnected === true ? drawn : await cardDrawn(rowId, askId);
-  if (card !== null) ringAsk(card, drawn === null ? "end" : "nearest");
+  if (card !== null) ringAsk(card, drawn === null ? "end" : "nearest", attention);
 }
 
 /** The asked card in its row as drawn, else the row's first card. */
@@ -233,10 +245,10 @@ function cardDrawn(rowId: string, askId: string): Promise<HTMLElement | null> {
 }
 
 /**
- * An ask brought whole into view (`bringWhole`), rung once (`data-zerops-flash`), and focus in what
- * it asks with.
+ * An ask brought whole into view (`bringWhole`), rung once (`data-zerops-flash`, `attention` in the
+ * attention ink), and focus in what it asks with: its field, else its first press.
  */
-function ringAsk(ask: HTMLElement, block: "nearest" | "end"): void {
+function ringAsk(ask: HTMLElement, block: "nearest" | "end", attention: boolean): void {
   bringWhole(ask, prefersReducedMotion() ? "auto" : "smooth", block);
   // The ring stands on what a person sees as the card: an ask's own card, or the card a sighted
   // wrapper holds (`SightedCard`), which would paint over a ring drawn on the wrapper.
@@ -245,13 +257,13 @@ function ringAsk(ask: HTMLElement, block: "nearest" | "end"): void {
   rung.removeAttribute("data-zerops-flash");
   // Read, so a second press rings again.
   void rung.offsetWidth;
-  rung.setAttribute("data-zerops-flash", "");
+  rung.setAttribute("data-zerops-flash", attention ? "attention" : "");
   rung.addEventListener("animationend", () => rung.removeAttribute("data-zerops-flash"), {
     once: true,
   });
-  const control = ask.querySelector<HTMLElement>(
-    "input:not(:disabled), textarea:not(:disabled), button:not(:disabled):not([data-pending-user-input-toggle])",
-  );
+  const control =
+    ask.querySelector<HTMLElement>("input:not(:disabled), textarea:not(:disabled)") ??
+    ask.querySelector<HTMLElement>("button:not(:disabled):not([data-pending-user-input-toggle])");
   if (control === null) return;
   control.focus({ preventScroll: true });
   keepFocus(control);

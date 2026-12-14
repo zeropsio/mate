@@ -83,6 +83,33 @@
     animation: zerops-reveal-ring 1.3s ease-out 1;
   }
 
+  /* A card the pointer over the conversation's foot led to: it waits on the person, so its ring
+     is the attention ink, inside its own edge as every rung card's, fading out; under reduced
+     motion it stands still for the same time and goes (the ring leaves at its animation's end). */
+  @keyframes zerops-attention-ring {
+    0%,
+    25% {
+      outline-color: var(--color-status-attention);
+    }
+    100% {
+      outline-color: transparent;
+    }
+  }
+
+  @keyframes zerops-attention-ring-still {
+    0%,
+    100% {
+      outline-color: var(--color-status-attention);
+    }
+  }
+
+  [data-ask-id][data-zerops-flash="attention"],
+  [data-ask-id] > [data-zerops-flash="attention"] {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    animation: zerops-attention-ring 1.2s var(--ease-out-strong) 1;
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     [data-zerops-flash] :focus-visible {
       box-shadow: none !important;
@@ -94,6 +121,13 @@
     [data-ask-id][data-zerops-flash],
     [data-ask-id] > [data-zerops-flash] {
       animation: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-ask-id][data-zerops-flash="attention"],
+    [data-ask-id] > [data-zerops-flash="attention"] {
+      animation: zerops-attention-ring-still 1.2s linear 1;
     }
   }
 

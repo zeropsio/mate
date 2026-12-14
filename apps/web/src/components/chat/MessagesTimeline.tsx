@@ -105,6 +105,7 @@ import { useEarlierTurnsAnchor } from "./useEarlierTurnsAnchor";
 import { useOpensInPlace } from "./useOpensInPlace";
 import { useTaskCardReveal } from "./taskCardReveal";
 import { ARRIVAL_GLIDE, type RowReveal, useAskReveal, WAY_BACK_ROOM } from "../ask/askReveal";
+import { usePublishConversationCards } from "./conversationCards";
 import { useRememberPosition } from "./useRememberPosition";
 import { useAskRoom } from "./useAskRoom";
 import { useStableRows } from "./useStableRows";
@@ -797,6 +798,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     [earlierLoading, loadEarlier, onLoadEarlier],
   );
   useTaskCardReveal(rows, listPlaced, revealRow, earlierRead);
+  usePublishConversationCards(routeThreadKey, rows, kept?.shown ?? true);
   useAskReveal(rows, revealRow, earlierRead, {
     shown: kept?.shown ?? true,
     placed: listPlaced,

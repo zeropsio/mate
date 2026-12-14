@@ -101,6 +101,13 @@ export function startAskResponse(id: string, answer: StartAnswer): Record<string
   return { [id]: answer };
 }
 
+/** The card's question: where the accepted work it is about starts, or the Mate's new work. */
+export function startAskTitle(mateName: string, work?: string | undefined): string {
+  return work === undefined
+    ? `Where should ${mateName} start the new work?`
+    : `Where should "${work}" start?`;
+}
+
 export interface StartAskPlace extends StartAskActivityPayload {
   readonly turnId: TurnId;
   readonly createdAt: string;
