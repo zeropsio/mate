@@ -330,7 +330,7 @@ function useCrewRunSurface({
   const owner = zeropsMateOwnerOf(people?.owner, viewerSubject);
   const [dialog, setDialog] = useState<CrewRunDialogAsk | null>(null);
   // One press of the crew's at a time, every card of the crew drawing it (`useCrewAct`).
-  const crewAct = useCrewAct(`${environmentId}:${shownCrewId}`, commands.send, () =>
+  const crewAct = useCrewAct(`${environmentId}:${shownCrewId}`, snapshot, commands.send, () =>
     crewPressFailedWords(commands.lastFailure(), mateName),
   );
   const { refused, pressing } = crewAct;

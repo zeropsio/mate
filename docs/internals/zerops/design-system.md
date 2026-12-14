@@ -509,13 +509,13 @@ second's wait is fine.
 
 Presses on it, each live on production in this order:
 
-| Press                                  | Act                                                                                              | Ends on                                    |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------ |
-| Preview Stop                           | `previewStop.ts`                                                                                 | HQ's typed answer (stopped, already ended) |
-| A Mate's Start, Stop, Restart          | `mateAct.ts` over `useMateCommand`, on the engine's record                                       | the hand-over: the Mate's row takes it     |
-| Merge                                  | `changeActs.ts`: its own HQ attempt; the card's merge step says "Merging…" while it is under way | that attempt merged or refused (`settled`) |
-| The crew's Rebuild                     | `crewAct.ts`: one act per crew, its working word from the press until the crew answers           | the crew's answer                          |
-| Settings saved on choice (draft modes) | `useAppDraftModes.ts`: the working word under the setting, a refusal in place under it           | HQ's answer                                |
+| Press                                         | Act                                                                                              | Ends on                                                                                          |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| Preview Stop                                  | `previewStop.ts`                                                                                 | HQ's typed answer (stopped, already ended)                                                       |
+| A Mate's Start, Stop, Restart                 | `mateAct.ts` over `useMateCommand`, on the engine's record                                       | the hand-over: the Mate's row takes it                                                           |
+| Merge                                         | `changeActs.ts`: its own HQ attempt; the card's merge step says "Merging…" while it is under way | that attempt merged or refused (`settled`)                                                       |
+| The crew's presses (Rebuild, a plan's Accept) | `crewAct.ts`: one act per crew, its working word from the press until it ends                    | the crew's answer; a plan's Accept or Drop: the record showing its rows taken (`crewPressShown`) |
+| Settings saved on choice (draft modes)        | `useAppDraftModes.ts`: the working word under the setting, a refusal in place under it           | HQ's answer                                                                                      |
 
 Counts at `d12f891bde`: `failureWords` called at 121 places (2 `instanceof Error` words left
 on purpose: a code name in diagnostics and a stack in the looks harness); 135 notice calls in 49

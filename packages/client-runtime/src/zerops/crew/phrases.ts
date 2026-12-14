@@ -273,11 +273,12 @@ export const CREW_MODE_PRESS_LINES = {
 } as const;
 
 /**
- * A crew press's working word, said from the press until the crew answers (design-system §9); a
- * command with none of its own says `sending`.
+ * A crew press's working word, said from the press until it ends (design-system §9); a command
+ * with none of its own says `sending`.
  */
 export const CREW_PRESS_WORKING = {
   rebuildCopy: "Setting up its copy…",
+  planAccept: "Accepting…",
   sending: "Sending…",
 } as const;
 
