@@ -86,7 +86,9 @@ One word for each thing:
   client-runtime's `zerops/mainPreview.ts`.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
 - **Next release**, **Live** — what a link to the running app opens, named by what it holds. A change's tiles
-  carry only its services' names, since its card's lit stop says where it is. **Next release** is everything
+  carry only its services' names, since its card's lit stop says where it is; its sheet's line under the title
+  says them as words after its author, "Changes web, api (asleep)", each state in words, never a bare mark.
+  **Next release** is everything
   merged and not live: the label, a press to the release's sheet, then a tile per service; beside it only
   **Same as live**, and on the project page "N merged since" the live version; before the first release nothing
   stands beside it, since the project says **Not live yet** itself. **Live** is

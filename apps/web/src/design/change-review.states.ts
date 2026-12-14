@@ -7,6 +7,15 @@ export default {
     { id: "page-pr", label: "The change's page, mirrored to GitHub" },
     { id: "page-pr-merged", label: "The change's page, merged on GitHub" },
     { id: "page-by", label: "The change's page, by a colleague and merged by the reader" },
+    {
+      id: "page-part",
+      label: "The change's page, merged, its one part's main's preview building it",
+    },
+    {
+      id: "page-parts",
+      label:
+        "The change's page, merged, its three parts' main's previews each standing differently",
+    },
     { id: "page-reading", label: "The change's page, everything HQ answers still being read" },
     { id: "page-wide", label: "The change's page, a diff with lines wider than its column open" },
     { id: "ready", label: "A change, ready" },

@@ -1,5 +1,6 @@
 import {
   CHANGE_SITES_WORDS,
+  partStandingWords,
   type ChangePart,
   type ChangeSites,
 } from "@t3tools/client-runtime/zerops/changeSites";
@@ -7,14 +8,15 @@ import {
 import { MoonIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { RealName } from "~/components/ui/real-name";
+import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 
-import { ADDRESS_LINK_WORDS, AddressLink, AddressTile } from "./AddressLink";
+import { ADDRESS_LINK_WORDS, AddressLink, AddressTile, AddressWord } from "./AddressLink";
 import { PART_MARK } from "./partMark.logic";
 
 /**
@@ -163,6 +165,103 @@ export function ChangeSiteTiles({
           </PopoverPopup>
         </Popover>
       )}
+    </div>
+  );
+}
+
+/**
+ * What a change changes, as a sheet's line under its title says it: "Changes web, api (asleep),
+ * worker (building)", or once released "Live on" its Production's services. Each part by its
+ * service's name, a link where it opens, then how it stands in words where it does not serve yet
+ * (`partStandingWords`), never a bare mark; the parts it leaves as on main, one quiet press that
+ * lists them.
+ */
+export function ChangeParts({ sites }: { readonly sites: ChangeSites }) {
+  const last = sites.changed.length - 1;
+  return (
+    <Text
+      className="flex min-w-0 flex-wrap items-center gap-x-1"
+      data-change-sites={sites.changed.length + sites.unchanged.length}
+      render={<span />}
+      variant="meta"
+    >
+      <span>{CHANGE_SITES_WORDS.lead(sites.place)}</span>
+      {sites.changed.map((part, index) => {
+        const standing = partStandingWords(part);
+        return (
+          <span
+            className="flex min-w-0 items-center gap-x-1"
+            data-change-site={part.name}
+            data-mark={part.mark}
+            key={part.key}
+          >
+            {part.address === undefined ? (
+              <span className="font-medium text-foreground">{part.name}</span>
+            ) : (
+              <AddressWord
+                address={part.address}
+                name={part.name}
+                opens={
+                  part.mark === "asleep"
+                    ? CHANGE_SITES_WORDS.wakeAndOpen
+                    : ADDRESS_LINK_WORDS.beside
+                }
+                tip={
+                  <>
+                    <PartWords part={part} />
+                    <span className="font-normal">
+                      <RealName>{part.address.host}</RealName>
+                    </span>
+                  </>
+                }
+              />
+            )}
+            {standing === undefined ? null : (
+              <Text render={<span />} variant={part.mark === "failed" ? "error" : "meta"}>
+                {`(${standing})`}
+              </Text>
+            )}
+            {index < last ? <span className="-ms-1">,</span> : null}
+          </span>
+        );
+      })}
+      {sites.unchanged.length === 0 ? null : (
+        <Popover>
+          <PopoverTrigger render={<InlineButton className="ms-1" tone="muted" />}>
+            {CHANGE_SITES_WORDS.unchanged(sites.unchanged.length)}
+          </PopoverTrigger>
+          <PopoverPopup align="start" padding="compact">
+            <div className="grid min-w-37.5 gap-1" data-change-sites-unchanged="">
+              <PartTiles parts={sites.unchanged} />
+            </div>
+          </PopoverPopup>
+        </Popover>
+      )}
+    </Text>
+  );
+}
+
+/**
+ * A work sheet's line under its title, on the sheet's edge: who it is by (`ChangeBylineMark`),
+ * then what it changes (`ChangeParts`). Nothing to say, no line.
+ */
+export function ChangeHeadMeta({
+  by,
+  sites,
+}: {
+  readonly by?: ReactNode;
+  readonly sites: ChangeSites | undefined;
+}) {
+  if (by === undefined && sites === undefined) return null;
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1" data-work-sheet-meta="">
+      {by}
+      {by === undefined || sites === undefined ? null : (
+        <Text aria-hidden="true" render={<span />} variant="meta">
+          ·
+        </Text>
+      )}
+      {sites === undefined ? null : <ChangeParts sites={sites} />}
     </div>
   );
 }

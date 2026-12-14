@@ -426,8 +426,11 @@ export interface WorkCardSheetProps {
   readonly titleField?: ReactNode;
   /** Where it sits, over its title: on its own page its trail, in a sheet its project's press. */
   readonly trail?: ReactNode;
-  /** Under its title, in its column: who it is by (`ChangeBylineMark`). */
-  readonly byline?: ReactNode;
+  /**
+   * Under its title, on the sheet's edge: who it is by and what it changes (`ChangeHeadMeta`), one
+   * line close under the title.
+   */
+  readonly meta?: ReactNode;
   /** Under its title, the running app it is of: a release's service links, a tile each. */
   readonly sites?: ReactNode;
   /** Stepped into from another review (a release's change): the way back to it. */
@@ -479,7 +482,7 @@ export function WorkCardSheet({
   headingRef,
   titleField,
   trail,
-  byline,
+  meta,
   sites,
   back,
   card,
@@ -520,41 +523,43 @@ export function WorkCardSheet({
             </Button>
           </div>
         )}
-        <div className="flex min-w-0 items-start gap-2">
-          {number === undefined ? null : <span className="flex h-7 items-center">{number}</span>}
-          {lead === undefined ? null : (
-            <span className="flex h-7 shrink-0 items-center gap-1.5">{lead}</span>
-          )}
-          {titleField === undefined ? null : <span className="min-w-0 flex-1">{titleField}</span>}
-          <span className="grid min-w-0 flex-1 gap-1.5" hidden={titleField !== undefined}>
-            <Title
-              className="m-0 line-clamp-3 min-w-0 text-title font-semibold text-balance wrap-anywhere text-foreground outline-none"
-              id={titleId}
-              ref={headingRef}
-              tabIndex={-1}
-            >
-              {titleWords ?? title}
-            </Title>
-            {byline}
-          </span>
-          {page ? (
-            // A change's own page has no close or walk, yet its ··· holds what ends the work (Drop).
-            items.length === 0 ? null : (
-              <span className="-me-2 flex h-7 shrink-0 items-center">
-                <WorkMenu items={items} />
-              </span>
-            )
-          ) : (
-            <span className="-me-2 flex h-7 shrink-0 items-center gap-0.5">
-              {walk === undefined ? null : <ReviewQueueSteps queue={walk} />}
-              {items.length === 0 ? null : <WorkMenu items={items} />}
-              {onClose === undefined ? null : (
-                <HeadPress label="Close" onPress={onClose} tip="Close · Esc">
-                  <XIcon aria-hidden="true" />
-                </HeadPress>
-              )}
+        <div className="grid min-w-0 gap-1.5">
+          <div className="flex min-w-0 items-start gap-2">
+            {number === undefined ? null : <span className="flex h-7 items-center">{number}</span>}
+            {lead === undefined ? null : (
+              <span className="flex h-7 shrink-0 items-center gap-1.5">{lead}</span>
+            )}
+            {titleField === undefined ? null : <span className="min-w-0 flex-1">{titleField}</span>}
+            <span className="min-w-0 flex-1" hidden={titleField !== undefined}>
+              <Title
+                className="m-0 line-clamp-3 min-w-0 text-title font-semibold text-balance wrap-anywhere text-foreground outline-none"
+                id={titleId}
+                ref={headingRef}
+                tabIndex={-1}
+              >
+                {titleWords ?? title}
+              </Title>
             </span>
-          )}
+            {page ? (
+              // A change's own page has no close or walk, yet its ··· holds what ends the work (Drop).
+              items.length === 0 ? null : (
+                <span className="-me-2 flex h-7 shrink-0 items-center">
+                  <WorkMenu items={items} />
+                </span>
+              )
+            ) : (
+              <span className="-me-2 flex h-7 shrink-0 items-center gap-0.5">
+                {walk === undefined ? null : <ReviewQueueSteps queue={walk} />}
+                {items.length === 0 ? null : <WorkMenu items={items} />}
+                {onClose === undefined ? null : (
+                  <HeadPress label="Close" onPress={onClose} tip="Close · Esc">
+                    <XIcon aria-hidden="true" />
+                  </HeadPress>
+                )}
+              </span>
+            )}
+          </div>
+          {meta}
         </div>
         {sites}
         {card}

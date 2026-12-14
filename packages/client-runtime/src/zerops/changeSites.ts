@@ -62,7 +62,18 @@ export const CHANGE_SITES_WORDS = {
   building: "Building",
   running: "Running",
   unchanged: (count: number) => `+${count} unchanged`,
+  /** Before its parts' names on a sheet's line under the title: what it changes, or where it is live. */
+  lead: (place: ChangePlace) => (place === "production" ? "Live on" : "Changes"),
 } as const;
+
+/**
+ * How a part stands, said after its name on a line of words: nothing while it serves or while
+ * nothing reports it, else its state ("asleep", "building", "didn't build").
+ */
+export function partStandingWords(part: ChangePart): string | undefined {
+  if (part.mark === "running" || part.mark === "unknown") return undefined;
+  return part.words?.toLowerCase();
+}
 
 const MARK: Readonly<
   Record<HqRun["state"], { readonly mark: ChangePartMark; readonly words?: string }>

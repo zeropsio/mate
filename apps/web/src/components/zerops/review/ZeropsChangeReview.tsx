@@ -31,7 +31,7 @@ import type {
   ProcessPress,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { DROP_WORK } from "@t3tools/client-runtime/zerops/work/workDrop";
-import { pathStopOf } from "@t3tools/client-runtime/zerops/work/changeCard";
+import { changeSitesNow, pathStopOf } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -62,6 +62,7 @@ import {
   type GitRepoAt,
 } from "../gitBrowser/GitBrowserLink";
 import { TaskBrief } from "../TaskBrief";
+import { ChangeHeadMeta } from "../addresses/ChangeSiteTiles";
 import { ChangeBylineMark } from "../board/ChangeBylineMark";
 import { ProcessSteps, type ProcessSubRow } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
@@ -1095,12 +1096,17 @@ export function ChangeReviewView({
     onExpand: frame === "page" ? undefined : sheetWide?.toggle,
     title: look.title,
     titleId: props.titleId,
-    byline: (
-      <ChangeBylineMark
-        byline={verdict.byline}
-        className="flex-wrap"
-        face={sources.mate}
-        names="always"
+    meta: (
+      <ChangeHeadMeta
+        by={
+          <ChangeBylineMark
+            byline={verdict.byline}
+            className="flex-wrap"
+            face={sources.mate}
+            names="always"
+          />
+        }
+        sites={process === undefined ? cardFacts.sites : changeSitesNow(process, cardFacts)}
       />
     ),
     trail: props.trail,

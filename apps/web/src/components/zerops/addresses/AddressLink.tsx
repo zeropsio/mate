@@ -81,6 +81,50 @@ export function AddressTile({
 }
 
 /**
+ * An address named by a word in a line of words (a change's part by its service's name), in link
+ * ink: the word opens it beside the chat, or, where the chat's browser would not show it, in a new
+ * tab, its ↗ saying so. Its tooltip says what `tip` gives (how the part stands and its host); the
+ * link is copied from the bar of the browser it opens.
+ */
+export function AddressWord({
+  address,
+  name,
+  opens,
+  tip,
+}: {
+  readonly address: AddressToOpen;
+  readonly name: string;
+  /** What opening it beside the chat does, for its accessible name: opens beside, or wakes and opens. */
+  readonly opens: string;
+  readonly tip: ReactNode;
+}) {
+  const beside = useAddressOpening(address);
+  const label = `${beside === null ? ADDRESS_LINK_WORDS.window : opens}: ${name}`;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          beside === null ? (
+            <InlineButton
+              aria-label={label}
+              render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
+            />
+          ) : (
+            <InlineButton aria-label={label} onClick={beside} />
+          )
+        }
+      >
+        {name}
+        {beside === null ? <ArrowUpRightIcon aria-hidden="true" /> : null}
+      </TooltipTrigger>
+      <TooltipPopup>
+        <span className="grid gap-0.5">{tip}</span>
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/**
  * An address a person opens, drawn the same wherever one stands: its host in mono and link ink
  * (underlined on hover) opens it beside the conversation in the Mate browser (`useOpenAddress`),
  * and one quiet ↗ right after the host opens it in a new tab instead. The two presses are the

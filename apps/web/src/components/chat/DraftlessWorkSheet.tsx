@@ -12,7 +12,10 @@
  * once its Mate opens the Draft it goes on as that Draft's sheet, in place.
  */
 import { PROCESS_STEP_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
+import {
+  changeSitesNow,
+  type ChangeCardFacts,
+} from "@t3tools/client-runtime/zerops/work/changeCard";
 import { useEffect, useMemo } from "react";
 
 import { useOpenReview } from "~/zerops/review";
@@ -20,6 +23,7 @@ import { useOpenReview } from "~/zerops/review";
 import { Button } from "../ui/button";
 import { Loading } from "../ui/loading";
 import { Text } from "../ui/text";
+import { ChangeHeadMeta } from "../zerops/addresses/ChangeSiteTiles";
 import { ChangeCardExpanded, HeadSeat, WorkPath } from "../zerops/process/ChangeCard";
 import { ProcessLine } from "../zerops/process/ProcessLine";
 import { CopyFilesFold } from "../zerops/review/CopyFilesFold";
@@ -81,6 +85,9 @@ export function DraftlessWorkSheet({
             waits={false}
           />
         )
+      }
+      meta={
+        process === null ? undefined : <ChangeHeadMeta sites={changeSitesNow(process, facts)} />
       }
       number={<HeadSeat knownBy={name.kind} number={undefined} size="sheet" />}
       onClose={onClose}

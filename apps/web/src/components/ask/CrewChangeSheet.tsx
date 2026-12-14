@@ -13,10 +13,12 @@ import {
   type CrewRunLimitPart,
   CREW_TASK_WORDS,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { changeSitesNow } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { ReactNode } from "react";
 
 import { Progress } from "../ui/progress";
+import { ChangeHeadMeta } from "../zerops/addresses/ChangeSiteTiles";
 import { ChangeCardExpanded, HeadSeat, WorkPath } from "../zerops/process/ChangeCard";
 import { ProcessLine } from "../zerops/process/ProcessLine";
 import { WorkCardSheet } from "../zerops/review/WorkSheet";
@@ -136,6 +138,11 @@ export function CrewChangeSheet({
             )}
             waits={change.waits}
           />
+        )
+      }
+      meta={
+        change === undefined ? undefined : (
+          <ChangeHeadMeta sites={changeSitesNow(change.process, change.facts)} />
         )
       }
       number={<HeadSeat number={change?.number} size="sheet" />}

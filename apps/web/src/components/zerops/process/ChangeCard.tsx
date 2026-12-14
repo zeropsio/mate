@@ -1550,9 +1550,10 @@ function PhaseTipBody({ tip }: { readonly tip: PhaseTip }) {
 
 /**
  * The card in its expanded mode, as its sheet draws it under the head: its path at the sheet's
- * scale, `note` under it, where it runs part by part and its Mate's main's preview where it did not
- * build, then its line grown into `steps`, handed the check the card runs and
- * the card's own presses (`null`: none), so the reader's step offers what the card does.
+ * scale, `note` under it, its Mate's main's preview where it did not build, then its line grown
+ * into `steps`, handed the check the card runs and the card's own presses (`null`: none), so the
+ * reader's step offers what the card does. Where it runs, part by part, is the head's line under
+ * the title (`ChangeHeadMeta`).
  */
 export function ChangeCardExpanded({
   process,
@@ -1608,7 +1609,6 @@ export function ChangeCardExpanded({
         waits={waits && !model.mateAtIt}
       />
       {note}
-      {model.sites === undefined ? null : <ChangeSiteTiles sites={model.sites} />}
       {model.mainFailed === undefined ? null : (
         <MainFailedNote failed={model.mainFailed} onFix={onFixMain} />
       )}

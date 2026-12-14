@@ -130,7 +130,7 @@ export interface ChangeCardModel {
   readonly mainFailed?: ChangeCardMainFailed | undefined;
   /**
    * Where it runs right now, part by part, each to open beside the chat or in a new tab
-   * (`sitesNow`): its Draft, its preview's parts building from its Accept, once merged main's
+   * (`changeSitesNow`): its Draft, its preview's parts building from its Accept, once merged main's
    * preview, once released Production. Only a part that runs its code now opens.
    */
   readonly sites?: ChangeSites | undefined;
@@ -507,7 +507,7 @@ export function changeCard(
     const { line: _line, word: _word, ...rest } = base;
     return { ...rest, ...words, ...extra };
   };
-  const sites = sitesNow(process, facts);
+  const sites = changeSitesNow(process, facts);
   const model = ((): CardState => {
     switch (process.at) {
       case "planning":
@@ -691,7 +691,10 @@ export function changeCard(
  * otherwise where its Mate's runs report says (`changeSites`: its Draft, its preview, or once
  * merged main's preview), and its preview to come from its Accept until that report names it.
  */
-function sitesNow(process: WorkProcess, facts: ChangeCardFacts): ChangeSites | undefined {
+export function changeSitesNow(
+  process: WorkProcess,
+  facts: ChangeCardFacts,
+): ChangeSites | undefined {
   if (process.at === "live") return facts.productionSites;
   return facts.sites ?? previewToCome(process);
 }
