@@ -875,17 +875,13 @@ function OpenCard({
           {/* Who does it, where solo work shows its Mate: the crew's one line, its pieces under it. */}
           {/* A card with no crew to draw (none stands, the person has yet to pick) holds no room for one. */}
           {!lined ? null : (
-            <div className="grid min-w-0">
-              <CrewLine
-                crew={crew}
-                faceOpens={crewActions.faceOpens}
-                onFold={crewHoldsPieces(crew) ? () => setPieces(!piecesShown) : null}
-                open={piecesShown}
-              />
-              {/* A group of its own, twice the head's own step from the crew's line. */}
-              {turn ? <div className="pt-5">{yours}</div> : null}
-              <CrewPieces actions={crewActions} crew={crew} open={piecesShown} />
-            </div>
+            <CrewLineBlock
+              actions={crewActions}
+              crew={crew}
+              onFold={() => setPieces(!piecesShown)}
+              open={piecesShown}
+              yours={turn ? yours : null}
+            />
           )}
         </div>
         {/* Who would do it, while it is proposed: the crew as a crew is drawn everywhere. */}
@@ -968,6 +964,38 @@ function OpenCard({
         )}
       </div>
     </Card>
+  );
+}
+
+/**
+ * The crew's one line under the path and its pieces opened under it, with the reader's part
+ * (`yours`) between them where something of the crew waits on them: the card's and its sheet's.
+ */
+export function CrewLineBlock({
+  crew,
+  actions,
+  open,
+  onFold,
+  yours,
+}: {
+  readonly crew: CrewOnCard;
+  readonly actions: CrewCardActions;
+  readonly open: boolean;
+  readonly onFold: () => void;
+  readonly yours: ReactNode | null;
+}) {
+  return (
+    <div className="grid min-w-0">
+      <CrewLine
+        crew={crew}
+        faceOpens={actions.faceOpens}
+        onFold={crewHoldsPieces(crew) ? onFold : null}
+        open={open}
+      />
+      {/* A group of its own, twice the head's own step from the crew's line. */}
+      {yours === null ? null : <div className="pt-5">{yours}</div>}
+      <CrewPieces actions={actions} crew={crew} open={open} />
+    </div>
   );
 }
 

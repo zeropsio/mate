@@ -71,6 +71,7 @@ import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ProcessLine } from "../process/ProcessLine";
 import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
+import { CrewInDraftNote } from "../../ask/CrewInDraft";
 import { PullRequestLinks } from "../system/ChangeRow";
 import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
@@ -100,6 +101,7 @@ import {
 type WriteAction = ChangeSheetWrite;
 /** What a sheet reads beside its change before the account has said: no one named, nothing delivered. */
 const UNREAD_SOURCES = UNREAD_CHANGE_SHEET;
+const NOTHING_TO_CLOSE = () => {};
 
 interface ChangeReviewProps {
   readonly target: ChangeSheetTarget;
@@ -1063,8 +1065,14 @@ export function ChangeReviewView({
   const pullRequests = change.repos.flatMap(({ repo, pullRequest }) =>
     pullRequest === undefined ? [] : [{ repo, pullRequest }],
   );
+  // A crew's run at work in it: the crew's line under its path, who works and how far, its pieces.
+  const crewRun = process?.crew?.run;
+  const crewNote =
+    crewRun === undefined ? undefined : (
+      <CrewInDraftNote onClose={props.onClose ?? NOTHING_TO_CLOSE} run={crewRun} />
+    );
   // What it includes or is built on, and its pull requests where it has several, said under its path.
-  const note =
+  const relationNote =
     relations.length === 0 && pullRequests.length < 2 ? undefined : (
       <div className="grid min-w-0 gap-1">
         {relations.map((relation) => (
@@ -1081,6 +1089,15 @@ export function ChangeReviewView({
           </Text>
         )}
       </div>
+    );
+  const note =
+    crewNote === undefined ? (
+      relationNote
+    ) : (
+      <>
+        {crewNote}
+        {relationNote}
+      </>
     );
   const sheet = {
     aside: wide ? filesSection : undefined,

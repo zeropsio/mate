@@ -1,5 +1,7 @@
 import { reviewCrewTask } from "@t3tools/client-runtime/zerops/__fixtures__/changeReview";
 import type { ChangeSheetKitState } from "@t3tools/client-runtime/data/projections/work/__fixtures__/changeSheet";
+import { crewAtWorkInDraft, crewFeedDelivery } from "@t3tools/client-runtime/data/fixtures";
+import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import type { CrewTask } from "@t3tools/contracts";
 import type { ReactElement } from "react";
 
@@ -108,6 +110,38 @@ const CREW_DRAFT = {
   work: WRAP_WORK,
 };
 
+/**
+ * Feature crew's run at work in Draft #12, as the Mate's crew feed tells it: the run's crew is the
+ * Draft's, so its steps and the crew's line name the same crew.
+ */
+const CREW_FEED_ENVIRONMENT = "harness-feature-crew";
+const CREW_FIXTURE = crewSnapshotFixture();
+const CREW_AT_WORK_SNAPSHOT = crewSnapshotFixture({
+  run:
+    CREW_FIXTURE.run === null
+      ? null
+      : { ...CREW_FIXTURE.run, draft: { number: WRAP_WORK.number, branch: "gift-wrap" } },
+});
+const CREW_AT_WORK = {
+  ...CREW_DRAFT,
+  crew: crewAtWorkInDraft(CREW_FEED_ENVIRONMENT, CREW_AT_WORK_SNAPSHOT, WRAP_WORK.number),
+};
+
+/** The sheet with its Mate's crew feed read, as the app's store holds a frame of it. */
+function crewAtWork(state: WorkSheetStateProps): EvidenceFixture<WorkSheetStateProps> {
+  return {
+    kind: "evidence",
+    props: state,
+    evidence: {
+      viewer: { user: null, activeOrganization: null },
+      account: {
+        orgId: "harness-feature-crew-org",
+        commits: [crewFeedDelivery(CREW_FEED_ENVIRONMENT, CREW_AT_WORK_SNAPSHOT)],
+      },
+    },
+  };
+}
+
 export const workSheetFixtures = {
   "p4-draft-ready": change(SHEET_READY, LARK_DRAFT),
   "p4-draft-ready-no-drop": change(SHEET_READY_NO_DROP, LARK_DRAFT),
@@ -171,6 +205,7 @@ export const workSheetFixtures = {
   },
   "p56-crew-draft-ready": change(SHEET_READY, CREW_DRAFT),
   "p57-crew-draft-wide": change(SHEET_READY, CREW_DRAFT, true),
+  "p58-crew-draft-at-work": crewAtWork(change({ ...SHEET_READY, atWork: true }, CREW_AT_WORK)),
   "p77-two-drafts-ready": change(SHEET_READY, {
     face: SHEET_LARK,
     builtMs: SHEET_BUILT_MS,
@@ -191,5 +226,8 @@ export const workSheetFixtures = {
   "board-replied-picked": workBoard([...LANES_TASKS, REPLIED_TASK], REPLIED_TASK),
 } satisfies Record<
   (typeof states.states)[number]["id"],
-  WorkSheetStateProps | EvidenceFixture<ProjectBoardProps> | EvidenceFixture<TaskBesideProps>
+  | WorkSheetStateProps
+  | EvidenceFixture<WorkSheetStateProps>
+  | EvidenceFixture<ProjectBoardProps>
+  | EvidenceFixture<TaskBesideProps>
 >;

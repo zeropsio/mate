@@ -53,7 +53,8 @@ import { useOpenReview, useReviewShows, type ReviewTarget } from "../../zerops/r
 import { useAskMate } from "../../zerops/useAskMate";
 import { useCrewOfDraft } from "../../zerops/crew/useCrew";
 import { crewOfReportedDraft } from "@t3tools/client-runtime/zerops/crew/crewTaskDraft";
-import { type CrewOnCard, crewAtRest } from "../ask/crewOnCard.logic";
+import { type CrewCardActions, type CrewOnCard, crewAtRest } from "../ask/crewOnCard.logic";
+import { CrewInDraftCard } from "../ask/CrewInDraft";
 import { useWorkChange } from "../../zerops/useAppWork";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { usePreviewStop } from "../../zerops/previewStop";
@@ -149,9 +150,10 @@ export function ChangeWorkCard({
   const card = useMemo((): WorkCardInput | null => {
     const moment = work.process;
     if (moment === null) return null;
+    // The crew whose run works in it now is the moment's own; else the crew that built it.
     const process = {
       ...moment,
-      ...(crew === undefined ? {} : { crew }),
+      ...(crew === undefined || moment.crew !== undefined ? {} : { crew }),
       ...(piece === undefined ? {} : { part: piece.part }),
     };
     return { title, draft: link.number, process };
@@ -410,38 +412,49 @@ function ChatChangeCard({
   const waits = useProjection(changeWaitsOnYou, { appId, number }, NOT_WAITING);
   const facts = useChangeCardFacts(change, mateProjectId);
   // The crew that built it draws its line at rest; a builder's own piece names its builder.
-  const crew = useMemo(
+  const atRest = useMemo(
     () =>
       card.process.crew === undefined || card.process.part !== undefined
         ? undefined
         : crewAtRest(card.process.crew),
     [card.process.crew, card.process.part],
   );
-  const props = {
-    card,
-    change,
-    facts,
-    mateProjectId,
-    reader,
-    minimised,
-    onMinimised,
-    waits,
-    picked,
-    crew,
+  const drawn = (crew: CrewOnCard | undefined, crewActions: CrewCardActions | undefined) => {
+    const props = {
+      card,
+      change,
+      facts,
+      mateProjectId,
+      reader,
+      minimised,
+      onMinimised,
+      waits,
+      picked,
+      crew,
+      crewActions,
+    };
+    if (!session) return <SettledChatChangeCard {...props} />;
+    // Folded, it reads no review of the change unless its row carries the reader's press: the
+    // press it draws is always one it can send.
+    return (
+      <ChangeCardActing
+        acting={<PressingChatChangeCard {...props} />}
+        facts={facts}
+        minimised={minimised}
+        picked={picked}
+        process={card.process}
+        reader={reader}
+        settled={<SettledChatChangeCard {...props} />}
+      />
+    );
   };
-  if (!session) return <SettledChatChangeCard {...props} />;
-  // Folded, it reads no review of the change unless its row carries the reader's press: the press
-  // it draws is always one it can send.
+  // A crew's run at work in it: the crew's line says who works and how far, as its feed tells it.
+  const run = card.process.crew?.run;
+  if (run === undefined) return drawn(atRest, undefined);
   return (
-    <ChangeCardActing
-      acting={<PressingChatChangeCard {...props} />}
-      facts={facts}
-      minimised={minimised}
-      picked={picked}
-      process={card.process}
-      reader={reader}
-      settled={<SettledChatChangeCard {...props} />}
-    />
+    <CrewInDraftCard run={run}>
+      {(live) => (live === null ? drawn(atRest, undefined) : drawn(live.crew, live.actions))}
+    </CrewInDraftCard>
   );
 }
 
@@ -472,8 +485,10 @@ interface ChatCardProps {
   readonly onMinimised: (minimised: boolean) => void;
   readonly waits: boolean;
   readonly picked: boolean;
-  /** The crew that built it, its line at rest under the path (`crewAtRest`). */
+  /** The crew that built it, its line at rest under the path (`crewAtRest`), or at work in it. */
   readonly crew: CrewOnCard | undefined;
+  /** What its crew's line does when pressed: its pieces open their review. */
+  readonly crewActions: CrewCardActions | undefined;
 }
 
 /**
@@ -537,12 +552,14 @@ function SettledChatChangeCard({
   waits,
   picked,
   crew,
+  crewActions,
 }: ChatCardProps) {
   const openReview = useOpenReview();
   const target = targetOf(change);
   return (
     <ChangeCard
       crew={crew}
+      crewActions={crewActions}
       facts={facts}
       minimised={minimised}
       number={change.link.number}
@@ -577,6 +594,7 @@ function PressingChatChangeCard({
   waits,
   picked,
   crew,
+  crewActions,
 }: ChatCardProps) {
   const { link } = change;
   const target = targetOf(change);
@@ -593,6 +611,7 @@ function PressingChatChangeCard({
   return (
     <ChangeCard
       crew={crew}
+      crewActions={crewActions}
       facts={facts}
       minimised={minimised}
       number={link.number}

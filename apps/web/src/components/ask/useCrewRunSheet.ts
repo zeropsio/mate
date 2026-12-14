@@ -4,7 +4,7 @@
  * card's presses, so the sheet opens from any page. A start up next with no run yet says so.
  */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo } from "react";
 
@@ -23,12 +23,13 @@ import { useCrewTaskFrame } from "./useCrewTaskCard";
 
 /** The crew whose run's task the sheet shows, in its Mate. */
 export interface CrewRunSheetTarget {
-  readonly environmentId: EnvironmentId;
+  /** Its Mate's environment, as a review's target or a Draft's crew at work (`ProcessCrew.run`) names it. */
+  readonly environmentId: string;
   readonly crewId: string;
 }
 
 export function useCrewRunSheet(
-  { environmentId, crewId }: CrewRunSheetTarget,
+  target: CrewRunSheetTarget,
   /** Closes the sheet: a crewmate's conversation it opens takes its place. */
   onClose: () => void,
 ): {
@@ -37,6 +38,8 @@ export function useCrewRunSheet(
   /** The run dialog its presses open, mounted beside the sheet. */
   readonly dialog: ReactNode;
 } {
+  const environmentId = EnvironmentId.make(target.environmentId);
+  const { crewId } = target;
   const { snapshot } = useCrew(environmentId, crewId);
   const { card, dialog, endedAt, onAct, onReply, onPiece, pressing } = useCrewRunNow({
     environmentId,
