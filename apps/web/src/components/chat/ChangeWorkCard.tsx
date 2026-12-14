@@ -192,7 +192,12 @@ export function ChangeWorkCard({
     return null;
   // Merged and live under One draft, the card folds to its chapter break (product.md, One draft);
   // a Step by step Mate keeps main's settled card.
-  if (card.process.at === "live" && oneDraft) return <MergedLiveLine change={change} />;
+  if (card.process.at === "live" && oneDraft)
+    return (
+      <SightedCard cardId={changeCardId({ groupId: link.appId, number: link.number })}>
+        <MergedLiveLine change={change} />
+      </SightedCard>
+    );
   const props = { card, change, mateProjectId, reader };
   // Its presses act through the Zerops session; outside one (a harness) they open its sheet.
   const drawn = (

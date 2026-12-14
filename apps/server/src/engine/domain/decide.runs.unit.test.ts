@@ -714,6 +714,19 @@ it("ED-ONEDRAFT-CONTINUES: A run's where read is asked with the Draft branches i
   expect(play([bind(null), send("go")]).effects[0]?.payload).not.toHaveProperty("where.continues");
 });
 
+// witness: apps/server/src/engine/domain/decide.runs.ts |           ...new Set( →           ...Array.from(
+it("ED-ONEDRAFT-ONEBRANCH: One Draft whose leases are bound in two pools on one branch is offered once; breaks: a follow-up on a frontend and backend Draft is told the conversation holds several Drafts and asks which", () => {
+  const bind = (alias: string, pool: string) =>
+    ({
+      command: { _tag: "BindLease", lease: { alias, pool, branch: "checkout" } },
+      by: { kind: "engine" },
+    }) as Parameters<typeof play>[0][number];
+  expect(
+    play([bind("webpool-1", "webpool"), bind("apipool-1", "apipool"), send("go")]).effects[0]
+      ?.payload,
+  ).toMatchObject({ where: { leases: ["webpool-1", "apipool-1"], continues: ["checkout"] } });
+});
+
 // witness: apps/server/src/engine/domain/decide.runs.ts |   const aimed = from?.kind === "aimed" && from.about !== undefined; →   const aimed = false;
 it("ED-ONEDRAFT-AIMED: A message aimed at a Draft offers no branch to go on with beside its own target; breaks: under One draft a message aimed at #5 is told to continue the conversation's other open Draft", () => {
   const bind = {

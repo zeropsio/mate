@@ -68,7 +68,12 @@ export function handedChangeOfCall(
     call.input?.action === "open-change"
       ? (readRecord(handover.answer.description) ?? handover.answer)
       : handover.answer;
-  const head = readString(described.head) ?? readString(handover.answer.head);
+  // zcp names a single repository's save in revision.heads only: that one head is the saved commit.
+  const head =
+    readString(described.head) ??
+    readString(handover.answer.head) ??
+    soleHead(described.revision) ??
+    soleHead(handover.answer.revision);
   const revision = readRevision(described.revision) ?? readRevision(handover.answer.revision);
   return {
     number: handover.change.number,
@@ -87,6 +92,11 @@ export function revisionKey(heads: Readonly<Record<string, string>>, text: strin
     .sort()
     .map((repo) => [repo, heads[repo]]);
   return JSON.stringify([sorted, text]);
+}
+
+function soleHead(value: unknown): string | undefined {
+  const heads = Object.values(readRecord(readRecord(value)?.heads) ?? {});
+  return heads.length === 1 ? readString(heads[0]) : undefined;
 }
 
 function readRevision(value: unknown): string | undefined {

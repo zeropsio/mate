@@ -56,7 +56,7 @@ export function useReplyOwnDrafts(
         outcome === null || facts.oneDraft !== true || facts.changes === undefined
           ? []
           : // What its run handed over, also where a later turn now carries that change's card.
-            (outcome.cards ?? []).map(
+            outcome.changes.map(
               (own) => `${own.appId ?? facts.changes!.groupId}#${String(own.number)}`,
             ),
       ),
@@ -77,6 +77,8 @@ export interface ReplyHeadDraftRead {
   readonly choices: ReadonlyArray<ReplyHeadChoice>;
   readonly held: string | undefined;
   readonly said: string | undefined;
+  /** A press sent and not yet answered: Accept and its menu wait for HQ. */
+  readonly pending: boolean;
   /** Sends a choice HQ offers at this reply's revision; nothing for any other. */
   readonly press: (choice: ReplyHeadChoice) => void;
 }
@@ -116,6 +118,7 @@ export function useReplyHeadDraft(
     lead: choices.includes(first) ? first : undefined,
     choices,
     held: ready.kind === "held" ? ready.why : undefined,
+    pending: ready.kind === "on-its-way",
     said: operation.outcome === undefined ? undefined : changePressSaid(operation.outcome).line,
     press: (choice) => {
       const action = pinned(choice);

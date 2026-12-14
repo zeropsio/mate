@@ -512,3 +512,18 @@ it("ZV-HANDOVER-REVISION: a One draft handover hands HQ's whole revision it save
   });
   expect(opened).toEqual(want);
 });
+
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts |   return heads.length === 1 ? readString(heads[0]) : undefined; →   return undefined;
+it("ZV-HANDOVER-SOLEHEAD: a handover whose revision names one repository's head, as zcp answers, hands that head as the saved commit, and none for two; breaks: the reply's number never says which commit it saved", () => {
+  const sha = "c".repeat(40);
+  const base = JSON.parse(answer(7)) as Record<string, unknown>;
+  const handed = (heads: Record<string, string>) =>
+    handedChangeOfCall({
+      toolName: "zerops_workflow",
+      input: { action: "describe-change" },
+      completed: true,
+      resultText: JSON.stringify({ ...base, revision: { heads, text: "w", state: "draft" } }),
+    });
+  expect(handed({ app: sha })?.head).toBe(sha);
+  expect(handed({ app: sha, api: "d".repeat(40) })).not.toHaveProperty("head");
+});

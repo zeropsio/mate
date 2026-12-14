@@ -13,6 +13,7 @@ import {
   MenuPopup,
   MenuTrigger,
 } from "~/components/ui/menu";
+import { changeCardId } from "../ask/askReveal";
 import { useReplyHeadDraft, type HeadedDraft, type ReplyConversation } from "./replyHeads";
 import { Button } from "../ui/button";
 import { Text } from "../ui/text";
@@ -32,72 +33,76 @@ export function ReplyHeadDraft({
   const { tryIt, lead, choices, held } = read;
   // Why a press is held, else what HQ answered it: said at every width, a phone included.
   const note = held ?? read.said;
+  // The head is its Draft's control while it decides: a reveal of the Draft (its number pressed
+  // elsewhere, Needs you) finds and rings it here, as it would the card (`SightedCard`).
   return (
-    <span
-      className="inline-flex min-w-0 flex-wrap items-center justify-end gap-1"
-      data-reply-head={number}
-    >
-      {tryIt === undefined ? null : (
-        <Button data-reply-try="" onClick={tryIt} size="xs" variant="ghost">
-          <PlayIcon />
-          {REPLY_HEAD_WORDS.try}
-        </Button>
-      )}
-      {lead === undefined || head.includes === undefined ? null : (
-        <Text data-reply-includes="" variant="note">
-          {REPLY_HEAD_WORDS.includes(head.includes)}
-        </Text>
-      )}
-      {lead === undefined ? null : (
-        <Group data-reply-accept={lead}>
-          <Button
-            disabled={held !== undefined}
-            onClick={() => read.press(lead)}
-            size="xs"
-            variant="primary"
-          >
-            <span className="sm:hidden">{REPLY_HEAD_WORDS[lead].short}</span>
-            <span className="max-sm:hidden">{REPLY_HEAD_WORDS[lead].label}</span>
+    <span data-ask-density="full" data-ask-id={changeCardId({ groupId: appId, number })}>
+      <span
+        className="inline-flex min-w-0 flex-wrap items-center justify-end gap-1"
+        data-reply-head={number}
+      >
+        {tryIt === undefined ? null : (
+          <Button data-reply-try="" onClick={tryIt} size="xs" variant="ghost">
+            <PlayIcon />
+            {REPLY_HEAD_WORDS.try}
           </Button>
-          <Menu modal={false}>
-            <MenuTrigger
-              render={
-                <Button
-                  aria-label={REPLY_HEAD_WORDS.menu(number)}
-                  disabled={held !== undefined}
-                  size="icon-xs"
-                  variant="primary"
-                />
-              }
+        )}
+        {lead === undefined || head.includes === undefined ? null : (
+          <Text data-reply-includes="" variant="note">
+            {REPLY_HEAD_WORDS.includes(head.includes)}
+          </Text>
+        )}
+        {lead === undefined ? null : (
+          <Group data-reply-accept={lead}>
+            <Button
+              disabled={held !== undefined || read.pending}
+              onClick={() => read.press(lead)}
+              size="xs"
+              variant="primary"
             >
-              <ChevronDownIcon />
-            </MenuTrigger>
-            <MenuPopup align="end" className="w-80 max-w-[calc(100vw-2rem)]">
-              <MenuGroup>
-                <MenuGroupLabel>{REPLY_HEAD_WORDS.menu(number)}</MenuGroupLabel>
-                {choices.map((choice) => (
-                  <MenuItem
-                    className="items-start"
-                    data-accept-choice={choice}
-                    key={choice}
-                    onClick={() => read.press(choice)}
-                  >
-                    <span className="grid min-w-0 flex-1 gap-0.5">
-                      <span className="font-medium">{REPLY_HEAD_WORDS[choice].menu}</span>
-                      <Text variant="note">{REPLY_HEAD_WORDS[choice].tip(number)}</Text>
-                    </span>
-                  </MenuItem>
-                ))}
-              </MenuGroup>
-            </MenuPopup>
-          </Menu>
-        </Group>
-      )}
-      {note === undefined ? null : (
-        <Text className="max-sm:basis-full max-sm:text-right" data-reply-said="" variant="note">
-          {note}
-        </Text>
-      )}
+              <span className="sm:hidden">{REPLY_HEAD_WORDS[lead].short}</span>
+              <span className="max-sm:hidden">{REPLY_HEAD_WORDS[lead].label}</span>
+            </Button>
+            <Menu modal={false}>
+              <MenuTrigger
+                render={
+                  <Button
+                    aria-label={REPLY_HEAD_WORDS.menu(number)}
+                    disabled={held !== undefined || read.pending}
+                    size="icon-xs"
+                    variant="primary"
+                  />
+                }
+              >
+                <ChevronDownIcon />
+              </MenuTrigger>
+              <MenuPopup align="end" className="w-80 max-w-[calc(100vw-2rem)]">
+                <MenuGroup>
+                  <MenuGroupLabel>{REPLY_HEAD_WORDS.menu(number)}</MenuGroupLabel>
+                  {choices.map((choice) => (
+                    <MenuItem
+                      className="items-start"
+                      data-accept-choice={choice}
+                      key={choice}
+                      onClick={() => read.press(choice)}
+                    >
+                      <span className="grid min-w-0 flex-1 gap-0.5">
+                        <span className="font-medium">{REPLY_HEAD_WORDS[choice].menu}</span>
+                        <Text variant="note">{REPLY_HEAD_WORDS[choice].tip(number)}</Text>
+                      </span>
+                    </MenuItem>
+                  ))}
+                </MenuGroup>
+              </MenuPopup>
+            </Menu>
+          </Group>
+        )}
+        {note === undefined ? null : (
+          <Text className="max-sm:basis-full max-sm:text-right" data-reply-said="" variant="note">
+            {note}
+          </Text>
+        )}
+      </span>
     </span>
   );
 }

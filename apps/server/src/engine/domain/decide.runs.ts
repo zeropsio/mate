@@ -233,7 +233,12 @@ const whereAsk = (state: ConversationState, run: RunRecord) => {
   const continues =
     inTask || aimed
       ? []
-      : state.leases.flatMap(({ lease }) => (lease.branch === null ? [] : [lease.branch]));
+      : // One Draft's leases in several pools share its branch: each branch is one Draft.
+        [
+          ...new Set(
+            state.leases.flatMap(({ lease }) => (lease.branch === null ? [] : [lease.branch])),
+          ),
+        ];
   return continues.length === 0 ? { leases } : { leases, continues };
 };
 
