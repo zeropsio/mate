@@ -384,7 +384,7 @@ export type ConversationEvent =
 function engineStartOf(card: EngineRunCard | undefined): EngineStart | null {
   const run = card?.runs.at(-1);
   if (run === undefined || run.startedAt !== null) return null;
-  return run.state === "admitted" ? "workspace" : run.state === "sending" ? "session" : null;
+  return run.state === "admitted" ? "admission" : run.state === "sending" ? "session" : null;
 }
 
 /** A run as its status says it: who, whether it still works, and for how long. */
@@ -4265,7 +4265,7 @@ export function deriveMessagesTimelineRows(input: {
         // Not started yet, it says what it does first: never "Thinking" (Milo's stress run sat
         // 22 s "Thinking" while its engine held the run for a snapshot). Sent and not taken up yet,
         // it says the engine's first step already, so its words only ever go forward.
-        const starting = engineCard === undefined ? "workspace" : engineStartOf(engineCard);
+        const starting = engineCard === undefined ? "admission" : engineStartOf(engineCard);
         const now =
           status.away !== undefined
             ? { kind: "away" as const, words: status.away }

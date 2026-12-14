@@ -7,10 +7,10 @@ import type { ChatMessage } from "../../types";
 export type AfterWait = EngineCardWait;
 
 /**
- * What an engine run does before it starts: it saves a snapshot of the workspace (`admitted`, the
- * run's capture), then opens the agent's session and hands it the message (`sending`).
+ * What an engine run does before it starts: HQ admits it for whoever sent it (`admitted`, the run's
+ * `run.prepare`), then it opens the agent's session and hands it the message (`sending`).
  */
-export type EngineStart = "workspace" | "session";
+export type EngineStart = "admission" | "session";
 
 /** What the Mate's hands are on right now, beside its face while it works. */
 export type TurnHeaderActivity =

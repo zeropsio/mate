@@ -571,8 +571,8 @@ const sentOnly = (working: boolean) => {
   return [...shapeOf(rows), `now=${now.join(",")}`];
 };
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | const starting = engineCard === undefined ? "workspace" : engineStartOf(engineCard); → const starting = engineCard === undefined ? null : engineStartOf(engineCard);
-it("CS-FIRST-STEP: A person's message sent before its conversation's record has come has its card say the engine's first step at once, as it will once the record lands, never that the Mate thinks; breaks: the card says Thinking, then steps back to setting up the workspace when the record lands", () => {
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | const starting = engineCard === undefined ? "admission" : engineStartOf(engineCard); → const starting = engineCard === undefined ? null : engineStartOf(engineCard);
+it("CS-FIRST-STEP: A person's message sent before its conversation's record has come has its card say the engine's first step at once, as it will once the record lands, never that the Mate thinks; breaks: the card says Thinking, then steps back to checking access when the record lands", () => {
   expect({ sending: sentOnly(true), sent: sentOnly(false) }).toEqual({
     sending: [
       "kind=seam seam=day",
@@ -580,7 +580,7 @@ it("CS-FIRST-STEP: A person's message sent before its conversation's record has 
       "kind=record live=true items= | live=true face=working worked=false",
       "kind=working cardKey=msg:send-1",
       "kind=card-end",
-      "now=starting:workspace",
+      "now=starting:admission",
     ],
     sent: [
       "kind=seam seam=day",

@@ -1042,9 +1042,9 @@ export function backgroundWorkWords(work: BackgroundWork): string {
   return `Waiting for ${helperWords} and ${jobWords}`;
 }
 
-/** What a run not started yet waits on, in words: its workspace's snapshot, then its session. */
+/** What a run not started yet waits on, in words: its admission, then its session. */
 function startingWords(on: EngineStart): string {
-  return on === "workspace" ? "Saving a snapshot of the workspace" : "Starting its session";
+  return on === "admission" ? "Checking access" : "Starting its session";
 }
 
 /** The now line in words. */
