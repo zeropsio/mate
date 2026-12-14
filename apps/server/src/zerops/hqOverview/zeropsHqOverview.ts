@@ -397,11 +397,24 @@ const inSeatOrder = (crewmates: ReadonlyArray<Crewmate>): ReadonlyArray<Crewmate
   crewmates.toSorted((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind]);
 
 /**
+ * Each crew whose run is on (running, paused or finishing) in a Draft, with that Draft: the run's
+ * next landing changes it, so a reader without the crew's feed knows it is not done (the client's
+ * `crewsAtWorkInDrafts`, `client-runtime/zerops/crew/crewWork.ts`).
+ */
+const runsInDrafts = (crews: ReadonlyArray<CrewSnapshot>) =>
+  crews.flatMap(({ crewId, crew, run }) => {
+    const on = run?.state === "running" || run?.state === "paused" || run?.state === "finishing";
+    const draft = run?.draft?.number;
+    if (crew === null || !on || draft === undefined) return [];
+    return [{ crew: crewId, name: titleOf(crew.name), draft }];
+  });
+
+/**
  * The crew as the Mate's menu and its line read it: its status — crew mode off until the engine is
  * heard from — and, once a crew is applied, its digest as the sidebar draws it, with the Mate's
  * other crews' crewmates after it (`others`), so the menu draws every crew as the app bar does, and
  * what waits on the person in every crew (`attention`, `readyTasks`), so Needs you lists what each
- * crew's card says waits.
+ * crew's card says waits, and the Drafts their runs still land in (`runs`), which ask nothing yet.
  */
 function crewOf(
   crew: CrewSnapshot | undefined,
@@ -426,6 +439,7 @@ function crewOf(
       of,
       key: (id: string) => (of.crewId === crew.crewId ? id : `${of.crewId}/${id}`),
     }));
+  const runs = runsInDrafts(waiting.map(({ of }) => of)).slice(0, MATE_CREW_BOUNDS.runs);
   return {
     status: "applied",
     crewmates: inSeatOrder(crew.crewmates)
@@ -480,6 +494,7 @@ function crewOf(
       )
       .slice(0, MATE_CREW_BOUNDS.readyTasks),
     personLands: personLands(crew.run),
+    ...(runs.length === 0 ? {} : { runs }),
     ...(others.size === 0
       ? {}
       : {

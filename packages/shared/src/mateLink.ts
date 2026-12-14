@@ -58,6 +58,7 @@ import {
   ExecutionEnvironmentUpdate,
   IsoDateTime,
   MateAttention,
+  PositiveInt,
   MateHealth,
   MateMessage,
   MateMessageEnd,
@@ -135,7 +136,7 @@ export const MATE_CONNECTIONS_ROWS_MAX = 8;
 export const MATE_LOGINS_MAX = 8;
 /** What a live step carries of its calls (`ThreadLiveStep`), cut for a row. */
 export const MATE_LIVE_STEP_BOUNDS = { calls: 4, command: 200, inputs: 4, input: 120, files: 3 };
-export const MATE_CREW_BOUNDS = { crewmates: 12, attention: 8, readyTasks: 8 };
+export const MATE_CREW_BOUNDS = { crewmates: 12, attention: 8, readyTasks: 8, runs: 8 };
 
 const Text = Schema.String.check(Schema.isMaxLength(MATE_LINK_TEXT_MAX));
 const Count = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0));
@@ -395,6 +396,20 @@ export const CrewDigest = Schema.Struct({
         lead: Schema.Boolean,
       }),
     ).check(atMost(MATE_CREW_BOUNDS.crewmates)),
+  ),
+  /**
+   * Each of the Mate's crews whose run is on (running, paused or finishing) in a Draft: the crew,
+   * its name and the Draft's number, which the run's next landing changes. A reader that holds no
+   * crew feed of the Mate reads the run here. Absent when none is, and from a Mate older than it.
+   */
+  runs: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        crew: TrimmedNonEmptyString,
+        name: Title,
+        draft: PositiveInt,
+      }),
+    ).check(atMost(MATE_CREW_BOUNDS.runs)),
   ),
 });
 export type CrewDigest = typeof CrewDigest.Type;
