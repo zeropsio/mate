@@ -111,8 +111,8 @@ async function hydrateClientSettings(): Promise<void> {
       if (persistedSettings) {
         replaceClientSettingsSnapshot({ ...DEFAULT_CLIENT_SETTINGS, ...persistedSettings });
       }
-      // Each write stores the whole snapshot: one still holding what another tab replaced
-      // would put the old values back.
+      // Each write stores everything this tab holds that differs from the defaults: one still
+      // holding what another tab replaced would put the old values back.
       unsubscribeOtherTabClientSettings ??= subscribeBrowserClientSettingsWrites(
         refreshClientSettingsFromOtherTab,
       );

@@ -1,4 +1,5 @@
 import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts";
+import { storedClientSettings } from "@t3tools/shared/clientSettingsStore";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
 import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
 import * as Context from "effect/Context";
@@ -18,6 +19,7 @@ const ClientSettingsDocumentSchema = Schema.Struct({
 });
 
 const ClientSettingsJson = fromLenientJson(ClientSettingsSchema);
+const encodeStoredJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const LegacyClientSettingsDocumentJson = fromLenientJson(ClientSettingsDocumentSchema);
 const decodeLegacyClientSettingsDocumentJson = Schema.decodeEffect(
   LegacyClientSettingsDocumentJson,
@@ -30,7 +32,6 @@ const decodeClientSettingsJson = (raw: string): Effect.Effect<ClientSettings, Sc
       SchemaError: () => decodeClientSettingsJsonValue(raw),
     }),
   );
-const encodeClientSettingsJson = Schema.encodeEffect(ClientSettingsJson);
 
 const DesktopClientSettingsWriteOperation = Schema.Literals([
   "create-temporary-file-name",
@@ -118,7 +119,8 @@ const writeClientSettings = Effect.fnUntraced(function* (input: {
   );
   const directory = input.path.dirname(targetPath);
   const tempPath = `${targetPath}.${process.pid}.${input.suffix}.tmp`;
-  const encoded = yield* encodeClientSettingsJson(input.settings).pipe(
+  // Only what differs from the defaults (`storedClientSettings`): a changed default reaches it.
+  const encoded = yield* encodeStoredJson(storedClientSettings(input.settings)).pipe(
     Effect.mapError(
       (cause) =>
         new DesktopClientSettingsWriteError({

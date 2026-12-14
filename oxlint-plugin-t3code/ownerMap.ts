@@ -1195,6 +1195,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: ["makePlatformSignals", "makeTabVisibility"],
   },
   {
+    // Both clients' settings stores keep only what differs from the defaults.
+    concept: "what a client settings store keeps",
+    owner: [`${SHARED}/clientSettingsStore.ts`],
+    answer: ["storedClientSettings"],
+    derive: [],
+  },
+  {
     concept: "time words",
     owner: [`${SHARED}/timeWords.ts`],
     answer: ["agoWords", "compactAgoParts", "elapsedWords"],

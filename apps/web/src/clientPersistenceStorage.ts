@@ -1,9 +1,9 @@
 import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts";
+import { storedClientSettings } from "@t3tools/shared/clientSettingsStore";
 import * as Schema from "effect/Schema";
 
-import { setLocalStorageItem } from "./hooks/useLocalStorage";
 import { storedValue } from "./lib/storedState";
-import { accountStorageKey } from "./zerops/accountLifetime";
+import { accountLocalStorage, accountStorageKey } from "./zerops/accountLifetime";
 
 const CLIENT_SETTINGS_STORAGE_KEY = "t3code:client-settings:v1";
 const clientSettingsPreference = storedValue(
@@ -25,7 +25,10 @@ export function writeBrowserClientSettings(settings: ClientSettings): void {
     return;
   }
 
-  setLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, settings, ClientSettingsSchema);
+  accountLocalStorage.setItem(
+    CLIENT_SETTINGS_STORAGE_KEY,
+    JSON.stringify(storedClientSettings(settings)),
+  );
 }
 
 /**
