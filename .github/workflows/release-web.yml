@@ -31,6 +31,9 @@ jobs:
       group: release-web
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tagged.outputs.tag }}
+      watched: ${{ steps.tagged.outputs.watched }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -61,14 +64,24 @@ jobs:
           node scripts/release-web.ts "${args[@]}" | tee "$RUNNER_TEMP/release-web.log"
           exit "${PIPESTATUS[0]}"
 
+      - name: Read the new tag
+        id: tagged
+        run: |
+          tag=$(sed -n 's/^RELEASED \(web-v[0-9.]*\) .*/\1/p' "$RUNNER_TEMP/release-web.log")
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # A re-run of a release whose build failed finds its tag cut ("already released"): it
+          # deploys nothing new, but production must still serve that tag for the run to pass.
+          watched=$(sed -n 's/^\(RELEASED\|already released:\) \(web-v[0-9.]*\) .*/\2/p' "$RUNNER_TEMP/release-web.log")
+          echo "watched=$watched" >> "$GITHUB_OUTPUT"
+
       # A tag pushed with GITHUB_TOKEN starts no workflow, so Deploy alfa web's push trigger never sees
       # the tags this job cuts (web-v0.1.858-894 left alfa behind). A dispatch is the one event that
       # token may start; production's Zerops git trigger sees the tag itself.
       - name: Deploy alfa's web from the new tag
         env:
           GH_TOKEN: ${{ github.token }}
+          tag: ${{ steps.tagged.outputs.tag }}
         run: |
-          tag=$(sed -n 's/^RELEASED \(web-v[0-9.]*\) .*/\1/p' "$RUNNER_TEMP/release-web.log")
           if [[ -z "$tag" ]]; then echo "no new tag: alfa keeps its web"; exit 0; fi
           gh workflow run deploy-alfa-web.yml --repo "$GITHUB_REPOSITORY" --ref "$tag"
           echo "dispatched Deploy alfa web at $tag"
@@ -80,7 +93,37 @@ jobs:
         env:
           ZEROPS_TOKEN: ${{ secrets.ZEROPS_PROD_BUILD_TOKEN }}
           WEB_SERVICE: ${{ vars.ZEROPS_PROD_WEB_SERVICE }}
+          tag: ${{ steps.tagged.outputs.tag }}
         run: |
-          tag=$(sed -n 's/^RELEASED \(web-v[0-9.]*\) .*/\1/p' "$RUNNER_TEMP/release-web.log")
           if [[ -z "$tag" ]]; then echo "no new tag: no build superseded"; exit 0; fi
           node scripts/cancel-superseded-web-builds.ts --tag "$tag" --service "$WEB_SERVICE"
+
+  # The release ends when the tag is cut; production builds it afterwards, so a build that fails
+  # (12-14: web-v0.1.1271 to 1280 killed at exit 137) left production on the old web behind a green
+  # run. This job turns the run red until production serves the tag (scripts/watch-web-release.ts).
+  # It holds no concurrency group, so its wait never delays the next tag's cut.
+  watch:
+    needs: release
+    if: needs.release.outputs.watched != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.release.outputs.watched }}
+
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version-file: package.json
+          cache: false
+          run-install: false
+
+      - name: Wait until production serves the new tag
+        env:
+          ZEROPS_TOKEN: ${{ secrets.ZEROPS_PROD_BUILD_TOKEN }}
+          WEB_SERVICE: ${{ vars.ZEROPS_PROD_WEB_SERVICE }}
+          tag: ${{ needs.release.outputs.watched }}
+        run: node scripts/watch-web-release.ts --tag "$tag" --service "$WEB_SERVICE"

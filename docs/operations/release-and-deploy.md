@@ -59,6 +59,13 @@ How mate reaches users. Each step names the file that owns its detail.
   never break signing in with a Zerops account.
   A newer web tag cancels only the production builds of older tags still queued: a running build
   finishes, and Mates' projects are never touched (`scripts/cancel-superseded-web-builds.ts`).
+  The run's `watch` job then waits, up to 30 minutes, for Zerops' verdict on the tag's app version
+  and turns the run red when production will not serve it (a failed build or deploy, or none by
+  then), with Zerops' words; a build a newer tag cancelled passes, since that tag's run judges
+  production, and a re-run of a red release watches the tag it already cut (`scripts/watch-web-release.ts`). Both production steps read the repository secret
+  `ZEROPS_PROD_BUILD_TOKEN` (a Zerops token that reads and cancels the production web service's
+  builds) and the variable `ZEROPS_PROD_WEB_SERVICE` (that service's id); without them the cancel
+  is skipped and the watch fails.
   Before landing a higher Mate server floor, check installed versions in HQ's operator fleet view.
   Update any Mate below the floor and verify the fleet meets it
   (`zeropsio/mate-hq:docs/operations/mate-command.md`, “Restart or update a Mate” and “Read every

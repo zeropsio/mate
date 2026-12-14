@@ -32,15 +32,16 @@ export interface BuildProcess {
 
 export interface AppVersion {
   readonly id: string;
+  readonly status?: string;
   readonly githubIntegration?: { readonly tagName?: string | null } | null;
 }
 
-const versionOf = (tag: string): ReadonlyArray<number> | undefined => {
+export const versionOf = (tag: string): ReadonlyArray<number> | undefined => {
   const match = /^web-v(\d+)\.(\d+)\.(\d+)$/.exec(tag);
   return match ? match.slice(1).map(Number) : undefined;
 };
 
-const older = (a: ReadonlyArray<number>, b: ReadonlyArray<number>): boolean => {
+export const older = (a: ReadonlyArray<number>, b: ReadonlyArray<number>): boolean => {
   const at = a.findIndex((part, index) => part !== b[index]);
   return at !== -1 && (a[at] ?? 0) < (b[at] ?? 0);
 };
@@ -74,16 +75,18 @@ export const supersededBuilds = (
   });
 };
 
-const call = async (token: string, method: string, path: string): Promise<unknown> => {
+export const call = async (token: string, method: string, path: string): Promise<unknown> => {
+  // A read Zerops never answers ends here, so a caller's own bound and retry hold.
   const response = await fetch(API + path, {
     method,
     headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(30_000),
   });
   if (!response.ok) throw new Error(`${method} ${path.split("?")[0]} answered ${response.status}`);
   return response.json();
 };
 
-const listOf = <A>(body: unknown): ReadonlyArray<A> =>
+export const listOf = <A>(body: unknown): ReadonlyArray<A> =>
   body !== null && typeof body === "object" && Array.isArray((body as { list?: unknown }).list)
     ? (body as { list: ReadonlyArray<A> }).list
     : [];
