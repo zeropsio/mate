@@ -46,7 +46,7 @@ import {
   UnconfirmedMessageLine,
 } from "./ConversationRows";
 import { ChangeChipMomentContext, ReplyOwnDraftsContext } from "../zerops/ZeropsChangeLinkChip";
-import { useReplyHeads } from "./replyHeads";
+import { useReplyHeads, useReplyOwnDrafts } from "./replyHeads";
 import { TurnChangeContext } from "../zerops/BareChangeNumber";
 import { ChapterTaskContext, WordsItemContext } from "./chapterTask";
 import type { CrewTaskOutcome, MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
@@ -645,10 +645,7 @@ function MateProse({
   // Where the reply's head carries its Draft, the head's Try is the one press: no line under the
   // words, and the words name the Draft plainly (product.md, One draft).
   const heads = useReplyHeads(report ?? null);
-  const ownDrafts = useMemo(
-    () => new Set(heads.map(({ appId, number }) => `${appId}#${String(number)}`)),
-    [heads],
-  );
+  const ownDrafts = useReplyOwnDrafts(report ?? null);
   const tryIt = heads.length > 0 ? null : tried;
   const words = (
     <MateProseWords

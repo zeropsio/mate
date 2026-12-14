@@ -1024,6 +1024,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     owner: [`${WEB}/components/chat/replyHeads.ts`],
     answer: [
       "useReplyHeads",
+      "useReplyOwnDrafts",
       "useReplyHeadDraft",
       "HeadedDraft",
       "ReplyHeadDraftRead",
@@ -1031,7 +1032,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ReplyConversation",
     ],
     derive: [],
-    read: "`useReplyHeads` and `useReplyHeadDraft` from `components/chat/replyHeads.ts`: the reply's head carries its ready Draft's Try and Accept ▾ from the card's own HQ read",
+    read: "`useReplyHeads` and `useReplyHeadDraft` from `components/chat/replyHeads.ts`: the reply's head carries its ready Draft's Try and Accept ▾ from the card's own HQ read; `useReplyOwnDrafts` names the Drafts its words say plainly",
   },
   {
     concept: "a Mate's drafts setting",

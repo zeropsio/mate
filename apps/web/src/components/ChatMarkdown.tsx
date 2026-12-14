@@ -4,7 +4,7 @@ import { ServiceBrowserLink, useLinkDestination } from "./ServiceBrowserLink";
 import { renderBareChangeNumbers } from "./zerops/BareChangeNumber";
 import { ChangeToken } from "./zerops/ChangeToken";
 import { namesChangeElsewhere } from "./chat/changeMentions";
-import { ZeropsChangeLinkChip } from "./zerops/ZeropsChangeLinkChip";
+import { ReplyOwnDraftsContext, ZeropsChangeLinkChip } from "./zerops/ZeropsChangeLinkChip";
 import { CrewAskFence } from "./ask/CrewAsk";
 import { CrewRunAskFence } from "./ask/CrewRunAsk";
 import { ScheduleAskFence } from "./ask/ScheduleAsk";
@@ -2517,6 +2517,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       fileLinkChip,
       text,
     } = use(ChatMarkdownRendererContext);
+    const ownDrafts = use(ReplyOwnDraftsContext);
     const {
       destination,
       href: resolvedHref,
@@ -2537,6 +2538,9 @@ const CHAT_MARKDOWN_COMPONENTS = {
       !namesChangeElsewhere(text, addressLink.change.number, plainHastText(node) ?? "")
     ) {
       const { change: drafted, open } = addressLink;
+      // A One draft reply's own Draft: its head or card is the control, the words say #N.
+      if (ownDrafts.has(`${drafted.groupId}#${String(drafted.number)}`))
+        return <>{`#${String(drafted.number)}`}</>;
       return (
         <ChangeToken
           appId={drafted.groupId}

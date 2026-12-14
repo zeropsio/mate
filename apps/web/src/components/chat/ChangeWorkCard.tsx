@@ -46,6 +46,7 @@ import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useHqAddress } from "../../zerops/projectFlows";
 import { useChangeReviewPress } from "../../zerops/changeActs";
 import { openSiteInPanel } from "../../zerops/openInMatePanel";
+import { useMateDrafts } from "../../zerops/mateDrafts";
 import { InlineButton } from "../ui/button";
 import { Separator } from "../ui/separator";
 import { useOpenReview, useReviewShows, type ReviewTarget } from "../../zerops/review";
@@ -143,6 +144,7 @@ export function ChangeWorkCard({
     [ends, link.number],
   );
   const crew = useCrewOfDraft(timeline?.threadRef?.environmentId ?? null, link, builtBy);
+  const oneDraft = useMateDrafts(timeline?.threadRef?.environmentId ?? null) === "one-draft";
   const title = workTitleOf(link, useWorkChange(link.appId, link));
   const card = useMemo((): WorkCardInput | null => {
     const moment = work.process;
@@ -188,6 +190,9 @@ export function ChangeWorkCard({
   // A Draft another holds draws no card of its own: its holder's says it includes it.
   if (card === null || (card.process.at === "draft" && card.process.heldBy !== undefined))
     return null;
+  // Merged and live under One draft, the card folds to its chapter break (product.md, One draft);
+  // a Step by step Mate keeps main's settled card.
+  if (card.process.at === "live" && oneDraft) return <MergedLiveLine change={change} />;
   const props = { card, change, mateProjectId, reader };
   // Its presses act through the Zerops session; outside one (a harness) they open its sheet.
   const drawn = (
@@ -419,8 +424,6 @@ function ChatChangeCard({
     picked,
     crew,
   };
-  // Merged and live, the card folds to its chapter break (product.md, One draft).
-  if (card.process.at === "live") return <MergedLiveLine change={change} />;
   if (!session) return <SettledChatChangeCard {...props} />;
   // Folded, it reads no review of the change unless its row carries the reader's press: the press
   // it draws is always one it can send.

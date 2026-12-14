@@ -41,6 +41,30 @@ export function useReplyHeads(
   );
 }
 
+/**
+ * The Drafts a One draft reply's words name plainly (`appId#number`): every change its run handed
+ * over, headed or not, since the head or the card under the turn is each one's control. None on a
+ * Step by step Mate, whose words keep their tokens as on main.
+ */
+export function useReplyOwnDrafts(
+  outcome: NonNullable<Parameters<typeof useRunResultFacts>[0]> | null,
+): ReadonlySet<string> {
+  const facts = useRunResultFacts(outcome);
+  return useMemo(
+    () =>
+      new Set(
+        outcome === null || facts.oneDraft !== true
+          ? []
+          : resultRows(outcome, facts).flatMap((row) =>
+              row.change === undefined
+                ? []
+                : [`${row.change.link.appId}#${String(row.change.link.number)}`],
+            ),
+      ),
+    [facts, outcome],
+  );
+}
+
 export type ReplyHeadChoice = "accept" | "accept-merge" | "release";
 
 /** The conversation a reply stands in: Try opens its Draft beside it. */
