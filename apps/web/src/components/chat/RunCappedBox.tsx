@@ -13,7 +13,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { watchCrossings } from "~/lib/restingIntersections";
 import { cn } from "~/lib/utils";
 import { MOTION } from "@t3tools/shared/brand";
-import { wordsStood } from "./wordsLanding";
+import { lastLineBottom, wordsStood } from "./wordsLanding";
 import { followScrollTo } from "~/lib/followScroll";
 import { InSlotContext, useCarried } from "./runCardContext";
 
@@ -351,7 +351,7 @@ function SlotBox({
           box.closest("[data-run-chat]")?.querySelector<HTMLElement>(":scope > [data-run-head]") ??
           null;
         wordsStood(stood, {
-          bottom: box.getBoundingClientRect().bottom,
+          bottom: lastLineBottom(box),
           whole: box.scrollHeight <= box.clientHeight + 1,
           head: head === null ? null : { element: head, top: head.getBoundingClientRect().top },
         });

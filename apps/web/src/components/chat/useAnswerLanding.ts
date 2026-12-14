@@ -12,7 +12,7 @@ import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import type { useTimelineMotion } from "./useTimelineMotion";
 import { scrollOwn } from "./timelineEndFollow";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { headStoodJustNow, type WordsStood } from "./wordsLanding";
+import { headStoodJustNow, lastLineBottom, type WordsStood } from "./wordsLanding";
 import { landingHolds } from "./answerLanding.logic";
 import type { TimelineRowSharedState } from "./timelineContext";
 import { foldTimelineWork } from "./timelineFold";
@@ -225,15 +225,17 @@ export function useAnswerLanding({
       if (holding !== null && holding.edge === "top" && holding.element === head?.element) {
         // Its card's head is held: the words land under it, a strip's height under where they were
         // read at most — they travel there from where they stood, never cut (recheck on 0.15.44).
-        // Read before the frame paints, once the slot they leave has gone in its own commit.
+        // Read before the frame paints, once the slot they leave has gone in its own commit: their
+        // last line against the slot's (`lastLineBottom`), never the boxes, whose padding differs
+        // (15 px: the words landed 13 px over where they were read).
         const row = words.closest<HTMLElement>("[data-timeline-row-id]");
         if (row === null || typeof row.animate !== "function") return;
         requestAnimationFrame(() => {
           const off =
-            words.getBoundingClientRect().bottom -
+            lastLineBottom(words) -
             (holding.element.getBoundingClientRect().top - holding.at) -
             stood.bottom;
-          if (Math.abs(off) <= 2) return;
+          if (Math.abs(off) < 0.5) return;
           // Its work folding under the head, they go there on the fold's curve (`carried`): on
           // their own, they went 7 px up as the fold took them 10 px down to the conversation's
           // end (the owner's 29-step close, 2026-10-19).
@@ -254,7 +256,9 @@ export function useAnswerLanding({
         land({ element: head.element, edge: "top", at: head.top });
         return;
       }
-      land({ element: words, edge: "bottom", at: stood.bottom });
+      // Where the words' box stands with its last line where the slot's was read.
+      const read = stood.bottom + words.getBoundingClientRect().bottom - lastLineBottom(words);
+      land({ element: words, edge: "bottom", at: read });
       // Its last line held where it was read, the answer unrolls upward from the height its card
       // stood at, carrying what stands above along: never its card gone above it in one frame (z2,
       // recheck on 0.15.44: −1,138 px, the head out of the view at once).
@@ -269,7 +273,7 @@ export function useAnswerLanding({
       const kept = stood.head.element.isConnected
         ? box.top - stood.head.element.getBoundingClientRect().top
         : 0;
-      const from = stood.bottom + foot - (stood.head.top + Math.max(0, kept));
+      const from = read + foot - (stood.head.top + Math.max(0, kept));
       if (box.height - from < UNROLL_FROM_PX) return;
       const unrolled = {
         overflow: "hidden",

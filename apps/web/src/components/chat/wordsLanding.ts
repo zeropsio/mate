@@ -5,7 +5,7 @@
  * (`landingHolds`).
  */
 export interface WordsStood {
-  /** The foot of the words' box, a screen y. */
+  /** The foot of the words' last line, a screen y (`lastLineBottom`). */
   readonly bottom: number;
   /** The words stood whole in the slot, never cut by its cap. */
   readonly whole: boolean;
@@ -54,6 +54,32 @@ export function headStood(head: HTMLElement, top: number): void {
 export function headStoodJustNow(head: HTMLElement): number | null {
   const held = headsStood.get(head);
   return held === undefined || performance.now() - held.at > LANDS_WITHIN_MS ? null : held.top;
+}
+
+/**
+ * The foot of the last line of text drawn in `box`, a screen y; the box's own foot when it holds
+ * none. What a landing holds and compares on both sides: the slot's capped box and the answer's
+ * words differ by their padding (15 px, the answer's words stepping up a frame after landing).
+ * Read from the end, so a long answer costs one line's box, not a walk through all of it.
+ */
+export function lastLineBottom(box: HTMLElement): number {
+  let node: Node | null = box.lastChild;
+  while (node !== null) {
+    if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const lines = range.getClientRects();
+      const last = lines[lines.length - 1];
+      if (last !== undefined) return last.bottom;
+    }
+    if (node.nodeType === Node.ELEMENT_NODE && node.lastChild !== null) {
+      node = node.lastChild;
+      continue;
+    }
+    while (node !== null && node !== box && node.previousSibling === null) node = node.parentNode;
+    node = node === null || node === box ? null : node.previousSibling;
+  }
+  return box.getBoundingClientRect().bottom;
 }
 
 /** The words' box leaves the slot, standing at its foot: where its last line was. */
