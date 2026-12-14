@@ -84,8 +84,9 @@ How mate reaches users. Each step names the file that owns its detail.
   starts it; **Release hosted web** dispatches it at the tag it cuts, since a tag pushed with
   `GITHUB_TOKEN` starts no workflow) with the
   repository secret `ZEROPS_ALFA_TOKEN`. Alfa's web service has no Zerops git trigger. Alfa runs
-  released versions only, after production and never blocking it: a manual run takes a `web-v*`
-  tag, and a candidate is checked on a dev environment, never on alfa.
+  released versions only and never blocks production: the dispatch comes at each tag, so alfa may
+  serve a new version before production's build finishes. A manual run deploys the commit it is
+  given, so give it a `web-v*` tag; a candidate is checked on a dev environment, never on alfa.
 - **Dev environments' web.** `zerops.yml`'s `dev` setup serves `https://mate.<host>` of each dev
   environment, one service per environment, named after it. Deploy a branch with the manual
   **Deploy dev Mate** workflow (`.github/workflows/deploy-dev.yml`). It reads the GitHub `dev`
