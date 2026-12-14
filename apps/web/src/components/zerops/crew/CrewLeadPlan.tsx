@@ -8,8 +8,10 @@
  *
  * Accept's commands for the run the crew is in are `crewPlanStart`'s: a
  * paused run goes on first, and the first run asks how it works in the dialog.
- * A viewer who may not run what a press reaches (D6, `crewPlanLocks`) reads
- * the plan without it.
+ * Its presses are the crew's one act (`useCrewAct`), as the task's card's are:
+ * Accept says Accepting… until the crew's record shows the plan taken. A
+ * viewer who may not run what a press reaches (D6, `crewPlanLocks`) reads the
+ * plan without it.
  */
 import { crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
@@ -19,23 +21,19 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewAccess } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import type { CrewView } from "@t3tools/client-runtime/zerops/projections/crew";
-import type {
-  CrewCommand,
-  CrewCommandResult,
-  CrewRunOptions,
-  CrewSnapshot,
-  EnvironmentId,
-} from "@t3tools/contracts";
+import type { CrewRunOptions, CrewSnapshot, EnvironmentId } from "@t3tools/contracts";
 import { XIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useCrew } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
+import { type CrewAct, crewCommandKey, type CrewPressing, useCrewAct } from "~/zerops/crew/crewAct";
 import { useCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 
 import { Failure } from "../../ui/failure";
 import { Button } from "../../ui/button";
+import { Spinner } from "../../ui/spinner";
 import { Card } from "../../ui/card";
 import { MateFace } from "../primitives";
 import {
@@ -48,14 +46,20 @@ import {
 import { useCrewMeter, type CrewMeterRead } from "~/zerops/crew/useCrewMeter";
 
 import { CrewPress, CrewTextButton, CrewTip } from "./CrewParts";
-import { CREW_ORIGIN } from "./CrewRows.logic";
 import { CrewRunDialog, type CrewRunDialogAsk } from "./CrewRunDialog";
 import { List } from "~/components/ui/list";
 import { Row } from "~/components/ui/row";
 
+/** A press under way: its working word, past a second with the wait cue. */
+type CrewPlanWorking = Pick<CrewPressing, "word" | "cue">;
+
 /** The plan's presses; each `null` where the viewer may not press it (D6). */
 interface CrewPlanPresses {
   readonly start: (() => void) | null;
+  /** Accept under way (`useCrewAct`); `null` while it is not. */
+  readonly starting: CrewPlanWorking | null;
+  /** Drop the plan under way. */
+  readonly dropping: CrewPlanWorking | null;
   readonly change: (() => void) | null;
   readonly drop: (() => void) | null;
   /** A line's ×, where that line's drop is the viewer's. */
@@ -63,26 +67,35 @@ interface CrewPlanPresses {
 }
 
 /**
- * What the plan's presses do, for the crew as it stands: Accept sends
- * `crewPlanStart`'s commands one after another, or opens the run dialog
- * first with the plan's accept to follow; Change opens the dialog on how a new
- * run works; Drop the plan and a line's × drop what they name.
+ * What the plan's presses do, for the crew as it stands: Accept presses
+ * `crewPlanStart`'s commands, its accept last, or opens the run dialog first
+ * with the plan's accept to follow; Change opens the dialog on how a new run
+ * works; Drop the plan and a line's × drop what they name.
  */
 export function crewPlanPresses(input: {
   readonly snapshot: CrewSnapshot;
   readonly plan: CrewPlanCard;
-  readonly send: (command: CrewCommand, origin: string) => Promise<CrewCommandResult | null>;
+  /** The crew's one press (`useCrewAct`) and the press under way. */
+  readonly act: Pick<CrewAct, "press" | "pressing">;
   readonly openRunDialog: (ask: CrewRunDialogAsk) => void;
   readonly access: Pick<CrewAccess, "command" | "crew">;
 }): CrewPlanPresses {
-  const { snapshot, plan, send, openRunDialog } = input;
+  const { snapshot, plan, openRunDialog } = input;
+  const { press, pressing } = input.act;
   const taskIds = plan.rows.map((row) => row.taskId);
   const run = snapshot.run;
   const accept = crewPlanCommand("planAccept", taskIds);
   const phase = run === null ? null : crewRunPhase(run);
   const running = phase === "running" || phase === "finishing";
   const locks = crewPlanLocks(run, taskIds, input.access);
+  const discard = crewPlanCommand("planDiscard", taskIds);
+  const workingOf = (command: typeof accept): CrewPlanWorking | null =>
+    pressing === null || command === null || pressing.key !== crewCommandKey(command)
+      ? null
+      : pressing;
   return {
+    starting: workingOf(accept),
+    dropping: workingOf(discard),
     start:
       locks.start !== null
         ? null
@@ -93,11 +106,9 @@ export function crewPlanPresses(input: {
               openRunDialog({ after: start.after });
               return;
             }
-            void (async () => {
-              for (const command of start.commands) {
-                if ((await send(command, CREW_ORIGIN.plan)) === null) return;
-              }
-            })();
+            const before = start.commands.slice(0, -1);
+            const last = start.commands.at(-1);
+            if (last !== undefined) press(last, before);
           },
     // How a run works is chosen as it starts: a run on, paused or not, is not started again.
     change:
@@ -108,15 +119,14 @@ export function crewPlanPresses(input: {
       locks.drop !== null
         ? null
         : () => {
-            const command = crewPlanCommand("planDiscard", taskIds);
-            if (command !== null) void send(command, CREW_ORIGIN.plan);
+            if (discard !== null) press(discard);
           },
     leaveOut: (taskId) =>
       locks.leaveOut(taskId) !== null
         ? null
         : () => {
             const command = crewPlanCommand("planDiscard", [taskId]);
-            if (command !== null) void send(command, CREW_ORIGIN.plan);
+            if (command !== null) press(command);
           },
   };
 }
@@ -142,6 +152,16 @@ export function CrewLeadPlanBlock({
   readonly busy: boolean;
   readonly error: string | null;
 }) {
+  // A press under way says its working word, past a second with the wait cue.
+  const working = (under: CrewPlanWorking | null, label: string) =>
+    under === null ? (
+      label
+    ) : (
+      <>
+        {under.cue ? <Spinner size="xs" /> : null}
+        {under.word}
+      </>
+    );
   return (
     <div className="flex flex-col" data-crew-plan>
       {words === null ? null : <p className="text-line leading-4.5 text-foreground">{words}</p>}
@@ -196,12 +216,16 @@ export function CrewLeadPlanBlock({
       {presses.start === null && presses.drop === null ? null : (
         <div className="mt-2.5 flex items-center gap-1">
           {presses.start === null ? null : (
-            <CrewPress disabled={busy} label={CREW_PLAN_VERBS.accept} onPress={presses.start} />
+            <CrewPress
+              disabled={busy}
+              label={working(presses.starting, CREW_PLAN_VERBS.accept)}
+              onPress={presses.start}
+            />
           )}
           {presses.drop === null ? null : (
             <CrewPress
               disabled={busy}
-              label={CREW_PLAN_VERBS.drop}
+              label={working(presses.dropping, CREW_PLAN_VERBS.drop)}
               line={CREW_PLAN_LINES.drop}
               onPress={presses.drop}
               variant={presses.start === null ? "primary" : "secondary"}
@@ -260,6 +284,14 @@ export function CrewLeadPlan({
   const access = useCrewAccess(environmentId, snapshot);
   const commands = useCrewCommand(environmentId, undefined, crewId);
   const mate = useZeropsMate(environmentId);
+  const mateName = mate.kind === "mate" ? mate.mate.name : "the Mate";
+  // The crew's one press, every surface of the crew drawing it: the task's card does too.
+  const crewAct = useCrewAct(
+    `${environmentId}:${snapshot?.crewId ?? crewId}`,
+    snapshot,
+    commands,
+    mateName,
+  );
   const [runDialog, setRunDialog] = useState<CrewRunDialogAsk | null>(null);
   const cost = useCrewMeter(environmentId, snapshot);
   if (snapshot === null || view === null) return null;
@@ -268,16 +300,16 @@ export function CrewLeadPlan({
   const presses = crewPlanPresses({
     snapshot,
     plan,
-    send: commands.send,
+    act: crewAct,
     openRunDialog: setRunDialog,
     access,
   });
   return (
     <div data-crew-lead-plan>
       <CrewLeadPlanBlock
-        busy={!current || commands.pending || access.reading}
+        busy={!current || crewAct.pressing !== null || access.reading}
         cost={cost}
-        error={commands.errorAt(CREW_ORIGIN.plan)}
+        error={crewAct.refused}
         limits={snapshot.run?.options ?? null}
         plan={plan}
         presses={presses}
@@ -288,10 +320,10 @@ export function CrewLeadPlan({
         current={current}
         environmentId={environmentId}
         hasLead={view.lead != null}
-        mateName={mate.kind === "mate" ? mate.mate.name : "the Mate"}
+        mateName={mateName}
         onClose={() => setRunDialog(null)}
         onDone={(after) => {
-          if (after !== null) void commands.send(after, CREW_ORIGIN.plan);
+          if (after !== null) crewAct.press(after);
         }}
         snapshot={snapshot}
       />

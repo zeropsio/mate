@@ -30,7 +30,6 @@ import { useEnvironmentProjectRef } from "~/zerops/useZeropsFeeds";
 import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwners";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { crewModePressLock } from "../zerops/crew/CrewHead.logic";
-import { crewPressFailedWords } from "~/zerops/crew/useCrewCommand";
 import { crewCommandKey, useCrewAct, type CrewPressing } from "~/zerops/crew/crewAct";
 import { TimelineCrewCardsCtx, TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { crewRunEndKey } from "../chat/useCrewRunEnds";
@@ -330,9 +329,7 @@ function useCrewRunSurface({
   const owner = zeropsMateOwnerOf(people?.owner, viewerSubject);
   const [dialog, setDialog] = useState<CrewRunDialogAsk | null>(null);
   // One press of the crew's at a time, every card of the crew drawing it (`useCrewAct`).
-  const crewAct = useCrewAct(`${environmentId}:${shownCrewId}`, snapshot, commands.send, () =>
-    crewPressFailedWords(commands.lastFailure(), mateName),
-  );
+  const crewAct = useCrewAct(`${environmentId}:${shownCrewId}`, snapshot, commands, mateName);
   const { refused, pressing } = crewAct;
   const send = (command: CrewCommand) => {
     crewAct.press(command);

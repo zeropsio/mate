@@ -1,5 +1,5 @@
 /** A crew's small parts: a press with its line on hover, a blue word, a tooltip. */
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { Button, InlineButton } from "../../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
@@ -45,7 +45,8 @@ export function CrewPress({
   onPress,
   type = "button",
 }: {
-  readonly label: string;
+  /** Its words, or under way its working word (`useCrewAct`). */
+  readonly label: ReactNode;
   /** What it does, on hover. */
   readonly line?: string | null | undefined;
   readonly variant?: "primary" | "secondary" | "ghost" | "destructive";

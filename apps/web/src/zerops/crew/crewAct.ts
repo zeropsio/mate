@@ -2,9 +2,10 @@
  * A person's press of a crew's command (design-system §9): Rebuild its copy, Resume, Drop it, an
  * answer to a crewmate, a plan's Accept. From the press its button says its working word and the
  * crew's other presses hold, one press of a crew at a time, until the press ends: most on the
- * crew's answer, a plan's Accept or Drop on the later fact of the crew's record showing its plan
- * taken (*Followed*, `crewPressShown`), so no card draws the plan again in the moment between the
- * answer and the feed. Refused or unanswered, the failure is said in place until the next press.
+ * crew's answer; a plan's Accept or Drop, and an answer to a question, on the later fact of the
+ * crew's record showing it taken (*Followed*, `crewPressShown`), so no surface draws the plan or
+ * the question again in the moment between the answer and the feed. Refused or unanswered, the
+ * failure is said in place until the next press.
  * A press the crew can no longer take (a second tab's Rebuild of a copy since set up) its decider
  * refuses. Every surface of the same crew draws the same press; none keeps a flag or words of its
  * own.
@@ -13,17 +14,20 @@
  */
 import type { ActState } from "@t3tools/client-runtime/data";
 import { CREW_PRESS_WORKING } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { CrewCommand, CrewCommandResult, CrewSnapshot } from "@t3tools/contracts";
+import type { CrewCommand, CrewSnapshot } from "@t3tools/contracts";
 import { create } from "zustand";
 
 import { actView } from "../act";
 import { onAccountLifetimeClose } from "../accountLifetime";
 import { useSecondsNowMs } from "../useNowMs";
+import { crewPressFailedWords, type UseCrewCommand } from "./useCrewCommand";
 
-/** One press of a crew's: which command, when, and what the crew answered. */
+/** One press of a crew's: which command, on what record, when, and what the crew answered. */
 export interface CrewCommandPress {
   readonly key: string;
   readonly command: CrewCommand;
+  /** The crew's record the person pressed on: what the press answers stands in it. */
+  readonly seen: CrewSnapshot | null;
   readonly pressedAt: number;
   /** The crew answered that it took the press. */
   readonly taken: boolean;
@@ -34,6 +38,7 @@ export interface CrewCommandPress {
 /** The press under way on a crew's card: which, in its working word, and past a second the cue. */
 export interface CrewPressing {
   readonly key: string;
+  readonly command: CrewCommand;
   readonly word: string;
   readonly cue: boolean;
 }
@@ -58,12 +63,26 @@ onAccountLifetimeClose(() => {
 export const crewCommandKey = (command: CrewCommand): string => JSON.stringify(command);
 
 /**
- * Whether the crew's record shows what a taken press did, where the press ends on that fact: a
- * plan's Accept or Drop once none of its rows is still proposed. Every other press ends on the
- * crew's answer.
+ * Whether the crew's record `snapshot` shows what a taken press did, where the press ends on that
+ * fact: a plan's Accept or Drop once none of its rows is still proposed; an answer once the
+ * question it answered, as the person saw it (`seen`), no longer stands, whatever the crewmate
+ * asks next. Every other press ends on the crew's answer.
  */
-export function crewPressShown(command: CrewCommand, snapshot: CrewSnapshot | null): boolean {
+export function crewPressShown(
+  command: CrewCommand,
+  seen: CrewSnapshot | null,
+  snapshot: CrewSnapshot | null,
+): boolean {
   switch (command._tag) {
+    case "answer": {
+      const asked = seen?.attention.find(
+        (row) =>
+          row.kind === "question" && row.handle === command.handle && row.taskId === command.taskId,
+      );
+      if (asked === undefined) return true;
+      if (snapshot === null) return false;
+      return !snapshot.attention.some((row) => row.id === asked.id && row.at === asked.at);
+    }
     case "planAccept":
     case "planDiscard": {
       if (snapshot === null) return false;
@@ -88,30 +107,37 @@ export function crewPressState(
   if (press === null) return null;
   if (press.failure !== null)
     return { stage: "failed", code: null, reason: press.failure, taken: false };
-  if (press.taken && crewPressShown(press.command, snapshot)) return null;
+  if (press.taken && crewPressShown(press.command, press.seen, snapshot)) return null;
   return { stage: "working", sinceMs: press.pressedAt };
 }
 
 const workingWord = (tag: CrewCommand["_tag"]): string =>
-  tag === "rebuildCopy" || tag === "planAccept"
+  tag === "rebuildCopy" || tag === "planAccept" || tag === "answer"
     ? CREW_PRESS_WORKING[tag]
     : CREW_PRESS_WORKING.sending;
 
+/** The crew's one press, as a surface of the crew draws and sends it. */
+export interface CrewAct {
+  readonly pressing: CrewPressing | null;
+  readonly refused: string | null;
+  /**
+   * Sends `before` first, one after another (a paused run's Resume before its plan's Accept), and
+   * `command` last, which the press is: the first that does not take fails it. `false` where a
+   * press of the crew's is already under way.
+   */
+  readonly press: (command: CrewCommand, before?: ReadonlyArray<CrewCommand>) => boolean;
+}
+
 /**
- * The press on `subject` (the crew's environment and id), whose record `snapshot` is. `send` sends
- * the command and answers its result or `null` where it did not take; `failed` words that, read
- * after it settled.
+ * The press on `subject` (the crew's environment and id), whose record `snapshot` is, sent through
+ * the crew's `commands`; a press that does not take is said in the crew's words for `mateName`.
  */
 export function useCrewAct(
   subject: string | null,
   snapshot: CrewSnapshot | null,
-  send: (command: CrewCommand) => Promise<CrewCommandResult | null>,
-  failed: () => string,
-): {
-  readonly pressing: CrewPressing | null;
-  readonly refused: string | null;
-  readonly press: (command: CrewCommand) => boolean;
-} {
+  commands: Pick<UseCrewCommand, "send" | "lastFailure">,
+  mateName: string,
+): CrewAct {
   const press = useCrewPresses((state) =>
     subject === null ? null : (state.presses[subject] ?? null),
   );
@@ -135,27 +161,33 @@ export function useCrewAct(
   return {
     pressing:
       press !== null && working && view !== null
-        ? { key: press.key, word: view.word, cue: view.cue }
+        ? { key: press.key, command: press.command, word: view.word, cue: view.cue }
         : null,
     refused: press?.failure ?? null,
-    press: (command) => {
+    press: (command, before = []) => {
       if (subject === null || working) return false;
       const pressed: CrewCommandPress = {
         key: crewCommandKey(command),
         command,
+        seen: snapshot,
         pressedAt: Date.now(),
         taken: false,
         failure: null,
       };
       setPress(subject, pressed);
-      void send(command).then((result) => {
-        if (useCrewPresses.getState().presses[subject] !== pressed) return;
+      void (async () => {
+        for (const each of [...before, command]) {
+          const result = await commands.send(each);
+          if (useCrewPresses.getState().presses[subject] !== pressed) return;
+          if (result === null)
+            return setPress(subject, {
+              ...pressed,
+              failure: crewPressFailedWords(commands.lastFailure(), mateName),
+            });
+        }
         // Taken, it stays under way until the crew's record shows it (`crewPressState`).
-        setPress(
-          subject,
-          result === null ? { ...pressed, failure: failed() } : { ...pressed, taken: true },
-        );
-      });
+        setPress(subject, { ...pressed, taken: true });
+      })();
       return true;
     },
   };

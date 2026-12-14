@@ -61,13 +61,12 @@ import { crewLimitPresses, type CrewOpenLogin } from "./crewLimit.logic";
 /**
  * Where a press came from, so its refusal shows beside it (`useCrewCommand`'s
  * `origin`): the mode line, the head's menu, *Ask Fen to ship them*, one
- * crewmate's row, the plan.
+ * crewmate's row.
  */
 export const CREW_ORIGIN = {
   run: "run",
   deliver: "deliver",
   ports: "ports",
-  plan: "plan",
   crewmate: (handle: string) => `crewmate:${handle}`,
 } as const;
 

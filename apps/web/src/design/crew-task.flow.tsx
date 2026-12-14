@@ -141,6 +141,16 @@ export default defineFlow(states, {
     "review-open": scene({ run: RUNS.reviewYours, piecesOpen: true }),
     "review-yours": scene({ run: RUNS.reviewYours }),
     question: scene({ run: run("choice") }),
+    // Press a choice: the answer and the record come at the pace a plan's Accept met live.
+    "question-answered": scene(
+      { run: run("choice") },
+      {
+        play: [
+          { atMs: 770, answer: true },
+          { atMs: 850, card: { run: run("answered") } },
+        ],
+      },
+    ),
     short: scene({
       run: run("planning"),
       short: {

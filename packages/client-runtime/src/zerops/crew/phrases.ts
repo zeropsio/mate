@@ -279,6 +279,7 @@ export const CREW_MODE_PRESS_LINES = {
 export const CREW_PRESS_WORKING = {
   rebuildCopy: "Setting up its copy…",
   planAccept: "Accepting…",
+  answer: "Answering…",
   sending: "Sending…",
 } as const;
 

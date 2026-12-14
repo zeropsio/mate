@@ -487,25 +487,42 @@ function CrewReplyField({
 }) {
   const [text, setText] = useState("");
   const answer = text.trim();
+  const { working } = reply;
+  const held = reply.held === true;
+  // An answer under way says its working word where it was given: on its choice, else on Answer.
+  const onChoice = working !== undefined && reply.choices.includes(working.text);
+  const busy = (shown: { readonly word: string; readonly cue: boolean }) => (
+    <>
+      {shown.cue ? <Spinner size="xs" /> : null}
+      {shown.word}
+    </>
+  );
   return (
     <div className="grid w-full min-w-0 gap-1.5">
       {reply.choices.map((choice, index) => (
         <Button
           className="justify-start"
+          disabled={held}
           key={choice}
           onClick={() => onReply(reply, choice)}
           size="md"
           variant="secondary"
         >
-          <Kbd>{String(index + 1)}</Kbd>
-          {choice}
+          {working !== undefined && working.text === choice ? (
+            busy(working)
+          ) : (
+            <>
+              <Kbd>{String(index + 1)}</Kbd>
+              {choice}
+            </>
+          )}
         </Button>
       ))}
       <form
         className="flex min-w-0 items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          if (answer.length === 0) return;
+          if (answer.length === 0 || held) return;
           onReply(reply, answer);
           setText("");
         }}
@@ -513,13 +530,18 @@ function CrewReplyField({
         <span className="flex min-w-0 flex-1">
           <Input
             aria-label={reply.placeholder}
+            disabled={held}
             onChange={(event) => setText(event.target.value)}
             placeholder={reply.placeholder}
             value={text}
           />
         </span>
-        {answer.length === 0 ? null : (
-          <Button size="md" type="submit">
+        {working !== undefined && !onChoice ? (
+          <Button disabled size="md" type="submit">
+            {busy(working)}
+          </Button>
+        ) : answer.length === 0 ? null : (
+          <Button disabled={held} size="md" type="submit">
             {reply.kind === "tell" ? CREW_TASK_WORDS.tell : NEED_WORDS.answer}
           </Button>
         )}

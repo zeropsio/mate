@@ -413,6 +413,13 @@ export const CREW_RUN_CARD_STATES = {
     }),
     { working: new Set(["backend", "erik"]) },
   ),
+  answered: state(
+    "The crewmate's question answered: its piece goes on",
+    crew({
+      board: tasks(pieces(1, 2, "landed"), pieces(3, 6, "working"), pieces(7, 17, "queued")),
+    }),
+    { working: BUILDERS },
+  ),
   named: state(
     "A Mate's second crew: its card names it",
     crew({

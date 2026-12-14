@@ -225,25 +225,48 @@ export interface CrewCardPress {
   readonly working?: { readonly word: string; readonly cue: boolean } | undefined;
 }
 
+type CrewCardCommand = Extract<CrewCardAct, { readonly kind: "command" }>["command"];
+
 /**
  * The card with the crew's press under way drawn on it (design-system §9): the press it is says
  * its working word, and every other command press holds while it is under way, one press of a crew
- * at a time. `keyOf` tells a command's press apart (`crewCommandKey`).
+ * at a time; an answer under way says it on the answer the reader gave, and the reply holds.
+ * `keyOf` tells a command's press apart (`crewCommandKey`).
  */
 export function withCrewPress(
   crew: CrewOnCard,
-  pressing: { readonly key: string; readonly word: string; readonly cue: boolean } | null,
-  keyOf: (command: Extract<CrewCardAct, { readonly kind: "command" }>["command"]) => string,
+  pressing: {
+    readonly command: CrewCardCommand;
+    readonly word: string;
+    readonly cue: boolean;
+  } | null,
+  keyOf: (command: CrewCardCommand) => string,
 ): CrewOnCard {
   if (pressing === null) return crew;
+  const pressed = pressing.command;
+  const reply = crew.reply;
   return {
     ...crew,
     presses: crew.presses.map((press) => {
       if (press.act.kind !== "command") return press;
-      return keyOf(press.act.command) === pressing.key
+      return keyOf(press.act.command) === keyOf(pressed)
         ? { ...press, disabled: true, working: { word: pressing.word, cue: pressing.cue } }
         : { ...press, disabled: true };
     }),
+    reply:
+      reply === null
+        ? null
+        : {
+            ...reply,
+            held: true,
+            ...((pressed._tag === "answer" &&
+              reply.kind === "answer" &&
+              pressed.handle === reply.handle &&
+              pressed.taskId === reply.taskId) ||
+            (pressed._tag === "tell" && reply.kind === "tell")
+              ? { working: { text: pressed.text, word: pressing.word, cue: pressing.cue } }
+              : {}),
+          },
   };
 }
 
@@ -255,6 +278,12 @@ export interface CrewCardReply {
   readonly taskId: string | null;
   readonly choices: ReadonlyArray<string>;
   readonly placeholder: string;
+  /** A press of the crew's is under way: the reply holds (`withCrewPress`). */
+  readonly held?: boolean | undefined;
+  /** The reader's answer under way: the words it sent, its working word, past a second the cue. */
+  readonly working?:
+    | { readonly text: string; readonly word: string; readonly cue: boolean }
+    | undefined;
 }
 
 /** What the crew's presses on the card do, as its host wires them. */

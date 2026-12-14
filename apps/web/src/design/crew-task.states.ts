@@ -119,6 +119,12 @@ export default {
     },
     { id: "question", group: "At work", label: "A crewmate asks: answered on the card" },
     {
+      id: "question-answered",
+      group: "At work",
+      label:
+        "A choice pressed, at a live Mate's pace: Answering… on it through the answer until the record shows the question answered",
+    },
+    {
       id: "short",
       group: "At work",
       label: "The crew stopped short: the lead's last words, tell it; Finish and Stop behind ···",

@@ -14,6 +14,7 @@ import type { CrewStartHeld } from "@t3tools/client-runtime/zerops/crew/crewRunS
 import { CREW_PRESS_WORKING } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewTabLine } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { CrewCommand } from "@t3tools/contracts";
 import { UsersIcon } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 
@@ -30,6 +31,7 @@ import { CrewChangeCard, type CrewTaskChange } from "../CrewChangeCard";
 import { CrewChangeSheet } from "../CrewChangeSheet";
 import {
   type CrewCardAct,
+  type CrewCardReply,
   type CrewCopy,
   type CrewOnCard,
   type CrewOnCardInput,
@@ -139,6 +141,7 @@ export function CrewTaskStill({
   frame,
   crew: given,
   onAct = STILL,
+  onReply = STILL,
 }: {
   readonly state: CrewTaskCardState;
   readonly frame: CrewTaskFrame;
@@ -146,6 +149,8 @@ export function CrewTaskStill({
   readonly crew?: CrewOnCard | null;
   /** A press of the crew's on it; a still does nothing. */
   readonly onAct?: (act: CrewCardAct) => void;
+  /** What the reader wrote on it; a still does nothing. */
+  readonly onReply?: (reply: CrewCardReply, text: string) => void;
 }) {
   const crew = given === undefined ? crewOf(state, frame) : given;
   if (crew === null) return null;
@@ -162,7 +167,7 @@ export function CrewTaskStill({
       onOpen={() => {}}
       onOpenChat={() => {}}
       onPiece={() => {}}
-      onReply={() => {}}
+      onReply={onReply}
       opening={state.opening}
       picked={state.picked}
       piecesOpen={state.piecesOpen}
@@ -276,32 +281,43 @@ function usePlayedCard(
   const crew = crewOf(shown, frame);
   const record = shown.run?.crew ?? null;
   const working = crewPressState(press, record)?.stage === "working";
+  const tag = press?.command._tag;
   const drawn =
     crew === null || press === null || !working
       ? crew
       : withCrewPress(
           crew,
           {
-            key: press.key,
+            command: press.command,
             word:
-              press.command._tag === "planAccept"
-                ? CREW_PRESS_WORKING.planAccept
+              tag === "planAccept" || tag === "answer"
+                ? CREW_PRESS_WORKING[tag]
                 : CREW_PRESS_WORKING.sending,
             cue: false,
           },
           crewCommandKey,
         );
-  const onAct = (act: CrewCardAct) => {
-    if (play === undefined || act.kind !== "command" || press !== null) return;
+  const start = (command: CrewCommand) => {
+    if (play === undefined || press !== null) return;
     setPress({
-      key: crewCommandKey(act.command),
-      command: act.command,
+      key: crewCommandKey(command),
+      command,
+      seen: record,
       pressedAt: Date.now(),
       taken: false,
       failure: null,
     });
   };
-  return { shown, crew: drawn, onAct };
+  const onAct = (act: CrewCardAct) => {
+    if (act.kind === "command") start(act.command);
+  };
+  const onReply = (reply: CrewCardReply, text: string) =>
+    start(
+      reply.kind === "tell"
+        ? { _tag: "tell", text, mentions: [] }
+        : { _tag: "answer", handle: reply.handle, taskId: reply.taskId, text },
+    );
+  return { shown, crew: drawn, onAct, onReply };
 }
 
 const NO_PRESSES: Omit<CrewCardPresses, "work" | "mateName"> = {
@@ -480,6 +496,7 @@ export function CrewTaskScene({
                 crew={crew}
                 frame={frame}
                 onAct={played.onAct}
+                onReply={played.onReply}
                 state={{ ...played.shown, picked: panel }}
               />
             </div>

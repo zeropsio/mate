@@ -509,12 +509,56 @@ it("AK-CREWPRESS: The crew's press under way says its working word on its own bu
     }));
   expect([
     presses(null),
-    presses({ key: "rebuildCopy", word: "Setting up its copy…", cue: true }),
-    presses({ key: "resume", word: "Sending…", cue: false }),
+    presses({
+      command: { _tag: "rebuildCopy", handle: "frontend" },
+      word: "Setting up its copy…",
+      cue: true,
+    }),
+    presses({ command: { _tag: "resume", runId: "run-1" }, word: "Sending…", cue: false }),
   ]).toEqual([
     [{ disabled: false, working: null }],
     [{ disabled: true, working: { word: "Setting up its copy…", cue: true } }],
     [{ disabled: true, working: null }],
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |               pressed.taskId === reply.taskId) || →               true) ||
+it("AK-CREWANSWER: An answer under way says its working word where the reader gave it, and the reply holds; an answer to another crewmate's question, or another press, only holds it; breaks: Accept plan pressed on the lead's question shows nothing until the feed moves, or says it is answering a question it never answered", () => {
+  const card = crewOnCard({
+    proposal: null,
+    pressed: false,
+    copies: { rows: [{ handle: "frontend", name: "Pax", state: "failed", reason: "npm failed" }] },
+    run: null,
+    short: null,
+    removed: false,
+    endedWhen: null,
+    mateName: "Fen",
+  });
+  if (card === null) throw new Error("no card");
+  const asking = {
+    ...card,
+    reply: {
+      kind: "answer" as const,
+      handle: "lead",
+      taskId: null,
+      choices: ["Accept plan", "Drop plan"],
+      placeholder: "Something else…",
+    },
+  };
+  const key = (command: { readonly _tag: string }) => JSON.stringify(command);
+  const replyOf = (command: Parameters<typeof withCrewPress>[1]) => {
+    const reply = withCrewPress(asking, command, key).reply;
+    return { held: reply?.held ?? false, working: reply?.working ?? null };
+  };
+  const answer = (taskId: string | null) => ({
+    command: { _tag: "answer" as const, handle: "lead", taskId, text: "Accept plan" },
+    word: "Answering…",
+    cue: false,
+  });
+  expect([replyOf(null), replyOf(answer(null)), replyOf(answer("task-12"))]).toEqual([
+    { held: false, working: null },
+    { held: true, working: { text: "Accept plan", word: "Answering…", cue: false } },
+    { held: true, working: null },
   ]);
 });
 
