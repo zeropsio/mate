@@ -71,8 +71,9 @@ function MatePlaces({ project }: { readonly project: MatePanelProject }) {
  * The project a Mate works in, atop its Code page: a small overview card — whose
  * project and its name with the way to its page; its places, one compact line each (production
  * with its version and address, a stage or that there is none); and what goes to production next,
- * with *Review release* where one waits. A project nothing went live in yet says so in one line;
- * putting it live is production's own row's, on the project's card and page.
+ * with *Review release* where one waits. A project nothing went live in yet keeps the same lines:
+ * Production's own says that it is not live, or not added, on the place it is true of; putting it
+ * live is production's own row's, on the project's card and page.
  */
 export function MateProjectCard({
   project,
@@ -106,18 +107,9 @@ export function MateProjectCard({
           <ChevronRightIcon aria-hidden="true" />
         </SectionAction>
       </div>
-      {notLive ? (
-        <div
-          className="flex min-w-0 items-center justify-between gap-3 px-4 pt-1 pb-3.5"
-          data-zerops-surface="panel-not-live"
-        >
-          <Text variant="description">Not live yet</Text>
-        </div>
-      ) : (
-        <div className="px-4 pt-1 pb-3">
-          <MatePlaces project={project} />
-        </div>
-      )}
+      <div className="px-4 pt-1 pb-3">
+        <MatePlaces project={project} />
+      </div>
       {notLive || project.next === null ? null : (
         <div className="px-3 pb-3" data-zerops-surface="panel-next-release">
           <NextRelease density="line" {...project.next} />

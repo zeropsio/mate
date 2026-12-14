@@ -108,6 +108,12 @@ const NO_PRODUCTION: PlaceLine = {
   addresses: [],
   nothingDeployed: true,
 };
+/** Production added, nothing released to it yet. */
+const UNRELEASED_PRODUCTION: PlaceLine = {
+  ...NO_PRODUCTION,
+  projectId: "p-prod",
+  words: ["Not released yet"],
+};
 /** Production deployed outside Mate, as the pages' own lines say it (`placeLines`). */
 const OUTSIDE_AT = "https://ledger.tea-shop.example";
 const OUTSIDE_DOORS = [
@@ -559,6 +565,19 @@ const SCENARIOS: ReadonlyArray<Scenario> = [
     changes: "no-code",
     title: "Empty repository · no production",
     project: project("Acme Notes", [NO_PRODUCTION]),
+    repositories: [
+      repository({
+        checkout: checkout({ repository: "notesdev", isRepo: false, headRef: null }),
+        github: NOT_ON_GITHUB,
+      }),
+    ],
+  },
+  {
+    id: "unreleased",
+    changes: "no-code",
+    title:
+      "Production added, nothing released yet · the project's card says so on Production's line",
+    project: project("Acme Notes", [UNRELEASED_PRODUCTION]),
     repositories: [
       repository({
         checkout: checkout({ repository: "notesdev", isRepo: false, headRef: null }),
