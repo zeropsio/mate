@@ -15,8 +15,8 @@ import { PlaceDoors } from "~/components/zerops/place/PlaceDoors";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { OverviewMateCard } from "~/components/zerops/system/MateCard";
 
-import { harnessAppBar } from "./app-bar.fixtures";
-import { MATE_LINKS, mateLinksFixtures } from "./mate-links.fixtures";
+import { CREW_AND_DRAFT_BAR, harnessAppBar } from "./app-bar.fixtures";
+import { MATE_LINKS, mateLinksFixtures, type MateLinksProps } from "./mate-links.fixtures";
 import { defineFlow } from "./mount";
 import states from "./mate-links.states";
 
@@ -39,7 +39,7 @@ function Surface({ title, children }: { readonly title: string; readonly childre
  * (`nextReleaseLinksOf`): its card's Sites on the project page, its page's Addresses, its card in
  * the app bar.
  */
-function MateLinks() {
+function MateLinks({ atWork }: MateLinksProps) {
   const links = useNextReleaseLinks(groupId, mateProjectId);
   return (
     <div className="grid grid-cols-3 items-start gap-10 p-8">
@@ -68,7 +68,10 @@ function MateLinks() {
       </Surface>
       <Surface title="App bar · its card">
         <AppBarView
-          {...harnessAppBar({ mate: { name, tint: "violet", state: "idle" } })}
+          {...harnessAppBar({
+            mate: { name, tint: "violet", state: "idle" },
+            ...(atWork === true ? { bar: CREW_AND_DRAFT_BAR } : {}),
+          })}
           mateLine={
             showsNextRelease(links) ? (
               <MateNextReleaseBarLine groupId={groupId} links={links} />

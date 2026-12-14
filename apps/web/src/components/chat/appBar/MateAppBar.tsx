@@ -96,6 +96,7 @@ import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
 import { AppBarView, type BarFace } from "./AppBar";
 import {
   CrewPopover,
+  CrewRunSaid,
   MatePopover,
   WorkRowWords,
   type CrewPopoverCrewmate,
@@ -202,30 +203,14 @@ interface WorkGroup {
   readonly rows: ReadonlyArray<{ readonly row: MateBarRow; readonly onOpen: () => void }>;
 }
 
-/** A row as the list draws it, with what its card says of where it stands. */
+/** A row as the list draws it, with what only its card says of where it stands. */
 const listed = (
   groups: ReadonlyArray<WorkGroup>,
-  wordsOf: (row: MateBarRow) => ReactNode,
+  saidOf: (row: MateBarRow) => ReactNode,
 ): ReadonlyArray<MatePopoverGroup> =>
   groups.map(({ stop, rows }) => ({
     stop,
-    rows: rows.map(({ row, onOpen }) => ({
-      key: row.key,
-      title: row.title,
-      stop: row.stop,
-      waits: row.waits,
-      ...(row.failed === undefined ? {} : { failed: row.failed }),
-      ...(row.number === undefined ? {} : { number: row.number }),
-      // A row the list's hold line speaks for keeps its mark alone (`MateBar.hold`).
-      words:
-        row.held === true ? null : row.word === undefined ? (
-          wordsOf(row)
-        ) : (
-          <WorkRowWords words={row.word} />
-        ),
-      onOpen,
-      ...(row.open.kind === "task" ? { onBoard: true as const } : {}),
-    })),
+    rows: rows.map(({ row, onOpen }) => ({ ...row, said: saidOf(row), onOpen })),
   }));
 
 const NO_MARK = Atom.make(undefined);
@@ -237,11 +222,16 @@ function DraftWords({ appId, number }: { readonly appId: string; readonly number
   return <WorkRowWords words={mark?.word ?? null} />;
 }
 
-/** The words of a row of the Mate's work list: a Draft's are read while the list is open. */
-const draftWordsOf =
-  (appId: string | null) =>
+/**
+ * What only a row's card says of where it stands: a Draft's word, read while the list is open; the
+ * crew's run on the task it works, as its card counts it (`crewRun`).
+ */
+const cardSaidOf =
+  (appId: string | null, crewRun: ReactNode) =>
   ({ open }: MateBarRow): ReactNode =>
-    appId === null || open.kind !== "change" ? null : (
+    open.kind === "crew-run" ? (
+      crewRun
+    ) : appId === null || open.kind !== "change" ? null : (
       <DraftWords appId={appId} number={open.number} />
     );
 
@@ -752,7 +742,13 @@ export function MateAppBar({
         }
         matePopover={
           <MatePopover
-            groups={listed(groups, draftWordsOf(groupId))}
+            groups={listed(
+              groups,
+              cardSaidOf(
+                groupId,
+                card === null ? null : <CrewRunSaid meter={card.meter} word={card.phaseWords} />,
+              ),
+            )}
             hold={
               bar.hold === undefined || groupId === null
                 ? undefined

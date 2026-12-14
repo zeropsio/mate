@@ -9,12 +9,15 @@ import type {
 import type { AppBarViewProps, BarFace } from "~/components/chat/appBar/AppBar";
 import {
   CrewPopover,
+  CrewRunSaid,
   MatePopover,
   WorkRowWords,
   type CrewPopoverCrewmate,
   type CrewPopoverHeld,
   type MatePopoverGroup,
 } from "~/components/chat/appBar/AppBarPopovers";
+
+import type { ReactNode } from "react";
 
 import { SurfaceMenuItems, SurfaceSheetRows, surfaceActions } from "~/components/RightPanelTabs";
 const NO_RELEASE: MateBarRelease = { pill: null, said: null, progress: null };
@@ -190,6 +193,7 @@ const GIFT_ROW: MateBarRow = {
   title: GIFT_WRAP,
   stop: 1,
   waits: true,
+  knownBy: "task",
   open: { kind: "crew-run" },
 };
 /** A Draft waiting on the reader: to accept at In progress, to merge at In review. */
@@ -199,6 +203,7 @@ const draftRow = (number: number, title: string, stop: 1 | 2): MateBarRow => ({
   stop,
   number,
   waits: true,
+  need: stop === 1 ? "Accept" : "Merge",
   open: { kind: "change", number },
 });
 const SORT_ROW = draftRow(11, "Sort the plant list by price", 1);
@@ -222,7 +227,8 @@ const QUIET_BAR: MateBar = {
 const HOURS_ROW = draftRow(14, "Show opening hours", 1);
 const NEWS_ROW = draftRow(15, "Move the newsletter sign-up to the footer", 1);
 const DATE_ROW = draftRow(16, "Show the delivery date in the cart", 1);
-const quiet = (row: MateBarRow): MateBarRow => ({ ...row, waits: false });
+/** The same row with nothing asked of the reader: no mark, no act at its end. */
+const quiet = (row: MateBarRow): MateBarRow => ({ ...row, waits: false, need: undefined });
 const THREE_DRAFTS: MateBar = {
   ...QUIET_BAR,
   inProgress: [HOURS_ROW, DATE_ROW, quiet(NEWS_ROW)],
@@ -230,7 +236,7 @@ const THREE_DRAFTS: MateBar = {
 const DRAFTS_LATER: MateBar = {
   ...QUIET_BAR,
   inProgress: [quiet(HOURS_ROW), quiet(DATE_ROW)],
-  inReview: [{ ...NEWS_ROW, stop: 2 }],
+  inReview: [draftRow(15, NEWS_ROW.title, 2)],
 };
 const DRAFTS_WORDS = { [NEWS_ROW.key]: "Running its tests · 1 of 3" };
 /** GitHub's lost connection holds two of Lark's Drafts In review: the list says it once. */
@@ -253,9 +259,13 @@ const DRAFTS_LATER_WORDS = {
   [DATE_ROW.key]: "Lark is changing it",
 };
 
-/** P134: one Draft In review whose check failed on a merge conflict: its row keeps its title. */
+/**
+ * P134: one Draft In review whose check failed on a merge conflict: its row keeps its title, and
+ * ends in the failure's cause, never the act.
+ */
 const CONFLICT_ROW: MateBarRow = {
-  ...draftRow(86, "Restyle the sign-in form to match the landing page", 2),
+  ...quiet(draftRow(86, "Restyle the sign-in form to match the landing page", 2)),
+  waits: true,
   failed: true,
 };
 const CONFLICT_BAR: MateBar = { ...QUIET_BAR, inReview: [CONFLICT_ROW] };
@@ -279,6 +289,9 @@ const CALM_BAR: MateBar = {
   crew: crewsOf([FEATURE_AT_WORK]),
 };
 
+/** The crew's task with no Draft yet, then a Draft that waits on the reader's Accept. */
+export const CREW_AND_DRAFT_BAR: MateBar = { ...CALM_BAR, inProgress: [GIFT_ROW, SORT_ROW] };
+
 /** P83: the crew's task at work with nothing waiting on the person. */
 const AT_REST_BAR: MateBar = {
   ...CALM_BAR,
@@ -289,7 +302,7 @@ const AT_REST_BAR: MateBar = {
 /** P114: work at both stops; the crew's task waits on the person, the Draft in review on nobody. */
 const BOTH_STOPS_BAR: MateBar = {
   ...CALM_BAR,
-  inReview: [{ ...TIPS_ROW, waits: false }],
+  inReview: [quiet(TIPS_ROW)],
 };
 
 /** P3: three crews, none at work: their faces stand at rest. */
@@ -313,6 +326,7 @@ const ASKED_TASK_BAR: MateBar = {
       title: "Add a 404 page",
       stop: 1,
       word: "No Draft yet",
+      knownBy: "task",
       waits: true,
       failed: true,
       open: { kind: "task", taskId: "task-404" },
@@ -332,34 +346,38 @@ const REPLIED_TASK_BAR: MateBar = {
       title: "Which plants are safe for cats?",
       stop: 1,
       word: "Replied",
+      knownBy: "task",
       waits: true,
       open: { kind: "task", taskId: "task-cats" },
     },
   ],
 };
 
+/** The run of Feature crew on gift wrapping, as its card counts it: none of four pieces done. */
+const GIFT_RUN = (
+  <CrewRunSaid
+    meter={{ segments: ["building", "building", "left", "left"], done: 0, total: 4 }}
+    word={null}
+  />
+);
+
 /**
- * The Mate's work list as `mateBar` lists it, each row with what its card would say of where it
- * stands (`changeCard`'s word), by its key; none where the card says nothing.
+ * The Mate's work list as `mateBar` lists it, each row with what only its card would say of where
+ * it stands: a Draft's word (`changeCard`'s), by its key, the crew's run on the task it works; none
+ * where the card says nothing.
  */
 const groupsOf = (
   bar: MateBar,
-  words: Readonly<Record<string, string>> = {},
+  words: Readonly<Record<string, ReactNode>> = {},
 ): ReadonlyArray<MatePopoverGroup> => {
-  const rowOf = (row: MateBarRow): MatePopoverGroup["rows"][number] => ({
-    key: row.key,
-    title: row.title,
-    stop: row.stop,
-    waits: row.waits,
-    ...(row.failed === undefined ? {} : { failed: row.failed }),
-    ...(row.number === undefined ? {} : { number: row.number }),
-    words: (() => {
-      const said = row.held === true ? undefined : (words[row.key] ?? row.word);
-      return said === undefined ? null : <WorkRowWords words={said} />;
-    })(),
-    onOpen: nothing,
-    ...(row.open.kind === "task" ? { onBoard: true as const } : {}),
-  });
+  const rowOf = (row: MateBarRow): MatePopoverGroup["rows"][number] => {
+    const said = words[row.key] ?? (row.open.kind === "crew-run" ? GIFT_RUN : null);
+    return {
+      ...row,
+      said: typeof said === "string" ? <WorkRowWords words={said} /> : said,
+      onOpen: nothing,
+    };
+  };
   return [
     { stop: 1, rows: (bar.inProgress ?? []).map(rowOf) },
     { stop: 2, rows: (bar.inReview ?? []).map(rowOf) },
@@ -544,7 +562,7 @@ export function harnessAppBar({
     project,
     panelOpen: false,
     panelShortcut: "⌥⌘B",
-    matePopover: <MatePopover groups={[]} mateName={mate.name} queued={0} />,
+    matePopover: <MatePopover groups={groupsOf(bar)} mateName={mate.name} queued={bar.queued} />,
     crewPopover: null,
     panelMenu: <SurfaceMenuItems actions={PAGES} />,
     onSettings: nothing,
@@ -559,17 +577,19 @@ const PAX_BUILDS = seat("pax", "coral", { working: true });
 const THEO_BUILDS = seat("theo", "sky", { working: true });
 const partsCrew = (seats: ReadonlyArray<MateBarSeat>) =>
   crewsOf([{ id: "crew", name: "Parts crew", doing: { kind: "free" }, seats }]);
-const pieceRow = (id: string, title: string): MateBarRow => ({
+const pieceRow = (id: string, title: string, builder: MateBarSeat): MateBarRow => ({
   key: `piece:${id}`,
   title,
   stop: 1,
   waits: false,
+  knownBy: "request",
+  builder,
   open: { kind: "piece", taskId: id },
 });
 /** P51: Pax builds the pot size, asked directly; In progress counts it. */
 const PAX_AT_WORK: MateBar = {
   ...QUIET_BAR,
-  inProgress: [pieceRow("piece-pot", POT_SIZE)],
+  inProgress: [pieceRow("piece-pot", POT_SIZE, PAX_BUILDS)],
   crew: partsCrew([PAX_BUILDS, seat("theo", "sky")]),
 };
 /** P52: Pax's piece landed and Lark opened #15 for it, ready for Dana to accept. */
@@ -578,7 +598,7 @@ const DRAFT_WAITS: MateBar = { ...QUIET_BAR, inProgress: [POT_ROW] };
 /** P53: #15, the Draft that carries Pax's piece, waits on Dana while Theo builds the admin's sort. */
 const TWO_PARTS: MateBar = {
   ...QUIET_BAR,
-  inProgress: [pieceRow("piece-sort", "Sort orders by date in the admin"), POT_ROW],
+  inProgress: [pieceRow("piece-sort", "Sort orders by date in the admin", THEO_BUILDS), POT_ROW],
   crew: partsCrew([seat("pax", "coral"), THEO_BUILDS]),
 };
 const piecesStage = (bar: MateBar) => stage(WIDE, bar, { open: "mate" });
@@ -695,6 +715,8 @@ const HEART_ROW: MateBarRow = {
   key: "task:task-heart",
   title: HEART,
   stop: 1,
+  word: "No Draft yet",
+  knownBy: "task",
   waits: false,
   open: { kind: "task", taskId: "task-heart" },
 };
@@ -711,7 +733,16 @@ const OPAL_BAR: MateBar = {
 /** Guestbook crew at its heart button, Mira asking; Docs crew's README up next. */
 const OPAL_AT_WORK: MateBar = {
   ...OPAL_BAR,
-  inProgress: [{ ...HEART_ROW, waits: true }],
+  inProgress: [
+    {
+      key: HEART_ROW.key,
+      title: HEART,
+      stop: 1,
+      knownBy: "task",
+      waits: true,
+      open: { kind: "crew-run" },
+    },
+  ],
   crew: crewsOf(
     opalCrews(
       { kind: "at-work", task: { id: "task-heart", title: HEART }, meter: { done: 2, total: 4 } },
@@ -780,10 +811,7 @@ const draftsStage = (bar: MateBar, words: Readonly<Record<string, string>>, open
  * marks no ask until it stops, as its card holds its Accept; #14 still asks.
  */
 const AT_WORK_BAR: MateBar = { ...QUIET_BAR, inProgress: [HOURS_ROW, quiet(DATE_ROW)] };
-const AT_WORK_WORDS = {
-  [HOURS_ROW.key]: "Ready to accept",
-  [DATE_ROW.key]: "Lark is changing it",
-};
+const AT_WORK_WORDS = { [DATE_ROW.key]: "Lark is changing it" };
 
 export const appBarFixtures = {
   "p127-drafts": draftsStage(THREE_DRAFTS, DRAFTS_WORDS, false),

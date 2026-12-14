@@ -286,6 +286,82 @@ describe("mateBar", () => {
     ]);
   });
 
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | (waits && !failed && work.ask != null → (waits && work.ask != null
+  it("ZV-NEEDACT: A Draft's row on a Mate's app bar ends in the act HQ asks of the reader, Accept at In progress and Merge at In review, only where it waits on them and its card has not failed: in none while nothing is asked, while its Mate is at work on it again, or where its check failed, whose row keeps the cause; breaks: a Draft ready to accept says where it stands under a mark that already says it waits, never the press the reader would make, or a failed check reads as an act in place of why it failed", () => {
+    const since = "2026-12-08T10:00:00Z";
+    const bar = mateBar(
+      input({
+        openWork: [
+          held("hours", { change: 14, title: "Hours", ask: { kind: "accept", since } }),
+          held("date", { change: 16, title: "Date", ask: { kind: "accept", since } }),
+          held("news", { change: 15, title: "News" }),
+          held("tips", {
+            change: 9,
+            title: "Tips",
+            state: "checked",
+            ask: { kind: "merge", since },
+          }),
+          held("form", {
+            change: 86,
+            title: "Form",
+            state: "checked",
+            ask: { kind: "rebuild", since },
+          }),
+        ],
+        marks: { "c:16": { tone: "busy", atWork: true }, "c:86": { tone: "failed" } },
+      }),
+    );
+    expect(
+      [...(bar.inProgress ?? []), ...(bar.inReview ?? [])].map(({ title, need }) => [title, need]),
+    ).toEqual([
+      ["Hours", "Accept"],
+      ["Date", undefined],
+      ["News", undefined],
+      ["Tips", "Merge"],
+      ["Form", undefined],
+    ]);
+  });
+
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |       knownBy: "task", →       knownBy: undefined,
+  it("ZV-KNOWNBY: Every row of a Mate's work list that no Draft numbers says what it is known by, as its card's head does: a task HQ holds for the Mate, the one its crew works included, by its task on the Board; a crew's run no task holds and a builder's own piece by the person's request, the piece with its builder; breaks: a crew's task with no Draft yet stands in the Mate's card as a bare title with nothing before it, while its card in the chat wears the Board's mark", () => {
+    const taken = { state: "taken", taker: takenInto(LARK), startedAt: "t1" } as const;
+    const atWork = (id: string | null, title: string) =>
+      crewOf("Feature crew", { kind: "at-work", task: { id, title }, meter: null }, [
+        seat("nell", { kind: "lead" }),
+      ]);
+    const bar = mateBar(
+      input({
+        tasks: [task("wrap", taken), task("cats", taken)],
+        openWork: [held("wrap"), held("cats"), held("pot", { change: 15, title: "pot" })],
+        builderWork: [
+          {
+            task: { id: "sort", state: "working", title: "sort" },
+            builder: { handle: "pax", displayName: "Pax", tint: "coral", currentThreadId: null },
+          },
+        ],
+        crews: [atWork("wrap", "wrap")],
+      }),
+    );
+    expect(
+      bar.inProgress?.map(({ title, number, knownBy, open, builder }) => [
+        title,
+        number ?? knownBy,
+        open.kind,
+        builder?.name,
+      ]),
+    ).toEqual([
+      ["wrap", "task", "crew-run", undefined],
+      ["cats", "task", "task", undefined],
+      ["sort", "request", "piece", "Pax"],
+      ["pot", 15, "change", undefined],
+    ]);
+    // A crew at work on what the person asked in the chat, which no task holds.
+    const alone = mateBar(input({ crews: [atWork(null, "Fix the footer")] }));
+    expect(alone.inProgress?.map(({ title, knownBy }) => [title, knownBy])).toEqual([
+      ["Fix the footer", "request"],
+    ]);
+  });
+
   // witness: packages/client-runtime/src/zerops/mateBar.ts | (each, index) => holds.findIndex((other) => sameHold(other, each)) !== index, → (each, index) => holds.findIndex((other) => sameHold(other, each)) === index,
   it("ZV-HOLDONCE: A Mate's app bar says the hold two or more of its Drafts share once, and those rows keep their mark without its words; a Draft held alone says its own; breaks: the Mate's card repeats GitHub disconnected on every row, as Needs you and the Board no longer do", () => {
     const disconnected = {

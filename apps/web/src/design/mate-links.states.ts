@@ -10,6 +10,11 @@ export default {
     { id: "main-failed", label: "Next release did not build: a crossed tile with nothing to open" },
     { id: "same", label: "Nothing merged since the last release: the same as live" },
     { id: "first", label: "Never released, four services: the label and a tile per service" },
+    {
+      id: "first-at-work",
+      label:
+        "Its app bar card whole: never released, a crew's task with no Draft yet, a Draft to accept",
+    },
     { id: "stage", label: "The project has a Stage: the next release opens it" },
     {
       id: "no-main",

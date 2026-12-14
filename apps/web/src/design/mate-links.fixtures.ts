@@ -147,13 +147,20 @@ const evidence = (runs: ReadonlyArray<HqRun>, answer: HqWork, stage: boolean): F
     ],
   });
 
+/** What the Mate links page takes beside its evidence. */
+export interface MateLinksProps {
+  /** The Mate has work under way: its app bar card lists it under its next release. */
+  readonly atWork?: true;
+}
+
 const fixture = (
   runs: ReadonlyArray<HqRun>,
   answer: HqWork = AHEAD,
   stage = false,
-): EvidenceFixture<Record<string, never>> => ({
+  props: MateLinksProps = {},
+): EvidenceFixture<MateLinksProps> => ({
   kind: "evidence",
-  props: {},
+  props,
   evidence: evidence(runs, answer, stage),
 });
 
@@ -175,6 +182,7 @@ export const mateLinksFixtures = {
   "main-failed": fixture([main("app", "appstage", "failed")]),
   same: fixture(ONE, work("v0.1.4", [])),
   first: fixture(FOUR, work(null, null)),
+  "first-at-work": fixture(FOUR, work(null, null), false, { atWork: true }),
   stage: fixture(ONE, AHEAD, true),
   "no-main": fixture([], work("v0.1.4", [])),
 };

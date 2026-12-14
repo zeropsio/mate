@@ -6,11 +6,14 @@
  *   Production's line (the version it runs → Release, or the release that failed); under the rule,
  *   the Board with the tasks nobody has taken.
  * - The Mate's work list, under its card's head: its work by stop, each stop a muted label (its
- *   glyph, its name, its count). A row is the work's #N in its phase's ink, wearing the reader's
- *   mark where its step is theirs, its title, and at its end what its card says of where it stands,
- *   where it says anything. The whole row is one press: a Draft's opens its side panel, where its
- *   presses are. With no row it says "Nothing in progress"; the tasks taken into the Mate that wait
- *   their turn are said under it.
+ *   glyph, its name, its count). A row leads with what the work is known by: its #N in its phase's
+ *   ink, and before a Draft numbers it the Board's mark or a quote on the number's own ground; the
+ *   reader's mark stands on it where its step is theirs. Then its title, and at its end where it
+ *   stands: the act it needs of the reader in the attention ink, else what its card says, a crew's
+ *   pieces done of planned, a builder's face. No row stands with its lead or its end empty but a
+ *   Draft whose card says nothing. The whole row is one press: a Draft's opens its side panel,
+ *   where its presses are. With no row it says "Nothing in progress"; the tasks taken into the
+ *   Mate that wait their turn are said under it.
  * - The crews' card: one block per crew in the order they were made, hairlines between them:
  *   its name, at its end the meter with figures, "Up next" or Setting up; under it its task while
  *   it has one; then its line-up at 32. A face opens that crewmate's conversation in that crew (its
@@ -31,6 +34,7 @@ import { WORK_CARD_WORDS, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerop
 import {
   ArrowUpRightIcon,
   ChevronRightIcon,
+  QuoteIcon,
   RocketIcon,
   SquareKanbanIcon,
   TriangleAlertIcon,
@@ -44,22 +48,29 @@ import { Meter } from "~/components/ui/meter";
 import { PopoverClose } from "~/components/ui/popover";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
+import { StateWord } from "~/components/ui/state-word";
 import { StopGlyph, WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
-import { BoardPressWords, CrewLineUp, RunsThen, VersionChip } from "~/components/zerops/primitives";
+import { PiecesMeter as RunMeter } from "~/components/ask/EndedRunRow";
+import type { CrewRunMeter } from "~/components/ask/crewRunCard.logic";
+import {
+  BoardPressWords,
+  CrewLineUp,
+  MateFace,
+  RunsThen,
+  VersionChip,
+} from "~/components/zerops/primitives";
 import { cn } from "~/lib/utils";
 
-/** One work in the Mate's work list: `mateBar`'s row, its card's words and where it goes. */
-export type MatePopoverRow = Pick<
-  MateBarRow,
-  "key" | "title" | "stop" | "waits" | "failed" | "number"
-> & {
-  /** What its card says of where it stands, drawn by `WorkRowWords`; nothing where it says none. */
-  readonly words: ReactNode;
+/** One work in the Mate's work list: `mateBar`'s row, what its card alone says and where it goes. */
+export type MatePopoverRow = MateBarRow & {
+  /**
+   * What only its card says of where it stands: a Draft's word, read while the list is open
+   * (`WorkRowWords`), a crew's run on its task (`CrewRunSaid`); nothing where it says none.
+   */
+  readonly said: ReactNode;
   /** Goes where the row opens (`MateBarOpen`): a Draft's side panel, the task, the crew's run. */
   readonly onOpen: () => void;
-  /** A task with no Draft yet: its row leads with the Board's glyph where a Draft's #N stands. */
-  readonly onBoard?: true;
 };
 
 export interface MatePopoverGroup {
@@ -97,17 +108,61 @@ export function WorkRowWords({ words }: { readonly words: string | null }) {
   );
 }
 
-/** A work's row: one press, its #N, its title and its card's words. */
+/**
+ * A crew's run at its task's row's end, as its card's folded row says it in the chat: its pieces
+ * done of planned, the card's own meter, and before a plan its step in a word (Planning).
+ */
+export function CrewRunSaid({
+  meter,
+  word,
+}: {
+  readonly meter: CrewRunMeter | null;
+  readonly word: string | null;
+}) {
+  return meter === null ? (
+    <WorkRowWords words={word} />
+  ) : (
+    <RunMeter meter={meter} words={`${String(meter.done)} of ${String(meter.total)}`} />
+  );
+}
+
+/** Where a row stands, at its end: the first of these it has. */
+function WorkRowEnd({ row }: { readonly row: MatePopoverRow }) {
+  // The list says what holds it once (`MatePopover`'s `hold`): its row keeps its mark alone.
+  if (row.held === true) return null;
+  if (row.need !== undefined) return <StateWord tone="warning">{row.need}</StateWord>;
+  if (row.word !== undefined) return <WorkRowWords words={row.word} />;
+  if (row.builder !== undefined)
+    return (
+      <Text className="flex min-w-0 items-center gap-1.5" render={<span />} variant="meta">
+        <MateFace
+          size={16}
+          state={row.builder.working ? "working" : "idle"}
+          tint={row.builder.tint}
+        />
+        <span className="min-w-0 truncate">{row.builder.name}</span>
+      </Text>
+    );
+  return row.said;
+}
+
+/** A work's row: one press, what it is known by, its title and where it stands. */
 function WorkRow({ row }: { readonly row: MatePopoverRow }) {
   const tone = row.failed === true ? "failed" : "own";
-  const chip =
+  const lead =
     row.number !== undefined ? (
       <Chip form="change" ink={{ stop: row.stop, tone }}>
         {WORK_CARD_WORDS.number(row.number)}
       </Chip>
-    ) : row.onBoard === true ? (
-      <SquareKanbanIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-    ) : null;
+    ) : (
+      <Chip form="mark" muted>
+        {row.knownBy === "task" ? (
+          <SquareKanbanIcon aria-hidden="true" />
+        ) : (
+          <QuoteIcon aria-hidden="true" />
+        )}
+      </Chip>
+    );
   return (
     <PopoverClose
       onClick={row.onOpen}
@@ -119,11 +174,14 @@ function WorkRow({ row }: { readonly row: MatePopoverRow }) {
       }
     >
       <span className="col-span-full grid min-h-11 grid-cols-subgrid items-center rounded-control px-2.5 transition-colors duration-150 ease-out-strong pointer-fine:group-hover/row:bg-item-hover">
-        {chip === null ? <span /> : row.waits ? <WaitsOnYou>{chip}</WaitsOnYou> : chip}
+        {row.waits ? <WaitsOnYou>{lead}</WaitsOnYou> : lead}
         <Text render={<span />} truncate variant="heading">
           {row.title}
         </Text>
-        {row.words}
+        {/* Every row's end stands on the list's end edge, whatever it holds. */}
+        <span className="flex min-w-0 justify-end">
+          <WorkRowEnd row={row} />
+        </span>
       </span>
     </PopoverClose>
   );
@@ -286,16 +344,14 @@ export function MatePopover({
   return (
     <div
       aria-label={MATE_BAR_WORDS.mateSaid(mateName)}
-      className={cn(
-        // One grid for every group's rows: each title starts on one edge, whatever leads its row.
-        // A row's words take at most their column's cap, so a long one truncates before its title.
-        "grid max-w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_fit-content(15rem)] gap-x-2.5 gap-y-2.5 py-2 [--mark-ground:var(--color-popover)]",
-        // As wide as its rows ask, up to the width a long title truncates at.
-        anyRow && "w-max min-w-72 max-w-140",
-      )}
+      // One grid for every group's rows: each title starts on one edge, whatever leads its row.
+      // A row's words take at most their column's cap, so a long one truncates before its title.
+      // As wide as its card: its rows ask the card's width, up to where a long title truncates,
+      // and reach its end edge where its head is the wider.
+      className="grid max-w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_fit-content(15rem)] gap-x-2.5 gap-y-2.5 py-2 [--mark-ground:var(--color-popover)]"
     >
       {hold === undefined ? null : (
-        <p className="col-span-full mx-3 flex items-center justify-between gap-3 px-2 py-1">
+        <p className="col-span-full mx-1.5 flex items-center justify-between gap-3 px-2.5 py-1">
           <Text render={<span />} variant="remark">
             {hold.cause}
           </Text>
@@ -308,7 +364,10 @@ export function MatePopover({
         if (group.rows.length === 0) return null;
         const name = WORK_PHASE_WORDS[group.stop];
         return (
-          <section className="col-span-full mx-2 grid grid-cols-subgrid gap-y-0.5" key={group.stop}>
+          <section
+            className="col-span-full mx-1.5 grid grid-cols-subgrid gap-y-0.5"
+            key={group.stop}
+          >
             <Text
               className="col-span-full flex h-7 items-center gap-2 px-2.5"
               render={<h4 />}
@@ -329,19 +388,19 @@ export function MatePopover({
         );
       })}
       {anyRow ? null : (
-        <Text className="col-span-full mx-3 px-2 py-1.5" render={<p />} variant="description">
+        <Text className="col-span-full mx-1.5 px-2.5 py-1.5" render={<p />} variant="description">
           {WORK_EMPTY_WORDS.draft}
         </Text>
       )}
       {queued === 0 ? null : (
-        <Text className="col-span-full mx-3 px-2 py-1.5" render={<p />} variant="note">
+        <Text className="col-span-full mx-1.5 px-2.5 py-1.5" render={<p />} variant="note">
           {MATE_BAR_WORDS.queuedSaid(queued)}
         </Text>
       )}
       {unread === undefined ? null : (
         <Text
           // It wraps to the rows' width rather than widening the list.
-          className="col-span-full mx-3 px-2 py-1.5 contain-inline-size"
+          className="col-span-full mx-1.5 px-2.5 py-1.5 contain-inline-size"
           render={<p />}
           role="status"
           variant="note"

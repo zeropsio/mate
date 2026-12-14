@@ -28,7 +28,13 @@ import { WORK_CARD_WORDS } from "./phaseWords.ts";
 import type { MergedGatePill, MergedGateState } from "./work/mergedGate.ts";
 import { taskNotStarted } from "./work/taskWork.ts";
 import type { WorkStanding } from "./work/workCard.ts";
-import { sameHold, workStep, type SharedHold, type WorkStepRow } from "./work/workStep.ts";
+import {
+  sameHold,
+  workNeedWord,
+  workStep,
+  type SharedHold,
+  type WorkStepRow,
+} from "./work/workStep.ts";
 
 /** A step's ink names nobody: whether a task's row failed reads no name. */
 const STEP_READER = { mateName: "", userId: undefined, person: () => undefined };
@@ -221,17 +227,36 @@ export type MateBarOpen =
   /** A task HQ holds as the Mate's Work with no Draft yet: the task on the Board. */
   | { readonly kind: "task"; readonly taskId: string };
 
+/** The builder of its own piece, as its row's end draws it: its face, at work or not, and its name. */
+export interface MateBarBuilder {
+  readonly name: string;
+  readonly tint: MateTintId;
+  readonly working: boolean;
+}
+
 /** One work of the Mate's, as its popover lists it and its stop counts it. */
 export interface MateBarRow {
   readonly key: string;
   readonly title: string;
   readonly stop: BarStop;
-  /** HQ asks the reader for its next step, or its crew's run asks them: their mark on its #N. */
+  /** HQ asks the reader for its next step, or its crew's run asks them: their mark on its lead. */
   readonly waits: boolean;
   /** A task's row: where it stands, as its row on the Board says it (No Draft yet, Replied). */
   readonly word?: string | undefined;
+  /**
+   * The act HQ asks of the reader on a Draft that has not failed (`workNeedWord`: Accept, Merge):
+   * its row ends in the act, in place of where its card stands. A failed Draft keeps its cause.
+   */
+  readonly need?: string | undefined;
   readonly failed?: boolean | undefined;
   readonly number?: number | undefined;
+  /**
+   * What a row with no number is known by, the mark where a Draft's #N stands (`DraftlessName`):
+   * its task on the Board, else the person's request.
+   */
+  readonly knownBy?: "task" | "request" | undefined;
+  /** A builder's own piece: who builds it, at its row's end. */
+  readonly builder?: MateBarBuilder | undefined;
   /** The list says what holds it once (`MateBar.hold`): its row keeps its mark, not the words. */
   readonly held?: true;
   readonly open: MateBarOpen;
@@ -435,6 +460,8 @@ export function mateBar(input: MateBarInput): MateBar {
       stop,
       number: change,
       ...(failed ? { failed: true } : {}),
+      // A need is said by its act; a failure by its cause, which its card's word carries.
+      ...(waits && !failed && work.ask != null ? { need: workNeedWord(work.ask.kind) } : {}),
       open: { kind: "change", number: change },
     } as const;
     if (sameChange(runTask?.change, change)) return [runRow(row, waits)];
@@ -475,6 +502,7 @@ export function mateBar(input: MateBarInput): MateBar {
       key: `task:${taskId}`,
       title: work.title,
       stop,
+      knownBy: "task",
       ...(failed ? { failed: true } : {}),
     } as const;
     if (taskId !== runTask?.id)
@@ -508,6 +536,7 @@ export function mateBar(input: MateBarInput): MateBar {
               key: `crew:${runDoing.task.id ?? run.id}`,
               title: runDoing.task.title,
               stop: 1,
+              knownBy: runDoing.task.id === null ? "request" : "task",
               open: { kind: "crew-run" },
             },
             false,
@@ -521,6 +550,12 @@ export function mateBar(input: MateBarInput): MateBar {
             title: piece.task.title,
             stop: 1,
             waits: false,
+            knownBy: "request",
+            builder: {
+              name: piece.builder.displayName,
+              tint: piece.builder.tint,
+              working: builderPieceSeat(piece).working,
+            },
             open: { kind: "piece", taskId: piece.task.id },
           },
         ]
