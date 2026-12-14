@@ -450,15 +450,22 @@ export function crewNeedActions(
             },
           ];
     case "parked":
-      // A stopped task queues again, or never goes in.
+      // A stopped task queues again, or never goes in; one stopped on a step of its way that
+      // failed goes on from that step.
       return taskId === null
         ? []
         : [
-            {
-              kind: "command",
-              ...labelled("tryAgain", mateName),
-              command: { _tag: "taskRetry", taskId },
-            },
+            row.operation === undefined || handle === null
+              ? {
+                  kind: "command",
+                  ...labelled("tryAgain", mateName),
+                  command: { _tag: "taskRetry", taskId },
+                }
+              : {
+                  kind: "command",
+                  ...labelled("carryOn", mateName),
+                  command: { _tag: "operationContinue", handle, operationId: row.operation.id },
+                },
             afresh(taskId),
             drop(taskId),
           ];
