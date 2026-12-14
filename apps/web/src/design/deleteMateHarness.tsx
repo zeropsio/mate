@@ -275,7 +275,10 @@ const ACME_PROJECT: DeletionProject = {
       : []),
   ],
   births: [],
-  deleteApp: STATE !== "last-member" && STATE !== "page-refused" && STATE !== "stopped-member",
+  deleteApp:
+    STATE !== "last-member" && STATE !== "page-refused" && STATE !== "stopped-member"
+      ? "allowed"
+      : "refused",
   environmentRecordsRead: true,
   environmentRecords: [],
   environments: [

@@ -95,7 +95,7 @@ const bakery = (more: Partial<DeletionProject> = {}): DeletionProject => ({
     { projectId: "Z_STAGE", kind: "stage", name: "z_stage", deletable: true },
   ],
   births: [],
-  deleteApp: true,
+  deleteApp: "allowed",
   environments: [stage("Z_STAGE")],
   environmentRecordsRead: true,
   environmentRecords: [],
@@ -156,7 +156,7 @@ it("MN83: A Mate's or a project's Delete offers exactly what the person may dele
     ["no project", { mate: MATE }, "mate"],
     [
       "not organization Admin",
-      { mate: MATE, project: bakery({ deleteApp: false }) },
+      { mate: MATE, project: bakery({ deleteApp: "refused" }) },
       "last-mate-only",
     ],
     [
@@ -193,7 +193,7 @@ it("MN83: A Mate's or a project's Delete offers exactly what the person may dele
       {
         mate: MATE,
         project: bakery({
-          deleteApp: false,
+          deleteApp: "refused",
           deletion: deletion({
             failure: { ...zeropsRefusal, code: "token_expired", origin: "hq" },
             continueBy: "person",
@@ -228,7 +228,7 @@ it("MN83: A Mate's or a project's Delete offers exactly what the person may dele
         mate: MATE,
         project: bakery({
           placements: [...bakery().placements, other],
-          deleteApp: false,
+          deleteApp: "refused",
           deletion: deletion({ failure: zeropsRefusal }),
         }),
       },
@@ -238,7 +238,7 @@ it("MN83: A Mate's or a project's Delete offers exactly what the person may dele
       "failed, last Mate without project Delete",
       {
         mate: MATE,
-        project: bakery({ deleteApp: false, deletion: deletion({ failure: zeropsRefusal }) }),
+        project: bakery({ deleteApp: "refused", deletion: deletion({ failure: zeropsRefusal }) }),
       },
       "last-mate-only",
     ],
@@ -283,7 +283,7 @@ it("MN83: A Mate's or a project's Delete offers exactly what the person may dele
   });
   const last = deletionOffer({
     mate: MATE,
-    project: bakery({ deleteApp: false, deletion: failed }),
+    project: bakery({ deleteApp: "refused", deletion: failed }),
   });
   expect(deletionStart({ orgId: "org", id: "new", offer: last })).toEqual({
     kind: "start-mate-deletion",
@@ -294,7 +294,7 @@ it("MN83: A Mate's or a project's Delete offers exactly what the person may dele
   });
   const restricted = deletionOffer({
     mate: MATE,
-    project: bakery({ deleteApp: false, placements: [...bakery().placements, plain] }),
+    project: bakery({ deleteApp: "refused", placements: [...bakery().placements, plain] }),
   });
   expect(restricted.kind === "last-mate-only" && restricted.stays).toContain("Zerops project");
 });
@@ -313,7 +313,7 @@ it("MN110: An Admin who cannot press Delete again sees a failed project deletion
     },
     { project: bakery({ deletion: retryable }), mate: MATE, kind: "standing", failure: undefined },
     {
-      project: bakery({ placements: [], deleteApp: false, deletion: failed }),
+      project: bakery({ placements: [], deleteApp: "refused", deletion: failed }),
       mate: undefined,
       kind: "standing",
       failure: undefined,
@@ -371,7 +371,7 @@ it("MN110: An Admin who cannot press Delete again sees a failed project deletion
       expectedMate: MATE,
     },
     {
-      project: bakery({ deleteApp: false, deletion: failed, steps: [mateStep] }),
+      project: bakery({ deleteApp: "refused", deletion: failed, steps: [mateStep] }),
       kind: "standing",
       expectedMate: undefined,
     },
@@ -629,50 +629,50 @@ it("MN96: A project's deletion that ended failed offers Delete again only to a r
   const token = { step: "token", code: "token_delete_refused", at: AT, origin: "hq" };
   const cases: ReadonlyArray<{
     readonly name: string;
-    readonly deleteApp: boolean;
+    readonly deleteApp: DeletionProject["deleteApp"];
     readonly operation: Partial<HqOperation>;
     readonly again: boolean;
     readonly who: boolean;
   }> = [
     {
       name: "Owner after token refusal",
-      deleteApp: true,
+      deleteApp: "allowed",
       operation: { failure: token, offers: ["again"] },
       again: true,
       who: false,
     },
     {
       name: "Admin after token refusal",
-      deleteApp: true,
+      deleteApp: "allowed",
       operation: { failure: token, offers: [] },
       again: false,
       who: false,
     },
     {
       name: "Admin after stage refusal",
-      deleteApp: true,
+      deleteApp: "allowed",
       operation: { failure: zeropsRefusal, offers: ["again"] },
       again: true,
       who: false,
     },
     {
       name: "Member after token refusal",
-      deleteApp: false,
+      deleteApp: "refused",
       operation: { failure: token, offers: [] },
       again: false,
       who: true,
     },
     {
       name: "Member after stage refusal",
-      deleteApp: false,
+      deleteApp: "refused",
       operation: { failure: zeropsRefusal, offers: [] },
       again: false,
       who: true,
     },
-    { name: "running", deleteApp: false, operation: {}, again: false, who: false },
+    { name: "running", deleteApp: "refused", operation: {}, again: false, who: false },
     {
       name: "waiting",
-      deleteApp: false,
+      deleteApp: "refused",
       operation: { failure: token, continueBy: "maker", offers: ["continue"] },
       again: false,
       who: false,
@@ -846,7 +846,7 @@ it("MN87: What HQ's structure says of a project becomes the deletion's facts one
     ],
   } as unknown as Pick<HqStructure, "can" | "apps">;
   const project = deletionProjectOf(structure, "app", { kind: "none" }, NO_ENVIRONMENTS, [])!;
-  expect(project.deleteApp).toBe(true);
+  expect(project.deleteApp).toBe("allowed");
   expect(project.environmentRecordsRead).toBe(false);
   expect(project.hidden).toEqual(["production"]);
   expect(project.environments).toEqual([
@@ -885,7 +885,7 @@ it("MN87: What HQ's structure says of a project becomes the deletion's facts one
       NO_ENVIRONMENTS,
       [],
     )?.deleteApp,
-  ).toBe(false);
+  ).toBe("refused");
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | (kind === "stage" || kind === "production") && → kind === "production" &&
@@ -965,7 +965,7 @@ it("MN112: an unreadable Stage keeps the project in the menu, as does an unreada
   expect(hiddenReview.becomes.place).toBe("menu");
 });
 
-// witness: apps/web/src/components/zerops/deletion.logic.ts | if (offer.kind !== "project" || !project.deleteApp) → if (offer.kind !== "project")
+// witness: apps/web/src/components/zerops/deletion.logic.ts | if (offer.kind !== "project" || project.deleteApp === "refused") → if (offer.kind !== "project")
 it("MN91: A project's deletion page shows what the person may do there: its form to an Owner or an Admin, with the Mate it was opened from when that Mate works on the project, other Mates or none; why not to anyone else; HQ's run, wait or stop to every reader; and that the project is gone once HQ holds it no more; breaks: a Member's address opens a form HQ then refuses, an Admin's page over a project with several Mates refuses the deletion, or a stopped deletion is hidden from a colleague.", () => {
   const empty = bakery({ placements: [], environments: [] });
   const waiting = deletion({
@@ -977,7 +977,7 @@ it("MN91: A project's deletion page shows what the person may do there: its form
     { read: false, project: undefined, mate: undefined, kind: "reading" },
     { read: true, project: undefined, mate: undefined, kind: "gone" },
     { read: true, project: empty, mate: undefined, kind: "form" },
-    { read: true, project: { ...empty, deleteApp: false }, mate: undefined, kind: "refused" },
+    { read: true, project: { ...empty, deleteApp: "refused" }, mate: undefined, kind: "refused" },
     { read: true, project: bakery(), mate: MATE, kind: "form" },
     {
       read: true,
@@ -990,7 +990,7 @@ it("MN91: A project's deletion page shows what the person may do there: its form
       mate: MATE,
       kind: "form",
     },
-    { read: true, project: bakery({ deleteApp: false }), mate: MATE, kind: "refused" },
+    { read: true, project: bakery({ deleteApp: "refused" }), mate: MATE, kind: "refused" },
     {
       read: true,
       project: bakery({ environments: [stage("stage", false)] }),
@@ -1000,19 +1000,19 @@ it("MN91: A project's deletion page shows what the person may do there: its form
     { read: true, project: bakery(), mate: undefined, kind: "form", held: true },
     {
       read: true,
-      project: { ...empty, deleteApp: false, deletion: deletion({}) },
+      project: { ...empty, deleteApp: "refused", deletion: deletion({}) },
       mate: undefined,
       kind: "standing",
     },
     {
       read: true,
-      project: { ...empty, deleteApp: false, deletion: waiting },
+      project: { ...empty, deleteApp: "refused", deletion: waiting },
       mate: undefined,
       kind: "standing",
     },
     {
       read: true,
-      project: { ...empty, deleteApp: false, deletion: failed },
+      project: { ...empty, deleteApp: "refused", deletion: failed },
       mate: undefined,
       kind: "standing",
     },
@@ -1033,6 +1033,59 @@ it("MN91: A project's deletion page shows what the person may do there: its form
       });
     if ("past" in row) expect(state.kind === "form" && state.offer.kind).toBe("project");
   }
+});
+
+// witness: apps/web/src/components/zerops/deletion.logic.ts | if (project.deleteApp === "unknown") return { kind: "reading" }; → if (false) return { kind: "reading" };
+it("MN-UNDECIDED: A project's deletion page waits while who may delete it is not decided yet, whether it was opened by its address before the person's Zerops read landed or reached from General once it had, and then shows an Owner its form and anyone else why not; breaks: an Owner who opens a production-only project's delete page by its address reads that only an Owner or an Admin can delete a project.", () => {
+  const production = { projectId: "prod", kind: "production", name: "t1 - production", can: {} };
+  const structureWith = (can: Record<string, unknown> | undefined) =>
+    ({
+      ...(can === undefined ? {} : { can }),
+      apps: [
+        {
+          id: "app",
+          name: "t1",
+          projects: [production],
+          environments: [{ tier: "production", target: { kind: "zerops", projectId: "prod" } }],
+        },
+      ],
+    }) as unknown as Pick<HqStructure, "can" | "apps">;
+  const NONE = { kind: "none" } as const;
+  const page = (
+    can: Record<string, unknown> | undefined,
+    deletion: Parameters<typeof deletionProjectOf>[2],
+  ) =>
+    deletionPageState({
+      structureRead: true,
+      project: deletionProjectOf(structureWith(can), "app", deletion, NO_ENVIRONMENTS, []),
+      mate: undefined,
+    }).kind;
+  const failed = deletion({ failure: zeropsRefusal });
+  const cases = [
+    { path: "by its address, read not landed", can: undefined, deletion: NONE, kind: "reading" },
+    {
+      path: "from General, Owner",
+      can: { delete_app: { allow: true } },
+      deletion: NONE,
+      kind: "form",
+    },
+    {
+      path: "either way, Member",
+      can: { delete_app: { allow: false, reason: "denied" } },
+      deletion: NONE,
+      kind: "refused",
+    },
+    { path: "failed deletion, read not landed", can: undefined, deletion: failed, kind: "reading" },
+    {
+      path: "failed deletion, Owner",
+      can: { delete_app: { allow: true } },
+      deletion: failed,
+      kind: "form",
+    },
+  ] as const;
+  for (const row of cases) expect(page(row.can, row.deletion), row.path).toBe(row.kind);
+  if (failed.kind !== "failed") throw new Error("failed");
+  expect(deletionStandingWords(bakery({ deleteApp: "unknown" }), failed).who).toBeNull();
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | return mate?.projectId ?? address; → return address;

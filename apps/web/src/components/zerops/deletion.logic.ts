@@ -77,8 +77,11 @@ export interface DeletionProject {
   }>;
   /** The Mates on their way into it. */
   readonly births: ReadonlyArray<DeletionBirth>;
-  /** HQ's `delete_app` for the person: an Owner or an Admin of the organization. */
-  readonly deleteApp: boolean;
+  /**
+   * HQ's `delete_app` for the person (an Owner or an Admin of the organization); `unknown` until
+   * their live Zerops read decides it, as on a page opened by its address before that read lands.
+   */
+  readonly deleteApp: "allowed" | "refused" | "unknown";
   readonly environments: ReadonlyArray<DeletionEnvironment>;
   /** Whether HQ supplied environment records for this reader. */
   readonly environmentRecordsRead: boolean;
@@ -296,7 +299,7 @@ export function deletionOffer(facts: DeletionFacts): DeletionOffer {
         stays: `${project.name} stays, with its code and its other Mates.`,
       };
     }
-    if (!project.deleteApp) {
+    if (project.deleteApp !== "allowed") {
       const review = deletionReview({
         project,
         mate,
@@ -372,7 +375,10 @@ export function deletionPageState(input: {
     pageMate === undefined ? offer : { ...offer, mate: pageMate };
   const offer = deletionOffer({ project, past: input.past });
   if (offer.kind === "standing") {
-    if (offer.deletion.kind === "failed" && !offer.deletion.again && project.deleteApp) {
+    const decides = offer.deletion.kind === "failed" && !offer.deletion.again;
+    // Whether this reader may delete it again is not decided yet: neither form nor refusal.
+    if (decides && project.deleteApp === "unknown") return { kind: "reading" };
+    if (decides && project.deleteApp === "allowed") {
       const fresh = deletionOffer({ project, past: offer.deletion.id });
       if (fresh.kind === "project")
         return {
@@ -384,7 +390,9 @@ export function deletionPageState(input: {
     }
     return { kind: "standing", project, offer };
   }
-  if (offer.kind !== "project" || !project.deleteApp)
+  // Who may delete it is not decided yet: the page waits rather than refuse an Owner on a guess.
+  if (project.deleteApp === "unknown") return { kind: "reading" };
+  if (offer.kind !== "project" || project.deleteApp === "refused")
     return { kind: "refused", project, line: DELETE_PROJECT_WHO };
   return { kind: "form", project, offer: formOffer(offer) };
 }
@@ -427,7 +435,7 @@ export function deletionProjectOf(
       ...(MATE_KINDS.has(kind) ? { mateDeletion: hqOperationOf(operation, "mate_deletion") } : {}),
     })),
     births: [...births],
-    deleteApp: hqOffer(structure?.can, "delete_app").kind === "allowed",
+    deleteApp: hqOffer(structure?.can, "delete_app").kind,
     environments: [
       ...(app.environments ?? []).flatMap((environment): DeletionEnvironment[] => {
         const target = environment.target;
@@ -1176,7 +1184,7 @@ export function deletionStandingWords(
     details: operationFailureDetails(deletion.failure),
     parts,
     again,
-    who: again || project.deleteApp ? null : DELETE_PROJECT_WHO,
+    who: again || project.deleteApp !== "refused" ? null : DELETE_PROJECT_WHO,
   };
 }
 
@@ -1189,7 +1197,7 @@ export function deletionPageWords(name: string) {
       "You can leave this page. HQ finishes the deletion, and every device shows how far it got.",
     runningTitle: `Deleting ${name}`,
     nothing: "Nothing in Platform.",
-    reading: "Reading the project from HQ…",
+    reading: "Reading the project from HQ",
     gone: "This project is gone.",
     cancel: "Cancel",
     again: "Delete again",
