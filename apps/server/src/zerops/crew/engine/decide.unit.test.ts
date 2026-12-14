@@ -5157,11 +5157,7 @@ it("CD-LANDFAILED: A landing that failed for good stops its piece with why, and 
   const stopped = [w.task(1).state, w.task(1).wait?.reason];
   continueStopped(w, 1);
   w.settleAll("crew.land", () => true, { _tag: "landed", commit: "c".repeat(40) });
-  expect([...stopped, w.task(1).state]).toEqual([
-    "parked",
-    "its landing failed: the service is stopped",
-    "landed",
-  ]);
+  expect([...stopped, w.task(1).state]).toEqual(["parked", "its landing failed", "landed"]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | return task.state === "merging" → return task.state === "checking"
@@ -5178,9 +5174,26 @@ it("CD-MERGEFAILED: A merge-in that failed for good stops its piece with why, an
   continueStopped(w, 1);
   w.settleAll("crew.mergeIn", () => true, { _tag: "merged", head: "h".repeat(40) });
   w.settleAll("crew.check", () => true, { _tag: "passed", tail: "ok", tip: "t".repeat(40) });
-  expect([...stopped, w.task(1).state]).toEqual([
-    "parked",
-    "its merge failed: the service is stopped",
-    "ready",
+  expect([...stopped, w.task(1).state]).toEqual(["parked", "its merge failed", "ready"]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts |         : { text: FAILED_WORDS[pending.kind] ?? "What the crew was doing for it didn't finish." }), →         : { text: FAILED_WORDS[pending.handle ?? ""] ?? "What the crew was doing for it didn't finish." }),
+it("CD-PLAINFAILED: A crew effect that failed for good with no piece waiting on it says on Needs you what didn't happen in plain words, never the shell's or git's own words about why; breaks: the person reads a raw ssh or shell error they can do nothing with", () => {
+  const w = new CrewWorld();
+  w.press({ _tag: "apply" }, PERSON, home(writer("backend")));
+  w.quiet();
+  w.fail(
+    "crew.lane.create",
+    "backend",
+    "Crew shell on 'apppool-1' failed (transport): ssh: connect to host apppool-1 port 22: No route to host",
+  );
+  expect(
+    crewNeedsYou(w.state, w.now).map(({ kind, handle, text }) => ({ kind, handle, text })),
+  ).toEqual([
+    {
+      kind: "interrupted",
+      handle: "backend",
+      text: "Its own copy of the code couldn't be made.",
+    },
   ]);
 });

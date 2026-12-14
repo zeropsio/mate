@@ -64,7 +64,7 @@ export const settled = (
   const pending = b.state.effects[effectId];
   if (pending === undefined) return;
   b.emit({ _tag: "EffectOutcomeRecorded", effectId, kind: pending.kind, outcome });
-  if (outcome.kind !== "ok") return failedForGood(b, effectId, pending, outcome);
+  if (outcome.kind !== "ok") return failedForGood(b, effectId, pending);
   const value = outcome.value;
   const member = pending.handle === null ? undefined : b.state.members[pending.handle];
   const task = pending.taskId === null ? undefined : b.state.tasks[pending.taskId];
@@ -524,24 +524,45 @@ const goalOnceBegun = (b: Builder, begun: StartingRun | undefined): void => {
 };
 
 /**
+ * What an effect that failed for good, with no step of a task's way waiting on it, did not do, as
+ * its row on Needs you says it under the crewmate's name.
+ */
+const FAILED_WORDS: Readonly<Partial<Record<string, string>>> = {
+  "crew.lane.create": "Its own copy of the code couldn't be made.",
+  "crew.lane.reset": "Its own copy of the code couldn't be made ready for its piece.",
+  "crew.lane.keep": "Its piece's work couldn't be put aside.",
+  "crew.lane.remove": "Its own copy of the code couldn't be removed.",
+  "crew.checkpoint": "Its work couldn't be saved.",
+  "crew.mergeIn": "The newest code couldn't be merged into its copy.",
+  "crew.check": "Its check couldn't run.",
+  "crew.land": "Its piece couldn't be added to the code.",
+  "crew.app.run": "Its app couldn't be started.",
+  "crew.app.stop": "Its app couldn't be stopped.",
+  "crew.app.probe": "Whether its app runs couldn't be read.",
+  "crew.deploy.poll": "Whether a deploy still runs on its service couldn't be read.",
+  "crew.recover": "The copies on its service couldn't be brought back after a deploy.",
+  "crew.sweep": "Its copy couldn't be read after the Mate restarted.",
+  "crew.host.freeze": "Its service couldn't be held still for a deploy.",
+};
+
+/**
  * An effect that failed for good: the work it held let go, and a row on Needs you. A task that
  * waited on it on its way stops, and its stopped row continues it from that step.
+ *
+ * Its rows say what did not happen in plain words. Why it failed (a shell's or git's own words)
+ * stays with the effect, in its row's outcome and the last error of each retry, for diagnosis: a
+ * person reads none of it.
  */
-const failedForGood = (
-  b: Builder,
-  effectId: EffectId,
-  pending: PendingEffect,
-  outcome: Extract<CrewInput, { _tag: "EffectSettled" }>["outcome"],
-): void => {
-  const reason = outcome.kind === "failed" ? outcome.reason : outcome.kind;
+const failedForGood = (b: Builder, effectId: EffectId, pending: PendingEffect): void => {
   if (pending.kind === "crew.claim.read") return claimReadFailed(b, pending);
   // HQ never answered a word of progress: the next move tells it again; nothing waits on the person.
   if (pending.kind === "crew.taskProgress") return;
   const member = pending.handle === null ? undefined : b.state.members[pending.handle];
   if (pending.kind === "crew.copy.acquire" && member !== undefined) {
-    return goalOnceBegun(b, copyAcquired(b, member, { _tag: "failed", detail: reason }));
+    // No words of its own: its row says its copy isn't set up, and Rebuild copy asks again.
+    return goalOnceBegun(b, copyAcquired(b, member, { _tag: "failed", detail: "" }));
   }
-  if (draftEffectFailed(b, pending, reason)) return;
+  if (draftEffectFailed(b, pending)) return;
   const task = pending.taskId === null ? undefined : b.state.tasks[pending.taskId];
   if (pending.kind === "crew.deliver") b.emit({ _tag: "DeliveryClosed", effectId });
   if (task?.starting != null) {
@@ -555,7 +576,7 @@ const failedForGood = (
   const onItsWay = task === undefined ? undefined : stepOfItsWay(pending.kind, task);
   if (task !== undefined && onItsWay !== undefined) {
     const { words, ...facts } = onItsWay;
-    parkToGoOn(b, effectId, pending, b.task(task.id), `${words}: ${reason}`, facts);
+    parkToGoOn(b, effectId, pending, b.task(task.id), words, facts);
     return;
   }
   b.emit({
@@ -567,7 +588,7 @@ const failedForGood = (
       at: b.now,
       ...(pending.kind === "crew.deliver"
         ? deliveryFailed(pending)
-        : { text: `${pending.kind.replace(/^crew\./u, "")} failed: ${reason}` }),
+        : { text: FAILED_WORDS[pending.kind] ?? "What the crew was doing for it didn't finish." }),
     },
   });
 };
