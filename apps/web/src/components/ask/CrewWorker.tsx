@@ -47,13 +47,40 @@ import { CrewFold, CrewReportGroups } from "./CrewReport";
 import type { CrewRunPiece, CrewRunSeatFace, CrewRunTone } from "./crewRunCard.logic";
 import { PiecesMeter } from "./EndedRunRow";
 
-/** One crewmate on the crew's line (`CrewFace`): its name and what it is at on hover. */
-function SeatFace({ face }: { readonly face: CrewRunSeatFace }) {
+/**
+ * One crewmate on the crew's line (`CrewFace`): its name and what it is at on hover and focus;
+ * with a press, one that opens it as the app bar's crews do, lit on the item's hover ground.
+ */
+function SeatFace({
+  face,
+  onFace,
+}: {
+  readonly face: CrewRunSeatFace;
+  readonly onFace: ((handle: string) => void) | undefined;
+}) {
   return (
     <Tooltip>
       <TooltipTrigger
-        render={<span aria-label={face.words} className="relative flex shrink-0" role="img" />}
+        render={
+          onFace === undefined ? (
+            <span aria-label={face.words} className="relative flex shrink-0" role="img" />
+          ) : (
+            <Button
+              aria-label={face.words}
+              className="group/face relative flex shrink-0"
+              onClick={() => onFace(face.handle)}
+              shape="round"
+              variant="bare"
+            />
+          )
+        }
       >
+        {onFace === undefined ? null : (
+          <span
+            aria-hidden="true"
+            className="absolute -inset-1.5 rounded-full transition-colors duration-150 ease-out pointer-fine:group-hover/face:bg-item-hover"
+          />
+        )}
         <CrewFace corner={face.corner} tint={face.tint} />
       </TooltipTrigger>
       <TooltipPopup className="max-w-xs">{face.words}</TooltipPopup>
@@ -71,16 +98,19 @@ function ReaderSeat({ you }: { readonly you: CrewLineUpReader }) {
 const meterWords = (done: number, total: number): string => `${String(done)} of ${String(total)}`;
 
 /**
- * The crew's one line: who does the task, who of them works, and how far its pieces are. The
- * meter opens the pieces where there are any to open.
+ * The crew's one line: who does the task, who of them works, and how far its pieces are. A face
+ * opens that crewmate as the app bar's crews do; the meter opens the pieces where there are any.
  */
 export function CrewLine({
   crew,
   open,
   onFold,
+  onFace,
 }: {
   readonly crew: CrewOnCard;
   readonly open: boolean;
+  /** A crewmate's face (`CrewCardActions.onFace`); absent, its faces are not presses. */
+  readonly onFace?: ((handle: string) => void) | undefined;
   /** Opens and closes the pieces; `null` where the line holds none. */
   readonly onFold: (() => void) | null;
 }) {
@@ -99,7 +129,7 @@ export function CrewLine({
           <span className="flex shrink-0 items-center gap-2" key={seat.kind}>
             <Text variant="note">{seat.caption}</Text>
             {seat.faces.map((face) => (
-              <SeatFace face={face} key={face.handle} />
+              <SeatFace face={face} key={face.handle} onFace={onFace} />
             ))}
           </span>
         ))}

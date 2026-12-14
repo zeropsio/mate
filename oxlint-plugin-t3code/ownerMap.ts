@@ -897,6 +897,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "a crewmate's usage-limit row, the crew card's and Start's word on a used-up plan and every Continue on another agent come from `crewLimit.logic.ts` and `useCrewLimit.ts`",
   },
   {
+    // A crewmate's face pressed for its crew (the app bar's crews, a crew task's card) goes where
+    // `crewSeatOpens` says through this one opener.
+    concept: "a crewmate's face, opened",
+    owner: [`${WEB}/zerops/crew/useOpenCrewSeat.ts`],
+    answer: ["useOpenCrewSeat", "CrewSeatsOpened"],
+    derive: [],
+    read: "`useOpenCrewSeat` opens a crewmate pressed for its crew: its conversation in that crew, else its page in the Crew tab, where `crewSeatOpens` from `@t3tools/client-runtime/zerops/crew/crewLineUp` says",
+  },
+  {
     concept: "a Mate's crews as one mark",
     owner: [`${RUNTIME}/crew/crewLineUp.ts`],
     answer: ["mateCrews", "MateCrews", "MateCrewsCrew", "MateCrewsSeat"],

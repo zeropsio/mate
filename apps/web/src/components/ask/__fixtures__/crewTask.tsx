@@ -164,6 +164,7 @@ export function CrewTaskStill({
       mate={frame.mate}
       nowMs={frame.reader.now}
       onAct={onAct}
+      onFace={() => {}}
       onOpen={() => {}}
       onOpenChat={() => {}}
       onPiece={() => {}}

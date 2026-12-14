@@ -30,6 +30,7 @@ import { cn } from "~/lib/utils";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrew, useCrewFeedKey, useCrewGone } from "~/zerops/crew/useCrew";
+import { useOpenCrewSeat } from "~/zerops/crew/useOpenCrewSeat";
 import { useNowMs } from "~/zerops/useNowMs";
 import { usePanelDraws } from "../chat/conversationWatch";
 import { useRowHeightSteps } from "../chat/useRowHeightSteps";
@@ -82,6 +83,8 @@ export function useCrewReportFaces(
   readonly crewName: string | null;
   readonly faces: ReadonlyArray<CrewReportFace>;
   readonly onOpenChat: ((chat: ThreadId) => void) | undefined;
+  /** A crewmate's face: where `crewSeatOpens` says, as the app bar's crews open it. */
+  readonly onFace: ((handle: string) => void) | undefined;
 } {
   const { view, snapshot } = useCrew(environmentId, crewId);
   const opensCrew = usePanelDraws({ kind: "crew" });
@@ -100,9 +103,14 @@ export function useCrewReportFaces(
     [view],
   );
   const opens = threadRef !== null && opensCrew ? threadRef : null;
+  const openSeat = useOpenCrewSeat(environmentId, opens);
   return {
     crewName: snapshot?.crew?.name ?? null,
     faces,
+    onFace:
+      opens === null || crewId === ""
+        ? undefined
+        : (handle) => openSeat({ id: crewId, seats: faces }, handle),
     onOpenChat:
       opens === null
         ? undefined

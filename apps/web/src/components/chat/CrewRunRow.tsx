@@ -42,7 +42,7 @@ function CrewRunHere({
     crewId: run.crewId,
     runId: run.runId,
   });
-  const { faces, onOpenChat } = useCrewReportFaces(environmentId, threadRef, run.crewId);
+  const { faces, onOpenChat, onFace } = useCrewReportFaces(environmentId, threadRef, run.crewId);
   const frame = useCrewTaskFrame(environmentId);
   if (card === null) return null;
   return (
@@ -54,6 +54,7 @@ function CrewRunHere({
           endedAt={endedAt}
           frame={frame}
           faces={faces}
+          onFace={onFace}
           onOpenChat={onOpenChat}
           title={title}
           task={{

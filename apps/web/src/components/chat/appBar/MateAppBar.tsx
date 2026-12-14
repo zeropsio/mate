@@ -20,14 +20,12 @@ import {
 } from "@t3tools/client-runtime/data/projections/place";
 import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
-import { crewSeatOpens } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { crewAsking } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   MATE_BAR_WORDS,
   mateBar,
   mateBarSeats,
   projectPartOpens,
-  type MateBarCrew,
   type MateBarCrewInput,
   type MateBarRow,
   type ProjectSheet,
@@ -74,6 +72,7 @@ import { useCrew, useCrewsOfMate } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { crewFailureSentence } from "~/zerops/crew/useCrewCommand";
 import { useCrewRunTask } from "~/zerops/crew/useCrewRunTask";
+import { useOpenCrewSeat } from "~/zerops/crew/useOpenCrewSeat";
 import { mateFace } from "~/zerops/mateFace.logic";
 import { mateProjectPage, type ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import { useAppWork } from "~/zerops/useAppWork";
@@ -644,16 +643,12 @@ export function MateAppBar({
     });
   };
   // A face in a crew's block: its conversation in that crew, else its page in the Crew tab.
+  const openFace = useOpenCrewSeat(environmentId, opensCrewTab ? threadRef : null);
   const openPage =
     opensCrewTab && threadRef !== null
       ? (handle: string, crew: string) =>
           openCrewView(threadRef, { kind: "crewmate", handle, crew })
       : null;
-  const openFace = (crew: MateBarCrew, handle: string) => {
-    const opens = crewSeatOpens(crew, handle);
-    if (opens.kind === "conversation") openThread(opens.thread);
-    else openPage?.(opens.handle, opens.crewId);
-  };
 
   // Each row goes where `mateBar` says it opens.
   const openRow = (row: MateBarRow) => {
