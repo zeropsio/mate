@@ -42,3 +42,13 @@ it("the loader starts a self-contained artifact: its package.json's version and 
     }),
   ).toEqual(["package/package.json declares contract 1, not 2"]);
 });
+
+it("an artifact carries no source map in its bundle: the Mate runs node without --enable-source-maps, so each map is only download for every Mate on every release; breaks: the Mate tgz grows back from 15 MB to 21 MB", () => {
+  expect(artifactProblems({ ...complete, sourceMaps: [] })).toEqual([]);
+  expect(
+    artifactProblems({ ...complete, sourceMaps: ["dist/bin.mjs.map", "dist/sdk-x.mjs.map"] }),
+  ).toEqual([
+    "package/dist/bin.mjs.map is a source map, which no Mate reads at run time",
+    "package/dist/sdk-x.mjs.map is a source map, which no Mate reads at run time",
+  ]);
+});

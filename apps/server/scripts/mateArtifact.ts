@@ -7,7 +7,8 @@
  *
  * - `check --dir <dir>`: the extracted artifact at `<dir>/package` has the layout the loader starts:
  *   `package.json` with its version and loader contract, an executable `bin/mate`, the bundle, and
- *   every declared dependency under `node_modules`.
+ *   every declared dependency under `node_modules`, and no source map in `dist` (the Mate runs node
+ *   without --enable-source-maps, so a map is only download: 29.5 MB raw of a 21 MB package).
  * - `schema`: the schema generation this release's migrations bring the database to, the manifest's
  *   `--schema` (main chain id x 1000 + engine chain id, the readiness `schema` too).
  */
@@ -38,6 +39,8 @@ export interface ArtifactListing {
   readonly present: ReadonlySet<string>;
   /** Paths under `package/` that are executable files. */
   readonly executable: ReadonlySet<string>;
+  /** Source maps under `package/dist`: nothing enables them at run time, so they are only download. */
+  readonly sourceMaps?: ReadonlyArray<string>;
 }
 
 const PackageFields = Schema.Struct({
@@ -65,6 +68,8 @@ export function artifactProblems(listing: ArtifactListing): ReadonlyArray<string
   for (const name of Object.keys(pkg.dependencies ?? {}))
     if (!listing.present.has(`node_modules/${name}/package.json`))
       problems.push(`dependency ${name} is not inside package/node_modules`);
+  for (const map of listing.sourceMaps ?? [])
+    problems.push(`package/${map} is a source map, which no Mate reads at run time`);
   return problems;
 }
 
@@ -92,7 +97,14 @@ const readListing = Effect.fn("readListing")(function* (dir: string) {
     present.add(relative);
     if ((info.value.mode & 0o111) !== 0) executable.add(relative);
   }
-  return { packageJson, present, executable } satisfies ArtifactListing;
+  const dist = yield* fs
+    .readDirectory(path.join(root, "dist"), { recursive: true })
+    .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+  const sourceMaps = dist
+    .filter((name) => name.endsWith(".map"))
+    .map((name) => `dist/${name}`)
+    .sort();
+  return { packageJson, present, executable, sourceMaps } satisfies ArtifactListing;
 });
 
 const checkCommand = Command.make(

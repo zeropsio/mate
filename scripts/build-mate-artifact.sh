@@ -25,6 +25,9 @@ if [[ -d "$work/build/package/node_modules/node-pty/build" ]]; then
   echo "node-pty was compiled while building the artifact; the bundled prebuild was not used." >&2
   exit 1
 fi
+# Source maps stay out: the Mate runs node without --enable-source-maps, so nothing reads them at run time,
+# and they were 29.5 MB raw of the package (the npm tarball keeps them).
+find "$work/build/package" -type f -name '*.map' -delete
 tar -czf "$out/$asset" -C "$work/build" package
 
 # K8: extracted fresh, the artifact starts with no npm on PATH and no registry.
