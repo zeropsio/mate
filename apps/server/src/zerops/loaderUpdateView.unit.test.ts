@@ -34,7 +34,7 @@ const state = (overrides: Partial<LoaderState> = {}): LoaderState => ({
   ...overrides,
 });
 
-// witness: apps/server/src/zerops/loaderUpdateView.ts | updateAvailable: Object.keys(offer).length > 0, → updateAvailable: nextMate !== undefined,
+// witness: apps/server/src/zerops/loaderUpdateView.ts | updateAvailable: nextMate !== undefined || nextZcp !== undefined, → updateAvailable: nextMate !== undefined,
 it("RH-LOADERVIEW: Under the loader the update line is state.json's: committed versions, an Update offered while the Mate or zcp alone has something available, the zcp capabilities, and only attended requests as receipts, newest ten; breaks: a zcp-only release is never offered, or the page reads zcp mate status the loader no longer feeds", () => {
   const zcpOnly = loaderMateStatus(state({ available: { zcp: "9.428.0" } }));
   expect(zcpOnly).toMatchObject({
@@ -63,7 +63,7 @@ it("RH-LOADERVIEW: Under the loader the update line is state.json's: committed v
 });
 
 // witness: apps/server/src/zerops/loaderUpdateView.ts | const offer = state.offer ?? state.available; → const offer = state.available;
-it("RH-LOADEROFFER: The Update and its target are the loader's offer, not the server's reading of available: after a held dev pin ends the loader offers stable below the committed dev and the page offers it, an empty offer offers nothing whatever available says, and a loader before 1.2.17 with no offer is read by its available; breaks: a Mate left on an ended dev pin never gets back to stable, or an automatic-only version is offered to a person", () => {
+it("RH-LOADEROFFER: The Update and its target are the loader's offer, not the server's reading of available: after a held dev pin ends the loader offers stable below the committed dev and the page offers it, an empty offer or one naming only the loader offers nothing whatever available says, and a loader before 1.2.17 with no offer is read by its available; breaks: a Mate left on an ended dev pin never gets back to stable, or an automatic-only version or a loader-only offer shows an Update the press never ends", () => {
   const dev = {
     mate: { version: "0.99.33-dev.7a30ed58", sha256: "a" },
     zcp: { version: "9.427.0", sha256: "b" },
@@ -77,6 +77,7 @@ it("RH-LOADEROFFER: The Update and its target are the loader's offer, not the se
   expect(recovery.zcp).toEqual({ installed: "9.427.0", latest: "9.427.0", behind: false });
   const none = loaderMateStatus(state({ available: { mate: "0.16.701" }, offer: {} }));
   expect(none).toMatchObject({ latest: "0.16.700", updateAvailable: false });
+  expect(loaderMateStatus(state({ offer: { loader: "1.2.18" } })).updateAvailable).toBe(false);
   expect(loaderMateStatus(state({ available: { mate: "0.16.701" } }))).toMatchObject({
     latest: "0.16.701",
     updateAvailable: true,
