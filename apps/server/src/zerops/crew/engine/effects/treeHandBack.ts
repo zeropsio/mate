@@ -7,7 +7,8 @@
  * A Draft that moved meanwhile is followed once: the tree fetches the Draft's branch and takes in
  * its new head over the run's landings there (`CrewIntegration.catchUpTree`), and the head it then
  * stands at, which holds the one asked for, goes to the Draft; a merge that did not get there is
- * undone, so a later try finds the tree holding only its landings. Run again, the first push is
+ * undone, so a later try finds the tree holding only its landings. A tree that could not take the
+ * new head in answers the Draft moved, with why (`FollowRefusal`). Run again, the first push is
  * refused as moved, the tree already holds the new head, and the second push changes nothing.
  *
  * @module zerops/crew/engine/effects/treeHandBack
@@ -17,7 +18,7 @@ import * as Effect from "effect/Effect";
 import type { EffectHandler } from "../../../../engine/outbox/EffectWorker.ts";
 import { ZeropsCli } from "../../../ZeropsCli.ts";
 import { CrewIntegration } from "../../CrewIntegration.ts";
-import { decideDraft, followRefusalDetail, type TreeHandBackAnswer } from "../../crewDraft.ts";
+import { decideDraft, type FollowRefusal, type TreeHandBackAnswer } from "../../crewDraft.ts";
 import type { CrewEffectPayload } from "../command.ts";
 import { CREW_EFFECT_KINDS, done, payloadOf, settled } from "./shared.ts";
 
@@ -46,18 +47,18 @@ export const makeTreeHandBack = Effect.gen(function* () {
           if (handed.kind !== "draft-moved" || follow === undefined) {
             return done(handed satisfies TreeHandBackAnswer);
           }
-          const refused = (detail: string) =>
-            done({ kind: "push-refused", detail } satisfies TreeHandBackAnswer);
+          const unfollowed = (follow: FollowRefusal) =>
+            done({ kind: "draft-moved", follow } satisfies TreeHandBackAnswer);
           const fetched = yield* cli.gitFetch({ alias: host, branch });
           if (fetched.outcome === "refused") {
-            return refused(followRefusalDetail({ kind: "fetch-refused", detail: fetched.detail }));
+            return unfollowed({ kind: "fetch-refused", detail: fetched.detail });
           }
           const caught = yield* integration.catchUpTree(
             host,
             { branch, landed: follow.landed },
             (objects) => cli.gitFetchContents({ alias: host, objects }),
           );
-          if (caught.kind !== "caught-up") return refused(followRefusalDetail(caught));
+          if (caught.kind !== "caught-up") return unfollowed(caught);
           const again = yield* push(caught.head);
           if (again.kind === "pushed") {
             return done({ kind: "followed", head: caught.head } satisfies TreeHandBackAnswer);

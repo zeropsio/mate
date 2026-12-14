@@ -19,7 +19,11 @@ import * as ZeropsCli from "../../ZeropsCli.ts";
 import { CrewIntegration, make as makeCrewIntegration } from "../CrewIntegration.ts";
 import {
   decideDraft,
+  handBackRefusalWords,
   isStartRefusal,
+  mateCopyWords,
+  placeRefusalWords,
+  shipRefusalWords,
   startRefusalWords,
   type MateDraftChange,
   type PlaceDraftAnswer,
@@ -2016,6 +2020,48 @@ it("CD105: A run works in an open Draft of its Mate as HQ's link state has it, a
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/crewDraft.ts |       return `Couldn't get ${facts.title}'s code. ${TRY_AGAIN}`; →       return `Couldn't get ${facts.title}'s code. ${answer.detail}`;
+it("CD-PLAINDRAFT: A Draft row for a step Git or zcp refused says what didn't happen and what to do in plain words, never their own words about why, while a tree that could not follow its moved Draft still names the clash in the crew's words; breaks: the person reads a remote's or a shell's raw refusal they can do nothing with", () => {
+  const raw = "remote: no verified repository binding for this host";
+  const title = "Draft #7";
+  const facts = {
+    title,
+    host: "apppool-1",
+    crewmate: "Ada",
+    taskOf: () => undefined,
+  };
+  expect([
+    placeRefusalWords({ kind: "fetch-refused", detail: raw }, facts),
+    handBackRefusalWords({ kind: "push-refused", detail: raw }, title),
+    handBackRefusalWords(
+      { kind: "draft-moved", follow: { kind: "fetch-refused", detail: raw } },
+      title,
+    ),
+    handBackRefusalWords(
+      { kind: "draft-moved", follow: { kind: "clashes", paths: ["src/api.ts"] } },
+      title,
+    ),
+    shipRefusalWords({ kind: "push-refused", detail: raw }, "crew/first-page"),
+    mateCopyWords({ alias: "apppool-3", copy: { kind: "fetch-refused", detail: raw } }, title),
+    mateCopyWords(
+      {
+        alias: "apppool-3",
+        copy: { kind: "fast-forwarded" },
+        devServers: "Its supervisor did not answer: ssh: connect to host apppool-3 port 22",
+      },
+      title,
+    ),
+  ]).toEqual([
+    "Couldn't get Draft #7's code. Nothing was lost: try again in a moment.",
+    "The crew's work is not in Draft #7 yet. Nothing was lost: try again in a moment.",
+    "The crew's work is not in Draft #7 yet. It changed meanwhile, and its newest code did not arrive. Nothing was lost: try again in a moment.",
+    "The crew's work is not in Draft #7 yet. It changed meanwhile, and the work clashes with it in src/api.ts.",
+    "The crew's work couldn't be saved for its Draft. Nothing was lost: try again in a moment.",
+    "Draft #7's address still shows older code: the Mate's copy on apppool-3 couldn't get it.",
+    "The Mate's copy on apppool-3 holds Draft #7's newest code, but its dev server did not restart. Ask your Mate to restart it.",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/crewDraft.ts | if (move.kind === "kept") → if (move.kind !== "moved")
 it("CD123: A pool builder's tree whose move to the Draft fell short of the Draft's files refuses the start as the Draft's code not reached; only Git keeping the tree for files in its way names the person's edits; breaks: the start tells the person to land or discard edits the engine's own half move left", () => {
   const moved = (move: Parameters<typeof decideDraft<"move">>[1]["move"]) =>
@@ -2542,10 +2588,15 @@ const followThroughHandBack = (
       Effect.provideService(CrewIntegration, integration),
     );
     const result = yield* handler.run(row);
-    const answer =
+    const value =
       result._tag === "Done" && result.outcome.kind === "ok"
-        ? (result.outcome.value as { readonly kind: string }).kind
-        : result._tag;
+        ? (result.outcome.value as { readonly kind: string; readonly follow?: { kind: string } })
+        : undefined;
+    // A Draft that moved and its tree could not follow names why: `draft-moved:<why>`.
+    const answer =
+      value === undefined
+        ? result._tag
+        : [value.kind, ...(value.follow === undefined ? [] : [value.follow.kind])].join(":");
     return { answer, pushed, ...seen };
   }).pipe(Effect.scoped, Effect.provideService(CrewStore, unusedStore));
 };
@@ -2576,8 +2627,8 @@ it.effect(
       ]).toEqual([
         ["followed", 1, [toLanded, toMerged]],
         ["draft-moved", 1, [toLanded, toMerged]],
-        ["push-refused", 1, [toLanded]],
-        ["push-refused", 0, [toLanded]],
+        ["draft-moved:clashes", 1, [toLanded]],
+        ["draft-moved:holds-work", 0, [toLanded]],
       ]);
     }),
 );

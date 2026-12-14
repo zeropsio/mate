@@ -7,6 +7,9 @@
  * following each head handed there. The engine's effects carry its answer out; the crew's rows and
  * refusals are its answer in words.
  *
+ * Those words say what did not happen and what to do. Why Git or zcp refused (an answer's
+ * `detail`) is never said to the person: it stays in the answer, the effect's record, for diagnosis.
+ *
  * @module crew/crewDraft
  */
 import type { CrewRunDraftKey } from "@t3tools/contracts";
@@ -155,12 +158,15 @@ export type PlaceDraftAnswer =
       /** A builder's copy on the tree holds it, by handle; absent: the tree itself. */
       readonly copy?: string;
     }
+  /** Its code did not arrive; `detail`, why, for diagnosis only. */
   | { readonly kind: "fetch-refused"; readonly detail: string }
   | { readonly kind: "other-branch"; readonly branch: string | null };
 
 export type HandBackAnswer =
   | { readonly kind: "pushed" }
-  | { readonly kind: "draft-moved" }
+  /** The Draft moved past it; `follow`, why its tree could not take the Draft's new head in. */
+  | { readonly kind: "draft-moved"; readonly follow?: FollowRefusal }
+  /** The Draft did not take it; `detail`, why, for diagnosis only. */
   | { readonly kind: "push-refused"; readonly detail: string };
 
 /**
@@ -173,10 +179,13 @@ export type CatchUpAnswer =
   | { readonly kind: "clashes"; readonly paths: ReadonlyArray<string> }
   | Extract<PlaceDraftAnswer, { readonly kind: "holds-work" | "fetch-refused" }>;
 
+/** A landing's tree that could not take in its Draft's new head (`followRefusalWords`). */
+export type FollowRefusal = Exclude<CatchUpAnswer, { readonly kind: "caught-up" }>;
+
 /**
  * A head handed to its Draft, where a landing's Draft that moved is followed once: `followed`, its
  * tree took in the Draft's new head and that head went to the Draft; otherwise as it was handed,
- * a tree that could not take the new head in refused in its words (`followRefusalDetail`).
+ * a Draft that moved naming why its tree could not follow it.
  */
 export type TreeHandBackAnswer =
   | HandBackAnswer
@@ -357,6 +366,9 @@ export type StartRefusal = Extract<
 export const isStartRefusal = (answer: StartDraftAnswer): answer is StartRefusal =>
   answer.kind === "not-open" || answer.kind === "several-repos" || answer.kind === "no-link-state";
 
+/** What a refusal in Git's or zcp's own words means for the person, after its row's opening words. */
+const TRY_AGAIN = "Nothing was lost: try again in a moment.";
+
 /** The row for a tree its Draft's code did not reach; `undefined` where it did. */
 export const placeRefusalWords = (
   answer: PlaceDraftAnswer,
@@ -393,7 +405,7 @@ export const placeRefusalWords = (
       return `${facts.crewmate}'s copy still holds work that is in no Draft yet (${[...work].join(", ")}). Land or discard it, then start again.`;
     }
     case "fetch-refused":
-      return `Couldn't get ${facts.title}'s code. ${answer.detail}`;
+      return `Couldn't get ${facts.title}'s code. ${TRY_AGAIN}`;
     case "other-branch":
       return `${facts.host} is on ${answer.branch ?? "no branch"}, not on ${facts.title}.`;
   }
@@ -405,9 +417,11 @@ export const handBackRefusalWords = (answer: HandBackAnswer, title: string): str
     case "pushed":
       return undefined;
     case "draft-moved":
-      return `${title.charAt(0).toUpperCase()}${title.slice(1)} changed while the crew worked, so the crew's work is not in it yet.`;
+      return answer.follow === undefined
+        ? `${title.charAt(0).toUpperCase()}${title.slice(1)} changed while the crew worked, so the crew's work is not in it yet.`
+        : `The crew's work is not in ${title} yet. ${followRefusalWords(answer.follow)}`;
     case "push-refused":
-      return `The crew's work is not in ${title} yet. ${answer.detail}`;
+      return `The crew's work is not in ${title} yet. ${TRY_AGAIN}`;
   }
 };
 
@@ -420,20 +434,22 @@ export const shipRefusalWords = (answer: HandBackAnswer, branch: string): string
     case "pushed":
       return undefined;
     case "draft-moved":
-      return `The crew's work couldn't be saved for its Draft: other work already has the name ${branch}.`;
+      return answer.follow === undefined
+        ? `The crew's work couldn't be saved for its Draft: other work already has the name ${branch}.`
+        : `The crew's work couldn't be saved for its Draft. ${followRefusalWords(answer.follow)}`;
     case "push-refused":
-      return `The crew's work couldn't be saved for its Draft. ${answer.detail}`;
+      return `The crew's work couldn't be saved for its Draft. ${TRY_AGAIN}`;
   }
 };
 
 /**
  * The Mate's own copy of a run's Draft after the crew brought it to the head it handed the Draft:
- * where it stands, and why its dev servers did not restart after it moved (absent when they did,
- * or it did not move).
+ * where it stands, and why its dev servers did not restart after it moved, for diagnosis only
+ * (absent when they did, or it did not move).
  */
 export interface MateCopyFollow {
   readonly alias: string;
-  readonly copy: PlaceDraftAnswer | { readonly kind: "failed"; readonly detail: string };
+  readonly copy: PlaceDraftAnswer;
   readonly devServers?: string;
 }
 
@@ -450,25 +466,21 @@ export const mateCopyWords = (follow: MateCopyFollow, title: string): string | u
     case "reset":
       return follow.devServers === undefined
         ? undefined
-        : `The Mate's copy on ${follow.alias} holds ${title}'s newest code, but its dev server did not restart. ${follow.devServers}`;
+        : `The Mate's copy on ${follow.alias} holds ${title}'s newest code, but its dev server did not restart. Ask your Mate to restart it.`;
     case "holds-work": {
       const work = follow.copy.commits.map((commit) => `commit ${commit.slice(0, 7)}`);
       if (follow.copy.dirty) work.push("edits not committed");
       return `${behind} holds work the Draft lacks (${work.join(", ")}), so it was left as it is.`;
     }
     case "fetch-refused":
-      return `${behind} couldn't get it. ${follow.copy.detail}`;
+      return `${behind} couldn't get it.`;
     case "other-branch":
       return `${behind} is on ${follow.copy.branch ?? "no branch"}.`;
-    case "failed":
-      return `${behind} didn't follow it. ${follow.copy.detail}`;
   }
 };
 
 /** Why a landing's tree could not take in its Draft's new head, after the row's opening words. */
-export const followRefusalDetail = (
-  answer: Exclude<CatchUpAnswer, { readonly kind: "caught-up" }>,
-): string => {
+const followRefusalWords = (answer: FollowRefusal): string => {
   switch (answer.kind) {
     case "clashes":
       return `It changed meanwhile, and the work clashes with it${answer.paths.length === 0 ? "" : ` in ${answer.paths.join(", ")}`}.`;
@@ -478,6 +490,6 @@ export const followRefusalDetail = (
       return `It changed meanwhile, and the tree holds other work in no Draft (${work.join(", ")}).`;
     }
     case "fetch-refused":
-      return `It changed meanwhile, and its newest code did not arrive. ${answer.detail}`;
+      return `It changed meanwhile, and its newest code did not arrive. ${TRY_AGAIN}`;
   }
 };

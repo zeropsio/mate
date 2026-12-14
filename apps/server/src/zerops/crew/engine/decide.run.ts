@@ -1304,20 +1304,17 @@ const treeAt = (b: Builder, host: string, head: string | null): void => {
   });
 };
 
-/** What a Draft step that failed for good means for the person, after its row's opening words. */
-const STEP_FAILED = "Nothing was lost: try again in a moment.";
-
 /**
- * A Draft effect that failed for good: its step refused, in plain words; why stays with the effect
- * (`failedForGood`).
+ * A Draft effect that failed for good: its step refused, in plain words, as a refusal in Git's
+ * words is; why stays with the effect (`failedForGood`), so its answer here carries none.
  */
 export const draftEffectFailed = (b: Builder, pending: PendingEffect): boolean => {
   if (pending.kind === "crew.tree.start") {
-    treeStarted(b, pending, { kind: "fetch-refused", detail: STEP_FAILED });
+    treeStarted(b, pending, { kind: "fetch-refused", detail: "" });
     return true;
   }
   if (pending.kind === "crew.tree.handBack") {
-    treeHandedBack(b, pending, { kind: "push-refused", detail: STEP_FAILED });
+    treeHandedBack(b, pending, { kind: "push-refused", detail: "" });
     return true;
   }
   if (pending.kind === "crew.draft.copy") {
