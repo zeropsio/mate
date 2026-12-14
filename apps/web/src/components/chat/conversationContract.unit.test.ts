@@ -107,6 +107,27 @@ const states: Record<string, () => EngineRecords> = {
       at(personItem(r(3), 1, "Two.", { delivery: { state: "queued", at: null } }), 40),
     ],
   }),
+  queuedTwo: () => ({
+    runs: [
+      run(1, 0, null),
+      ...[2, 3].map((n) =>
+        engineRun("c1", n, {
+          state: "queued",
+          queuedAt: s(n + 3),
+          admittedAt: null,
+          startedAt: null,
+          endedAt: null,
+          end: null,
+        } as never),
+      ),
+    ],
+    items: [
+      at(personItem(r(1), 1, "One."), 0),
+      at(callItem(r(1), 2), 2),
+      at(personItem(r(2), 1, "Two.", { delivery: { state: "queued", at: null } }), 5),
+      at(personItem(r(3), 1, "Three.", { delivery: { state: "queued", at: null } }), 6),
+    ],
+  }),
   queuedAfter: () => ({
     runs: [
       run(1, 0, 10, {
@@ -348,6 +369,19 @@ it("CS-QUEUED-UNREAD: A message still waiting in the queue behind the working ru
     "kind=message receipt=queued aside=true msg=user:Two.",
     "kind=record turnId=c1/r/2 live=true items=step,person | live=true face=working worked=true",
     "kind=working cardKey=turn:c1/r/2",
+    "kind=card-end",
+  ]);
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |           previous.message?.queued === true →           previous.message?.queued === false
+it("CS-QUEUED-FOLD: Messages waiting in a row behind the working run are one line of its card, which counts them; breaks: the card says the same next line once per waiting message", () => {
+  expect(shapeOfState("queuedTwo")).toEqual([
+    "kind=seam seam=day",
+    "kind=message receipt=seen aside=false msg=user:One.",
+    "kind=message receipt=queued aside=true msg=user:Two.",
+    "kind=message receipt=queued aside=true msg=user:Three.",
+    "kind=record turnId=c1/r/1 live=true items=step,person | live=true face=working worked=true",
+    "kind=working cardKey=msg:send-c1/r/1-1",
     "kind=card-end",
   ]);
 });

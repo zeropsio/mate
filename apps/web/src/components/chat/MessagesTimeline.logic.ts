@@ -1075,6 +1075,8 @@ export type RecordItem =
       /** A message sent into the run; an answer has its words instead. */
       readonly message?: ChatMessage;
       readonly words?: string;
+      /** Messages still waiting behind the run that this one line stands for, in a row (2+). */
+      readonly waiting?: number;
     }
   /** A platform operation, once it settled: one line, its card a click away. */
   | {
@@ -3972,12 +3974,22 @@ export function deriveMessagesTimelineRows(input: {
         exchanges.push(person);
         // Its line in the card: where the Mate read it, or, still waiting in the queue behind this
         // run, that it is next (the owner, 2026-10-13: above the card and a line of it, every agent).
-        items.push({
-          kind: "person",
-          key: `person:${stretch.lead.id}`,
-          at: stretch.lead.createdAt,
-          message: stretch.lead.message,
-        });
+        // Messages waiting in a row are one line: "Your 2 messages are next", never the same
+        // line twice.
+        const previous = items.at(-1);
+        if (
+          stretch.lead.message.queued === true &&
+          previous?.kind === "person" &&
+          previous.message?.queued === true
+        )
+          items[items.length - 1] = { ...previous, waiting: (previous.waiting ?? 1) + 1 };
+        else
+          items.push({
+            kind: "person",
+            key: `person:${stretch.lead.id}`,
+            at: stretch.lead.createdAt,
+            message: stretch.lead.message,
+          });
       }
       const recordInput = {
         stretch,

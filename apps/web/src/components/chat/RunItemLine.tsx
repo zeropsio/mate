@@ -49,21 +49,22 @@ function ThoughtMark() {
 }
 
 /**
- * Where a message the person sent into the run reached the Mate: "Read your message"; one still
- * waiting in the queue behind the run has not reached it, and is next.
+ * Where a message the person sent into the run reached the Mate: "Read your message"; those still
+ * waiting in the queue behind the run (`waiting`, how many in a row) have not reached it, and are next.
  */
-function ReadYourMessage({ waiting }: { readonly waiting: boolean }) {
+function ReadYourMessage({ waiting }: { readonly waiting: number }) {
   const { asker } = use(TimelineRowCtx);
   const yours = asker === undefined || asker === YOU;
+  const whose = yours ? "Your" : `${asker}'s`;
   return (
     <Bubble kind="person-read" size={ROW} tone="tool">
-      {waiting
-        ? yours
-          ? "Your message is next"
-          : `${asker}'s message is next`
-        : yours
-          ? "Read your message"
-          : `Read ${asker}'s message`}
+      {waiting > 1
+        ? `${whose} ${waiting} messages are next`
+        : waiting === 1
+          ? `${whose} message is next`
+          : yours
+            ? "Read your message"
+            : `Read ${asker}'s message`}
     </Bubble>
   );
 }
@@ -148,7 +149,9 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
       if (item.words === undefined)
         return {
           key: item.key,
-          bubble: <ReadYourMessage waiting={item.message?.queued === true} />,
+          bubble: (
+            <ReadYourMessage waiting={item.message?.queued === true ? (item.waiting ?? 1) : 0} />
+          ),
           mark: (
             <CornerDownRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
           ),
