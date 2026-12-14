@@ -273,8 +273,17 @@ const taskAttention = (
       return row("ready-to-land");
     case "waiting-on-you":
       return row("landing-wait", { paths: wait?.paths ?? [] });
-    case "parked":
-      return row("parked", { text: wait?.reason ?? null });
+    case "parked": {
+      // A step of its way that failed for good: its row continues it from that step.
+      const failed = state.attention.find(
+        (entry) => entry.taskId === task.id && entry.operation?.redo !== undefined,
+      );
+      const operation = failed === undefined ? undefined : operationOf(state, failed);
+      return {
+        ...row("parked", { text: wait?.reason ?? null }),
+        ...(operation === undefined ? {} : { operation }),
+      };
+    }
     case "rework":
       if (wait?.on === "conflict") return row("conflict", { paths: wait.paths });
       // A running run sends it back to its crewmate itself.

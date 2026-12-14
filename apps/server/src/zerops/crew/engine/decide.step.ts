@@ -216,6 +216,14 @@ export const step = (
       ...(moved.to === "working" ? { started: true } : {}),
     },
   });
+  // A stopped task that moves on, by any press: the failed step it could go on from stands no more.
+  if (task.state === "parked" && moved.to !== "parked") {
+    for (const row of b.state.attention) {
+      if (row.taskId === task.id && row.operation?.redo !== undefined) {
+        b.emit({ _tag: "AttentionCleared", id: row.id });
+      }
+    }
+  }
   return b.state.tasks[task.id];
 };
 

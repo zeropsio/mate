@@ -671,18 +671,17 @@ const continueOperation = (b: Builder, row: AttentionRecord, as: Principal): voi
   const facts = row.operation;
   const task = row.taskId === null ? undefined : b.state.tasks[row.taskId];
   if (facts?.redo !== undefined && task !== undefined && task.state === "parked") {
-    b.emit({
-      _tag: "TaskStepped",
-      taskId: task.id,
-      cause: "operation-continue",
-      from: task.state,
-      to: facts.resumeState,
-      counters: task.counters,
-      set: {
+    const resumed = step(
+      b,
+      task,
+      { type: "operation-continue", to: facts.resumeState },
+      {
         wait: null,
         ...(facts.kind === "check" ? { check: { state: "running", output: "", tip: null } } : {}),
+        ...(facts.kind === "checkpoint" ? { checkpointing: true } : {}),
       },
-    });
+    );
+    if (resumed === undefined) return;
     b.effect(facts.redo as CrewEffectPayload, task.owner, {
       handle: task.owner,
       taskId: task.id,

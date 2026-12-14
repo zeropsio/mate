@@ -18,6 +18,7 @@ import {
   openTaskOf,
   type AttentionRecord,
   type MemberRecord,
+  type OperationFacts,
   type PendingEffect,
   type StartingRun,
   type TaskRecord,
@@ -383,28 +384,11 @@ export const settled = (
           park(b, task, "the check was killed");
           return;
         case "setup-failed":
-          park(b, task, "its setup failed");
           // The check's command never ran: Continue runs it again from its setup.
-          b.emit({
-            _tag: "AttentionRaised",
-            row: {
-              id: effectId,
-              handle: task.owner,
-              taskId: task.id,
-              text: "its setup failed",
-              at: b.now,
-              operation: {
-                kind: "check",
-                stage: "setting-up",
-                confirmedStage: "setting-up",
-                status: "failed",
-                resumeState: "checking",
-                startedBy: userOf(dispatchPrincipal(b.state, task)),
-                attempt: task.counters.attempt,
-                row: false,
-                redo: pending.payload as CrewEffectPayload,
-              },
-            },
+          parkToGoOn(b, effectId, pending, task, "its setup failed", {
+            kind: "check",
+            stage: "setting-up",
+            confirmedStage: "setting-up",
           });
           return;
         case "lane-missing":
@@ -532,7 +516,6 @@ const sweptCopy = (
   }
 };
 
-/** An effect that failed for good: a row on Needs you, and the work it held let go. */
 /** A first run that began tells its lead the goal now. */
 const goalOnceBegun = (b: Builder, begun: StartingRun | undefined): void => {
   if (begun?.goal != null && b.state.members[begun.goal.handle] !== undefined) {
@@ -540,6 +523,10 @@ const goalOnceBegun = (b: Builder, begun: StartingRun | undefined): void => {
   }
 };
 
+/**
+ * An effect that failed for good: the work it held let go, and a row on Needs you. A task that
+ * waited on it on its way stops, and its stopped row continues it from that step.
+ */
 const failedForGood = (
   b: Builder,
   effectId: EffectId,
@@ -563,6 +550,14 @@ const failedForGood = (
   if (task?.checkpointing === true) {
     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { checkpointing: false } });
   }
+  // Nothing else moves a task on from the step of its way this effect was: it stops, and goes on
+  // from that step once the person continues it.
+  const onItsWay = task === undefined ? undefined : stepOfItsWay(pending.kind, task);
+  if (task !== undefined && onItsWay !== undefined) {
+    const { words, ...facts } = onItsWay;
+    parkToGoOn(b, effectId, pending, b.task(task.id), `${words}: ${reason}`, facts);
+    return;
+  }
   b.emit({
     _tag: "AttentionRaised",
     row: {
@@ -573,6 +568,94 @@ const failedForGood = (
       ...(pending.kind === "crew.deliver"
         ? deliveryFailed(pending)
         : { text: `${pending.kind.replace(/^crew\./u, "")} failed: ${reason}` }),
+    },
+  });
+};
+
+type StepFacts = Pick<OperationFacts, "kind" | "stage" | "confirmedStage">;
+
+/**
+ * The step of a task's way (save, merge-in, check, landing) an effect is, while the task stands
+ * waiting on it: its operation's facts and the words its stop says. `undefined`: no task waits on it.
+ */
+const stepOfItsWay = (
+  kind: PendingEffect["kind"],
+  task: TaskRecord,
+): (StepFacts & { readonly words: string }) | undefined => {
+  switch (kind) {
+    case "crew.checkpoint":
+      // A turn's end saves its work before its task goes on; Land now's save stops nothing.
+      return task.checkpointing && (task.state === "working" || task.state === "merging")
+        ? {
+            kind: "checkpoint",
+            stage: "committing",
+            confirmedStage: "working",
+            words: "its work could not be preserved",
+          }
+        : undefined;
+    case "crew.mergeIn":
+      return task.state === "merging"
+        ? {
+            kind: "landing",
+            stage: "merging",
+            confirmedStage: "committing",
+            words: "its merge failed",
+          }
+        : undefined;
+    case "crew.check":
+      return task.state === "checking"
+        ? {
+            kind: "check",
+            stage: "checking",
+            confirmedStage: "merging",
+            words: "its check could not run",
+          }
+        : undefined;
+    case "crew.land":
+      return task.state === "landing"
+        ? {
+            kind: "landing",
+            stage: "landing",
+            confirmedStage: "checking",
+            words: "its landing failed",
+          }
+        : undefined;
+    default:
+      return undefined;
+  }
+};
+
+/**
+ * Stops a task whose step `pending` was could not go on, in `words`; *Continue* on its stopped row
+ * takes it back to the state it stood in and asks that step again, as it was asked.
+ */
+const parkToGoOn = (
+  b: Builder,
+  effectId: EffectId,
+  pending: PendingEffect,
+  task: TaskRecord,
+  words: string,
+  facts: StepFacts,
+): void => {
+  if (step(b, task, { type: "park", reason: words }) === undefined) return;
+  b.emit({
+    _tag: "AttentionRaised",
+    row: {
+      id: effectId,
+      handle: task.owner,
+      taskId: task.id,
+      text: words,
+      at: b.now,
+      operation: {
+        ...facts,
+        status: "failed",
+        resumeState: task.state,
+        startedBy: userOf(dispatchPrincipal(b.state, task)),
+        attempt: task.counters.attempt,
+        // Its stopped task's row is where the person continues it.
+        row: false,
+        redo: pending.payload as CrewEffectPayload,
+      },
     },
   });
 };

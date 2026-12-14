@@ -5074,3 +5074,56 @@ it("CD-CUTRUNENDS: A turn a restart cut in a run waits on the person no longer o
   w.press({ _tag: "stop", runId: w.state.run!.id }, PERSON);
   expect([cut, waitsOn(w)]).toEqual([[["interrupted", "lead"]], []]);
 });
+
+/** Continue on a stopped piece's row on Needs you, as the person presses it. */
+const continueStopped = (w: CrewWorld, number: number) => {
+  const task = w.task(number);
+  const row = crewNeedsYou(w.state, w.now).find(
+    (need) => need.kind === "parked" && need.taskId === task.id,
+  );
+  w.press({
+    _tag: "operationContinue",
+    handle: task.owner,
+    operationId: row?.operation?.id ?? "no operation",
+  });
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | return task.state === "landing" → return task.state === "ready"
+it("CD-LANDFAILED: A landing that failed for good stops its piece with why, and Continue on its stopped row lands it; breaks: the piece stays landing for good with nothing in flight, holding its builder and every piece after it", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  newTask(w, "backend", "Menu");
+  w.start("backend");
+  finish(w, "backend");
+  w.press({ _tag: "land", taskId: w.task(1).id });
+  w.fail("crew.land", "backend", "the service is stopped");
+  const stopped = [w.task(1).state, w.task(1).wait?.reason];
+  continueStopped(w, 1);
+  w.settleAll("crew.land", () => true, { _tag: "landed", commit: "c".repeat(40) });
+  expect([...stopped, w.task(1).state]).toEqual([
+    "parked",
+    "its landing failed: the service is stopped",
+    "landed",
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | return task.state === "merging" → return task.state === "checking"
+it("CD-MERGEFAILED: A merge-in that failed for good stops its piece with why, and Continue on its stopped row merges, checks and readies it; breaks: the piece stays merging for good and nothing moves it", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  newTask(w, "backend", "Menu");
+  w.start("backend");
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  w.end("backend");
+  w.checkpoint("backend");
+  w.fail("crew.mergeIn", "backend", "the service is stopped");
+  const stopped = [w.task(1).state, w.task(1).wait?.reason];
+  continueStopped(w, 1);
+  w.settleAll("crew.mergeIn", () => true, { _tag: "merged", head: "h".repeat(40) });
+  w.settleAll("crew.check", () => true, { _tag: "passed", tail: "ok", tip: "t".repeat(40) });
+  expect([...stopped, w.task(1).state]).toEqual([
+    "parked",
+    "its merge failed: the service is stopped",
+    "ready",
+  ]);
+});

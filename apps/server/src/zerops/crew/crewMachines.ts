@@ -216,6 +216,8 @@ export type TaskEvent =
   | { readonly type: "after-land" }
   | { readonly type: "park"; readonly reason: string }
   | { readonly type: "retry" }
+  /** *Continue* on a step of its way that failed for good: it goes on from the state it stood in. */
+  | { readonly type: "operation-continue"; readonly to: CrewTaskState }
   | { readonly type: "afresh" }
   | { readonly type: "discard" };
 
@@ -372,6 +374,14 @@ export const builtPieceReview = (input: {
       return "person";
   }
 };
+
+/** The states a stopped task goes on from when a step of its way failed for good. */
+const GOES_ON_FROM: ReadonlySet<CrewTaskState> = new Set([
+  "working",
+  "merging",
+  "checking",
+  "landing",
+]);
 
 const RETURNS_TO_WORK_ON_MESSAGE: ReadonlySet<CrewTaskState> = new Set([
   "working",
@@ -535,6 +545,8 @@ export const taskTransition = (task: CrewTask, event: TaskEvent): TaskStep => {
             rotations: 0,
           })
         : illegal;
+    case "operation-continue":
+      return GOES_ON_FROM.has(event.to) && from === "parked" ? to(event.to) : illegal;
     case "discard":
       return CREW_FINISHED_TASK_STATES.has(from) ? illegal : to("discarded");
   }
