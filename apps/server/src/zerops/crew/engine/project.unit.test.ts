@@ -130,6 +130,17 @@ it("CD28: A change the crew shows reaches a client that subscribed late: a frame
   expect(nextCrewFrame(moved!, next)?.revision).toEqual({ epoch: 4, seq: 13 });
 });
 
+// witness: apps/server/src/zerops/crew/engine/project.ts |     countingFrom: run.since === null ? null : iso(run.since), →     countingFrom: run.since === null ? null : iso(run.startedAt),
+it("CD-ONEFRAME: A step read again while a crew turn counts the run's clock is the frame already published, and the clock it carries reads the same time; breaks: every crew feed frame reaches the client once per event of its step, a few ms apart", () => {
+  const counting = { ...run("running"), keptMs: 60_000, since: AT - 30_000 };
+  const state = { ...applied(), headSeq: 12, run: counting };
+  const first = crewSnapshotOf(state, view());
+  const again = crewSnapshotOf(state, view({ nowMs: AT + 7 }));
+  const shown = (frame: typeof first, nowMs: number) =>
+    frame.run!.elapsedMs + nowMs - Date.parse(frame.run!.countingFrom!);
+  expect([nextCrewFrame(first, again), shown(first, AT + 1_000)]).toEqual([null, 91_000]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/project.ts | nowMs - stopped.since < UNATTENDED_MS → nowMs - stopped.since <= UNATTENDED_MS
 it("CD29: A working task whose turn stopped waits on you once it has stood unattended for the set time, and a task in review that nobody reviews after the same time; not before, and not while the lead's turn reviews it", () => {
   const since = Date.parse("2026-09-27T09:55:00.000Z");

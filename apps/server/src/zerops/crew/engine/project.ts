@@ -61,7 +61,6 @@ import {
   questionKey,
   reviewUnderWay,
   reviewsUnderWay,
-  runElapsedMs,
   tasksInOrder,
   usagePercentOf,
   type AttentionRecord,
@@ -548,7 +547,7 @@ const toCrewmate = (
   };
 };
 
-const toRun = (state: CrewState, nowMs: number): CrewRun | null => {
+const toRun = (state: CrewState): CrewRun | null => {
   const run = state.run;
   if (run === null) return null;
   return {
@@ -566,8 +565,10 @@ const toRun = (state: CrewState, nowMs: number): CrewRun | null => {
           draft: { number: run.draft.number, branch: run.draft.branch },
         }),
     ...(run.lands === undefined ? {} : { lands: run.lands }),
-    elapsedMs: runElapsedMs(run, nowMs),
-    countingFrom: run.since === null ? null : iso(nowMs),
+    // The time kept and since when it counts on: the same at every read of one step, so reading a
+    // step again while a turn runs publishes no frame.
+    elapsedMs: run.keptMs,
+    countingFrom: run.since === null ? null : iso(run.since),
     ...(run.state === "paused" && run.pausedAt != null ? { pausedAt: iso(run.pausedAt) } : {}),
     spentUsd: run.spentUsd,
     usagePercent: usagePercentOf(state),
@@ -761,7 +762,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
         };
       }),
     board: { tasks: tasks.map((task) => toTask(state, task)) },
-    run: toRun(state, view.nowMs),
+    run: toRun(state),
     ...(state.starting === null ? {} : { starting: startingOf(state, state.starting) }),
     attention: crewNeedsYou(state, view.nowMs),
     operations: state.attention.flatMap((entry) => operationOf(state, entry) ?? []),
