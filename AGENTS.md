@@ -19,7 +19,9 @@ before the first edit: they bind every change. Claude Code loads them through `C
   gate; other suites and test machinery run only at a maintainer's request (`--tests`). Before test work, read the [shared testing rules](docs/testing-rules.md)
   and the [repository testing guide](docs/internals/testing.md).
 - **Land:** commit, then `MATE_HQ_CHECKOUT=/path/to/mate-hq node scripts/land.ts` from the
-  committed worktree; its gate runs the cheap checks scoped to the diff, once. Without access
+  committed worktree; its gate runs the cheap checks scoped to the diff, once. `main` moves only
+  through it, never by a raw push: every move of `main` deploys the hosted web and rebuilds every
+  Mate's web stage, so this repository reaches `main` in working wholes, gated and one at a time. Without access
   to mate-hq or permission to land, submit a pull request following
   [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Release:** [Release and deploy](docs/operations/release-and-deploy.md).
