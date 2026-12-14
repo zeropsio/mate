@@ -3,7 +3,10 @@ import { expect, it } from "vite-plus/test";
 import {
   innerDocumentOf,
   newestPages,
+  PAGE_PICTURES_MAX,
+  PAGE_PICTURES_MAX_CHARS,
   pageDocument,
+  readPageMessage,
   themeMessage,
   type PageTheme,
 } from "./publishedPage.ts";
@@ -161,4 +164,36 @@ it("ZV-PAGE-SETTLES: A published page says its height only once it has loaded an
   expect(run.said.filter((message) => message.kind === "height")).toEqual([
     { mate: "page", kind: "height", height: 900, viewport: 600 },
   ]);
+});
+
+const PNG = "data:image/png;base64,iVBORw0KGgo=";
+const pictureMessage = (pictures: unknown, index: unknown = 0) =>
+  JSON.stringify({ mate: "page", kind: "picture", index, pictures });
+
+// witness: packages/client-runtime/src/zerops/publishedPage.ts | if (typeof src !== "string" || !PAGE_PICTURE_SOURCE.test(src)) return null; → if (typeof src !== "string") return null;
+it("ZV-PAGE-PICTURES: A page hands the conversation's viewer only pictures it carries as data images, within the count and size bounds, the one pressed among them; an address, a document, too many or too much is no picture at all; breaks: a page opens an address or another document in the app's viewer, or holds the conversation with an endless list", () => {
+  expect(readPageMessage(pictureMessage([{ src: PNG, name: "Before" }, { src: PNG }], 1))).toEqual({
+    kind: "picture",
+    index: 1,
+    pictures: [
+      { src: PNG, name: "Before" },
+      { src: PNG, name: "" },
+    ],
+  });
+  for (const src of [
+    "https://example.test/shot.png",
+    "data:text/html;base64,PHNjcmlwdD4=",
+    "blob:null/1234",
+    "javascript:alert(1)",
+  ])
+    expect(readPageMessage(pictureMessage([{ src }])), src).toBeNull();
+  expect(readPageMessage(pictureMessage([{ src: PNG }], 1))).toBeNull();
+  expect(readPageMessage(pictureMessage([]))).toBeNull();
+  expect(
+    readPageMessage(
+      pictureMessage(Array.from({ length: PAGE_PICTURES_MAX + 1 }, () => ({ src: PNG }))),
+    ),
+  ).toBeNull();
+  const half = `${PNG}${"A".repeat(PAGE_PICTURES_MAX_CHARS / 2)}`;
+  expect(readPageMessage(pictureMessage([{ src: half }, { src: half }]))).toBeNull();
 });

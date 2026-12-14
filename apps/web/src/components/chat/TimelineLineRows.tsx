@@ -158,6 +158,7 @@ export function PageTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "pa
       itemId={row.itemId}
       environmentId={ctx.threadRef.environmentId}
       threadId={ctx.threadRef.threadId}
+      onOpenImage={ctx.onImageExpand}
     />
   );
 }

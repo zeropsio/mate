@@ -14,7 +14,9 @@
  * its first. WebRTC and DNS prefetch are governed by no policy: they carry only what the page holds.
  *
  * The page talks to the conversation only through the wrapper, by JSON strings it builds with
- * functions captured before the page's own scripts run: its height and a link the person clicked.
+ * functions captured before the page's own scripts run: its height, a link the person clicked and a
+ * picture the person pressed. The page's own script can say the same; the conversation reads each
+ * message as the page's, never as the wrapper's word (`readPageMessage`).
  */
 import {
   CallResultPage,
@@ -141,6 +143,19 @@ function themeRule(theme: PageTheme): string {
 const PAGE_LOAD_BOUND_MS = 8000;
 
 /**
+ * The most pictures a press hands the viewer, and the most characters they carry together: room for
+ * every picture a page can carry, twice over, and a bound on what a page's script can draw.
+ */
+export const PAGE_PICTURES_MAX = 200;
+export const PAGE_PICTURES_MAX_CHARS = 16 * 1024 * 1024;
+/** The least a picture stands, square, for a press on it to open it: an icon is not a picture. */
+const PAGE_PICTURE_MIN = 48;
+/** The longest picture name the viewer shows. */
+const PAGE_PICTURE_NAME_MAX = 200;
+/** What a page's picture is to the viewer: an image the page carries, never an address. */
+const PAGE_PICTURE_SOURCE = /^data:image\/(?:png|jpeg|gif|webp|avif|svg\+xml)[;,]/i;
+
+/**
  * What runs in the page before the page does: it says the page's height, and the viewport it was
  * laid out in, whenever either changes — even one alone, so a frame asking whether the page grows
  * with its viewport always hears back (`pageFitHeard`) — never before it has a viewport: a frame
@@ -219,6 +234,37 @@ else if(d.mate==="page-screen"&&typeof d.height==="number"&&d.height>0&&d.height
 })();`;
 
 /**
+ * What runs in the page before the page does, where the conversation shows its pictures: a press
+ * on a picture the page carries — an `<img>` at least `PAGE_PICTURE_MIN` square, or a link to a
+ * picture — hands the conversation that picture and the page's others in order, those it shows at
+ * that size now, for its own viewer over the whole window. A page's frame is its viewer's whole
+ * world: its own lightbox stood centred in a box of the conversation (the owner, 2026-12-14). It
+ * listens on the window in the capture phase, registered before any of the page's scripts, so it
+ * hears the press first and stops it there: the page's own lightbox never opens under the app's.
+ * A picture in a link elsewhere is the link's.
+ */
+const PAGE_PICTURES_BOOTSTRAP = `(function(){
+var host=window.parent,send=host.postMessage.bind(host),stringify=JSON.stringify;
+var source=${PAGE_PICTURE_SOURCE.toString()},most=${PAGE_PICTURES_MAX},room=${PAGE_PICTURES_MAX_CHARS},named=${PAGE_PICTURE_NAME_MAX};
+var shown=function(img){var r=img.getBoundingClientRect();return r.width>=${PAGE_PICTURE_MIN}&&r.height>=${PAGE_PICTURE_MIN};};
+var pictureOf=function(img){var a=img.closest("a[href]"),href=a?a.getAttribute("href")||"":null;
+if(href!==null)return source.test(href)?href:null;var src=img.currentSrc||img.src;return source.test(src)?src:null;};
+var nameOf=function(img){return (img&&img.alt||"").slice(0,named);};
+var pictures=function(){var out=[],seen={},used=0,images=document.images,i,img,src;
+for(i=0;i<images.length&&out.length<most;i++){img=images[i];if(!shown(img))continue;src=pictureOf(img);
+if(src===null||seen[src]===1||used+src.length>room)continue;seen[src]=1;used+=src.length;out.push({src:src,name:nameOf(img)});}
+return out;};
+addEventListener("click",function(e){if(!e.isTrusted||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+var t=e.target,img=t&&t.closest?t.closest("img"):null,src=null,a,href,list,at=-1,i;
+if(img!==null&&shown(img))src=pictureOf(img);
+else if(t&&t.closest){a=t.closest("a[href]");href=a?a.getAttribute("href")||"":"";if(source.test(href))src=href;}
+if(src===null)return;list=pictures();for(i=0;i<list.length;i++)if(list[i].src===src){at=i;break;}
+if(at<0){list=[{src:src,name:nameOf(img)}];at=0;}
+e.preventDefault();e.stopImmediatePropagation();
+send(stringify({mate:"page",kind:"picture",index:at,pictures:list}),"*");},true);
+})();`;
+
+/**
  * The page's `:root` rule for the screen its viewport units read: a hundredth of it. Without one
  * (a phone's web view, a page shown full size), the frame's own viewport.
  */
@@ -226,8 +272,16 @@ function screenRule(screen: number | null): string {
   return `:root{--mate-vh:${screen === null ? "1vh" : `${screen / 100}px`}}`;
 }
 
-/** The page's document: its policy, theme, screen and bootstrap first, then the page whole. */
-function pageInner(html: string, theme: PageTheme, screen: number | null): string {
+/**
+ * The page's document: its policy, theme, screen and bootstrap first — with its pictures' where the
+ * conversation shows them — then the page whole.
+ */
+function pageInner(
+  html: string,
+  theme: PageTheme,
+  screen: number | null,
+  pictures: boolean,
+): string {
   return (
     "<!doctype html><html><head>" +
     `<meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}">` +
@@ -236,6 +290,7 @@ function pageInner(html: string, theme: PageTheme, screen: number | null): strin
     `<style id="mate-page-screen">${screenRule(screen)}</style>` +
     `<style>html,body{background:var(--background);color:var(--foreground);font-family:var(--font-sans,system-ui,sans-serif);}body{margin:0;}</style>` +
     `<script>${PAGE_BOOTSTRAP}</script>` +
+    (pictures ? `<script>${PAGE_PICTURES_BOOTSTRAP}</script>` : "") +
     html
   );
 }
@@ -283,9 +338,10 @@ var send=function(m){m.token=token;post(stringify(m));},fromHost=function(e){ret
 
 /**
  * The wrapper: the page in its frame, and a relay the page cannot reach. It passes the page's
- * height and links up as JSON strings it rebuilds, the conversation's colours and screen down, and
- * says the page left on any load of its frame after the first, taking the frame away. It listens as a
- * message passes it on the way down, where a web view's bridge delivers to the document too.
+ * height, links and pictures up as JSON strings it rebuilds, the conversation's colours and screen
+ * down, and says the page left on any load of its frame after the first, taking the frame away. It
+ * listens as a message passes it on the way down, where a web view's bridge delivers to the
+ * document too.
  */
 function wrapperScript(host: PageHost): string {
   return `(function(){
@@ -302,7 +358,8 @@ else if(d.mate==="page-screen"&&typeof d.height==="number"&&!gone&&frame.content
 frame.contentWindow.postMessage(stringify({mate:"page-screen",height:d.height}),"*");return;}
 if(gone||e.source!==frame.contentWindow||d.mate!=="page")return;
 if(d.kind==="height"&&typeof d.height==="number")send({mate:"page",kind:"height",height:d.height,viewport:typeof d.viewport==="number"?d.viewport:null});
-else if(d.kind==="open"&&typeof d.url==="string")send({mate:"page",kind:"open",url:d.url});},true);
+else if(d.kind==="open"&&typeof d.url==="string")send({mate:"page",kind:"open",url:d.url});
+else if(d.kind==="picture"&&typeof d.index==="number"&&Array.isArray(d.pictures))send({mate:"page",kind:"picture",index:d.index,pictures:d.pictures});},true);
 })();`;
 }
 
@@ -321,16 +378,18 @@ export function pageDocument(
     readonly host?: PageHost;
     /** The screen its viewport units read (`pageScreenHeight`); null for its frame's own. */
     readonly screen?: number | null;
+    /** The conversation opens the page's pictures in its own viewer (`PAGE_PICTURES_BOOTSTRAP`). */
+    readonly pictures?: boolean;
   } = {},
 ): string {
-  const { host = FRAME_HOST, screen = null } = options;
+  const { host = FRAME_HOST, screen = null, pictures = false } = options;
   const script = wrapperScript(host);
   return (
     "<!doctype html><html><head>" +
     `<meta http-equiv="Content-Security-Policy" content="${WRAPPER_POLICY}">` +
     '<meta charset="utf-8">' +
     `<style>:root{color-scheme:${theme.scheme};}html,body{margin:0;height:100%;overflow:hidden;background:transparent;}iframe{display:block;width:100%;height:100%;border:0;}</style>` +
-    `</head><body><iframe id="page" sandbox="allow-scripts" title="page" srcdoc="${asAttribute(pageInner(html, theme, screen))}"></iframe>` +
+    `</head><body><iframe id="page" sandbox="allow-scripts" title="page" srcdoc="${asAttribute(pageInner(html, theme, screen, pictures))}"></iframe>` +
     `<script>${script}</script></body></html>`
   );
 }
@@ -343,14 +402,51 @@ export function innerDocumentOf(document: string): string | null {
   return match === null ? null : match[1]!.replaceAll("&quot;", '"').replaceAll("&amp;", "&");
 }
 
+/** A picture a page carries, as its viewer shows it: the image itself and its name, if any. */
+export interface PagePicture {
+  readonly src: string;
+  readonly name: string;
+}
+
 /**
  * What a page said to the conversation: its height once settled, with the viewport it was laid out
- * in (null from a page that says none); a link the person clicked; its leaving.
+ * in (null from a page that says none); a link the person clicked; a picture the person pressed,
+ * among the page's pictures in order; its leaving.
  */
 type PageMessage =
   | { readonly kind: "height"; readonly height: number; readonly viewport: number | null }
   | { readonly kind: "open"; readonly url: string }
+  | {
+      readonly kind: "picture";
+      readonly index: number;
+      readonly pictures: ReadonlyArray<PagePicture>;
+    }
   | { readonly kind: "left" };
+
+/**
+ * The pictures a page handed over, or null for anything but images it carries, within bounds: at
+ * most `PAGE_PICTURES_MAX`, `PAGE_PICTURES_MAX_CHARS` together, each a `data:` image, the one
+ * pressed among them. Any page's script can say this; nothing in it is anything but a picture.
+ */
+function readPagePictures(
+  index: unknown,
+  pictures: unknown,
+): Extract<PageMessage, { kind: "picture" }> | null {
+  if (!Array.isArray(pictures) || pictures.length === 0 || pictures.length > PAGE_PICTURES_MAX)
+    return null;
+  if (typeof index !== "number" || !Number.isInteger(index) || index < 0) return null;
+  if (index >= pictures.length) return null;
+  const read: PagePicture[] = [];
+  let used = 0;
+  for (const picture of pictures as ReadonlyArray<unknown>) {
+    const { src, name } = (readRecord(picture) ?? {}) as { src?: unknown; name?: unknown };
+    if (typeof src !== "string" || !PAGE_PICTURE_SOURCE.test(src)) return null;
+    used += src.length;
+    if (used > PAGE_PICTURES_MAX_CHARS) return null;
+    read.push({ src, name: typeof name === "string" ? name.slice(0, PAGE_PICTURE_NAME_MAX) : "" });
+  }
+  return { kind: "picture", index, pictures: read };
+}
 
 /**
  * A message from the wrapper, or null for anything else: another window's, one not from an opaque
@@ -369,6 +465,8 @@ export function readPageMessage(
     height?: unknown;
     viewport?: unknown;
     url?: unknown;
+    index?: unknown;
+    pictures?: unknown;
     token?: unknown;
   };
   try {
@@ -391,6 +489,7 @@ export function readPageMessage(
               : null,
         }
       : null;
+  if (message.kind === "picture") return readPagePictures(message.index, message.pictures);
   if (message.kind === "open" && typeof message.url === "string") {
     try {
       const url = new URL(message.url);
@@ -414,16 +513,28 @@ export function screenMessage(screen: number): string {
   return JSON.stringify({ mate: "page-screen", height: screen });
 }
 
+/** Where a page's message came from, and what the person was doing as it came. */
+interface PagePress {
+  readonly fromFrame: boolean;
+  readonly focused: boolean;
+  readonly activated: boolean;
+}
+
 /**
- * The link a page asks to open, when the person clicked it: the message came from this page's
- * frame, the frame is where the person clicked, and the click is still the person's (their
- * activation). A page's script asking on its own opens nothing.
+ * Whether a page's ask is the person's own: the message came from this page's frame, the frame is
+ * where the person pressed, and the press is still the person's (their activation). A page's
+ * script asking on its own opens nothing.
  */
+export function pressedByPerson(input: PagePress): boolean {
+  return input.fromFrame && input.focused && input.activated;
+}
+
+/** The link a page asks to open, when the person clicked it (`pressedByPerson`). */
 export function linkToOpen(
   message: Extract<PageMessage, { kind: "open" }>,
-  input: { readonly fromFrame: boolean; readonly focused: boolean; readonly activated: boolean },
+  input: PagePress,
 ): string | null {
-  return input.fromFrame && input.focused && input.activated ? message.url : null;
+  return pressedByPerson(input) ? message.url : null;
 }
 
 /** The least a frame stands: a line, so an empty page is still a page. */

@@ -168,6 +168,8 @@ function PublishedPageFrame(props: {
       setContent(message.height);
       return;
     }
+    // Its pictures stay the page's own here: the app's frame does not ask for them (`pageDocument`).
+    if (message.kind === "picture") return;
     const activated = openFromTap(tappedAt.current, Date.now());
     tappedAt.current = null;
     const url = linkToOpen(message, { fromFrame: true, focused: true, activated });

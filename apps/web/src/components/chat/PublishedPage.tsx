@@ -11,6 +11,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Failure } from "../ui/failure";
 import { Skeleton } from "../ui/skeleton";
+import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { keepFrameOnMove } from "./keepFrameOnMove";
 import { useTimelineRowSettling } from "./timelineRowReads";
 import {
@@ -26,9 +27,11 @@ import {
   pageFitReaches,
   pageFitStand,
   pageScreenHeight,
+  pressedByPerson,
   readPageMessage,
   screenMessage,
   themeMessage,
+  type PagePicture,
   type PageTheme,
 } from "@t3tools/client-runtime/zerops/publishedPage";
 import { Text } from "~/components/ui/text";
@@ -129,6 +132,11 @@ interface PublishedPageFrameProps {
   readonly failed?: boolean;
   /** Drawn full size: the frame takes its box's height, not the page's. */
   readonly full?: boolean;
+  /**
+   * Opens a picture the person pressed in the page, among the page's others, in the app's viewer
+   * over the whole window; without it the page's pictures are the page's own.
+   */
+  readonly onPicture?: ((preview: ExpandedImagePreview) => void) | undefined;
 }
 
 /**
@@ -149,7 +157,16 @@ interface PublishedPageFrameProps {
  * counting them closed every page that landed as its run settled.
  */
 export function PublishedPageFrame(props: PublishedPageFrameProps) {
-  const { title, html, theme, heights = [], onMeasured, failed = false, full = false } = props;
+  const {
+    title,
+    html,
+    theme,
+    heights = [],
+    onMeasured,
+    failed = false,
+    full = false,
+    onPicture,
+  } = props;
   const boxRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const near = useNearView(boxRef);
@@ -214,12 +231,13 @@ export function PublishedPageFrame(props: PublishedPageFrameProps) {
   // The page is written once, in the colours and the screen it opened with; later ones reach it as
   // a message. Shown full size, its viewport units read its own frame.
   const [opened] = useState(theme);
+  const pictures = onPicture !== undefined;
   const document_ = useMemo(
     () =>
       html === null || (!full && openedScreen === null)
         ? null
-        : pageDocument(html, opened, { screen: full ? null : openedScreen }),
-    [html, opened, full, openedScreen],
+        : pageDocument(html, opened, { screen: full ? null : openedScreen, pictures }),
+    [html, opened, full, openedScreen, pictures],
   );
 
   const height = full
@@ -233,6 +251,10 @@ export function PublishedPageFrame(props: PublishedPageFrameProps) {
     setSpoke(true);
     if (height !== null) setFit((held) => pageFitHeard(held, said, height));
   });
+  // A picture without a name of its own is named by its page.
+  const showPicture = useEffectEvent((index: number, pictures: ReadonlyArray<PagePicture>) =>
+    onPicture?.({ images: pictures.map(({ src, name }) => ({ src, name: name || title })), index }),
+  );
 
   useEffect(() => {
     const listen = (event: MessageEvent) => {
@@ -248,11 +270,16 @@ export function PublishedPageFrame(props: PublishedPageFrameProps) {
         heard(message);
         return;
       }
-      const url = linkToOpen(message, {
+      const press = {
         fromFrame: true,
         focused: document.activeElement === frame,
         activated: navigator.userActivation?.isActive ?? true,
-      });
+      };
+      if (message.kind === "picture") {
+        if (pressedByPerson(press)) showPicture(message.index, message.pictures);
+        return;
+      }
+      const url = linkToOpen(message, press);
       if (url !== null) window.open(url, "_blank", "noopener,noreferrer");
     };
     window.addEventListener("message", listen);
@@ -363,8 +390,10 @@ export function PublishedPage(props: {
   readonly itemId: string | null;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
+  /** Opens a picture the person pressed in the page in the conversation's viewer. */
+  readonly onOpenImage: (preview: ExpandedImagePreview) => void;
 }) {
-  const { page, itemId, environmentId, threadId } = props;
+  const { page, itemId, environmentId, threadId, onOpenImage } = props;
   const host = useAtomValue(mateEngineHostAtom);
   const heights = useMemo(
     () => (itemId === null ? (page.heights ?? []) : knownPageHeights(itemId, page.heights)),
@@ -430,6 +459,7 @@ export function PublishedPage(props: {
         heights={heights}
         onMeasured={onMeasured}
         failed={failed}
+        onPicture={onOpenImage}
       />
       <Dialog open={full} onOpenChange={setFull}>
         {/* The page full size has the window: a box of the conversation's width cut it at the foot. */}
@@ -438,7 +468,15 @@ export function PublishedPage(props: {
             <DialogTitle>{page.title}</DialogTitle>
           </DialogHeader>
           <div className="min-h-0 flex-1 px-6 pb-6">
-            {full ? <PublishedPageFrame title={page.title} html={html} theme={theme} full /> : null}
+            {full ? (
+              <PublishedPageFrame
+                title={page.title}
+                html={html}
+                theme={theme}
+                full
+                onPicture={onOpenImage}
+              />
+            ) : null}
           </div>
         </DialogPopup>
       </Dialog>
