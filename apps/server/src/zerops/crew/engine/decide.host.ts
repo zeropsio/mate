@@ -5,12 +5,17 @@
  */
 import { CHECKED_STATES } from "../crewMachines.ts";
 import { taskAssignment } from "./command.ts";
+import { appForReviewCard } from "./cards.ts";
 import {
+  appMoving,
   copyBusy,
   hostFrozen,
+  isFree,
   isWorking,
   membersInOrder,
   openTaskOf,
+  opensApp,
+  reviewedWorkOf,
   runningRun,
   tasksInOrder,
   DEFAULT_CREW_TIMING,
@@ -20,8 +25,14 @@ import {
   type MemberRecord,
   type TaskRecord,
 } from "./state.ts";
-import { type Builder, userOf, crewAs, laneEnvironmentOf } from "./decide.step.ts";
-import { STOPPED_MIDWAY, deliver } from "./decide.turns.ts";
+import {
+  type Builder,
+  userOf,
+  crewAs,
+  laneEnvironmentOf,
+  dispatchPrincipal,
+} from "./decide.step.ts";
+import { STOPPED_MIDWAY, continueTask, deliver } from "./decide.turns.ts";
 import { mergeIn } from "./decide.land.ts";
 import { renewLeadWakes } from "./decide.run.ts";
 import { advanceMember } from "./decide.advance.ts";
@@ -200,6 +211,33 @@ export const runApp = (b: Builder, member: MemberRecord, command: string): void 
     member.handle,
     { handle: member.handle },
   );
+};
+
+/**
+ * Whether a reader's review may start, as far as the app it opens goes. A review opens its
+ * builder's app, which no one but the crew can get going, so the crew does once per attempt under
+ * review before the review starts: the builder's run command runs, or without one the builder
+ * gets a turn to start it. The review starts once the app answers or that one try has ended.
+ */
+export const appReadyForReview = (b: Builder, review: TaskRecord): boolean => {
+  const reviewed = reviewedWorkOf(b.state, review);
+  if (reviewed === undefined || !opensApp(reviewed.owner)) return true;
+  const { task, owner } = reviewed;
+  // What its last turn's end, or the crew's start of it, reads of the app is still on its way.
+  if (appMoving(b.state, owner.handle) || !isFree(b.state, owner.handle)) return false;
+  if (owner.app === "running" || task.appAskedAttempt === task.counters.attempt) return true;
+  if (hostFrozen(b.state, owner.host)) return false;
+  b.emit({
+    _tag: "TaskUpdated",
+    taskId: task.id,
+    set: { appAskedAttempt: task.counters.attempt },
+  });
+  if (owner.runCommand !== null) runApp(b, owner, owner.runCommand);
+  else {
+    const as = dispatchPrincipal(b.state, task);
+    continueTask(b, b.task(task.id), as, appForReviewCard(task, review.owner), "message");
+  }
+  return false;
 };
 
 export const loginsChanged = (b: Builder, logins: ReadonlyArray<string>): void => {

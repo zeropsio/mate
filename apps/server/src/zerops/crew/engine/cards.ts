@@ -58,6 +58,8 @@ export interface ReviewedWork {
   readonly owner: string;
   /** The writer runs its app on a crew port (`opensApp`). */
   readonly opens: boolean;
+  /** That app answered as the review started; the crew tried to get it going if it did not. */
+  readonly answers: boolean;
   /** Where a browser reaches that app inside the project (`appAddressOf`). */
   readonly app: string | null;
 }
@@ -65,13 +67,20 @@ export interface ReviewedWork {
 const reviewLines = (work: ReviewedWork): ReadonlyArray<string> => [
   `You review #${work.number} ${work.title}, @${work.owner}'s work: read its changes with ` +
     `crew_diff (handle ${work.owner}), then give your verdict on #${work.number} with crew_review.`,
-  ...(work.opens
-    ? [
-        `@${work.owner} runs its own app from its copy while it works: open its pages with ` +
-          `crew_open_app (handle ${work.owner})` +
-          (work.app === null ? "." : `, or at ${work.app} with zerops_browser where you have it.`),
-      ]
-    : []),
+  ...(!work.opens
+    ? []
+    : work.answers
+      ? [
+          `@${work.owner} runs its own app from its copy while it works: open its pages with ` +
+            `crew_open_app (handle ${work.owner})` +
+            (work.app === null
+              ? "."
+              : `, or at ${work.app} with zerops_browser where you have it.`),
+        ]
+      : [
+          `@${work.owner}'s app did not start on its crew port: judge #${work.number} from its ` +
+            "changes and its report, and name in your verdict what you could not open.",
+        ]),
 ];
 
 export const taskCard = (
@@ -95,6 +104,22 @@ export const taskCard = (
       doneWhen: doneWhen === "" ? null : doneWhen,
       ...(reviews === undefined ? {} : { links: [{ kind: "crewmate", handle: reviews.owner }] }),
     }),
+  };
+};
+
+/**
+ * A builder's turn to start its app for the reader whose review opens it: the piece stays built,
+ * and the review starts once this turn ends.
+ */
+export const appForReviewCard = (task: TaskRecord, reader: string): SentCard => {
+  const why =
+    `@${reader} reviews #${task.number} in your app, and nothing answers on your crew port. ` +
+    "Start it from your copy in the background, listening on 0.0.0.0:$CREW_PORT, and leave it " +
+    "running; the review starts when this turn ends. If it needs a change to start, make it and " +
+    "report done again.";
+  return {
+    text: lines(`#${task.number} ${task.title} · run your app for @${reader}'s review`, [why]),
+    card: taskCardOf(task, "message", why, { links: [{ kind: "crewmate", handle: reader }] }),
   };
 };
 

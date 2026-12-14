@@ -1434,6 +1434,7 @@ it("CD86: A reader opens only the app of the writer whose task its own task revi
   newTask(w, "ada", "Menu");
   w.start("ada");
   finish(w, "ada");
+  w.settle("crew.app.probe", "ada", { state: "running" });
   const reviewer = { handle: "reviewer", kind: "reader" } as const;
   const early = appToOpen(w.state, reviewer, "ada");
   reviewPlanned(w, "#1");
@@ -3648,6 +3649,62 @@ it("CD-REVIEWAFTER: A review the lead planned to come after the piece it reviews
     "review",
     true,
     "task",
+  ]);
+});
+
+/**
+ * A builder on a crew port whose #1 is in review, no app read on that port at its turn's end, and
+ * a reader's #2 that reviews it, accepted.
+ */
+const reviewOfStoppedApp = (run?: string) => {
+  const w = new CrewWorld();
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "apply" },
+    door: { refusal: null },
+    home: home(lead(), writer("backend", run === undefined ? {} : { run }), reader("reviewer")),
+    hosts: { appdev: { crewPorts: [3001], integration: null } },
+  });
+  w.quiet();
+  w.settleAll("crew.lane.create", () => true, { _tag: "ready" });
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "Catalogue");
+  w.start("backend");
+  finish(w, "backend");
+  w.settle("crew.app.probe", "backend", { state: "stopped" });
+  reviewPlanned(w, "#1");
+  return w;
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.host.ts | if (appMoving(b.state, owner.handle) || !isFree(b.state, owner.handle)) return false; → if (appMoving(b.state, owner.handle)) return false;
+it("CD-REVIEWASKS: A review of a piece whose builder's app does not answer and that has no run command waits while its builder gets one turn to start that app, and starts once that turn ends and the app was read again; breaks: the reviewer finds nothing on the crew port and asks the person, who cannot start a crewmate's app", () => {
+  const w = reviewOfStoppedApp();
+  const asked = [w.turns("backend").at(-1), w.turns("reviewer").length];
+  w.run("backend");
+  const whileItRuns = w.turns("reviewer").length;
+  w.end("backend");
+  w.checkpoint("backend");
+  w.settle("crew.app.probe", "backend", { state: "running" });
+  expect([...asked, whileItRuns, w.turns("reviewer"), w.turns("backend").length]).toEqual([
+    "message",
+    0,
+    0,
+    ["task"],
+    2,
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.host.ts | if (owner.runCommand !== null) runApp(b, owner, owner.runCommand); → if (owner.runCommand === "") runApp(b, owner, owner.runCommand);
+it("CD-REVIEWRUNS: A review of a piece whose builder's app does not answer starts that app by its builder's run command, without a turn of its builder, and starts once the app's start ended; breaks: the crew spends a builder's turn on what its run command does, or the reviewer opens a port nothing answers on", () => {
+  const w = reviewOfStoppedApp("npm run dev");
+  const started = [w.pending("crew.app.run", "backend")?.payload.kind, w.turns("reviewer").length];
+  w.settleAll("crew.app.run", () => true, { state: "running" });
+  expect([...started, w.turns("reviewer"), w.turns("backend").length]).toEqual([
+    "crew.app.run",
+    0,
+    ["task"],
+    1,
   ]);
 });
 

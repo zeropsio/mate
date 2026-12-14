@@ -30,13 +30,14 @@ import {
   shareLandings,
 } from "./decide.run.ts";
 import { claimTurn } from "./decide.claims.ts";
+import { appReadyForReview } from "./decide.host.ts";
 
 /**
  * Starts the crewmate's oldest queued task whose dependencies wait for nothing more
  * (`dependencyWait`), when it is free: a press names its own task, which then starts as the
  * presser; every other starts as the running run's starter, or without a run as its creator. The
- * lead's plan starts only in a running run, and a start admission refused waits for *Try again* or
- * a sign-in.
+ * lead's plan starts only in a running run, a review once the app it opens had its try
+ * (`appReadyForReview`), and a start admission refused waits for *Try again* or a sign-in.
  */
 export const pump = (
   b: Builder,
@@ -66,6 +67,7 @@ export const pump = (
   );
   const next = startable.find((task) => task.id === own?.taskId) ?? startable[0];
   if (next === undefined || draftHold(b, member, "start") !== undefined) return;
+  if (!appReadyForReview(b, next)) return;
   const ownCall = own !== undefined && own.taskId === next.id;
   startTask(b, next, ownCall ? own.principal : dispatchPrincipal(b.state, next), ownCall);
 };

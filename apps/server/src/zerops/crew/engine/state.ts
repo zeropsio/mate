@@ -292,6 +292,8 @@ export interface TaskRecord {
   readonly landAs: Principal | null;
   /** The attempt its run's one nudge went to. */
   readonly nudgedAttempt: number | null;
+  /** The attempt whose app the crew ran, or asked its builder to run, for a reader's review. */
+  readonly appAskedAttempt?: number;
   /** The attempt whose landing already took its one retry after a missing object. */
   readonly landRetriedAttempt: number | null;
   /** A turn end waits for its checkpoint before the task moves. */
@@ -858,6 +860,16 @@ export const appAddressOf = (member: MemberRecord): string | null => {
   const host = member.pool === null ? member.host : member.container;
   return !host || member.crewPort === null ? null : `http://${host}:${member.crewPort}`;
 };
+
+/** What runs on a writer's crew port is being started, stopped or read: its `app` may be stale. */
+export const appMoving = (state: CrewState, handle: string): boolean =>
+  Object.values(state.effects).some(
+    (effect) =>
+      effect.handle === handle &&
+      (effect.kind === "crew.app.run" ||
+        effect.kind === "crew.app.stop" ||
+        effect.kind === "crew.app.probe"),
+  );
 
 /** The writer's task a reader's task reviews, and that writer. */
 export const reviewedWorkOf = (

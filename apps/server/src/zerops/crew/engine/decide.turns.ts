@@ -400,6 +400,7 @@ export const startTask = (
           title: reviewed.task.title,
           owner: reviewed.owner.handle,
           opens: opensApp(reviewed.owner),
+          answers: reviewed.owner.app === "running",
           app: appAddressOf(reviewed.owner),
         };
   sendTurn(b, member, taskCard(started, null, reviews), principal, "task", task.id, attachments);
