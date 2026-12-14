@@ -1,5 +1,30 @@
 import { expect, it } from "vite-plus/test";
-import { lastPublishedTag, pushOrWaitForRelease } from "./release-mate.ts";
+import { lastPublishedTag, manifestOf, pushOrWaitForRelease } from "./release-mate.ts";
+
+// witness: scripts/release-mate.ts | const asset = release.assets?.find((entry) => entry.of === undefined); → const asset = release.assets?.at(-1);
+it("GA-RELEASE-JSON: a release is verified by its release.json's version and unpacked asset, never a packed one; breaks: the cutter checks the zstd copy's sha256 against SHA256SUMS and waits 45 minutes for a release that is published", () => {
+  const raw = JSON.stringify({
+    schema: 1,
+    component: "mate",
+    version: "0.16.700",
+    assets: [
+      { name: "mate-0.16.700-linux-amd64.tgz", size: 10, sha256: "a".repeat(64) },
+      {
+        name: "mate-0.16.700-linux-amd64.tgz.zst",
+        size: 8,
+        sha256: "b".repeat(64),
+        of: "mate-0.16.700-linux-amd64.tgz",
+        encoding: "zstd",
+      },
+    ],
+  });
+  expect(manifestOf(raw)).toEqual({
+    version: "0.16.700",
+    asset: "mate-0.16.700-linux-amd64.tgz",
+    sha256: "a".repeat(64),
+  });
+  expect(manifestOf("{}")).toEqual({ version: undefined, asset: undefined, sha256: undefined });
+});
 
 // witness: scripts/release-mate.ts | .filter((release) => !release.draft && !release.prerelease) → .filter(() => true)
 it("GA-ONE-PAGE: the last release is the highest published version of one page, newest first", () => {

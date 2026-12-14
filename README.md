@@ -49,9 +49,9 @@ work on.
 ## Releases
 
 Server releases are published on [GitHub](https://github.com/zeropsio/mate/releases). Each carries
-the `zerops-mate` server tarball, its `SHA256SUMS` and `stable.json`, the manifest zcp reads to
-choose the version to run. Installing the tarball links the executable as `mate`. Zerops users do
-not install it themselves: zcp owns the installation. The hosted web client is released by
+the self-contained server artifact `mate-<version>-linux-amd64.tgz`, its `release.json` (what the
+release loader in each container and HQ read), `SHA256SUMS` and `server-inputs.json`. Zerops users
+do not install it themselves: the release loader owns the installation. The hosted web client is released by
 `web-v*` tags.
 
 Nothing is published to npm under the `zerops-mate` name, and no desktop or mobile client is

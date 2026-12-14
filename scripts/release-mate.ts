@@ -4,7 +4,7 @@
  * Cuts a mate release from a pinned green main SHA. In a throwaway worktree it bumps the three
  * package versions, commits `chore(release): mate X.Y.Z` naming what was merged since the last
  * release, pushes only that tag, then waits for CI and bundle verification before
- * `releases/latest/download/stable.json` serves the new version with the checksum the release's
+ * `releases/latest/download/release.json` serves the new version with the checksum the release's
  * `SHA256SUMS` lists. A source that changed no input of the server artifact since the last release
  * prints `nothing to release` and cuts nothing. A `v*` tag on origin at the source or its version
  * bump prevents a second tag. A release run waits for that tag's publication, even when another
@@ -202,22 +202,42 @@ export async function pushOrWaitForRelease(
 const withoutVersion = (repo: string, ref: string, path: string) =>
   git(repo, "show", `${ref}:${path}`).replace(/"version": "[^"]*"/, "");
 
+/** The asset listing the repository paths a release's server artifact was built from (scripts/write-server-inputs.ts). */
+const SERVER_INPUTS = "server-inputs.json";
+
+/**
+ * The repository paths the published release `tag`'s server artifact was built from: its
+ * server-inputs.json, or for a release published before that asset (with the npm tarball) the
+ * tarball's own sourcemaps. The loader artifact keeps no sourcemaps.
+ */
+const publishedInputs = (repo: string, tag: string, dir: string): ReadonlyArray<string> => {
+  let listed: string | undefined;
+  try {
+    listed = releaseAsset(repo, tag, SERVER_INPUTS);
+  } catch {
+    listed = undefined;
+  }
+  if (listed !== undefined) return JSON.parse(listed) as ReadonlyArray<string>;
+  NodeChildProcess.execFileSync(
+    GH,
+    ["release", "download", tag, "-R", REPOSITORY, "-p", "zerops-mate-*.tgz", "-D", dir],
+    { cwd: repo, stdio: ["ignore", "pipe", "pipe"] },
+  );
+  const tarball = NodeFS.readdirSync(dir).find((name) => name.endsWith(".tgz"));
+  if (tarball === undefined)
+    throw new Error(`${tag} carries neither ${SERVER_INPUTS} nor the npm tarball`);
+  NodeChildProcess.execFileSync("tar", ["-xzf", NodePath.join(dir, tarball), "-C", dir]);
+  return serverArtifactInputs(NodePath.join(dir, "package", "dist"));
+};
+
 /**
  * The server artifact inputs that changed from `from` to `to`, where `from` is the source of the
- * published release `tag`: what that artifact was built from is read from its own sourcemaps.
+ * published release `tag`: what that artifact was built from is what the release lists.
  */
 const serverChangesSince = (repo: string, tag: string, from: string, to: string) => {
   const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "mate-release-inputs-"));
   try {
-    const { asset } = JSON.parse(releaseAsset(repo, tag, "stable.json")) as Manifest;
-    if (asset === undefined) throw new Error(`${tag}'s stable.json names no asset`);
-    NodeChildProcess.execFileSync(
-      GH,
-      ["release", "download", tag, "-R", REPOSITORY, "-p", asset, "-D", dir],
-      { cwd: repo, stdio: ["ignore", "pipe", "pipe"] },
-    );
-    NodeChildProcess.execFileSync("tar", ["-xzf", NodePath.join(dir, asset), "-C", dir]);
-    const inputs = serverArtifactInputs(NodePath.join(dir, "package", "dist"));
+    const inputs = publishedInputs(repo, tag, dir);
     // git matches the inputs: a literal pathspec naming a directory matches everything below it,
     // so the read is bounded by the inputs, not by everything the range touched.
     const changed = git(
@@ -249,6 +269,20 @@ interface Manifest {
   readonly asset?: string;
   readonly sha256?: string;
 }
+
+/** release.json's version and its unpacked asset (the loader's release metadata, C8). */
+export const manifestOf = (raw: string): Manifest => {
+  const release = JSON.parse(raw) as {
+    readonly version?: string;
+    readonly assets?: ReadonlyArray<{
+      readonly name?: string;
+      readonly sha256?: string;
+      readonly of?: string;
+    }>;
+  };
+  const asset = release.assets?.find((entry) => entry.of === undefined);
+  return { version: release.version, asset: asset?.name, sha256: asset?.sha256 };
+};
 
 interface ReleaseWorkflowRun extends WorkflowRun {
   readonly conclusion: string | null;
@@ -302,9 +336,7 @@ async function waitForManifest(
           "{tag_name, draft, prerelease}",
         );
         if (published.tag_name === tag && !published.draft && !published.prerelease) {
-          manifest = JSON.parse(
-            releaseAsset(repo, newest ? undefined : tag, "stable.json"),
-          ) as Manifest;
+          manifest = manifestOf(releaseAsset(repo, newest ? undefined : tag, "release.json"));
         }
       } catch {
         manifest = undefined;
@@ -322,7 +354,7 @@ async function waitForManifest(
         ?.split(/\s+/)[0];
       if (listed === undefined || listed !== manifest.sha256) {
         throw new Error(
-          `stable.json's sha256 ${manifest.sha256} is not the ${listed} SHA256SUMS lists`,
+          `release.json's sha256 ${manifest.sha256} is not the ${listed} SHA256SUMS lists`,
         );
       }
       return;
@@ -330,7 +362,7 @@ async function waitForManifest(
     await new Promise((resolve) => setTimeout(resolve, 15_000));
   }
   throw new Error(
-    `stable.json did not serve ${version} in 45 minutes: ${retried?.html_url ?? `https://github.com/${REPOSITORY}/actions`}${retried ? `; retry requested after attempt ${retried.run_attempt}: ${retried.conclusion}` : ""}`,
+    `release.json did not serve ${version} in 45 minutes: ${retried?.html_url ?? `https://github.com/${REPOSITORY}/actions`}${retried ? `; retry requested after attempt ${retried.run_attempt}: ${retried.conclusion}` : ""}`,
   );
 }
 
@@ -512,7 +544,7 @@ async function main(args: ReadonlySet<string>): Promise<void> {
         },
         (tag) => waitForManifest(repo, tag),
       );
-      console.log(`released: ${release.tag} serves stable.json with its SHA256SUMS checksum`);
+      console.log(`released: ${release.tag} serves release.json with its SHA256SUMS checksum`);
     } finally {
       const modules = NodePath.join(tree, "node_modules");
       if (NodeFS.existsSync(modules)) NodeFS.unlinkSync(modules);

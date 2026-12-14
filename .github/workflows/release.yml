@@ -268,8 +268,8 @@ jobs:
 
       # The release loader installs this artifact (design sections 8 and 21, C8, C11): package/ with its
       # dependency closure, extracted and renamed, never npm; the script proves it runs with npm out of
-      # reach (K8). The npm tarball and stable.json stay beside it for Mates not yet crossed to the
-      # loader; their cut is named in docs when the fleet has crossed.
+      # reach (K8). The npm tarball it is built from is not published, nor stable.json: they were the
+      # channel of zcp's old updater, and since the cut no Mate that has not crossed may take a release.
       - name: Build self-contained loader artifact
         id: artifact
         env:
@@ -280,6 +280,14 @@ jobs:
           echo "path=$(sed -n 's/^artifact=//p' "$RUNNER_TEMP/artifact.log")" >> "$GITHUB_OUTPUT"
           echo "schema=$(node apps/server/scripts/mateArtifact.ts schema)" >> "$GITHUB_OUTPUT"
 
+      # What the server artifact was built from, read off the tarball's sourcemaps (the artifact keeps
+      # none): the next release's cutter reads what changed since this one from it.
+      - name: Write server inputs
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          node scripts/write-server-inputs.ts "$TARBALL" "$(dirname "$TARBALL")/server-inputs.json"
+
       - name: Write checksum
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
@@ -287,7 +295,7 @@ jobs:
         run: |
           release_dir="$(dirname "$TARBALL")"
           cd "$release_dir"
-          sha256sum "$(basename "$TARBALL")" "$(basename "$ARTIFACT")" > SHA256SUMS
+          sha256sum "$(basename "$ARTIFACT")" server-inputs.json > SHA256SUMS
           cat SHA256SUMS
 
       # The loader's release.json (C8), written by the loader repository's mate-release (downloaded by its
@@ -325,27 +333,6 @@ jobs:
             > "$(dirname "$ARTIFACT")/release.json"
           cat "$(dirname "$ARTIFACT")/release.json"
 
-      - name: Write stable.json
-        env:
-          TARBALL: ${{ steps.pack.outputs.tarball }}
-          TARBALL_NAME: ${{ steps.pack.outputs.tarball_name }}
-          APP_VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          release_dir="$(dirname "$TARBALL")"
-          sha256="$(cd "$release_dir" && sha256sum "$TARBALL_NAME" | cut -d ' ' -f1)"
-          size="$(stat -c%s "$TARBALL" 2>/dev/null || stat -f%z "$TARBALL")"
-          published_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          node apps/server/scripts/releaseManifestAsset.ts \
-            --version "$APP_VERSION" \
-            --asset "$TARBALL_NAME" \
-            --repository "$GITHUB_REPOSITORY" \
-            --tag "v$APP_VERSION" \
-            --sha256 "$sha256" \
-            --size "$size" \
-            --published-at "$published_at" \
-            --out "$release_dir/stable.json"
-          cat "$release_dir/stable.json"
-
       - name: Verify serve --help advertises contract 2
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
@@ -372,10 +359,9 @@ jobs:
         with:
           name: mate-release-${{ steps.version.outputs.version }}
           path: |
-            ${{ steps.pack.outputs.tarball }}
             ${{ steps.artifact.outputs.path }}
             ${{ runner.temp }}/release-assets/SHA256SUMS
-            ${{ runner.temp }}/release-assets/stable.json
+            ${{ runner.temp }}/release-assets/server-inputs.json
             ${{ runner.temp }}/release-assets/release.json
           if-no-files-found: error
           retention-days: 1

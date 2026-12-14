@@ -108,9 +108,11 @@ How mate reaches users. Each step names the file that owns its detail.
 - **Mate server release.** `node scripts/release-mate.ts` (`--minor` when the client's compatibility
   floor rises, `--dry-run` prints the plan). It calls GitHub through `gh`; set `MATE_GH` to use a
   wrapper that holds the release token instead. zcp installs the latest stable release in containers by itself.
-  Each release carries the server twice. The npm tarball with `stable.json` is what today's zcp
-  updater installs. The self-contained loader artifact with `release.json` is what a crossed
-  container's release loader installs and what HQ takes into its catalog. A release push fails
+  Each release carries the self-contained loader artifact with `release.json`: what a crossed
+  container's release loader installs and what HQ takes into its catalog. The npm tarball and
+  `stable.json` (zcp's old updater's channel) are no longer published, so a container that has not
+  crossed keeps its Mate until its zcp crosses it. `server-inputs.json` lists what the artifact was
+  built from, for the next release's `nothing to release` check. A release push fails
   without the repository variables `MATE_RELEASE_TOOL_URL` and `MATE_RELEASE_TOOL_SHA256`, which name
   the loader repository's `mate-release` that writes `release.json` (`MATE_ZCP_FLOOR` optionally
   gives its zcp floor). What brings each container to the loader, and what its person sees, is in
@@ -132,13 +134,6 @@ How mate reaches users. Each step names the file that owns its detail.
   A run that may cut a release holds `<git common dir>/mate-release.lock` until it ends; a second
   run from the same clone or one of its worktrees prints `another release holds <path>; nothing cut`
   and exits 1. Between clones or machines the tag push decides which tag is verified.
-- **Install check against a staged release.** Before promoting a release, run zcp's live seam case on
-  an e2e container that has Mate enabled (`make e2e-deploy` in zeropsio/zcp, `ZCP_HOST` names the
-  service): `ZCP_E2E_MATE_RELEASE=https://github.com/zeropsio/mate/releases/download/v<version>/stable.json
-  /var/www/e2e-test -test.run TestMateInstall_Release_Serves -test.v -test.timeout 600s`. It installs
-  that release through download → SHA-256 → install and waits for `mate serve` to be ready. Red
-  means the release does not install or its `serve` rejects the launch argv or environment: do not
-  promote it. The release stays installed on that container either way.
 - **Unreleased server build in a running container.** `eval/scripts/mate-dev-push.sh {zcp|mate|all}`
   in a `zeropsio/zcp` checkout; `MATE_REPO` names this checkout when it is not at the script's
   default. It needs the project VPN and an explicit `EVAL_REMOTE_HOST`.
