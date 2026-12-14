@@ -42,7 +42,6 @@ export function useTimelineGrowth({
     endFollowRef,
     outerFoldsRef,
     followEnd,
-    placeFolds,
     followingEndRef,
     previousContentInsetEndAdjustmentRef,
     remeasurePositionRef,
@@ -178,23 +177,20 @@ export function useTimelineGrowth({
         previousSize: info.previous,
       });
       remeasurePositionRef.current?.();
-      placeFolds();
       if (!followingEndRef.current) return;
       endFollowRef.current?.observe();
       holdAnswer();
       queueMicrotask(() => {
-        placeFolds();
         holdAnswer();
         followEnd(grew);
       });
       if (endRepinFrameRef.current !== null) return;
       endRepinFrameRef.current = requestAnimationFrame(() => {
         endRepinFrameRef.current = null;
-        placeFolds();
         followEnd();
       });
     },
-    [arrivedRows, followEnd, holdAnswer, insertedHistory, placeFolds],
+    [arrivedRows, followEnd, holdAnswer, insertedHistory],
   );
   return { rowOrder, onItemSizeChanged };
 }

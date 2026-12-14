@@ -1416,7 +1416,7 @@ diff --git a/react.js b/react.js
 index 914d2dafaafa001c9ab6791a0a0581659295e333..915d3788c73f9108e30384713723f23e7debf91d 100644
 --- a/react.js
 +++ b/react.js
-@@ -1687,7 +1687,10 @@
+@@ -1687,7 +1687,10 @@ function prepareMVCP(ctx, dataChanged) {
      } else if (scrollTarget !== void 0) {
        targetId = getId(state, scrollTarget);
      } else if (idsInView.length > 0 && state.didContainersLayout && !dataChanged) {
@@ -1428,7 +1428,7 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..915d3788c73f9108e30384713723f23e
      }
      if (dataChanged && idsInView.length > 0 && state.didContainersLayout) {
        for (let i = 0; i < idsInView.length; i++) {
-@@ -4690,9 +4693,13 @@
+@@ -4690,9 +4693,13 @@ function maybeUpdateAnchoredEndSpace(ctx) {
        let contentBelowAnchor = 0;
        let hasUnknownTailSize = false;
        for (let index = anchorIndex; index < data.length; index++) {
@@ -1444,7 +1444,7 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..915d3788c73f9108e30384713723f23e
            hasUnknownTailSize = true;
          }
          if (effectiveSize !== null && effectiveSize !== void 0 && effectiveSize > 0) {
-@@ -4702,7 +4709,8 @@
+@@ -4702,7 +4709,8 @@ function maybeUpdateAnchoredEndSpace(ctx) {
        contentBelowAnchor = Math.max(0, contentBelowAnchor - ctx.scrollAxisGap);
        contentBelowAnchor += (ctx.values.get("footerSize") || 0) + getStylePaddingEnd(state.props);
        isReady = !hasUnknownTailSize;
@@ -1454,7 +1454,7 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..915d3788c73f9108e30384713723f23e
      } else if (anchorIndex >= 0) {
        isReady = false;
      }
-@@ -4722,6 +4730,12 @@
+@@ -4722,6 +4730,12 @@ function maybeUpdateAnchoredEndSpace(ctx) {
        updateScroll(ctx, state.scroll, true, { markHasScrolled: false });
      }
      (_b = anchoredEndSpace == null ? void 0 : anchoredEndSpace.onReady) == null ? void 0 : _b.call(anchoredEndSpace, { anchorIndex: nextAnchorIndex, anchorKey: nextAnchorKey, size: nextSize });
@@ -1467,7 +1467,7 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..915d3788c73f9108e30384713723f23e
    }
    return nextSize;
  }
-@@ -4922,7 +4936,9 @@
+@@ -4922,7 +4936,9 @@ function updateOneItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
    const prevSize = getItemSize(ctx, itemKey, index, itemData, void 0, void 0, void 0, resolvedItemSize);
    const rawSize = horizontal ? sizeObj.width : sizeObj.height;
    const prevSizeKnown = sizesKnown.get(itemKey);
@@ -1478,7 +1478,18 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..915d3788c73f9108e30384713723f23e
    sizesKnown.set(itemKey, size);
    if (fixedItemSize === void 0 && size > 0) {
      itemType != null ? itemType : itemType = getItemType ? (_b = getItemType(itemData, index)) != null ? _b : "" : "";
-@@ -6446,8 +6462,8 @@
+@@ -5410,7 +5426,9 @@ function processContainerLayout({ containerId, ctx, rectangle, ref, state }) {
+       size: layout
+     });
+   };
+-  const shouldDeferWebShrinkLayoutUpdate = !isInMVCPActiveMode(listState) && previousSize !== void 0 && size + 1 < previousSize;
++  // T3 Code: a row's shrink is placed in the frame it is measured, as its growth is: deferred a
++  // frame, every row under it stood a shrink lower than the row's foot for that frame.
++  const shouldDeferWebShrinkLayoutUpdate = false;
+   if (shouldDeferWebShrinkLayoutUpdate) {
+     scheduleWebShrinkMeasurement(state, () => {
+       var _a4;
+@@ -6446,8 +6464,8 @@ function ScrollAdjust() {
                window.getComputedStyle(contentNode)[axis.paddingEndProp]
              );
              const temporaryPaddingEnd = `${(currentPaddingEnd || 0) + pad}px`;
@@ -1488,7 +1499,7 @@ index 914d2dafaafa001c9ab6791a0a0581659295e333..915d3788c73f9108e30384713723f23e
              void contentNode.offsetHeight;
              scrollBy();
              if (resetPaddingRafRef.current !== void 0) {
-@@ -7011,7 +7027,12 @@
+@@ -7011,7 +7029,12 @@ function onScroll(ctx, event) {
    state.lastNativeScrollTime = Date.now();
    if (state.scrollingTo && state.scrollingTo.offset >= newScroll) {
      const maxOffset = clampScrollOffset(ctx, newScroll, state.scrollingTo);
@@ -1506,7 +1517,7 @@ diff --git a/react.mjs b/react.mjs
 index 95465f2ab89ce41a10553f58af83618f7310e83c..7205e53753260fda5ebd70d22b6689f5bdd7ef0f 100644
 --- a/react.mjs
 +++ b/react.mjs
-@@ -1666,7 +1666,10 @@
+@@ -1666,7 +1666,10 @@ function prepareMVCP(ctx, dataChanged) {
      } else if (scrollTarget !== void 0) {
        targetId = getId(state, scrollTarget);
      } else if (idsInView.length > 0 && state.didContainersLayout && !dataChanged) {
@@ -1518,7 +1529,7 @@ index 95465f2ab89ce41a10553f58af83618f7310e83c..7205e53753260fda5ebd70d22b6689f5
      }
      if (dataChanged && idsInView.length > 0 && state.didContainersLayout) {
        for (let i = 0; i < idsInView.length; i++) {
-@@ -4669,9 +4672,13 @@
+@@ -4669,9 +4672,13 @@ function maybeUpdateAnchoredEndSpace(ctx) {
        let contentBelowAnchor = 0;
        let hasUnknownTailSize = false;
        for (let index = anchorIndex; index < data.length; index++) {
@@ -1534,7 +1545,7 @@ index 95465f2ab89ce41a10553f58af83618f7310e83c..7205e53753260fda5ebd70d22b6689f5
            hasUnknownTailSize = true;
          }
          if (effectiveSize !== null && effectiveSize !== void 0 && effectiveSize > 0) {
-@@ -4681,7 +4688,8 @@
+@@ -4681,7 +4688,8 @@ function maybeUpdateAnchoredEndSpace(ctx) {
        contentBelowAnchor = Math.max(0, contentBelowAnchor - ctx.scrollAxisGap);
        contentBelowAnchor += (ctx.values.get("footerSize") || 0) + getStylePaddingEnd(state.props);
        isReady = !hasUnknownTailSize;
@@ -1544,7 +1555,7 @@ index 95465f2ab89ce41a10553f58af83618f7310e83c..7205e53753260fda5ebd70d22b6689f5
      } else if (anchorIndex >= 0) {
        isReady = false;
      }
-@@ -4701,6 +4709,12 @@
+@@ -4701,6 +4709,12 @@ function maybeUpdateAnchoredEndSpace(ctx) {
        updateScroll(ctx, state.scroll, true, { markHasScrolled: false });
      }
      (_b = anchoredEndSpace == null ? void 0 : anchoredEndSpace.onReady) == null ? void 0 : _b.call(anchoredEndSpace, { anchorIndex: nextAnchorIndex, anchorKey: nextAnchorKey, size: nextSize });
@@ -1557,7 +1568,7 @@ index 95465f2ab89ce41a10553f58af83618f7310e83c..7205e53753260fda5ebd70d22b6689f5
    }
    return nextSize;
  }
-@@ -4901,7 +4915,9 @@
+@@ -4901,7 +4915,9 @@ function updateOneItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
    const prevSize = getItemSize(ctx, itemKey, index, itemData, void 0, void 0, void 0, resolvedItemSize);
    const rawSize = horizontal ? sizeObj.width : sizeObj.height;
    const prevSizeKnown = sizesKnown.get(itemKey);
@@ -1568,7 +1579,18 @@ index 95465f2ab89ce41a10553f58af83618f7310e83c..7205e53753260fda5ebd70d22b6689f5
    sizesKnown.set(itemKey, size);
    if (fixedItemSize === void 0 && size > 0) {
      itemType != null ? itemType : itemType = getItemType ? (_b = getItemType(itemData, index)) != null ? _b : "" : "";
-@@ -6425,8 +6441,8 @@
+@@ -5389,7 +5405,9 @@ function processContainerLayout({ containerId, ctx, rectangle, ref, state }) {
+       size: layout
+     });
+   };
+-  const shouldDeferWebShrinkLayoutUpdate = !isInMVCPActiveMode(listState) && previousSize !== void 0 && size + 1 < previousSize;
++  // T3 Code: a row's shrink is placed in the frame it is measured, as its growth is: deferred a
++  // frame, every row under it stood a shrink lower than the row's foot for that frame.
++  const shouldDeferWebShrinkLayoutUpdate = false;
+   if (shouldDeferWebShrinkLayoutUpdate) {
+     scheduleWebShrinkMeasurement(state, () => {
+       var _a4;
+@@ -6425,8 +6443,8 @@ function ScrollAdjust() {
                window.getComputedStyle(contentNode)[axis.paddingEndProp]
              );
              const temporaryPaddingEnd = `${(currentPaddingEnd || 0) + pad}px`;
@@ -1578,7 +1600,7 @@ index 95465f2ab89ce41a10553f58af83618f7310e83c..7205e53753260fda5ebd70d22b6689f5
              void contentNode.offsetHeight;
              scrollBy();
              if (resetPaddingRafRef.current !== void 0) {
-@@ -6990,7 +7006,12 @@
+@@ -6990,7 +7008,12 @@ function onScroll(ctx, event) {
    state.lastNativeScrollTime = Date.now();
    if (state.scrollingTo && state.scrollingTo.offset >= newScroll) {
      const maxOffset = clampScrollOffset(ctx, newScroll, state.scrollingTo);

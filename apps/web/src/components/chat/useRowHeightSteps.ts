@@ -1,10 +1,8 @@
 /**
  * A card that is a row of the conversation's list, whose height changes as what it says changes —
  * a fold opening, an answer box leaving, a line joining — takes each change as one eased step a
- * frame, by hand (`stepHeight`): each step waits for the list to have moved its rows for the last
- * one, and the rows the list is about to move ride that step. Left to the layout, the list heard a
- * shrinking card every other frame and its foot bounced (748 → 790 → 746 → 791 px after a plan's
- * Accept), and a card that lost 148 px at once stood over a gap for a frame.
+ * frame, by hand (`stepHeight`); the list places the rows under it, and the end it follows, in the
+ * frame each step takes it. Left to the layout, a card that lost 148 px at once stood over a gap.
  *
  * A change is heard as the page's code makes it (a MutationObserver), before the browser lays the
  * page out: the card shows the height it stood at, and steps from there to its new one. What
@@ -14,13 +12,11 @@
 import { type RefObject, useLayoutEffect } from "react";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { cubicBezier, stepHeight, type CarriedRow } from "./stepHeight";
+import { cubicBezier, stepHeight } from "./stepHeight";
 
 /** How long one change of the card's height takes: the strong ease-out's span for a few lines. */
 const STEP_MS = 240;
 const strongEaseOut = cubicBezier(0.23, 1, 0.32, 1);
-/** Said on the card while it steps: what opens in place leaves its rows to it (`useOpensInPlace`). */
-export const HEIGHT_STEPS_ATTRIBUTE = "data-height-steps";
 /** The card keeps what stands over its edges (a ring, a press's focus) and clips only its foot. */
 const CLIP_FOOT = "inset(-48px -96px 0 -96px)";
 
@@ -49,7 +45,6 @@ export function useRowHeightSteps(boxRef: RefObject<HTMLElement | null>, drawn: 
     const release = (card: HTMLElement, height: number) => {
       card.style.height = "";
       card.style.clipPath = "";
-      box.removeAttribute(HEIGHT_STEPS_ATTRIBUTE);
       stepping = null;
       stood = height;
     };
@@ -74,7 +69,6 @@ export function useRowHeightSteps(boxRef: RefObject<HTMLElement | null>, drawn: 
       }
       const from = stood;
       card.style.clipPath = CLIP_FOOT;
-      box.setAttribute(HEIGHT_STEPS_ATTRIBUTE, "");
       stepping = {
         card,
         to: holds,
@@ -84,7 +78,6 @@ export function useRowHeightSteps(boxRef: RefObject<HTMLElement | null>, drawn: 
           to: holds,
           duration: STEP_MS,
           ease: strongEaseOut,
-          carried: rowsCarried(box),
           done: () => release(card, holds),
         }),
       };
@@ -112,30 +105,4 @@ export function useRowHeightSteps(boxRef: RefObject<HTMLElement | null>, drawn: 
       }
     };
   }, [boxRef, drawn]);
-}
-
-/**
- * The rows the list moves as the card's row changes its height. Following its end, the list
- * re-pins to it: the card's row and every row over it in sight go with the step, and the rows
- * under it stand. Else the list keeps its place: the rows under the card go with its foot.
- */
-function rowsCarried(box: HTMLElement): ReadonlyArray<CarriedRow> | null {
-  const own = box.closest<HTMLElement>("[data-timeline-row-id]");
-  const list = own?.closest<HTMLElement>(".timeline-legend-list") ?? null;
-  if (own == null || list === null) return null;
-  const follows =
-    own.closest("[data-timeline-follows-end]") !== null &&
-    !list.hasAttribute("data-timeline-holds-head");
-  const ownTop = own.getBoundingClientRect().top;
-  const sight = window.innerHeight;
-  const carried: Array<CarriedRow> = [];
-  for (const row of list.querySelectorAll<HTMLElement>("[data-timeline-row-id]")) {
-    if (row !== own && (row.contains(own) || own.contains(row))) continue;
-    const { top, bottom } = row.getBoundingClientRect();
-    if (bottom < 0 || top > sight) continue;
-    const over = row === own || top < ownTop;
-    if (follows) carried.push({ row, direction: over ? 1 : 0 });
-    else if (!over) carried.push({ row, direction: -1 });
-  }
-  return carried;
 }

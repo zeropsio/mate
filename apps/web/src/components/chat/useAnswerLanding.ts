@@ -313,22 +313,6 @@ export function useAnswerLanding({
       const execution = foldTimelineWork({
         ...input,
         viewport: () => listRef.current?.getScrollableNode() ?? null,
-        rows: () => {
-          const viewport = listRef.current?.getScrollableNode();
-          const state = listRef.current?.getState();
-          if (!viewport || !state) return [];
-          // Read mounted holders, including a folding row outside the current buffered range.
-          return [...viewport.querySelectorAll<HTMLElement>("[data-timeline-root]")].flatMap(
-            (root) => {
-              const row = root.parentElement;
-              const key = root.dataset.timelineRoot;
-              const index = key === undefined ? undefined : state.indexByKey(key);
-              return row !== null && index !== undefined
-                ? [{ row, position: state.positionAtIndex(index), size: state.sizeAtIndex(index) }]
-                : [];
-            },
-          );
-        },
         // What the settle brought is still arriving, or the view eases out of the room under the end.
         waits: () =>
           arrivingRef.current ||

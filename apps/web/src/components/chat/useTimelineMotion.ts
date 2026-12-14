@@ -109,9 +109,6 @@ export function useTimelineMotion({
       else endFollowRef.current?.follow(grew);
     }
   }, []);
-  const placeFolds = useCallback(() => {
-    for (const execution of foldExecutionsRef.current) execution.place();
-  }, []);
   return {
     previousContentInsetEndAdjustmentRef,
     followRoomRef,
@@ -125,6 +122,5 @@ export function useTimelineMotion({
     arrivingRef,
     landingRef,
     followEnd,
-    placeFolds,
   };
 }

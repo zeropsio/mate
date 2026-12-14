@@ -746,7 +746,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     rowsHeldKey,
     contentInsetEndAdjustment,
   });
-  const { outerFoldsRef } = motion;
   const { holdAnswer, onTurnLands, onAnswerLands, onFoldWork } = useAnswerLanding({
     listRef,
     motion,
@@ -835,7 +834,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     anchorsOf,
   });
 
-  useOpensInPlace(timelineViewportElement, listRef, outerFoldsRef, onManualNavigation);
+  useOpensInPlace(timelineViewportElement, listRef, onManualNavigation);
 
   const handleScroll = useTimelineScrollReading({
     listRef,

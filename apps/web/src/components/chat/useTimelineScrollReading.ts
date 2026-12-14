@@ -57,7 +57,7 @@ export function useTimelineScrollReading({
   minimapStripMap: Map<string, HTMLSpanElement>;
   setMinimapCurrentIndex: Dispatch<SetStateAction<number | null>>;
 }) {
-  const { placeFolds, followingEndRef, listPlacedRef, followEnd } = motion;
+  const { followingEndRef, listPlacedRef, followEnd } = motion;
   const { personSessionRef, notePersonSession, wheelLatchRef, onPersonInputRef } = person;
   // Where the list stood at the last read: what tells which way it moved since.
   const lastReadingRef = useRef<TimelineScrollReading | null>(null);
@@ -66,7 +66,6 @@ export function useTimelineScrollReading({
     (personScrolling: boolean) => {
       const node = listRef.current?.getScrollableNode();
       const own = node ? takeOwnScroll(node) : undefined;
-      placeFolds();
       const reading = node
         ? {
             scrollTop: node.scrollTop,
@@ -159,7 +158,6 @@ export function useTimelineScrollReading({
       minimapStripMap,
       notePersonSession,
       onIsAtEndChange,
-      placeFolds,
       rememberPosition,
       restoringReadingPosition,
       rows,
