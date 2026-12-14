@@ -363,7 +363,6 @@ export const WEB_STYLESHEETS: ReadonlySet<string> = new Set([
   "apps/web/src/styles/base.css",
   "apps/web/src/styles/document.css",
   "apps/web/src/styles/chat-markdown.css",
-  "apps/web/src/styles/registered-properties.css",
   "apps/web/src/styles/mate-face.css",
   "apps/web/src/styles/run-card.css",
   "apps/web/src/styles/run-shimmer.css",

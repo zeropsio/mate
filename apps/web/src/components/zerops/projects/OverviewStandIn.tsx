@@ -1,6 +1,6 @@
 /**
  * The overview while it is read: its own shape — the title row, the filters' row and the project
- * cards side by side — at the places the page draws them, painted once and replaced by the page
+ * cards one under another — at the places the page draws them, painted once and replaced by the page
  * in one frame. It says no words but its title, which is the page's own and never taken back.
  * The reload's whole path stands in with it (the router, the chat's layout, the door, HQ's member
  * read), so a reload paints this once and then the cards in the same places.
@@ -16,7 +16,7 @@ import { Skeleton } from "../../ui/skeleton";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { InPhoneBar, useInPhoneBar } from "../system/PhoneBar";
 import { Card } from "~/components/ui/card";
-import { CARD_ROOM, FILTERS, RAIL, ROW, ROW_CARD } from "./overviewLayout";
+import { CARD_ROOM, FILTERS, LIST, LIST_CARD } from "./overviewLayout";
 
 /** The title row, as `ZeropsProjectsHeader` stands it: its height is its buttons'. */
 function TitleRow() {
@@ -52,12 +52,12 @@ export function ProjectCardStandIn({
     <div
       aria-busy={label === undefined || unread ? undefined : "true"}
       aria-label={label}
-      className={ROW_CARD}
+      className={LIST_CARD}
       id={id}
       ref={ref}
       role={label === undefined ? undefined : "listitem"}
     >
-      <Card className="min-h-0 w-full" variant="sheet">
+      <Card className="w-full" variant="sheet">
         {unread ? null : <StandInWords />}
       </Card>
     </div>
@@ -85,7 +85,7 @@ function StandInWords() {
 }
 
 /**
- * The cards' rail, as `ProjectCards` lays it out: the same row and card boxes, their words grey —
+ * The cards' list, as `ProjectCards` lays it out: the same list and card boxes, their words grey —
  * as many as this browser's overview drew last.
  */
 export function OverviewCardsStandIn({ count }: { readonly count?: number }) {
@@ -94,12 +94,10 @@ export function OverviewCardsStandIn({ count }: { readonly count?: number }) {
   const cards = count ?? remembered;
   return (
     <Loading label="Your projects">
-      <div className={RAIL}>
-        <div className={ROW} data-overview-stand-in-cards="">
-          {Array.from({ length: cards }, (_, index) => (
-            <ProjectCardStandIn key={index} />
-          ))}
-        </div>
+      <div className={LIST} data-overview-stand-in-cards="">
+        {Array.from({ length: cards }, (_, index) => (
+          <ProjectCardStandIn key={index} />
+        ))}
       </div>
     </Loading>
   );
