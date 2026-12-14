@@ -717,6 +717,89 @@ it("PJ-CREWDRAFT: While a crew's run works in a Draft, the Draft asks the reader
   expect(marked().atWork).toBeUndefined();
 });
 
+// witness: packages/client-runtime/src/data/projections/work/atWork.ts |     if (held.some((snapshot) => snapshot.crewId === run.crew)) continue; →     if (!held.some((snapshot) => snapshot.crewId === run.crew)) continue;
+it("PJ-CREWDIGEST: For a Mate whose crew feed no surface holds, HQ's crew digest tells a crew's run in a Draft: while it names the run, Needs you leaves the Draft out and its mark says the crew is working on it; once it names none, the Draft asks for its Accept again; breaks: the menu and Needs you offer Accept on a Draft another Mate's crew is still landing into", () => {
+  const { store, read, registry } = account();
+  const environmentId = EnvironmentId.make("wren-environment");
+  const seed = (runs?: ReadonlyArray<{ crew: string; name: string; draft: number }>) =>
+    seedHqNavigation(store, orgId, {
+      structure: {
+        apps: [
+          {
+            id: appId,
+            name: "Shop",
+            projects: [{ projectId, name: "Wren", kind: "mate", mate: { face: "wren" } }],
+          },
+        ],
+        ungrouped: [],
+      },
+      mates: {
+        [projectId]: {
+          presence,
+          identity: {
+            environmentId,
+            serverVersion: "0.16.400",
+            signIn: "not-needed",
+            runsWithoutSignIn: false,
+          },
+          crew: {
+            status: "applied",
+            personLands: false,
+            crewmates: [],
+            attention: [],
+            readyTasks: [],
+            ...(runs === undefined ? {} : { runs }),
+          },
+        },
+      },
+      person,
+    });
+  seed();
+  const ask = { kind: "accept", since: at } as const;
+  const draft = (number: number) => ({
+    ...navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.ready),
+    repos: [{ repo: "api", hasHead: true }],
+    mateProjectId: projectId,
+    updatedAt: at,
+  });
+  const shop = readsOfState(store.state()).fact("hqApp", appId);
+  if (shop.kind !== "known") throw new Error("Missing the seeded application");
+  store.dispatch({
+    kind: "delivery",
+    via: "hq-stream",
+    scopes: [
+      {
+        scope: hqAppsScope(orgId),
+        generation: store.state().streams.get(hqAppsScope(orgId))?.generation ?? 0,
+      },
+    ],
+    reset: false,
+    removals: [],
+    rows: [
+      {
+        family: "hqApp",
+        id: appId,
+        revision: { ...revision, incarnation: "seed", revision: 9 },
+        value: { ...shop.value, changes: [draft(3), draft(4)], asks: { "c:3": ask, "c:4": ask } },
+      },
+    ],
+  });
+  const marked = () => {
+    const mark = registry.get(store.data.project(draftMark, { orgId, appId, number: 3 }));
+    return { atWork: mark?.atWork, word: mark?.word, waits: mark?.waits };
+  };
+  const waiting = () => read().items.map((item) => ("sourceKey" in item ? item.sourceKey : null));
+  expect(waiting()).toEqual(["c:3", "c:4"]);
+  seed([{ crew: "night", name: "Night shift", draft: 3 }]);
+  expect([waiting(), marked()]).toEqual([
+    ["c:4"],
+    { atWork: true, word: "Night shift is working on it", waits: false },
+  ]);
+  seed();
+  expect(waiting()).toEqual(["c:3", "c:4"]);
+  expect(marked().atWork).toBeUndefined();
+});
+
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |         : mark.tone === "failed"; →         : work != null && workStep(work, STEP_READER).tone === "failed";
 it("PJ308: A change brought over before the Preview existed, which HQ's Work lists as failed on the Preview, is failed on no surface: Needs you, the menu's mark of its Mate, the pill's and the Board's marks and its card's mark all stand it as its card does; breaks: Needs you or the pill count it failed while its card, its sheet and its token stand it In review", () => {
   const { store, read, registry } = account();
