@@ -465,8 +465,10 @@ export function LiveSlot({
       ref={ref}
       // The working row: what the Mate does this moment, the card's last line on the card's own
       // ground, told from the work above it by its mark and its ink. Its marks and words stand on
-      // the card's own mark column and text edge, as the work above it does.
-      className="relative -mx-2 mt-0.5 flex flex-col [[data-run-above]:not([hidden])+&]:mt-1.5"
+      // the card's own mark column and text edge, as the work above it does. Under the log, a
+      // hairline in the card's rule parts them, 12 px from each: the log's scroll ends there, and
+      // what runs stands under it, never in it.
+      className="relative -mx-2 mt-0.5 flex flex-col [[data-run-above]:not([hidden])+&]:mt-2 [[data-run-above]:not([hidden])+&]:before:absolute [[data-run-above]:not([hidden])+&]:before:inset-x-2 [[data-run-above]:not([hidden])+&]:before:top-0 [[data-run-above]:not([hidden])+&]:before:h-px [[data-run-above]:not([hidden])+&]:before:bg-rule"
       data-run-slot=""
       hidden={shut}
       style={shut ? { display: "none" } : undefined}
@@ -474,7 +476,7 @@ export function LiveSlot({
       data-run-status={latest.kind === "waiting" ? "waiting" : "working"}
       data-work-line={status.face}
     >
-      <div className="px-2 py-2">
+      <div className="px-2 py-2 in-[[data-run-above]:not([hidden])+[data-run-slot]]:pt-3">
         <InSlotContext value>
           <SlotStandsOpenContext value={standsOpen}>
             <ChatShownContext value={shownRef}>

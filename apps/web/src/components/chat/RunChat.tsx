@@ -770,9 +770,10 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
             <div
               key="above"
               ref={aboveRef}
-              // The log's first row stands 14 px under the head's line; over the working row, the
-              // row's own ground sets it off, no hairline. Settling, it folds shut into the line, the newest lines the
-              // last to go under a soft edge (`foldAway`), its room over the work with it.
+              // The log's first row stands 14 px under the head's line; over the working row, its
+              // scroll ends 12 px over the hairline that parts them (`LiveSlot`). Settling, it folds
+              // shut into the line, the newest lines the last to go under a soft edge
+              // (`foldAway`), its room over the work with it.
               className={cn(
                 "mt-2.5 [&:not([hidden]):has(+[data-run-slot]:not([hidden]))]:pb-1",
                 fold === "folding" &&
