@@ -568,6 +568,63 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
+// witness: apps/server/src/engine/wire/records.ts | holds.has(wokeFor.get(item.id) ?? "")) || → false) ||
+it.effect(
+  "ES-WOKE: A conversation's window carries the background work whose end woke a run it holds, with the call that started it, though the run that sent it is ended; breaks: a woken run's card quotes what woke it seconds after the conversation opens, pushing what is under it",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      const work = (status: "running" | "completed") =>
+        signal({
+          kind: "work-upserted",
+          work: "w-tests",
+          origin: turn(1),
+          workKind: "shell",
+          status,
+          title: "Run the tests",
+          call: "k-bash",
+        });
+      yield* drive(store, initialState(conversation), [
+        send("Run the tests"),
+        prepared(1),
+        opened(1),
+        sent(1),
+        signal({
+          kind: "item-opened",
+          turn: turn(1),
+          key: "k-bash",
+          by: { kind: "mate" },
+          body: {
+            kind: "call",
+            step: "command",
+            tool: { name: "Bash" },
+            words: null,
+            state: "running",
+            endedAt: null,
+          },
+        }),
+        work("running"),
+        ended(1),
+        work("completed"),
+        signal({
+          kind: "turn-started",
+          turn: "bg" as never,
+          origin: "self",
+          providerTurnId: "bg",
+          wokenBy: ["w-tests"],
+        }),
+      ]);
+      const records = yield* makeRecords;
+      const window = yield* records.windowsOf(conversation, [r(1), r(2)]);
+      const shown = window([r(1), r(2)], { oldestOrdinal: 1, earlier: false });
+      expect(shown.items.map((item) => [item.runId, item.kind])).toEqual([
+        [r(1), "person"],
+        [r(1), "call"],
+        [r(1), "work"],
+      ]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
 // witness: apps/server/src/engine/domain/decide.send.ts | const from = command.from ?? TYPED; → const from = command.from?.kind === "mate" && command.from.message.kind === "notice" ? TYPED : (command.from ?? TYPED);
 it.effect(
   "ES11: A conflict notice opens one visible notice item and one repair turn after the active turn ends, even when HQ repeats it; breaks: the author waits on a Mate that was never told",

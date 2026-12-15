@@ -459,9 +459,12 @@ export const makeRecords = Effect.gen(function* () {
   /**
    * What a window shows of its runs: the runs, every person message, crew card, request and
    * answer, every page published above an answer, every open request (wherever it was asked), the
-   * newest items of each run not ended, the items loose of any run since its oldest run began, and
-   * every item `pinned` (`WindowPins`: a live crew run's card), wherever its run is.
-   * A crew card opens its run as a person's message does, so it paints with the conversation.
+   * newest items of each run not ended, the items loose of any run since its oldest run began, the
+   * background work whose end woke a run it holds (`trigger.wokenBy`) with the call that started
+   * it, and every item `pinned` (`WindowPins`: a live crew run's card), wherever its run is.
+   * A crew card opens its run as a person's message does, so it paints with the conversation; a
+   * woken run's card quotes the work that woke it, so that work paints with it too, never later
+   * with the closed card of the run that sent it (`RunSummary.cards`, read after a snapshot).
    *
    * Read once for the widest window a read may send (`runIds`), then narrowed in memory to the
    * groups it does send: a window over its budget carries fewer groups without reading again.
@@ -512,6 +515,38 @@ export const makeRecords = Effect.gen(function* () {
                   openRequests.map((row) => row.request_id),
                 )}
             `;
+      // What woke each run the agent opened itself, by its work's key: that work and the call
+      // that started it are the woken run's, sent wherever among the window's runs.
+      const wokenRun = new Map<string, string>();
+      for (const run of runs)
+        if (run.trigger.kind === "wake")
+          for (const work of run.trigger.wokenBy ?? []) wokenRun.set(work, run.id);
+      const wokeWork =
+        wokenRun.size === 0
+          ? []
+          : yield* sql<ItemRow>`
+              SELECT * FROM engine_item WHERE +conversation_id = ${conversation}
+                AND ${sql.in("run_id", runIds)} AND kind = 'work'
+                AND json_extract(body_json, '$.work') IN ${sql.in([...wokenRun.keys()])}
+            `;
+      /** The run each item that woke one is shown for, by the item's id. */
+      const wokeFor = new Map<string, string>();
+      const startedBy = new Map<string, string>();
+      for (const row of wokeWork) {
+        const body = parse(row.body_json) as { readonly work?: unknown; readonly call?: unknown };
+        const woken = typeof body.work === "string" ? wokenRun.get(body.work) : undefined;
+        if (woken === undefined) continue;
+        wokeFor.set(row.item_id, woken);
+        if (typeof body.call === "string") startedBy.set(body.call, woken);
+      }
+      const wokeCalls =
+        startedBy.size === 0
+          ? []
+          : yield* sql<ItemRow>`
+              SELECT * FROM engine_item WHERE +conversation_id = ${conversation}
+                AND ${sql.in("item_id", [...startedBy.keys()])}
+            `;
+      for (const row of wokeCalls) wokeFor.set(row.item_id, startedBy.get(row.item_id)!);
       const pins =
         pinned.length === 0
           ? []
@@ -547,11 +582,21 @@ export const makeRecords = Effect.gen(function* () {
                 ${first === undefined ? sql`` : sql`AND opened_seq < ${first.seq}`}
             `
           : [];
-      // Why each item is there: for its run (shown, a live tail), an open request, or loose.
+      // Why each item is there: for its run (shown, a live tail), for the run its end woke, an open
+      // request, or loose.
       const ofRun = new Set([...shown, ...tails].map((row) => row.item_id));
       const ofRequest = new Set([...asked, ...pins].map((row) => row.item_id));
       const unique = new Map<string, ItemRow>();
-      for (const row of [...shown, ...asked, ...pins, ...tails, ...loose, ...beforeFirstRun])
+      for (const row of [
+        ...shown,
+        ...asked,
+        ...pins,
+        ...tails,
+        ...wokeWork,
+        ...wokeCalls,
+        ...loose,
+        ...beforeFirstRun,
+      ])
         unique.set(row.item_id, row);
       const requestRows = new Map<string, RequestRow>();
       for (const row of [...runRequests, ...openRequests]) requestRows.set(row.request_id, row);
@@ -568,6 +613,9 @@ export const makeRecords = Effect.gen(function* () {
         const shownItems = allItems.filter(
           (item) =>
             (item.runId !== null && ofRun.has(item.id) && holds.has(item.runId)) ||
+            (item.runId !== null &&
+              holds.has(item.runId) &&
+              holds.has(wokeFor.get(item.id) ?? "")) ||
             ofRequest.has(item.id) ||
             (item.runId === null &&
               ((firstKept !== undefined && item.seq >= firstKept.seq) ||
