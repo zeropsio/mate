@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { CallGroup } from "./RunCallRow";
@@ -72,7 +73,10 @@ const SCROLL_QUIET_MS = 150;
  * newest lines and draws the earlier ones as the person scrolls up to them,
  * the lines in view kept where they stand. A fade at an edge says there is
  * more past it. What arrives after it was first drawn arrived while the
- * person watched, and rises in. It mounts with its first line (`RunChat`).
+ * person watched, and rises in. It mounts with its first line (`RunChat`),
+ * or, while the run goes on, with the run: what the Mate does this moment is
+ * its tail (`tail`), the newest at its foot, in the same scroll — one place
+ * that scrolls, never a strip of log over a block that does not.
  */
 export function RunScroll({
   label,
@@ -85,6 +89,8 @@ export function RunScroll({
   roomsRef,
   motionRef,
   pages,
+  tail,
+  linesShut = false,
 }: {
   readonly label: string;
   readonly lines: ReadonlyArray<ChatLine>;
@@ -114,6 +120,10 @@ export function RunScroll({
    * as the scroll nears them (`pageReached`).
    */
   readonly pages?: ScrollPages;
+  /** While the run goes on, the working row: its lines' tail, at its foot (`LiveSlot`). */
+  readonly tail?: ReactNode;
+  /** The live card folded to its head: its lines are hidden, and its tail says what it shows. */
+  readonly linesShut?: boolean;
 }) {
   // Drawn once: from here on, what arrives arrives while the person watches.
   const shownRef = useRef(false);
@@ -141,6 +151,7 @@ export function RunScroll({
   );
   const scrollRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
+  const tailRef = useRef<HTMLDivElement>(null);
   const easesRef = useRef(eases);
   useLayoutEffect(() => {
     easesRef.current = eases;
@@ -675,9 +686,9 @@ export function RunScroll({
     );
   });
   // A line arriving, a bubble growing as its words stream, a call opening,
-  // the live slot under it growing into its room: a scroll that follows its
-  // foot stays at it, moved before the frame paints, so no arrival is ever
-  // drawn cut first.
+  // the working row at its foot growing: a scroll that follows its foot stays
+  // at it, moved before the frame paints, so no arrival is ever drawn cut
+  // first.
   useLayoutEffect(() => {
     const element = scrollRef.current;
     const list = listRef.current;
@@ -694,6 +705,7 @@ export function RunScroll({
     });
     observer.observe(list);
     observer.observe(element);
+    if (tailRef.current !== null) observer.observe(tailRef.current);
     return () => observer.disconnect();
   }, [follow, redraw, resettle]);
   // Where the browser never says a move ended (Safari before `scrollend`),
@@ -758,8 +770,11 @@ export function RunScroll({
             <ol
               ref={listRef}
               className="flex min-w-0 flex-col gap-4"
+              hidden={linesShut}
               // The room of the lines set aside over the first one drawn.
-              style={spacer > 0 ? { paddingTop: spacer } : undefined}
+              style={
+                linesShut ? { display: "none" } : spacer > 0 ? { paddingTop: spacer } : undefined
+              }
             >
               {shown.map((entry) =>
                 "calls" in entry ? (
@@ -769,6 +784,15 @@ export function RunScroll({
                 ),
               )}
             </ol>
+            {/* The working row, the lines' tail: a line's gap under the last line, as the lines
+                keep between them. */}
+            <div
+              ref={tailRef}
+              className="[ol:not(:empty):not([hidden])+&:has(>[data-run-slot]:not([hidden]))]:mt-4"
+              data-run-tail=""
+            >
+              {tail}
+            </div>
             <div ref={endRef} aria-hidden="true" data-run-scroll-end="" />
           </div>
         </DrawnEarlierContext>
@@ -881,19 +905,20 @@ function paddingOf(scroll: HTMLElement): number {
 }
 
 /**
- * Where the run's scroll stands, its foot where its lines end as laid out: a
- * row travelling into its place paints past it (`laidOutPosition`).
+ * Where the run's scroll stands, its foot where its lines and its tail end as
+ * laid out: a row travelling into its place paints past it (`laidOutPosition`).
  */
 function positionOf(scroll: HTMLElement): RunScrollPosition {
-  // Its lines' list: after the mark at its start.
-  const list = scroll.firstElementChild?.nextElementSibling as HTMLElement | null | undefined;
+  // The marks at its start and its end, around its lines and its tail.
+  const start = scroll.firstElementChild as HTMLElement | null;
+  const end = scroll.lastElementChild as HTMLElement | null;
   // Drawn outside a page (a test's renderer), it is as it says.
-  if (list === null || list === undefined || typeof getComputedStyle !== "function") return scroll;
+  if (start === null || end === null || typeof getComputedStyle !== "function") return scroll;
   const pad = paddingOf(scroll);
   return laidOutPosition({
     scrollTop: scroll.scrollTop,
     scrollHeight: scroll.scrollHeight,
     clientHeight: scroll.clientHeight,
-    laidHeight: list.offsetHeight + pad,
+    laidHeight: end.offsetTop - start.offsetTop + pad,
   });
 }

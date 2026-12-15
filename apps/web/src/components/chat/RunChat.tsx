@@ -407,12 +407,17 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   const paintedNow = () => {
     const slotTop = boxOf(slotRef.current)?.top ?? null;
     const scroll = scrollIn(aboveRef.current);
-    const historyTop = boxOf(scroll)?.top ?? null;
+    const history = boxOf(scroll);
+    const historyTop = history?.top ?? null;
     return {
-      rows: historyTop === null ? NO_TOPS : lineTops(aboveRef.current, historyTop),
+      rows: historyTop === null ? NO_TOPS : lineTops(linesIn(scroll), historyTop),
       scrollTop: scroll?.scrollTop ?? null,
       slot: slotTop,
-      viewEnd: slotTop === null || historyTop === null ? null : slotTop - historyTop,
+      // Where its lines' view ended: at the slot, their tail, where it stood in the view.
+      viewEnd:
+        slotTop === null || history === null || history === undefined
+          ? null
+          : Math.min(slotTop, history.bottom) - history.top,
       slotRows: rowTops(slotRef.current, slotTop ?? 0),
       slotBubbles: bubbleHeights(slotRef.current),
       card: boxOf(cardRowOf(rootRef.current))?.height ?? null,
@@ -517,16 +522,6 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       if (painted.wanted) paintedRef.current = paintedNow();
     });
   });
-  // The history arrives with its first line, where that line stood in the
-  // slot: the slot takes its new place under it at once, and the card's own
-  // edge uncovers it there (its flush, next) — a slot easing shut from the
-  // height it showed stood past the card's edge all the way.
-  const loggedRef = useRef(false);
-  useLayoutEffect(() => {
-    const logged = aboveRef.current !== null;
-    if (logged && !loggedRef.current) motionRef.current.slot?.settle();
-    loggedRef.current = logged;
-  });
   // Every commit, before the list's row measures the card in its own.
   useLayoutEffect(() => cardRoomsRef.current?.flush());
   const holds = slotted ? slotHoldsIn(slot, recordKeys) : NO_HOLDS;
@@ -591,10 +586,29 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   const logged =
     lone !== undefined && !burstBase?.has(lone.item.key) ? entered.slice(0, -1) : entered;
   const lines = above || !folded ? chatLines(logged, undone, burst !== null, lineCache) : [];
-  // The scroll mounts with its first line, so its box is there from its
-  // first frame for what keeps it at its foot.
+  // The live slot (pass 35): what the Mate does this moment, the tail of its lines in their one
+  // scroll, so the card has one place that scrolls and the present is never a block under it.
+  const liveSlot =
+    row.live && row.status !== null ? (
+      <LiveSlot
+        folded={liveFolded}
+        ref={slotRef}
+        items={model.record}
+        live={model.live}
+        filler={model.filler}
+        now={now}
+        answering={row.answering}
+        burst={passing}
+        slot={slot}
+        status={row.status}
+        undone={undone}
+        motionRef={motionRef}
+      />
+    ) : undefined;
+  // The scroll mounts with its first line, or with the run while it goes on, so its box is there
+  // from its first frame for what keeps it at its foot.
   const scroll =
-    lines.length === 0 ? null : (
+    lines.length === 0 && liveSlot === undefined ? null : (
       <RunScroll
         label={`${ctx.speaker.name}'s work`}
         landing={landing?.from ?? null}
@@ -606,6 +620,8 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
         opensAtStart={!above}
         {...(above ? { readingRef } : {})}
         {...(pages === null ? {} : { pages })}
+        tail={liveSlot}
+        linesShut={row.live && liveFolded}
       />
     );
   // An opened card that holds none of its run's lines has no scroll to ask for them (the scroll
@@ -724,12 +740,11 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       <ResultPicturesContext value={resultPictures}>
         <div
           ref={rootRef}
-          // While the run goes on, once the record holds its height, the history and the working row
-          // share it, so the card's outer box stands still: a row that grows takes its room from
-          // the history, never from the page; on a short page the row alone can pass the cap, and
-          // the card holds it whole (`--run-slot-room`, run-card.css). Holding an older height
-          // while its edge travels to a taller one (`runRoom`), the history stands as laid out.
-          className="@container/chat min-w-0 data-run-live:flex data-run-live:max-h-[max(min(560px,60svh),var(--run-slot-room,0px))] data-run-live:flex-col [&[data-run-live]>[data-run-above]]:flex [&[data-run-live]>[data-run-above]]:min-h-0 [&[data-run-live]>[data-run-above]]:flex-initial [&[data-run-live]>[data-run-above]]:flex-col [&[data-run-live]>[data-run-above]>[data-run-scroll]]:min-h-0 [&[data-run-live]>[data-run-above]>[data-run-scroll]]:flex-initial [&[data-run-live]>[data-run-slot]]:flex-none [&[data-run-live][data-room-easing]>[data-run-above]]:shrink-0"
+          // While the run goes on, once its scroll — its lines and the working row at their foot —
+          // holds the card's height, the card's outer box stands still: what grows scrolls inside
+          // it, never moves the page. Holding an older height while its edge travels to a taller
+          // one (`runRoom`), the scroll stands as laid out.
+          className="@container/chat min-w-0 data-run-live:flex data-run-live:max-h-[min(560px,60svh)] data-run-live:flex-col [&[data-run-live]>[data-run-above]]:flex [&[data-run-live]>[data-run-above]]:min-h-0 [&[data-run-live]>[data-run-above]]:flex-initial [&[data-run-live]>[data-run-above]]:flex-col [&[data-run-live]>[data-run-above]>[data-run-scroll]]:min-h-0 [&[data-run-live]>[data-run-above]>[data-run-scroll]]:flex-initial [&[data-run-live][data-room-easing]>[data-run-above]]:shrink-0"
           data-run-chat
           data-run-fold={settled ? fold : undefined}
           // The shared height holds through the settle's fold: dropped in the
@@ -767,39 +782,21 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
             <div
               key="above"
               ref={aboveRef}
-              // The log's first row stands 14 px under the head's line; over the working row, the
-              // row's own ground sets it off, no hairline. Settling, it folds shut into the line, the newest lines the
-              // last to go under a soft edge (`foldAway`), its room over the work with it.
+              // The log's first row stands 14 px under the head's line. Folded live, the card is its
+              // head alone unless its working row still shows (a question to the person).
+              // Settling, it folds shut into the line, the newest lines the last to go under a
+              // soft edge (`foldAway`), its room over the work with it.
               className={cn(
-                "mt-2.5 [&:not([hidden]):has(+[data-run-slot]:not([hidden]))]:pb-1",
+                "mt-2.5 [&:has(>[data-run-scroll]>ol[hidden]):not(:has([data-run-slot]:not([hidden])))]:hidden",
                 fold === "folding" &&
                   "mt-0 flex flex-col justify-end overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,currentColor_24px)] *:flex-none",
               )}
               data-run-above=""
-              hidden={row.live && liveFolded}
-              style={row.live && liveFolded ? { display: "none" } : undefined}
               data-folding={fold === "folding" ? "" : undefined}
             >
               {scroll}
             </div>
           ) : null}
-          {row.status === null || settled ? null : (
-            <LiveSlot
-              key="slot"
-              folded={liveFolded}
-              ref={slotRef}
-              items={model.record}
-              live={model.live}
-              filler={model.filler}
-              now={now}
-              answering={row.answering}
-              burst={passing}
-              slot={slot}
-              status={row.status}
-              undone={undone}
-              motionRef={motionRef}
-            />
-          )}
           {/* A run come back to: the log 14 px under its head, in its own box, so the height it
               eases to is the height it keeps. */}
           <div key="below" ref={feedRef} className="flow-root not-empty:mt-2.5">
@@ -920,6 +917,12 @@ function boxOf(element: HTMLElement | null): DOMRect | null {
   return typeof element?.getBoundingClientRect === "function"
     ? element.getBoundingClientRect()
     : null;
+}
+
+/** The history's lines in its scroll, without its tail. */
+function linesIn(scroll: HTMLElement | null): HTMLElement | null {
+  if (typeof scroll?.querySelector !== "function") return null;
+  return scroll.querySelector<HTMLElement>(":scope > ol");
 }
 
 /** The history's scroll under `above`, if it is drawn. */
