@@ -97,11 +97,12 @@ export const refusedWith = (
 /**
  * What the agent hears after a person's message that goes into its running turn. A driver
  * surfaces such a message beside its next tool result, and an agent may answer it in its
- * thinking alone, which the person never sees: a compaction's summary then counts it answered
- * (Filip's Mate, 2026-10-28, two questions never answered across two compactions).
+ * thinking alone, which the person never sees: a compaction's summary then counts it answered.
+ * An answer written alone, with no tool call after it, ends a Claude turn: the work the person
+ * steered stops at the answer. So the answer stands in the same reply as the next step.
  */
 export const STEERED_NOTE =
-  "<zerops-note>The person sent this while you work. Answer it now, in words the person reads, before you carry on: your thinking never reaches them.</zerops-note>";
+  "<zerops-note>The person sent this while you work. Answer it in words they read (your thinking never reaches them), in the same reply as your next step: the answer first, then go on working with your tools. Don't end your turn to answer; end it only when the work is done, or when they ask you to stop or to wait for them.</zerops-note>";
 
 /**
  * The words a running turn takes from the person: the note after them, so the agent answers
