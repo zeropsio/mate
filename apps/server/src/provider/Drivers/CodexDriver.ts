@@ -76,6 +76,14 @@ function isCodexStandaloneCommandPath(commandPath: string): boolean {
 }
 
 /**
+ * The standalone installer `codex update` runs, fetched as Codex itself prints it; `CODEX_RELEASE`
+ * picks its version, which `codex update` always sets to latest. It installs the release beside
+ * the others under `packages/standalone/releases` and switches `current` in one rename.
+ */
+const CODEX_STANDALONE_INSTALLER =
+  's=$(curl -fsSL https://chatgpt.com/codex/install.sh) && printf "%s\\n" "$s" | sh';
+
+/**
  * `codex update` replaces the standalone tree under `CODEX_HOME`. That tree
  * lives in the shared home even when an auth-overlay shadow home is in use
  * (the overlay only carries auth and a few local entries), so the updater
@@ -89,6 +97,11 @@ function makeCodexMaintenanceResolver(sharedHomePath: string) {
       args: ["update"],
       isCommandPath: isCodexStandaloneCommandPath,
       env: { CODEX_HOME: sharedHomePath },
+      pin: (version) => ({
+        executable: "sh",
+        args: ["-c", CODEX_STANDALONE_INSTALLER],
+        env: { CODEX_RELEASE: version, CODEX_NON_INTERACTIVE: "1" },
+      }),
     },
   });
 }

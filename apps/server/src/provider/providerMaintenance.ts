@@ -80,6 +80,8 @@ export interface ProviderMaintenanceCommandAction {
    * must update that home and not the default one.
    */
   readonly env?: NodeJS.ProcessEnv;
+  /** The same native installer, pinned to one version (`makeTargetedProviderUpdateAction`). */
+  readonly pinned?: (version: string) => ProviderMaintenanceCommandAction;
 }
 
 /** Where the provider executable was found; every path is absolute. */
@@ -103,6 +105,15 @@ export interface ProviderMaintenanceCapabilitiesResolver {
   ) => Effect.Effect<ProviderMaintenanceCapabilities, never, ProviderMaintenanceResolverServices>;
 }
 
+/** How a native installer installs one named version instead of its latest. */
+export interface ProviderNativePin {
+  /** The provider's own executable unless named. */
+  readonly executable?: string;
+  readonly args: ReadonlyArray<string>;
+  /** Added to the native updater's own environment. */
+  readonly env?: NodeJS.ProcessEnv;
+}
+
 export interface PackageManagedProviderMaintenanceDefinition {
   readonly provider: ProviderDriverKind;
   readonly npmPackageName: string;
@@ -111,6 +122,8 @@ export interface PackageManagedProviderMaintenanceDefinition {
     readonly isCommandPath: (commandPath: string) => boolean;
     /** Environment the native updater needs to target this instance's install. */
     readonly env?: NodeJS.ProcessEnv;
+    /** The installer's way to one version; without it the native install is never pinned. */
+    readonly pin?: (version: string) => ProviderNativePin;
   } | null;
 }
 
@@ -161,23 +174,53 @@ export function makeProviderMaintenanceCapabilities(input: {
   readonly updateCommand?: string;
   readonly platform?: NodeJS.Platform;
   readonly env?: NodeJS.ProcessEnv;
+  readonly pin?: (version: string) => ProviderNativePin;
   readonly latestVersion?: string | null;
 }): ProviderMaintenanceCapabilities {
   const platform = input.platform ?? HostProcessPlatform.defaultValue();
+  const action = (
+    lockKey: string,
+    executable: string,
+    args: ReadonlyArray<string>,
+    env: NodeJS.ProcessEnv | undefined,
+    command?: string,
+  ): ProviderMaintenanceCommandAction => ({
+    command:
+      command ??
+      [
+        quoteUpdateExecutable(executable, platform),
+        ...args.map((arg) => quoteShellWord(arg, platform)),
+      ].join(" "),
+    executable,
+    args,
+    lockKey,
+    ...(env ? { env } : {}),
+  });
+  const { updateExecutable, updateLockKey, pin } = input;
   const update =
-    input.updateExecutable === null || input.updateLockKey === null
+    updateExecutable === null || updateLockKey === null
       ? null
       : {
-          command:
-            input.updateCommand ??
-            [
-              quoteUpdateExecutable(input.updateExecutable, platform),
-              ...input.updateArgs.map((arg) => quoteShellWord(arg, platform)),
-            ].join(" "),
-          executable: input.updateExecutable,
-          args: input.updateArgs,
-          lockKey: input.updateLockKey,
-          ...(input.env ? { env: input.env } : {}),
+          ...action(
+            updateLockKey,
+            updateExecutable,
+            input.updateArgs,
+            input.env,
+            input.updateCommand,
+          ),
+          ...(pin
+            ? {
+                pinned: (version: string) => {
+                  const pinned = pin(version);
+                  return action(
+                    updateLockKey,
+                    pinned.executable ?? updateExecutable,
+                    pinned.args,
+                    input.env || pinned.env ? { ...input.env, ...pinned.env } : undefined,
+                  );
+                },
+              }
+            : {}),
         };
   return {
     provider: input.provider,
@@ -187,13 +230,17 @@ export function makeProviderMaintenanceCapabilities(input: {
   };
 }
 
-/** Pin only package-manager actions we own, preserving prefix, scripts, env and lock. */
+/**
+ * Pin only installs we own: a native installer by its own pinned form, a package manager by its
+ * package spec, preserving prefix, scripts, env and lock.
+ */
 export function makeTargetedProviderUpdateAction(
   capabilities: ProviderMaintenanceCapabilities,
   version: string,
 ): ProviderMaintenanceCommandAction | null {
   if (!/^\d+\.\d+\.\d+$/.test(version)) return null;
   const update = capabilities.update;
+  if (update?.pinned) return update.pinned(version);
   const packageName = capabilities.packageName;
   if (!update || !packageName) return null;
   if (!/^(?:npm-global:|bun-global$|pnpm-global$|vite-plus-global$)/.test(update.lockKey))
@@ -402,6 +449,7 @@ export const resolvePackageManagedProviderMaintenance = Effect.fn(
       updateLockKey: `${definition.provider}-native`,
       platform: context.platform,
       ...(nativeUpdate.env ? { env: nativeUpdate.env } : {}),
+      ...(nativeUpdate.pin ? { pin: nativeUpdate.pin } : {}),
     });
   }
   if (commandPaths.some(isVitePlusGlobalCommandPath)) {

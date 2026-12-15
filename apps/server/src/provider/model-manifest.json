@@ -1,11 +1,12 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-11T22:00:00Z",
+  "updatedAt": "2026-12-15T06:00:00Z",
   "compatibility": [
     {
       "driver": "codex",
       "t3CodeRange": ">=0.0.42",
       "recommendedRange": ">=0.155.1",
+      "recommendedVersion": "0.177.1",
       "ranges": [
         { "range": ">=0.155.1", "status": "supported" },
         { "range": ">=0.149.0 <0.155.1", "status": "unsupported" },
@@ -16,6 +17,7 @@
       "driver": "claudeAgent",
       "t3CodeRange": ">=0.0.42",
       "recommendedRange": ">=2.1.278",
+      "recommendedVersion": "2.1.347",
       "ranges": [
         { "range": ">=2.1.278", "status": "supported" },
         { "range": ">=2.1.111 <2.1.278", "status": "graceful" },

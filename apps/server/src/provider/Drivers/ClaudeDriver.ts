@@ -94,6 +94,8 @@ const UPDATE = makePackageManagedProviderMaintenanceResolver({
   nativeUpdate: {
     args: ["update"],
     isCommandPath: isClaudeNativeCommandPath,
+    // The native installer puts the version beside the others and switches its link.
+    pin: (version) => ({ args: ["install", version] }),
   },
 });
 

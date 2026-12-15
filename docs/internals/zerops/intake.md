@@ -190,7 +190,9 @@ table keeps the decisions.
     `1c1270663` (project icons).
     **Partial:** `568c9bc4d` (Effect language-service suggestions: 94 files take the rewrite, 48
     hunks on fork-diverged code keep the fork's version; `schemaNumber` off as upstream). **Open for
-    the owner:** the in-app CLI updaters still exist although the image owns the CLIs;
+    the owner:** the in-app CLI updaters still exist although the image owns the CLIs (decided 2026-12-15: the
+    image only gives a Mate its first CLIs; the release names Claude's and Codex's versions and the
+    server installs them, `apps/server/src/spi/agentCliRelease.ts`);
     `apps/mobile/app.config.ts` still names upstream's EAS project; a visual pass over the ui-kit
     changes (disabled controls at 64 % opacity, provider badges 7 → 10 px, right-panel count 9 → 10
     px) was not done. **Decided after the row (2026-09-26):** "T3 Code" leaves agent instructions
@@ -385,7 +387,9 @@ table keeps the decisions.
   - _Open for the owner:_
     - The Claude `>=2.1.301`, Codex `>=0.159.0` and OpenCode `>=2.0.18` floors. The CLIs come
       from the platform's `zcp@1` image, whose versions no repository states: a floor moves only
-      on a measured image version.
+      on a measured image version. Since 2026-12-15 Claude and Codex move forward to the
+      `recommendedVersion` the model manifest names, installed at each server start on a Mate
+      whose CLI is older (`apps/server/src/spi/agentCliRelease.ts`); OpenCode stays the image's.
     - An OpenCode 2 adapter.
     - Kiro as an ACP provider.
     - A scheduled message from a person or HQ, through the engine's existing wakes.

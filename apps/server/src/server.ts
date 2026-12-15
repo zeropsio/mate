@@ -35,6 +35,7 @@ import { layerConfig as SqlitePersistenceLayerLive } from "./persistence/Layers/
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
 import { loaderDarkLayer, mateUpdateRouteLayer } from "./zerops/mateUpdateHttp.ts";
 import { ZeropsLayerLive, ZeropsConnectionsLive } from "./zerops/zeropsFeedsLayer.ts";
+import { AgentCliReleaseLive } from "./spi/agentCliRelease.ts";
 import { McpServersLayerLive } from "./zerops/mcp/McpServers.ts";
 import * as ThreadFileWrites from "./zerops/ThreadFileWrites.ts";
 import * as MacCommandShim from "./zerops/mac/MacCommandShim.ts";
@@ -422,6 +423,8 @@ const makeRuntimeDependencies = (options: ServerLayerOptions) =>
     ThreadFileWrites.layer.pipe(Layer.provide(ZeropsLayerLive)),
     // Puts `mac` (work on a paired Mac) on the agents' PATH inside a Zerops container.
     MacCommandShim.layer,
+    // A Mate's agent CLIs move to the versions this release names, through the one runner below.
+    AgentCliReleaseLive,
   ).pipe(
     // One runner for the server: an update outlives the socket that started it, and its lock
     // holds across every client.
