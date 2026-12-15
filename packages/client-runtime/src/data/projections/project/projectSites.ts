@@ -226,11 +226,11 @@ function placesTag(input: {
   }
   if (git !== undefined) {
     const section = prodChip?.git !== undefined ? PRODUCTION : stageKey("Stage");
+    // A push under way holds the next release (`blocked`), yet nobody has anything to do about it.
+    if (git.standing === "pushing") return tagOf("busy", "Pushing", git.line, section);
     return git.blocked || git.standing === "partly" || git.standing === "refused"
       ? tagOf("amber", "Push needs attention", git.line, section)
-      : git.standing === "pushing"
-        ? tagOf("busy", "Pushing", git.line, section)
-        : undefined;
+      : undefined;
   }
   if (prodChip?.state === "releasing") {
     const standing = productionStanding({ chip: prodChip });

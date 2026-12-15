@@ -34,7 +34,11 @@ export function gitReleaseHistory(
   jobs: GitDeliveryEnvironment["jobs"],
 ) {
   if (release.tag === delivery?.version)
-    return { word: delivery.line, reason: undefined, attention: delivery.blocked };
+    return {
+      word: delivery.line,
+      reason: undefined,
+      attention: delivery.blocked && delivery.standing !== "pushing",
+    };
   if (release.tag === delivery?.previousVersion)
     return { word: `Previously pushed ${release.tag}`, reason: undefined, attention: false };
   const latest = new Map<string, HqPushNavigationJob>();

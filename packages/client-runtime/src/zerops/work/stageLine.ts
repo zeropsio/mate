@@ -334,7 +334,7 @@ export function stageLine(
       if (stop.git !== undefined) {
         return {
           text: stop.git.line,
-          tone: stop.git.blocked ? "failed" : stop.git.standing === "pushing" ? "busy" : undefined,
+          tone: stop.git.standing === "pushing" ? "busy" : stop.git.blocked ? "failed" : undefined,
         };
       }
       if (state.serviceState === "unverified" || stop.state === "checking")
