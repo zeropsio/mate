@@ -78,7 +78,7 @@ export const SLOT_HOLD_MS = 1200;
 /** How many items waiting behind what stands make a burst: "more than two". */
 const SLOT_BURST_WAITING = 3;
 
-/** How many items the slot draws at once; the rest are "+N more running". */
+/** How many rows the slot draws at once (`slotRows`); what runs in the rest is "+N more running". */
 export const SLOT_MAX_ROWS = 3;
 
 /** One item in the slot: since when it shows, and when it ended. */
@@ -432,14 +432,45 @@ export function slotOffer(slot: LiveSlot, offer: SlotOffer): LiveSlot {
 }
 
 /**
- * How many entries run past the rows the slot draws (`SLOT_MAX_ROWS`), as
- * "+N more running": `rows` are the rows it would draw, in order, each with
- * its entry — a question and the answer under it are two rows of one.
+ * The slot's rows, in order, each with what it draws: checks in the browser that stand in it
+ * at once (`together`) are one row of takes side by side; anything else is a row of its own — a
+ * question and the answer under it two rows of one entry. Three checks a row each took the card's
+ * height from the log (2026-12-15). The row of checks stands where its first check stood; once
+ * that one landed, under the entries it stood under (`over`, by key): a row never moves past
+ * another as one of its takes leaves.
  */
-export function slotRunningPast(rows: ReadonlyArray<{ readonly entry: SlotEntry }>): number {
-  const drawn = new Set(rows.slice(0, SLOT_MAX_ROWS).map((row) => row.entry));
+export function slotRows<Row extends { readonly entry: SlotEntry }>(
+  shown: ReadonlyArray<Row>,
+  together: (row: Row) => boolean,
+  over: ReadonlySet<string> | null,
+): ReadonlyArray<ReadonlyArray<Row>> {
+  const gathered = shown.filter(together);
+  const first = gathered[0];
+  const alone = shown.filter((row) => !together(row));
+  if (first === undefined) return alone.map((row) => [row]);
+  const above = (row: Row) =>
+    over === null ? shown.indexOf(row) < shown.indexOf(first) : over.has(row.entry.key);
+  return [
+    ...alone.filter(above).map((row) => [row]),
+    gathered,
+    ...alone.filter((row) => !above(row)).map((row) => [row]),
+  ];
+}
+
+/**
+ * How many entries run past the rows the slot draws, as "+N more running": `rows` are the rows
+ * it would draw, in order (`slotRows`), and it draws the first `drawn` of them — at most
+ * `SLOT_MAX_ROWS`, fewer where they pass its room.
+ */
+export function slotRunningPast(
+  rows: ReadonlyArray<ReadonlyArray<{ readonly entry: SlotEntry }>>,
+  drawn: number,
+): number {
+  const shown = new Set(rows.slice(0, drawn).flatMap((row) => row.map(({ entry }) => entry)));
   const past = new Set(
-    rows.map((row) => row.entry).filter((entry) => !drawn.has(entry) && entry.endedAt === null),
+    rows.flatMap((row) =>
+      row.map(({ entry }) => entry).filter((entry) => !shown.has(entry) && entry.endedAt === null),
+    ),
   );
   return past.size;
 }

@@ -1,3 +1,5 @@
+import { grownUnder } from "./runRoom";
+
 /**
  * Where each row under `root` stands — a card of calls and each call in it —
  * by its key, from `from` (the root's top on screen).
@@ -105,6 +107,20 @@ export function placeSlot(list: HTMLOListElement | null): void {
   // Said on the card for its own cap (`@property --run-slot-room`): nothing
   // under it inherits it, so a change of it restyles the card's box alone.
   writeStyle(chat, "--run-slot-room", `${Math.ceil(slotRect.bottom - from - given)}px`);
+}
+
+/**
+ * Whether the working row's rows pass its room (`--run-slot-cap`, on the row): its words as they
+ * will stand once every box in them has eased (`grownUnder`), so a row is never drawn first.
+ */
+export function slotPasses(list: HTMLOListElement | null): boolean {
+  // Drawn outside a page (a test's renderer), it has no layout to read.
+  if (typeof list?.closest !== "function" || typeof getComputedStyle !== "function") return false;
+  const slotBox = list.closest<HTMLElement>("[data-run-slot]");
+  const words = list.parentElement;
+  if (slotBox === null || words === null) return false;
+  const cap = Number.parseFloat(getComputedStyle(slotBox).getPropertyValue("--run-slot-cap"));
+  return Number.isFinite(cap) && cap > 0 && words.offsetHeight + grownUnder(words) > cap;
 }
 
 /**

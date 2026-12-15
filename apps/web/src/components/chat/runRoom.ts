@@ -159,6 +159,21 @@ export function scrollTopAsPainted(scroll: HTMLElement): number {
   return clamps.has(scroll) ? (scrollTops.get(scroll) ?? scroll.scrollTop) : scroll.scrollTop;
 }
 
+/**
+ * How much taller the boxes under `root` will stand once eased than they show: each holds the
+ * height it showed while what it holds grew (`EASING`), and its content says the rest.
+ */
+export function grownUnder(root: HTMLElement): number {
+  let grown = 0;
+  for (const box of root.querySelectorAll<HTMLElement>(`[${EASING}]`)) {
+    // One inside another that holds is counted in that one's content.
+    const holder = box.parentElement?.closest(`[${EASING}]`) ?? null;
+    if (holder !== null && root.contains(holder)) continue;
+    grown += Math.max(0, box.scrollHeight - box.offsetHeight);
+  }
+  return grown;
+}
+
 /** The run's card around `element`, or itself outside one. */
 function cardOf(element: HTMLElement): Element {
   return element.closest("[data-run-chat]") ?? element;

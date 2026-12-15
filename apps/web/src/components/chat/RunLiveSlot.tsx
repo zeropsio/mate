@@ -6,11 +6,17 @@ import { TypingDots } from "./RunTypingDots";
 import { NOW_DOTS, RUN_NOW_WORDS } from "./runTray";
 import { CallGroup } from "./RunCallRow";
 import { THOUGHT_MARK, itemLine, ChatRow } from "./RunItemLine";
-import { placeSlot } from "./runSlotGeometry";
+import { placeSlot, slotPasses } from "./runSlotGeometry";
 import { MateFace } from "../zerops/primitives";
 import { Spinner } from "../ui/spinner";
 import { useCalmLine } from "./useCalmLine";
-import { SLOT_MAX_ROWS, slotRunningPast, type LiveSlot as LiveSlotState } from "./liveSlot.logic";
+import {
+  SLOT_MAX_ROWS,
+  slotRows,
+  slotRunningPast,
+  type LiveSlot as LiveSlotState,
+} from "./liveSlot.logic";
+import { ChecksBubble } from "./RunOperationBubbles";
 import { easeRooms, type Rooms } from "./runRoom";
 import { slotOpenDeployLine } from "./operationBar.logic";
 import type { RecordItem, RunStatus } from "./MessagesTimeline.logic";
@@ -69,6 +75,26 @@ function sameCards(left: ReadonlyMap<string, string>, right: ReadonlyMap<string,
 
 const NO_CARDS: ReadonlyMap<string, string> = new Map();
 
+/** The slot's row of checks in the browser: its key, the entries over it, what it holds. */
+interface ChecksRow {
+  readonly key: string;
+  readonly over: ReadonlySet<string>;
+  readonly holds: ReadonlySet<string>;
+}
+
+/** Whether two sets hold the same. */
+function sameKeys(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
+  return left.size === right.size && [...left].every((key) => right.has(key));
+}
+
+/** Whether two rows of checks say the same. */
+function sameChecksRow(left: ChecksRow | null, right: ChecksRow | null): boolean {
+  if (left === null || right === null) return left === right;
+  return (
+    left.key === right.key && sameKeys(left.over, right.over) && sameKeys(left.holds, right.holds)
+  );
+}
+
 /**
  * A line the slot drew live that ended with no line of its own in the record:
  * said over, never still running — a step in its settled words.
@@ -79,6 +105,35 @@ function endedLine(item: RecordItem): RecordItem {
   if (last === undefined) return item;
   const over = stepOf({ ...last, toolLifecycleStatus: "completed" }, undefined, false);
   return { ...item, step: { ...over, key: item.step.key } };
+}
+
+/** How many of its rows the slot draws, as read with the rows drawn then (`fewerRows`). */
+interface SlotFit {
+  readonly rows: string;
+  readonly drawn: number;
+}
+
+/**
+ * One row fewer where the drawn rows pass the slot's room, the row past it read as gone: what
+ * fits holds while the rows drawn stay, and whether it did anything.
+ */
+function fewerRows(
+  list: HTMLOListElement | null,
+  drawn: ReadonlyArray<string>,
+  setFit: (fit: SlotFit) => void,
+): boolean {
+  if (drawn.length <= 1 || !slotPasses(list)) return false;
+  setFit({ rows: drawn.slice(0, -1).join(","), drawn: drawn.length - 1 });
+  return true;
+}
+
+/** Fewer rows where they pass the slot's room, else the room the card holds for them. */
+function placeRows(
+  list: HTMLOListElement | null,
+  drawn: ReadonlyArray<string>,
+  setFit: (fit: SlotFit) => void,
+): void {
+  if (!fewerRows(list, drawn, setFit)) placeSlot(list);
 }
 
 /**
@@ -132,8 +187,9 @@ function SlotFillerWords({ filler }: { readonly filler: SlotFiller }) {
  * this moment with its body — its face at work, its words in ink, a
  * command's code, a spinner while a call runs — and nothing to open: it
  * shows the thing up to its cap, and lands in the log as its row. Several at
- * once are a row each, three at most, then "+N more running". In a burst it
- * is one compact line of one height. Nothing standing in it, it says what
+ * once are a row each — checks in the browser one row of their takes side by
+ * side — three rows at most, as many as fit its room (`--run-slot-cap`), then
+ * "+N more running". In a burst it is one compact line of one height. Nothing standing in it, it says what
  * the Mate does between things: "Thinking", "Writing", a wait.
  */
 const NO_ITEMS: ReadonlyMap<string, RecordItem> = new Map();
@@ -242,8 +298,46 @@ export function LiveSlot({
     const answer = said?.kind === "person" ? [{ entry, item: said }] : [];
     return [{ entry, item }, ...answer];
   });
-  const drawn = shown.slice(0, SLOT_MAX_ROWS);
-  const more = slotRunningPast(shown);
+  // Checks in the browser standing at once are one row of takes (`slotRows`); the slot draws its
+  // first rows, as many as fit its room (`--run-slot-cap`), so the log above keeps its own.
+  // The row of checks keeps one key, and its place, while any check it held stands in it: a check
+  // joining or leaving it never draws the others again, nor moves the row.
+  const [checksRow, setChecksRow] = useState<ChecksRow | null>(null);
+  const checks = shown.filter(({ item }) => item.kind === "strip");
+  const keptRow =
+    checksRow !== null && checks.some(({ item }) => checksRow.holds.has(item.key))
+      ? checksRow
+      : null;
+  const nextChecksRow: ChecksRow | null =
+    checks[0] === undefined
+      ? null
+      : {
+          key: keptRow?.key ?? `checks#${checks[0].item.key}`,
+          // What stood over it as it formed stands over it while it stands.
+          over:
+            keptRow?.over ??
+            new Set(
+              shown
+                .slice(0, shown.indexOf(checks[0]))
+                .filter(({ item }) => item.kind !== "strip")
+                .map(({ entry }) => entry.key),
+            ),
+          holds: new Set(checks.map(({ item }) => item.key)),
+        };
+  if (!sameChecksRow(checksRow, nextChecksRow)) setChecksRow(nextChecksRow);
+  const rows = slotRows(shown, ({ item }) => item.kind === "strip", nextChecksRow?.over ?? null);
+  // Each row by one key: the row of checks by its own, whatever checks it holds.
+  const rowKeys = rows.map((row) =>
+    row[0]?.item.kind === "strip" && nextChecksRow !== null ? nextChecksRow.key : row[0]!.item.key,
+  );
+  // How many rows fit, as read with the rows drawn then: it holds while those stay; once one of
+  // them leaves, the slot tries its whole count again.
+  const [fit, setFit] = useState<SlotFit | null>(null);
+  const fits =
+    fit !== null && rowKeys.slice(0, fit.drawn).join(",") === fit.rows ? fit.drawn : SLOT_MAX_ROWS;
+  const drawnRows = rows.slice(0, fits);
+  const drawn = drawnRows.flat();
+  const more = slotRunningPast(rows, drawnRows.length);
   // The deploy line standing open keeps standing until it plops.
   const [heldOpen, setHeldOpen] = useState<string | null>(null);
   const standsOpen = slotOpenDeployLine(
@@ -255,8 +349,29 @@ export function LiveSlot({
     heldOpen,
   );
   if (standsOpen !== heldOpen) setHeldOpen(standsOpen);
-  const lines = drawn
-    .map(({ item }) => itemLine(item, undone))
+  const lines = drawnRows
+    .map((row): ChatLine => {
+      // The checks of the row, each by the item it stands for (a second of one item's, by its own).
+      const strips = row.flatMap(({ item }) => (item.kind === "strip" ? [item] : []));
+      const first = strips[0];
+      if (first === undefined || nextChecksRow === null) return itemLine(row[0]!.item, undone);
+      const slotKeys = strips.flatMap((item) =>
+        item.strip.checks.map((check, index) =>
+          index === 0 ? item.key : `${item.key}#${check.key}`,
+        ),
+      );
+      return {
+        key: nextChecksRow.key,
+        bubble: (
+          // The row draws its checks alone, as one strip under its first's key.
+          <ChecksBubble
+            slotKeys={slotKeys}
+            strip={{ ...first.strip, checks: strips.flatMap((item) => item.strip.checks) }}
+          />
+        ),
+        call: true,
+      };
+    })
     .map((line, index, all) =>
       line.theirs === true && all[index - 1]?.asks === true ? { ...line, pairs: true } : line,
     );
@@ -307,22 +422,35 @@ export function LiveSlot({
   }, [motionRef]);
   // Every commit, before the list's row measures it in its own.
   useLayoutEffect(() => slotRoomsRef.current?.flush());
-  // The face and the clock stand on the first line, whatever bubble it is in.
-  // Read once its room holds the height it showed: a slot read at its new
+  // Its rows past its room give way to "+N more running", the first always drawn (`fewerRows`).
+  const drawnKeys = rowKeys.slice(0, drawnRows.length);
+  const drawnKey = drawnKeys.join(",");
+  const drawnRef = useRef<ReadonlyArray<string>>([]);
+  useLayoutEffect(() => {
+    drawnRef.current = drawnKeys;
+  });
+  // Rows come or go: read before the frame paints, so a row past its room is never painted.
+  useLayoutEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- what fits is read from the layout
+    fewerRows(listRef.current, drawnKey.split(","), setFit);
+  }, [drawnKey]);
+  // What fits, the card holds: the face and the clock stand on the first line, whatever bubble
+  // it is in. Read once its room holds the height it showed: a slot read at its new
   // height first lowered the card's cap at once, and the card bounced back
   // the next frame as the slot eased (a phone's card, run 9).
   // Read once the page is laid out, before it paints: in the draw itself it
   // laid the page out early, on every word streamed into the slot.
   useLayoutEffect(() => {
-    afterLayout(() => placeSlot(listRef.current));
+    afterLayout(() => placeRows(listRef.current, drawnRef.current, setFit));
     // Read when what it shows changed, never on every draw.
   }, [slot, live, items, said, lines.length]);
-  // A row opened or shut in place, or the page resized: the room it takes
+  // A row opened or shut in place, or grew, or the page resized: the room it takes
   // changes with no change of what it shows.
   useEffect(() => {
     const slotBox = listRef.current?.closest<HTMLElement>("[data-run-slot]");
     if (slotBox === null || slotBox === undefined || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => placeSlot(listRef.current));
+    const place = () => placeRows(listRef.current, drawnRef.current, setFit);
+    const observer = new ResizeObserver(place);
     observer.observe(slotBox);
     return () => observer.disconnect();
   }, []);

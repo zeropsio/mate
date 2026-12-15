@@ -6,7 +6,10 @@ import {
   type ZeropsOperation,
 } from "@t3tools/client-runtime/zerops/model";
 import { ActivityIcon, AppWindowIcon } from "lucide-react";
-import { use, useMemo } from "react";
+import { type ReactNode, use, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { prefersReducedMotion } from "~/lib/reducedMotion";
+import { Spinner } from "../ui/spinner";
+import { ElapsedSince } from "./ConversationRows";
 import { cn } from "~/lib/utils";
 import { Text } from "../ui/text";
 import { useMateBrowserCallFrames } from "../../zerops/browserStreamLinks";
@@ -55,6 +58,7 @@ import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
 import { NO_RESULT, operationTime, STILL_RUNNING } from "./runStepTime";
 import {
   ChatLineContext,
+  ChatShownContext,
   InSlotContext,
   SlotStandsOpenContext,
   useCarried,
@@ -460,11 +464,25 @@ function checkHost(subject: string): string {
  * the frame its picture will stand in, so the row never changes height when
  * the picture comes. The stage with every take opens under it.
  */
-export function ChecksBubble({ strip: recorded }: { readonly strip: BrowserStripModel }) {
+export function ChecksBubble({
+  strip: recorded,
+  slotKeys,
+}: {
+  readonly strip: BrowserStripModel;
+  /**
+   * In the working row, the item each check stands for, in order: the checks running there at
+   * once are one row, their takes side by side, each with its page and its clock under it,
+   * wrapping only where they do not fit — a row each, three checks took the card's height from
+   * its log (2026-12-15).
+   */
+  readonly slotKeys?: ReadonlyArray<string>;
+}) {
   const ctx = use(TimelineRowCtx);
+  // By what they call, not by the list: the working row draws its checks anew on every draw.
+  const callKey = recorded.checks.map((check) => check.callIds.join(" ")).join("\n");
   const calls = useMemo(
-    () => recorded.checks.map((check) => (check.callIds.length === 1 ? check.callIds[0]! : null)),
-    [recorded.checks],
+    () => callKey.split("\n").map((ids) => (ids === "" || ids.includes(" ") ? null : ids)),
+    [callKey],
   );
   const activity = use(TimelineRowActivityCtx);
   const frames = useMateBrowserCallFrames(
@@ -500,16 +518,18 @@ export function ChecksBubble({ strip: recorded }: { readonly strip: BrowserStrip
   // Two pages of one host by name, as one is; more by their count, and so
   // are pages of two hosts, whose paths do not say which is which ("/" on
   // another port is not the app's front page).
-  const pages = [...new Set(strip.checks.map(browserCheckCaption))];
+  const captions = strip.checks.map(browserCheckCaption);
+  const states = strip.checks.map((check) => browserTakeState(check, strip.checks));
+  const pages = [...new Set(captions)];
   const hosts = new Set(strip.checks.map((check) => checkHost(check.subject)));
   // As the now line said it while it ran: "Checking /status in the browser".
   const words =
     (running ? latest.liveCallTitle : undefined) ??
     `${
       running
-        ? `Checking ${browserPageWords(browserCheckCaption(latest))}`
+        ? `Checking ${browserPageWords(captions.at(-1)!)}`
         : strip.views === 1
-          ? `Checked ${browserPageWords(browserCheckCaption(latest))}`
+          ? `Checked ${browserPageWords(captions.at(-1)!)}`
           : strip.views === 2 && pages.length === 2 && hosts.size === 1
             ? `Checked ${browserPageWords(pages[0]!)} and ${browserPageWords(pages[1]!)}`
             : `Checked ${strip.views} pages`
@@ -527,11 +547,71 @@ export function ChecksBubble({ strip: recorded }: { readonly strip: BrowserStrip
       : null;
   const failed = strip.failures > 0;
   const takes = strip.checks.some(
-    (check) =>
-      check.screenshot ||
-      check.phase === "running" ||
-      browserTakeState(check, strip.checks) === "failed",
+    (check, index) => check.screenshot || check.phase === "running" || states[index] === "failed",
   );
+  const takesRef = useRef<HTMLDivElement>(null);
+  useTakesGlide(takesRef);
+  if (slotKeys !== undefined) {
+    const anyRuns = strip.checks.some((check) => check.phase === "running");
+    const what = pages.length === 1 ? browserPageWords(pages[0]!) : `${pages.length} pages`;
+    return (
+      <CallRow
+        failure={states.includes("failed") ? "broken" : null}
+        kind="checks"
+        mark={
+          states.includes("failed") ? (
+            <FailedMark failure="broken" />
+          ) : (
+            <DidMark icon={AppWindowIcon} />
+          )
+        }
+      >
+        <div>
+          <Headline
+            now={
+              anyRuns ? (
+                <span className="flex h-[1lh] shrink-0 items-center ps-2">
+                  <Spinner aria-hidden="true" role="presentation" size="xs" tone="muted" />
+                </span>
+              ) : null
+            }
+          >
+            <span className="text-foreground/75">{`${anyRuns ? "Checking" : "Checked"} ${what} in the browser`}</span>
+          </Headline>
+        </div>
+        <div ref={takesRef} className="flex flex-wrap gap-x-3 gap-y-2 pt-2" data-slot-takes>
+          {strip.checks.map((check, index) => {
+            const took =
+              Date.parse(check.settledAt ?? check.anchorAt) -
+              Date.parse(check.openedAt ?? check.anchorAt);
+            return (
+              <SlotTake
+                key={slotKeys[index] ?? check.key}
+                runKey={slotKeys[index] ?? check.key}
+                syncing={ctx.syncing}
+                page={browserPageWords(captions[index]!)}
+                failed={states[index] === "failed"}
+                time={
+                  check.phase === "running" ? (
+                    <ElapsedSince since={check.openedAt ?? check.anchorAt} />
+                  ) : Number.isFinite(took) && took >= 1000 ? (
+                    formatWorkDuration(took)
+                  ) : null
+                }
+              >
+                <BrowserTakes
+                  threadRef={ctx.threadRef}
+                  environmentId={ctx.activeThreadEnvironmentId}
+                  onOpenImage={ctx.onImageExpand}
+                  takes={[check]}
+                />
+              </SlotTake>
+            );
+          })}
+        </div>
+      </CallRow>
+    );
+  }
   // One take with no picture and nothing read opens onto the same check.
   const opens = opensOnto({
     control: "checks",
@@ -606,6 +686,93 @@ export function ChecksBubble({ strip: recorded }: { readonly strip: BrowserStrip
     </CallRow>
   );
 }
+
+/**
+ * One check's take in the working row's row of them: its picture, the live page while it runs,
+ * and under it its page and its clock. A row of the slot by its item's key: where it stood is
+ * where it lands from. One joining a row already drawn rises in; a resync's is simply there.
+ */
+function SlotTake({
+  runKey,
+  syncing,
+  page,
+  time,
+  failed,
+  children,
+}: {
+  readonly runKey: string;
+  /** The conversation catches up: what it brings is simply there. */
+  readonly syncing: boolean;
+  readonly page: string;
+  readonly time: ReactNode;
+  readonly failed: boolean;
+  readonly children: ReactNode;
+}) {
+  const shownRef = use(ChatShownContext);
+  const [joins] = useState(() => (shownRef?.current ?? false) && !syncing);
+  return (
+    <div
+      className={cn(
+        "flex w-32 min-w-0 flex-col gap-1",
+        joins && "animate-run-rise motion-reduce:animate-none",
+      )}
+      data-chat-row
+      data-run-key={runKey}
+      data-run-rises={joins ? "" : undefined}
+    >
+      {children}
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className="block min-w-0 flex-1 truncate">
+          <Text render={<span />} variant="meta">
+            {page}
+          </Text>
+        </span>
+        <Text render={<span />} variant={failed ? "error" : "meta"}>
+          {time}
+        </Text>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Takes that move along their row, as one before them lands and the rest close up, glide there
+ * from where they stood, sideways: the landing moves rows up and down (`RunChat`), and nothing
+ * else moves them across.
+ */
+function useTakesGlide(takesRef: { readonly current: HTMLDivElement | null }) {
+  const placesRef = useRef<ReadonlyMap<string, number>>(new Map());
+  useLayoutEffect(() => {
+    const takes = takesRef.current;
+    if (takes === null || typeof takes.animate !== "function") return;
+    const places = new Map<string, number>();
+    for (const take of takes.children) {
+      if (!(take instanceof HTMLElement) || take.dataset.runKey === undefined) continue;
+      // Its place as laid out, never as a glide in flight shows it.
+      places.set(take.dataset.runKey, take.offsetLeft);
+      const stood = placesRef.current.get(take.dataset.runKey);
+      if (stood === undefined || Math.abs(stood - take.offsetLeft) < 0.5) continue;
+      if (prefersReducedMotion()) continue;
+      for (const animation of take.getAnimations()) {
+        if (animation.id === TAKE_GLIDE_ID) animation.cancel();
+      }
+      take.animate([{ translate: `${stood - take.offsetLeft}px 0` }, { translate: "0 0" }], {
+        id: TAKE_GLIDE_ID,
+        composite: "add",
+        duration: TAKE_GLIDE_MS,
+        easing: EASE_OUT_STRONG,
+      });
+    }
+    placesRef.current = places;
+  });
+}
+
+/** What names a take's glide along its row, so a new one stops only it. */
+const TAKE_GLIDE_ID = "slot-take-glide";
+
+/** A take's glide along its row: the motion scale's base step, on its strong ease-out. */
+const TAKE_GLIDE_MS = 200;
+const EASE_OUT_STRONG = "cubic-bezier(0.23, 1, 0.32, 1)";
 
 /** A service's trouble, in its colour: red while broken, amber while it needs the person. */
 export function IncidentMark({ incident }: { readonly incident: IncidentModel }) {
