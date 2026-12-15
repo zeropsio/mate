@@ -22,8 +22,7 @@ type DeployObservation = Pick<
 export function deployFollowText(
   job: Pick<HqDeployOutcome, "state" | "evidence">,
 ): string | undefined {
-  const waiting = job.state === "submitting" && job.evidence?.phase === "waiting-for-build";
-  if (!waiting && job.state !== "unresolved") return undefined;
+  if (job.state !== "unresolved") return undefined;
   const actor = job.evidence?.nextActor;
   const next =
     actor === "hq"
@@ -31,7 +30,7 @@ export function deployFollowText(
       : actor === "none"
         ? "Check it in Platform."
         : "Check it in Platform, or run it again.";
-  return `${waiting ? "Waiting for Zerops to start the build." : "HQ lost track of this deploy."} ${next}`;
+  return `HQ lost track of this deploy. ${next}`;
 }
 
 /** Only HQ's measurement of this job supplies its compressed source size. */
@@ -86,12 +85,8 @@ const jobText = (
     // A delta's import runs: its services are being added.
     case "building":
       return outcome.kind === "delta" ? `${prefix}being added` : `${prefix}building`;
-    case "submitting": {
-      const waiting = deployFollowText(outcome);
-      return waiting === undefined
-        ? `${prefix}on its way`
-        : `${subject === "" ? "" : `${subject}: `}${waiting}`;
-    }
+    case "submitting":
+      return `${prefix}on its way`;
     case "queued": {
       const ahead = answer.jobs.find((other) => other.job !== null && other.job === outcome.behind);
       return `${prefix}queued behind ${ahead === undefined ? "the build under way" : subjectOf(ahead)}`;

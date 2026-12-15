@@ -491,17 +491,8 @@ export function jobOf(
   switch (job.state) {
     case "queued":
       return { state: job.state, line: `${commit} queued`, reason: undefined };
-    case "submitting": {
-      const waiting = deployFollowText(job);
-      return {
-        state: job.state,
-        line: waiting === undefined ? `Submitting ${commit}` : `${commit}: ${waiting}`,
-        reason: undefined,
-        ...(waiting === undefined || job.service === null
-          ? {}
-          : { redeploy: { service: job.service, sha: job.sha, after: job.id } }),
-      };
-    }
+    case "submitting":
+      return { state: job.state, line: `Submitting ${commit}`, reason: undefined };
     case "unresolved":
       return {
         state: job.state,
