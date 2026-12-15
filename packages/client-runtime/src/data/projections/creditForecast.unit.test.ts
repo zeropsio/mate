@@ -61,9 +61,10 @@ const limitOf = (verified: boolean, projects: ReadonlyArray<string>) =>
   );
 
 // witness: packages/client-runtime/src/data/projections/creditForecast.ts | ? { projects: projects.ids.length, limit: UNVERIFIED_PROJECT_LIMIT } → ? { projects: Math.max(projects.ids.length, 1), limit: UNVERIFIED_PROJECT_LIMIT }
-it("PJ27: An organization no top-up verified is told its project count before every Create, its first included, whatever its promo credit; a verified organization is told nothing", () => {
+it("PJ27: An organization no top-up verified is told its project count before every Create, its first included, whatever its promo credit; a verified organization, and one already past the limit, is told nothing", () => {
   expect(limitOf(false, [])).toEqual({ projects: 0, limit: 2 });
   expect(limitOf(false, ["hq"])).toEqual({ projects: 1, limit: 2 });
   expect(limitOf(false, ["hq", "prod"])).toEqual({ projects: 2, limit: 2 });
   expect(limitOf(true, ["hq", "prod"])).toBeNull();
+  expect(limitOf(false, ["hq", "prod", "mate"])).toBeNull();
 });

@@ -6,7 +6,9 @@
  * organization's project count where its record says no top-up and no Zerops hand verified it and
  * its projects are read whole; anything unread, refused or failed answers nothing: Zerops stays the
  * authority on the press. A record read before the dialog opened answers nothing either: a top-up
- * since may have verified it, so the dialog waits for its own read's answer.
+ * since may have verified it, so the dialog waits for its own read's answer. An organization that
+ * already holds more than the limit is one Zerops does not hold to it, whatever its record says, so
+ * it is told nothing.
  *
  * Zerops exposes no limit read, so the 2 comes from its refusal's words alone.
  *
@@ -51,7 +53,7 @@ export const creditForecast: Projection<CreditForecastKey, CreditForecast | null
     const credit = read.fact("organizationCredit", orgId);
     if (credit.kind !== "known" || credit.value.verified) return null;
     const projects = read.members(projectsScope(orgId));
-    return projects.coverage === "complete"
+    return projects.coverage === "complete" && projects.ids.length <= UNVERIFIED_PROJECT_LIMIT
       ? { projects: projects.ids.length, limit: UNVERIFIED_PROJECT_LIMIT }
       : null;
   },
