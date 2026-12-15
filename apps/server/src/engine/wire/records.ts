@@ -460,16 +460,20 @@ export const makeRecords = Effect.gen(function* () {
    * What a window shows of its runs: the runs, every person message, crew card, request and
    * answer, every page published above an answer, every open request (wherever it was asked), the
    * newest items of each run not ended, the items loose of any run since its oldest run began, the
-   * background work whose end woke a run it holds (`trigger.wokenBy`) with the call that started
-   * it, and every item `pinned` (`WindowPins`: a live crew run's card), wherever its run is.
-   * A crew card opens its run as a person's message does, so it paints with the conversation; a
-   * woken run's card quotes the work that woke it, so that work paints with it too, never later
-   * with the closed card of the run that sent it (`RunSummary.cards`, read after a snapshot).
+   * background work whose end woke a run it holds (`trigger.wokenBy`), every job still running and
+   * each one that ended since a working run began, wherever its run is, each with the call that
+   * started it where its run is held, and every item `pinned` (`WindowPins`: a live crew run's
+   * card), wherever its run is. A crew card opens its run as a person's message does, so it paints
+   * with the conversation; a woken run's card quotes the work that woke it, and the band under a
+   * working run draws its jobs, so that work paints with them too: an ended run's work comes only
+   * with its closed cards (`RunSummary.cards`, read after a snapshot when over their budget), a
+   * working run's only in its live tail.
    *
    * Read once for the widest window a read may send (`runIds`), then narrowed in memory to the
    * groups it does send: a window over its budget carries fewer groups without reading again.
    * A narrower window holds exactly what reading it alone would: each record is there for a run
-   * it holds, an open request, or its oldest run's floor, and each run's summary is its own.
+   * it holds, a job the band draws, an open request, or its oldest run's floor, and each run's
+   * summary is its own.
    */
   const windowsOf = (
     conversation: ConversationId,
@@ -529,9 +533,18 @@ export const makeRecords = Effect.gen(function* () {
                 AND ${sql.in("run_id", runIds)} AND kind = 'work'
                 AND json_extract(body_json, '$.work') IN ${sql.in([...wokenRun.keys()])}
             `;
+      // The jobs the band under a working run draws, whatever run sent them: every one still open,
+      // and while a run works each one that ended since it was admitted (`backgroundRunning`).
+      const working = runs.find((run) => run.state !== "ended");
+      const liveWork = yield* sql<ItemRow>`
+        SELECT * FROM engine_item WHERE conversation_id = ${conversation} AND kind = 'work'
+          AND (state = 'open'
+            ${working === undefined ? sql`` : sql`OR closed_seq >= ${working.seq}`})
+      `;
       /** The run each item that woke one is shown for, by the item's id. */
       const wokeFor = new Map<string, string>();
-      const startedBy = new Map<string, string>();
+      /** The calls that started the jobs carried, each with the run it woke, if it woke one. */
+      const startedBy = new Map<string, string | null>();
       for (const row of wokeWork) {
         const body = parse(row.body_json) as { readonly work?: unknown; readonly call?: unknown };
         const woken = typeof body.work === "string" ? wokenRun.get(body.work) : undefined;
@@ -539,14 +552,22 @@ export const makeRecords = Effect.gen(function* () {
         wokeFor.set(row.item_id, woken);
         if (typeof body.call === "string") startedBy.set(body.call, woken);
       }
-      const wokeCalls =
+      for (const row of liveWork) {
+        const call = (parse(row.body_json) as { readonly call?: unknown }).call;
+        if (typeof call === "string" && !startedBy.has(call)) startedBy.set(call, null);
+      }
+      const startingCalls =
         startedBy.size === 0
           ? []
           : yield* sql<ItemRow>`
               SELECT * FROM engine_item WHERE +conversation_id = ${conversation}
                 AND ${sql.in("item_id", [...startedBy.keys()])}
             `;
-      for (const row of wokeCalls) wokeFor.set(row.item_id, startedBy.get(row.item_id)!);
+      for (const row of startingCalls) {
+        const woken = startedBy.get(row.item_id);
+        if (woken !== undefined && woken !== null) wokeFor.set(row.item_id, woken);
+      }
+      const alive = new Set(liveWork.map((row) => row.item_id));
       const pins =
         pinned.length === 0
           ? []
@@ -582,8 +603,8 @@ export const makeRecords = Effect.gen(function* () {
                 ${first === undefined ? sql`` : sql`AND opened_seq < ${first.seq}`}
             `
           : [];
-      // Why each item is there: for its run (shown, a live tail), for the run its end woke, an open
-      // request, or loose.
+      // Why each item is there: for its run (shown, a live tail), for the run its end woke, a job
+      // the band draws or the call that started it, an open request, or loose.
       const ofRun = new Set([...shown, ...tails].map((row) => row.item_id));
       const ofRequest = new Set([...asked, ...pins].map((row) => row.item_id));
       const unique = new Map<string, ItemRow>();
@@ -593,7 +614,8 @@ export const makeRecords = Effect.gen(function* () {
         ...pins,
         ...tails,
         ...wokeWork,
-        ...wokeCalls,
+        ...liveWork,
+        ...startingCalls,
         ...loose,
         ...beforeFirstRun,
       ])
@@ -613,9 +635,10 @@ export const makeRecords = Effect.gen(function* () {
         const shownItems = allItems.filter(
           (item) =>
             (item.runId !== null && ofRun.has(item.id) && holds.has(item.runId)) ||
+            alive.has(item.id) ||
             (item.runId !== null &&
               holds.has(item.runId) &&
-              holds.has(wokeFor.get(item.id) ?? "")) ||
+              (startedBy.get(item.id) === null || holds.has(wokeFor.get(item.id) ?? ""))) ||
             ofRequest.has(item.id) ||
             (item.runId === null &&
               ((firstKept !== undefined && item.seq >= firstKept.seq) ||

@@ -568,7 +568,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/engine/wire/records.ts | holds.has(wokeFor.get(item.id) ?? "")) || → false) ||
+// witness: apps/server/src/engine/wire/records.ts | holds.has(wokeFor.get(item.id) ?? ""))) || → false)) ||
 it.effect(
   "ES-WOKE: A conversation's window carries the background work whose end woke a run it holds, with the call that started it, though the run that sent it is ended; breaks: a woken run's card quotes what woke it seconds after the conversation opens, pushing what is under it",
   () =>
@@ -621,6 +621,69 @@ it.effect(
         [r(1), "person"],
         [r(1), "call"],
         [r(1), "work"],
+      ]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/engine/wire/records.ts | alive.has(item.id) || → false ||
+it.effect(
+  "ES-LIVE-JOBS: While a run works, its conversation's window carries every background job still running and each one that ended since the run began, with the calls that started them, though an ended run sent them, and none that ended before; breaks: the band under the working card draws its jobs only now and then after a reload, as a read of the run that sent them happens to land",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      const call = (key: string) =>
+        signal({
+          kind: "item-opened",
+          turn: turn(1),
+          key,
+          by: { kind: "mate" },
+          body: {
+            kind: "call",
+            step: "command",
+            tool: { name: "Bash" },
+            words: null,
+            state: "running",
+            endedAt: null,
+          },
+        });
+      const job = (work: string, status: "running" | "completed") =>
+        signal({
+          kind: "work-upserted",
+          work,
+          origin: turn(1),
+          workKind: "shell",
+          status,
+          title: work,
+          call: `call-${work}`,
+        });
+      yield* drive(store, initialState(conversation), [
+        send("Serve it and build it"),
+        prepared(1),
+        opened(1),
+        sent(1),
+        ...["serve", "build", "lint"].flatMap((work) => [
+          call(`call-${work}`),
+          job(work, "running"),
+        ]),
+        ended(1),
+        job("lint", "completed"),
+        send("and the list"),
+        prepared(2),
+        sent(2),
+        job("build", "completed"),
+      ]);
+      const records = yield* makeRecords;
+      const window = yield* records.windowsOf(conversation, [r(1), r(2)]);
+      const shown = window([r(1), r(2)], { oldestOrdinal: 1, earlier: false });
+      expect(
+        shown.items.map((item) => [item.runId, item.kind === "work" ? item.work : item.kind]),
+      ).toEqual([
+        [r(1), "person"],
+        [r(1), "call"],
+        [r(1), "serve"],
+        [r(1), "call"],
+        [r(1), "build"],
+        [r(2), "person"],
       ]);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
