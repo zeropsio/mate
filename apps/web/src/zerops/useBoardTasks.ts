@@ -18,7 +18,6 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { useRouter } from "@tanstack/react-router";
-import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import { useCallback, useContext, useMemo } from "react";
 
@@ -97,7 +96,6 @@ const mateMainAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) =>
     mateMainConversationOf({
       listed: get(environmentShell.threadsListedAtom(environmentId)),
-      shellArrived: Option.isSome(get(environmentShell.stateValueAtom(environmentId)).snapshot),
       conversations: get(environmentThreadShells.threadShellsAtom).filter(
         (thread) => thread.environmentId === environmentId,
       ),

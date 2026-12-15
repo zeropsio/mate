@@ -66,7 +66,6 @@ function ChatThreadRouteView() {
   );
   const shellStatus = shell.data?.status ?? "empty";
   const renderState = resolveThreadRouteRenderState({
-    shell: shellStatus,
     serverThreadShellExists: serverThreadShell !== null,
     serverThreadDetailExists: serverThreadDetail !== null,
     serverThreadDetailDeleted: serverThreadStatus === "deleted",

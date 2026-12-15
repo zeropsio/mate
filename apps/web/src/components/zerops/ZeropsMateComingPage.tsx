@@ -214,8 +214,7 @@ const NO_LEVELS: ReadonlyMap<string, MateContainerLevel> = new Map();
 /** The face a Mate wears where nobody picked one: the unread face (`recordedMateFace`). */
 const NO_FACE: ZeropsMateFace = recordedMateFace(undefined);
 
-const EMPTY_SHELL_STATUS =
-  Atom.make<import("@t3tools/client-runtime/state/shell").EnvironmentShellStatus>("empty");
+const NOT_LISTED = Atom.make(false);
 
 export function ZeropsMateComingPage({
   projectId,
@@ -643,10 +642,8 @@ function ExistingMateComingPage({
   const fromBirth = setupClock !== undefined || made !== undefined;
   // The Mate on screen: its socket goes first, though this path names no environment.
   usePreferredConnection(showingDeletion ? null : environmentId);
-  const shellStatus = useAtomValue(
-    environmentId === null
-      ? EMPTY_SHELL_STATUS
-      : Atom.map(environmentShell.stateValueAtom(environmentId), (state) => state.status),
+  const listed = useAtomValue(
+    environmentId === null ? NOT_LISTED : environmentShell.threadsListedAtom(environmentId),
   );
   const { page, arrival, projectUnavailable } = mateArrival({
     ...arrivalInput,
@@ -1122,7 +1119,7 @@ function ExistingMateComingPage({
         conversationProject === undefined
           ? null
           : scopeProjectRef(conversationProject.environmentId, conversationProject.id),
-      shellLive: shellStatus === "live",
+      listed,
       thread: threadRef,
       detailReady: status === "live" || (!fromBirth && detail !== null),
       held: conversationHeld,

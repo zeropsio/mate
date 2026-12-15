@@ -56,11 +56,10 @@ export function ReopenClosedViewShortcut() {
     const { drop, restore } = planNextReopen(useClosedViewStore.getState().entries, (entry) => {
       const ref = entry.threadRef;
       const panel = selectThreadRightPanelState(panelsByThread, ref);
-      if (scopedThreadKey(ref) === currentKey) return { ownerExists: true, shellLive: true, panel };
+      if (scopedThreadKey(ref) === currentKey) return { ownerExists: true, listed: true, panel };
       return {
         ownerExists: readThreadShell(ref) !== null,
-        shellLive:
-          appAtomRegistry.get(environmentShell.stateValueAtom(ref.environmentId)).status === "live",
+        listed: appAtomRegistry.get(environmentShell.threadsListedAtom(ref.environmentId)),
         panel,
       };
     });

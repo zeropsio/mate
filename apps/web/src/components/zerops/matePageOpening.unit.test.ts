@@ -34,7 +34,7 @@ const needsSignIn = {
 const linked: Evidence = {
   route: "linked",
   project,
-  shellLive: true,
+  listed: true,
   thread: null,
   detailReady: false,
   held: false,
@@ -51,11 +51,11 @@ const start = () => read(initialMatePageOpening);
 const prepared = (from: MatePageOpening) =>
   advanceMatePageOpening(from, { kind: "prepared", from, draft });
 
-// witness: apps/web/src/zerops/matePageOpening.ts | if (!input.shellLive) return waiting; → if (!input.shellLive && input.project === null) return waiting;
-it("MN280: A linked Mate waits for a complete shell and its project before preparing a first conversation", () => {
+// witness: apps/web/src/zerops/matePageOpening.ts | if (!input.listed) return waiting; → if (!input.listed && input.project === null) return waiting;
+it("MN280: A linked Mate waits for its whole conversation list and its project before preparing a first conversation", () => {
   const rows = [
     [{ route: "loading" }, "loading"],
-    [{ shellLive: false }, "loading"],
+    [{ listed: false }, "loading"],
     [{ project: null }, "loading"],
     [{}, "starting-first-conversation"],
   ] as const;
@@ -179,7 +179,7 @@ it("MN-DOOR-ASKS: A door opens a Mate's conversation without its page only where
     ...linked,
     route: "loading",
     project: null,
-    shellLive: false,
+    listed: false,
     thread,
     authSettled: false,
     write: undefined,

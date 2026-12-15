@@ -89,7 +89,8 @@ export function matePrimaryThread<
 export interface OpeningEvidence {
   readonly route: "loading" | "link" | "blocked" | "linked";
   readonly project: ScopedProjectRef | null;
-  readonly shellLive: boolean;
+  /** The list naming the Mate's conversations has answered whole (`threadsListedAtom`). */
+  readonly listed: boolean;
   readonly thread: ScopedThreadRef | null;
   readonly detailReady: boolean;
   /** The page holds the conversation's words from before: a return, never a birth's first read. */
@@ -161,7 +162,7 @@ function followEvidence(state: MatePageOpening, input: OpeningEvidence): MatePag
   }
   if (existing === null) {
     if (input.signIn.kind === "unknown" || input.write === undefined) return waiting;
-    if (!input.shellLive) return waiting;
+    if (!input.listed) return waiting;
     if (!input.write) {
       return state.kind === "waiting-for-operator"
         ? state

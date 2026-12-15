@@ -105,7 +105,7 @@ function doorEvidence(
   return {
     route: blocked ? "blocked" : "loading",
     project: null,
-    shellLive: false,
+    listed: false,
     thread,
     detailReady: false,
     held:

@@ -20,7 +20,7 @@ import {
 import type { EnvironmentCacheStore } from "../../platform/persistence.ts";
 import { followStreamInEnvironment } from "../../state/runtime.ts";
 import type { ShellSnapshotLoader } from "../../state/shellSnapshotHttp.ts";
-import { openShellReplay } from "./mateShellReplay.ts";
+import { openShellReplay, type EnvironmentShellState } from "./mateShellReplay.ts";
 import { registerOlderThreadTurns } from "../olderTurns.ts";
 import { engineRowsScope } from "../families/mateEngine.ts";
 import type { AccountStore } from "../store.ts";
@@ -35,17 +35,24 @@ import { streamOf, type Row } from "../reducer.ts";
 import type { StreamState } from "../streamMachine.ts";
 /**
  * Whether the list naming a Mate's conversations has answered whole, by where its door says they
- * are read: before it says, no list has; a Mate this build cannot talk to lists them in its shell;
- * an engine Mate in its conversation rows, once their first baseline answered (and through a later
- * outage of them, holding what they said).
+ * are read: before it says, no list has; a Mate this build cannot talk to lists them in its shell,
+ * once the shell is live; an engine Mate in its conversation rows, once their first baseline
+ * answered (and through a later outage of them, holding what they said) and its shell, which they
+ * are laid over, has arrived — whether that shell is live is no part of it, as a shell met again
+ * stays cached while the rows answer.
  */
 export function conversationsListed(
   route: EngineRoute,
   rows: Pick<StreamState, "phase" | "lostAt"> | null,
+  shell: Pick<EnvironmentShellState, "status" | "snapshot"> | null,
 ): boolean {
-  if (route.kind === "unknown") return false;
-  if (route.kind !== "engine") return true;
-  return rows !== null && (rows.phase === "live" || rows.lostAt !== undefined);
+  if (route.kind === "unknown" || shell === null) return false;
+  if (route.kind !== "engine") return shell.status === "live";
+  return (
+    Option.isSome(shell.snapshot) &&
+    rows !== null &&
+    (rows.phase === "live" || rows.lostAt !== undefined)
+  );
 }
 
 export const mateConversationStoreAtom = Atom.make<AccountStore | null>(null).pipe(Atom.keepAlive);
@@ -364,19 +371,19 @@ export function createAccountConversationAtoms<R, E>(
     }).pipe(Atom.withLabel(`mate-conversation-held:${encoded}`)),
   );
   /**
-   * Whether the list naming an environment's conversations has answered whole — what lets a route
-   * read a conversation's absence off it: the shell, for a Mate this build cannot talk to; its engine
-   * conversation rows' first baseline, for one that does (the shell lacks its conversations until
-   * they are laid over it); neither before its door has said which.
+   * Whether the list naming an environment's conversations has answered whole
+   * (`conversationsListed`): what lets a reader take a conversation's absence off it.
    */
   const threadsListed = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get): boolean => {
       const route = routeOf(get, environmentId);
-      if (route.kind !== "engine") return conversationsListed(route, null);
+      const listedShell = Option.getOrNull(AsyncResult.value(get(shell(environmentId))));
+      if (route.kind !== "engine") return conversationsListed(route, null, listedShell);
       const host = get(engineRowHolds(environmentId));
       return conversationsListed(
         route,
         host === null ? null : get(host.store.data.stream(engineRowsScope(environmentId))),
+        listedShell,
       );
     }).pipe(Atom.withLabel(`mate-conversation-listed:${environmentId}`)),
   );

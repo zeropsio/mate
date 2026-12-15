@@ -4,14 +4,17 @@ import { type ThreadRightPanelState, useRightPanelStore } from "./rightPanelStor
 export interface ReopenOwnerState {
   /** Whether the tab's conversation still exists here. */
   ownerExists: boolean;
-  /** A live list that lacks the conversation means it is gone; a stale one may just be behind. */
-  shellLive: boolean;
+  /**
+   * The list naming its Mate's conversations has answered whole (`threadsListedAtom`): lacking the
+   * conversation, it means it is gone; a list not yet answered may just be behind.
+   */
+  listed: boolean;
   panel: ThreadRightPanelState;
 }
 
 /**
  * Picks the history entry the next reopen press restores, newest first. Entries whose tab
- * is already open are dropped. A conversation missing from a live list is skipped but kept;
+ * is already open are dropped. A conversation missing from an answered list is skipped but kept;
  * anything not yet knowable stops the scan with no restore.
  */
 export function planNextReopen(
@@ -22,7 +25,7 @@ export function planNextReopen(
   for (const entry of entries) {
     const owner = ownerState(entry);
     if (!owner.ownerExists) {
-      if (owner.shellLive) continue;
+      if (owner.listed) continue;
       break;
     }
     if (owner.panel.isOpen && owner.panel.surfaces.some((s) => s.id === entry.surface.id)) {

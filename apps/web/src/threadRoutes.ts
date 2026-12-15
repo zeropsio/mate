@@ -1,5 +1,4 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
 import type { OpeningEnd } from "@t3tools/client-runtime/zerops/environments";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import type { AnyRouter } from "@tanstack/react-router";
@@ -24,15 +23,13 @@ type DraftThreadRouteState = {
 type ThreadRouteRenderState = "loading" | "ready" | "missing";
 
 /**
- * The thread gate (DESIGN §4.8): the thread is missing only when its environment's shell is
- * `live` and lacks it while the list that would name it has answered whole, or when the server
- * deleted its detail. A shell that is empty, cached or still synchronizing proves nothing absent,
- * nor does a live shell before an engine Mate's conversation rows first answer — the rows, not
- * the shell, list its conversations — so the route waits on its environment's reachability,
- * which the route gate above it shows.
+ * The thread gate (DESIGN §4.8): the thread is missing only when the list that would name it has
+ * answered whole (`threadsListedAtom`: an engine Mate's conversation rows over its arrived shell,
+ * an older Mate's live shell) and lacks it, or when the server deleted its detail. Before that list
+ * answers nothing is proved absent, so the route waits on its environment's reachability, which
+ * the route gate above it shows.
  */
 export function resolveThreadRouteRenderState(input: {
-  shell: EnvironmentShellStatus;
   serverThreadShellExists: boolean;
   serverThreadDetailExists: boolean;
   serverThreadDetailDeleted: boolean;
@@ -46,9 +43,7 @@ export function resolveThreadRouteRenderState(input: {
   if (input.serverThreadDetailDeleted) {
     return "missing";
   }
-  return input.shell === "live" && input.threadsListed && !input.serverThreadShellExists
-    ? "missing"
-    : "loading";
+  return input.threadsListed && !input.serverThreadShellExists ? "missing" : "loading";
 }
 
 /**
