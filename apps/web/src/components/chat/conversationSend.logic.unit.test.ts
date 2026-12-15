@@ -76,7 +76,7 @@ const running: Input = {
   admission: { canSend: true, sendBlockReason: null },
   isServerThread: true,
   phase: "running",
-  followUpBehavior: "queue",
+  followUps: "queue",
 };
 
 // witness: apps/web/src/components/chat/conversationSend.logic.ts | if (input.usageLimitsOffered && isUsageLimitsCommand(input.prompt)) → if (input.usageLimitsOffered && !input.conversationBusy && isUsageLimitsCommand(input.prompt))
@@ -126,7 +126,7 @@ it("CS4: A queued replay leaves an unanswered question untouched; breaks: the re
   expect(route).not.toHaveProperty("effect");
 });
 
-// witness: apps/web/src/components/chat/conversationSend.logic.ts | if (!queuedMessage && input.phase === "running" && input.followUpBehavior === "queue") { → if (!queuedMessage && !input.isServerThread && input.phase === "running" && input.followUpBehavior === "queue") {
+// witness: apps/web/src/components/chat/conversationSend.logic.ts | if (!queuedMessage && input.phase === "running" && input.followUps === "queue") { → if (!queuedMessage && !input.isServerThread && input.phase === "running" && input.followUps === "queue") {
 it("CS5: A follow-up set to queue enters the Mate's queue while a turn is running; breaks: new work goes into the running turn instead of waiting.", () => {
   expect(sendRoute(running)).toMatchObject({
     kind: "queue",
@@ -153,9 +153,9 @@ it("CS-CREWNAMED: A crewmate's message goes to the crew its conversation works f
   ).toMatchObject({ kind: "crew", command: { _tag: "message", crewId: "crew2", handle } });
 });
 
-// witness: apps/web/src/components/chat/conversationSend.logic.ts | if (!queuedMessage && input.phase === "running" && input.followUpBehavior === "queue") { → if (!queuedMessage && input.phase === "running") {
+// witness: apps/web/src/components/chat/conversationSend.logic.ts | if (!queuedMessage && input.phase === "running" && input.followUps === "queue") { → if (!queuedMessage && input.phase === "running") {
 it("CS7: A follow-up set to steer enters the running turn; breaks: the agent finishes the turn before hearing the correction.", () => {
-  expect(sendRoute({ ...running, followUpBehavior: "steer" })).toMatchObject({
+  expect(sendRoute({ ...running, followUps: "steer" })).toMatchObject({
     kind: "turn",
     message: { outgoingText: "Check the deployment log." },
   });

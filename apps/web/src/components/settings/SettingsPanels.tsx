@@ -436,9 +436,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       ...(settings.showSkillsInSlashMenu !== DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu
         ? ["Show skills in slash menu"]
         : []),
-      ...(settings.followUpBehavior !== DEFAULT_UNIFIED_SETTINGS.followUpBehavior
-        ? ["Follow-up behavior"]
-        : []),
+      ...(settings.followUps !== DEFAULT_UNIFIED_SETTINGS.followUps ? ["Follow-up behavior"] : []),
       ...(settings.responseStreamingMode !== DEFAULT_UNIFIED_SETTINGS.responseStreamingMode
         ? ["Response streaming"]
         : []),
@@ -456,7 +454,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       settings.appearanceContrast,
       settings.diffColorScheme,
       settings.confirmQuit,
-      settings.followUpBehavior,
+      settings.followUps,
       settings.diffIgnoreWhitespace,
       settings.fontFamilyCode,
       settings.fontFamilyComposer,
@@ -512,7 +510,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       wordWrap: DEFAULT_UNIFIED_SETTINGS.wordWrap,
       diffIgnoreWhitespace: DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace,
       showSkillsInSlashMenu: DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu,
-      followUpBehavior: DEFAULT_UNIFIED_SETTINGS.followUpBehavior,
+      followUps: DEFAULT_UNIFIED_SETTINGS.followUps,
       glassOpacity: DEFAULT_UNIFIED_SETTINGS.glassOpacity,
       responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
       enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
@@ -1645,12 +1643,12 @@ export function GeneralSettingsPanel() {
           {...searchableSetting("follow-up-behavior")}
           description="While a Mate works, a new message waits its turn, or steers what it is doing now."
           resetAction={
-            settings.followUpBehavior !== DEFAULT_UNIFIED_SETTINGS.followUpBehavior ? (
+            settings.followUps !== DEFAULT_UNIFIED_SETTINGS.followUps ? (
               <SettingResetButton
                 label="follow-up behavior"
                 onClick={() =>
                   updateSettings({
-                    followUpBehavior: DEFAULT_UNIFIED_SETTINGS.followUpBehavior,
+                    followUps: DEFAULT_UNIFIED_SETTINGS.followUps,
                   })
                 }
               />
@@ -1658,17 +1656,15 @@ export function GeneralSettingsPanel() {
           }
           control={
             <Select
-              value={settings.followUpBehavior}
+              value={settings.followUps}
               onValueChange={(value) => {
                 if (value === "queue" || value === "steer") {
-                  updateSettings({ followUpBehavior: value });
+                  updateSettings({ followUps: value });
                 }
               }}
             >
               <SelectTrigger size="sm" className="w-full sm:w-40" aria-label="Follow-up behavior">
-                <SelectValue>
-                  {settings.followUpBehavior === "queue" ? "Queue" : "Steer"}
-                </SelectValue>
+                <SelectValue>{settings.followUps === "queue" ? "Queue" : "Steer"}</SelectValue>
               </SelectTrigger>
               <SelectPopup align="end" alignItemWithTrigger={false}>
                 <SelectItem hideIndicator value="queue">

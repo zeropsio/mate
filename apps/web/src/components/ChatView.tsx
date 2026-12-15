@@ -4565,7 +4565,7 @@ function ConversationView(props: ChatViewProps) {
       isLocalDraftThread,
       draftId,
       phase,
-      followUpBehavior: settings.followUpBehavior,
+      followUps: settings.followUps,
       sendWaiting,
       wordsBack,
       runtimeMode,

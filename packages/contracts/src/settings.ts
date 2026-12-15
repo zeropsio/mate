@@ -171,7 +171,7 @@ export const ClientSettingsSchema = Schema.Struct({
     ),
     {},
   ),
-  followUpBehavior: clientPreference(Schema.Literals(["queue", "steer"]), "steer"),
+  followUps: clientPreference(Schema.Literals(["queue", "steer"]), "steer"),
   showSkillsInSlashMenu: clientPreference(Schema.Boolean, true),
   sidebarProjectGroupingOverrides: clientPreference(
     ForwardCompatibleRecord(SidebarProjectGroupingMode, TrimmedNonEmptyString),
@@ -923,7 +923,7 @@ export const ClientSettingsPatch = Schema.Struct({
       }),
     ),
   ),
-  followUpBehavior: Schema.optionalKey(Schema.Literals(["queue", "steer"])),
+  followUps: Schema.optionalKey(Schema.Literals(["queue", "steer"])),
   showSkillsInSlashMenu: Schema.optionalKey(Schema.Boolean),
   sidebarProjectGroupingOverrides: Schema.optionalKey(
     Schema.Record(TrimmedNonEmptyString, SidebarProjectGroupingMode),

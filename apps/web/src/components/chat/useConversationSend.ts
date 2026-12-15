@@ -146,7 +146,7 @@ interface ConversationSendInput {
   isLocalDraftThread: boolean;
   draftId: DraftId | null;
   phase: SessionPhase;
-  followUpBehavior: "queue" | "steer";
+  followUps: "queue" | "steer";
   /** Whether a message sent now waits behind the run at work (`engineSendWaiting`). */
   sendWaiting: EngineSendWaiting;
   /** The conversation's messages whose words went back to their sender (`engineWordsBack`). */
@@ -555,7 +555,7 @@ export function useConversationSend(input: ConversationSendInput) {
       admission: input.admission,
       isServerThread,
       phase: input.phase,
-      followUpBehavior: input.followUpBehavior,
+      followUps: input.followUps,
     });
     switch (route.kind) {
       case "local-command":

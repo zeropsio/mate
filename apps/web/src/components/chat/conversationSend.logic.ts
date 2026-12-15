@@ -38,7 +38,7 @@ interface SendRouteInput {
   admission: { canSend: boolean; sendBlockReason: string | null };
   isServerThread: boolean;
   phase: SessionPhase;
-  followUpBehavior: "queue" | "steer";
+  followUps: "queue" | "steer";
 }
 
 type RefusalEffect =
@@ -209,7 +209,7 @@ export function sendRoute(input: SendRouteInput): SendRoute {
   // The crew engine holds a crewmate's messages itself, even during a running turn.
   const command = crewMessageCommand({ crew: input.crew }, { text, attachments: [] });
   if (command !== null) return { kind: "crew", message, command };
-  if (!queuedMessage && input.phase === "running" && input.followUpBehavior === "queue") {
+  if (!queuedMessage && input.phase === "running" && input.followUps === "queue") {
     return { kind: "queue", message };
   }
   return { kind: "turn", message };

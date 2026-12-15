@@ -3223,7 +3223,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       compact
       pendingAction={pendingPrimaryAction}
       isRunning={false}
-      followUp={settings.followUpBehavior}
+      followUp={settings.followUps}
       isSendBusy={isSendBusy}
       sendDisabledReason={sendDisabledReason}
       away={away}
@@ -3780,7 +3780,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         compact={isComposerPrimaryActionsCompact}
                         pendingAction={pendingPrimaryAction}
                         isRunning={phase === "running"}
-                        followUp={settings.followUpBehavior}
+                        followUp={settings.followUps}
                         backgroundWork={phase === "running" ? null : backgroundWork}
                         stopping={stopping ?? false}
                         isSendBusy={isSendBusy || heldSend !== null}
