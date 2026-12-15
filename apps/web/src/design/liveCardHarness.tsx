@@ -45,6 +45,7 @@
  *   matched nothing, a job the Mate stopped, one that reported it failed —
  *   which stand red while it runs and quiet once it ended well (K9);
  *   `?ends=stopped` ends any run by the person's Stop instead, with no answer;
+ * - `?pictures` a settled check in the browser keeps its picture, as a real one does;
  * - `?speed=<x>` plays faster or slower, `?at=<s>` starts that far in;
  * - `?theme=dark`; `?provider=claudeAgent` reads no call stale by timing.
  *
@@ -147,6 +148,14 @@ const JOINS = Math.max(0, Number(params.get("joins") ?? 0));
 const LEAVES = Math.max(0, Number(params.get("leaves") ?? 0));
 /** `?services=3|7`: the `batch` run deploys that many services instead of its two. */
 const BATCH_SIZE = Number(params.get("services") ?? 2);
+/** `?pictures`: a check in the browser keeps the picture it took once it settled, as a real one does. */
+const PICTURES = params.has("pictures");
+/** The picture a settled check took: a flat page, drawn. */
+const TAKE = {
+  src: `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" width="440" height="280" viewBox="0 0 440 280"><rect width="440" height="280" fill="#f6f7f9"/><rect width="440" height="44" fill="#e8ebf0"/><rect x="28" y="84" width="220" height="18" rx="4" fill="#cfd5de"/><rect x="28" y="120" width="360" height="10" rx="3" fill="#dde2e9"/><rect x="28" y="142" width="300" height="10" rx="3" fill="#dde2e9"/></svg>')}`,
+  width: 1440,
+  height: 900,
+};
 const ENVIRONMENT = EnvironmentId.make("environment-harness");
 const TURN = TurnId.make("live-turn");
 const COMPOSER_HEIGHT = 132;
@@ -1834,6 +1843,7 @@ function operationEntry(
     callIds: [`call-${item.id}`],
     target: { hostname: item.kind === "browser" ? "appdev" : subject },
     hasResult: returned,
+    ...(item.kind === "browser" && settled && PICTURES ? { screenshot: TAKE } : {}),
     ...(item.kind === "deploy" && settled ? { version: { id: "v-12", name: "v0.1.2" } } : {}),
     ...(stopped === undefined
       ? {}
