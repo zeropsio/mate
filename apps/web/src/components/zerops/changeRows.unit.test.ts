@@ -152,7 +152,11 @@ it("MN532: A turn draws the work cards placed at it, never every change it left:
   });
   const [turn, later] = turns;
   assert(turn !== undefined && later !== undefined);
-  const { cards } = conversationWorkPlacement(turns, () => false);
+  const { cards } = conversationWorkPlacement(
+    turns,
+    () => false,
+    () => false,
+  );
   const drawn = (at: typeof turn, after: ReadonlyArray<typeof turn>) => {
     const outcome = deriveOutcome({ turn: at, landed: [], later: after, cards: cards.get(at.key) });
     return outcome === null

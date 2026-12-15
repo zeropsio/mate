@@ -50,7 +50,11 @@ import {
   publishedPageFile,
 } from "@t3tools/client-runtime/zerops/publishedPage";
 import { placeWork } from "@t3tools/client-runtime/zerops/work/workPlacement";
-import { turnSubject, type TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject";
+import {
+  draftAtWork,
+  turnSubject,
+  type TurnDraft,
+} from "@t3tools/client-runtime/zerops/work/turnSubject";
 import {
   isActivityWork,
   workLogEntryIsToolLike,
@@ -2381,12 +2385,17 @@ function laterClaims(turns: ReadonlyArray<ConversationTurn>): OutcomeLater {
 
 /**
  * Where the conversation's work cards stand (`placeWork`): the changes each turn's card carries,
- * by turn, where their work began, and the turn that holds the card of work with no Draft yet.
+ * by turn, where their work began, and the turn that holds the card of work with no Draft yet. A
+ * turn works on the Drafts its head names, and while its Mate is at work on it, on each Draft the
+ * Draft's own mark says it is changing (`draftAtWork`): where what the turn works on is not known
+ * yet, every Draft the conversation's turns named.
  */
 export function conversationWorkPlacement(
   turns: ReadonlyArray<ConversationTurn>,
   /** Whether the turn changed files: the edits its effort counts, whichever driver ran it. */
   changedFiles: (turn: ConversationTurn) => boolean,
+  /** Whether its Mate is at work on the turn now (`EngineRunCard.atWork`). */
+  atWork: (turn: ConversationTurn) => boolean,
 ): {
   readonly cards: ReadonlyMap<string, ReadonlyArray<ZeropsOperationPullRequest>>;
   /** For each turn holding cards, the turn the earliest of their works began: what they took. */
@@ -2405,17 +2414,22 @@ export function conversationWorkPlacement(
     const named = turnSubject(openerDraft(turn), [...left[index]!, ...turnRefusedDrafts(turn)]);
     if (named.length > 0) drafts.set(turn.key, named);
   });
-  const placed = placeWork(
-    turns.map((turn, index) => ({
-      key: turn.key,
-      changedFiles: changedFiles(turn),
-      // A task's brief, delivered, opens its chapter: the task's work begins in its turns.
-      opensTask:
-        turn.span.opener?.message.task !== undefined && turn.span.opener.message.queued !== true,
-      left: left[index]!.map(turnChangeKey),
-    })),
-  );
   const pulls = new Map(left.flat().map((pull) => [turnChangeKey(pull), pull] as const));
+  const everyNamed = turnSubject(undefined, [...drafts.values()].flat());
+  const placed = placeWork(
+    turns.map((turn, index) => {
+      const at = { subject: drafts.get(turn.key) ?? [], named: atWork(turn) ? everyNamed : [] };
+      return {
+        key: turn.key,
+        changedFiles: changedFiles(turn),
+        // A task's brief, delivered, opens its chapter: the task's work begins in its turns.
+        opensTask:
+          turn.span.opener?.message.task !== undefined && turn.span.opener.message.queued !== true,
+        left: left[index]!.map(turnChangeKey),
+        works: [...pulls].flatMap(([key, pull]) => (draftAtWork(pull, [at]) ? [key] : [])),
+      };
+    }),
+  );
   const cards = new Map<string, ZeropsOperationPullRequest[]>();
   const since = new Map<string, string>();
   const order = new Map(turns.map((turn, index) => [turn.key, index] as const));
@@ -2740,6 +2754,35 @@ export function deriveOutcome(input: {
   return outcome.activity.length === 0 && !outcomeDraws(outcome) && input.unheld !== true
     ? null
     : outcome;
+}
+
+/**
+ * What a turn still running has come to for its work cards (`AnswerWork`): the cards of the Drafts
+ * it works on, and nothing else yet. What it came to is its outcome once it ends (`deriveOutcome`).
+ */
+export function workingOutcome(
+  turnKey: string,
+  cards: ReadonlyArray<ZeropsOperationPullRequest>,
+  /** What the turns their work took worked so far: their Draft's build. */
+  workedMs: number,
+) {
+  return {
+    key: `working:${turnKey}`,
+    turnKey,
+    live: [],
+    landed: [],
+    checks: null,
+    pictures: [],
+    created: [],
+    notDone: [],
+    planLeft: [],
+    changes: [],
+    crewTask: null,
+    activity: [],
+    later: NOTHING_LATER,
+    workedMs,
+    cards,
+  };
 }
 
 /**

@@ -1,12 +1,14 @@
 /**
  * Where a conversation's work cards stand: at the end of the work, under the Mate's latest words
  * about it, so the person's step follows what the Mate said of it. A change's card stands at the
- * turn that last left it (opened, pushed or described its Draft): a later turn that works on it
- * again carries it down, talk about something else leaves it where it is. The card of work with no
- * Draft yet stands at the latest turn: the work stays open there until a Draft holds it or it is
- * dropped. A change's work began at the earliest turn that changed files after the latest turn
- * before it that left a change, from the latest task's opening on: its Worked time counts from
- * there, so a turn that worked on an earlier Draft is never counted to a later one.
+ * newest turn that left it (opened, pushed or described its Draft) or worked on it: a later turn
+ * that works on it again carries it down from its first second there, before it pushes anything,
+ * and keeps it once it ends, pushed or not; talk about something else leaves it where it is. The
+ * card of work with no Draft yet stands at the latest turn: the work stays open there until a
+ * Draft holds it or it is dropped. A change's work began at the earliest turn that changed files
+ * after the latest turn before it that left a change, from the latest task's opening on: its
+ * Worked time counts from there, so a turn that worked on an earlier Draft is never counted to a
+ * later one.
  * Whether a card exists is HQ's to say; placing only says where.
  */
 
@@ -19,6 +21,11 @@ export interface PlacementTurn {
   readonly opensTask: boolean;
   /** The changes it left, "repository#number", in the order it left them. */
   readonly left: ReadonlyArray<string>;
+  /**
+   * The changes it works on without leaving them, as `left` names them: the Drafts its head names
+   * (`turnSubject`), and while its Mate is at work on it, each Draft it is at work on (`draftAtWork`).
+   */
+  readonly works: ReadonlyArray<string>;
 }
 
 export interface WorkPlacement {
@@ -32,12 +39,14 @@ export interface WorkPlacement {
 
 export function placeWork(turns: ReadonlyArray<PlacementTurn>): WorkPlacement {
   const firstLeft = new Map<string, number>();
-  const lastLeft = new Map<string, number>();
+  // The newest turn that left each change or worked on it once its card stood.
+  const lastAt = new Map<string, number>();
   turns.forEach((turn, index) => {
     for (const key of turn.left) {
       if (!firstLeft.has(key)) firstLeft.set(key, index);
-      lastLeft.set(key, index);
+      lastAt.set(key, index);
     }
+    for (const key of turn.works) if (firstLeft.has(key)) lastAt.set(key, index);
   });
   // The earliest turn that changed files in (after, to], from the latest task's opening in it; else `to`.
   const beganIn = (after: number, to: number) => {
@@ -52,7 +61,7 @@ export function placeWork(turns: ReadonlyArray<PlacementTurn>): WorkPlacement {
   for (const [key, first] of firstLeft) {
     // The latest turn before its first that left a change: the work up to it was that change's.
     const left = turns.findLastIndex((turn, index) => index < first && turn.left.length > 0);
-    changes.set(key, turns[lastLeft.get(key)!]!.key);
+    changes.set(key, turns[lastAt.get(key)!]!.key);
     began.set(key, turns[beganIn(left, first)]!.key);
   }
   return { changes, began, draftless: turns.at(-1)?.key ?? null };

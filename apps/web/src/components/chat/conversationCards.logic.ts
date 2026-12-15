@@ -118,6 +118,9 @@ export function rowCardAnchors(
     case "outcome":
       // A run that said nothing: its result row draws them.
       return carded(row.outcome, heads);
+    case "turn-work":
+      // A turn still running: the cards of the Drafts it works on stand under it.
+      return carded(row.outcome, heads);
     case "record":
       // Its settled line draws the reply's head (`NowLine`): the Drafts that head decides.
       return heads === undefined || row.outcome === null || row.status === null || row.live

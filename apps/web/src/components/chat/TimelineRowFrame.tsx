@@ -41,7 +41,7 @@ import {
   UserTimelineRow,
   AssistantTimelineRow,
 } from "./TimelineMessageRows";
-import { WorkingTimelineRow, OutcomeTimelineRow } from "./TimelineWorkingRows";
+import { AnswerWork, WorkingTimelineRow, OutcomeTimelineRow } from "./TimelineWorkingRows";
 import { BuilderPieceRow } from "./BuilderPieceRow";
 import { CrewRunRow } from "./CrewRunRow";
 import { DraftlessWorkRow } from "./DraftlessWorkRow";
@@ -489,6 +489,10 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       {row.kind === "pause" ? <PauseTimelineRow row={row} /> : null}
       {row.kind === "outcome" ? <OutcomeTimelineRow row={row} /> : null}
       {row.kind === "draftless-work" ? <DraftlessWorkRow row={row} /> : null}
+      {/* A turn still running: the cards of the Drafts it works on, as its answer draws them. */}
+      {row.kind === "turn-work" ? (
+        <AnswerWork askedSince={undefined} folded={false} outcome={row.outcome} underTask={false} />
+      ) : null}
       {row.kind === "builder-piece" ? <BuilderPieceRow row={row} /> : null}
       {row.kind === "crew-run" ? <CrewRunRow row={row} /> : null}
       {/* A task the person put from here as written: its trace card, where it was put. */}

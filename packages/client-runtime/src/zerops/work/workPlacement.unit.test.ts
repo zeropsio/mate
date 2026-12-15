@@ -3,7 +3,10 @@ import { expect, it } from "vite-plus/test";
 import { placeWork, type PlacementTurn } from "./workPlacement.ts";
 
 const turn = (key: string, changedFiles: boolean, left: ReadonlyArray<string> = []) =>
-  ({ key, changedFiles, left, opensTask: false }) satisfies PlacementTurn;
+  ({ key, changedFiles, left, works: [], opensTask: false }) satisfies PlacementTurn;
+/** A turn that works on changes without leaving them: at work on them now, or it was. */
+const works = (key: string, changedFiles: boolean, on: ReadonlyArray<string>) =>
+  ({ ...turn(key, changedFiles), works: on }) satisfies PlacementTurn;
 /** A turn a task's brief opened. */
 const task = (key: string, changedFiles: boolean, left: ReadonlyArray<string> = []) =>
   ({ ...turn(key, changedFiles, left), opensTask: true }) satisfies PlacementTurn;
@@ -109,4 +112,26 @@ it("WSA169: A turn that left two Drafts holds each one's card until a later turn
     ["web#14", "both"],
     ["web#15", "again"],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workPlacement.ts | for (const key of turn.works) if (firstLeft.has(key)) → for (const key of turn.works) if (!firstLeft.has(key))
+it("WSA-CARDFOLLOWSWORK: A Draft's card stands at the turn at work on it from that turn's first second, before it pushes anything, stays there once that turn ends without a push, and moves on with the next turn that works on it; a turn that works on a change before any turn left it holds no card of it; breaks: the card stays above the person's feedback while the Mate reworks the Draft at the conversation's end, or it jumps back up when the turn ends without a push", () => {
+  const place = (turns: ReadonlyArray<PlacementTurn>) => [...placeWork(turns).changes];
+  const opened = [turn("open", true, ["web#25"]), turn("feedback", false)];
+  expect({
+    atWork: place([...opened, works("rework", true, ["web#25"])]),
+    endedUnpushed: place([...opened, works("rework", true, ["web#25"]), turn("talk", false)]),
+    later: place([
+      ...opened,
+      works("rework", true, ["web#25"]),
+      turn("talk", false),
+      works("again", false, ["web#25"]),
+    ]),
+    beforeLeft: place([works("aimed", false, ["web#25"]), turn("open", true, ["web#25"])]),
+  }).toEqual({
+    atWork: [["web#25", "rework"]],
+    endedUnpushed: [["web#25", "rework"]],
+    later: [["web#25", "again"]],
+    beforeLeft: [["web#25", "open"]],
+  });
 });
