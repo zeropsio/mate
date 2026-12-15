@@ -31,7 +31,8 @@
  * its own run starts — and `.follows()` says
  * whether the shown conversation follows its end. `?work=1` leaves a change in Nova's last turn
  * but one; `.workTo(step)` and `.probeWork()` walk its card through its states (`probeWork`);
- * `&aim=1` aims the composer at it, as its card's "Ask Nova to change it" does.
+ * `&aim=1` aims the composer at it, as its card's "Ask Nova to change it" does; `&changing=1` has
+ * Nova at work on it again after the person's feedback in its last turn, before it pushes anything.
  *
  * Fixtures only. Nothing here ships — `design-switch.html` is not
  * `index.html`, and no route imports this module.
@@ -132,6 +133,8 @@ const LINE = params.get("line") === "1";
 const WORK = params.get("work") === "1";
 /** The composer aimed at the walk's change (`ComposerAim`). */
 const AIM = WORK && params.get("aim") === "1";
+/** Nova at work on the walk's change in its last turn, its card's Mate changing it. */
+const CHANGING = WORK && params.get("changing") === "1";
 const ENVIRONMENT = EnvironmentId.make("environment-harness");
 const BASE = Date.parse("2026-09-29T07:00:00.000Z");
 const at = (minute: number, second = 0) =>
@@ -312,7 +315,7 @@ interface HarnessThread {
 
 const THREADS: ReadonlyArray<HarnessThread> = [
   // With `?work=1` its last turn is short, so the change's card stands in view over it.
-  { key: "nova", name: "Nova", turns: 14, lastCalls: WORK ? 2 : 18 },
+  { key: "nova", name: "Nova", turns: 14, lastCalls: WORK ? 2 : 18, live: CHANGING },
   { key: "juno", name: "Juno", turns: 9 },
   { key: "fen", name: "Fen", turns: 3 },
   { key: "mira", name: "Mira", turns: 5, live: true },
@@ -948,6 +951,8 @@ function liveCard(thread: HarnessThread): EngineRunCard {
     limitWaits: [],
     liveCalls: [],
     openerMessageId: `${thread.key}-ask-${turn}`,
+    // At work, as the engine's row says, where Nova's work on its change is walked.
+    ...(CHANGING && !ended ? { atWork: true as const } : {}),
   };
 }
 /**
@@ -2081,18 +2086,20 @@ const WORK_STEPS: ReadonlyArray<WorkStep> = [
 /** What the run's result reads of the change at `step`, as `useRunResultFacts` would. */
 function workFacts(step: number): ResultFacts {
   const at = WORK_STEPS[Math.max(0, Math.min(WORK_STEPS.length - 1, step))]!;
-  return {
-    changes: handedChanges({
-      groupId: "application-harness",
-      rows: [at.row],
-      // Its Work is its detail record's: navigation carries none.
-      ended: [changeDetailLiteral(at.row, "application-harness")],
-      mate: { id: "nova", name: "Nova", tint: "slate", shape: "squircle" },
-      userId: "dana",
-      clock: () => "09:20",
-      ...(at.release === undefined ? {} : { release: at.release }),
-    }),
-  };
+  const changes = handedChanges({
+    groupId: "application-harness",
+    rows: [at.row],
+    // Its Work is its detail record's: navigation carries none.
+    ended: [changeDetailLiteral(at.row, "application-harness")],
+    mate: { id: "nova", name: "Nova", tint: "slate", shape: "squircle" },
+    userId: "dana",
+    clock: () => "09:20",
+    ...(at.release === undefined ? {} : { release: at.release }),
+  });
+  if (!CHANGING) return { changes };
+  // Its Mate at work on it (`draftAtWork`), as the work door reads it while Nova's turn runs.
+  const atWork = changes.reading.changes.map((change) => ({ ...change, atWork: true as const }));
+  return { changes: { ...changes, reading: { ...changes.reading, changes: atWork } } };
 }
 
 /** Where the walk stands, and who hears it move. */
