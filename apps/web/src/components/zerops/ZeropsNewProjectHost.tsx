@@ -245,16 +245,16 @@ export function useNewProjectAnswer(): NewProjectAnswer {
   // they had, and say nothing on the button.
   const locationsLoading = locationStatus === "loading" && offered.fact.kind !== "known";
   const locationError = offered.status === "failed" ? "Couldn't load the locations." : null;
-  // The credit forecast is read from the form's opening, and the form opens once it and the
+  // The project limit is read from the form's opening, and the form opens once it and the
   // places have answered — whole, never growing a line a frame later — or once its short wait is
   // over, whatever is still out.
-  const credit = useCreditForecastRead(canCreate ? (activeOrganization?.id ?? null) : null);
+  const limit = useCreditForecastRead(canCreate ? (activeOrganization?.id ?? null) : null);
   const [waited, setWaited] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setWaited(true), NEW_PROJECT_OPEN_WAIT_MS);
     return () => clearTimeout(timer);
   }, []);
-  const opens = waited || !canCreate || (credit.settled && !locationsLoading);
+  const opens = waited || !canCreate || (limit.settled && !locationsLoading);
 
   if (organizationStatus !== "selected" || activeOrganization === null)
     return { kind: "organization-wait" };
@@ -303,9 +303,10 @@ export function useNewProjectAnswer(): NewProjectAnswer {
           onChange={onChange}
         />
       ),
-      forecast: credit.forecast ? (
-        <CreditForecastLine organizationId={activeOrganization.id} />
-      ) : null,
+      forecast:
+        limit.forecast === null ? null : (
+          <CreditForecastLine forecast={limit.forecast} organizationId={activeOrganization.id} />
+        ),
       closed:
         addProject.offered || creation !== undefined
           ? undefined

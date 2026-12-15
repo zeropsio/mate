@@ -94,7 +94,7 @@ export interface AddAutomatedMatesFormProps {
   readonly people: DraftPeople;
   /** Leaves the dialog for where the organization's key is set (Settings › Automation). */
   readonly onOpenKeySettings?: (() => void) | undefined;
-  /** The line forecasting the credit wall before Add (`ZeropsCreditForecast`); absent, none. */
+  /** The line on Zerops' project limit before Add (`ZeropsCreditForecast`); absent, none. */
   readonly forecast?: ReactNode;
   readonly onCancel: () => void;
   readonly onCreate: (choice: AutomatedMatesChoice) => void;

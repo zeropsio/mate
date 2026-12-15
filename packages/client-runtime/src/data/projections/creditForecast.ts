@@ -1,65 +1,58 @@
 /**
- * Whether a new project in an organization waits for credit, as a create dialog forecasts it before
- * Create. Zerops makes an organization's first project free and refuses any after it while the
- * organization is unverified and holds no credit, promo credit included: the forecast says so when
- * the organization's record says no top-up verified it, its balance holds nothing, and its projects,
- * read whole, hold its free project already. Anything unread, refused or failed forecasts nothing:
- * Zerops stays the authority on the press. A record or balance read before the dialog opened
- * forecasts nothing either: a top-up or a promo grant since may have overtaken it, so the dialog
- * waits for its own reads' answers.
+ * Whether a new project in an organization meets Zerops' project limit, as a create dialog says it
+ * before Create. Zerops lets an organization nobody verified hold `UNVERIFIED_PROJECT_LIMIT` projects
+ * and refuses the next with "Verify your account by topping up credit to create more than 2
+ * projects." (`clientProjectCountLimitExceededTopUp`); promo credit verifies nothing. The answer is the
+ * organization's project count where its record says no top-up and no Zerops hand verified it and
+ * its projects are read whole; anything unread, refused or failed answers nothing: Zerops stays the
+ * authority on the press. A record read before the dialog opened answers nothing either: a top-up
+ * since may have verified it, so the dialog waits for its own read's answer.
+ *
+ * Zerops exposes no limit read, so the 2 comes from its refusal's words alone.
  *
  * @module data/projections/creditForecast
  */
-import { balanceOf, balanceScope } from "../families/organizationBalance.ts";
 import { creditScope } from "../families/organizationCredit.ts";
 import { projectsScope } from "../families/project.ts";
-import type { ScopeKey } from "../model.ts";
-import type { Projection, ProjectionReads } from "../store.ts";
-import { balanceIsLive } from "./billing.ts";
+import type { Projection } from "../store.ts";
+
+/** The projects Zerops lets an unverified organization hold: its refusal says "more than 2". */
+const UNVERIFIED_PROJECT_LIMIT = 2;
 
 interface CreditForecastKey {
   readonly orgId: string;
   /** The credit read's generation when the dialog opened: only a read after it answers. */
   readonly openedAt: number;
-  /** The balance read's generation when the dialog opened: only a read after it answers. */
-  readonly balanceOpenedAt: number;
 }
 
 /**
- * Answered since the dialog opened: a read after it came back, and none failed since — read again
- * on the cadence, the answer this dialog had stands.
+ * An organization Zerops has not verified: the projects it holds (each Mate, Stage, Production one)
+ * and the most Zerops lets it hold until a top-up verifies it.
  */
-const answeredSince = (read: ProjectionReads, scope: ScopeKey, openedAt: number): boolean => {
-  const stream = read.stream(scope);
-  return (
-    stream.generation > openedAt &&
-    (stream.phase === "live" || (stream.failures === 0 && stream.generation > openedAt + 1)) &&
-    read.coverage(scope) === "complete"
-  );
-};
+export interface CreditForecast {
+  readonly projects: number;
+  readonly limit: number;
+}
 
-/**
- * The balance is current: live, it says the balance as it stands (`balanceIsLive`); otherwise only
- * an answer since the dialog opened does.
- */
-const balanceCurrent = (read: ProjectionReads, orgId: string, openedAt: number): boolean =>
-  balanceIsLive(read, orgId) || answeredSince(read, balanceScope(orgId), openedAt);
-
-export const creditForecast: Projection<CreditForecastKey, boolean> = {
+export const creditForecast: Projection<CreditForecastKey, CreditForecast | null> = {
   name: "creditForecast",
-  keyOf: ({ orgId, openedAt, balanceOpenedAt }) =>
-    `${String(openedAt)}:${String(balanceOpenedAt)}:${orgId}`,
-  equals: (left, right) => left === right,
-  derive: (read, { orgId, openedAt, balanceOpenedAt }) => {
-    if (!answeredSince(read, creditScope(orgId), openedAt)) return false;
-    if (!balanceCurrent(read, orgId, balanceOpenedAt)) return false;
+  keyOf: ({ orgId, openedAt }) => `${String(openedAt)}:${orgId}`,
+  equals: (left, right) => left?.projects === right?.projects,
+  derive: (read, { orgId, openedAt }) => {
+    const scope = creditScope(orgId);
+    const stream = read.stream(scope);
+    // Answered since the dialog opened, and no read failed since: read again on its cadence, the
+    // answer this dialog had stands.
+    const answered =
+      stream.generation > openedAt &&
+      (stream.phase === "live" || (stream.failures === 0 && stream.generation > openedAt + 1)) &&
+      read.coverage(scope) === "complete";
+    if (!answered) return null;
     const credit = read.fact("organizationCredit", orgId);
-    if (credit.kind !== "known" || credit.value.verified) return false;
-    const balance = balanceOf(read, orgId);
-    if (balance.kind !== "known" || balance.value.credit + balance.value.promoCredit > 0) {
-      return false;
-    }
+    if (credit.kind !== "known" || credit.value.verified) return null;
     const projects = read.members(projectsScope(orgId));
-    return projects.coverage === "complete" && projects.ids.length > 0;
+    return projects.coverage === "complete"
+      ? { projects: projects.ids.length, limit: UNVERIFIED_PROJECT_LIMIT }
+      : null;
   },
 };

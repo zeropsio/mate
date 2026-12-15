@@ -99,7 +99,7 @@ interface ZeropsEnvironmentCreationFormProps {
   readonly people?: DraftPeople | undefined;
   /** Opens the change that adds the project's setup files, where one waits to be merged. */
   readonly onSetupChange?: (() => void) | undefined;
-  /** The line forecasting the credit wall before Create (`ZeropsCreditForecast`); absent, none. */
+  /** The line on Zerops' project limit before Create (`ZeropsCreditForecast`); absent, none. */
   readonly forecast?: ReactNode;
   readonly git?:
     | Omit<GitEnvironmentFormProps, "groupName" | "tier" | "defaultName" | "onCancel" | "onBack">

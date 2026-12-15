@@ -40,9 +40,8 @@ import type { ProjectServices } from "../zerops/projectServices.ts";
 import { addressesOfPlace } from "./projections/place/applicationPlaces.ts";
 import { NOT_READ_ADDRESSES, type PlaceAddresses } from "../zerops/placeAddresses.ts";
 import { PROJECT_ROUTINGS_LISTING } from "./families/publicRouting.ts";
-import { creditForecast } from "./projections/creditForecast.ts";
+import { creditForecast, type CreditForecast } from "./projections/creditForecast.ts";
 import {
-  balanceLive,
   organizationBilling,
   projectsCredit,
   type OrganizationBilling,
@@ -50,7 +49,6 @@ import {
 } from "./projections/billing.ts";
 import { pipelineRead, type PipelineRead } from "./projections/pipeline.ts";
 import type { PipelineConfigValue } from "./families/pipelineConfig.ts";
-import { balanceScope } from "./families/organizationBalance.ts";
 import { creditScope } from "./families/organizationCredit.ts";
 import { vault } from "./projections/vault.ts";
 import type { VaultView } from "./projections/vaultModel.ts";
@@ -307,33 +305,6 @@ const balanceDemandAtom = Atom.family((orgId: string) =>
   }),
 );
 
-/**
- * The organization's balance read as far as it went: its generation, which a create dialog holds
- * at its opening (`creditForecast`'s `balanceOpenedAt`); `0` without the mounted account's
- * organization.
- */
-export const balanceReadGenerationAtom = Atom.family((orgId: string) =>
-  Atom.make((get): number => {
-    const account = get(accountReadsAtom);
-    if (account === null || account.orgId !== orgId) return 0;
-    return get(account.data.stream(balanceScope(orgId))).generation;
-  }).pipe(Atom.withLabel(`data:balance-read-generation:${orgId}`)),
-);
-
-/**
- * Whether the organization's balance is live (`balanceIsLive`): it says the balance as it stands
- * without a read of its own; `false` without the mounted account's
- * organization.
- */
-export const balanceLiveAtom = Atom.family((orgId: string) =>
-  Atom.make((get): boolean => {
-    const account = get(accountReadsAtom);
-    if (account === null || account.orgId !== orgId) return false;
-    get(balanceDemandAtom(orgId));
-    return get(account.data.project(balanceLive, orgId));
-  }).pipe(Atom.withLabel(`data:balance-live:${orgId}`)),
-);
-
 const BILLING_READING: OrganizationBilling = {
   kind: "reading",
   balance: null,
@@ -375,24 +346,23 @@ export const projectsCreditAtom = Atom.family((projectIds: string) =>
 );
 
 const creditForecastFamily = Atom.family((key: string) =>
-  Atom.make((get): boolean => {
-    const [credit = "", balance = "", ...org] = key.split(":");
+  Atom.make((get): CreditForecast | null => {
+    const [credit = "", ...org] = key.split(":");
     const openedAt = Number(credit);
-    const balanceOpenedAt = Number(balance);
     const orgId = org.join(":");
     const account = get(accountReadsAtom);
-    if (account === null || account.orgId !== orgId) return false;
-    return get(account.data.project(creditForecast, { orgId, openedAt, balanceOpenedAt }));
+    if (account === null || account.orgId !== orgId) return null;
+    return get(account.data.project(creditForecast, { orgId, openedAt }));
   }).pipe(Atom.withLabel(`data:credit-forecast:${key}`)),
 );
 
 /**
- * Whether a new project in the organization the mounted account observes waits for credit, as
- * read since a dialog opened at `openedAt` (its credit read) and `balanceOpenedAt` (its balance
- * read) (`creditForecast`); `false` without one, or for another organization.
+ * The organization the mounted account observes, where Zerops has not verified it, with the
+ * projects it holds, as read since a dialog opened at `openedAt` (its credit read)
+ * (`creditForecast`); `null` where verified, unread, or for another organization.
  */
-export const creditForecastAtom = (orgId: string, openedAt: number, balanceOpenedAt: number) =>
-  creditForecastFamily(`${String(openedAt)}:${String(balanceOpenedAt)}:${orgId}`);
+export const creditForecastAtom = (orgId: string, openedAt: number) =>
+  creditForecastFamily(`${String(openedAt)}:${orgId}`);
 
 export const NOT_READ_VAULT: VaultView = {
   status: "unread",

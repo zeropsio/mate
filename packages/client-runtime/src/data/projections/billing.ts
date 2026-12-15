@@ -105,18 +105,10 @@ export interface OrganizationBilling {
  * its change (`clientStatus`) was last registered, and that signal is registered still, a socket's
  * blink and the read a signal asks included. Otherwise a change since the last answer goes unread.
  */
-export function balanceIsLive(read: ProjectionReads, orgId: string): boolean {
+function balanceIsLive(read: ProjectionReads, orgId: string): boolean {
   const signal = scopeFreshness(read, clientStatusScope(orgId));
   return signal.live && signal.complete && liveOrHeld(read.stream(balanceScope(orgId)));
 }
-
-/** Whether the balance is live: current without a read of its own (`balanceIsLive`). */
-export const balanceLive: Projection<string, boolean> = {
-  name: "balanceLive",
-  keyOf: (orgId) => orgId,
-  derive: balanceIsLive,
-  equals: (left, right) => left === right,
-};
 
 /** Whether the organization's record says a top-up (or Zerops) verified it; unread until read. */
 function verificationOf(read: ProjectionReads, orgId: string): OrganizationBilling["verification"] {

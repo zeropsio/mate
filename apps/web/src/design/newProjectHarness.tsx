@@ -16,7 +16,8 @@ open; `found` — "ka" typed there; `ticked` — the first found given Full; `un
  * here, the reason in the form's place; `pressing` — the Mate's press made: the page gives way to
  * the first Mate's page at once, the steps this tab runs advancing under the project's row
  * (`pressPage.tsx`, `&fail=` stops one); `&locations=1` offers one region, which is then no
- * choice). Its *Project access* lists eighteen people of twenty-one, the rest
+ * choice; `&unverified=<n>` says Zerops' project limit under the Mate's press, for an unverified
+ * organization holding n projects). Its *Project access* lists eighteen people of twenty-one, the rest
  * found by *Add people*. The menu beside it is the owner's 435 px, as in the app. Open it at 1786 × 1000.
  * `window.__newProjectHarness.created` holds what Create handed over.
  *
@@ -40,6 +41,7 @@ import {
   type NewProjectChoice,
 } from "~/components/zerops/ZeropsNewProjectForm";
 import { SidebarProvider } from "~/components/ui/sidebar";
+import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
 import { HarnessAccess } from "./accessFixtures";
 import { beginHarnessPress, HarnessPressPage } from "./pressPage";
 import type { AppRouter } from "~/router";
@@ -49,6 +51,7 @@ import "../index.css";
 const params = new URLSearchParams(location.search);
 const STATE = params.get("state") ?? "idle";
 const MENU_WIDTH = 435;
+const UNVERIFIED = params.get("unverified");
 
 function mate(bot: string): ZeropsCandidate {
   const id = `acme-docs-${bot.toLowerCase()}`;
@@ -169,6 +172,14 @@ function Harness() {
                   : undefined
               }
               defaultBotName="Quinn"
+              forecast={
+                UNVERIFIED === null ? undefined : (
+                  <CreditForecastLine
+                    forecast={{ projects: Number(UNVERIFIED), limit: 2 }}
+                    organizationId="acme-org"
+                  />
+                )
+              }
               defaultTintFor={(name) => newMateTint(MATES, name)}
               locationError={null}
               locationId={locationId}

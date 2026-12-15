@@ -11,7 +11,7 @@
  *    which keeps what was typed and chosen.
  *
  * Every choice has its default, so a name and two presses start a project. A name that will not do,
- * or what Create waits on, is said under the button; the credit forecast under that. Create hands
+ * or what Create waits on, is said under the button; Zerops' project limit under that. Create hands
  * over at once; the person lands on the first Mate's own view.
  */
 import type { LocationChoice, ProjectNameCheck } from "@t3tools/client-runtime/data";
@@ -106,7 +106,7 @@ export interface NewProjectFormInput {
   readonly onCreate: (choice: NewProjectChoice) => void;
   /** Who will reach its first Mate's project, as people chips; absent, nothing of access. */
   readonly access?: ProjectAccessSlot | undefined;
-  /** The line forecasting the credit wall before Create (`ZeropsCreditForecast`); absent, none. */
+  /** The line on Zerops' project limit before Create (`ZeropsCreditForecast`); absent, none. */
   readonly forecast?: ReactNode;
 }
 

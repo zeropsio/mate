@@ -1,9 +1,11 @@
 /**
- * The create dialogs' one line on the credit wall, before Create: Zerops makes a new organization's
- * first project free and refuses any after it until its first top-up, which HQ takes. A forecast —
- * Create stays, and Zerops decides on the press — said only where the organization's record and
- * its projects say it; nothing while either is unread or failed. HQ is offered only to someone who
- * may edit the organization's finances; anyone else is told to ask an owner.
+ * The create dialogs' one line on Zerops' project limit, before Create: an organization Zerops has
+ * not verified holds at most its `limit` of projects (`creditForecast`), each Mate, Stage and Production
+ * one of them, and a first top-up of $10 verifies it (Zerops' docs and its own GUI: "Verify your
+ * account by buying $10 in credits"; neither names a verified e-mail). Said wherever the
+ * organization's record and its projects say it is unverified, its count with it; at the limit, that
+ * Zerops will refuse this one. Create stays: Zerops decides on the press. Credit is offered in HQ
+ * only to someone who may edit the organization's finances; anyone else is told to ask an owner.
  */
 import { hqCreditUrl } from "~/zerops/hqCredit";
 import { useCreditForecast } from "~/zerops/useCreditForecast";
@@ -12,20 +14,37 @@ import { useCreditOffers } from "~/zerops/usePlatformCapabilities";
 import { InlineButton } from "../ui/button";
 import { Text } from "~/components/ui/text";
 
-const CREDIT_FORECAST_LINE =
-  "Zerops needs credit on this organization before it makes another project.";
-
-export function ZeropsCreditForecast({ organizationId }: { readonly organizationId: string }) {
-  if (!useCreditForecast(organizationId)) return null;
-  return <CreditForecastLine organizationId={organizationId} />;
+/** What the line says of an unverified organization (`creditForecast`). */
+export function creditForecastWords({ projects, limit }: CreditForecastAnswer): string {
+  const head = `This Zerops organization isn't verified, so Zerops lets it hold only ${String(limit)} projects.`;
+  const verify = "A first $10 credit top-up verifies it.";
+  if (projects >= limit)
+    return `${head} It holds ${String(projects)}, so Zerops will refuse this one. ${verify}`;
+  const holds = projects === 0 ? "none yet" : String(projects);
+  return `${head} It holds ${holds}; each Mate, Stage and Production is one. ${verify}`;
 }
 
-/** The line itself, for a dialog that reads the forecast before it opens (`useCreditForecastRead`). */
-export function CreditForecastLine({ organizationId }: { readonly organizationId: string }) {
+/** What the forecast answers of an unverified organization: its projects and Zerops' limit. */
+type CreditForecastAnswer = { readonly projects: number; readonly limit: number };
+
+export function ZeropsCreditForecast({ organizationId }: { readonly organizationId: string }) {
+  const forecast = useCreditForecast(organizationId);
+  if (forecast === null) return null;
+  return <CreditForecastLine forecast={forecast} organizationId={organizationId} />;
+}
+
+/** The line itself, for a dialog that reads the limit before it opens (`useCreditForecastRead`). */
+export function CreditForecastLine({
+  forecast,
+  organizationId,
+}: {
+  readonly forecast: CreditForecastAnswer;
+  readonly organizationId: string;
+}) {
   const { addCredit } = useCreditOffers();
   return (
     <Text render={<p />} variant="description" data-zerops-credit-forecast="">
-      {CREDIT_FORECAST_LINE}{" "}
+      {creditForecastWords(forecast)}{" "}
       {addCredit ? (
         <InlineButton
           render={<a href={hqCreditUrl(organizationId)} rel="noreferrer" target="_blank" />}

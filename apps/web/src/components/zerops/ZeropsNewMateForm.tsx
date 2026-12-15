@@ -97,7 +97,7 @@ interface ZeropsNewMateFormProps {
   readonly onCreate: (choice: NewMateChoice) => void;
   /** Who will reach its project, as people chips; absent, the form says nothing of access. */
   readonly access?: ProjectAccessSlot | undefined;
-  /** The line forecasting the credit wall before Create (`ZeropsCreditForecast`); absent, none. */
+  /** The line on Zerops' project limit before Create (`ZeropsCreditForecast`); absent, none. */
   readonly forecast?: ReactNode;
 }
 
@@ -370,7 +370,10 @@ export function ZeropsNewMateForm({
                 </div>
               </div>
             </div>
-            {forecast}
+            {/* Inset to the press's 24 px, as the options are. */}
+            {forecast === undefined ? null : (
+              <div className="mx-[calc(24px-(100cqw-100%)/2)]">{forecast}</div>
+            )}
           </div>
         </div>
       </div>

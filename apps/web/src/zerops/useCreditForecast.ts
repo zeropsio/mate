@@ -1,65 +1,51 @@
-/** Whether a create dialog forecasts the credit wall, read through the account's data layer. */
+/**
+ * Whether a create dialog's organization is one Zerops has not verified, and so meets its project
+ * limit until a credit top-up, read through the account's data layer.
+ */
 import { useAtomValue } from "@effect/atom-react";
 import {
-  balanceLiveAtom,
-  balanceReadGenerationAtom,
-  creditForecastAtom,
   creditReadGenerationAtom,
+  creditForecastAtom,
+  type CreditForecast,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { useState } from "react";
 
 import { useDetailDemand } from "./accountData";
 
-const NO_FORECAST = Atom.make(false);
+const NO_LIMIT = Atom.make<CreditForecast | null>(null);
 const NO_READ = Atom.make(0);
-const NO_LIVE = Atom.make(false);
 
-/** The credit forecast as a dialog holds it: what it says, and whether its reads have answered. */
+/** The limit as a dialog holds it: what it says, and whether its read has answered. */
 interface CreditForecastRead {
-  /** A new project here waits for credit (`creditForecast`). */
-  readonly forecast: boolean;
-  /** Both reads made since the dialog opened have come back: the forecast says all it will. */
+  /** The organization Zerops has not verified, with the projects it holds (`creditForecast`). */
+  readonly forecast: CreditForecast | null;
+  /** The record read made since the dialog opened has come back: the dialog says all it will. */
   readonly settled: boolean;
 }
 
 /**
- * Whether a new project in the organization waits for credit (`creditForecast`): its record and its
- * balance are read while the dialog asking it is open, and nothing is forecast until both reads
- * answer — never from one before the dialog opened, which a top-up or a promo grant since may have
- * overtaken.
+ * Whether the organization is forecast, and how many projects it holds (`creditForecast`): its
+ * record is read while the dialog asking it is open, and nothing is said until that read answers —
+ * never from one before the dialog opened, which a top-up since may have overtaken.
  */
-export function useCreditForecast(organizationId: string | null): boolean {
+export function useCreditForecast(organizationId: string | null): CreditForecast | null {
   return useCreditForecastRead(organizationId).forecast;
 }
 
-/** The forecast and whether it has settled, for a dialog that opens once it has (`settled`). */
+/** The limit and whether it has settled, for a dialog that opens once it has (`settled`). */
 export function useCreditForecastRead(organizationId: string | null): CreditForecastRead {
   useDetailDemand("organizationCredit", undefined, organizationId);
   const creditRead = useAtomValue(
     organizationId === null ? NO_READ : creditReadGenerationAtom(organizationId),
   );
-  const balanceRead = useAtomValue(
-    organizationId === null ? NO_READ : balanceReadGenerationAtom(organizationId),
-  );
-  // The balance is live where Zerops lets this account see it: current without a read of its own.
-  const balanceLive = useAtomValue(
-    organizationId === null ? NO_LIVE : balanceLiveAtom(organizationId),
-  );
-  const [opened, setOpened] = useState({ organizationId, creditRead, balanceRead });
-  if (opened.organizationId !== organizationId) {
-    setOpened({ organizationId, creditRead, balanceRead });
-  }
+  const [opened, setOpened] = useState({ organizationId, creditRead });
+  if (opened.organizationId !== organizationId) setOpened({ organizationId, creditRead });
   const forecast = useAtomValue(
-    organizationId === null
-      ? NO_FORECAST
-      : creditForecastAtom(organizationId, opened.creditRead, opened.balanceRead),
+    organizationId === null ? NO_LIMIT : creditForecastAtom(organizationId, opened.creditRead),
   );
   return {
     forecast,
-    settled:
-      organizationId === null ||
-      forecast ||
-      (creditRead > opened.creditRead && (balanceLive || balanceRead > opened.balanceRead)),
+    settled: organizationId === null || forecast !== null || creditRead > opened.creditRead,
   };
 }

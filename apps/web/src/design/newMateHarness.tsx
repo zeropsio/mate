@@ -21,6 +21,9 @@
  * before the key is read; `&sources=none` a project with no source of tasks yet, `withheld` with
  * some refused to the viewer, `reading` while they are read, `late` named a second after.
  *
+ * `&unverified=<n>` says Zerops' project limit under Add, for an unverified organization holding n
+ * projects (`ZeropsCreditForecast`).
+ *
  * Fixtures only. Nothing here ships — `design-newmate.html` is not
  * `index.html`, and no route imports this module.
  */
@@ -34,6 +37,7 @@ import { InlineButton } from "~/components/ui/button";
 import type { AutomatedSources } from "~/components/zerops/addAutomatedMates.logic";
 import { Dialog, DialogPopup } from "~/components/ui/dialog";
 import { ZeropsEnvironmentCreationDialog } from "~/components/zerops/ZeropsEnvironmentCreationDialog";
+import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
 import { proposedEnvironmentName } from "~/components/zerops/ZeropsEnvironmentCreationDialog.logic";
 import { newMateDoor } from "@t3tools/client-runtime/zerops/newMateDoor";
 import "../index.css";
@@ -45,6 +49,7 @@ const params = new URLSearchParams(location.search);
 const STATE = params.get("state") ?? "recipe";
 const NAME = params.get("name") ?? "Quinn";
 const AUTOMATED = params.get("automated");
+const UNVERIFIED = params.get("unverified");
 const AUTOMATION =
   AUTOMATED === "set" || AUTOMATED === "missing" || AUTOMATED === "unknown"
     ? { key: AUTOMATED as "set" | "missing" | "unknown", admin: params.get("admin") !== "no" }
@@ -223,6 +228,14 @@ function Harness() {
         }
         defaultTintFor={(name) => newMateTint(MATES, name)}
         defaultWithAgent={role === "dev"}
+        forecast={
+          UNVERIFIED === null ? undefined : (
+            <CreditForecastLine
+              forecast={{ projects: Number(UNVERIFIED), limit: 2 }}
+              organizationId="acme-org"
+            />
+          )
+        }
         groupName="Acme Docs"
         // As the app's host: Add lands on the new Mate's page, which takes the focus.
         landsElsewhere

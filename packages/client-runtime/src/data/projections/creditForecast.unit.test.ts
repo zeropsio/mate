@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { liveProjects, ORG } from "../__fixtures__/account.ts";
-import { balanceScope, organizationBalanceFamily } from "../families/organizationBalance.ts";
+import { organizationBalanceFamily } from "../families/organizationBalance.ts";
 import { creditScope } from "../families/organizationCredit.ts";
 import { emptyAccount, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
@@ -46,28 +46,24 @@ const read = (scope: ScopeKey, row: Pick<Row, "family" | "value">): ReadonlyArra
   },
   event(scope, { kind: "baseline-committed" }),
 ];
-const needsCredit = (verified: boolean) =>
+const limitOf = (verified: boolean, projects: ReadonlyArray<string>) =>
   creditForecast.derive(
     readsOfState(
       apply(emptyAccount, [
-        ...liveProjects(ORG, [{ id: "hq" }]),
+        ...liveProjects(
+          ORG,
+          projects.map((id) => ({ id })),
+        ),
         ...read(creditScope(ORG), { family: "organizationCredit", value: { verified } }),
-        ...read(balanceScope(ORG), {
-          family: "organizationBalance",
-          value: {
-            credit: 0,
-            promoCredit: 0,
-            autoTopUp: null,
-            status: "ACTIVE",
-          },
-        }),
       ]),
     ),
-    { orgId: ORG, openedAt: 0, balanceOpenedAt: 0 },
+    { orgId: ORG, openedAt: 0 },
   );
 
-// witness: packages/client-runtime/src/data/projections/creditForecast.ts | if (credit.kind !== "known" || credit.value.verified) return false; → if (credit.kind !== "known") return false;
-it("PJ27: An organization no top-up verified, holding its one free project, needs credit before another project; a verified organization needs none", () => {
-  expect(needsCredit(false)).toBe(true);
-  expect(needsCredit(true)).toBe(false);
+// witness: packages/client-runtime/src/data/projections/creditForecast.ts | ? { projects: projects.ids.length, limit: UNVERIFIED_PROJECT_LIMIT } → ? { projects: Math.max(projects.ids.length, 1), limit: UNVERIFIED_PROJECT_LIMIT }
+it("PJ27: An organization no top-up verified is told its project count before every Create, its first included, whatever its promo credit; a verified organization is told nothing", () => {
+  expect(limitOf(false, [])).toEqual({ projects: 0, limit: 2 });
+  expect(limitOf(false, ["hq"])).toEqual({ projects: 1, limit: 2 });
+  expect(limitOf(false, ["hq", "prod"])).toEqual({ projects: 2, limit: 2 });
+  expect(limitOf(true, ["hq", "prod"])).toBeNull();
 });

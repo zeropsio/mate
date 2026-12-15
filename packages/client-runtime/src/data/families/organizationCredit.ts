@@ -1,7 +1,7 @@
 /**
  * Whether an organization is verified (`GET /client/{id}`, its `verifiedByTopUp` and
- * `verifiedManually`): Zerops makes a new organization's first project free and refuses any after it
- * until a first top-up — or Zerops itself — verifies the organization. Read while a create dialog
+ * `verifiedManually`): Zerops lets an unverified organization hold 2 projects and refuses any after
+ * them until a first top-up — or Zerops itself — verifies it (`creditForecast`). Read while a create dialog
  * or the Billing page is open, again once an hour old and at once when the balance moves (a top-up
  * is what verifies it), never on a 30-second cadence; a viewer Zerops refuses the record reads
  * nothing.
@@ -16,7 +16,7 @@ import { balanceMoved } from "./clientStatus.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
 interface OrganizationCreditValue {
-  /** A top-up or Zerops verified it: it may make more than its one free project. */
+  /** A top-up or Zerops verified it: it may hold more than 2 projects. */
   readonly verified: boolean;
 }
 
