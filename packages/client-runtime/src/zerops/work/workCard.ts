@@ -773,6 +773,9 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         ...(others === undefined ? {} : { others }),
         // HQ's release gate says the application has no Production yet (`first-setup`).
         ...(change.nextRelease?.release?.reason === "first-setup" ? { noProduction: true } : {}),
+        ...(change.nextRelease?.release?.reason === "outside-production"
+          ? { outsideProduction: true }
+          : {}),
       };
     case "live":
       return change.live === undefined

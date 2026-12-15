@@ -153,6 +153,8 @@ export const LINK_WORDS = {
     others === undefined || others === 0
       ? "In the next release"
       : `In the next release with ${String(others)} ${oneOrMany(others, "other", "others")}`,
+  /** A merged change's card where something else deploys Production: Mate releases nothing. */
+  outside: "Your own deploy takes it out",
   /** The parts of the next release that did not build. */
   didntBuild: (parts: ReadonlyArray<string>) => `${listWords(parts)} didn't build`,
   /** A Mate whose runs report names no part of the next release yet. */

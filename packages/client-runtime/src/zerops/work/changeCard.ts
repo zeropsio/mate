@@ -671,7 +671,10 @@ export function changeCard(
       }
       case "merged": {
         // Its tiles say where it runs; its line, what goes out with it.
-        const words = LINK_WORDS.inNext(process.others);
+        const words =
+          process.outsideProduction === true
+            ? LINK_WORDS.outside
+            : LINK_WORDS.inNext(process.others);
         return own(said(words, words));
       }
       case "live": {

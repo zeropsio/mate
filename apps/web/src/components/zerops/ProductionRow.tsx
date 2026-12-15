@@ -18,24 +18,29 @@ import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { cn } from "~/lib/utils";
 
 import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { Meter } from "../ui/meter";
 import { formatElapsed } from "../ui/progress.logic";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
+import { ALREADY_LIVE_ELSEWHERE } from "./PutLiveSheet";
 
 /** Production's row on a door, its presses wired: each opens the sheet or the release's review. */
 export function ProductionRow({
   slot,
   density,
+  onElsewhere,
 }: {
   readonly slot: ReturnType<typeof useProductionSlot>;
   readonly density: ProductionRowDensity;
+  /** Opens *Already live elsewhere…*, where the reader may say so. */
+  readonly onElsewhere?: (() => void) | undefined;
 }) {
   return (
     <ProductionRowView
       density={density}
       onContinue={slot.onContinue}
+      onElsewhere={onElsewhere}
       onOpen={slot.onOpen}
       onReview={slot.onReview}
       slot={slot.slot}
@@ -56,6 +61,7 @@ export function ProductionRowView({
   onOpen,
   onReview,
   onContinue,
+  onElsewhere,
 }: {
   readonly slot: ProductionSlot;
   readonly density: ProductionRowDensity;
@@ -64,6 +70,11 @@ export function ProductionRowView({
   readonly onReview: (from: HTMLElement) => void;
   /** The maker's Continue of a run that waits for them; absent for anyone else. */
   readonly onContinue: (() => void) | undefined;
+  /**
+   * Says production already runs elsewhere, while nothing is merged to put live: the sheet that
+   * offers it beside *Put it live* does not open then. Absent where the reader may not.
+   */
+  readonly onElsewhere?: (() => void) | undefined;
 }) {
   const page = density === "page";
   const press = (label: string, onPress: (from: HTMLElement) => void) => (
@@ -89,6 +100,10 @@ export function ProductionRowView({
         ? undefined
         : () => press(slot.press ?? "", onContinue),
     quiet,
+    elsewhere:
+      onElsewhere === undefined
+        ? undefined
+        : () => <InlineButton onClick={onElsewhere}>{ALREADY_LIVE_ELSEWHERE}…</InlineButton>,
   });
   const opens = slot.kind === "run" || slot.kind === "waiting";
   const lead = (
@@ -163,6 +178,7 @@ function rowParts(
     readonly review: () => ReactNode;
     readonly proceed: (() => ReactNode) | undefined;
     readonly quiet: (words: string) => ReactNode;
+    readonly elsewhere: (() => ReactNode) | undefined;
   },
 ): { readonly mark: ReactNode; readonly words: string; readonly end: ReactNode } {
   const hollow = <Badge aria-label={WORDS.notLive} dot hollow />;
@@ -173,7 +189,16 @@ function rowParts(
     case "who-can":
       return { mark: hollow, words: WORDS.notLive, end: presses.quiet(WORDS.whoCan) };
     case "nothing-yet":
-      return { mark: hollow, words: WORDS.notLive, end: presses.quiet(WORDS.nothingYet) };
+      return {
+        mark: hollow,
+        words: WORDS.notLive,
+        end: (
+          <>
+            {presses.quiet(WORDS.nothingYet)}
+            {presses.elsewhere?.()}
+          </>
+        ),
+      };
     case "place":
       return { mark: hollow, words: WORDS.notLive, end: null };
     case "run":

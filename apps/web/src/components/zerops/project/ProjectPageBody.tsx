@@ -67,6 +67,7 @@ import {
 } from "./projectPage.logic";
 import { SetupCard } from "./SetupCard";
 import { OutsideProductionForm, type OutsideControl } from "./OutsideProduction";
+import { useOpenLiveElsewhere } from "~/zerops/placeSheet";
 import { useProductionSlot } from "~/zerops/putLive";
 import { ProductionRow } from "../ProductionRow";
 import { DRAFT_MODE_HASH, MERGING_TITLE } from "../projectMerging/projectMerging.logic";
@@ -315,6 +316,7 @@ function ProjectPlaces<T>({
   const groupId = entry.group.groupId;
   const { environments } = facts;
   const productionSlot = useProductionSlot(groupId, facts.productionOffer);
+  const openLiveElsewhere = useOpenLiveElsewhere();
   const { slots } = facts;
   const lineOf = (id: string) => lines.find((line) => line.projectId === id);
   const openReview = useOpenReview();
@@ -444,7 +446,13 @@ function ProjectPlaces<T>({
           }
         />
       ) : (
-        <ProductionRow density="page" slot={productionSlot} />
+        <ProductionRow
+          density="page"
+          onElsewhere={
+            facts.outside?.editable === true ? () => openLiveElsewhere(groupId) : undefined
+          }
+          slot={productionSlot}
+        />
       )}
     </PlaceCard>
   );

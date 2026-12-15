@@ -350,10 +350,12 @@ export function GitEnvironmentForm({
               <ul aria-label="Token test results" className="space-y-1 text-body">
                 <li>Sees {repository.guide.repository}</li>
                 <li>Can push to {repository.guide.repository}</li>
-                <li className="text-muted-foreground">
-                  A release that changes .github/workflows needs Workflows: Read and write, which
-                  Mate can’t test.
-                </li>
+                {repository.guide.host === "github" ? (
+                  <li className="text-muted-foreground">
+                    A release that changes .github/workflows needs Workflows: Read and write, which
+                    Mate can’t test.
+                  </li>
+                ) : null}
                 <li>{tokenExpiryLabel(remote?.expiresAt ?? null)}</li>
               </ul>
             ) : null}
@@ -413,17 +415,17 @@ export function GitEnvironmentForm({
                       </Text>
                     ) : null}
                     <p>
-                      {gitAdoptionSentence(entry)}
-                      {entry.seed ? " HQ starts from the remote’s files." : ""}
+                      {gitAdoptionSentence(entry, adoption)}
+                      {entry.seed ? " Mate starts from the files already there." : ""}
                     </p>
                   </div>
                 ))
               : null}
             <Text render={<p />} variant="note">
               {tier === "production"
-                ? "Adding production pushes nothing. It starts with the next Release."
-                : "Adoption before attachment pushes nothing to this stage. Its first push follows the next main move."}{" "}
-              Verified remotes stay connected if you cancel environment setup.
+                ? "Nothing is pushed now. The first push follows your next release."
+                : "Nothing is pushed now. The first push follows the next merge."}{" "}
+              The repository stays connected if you cancel.
             </Text>
           </div>
         ) : null}

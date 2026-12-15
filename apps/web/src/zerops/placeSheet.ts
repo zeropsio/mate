@@ -19,6 +19,8 @@ import { onAccountLifetimeClose } from "./accountLifetime";
 export interface PlaceSheetAsk {
   readonly groupId: string;
   readonly place: "production" | "stage";
+  /** Production's sheet opens at *Already live elsewhere…*: nothing here is ready to go live. */
+  readonly elsewhere?: true;
 }
 
 interface PlaceSheetState {
@@ -41,6 +43,12 @@ onAccountLifetimeClose(() => {
 export function useOpenPutLive(): (groupId: string) => void {
   const ask = usePlaceSheet((state) => state.ask);
   return useCallback((groupId) => ask({ groupId, place: "production" }), [ask]);
+}
+
+/** Opens *Already live elsewhere…* from production's row while nothing is merged to put live. */
+export function useOpenLiveElsewhere(): (groupId: string) => void {
+  const ask = usePlaceSheet((state) => state.ask);
+  return useCallback((groupId) => ask({ groupId, place: "production", elsewhere: true }), [ask]);
 }
 
 /** Opens *Add a Stage* from any door to it: a work card's offer, Places, the overview. */

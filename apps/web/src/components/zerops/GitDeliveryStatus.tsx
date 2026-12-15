@@ -18,15 +18,19 @@ import { Text } from "~/components/ui/text";
 type GitTarget = Extract<HqEnvironmentTarget, { readonly kind: "git" }>;
 
 /** A confirmed receipt is the only authority for a host commit link. */
-export function GitCommitLink({ remote, sha }: { readonly remote: string; readonly sha: string }) {
+/** The pushed commit on its host, after its line; nothing where the host's commit pages aren't known. */
+function GitCommitLink({ remote, sha }: { readonly remote: string; readonly sha: string }) {
   const url = remote.replace(/\.git\/?$/u, "").replace(/\/$/u, "");
   const guide = gitTokenGuide(remote, "");
   if (guide.kind !== "guide" || guide.host === "unknown") return null;
   const path = guide.host === "gitlab" ? "/-/commit/" : "/commit/";
   return (
-    <InlineButton render={<a href={`${url}${path}${sha}`} rel="noreferrer" target="_blank" />}>
-      Open {new URL(remote).host}
-    </InlineButton>
+    <>
+      {" · "}
+      <InlineButton render={<a href={`${url}${path}${sha}`} rel="noreferrer" target="_blank" />}>
+        Open {new URL(remote).host}
+      </InlineButton>
+    </>
   );
 }
 
@@ -111,10 +115,7 @@ export function GitDeliveryStatus({
             {repo.repo} · {repo.sha.slice(0, 7)} ·{" "}
             {repo.confirmed === undefined ? (repo.reason ?? repo.state) : "Pushed"}
             {repo.confirmed === undefined ? null : (
-              <>
-                {" "}
-                · <GitCommitLink remote={repo.confirmed.remote.url} sha={repo.confirmed.after} />
-              </>
+              <GitCommitLink remote={repo.confirmed.remote.url} sha={repo.confirmed.after} />
             )}
           </Text>
           <GitCiStatus repo={repo} />

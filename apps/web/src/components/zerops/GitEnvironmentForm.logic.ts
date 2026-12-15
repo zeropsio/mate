@@ -58,13 +58,20 @@ export function gitSetupReview(
     : "stale";
 }
 
-export function gitAdoptionSentence(review: HqGitAdoption): string {
-  const where = `${review.remote.url} ${review.branch}`;
-  if (review.remoteHead === null)
-    return `The first push creates ${where} with ${review.changedFiles} files.`;
-  return review.changedFiles === 0
-    ? `The first push changes nothing on ${where}.`
-    : `The first push changes ${review.changedFiles} files on ${where}. Mate's copy wins.`;
+/** What the first push does to the branch the form names above it, by repository where it reads several. */
+export function gitAdoptionSentence(
+  review: HqGitAdoption,
+  reviewed: ReadonlyArray<{ readonly repo: string }>,
+): string {
+  const said =
+    review.remoteHead === null
+      ? review.seed
+        ? `The first push creates ${review.branch}.`
+        : `The first push creates ${review.branch} with ${review.changedFiles} files.`
+      : review.changedFiles === 0
+        ? `The first push changes nothing on ${review.branch}.`
+        : `The first push changes ${review.changedFiles} files on ${review.branch}. Mate's copy wins.`;
+  return reviewed.every(({ repo }) => repo === review.repo) ? said : `${review.repo}: ${said}`;
 }
 
 /** The CI reads the kept token has on the branch; none of them is needed to add the environment. */

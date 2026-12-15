@@ -231,7 +231,9 @@ function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
   const close = usePlaceSheet((state) => state.close);
   const navigate = useNavigate();
   const openReview = useOpenReview();
-  const [face, setFace] = useState<PutLiveFace>({ kind: "sheet" });
+  const [face, setFace] = useState<PutLiveFace>({
+    kind: ask.elsewhere === true ? "elsewhere" : "sheet",
+  });
   const heading = useRef<HTMLHeadingElement>(null);
   const { standing, view, project } = sheet;
   const onProject = () => {
@@ -262,7 +264,9 @@ function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
         <PutLiveElsewhere
           addressOf={sheet.elsewhere.addressOf}
           headingRef={heading}
-          onBack={view.elsewhereOnly ? close : () => setFace({ kind: "sheet" })}
+          onBack={
+            view.elsewhereOnly || ask.elsewhere === true ? close : () => setFace({ kind: "sheet" })
+          }
           onClose={close}
           onContinue={(address) => setFace({ kind: "git", address })}
           onProject={onProject}
