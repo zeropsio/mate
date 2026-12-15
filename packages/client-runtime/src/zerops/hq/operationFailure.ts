@@ -198,6 +198,10 @@ const HQ_STOPPED = new Map<string, string>([
     "It was ended while it waited. Anything it made stays and can be deleted, and a request already at Zerops may still finish.",
   ],
   ["several_containers", "The project holds several Mate services."],
+  [
+    "isolation_blocked",
+    "The project's sshIsolation or envIsolation variable blocks the Mate's service by name (a -service@ rule). Remove that rule from the project's variables in Platform, then set up the Mate again.",
+  ],
   ["mate_service_unknown", "HQ could not find this Mate's service to give it a new key."],
   [
     "busy",

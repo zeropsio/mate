@@ -1,8 +1,9 @@
 /**
  * The create dialogs' one line on Zerops' project limit, before Create: an organization Zerops has
  * not verified holds at most its `limit` of projects (`creditForecast`), each Mate, Stage and Production
- * one of them, and a first top-up of $10 verifies it (Zerops' docs and its own GUI: "Verify your
- * account by buying $10 in credits"; neither names a verified e-mail). Said wherever the
+ * one of them, and buying $10 in credits verifies it (`verifiedByTopUp`; Zerops' GUI: "Verify your
+ * account by buying $10 in credits to receive an additional $50 in promo credits"; its e-mail
+ * verification is a separate thing). Said wherever the
  * organization's record and its projects say it is unverified, its count with it; at the limit, that
  * Zerops will refuse this one. Create stays: Zerops decides on the press. Credit is offered in HQ
  * only to someone who may edit the organization's finances; anyone else is told to ask an owner.
@@ -17,7 +18,7 @@ import { Text } from "~/components/ui/text";
 /** What the line says of an unverified organization (`creditForecast`). */
 export function creditForecastWords({ projects, limit }: CreditForecastAnswer): string {
   const head = `This Zerops organization isn't verified, so Zerops lets it hold only ${String(limit)} projects.`;
-  const verify = "A first $10 credit top-up verifies it.";
+  const verify = "Verify it by buying $10 in credits, which also adds $50 in promo credits.";
   if (projects >= limit)
     return `${head} It holds ${String(projects)}, so Zerops will refuse this one. ${verify}`;
   const holds = projects === 0 ? "none yet" : String(projects);

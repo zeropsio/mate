@@ -45,6 +45,7 @@ it("PJ128: A stopped operation reads by who stopped it: Zerops' refusal as Zerop
     "superseded",
     "ended",
     "several_containers",
+    "isolation_blocked",
     "another_persons_chief",
     "chief_already_registered",
     "token_delete_refused",
@@ -73,6 +74,9 @@ it("PJ128: A stopped operation reads by who stopped it: Zerops' refusal as Zerop
     "effect_failed",
     "grant_lost",
   ];
+  const isolation = operationFailureWords(failure("hq", "isolation_blocked"));
+  expect(isolation).toContain("sshIsolation or envIsolation");
+  expect(isolation).toContain("Remove that rule");
   for (const code of hqCodes)
     expect(operationFailureWords(failure("hq", code))).not.toBe(
       operationFailureWords(failure("v3", code)),
