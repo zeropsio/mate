@@ -79,7 +79,7 @@ import { landingHosts, slotMoves } from "./slotMoves.logic";
 import { resultPictures as allResultPictures, stripShowsFiles } from "./runResult.logic";
 import { useStripFiles } from "./resultStripFiles";
 import { useEngineCardPages } from "./useEngineCardPaging";
-import { easeRooms, type Rooms } from "./runRoom";
+import { easeRooms, type Rooms, scrollTopAsPainted } from "./runRoom";
 import { createTravels } from "./runTravel";
 import { sameRecordItem, type RecordItem, type RunStatus } from "./MessagesTimeline.logic";
 import {
@@ -274,7 +274,8 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
     // Drawn outside a page (a test's renderer), it has no head to find.
     if (!live || root === null || typeof root.querySelector !== "function") return;
     return watchPainted(root, () => {
-      paintedScrollRef.current = scrollIn(aboveRef.current)?.scrollTop ?? null;
+      const scroll = scrollIn(aboveRef.current);
+      paintedScrollRef.current = scroll === null ? null : scrollTopAsPainted(scroll);
       const head = root.querySelector<HTMLElement>(":scope > [data-run-head]");
       if (head !== null) headStood(head, head.getBoundingClientRect().top);
       liveHeightRef.current = liveHeightOf(root, slotRef.current, answeringRef.current);

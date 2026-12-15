@@ -149,6 +149,16 @@ export function unclamp(element: HTMLElement): void {
   }
 }
 
+/**
+ * Where a run's scroll stands as last painted: a draw's clamp that its rooms are still to put
+ * back (`unclamp`) was never painted, and the top it stood at before stands for it. Read between
+ * two commits of one task — the second a landing's — the clamp read as the person's scroll, and
+ * the lines glided from 88 px under where they stood (a check landing shorter than its row).
+ */
+export function scrollTopAsPainted(scroll: HTMLElement): number {
+  return clamps.has(scroll) ? (scrollTops.get(scroll) ?? scroll.scrollTop) : scroll.scrollTop;
+}
+
 /** The run's card around `element`, or itself outside one. */
 function cardOf(element: HTMLElement): Element {
   return element.closest("[data-run-chat]") ?? element;
