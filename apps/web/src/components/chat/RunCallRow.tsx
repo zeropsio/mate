@@ -23,7 +23,7 @@ export function CallGroup({ children }: { readonly children: ReactNode }) {
   }, []);
   return (
     <CallGroupContext value={shownRef}>
-      <div className="grid w-full min-w-0 gap-2" data-chat-calls>
+      <div className="grid w-full min-w-0 content-start gap-2" data-chat-calls>
         {children}
       </div>
     </CallGroupContext>
