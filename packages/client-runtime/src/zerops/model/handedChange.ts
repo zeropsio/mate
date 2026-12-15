@@ -113,17 +113,23 @@ function readRevision(value: unknown): string | undefined {
 }
 
 /**
- * Only HQ's ready standing retires an earlier refusal. Opening a Draft can leave it working. The
- * answer's labels say it: which change it names is not needed to know that a Draft became ready.
+ * HQ's standings of a Draft it took from a hand-over: ready for the person, or under the stage check
+ * HQ runs before that (its outcome is the Draft's card's to say).
  */
-export function readyDraftOfCall(call: ChangeCall & { readonly completed: boolean }): boolean {
+const TAKEN_DRAFT_LABELS = ["draft ready", "draft checking"] as const;
+
+/**
+ * Only a Draft HQ took retires an earlier refusal. Opening a Draft can leave it working. The
+ * answer's labels say it: which change it names is not needed to know that HQ took a Draft.
+ */
+export function takenDraftOfCall(call: ChangeCall & { readonly completed: boolean }): boolean {
   if (!call.completed || !isHandoverCall(call)) return false;
   const answer = readChangeAnswer(call.resultText);
   if (answer === null) return false;
   const description =
     call.input?.action === "open-change" ? readRecord(answer.description) : answer;
-  return readStringArray(description?.labels).some(
-    (label) => label === "draft ready" || label.startsWith("draft ready ("),
+  return readStringArray(description?.labels).some((label) =>
+    TAKEN_DRAFT_LABELS.some((taken) => label === taken || label.startsWith(`${taken} (`)),
   );
 }
 

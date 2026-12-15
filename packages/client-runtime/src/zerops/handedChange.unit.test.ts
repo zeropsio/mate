@@ -6,6 +6,7 @@ import {
   handedChangeOfCall,
   revisionKey,
   refusedChangeOfCall,
+  takenDraftOfCall,
 } from "./model/handedChange.ts";
 import { collectZeropsCalls } from "./model/calls.ts";
 import { reduceZeropsOperations } from "./model/operations.ts";
@@ -526,4 +527,20 @@ it("ZV-HANDOVER-SOLEHEAD: a handover whose revision names one repository's head,
     });
   expect(handed({ app: sha })?.head).toBe(sha);
   expect(handed({ app: sha, api: "d".repeat(40) })).not.toHaveProperty("head");
+});
+
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts | const TAKEN_DRAFT_LABELS = ["draft ready", "draft checking"] as const; → const TAKEN_DRAFT_LABELS = ["draft ready"] as const;
+it("ZV-DRAFTTAKEN: a description HQ answers as ready or under its stage check is a Draft it took, and one it leaves with the Mate is not; breaks: Draft needs attention stands under the card of a Draft whose second try went through, for as long as its stage is checked", () => {
+  const taken = (label: string) =>
+    takenDraftOfCall({
+      toolName: "zerops_workflow",
+      input: { action: "describe-change" },
+      completed: true,
+      resultText: JSON.stringify({ ...JSON.parse(answer(7)), described: true, labels: [label] }),
+    });
+  expect(
+    ["draft ready", "draft checking (building)", "draft working", "draft failed (describe)"].map(
+      taken,
+    ),
+  ).toEqual([true, true, false, false]);
 });

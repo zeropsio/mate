@@ -34,7 +34,7 @@ export {
   changesLeftByTurn,
   changesLeftIn,
   handedChangeOfCall,
-  readyDraftOfCall,
+  takenDraftOfCall,
   revisionKey,
 } from "./handedChange.ts";
 export type {

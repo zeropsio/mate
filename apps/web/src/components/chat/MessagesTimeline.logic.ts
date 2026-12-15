@@ -27,7 +27,7 @@ import {
   changeRefusalNotice,
   humanizeToolName,
   proposalIsOffer,
-  readyDraftOfCall,
+  takenDraftOfCall,
   sentToName,
   type ChangeRefusal,
   type ZeropsOperation,
@@ -1395,6 +1395,11 @@ function isMateProse(row: MessagesTimelineRow): boolean {
   return row.kind === "message" && row.message.role === "assistant";
 }
 
+/** Words whose copy line ends them: no work card stands between it and the row under them. */
+function endsInCopyLine(row: MessagesTimelineRow): boolean {
+  return isMateProse(row) && !(row.kind === "message" && (row.report?.cards?.length ?? 0) > 0);
+}
+
 /**
  * The task a row heads in its conversation: a chapter's opening, or the card of the board ask
  * that proposed it here (`taskAskHeads`); `null` for every other row. What finds a task's head —
@@ -1579,7 +1584,8 @@ export function rowGap(
   if (row.kind === "crew-seam" && !rule) {
     if (underRule) return "part";
     if (previous.kind === "crew-seam") return "line";
-    if (isTaskOutcome(row) && closesTurn(previous)) return isMateProse(previous) ? "none" : "part";
+    if (isTaskOutcome(row) && closesTurn(previous))
+      return endsInCopyLine(previous) ? "none" : "part";
     return turnAfter(previous);
   }
   // A seam opens the turn under it: a turn's air above it, a part's under it.
@@ -1637,8 +1643,10 @@ export function rowGap(
   if (row.kind === "draftless-work" || row.kind === "builder-piece") return "part";
   // A page the Mate published is a part of its turn, as its answer under it is.
   if (row.kind === "page") return previous.kind === "page" ? "block" : "part";
-  // A change HQ refused, said under the answer, is that turn's: the words' copy line is its room.
-  if (row.kind === "event" && row.id.startsWith("refused:") && isMateProse(previous)) return "none";
+  // A change HQ refused, said under the answer, is that turn's: the words' copy line is its room,
+  // and under the work's card it is a part of its own.
+  if (row.kind === "event" && row.id.startsWith("refused:") && isMateProse(previous))
+    return endsInCopyLine(previous) ? "none" : "part";
   // What happened to a task's run with no words (it never started) stands where its words would.
   if (row.kind === "event" && (previous.kind === "task-ask" || previous.kind === "crew-card"))
     return "part";
@@ -1648,7 +1656,7 @@ export function rowGap(
   // adrift between two turns; what opens the next turn keeps its turn's room under it.
   if (isChangeNotice(row)) {
     if (isChangeNotice(previous)) return "line";
-    return isMateProse(previous) ? "none" : "part";
+    return endsInCopyLine(previous) ? "none" : "part";
   }
   // Something that happened outside the turn before it (a change landing, a release, a command,
   // a failure of the next run) stands a turn's room from it, as anything that opens a turn does.
@@ -2171,9 +2179,9 @@ function changeRefusalRow(
   entry: TimelineEntry,
   mate: Pick<ZeropsMateIdentity, "name" | "projectId"> | undefined,
   drafts: {
-    readonly readyAt: number;
-    /** The turns in which a Draft became ready: a refusal in one of them is settled for good. */
-    readonly readyTurns: ReadonlySet<string>;
+    readonly takenAt: number;
+    /** The turns in which HQ took a Draft: a refusal in one of them is settled for good. */
+    readonly takenTurns: ReadonlySet<string>;
     /** When one of the Mate's changes last merged or was dropped: room under HQ's open limit. */
     readonly endedAt: number;
     /** The Mate's changes that merged or were dropped, by number: its application's, one set. */
@@ -2200,8 +2208,8 @@ function changeRefusalRow(
         : undefined;
   if (
     press !== null &&
-    (drafts.readyAt > Date.parse(returnedAt ?? entry.createdAt) ||
-      (turnId != null && drafts.readyTurns.has(turnId)) ||
+    (drafts.takenAt > Date.parse(returnedAt ?? entry.createdAt) ||
+      (turnId != null && drafts.takenTurns.has(turnId)) ||
       (work !== undefined && drafts.ended.has(work.number)))
   )
     return null;
@@ -3437,8 +3445,8 @@ export function deriveMessagesTimelineRows(input: {
   const waiting = input.timelineEntries.filter(waits);
   const entries = input.timelineEntries.filter((entry) => entry !== cut && !waits(entry));
   const drafts = {
-    readyAt: -Infinity,
-    readyTurns: new Set<string>(),
+    takenAt: -Infinity,
+    takenTurns: new Set<string>(),
     endedAt: -Infinity,
     ended: new Set<number>(),
   };
@@ -3449,7 +3457,7 @@ export function deriveMessagesTimelineRows(input: {
       if (at > drafts.endedAt) drafts.endedAt = at;
     } else if (
       entry.kind === "generic-call" &&
-      readyDraftOfCall({
+      takenDraftOfCall({
         toolName: entry.entry.label,
         input: entry.entry.toolInput,
         completed: entry.entry.toolLifecycleStatus === "completed",
@@ -3457,8 +3465,8 @@ export function deriveMessagesTimelineRows(input: {
       })
     ) {
       const at = Date.parse(entry.entry.updatedAt ?? entry.createdAt);
-      if (at > drafts.readyAt) drafts.readyAt = at;
-      if (entry.entry.turnId != null) drafts.readyTurns.add(entry.entry.turnId);
+      if (at > drafts.takenAt) drafts.takenAt = at;
+      if (entry.entry.turnId != null) drafts.takenTurns.add(entry.entry.turnId);
     }
   }
   const cache = input.cache;

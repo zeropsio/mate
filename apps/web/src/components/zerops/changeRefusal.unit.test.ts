@@ -95,7 +95,7 @@ it('MN291: A turn that failed to prepare a draft more than once tells its last r
   expect(errors).toEqual(['No working copy was found for branch "hide-sold-out-products".']);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | drafts.readyAt > Date.parse(returnedAt ?? entry.createdAt) || → false ||
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | drafts.takenAt > Date.parse(returnedAt ?? entry.createdAt) || → false ||
 it("MN379: A later ready draft or the end of the named work retires its repair line", () => {
   const { timeline } = unresolvedChangeConversation.props.timeline;
   type Entry = (typeof timeline.timelineEntries)[number];
@@ -306,7 +306,7 @@ it("MN553: A refused Draft call is told only once its run stops working: nothing
   expect(notices(false, [ready])).toBe(0);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |       (turnId != null && drafts.readyTurns.has(turnId)) || →       false ||
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |       (turnId != null && drafts.takenTurns.has(turnId)) || →       false ||
 it('MN-READYTURN: A Draft refusal is settled for good once a Draft became ready in the same turn, before the refusal or after it, whatever address the ready answer names; breaks: "Draft needs attention" stands under a reply that says the Draft is ready', () => {
   const { timeline } = unresolvedChangeConversation.props.timeline;
   type Entry = (typeof timeline.timelineEntries)[number];
