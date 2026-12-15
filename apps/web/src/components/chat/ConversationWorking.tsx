@@ -578,6 +578,7 @@ const SETUP_STEP_GLYPH = {
   running: "running",
   done: "done",
   failed: "failed",
+  skipped: "stopped",
 } as const;
 
 /** A row arriving: it opens its room, once, when it arrived live. */

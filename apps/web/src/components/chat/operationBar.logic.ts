@@ -42,6 +42,7 @@ const STEP_LINE: Record<ZeropsOperation["steps"][number]["state"], OperationLine
   running: "building",
   done: "up",
   failed: "failed",
+  skipped: "waits",
 };
 
 /**

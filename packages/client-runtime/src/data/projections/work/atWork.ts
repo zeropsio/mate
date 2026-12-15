@@ -7,10 +7,11 @@
  * @module data/projections/work/atWork
  */
 import type { CrewSnapshot } from "@t3tools/contracts";
+import type { HqMateWork } from "@t3tools/shared/hqStream";
 
 import { crewsInDrafts } from "../../../zerops/crew/crewWork.ts";
 import type { ProcessCrew } from "../../../zerops/work/processSteps.ts";
-import { turnSubject, type TurnAtWork } from "../../../zerops/work/turnSubject.ts";
+import { turnSubject, type TurnAtWork, type TurnDraft } from "../../../zerops/work/turnSubject.ts";
 import { mateFeedId } from "../../families/mateFeeds.ts";
 import type { ProjectionReads } from "../../store.ts";
 import { hqMateOverview } from "../hqMates.ts";
@@ -69,6 +70,27 @@ export function mateCrewsAtWork(
 }
 
 /**
+ * The Drafts whose copy a conversation holds, as HQ's report of the Mate's work says it: where
+ * their cards stand, one its project setup opened too. A helper's copy is the crew's, never its
+ * chat's.
+ */
+export function draftsHeld(
+  lines: HqMateWork["lines"],
+  conversationId: string,
+): ReadonlyArray<TurnDraft> {
+  return turnSubject(
+    undefined,
+    lines.flatMap((line) =>
+      line.change === undefined ||
+      line.kind === "helper" ||
+      line.holder?.conversationId !== conversationId
+        ? []
+        : [{ number: line.change }],
+    ),
+  );
+}
+
+/**
  * The turns a Mate is at work on (`engineTurnsAtWork`), each conversation also naming the Drafts
  * whose copy HQ's report of the Mate's work says it holds: where their cards stand, whether or not
  * the account holds its records. A helper's copy is the crew's, never its chat's. A crew's run in a
@@ -90,16 +112,7 @@ export function mateTurnsAtWork(
   return [
     ...engineTurnsAtWork.derive(read, environmentId).map(({ conversationId, subject, named }) => ({
       subject,
-      named: turnSubject(undefined, [
-        ...named,
-        ...lines.flatMap((line) =>
-          line.change === undefined ||
-          line.kind === "helper" ||
-          line.holder?.conversationId !== conversationId
-            ? []
-            : [{ repository: line.repo, number: line.change }],
-        ),
-      ]),
+      named: turnSubject(undefined, [...named, ...draftsHeld(lines, conversationId)]),
     })),
     ...crews,
   ];

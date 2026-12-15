@@ -97,6 +97,16 @@ const BOOTSTRAP_STEP_WORDS: Readonly<Record<string, string>> = {
 };
 
 /**
+ * The same steps on the route a Mate plans itself: its plan call creates the services and waits
+ * until they stand (zcp's pooled plan), so what is left after it is zcp's check of them.
+ */
+const PLANNED_STEP_WORDS: Readonly<Record<string, string>> = {
+  ...BOOTSTRAP_STEP_WORDS,
+  discover: "Plan and create the services",
+  provision: "Check the services",
+};
+
+/**
  * The latest member whose result still carries `current.priorContext.plan.targets`.
  *
  * The plan is fixed once `discover` completes, but the session's own LATEST
@@ -253,11 +263,14 @@ export function buildBootstrapFields(
         ? founder
         : undefined;
 
+  const words = route === "classic" ? PLANNED_STEP_WORDS : BOOTSTRAP_STEP_WORDS;
   const steps: ZeropsOperationStep[] =
     plan === undefined
       ? []
-      : plan.card.steps.map((step, index) => {
-          const label = BOOTSTRAP_STEP_WORDS[step.name] ?? sentenceCase(step.name);
+      : plan.card.steps.flatMap((step, index) => {
+          // zcp skips a step that has nothing to do: it is no part of this setup.
+          if (step.status === "skipped") return [];
+          const label = words[step.name] ?? sentenceCase(step.name);
           if (pendingStep === step.name) {
             return buildStep(step.name, label, "in_progress");
           }

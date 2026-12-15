@@ -22,6 +22,11 @@ const FAILED: ReadonlyArray<ProcessStep> = [
   },
 ];
 
+const SKIPPED: ReadonlyArray<ProcessStep> = [
+  { id: "build", label: "Build", state: "done", stateLabel: "Done", durationMs: 42_000 },
+  { id: "address", label: "Give it an address", state: "skipped", stateLabel: "Skipped" },
+];
+
 /** A sheet's Checks fold: the Draft's check, step by step. */
 const CHECK_ROWS: ReadonlyArray<ProcessSubRow> = [
   { id: "build", glyph: "done", title: "Build", time: "1m 12s" },
@@ -44,6 +49,11 @@ export default defineKitSection({
           <Specimen label="steps" note="Steps under way">
             <div className="w-full max-w-[28rem]">
               <ProcessSteps steps={STEPS} />
+            </div>
+          </Specimen>
+          <Specimen label="steps" note="A step with nothing to do">
+            <div className="w-full max-w-[28rem]">
+              <ProcessSteps steps={SKIPPED} />
             </div>
           </Specimen>
           <Specimen label="steps" note="A step that failed">

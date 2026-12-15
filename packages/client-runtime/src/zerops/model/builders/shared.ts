@@ -131,8 +131,9 @@ export function urlHost(url: string): string {
 function stepState(rawStatus: string): ZeropsOperationStepState {
   switch (statusWord(rawStatus)) {
     case "Done":
-    case "Skipped":
       return "done";
+    case "Skipped":
+      return "skipped";
     case "Running":
       return "running";
     case "Failed":

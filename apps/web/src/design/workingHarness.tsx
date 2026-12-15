@@ -989,7 +989,7 @@ const STANDUP_READINGS: ReadonlyMap<string, StandupReading> = new Map(
   STANDUP_STATES.map((state, index) => [`op:standup-${index}`, standupReadingOf(state.rows)]),
 );
 
-/** A new Mate's setup at its second step: looked at, creating its parts, then finishing. */
+/** A new Mate's setup at its second step: its services stand, and are being checked. */
 function setupOp(steps: ZeropsOperation["steps"]): ZeropsOperation {
   return {
     key: "op:setup",
@@ -1018,14 +1018,19 @@ const setupStep = (
   id,
   label,
   state,
-  stateLabel: { queued: "Waiting", running: "Running", done: "Done", failed: "Failed" }[state],
+  stateLabel: {
+    queued: "Waiting",
+    running: "Running",
+    done: "Done",
+    failed: "Failed",
+    skipped: "Skipped",
+  }[state],
 });
 
 function SetupStates() {
   const operation = setupOp([
-    setupStep("discover", "Look at the project", "done"),
-    setupStep("provision", "Create the parts", "running"),
-    setupStep("close", "Finish the setup", "queued"),
+    setupStep("discover", "Plan and create the services", "done"),
+    setupStep("provision", "Check the services", "running"),
   ]);
   return (
     <State

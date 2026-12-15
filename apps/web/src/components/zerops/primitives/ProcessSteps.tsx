@@ -13,9 +13,10 @@ const STEP_GLYPH: Record<ProcessStepState, StepGlyphState> = {
   running: "running",
   done: "done",
   failed: "failed",
+  skipped: "stopped",
 };
 
-type ProcessStepState = "queued" | "running" | "done" | "failed";
+type ProcessStepState = "queued" | "running" | "done" | "failed" | "skipped";
 
 type ProcessStep = Readonly<{
   id: string;
@@ -43,8 +44,6 @@ function formatStepDuration(durationMs: number): string {
 }
 
 // A word that says nothing the glyph doesn't already say — never shown.
-// "Skipped" keeps its word even though it shares the "done" glyph: a
-// checkmark alone reads as done, not skipped.
 const REDUNDANT_STATE_LABELS: ReadonlySet<string> = new Set(["Done", "Waiting"]);
 
 type ProcessStepsProps = Omit<React.ComponentProps<"ol">, "children"> &

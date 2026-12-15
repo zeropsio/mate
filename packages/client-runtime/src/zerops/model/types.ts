@@ -109,7 +109,8 @@ export type ZeropsOperationPhase =
   | "reset"
   | "uncertain";
 
-export type ZeropsOperationStepState = "queued" | "running" | "done" | "failed";
+/** `skipped`: it ended with nothing to do, so it is neither done nor still waiting. */
+export type ZeropsOperationStepState = "queued" | "running" | "done" | "failed" | "skipped";
 
 export interface ZeropsOperationStep {
   readonly id: string;

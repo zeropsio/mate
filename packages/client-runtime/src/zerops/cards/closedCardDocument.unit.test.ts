@@ -1,6 +1,11 @@
 import { expect, it } from "vite-plus/test";
 
-import { bootstrapDecodedPlanTargetHostnames } from "../model/builders/bootstrap.ts";
+import {
+  bootstrapDecodedPlanTargetHostnames,
+  buildBootstrapFields,
+} from "../model/builders/bootstrap.ts";
+import { decodeCall } from "../model/builders/shared.ts";
+import type { ZeropsCall } from "../model/types.ts";
 import { closedCardDocument, decodeZeropsCard } from "./payloads.ts";
 
 const server = (name: string, port: number) => ({
@@ -68,4 +73,52 @@ it("CRD-FACTS: A closed card reads its result without zcp's envelope and a workf
   // A step with nothing left to act on stays one: no `current` is made up.
   const closed = { ...workflow, current: undefined };
   expect(closedCardDocument("zerops_workflow", closed).current).toBeUndefined();
+});
+
+const planned = (close: string): ZeropsCall => ({
+  id: "plan",
+  turnId: null,
+  toolName: "zerops_workflow",
+  input: { action: "start", workflow: "bootstrap", route: "classic" },
+  status: "completed",
+  resultText: JSON.stringify({
+    kind: "session-active",
+    sessionId: "s1",
+    progress: {
+      total: 3,
+      completed: close === "skipped" ? 2 : 1,
+      steps: [
+        { name: "discover", status: "complete" },
+        { name: "provision", status: "in_progress" },
+        { name: "close", status: close },
+      ],
+    },
+    current: { name: "provision", index: 1 },
+    message: "Step 2/3",
+  }),
+  truncated: false,
+  startedAt: "2026-12-15T10:00:00.000Z",
+  anchorActivityId: "plan",
+  rowIds: new Set(["plan"]),
+  agentInternal: false,
+});
+
+const stepsOf = (call: ZeropsCall) =>
+  buildBootstrapFields([{ call, decoded: decodeCall(call) }], "running", [], undefined).steps.map(
+    ({ id, state }) => [id, state],
+  );
+
+// witness: packages/client-runtime/src/zerops/model/builders/bootstrap.ts | if (step.status === "skipped") return []; → if (step.status === "unknown") return [];
+it("CRD-SETUPSKIP: A project setup lists the steps it takes, and one zcp skipped is none of them; breaks: the setup's last step shows as finished while the step before it still runs", () => {
+  expect({ skipped: stepsOf(planned("skipped")), waiting: stepsOf(planned("pending")) }).toEqual({
+    skipped: [
+      ["discover", "done"],
+      ["provision", "running"],
+    ],
+    waiting: [
+      ["discover", "done"],
+      ["provision", "running"],
+      ["close", "queued"],
+    ],
+  });
 });

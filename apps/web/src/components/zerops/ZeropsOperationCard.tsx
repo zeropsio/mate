@@ -123,6 +123,7 @@ const PIPELINE_STATE: Readonly<Record<ProcessStep["state"], PipelineStepRow["sta
   running: "running",
   done: "finished",
   failed: "failed",
+  skipped: "cancelled",
 };
 
 /** The glyph that leads a card's header; a kind without its own leads with the mark. */

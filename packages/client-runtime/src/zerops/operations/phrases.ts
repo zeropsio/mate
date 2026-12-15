@@ -62,7 +62,7 @@ export function statusWord(raw: string): string {
   if (raw === "pending" || raw.startsWith("WAITING_")) {
     return "Waiting";
   }
-  if (raw === "skipped") {
+  if (raw === "skipped" || raw === "skip") {
     return "Skipped";
   }
   return sentenceCase(raw);
@@ -173,6 +173,7 @@ const STATE_TONE: Readonly<Record<ZeropsOperationStepState, ServiceStatusToneId>
   running: "busy",
   done: "ok",
   failed: "failed",
+  skipped: "off",
 };
 
 /** `ProcessStatusEnum` in words; a cancelled process was stopped, not failed. */

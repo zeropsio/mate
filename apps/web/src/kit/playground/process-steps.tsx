@@ -55,6 +55,7 @@ const ROW_GLYPH = {
   running: "running",
   done: "done",
   failed: "failed",
+  skipped: "stopped",
 } as const satisfies Record<ProcessStep["state"], ProcessSubRow["glyph"]>;
 
 /** The same steps as a list of results on its own (`density="rows"`): a sheet's Checks fold. */

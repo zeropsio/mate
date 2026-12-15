@@ -504,7 +504,8 @@ function serviceRow(
   if (operation.phase === "running") return { name, ...ROW_STATE.waiting, steps: [] };
   return {
     name,
-    state: step.state === "queued" ? "waiting" : step.state,
+    state:
+      step.state === "queued" ? "waiting" : step.state === "skipped" ? "cancelled" : step.state,
     stateLabel: step.stateLabel,
     steps: [],
   };

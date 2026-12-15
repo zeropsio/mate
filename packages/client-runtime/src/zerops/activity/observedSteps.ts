@@ -5,6 +5,7 @@
  * it, e.g. a start-without-code deploy with no build) is omitted rather than
  * rendered as an empty row.
  */
+import type { ZeropsOperationStepState } from "../model/types.ts";
 import { processActionWord, processStep } from "../operations/phrases.ts";
 import { type PipelineState, type PipelineStepStatus, getPipelineState } from "./pipelineState.ts";
 import type { ActivityAppVersion, ActivityProcess } from "./dto.ts";
@@ -12,7 +13,7 @@ import type { ActivityAppVersion, ActivityProcess } from "./dto.ts";
 export interface ObservedStep {
   readonly id: keyof PipelineState;
   readonly label: string;
-  readonly state: "queued" | "running" | "done" | "failed";
+  readonly state: ZeropsOperationStepState;
   readonly stateLabel: string;
   readonly startedAt?: string;
   readonly endedAt?: string;

@@ -2395,6 +2395,8 @@ export function conversationWorkPlacement(
   atWork: (turn: ConversationTurn) => boolean,
   /** The Drafts that were merged or dropped: no turn changes one any more. */
   ended: ReadonlySet<number>,
+  /** The Drafts whose copy the conversation holds (`conversationDrafts`): one its setup opened, too. */
+  held: ReadonlyArray<TurnDraft>,
 ): {
   readonly cards: ReadonlyMap<string, ReadonlyArray<ZeropsOperationPullRequest>>;
   /** For each turn holding cards, the turn the earliest of their works began: what they took. */
@@ -2404,8 +2406,9 @@ export function conversationWorkPlacement(
    * The Drafts each turn names on its head, each once (`turnSubject`): the one its opening message
    * named, from the turn's first second, then each it left, in the order it left them, then each
    * its calls were refused on. While its Mate is at work on it, the Drafts it is at work on
-   * (`draftsAtWork`): where it names none yet, every Draft the conversation's turns named that has
-   * not ended, as each of their cards says its Mate is changing it. A turn naming none is absent.
+   * (`draftsAtWork`): where it names none yet, every Draft the conversation's turns named or whose
+   * copy it holds, that has not ended, as each of their cards says its Mate is changing it. A turn
+   * naming none is absent.
    */
   readonly drafts: ReadonlyMap<string, ReadonlyArray<TurnDraft>>;
 } {
@@ -2413,7 +2416,9 @@ export function conversationWorkPlacement(
   const subjects = turns.map((turn, index) =>
     turnSubject(openerDraft(turn), [...left[index]!, ...turnRefusedDrafts(turn)]),
   );
-  const open = turnSubject(undefined, subjects.flat()).filter((draft) => !ended.has(draft.number));
+  const open = turnSubject(undefined, [...subjects.flat(), ...held]).filter(
+    (draft) => !ended.has(draft.number),
+  );
   const drafts = new Map<string, ReadonlyArray<TurnDraft>>();
   turns.forEach((turn, index) => {
     const subject = subjects[index]!;
