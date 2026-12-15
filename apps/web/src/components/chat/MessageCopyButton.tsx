@@ -37,17 +37,8 @@ const onCopyError = (ref: React.RefObject<HTMLButtonElement | null>, error: Erro
   }
 };
 
-export const MessageCopyButton = memo(function MessageCopyButton({
-  text,
-  size = "sm",
-  variant = "secondary",
-  className,
-}: {
-  text: string;
-  size?: "sm" | "icon-sm";
-  variant?: "secondary" | "ghost";
-  className?: string;
-}) {
+/** A message's copy press, the kit's quiet icon press: its foot line sets where it stands. */
+export const MessageCopyButton = memo(function MessageCopyButton({ text }: { text: string }) {
   const ref = useRef<HTMLButtonElement>(null);
   const { copyToClipboard, isCopied } = useCopyToClipboard<void>({
     onCopy: () => onCopy(ref),
@@ -65,13 +56,12 @@ export const MessageCopyButton = memo(function MessageCopyButton({
             onClick={() => copyToClipboard(text)}
             ref={ref}
             type="button"
-            size={size}
-            variant={variant}
-            className={className}
+            size="icon-xs"
+            variant="ghost"
           />
         }
       >
-        {isCopied ? <CheckIcon className="size-3 text-primary" /> : <CopyIcon className="size-3" />}
+        {isCopied ? <CheckIcon className="text-primary" /> : <CopyIcon />}
       </TooltipTrigger>
       <TooltipPopup>
         <p>Copy message</p>

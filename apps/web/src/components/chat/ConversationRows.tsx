@@ -192,13 +192,13 @@ export function MessageReceipt({
         render={
           <span
             aria-label={label}
-            className="inline-flex size-4 items-center justify-center"
+            className="inline-flex size-6 items-center justify-center"
             data-message-receipt={receipt}
             role="img"
           />
         }
       >
-        <Icon aria-hidden="true" className="size-3 text-muted-foreground" />
+        <Icon aria-hidden="true" className="size-3.5 text-muted-foreground" />
       </TooltipTrigger>
       <TooltipPopup side="left">{label}</TooltipPopup>
     </Tooltip>

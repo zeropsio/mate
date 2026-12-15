@@ -296,7 +296,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
       {/* The time and actions sit beside the bubble's foot rather than under it:
         a hover-only strip in flow would add a blank line under every message.
         The receipt stays: it is how the person knows the Mate read it. */}
-      <div className="group flex flex-row-reverse items-end gap-2">
+      <div className="group flex flex-row-reverse items-end gap-1">
         {/* One bubble for every message: a message sent as a turn ended can
           become the next turn's opener, and it must not change its size. */}
         <MessageBubble
@@ -373,18 +373,10 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
             />
           )}
         </MessageBubble>
-        {row.receipt !== null && row.receipt !== "queued" ? (
-          <span className="flex shrink-0 pb-1.5">
-            <MessageReceipt
-              receipt={row.receipt}
-              speaker={ctx.speaker}
-              resetsAt={ctx.limit?.kind === "limited" ? ctx.limit.resetsAt : null}
-              timestampFormat={ctx.timestampFormat}
-            />
-          </span>
-        ) : null}
-        <div className="flex shrink-0 items-center pb-1 text-caption tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100">
-          <div className="flex shrink-0 items-center gap-2">
+        {/* One foot line, on the bubble's last line (its bottom padding below it): the time,
+          its presses and the receipt, every mark in the same box, centred on the time. */}
+        <div className="mb-2.5 flex h-6 shrink-0 items-center">
+          <div className="flex items-center gap-1 text-caption tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100">
             <Tooltip>
               <TooltipTrigger render={<Text render={<p />} variant="meta" />}>
                 {formatDayAwareTimestamp(row.message.createdAt, ctx.timestampFormat)}
@@ -393,9 +385,9 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
                 {formatChatTimestampTooltip(row.message.createdAt, ctx.timestampFormat)}
               </TooltipPopup>
             </Tooltip>
-            <div className="flex items-center gap-0.5">
+            <div className="flex items-center">
               {displayedUserMessage.copyText && (
-                <MessageCopyButton text={displayedUserMessage.copyText} variant="ghost" />
+                <MessageCopyButton text={displayedUserMessage.copyText} />
               )}
               {/* Held, Don't send stands in the line under the message. */}
               {withdrawHeld !== null && !held && !queued ? (
@@ -404,20 +396,28 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
                     render={
                       <Button
                         type="button"
-                        size="icon-sm"
+                        size="icon-xs"
                         variant="ghost"
                         aria-label="Don't send"
                         onClick={withdrawHeld}
                       />
                     }
                   >
-                    <XIcon className="size-3.5" aria-hidden />
+                    <XIcon aria-hidden />
                   </TooltipTrigger>
                   <TooltipPopup>Don't send</TooltipPopup>
                 </Tooltip>
               ) : null}
             </div>
           </div>
+          {row.receipt !== null && row.receipt !== "queued" ? (
+            <MessageReceipt
+              receipt={row.receipt}
+              speaker={ctx.speaker}
+              resetsAt={ctx.limit?.kind === "limited" ? ctx.limit.resetsAt : null}
+              timestampFormat={ctx.timestampFormat}
+            />
+          ) : null}
         </div>
       </div>
       {queued ? <QueuedMessageLine onTakeBack={withdrawHeld} /> : null}
@@ -720,7 +720,7 @@ function MateProse({
           className="-ms-1.5 mt-1 flex h-6 items-center gap-1 text-muted-foreground text-caption tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100"
           data-mate-prose-actions
         >
-          {copy.visible ? <MessageCopyButton text={copy.text ?? ""} variant="ghost" /> : null}
+          {copy.visible ? <MessageCopyButton text={copy.text ?? ""} /> : null}
           <Tooltip>
             <TooltipTrigger render={<Text render={<p />} variant="meta" />}>
               {formatDayAwareTimestamp(message.updatedAt, ctx.timestampFormat)}
