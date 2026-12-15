@@ -120,9 +120,11 @@ interface SlotFit {
 function fewerRows(
   list: HTMLOListElement | null,
   drawn: ReadonlyArray<string>,
+  /** How many of them stay whatever their room. */
+  least: number,
   setFit: (fit: SlotFit) => void,
 ): boolean {
-  if (drawn.length <= 1 || !slotPasses(list)) return false;
+  if (drawn.length <= least || !slotPasses(list)) return false;
   setFit({ rows: drawn.slice(0, -1).join(","), drawn: drawn.length - 1 });
   return true;
 }
@@ -131,9 +133,10 @@ function fewerRows(
 function placeRows(
   list: HTMLOListElement | null,
   drawn: ReadonlyArray<string>,
+  least: number,
   setFit: (fit: SlotFit) => void,
 ): void {
-  if (!fewerRows(list, drawn, setFit)) placeSlot(list);
+  if (!fewerRows(list, drawn, least, setFit)) placeSlot(list);
 }
 
 /**
@@ -325,19 +328,30 @@ export function LiveSlot({
           holds: new Set(checks.map(({ item }) => item.key)),
         };
   if (!sameChecksRow(checksRow, nextChecksRow)) setChecksRow(nextChecksRow);
-  const rows = slotRows(shown, ({ item }) => item.kind === "strip", nextChecksRow?.over ?? null);
-  // Each row by one key: the row of checks by its own, whatever checks it holds.
-  const rowKeys = rows.map((row) =>
+  // The Mate's words to the person stand at the slot's foot, always drawn (`slotRows`).
+  const words = ({ item }: (typeof shown)[number]) => item.kind === "note";
+  const rows = slotRows(
+    shown,
+    ({ item }) => item.kind === "strip",
+    nextChecksRow?.over ?? null,
+    words,
+  );
+  const feet = rows.filter((row) => row[0] !== undefined && words(row[0]));
+  const others = rows.filter((row) => row[0] !== undefined && !words(row[0]));
+  // Each row over the words by one key: the row of checks by its own, whatever checks it holds.
+  const rowKeys = others.map((row) =>
     row[0]?.item.kind === "strip" && nextChecksRow !== null ? nextChecksRow.key : row[0]!.item.key,
   );
-  // How many rows fit, as read with the rows drawn then: it holds while those stay; once one of
-  // them leaves, the slot tries its whole count again.
+  // How many rows over the words fit, as read with the rows drawn then: it holds while those
+  // stay; once one of them leaves, the slot tries its whole count again.
   const [fit, setFit] = useState<SlotFit | null>(null);
   const fits =
-    fit !== null && rowKeys.slice(0, fit.drawn).join(",") === fit.rows ? fit.drawn : SLOT_MAX_ROWS;
-  const drawnRows = rows.slice(0, fits);
+    fit !== null && rowKeys.slice(0, fit.drawn).join(",") === fit.rows
+      ? fit.drawn
+      : Math.max(0, SLOT_MAX_ROWS - feet.length);
+  const drawnRows = [...others.slice(0, fits), ...feet];
   const drawn = drawnRows.flat();
-  const more = slotRunningPast(rows, drawnRows.length);
+  const more = slotRunningPast(rows, drawnRows);
   // The deploy line standing open keeps standing until it plops.
   const [heldOpen, setHeldOpen] = useState<string | null>(null);
   const standsOpen = slotOpenDeployLine(
@@ -422,18 +436,24 @@ export function LiveSlot({
   }, [motionRef]);
   // Every commit, before the list's row measures it in its own.
   useLayoutEffect(() => slotRoomsRef.current?.flush());
-  // Its rows past its room give way to "+N more running", the first always drawn (`fewerRows`).
-  const drawnKeys = rowKeys.slice(0, drawnRows.length);
+  // Its rows past its room give way to "+N more running", the first — or the words at its foot —
+  // always drawn (`fewerRows`).
+  const drawnKeys = rowKeys.slice(0, Math.min(fits, others.length));
+  // With the words at its foot, every row over them may give way; with none, the first stays.
+  const least = feet.length > 0 ? 0 : 1;
   const drawnKey = drawnKeys.join(",");
-  const drawnRef = useRef<ReadonlyArray<string>>([]);
+  const drawnRef = useRef<{ readonly keys: ReadonlyArray<string>; readonly least: number }>({
+    keys: [],
+    least: 1,
+  });
   useLayoutEffect(() => {
-    drawnRef.current = drawnKeys;
+    drawnRef.current = { keys: drawnKeys, least };
   });
   // Rows come or go: read before the frame paints, so a row past its room is never painted.
   useLayoutEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- what fits is read from the layout
-    fewerRows(listRef.current, drawnKey.split(","), setFit);
-  }, [drawnKey]);
+    fewerRows(listRef.current, drawnKey === "" ? [] : drawnKey.split(","), least, setFit);
+  }, [drawnKey, least]);
   // What fits, the card holds: the face and the clock stand on the first line, whatever bubble
   // it is in. Read once its room holds the height it showed: a slot read at its new
   // height first lowered the card's cap at once, and the card bounced back
@@ -441,7 +461,9 @@ export function LiveSlot({
   // Read once the page is laid out, before it paints: in the draw itself it
   // laid the page out early, on every word streamed into the slot.
   useLayoutEffect(() => {
-    afterLayout(() => placeRows(listRef.current, drawnRef.current, setFit));
+    afterLayout(() =>
+      placeRows(listRef.current, drawnRef.current.keys, drawnRef.current.least, setFit),
+    );
     // Read when what it shows changed, never on every draw.
   }, [slot, live, items, said, lines.length]);
   // A row opened or shut in place, or grew, or the page resized: the room it takes
@@ -449,7 +471,8 @@ export function LiveSlot({
   useEffect(() => {
     const slotBox = listRef.current?.closest<HTMLElement>("[data-run-slot]");
     if (slotBox === null || slotBox === undefined || typeof ResizeObserver === "undefined") return;
-    const place = () => placeRows(listRef.current, drawnRef.current, setFit);
+    const place = () =>
+      placeRows(listRef.current, drawnRef.current.keys, drawnRef.current.least, setFit);
     const observer = new ResizeObserver(place);
     observer.observe(slotBox);
     return () => observer.disconnect();
@@ -470,6 +493,8 @@ export function LiveSlot({
       // what runs stands under it, never in it.
       className="relative -mx-2 mt-0.5 flex flex-col [[data-run-above]:not([hidden])+&]:mt-2 [[data-run-above]:not([hidden])+&]:before:absolute [[data-run-above]:not([hidden])+&]:before:inset-x-2 [[data-run-above]:not([hidden])+&]:before:top-0 [[data-run-above]:not([hidden])+&]:before:h-px [[data-run-above]:not([hidden])+&]:before:bg-rule"
       data-run-slot=""
+      // Its last row is the Mate's words to the person, which become the answer (`liveHeightOf`).
+      data-run-words={feet.length > 0 && lines.length > 0 && burst === null ? "" : undefined}
       hidden={shut}
       style={shut ? { display: "none" } : undefined}
       data-run-now={lines.length === 0 ? said.kind : "items"}

@@ -898,8 +898,9 @@ function chatLines(
 /**
  * How tall a live card stands as painted, for its settle's fold to start from, so its foot holds
  * as its slot goes. With an answer on its way, the slot leaves with the turn's last words as the
- * answer lands under the card, in that room: the card's height without its slot, and its history
- * folds from the height it showed, never first growing into the room the answer took. With none,
+ * answer lands under the card, in that room: the card's height down to where the answer's ground
+ * begins, and its history folds from the height it showed, never first growing into the room the
+ * answer took. With none,
  * the slot's room is the fold's to close, from the card's whole height: dropped at once, the card's
  * foot jumped 46 px up and the view glided it back. Read as painted (`watchPainted`), not as last
  * drawn: the slot eases its own height between draws.
@@ -912,12 +913,30 @@ function liveHeightOf(
   const height = cardHeightOf(root);
   if (!answering || height === null || slot === null || typeof getComputedStyle !== "function")
     return height;
+  // The words that become the answer stand at the slot's foot (`slotRows`), and the answer lands
+  // where they stood: the card ends where the answer's ground begins, its words that far over them
+  // (`ANSWER_WORDS_DROP`). What stands over them — a call that had not landed yet — keeps its room in
+  // the card, and the fold closes it.
+  const words = slot.hasAttribute("data-run-words")
+    ? slot.querySelector<HTMLElement>("ol > li:last-child")
+    : null;
+  // The list's row it stands in, as `cardHeightOf` measures it.
+  const row = root.closest<HTMLElement>("[data-timeline-root]")?.parentElement ?? root;
+  if (words !== null) {
+    return (
+      height -
+      (row.getBoundingClientRect().bottom - (words.getBoundingClientRect().top - ANSWER_WORDS_DROP))
+    );
+  }
   return (
     height -
     slot.getBoundingClientRect().height -
     parseFloat(getComputedStyle(slot).marginTop || "0")
   );
 }
+
+/** How far an answer's words stand under its ground's top (its body's `pt-2`, `MateProse`). */
+const ANSWER_WORDS_DROP = 8;
 
 /** Where an element stands on screen; null drawn outside a page (a test's renderer). */
 function boxOf(element: HTMLElement | null): DOMRect | null {

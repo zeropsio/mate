@@ -437,36 +437,42 @@ export function slotOffer(slot: LiveSlot, offer: SlotOffer): LiveSlot {
  * question and the answer under it two rows of one entry. Three checks a row each took the card's
  * height from the log (2026-12-15). The row of checks stands where its first check stood; once
  * that one landed, under the entries it stood under (`over`, by key): a row never moves past
- * another as one of its takes leaves.
+ * another as one of its takes leaves. The Mate's words to the person (`foot`) stand last,
+ * whatever runs: they become its answer under the card, which lands where they stood — words
+ * standing over a call that had not landed yet landed 39 px over the answer's place, and it
+ * drifted down as the run settled.
  */
 export function slotRows<Row extends { readonly entry: SlotEntry }>(
   shown: ReadonlyArray<Row>,
   together: (row: Row) => boolean,
   over: ReadonlySet<string> | null,
+  foot: (row: Row) => boolean,
 ): ReadonlyArray<ReadonlyArray<Row>> {
   const gathered = shown.filter(together);
   const first = gathered[0];
-  const alone = shown.filter((row) => !together(row));
-  if (first === undefined) return alone.map((row) => [row]);
+  const alone = shown.filter((row) => !together(row) && !foot(row));
+  const feet = shown.filter((row) => !together(row) && foot(row)).map((row) => [row]);
+  if (first === undefined) return [...alone.map((row) => [row]), ...feet];
   const above = (row: Row) =>
     over === null ? shown.indexOf(row) < shown.indexOf(first) : over.has(row.entry.key);
   return [
     ...alone.filter(above).map((row) => [row]),
     gathered,
     ...alone.filter((row) => !above(row)).map((row) => [row]),
+    ...feet,
   ];
 }
 
 /**
  * How many entries run past the rows the slot draws, as "+N more running": `rows` are the rows
- * it would draw, in order (`slotRows`), and it draws the first `drawn` of them — at most
- * `SLOT_MAX_ROWS`, fewer where they pass its room.
+ * it would draw, in order (`slotRows`), and `drawn` the ones it draws — at most `SLOT_MAX_ROWS`,
+ * fewer where they pass its room, the Mate's words always.
  */
 export function slotRunningPast(
   rows: ReadonlyArray<ReadonlyArray<{ readonly entry: SlotEntry }>>,
-  drawn: number,
+  drawn: ReadonlyArray<ReadonlyArray<{ readonly entry: SlotEntry }>>,
 ): number {
-  const shown = new Set(rows.slice(0, drawn).flatMap((row) => row.map(({ entry }) => entry)));
+  const shown = new Set(drawn.flatMap((row) => row.map(({ entry }) => entry)));
   const past = new Set(
     rows.flatMap((row) =>
       row.map(({ entry }) => entry).filter((entry) => !shown.has(entry) && entry.endedAt === null),
