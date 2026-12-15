@@ -40,7 +40,6 @@ import {
   type ZeropsAgentId,
 } from "@t3tools/contracts";
 import { standsInForSignIn } from "@t3tools/shared/mateSignInAnswer";
-import { selectionWithPreferredEffort } from "@t3tools/shared/zeropsEffort";
 
 /**
  * The model the bootstrap thread opens on for one instance.
@@ -174,8 +173,8 @@ const mateAgentOn = (
  * first agent they may run (`standUpAgents`, in its order), else `ready`, a ready instance; on
  * the conversation's own model where it is on that agent, else the
  * project's default there, else the agent's default — an automated Mate's on its organization's
- * model. A conversation that has run nothing starts on Extra High unless its model names an effort
- * (D10). None where the person has no agent to run.
+ * model. A new conversation starts on its model's own default
+ * effort. None where the person has no agent to run.
  */
 export const mainConversationAgent = (input: {
   /** The conversation, where it exists. */
@@ -200,13 +199,5 @@ export const mainConversationAgent = (input: {
         ? (automatedModel ?? selectionOnInstance(input.ready, thread, projectDefault))
         : undefined;
   if (chosen === undefined) return undefined;
-  const unstarted =
-    conversation === undefined ||
-    (conversation.activeRun === null &&
-      conversation.lastEnded === null &&
-      conversation.queued.length === 0);
-  return mateAgentOn(
-    unstarted ? selectionWithPreferredEffort(providers, chosen) : chosen,
-    providers,
-  );
+  return mateAgentOn(chosen, providers);
 };

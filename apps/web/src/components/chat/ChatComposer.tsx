@@ -165,8 +165,6 @@ import {
 } from "@t3tools/client-runtime/zerops/dataConsole";
 import { useDatabaseCatalog, useDatabaseMentionRead } from "../../zerops/useDatabase";
 import { useZeropsDataMentions } from "../../zerops/useZeropsDataMentions";
-import { composerModelOptionsFor, isNewConversation } from "../../zerops/newConversationEffort";
-import { getProviderModelCapabilities } from "../../providerModels";
 import { ComposerPendingReviewComments } from "./ComposerPendingReviewComments";
 import { ComposerAim } from "./ComposerAim";
 import { shouldUseCompactComposerPrimaryActions } from "../composerFooterLayout";
@@ -899,28 +897,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     () => getComposerPromptInjectionState(effortWords),
     [effortWords],
   );
-  // D10: a new conversation shows and sends Extra High; a person's own pick wins.
-  const newConversation = isNewConversation(routeKind, activeThread);
-  const selectedComposerModelOptions = useMemo(
-    () =>
-      composerModelOptionsFor({
-        isNew: newConversation,
-        capabilities: getProviderModelCapabilities(
-          selectedProviderModels,
-          selectedModel,
-          selectedProvider,
-        ),
-        options: composerModelOptions?.[selectedInstanceId],
-      }),
-    [
-      composerModelOptions,
-      newConversation,
-      selectedInstanceId,
-      selectedModel,
-      selectedProvider,
-      selectedProviderModels,
-    ],
-  );
+  const selectedComposerModelOptions = composerModelOptions?.[selectedInstanceId];
   const composerProviderState = useMemo(
     () =>
       getComposerProviderState({

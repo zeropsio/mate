@@ -85,7 +85,6 @@ import {
 } from "../../state/legacy-plan-mode";
 import { useLegacyPlanModeState } from "./use-legacy-plan-mode-enabled";
 import { resolveEnvironmentProjectMatch } from "./new-task-project-selection";
-import { newConversationSelection } from "../../lib/new-conversation-effort";
 
 function pendingTaskDraftKey(messageId: string): string {
   return `pending-task:${messageId}`;
@@ -411,16 +410,7 @@ export function NewTaskFlowProvider(props: React.PropsWithChildren) {
       }),
     [draftModelSelection, modelOptions, projectDefaultModelSelection, stickyModelSelection],
   );
-  // A new task is a new conversation: Extra High unless an effort is picked (D10).
-  const selectedModel = useMemo(
-    () =>
-      newConversationSelection({
-        isNew: true,
-        providers: selectedEnvironmentServerConfig?.providers,
-        selection: resolvedNewTaskModel,
-      }),
-    [resolvedNewTaskModel, selectedEnvironmentServerConfig?.providers],
-  );
+  const selectedModel = resolvedNewTaskModel;
   const selectedModelKey = selectedModel
     ? `${selectedModel.instanceId}:${selectedModel.model}`
     : null;
@@ -702,15 +692,11 @@ export function NewTaskFlowProvider(props: React.PropsWithChildren) {
       const text = draft.text.trim();
       // Use the displayed selection rules without substituting an unavailable
       // Antigravity model while the task is queued.
-      const draftModelSelection = newConversationSelection({
-        isNew: true,
-        providers: selectedEnvironmentServerConfig?.providers,
-        selection:
-          resolveSelectableModelSelection(
-            selectedEnvironmentServerConfig,
-            draft.modelSelection ?? null,
-          ) ?? selectedModel,
-      });
+      const draftModelSelection =
+        resolveSelectableModelSelection(
+          selectedEnvironmentServerConfig,
+          draft.modelSelection ?? null,
+        ) ?? selectedModel;
       if (text.length === 0 || !draftModelSelection) {
         return null;
       }
