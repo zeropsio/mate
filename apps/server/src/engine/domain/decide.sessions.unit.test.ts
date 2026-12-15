@@ -3,11 +3,14 @@ import { ConversationId, wakeId } from "@t3tools/contracts";
 
 import { SESSION_IDLE_MS } from "./decide.sessions.ts";
 import {
+  ended,
   fired,
   play,
   prepared,
+  r,
   running,
   send,
+  sent,
   settled,
   signal,
   T,
@@ -61,7 +64,7 @@ it("ED-TOOLS: Replaced tools close a session at rest at once and a busy one only
   expect(after.effects).toMatchObject([{ kind: "session.close", payload: { reason: "tools" } }]);
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | const closeFor = lacks === "tools" && agentOwes(b.state) ? null : lacks; → const closeFor = lacks;
+// witness: apps/server/src/engine/domain/decide.runs.ts | (agentOwes(b.state) || isAutoCompaction(run)) → isAutoCompaction(run)
 it("ED-TOOLSWORK: Replaced tools never end the agent's background work: its session stays and the next run goes on it", () => {
   const work = signal({
     kind: "work-upserted",
@@ -75,4 +78,26 @@ it("ED-TOOLSWORK: Replaced tools never end the agent's background work: its sess
   expect(kept.log.some((e) => e._tag === "SessionClosing")).toBe(false);
   expect(kept.effects).toMatchObject([{ kind: "provider.send" }]);
   expect(kept.state.session?.id).toBe("s1");
+});
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | (agentOwes(b.state) || isAutoCompaction(run)) → agentOwes(b.state)
+it("ED-TOOLSCOMPACT: A compaction due when a turn ends on replaced tools compacts that session, which closes for the new tools only after it; breaks: the compaction is stopped unsent and the next ask runs on the uncompacted context.", () => {
+  const started = play([...running]).state;
+  const claude = { ...started, session: { ...started.session!, driver: "claudeAgent" } };
+  const nearCompaction = signal({
+    kind: "turn-ended",
+    turn: T(1),
+    outcome: { kind: "completed" },
+    source: "agent",
+    context: { usedTokens: 320_000, maxTokens: 1_000_000, autoCompactThreshold: 367_000 },
+  });
+  const compacting = play([replaceTools, nearCompaction, prepared(2)], claude);
+  expect(compacting.effects).toMatchObject([
+    { kind: "provider.send", payload: { runId: r(2), sessionId: "s1", text: "/compact" } },
+  ]);
+  const compacted = play([replaceTools, nearCompaction, prepared(2), sent(2), ended(2)], claude);
+  expect(compacted.state.runs[r(2)]?.end).toEqual({ kind: "completed" });
+  expect(compacted.effects).toMatchObject([
+    { kind: "session.close", payload: { reason: "tools" } },
+  ]);
 });

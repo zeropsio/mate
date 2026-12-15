@@ -296,8 +296,10 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
   const session = b.state.session;
   const lacks = session === null || justOpened ? null : misfit(b.state, session);
   if (lacks === "settings" && workLives(b.state)) return;
-  // Old tools never end the agent's background work: the run goes on the session holding it.
-  const closeFor = lacks === "tools" && agentOwes(b.state) ? null : lacks;
+  // Old tools never end the agent's background work: the run goes on the session holding it. A
+  // compaction needs no tools: it compacts the session it was judged on, which closes after it.
+  const closeFor =
+    lacks === "tools" && (agentOwes(b.state) || isAutoCompaction(run)) ? null : lacks;
   if (closeFor !== null) return closeSession(b, closeFor);
   if (session !== null) {
     const selection = selectionOf(b.state);
