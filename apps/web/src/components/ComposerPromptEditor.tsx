@@ -50,6 +50,7 @@ import {
   $getRoot,
   $selectAll,
   HISTORY_MERGE_TAG,
+  SKIP_SCROLL_INTO_VIEW_TAG,
   DecoratorNode,
   type LexicalEditor,
   type LexicalNode,
@@ -1497,6 +1498,23 @@ function caretLineRect(range: Range, edge: "start" | "end"): DOMRect | null {
   return containerRect.height > 0 ? containerRect : null;
 }
 
+/**
+ * Scrolls the composer's own box, and nothing around it, the least that shows
+ * the caret.
+ */
+function revealComposerCaret(rootElement: HTMLElement): void {
+  if (document.activeElement !== rootElement) return;
+  const selection = window.getSelection();
+  if (!selection?.isCollapsed || selection.rangeCount === 0) return;
+  const range = selection.getRangeAt(0);
+  if (!rootElement.contains(range.startContainer)) return;
+  const caret = caretLineRect(range, "end");
+  if (!caret) return;
+  const box = rootElement.getBoundingClientRect();
+  if (caret.bottom > box.bottom) rootElement.scrollTop += caret.bottom - box.bottom;
+  else if (caret.top < box.top) rootElement.scrollTop -= box.top - caret.top;
+}
+
 function ComposerCommandKeyPlugin(props: {
   onCommandKeyDown?: (
     key: "ArrowDown" | "ArrowUp" | "Enter" | "Tab" | "Escape",
@@ -2586,32 +2604,47 @@ function ComposerPromptEditorInner({
       return;
     }
 
-    editor.update(() => {
-      const shouldRewriteEditorState =
-        previousSnapshot.value !== value || contextsChanged || chipsChanged;
-      if (shouldRewriteEditorState) {
-        $setComposerEditorPrompt(
-          value,
-          contexts,
-          skillMetadataRef.current,
-          crewmatesRef.current,
-          pictureIdsRef.current,
-          fileIdsRef.current,
-        );
-      }
-      if (shouldRewriteEditorState || isFocused) {
-        $setSelectionAtComposerOffset(normalizedCursor);
-      }
-      // Record what the editor holds now, not what it was asked to hold. This
-      // write comes back through the change listener as if someone had typed
-      // it, and the listener stays quiet only for a report that matches the
-      // snapshot: matching on the truth is what makes the echo silent whenever
-      // its commit lands, and leaves a keystroke carried by the same commit
-      // loud. A window of time that guessed at the same thing swallowed that
-      // keystroke, and the screen and the editor then rewrote each other
-      // (`verified.md`, 2026-09-18).
-      snapshotRef.current = $readComposerEditorSnapshot(snapshotRef.current);
-    });
+    const shouldRewriteEditorState =
+      previousSnapshot.value !== value || contextsChanged || chipsChanged;
+    const keptScrollTop = rootElement?.scrollTop ?? 0;
+    editor.update(
+      () => {
+        if (shouldRewriteEditorState) {
+          $setComposerEditorPrompt(
+            value,
+            contexts,
+            skillMetadataRef.current,
+            crewmatesRef.current,
+            pictureIdsRef.current,
+            fileIdsRef.current,
+          );
+        }
+        if (shouldRewriteEditorState || isFocused) {
+          $setSelectionAtComposerOffset(normalizedCursor);
+        }
+        // Record what the editor holds now, not what it was asked to hold. This
+        // write comes back through the change listener as if someone had typed
+        // it, and the listener stays quiet only for a report that matches the
+        // snapshot: matching on the truth is what makes the echo silent whenever
+        // its commit lands, and leaves a keystroke carried by the same commit
+        // loud. A window of time that guessed at the same thing swallowed that
+        // keystroke, and the screen and the editor then rewrote each other
+        // (`verified.md`, 2026-09-18).
+        snapshotRef.current = $readComposerEditorSnapshot(snapshotRef.current);
+      },
+      // A rewrite draws every chip and picture anew, after the text and the caret are placed: the
+      // browser lays the box out in between, holding none of them, and pulls its scroll up to fit.
+      // The scroll is kept across the rewrite and the caret shown once they are drawn.
+      shouldRewriteEditorState && rootElement
+        ? {
+            tag: SKIP_SCROLL_INTO_VIEW_TAG,
+            onUpdate: () => {
+              rootElement.scrollTop = keptScrollTop;
+              revealComposerCaret(rootElement);
+            },
+          }
+        : undefined,
+    );
   }, [
     cursor,
     crewmatesSignature,
