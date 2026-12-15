@@ -3505,6 +3505,7 @@ export function deriveMessagesTimelineRows(input: {
       return effort.some(({ kind }) => kind === "edit");
     },
     (turn) => input.runCards[turn.turnId ?? ""]?.atWork === true,
+    drafts.ended,
   );
   const came = turnsThatCame(entries, input.latestTurn ?? null);
   // Which tasks are the commands they track: a command's words, and no row of their own.
