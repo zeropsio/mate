@@ -10,7 +10,8 @@
  *   half a second, then the tests; `stale` a call whose completion never
  *   comes; `band` a stand-up whose builds run on after its call returned;
  *   `long` thirty steps, so the card fills its height, its commands
- *   two lines each, the first with what it printed to open; `edits` two edits in
+ *   two lines each, the first with what it printed to open; `checks` a long log, then three
+ *   checks in the browser and a dev server running side by side; `edits` two edits in
  *   a row, the second folding into the first as it lands; `cards` three calls
  *   at once, the first returning first, then a new batch; `smooth` every way
  *   the card's edges move — a thought growing line by line, a call taking its
@@ -280,6 +281,36 @@ interface Run {
   readonly askFrom?: MateMessageItem;
   /** What stands above its ask in place of the earlier exchange, made as the run is drawn. */
   readonly before?: () => ReadonlyArray<TimelineEntry>;
+  /** Its open calls are the engine's live calls, as a Mate's engine hands them: the slot holds them. */
+  readonly openCalls?: true;
+}
+
+/** The calls still open in `entries`, as the engine's live calls of the running run. */
+function openCalls(entries: ReadonlyArray<TimelineEntry>) {
+  return entries.flatMap((entry) => {
+    if (entry.kind === "operation") {
+      return entry.operation.phase === "running"
+        ? entry.operation.callIds.map((id) => ({
+            id,
+            startedAt: entry.operation.anchorAt,
+            words: null,
+            toolName: "zerops_browser",
+          }))
+        : [];
+    }
+    if (entry.kind !== "work" || entry.entry.toolLifecycleStatus !== "inProgress") return [];
+    const id = entry.entry.toolCallId;
+    return id === undefined
+      ? []
+      : [
+          {
+            id,
+            startedAt: entry.entry.startedAt ?? entry.createdAt,
+            words: null,
+            toolName: "Bash",
+          },
+        ];
+  });
 }
 
 const THOUGHT1 =
@@ -539,6 +570,69 @@ const LONG: Run = {
   write: 28,
   end: 30,
   answer: "Tidied thirty routes.",
+};
+
+/**
+ * A long log, then three checks in the browser and a dev server running side by side, the checks
+ * returning one by one, then a thought streaming: the running items are the log's tail, in the
+ * card's one scroll. Its open calls are the engine's live calls.
+ */
+const CHECKS: Run = {
+  ask: "Check the frame page at every width.",
+  items: [
+    ...Array.from({ length: 18 }, (_, index): Item =>
+      index % 3 === 2
+        ? {
+            id: `c${index}`,
+            kind: "command",
+            start: 0.3 + index * 0.3,
+            end: 0.3 + index * 0.3 + 0.2,
+            words: `Check part ${index}`,
+            code: `npm test -- part-${index}\nnpm run lint -- part-${index}`,
+          }
+        : {
+            id: `r${index}`,
+            kind: index % 3 === 0 ? "read" : "edit",
+            start: 0.3 + index * 0.3,
+            end: 0.3 + index * 0.3 + 0.15,
+            name: `src/frame/part-${index}.ts`,
+          },
+    ),
+    {
+      id: "b1",
+      kind: "browser",
+      start: 6.5,
+      end: 20,
+      page: "https://appdev.example.dev/frame.html",
+    },
+    {
+      id: "dev",
+      kind: "command",
+      start: 6.8,
+      end: 40,
+      words: "Run the dev server",
+      code: "pnpm dev --port 3000",
+    },
+    {
+      id: "b2",
+      kind: "browser",
+      start: 7.2,
+      end: 24,
+      page: "https://appdev.example.dev/frame.html?width=390",
+    },
+    {
+      id: "b3",
+      kind: "browser",
+      start: 7.8,
+      end: 28,
+      page: "https://appdev.example.dev/frame.html?width=768",
+    },
+    { id: "t-late", kind: "thought", start: 41, end: 46, text: THOUGHT1 },
+  ],
+  write: 47,
+  end: 48.5,
+  answer: "The frame page holds at every width.",
+  openCalls: true,
 };
 
 /**
@@ -1448,6 +1542,7 @@ const RUN: Run =
     band: BAND,
     standing: STANDING,
     long: LONG,
+    checks: CHECKS,
     edits: EDITS,
     deploy: DEPLOY,
     batch: BATCH,
@@ -2332,11 +2427,17 @@ function Pane() {
   );
   const runningTurnId = ended ? null : second ? TURN2 : beforeWorks ? TURN_BEFORE : TURN;
   // The script's runs, as the engine hands a Mate's conversation them.
-  const runCards = useMemo(
-    () =>
-      harnessRunCards({ timelineEntries: entries, isWorking: !ended, runningTurnId, latestTurn }),
-    [entries, ended, runningTurnId, latestTurn],
-  );
+  const runCards = useMemo(() => {
+    const cards = harnessRunCards({
+      timelineEntries: entries,
+      isWorking: !ended,
+      runningTurnId,
+      latestTurn,
+    });
+    const live = runningTurnId === null ? undefined : cards[runningTurnId];
+    if (!RUN.openCalls || live === undefined) return cards;
+    return { ...cards, [runningTurnId!]: { ...live, liveCalls: openCalls(entries) } };
+  }, [entries, ended, runningTurnId, latestTurn]);
   const dock = useMemo(
     () =>
       deriveDock({
