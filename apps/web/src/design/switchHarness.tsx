@@ -32,7 +32,8 @@
  * whether the shown conversation follows its end. `?work=1` leaves a change in Nova's last turn
  * but one; `.workTo(step)` and `.probeWork()` walk its card through its states (`probeWork`);
  * `&aim=1` aims the composer at it, as its card's "Ask Nova to change it" does; `&changing=1` has
- * Nova at work on it again after the person's feedback in its last turn, before it pushes anything.
+ * Nova at work on it again after the person's feedback in its last turn, before it pushes anything,
+ * and its run's end (`?end=`, `.endRun()`) pushes to it.
  *
  * Fixtures only. Nothing here ships — `design-switch.html` is not
  * `index.html`, and no route imports this module.
@@ -743,6 +744,10 @@ function liveTurnEntries(
     }),
     ...(DEPLOY_MS !== null && since >= DEPLOY_MS[0]!
       ? [liveDeploy(thread, turn, turnId, since < DEPLOY_MS[1]! && !ended)]
+      : []),
+    // `&changing=1`: Nova's rework ends on a push to its Draft, as a turn that changed it does.
+    ...(CHANGING && ended && thread === "nova"
+      ? [deployedToStage(`${thread}-deploy-${turn}`, turnId, liveAt(60), WORK_PULL)]
       : []),
     ...(calls === 0 && !ended ? [] : [liveAnswer(thread, turn, turnId, tick, ended)]),
   ];

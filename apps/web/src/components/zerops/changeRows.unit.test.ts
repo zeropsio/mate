@@ -132,6 +132,26 @@ function handover(
   };
 }
 
+/** A call of the turn that names no change: what a turn reworking a Draft does before it pushes. */
+function reading(turnId: TurnId): TimelineEntry {
+  const id = `${turnId}:read`;
+  const createdAt = "2026-01-15T08:20:00.000Z";
+  return {
+    kind: "generic-call",
+    id,
+    createdAt,
+    entry: {
+      id,
+      createdAt,
+      turnId,
+      label: "zerops_logs",
+      tone: "tool",
+      toolInput: {},
+      toolLifecycleStatus: "completed",
+    },
+  };
+}
+
 // witness: apps/web/src/components/chat/runResult.logic.ts | return (outcome.cards ?? []).flatMap((own) => { → return outcome.changes.flatMap((own) => {
 it("MN532: A turn draws the work cards placed at it, never every change it left: a Draft a later turn worked on again draws its one card at that later turn, and the turn that opened it draws only the others; breaks: a Draft has two cards, or its card stays above the turn that last worked on it", () => {
   const first = TurnId.make("two-drafts");
@@ -152,7 +172,11 @@ it("MN532: A turn draws the work cards placed at it, never every change it left:
   });
   const [turn, later] = turns;
   assert(turn !== undefined && later !== undefined);
-  const { cards } = conversationWorkPlacement(turns, () => false);
+  const { cards } = conversationWorkPlacement(
+    turns,
+    () => false,
+    () => false,
+  );
   const drawn = (at: typeof turn, after: ReadonlyArray<typeof turn>) => {
     const outcome = deriveOutcome({ turn: at, landed: [], later: after, cards: cards.get(at.key) });
     return outcome === null
@@ -162,6 +186,47 @@ it("MN532: A turn draws the work cards placed at it, never every change it left:
   expect({ first: drawn(turn, [later]), later: drawn(later, []) }).toEqual({
     first: [5],
     later: [6],
+  });
+});
+
+// witness: apps/web/src/components/chat/conversation.logic.ts | const named = atWork(turn) ? draftsAtWork({ subject, named: everyNamed }) : subject; → const named = subject;
+it("MN-HEADATWORK: A turn its Mate is at work on names on its head the Drafts it is at work on, as their cards say their Mate is changing them: what it names, or every Draft the conversation named where it names none yet, and once it is no longer at work only what it names; breaks: the Mate reworks a Draft after the person's feedback and its working head says nothing of which Draft, or an ended turn's head names every Draft", () => {
+  const opened = TurnId.make("opens-two");
+  const rework = TurnId.make("reworks");
+  const entries = (reworkEntries: ReadonlyArray<TimelineEntry>) =>
+    deriveConversationStructure({
+      runCards: {},
+      timelineEntries: [
+        handover(opened, "open-change", 5),
+        handover(opened, "open-change", 6),
+        ...reworkEntries,
+      ],
+      latestTurn: null,
+      runningTurnId: null,
+      isWorking: false,
+      activeTurnStartedAt: null,
+    }).turns;
+  const named = (turns: ReturnType<typeof entries>, atWork: boolean) => {
+    const { drafts } = conversationWorkPlacement(
+      turns,
+      () => false,
+      (turn) => atWork && turn.key === turns.at(-1)?.key,
+    );
+    return turns.map((turn) => drafts.get(turn.key)?.map((draft) => draft.number) ?? []);
+  };
+  const unknown = entries([reading(rework)]);
+  const known = entries([reading(rework), handover(rework, "describe-change", 6)]);
+  expect({
+    atWorkUnknown: named(unknown, true),
+    atWorkKnown: named(known, true),
+    ended: named(unknown, false),
+  }).toEqual({
+    atWorkUnknown: [
+      [5, 6],
+      [5, 6],
+    ],
+    atWorkKnown: [[5, 6], [6]],
+    ended: [[5, 6], []],
   });
 });
 

@@ -52,14 +52,19 @@ export interface TurnAtWork {
 }
 
 /**
+ * The Drafts a turn at work is at work on: what it works on, or, where that is not known, every
+ * Draft its conversation named. Its head names them while it works.
+ */
+export function draftsAtWork({ subject, named }: TurnAtWork): ReadonlyArray<TurnDraft> {
+  return subject.length === 0 ? named : subject;
+}
+
+/**
  * Whether a Draft's Mate is at work on it: a turn of its Mate's works on it, or works on something
- * not known in the conversation where its card stands. A turn known to work on another Draft leaves
- * it alone. Its card then says its Mate is changing it, with no Accept, until the turn stops.
+ * not known in the conversation where its card stands (`draftsAtWork`). A turn known to work on
+ * another Draft leaves it alone. Its card then says its Mate is changing it, with no Accept, until
+ * the turn stops.
  */
 export function draftAtWork(draft: TurnDraft, turns: ReadonlyArray<TurnAtWork>): boolean {
-  return turns.some(({ subject, named }) =>
-    subject.length === 0
-      ? named.some((held) => sameDraft(held, draft))
-      : subject.some((held) => sameDraft(held, draft)),
-  );
+  return turns.some((turn) => draftsAtWork(turn).some((held) => sameDraft(held, draft)));
 }
