@@ -83,7 +83,6 @@ import {
   outcomeDraws,
   turnsAfter,
   conversationWorkPlacement,
-  workingOutcome,
   isImageOnlyPlaceholder,
   isResumePrompt,
   isUserMessageEntry,
@@ -893,17 +892,6 @@ type MessagesTimelineRowBody =
     }
   | {
       /**
-       * The work cards of the Drafts a turn still running works on (`conversationWorkPlacement`),
-       * under it: the cards its answer draws once it ends (`OutcomeModel.cards`).
-       */
-      kind: "turn-work";
-      id: string;
-      createdAt: string;
-      /** The cards, as its answer's result holds them. */
-      outcome: ReturnType<typeof workingOutcome>;
-    }
-  | {
-      /**
        * A builder's piece, in its own conversation: one the person's message opened under the turn
        * that message began (`builderPieces`), one it was handed at its chapter's foot
        * (`handedPieces`). Its card is read from the crew's board by `taskId`.
@@ -1643,8 +1631,7 @@ export function rowGap(
     return isMateProse(previous) ? "chapter-words" : "chapter";
   if (opensRun(row)) return isPersonRow(previous) ? "part" : turnAfter(previous);
   // The work a turn began stands under it, as a change's card stands under its answer.
-  if (row.kind === "draftless-work" || row.kind === "builder-piece" || row.kind === "turn-work")
-    return "part";
+  if (row.kind === "draftless-work" || row.kind === "builder-piece") return "part";
   // A page the Mate published is a part of its turn, as its answer under it is.
   if (row.kind === "page") return previous.kind === "page" ? "block" : "part";
   // A change HQ refused, said under the answer, is that turn's: the words' copy line is its room.
@@ -3499,15 +3486,11 @@ export function deriveMessagesTimelineRows(input: {
     input.builderPieces ?? [],
     input.handedPieces ?? [],
   );
-  const placement = conversationWorkPlacement(
-    structure.turns,
-    (turn) => {
-      const card = input.runCards[turn.turnId ?? ""];
-      const effort = card === undefined ? NO_EFFORT : engineCardEffort(card.runs);
-      return effort.some(({ kind }) => kind === "edit");
-    },
-    (turn) => input.runCards[turn.turnId ?? ""]?.atWork === true,
-  );
+  const placement = conversationWorkPlacement(structure.turns, (turn) => {
+    const card = input.runCards[turn.turnId ?? ""];
+    const effort = card === undefined ? NO_EFFORT : engineCardEffort(card.runs);
+    return effort.some(({ kind }) => kind === "edit");
+  });
   const came = turnsThatCame(entries, input.latestTurn ?? null);
   // Which tasks are the commands they track: a command's words, and no row of their own.
   const tracked = {
@@ -3949,16 +3932,6 @@ export function deriveMessagesTimelineRows(input: {
         id: `builder-piece:${piece.id}`,
         createdAt: piece.createdAt,
         taskId: piece.id,
-      });
-    }
-    // A turn still running draws no result: the cards of the Drafts it works on stand under it.
-    const working = turn.live ? placement.cards.get(turn.key) : undefined;
-    if (working !== undefined) {
-      rows.push({
-        kind: "turn-work",
-        id: `turn-work:${turn.key}`,
-        createdAt: turn.stretches.at(-1)?.endedAt ?? turn.stretches[0]?.startedAt ?? "",
-        outcome: workingOutcome(turn.key, working, cardWorkedMs(turn.key)),
       });
     }
     if (input.draftlessWork === true && turn.key === placement.draftless) {
