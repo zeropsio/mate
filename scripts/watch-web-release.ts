@@ -14,9 +14,18 @@
  * run judges what production serves; a cancel with no newer tag, any failed status, or no
  * activation within the bound fails with Zerops' words. Its `tag` is the one the run cut, or on a
  * re-run the one already cut for that commit. A read that fails is retried until the
- * bound. The token reads the service's app versions and processes (release-web.yml:
+ * bound.
+ *
+ * A build the platform broke (its process failed with `containerAction`, 12-15: web-v0.1.1318
+ * "unexpected EOF" while CI was green) is deployed again after 10 s, 1 min and 5 min: Zerops
+ * builds a tag only when it is pushed, so `release-web.ts --again` cuts the next tag at the same
+ * commit and the watch follows that tag; a newer release's tag ends the watch, since that release
+ * deploys the commit and judges production. A build whose own command failed (`commandExec`) fails
+ * the run: the same commit fails again. A person's re-run (`--rerun`) deploys a failed tag again
+ * whatever broke it, once, then follows the same rule. The token reads the service's app versions and processes (release-web.yml:
  * ZEROPS_PROD_BUILD_TOKEN); without it or the service the watch fails, since it cannot see.
  */
+import * as NodeChildProcess from "node:child_process";
 import * as NodeUtil from "node:util";
 import { type AppVersion, call, listOf, older, versionOf } from "./cancel-superseded-web-builds.ts";
 
@@ -69,6 +78,27 @@ export const webReleaseVerdict = (
   return { state: "failed", appVersionId: version.id, status };
 };
 
+// The waits before each new deploy of a failed release (OWNER.md, External services).
+const AGAIN_AFTER_MS = [10_000, 60_000, 300_000] as const;
+
+/**
+ * How long to wait before deploying a failed release again, or none: after a build Zerops' platform
+ * broke (`containerAction`), up to three times; after any other failure only on a person's re-run,
+ * whose first new deploy is their own choice. A cancelled build is never deployed again: a person
+ * cancelled it. `code` is the failed process's error code, absent when it could not be read.
+ */
+export const againAfter = (
+  status: string,
+  code: string | undefined,
+  deployedAgain: number,
+  rerun: boolean,
+): number | undefined => {
+  if (status === "CANCELLED") return undefined;
+  const platform = code === "containerAction";
+  if (!platform && !(rerun && deployedAgain === 0)) return undefined;
+  return AGAIN_AFTER_MS[deployedAgain];
+};
+
 interface Process {
   readonly actionName: string;
   readonly status: string;
@@ -76,7 +106,11 @@ interface Process {
   readonly error?: unknown;
 }
 
-const failureWords = async (token: string, service: string, appVersionId: string) => {
+const failure = async (
+  token: string,
+  service: string,
+  appVersionId: string,
+): Promise<{ readonly code?: string; readonly words: string }> => {
   try {
     const processes = listOf<Process>(
       await call(token, "GET", `/service-stack/${service}/process?limit=50`),
@@ -84,17 +118,39 @@ const failureWords = async (token: string, service: string, appVersionId: string
     const failed = processes.find(
       (each) => each.appVersion?.id === appVersionId && each.status !== "FINISHED",
     );
-    return failed ? `${failed.actionName} ${failed.status}: ${JSON.stringify(failed.error)}` : "";
+    if (!failed) return { words: "" };
+    const code = (failed.error as { code?: unknown } | null | undefined)?.code;
+    return {
+      ...(typeof code === "string" ? { code } : {}),
+      words: `${failed.actionName} ${failed.status}: ${JSON.stringify(failed.error)}`,
+    };
   } catch (error) {
-    return `its process unread: ${error instanceof Error ? error.message : String(error)}`;
+    return {
+      words: `its process unread: ${error instanceof Error ? error.message : String(error)}`,
+    };
   }
+};
+
+// Cuts the next tag at `tag`'s commit; answers that tag, or undefined when a newer release has one.
+const deployAgain = (tag: string): string | undefined => {
+  const out = NodeChildProcess.execFileSync(
+    process.execPath,
+    [new URL("./release-web.ts", import.meta.url).pathname, "--again", tag],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+  );
+  process.stdout.write(out);
+  return /^RELEASED (web-v\d+\.\d+\.\d+) /mu.exec(out)?.[1];
 };
 
 async function main(): Promise<number> {
   const { values } = NodeUtil.parseArgs({
-    options: { tag: { type: "string" }, service: { type: "string" } },
+    options: {
+      tag: { type: "string" },
+      service: { type: "string" },
+      rerun: { type: "boolean", default: false },
+    },
   });
-  const tag = values.tag ?? "";
+  let tag = values.tag ?? "";
   const service = values.service ?? "";
   const token = process.env.ZEROPS_TOKEN ?? "";
   if (!/^web-v\d+\.\d+\.\d+$/.test(tag)) {
@@ -107,8 +163,9 @@ async function main(): Promise<number> {
     );
     return 1;
   }
-  const deadline = Date.now() + BOUND_MS;
+  let deadline = Date.now() + BOUND_MS;
   let last = "";
+  let deployedAgain = 0;
   for (;;) {
     try {
       const versions = listOf<AppVersion>(
@@ -124,11 +181,38 @@ async function main(): Promise<number> {
             `::notice::${tag}'s build ${verdict.appVersionId} was cancelled for ${verdict.by}, whose release judges production`,
           );
           return 0;
-        case "failed":
+        case "failed": {
+          const { code, words } = await failure(token, service, verdict.appVersionId);
+          const wait = againAfter(verdict.status, code, deployedAgain, values.rerun);
+          if (wait === undefined) {
+            console.log(
+              `::error::${tag} does not reach production: app version ${verdict.appVersionId} ${verdict.status}; ${words}`,
+            );
+            return 1;
+          }
           console.log(
-            `::error::${tag} does not reach production: app version ${verdict.appVersionId} ${verdict.status}; ${await failureWords(token, service, verdict.appVersionId)}`,
+            `::warning::${tag}'s build ${verdict.appVersionId} ${verdict.status} (${words}); deploying its commit again in ${wait / 1000} s`,
           );
-          return 1;
+          await new Promise((resolve) => setTimeout(resolve, wait));
+          let next: string | undefined;
+          try {
+            next = deployAgain(tag);
+          } catch (error) {
+            console.log(
+              `::error::${tag} could not be deployed again: ${error instanceof Error ? error.message : String(error)}`,
+            );
+            return 1;
+          }
+          if (next === undefined) {
+            console.log(`::notice::a newer release deploys ${tag}'s commit and judges production`);
+            return 0;
+          }
+          deployedAgain += 1;
+          tag = next;
+          deadline = Date.now() + BOUND_MS;
+          last = "";
+          continue;
+        }
         case "underway":
           if (verdict.status !== last) console.log(`${tag}: ${verdict.status}`);
           last = verdict.status;

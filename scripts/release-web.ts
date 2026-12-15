@@ -8,12 +8,14 @@ import * as NodeSqlite from "node:sqlite";
 import * as NodeUtil from "node:util";
 import { githubApi, releaseVerdict } from "./ci-blame.ts";
 import { buildGateGraph, webBuildInputs } from "./gate-changed.ts";
-import { workflowsChangedSince } from "./lib/web-release.ts";
+import { againVerdict, workflowsChangedSince } from "./lib/web-release.ts";
 import { nextVersion, parseVersion } from "./release-mate.ts";
 
 const repository = "zeropsio/mate";
 const options = NodeUtil.parseArgs({
   options: {
+    // A failed release's tag: cut the next tag at its commit, so production builds it again.
+    again: { type: "string" },
     "ci-run-id": { type: "string" },
     "dry-run": { type: "boolean" },
     "from-sha": { type: "string" },
@@ -125,6 +127,41 @@ function webInputs(ref: string, paths: string[], label: string): ReadonlySet<str
   return webBuildInputs(tree, [...inventory, ...paths], graph);
 }
 
+// Zerops builds a web tag once, when it is pushed, so a build the platform broke is deployed again
+// only through a new tag at the same commit (scripts/watch-web-release.ts asks for it). Its last
+// stdout line is `RELEASED <tag> <commit>`, or `superseded: …` when a newer commit's tag deploys it.
+function again(failed: string): void {
+  const read = () => {
+    const { tags } = remote();
+    const verdict = againVerdict(tags, failed);
+    if (verdict.state === "unknown") throw new Error(`no web tag ${failed} on origin`);
+    return { tags, verdict };
+  };
+  const { tags, verdict } = read();
+  if (verdict.state === "superseded") {
+    console.log(`superseded: ${verdict.by} is newer than ${failed} and deploys its commit`);
+    return;
+  }
+  const tag = `web-v${nextVersion(tags.at(-1)!.version.join("."), undefined, "patch")}`;
+  if (options["dry-run"]) {
+    console.log(`would tag ${tag} at ${verdict.commit}`);
+    return;
+  }
+  try {
+    git("push", "--quiet", "origin", `${verdict.commit}:refs/tags/${tag}`);
+  } catch (error) {
+    // A push whose answer was lost may have landed: then this tag is the one to watch. A release
+    // that cut the same version first at a newer commit supersedes it.
+    const after = read();
+    if (!after.tags.some((each) => each.name === tag && each.commit === verdict.commit)) {
+      if (after.verdict.state !== "superseded") throw error;
+      console.log(`superseded: ${after.verdict.by} is newer than ${failed} and deploys its commit`);
+      return;
+    }
+  }
+  console.log(`RELEASED ${tag} ${verdict.commit}`);
+}
+
 function main(): void {
   // The server release holds this same SQLite transaction in the shared git common directory.
   let lock: NodeSqlite.DatabaseSync | undefined;
@@ -141,6 +178,10 @@ function main(): void {
     }
   }
   try {
+    if (options.again !== undefined) {
+      again(options.again);
+      return;
+    }
     const { main: mainHead, tags } = remote();
     const source = options["from-sha"] ?? mainHead;
     if (!/^[0-9a-f]{40}$/u.test(source)) throw new Error("--from-sha requires a full commit SHA");

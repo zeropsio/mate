@@ -62,7 +62,13 @@ How mate reaches users. Each step names the file that owns its detail.
   The run's `watch` job then waits, up to 30 minutes, for Zerops' verdict on the tag's app version
   and turns the run red when production will not serve it (a failed build or deploy, or none by
   then), with Zerops' words; a build a newer tag cancelled passes, since that tag's run judges
-  production, and a re-run of a red release watches the tag it already cut (`scripts/watch-web-release.ts`). Both production steps read the repository secret
+  production. A build Zerops' platform broke (its process failed `containerAction`) is deployed
+  again after 10 s, 1 min and 5 min: Zerops builds a tag only when it is pushed, so the watch cuts
+  the next tag at the same commit (`release-web.ts --again`, only while the newest web tag is at
+  that commit) and follows it; a build whose own command failed fails the run. A re-run of a red
+  release deploys its newest tag again whatever broke it, once, then follows the same rule; a
+  cancelled build is never deployed again
+  (`scripts/watch-web-release.ts`). Both production steps read the repository secret
   `ZEROPS_PROD_BUILD_TOKEN` (a Zerops token that reads and cancels the production web service's
   builds) and the variable `ZEROPS_PROD_WEB_SERVICE` (that service's id); without them the cancel
   is skipped and the watch fails.

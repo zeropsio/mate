@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { workflowsChangedSince } from "./lib/web-release.ts";
+import { againVerdict, workflowsChangedSince } from "./lib/web-release.ts";
 
 // witness: scripts/lib/web-release.ts | path.startsWith(".github/workflows/") → path.startsWith(".github/")
 it("GA-STALE-RUN-TAG: A web release cuts no tag at a source whose workflow files differ from main's, and only workflow files stop it; breaks: a CI run that ends after main changed a workflow goes red on GitHub's refusal, or any other change under .github holds the web back", () => {
@@ -14,4 +14,23 @@ it("GA-STALE-RUN-TAG: A web release cuts no tag at a source whose workflow files
   expect(workflowsChangedSince(["apps/web/src/routes/index.tsx", ".github/CODEOWNERS"])).toEqual(
     [],
   );
+});
+
+// witness: scripts/lib/web-release.ts | return latest.commit === own.commit → return latest.commit !== undefined
+it("GA-WEB-AGAIN-NEWEST: A failed web release is tagged again at its commit only while the newest web tag is at that commit; breaks: deploying a failed release again builds older code over a newer release", () => {
+  const tags = [
+    { name: "web-v0.1.1317", commit: "a" },
+    { name: "web-v0.1.1318", commit: "b" },
+  ];
+  expect(againVerdict(tags, "web-v0.1.1318")).toEqual({ state: "cut", commit: "b" });
+  // An earlier deploy-again cut 1319 at the same commit; a re-run of 1318's release deploys it again.
+  expect(againVerdict([...tags, { name: "web-v0.1.1319", commit: "b" }], "web-v0.1.1318")).toEqual({
+    state: "cut",
+    commit: "b",
+  });
+  expect(againVerdict([...tags, { name: "web-v0.1.1319", commit: "c" }], "web-v0.1.1318")).toEqual({
+    state: "superseded",
+    by: "web-v0.1.1319",
+  });
+  expect(againVerdict(tags, "web-v0.1.1320")).toEqual({ state: "unknown" });
 });

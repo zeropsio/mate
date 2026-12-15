@@ -101,18 +101,22 @@ jobs:
   # The release ends when the tag is cut; production builds it afterwards, so a build that fails
   # (12-14: web-v0.1.1271 to 1280 killed at exit 137) left production on the old web behind a green
   # run. This job turns the run red until production serves the tag (scripts/watch-web-release.ts).
-  # It holds no concurrency group, so its wait never delays the next tag's cut.
+  # It holds no concurrency group, so its wait never delays the next tag's cut. A build the
+  # platform broke is deployed again through a new tag at the same commit (contents: write), up to
+  # three times, each tag watched up to 30 minutes: four builds and the waits fit in 135 minutes.
+  # A re-run deploys the failed tag again whatever broke it.
   watch:
     needs: release
     if: needs.release.outputs.watched != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 135
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.release.outputs.watched }}
+          fetch-depth: 0
 
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@v1
@@ -121,9 +125,15 @@ jobs:
           cache: false
           run-install: false
 
+      - name: Install release dependencies
+        run: vp install --frozen-lockfile --filter=@t3tools/scripts...
+
       - name: Wait until production serves the new tag
         env:
           ZEROPS_TOKEN: ${{ secrets.ZEROPS_PROD_BUILD_TOKEN }}
           WEB_SERVICE: ${{ vars.ZEROPS_PROD_WEB_SERVICE }}
           tag: ${{ needs.release.outputs.watched }}
-        run: node scripts/watch-web-release.ts --tag "$tag" --service "$WEB_SERVICE"
+        run: |
+          args=(--tag "$tag" --service "$WEB_SERVICE")
+          if [[ "$GITHUB_RUN_ATTEMPT" -gt 1 ]]; then args+=(--rerun); fi
+          node scripts/watch-web-release.ts "${args[@]}"

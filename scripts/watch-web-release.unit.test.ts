@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { webReleaseVerdict } from "./watch-web-release.ts";
+import { againAfter, webReleaseVerdict } from "./watch-web-release.ts";
 
 // Production's web app versions as read on 12-14 22:49Z (GET /service-stack/{app}/app-version):
 // 1276 and 1280 killed at exit 137, 1277 cancelled by the next tag, 1299 replaced by 1300.
@@ -84,4 +84,27 @@ it("GA-WEB-RELEASE-CANCELLED: A web release whose build is cancelled passes only
     state: "failed",
     status: "CANCELLED",
   });
+});
+
+// Failed build processes' error codes on production's web (GET /service-stack/{app}/process):
+// web-v0.1.1318 "containerAction" "unexpected EOF" (12-15, CI green), web-v0.1.1280 "commandExec"
+// "build command failed" exit status 137 (12-14).
+// witness: scripts/watch-web-release.ts | const platform = code === "containerAction"; → const platform = code !== undefined;
+it("GA-WEB-RELEASE-AGAIN: A web release whose build Zerops' platform broke is deployed again after 10 s, 1 min and 5 min and then fails, while one whose own build command failed fails at once unless a person re-ran it; breaks: a platform fault leaves production on the old web, or a broken commit is built four times", () => {
+  expect([0, 1, 2, 3].map((n) => againAfter("BUILD_FAILED", "containerAction", n, false))).toEqual([
+    10_000,
+    60_000,
+    300_000,
+    undefined,
+  ]);
+  expect(againAfter("BUILD_FAILED", "commandExec", 0, false)).toBeUndefined();
+  expect(againAfter("BUILD_FAILED", undefined, 0, false)).toBeUndefined();
+  expect(againAfter("BUILD_FAILED", "commandExec", 0, true)).toBe(10_000);
+  expect(againAfter("BUILD_FAILED", "commandExec", 1, true)).toBeUndefined();
+});
+
+// witness: scripts/watch-web-release.ts | if (status === "CANCELLED") return undefined; → if (status === "CANCELED") return undefined;
+it("GA-WEB-CANCEL-KEPT: A web release whose build was cancelled is never deployed again, not even on a person's re-run; breaks: re-running an old red release puts a build someone cancelled into production", () => {
+  expect(againAfter("CANCELLED", undefined, 0, true)).toBeUndefined();
+  expect(againAfter("CANCELLED", "containerAction", 0, false)).toBeUndefined();
 });
