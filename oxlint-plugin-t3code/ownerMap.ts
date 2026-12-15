@@ -557,7 +557,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: [
       "CrewCardSheet",
       "crewCardSheet",
-      "crewAtRest",
       "CrewTaskPanelRead",
       "useCrewTaskPanel",
       "useCrewTaskPanelFeed",
@@ -994,7 +993,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     answer: [
       "crewTaskDraft",
-      "crewOfReportedDraft",
       "CrewTaskDraftInput",
       "changesLeftByTurn",
       "useChangesLeftByTurn",

@@ -40,7 +40,6 @@ import { shareEqual } from "@t3tools/shared/structuralSharing";
 
 import { useThreadShells } from "../../state/entities";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
-import { crewOfDraft } from "@t3tools/client-runtime/zerops/crew/crewWork";
 import {
   crewGone,
   crewAskCrewOf,
@@ -52,7 +51,6 @@ import {
   type CrewRunHere,
   type CrewTaskCardHold,
 } from "@t3tools/client-runtime/zerops/crew/crews";
-import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { zeropsFeeds } from "../../state/zerops";
 import { useAccountEnvironments, useMateHeld } from "../accountEnvironments";
 
@@ -177,46 +175,6 @@ export function useCrewValue(
     [environmentId, shells, snapshot, activities],
   );
   return { status, snapshot, view };
-}
-
-/**
- * The crew that built a Draft (`crewOfDraft`), of every crew of the Mate, by its number and the
- * crew its conversation's reports lead to it (`""` for none), the same object while it is the same
- * crew: a Draft's card reads it and is not drawn again on every frame of the crew's run.
- */
-const crewOfDraftAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.family((number: number) =>
-    Atom.family((builtBy: string) =>
-      Atom.make((get): ProcessCrew | undefined =>
-        crewOfDraft(
-          get(crewsOfMateAtom(environmentId)).flatMap(({ crew }) =>
-            crew.snapshot === null ? [] : [crew.snapshot],
-          ),
-          { number },
-          builtBy === "" ? undefined : builtBy,
-        ),
-      ).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:crew-of-draft")),
-    ),
-  ),
-);
-const NO_CREW_OF_DRAFT_ATOM = Atom.make<ProcessCrew | undefined>(undefined).pipe(
-  Atom.withLabel("zerops:crew-of-draft-empty"),
-);
-
-/**
- * The crew whose run worked in a Draft, or whose report in this conversation leads to it
- * (`builtBy`); `undefined` for a Draft the Mate built alone.
- */
-export function useCrewOfDraft(
-  environmentId: EnvironmentId | null,
-  draft: { readonly number: number },
-  builtBy: string | undefined,
-): ProcessCrew | undefined {
-  return useAtomValue(
-    environmentId === null
-      ? NO_CREW_OF_DRAFT_ATOM
-      : crewOfDraftAtom(environmentId)(draft.number)(builtBy ?? ""),
-  );
 }
 
 /**

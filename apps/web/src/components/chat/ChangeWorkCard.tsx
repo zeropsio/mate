@@ -39,7 +39,7 @@ import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { changeUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
-import { use, useContext, useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
@@ -51,9 +51,7 @@ import { InlineButton } from "../ui/button";
 import { Separator } from "../ui/separator";
 import { useOpenReview, useReviewShows, type ReviewTarget } from "../../zerops/review";
 import { useAskMate } from "../../zerops/useAskMate";
-import { useCrewOfDraft } from "../../zerops/crew/useCrew";
-import { crewOfReportedDraft } from "@t3tools/client-runtime/zerops/crew/crewTaskDraft";
-import { type CrewCardActions, type CrewOnCard, crewAtRest } from "../ask/crewOnCard.logic";
+import type { CrewCardActions, CrewOnCard } from "../ask/crewOnCard.logic";
 import { CrewInDraftCard } from "../ask/CrewInDraft";
 import { useWorkChange } from "../../zerops/useAppWork";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
@@ -74,11 +72,7 @@ import { useProjectName } from "../../zerops/projectDoor";
 import { useApplicationAddresses } from "../zerops/system/useApplicationAddresses";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import type { ResultRow } from "./runResult.logic";
-import {
-  TimelineCrewEndsCtx,
-  TimelineRowCtx,
-  type TimelineRowSharedState,
-} from "./timelineContext";
+import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/mate";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 
@@ -134,30 +128,15 @@ export function ChangeWorkCard({
   const now = useNowMs(false);
   const session = useZeropsSessionOptional();
   const { work, link } = change;
-  // A Draft its Mate's crew worked in, or put the work of a run on main into, draws that crew.
-  const ends = use(TimelineCrewEndsCtx);
-  const builtBy = useMemo(
-    () =>
-      crewOfReportedDraft(
-        [...ends.values()].map(({ receipt, answered }) => ({ report: receipt, answered })),
-        link.number,
-      ),
-    [ends, link.number],
-  );
-  const crew = useCrewOfDraft(timeline?.threadRef?.environmentId ?? null, link, builtBy);
   const oneDraft = useMateDrafts(timeline?.threadRef?.environmentId ?? null) === "one-draft";
   const title = workTitleOf(link, useWorkChange(link.appId, link));
   const card = useMemo((): WorkCardInput | null => {
     const moment = work.process;
     if (moment === null) return null;
-    // The crew whose run works in it now is the moment's own; else the crew that built it.
-    const process = {
-      ...moment,
-      ...(crew === undefined || moment.crew !== undefined ? {} : { crew }),
-      ...(piece === undefined ? {} : { part: piece.part }),
-    };
+    // Its crew is the moment's: the crew whose run works in it now, none once that run ended.
+    const process = piece === undefined ? moment : { ...moment, part: piece.part };
     return { title, draft: link.number, process };
-  }, [crew, link.number, piece, title, work.process]);
+  }, [link.number, piece, title, work.process]);
   // A Mate whose sign-in holds the reader is asked nothing: their press is Sign in.
   const orgId = useAccountOrgId();
   const viewer = session?.user?.id;
@@ -411,14 +390,6 @@ function ChatChangeCard({
   const { appId, number } = change.link;
   const waits = useProjection(changeWaitsOnYou, { appId, number }, NOT_WAITING);
   const facts = useChangeCardFacts(change, mateProjectId);
-  // The crew that built it draws its line at rest; a builder's own piece names its builder.
-  const atRest = useMemo(
-    () =>
-      card.process.crew === undefined || card.process.part !== undefined
-        ? undefined
-        : crewAtRest(card.process.crew),
-    [card.process.crew, card.process.part],
-  );
   const drawn = (crew: CrewOnCard | undefined, crewActions: CrewCardActions | undefined) => {
     const props = {
       card,
@@ -450,10 +421,10 @@ function ChatChangeCard({
   };
   // A crew's run at work in it: the crew's line says who works and how far, as its feed tells it.
   const run = card.process.crew?.run;
-  if (run === undefined) return drawn(atRest, undefined);
+  if (run === undefined || card.process.part !== undefined) return drawn(undefined, undefined);
   return (
     <CrewInDraftCard run={run}>
-      {(live) => (live === null ? drawn(atRest, undefined) : drawn(live.crew, live.actions))}
+      {(live) => (live === null ? drawn(undefined, undefined) : drawn(live.crew, live.actions))}
     </CrewInDraftCard>
   );
 }
@@ -485,7 +456,7 @@ interface ChatCardProps {
   readonly onMinimised: (minimised: boolean) => void;
   readonly waits: boolean;
   readonly picked: boolean;
-  /** The crew that built it, its line at rest under the path (`crewAtRest`), or at work in it. */
+  /** The crew whose run works in it now, its line under the path; none once that run ended. */
   readonly crew: CrewOnCard | undefined;
   /** What its crew's line does when pressed: its pieces open their review. */
   readonly crewActions: CrewCardActions | undefined;

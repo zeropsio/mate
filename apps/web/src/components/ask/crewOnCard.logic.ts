@@ -36,7 +36,6 @@ import {
 import type { CrewStartHeld } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { PROCESS_PRESS_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ChangeCardRun } from "@t3tools/client-runtime/zerops/work/changeCard";
-import type { ProcessCrew, ProcessMate } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { type WorkTitleRow, workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { ThreadId, ZeropsAgentId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
@@ -1006,26 +1005,4 @@ export function crewCardSheet(input: {
     return { kind: "task", groupId: appId, taskId: chapterTask };
   if (appId !== null && draft !== null) return { kind: "change", groupId: appId, number: draft };
   return { kind: "crew" };
-}
-
-/**
- * The crew that built a Draft as the Draft's own card draws it (`useCrewOfDraft`): its line at
- * rest, every face idle, with nothing to say or press; the crew's words and presses stood on the
- * task's card while it worked.
- */
-export function crewAtRest(crew: ProcessCrew): CrewOnCard {
-  const face = (mate: ProcessMate) => ({
-    handle: mate.id,
-    name: mate.name,
-    tint: mate.tint,
-    corner: null,
-    words: mate.name,
-  });
-  const seats: ReadonlyArray<CrewRunSeat> = [
-    { kind: "lead" as const, faces: crew.lead === undefined ? [] : [face(crew.lead)] },
-    { kind: "writer" as const, faces: crew.builders.map(face) },
-  ]
-    .filter((seat) => seat.faces.length > 0)
-    .map((seat) => ({ ...seat, caption: CREW_WORDS.seats[seat.kind] }));
-  return { ...base(crew.name), leads: false, seats };
 }

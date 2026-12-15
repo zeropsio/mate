@@ -426,3 +426,24 @@ it("WSA-CREWTELL: While a crew's run works in a Draft its steps end in the crew'
   const ended = sheet({ ...draft, crew }, dana);
   expect(ended.steps.at(-1)).toEqual(["accept", "person"]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |     work.crew === undefined || work.crew.built !== undefined →     work.crew === undefined
+it("WSA-CREWHISTORY: Once a crew's run in a Draft ended, its steps tell the crew's part as one step of what it built, with the crew's faces, and its Mate's work after it as the Mate's; breaks: the Draft keeps naming the crew as who works on it after its Mate took it over", () => {
+  const crew = { name: "Feature crew", lead: nell, builders: [theo, pax] };
+  const ended: WorkProcess = {
+    ...draft,
+    crew: { ...crew, built: { pieces: 12, environmentId: "wren", crewId: "main" } },
+  };
+  const { steps } = processSteps(ended, reader(dana));
+  expect(
+    steps.map((each) =>
+      each.kind === "step"
+        ? [each.key, each.act, each.actor?.kind === "crew" ? each.actor.name : each.actor?.kind]
+        : [each.key, each.kind],
+    ),
+  ).toEqual([
+    ["crew", "Built 12 pieces", "Feature crew"],
+    ["build", "Worked", "mate"],
+    ["accept", "person"],
+  ]);
+});

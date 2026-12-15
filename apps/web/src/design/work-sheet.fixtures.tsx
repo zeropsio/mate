@@ -1,6 +1,6 @@
 import { reviewCrewTask } from "@t3tools/client-runtime/zerops/__fixtures__/changeReview";
 import type { ChangeSheetKitState } from "@t3tools/client-runtime/data/projections/work/__fixtures__/changeSheet";
-import { crewAtWorkInDraft, crewFeedDelivery } from "@t3tools/client-runtime/data/fixtures";
+import { crewFeedDelivery, crewInDraft } from "@t3tools/client-runtime/data/fixtures";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import type { CrewTask } from "@t3tools/contracts";
 import type { ReactElement } from "react";
@@ -124,11 +124,23 @@ const CREW_AT_WORK_SNAPSHOT = crewSnapshotFixture({
 });
 const CREW_AT_WORK = {
   ...CREW_DRAFT,
-  crew: crewAtWorkInDraft(CREW_FEED_ENVIRONMENT, CREW_AT_WORK_SNAPSHOT, WRAP_WORK.number),
+  crew: crewInDraft(CREW_FEED_ENVIRONMENT, CREW_AT_WORK_SNAPSHOT, WRAP_WORK.number),
+};
+/** The same run finished: the crew's part is the Draft's history, its Mate's the Draft. */
+const CREW_DONE_SNAPSHOT = crewSnapshotFixture({
+  run:
+    CREW_AT_WORK_SNAPSHOT.run === null ? null : { ...CREW_AT_WORK_SNAPSHOT.run, state: "finished" },
+});
+const CREW_DONE = {
+  ...CREW_DRAFT,
+  crew: crewInDraft(CREW_FEED_ENVIRONMENT, CREW_DONE_SNAPSHOT, WRAP_WORK.number),
 };
 
 /** The sheet with its Mate's crew feed read, as the app's store holds a frame of it. */
-function crewAtWork(state: WorkSheetStateProps): EvidenceFixture<WorkSheetStateProps> {
+function crewFeedRead(
+  state: WorkSheetStateProps,
+  snapshot = CREW_AT_WORK_SNAPSHOT,
+): EvidenceFixture<WorkSheetStateProps> {
   return {
     kind: "evidence",
     props: state,
@@ -136,7 +148,7 @@ function crewAtWork(state: WorkSheetStateProps): EvidenceFixture<WorkSheetStateP
       viewer: { user: null, activeOrganization: null },
       account: {
         orgId: "harness-feature-crew-org",
-        commits: [crewFeedDelivery(CREW_FEED_ENVIRONMENT, CREW_AT_WORK_SNAPSHOT)],
+        commits: [crewFeedDelivery(CREW_FEED_ENVIRONMENT, snapshot)],
       },
     },
   };
@@ -205,7 +217,8 @@ export const workSheetFixtures = {
   },
   "p56-crew-draft-ready": change(SHEET_READY, CREW_DRAFT),
   "p57-crew-draft-wide": change(SHEET_READY, CREW_DRAFT, true),
-  "p58-crew-draft-at-work": crewAtWork(change({ ...SHEET_READY, atWork: true }, CREW_AT_WORK)),
+  "p58-crew-draft-at-work": crewFeedRead(change({ ...SHEET_READY, atWork: true }, CREW_AT_WORK)),
+  "p59-crew-draft-after-run": crewFeedRead(change(SHEET_READY, CREW_DONE), CREW_DONE_SNAPSHOT),
   "p77-two-drafts-ready": change(SHEET_READY, {
     face: SHEET_LARK,
     builtMs: SHEET_BUILT_MS,

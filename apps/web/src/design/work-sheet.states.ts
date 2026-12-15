@@ -36,6 +36,10 @@ export default {
       id: "p58-crew-draft-at-work",
       label: "A crew's Draft its crew's run still works in: who works, its pieces, no Accept",
     },
+    {
+      id: "p59-crew-draft-after-run",
+      label: "The same Draft once its crew's run finished: its Mate's, the crew's part a step",
+    },
     { id: "p77-two-drafts-ready", label: "Two Drafts ready at once, walked 1/2" },
     { id: "change-with-pull-request", label: "A merged change GitHub mirrors, no task behind it" },
     { id: "merged-on-the-board", label: "A merged task picked from the Board's Merged lane" },

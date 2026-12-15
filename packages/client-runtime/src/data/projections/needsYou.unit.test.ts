@@ -615,7 +615,7 @@ it("PJ307: Needs you leaves out a Draft while its Mate's turn is at work on it a
   expect(waiting()).toEqual(["c:3", "c:4"]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewWork.ts |     if (snapshot.crew === null || number === undefined || !crewRunActive(snapshot.run)) continue; →     if (snapshot.crew === null || number === undefined || snapshot.run === null) continue;
+// witness: packages/client-runtime/src/data/projections/work/atWork.ts |   return new Map([...mateCrewsInDrafts(read, key)].filter(([, crew]) => crew.run !== undefined)); →   return new Map([...mateCrewsInDrafts(read, key)].filter(([, crew]) => crew.run !== undefined || crew.built !== undefined));
 it("PJ-CREWDRAFT: While a crew's run works in a Draft, the Draft asks the reader nothing: Needs you leaves it out, its mark says the crew is working on it, and a crewmate's question still waits; once the run is stopped the Draft asks for its Accept again; breaks: the menu, the app bar and the Draft's card offer Accept on a Draft the crew's next landing changes", () => {
   const { store, read, registry } = account();
   const environmentId = EnvironmentId.make("wren-environment");

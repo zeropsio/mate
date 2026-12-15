@@ -6,7 +6,6 @@ import { expect, it } from "vite-plus/test";
 import {
   type CrewOnCardInput,
   type CrewProposal,
-  crewAtRest,
   crewCardSheet,
   crewOnCard,
   withCrewPress,
@@ -107,35 +106,6 @@ it("AK-DRAFTCARD: A task's card whose run is over with its work in a Draft is th
     { row: false, draft: null },
     { row: true, draft: null },
   ]);
-});
-
-// witness: apps/web/src/components/ask/crewOnCard.logic.ts |   return { ...base(crew.name), leads: false, seats }; →   return { ...base(crew.name), seats };
-it("AK-ATREST: The Draft's own card draws the crew that built it on the crew's line at rest: its lead, then its builders, every face idle, with nothing to say or press and the change leading the card; breaks: the Draft's card names the crew after its title, or draws its finished crew as still leading the card", () => {
-  const line = crewAtRest({
-    name: "Catalogue crew",
-    lead: { id: "nell", name: "Nell", tint: "violet" },
-    builders: [
-      { id: "theo", name: "Theo", tint: "sky" },
-      { id: "pax", name: "Pax", tint: "coral" },
-    ],
-  });
-  expect({
-    name: line.name,
-    leads: line.leads,
-    seats: line.seats.map((seat) => [
-      seat.kind,
-      seat.faces.map((face) => `${face.name}:${String(face.corner)}`),
-    ]),
-    presses: line.presses.length,
-  }).toEqual({
-    name: "Catalogue crew",
-    leads: false,
-    seats: [
-      ["lead", ["Nell:null"]],
-      ["writer", ["Theo:null", "Pax:null"]],
-    ],
-    presses: 0,
-  });
 });
 
 // witness: apps/web/src/components/ask/crewOnCard.logic.ts |       task.done && bare →       task.done

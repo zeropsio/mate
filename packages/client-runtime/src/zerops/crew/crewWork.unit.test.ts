@@ -1,7 +1,7 @@
 import type { CrewRun } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { crewOfDraft } from "./crewWork.ts";
+import { crewsInDrafts } from "./crewWork.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
 const fixture = crewSnapshotFixture();
@@ -15,22 +15,21 @@ const run = (state: CrewRun["state"], patch: Partial<CrewRun> = {}): CrewRun => 
   ...patch,
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewWork.ts |     standing.find((snapshot) => snapshot.run?.draft?.number === draft.number) ?? →     standing.find((snapshot) => snapshot.run?.draft !== undefined) ??
+// witness: packages/client-runtime/src/zerops/crew/crewWork.ts |     const number = run?.draft?.number; →     const number = run?.draft?.number ?? 12;
 it("CA41: A Draft the crew's last run worked in is built by that crew, its lead and builders, and any other Draft, or one no run named, by its Mate alone; breaks: a Draft the Mate built alone is credited to the crew, or the crew's own Draft names only the Mate", () => {
   const worked = run("finished", { draft: { number: 12, branch: "gift-wrap" } });
-  const crewOf = (crewRun: CrewRun, draft: { number: number }) =>
-    crewOfDraft(
-      [crewSnapshotFixture({ crewmates: [lead, builder], run: crewRun })],
-      draft,
-    )?.builders.map((seat) => seat.id) ?? null;
-  expect([
-    crewOf(worked, { number: 12 }),
-    crewOf(worked, { number: 13 }),
-    crewOf(run("finished"), { number: 12 }),
-  ]).toEqual([[builder.handle], null, null]);
+  const crewOf = (crewRun: CrewRun, draft: number) =>
+    crewsInDrafts([crewSnapshotFixture({ crewmates: [lead, builder], run: crewRun })], "wren")
+      .get(draft)
+      ?.builders.map((seat) => seat.id) ?? null;
+  expect([crewOf(worked, 12), crewOf(worked, 13), crewOf(run("finished"), 12)]).toEqual([
+    [builder.handle],
+    null,
+    null,
+  ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewWork.ts |   const standing = crews.filter((snapshot) => snapshot.crew !== null); →   const standing = crews.slice(0, 1).filter((snapshot) => snapshot.crew !== null);
+// witness: packages/client-runtime/src/zerops/crew/crewWork.ts |   for (const snapshot of crews) { →   for (const snapshot of crews.slice(0, 1)) {
 it("CA-DRAFTCREWS: A Draft is built by whichever of the Mate's crews last ran in it, not only its first crew or the one at work; breaks: the Draft's card names the Mate alone, or another crew, for a Draft a second crew built", () => {
   const other = { ...builder, handle: "otto", displayName: "Otto" };
   const first = crewSnapshotFixture({
@@ -43,7 +42,29 @@ it("CA-DRAFTCREWS: A Draft is built by whichever of the Mate's crews last ran in
     crewmates: [lead, other],
     run: run("finished", { draft: { number: 12, branch: "credits" } }),
   });
-  expect(crewOfDraft([first, second], { number: 12 })?.builders.map((seat) => seat.id)).toEqual([
-    "otto",
+  expect(
+    crewsInDrafts([first, second], "wren")
+      .get(12)
+      ?.builders.map((seat) => seat.id),
+  ).toEqual(["otto"]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewWork.ts |       crewRunActive(run) →       run.state !== "stopped"
+it("CA-CREWHISTORY: A crew's run names the Draft it works in while it is on, and once it is finished or stopped it is the Draft's history, with the pieces it put in the Mate's code; breaks: a Draft the crew is done with keeps the crew as who works on it, after its Mate took it over", () => {
+  const inDraft = (state: CrewRun["state"]) => {
+    const crew = crewsInDrafts(
+      [
+        crewSnapshotFixture({
+          run: { ...fixture.run!, state, draft: { number: 25, branch: "b" } },
+        }),
+      ],
+      "wren",
+    ).get(25);
+    return { run: crew?.run, built: crew?.built };
+  };
+  expect([inDraft("paused"), inDraft("finished"), inDraft("stopped")]).toEqual([
+    { run: { environmentId: "wren", crewId: "main" }, built: undefined },
+    { run: undefined, built: { pieces: 2, environmentId: "wren", crewId: "main" } },
+    { run: undefined, built: { pieces: 2, environmentId: "wren", crewId: "main" } },
   ]);
 });

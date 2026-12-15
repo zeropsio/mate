@@ -56,11 +56,24 @@ export interface ProcessCrew {
   readonly lead?: ProcessMate | undefined;
   readonly builders: ReadonlyArray<ProcessMate>;
   /**
-   * Its run works in this Draft now (`crewsAtWorkInDrafts`), by its Mate's environment and the
+   * Its run works in this Draft now (`crewsInDrafts`), by its Mate's environment and the
    * crew's id, whose feed tells the run: the Draft's next step is the crew's until the run ends.
    * Absent for a crew that only built it.
    */
   readonly run?: { readonly environmentId: string; readonly crewId: string } | undefined;
+  /**
+   * Its last run in this Draft ended (finished or stopped), with `pieces` of its pieces in the
+   * Mate's code (`crewsInDrafts`), by the feed that tells them: the crew's part is the Draft's
+   * history, no longer who works on it. Absent while the run is on, and for a crew that never ran
+   * in it.
+   */
+  readonly built?:
+    | {
+        readonly pieces: number;
+        readonly environmentId: string;
+        readonly crewId: string;
+      }
+    | undefined;
 }
 
 /** Who reads the block, the time it is read at, and how a clock time is written for them. */
@@ -863,10 +876,20 @@ function partSteps(
 function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<ProcessStepView> {
   const partOf = work.part === undefined ? undefined : partSteps(work, work.part, reader);
   if (partOf !== undefined) return partOf;
+  // Who works on it now: its crew while the crew's run is in it, its Mate once that run ended.
   const builder: ProcessActor =
-    work.crew === undefined
+    work.crew === undefined || work.crew.built !== undefined
       ? mateActor(work.mate, "working")
       : { kind: "crew", name: work.crew.name, crew: work.crew };
+  // A crew's run that ended in it is its history: one step of what the crew built, its faces.
+  const crewBuilt =
+    work.crew?.built === undefined
+      ? []
+      : [
+          step("crew", "done", PROCESS_STEP.crewBuilt(work.crew.built.pieces), {
+            actor: { kind: "crew", name: work.crew.name, crew: work.crew },
+          }),
+        ];
   const openDraft = (mark: "waiting" | "running" = "waiting") =>
     step("open-draft", mark, PROCESS_STEP.openDraft, {
       actor: mateActor(work.mate, mark === "running" ? "working" : "idle"),
@@ -917,10 +940,12 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
       // Its Mate is at it again: its Work runs, and its Accept waits with no press until it stops.
       if (work.changing === true)
         return [
+          ...crewBuilt,
           step("build", "running", PROCESS_STEP.build, { actor: builder }),
           step("accept", "waiting", changePressWords("accept").label),
         ];
       return [
+        ...crewBuilt,
         step("build", "done", PROCESS_STEP.built, {
           actor: builder,
           time: tookOf(work.tookMs),

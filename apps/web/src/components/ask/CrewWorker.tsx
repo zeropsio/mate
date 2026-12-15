@@ -152,23 +152,40 @@ export function CrewLine({
       ) : meter === null ? null : onFold === null ? (
         meter
       ) : (
-        <InlineButton
-          aria-expanded={open}
-          aria-label={open ? CREW_TASK_WORDS.hidePieces : CREW_TASK_WORDS.showPieces}
-          onClick={onFold}
-          tone="plain"
-        >
+        <CrewPiecesFold onFold={onFold} open={open}>
           {meter}
-          <ChevronDownIcon
-            aria-hidden="true"
-            className={cn(
-              "size-3.5 text-muted-foreground transition-transform duration-150 ease-out-strong motion-reduce:transition-none",
-              open && "rotate-180",
-            )}
-          />
-        </InlineButton>
+        </CrewPiecesFold>
       )}
     </div>
+  );
+}
+
+/** The press that opens and closes a crew's pieces: what it shows of them, then the chevron. */
+export function CrewPiecesFold({
+  open,
+  onFold,
+  children,
+}: {
+  readonly open: boolean;
+  readonly onFold: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <InlineButton
+      aria-expanded={open}
+      aria-label={open ? CREW_TASK_WORDS.hidePieces : CREW_TASK_WORDS.showPieces}
+      onClick={onFold}
+      tone="plain"
+    >
+      {children}
+      <ChevronDownIcon
+        aria-hidden="true"
+        className={cn(
+          "size-3.5 text-muted-foreground transition-transform duration-150 ease-out-strong motion-reduce:transition-none",
+          open && "rotate-180",
+        )}
+      />
+    </InlineButton>
   );
 }
 

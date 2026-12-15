@@ -1,11 +1,11 @@
 /**
- * The crew that built a Draft, as its change card names it: the Mate's crew whose last run worked
- * in it, its lead and its builders.
+ * The crew of a Draft, as its card and its sheet name it: the Mate's crew whose last run worked in
+ * it, its lead and its builders, at work there or done.
  */
 import type { CrewSnapshot, Crewmate } from "@t3tools/contracts";
 
 import type { ProcessCrew, ProcessMate } from "../work/processSteps.ts";
-import { crewRunActive } from "./crewRunStanding.ts";
+import { crewRunActive, crewRunPieceCount } from "./crewRunStanding.ts";
 
 const processMate = (crewmate: Pick<Crewmate, "handle" | "displayName" | "tint">): ProcessMate => ({
   id: crewmate.handle,
@@ -24,36 +24,34 @@ function crewOf(snapshot: CrewSnapshot): ProcessCrew {
 }
 
 /**
- * The crew that built a Draft: of the Mate's crews, the one whose last run worked in it, by its
- * change's number, else the one whose report leads to it (`builtBy`, `crewOfReportedDraft`: a run
- * on main whose work the Mate put in it); `undefined` for a Draft neither names.
+ * The crew of each Draft a crew's last run worked in, by its number, whichever of the Mate's crews
+ * it was: while the run is on (`crewRunActive`: running, paused or finishing) it names its run
+ * (`ProcessCrew.run`), its next landing changing the Draft; once it ended (finished or stopped)
+ * it names what it built there (`ProcessCrew.built`), the Draft's history. A Draft no run named
+ * has none: its Mate's alone.
  */
-export function crewOfDraft(
-  crews: ReadonlyArray<CrewSnapshot>,
-  draft: { readonly number: number },
-  builtBy?: string,
-): ProcessCrew | undefined {
-  const standing = crews.filter((snapshot) => snapshot.crew !== null);
-  const built =
-    standing.find((snapshot) => snapshot.run?.draft?.number === draft.number) ??
-    (builtBy === undefined ? undefined : standing.find((snapshot) => snapshot.crewId === builtBy));
-  return built === undefined ? undefined : crewOf(built);
-}
-
-/**
- * The crews whose runs work in a Draft now, by its number: a run on (`crewRunActive`: running,
- * paused or finishing) in a Draft lands its pieces there, so the Draft's next step is the crew's
- * until the run is finished or stopped. Each crew names its run (`ProcessCrew.run`).
- */
-export function crewsAtWorkInDrafts(
+export function crewsInDrafts(
   crews: ReadonlyArray<CrewSnapshot>,
   environmentId: string,
 ): ReadonlyMap<number, ProcessCrew> {
-  const atWork = new Map<number, ProcessCrew>();
+  const drafts = new Map<number, ProcessCrew>();
   for (const snapshot of crews) {
-    const number = snapshot.run?.draft?.number;
-    if (snapshot.crew === null || number === undefined || !crewRunActive(snapshot.run)) continue;
-    atWork.set(number, { ...crewOf(snapshot), run: { environmentId, crewId: snapshot.crewId } });
+    const { run } = snapshot;
+    const number = run?.draft?.number;
+    if (snapshot.crew === null || run === null || number === undefined) continue;
+    drafts.set(
+      number,
+      crewRunActive(run)
+        ? { ...crewOf(snapshot), run: { environmentId, crewId: snapshot.crewId } }
+        : {
+            ...crewOf(snapshot),
+            built: {
+              pieces: crewRunPieceCount(snapshot.board.tasks, run).inCode,
+              environmentId,
+              crewId: snapshot.crewId,
+            },
+          },
+    );
   }
-  return atWork;
+  return drafts;
 }

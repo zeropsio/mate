@@ -1,14 +1,14 @@
 /**
  * Whether a Mate is at work on its Drafts, over the turns its conversations are at
  * work on (`engineTurnsAtWork`, `conversationAtWork`) and the runs of its crews that work in a
- * Draft (`crewsAtWorkInDrafts`): what the work door's `changeAtWork` and each Draft's mark
+ * Draft (`crewsInDrafts`): what the work door's `changeAtWork` and each Draft's mark
  * (`draftMark`'s `atWork`) answer.
  *
  * @module data/projections/work/atWork
  */
 import type { CrewSnapshot } from "@t3tools/contracts";
 
-import { crewsAtWorkInDrafts } from "../../../zerops/crew/crewWork.ts";
+import { crewsInDrafts } from "../../../zerops/crew/crewWork.ts";
 import type { ProcessCrew } from "../../../zerops/work/processSteps.ts";
 import { turnSubject, type TurnAtWork } from "../../../zerops/work/turnSubject.ts";
 import { mateFeedId } from "../../families/mateFeeds.ts";
@@ -18,12 +18,14 @@ import { hqAppMateWork } from "../hqNavigation.ts";
 import { engineTurnsAtWork } from "../mateEngine.ts";
 
 /**
- * The crews of a Mate whose runs work in a Draft now, by its number: each crew whose own feed the
- * store holds as its feed tells it (the shown crew's, the crew at work else its first, and each
- * other crew's), and every other crew as HQ's crew digest of the Mate names it (`runs`), so a Mate
- * whose feeds no surface holds answers the same.
+ * The crew of each of a Mate's Drafts a crew's last run worked in, by its number (`crewsInDrafts`):
+ * at work there while the run is on, its history once it ended. Each crew whose own feed the store
+ * holds as its feed tells it (the shown crew's, the crew at work else its first, and each other
+ * crew's), and every other crew at work as HQ's crew digest of the Mate names it (`runs`), so a
+ * Mate whose feeds no surface holds answers the same for the work on. A run that ended is told only
+ * by its crew's feed: the digest names runs on.
  */
-export function mateCrewsAtWork(
+export function mateCrewsInDrafts(
   read: ProjectionReads,
   { orgId, mateProjectId }: { orgId: string; mateProjectId: string },
 ): ReadonlyMap<number, ProcessCrew> {
@@ -54,8 +56,16 @@ export function mateCrewsAtWork(
       run: { environmentId, crewId: run.crew },
     });
   }
-  for (const [number, crew] of crewsAtWorkInDrafts(held, environmentId)) atWork.set(number, crew);
+  for (const [number, crew] of crewsInDrafts(held, environmentId)) atWork.set(number, crew);
   return atWork;
+}
+
+/** The crews of a Mate whose runs work in a Draft now (`mateCrewsInDrafts` with a run on). */
+export function mateCrewsAtWork(
+  read: ProjectionReads,
+  key: { orgId: string; mateProjectId: string },
+): ReadonlyMap<number, ProcessCrew> {
+  return new Map([...mateCrewsInDrafts(read, key)].filter(([, crew]) => crew.run !== undefined));
 }
 
 /**

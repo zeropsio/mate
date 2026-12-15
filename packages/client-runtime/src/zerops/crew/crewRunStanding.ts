@@ -290,6 +290,26 @@ const offPlan = (task: CrewTask) =>
   task.state === "discarded" || CREW_NO_CODE_TASK_STATES.has(task.state);
 
 /**
+ * How many of a run's pieces of work are in its Mate's code, of how many on its plan: the one
+ * count every surface says of a run (its card's meter, a Draft's step of the crew's work). A
+ * review piece is drawn, never counted.
+ */
+export function crewRunPieceCount(
+  tasks: ReadonlyArray<CrewTask>,
+  run: CrewRun | null,
+): { readonly inCode: number; readonly total: number } {
+  return crewPieceCount(runTasks(tasks, run));
+}
+
+function crewPieceCount(tasks: ReadonlyArray<CrewTask>) {
+  const counted = tasks.filter((task) => !offPlan(task) && crewCountsAsPiece(task));
+  return {
+    inCode: counted.filter((task) => task.state === "landed").length,
+    total: counted.length,
+  };
+}
+
+/**
  * Where a piece stands among its run's pieces, as the run's card counts them ("Piece 2 of 4"): the
  * run's own pieces on its plan, in number order; with no run, the crew's pieces on any plan.
  * `null` for a piece off the plan.
@@ -859,10 +879,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     return { ...piece, after };
   });
   const onPlan = pieces.filter((piece) => piece.lane !== "off");
-  // The person counts pieces of work: a review piece is drawn, never counted.
-  const counted = onPlan.filter((piece) => crewCountsAsPiece(piece.task));
-  const inCode = counted.filter((piece) => piece.lane === "code").length;
-  const total = counted.length;
+  const { inCode, total } = crewPieceCount(selectedTasks);
   const building = onPlan.filter((piece) => piece.kind === "builds").length;
   const place = `in ${crewPossessive(mateName)} code`;
   const runProgress = {

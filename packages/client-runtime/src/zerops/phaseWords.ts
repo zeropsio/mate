@@ -260,6 +260,9 @@ export const PROCESS_STEP_WORDS = {
    */
   build: "Work",
   built: "Worked",
+  /** A crew's run that ended in a Draft, as its history: the pieces it put in its Mate's code. */
+  crewBuilt: (pieces: number) =>
+    pieces === 0 ? "Worked" : `Built ${String(pieces)} ${oneOrMany(pieces, "piece", "pieces")}`,
   openDraft: "Open a Draft",
   draftOpened: "Draft opened",
   /** The person's step on a Draft: its press says the act. */

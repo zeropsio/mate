@@ -71,7 +71,7 @@ import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ProcessLine } from "../process/ProcessLine";
 import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
-import { CrewInDraftNote, CrewTellField } from "../../ask/CrewInDraft";
+import { CrewBuiltPieces, CrewInDraftNote, CrewTellField } from "../../ask/CrewInDraft";
 import { PullRequestLinks } from "../system/ChangeRow";
 import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
@@ -1085,6 +1085,12 @@ export function ChangeReviewView({
   );
   // A crew's run at work in it: the crew's line under its path, who works and how far, its pieces.
   const crewRun = tellsCrew?.run;
+  // A crew's run that ended in it is its history: its pieces open under the crew's step.
+  const built = process?.crew?.built;
+  const crewBuilt =
+    built === undefined
+      ? undefined
+      : { crew: <CrewBuiltPieces built={built} onClose={props.onClose ?? NOTHING_TO_CLOSE} /> };
   const crewNote =
     crewRun === undefined ? undefined : (
       <CrewInDraftNote onClose={props.onClose ?? NOTHING_TO_CLOSE} run={crewRun} />
@@ -1263,6 +1269,7 @@ export function ChangeReviewView({
                 process={process}
                 reader={reader}
                 run={run}
+                under={crewBuilt}
                 writing={writeDisabled}
                 yours={yours}
               />

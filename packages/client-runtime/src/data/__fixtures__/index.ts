@@ -32,6 +32,6 @@ export {
   ORG,
 } from "./account.ts";
 export { membershipInputs } from "./membership.ts";
-export { crewAtWorkInDraft, crewFeedDelivery } from "./mateCrew.ts";
+export { crewFeedDelivery, crewInDraft } from "./mateCrew.ts";
 export { taskAnswerInputs } from "./operations.ts";
 export { hqFixtureWire } from "./hqWire.ts";

@@ -173,6 +173,8 @@ export interface ProcessLineProps {
    * far a release is, where it runs.
    */
   readonly beside?: ReactNode;
+  /** What the surface opens under a step, by its key: the pieces a crew built, under its step. */
+  readonly under?: Readonly<Record<string, ReactNode>> | undefined;
 }
 
 /** The empty ring of a step still to come; on a card, at its lead's size. */
@@ -315,6 +317,7 @@ function LineStep({
   needs,
   flat,
   beside,
+  under,
 }: {
   readonly item: ProcessStepView;
   readonly current: boolean;
@@ -328,6 +331,7 @@ function LineStep({
   /** The step stands alone on a card (`folded`): the reader's step is a row, not a block. */
   readonly flat: boolean;
   readonly beside: ReactNode;
+  readonly under: ReactNode;
 }) {
   const stepClass = flat ? CARD_STEP : LINE_STEP;
   const markClass = flat ? CARD_MARK : LINE_MARK;
@@ -575,6 +579,9 @@ function LineStep({
           {acts === undefined ? null : (
             <span className={cn(LINE_UNDER, "flex flex-wrap items-center gap-2")}>{acts}</span>
           )}
+          {under === undefined || acts !== undefined ? null : (
+            <span className={LINE_UNDER}>{under}</span>
+          )}
         </>
       )}
     </li>
@@ -635,6 +642,7 @@ export function ProcessLine({
   needs,
   folded = false,
   beside,
+  under,
 }: ProcessLineProps) {
   const view = useProcessView(process, reader);
   return (
@@ -650,6 +658,7 @@ export function ProcessLine({
               waitsFor={index === view.current ? view.waitsFor : undefined}
               key={item.key}
               beside={index === view.current ? beside : undefined}
+              under={under?.[item.key]}
               needs={needs}
               onPress={onPress}
               reader={reader}

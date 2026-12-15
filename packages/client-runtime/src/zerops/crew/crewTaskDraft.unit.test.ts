@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import { changesLeftByTurn } from "../model/handedChange.ts";
 import type { ZeropsTimelineEntry } from "../model/types.ts";
-import { crewOfReportedDraft, crewTaskDraft } from "./crewTaskDraft.ts";
+import { crewTaskDraft } from "./crewTaskDraft.ts";
 
 /** A run on main that landed its pieces in a builder's own tree, as its report says it. */
 const onMain: CrewRunEndReceipt = {
@@ -51,14 +51,10 @@ const handover = (
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewTaskDraft.ts |   if (report.landed.length === 0) return null; →   if (report.landed.length >= 0) return null;
-it("CA-TASKDRAFT-WOKE: A crew run on main whose report names no Draft has its work in the Draft the Mate opened in the turn the report woke, read from that turn's own handover, and the crew's report leads that Draft's card to the crew; breaks: the task's card keeps its ended state and the Draft the Mate opened for its work stands as an unrelated card", () => {
+it("CA-TASKDRAFT-WOKE: A crew run on main whose report names no Draft has its work in the Draft the Mate opened in the turn the report woke, read from that turn's own handover; breaks: the task's card keeps its ended state and the Draft the Mate opened for its work stands as an unrelated card", () => {
   const left = changesLeftByTurn([handover("a", "turn-before", 9), handover("b", "turn-woke", 14)]);
   const answered = left.get("turn-woke") ?? new Set<number>();
-  expect([
-    crewTaskDraft({ worked: null, report: onMain, answered }),
-    crewOfReportedDraft([{ report: onMain, answered }], 14),
-    crewOfReportedDraft([{ report: onMain, answered }], 9),
-  ]).toEqual([14, "shop-crew", undefined]);
+  expect(crewTaskDraft({ worked: null, report: onMain, answered })).toBe(14);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewTaskDraft.ts |   return opened !== undefined && others.length === 0 ? opened : null; →   return opened !== undefined ? opened : null;

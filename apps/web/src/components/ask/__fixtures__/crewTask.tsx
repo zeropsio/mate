@@ -36,7 +36,6 @@ import {
   type CrewOnCard,
   type CrewOnCardInput,
   type CrewProposal,
-  crewAtRest,
   crewLineUpSeats,
   crewOnCard,
   withCrewPress,
@@ -192,11 +191,6 @@ function DraftCard({
   const process = change.process;
   return (
     <ChangeCard
-      crew={
-        process.process === "work" && process.crew !== undefined
-          ? crewAtRest(process.crew)
-          : undefined
-      }
       facts={change.facts}
       minimised={false}
       nowMs={frame.reader.now}

@@ -399,7 +399,7 @@ const inSeatOrder = (crewmates: ReadonlyArray<Crewmate>): ReadonlyArray<Crewmate
 /**
  * Each crew whose run is on (running, paused or finishing) in a Draft, with that Draft: the run's
  * next landing changes it, so a reader without the crew's feed knows it is not done (the client's
- * `crewsAtWorkInDrafts`, `client-runtime/zerops/crew/crewWork.ts`).
+ * `crewsInDrafts`, `client-runtime/zerops/crew/crewWork.ts`).
  */
 const runsInDrafts = (crews: ReadonlyArray<CrewSnapshot>) =>
   crews.flatMap(({ crewId, crew, run }) => {

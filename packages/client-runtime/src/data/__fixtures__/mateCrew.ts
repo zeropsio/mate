@@ -4,7 +4,7 @@
  */
 import type { CrewSnapshot } from "@t3tools/contracts";
 
-import { crewsAtWorkInDrafts } from "../../zerops/crew/crewWork.ts";
+import { crewsInDrafts } from "../../zerops/crew/crewWork.ts";
 import type { ProcessCrew } from "../../zerops/work/processSteps.ts";
 import { mateFeedId, mateFeedScope } from "../families/mateFeeds.ts";
 import type { AccountStore } from "../store.ts";
@@ -38,11 +38,11 @@ export function crewFeedDelivery(
   };
 }
 
-/** The crew whose run works in Draft `number`, as its Draft's card and sheet are handed it. */
-export function crewAtWorkInDraft(
+/** The crew whose last run worked in Draft `number`, as its Draft's card and sheet are handed it. */
+export function crewInDraft(
   environmentId: string,
   snapshot: CrewSnapshot,
   number: number,
 ): ProcessCrew | undefined {
-  return crewsAtWorkInDrafts([snapshot], environmentId).get(number);
+  return crewsInDrafts([snapshot], environmentId).get(number);
 }

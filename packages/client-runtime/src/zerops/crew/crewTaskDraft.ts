@@ -46,24 +46,3 @@ export function crewTaskDraft(input: CrewTaskDraftInput): number | null {
   const [opened, ...others] = answered;
   return opened !== undefined && others.length === 0 ? opened : null;
 }
-
-/**
- * The crew whose task's work a Draft holds by the crew's end reports in a conversation
- * (`crewTaskDraft` of each, the Draft a run worked in read from where its report places its
- * landings): its id; `undefined` where no report leads there, or reports of several crews do.
- */
-export function crewOfReportedDraft(
-  ended: Iterable<Pick<CrewTaskDraftInput, "report" | "answered">>,
-  number: number,
-): string | undefined {
-  const crews = new Set<string>();
-  for (const { report, answered } of ended) {
-    if (report?.crew === undefined) continue;
-    const worked =
-      report.places?.flatMap(({ place }) => (place.kind === "draft" ? [place.number] : []))[0] ??
-      null;
-    if (crewTaskDraft({ worked, report, answered }) === number) crews.add(report.crew);
-  }
-  const [only, ...more] = crews;
-  return more.length === 0 ? only : undefined;
-}
