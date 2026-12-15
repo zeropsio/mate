@@ -11,6 +11,8 @@ export interface WordsStood {
   readonly whole: boolean;
   /** Their card's head and its top, a screen y; null when the card has none. */
   readonly head: { readonly element: HTMLElement; readonly top: number } | null;
+  /** The foot of their card's ground, a screen y: where the answer's own ground eases up from. */
+  readonly ground: number | null;
 }
 
 const stood = new Map<string, WordsStood & { readonly at: number }>();
@@ -114,5 +116,5 @@ export function takeWordsStood(id: string): WordsStood | null {
   stood.delete(id);
   return held === undefined || performance.now() - held.at > LANDS_WITHIN_MS
     ? null
-    : { bottom: held.bottom, whole: held.whole, head: held.head };
+    : { bottom: held.bottom, whole: held.whole, head: held.head, ground: held.ground };
 }

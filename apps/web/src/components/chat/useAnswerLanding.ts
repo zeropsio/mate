@@ -45,6 +45,62 @@ const ANSWER_HOLD_MS = 1200;
 /** The room under the end while it is held: more than its card's foot and its own meta line. */
 const ANSWER_ROOM_PX = 120;
 
+/** How long the card's ground takes to come up to the foot of the answer it handed on. */
+const GROUND_EASE_MS = 200;
+
+/**
+ * The answer leaves its run's card, and its own ground — the card's body from then, its row right
+ * under the card's — ends shorter than the card's ground did: the foot eases up from where the
+ * card's stood, drawn by copies of the ground's own shape and colour under it (outer shadows:
+ * nothing inside the ground, no words, no row moves). Cut, the card's foot went up 62 px in one
+ * frame as its run ended. Under reduced motion the ground it leaves fades out where it stood.
+ */
+function easeGroundFoot(scroller: HTMLElement, words: HTMLElement, stood: WordsStood): void {
+  const head = stood.head;
+  const row = words.closest<HTMLElement>("[data-timeline-root]")?.dataset.timelineRoot;
+  const stoodFoot = stood.ground;
+  if (stoodFoot === null || head === null || row === undefined) return;
+  // Read once the whole commit is laid out, before it paints: in the answer's own layout effect
+  // the card's row did not yet hold its fold's room (22 px short), and a reorder in the same
+  // commit (a queued message going under the answer) drew the answer again in another row.
+  queueMicrotask(() => {
+    const card = head.element.isConnected ? head.element.closest("[data-timeline-root]") : null;
+    const answer = scroller.querySelector(`[data-timeline-root="${CSS.escape(row)}"]`);
+    const ground = answer?.querySelector<HTMLElement>('[data-mate-answer="body"]');
+    if (card == null || answer == null || ground == null) return;
+    if (typeof ground.animate !== "function") return;
+    // Both feet from the card's head, which stands where it was painted: down its own row, then
+    // down the answer's, the next — never across the two, which the list may not have placed
+    // yet. Never from the words' last line: the answer's words can run on past what the slot
+    // showed.
+    const box = ground.getBoundingClientRect();
+    const foot =
+      card.getBoundingClientRect().bottom -
+      head.element.getBoundingClientRect().top +
+      box.bottom -
+      answer.getBoundingClientRect().top;
+    const left = stoodFoot - head.top - foot;
+    if (left < 0.5) return;
+    const style = getComputedStyle(ground);
+    // Each copy overlaps the one above past its rounded foot, so a foot farther down than the
+    // ground is tall still draws one ground.
+    const rounded = Number.parseFloat(style.borderBottomLeftRadius) || 0;
+    const copies = Math.ceil(left / Math.max(1, box.height - rounded));
+    const feet = (at: number, colour: string) =>
+      Array.from(
+        { length: copies },
+        (_, index) => `0 ${(at * (index + 1)) / copies}px 0 0 ${colour}`,
+      ).join(", ");
+    const colour = style.backgroundColor;
+    ground.animate(
+      prefersReducedMotion()
+        ? [{ boxShadow: feet(left, colour) }, { boxShadow: feet(left, "transparent") }]
+        : [{ boxShadow: feet(left, colour) }, { boxShadow: feet(0, colour) }],
+      { duration: GROUND_EASE_MS, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+    );
+  });
+}
+
 /** An answer lands where its words were read, and the work folding above it takes the view along. */
 export function useAnswerLanding({
   listRef,
@@ -220,6 +276,8 @@ export function useAnswerLanding({
   // it, then kept as the end.
   const onAnswerLands = useCallback(
     (words: HTMLElement, stood: WordsStood) => {
+      const scroller = listRef.current?.getScrollableNode();
+      if (scroller) easeGroundFoot(scroller, words, stood);
       const head = stood.head?.element.isConnected === true ? stood.head : null;
       const holding = landingRef.current;
       if (holding !== null && holding.edge === "top" && holding.element === head?.element) {
@@ -290,7 +348,7 @@ export function useAnswerLanding({
       );
       holdAnswer();
     },
-    [holdAnswer, land],
+    [holdAnswer, land, listRef],
   );
   useEffect(
     () => () => {

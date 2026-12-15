@@ -662,7 +662,11 @@ function MateProse({
           edge, who said it as its head (its run's line, or its own where no run's stands) and
           what the turn left as its foot. */}
       <div className={TEXT_EDGE_OUT}>
-        <div className={headed ? ANSWER_CARD_BODY : ANSWER_CARD} data-mate-answer="">
+        <div
+          className={headed ? ANSWER_CARD_BODY : ANSWER_CARD}
+          // The card's body: its ground goes on from its run's card (`easeGroundFoot`).
+          data-mate-answer={headed ? "body" : ""}
+        >
           {speaks ? (
             <div className={cn(ANSWER_CARD_EDGE, "pt-3")}>
               <SpeakerLine />

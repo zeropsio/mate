@@ -354,6 +354,10 @@ function SlotBox({
           bottom: lastLineBottom(box),
           whole: box.scrollHeight <= box.clientHeight + 1,
           head: head === null ? null : { element: head, top: head.getBoundingClientRect().top },
+          // The card's parts in one box: its foot is the ground's, sliced or whole.
+          ground:
+            box.closest("[data-timeline-card]")?.firstElementChild?.getBoundingClientRect()
+              .bottom ?? null,
         });
       }
       frame = requestAnimationFrame(tell);
