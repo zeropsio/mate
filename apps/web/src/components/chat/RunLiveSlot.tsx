@@ -1,10 +1,12 @@
 import { CheckIcon } from "lucide-react";
-import { use, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { use, useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { afterLayout } from "~/lib/afterLayout";
 import { Mark, HelperFace } from "./RunMarks";
 import { TypingDots } from "./RunTypingDots";
 import { NOW_DOTS, RUN_NOW_WORDS } from "./runTray";
 import { CallGroup } from "./RunCallRow";
 import { THOUGHT_MARK, itemLine, ChatRow } from "./RunItemLine";
+import { placeSlot } from "./runSlotGeometry";
 import { MateFace } from "../zerops/primitives";
 import { Spinner } from "../ui/spinner";
 import { useCalmLine } from "./useCalmLine";
@@ -305,6 +307,25 @@ export function LiveSlot({
   }, [motionRef]);
   // Every commit, before the list's row measures it in its own.
   useLayoutEffect(() => slotRoomsRef.current?.flush());
+  // The face and the clock stand on the first line, whatever bubble it is in.
+  // Read once its room holds the height it showed: a slot read at its new
+  // height first lowered the card's cap at once, and the card bounced back
+  // the next frame as the slot eased (a phone's card, run 9).
+  // Read once the page is laid out, before it paints: in the draw itself it
+  // laid the page out early, on every word streamed into the slot.
+  useLayoutEffect(() => {
+    afterLayout(() => placeSlot(listRef.current));
+    // Read when what it shows changed, never on every draw.
+  }, [slot, live, items, said, lines.length]);
+  // A row opened or shut in place, or the page resized: the room it takes
+  // changes with no change of what it shows.
+  useEffect(() => {
+    const slotBox = listRef.current?.closest<HTMLElement>("[data-run-slot]");
+    if (slotBox === null || slotBox === undefined || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => placeSlot(listRef.current));
+    observer.observe(slotBox);
+    return () => observer.disconnect();
+  }, []);
   // Folded, the card is its head alone: the working row is the hidden work's
   // too, and the head says what it shows under its line (`underHeadWords`).
   // What waits on the person stays in sight: a question it asked, their
@@ -314,10 +335,10 @@ export function LiveSlot({
   return (
     <div
       ref={ref}
-      // The working row: what the Mate does this moment, the tail of the run's lines in their
-      // scroll (`RunScroll`), told from the work above it by its mark and its ink. Its marks and
-      // words stand on the card's own mark column and text edge, as the work above it does.
-      className="relative flex flex-col"
+      // The working row: what the Mate does this moment, the card's last line on the card's own
+      // ground, told from the work above it by its mark and its ink. Its marks and words stand on
+      // the card's own mark column and text edge, as the work above it does.
+      className="relative -mx-2 mt-0.5 flex flex-col [[data-run-above]:not([hidden])+&]:mt-1.5"
       data-run-slot=""
       hidden={shut}
       style={shut ? { display: "none" } : undefined}
@@ -325,7 +346,7 @@ export function LiveSlot({
       data-run-status={latest.kind === "waiting" ? "waiting" : "working"}
       data-work-line={status.face}
     >
-      <div className="pb-2">
+      <div className="px-2 py-2">
         <InSlotContext value>
           <SlotStandsOpenContext value={standsOpen}>
             <ChatShownContext value={shownRef}>

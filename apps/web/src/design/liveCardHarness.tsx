@@ -582,9 +582,9 @@ const LONG: Run = {
 };
 
 /**
- * A long log, then three checks in the browser and a dev server running side by side, the checks
- * returning one by one, then a thought streaming: the running items are the log's tail, in the
- * card's one scroll. Its open calls are the engine's live calls.
+ * A long log, then three checks in the browser and a dev server running side by side under it,
+ * the checks returning one by one, then a thought streaming. Its open calls are the engine's live
+ * calls.
  */
 const CHECKS: Run = {
   ask: "Check the frame page at every width.",

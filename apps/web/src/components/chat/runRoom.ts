@@ -488,18 +488,8 @@ export function easeRooms({
     sizes.observe(element);
     watchContent(box);
   };
-  /**
-   * Whether a box under the root is this set's: one under another set's root inside it (the
-   * working row's, in the history's scroll) is that set's to ease.
-   */
-  const ours = (element: HTMLElement) => {
-    const owner = element.parentElement?.closest(`[${ROOM_ROOT}]`) ?? null;
-    return owner === null || owner === root || !root.contains(owner);
-  };
   add(root, rootClips);
-  for (const element of root.querySelectorAll<HTMLElement>(selector)) {
-    if (ours(element)) add(element, true);
-  }
+  for (const element of root.querySelectorAll<HTMLElement>(selector)) add(element, true);
   const hear = (records: ReadonlyArray<MutationRecord>) => {
     const touched = new Set<Box>();
     for (const record of records) {
@@ -513,10 +503,8 @@ export function easeRooms({
       if (owner !== null && owner !== root && root.contains(owner) && !ownRoot) continue;
       for (const node of record.addedNodes) {
         if (!(node instanceof HTMLElement)) continue;
-        if (node.matches(selector) && ours(node)) add(node, true);
-        for (const element of node.querySelectorAll<HTMLElement>(selector)) {
-          if (ours(element)) add(element, true);
-        }
+        if (node.matches(selector)) add(node, true);
+        for (const element of node.querySelectorAll<HTMLElement>(selector)) add(element, true);
       }
       // Every box holding what changed, up to the root.
       for (let node: Node | null = record.target; node !== null; node = node.parentNode) {

@@ -1,5 +1,15 @@
 /* The run's card: what stays CSS, and why. */
 
+/* The room the working row takes is the card's own to read, for its cap (`runSlotGeometry`): a
+   registered property, so it is not inherited. Inherited, each change of it — every frame of the
+   working row's travel — restyled every row of the log: at 300 rows, 0.4 s of style a second
+   (2026-11-10). `@property` has no utility. */
+@property --run-slot-room {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* A middle slice is drawn as the rounded ones are, with a radius nobody sees: a side with no
    radius snaps to whole device pixels at a fractional pixel ratio, and the card's side jogged at
    every joint. 0.05px is below the radius scale, and the
