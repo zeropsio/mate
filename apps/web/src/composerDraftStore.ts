@@ -172,6 +172,50 @@ export const PersistedComposerImageAttachment = Schema.Struct({
 });
 export type PersistedComposerImageAttachment = typeof PersistedComposerImageAttachment.Type;
 
+/** What a model's capabilities say each option's default is: the shape the store reads of them. */
+interface OptionDefaults {
+  readonly optionDescriptors?:
+    | ReadonlyArray<
+        | {
+            readonly id: string;
+            readonly type: "select";
+            readonly currentValue?: string | undefined;
+            readonly options: ReadonlyArray<{
+              readonly id: string;
+              readonly isDefault?: boolean | undefined;
+            }>;
+          }
+        | {
+            readonly id: string;
+            readonly type: "boolean";
+            readonly currentValue?: boolean | undefined;
+          }
+      >
+    | undefined;
+}
+
+/**
+ * The options a person changed from the model's own defaults. A traits pick writes every option's
+ * value, the untouched defaults too; only the changed ones are picks worth remembering. An option
+ * the capabilities do not describe is kept: nothing says it is the default.
+ */
+function changedFromDefaults<Option extends { readonly id: string; readonly value: unknown }>(
+  capabilities: OptionDefaults | null | undefined,
+  selections: ReadonlyArray<Option> | undefined,
+): ReadonlyArray<Option> | undefined {
+  const descriptors = capabilities?.optionDescriptors ?? [];
+  const changed = (selections ?? []).filter((selection) => {
+    const descriptor = descriptors.find((candidate) => candidate.id === selection.id);
+    if (descriptor === undefined) return true;
+    const fallback =
+      descriptor.type === "select"
+        ? (descriptor.currentValue ?? descriptor.options.find((option) => option.isDefault)?.id)
+        : descriptor.currentValue;
+    return fallback !== selection.value;
+  });
+  return changed.length > 0 ? changed : undefined;
+}
+
 export interface ComposerImageAttachment extends Omit<ChatImageAttachment, "previewUrl"> {
   previewUrl: string;
   /** What goes to the Mate: for a picture, its fitted copy. */
@@ -559,6 +603,8 @@ interface ComposerDraftStoreState {
       instanceId?: ProviderInstanceId | null | undefined;
       model?: string | null | undefined;
       persistSticky?: boolean;
+      /** The model's capabilities: the remembered pick keeps only the options changed from its defaults. */
+      capabilities?: OptionDefaults | null | undefined;
     },
   ) => void;
   setRuntimeMode: (
@@ -2375,11 +2421,12 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 // the typed lookup.
                 const instanceKey = provider as ProviderInstanceId;
                 const current = nextMap[instanceKey];
-                // D10: the effort is the new conversation's preference to set, never the memory's.
-                nextMap[instanceKey] = {
-                  ...selectionWithoutEffort(selection),
-                  model: current?.model ?? selection.model,
-                };
+                // The remembered traits belong to the remembered model: a draft already on another
+                // model keeps its own. The effort is the model's default, never the memory's.
+                nextMap[instanceKey] =
+                  current !== undefined && current.model !== selection.model
+                    ? current
+                    : selectionWithoutEffort(selection);
               }
             }
             if (
@@ -2553,13 +2600,19 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             const nextMap = { ...base.modelSelectionByProvider };
             if (normalized) {
               const current = nextMap[normalized.instanceId];
-              if (normalized.options !== undefined || opts?.replaceOptions) {
+              if (
+                normalized.options !== undefined ||
+                opts?.replaceOptions ||
+                current?.model !== normalized.model
+              ) {
+                // A model change starts on the new model's own defaults: the traits picked
+                // apply only to the model they were picked on.
                 // Explicit options provided (or the caller passed a complete
                 // snapshot whose absent options mean "no options") → use the
                 // selection as-is.
                 nextMap[normalized.instanceId] = normalized as ModelSelection;
               } else {
-                // No options in selection → preserve existing options, update provider+model
+                // The same model again → keep its options.
                 nextMap[normalized.instanceId] = createModelSelection(
                   normalized.instanceId,
                   normalized.model,
@@ -2673,20 +2726,18 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             let nextStickyActiveProvider = state.stickyActiveProvider;
             if (options?.persistSticky === true) {
               nextStickyMap = { ...state.stickyModelSelectionByProvider };
-              const stickyBase =
-                nextStickyMap[instanceKey] ??
-                base.modelSelectionByProvider[instanceKey] ??
-                createModelSelection(instanceKey, fallbackModel);
-              if (providerOpts) {
-                nextStickyMap[instanceKey] = createModelSelection(
-                  instanceKey,
-                  stickyBase.model,
-                  providerOpts,
-                );
-              } else if ((stickyBase.options?.length ?? 0) > 0) {
-                const { options: _, ...rest } = stickyBase;
-                nextStickyMap[instanceKey] = rest as ModelSelection;
-              }
+              // The pick is remembered on the model it was made on, and only what it changed
+              // from that model's defaults: an untouched value is nobody's pick.
+              const stickyModel = options.model
+                ? fallbackModel
+                : (nextStickyMap[instanceKey]?.model ??
+                  base.modelSelectionByProvider[instanceKey]?.model ??
+                  fallbackModel);
+              nextStickyMap[instanceKey] = createModelSelection(
+                instanceKey,
+                stickyModel,
+                changedFromDefaults(options.capabilities, providerOpts),
+              );
               nextStickyActiveProvider = options.instanceId
                 ? instanceKey
                 : (base.activeProvider ?? instanceKey);

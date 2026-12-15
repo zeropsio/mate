@@ -167,6 +167,53 @@ type NewTaskFlowContextValue = {
 
 const NewTaskFlowContext = React.createContext<NewTaskFlowContextValue | null>(null);
 
+/** What a model's capabilities say each option's default is. */
+interface OptionDefaults {
+  readonly optionDescriptors?:
+    | ReadonlyArray<
+        | {
+            readonly id: string;
+            readonly type: "select";
+            readonly currentValue?: string | undefined;
+            readonly options: ReadonlyArray<{
+              readonly id: string;
+              readonly isDefault?: boolean | undefined;
+            }>;
+          }
+        | {
+            readonly id: string;
+            readonly type: "boolean";
+            readonly currentValue?: boolean | undefined;
+          }
+      >
+    | undefined;
+}
+
+/**
+ * A pick as the phone remembers it for the next task: its model and only the traits the person
+ * changed from that model's defaults. Every option's value rides along on a traits pick, the
+ * untouched defaults too, and those are nobody's pick.
+ */
+function rememberedSelection<
+  Selection extends {
+    readonly options?: ReadonlyArray<{ readonly id: string; readonly value: unknown }> | undefined;
+  },
+>(selection: Selection, capabilities: OptionDefaults | null | undefined): Selection {
+  const descriptors = capabilities?.optionDescriptors ?? [];
+  const picked = (selection.options ?? []).filter((option) => {
+    const descriptor = descriptors.find((candidate) => candidate.id === option.id);
+    if (descriptor === undefined) return true;
+    const modelDefault =
+      descriptor.type === "select"
+        ? (descriptor.currentValue ?? descriptor.options.find((choice) => choice.isDefault)?.id)
+        : descriptor.currentValue;
+    return modelDefault !== option.value;
+  });
+  if (picked.length > 0) return { ...selection, options: picked };
+  const { options: _untouched, ...rest } = selection;
+  return rest as Selection;
+}
+
 export function NewTaskFlowProvider(props: React.PropsWithChildren) {
   const projects = useProjects();
   const threads = useThreadShells();
@@ -455,7 +502,8 @@ export function NewTaskFlowProvider(props: React.PropsWithChildren) {
           ? { interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE }
           : {}),
       });
-      setStickyComposerModelSelection(selection);
+      // Remembered on its model, with only the traits changed from that model's defaults.
+      setStickyComposerModelSelection(rememberedSelection(selection, option.capabilities));
     },
     [modelOptions, selectedEnvironmentServerConfig, selectedProjectDraftKey],
   );
@@ -473,9 +521,13 @@ export function NewTaskFlowProvider(props: React.PropsWithChildren) {
       updateComposerDraftSettings(selectedProjectDraftKey, {
         modelSelection: nextSelection,
       });
-      setStickyComposerModelSelection(nextSelection);
+      const capabilities =
+        modelOptions.find(
+          (candidate) => candidate.key === `${selectedModel.instanceId}:${selectedModel.model}`,
+        )?.capabilities ?? null;
+      setStickyComposerModelSelection(rememberedSelection(nextSelection, capabilities));
     },
-    [selectedModel, selectedProjectDraftKey],
+    [modelOptions, selectedModel, selectedProjectDraftKey],
   );
 
   const providerGroups = useMemo(() => groupByProvider(modelOptions), [modelOptions]);

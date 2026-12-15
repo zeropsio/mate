@@ -54,15 +54,21 @@ export function selectionToWrite(input: {
 }
 
 /**
- * A model picked without options (the model picker) keeps the thread's
- * options the new model takes, so a switch never resets effort and the rest.
+ * A pick without options of the thread's own model keeps the thread's options.
+ * Another model starts on its own defaults: traits picked apply only to the
+ * model they were picked on.
  */
 function withThreadOptions(
   pick: ModelSelection,
   threadSelection: ModelSelection,
   capabilitiesFor: ((selection: ModelSelection) => ModelCapabilities | null) | undefined,
 ): ModelSelection {
-  if (pick.options !== undefined || pick.instanceId !== threadSelection.instanceId) return pick;
+  if (
+    pick.options !== undefined ||
+    pick.instanceId !== threadSelection.instanceId ||
+    pick.model !== threadSelection.model
+  )
+    return pick;
   const caps = capabilitiesFor?.(pick);
   const kept = caps
     ? buildExplicitProviderOptionSelectionsFromDescriptors(

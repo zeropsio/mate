@@ -21,7 +21,7 @@ export function useThreadModelSelection(input: {
   /** The thread's stored selection; null while the thread loads. */
   readonly threadSelection: ModelSelection | null;
   readonly write: (selection: ModelSelection) => void;
-  /** What a model takes, so a model switch keeps the thread's options it can. */
+  /** What a model takes, so a pick of the thread's own model keeps the thread's options. */
   readonly capabilitiesFor?: (selection: ModelSelection) => ModelCapabilities | null;
 }): void {
   const { threadRef, threadSelection, write, capabilitiesFor } = input;
