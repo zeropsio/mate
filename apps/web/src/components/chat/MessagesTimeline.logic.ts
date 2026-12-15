@@ -1168,13 +1168,16 @@ export type RecordItem =
 /** A notice's row (`notice`): it stands under the conversation's last turn and is never one. */
 const NOTICE_ROW = "notice:";
 
+/** Whether a row is the conversation's own: never a notice standing under its last turn. */
+export const ownRow = (id: string): boolean => !id.startsWith(NOTICE_ROW);
+
 /**
  * Where the old tail, the conversation's last row but the notices under it, stands in the new
  * order: -1 when it is gone. A message sent with a notice standing at the end comes in above that
  * notice, and is the end's arrival all the same.
  */
 function oldTailIn(previous: ReadonlyArray<string>, next: ReadonlyArray<string>): number {
-  const tail = previous.findLast((id) => !id.startsWith(NOTICE_ROW));
+  const tail = previous.findLast(ownRow);
   return tail === undefined ? -1 : next.indexOf(tail);
 }
 

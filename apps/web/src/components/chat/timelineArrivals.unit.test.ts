@@ -12,6 +12,7 @@ import {
   type MessagesTimelineRow,
 } from "./MessagesTimeline.logic";
 import { turnRunCards } from "./__fixtures__/runCards";
+import { endReach } from "./timelineEndFollow";
 
 const at = (time: string) => `2026-03-02T${time}:00.000Z`;
 
@@ -42,7 +43,7 @@ const order = (timelineEntries: ReadonlyArray<TimelineEntry>) =>
     notices: ["branch-changed"],
   }).map((row) => row.id);
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   const tail = previous.findLast((id) => !id.startsWith(NOTICE_ROW)); →   const tail = previous.at(-1);
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   const tail = previous.findLast(ownRow); →   const tail = previous.at(-1);
 it("CS12: A message sent while a notice stands at the conversation's end arrives at the end, above the notice, and never joins as history; breaks: the sent message is placed in one frame and the column jumps instead of gliding", () => {
   const before = order([message("asks", "10:00"), message("answer", "10:05", "turn-1")]);
   const after = order([
@@ -169,4 +170,13 @@ it("CS-QUEUED-GLIDE: A message that waited in the queue above the working card a
       ]),
     ],
   }).toEqual({ waiting: [], steered: [], ended: ["next"] });
+});
+
+// witness: apps/web/src/components/chat/timelineEndFollow.ts |   return arrived || gap >= GLIDE_FROM_PX ? "glide" : "at-once"; →   return gap >= GLIDE_FROM_PX ? "glide" : "at-once";
+it("CS-ARRIVAL-GLIDES: A row new at the conversation's end since the view last stood there is reached by a glide however short its way, while the row the view stood with, growing a few pixels, is taken at once and a long way glides; breaks: the next run's card arriving under its answer steps the view tens of pixels in one frame", () => {
+  expect([
+    endReach({ gap: 37, tail: "card:next", stoodWith: "answer" }),
+    endReach({ gap: 12, tail: "answer", stoodWith: "answer" }),
+    endReach({ gap: 120, tail: "answer", stoodWith: "answer" }),
+  ]).toEqual(["glide", "at-once", "glide"]);
 });

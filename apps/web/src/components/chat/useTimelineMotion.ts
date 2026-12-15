@@ -3,6 +3,7 @@ import type { LegendListRef } from "@legendapp/list/react";
 import { useConversationOpeningUnderway } from "./ConversationOpeningStage";
 import { createEndFollow, type EndFollow, type OwnScroll } from "./timelineEndFollow";
 import { foldTimelineWork } from "./timelineFold";
+import { ownRow } from "./MessagesTimeline.logic";
 
 /** What moves the list's view, shared by every part that moves it: the end follower, the folds and an answer's landing that take turns at the scroll, the room the follower stays out of, and the latest placed, following and arriving. Each cell has one writer; every field is a ref or a callback with no dependencies. */
 export function useTimelineMotion({
@@ -75,6 +76,10 @@ export function useTimelineMotion({
       // Placed out of sight, or still arriving with its opening, it stands at its end at once,
       // so it is shown standing still.
       unseen: () => !listPlacedRef.current || openingUnderwayRef.current,
+      tail: () => {
+        const rows: ReadonlyArray<{ readonly id: string }> = listRef.current?.getState().data ?? [];
+        return rows.findLast((row) => ownRow(row.id))?.id;
+      },
       placeEnd: () => {
         void listRef.current?.scrollToEnd({ animated: false, viewOffset: followRoomRef.current });
       },

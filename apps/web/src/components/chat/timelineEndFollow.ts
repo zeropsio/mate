@@ -6,7 +6,7 @@
  * right panel crawled thousands of pixels for seconds (the owner, 2026-11-19). Only an arrival —
  * new content at the end — glides, and a glide is bounded in time, not capped in speed: it ends
  * within its window however far it goes, and a way longer than the view starts a view short of
- * the end.
+ * the end. Which is which the list's own rows say (`endReach`): a row new at the end arrived.
  *
  * Whether it follows is one judgement, ChatView's (`nextTimelineFollow`, read
  * through `follows()`): the follower keeps none of its own, so follow coming
@@ -22,6 +22,26 @@ export const GLIDING_ATTRIBUTE = "data-timeline-gliding";
 
 /** A step of the end this long or longer glides; a shorter one is already a glide's step. */
 export const GLIDE_FROM_PX = 40;
+
+/**
+ * How the view takes its end, `gap` px under it. A row that came at the end since the view last
+ * stood there — the conversation's last row (`tail`) is not the one it stood with (`stoodWith`) —
+ * glides there however short its way: placed at once, the next run's card arriving under its
+ * answer stepped the view 37 px in one frame. Otherwise what was already there grew: a way shorter
+ * than a glide's step is taken at once.
+ */
+export function endReach({
+  gap,
+  tail,
+  stoodWith,
+}: {
+  readonly gap: number;
+  readonly tail: string | undefined;
+  readonly stoodWith: string | undefined;
+}): "glide" | "at-once" {
+  const arrived = tail !== undefined && stoodWith !== undefined && tail !== stoodWith;
+  return arrived || gap >= GLIDE_FROM_PX ? "glide" : "at-once";
+}
 
 /** How long a glide over `way` px takes: a few lines in 200 ms, anything longer in 260. */
 export function glideWindowMs(way: number): number {
@@ -134,6 +154,7 @@ export function createEndFollow({
   follows,
   room = () => 0,
   unseen = () => false,
+  tail,
   placeEnd,
 }: {
   readonly viewport: () => HTMLElement | null;
@@ -149,6 +170,8 @@ export function createEndFollow({
    * at the end at once, and the conversation is shown standing still.
    */
   readonly unseen?: () => boolean;
+  /** The list's last row of the conversation itself, by its id: a new one arrived at the end. */
+  readonly tail: () => string | undefined;
   /** The list commits this measured alignment after pending virtualizer layout. */
   readonly placeEnd: () => void;
 }): EndFollow {
@@ -166,6 +189,11 @@ export function createEndFollow({
   let at = 0;
   // The viewport whose position `at` describes, including after a glide stops.
   let observedViewport: HTMLElement | null = null;
+  // The conversation's last row when the view last stood at its end: another one since arrived.
+  let stoodWith: string | undefined;
+  const stood = () => {
+    stoodWith = tail();
+  };
   // The list it glides, and said so on: a kept list swapped in since is not it.
   let gliding: HTMLElement | null = null;
   // What `keep` holds back from the end, and the height it holds while the end has not grown.
@@ -223,7 +251,10 @@ export function createEndFollow({
     glideWindow = { ...glideWindow, left: end - at };
     scrollOwn(element, at);
     if (at !== end) frame = requestAnimationFrame(step);
-    else stopGlide();
+    else {
+      stood();
+      stopGlide();
+    }
   };
   // Growth told is carried as far as the end has taken it; the rest waits a frame for the list.
   const carryOwed = (element: HTMLElement) => {
@@ -284,6 +315,7 @@ export function createEndFollow({
       }
       stopGlide();
       placeEnd();
+      stood();
     },
     observe: () => {
       const element = viewport();
@@ -314,12 +346,19 @@ export function createEndFollow({
       if (grew > 0) owed += grew;
       if (owed > 0) carryOwed(element);
       const gap = end - element.scrollTop;
+      if (frame === 0 && Math.abs(gap) < 0.5) stood();
       // Standing in the room under the end is the person's: it is not taken back.
       if (frame !== 0 || Math.abs(gap) < 0.5 || (gap < 0 && room() > 0)) return;
-      // Out of sight, nobody watches it glide: it stands there at once.
-      if (gap < GLIDE_FROM_PX || prefersReducedMotion() || unwatched()) {
+      // Growth a glide's step short, or out of sight where nobody watches it glide: it stands
+      // there at once.
+      if (
+        endReach({ gap, tail: tail(), stoodWith }) === "at-once" ||
+        prefersReducedMotion() ||
+        unwatched()
+      ) {
         scrollOwn(element, end);
         at = element.scrollTop;
+        stood();
         return;
       }
       gliding = element;
@@ -333,6 +372,7 @@ export function createEndFollow({
       if (element === null || !follows() || frame !== 0) return;
       scrollOwn(element, endOf(element));
       at = element.scrollTop;
+      stood();
     },
     stop: () => {
       stopGlide();
