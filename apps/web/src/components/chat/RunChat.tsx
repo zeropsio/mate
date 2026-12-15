@@ -58,7 +58,7 @@ import { itemLine } from "./RunItemLine";
 import { LiveSlot } from "./RunLiveSlot";
 import { RunScroll } from "./RunScroll";
 import { easeFeedHeight, type FeedRoom, roomOf, shutFeed } from "./runFeedFold";
-import { bubbleHeights, cardHeightOf, lineTops, rowByKey, rowTops } from "./runSlotGeometry";
+import { bubbleHeights, cardHeightOf, rowByKey, rowTops } from "./runSlotGeometry";
 import { glideBy, glideLines, stopGliding, visibleTravel } from "./runGlide";
 import { foldQuickCalls, quickCallsAtEnd } from "./quickCalls.logic";
 import { AsPainted } from "./AsPainted";
@@ -411,7 +411,8 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
     const history = boxOf(scroll);
     const historyTop = history?.top ?? null;
     return {
-      rows: historyTop === null ? NO_TOPS : lineTops(linesIn(scroll), historyTop),
+      // Each line, and each call in a card of them: a landing glides both from where they stood.
+      rows: historyTop === null ? NO_TOPS : rowTops(linesIn(scroll), historyTop),
       scrollTop: scroll?.scrollTop ?? null,
       slot: slotTop,
       // Where its lines' view ended: at the slot, their tail, where it stood in the view.
@@ -442,7 +443,8 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
     keepScrollRef.current?.(true);
     const scroll = scrollIn(aboveRef.current);
     const list = scroll?.querySelector<HTMLElement>(":scope > ol") ?? null;
-    const landed = new Set<HTMLElement>();
+    // Each landed row by where it stood on screen.
+    const landed = new Map<HTMLElement, number>();
     for (const [key, from] of landing.from) {
       // One that rode along unseen rises in as it arrives (`useRisesIn`).
       if (!Number.isFinite(from)) continue;
@@ -451,7 +453,7 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       // A call that opened a card of its own lands with its card.
       const card = line.closest<HTMLElement>("[data-chat-calls]");
       const alone = card !== null && card.childElementCount === 1;
-      landed.add(alone ? (card.closest<HTMLElement>("[data-chat-row]") ?? line) : line);
+      landed.set(alone ? (card.closest<HTMLElement>("[data-chat-row]") ?? line) : line, from);
       // Its bubble grows from the height it showed in the slot (a thought
       // the slot showed four lines of, the history in full).
       const stoodHeight = landing.bubbles.get(key);

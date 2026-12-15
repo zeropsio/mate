@@ -1,13 +1,3 @@
-/** Where each of the chat's lines under `root` stands, by its key, from `from` (a top on screen). */
-export function lineTops(root: HTMLElement | null, from: number): ReadonlyMap<string, number> {
-  const tops = new Map<string, number>();
-  if (typeof root?.querySelectorAll !== "function") return tops;
-  for (const line of root.querySelectorAll<HTMLElement>("li[data-chat-row][data-run-key]")) {
-    tops.set(line.dataset.runKey!, line.getBoundingClientRect().top - from);
-  }
-  return tops;
-}
-
 /**
  * Where each row under `root` stands — a card of calls and each call in it —
  * by its key, from `from` (the root's top on screen).

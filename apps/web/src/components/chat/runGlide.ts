@@ -76,9 +76,12 @@ export function glideBy(element: HTMLElement, moved: number, travel: Travel): nu
  * The lines in the scroll's view that moved on screen since `before`, gliding
  * from where they stood by `travel` — the room a landing takes moves them, and
  * they move as it does, never in one frame. A line that was not there — the
- * one landing, one that rode along with it — comes with the line over it, from
- * under the scroll's edge: where it stood in the slot is outside the scroll,
- * which would cut it.
+ * one landing, one that rode along with it — comes with the line over it. A
+ * call in a card of them glides from where it stood — in the card, or in the
+ * slot it landed from — its card's glide counted: carried by its card alone,
+ * one the landing moved inside the card stood where the layout put it in the
+ * landing's first frame (a check landing above a command took it 116 px down)
+ * and then went with the card.
  */
 export function glideLines(
   scroll: HTMLElement,
@@ -86,7 +89,8 @@ export function glideLines(
   before: ReadonlyMap<string, number>,
   /** How far the scroll moved since `before` was read, as painted: its lines stood that much higher. */
   scrolled: number,
-  landed: ReadonlySet<HTMLElement>,
+  /** What landed from the slot, each by where it stood on screen. */
+  landed: ReadonlyMap<HTMLElement, number>,
   /** How far under the scroll's top its view ended before: a slot that grew took room a line stood in. */
   stoodEnd: number | null,
   travel: Travel,
@@ -105,6 +109,23 @@ export function glideLines(
   // Cancel every sibling before measuring any: one plan owns their travel,
   // including a landed row whose old slot position the scroll clips.
   for (const line of rows) stopGliding(line);
+  // Each call in a card of them, by where it stood on screen and where its layout puts it now,
+  // read before any glide starts. One that was not there rides its card.
+  const calls = rows.flatMap((row, holder) =>
+    [...(callsIn(row)?.children ?? [])].flatMap((line) => {
+      if (!(line instanceof HTMLElement)) return [];
+      const key = line.dataset.runKey;
+      const was = key === undefined ? undefined : before.get(key);
+      const from = landed.get(line) ?? (was === undefined ? undefined : shown.top + was - scrolled);
+      if (from === undefined) return [];
+      // Out of the view where it stood and where it stands, nobody sees it move.
+      const box = line.getBoundingClientRect();
+      const far = (top: number) => top + box.height < view.top || top > view.bottom;
+      if (far(from) && far(box.top)) return [];
+      stopGliding(line);
+      return [{ line, from, holder, top: line.getBoundingClientRect().top }];
+    }),
+  );
   // How far the line over the one read glides: what was not there comes with it.
   let over = 0;
   const moves = rows.map((line) => {
@@ -126,6 +147,10 @@ export function glideLines(
   // A call joining a card that stood there rides its card, as what the card holds does.
   for (let index = 0; index < rows.length; index += 1) {
     glideBy(rows[index]!, ordered[index]!, travel);
+  }
+  // Its own glide adds to its card's: together they take it from where it stood to its place.
+  for (const { line, from, holder, top } of calls) {
+    glideBy(line, from - (top + ordered[holder]!), travel);
   }
   travel.far(Math.max(0, ...ordered) + gives);
 }
