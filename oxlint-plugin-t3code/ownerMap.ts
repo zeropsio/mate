@@ -343,7 +343,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
         /pick the front door/u,
         /A Mate of this project picks/u,
         /Several parts answer/u,
-        /isn't public here|doesn't run here/u,
+        /isn't public here|doesn't run here|runs in no place/u,
         /can publish it/u,
       ],
     },

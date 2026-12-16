@@ -862,3 +862,20 @@ it("PJ-DOOROFF: An address offered off, its part's switch off and nothing routin
     ["mail-5a1-3000.prg1.zerops.app", undefined],
   ]);
 });
+
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts |         return services !== undefined && !services.some((service) => service.name === name); →         return false;
+it("PJ-DOORGONE: A front door the application names that no place runs, renamed or removed, is gone where several parts answer, and only elsewhere where another place still runs it; breaks: every row says the front door does not run here, and nobody can pick another", () => {
+  const gone = shop({ frontDoor: "shop", production: ["app", "api"], stage: ["app"], serves: {} });
+  expect(placeOf(gone, "shop-prod").unmarked).toEqual({
+    kind: "gone",
+    part: "shop",
+    parts: ["api", "app"],
+  });
+  const elsewhere = shop({
+    frontDoor: "shop",
+    production: ["app", "api"],
+    stage: ["app", "shop"],
+    serves: {},
+  });
+  expect(placeOf(elsewhere, "shop-prod").unmarked).toEqual({ kind: "absent", part: "shop" });
+});

@@ -166,7 +166,7 @@ const STATE_ORDER = { live: 0, pending: 1, off: 2 } as const;
  * so its zerops.app address without a serving routing is pending (including the gap between a
  * routing's delete and the switch's off push). A web service reached by none, its switch off, is
  * offered at the address turning it on publishes. The front door's first, then own domains, then
- * by service and port; the off ones last. `frontDoor` is the application's (HQ's `frontDoor`): the
+ * by service and port; the off ones last. `frontDoor` is the application's (`placeFrontDoor`): the
  * place runs it where it holds an address of that service, in any state. One address is marked as
  * where people open the place (`frontDoorAt`).
  */
@@ -174,7 +174,7 @@ export function publicAddresses(
   project: ZeropsProject,
   services: ReadonlyArray<ServiceValue>,
   routings: ReadonlyArray<PublicRoutingValue>,
-  frontDoor: string | undefined,
+  frontDoor: { readonly name: string; readonly gone: boolean } | undefined,
 ): {
   readonly addresses: ReadonlyArray<PublicAddress>;
   readonly unmarked: UnmarkedDoor | undefined;
@@ -239,10 +239,10 @@ export function publicAddresses(
     .sort(
       (left, right) =>
         Number(left.state === "off") - Number(right.state === "off") ||
-        byDoorThenOwnThenServiceThenPort(frontDoor)(left, right),
+        byDoorThenOwnThenServiceThenPort(frontDoor?.name)(left, right),
     )
     .map((address) => ({ ...address, open: isOpen(address) }));
-  const { opened, unmarked } = frontDoorAt(sorted, frontDoor);
+  const { opened, unmarked } = frontDoorAt(sorted, frontDoor?.name, frontDoor?.gone === true);
   return {
     addresses: sorted.map((address) =>
       address === opened ? { ...address, frontDoor: true } : address,
@@ -263,6 +263,8 @@ export function publicAddresses(
 export function frontDoorAt<Address extends Pick<PublicAddress, "service" | "state" | "open">>(
   addresses: ReadonlyArray<Address>,
   frontDoor: string | undefined,
+  /** The named front door runs in no place of the application (`placeFrontDoor`'s `gone`). */
+  gone = false,
 ): { readonly opened?: Address; readonly unmarked?: UnmarkedDoor } {
   const door = addresses.some(({ service }) => service === frontDoor) ? frontDoor : undefined;
   const reached = addresses.filter(({ state }) => state !== "off");
@@ -281,19 +283,24 @@ export function frontDoorAt<Address extends Pick<PublicAddress, "service" | "sta
   // The front door runs here only at addresses offered off.
   if (door !== undefined) return { unmarked: { kind: "off", part: door } };
   if (parts.length === 0) return {};
-  // Several parts answer: the front door named runs elsewhere, or none is named.
+  // Several parts answer: the front door named runs in another place, in none, or none is named.
+  if (frontDoor === undefined) return { unmarked: { kind: "unnamed", parts } };
   return {
-    unmarked:
-      frontDoor !== undefined ? { kind: "absent", part: frontDoor } : { kind: "unnamed", parts },
+    unmarked: gone ? { kind: "gone", part: frontDoor, parts } : { kind: "absent", part: frontDoor },
   };
 }
 
 /**
  * The application's front door (HQ's `frontDoor`) for a project HQ holds as one of its Stages or
- * its Production; none for any other project, a Mate's own among them, whose parts are named
- * otherwise (`appstage`).
+ * its Production, and whether it is `gone`: every place of the application is a Zerops project
+ * whose services are read, and none of them runs a service by that name (renamed or removed).
+ * None for any other project, a Mate's own among them, whose parts are named otherwise
+ * (`appstage`). A place not read yet, or one outside Zerops, may run it: never gone then.
  */
-const placeFrontDoor: Projection<ProjectKey, string | undefined> = {
+const placeFrontDoor: Projection<
+  ProjectKey,
+  { readonly name: string; readonly gone: boolean } | undefined
+> = {
   name: "placeFrontDoor",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   derive: (read, { orgId, projectId }) => {
@@ -301,12 +308,20 @@ const placeFrontDoor: Projection<ProjectKey, string | undefined> = {
       const app = read.fact("hqApp", appId);
       if (app.kind !== "known") continue;
       const places = app.value.environments ?? [];
-      if (places.some(({ target }) => target.kind === "zerops" && target.projectId === projectId))
-        return app.value.frontDoor;
+      if (!places.some(({ target }) => target.kind === "zerops" && target.projectId === projectId))
+        continue;
+      const name = app.value.frontDoor;
+      if (name === undefined) return undefined;
+      const gone = places.every(({ target }) => {
+        if (target.kind !== "zerops") return false;
+        const { services } = read.derived(projectServices, { orgId, projectId: target.projectId });
+        return services !== undefined && !services.some((service) => service.name === name);
+      });
+      return { name, gone };
     }
     return undefined;
   },
-  equals: Object.is,
+  equals: sameValue,
 };
 
 /** Where a client connects to an open port. */

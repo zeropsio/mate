@@ -7,8 +7,8 @@ import { useAskMate } from "./useAskMate";
 /**
  * Where a place's row asks a Mate to pick the front door (`placeRows`, which decides the ask): the
  * person's own Mate in the project they last talked to, as a failing place asks it (`useFixMates`),
- * none once their Mates are read and none is here, and reading until then; and the press, which
- * writes that Mate's composer unsent.
+ * or none, once their Mates' listing settles (`useFixMatesSettled`), and reading until then; and
+ * the press, which writes that Mate's composer unsent.
  */
 export function useFrontDoorAsk(groupId: string): {
   readonly asker: PlaceAsker;
@@ -19,10 +19,12 @@ export function useFrontDoorAsk(groupId: string): {
   const askMate = useAskMate();
   const mateProjectId = fixer?.mateProjectId;
   const name = fixer?.name;
+  // Chosen once, when the listing settles: never one Mate and then another, nor none and then one.
   const asker = useMemo((): PlaceAsker => {
-    if (mateProjectId !== undefined && name !== undefined)
-      return { kind: "mate", mateProjectId, name };
-    return settled ? { kind: "none" } : { kind: "reading" };
+    if (!settled) return { kind: "reading" };
+    return mateProjectId === undefined || name === undefined
+      ? { kind: "none" }
+      : { kind: "mate", mateProjectId, name };
   }, [mateProjectId, name, settled]);
   const ask = useCallback(
     (action: PlaceRowAction) => {

@@ -162,8 +162,8 @@ export function PlaceRow({
             {row.unmarkedDoor === undefined ? null : (
               <span className="relative z-10 flex min-w-0 flex-wrap items-baseline gap-x-3">
                 <span>{row.unmarkedDoor.said}</span>
-                {row.unmarkedDoor.publish && addressesDoor !== undefined ? (
-                  <PageLink render={addressesDoor}>Publish it</PageLink>
+                {row.unmarkedDoor.publish !== undefined && addressesDoor !== undefined ? (
+                  <PageLink render={addressesDoor}>{row.unmarkedDoor.publish}</PageLink>
                 ) : null}
               </span>
             )}

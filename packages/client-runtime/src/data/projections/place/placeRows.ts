@@ -98,9 +98,10 @@ export interface PlaceRowRead {
   readonly noAddress: string | undefined;
   /**
    * Why it stands at no address people open while its parts answer (`UnmarkedDoor`), said once;
-   * `publish` where its front door's offered address turns it public, on its Addresses page.
+   * `publish`, its link's words, where its front door's offered address turns it public, on its
+   * Addresses page.
    */
-  readonly unmarkedDoor: { readonly said: string; readonly publish: boolean } | undefined;
+  readonly unmarkedDoor: { readonly said: string; readonly publish?: string } | undefined;
   /** A Stage delivered to a Git branch: its branch and where it is pushed. */
   readonly git: { readonly branch: string; readonly line: string } | undefined;
   /** The key of its page (`placeAnswers`): Mate runs it and the reader reaches it. */
@@ -158,14 +159,20 @@ const FRONT_DOOR_WORDS = {
   unnamed: (parts: ReadonlyArray<string>) => `Several parts answer: ${parts.join(", ")}`,
   off: (part: string) => `The front door, ${part}, isn't public here`,
   absent: (part: string) => `The front door, ${part}, doesn't run here`,
+  gone: (part: string) => `The front door, ${part}, runs in no place`,
+  publish: "Publish it",
   ask: (mate: string) => `Ask ${mate} to pick the front door`,
   /** Where the reader has no Mate in the project: who names it, as HQ's findings say it. */
   noMate: "A Mate of this project picks the front door",
   /** Where the reader may not work in the place: who publishes its front door. */
   publisher: (place: string) => `Only someone who can work in ${place} can publish it`,
-  /** What the ask leaves in its Mate's composer. */
-  prompt: (place: string, parts: ReadonlyArray<string>) =>
-    `${place} answers at several parts (${parts.join(", ")}) and none is named the one people open. Ask me which part people open, then name it as the front door.`,
+  /** What the ask leaves in its Mate's composer, by why the place stands at none. */
+  prompt: (place: string, unmarked: Extract<UnmarkedDoor, { readonly parts: unknown }>) =>
+    `${place} answers at several parts (${unmarked.parts.join(", ")}) and ${
+      unmarked.kind === "gone"
+        ? `the front door it names, ${unmarked.part}, runs in no place`
+        : "none is named the one people open"
+    }. Ask me which part people open, then name it as the front door.`,
 } as const;
 
 /**
@@ -368,17 +375,16 @@ function placeRow(
     page: facts.key,
     projectId: facts.projectId,
     action:
-      facts.unmarked?.kind === "unnamed" && asker.kind === "mate" && facts.chip?.git === undefined
+      (facts.unmarked?.kind === "unnamed" || facts.unmarked?.kind === "gone") &&
+      asker.kind === "mate" &&
+      facts.chip?.git === undefined
         ? {
             kind: "askFrontDoor",
             label: FRONT_DOOR_WORDS.ask(asker.name),
             offered: true,
             ask: {
               mateProjectId: asker.mateProjectId,
-              prompt: FRONT_DOOR_WORDS.prompt(
-                environmentTitle(kind, facts.name),
-                facts.unmarked.parts,
-              ),
+              prompt: FRONT_DOOR_WORDS.prompt(environmentTitle(kind, facts.name), facts.unmarked),
             },
           }
         : undefined,
@@ -386,11 +392,12 @@ function placeRow(
 }
 
 /**
- * What a row says of a place that stands at no address people open: several parts answer (and,
- * where the reader has no Mate there to ask, who picks the front door); the front door is not
- * public here, which its Addresses page publishes where the reader may work in it (and otherwise
- * who publishes it); or the front door does not run here. Nothing while what decides between its
- * words is still read, so a row never paints one and swaps to the other.
+ * What a row says of a place that stands at no address people open: several parts answer, or the
+ * front door the application names runs in no place (and, where the reader has no Mate there to
+ * ask, who picks the front door); the front door is not public here, which its Addresses page
+ * publishes where the reader may work in it (and otherwise who publishes it); or the front door
+ * runs only in another place. Nothing while what decides between its words is still read, so a
+ * row never paints one and swaps to the other.
  */
 function unmarkedSaid(
   { unmarked, operates }: PlaceRowFacts,
@@ -400,23 +407,24 @@ function unmarkedSaid(
   switch (unmarked?.kind) {
     case undefined:
       return undefined;
-    case "unnamed": {
+    case "unnamed":
+    case "gone": {
       if (asker.kind === "reading") return undefined;
-      const said = FRONT_DOOR_WORDS.unnamed(unmarked.parts);
-      return {
-        said: asker.kind === "none" ? `${said}. ${FRONT_DOOR_WORDS.noMate}` : said,
-        publish: false,
-      };
+      const said =
+        unmarked.kind === "gone"
+          ? FRONT_DOOR_WORDS.gone(unmarked.part)
+          : FRONT_DOOR_WORDS.unnamed(unmarked.parts);
+      return { said: asker.kind === "none" ? `${said}. ${FRONT_DOOR_WORDS.noMate}` : said };
     }
     case "off": {
       if (operates === undefined) return undefined;
       const said = FRONT_DOOR_WORDS.off(unmarked.part);
       return operates
-        ? { said, publish: true }
-        : { said: `${said}. ${FRONT_DOOR_WORDS.publisher(place)}`, publish: false };
+        ? { said, publish: FRONT_DOOR_WORDS.publish }
+        : { said: `${said}. ${FRONT_DOOR_WORDS.publisher(place)}` };
     }
     case "absent":
-      return { said: FRONT_DOOR_WORDS.absent(unmarked.part), publish: false };
+      return { said: FRONT_DOOR_WORDS.absent(unmarked.part) };
   }
 }
 

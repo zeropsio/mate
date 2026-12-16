@@ -267,13 +267,16 @@ export interface PlaceAddresses {
 /**
  * Why a place whose parts answer stands at no address people open (no `PublicAddress.frontDoor`):
  * the application names no front door and several parts answer (`unnamed`); its front door runs
- * here but is not public (`off`: its address is offered, turned off); or its front door does not
- * run here while several other parts answer (`absent`). Only the marking rule tells them apart.
+ * here but is not public (`off`: its address is offered, turned off); its front door runs only in
+ * another place while several other parts answer here (`absent`); or the part it names runs in no
+ * place of the application, renamed or removed, while several parts answer here (`gone`). Only the
+ * marking rule tells them apart.
  */
 export type UnmarkedDoor =
   | { readonly kind: "unnamed"; readonly parts: ReadonlyArray<string> }
   | { readonly kind: "off"; readonly part: string }
-  | { readonly kind: "absent"; readonly part: string };
+  | { readonly kind: "absent"; readonly part: string }
+  | { readonly kind: "gone"; readonly part: string; readonly parts: ReadonlyArray<string> };
 
 /** A project's addresses before anything of them is read, and outside an account. */
 export const NOT_READ_ADDRESSES: PlaceAddresses = {
