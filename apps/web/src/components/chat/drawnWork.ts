@@ -34,11 +34,14 @@ export function drawsChangeCard(change: NonNullable<ResultRow["change"]>): boole
   );
 }
 
-/** Where a run's changes are drawn, by number: its work cards, and the Drafts its reply's head decides. */
+/** Where a run's changes are drawn: its work cards, and the Drafts its reply's head decides. */
 export interface DrawnChanges {
-  readonly cards: ReadonlyArray<number>;
-  readonly heads: ReadonlyArray<number>;
+  readonly cards: ReadonlyArray<DrawnLink>;
+  readonly heads: ReadonlyArray<DrawnLink>;
 }
+
+/** A change as its card is anchored: its application and its number. */
+type DrawnLink = NonNullable<ResultRow["change"]>["link"];
 
 /**
  * Where each run's changes are drawn (`drawnWork`), by its outcome, read from the HQ reading its
@@ -54,11 +57,9 @@ export function drawnWork(
   const rows = changeRows(outcome, facts);
   return {
     cards: rows.flatMap(({ change }) =>
-      change !== undefined && drawsChangeCard(change) ? [change.link.number] : [],
+      change !== undefined && drawsChangeCard(change) ? [change.link] : [],
     ),
-    heads: rows.flatMap(({ change }) =>
-      change?.head?.decides === true ? [change.link.number] : [],
-    ),
+    heads: rows.flatMap(({ change }) => (change?.head?.decides === true ? [change.link] : [])),
   };
 }
 

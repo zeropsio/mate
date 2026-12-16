@@ -20,7 +20,7 @@ export function pressDraft(input: {
   readonly from?: HTMLElement | null | undefined;
 }): void {
   const { appId, number, openReview, conversation, from } = input;
-  const anchor = changeAnchor(number);
+  const anchor = changeAnchor({ appId, number });
   showAskInConversation({
     askId: changeCardId({ groupId: appId, number }),
     holds: (row, anchorsOf) => anchorsOf(row).includes(anchor),

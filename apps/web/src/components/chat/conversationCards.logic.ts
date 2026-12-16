@@ -14,18 +14,12 @@ function carded(outcome: OutcomeModel, drawn: DrawnWork | undefined): ReadonlyAr
   return drawn === undefined ? [] : drawn(outcome).cards.map(changeAnchor);
 }
 
-const CHANGE_ANCHOR = "change:";
-
-/** A change's work card, as its turn's answer or result row holds it (`OutcomeModel.cards`). */
-export function changeAnchor(number: number): string {
-  return `${CHANGE_ANCHOR}#${String(number)}`;
-}
-
-/** The change a work card's anchor names (`changeAnchor`); `null` for any other card's. */
-export function changeOfAnchor(anchor: string): { readonly number: number } | null {
-  if (!anchor.startsWith(`${CHANGE_ANCHOR}#`)) return null;
-  const number = Number(anchor.slice(CHANGE_ANCHOR.length + 1));
-  return Number.isInteger(number) ? { number } : null;
+/**
+ * A change's work card, as its turn's answer or result row holds it (`OutcomeModel.cards`): by its
+ * application and its number, so one application's #5 never stands for another's.
+ */
+export function changeAnchor(change: { readonly appId: string; readonly number: number }): string {
+  return `change:${change.appId}#${String(change.number)}`;
 }
 
 /** A task's card in the conversation: its chapter, or the board ask that heads it here. */

@@ -18,6 +18,9 @@ import { type DrawnWork, drawnWork, drawsChangeCard } from "./drawnWork";
 import { resultRows, type ResultFacts } from "./runResult.logic";
 import { turnRunCards } from "./__fixtures__/runCards";
 
+/** Draft #8 of the conversation's application, as its card is anchored. */
+const eight = { appId: "app", number: 8 } as const;
+
 const at = (time: string) => `2026-03-02T${time}:00.000Z`;
 const turnId = TurnId.make("turn-filter");
 
@@ -82,9 +85,28 @@ it("CS13: A turn's change card is anchored to the row that draws it, the answer 
     mate: { name: "Lark", projectId: "p-lark" },
     timelineEntries,
   });
-  const drawn: DrawnWork = () => ({ cards: [8], heads: [] });
-  const holding = rows.filter((row) => rowCardAnchors(row, drawn).includes(changeAnchor(8)));
+  const drawn: DrawnWork = () => ({ cards: [eight], heads: [] });
+  const holding = rows.filter((row) => rowCardAnchors(row, drawn).includes(changeAnchor(eight)));
   expect(holding.map((row) => row.id)).toEqual(["answer-filter"]);
+});
+
+// witness: apps/web/src/components/chat/conversationCards.logic.ts |   return `change:${change.appId}#${String(change.number)}`; →   return `change:#${String(change.number)}`;
+it("CS-ANCHORAPP: A change's card is anchored by its application and its number, so a press on another application's Draft of the same number finds no row in this conversation; breaks: after a Mate moves to another application, its old Draft #8's chip scrolls to the new application's #8 card", () => {
+  const timelineEntries = [
+    said("ask-filter", "10:00", "user", "Hide the sold-out products from the shop."),
+    opened,
+    said("answer-filter", "10:05", "assistant", "The shop lists only what is in stock now."),
+  ];
+  const rows = deriveMessagesTimelineRows({
+    runCards: turnRunCards(timelineEntries),
+    isWorking: false,
+    activeTurnStartedAt: null,
+    mate: { name: "Lark", projectId: "p-lark" },
+    timelineEntries,
+  });
+  const drawn: DrawnWork = () => ({ cards: [eight], heads: [] });
+  const elsewhere = changeAnchor({ appId: "before-the-move", number: 8 });
+  expect(rows.filter((row) => rowCardAnchors(row, drawn).includes(elsewhere))).toEqual([]);
 });
 
 // witness: apps/web/src/components/chat/conversationCards.logic.ts |         : drawn(row.outcome).heads.map(changeAnchor); →         : [];
@@ -103,10 +125,10 @@ it("CS-ONEDRAFT-HEADROW: Under One draft, a Draft whose reply head decides is cl
   });
   const holding = (drawn: DrawnWork) =>
     rows
-      .filter((row) => rowCardAnchors(row, drawn).includes(changeAnchor(8)))
+      .filter((row) => rowCardAnchors(row, drawn).includes(changeAnchor(eight)))
       .map((row) => row.kind);
-  expect(holding(() => ({ cards: [], heads: [8] }))).toEqual(["record"]);
-  expect(holding(() => ({ cards: [8], heads: [] }))).toEqual(["message"]);
+  expect(holding(() => ({ cards: [], heads: [eight] }))).toEqual(["record"]);
+  expect(holding(() => ({ cards: [eight], heads: [] }))).toEqual(["message"]);
 });
 
 /** A push of the turn's that left a change: of this application, or of another one's. */
@@ -147,7 +169,7 @@ const closed = (number: number, extra: Pick<HqChange, "task"> | object = {}): Hq
   ...extra,
 });
 
-// witness: apps/web/src/components/chat/conversationCards.logic.ts |   return drawn === undefined ? [] : drawn(outcome).cards.map(changeAnchor); →   return (outcome.cards ?? []).map(({ number }) => changeAnchor(number));
+// witness: apps/web/src/components/chat/conversationCards.logic.ts |   return drawn === undefined ? [] : drawn(outcome).cards.map(changeAnchor); →   return (outcome.cards ?? []).map(({ number }) => changeAnchor({ appId: "app", number }));
 it("CS-CLAIMDRAWN: A conversation's row claims a change's card only where it draws that card, so a press on the change's number lands on a drawn card: a change folded into another, a dropped Board task's change, a change of the setup repository, a change of another application, one HQ lists nowhere and one whose Work verdict is not read are claimed by no row; breaks: the press scrolls to a row that draws nothing and the person is left with a dead press", () => {
   const holder = openDraft(8, { holds: [{ number: 4, admitted: "combined" }] });
   const setup = openDraft(9, { repos: [{ repo: RECIPE_REPO, hasHead: true }] });
@@ -198,11 +220,11 @@ it("CS-CLAIMDRAWN: A conversation's row claims a change's card only where it dra
       : resultRows(outcome, facts).flatMap((drawnRow) =>
           drawnRow.change === undefined || !drawsChangeCard(drawnRow.change)
             ? []
-            : [changeAnchor(drawnRow.change.link.number)],
+            : [changeAnchor(drawnRow.change.link)],
         );
   });
   expect(claimed).toEqual(drawn);
-  expect(claimed).toEqual([changeAnchor(8)]);
+  expect(claimed).toEqual([changeAnchor(eight)]);
 });
 
 /** The Mate offered a release mid-run, then went on working: an offer, nothing waits on it. */
