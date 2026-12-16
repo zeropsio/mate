@@ -154,8 +154,8 @@ function Harness() {
         ) : CREATES ? (
           <FirstRunView
             input={{
-              access: (onChange, _mate, folded = false) => (
-                <HarnessAccess folded={folded} onChange={onChange} />
+              access: (onChange, _mate, onOpen) => (
+                <HarnessAccess onOpen={onOpen} onChange={onChange} />
               ),
               closed: undefined,
               creating: false,

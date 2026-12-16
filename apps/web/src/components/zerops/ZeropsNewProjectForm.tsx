@@ -19,14 +19,14 @@ import {
   Settings2Icon,
   ZapIcon,
 } from "lucide-react";
-import { useState, type ReactNode, type RefObject } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { cn } from "~/lib/utils";
 import type { CreateRefusalField, NewProjectAsk } from "~/zerops/newProjectBirth";
 import type { ProjectNames } from "~/zerops/useProjectNames";
 
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Input } from "../ui/input";
 import { RadioCard, RadioGroup } from "../ui/radio-group";
@@ -562,10 +562,16 @@ export function useNewMateShuffle(form: NewProjectForm): MateShuffle {
 
 /**
  * Where the project will run and how many will reach it, in two lines, and *Manage location &
- * access*, which opens both in their place to change them.
+ * access*, which opens both in their place to change them; so does the server or the people named.
  */
 export function NewProjectSetupLines({ form }: { readonly form: NewProjectForm }) {
   const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  // The words pressed give way to the settings: the focus goes to the press that shuts them.
+  const openFromWords = () => {
+    setOpen(true);
+    toggle.current?.focus({ preventScroll: true });
+  };
   const { access, locations, locationId } = form.input;
   const location = locations.find(({ id }) => id === locationId);
   if (access === undefined && location === undefined) return null;
@@ -575,6 +581,7 @@ export function NewProjectSetupLines({ form }: { readonly form: NewProjectForm }
         <Button
           aria-expanded={open}
           onClick={() => setOpen(!open)}
+          ref={toggle}
           size="lg"
           type="button"
           variant="ghost-muted"
@@ -597,15 +604,15 @@ export function NewProjectSetupLines({ form }: { readonly form: NewProjectForm }
         ) : location === undefined ? null : (
           <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5">
             Your project will run on
-            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-              <ServerIcon aria-hidden className="size-4" />
-              {regionPlace(location.name).name} server.
-            </span>
+            <InlineButton aria-expanded={false} onClick={openFromWords} tone="plain">
+              <ServerIcon aria-hidden />
+              <span className="ms-1">{regionPlace(location.name).name} server.</span>
+            </InlineButton>
           </span>
         )}
         {access === undefined ? null : (
           <div className={open ? undefined : "sm:whitespace-nowrap"}>
-            {access(form.setUserRoles, undefined, !open)}
+            {access(form.setUserRoles, undefined, open ? undefined : openFromWords)}
           </div>
         )}
       </div>

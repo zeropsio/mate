@@ -12,7 +12,7 @@ import {
   draftView,
   type DraftInput,
 } from "~/components/zerops/projects/accessDraft.logic";
-import { NewProjectAccess } from "~/components/zerops/projects/NewProjectAccess";
+import { NewProjectAccess, NewProjectReach } from "~/components/zerops/projects/NewProjectAccess";
 
 /** Twenty-one people: you, sixteen admins, one developer, and three who reach no project. */
 const PEOPLE = [
@@ -57,18 +57,19 @@ export function HarnessAccess({
   onChange,
   label = "Who gets access to this project",
   addLabel,
-  folded = false,
+  onOpen,
 }: {
   readonly onChange: (list: ReadonlyArray<ProjectGrant>) => void;
   readonly label?: string;
   readonly addLabel?: string;
   /** The section shut: its one line (`ProjectAccessDraft`'s `line`). */
-  readonly folded?: boolean;
+  readonly onOpen?: (() => void) | undefined;
 }) {
   const [list, setList] = useState<ReadonlyArray<ProjectGrant>>([]);
   const view = useMemo(() => draftView({ ...DRAFT, list }), [list]);
   useEffect(() => onChange(list), [list, onChange]);
-  if (folded) return draftReach(view, "Mate s.r.o.");
+  if (onOpen !== undefined)
+    return <NewProjectReach onOpen={onOpen} reach={draftReach(view, "Mate s.r.o.")} />;
   const summary =
     addLabel === undefined
       ? null

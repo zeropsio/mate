@@ -167,8 +167,8 @@ function Harness() {
             <ZeropsNewProjectPage
               onClose={() => undefined}
               input={{
-                access: (onChange, _mate, folded) => (
-                  <HarnessAccess folded={folded ?? false} onChange={onChange} />
+                access: (onChange, _mate, onOpen) => (
+                  <HarnessAccess onOpen={onOpen} onChange={onChange} />
                 ),
                 closed:
                   STATE === "closed"

@@ -71,8 +71,9 @@ export type ProjectAccessSlot = (
   onChange: (userRoles: ReadonlyArray<ProjectGrant>) => void,
   /** The new Mate's name as typed, where a Mate is made: the section names it. */
   mate?: string,
-  /** The section shut: its people are said in one line (`draftReach`), what was chosen kept. */
-  folded?: boolean,
+  /** The section shut: its people are said in one line (`draftReach`), what was chosen kept, and
+   * pressing them opens it. */
+  onOpen?: () => void,
 ) => ReactNode;
 
 /** A choice from a person's ···: a level, or the way out. */

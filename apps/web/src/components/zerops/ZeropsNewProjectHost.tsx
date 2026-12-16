@@ -304,12 +304,13 @@ export function useNewProjectAnswer(): NewProjectAnswer {
     landed,
     form: {
       // A brand new app: its creator, and whom the organization's roles give it.
-      access: (onChange, _mate, folded = false) => (
+      access: (onChange, _mate, onOpen) => (
         <ProjectAccessDraft
           groupId={null}
           kind="mate"
           label="Who gets access to this project"
-          look={folded ? "line" : "settings"}
+          look={onOpen === undefined ? "settings" : "line"}
+          onOpen={onOpen}
           onChange={onChange}
         />
       ),

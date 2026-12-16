@@ -75,7 +75,7 @@ import {
   type AccessChoice,
   type AccessPick,
 } from "./ProjectAccessChips";
-import { NewProjectAccess } from "./NewProjectAccess";
+import { NewProjectAccess, NewProjectReach } from "./NewProjectAccess";
 import { useHiddenEnvironments } from "./ReadAccessRequests";
 import {
   accessChanges,
@@ -727,6 +727,7 @@ export function ProjectAccessDraft({
   label,
   look = "fold",
   addLabel,
+  onOpen,
 }: {
   /** The app it is made in; `null` for a brand new app. */
   readonly groupId: string | null;
@@ -740,6 +741,8 @@ export function ProjectAccessDraft({
   readonly look?: "fold" | "page" | "settings" | "line";
   /** The page look's *Add people* words (`NewProjectAccess`). */
   readonly addLabel?: string;
+  /** The line look's press: opens the section. */
+  readonly onOpen?: (() => void) | undefined;
 }) {
   const { base, input } = useDraftInput(groupId, kind);
   const organization = useZeropsSessionOptional()?.activeOrganization?.name ?? null;
@@ -782,7 +785,7 @@ export function ProjectAccessDraft({
     return view.kind === "reading" ? (
       <Skeleton className="h-4 w-64 max-w-full" />
     ) : (
-      draftReach(view, organization)
+      <NewProjectReach onOpen={onOpen} reach={draftReach(view, organization)} />
     );
   // Someone alone in the organization is asked nothing: the creator's own chip says nothing new.
   if (!draftSpeaks(view)) return null;
