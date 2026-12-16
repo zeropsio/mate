@@ -7,7 +7,8 @@
  *
  * Pure: what each door's slot holds, what the sheet says and offers, and where HQ's run stands.
  */
-import { oneOrMany } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { RECIPE_TIER_PATHS } from "@t3tools/shared/hqRecipe";
 import { hqOperationOf, operationFailureWords } from "@t3tools/client-runtime/data";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { GroupFlowProduction, ProductionOffer } from "@t3tools/client-runtime/zerops";
@@ -15,8 +16,11 @@ import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSte
 import type { WaitingWords } from "@t3tools/client-runtime/data";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
+import type { GroupEnvironmentRowInput } from "@t3tools/client-runtime/zerops";
 import {
+  partName,
   recipeTierRunning,
+  recipeTierServices,
   recipeTierServiceTypes,
   type ZeropsCorePackage,
   serviceTypeWords,
@@ -269,7 +273,8 @@ export interface PutLiveSheetView {
    */
   readonly press:
     | {
-        readonly act: "put-live" | "review" | "continue";
+        /** `ask-to-add`: the reader's Mate is asked to add the parts production's setup lacks. */
+        readonly act: "put-live" | "review" | "continue" | "ask-to-add";
         readonly label: string;
         readonly held: boolean;
       }
@@ -301,6 +306,9 @@ const SHEET_TITLE: { readonly [At in Exclude<PutLiveAt, "live">]: string } = {
  * before HQ shows it), at its review, waiting for its maker, stopped; with no run, live where HQ
  * holds production, else ready. The press is the reader's only where HQ offers them production
  * (`offered`); it waits for who it is for where the setup files ask it (`shapes`), and for `hold`.
+ * Where production's setup files leave out a part stage runs (`lacking`), Put it live is not
+ * offered: it would bring production up without that part. The sheet names what is missing, and
+ * its one press asks the reader's Mate (`asker`) to add it.
  */
 export function putLiveSheetOf(input: {
   readonly standing: PutLiveStanding;
@@ -324,6 +332,10 @@ export function putLiveSheetOf(input: {
    * slot HQ offers, so this turns true under a run: only a ready sheet reads it.
    */
   readonly elsewhereOnly: boolean;
+  /** The parts stage runs that production's setup files leave out (`partsProductionLacks`). */
+  readonly lacking: ReadonlyArray<PartProductionLacks>;
+  /** The reader's Mate in the project, asked to add them; none where the reader has none here. */
+  readonly asker: string | undefined;
 }): PutLiveSheetView {
   const { standing } = input;
   const view = (at: PutLiveAt, rest: Partial<PutLiveSheetView> = {}): PutLiveSheetView => ({
@@ -336,7 +348,23 @@ export function putLiveSheetOf(input: {
     shapeOpen: false,
     ...rest,
   });
-  const putLive = (label: string) => ({
+  const putLive = (label: string): Partial<PutLiveSheetView> =>
+    input.hold === undefined && input.lacking.length > 0
+      ? {
+          press:
+            input.asker === undefined
+              ? undefined
+              : {
+                  act: "ask-to-add",
+                  label: `Ask ${input.asker} to add ${oneOrMany(input.lacking.length, "it", "them")}`,
+                  held: false,
+                },
+          hold: lacksWords(input.lacking),
+          elsewhere: input.elsewhereOffered,
+          shapeOpen: true,
+        }
+      : ready(label);
+  const ready = (label: string): Partial<PutLiveSheetView> => ({
     press: {
       act: "put-live" as const,
       label,
@@ -372,6 +400,59 @@ export function putLiveSheetOf(input: {
         elsewhereOnly: input.elsewhereOnly,
       });
   }
+}
+
+/**
+ * A runtime part stage runs that production's setup files leave out: its name as people read it
+ * (`partName`), and the hostname stage runs it as.
+ */
+export interface PartProductionLacks {
+  readonly part: string;
+  readonly stageHostname: string;
+}
+
+/**
+ * The runtime parts the application's stages run that production's setup files (`productionYaml`)
+ * leave out, each once, in stage's order: a part is a stage service HQ deploys the application's
+ * code to (a deploy it records there), and production has it where its setup names a service of
+ * that part's name. Nothing while the stages' services are not read: no part is claimed missing
+ * without stage running it.
+ */
+export function partsProductionLacks(input: {
+  readonly environments: ReadonlyArray<Pick<GroupEnvironmentRowInput, "tier" | "services">>;
+  readonly productionYaml: string;
+}): ReadonlyArray<PartProductionLacks> {
+  const production = new Set(
+    (recipeTierServices(input.productionYaml) ?? []).map(({ hostname }) => partName(hostname)),
+  );
+  const lacking = new Map<string, PartProductionLacks>();
+  for (const environment of input.environments) {
+    if (environment.tier !== "stage") continue;
+    for (const service of environment.services) {
+      const part = partName(service.hostname);
+      if (service.deploy === undefined || production.has(part) || lacking.has(part)) continue;
+      lacking.set(part, { part, stageHostname: service.hostname });
+    }
+  }
+  return [...lacking.values()];
+}
+
+/** "Production has no setup for api, which stage runs." */
+export function lacksWords(lacking: ReadonlyArray<PartProductionLacks>): string {
+  return `Production has no setup for ${listWords(lacking.map(({ part }) => part))}, which stage runs.`;
+}
+
+/** What the reader's Mate is asked, its composer written with it: the parts, and where they go. */
+export function lacksProblem(lacking: ReadonlyArray<PartProductionLacks>): {
+  readonly what: string;
+  readonly ask: string;
+} {
+  const parts = listWords(lacking.map(({ part }) => part));
+  const runs = listWords(lacking.map(({ stageHostname }) => stageHostname));
+  return {
+    what: `Production's setup files have no service for ${parts}, which stage runs as ${runs}`,
+    ask: `Add ${parts} to production's setup file, ${RECIPE_TIER_PATHS.production}, as stage runs ${oneOrMany(lacking.length, "it", "them")}, so Put it live brings production up whole.`,
+  };
 }
 
 const WAITS_FOR_MAKER = "It waits for the person who started it to continue it.";

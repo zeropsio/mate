@@ -6,7 +6,8 @@
  *   production stands as instead.
  * - `?sheet=`: the sheet over them — `ready`, `answered`, `reading`, `running`, `releasing`,
  *   `review`, `waiting`, `failed`, `failed-long` (a cause that wraps), `retained` (a stop that left
- *   a project), `live`; `elsewhere` and `elsewhere-git` its other answer; `git` the Git form at its
+ *   a project), `live`, `lacking` (production's setup leaves out a part stage runs: its press asks
+ *   the reader's Mate to add it); `elsewhere` and `elsewhere-git` its other answer; `git` the Git form at its
  *   repository's token; `stage` the Stage sheet, with `&recipe=loading` and `&busy=1`.
  *
  * Served by the dev server at `/design-put-live.html` (`?theme=dark`). Fixtures only: nothing
@@ -69,6 +70,10 @@ const TIER = [
   "  - hostname: worker",
   "    type: nodejs@24",
 ].join("\n");
+/** The same tier with no setup for `api`, which stage runs as `apistage`. */
+const TIER_WITHOUT_API = TIER.replace("  - hostname: api\n    type: nodejs@24\n", "");
+const LACKING = SHEET === "lacking" ? [{ part: "api", stageHostname: "apistage" }] : [];
+const SHEET_TIER = LACKING.length > 0 ? TIER_WITHOUT_API : TIER;
 /** An invented stage tier: one copy of each part, as recipes write a stage. */
 const STAGE_TIER = [
   "services:",
@@ -433,7 +438,7 @@ function Sheet() {
   const heading = useRef<HTMLHeadingElement>(null);
   const state = sheetState(SHEET ?? "ready");
   const [shape, setShape] = useState<ProductionShape | undefined>(state.shape);
-  const shapes = RECIPE_READING || SHEET === "reading" ? undefined : putLiveShapes(TIER);
+  const shapes = RECIPE_READING || SHEET === "reading" ? undefined : putLiveShapes(SHEET_TIER);
   const view = putLiveSheetOf({
     standing: state.standing,
     pressedHere: state.pressedHere === true,
@@ -445,6 +450,8 @@ function Sheet() {
     hold: state.hold,
     elsewhereOffered: true,
     elsewhereOnly: false,
+    lacking: LACKING,
+    asker: "Nova",
   });
   // The other answer picked, as a press picks it.
   useEffect(() => {
@@ -457,8 +464,8 @@ function Sheet() {
   }, []);
   const process: PutLiveProcess = {
     process: "put-live",
-    mayPress: view.press?.act === "put-live",
-    parts: putLiveServices(TIER).map(({ hostname }) => hostname),
+    mayPress: view.press?.act === "put-live" || view.press?.act === "ask-to-add",
+    parts: putLiveServices(SHEET_TIER).map(({ hostname }) => hostname),
     ...state.process,
   };
   if (SHEET === "stage")

@@ -29,10 +29,14 @@ import {
   type AccountOperations,
 } from "~/zerops/accountOperations";
 import { placeLineAtom } from "~/zerops/applicationFlow";
+import { useAskMateToFix } from "~/zerops/fixRequest";
+import { useFixMates } from "~/zerops/fixMates";
 import { useCompactProjectFlows, useMateNames, useProductionPlace } from "~/zerops/projectFlows";
 import { useProjectInventoryEntry } from "~/zerops/projectsInventory";
 import { usePutLiveStanding } from "~/zerops/putLive";
 import {
+  lacksProblem,
+  partsProductionLacks,
   putLiveCause,
   putLiveCorePackage,
   putLiveServices,
@@ -125,6 +129,21 @@ export function usePutLiveSheet(groupId: string) {
     () => (recipe.tier === undefined ? undefined : putLiveShapes(recipe.tier.yaml)),
     [recipe.tier],
   );
+  // The parts stage runs that production's setup leaves out, from the environments the sheet reads.
+  const environmentInputs = flow?.environmentInputs;
+  const lacking = useMemo(
+    () =>
+      recipe.tier === undefined || environmentInputs === undefined
+        ? []
+        : partsProductionLacks({
+            environments: environmentInputs,
+            productionYaml: recipe.tier.yaml,
+          }),
+    [environmentInputs, recipe.tier],
+  );
+  // Asked to add them: the reader's own Mate in the project, the one they used last (`fixMates.ts`).
+  const [asker] = useFixMates({ projectId: groupId, groupId });
+  const askMateToFix = useAskMateToFix();
   // Production as HQ holds it: its first release's steps, where it answers, and its version.
   const production = useProductionPlace(groupId);
   const productionProject =
@@ -173,6 +192,8 @@ export function usePutLiveSheet(groupId: string) {
     hold,
     elsewhereOffered: outside.editable === true || gitOffered,
     elsewhereOnly: offers?.zerops?.production === false && gitOffered,
+    lacking,
+    asker: asker?.name,
   });
   const putLive = async () => {
     if (orgId === null || entry === undefined || press.kind === "sending") return;
@@ -242,7 +263,8 @@ export function usePutLiveSheet(groupId: string) {
   const process: PutLiveProcess = {
     process: "put-live",
     ...(started === undefined ? {} : { started }),
-    mayPress: view.press?.act === "put-live",
+    // The reader's step holds their press: Put it live, or the ask that its setup be completed.
+    mayPress: view.press?.act === "put-live" || view.press?.act === "ask-to-add",
     setup:
       failure !== undefined
         ? { state: "failed", cause: putLiveCause(failure) }
@@ -271,6 +293,11 @@ export function usePutLiveSheet(groupId: string) {
     setShape,
     changes,
     putLive,
+    /** The reader's Mate asked to add the parts production's setup lacks, its composer written. */
+    askToAdd: () => {
+      if (asker !== undefined && lacking.length > 0)
+        askMateToFix(asker.mateProjectId, lacksProblem(lacking));
+    },
     /** Its maker's Continue of a run that waits for them. */
     proceed: () => {
       if (standing.kind === "waiting" && orgId !== null)

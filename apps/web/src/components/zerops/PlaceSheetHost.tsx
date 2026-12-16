@@ -305,6 +305,10 @@ function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
               case "continue":
                 sheet.proceed();
                 return;
+              case "ask-to-add":
+                close();
+                sheet.askToAdd();
+                return;
               case undefined:
                 return;
             }

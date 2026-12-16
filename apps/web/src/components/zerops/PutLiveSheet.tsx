@@ -90,7 +90,11 @@ export function PutLiveSheet({
       <>
         <StepPress
           onPress={press.held ? undefined : onPress}
-          press={{ act: "release", label: press.label, look: "primary" }}
+          press={{
+            act: press.act === "ask-to-add" ? "ask-to-fix" : "release",
+            label: press.label,
+            look: "primary",
+          }}
         />
         {view.elsewhere ? (
           <Button onClick={onElsewhere} size="sm" variant="link">
