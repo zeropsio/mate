@@ -389,6 +389,11 @@ export interface ReleaseReviewViewProps {
     | undefined;
   /** Back to the offer, after a release that stopped: the next version's review. */
   readonly onReviewNew?: (() => void) | undefined;
+  /**
+   * The version a stopped release's press reviews instead of releasing it again, where the offer
+   * now carries more than the stopped release did (`offersMoreThan`).
+   */
+  readonly reviewNext?: string | undefined;
   readonly git?: ReleaseSheetGit;
   /** HQ has not said what the release carries: its rows hold their places. */
   readonly changesPending?: boolean | undefined;
@@ -1212,11 +1217,27 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       ? model.primary === undefined
         ? []
         : [{ act: "release", label: model.primary.label, tip: model.consequence, look: "primary" }]
-      : theirsStopped
+      : theirsStopped || (stops && props.reviewNext !== undefined)
         ? [
-            { act: "release-again", ...PROCESS_PRESS.releaseAgain, look: "primary" },
-            { act: "ask-to-fix", ...PROCESS_PRESS.askToFix(props.fixer ?? ""), look: "quiet" },
-            ...(stoppedAt?.service !== undefined && props.logOf?.(stoppedAt.service) !== undefined
+            {
+              act: "release-again",
+              ...(props.reviewNext === undefined
+                ? PROCESS_PRESS.releaseAgain
+                : PROCESS_PRESS.reviewNext(props.reviewNext)),
+              look: "primary",
+            },
+            ...(theirsStopped
+              ? [
+                  {
+                    act: "ask-to-fix" as const,
+                    ...PROCESS_PRESS.askToFix(props.fixer ?? ""),
+                    look: "quiet" as const,
+                  },
+                ]
+              : []),
+            ...(theirsStopped &&
+            stoppedAt?.service !== undefined &&
+            props.logOf?.(stoppedAt.service) !== undefined
               ? [{ act: "open-log" as const, ...PROCESS_PRESS.openLog, look: "quiet" as const }]
               : []),
           ]

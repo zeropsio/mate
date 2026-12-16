@@ -214,9 +214,6 @@ const folds = (slot: PillSlot) =>
 const slotOf = (slots: ReadonlyArray<PillSlot>, id: PillSlotId) =>
   slots.find((slot) => slot.id === id);
 
-/** The release's own sheet, as the project card's Release opens it. */
-const RELEASE_SHEET: ProjectSheet = { kind: "release" };
-
 /** The part the person stands on: on the item's hover ground at rest. */
 const HERE = "bg-item-hover";
 
@@ -548,7 +545,11 @@ export function AppBarView({
     const said =
       press.kind === "page" || bar.release.pill === null
         ? MATE_BAR_WORDS.projectSaid(current.name, bar.version)
-        : MATE_BAR_WORDS.projectReleaseSaid(current.name, bar.release.pill.word);
+        : MATE_BAR_WORDS.projectReleaseSaid(
+            current.name,
+            bar.release.pill.word,
+            bar.release.failed?.next,
+          );
     const look = (
       <span
         className={cn(
@@ -608,7 +609,7 @@ export function AppBarView({
                 line={
                   bar.version === null && bar.release.pill === null ? undefined : (
                     <ProductionLine
-                      onRelease={(from) => onRelease?.(RELEASE_SHEET, from)}
+                      onRelease={(sheet, from) => onRelease?.(sheet, from)}
                       release={bar.release}
                       version={bar.version}
                     />

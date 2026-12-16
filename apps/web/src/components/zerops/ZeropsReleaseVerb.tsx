@@ -18,8 +18,8 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
   const release = useProjectRelease(groupId);
   const carriedKeys = useAppWork(groupId || null).answer?.release.carries;
   const onReview = useCallback(
-    (from: HTMLElement) => {
-      openReview({ kind: "release", groupId }, { from });
+    (from: HTMLElement, tag?: string) => {
+      openReview({ kind: "release", groupId, tag }, { from });
     },
     [groupId, openReview],
   );
@@ -99,6 +99,9 @@ export interface ReleaseOffer {
   readonly reason: string | undefined;
   /** What HQ's open gate says beside the release (`projectRelease.says`); `undefined` where none. */
   readonly note?: string | undefined;
-  /** Opens the release's review from what was pressed: nothing is tagged from a page (R1). */
-  readonly onReview: (from: HTMLElement) => void;
+  /**
+   * Opens the release's review from what was pressed: nothing is tagged from a page (R1). With no
+   * `tag`, the review of what goes out now; with one, that release's own sheet.
+   */
+  readonly onReview: (from: HTMLElement, tag?: string) => void;
 }

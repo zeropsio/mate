@@ -63,7 +63,11 @@ export function NextRelease({
         <Button
           data-zerops-primary-action={REVIEW_RELEASE_LABEL}
           onClick={(event) => {
-            release.onReview(event.currentTarget);
+            // See why opens the failed release's own sheet, whose press reviews what waits now.
+            release.onReview(
+              event.currentTarget,
+              view.kind === "failed" ? release.failed : undefined,
+            );
           }}
           size="sm"
           variant={view.kind === "ready" ? "primary" : "secondary"}

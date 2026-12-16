@@ -35,6 +35,7 @@ import {
   releaseStep,
   releaseVersionField,
   releaseVersionSuggestions,
+  offersMoreThan,
   reviewAge,
   rollbackFromHistories,
   rollbackOnItsWay,
@@ -557,7 +558,7 @@ export function useReleaseSheetData({
 }: ReleaseSheetDataProps) {
   const verbs = useFlowVerbs();
   const work = useAppWork(flow.groupId);
-  const { offered, failed } = useProjectRelease(flow.groupId);
+  const { offered } = useProjectRelease(flow.groupId);
   const { viewer, nameOf, personOf, readerAt } = useReleaseSheetReader();
   const [askRefused, setAskRefused] = useState<string>();
   const { ask } = flow.release;
@@ -607,17 +608,10 @@ export function useReleaseSheetData({
     repositories: flow.release.repositories ?? new Map(),
     tags: versionTags,
   });
-  // Opened on a release HQ made (Live's door), it follows that release. Otherwise, when releases
-  // first become known, "See why" follows the release HQ says ended without landing
-  // (`project.release` `failed`), the one the Next Release bar says failed.
+  // Opened on a release HQ made (its own door: Live, a failed release's See why), it follows that
+  // release. Opened with no tag, it is the review of what goes out now, whatever failed before.
   // "Review a new release" returns to the offer.
-  const [reopened, setReopened] = useState<string | null | undefined>(opened);
-  if (reopened === undefined && flow.releasesRead === "answered")
-    setReopened(
-      flow.release.git !== undefined || flow.release.inFlight !== undefined || made !== undefined
-        ? null
-        : failed,
-    );
+  const [reopened, setReopened] = useState<string | null>(opened ?? null);
   const stoppedBefore = reopened === null ? undefined : reopened;
   const follows = releaseFollows({
     made: made ?? stoppedBefore,
@@ -1008,6 +1002,13 @@ export function useReleaseSheetData({
         : { projectId: productionProject, target };
     },
     expected: releaseAnswer?.carries?.length,
+    // A stopped release whose offer now carries more than it did: its press reviews that one.
+    reviewNext:
+      offered &&
+      follows.tagged !== undefined &&
+      offersMoreThan(follows.tagged.entries, flow.release.entries)
+        ? suggestion
+        : undefined,
     onReviewNew: () => {
       setPress({ kind: "idle" });
       setPressedAt(undefined);

@@ -247,6 +247,20 @@ export function releaseEntries(
     .map(([service, commit]) => ({ service, commit: commit.toLowerCase() }));
 }
 
+/**
+ * Whether the release offered now carries what a stopped one did not: another service, or another
+ * commit of one of its services. `false` while nothing is offered: releasing again is the same one.
+ */
+export function offersMoreThan(
+  stopped: ReadonlyArray<ReleaseEntry>,
+  offered: ReadonlyArray<ReleaseEntry>,
+): boolean {
+  return offered.some(({ service, commit }) => {
+    const was = stopped.find((entry) => entry.service === service);
+    return was === undefined || !sameCommit(was.commit, commit);
+  });
+}
+
 export type ReleaseGate =
   | { readonly allowed: true }
   | {

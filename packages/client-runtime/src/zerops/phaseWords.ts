@@ -353,6 +353,11 @@ export const PROCESS_PRESS_WORDS = {
     tip: `Sends ${who} what failed.`,
   }),
   releaseAgain: { label: NEED_WORDS.releaseAgain, tip: "Runs the same release again." },
+  /** A stopped release's press where the release offered now carries more: its review. */
+  reviewNext: (next: string) => ({
+    label: `Review ${next}`,
+    tip: "Opens the review of what goes out now.",
+  }),
   openLog: { label: "Open the log", tip: "Opens the deploy's log." },
   openRelease: (tag: string) => ({ label: `Open the release ${tag}`, tip: undefined }),
   /** The crew's run works in the Draft: the reader's note goes to its lead, as the crew's tell. */

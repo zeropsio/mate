@@ -227,6 +227,7 @@ export {
   releaseRunBy,
   nameStopByRelease,
   releaseEntries,
+  offersMoreThan,
   releaseInFlightReason,
   RELEASE_CHECKING,
   releaseCandidate,

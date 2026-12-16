@@ -373,6 +373,7 @@ function useProjectParts(groupId: string | null) {
               progress: releaseMeter(
                 rolloutStepsOf(production?.release, gate.g === "releasing" ? gate.version : null),
               ),
+              ...(gate.g === "failed" ? { failed: { tag: gate.version, next: gate.next } } : {}),
             },
     onBoard: () => {
       if (groupId === null) return;
@@ -382,13 +383,13 @@ function useProjectParts(groupId: string | null) {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/settings", params: { groupId } });
     },
-    opens: projectPartOpens(gate.g, rollsBackTo, putLive.kind === "going"),
+    opens: projectPartOpens(gate, rollsBackTo, putLive.kind === "going"),
     onRelease: (sheet: ProjectSheet, from: HTMLElement) => {
       if (groupId === null) return;
       if (sheet.kind === "put-live") return openPutLive(groupId);
       openReview(
         sheet.kind === "release"
-          ? { kind: "release", groupId }
+          ? { kind: "release", groupId, tag: sheet.tag }
           : { kind: "rollback", groupId, tag: sheet.tag },
         { from },
       );
