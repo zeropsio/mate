@@ -490,6 +490,29 @@ it("ED-FILEDASK: An ask from the agent's own turn filed under a run that has end
   ]);
 });
 
+// witness: apps/server/src/engine/domain/decide.sessions.ts | if (b.state.session?.id === sessionId) { → if (b.state.session?.id === sessionId && reason !== "restart") {
+it("ED-RESTARTASK: A restart expires an ask that outlives its run, as the close of its session does, so no card is left answerable that nothing can take and no update waits on it; breaks: after an update the card to approve `git push` stays, its answer goes nowhere, and every later update is held by it", () => {
+  const asked = play(
+    [
+      ...ownWhileSending({ command: send("next"), by: bo }, [jobDone]),
+      ownTurn("x1", ["job"]),
+      signal({
+        kind: "request-opened",
+        turn: "x1" as TurnHandle,
+        key: "push",
+        ask: { kind: "approval", requestKind: "command", detail: "git push" },
+      }),
+    ],
+    firstRunLeft(),
+  );
+  const { state, log } = play(
+    [{ _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] }],
+    asked.state,
+  );
+  expect(log.filter((e) => e._tag === "RequestClosed").map((e) => e.state)).toEqual(["expired"]);
+  expect(engineStateBlockers(state)).not.toContain("open request");
+});
+
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (run !== undefined && filedBeside(run, signal.turn)) { → if (run !== undefined && filedBeside(run, signal.turn) && !isLive(run)) {
 it("ED-LIMITBESIDE: A usage limit that parks a turn filed beside a run's own (the agent's, opened as the run's message was on its way) ends no run: the session closes and the message goes back to the head of the queue, sent on the next session with its own words, marked as sent again since it may have reached the agent; breaks: the person's message ends as limited without ever running, the closed session loses it, and the resume only says to continue", () => {
   const limit = signal({
