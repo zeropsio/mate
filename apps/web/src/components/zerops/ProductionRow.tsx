@@ -215,7 +215,8 @@ function rowParts(
         words: WORDS.notLive,
         end: (
           <>
-            {presses.quiet(WORDS.nothingYet)}
+            {/* HQ's own words: its Put it live verdict says nothing is merged. */}
+            {presses.quiet(slot.reason)}
             {presses.elsewhere?.()}
           </>
         ),

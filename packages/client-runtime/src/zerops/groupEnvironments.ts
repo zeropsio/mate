@@ -254,8 +254,8 @@ export interface ApplicationEnvironmentFacts {
  * no verdict.
  */
 export type ProductionOffer =
-  | { readonly kind: "offered" | "nothing-yet" | "none" }
-  | { readonly kind: "refused"; readonly reason: string };
+  | { readonly kind: "offered" | "none" }
+  | { readonly kind: "refused" | "nothing-yet"; readonly reason: string };
 
 /** What an application holds of each tier and what may be added to it: one answer, every surface. */
 interface ApplicationEnvironments {
@@ -368,7 +368,7 @@ export function productionOffer(input: {
     return NO_PRODUCTION_OFFER;
   const zerops = input.offered.zerops?.production ?? input.offered.production;
   const refusal = input.offered.productionRefusal;
-  if (refusal?.code === NOTHING_MERGED) return { kind: "nothing-yet" };
+  if (refusal?.code === NOTHING_MERGED) return { kind: "nothing-yet", reason: refusal.reason };
   if (!zerops && input.offered.git !== true)
     return refusal === undefined
       ? NO_PRODUCTION_OFFER

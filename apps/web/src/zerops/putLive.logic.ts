@@ -140,7 +140,7 @@ export function putLiveMeter(
  *
  * - `offer` — *Put it live*, which opens the sheet;
  * - `who-can` — who may put it live, where HQ refuses the reader, in its verdict's words (`reason`);
- * - `nothing-yet` — nothing is merged to put live yet;
+ * - `nothing-yet` — nothing is merged to put live yet, in HQ's verdict's words (`reason`);
  * - `run` — the run's step, its meter and its clock; the row opens the sheet;
  * - `review` — its release waits for its maker's review: one press to it for the maker, whose it
  *   is (`maker`, their name where known) for anyone else;
@@ -153,7 +153,7 @@ export function putLiveMeter(
 export type ProductionSlot =
   | { readonly kind: "offer" }
   | { readonly kind: "who-can"; readonly reason: string }
-  | { readonly kind: "nothing-yet" }
+  | { readonly kind: "nothing-yet"; readonly reason: string }
   | {
       readonly kind: "run";
       /** Setting production up, or releasing to it. */
@@ -191,7 +191,6 @@ export function nextReleaseDoor(release: {
 export const PRODUCTION_SLOT_WORDS = {
   notLive: "Not live yet",
   putLive: "Put it live",
-  nothingYet: "Nothing to put live yet",
   settingUp: "Setting up Production",
   /** The same where the row already names Production. */
   settingUpNamed: "Setting up",
@@ -302,7 +301,7 @@ export function productionSlotOf(input: {
         case "refused":
           return { kind: "who-can", reason: input.offer.reason };
         case "nothing-yet":
-          return { kind: "nothing-yet" };
+          return { kind: "nothing-yet", reason: input.offer.reason };
         case "none":
           return { kind: "place" };
       }

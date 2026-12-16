@@ -69,12 +69,18 @@ it("ZV-PRODUCTION-OFFER: Production's slot offers Put it live only where HQ's Pu
   ).toBe("offered");
 });
 
-// witness: packages/client-runtime/src/zerops/groupEnvironments.ts |   if (refusal?.code === NOTHING_MERGED) return { kind: "nothing-yet" }; →   if (false) return { kind: "nothing-yet" };
-it("ZV-NOTHING-MERGED: Production's slot says nothing is put live yet exactly where HQ's Put it live verdict says nothing is merged, Git setup offered beside it or not; breaks: the slot reads Nothing to put live yet while HQ would admit the start, or offers Put it live that HQ's start refuses", () => {
+// witness: packages/client-runtime/src/zerops/groupEnvironments.ts |   if (refusal?.code === NOTHING_MERGED) return { kind: "nothing-yet", reason: refusal.reason }; →   if (false) return { kind: "nothing-yet", reason: refusal.reason };
+it("ZV-NOTHING-MERGED: Production's slot says nothing is put live yet exactly where HQ's Put it live verdict says nothing is merged, in HQ's words, Git setup offered beside it or not; breaks: the slot says nothing is merged in words of the client's own or while HQ would admit the start, or offers Put it live that HQ's start refuses", () => {
   const nothing = { reason: "Nothing is merged to put live yet.", code: "nothing_merged" };
   const offer = (offered: Parameters<typeof productionOffer>[0]["offered"]) =>
     productionOffer({ held: noProduction, offered, addable: true }).kind;
-  expect(offer({ stage: true, production: false, productionRefusal: nothing })).toBe("nothing-yet");
+  expect(
+    productionOffer({
+      held: noProduction,
+      offered: { stage: true, production: false, productionRefusal: nothing },
+      addable: true,
+    }),
+  ).toEqual({ kind: "nothing-yet", reason: nothing.reason });
   expect(
     offer({
       stage: true,

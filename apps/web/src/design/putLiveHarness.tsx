@@ -179,7 +179,10 @@ const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlo
       reason: "Only the people who may merge this project's changes put it live.",
     },
   },
-  { name: "Nothing merged yet", slot: { kind: "nothing-yet" } },
+  {
+    name: "Nothing merged yet",
+    slot: { kind: "nothing-yet", reason: "Nothing is merged to put live yet." },
+  },
   { name: "Not read yet", slot: { kind: "place" } },
   {
     name: "Setting up",

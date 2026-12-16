@@ -66,7 +66,7 @@ it("MN-PRODUCTION-SLOT: Production's one slot holds a run HQ shows before any of
   const slot = (standing: PutLiveStanding, kind: (typeof kinds)[number]) =>
     productionSlotOf({
       standing,
-      offer: kind === "refused" ? { kind, reason: "Who can" } : { kind },
+      offer: kind === "refused" || kind === "nothing-yet" ? { kind, reason: "Who can" } : { kind },
       readerId: "dana",
       nameOf: () => undefined,
     });
