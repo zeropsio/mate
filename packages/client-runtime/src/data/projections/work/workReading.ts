@@ -46,8 +46,10 @@ function workChangeOf(own: number, sources: WorkSources): WorkChange | undefined
           authorUserId:
             detail?.updatedAt === navigation.updatedAt ? detail.authorUserId : undefined,
         }
-      : // A merged task's change keeps its card in the task's chapter: it goes out with the release.
-        detail?.state === "merged" || (detail?.task == null && detail?.state === "closed")
+      : // A merged task's change keeps its card in the task's chapter: it goes out with the release;
+        // so does one another's landing carried (`landedWith`), merged with that one.
+        detail?.state === "merged" ||
+          (detail?.state === "closed" && (detail.task == null || detail.landedWith !== undefined))
         ? detail
         : detail?.state === "open"
           ? { ...detail, ending: true as const }
