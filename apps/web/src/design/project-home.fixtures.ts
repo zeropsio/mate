@@ -7,7 +7,7 @@ import { EnvironmentId, ThreadId, TurnId, type MateAttention } from "@t3tools/co
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import type { HqWork } from "@t3tools/shared/hqWork";
+import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
 
 import type { SettingsSearch } from "~/components/settingsNext/settingsNext.logic";
 import type { CandidateHolding, ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
@@ -493,6 +493,8 @@ function overviewFixture(
   candidates: ReadonlyArray<ZeropsCandidatePresentation>,
   search: SettingsSearch = {},
   work = noOpenRelease,
+  /** The Work rows HQ lists beside it, by their change's key (`c:5`). */
+  workRows: ReadonlyArray<HqWorkRow> = [],
 ): EvidenceFixture<HomeProps> {
   const evidence = projectEvidence({
     organization: { build: "dev", viewer: { firstSignedInAt: null, founder: false } },
@@ -508,6 +510,12 @@ function overviewFixture(
                 revision: { kind: "hq", incarnation: "fixture", revision: 1 },
                 value: { kind: "summary", value: work },
               },
+              ...workRows.map((row) => ({
+                family: "hqAppWork" as const,
+                id: `${groupId}/work:c:${String(row.change)}`,
+                revision: { kind: "hq" as const, incarnation: "fixture", revision: 1 },
+                value: { kind: "row" as const, value: row },
+              })),
             ]),
           ]
         : []),
@@ -1035,9 +1043,10 @@ function unpricedTokens(fixture: EvidenceFixture<HomeProps>): EvidenceFixture<Ho
 /**
  * Almanac, live at v0.1.4 since 12:21 with three changes merged since: its Production and Stage
  * rows as the place names say them (`stage`), its next release on its one Mate's main's preview
- * where it has no Stage (`mate`), and on each of two Mates' (`mates`).
+ * where it has no Stage (`mate`), and on each of two Mates' (`mates`); and with no Production yet,
+ * one merged change waiting for the first (`first`): its Stage row says what goes out.
  */
-function almanac(variant: "stage" | "mate" | "mates"): EvidenceFixture<HomeProps> {
+function almanac(variant: "stage" | "mate" | "mates" | "first"): EvidenceFixture<HomeProps> {
   const id = "almanac";
   const name = "Almanac";
   const prod = "almanac-production";
@@ -1045,7 +1054,8 @@ function almanac(variant: "stage" | "mate" | "mates"): EvidenceFixture<HomeProps
   const lark = "almanac-lark";
   const wren = "almanac-wren";
   const head = "c0ffee1".padEnd(40, "0");
-  const withStage = variant === "stage";
+  const withStage = variant === "stage" || variant === "first";
+  const withProduction = variant !== "first";
   const mates = variant === "mates" ? [lark, wren] : [lark];
   const services = (projectId: string, hosts: ReadonlyArray<readonly [string, string]>) =>
     hosts.map(([service, host]) => ({
@@ -1073,10 +1083,12 @@ function almanac(variant: "stage" | "mate" | "mates"): EvidenceFixture<HomeProps
       },
     }));
   const places = [
-    ...services(prod, [
-      ["app", "almanac.example.com"],
-      ["api", "api.almanac.example.com"],
-    ]),
+    ...(withProduction
+      ? services(prod, [
+          ["app", "almanac.example.com"],
+          ["api", "api.almanac.example.com"],
+        ])
+      : []),
     ...(withStage
       ? services(stage, [
           ["app", "app-3847-3000.prg1.zerops.app"],
@@ -1117,9 +1129,11 @@ function almanac(variant: "stage" | "mate" | "mates"): EvidenceFixture<HomeProps
       roleCode: "OWNER",
       apps: [
         projectApp(id, name, {
-          projectIds: [...mates, prod, ...(withStage ? [stage] : [])],
+          projectIds: [...mates, ...(withProduction ? [prod] : []), ...(withStage ? [stage] : [])],
           environments: [
-            projectFixtureEnvironment(prod, "production", "Production"),
+            ...(withProduction
+              ? [projectFixtureEnvironment(prod, "production", "Production")]
+              : []),
             ...(withStage ? [projectFixtureEnvironment(stage, "stage", "Stage")] : []),
           ],
         }),
@@ -1127,13 +1141,13 @@ function almanac(variant: "stage" | "mate" | "mates"): EvidenceFixture<HomeProps
       placements: mates.map((mate) => matePlacement(id, mate, mateName(mate))),
       projects: [
         ...mates.map((mate) => zeropsProject(mate, mateName(mate), ["mate"])),
-        zeropsProject(prod, "almanac-production"),
+        ...(withProduction ? [zeropsProject(prod, "almanac-production")] : []),
         ...(withStage ? [zeropsProject(stage, "almanac-stage")] : []),
       ],
       services: places.map(({ service }) => service),
       routings: places.map(({ routing }) => routing),
       commits: [
-        listing(prod),
+        ...(withProduction ? [listing(prod)] : []),
         ...(withStage ? [listing(stage)] : []),
         projectDetail(id, [
           {
@@ -1144,21 +1158,23 @@ function almanac(variant: "stage" | "mate" | "mates"): EvidenceFixture<HomeProps
           },
           {
             kind: "releases",
-            value: [
-              {
-                tag: "v0.1.4",
-                sha: head,
-                entries: [
-                  { service: "app", sha: head },
-                  { service: "api", sha: head },
-                ],
-                by: "ada",
-                at: "2026-12-13T12:21:00.000Z",
-                state: "approved",
-                reason: null,
-                rollbackOf: null,
-              },
-            ],
+            value: withProduction
+              ? [
+                  {
+                    tag: "v0.1.4",
+                    sha: head,
+                    entries: [
+                      { service: "app", sha: head },
+                      { service: "api", sha: head },
+                    ],
+                    by: "ada",
+                    at: "2026-12-13T12:21:00.000Z",
+                    state: "approved",
+                    reason: null,
+                    rollbackOf: null,
+                  },
+                ]
+              : [],
           },
         ]),
         projectFixtureBaseline(
@@ -1175,7 +1191,19 @@ function almanac(variant: "stage" | "mate" | "mates"): EvidenceFixture<HomeProps
     },
     [
       ...mates.map((mate) => overviewCandidate(mate, mateName(mate), id, name)),
-      overviewStop(prod, "Production", "production", ["almanac.example.com"], "ACTIVE", id, name),
+      ...(withProduction
+        ? [
+            overviewStop(
+              prod,
+              "Production",
+              "production",
+              ["almanac.example.com"],
+              "ACTIVE",
+              id,
+              name,
+            ),
+          ]
+        : []),
       ...(withStage
         ? [
             overviewStop(
@@ -1191,18 +1219,49 @@ function almanac(variant: "stage" | "mate" | "mates"): EvidenceFixture<HomeProps
         : []),
     ],
     {},
-    {
-      ...noOpenRelease,
-      release: {
-        ...noOpenRelease.release,
-        candidate: head,
-        carries: ["c:23", "c:26", "c:27"],
-        gate: "open",
-        reason: null,
-        tag: "v0.1.5",
-      },
-      live: { tag: "v0.1.4", at: "2026-12-13T12:21:00.000Z" },
-    },
+    withProduction
+      ? {
+          ...noOpenRelease,
+          release: {
+            ...noOpenRelease.release,
+            candidate: head,
+            carries: ["c:23", "c:26", "c:27"],
+            gate: "open",
+            reason: null,
+            tag: "v0.1.5",
+          },
+          live: { tag: "v0.1.4", at: "2026-12-13T12:21:00.000Z" },
+        }
+      : {
+          ...noOpenRelease,
+          release: {
+            ...noOpenRelease.release,
+            candidate: head,
+            carries: ["c:5"],
+            gate: "closed",
+            reason: "first-setup",
+            tag: "v0.1.0",
+          },
+        },
+    withProduction
+      ? []
+      : [
+          {
+            task: null,
+            change: 5,
+            title: "Hourly forecast on the home page",
+            state: "merged",
+            standing: null,
+            ask: null,
+            mine: true,
+            holder: null,
+            mate: lark,
+            conversations: [],
+            busy: [],
+            failed: [],
+            stands: null,
+          },
+        ],
   );
 }
 
@@ -1210,6 +1269,7 @@ export const projectHomeFixtures = {
   "names-stage": almanac("stage"),
   "names-mate": almanac("mate"),
   "names-mates": almanac("mates"),
+  "names-first": almanac("first"),
   "overview-wizzard": wizzard({}),
   "overview-unpriced": unpricedTokens(wizzard({})),
   "overview-harbor": stoppedOverview(),

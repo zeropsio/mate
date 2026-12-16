@@ -62,15 +62,12 @@ import { WorkCardSheet, type WorkSheetMenuItem } from "./WorkSheet";
 import { BoardPressWords, MateFace, RunsThen, WordsOf } from "../primitives";
 import { GitHubIcon } from "~/components/Icons";
 import { Badge } from "~/components/ui/badge";
-import { Chip } from "~/components/ui/chip";
 import { cn } from "~/lib/utils";
 import {
   LINK_WORDS,
-  PLACE_STOP,
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
   UNTOLD_WORDS,
-  WORK_CARD_WORDS,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { DeployLogDetails } from "../ZeropsDeployLog";
 import { Loading } from "~/components/ui/loading";
@@ -79,7 +76,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { keyRenewPress, NOT_RENEWING } from "~/zerops/renewDeployKey.logic";
 import { useOpenReview, type ReviewTarget } from "~/zerops/review";
 import { ZeropsReadFailure } from "../ZeropsReadFailure";
-import { ReleaseSites } from "../place/NextReleaseLinks";
+import { ReleaseChangeChip, ReleaseSites } from "../place/NextReleaseLinks";
 
 import { ZeropsChangeReview } from "./ZeropsChangeReview";
 import { ReleaseValueRows, type ReleasePlanValues, type ReleaseStepLog } from "./ZeropsReleasePlan";
@@ -669,13 +666,7 @@ function ReleaseChangeRow({
     );
   const parts = (
     <span className={cn(ROW, "pointer-fine:group-hover/row:bg-item-hover")}>
-      {row.change === undefined ? (
-        <span />
-      ) : (
-        <Chip form="change" ink={{ stop: PLACE_STOP.stage }}>
-          {WORK_CARD_WORDS.number(row.change.number)}
-        </Chip>
-      )}
+      {row.change === undefined ? <span /> : <ReleaseChangeChip number={row.change.number} />}
       <Text render={<span />} truncate variant="heading">
         {row.title}
       </Text>

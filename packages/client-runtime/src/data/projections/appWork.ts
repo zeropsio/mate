@@ -149,7 +149,7 @@ export function appWorkIsReading(work: AppWorkRead): boolean {
 }
 
 export function appWorkRows(
-  work: AppWorkRead,
+  work: Pick<AppWorkRead, "rows">,
   keys: ReadonlyArray<string> | null | undefined,
   mine = false,
 ) {

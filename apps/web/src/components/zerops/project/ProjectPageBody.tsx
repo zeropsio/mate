@@ -47,9 +47,14 @@ import { NextRelease, nextReleaseView, PlaceLine } from "../system";
 import { OverviewAddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
-import type { NextReleaseLinks } from "@t3tools/client-runtime/data/projections/work";
+import type {
+  NextReleaseLinks,
+  NextReleaseStanding,
+} from "@t3tools/client-runtime/data/projections/work";
+import type { ReleaseSheetChangeRow } from "~/zerops/useReleaseSheet";
 import {
   LiveLabel,
+  NextReleaseCarries,
   NextReleaseLabel,
   NextReleaseStandingWords,
   NextReleaseTiles,
@@ -82,6 +87,8 @@ import { SectionHeader } from "~/components/ui/section";
 export interface ProjectPageFacts {
   /** What production's live release brought (`liveBrought`). */
   readonly brought: ReadonlyArray<string>;
+  /** What the next release carries, each change once, as its sheet lists it (`releaseOfferRows`). */
+  readonly carries: ReadonlyArray<ReleaseSheetChangeRow>;
   /** Its repositories, as a git place's delivery names them. */
   readonly repos: ZeropsProjectFlow["repos"];
   readonly environments: ReadonlyArray<EnvironmentRow>;
@@ -322,6 +329,16 @@ function ProjectPlaces<T>({
   const openReview = useOpenReview();
   const openNextRelease = (from: HTMLElement) => openReview({ kind: "release", groupId }, { from });
   /**
+   * Beside the next release's label, what it holds: against Live, how many merged since; before
+   * the first release, the changes that go out (`NextReleaseCarries`).
+   */
+  const nextReleaseHolds = (standing: NextReleaseStanding | undefined) =>
+    standing?.kind === "first" ? (
+      <NextReleaseCarries rows={facts.carries} />
+    ) : (
+      <NextReleaseStandingWords counted inLine standing={standing} />
+    );
+  /**
    * What a calm place holds, in the words every link uses: Production, Live and its version, the
    * door to that release's sheet; the Stage that follows main, the next release, the door to its
    * sheet, and what it holds against Live.
@@ -343,7 +360,7 @@ function ProjectPlaces<T>({
     return where.kind !== "stage" || where.projectId !== projectId ? undefined : (
       <>
         <NextReleaseLabel groupId={groupId} inLine />
-        <NextReleaseStandingWords counted inLine standing={standing} />
+        {nextReleaseHolds(standing)}
       </>
     );
   };
@@ -477,11 +494,7 @@ function ProjectPlaces<T>({
             density="row"
             line={row.line}
             onName={runs ? (from) => openNextRelease(from) : undefined}
-            says={
-              runs ? (
-                <NextReleaseStandingWords counted inLine standing={facts.nextRelease.standing} />
-              ) : undefined
-            }
+            says={runs ? nextReleaseHolds(facts.nextRelease.standing) : undefined}
             trailing={
               runs ? (
                 <span className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">

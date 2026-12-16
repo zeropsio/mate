@@ -63,6 +63,7 @@ import {
 } from "./project/ProjectPageBody";
 import { SetupRow } from "./project/SetupCard";
 import { liveBrought, mateSpent } from "./project/projectPage.logic";
+import { releaseOfferRows } from "~/zerops/useReleaseSheet";
 import type {
   ProjectPageSlot,
   ProjectsFlowGroup,
@@ -340,6 +341,11 @@ function useProjectPageFacts(
       { answer: workAnswer, rows: workRows },
       flow?.releases.find((entry) => entry.standing === "live")?.tag,
     ),
+    carries:
+      releaseOfferRows({
+        rows: workRows,
+        ...(workAnswer === undefined ? {} : { answer: workAnswer }),
+      }) ?? [],
     repos: flow?.repos,
     environments,
     nextRelease,

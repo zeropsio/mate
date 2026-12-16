@@ -18,6 +18,11 @@ export default {
       label: "Almanac · no Stage, two Mates: a tile group each",
       shows: "overview",
     },
+    {
+      id: "names-first",
+      label: "Almanac · no Production yet: Stage's next release names the change that waits",
+      shows: "overview",
+    },
     { id: "overview-unpriced", label: "Wizzard · Tokens HQ has no price for", shows: "overview" },
     { id: "overview-harbor", label: "Harbor shop · Production down", shows: "overview" },
     {

@@ -170,7 +170,7 @@ export function changeParts(
  * parts from the change's own record.
  */
 export function releaseOfferRows(
-  work: ReturnType<typeof useAppWork>,
+  work: Pick<ReturnType<typeof useAppWork>, "answer" | "rows">,
   changes?:
     | ReadonlyArray<{
         readonly number: number;

@@ -15,7 +15,9 @@ import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
 import {
   LINK_WORDS,
   matePreviewWords,
+  PLACE_STOP,
   PLACE_WORDS,
+  WORK_CARD_WORDS,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { Atom } from "effect/reactivity";
 import { useMemo, type MouseEvent } from "react";
@@ -24,6 +26,7 @@ import { InlineButton } from "~/components/ui/button";
 import { Chip } from "~/components/ui/chip";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
+import { cn } from "~/lib/utils";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useOpenReview } from "~/zerops/review";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
@@ -165,6 +168,58 @@ export function NextReleaseStandingWords({
         </Text>
       )}
       {chip === undefined ? null : <Chip>{chip}</Chip>}
+    </span>
+  );
+}
+
+/** A change a release carries, by its `#N` in Merged's ink: how every release surface leads with it. */
+export function ReleaseChangeChip({ number }: { readonly number: number }) {
+  return (
+    <Chip form="change" ink={{ stop: PLACE_STOP.stage }}>
+      {WORK_CARD_WORDS.number(number)}
+    </Chip>
+  );
+}
+
+/** At most this many changes stand with their titles beside the label; more stand by `#N` alone. */
+const CARRIES_TITLED = 2;
+
+/**
+ * What the first release carries, beside its label in the line it stands in: each change by its
+ * `#N` (`ReleaseChangeChip`), with its title where the line has room (a few changes, and a line
+ * wide enough), and a commit no change landed by its subject. Before the first release there is
+ * no Live to say what it holds against, so it says what goes out.
+ */
+export function NextReleaseCarries({
+  rows,
+}: {
+  readonly rows: ReadonlyArray<{
+    readonly key: string;
+    readonly title: string;
+    readonly change: { readonly number: number } | undefined;
+  }>;
+}) {
+  if (rows.length === 0) return null;
+  const titled = rows.length <= CARRIES_TITLED;
+  return (
+    <span className="flex min-w-0 items-center gap-x-2.5" data-next-release-carries="">
+      {rows.map((row) =>
+        row.change !== undefined && !titled ? (
+          <ReleaseChangeChip key={row.key} number={row.change.number} />
+        ) : (
+          <span className="flex min-w-0 items-center gap-1.5" key={row.key}>
+            {row.change === undefined ? null : <ReleaseChangeChip number={row.change.number} />}
+            <span
+              className={cn(
+                "min-w-0 truncate text-muted-foreground",
+                row.change !== undefined && "@max-md/place:hidden",
+              )}
+            >
+              {row.title}
+            </span>
+          </span>
+        ),
+      )}
     </span>
   );
 }
