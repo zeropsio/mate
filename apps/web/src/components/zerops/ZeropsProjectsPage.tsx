@@ -2082,11 +2082,7 @@ export function ZeropsProjectsContent({
         }}
         cardPlaces={overview.cardPlaces}
         renderHistory={overview.renderHistory}
-        productionOffer={({ group }) =>
-          groupIsEmpty(group)
-            ? NO_PRODUCTION_OFFER
-            : (environmentsOf(group)?.production ?? NO_PRODUCTION_OFFER)
-        }
+        productionOffer={({ group }) => environmentsOf(group)?.production ?? NO_PRODUCTION_OFFER}
         stageDevstage={(entry) => environmentsOf(entry.group)?.devstages[0]?.line}
         // A stage being added says how far it has got on its card's Stage line, where it stands.
         stageSettingUp={({ group }) => stageSetups.get(group.groupId)}
