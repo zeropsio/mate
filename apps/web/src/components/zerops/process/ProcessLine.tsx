@@ -543,6 +543,16 @@ function LineStep({
             )}
             <StepRemark remark={item.remark} />
             {beside}
+            {/* The parts a step makes wrap with its words, never beside them: the end column
+                never wraps, so a long list there squeezed the words under it and widened the
+                sheet past its edge. */}
+            {item.parts === undefined ? null : (
+              <span className="flex flex-wrap items-center gap-1">
+                {item.parts.map((part) => (
+                  <Badge key={part}>{part}</Badge>
+                ))}
+              </span>
+            )}
           </span>
           {item.meter === undefined &&
           item.figure === undefined &&
@@ -553,13 +563,6 @@ function LineStep({
             <span className={LINE_END}>
               {item.meter === undefined ? null : (
                 <span>{`${String(item.meter.done)}/${String(item.meter.total)}`}</span>
-              )}
-              {item.parts === undefined ? null : (
-                <span className="flex items-center gap-1">
-                  {item.parts.map((part) => (
-                    <Badge key={part}>{part}</Badge>
-                  ))}
-                </span>
               )}
               {item.figure === undefined ? null : <Text variant="code">{item.figure}</Text>}
               {item.since === undefined ? null : <StepClock since={item.since} />}

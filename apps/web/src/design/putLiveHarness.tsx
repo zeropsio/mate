@@ -57,9 +57,20 @@ const SHEET = params.get("sheet");
 const RECIPE_READING = params.get("recipe") === "loading";
 const BUSY = params.get("busy") === "1";
 
-/** An invented production tier, highly available as recipes write it. */
+/** An invented production tier, highly available as recipes write it, with a part of each kind. */
 const TIER = [
   "services:",
+  "  - hostname: cache",
+  "    type: valkey@7.2",
+  "    mode: HA",
+  "  - hostname: db",
+  "    type: postgresql@18",
+  "    mode: HA",
+  "  - hostname: queue",
+  "    type: nats@2.12",
+  "    mode: HA",
+  "  - hostname: storage",
+  "    type: object-storage",
   "  - hostname: app",
   "    type: nodejs@24",
   "    buildFromGit: https://hq.example.test/git/o-1/g-1/app.git",
