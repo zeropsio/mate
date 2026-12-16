@@ -36,7 +36,6 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { changesLeftIn, type ZeropsTimelineEntry } from "@t3tools/client-runtime/zerops/model";
 import type { ChangeLink, HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { ReleaseHistory } from "@t3tools/shared/hqRelease";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
@@ -289,10 +288,7 @@ export function useZeropsConversationChangeNotices(
     if (projectId === undefined || readerId === undefined || messages.length === 0) return [];
     const mentioned = conversationChanges(messages, hqAddress, left, byNumber);
     return (changes ?? []).flatMap((change) =>
-      change.mateProjectId === projectId &&
-      !change.repos.some(({ repo }) => repo === RECIPE_REPO) &&
-      change.comments > 0 &&
-      mentioned.has(change.number)
+      change.mateProjectId === projectId && change.comments > 0 && mentioned.has(change.number)
         ? [{ appId: change.appId, number: change.number }]
         : [],
     );
