@@ -367,6 +367,31 @@ export interface ReleaseSheetOffers {
   readonly reviewAgain: boolean;
 }
 
+/**
+ * A stopped release's press where the reader may go on: the review HQ offers this reader next,
+ * the Merged gate's `next` that the app bar and Needs you name too, said `Review vX` where it
+ * carries what the stopped one did not (`offersMoreThan`) and `Release again` where it is the same;
+ * `Release again` for the reader who pressed it, whatever is offered. None while it has not
+ * stopped, or where nothing is offered to a reader who did not press it.
+ */
+export function stoppedPressOf(input: {
+  readonly outcome: ReleaseOutcome["kind"];
+  /** The reader pressed the release that stopped. */
+  readonly theirs: boolean;
+  /** The release HQ offers this reader next, and whether it carries more than the stopped one. */
+  readonly next: { readonly tag: string; readonly more: boolean } | undefined;
+}):
+  | { readonly kind: "review-next"; readonly tag: string }
+  | { readonly kind: "release-again" }
+  | undefined {
+  const stopped =
+    input.outcome === "failed" || input.outcome === "stalled" || input.outcome === "superseded";
+  if (!stopped || (!input.theirs && input.next === undefined)) return undefined;
+  return input.next?.more === true
+    ? { kind: "review-next", tag: input.next.tag }
+    : { kind: "release-again" };
+}
+
 export function releaseSheetOffers(input: {
   readonly kind: "release" | "rollback";
   readonly outcome: ReleaseOutcome["kind"];

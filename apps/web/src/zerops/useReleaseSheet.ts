@@ -1002,12 +1002,15 @@ export function useReleaseSheetData({
         : { projectId: productionProject, target };
     },
     expected: releaseAnswer?.carries?.length,
-    // A stopped release whose offer now carries more than it did: its press reviews that one.
-    reviewNext:
-      offered &&
-      follows.tagged !== undefined &&
-      offersMoreThan(follows.tagged.entries, flow.release.entries)
-        ? suggestion
+    // The release offered next, as the Merged gate names it; a stopped sheet's press reviews it.
+    next:
+      offered && suggestion != null
+        ? {
+            tag: suggestion,
+            more:
+              follows.tagged !== undefined &&
+              offersMoreThan(follows.tagged.entries, flow.release.entries),
+          }
         : undefined,
     onReviewNew: () => {
       setPress({ kind: "idle" });

@@ -91,6 +91,7 @@ import {
   releaseProcessOf,
   RELEASE_SHEET_WORDS,
   releaseSheetOffers,
+  stoppedPressOf,
   releaseStopReason,
   valuesAdded,
   valuesHoldWords,
@@ -390,10 +391,10 @@ export interface ReleaseReviewViewProps {
   /** Back to the offer, after a release that stopped: the next version's review. */
   readonly onReviewNew?: (() => void) | undefined;
   /**
-   * The version a stopped release's press reviews instead of releasing it again, where the offer
-   * now carries more than the stopped release did (`offersMoreThan`).
+   * The release HQ offers this reader next, where it does (the Merged gate's `next`), and whether
+   * it carries more than this stopped one did (`offersMoreThan`): its press (`stoppedPressOf`).
    */
-  readonly reviewNext?: string | undefined;
+  readonly next?: { readonly tag: string; readonly more: boolean } | undefined;
   readonly git?: ReleaseSheetGit;
   /** HQ has not said what the release carries: its rows hold their places. */
   readonly changesPending?: boolean | undefined;
@@ -1204,6 +1205,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     outcome.kind === "failed" || outcome.kind === "stalled" || outcome.kind === "superseded";
   // A release the reader pressed that stopped is theirs to take on: its failed step is their step.
   const theirsStopped = stops && presser !== undefined && presser.id === reader.person.id;
+  const goOn = stoppedPressOf({ outcome: outcome.kind, theirs: theirsStopped, next: props.next });
   const renewal = props.keyRenewal?.run ?? NOT_RENEWING;
   const onRenew = props.keyRenewal?.onRenew;
   const fixProblem = (stoppedAt: StoppedStep | undefined): ReleaseSheetFix =>
@@ -1217,13 +1219,13 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       ? model.primary === undefined
         ? []
         : [{ act: "release", label: model.primary.label, tip: model.consequence, look: "primary" }]
-      : theirsStopped || (stops && props.reviewNext !== undefined)
+      : goOn !== undefined
         ? [
             {
               act: "release-again",
-              ...(props.reviewNext === undefined
-                ? PROCESS_PRESS.releaseAgain
-                : PROCESS_PRESS.reviewNext(props.reviewNext)),
+              ...(goOn.kind === "review-next"
+                ? PROCESS_PRESS.reviewNext(goOn.tag)
+                : PROCESS_PRESS.releaseAgain),
               look: "primary",
             },
             ...(theirsStopped

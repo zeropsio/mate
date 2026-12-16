@@ -19,6 +19,7 @@ import {
   releaseProcessOf,
   releaseSheetOffers,
   releaseStopReason,
+  stoppedPressOf,
   valuesAdded,
 } from "~/zerops/releaseSheet.logic";
 import { RollbackReviewView } from "./ZeropsReleaseReview.tsx";
@@ -404,5 +405,35 @@ it("RV-VALUES-ADDED: A release under way says under its first step the values th
   const named = first?.kind === "step" ? (first.note ?? []) : [];
   expect(named.flatMap((word) => (typeof word === "string" ? [] : [word.code]))).toEqual([
     "AUTH_SECRET",
+  ]);
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |   if (!stopped || (!input.theirs && input.next === undefined)) return undefined; →   if (!stopped || !input.theirs) return undefined;
+it("RV-STOPPED-PRESS: A stopped release offers its press wherever HQ offers the reader the next release, the one the app bar names, Review vX where it carries more than the stopped one and Release again where it is the same, and Release again to the reader who pressed it whatever is offered; a release not stopped, or nothing offered to another reader, offers none; breaks: the app bar says v0.1.2 waits for your review and its failed pill opens a sheet with no press", () => {
+  const more = { tag: "v0.1.2", more: true };
+  const same = { tag: "v0.1.2", more: false };
+  const press = (
+    outcome: Parameters<typeof stoppedPressOf>[0]["outcome"],
+    theirs: boolean,
+    next: typeof more | undefined,
+  ) => stoppedPressOf({ outcome, theirs, next })?.kind;
+  expect([
+    press("failed", false, more),
+    press("failed", false, same),
+    press("failed", true, undefined),
+    press("stalled", true, more),
+    press("superseded", false, same),
+    press("failed", false, undefined),
+    press("offered", true, more),
+    press("released", false, more),
+  ]).toEqual([
+    "review-next",
+    "release-again",
+    "release-again",
+    "review-next",
+    "release-again",
+    undefined,
+    undefined,
+    undefined,
   ]);
 });
