@@ -103,9 +103,20 @@ export interface ChangeCardRun {
 }
 
 /** A stop's tooltip: what the phase is, where the work is, what happens and what it means. */
+/** Where a stop stands against the work: passed, the one it stands at, or ahead, not reached. */
+export type PhaseStanding = "passed" | "here" | "ahead";
+
+/** Where `stop` stands against `at`, the stop the work stands at (-1: before anyone has it). */
+export function phaseStanding(stop: PathStop, at: PathStop | -1): PhaseStanding {
+  return stop < at ? "passed" : stop === at ? "here" : "ahead";
+}
+
 export interface PhaseTip {
   readonly stop: PathStop;
   readonly name: string;
+  /** Where it stands against the work: its mark and its words say the same (`phaseStanding`). */
+  readonly standing: PhaseStanding;
+  /** What the stop is for the work, in the tense its standing gives: done, now, or still to come. */
   readonly head: string;
   /** The places the work passes, the one it stands in at this stop. */
   readonly places: ReadonlyArray<string>;
@@ -324,10 +335,14 @@ const placesOf = (number: number | undefined): ReadonlyArray<string> => [
   PLACE_WORDS.production,
 ];
 
-/** Each stop's tooltip, the press that brings the work there named against where it stands. */
-function phaseTips(
+/**
+ * Each stop's tooltip, the press that brings the work there named against where it stands, its
+ * words in the tense of its standing: a stop the work passed says what was done, the one it stands
+ * at what holds now, one ahead what will happen and on what it waits, never as if it were done.
+ */
+export function phaseTips(
   process: WorkProcess,
-  at: PathStop,
+  at: PathStop | -1,
   facts: ChangeCardFacts,
   presses: ReadonlyArray<ChangeCardPress>,
 ): ReadonlyArray<PhaseTip> {
@@ -340,58 +355,96 @@ function phaseTips(
     const press = presses.find((candidate) => candidate.toward === stop);
     return press === undefined ? undefined : `${press.label} takes ${n} here.`;
   };
-  const foot = (stop: PathStop, otherwise: string): string =>
-    stop < at
-      ? `${n} has passed this stop.`
-      : stop === at
-        ? `${n} stands here now.`
-        : (bringer(stop) ?? otherwise);
+  const tip = (
+    stop: PathStop,
+    words: Record<PhaseStanding, { readonly head: string; readonly means: string }>,
+    happens: string,
+    otherwise: string,
+  ): PhaseTip => {
+    const standing = phaseStanding(stop, at);
+    return {
+      stop,
+      name: STOP_WORDS[stop],
+      standing,
+      ...words[standing],
+      places,
+      place: stop,
+      happens,
+      foot:
+        standing === "passed"
+          ? `${n} has passed this stop.`
+          : standing === "here"
+            ? `${n} stands here now.`
+            : (bringer(stop) ?? otherwise),
+    };
+  };
+  const draftMeans = `Only people in ${facts.app} see it. Ask for a change and ${mate} makes a new version.`;
+  const checkMeans = `Nothing changes for your users. If the check fails, the card says why and ${mate} can fix it.`;
+  const mergedMeans = "Your users see nothing yet. It goes out with the next version you put live.";
+  // Whether it has a Production is not known before its Draft: the tip says only what holds.
+  const liveMeans =
+    facts.production === false
+      ? `${facts.app} has no Production yet: it is set up the first time you put it live.`
+      : `It goes out with the next version of ${facts.app} you put live.`;
   return [
-    {
-      stop: 0,
-      name: STOP_WORDS[0],
-      head: `${Mate} builds it on its Draft.`,
-      places,
-      place: 0,
-      happens: `${Mate} writes the code and runs it on its Draft, where you try every version.`,
-      means: `Only people in ${facts.app} see it. Ask for a change and ${mate} makes a new version.`,
-      foot: foot(0, `${n} stands here while ${mate} builds it.`),
-    },
-    {
-      stop: 1,
-      name: STOP_WORDS[1],
-      head: "The version you accepted is checked.",
-      places,
-      place: 1,
-      happens:
-        "Accept takes this exact version and builds it on a Preview of its own, as Production would.",
-      means: `Nothing changes for your users. If the check fails, the card says why and ${mate} can fix it.`,
-      foot: foot(1, "Accept takes it here."),
-    },
-    {
-      stop: 2,
-      name: STOP_WORDS[2],
-      head: "It is added to the code.",
-      places,
-      place: 2,
-      happens: `Merge adds ${n} to main, the code every next version of ${facts.app} is built from.`,
-      means: "Your users see nothing yet. It goes out with the next version you put live.",
-      foot: foot(2, "Someone who may merge takes it here."),
-    },
-    {
-      stop: 3,
-      name: STOP_WORDS[3],
-      head: "Your users have it.",
-      places,
-      place: 3,
-      happens: `Putting a version live builds main on Production, at ${facts.app}'s own address.`,
-      // Whether it has a Production is not known before its Draft: the tip says only what holds.
-      means:
-        facts.production === false
-          ? `${facts.app} has no Production yet: it is set up the first time you put it live.`
-          : `It goes out with the next version of ${facts.app} you put live.`,
-      foot: foot(3, "Putting a version live takes it here, once it is merged."),
-    },
+    tip(
+      0,
+      {
+        passed: { head: `${Mate} built it on its Draft.`, means: draftMeans },
+        here: { head: `${Mate} builds it on its Draft.`, means: draftMeans },
+        ahead: { head: `${Mate} builds it on its Draft once it starts.`, means: draftMeans },
+      },
+      `${Mate} writes the code and runs it on its Draft, where you try every version.`,
+      `${n} stands here while ${mate} builds it.`,
+    ),
+    tip(
+      1,
+      {
+        passed: { head: "The version you accepted was checked.", means: checkMeans },
+        here: { head: "The version you accepted is checked.", means: checkMeans },
+        ahead: { head: "Checked once you accept a version.", means: checkMeans },
+      },
+      "Accept takes this exact version and builds it on a Preview of its own, as Production would.",
+      "Accept takes it here.",
+    ),
+    tip(
+      2,
+      {
+        passed: {
+          head: "It was added to the code.",
+          means: `It went out to your users in a version of ${facts.app}.`,
+        },
+        here: { head: "It is added to the code.", means: mergedMeans },
+        ahead: { head: "Added to the code once it is merged.", means: mergedMeans },
+      },
+      `Merge adds ${n} to main, the code every next version of ${facts.app} is built from.`,
+      "Someone who may merge takes it here.",
+    ),
+    tip(
+      3,
+      {
+        // The last stop: nothing passes it.
+        passed: {
+          head: "Your users have it.",
+          means: `It is in the version of ${facts.app} your users run.`,
+        },
+        here: {
+          head: "Your users have it.",
+          means: `It is in the version of ${facts.app} your users run.`,
+        },
+        ahead: {
+          head:
+            facts.production === false
+              ? `Goes live once ${facts.app} has a Production.`
+              : "Goes live with the next release.",
+          means: liveMeans,
+        },
+      },
+      `Putting a version live builds main on Production, at ${facts.app}'s own address.`,
+      phaseStanding(2, at) === "ahead"
+        ? "Putting a version live takes it here, once it is merged."
+        : "Putting a version live takes it here.",
+    ),
   ];
 }
 

@@ -28,7 +28,7 @@ import {
   type WorkChangeRecord,
   previewCheck,
 } from "./workCard.ts";
-import { CHANGE_CARD_WORDS, changeCard } from "./changeCard.ts";
+import { CHANGE_CARD_WORDS, changeCard, phaseTips } from "./changeCard.ts";
 import { draftlessName } from "./workTitle.ts";
 import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
 import { changeWorkStep } from "./workStep.ts";
@@ -1782,4 +1782,15 @@ it("WSA-REVIEW-OPEN: A change GitHub's reviewer asked changes of draws Open the 
     "C6b",
     [["open-review", url]],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   return stop < at ? "passed" : stop === at ? "here" : "ahead"; →   return stop <= at ? "passed" : stop === at ? "here" : "ahead";
+it("WSA-STEP-TIP: Each stop's tip stands as its stop does, passed, the one the work stands at, or ahead, and a stop not reached says what it waits for, never what is done; breaks: a merged card's Live tip says your users have it before any release carried it", () => {
+  const facts = { number: 9, app: "web", production: true };
+  const merged = phaseTips(draft, 2, facts, []);
+  const live = phaseTips(draft, 3, facts, []);
+  expect(merged.map(({ standing }) => standing)).toEqual(["passed", "passed", "here", "ahead"]);
+  expect(live.map(({ standing }) => standing)).toEqual(["passed", "passed", "passed", "here"]);
+  // Not reached, Live says what it waits for; reached, what holds.
+  expect(merged[3]?.head).not.toBe(live[3]?.head);
 });

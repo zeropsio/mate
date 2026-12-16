@@ -35,6 +35,7 @@ import {
   type ChangeCardWords,
   type PathStop,
   type PhaseTip,
+  phaseTips,
 } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type {
   ProcessAct,
@@ -1268,6 +1269,28 @@ const BAND =
 /** A passed stop's glyph: the full circle, done. */
 const DONE_STOP = 3;
 
+interface StopMark {
+  readonly stop: StopIndex;
+  readonly tone: StopGlyphTone;
+  readonly waits: boolean;
+}
+
+/**
+ * A stop's mark from where it stands (`PhaseTip.standing`), the one its path and its tooltip wear:
+ * passed, the full circle, quiet; the one it stands at, its own glyph in the work's ink with the
+ * reader's mark where it waits on them; ahead, the open ring.
+ */
+function stopMark(tip: PhaseTip, tone: ChangeCardModel["tone"], waits: boolean): StopMark {
+  switch (tip.standing) {
+    case "passed":
+      return { stop: DONE_STOP, tone: "muted", waits: false };
+    case "here":
+      return { stop: (tip.stop + 1) as StopIndex, tone: glyphTone(tone), waits };
+    case "ahead":
+      return { stop: 0, tone: "muted", waits: false };
+  }
+}
+
 /** Where a stop stands in the band of a press's move. */
 type BandPart = "start" | "mid" | "end" | "both";
 
@@ -1301,8 +1324,9 @@ function PathStopMark({
 }) {
   const i = tip.stop;
   const glyph = size === "sheet" ? "md" : "sm";
-  const ahead = i > at;
+  const ahead = tip.standing === "ahead";
   const lit = band === undefined ? undefined : "";
+  const mark = stopMark(tip, tone, waits);
   return (
     <Tooltip onOpenChange={onOpenChange} open={open}>
       <TooltipTrigger
@@ -1327,13 +1351,7 @@ function PathStopMark({
               )}
               data-lit={lit}
             >
-              <StopGlyph
-                label={tip.name}
-                size={glyph}
-                stop={(ahead ? 0 : i === at ? i + 1 : DONE_STOP) as StopIndex}
-                tone={i === at ? glyphTone(tone) : "muted"}
-                waits={i === at && waits}
-              />
+              <StopGlyph label={tip.name} size={glyph} {...mark} />
             </span>
             {ahead ? (
               <span
@@ -1363,7 +1381,7 @@ function PathStopMark({
         </span>
       </TooltipTrigger>
       <TooltipPopup align="center" side="bottom" variant="rich">
-        <PhaseTipBody tip={tip} />
+        <PhaseTipBody mark={mark} tip={tip} />
       </TooltipPopup>
     </Tooltip>
   );
@@ -1527,24 +1545,29 @@ export function WorkPath({
     [app],
   );
   const model = useChangeCard(process, reader, facts);
+  // Its tips stand against where the task stands, as its stops do: no press, no step.
+  const tips = useMemo(() => phaseTips(process, at ?? -1, facts, []), [at, facts, process]);
   return (
     <Path
       at={at}
       pulse={pulse}
       size="sheet"
-      tips={model.tips}
+      tips={tips}
       tone={failed ? "failed" : model.tone}
       waits={waits}
     />
   );
 }
 
-/** A stop's phase: what it is, where the work is, what happens there and what it means. */
-function PhaseTipBody({ tip }: { readonly tip: PhaseTip }) {
+/**
+ * A stop's phase: what it is, where the work is, what happens there and what it means. Its mark is
+ * the stop's own on the path (`stopMark`): a stop not reached never wears a done one.
+ */
+function PhaseTipBody({ tip, mark }: { readonly tip: PhaseTip; readonly mark: StopMark }) {
   return (
     <div className="grid w-[300px] max-w-full gap-3 px-1.5 py-2">
       <div className="flex items-center gap-2.5">
-        <StopGlyph label={tip.name} size="lg" stop={(tip.stop + 1) as StopIndex} />
+        <StopGlyph label={tip.name} size="lg" {...mark} />
         <div className="grid">
           <Text variant="heading">{tip.name}</Text>
           <Text variant="note">{tip.head}</Text>
