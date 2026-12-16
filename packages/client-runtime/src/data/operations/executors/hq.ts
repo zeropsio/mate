@@ -313,17 +313,15 @@ function changePress(
   intent: ChangePressIntent,
 ): Effect.Effect<OperationReceipt, SubmissionFault> {
   const { kind, link } = intent;
-  const press = <Answer>(call: () => Promise<Answer>) =>
-    Effect.tryPromise({ try: call, catch: (cause) => faultOf(cause, true) });
   const handle = changeHandle(link);
   const result = <Answer extends OperationResult & Partial<HqWriteCommit>>(
     call: () => Promise<Answer>,
   ): Effect.Effect<OperationReceipt, SubmissionFault> =>
-    Effect.map(press(call), ({ committed, ...answer }) =>
+    Effect.map(write(call), ({ committed, ...answer }) =>
       answered(requestId, handle, answer as OperationResult, committed),
     );
   const committedOnly = (call: () => Promise<Partial<HqWriteCommit> | void>) =>
-    Effect.map(press(call), (answer) => answered(requestId, handle, undefined, answer?.committed));
+    Effect.map(write(call), (answer) => answered(requestId, handle, undefined, answer?.committed));
   // Only the reviewed request and the operation's identity cross the HQ boundary.
   switch (kind) {
     case "accept-revision":
@@ -361,7 +359,7 @@ function changePress(
       );
     case "merge-reviewed-change":
       return Effect.map(
-        press(() =>
+        write(() =>
           api.mergeReviewedChange(
             link,
             "expectedVersion" in intent
