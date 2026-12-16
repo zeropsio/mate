@@ -7,6 +7,7 @@ import {
   productionReleaseOf,
   productionRowsOf,
   productionSlotOf,
+  putLiveCause,
   putLiveOf,
   putLiveSheetOf,
   nextReleaseDoor,
@@ -294,6 +295,21 @@ it("MN-PRODUCTION-ROWS: Each door draws production's own line alone where its sl
     { own: false, slot: true },
     { own: false, slot: true },
     { own: false, slot: true },
+  ]);
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |   operationFailureWords(failure, !placed); →   operationFailureWords(failure);
+it("MN-PUT-LIVE-PLACED-CAUSE: A Put it live that stopped at its deploy token after production was placed says which tokens to delete and never to start it again, which HQ would refuse; before placement it says to start it again; breaks: the sheet tells the reader to start it again beside 'carry on from its row', and the second start is refused production_exists", () => {
+  const minted = {
+    step: "key",
+    code: "deploy_token_mint_failed",
+    at: "2026-12-16T10:00:00.000Z",
+    origin: "hq",
+    tokenId: "T9",
+  };
+  expect([putLiveCause(minted, true), putLiveCause(minted, false)]).toEqual([
+    "HQ lost Zerops' answer about the new deploy token, and Zerops lists none. Delete token T9 in Platform.",
+    "HQ lost Zerops' answer about the new deploy token, and Zerops lists none. Delete token T9 in Platform, then start it again.",
   ]);
 });
 

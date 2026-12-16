@@ -27,7 +27,7 @@ it("PJ128: A stopped operation reads by who stopped it: Zerops' refusal as Zerop
     failure("zerops", "several_containers", null),
     failure("zerops_process", "several_containers"),
     failure("hq", "several_containers"),
-  ].map(operationFailureWords);
+  ].map((each) => operationFailureWords(each));
   expect(new Set(byOrigin).size).toBe(3);
 
   const refused = operationFailureWords(failure("zerops", "v1", "the project limit is reached"));

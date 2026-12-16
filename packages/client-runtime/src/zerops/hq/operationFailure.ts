@@ -238,9 +238,10 @@ const HQ_STOPPED = new Map<string, string>([
 /**
  * The failure in words, one form per origin: Zerops' refusal with Zerops' own sentence as sent (its
  * code where it gave none), a failed Zerops process and HQ's own stop each as their sentence, and a
- * code or origin this build does not know as the code.
+ * code or origin this build does not know as the code. A deploy-token stop says to start it again
+ * unless nothing can (`startsAgain`: false), as where the operation already placed what it made.
  */
-export function operationFailureWords(failure: HqOperationFailure): string {
+export function operationFailureWords(failure: HqOperationFailure, startsAgain = true): string {
   if (failure.origin === "zerops" && failure.code === OBSERVATION_REFUSED)
     return "Zerops would not let HQ check how this went, so its result may still change.";
   if (failure.origin === "zerops")
@@ -253,7 +254,8 @@ export function operationFailureWords(failure: HqOperationFailure): string {
     const deployTokenWords = DEPLOY_TOKEN_STOPPED.get(failure.code);
     const words =
       deployTokenWords ?? HQ_STOPPED.get(failure.code) ?? `HQ stopped it: ${failure.code}`;
-    const restart = deployTokenWords !== undefined && failure.code !== TOKEN_DELETE_REFUSED;
+    const restart =
+      startsAgain && deployTokenWords !== undefined && failure.code !== TOKEN_DELETE_REFUSED;
     const ids = deployTokenIds(failure);
     if (ids.length > 0) {
       const token = oneOrMany(ids.length, "token", "tokens");

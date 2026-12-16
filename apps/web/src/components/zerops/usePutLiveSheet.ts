@@ -330,7 +330,7 @@ export function usePutLiveSheet(groupId: string) {
     waitsOnReader: view.press?.act === "review" || view.press?.act === "continue",
     setup:
       failure !== undefined
-        ? { state: "failed", cause: putLiveCause(failure) }
+        ? { state: "failed", cause: putLiveCause(failure, placed) }
         : standing.kind === "going" && !standing.releasing
           ? { state: "now", since: standing.startedAt }
           : view.at === "running" && standing.kind !== "going"
