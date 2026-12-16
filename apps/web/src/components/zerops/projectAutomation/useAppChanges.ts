@@ -1,15 +1,14 @@
-import type { NeedsYouItem } from "@t3tools/client-runtime/data";
+import type { HqAppDetailRead, NeedsYouItem } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
-import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
 import { flowChange } from "@t3tools/client-runtime/zerops";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import {
   appChangeFolds,
+  type ChangeFold,
   draftMarks,
   type DraftMark,
 } from "@t3tools/client-runtime/data/projections/work";
 import type { BoardHistory } from "@t3tools/client-runtime/data/projections/project";
-import type { ChangeFold } from "@t3tools/client-runtime/data/projections/work";
 import { Atom } from "effect/reactivity";
 import { useProjection } from "~/zerops/accountData";
 import { NO_MATE_ROWS, rowName } from "~/zerops/mateRowFallback";

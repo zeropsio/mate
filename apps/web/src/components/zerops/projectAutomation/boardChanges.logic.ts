@@ -21,8 +21,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { changeByline, type ChangeByline } from "@t3tools/client-runtime/zerops/work/changeByline";
-import type { DraftMark } from "@t3tools/client-runtime/data/projections/work";
-import type { ChangeFold } from "@t3tools/client-runtime/data/projections/work";
+import type { ChangeFold, DraftMark } from "@t3tools/client-runtime/data/projections/work";
 import type { ProcessWho } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
