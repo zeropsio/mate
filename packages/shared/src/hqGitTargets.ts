@@ -46,6 +46,7 @@ export const HqRemoteRefusalReason = openLiterals([
   "creation_not_granted",
   "creation_refused",
   "archived",
+  "repository_without_id",
 ]);
 export type HqRemoteRefusalReason = typeof HqRemoteRefusalReason.Type;
 type KnownRemoteRefusalReason = Exclude<HqRemoteRefusalReason, UnknownWord>;
@@ -138,6 +139,8 @@ const REMOTE_WORDS: Record<KnownRemoteRefusalReason, string> = {
   creation_refused: "GitHub refused to create the repository. Try again, or create it on GitHub.",
   archived:
     "This repository is archived on GitHub, so Mate can't push there. Unarchive it on GitHub, then connect it.",
+  repository_without_id:
+    "GitHub named this repository without its id, so HQ can't tell which repository it is. Try again in a moment.",
 };
 
 /** The same explanation reaches HTTP clients and internal Git consumers. */
