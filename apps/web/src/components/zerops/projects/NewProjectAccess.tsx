@@ -6,7 +6,7 @@
  * A pure view like `ProjectAccessChips`: the draft (`ProjectAccessDraft`) keeps every choice.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
-import { PlusIcon, SearchIcon, XIcon } from "lucide-react";
+import { PlusIcon, SearchIcon, UsersIcon, XIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
 import { Button } from "../../ui/button";
@@ -35,6 +35,7 @@ import { Text } from "~/components/ui/text";
 export function NewProjectAccess({
   label,
   addLabel = "Add people to this project",
+  marked = false,
   summary,
   view,
   onChoose,
@@ -43,6 +44,8 @@ export function NewProjectAccess({
   readonly label: string;
   /** What *Add people* says: to this project, or to this Mate. */
   readonly addLabel?: string;
+  /** Its title led by a mark, as the sections beside it are. */
+  readonly marked?: boolean;
   /** Who can open it, in words; `null` while the people are still read. */
   readonly summary: { readonly line: string; readonly changes: string | null } | null;
   readonly view: ProjectPeopleView;
@@ -69,6 +72,7 @@ export function NewProjectAccess({
             </span>
           )
         }
+        mark={marked ? <UsersIcon aria-hidden className="size-4" /> : undefined}
         title={label}
       />
       {/* The press, or the Add people card, over the people, 24 px apart. */}

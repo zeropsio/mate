@@ -736,8 +736,8 @@ export function ProjectAccessDraft({
   readonly label: string;
   /** `fold`: one line opening the chips (a creation dialog); `page`: the New project page's
    * section, its people listed and *Add people* in place (`NewProjectAccess`); `line`: that section shut, how
-   * many it reaches (`draftReach`). */
-  readonly look?: "fold" | "page" | "line";
+   * many it reaches (`draftReach`); `settings`: that section under its mark, with no line. */
+  readonly look?: "fold" | "page" | "settings" | "line";
   /** The page look's *Add people* words (`NewProjectAccess`). */
   readonly addLabel?: string;
 }) {
@@ -789,14 +789,15 @@ export function ProjectAccessDraft({
   // Said in one line, the chips opened only to change it (`AccessDraftFold`); drawn open only
   // while the people are still read or unreadable.
   const summary = draftSummary({ view, organization, prefill, list });
-  if (look === "page")
+  if (look === "page" || look === "settings")
     return (
       <NewProjectAccess
         {...(addLabel === undefined ? {} : { addLabel })}
         label={label}
         onAdd={add}
         onChoose={choose}
-        summary={summary}
+        marked={look === "settings"}
+        summary={look === "settings" ? null : summary}
         view={view}
       />
     );

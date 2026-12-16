@@ -1,17 +1,9 @@
 /**
- * New project, as a page in the main column beside the menu (`/zerops/new`, `ZeropsNewProjectRoute`),
- * in two steps (the owner, 2026-11-23: "make the UI minimal"):
+ * The New project form's parts: the project's name, its region and people, and its first Mate, drawn
+ * by `NewProjectStage` as the page beside the menu (`/zerops/new`) and as an account's first run.
  *
- * 1. The project: what the person wants to build, its name, and *Start a project*. Folded under
- *    *Advanced options*, who can open it and the region it runs in, as tiles with this browser's
- *    latency to each, only where the account has more than one.
- * 2. Its first Mate: its face large, its name under it, *Shuffle* for another name, and *Change
- *    style*, which opens the face's colours and shapes as a ring around it (`MateFaceRing`).
- *    *Add <name> to your project* creates both; *Back to project options* returns to the first step,
- *    which keeps what was typed and chosen.
- *
- * Every choice has its default, so a name and two presses start a project. A name that will not do,
- * or what Create waits on, is said under the button; Zerops' project limit under that. Create hands
+ * Every choice has its default, so a name and a press start a project. A name that will not do, or
+ * what Create waits on, is said under the button; Zerops' project limit under that. Create hands
  * over at once; the person lands on the first Mate's own view.
  */
 import type { LocationChoice, ProjectNameCheck } from "@t3tools/client-runtime/data";
@@ -20,14 +12,12 @@ import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess"
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import {
-  CheckIcon,
-  ChevronDownIcon,
+  ChevronUpIcon,
   InfoIcon,
   MapPinIcon,
-  PencilIcon,
-  DicesIcon,
   ServerIcon,
   Settings2Icon,
+  ZapIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
@@ -37,12 +27,11 @@ import type { CreateRefusalField, NewProjectAsk } from "~/zerops/newProjectBirth
 import type { ProjectNames } from "~/zerops/useProjectNames";
 
 import { Button } from "../ui/button";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { Badge } from "../ui/badge";
 import { Input } from "../ui/input";
 import { RadioCard, RadioGroup } from "../ui/radio-group";
 import { SectionHeader } from "../ui/section";
 import { Spinner } from "../ui/spinner";
-import { MateFaceRing } from "./MateFacePicker";
 import { MateNameText } from "./MateNameText";
 import { PressLine } from "./PressLine";
 import { ProjectNameProblem } from "./ProjectNameProblem";
@@ -367,9 +356,18 @@ export function NewProjectLocation({
   const { locations, locationId, onLocation, creating, retry, ended, closed } = form.input;
   if (closed !== undefined || locations.length <= 1) return null;
   const held = creating || retry !== undefined || ended !== undefined;
+  // The nearest to this browser, once every place is measured.
+  const fastest = locations.every(({ latencyMs }) => latencyMs !== undefined)
+    ? locations.toSorted((a, b) => (a.latencyMs ?? 0) - (b.latencyMs ?? 0))[0]
+    : undefined;
   return (
     <div className={cn("flex flex-col gap-4", className)} data-zerops-surface="region">
-      <SectionHeader id={REGION_LABEL} level={3} title="Where the services should run" />
+      <SectionHeader
+        id={REGION_LABEL}
+        level={3}
+        mark={<ServerIcon aria-hidden className="size-4" />}
+        title="Where your project & services should run"
+      />
       <RadioGroup
         aria-labelledby={REGION_LABEL}
         disabled={held}
@@ -382,12 +380,11 @@ export function NewProjectLocation({
       >
         {locations.map((location) => {
           const place = regionPlace(location.name);
-          // Holds its line while unmeasured, so a sample coming in moves nothing.
-          const latency = location.latencyMs === undefined ? null : `${location.latencyMs} ms`;
           return (
             <RadioCard
               align="center"
               aria-label={location.name}
+              className="relative py-5"
               key={location.id}
               title={<span className="truncate">{place.name}</span>}
               value={location.id}
@@ -398,24 +395,22 @@ export function NewProjectLocation({
                   <span className="truncate">{place.city}</span>
                 </span>
               )}
-              <span className="mt-2 block min-h-4.5 max-w-full truncate tabular-nums">
-                {latency === null ? null : `Latency: ${latency}`}
-              </span>
+              {location.id === fastest?.id ? (
+                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 rounded-full bg-background">
+                  <Badge tone="success">
+                    <ZapIcon aria-hidden />
+                    Fastest
+                  </Badge>
+                </span>
+              ) : null}
             </RadioCard>
           );
         })}
       </RadioGroup>
-      {/* Why to choose one over another. */}
-      <ul className="m-0 flex list-none flex-col gap-2 p-0 text-body leading-4.5 text-muted-foreground">
-        <li className="flex items-start gap-2">
-          <InfoIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          Pick the region closest to your users. That gives them the lowest latency.
-        </li>
-        <li className="flex items-start gap-2">
-          <InfoIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          GDPR requirements often point to EU hosting.
-        </li>
-      </ul>
+      <p className="m-0 mt-2 flex items-center justify-center gap-2 rounded-control bg-foreground/4 px-3 py-2 text-body text-muted-foreground">
+        <InfoIcon aria-hidden className="size-4 shrink-0" />
+        Selected region can't be changed later.
+      </p>
     </div>
   );
 }
@@ -516,125 +511,6 @@ export function NewProjectNameInput({
   );
 }
 
-/** The page: the project's step, then its first Mate's. */
-export function ZeropsNewProjectPage(input: NewProjectFormInput) {
-  const nameField = useRef<HTMLInputElement>(null);
-  const addMate = useRef<HTMLButtonElement>(null);
-  const form = useNewProjectForm(input, nameField);
-  const [step, setStep] = useState<"project" | "mate">("project");
-  const [styling, setStyling] = useState(false);
-  const { closed, forecast, creating } = input;
-  // What will not do is said where it is changed.
-  if (step === "mate" && (form.nameRefused !== undefined || form.peopleRefused !== undefined))
-    setStep("project");
-  const shuffle = useNewMateShuffle(form);
-  // Each step opens on what it asks, where a keyboard is at hand: the name, then the Mate's press.
-  useEffect(() => {
-    if (!window.matchMedia("(pointer: fine)").matches) return;
-    (step === "project" ? nameField : addMate).current?.focus();
-  }, [step]);
-  if (closed !== undefined)
-    return (
-      <NewProjectPageFrame>
-        <NewProjectHeading>What do you want to build?</NewProjectHeading>
-        <Text className="m-0 text-center" render={<p />} variant="description">
-          {closed}
-        </Text>
-      </NewProjectPageFrame>
-    );
-  if (step === "mate")
-    return (
-      <NewProjectPageFrame centered>
-        <NewProjectFormFrame
-          className="flex w-full max-w-md flex-col items-center gap-2.5"
-          form={form}
-        >
-          <MateFaceRing
-            className="my-4"
-            face={form.face}
-            onPickShape={form.pickShape}
-            onPickTint={form.pickTint}
-            open={styling}
-            size="page"
-          />
-          <NewMateHeading form={form} />
-          {/* Its two pill presses, 16 px under the name and 32 px over the press. */}
-          <NewMateTools
-            className="mt-1.5 mb-5.5"
-            form={form}
-            onStyling={setStyling}
-            shuffle={shuffle}
-            styling={styling}
-          />
-          <CreateProjectButton
-            buttonRef={addMate}
-            rolling={shuffle.rolling}
-            className="w-80"
-            form={form}
-            // By the name as typed; with none yet, the Mate it will be.
-            label={`Add ${form.botName.replace(/\s+/g, " ").trim() || "mate"} to your project`}
-            size="lg"
-          />
-          {/* Saying nothing, it gives the column's gap back. */}
-          <NewProjectLine className="text-center empty:-mt-2.5" form={form} />
-          {forecast}
-          <Button
-            className="w-80"
-            data-zerops-new-project="back"
-            disabled={creating}
-            onClick={() => {
-              setStyling(false);
-              setStep("project");
-            }}
-            size="lg"
-            type="button"
-            variant="ghost-muted"
-          >
-            Back to project options
-          </Button>
-        </NewProjectFormFrame>
-      </NewProjectPageFrame>
-    );
-  return (
-    <NewProjectPageFrame>
-      <NewProjectHeading>What do you want to build?</NewProjectHeading>
-      <form
-        className="flex w-full flex-col items-center pt-6"
-        data-zerops-surface="new-project-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          // A nameless press asks for the name, at the name; a named one goes on to the Mate.
-          if (form.name.trim().length === 0) form.press();
-          else if (form.nameRefused === undefined && form.peopleRefused === undefined)
-            setStep("mate");
-        }}
-      >
-        {/* The name and its press, 48 px each. */}
-        <div className="flex w-full flex-col gap-4">
-          <NewProjectNameInput form={form} inputRef={nameField} />
-          <Button
-            className="w-full"
-            data-zerops-new-project="start"
-            disabled={form.nameRefused !== undefined || form.peopleRefused !== undefined}
-            size="lg"
-            type="submit"
-          >
-            Start a project
-          </Button>
-          {/* What is missing, under the press; saying nothing, it gives the column's gap back. */}
-          <PressLine
-            className="text-center empty:-mt-4"
-            id={LINE}
-            refusal={form.unnamed ? NAME_YOUR_PROJECT : form.peopleRefused}
-          />
-        </div>
-        {/* *Project access & region setup*: 20 px under the press, as wide as the column. */}
-        <NewProjectSetup className="pt-5" form={form} />
-      </form>
-    </NewProjectPageFrame>
-  );
-}
-
 /** The new Mate's name as the screen's headline, editable where it stands. */
 export function NewMateHeading({
   form,
@@ -678,95 +554,7 @@ export function useNewMateShuffle(form: NewProjectForm): MateShuffle {
 }
 
 /**
- * The new Mate's two pill presses under its name: *Shuffle* rolls its name and look, *Change
- * style* opens its ring of colours and shapes (`MateFaceRing`) and confirms it. Pills, so they read
- * as tools on the Mate rather than the page's next step.
- */
-export function NewMateTools({
-  form,
-  shuffle,
-  styling,
-  onStyling,
-  className,
-}: {
-  readonly form: NewProjectForm;
-  readonly shuffle: MateShuffle;
-  /** The ring is open. */
-  readonly styling: boolean;
-  readonly onStyling: (styling: boolean) => void;
-  /** Its room in the column around it. */
-  readonly className?: string;
-}) {
-  const { creating } = form.input;
-  return (
-    <div className={cn("flex justify-center gap-1", className)}>
-      <Button
-        aria-busy={shuffle.rolling || undefined}
-        disabled={creating}
-        onClick={shuffle.roll}
-        shape="round"
-        size="sm"
-        variant="secondary"
-      >
-        <DicesIcon aria-hidden />
-        Shuffle
-      </Button>
-      <Button
-        aria-expanded={styling}
-        data-zerops-new-project="style"
-        disabled={creating}
-        shape="round"
-        size="sm"
-        variant="secondary"
-        onClick={() => {
-          onStyling(!styling);
-        }}
-      >
-        {styling ? <CheckIcon aria-hidden /> : <PencilIcon aria-hidden />}
-        {styling ? "Confirm style" : "Change style"}
-      </Button>
-    </div>
-  );
-}
-
-/**
- * *Project access & region setup*, folded under the press, as wide as the column: the region and
- * the people, 40 px apart, opening under it.
- */
-export function NewProjectSetup({
-  form,
-  className,
-}: {
-  readonly form: NewProjectForm;
-  /** Its room in the column around it. */
-  readonly className?: string;
-}) {
-  const { access, locations, closed } = form.input;
-  // With one region to run in and no access to grant, there is nothing to set up: no disclosure.
-  if (access === undefined && (closed !== undefined || locations.length <= 1)) return null;
-  return (
-    <div className={cn("self-stretch", className)} data-zerops-new-project="setup">
-      <Collapsible className="flex flex-col">
-        <CollapsibleTrigger className="inline-flex cursor-pointer items-center gap-1.5 self-center rounded-full px-4 py-2 font-medium text-body text-muted-foreground leading-4.5 outline-ring outline-offset-2 hover:text-foreground focus-visible:outline-2 ">
-          Project access & region setup
-          <ChevronDownIcon
-            aria-hidden
-            className="size-4 transition-transform duration-200 ease-out-strong in-data-panel-open:rotate-180"
-          />
-        </CollapsibleTrigger>
-        <CollapsiblePanel>
-          <div className="flex flex-col gap-10 px-px pt-2.5 pb-0.5 text-start">
-            <NewProjectLocation className="pt-6" form={form} />
-            {access === undefined ? null : access(form.setUserRoles)}
-          </div>
-        </CollapsiblePanel>
-      </Collapsible>
-    </div>
-  );
-}
-
-/**
- * The first run's setup: where the project will run and how many will reach it, in two lines, and *Manage location &
+ * Where the project will run and how many will reach it, in two lines, and *Manage location &
  * access*, which opens both in their place to change them.
  */
 export function NewProjectSetupLines({ form }: { readonly form: NewProjectForm }) {
@@ -784,15 +572,16 @@ export function NewProjectSetupLines({ form }: { readonly form: NewProjectForm }
           type="button"
           variant="ghost-muted"
         >
-          <Settings2Icon aria-hidden />
+          {open ? null : <Settings2Icon aria-hidden />}
           {open ? "Hide settings" : "Manage location & access"}
+          {open ? <ChevronUpIcon aria-hidden /> : null}
         </Button>
       </div>
       {/* One section, shut or open: the people chosen stay chosen as it shuts. */}
       <div
         className={
           open
-            ? "flex flex-col gap-10"
+            ? "flex flex-col gap-13 pt-4"
             : "flex flex-col items-center gap-0.5 text-center text-body text-muted-foreground"
         }
       >
@@ -817,40 +606,14 @@ export function NewProjectSetupLines({ form }: { readonly form: NewProjectForm }
   );
 }
 
-/**
- * New project, as a page beside the menu (the owner, 2026-11-23, to the design's measures): the
- * project's step a 480 px column whose question stands in the window's middle while folded,
- * opening its options downward, the question staying where it was; the Mate's step centred both
- * ways, scrolling once taller than the window. A scrollbar coming as the options open takes no
- * width from the column: nothing moves.
- */
-export function NewProjectPageFrame({
-  centered = false,
-  children,
-}: {
-  /** Centred in the column, both ways: the Mate's step, which does not grow. */
-  readonly centered?: boolean;
-  readonly children: ReactNode;
-}) {
+/** New project's room while the organization's choice is read back. */
+export function NewProjectPageFrame({ children }: { readonly children: ReactNode }) {
   return (
     <section
-      className={cn(
-        "scrollbar-gutter-both flex h-full min-h-0 justify-center overflow-y-auto ps-(--workspace-gutter-start) pe-(--workspace-gutter-end)",
-        centered ? "pb-0" : "pb-10",
-      )}
+      className="flex h-full min-h-0 items-center justify-center overflow-y-auto"
       data-zerops-surface="new-project"
     >
-      {/* As tall as what it holds, so the page scrolls to its end and the room under it shows. */}
-      <div
-        className={cn(
-          "flex w-full flex-col items-center",
-          centered
-            ? "my-auto max-w-176 gap-7 py-12"
-            : "mt-[max(3rem,calc(50dvh-125px))] max-w-120 gap-2.5 self-start px-2",
-        )}
-      >
-        {children}
-      </div>
+      {children}
     </section>
   );
 }

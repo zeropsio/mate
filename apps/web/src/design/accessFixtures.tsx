@@ -69,11 +69,15 @@ export function HarnessAccess({
   const view = useMemo(() => draftView({ ...DRAFT, list }), [list]);
   useEffect(() => onChange(list), [list, onChange]);
   if (folded) return draftReach(view, "Mate s.r.o.");
-  const summary = draftSummary({ view, organization: "Mate s.r.o.", prefill: [], list });
+  const summary =
+    addLabel === undefined
+      ? null
+      : draftSummary({ view, organization: "Mate s.r.o.", prefill: [], list });
   return (
     <NewProjectAccess
       {...(addLabel === undefined ? {} : { addLabel })}
       label={label}
+      marked={addLabel === undefined}
       onAdd={(picks) =>
         setList((held) =>
           picks.reduce(

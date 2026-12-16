@@ -1,7 +1,7 @@
 /**
  * *New project* — a group, and its first Mate (guide 4.1, 4.2) — as a page in the main column
- * beside the menu (`/zerops/new`). An account's first run draws the same form as its whole window
- * instead (`FirstRunScreen`), on the same reads and Create (`useNewProjectAnswer`).
+ * beside the menu (`/zerops/new`). An account's first run draws the same form after it
+ * meets the Mate (`FirstRunScreen`), on the same reads and Create (`useNewProjectAnswer`).
  *
  * ## A project is an application in HQ
  *
@@ -33,7 +33,7 @@
  * HQ accepts one Create and finishes the birth. Its pushed navigation follows the same birth id
  * even when this page missed the answer.
  */
-import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { useCanGoBack, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   locationChoices,
   organizationLocations,
@@ -86,9 +86,9 @@ import { PageStandIn } from "../RoutePending";
 import { SidebarInset } from "../ui/sidebar";
 import { ProjectAccessDraft } from "./projects/ProjectPeople";
 import { CreditForecastLine } from "./ZeropsCreditForecast";
+import { ZeropsNewProjectPage } from "./NewProjectStage";
 import {
   NewProjectPageFrame,
-  ZeropsNewProjectPage,
   type NewProjectChoice,
   type NewProjectFormInput,
 } from "./ZeropsNewProjectForm";
@@ -131,6 +131,8 @@ export function ZeropsNewProjectRoute() {
 
 function NewProjectPage() {
   const answer = useNewProjectAnswer();
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
   // Until one is chosen the root draws the choice alone: here only its read back can be awaited.
   if (answer.kind === "organization-wait")
     return (
@@ -142,7 +144,15 @@ function NewProjectPage() {
   if (answer.landed) return null;
   // Held until what it says is read, so it opens whole.
   if (!answer.opens) return <PageStandIn />;
-  return <ZeropsNewProjectPage {...answer.form} />;
+  return (
+    <ZeropsNewProjectPage
+      input={answer.form}
+      onClose={() => {
+        if (canGoBack) router.history.back();
+        else void router.navigate({ to: "/zerops" });
+      }}
+    />
+  );
 }
 
 /** What New project answers with, wherever its form is drawn. */
@@ -299,7 +309,7 @@ export function useNewProjectAnswer(): NewProjectAnswer {
           groupId={null}
           kind="mate"
           label="Who gets access to this project"
-          look={folded ? "line" : "page"}
+          look={folded ? "line" : "settings"}
           onChange={onChange}
         />
       ),
