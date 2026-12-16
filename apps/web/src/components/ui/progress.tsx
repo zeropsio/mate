@@ -7,6 +7,7 @@ import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { FailureDetails } from "./failure";
 import { Meter } from "./meter";
 import { progressClock, progressFraction, type ProgressState } from "./progress.logic";
+import { Spinner } from "./spinner";
 import { useForwardOnly } from "./useForwardOnly";
 
 export type ProgressView =
@@ -86,7 +87,7 @@ function Progress({
    * check), a short meter between its words and its clock.
    */
   readonly size?: "md" | "sm" | "inline";
-  /** `page`: the one thing on its page, its words centred over the bar, its clock at the bar's end, its bar in the page's ink. */
+  /** `page`: the one thing on its page, its mark a turning spinner; mark and bar in the page's ink. */
   readonly look?: "row" | "page" | undefined;
   /** Its state's mark before its words; none where the row stands in a list whose marks say it. */
   readonly glyph?: boolean | undefined;
@@ -150,7 +151,6 @@ function Progress({
           "flex min-w-0 items-center gap-2",
           attached ? "min-h-5 justify-center px-5" : line ? "min-h-5" : "min-h-7",
           inline && "gap-3",
-          page && "relative justify-center px-10",
         )}
       >
         <span
@@ -159,7 +159,7 @@ function Progress({
           className={cn(
             "flex shrink-0 items-center justify-center *:size-full",
             line ? "size-3.5" : "size-4",
-            state === "running" && "text-primary",
+            state === "running" && (page ? "text-foreground" : "text-primary"),
             state === "done" && "text-success",
             state === "failed" && "text-status-failed-text",
           )}
@@ -168,6 +168,8 @@ function Progress({
             <CheckIcon />
           ) : state === "failed" ? (
             <CircleAlertIcon />
+          ) : page ? (
+            <Spinner />
           ) : (
             <CircleDashedIcon />
           )}
@@ -177,7 +179,7 @@ function Progress({
           className={cn(
             "min-w-0 text-foreground",
             line ? "text-line" : page ? "text-emphasis" : "text-body",
-            inline ? "truncate" : !attached && !page && "flex-1",
+            inline ? "truncate" : !attached && "flex-1",
           )}
           data-slot="progress-words"
           role={state === "failed" ? "alert" : "status"}
@@ -189,7 +191,6 @@ function Progress({
           <span
             className={cn(
               "shrink-0 tabular-nums",
-              page && "absolute right-0",
               line ? "text-line" : "text-caption",
               clock.overrun ? "text-foreground" : "text-muted-foreground",
             )}
