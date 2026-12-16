@@ -1788,6 +1788,20 @@ export interface EngineCardWait {
 /** An engine conversation whose record has not come yet: it holds no runs. */
 const NO_CARDS: Readonly<Record<string, EngineRunCard>> = Object.freeze({});
 
+/** Each helper call's Draft left (`draftLeftByCall`), decoded once per item as the fact holds it. */
+const helperDraftsLeft = new WeakMap<Item, number | null>();
+const helperDraftLeft = (item: Extract<Item, { kind: "call" }>): number | null => {
+  const known = helperDraftsLeft.get(item);
+  if (known !== undefined) return known;
+  const [call] = collectZeropsCalls(
+    callActivities(item, () => null),
+    null,
+  );
+  const left = (call === undefined ? undefined : draftLeftByCall(call)) ?? null;
+  helperDraftsLeft.set(item, left);
+  return left;
+};
+
 /**
  * The typed runs and the active run's open calls, joined to their card. A conversation whose record
  * has not come holds none yet: its cards are empty, never missing, so a run is drawn the same way
@@ -1849,12 +1863,8 @@ export const engineRunCards: Projection<
             item.value.by.kind === "helper" &&
             item.value.tool.name.startsWith("zerops_")
           ) {
-            const [call] = collectZeropsCalls(
-              callActivities(item.value, () => null),
-              null,
-            );
-            const left = call === undefined ? undefined : draftLeftByCall(call);
-            if (left !== undefined && !(card.helpersLeft ??= []).includes(left))
+            const left = helperDraftLeft(item.value);
+            if (left !== null && !(card.helpersLeft ??= []).includes(left))
               card.helpersLeft.push(left);
           }
           if (item.value.kind !== "work") continue;

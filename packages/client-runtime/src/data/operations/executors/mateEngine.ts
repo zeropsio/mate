@@ -26,6 +26,7 @@ import {
   type ChatFileAttachment,
   type ChatImageAttachment,
   type MessageAbout,
+  type RunId,
   type ProviderInteractionMode,
   type ProviderOptionSelection,
   type RuntimeMode,
@@ -94,7 +95,7 @@ export interface EngineCallWire {
           /** The Draft the person aimed it at: its turn names it from its start. */
           readonly about?: MessageAbout;
           /** The run that broke off which the press goes on with (`EngineSendInput.continues`). */
-          readonly continues?: string;
+          readonly continues?: RunId;
         }
       | {
           readonly kind: "stop";
@@ -205,7 +206,7 @@ export function makeEngineCallWire(
               ...(command.fromPanel === true ? { fromPanel: true as const } : {}),
               ...(command.forBoard === true ? { forBoard: true as const } : {}),
               ...(command.about === undefined ? {} : { about: command.about }),
-              ...(command.continues === undefined ? {} : { continues: command.continues as never }),
+              ...(command.continues === undefined ? {} : { continues: command.continues }),
               ...(tag !== undefined && isPersonLocale(tag) ? { locale: tag } : {}),
             }),
           );
@@ -539,7 +540,7 @@ export function makeMateEngineOperations(options: {
         /** The Draft the person aimed it at: its turn names it from its start. */
         readonly about?: MessageAbout;
         /** The run that broke off which the press goes on with: its run joins it. */
-        readonly continues?: string;
+        readonly continues?: RunId;
       },
     ) =>
       execute(

@@ -11,6 +11,7 @@ import {
   ChatImageAttachment,
   ENGINE_SEND_CONTEXT_LIMITS,
   OrchestrationDispatchCommandError,
+  RunId,
   type ConversationHeader,
   type ClientOrchestrationCommand,
   type DispatchResult,
@@ -176,7 +177,7 @@ export const engineStartTurn =
           ...(input.fromPanel === true ? { fromPanel: true as const } : {}),
           ...(input.forBoard === true ? { forBoard: true as const } : {}),
           ...(input.about === undefined ? {} : { about: input.about }),
-          ...(input.continues === undefined ? {} : { continues: input.continues }),
+          ...(input.continues === undefined ? {} : { continues: RunId.make(input.continues) }),
           ...(input.taken === undefined ? {} : { taken: input.taken }),
           commandId,
         });
