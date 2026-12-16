@@ -35,6 +35,10 @@ export const REVIEW_SETTLED: ReviewRound = { kind: "settled" };
 /** HQ's answers that the review's group is older than HQ's: the group is read again. */
 const MOVED: ReadonlySet<string> = new Set(["candidate_moved", "group_moved"]);
 
+/** HQ refused for what goes out having moved since it was read: Review again is its way back. */
+export const movedSinceRead = (refusal: string | undefined): boolean =>
+  refusal !== undefined && MOVED.has(refusal);
+
 export const REVIEW_ROUND_WORDS = {
   /** The group could not be read again: the review the sheet holds may be of an older one. */
   unread: "Mate couldn't check what goes out. Review again checks it again.",
@@ -86,4 +90,4 @@ export function reviewRound(input: {
 }
 
 const moved = (view: HqReleaseReview): boolean =>
-  view.kind === "failed" && view.refusal !== undefined && MOVED.has(view.refusal);
+  view.kind === "failed" && movedSinceRead(view.refusal);

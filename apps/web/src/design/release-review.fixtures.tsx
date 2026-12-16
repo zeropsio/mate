@@ -746,6 +746,17 @@ const RELEASE_SHEETS = [
     },
   },
   {
+    id: "release-press-moved",
+    props: {
+      press: {
+        kind: "refused",
+        reason: "What goes out changed since it was reviewed. Review it again.",
+        code: "candidate_moved",
+      },
+      over: { onReviewNew: noop, onRetryServicePlan: noop },
+    },
+  },
+  {
     id: "release-group-unread",
     props: {
       over: {

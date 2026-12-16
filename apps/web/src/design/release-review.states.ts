@@ -33,6 +33,10 @@ export default {
       label: "Release · main moved again while HQ reviewed it: plain words, with Review again",
     },
     {
+      id: "release-press-moved",
+      label: "Release · the press refused, what goes out moved since the review: with Review again",
+    },
+    {
       id: "release-group-unread",
       label: "Release · what goes out could not be checked: plain words, with Review again",
     },

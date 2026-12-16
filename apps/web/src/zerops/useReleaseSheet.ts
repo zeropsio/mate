@@ -908,7 +908,12 @@ export function useReleaseSheetData({
       });
     } else {
       setSubmittedRows(undefined);
-      setPress({ kind: "refused", reason: answer.reason, problems: answer.problems });
+      setPress({
+        kind: "refused",
+        reason: answer.reason,
+        problems: answer.problems,
+        code: answer.code,
+      });
     }
     // The tag it made is the one the review follows from here.
     setMade(answer.ok ? (answer.tag ?? chosen.tag) : undefined);

@@ -44,6 +44,7 @@ import {
   type ReviewPress,
 } from "@t3tools/client-runtime/zerops";
 import { placeAddress } from "@t3tools/client-runtime/zerops/addressFirst";
+import { movedSinceRead } from "~/zerops/releaseReviewRound.logic";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { ChevronRightIcon, CircleCheckIcon, GlobeIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
@@ -1270,7 +1271,22 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         ? undefined
         : { words: props.permission.reason }
       : refused !== undefined
-        ? { words: inProductionWords(refused, props.environmentName), tone: "failed" as const }
+        ? {
+            words: inProductionWords(refused, props.environmentName),
+            tone: "failed" as const,
+            // Its words say to review it again: the press that does is beside them.
+            ...(press.kind === "refused" && movedSinceRead(press.code)
+              ? {
+                  again: {
+                    label: REVIEW_AGAIN,
+                    onPress: () => {
+                      props.onReviewNew?.();
+                      props.onRetryServicePlan?.();
+                    },
+                  },
+                }
+              : {}),
+          }
         : props.servicePlanFailure !== undefined
           ? {
               words:
