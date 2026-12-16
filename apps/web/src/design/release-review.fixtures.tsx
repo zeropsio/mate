@@ -806,6 +806,35 @@ const RELEASE_SHEETS = [
     },
   },
   {
+    id: "release-code-unpinned",
+    props: {
+      over: {
+        gate: { allowed: false, reason: "HQ's review of the release blocks it." },
+        problems: [
+          {
+            code: "release_code_unpinned",
+            what: "mailpit creation has an unsupported or unpinned code source; include this runtime's main commit, or correct its tier in 4 — Small Production/import.yaml.",
+            where: {
+              appId: "app-tea",
+              repo: "recipe",
+              head: "4f1c2a9e0b7d",
+              tier: "production",
+              file: "4 — Small Production/import.yaml",
+              releaseTag: "v0.1.0",
+              service: "mailpit",
+            },
+            rule: { source: "hq", code: "release_code_unpinned" },
+            next: {
+              actor: "author",
+              action:
+                "Include this runtime's main commit, or correct its production tier, then review the new head.",
+            },
+          },
+        ],
+      },
+    },
+  },
+  {
     id: "release-blocked-permission",
     props: { over: { ...NOT_RELEASER, ask: releaseAsk({ kind: "ask" }) } },
   },

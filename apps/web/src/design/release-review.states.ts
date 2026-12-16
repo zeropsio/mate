@@ -63,6 +63,10 @@ export default {
         "Release · HQ found what stops it: each finding a tinted callout, its identifiers folded",
     },
     {
+      id: "release-code-unpinned",
+      label: "Release · HQ's review blocks it on a part's code: in plain words, Ask Lark to fix it",
+    },
+    {
       id: "release-blocked-permission",
       label: "Release · not this person's to press: they may ask those who may",
     },

@@ -972,6 +972,24 @@ interface StoppedStep {
  * the rule its folds. What the sheet offers and says once it stopped is given the step it stopped
  * on.
  */
+/**
+ * The ask HQ's findings offer where their fix is the Mate's: the reader's own Mate, sent the one
+ * finding as every ask to fix sends it (`onFix`); none where they have no Mate in the project.
+ */
+function problemAsk(
+  fixer: string | undefined,
+  onFix: ((problem: ReleaseSheetFix) => void) | undefined,
+) {
+  if (fixer === undefined || fixer === "" || onFix === undefined) return undefined;
+  return {
+    mate: fixer,
+    onAsk: (problem: ReleaseSheetProblem) => {
+      const fix = releaseSheetFix([problem], undefined);
+      if (fix !== undefined) onFix(fix.problem);
+    },
+  };
+}
+
 function ReleaseSheet(props: {
   readonly project: ReleaseSheetProject;
   /** Under its title, its service links (`ReleaseSites`). */
@@ -1352,7 +1370,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     const keyStop = stoppedAt === undefined ? undefined : stop?.deployKey;
     return (
       <>
-        <HqProblems problems={problems} />
+        <HqProblems ask={problemAsk(props.fixer, props.onFix)} problems={problems} />
         {held === undefined ? null : <SheetLine {...held} />}
         {offered ? <ReleaseAskFoot view={props.ask} /> : null}
         {/* A step that failed says why itself: said here only where none did. */}
@@ -1568,7 +1586,7 @@ function GitReleaseView(
       fixer={props.fixer}
       foot={
         <>
-          <HqProblems problems={problems} />
+          <HqProblems ask={problemAsk(props.fixer, props.onFix)} problems={problems} />
           {refused === undefined ? null : (
             <SheetLine
               tone="failed"
@@ -1856,7 +1874,7 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
   const comesBackEmpty = props.comingBack.state === "known" && props.comingBack.rows.length === 0;
   const foot = (stoppedAt: StoppedStep | undefined) => (
     <>
-      <HqProblems problems={problems} />
+      <HqProblems ask={problemAsk(props.fixer, props.onFix)} problems={problems} />
       {/* A step that failed says why itself: said here only where none did. */}
       {said === undefined || releaser !== undefined || stoppedAt !== undefined ? null : (
         <SheetLine {...said} />

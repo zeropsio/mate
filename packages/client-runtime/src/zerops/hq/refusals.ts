@@ -596,6 +596,10 @@ const isMergeRefusal = (reason: string): reason is keyof typeof MERGE_WORDS =>
 const isReleaseRefusal = (reason: string): reason is ReleaseRefusal =>
   Object.hasOwn(RELEASE_WORDS, reason);
 
+/** A release refusal's words by its code, where a finding carries that code; else `undefined`. */
+export const releaseRefusalSaid = (code: string): string | undefined =>
+  isReleaseRefusal(code) ? RELEASE_WORDS[code] : undefined;
+
 const GIT_ENVIRONMENT_WORDS: Record<HqGitEnvironmentRefusalReason, string> = {
   forbidden:
     "Your role cannot change Git environments. Ask an organization owner or admin to do this.",
