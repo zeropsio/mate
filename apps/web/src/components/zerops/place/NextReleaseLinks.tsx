@@ -28,6 +28,7 @@ import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { useOpenNextRelease } from "~/zerops/putLive";
 import { useOpenReview } from "~/zerops/review";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
@@ -74,9 +75,9 @@ export function NextReleaseLabel({
   readonly groupId: string;
   readonly inLine?: boolean;
 }) {
-  const openReview = useOpenReview();
+  const openNextRelease = useOpenNextRelease(groupId);
   const onClick = (event: MouseEvent<HTMLButtonElement>) => {
-    openReview({ kind: "release", groupId }, { from: event.currentTarget });
+    openNextRelease(event.currentTarget);
   };
   return inLine ? (
     <InlineButton data-next-release-door="" onClick={onClick} tone="muted">

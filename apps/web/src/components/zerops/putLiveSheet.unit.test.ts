@@ -8,6 +8,7 @@ import {
   productionSlotOf,
   putLiveOf,
   putLiveSheetOf,
+  nextReleaseDoor,
   type FirstRelease,
   type PutLiveStanding,
 } from "../../zerops/putLive.logic.ts";
@@ -338,4 +339,10 @@ it("MN-SLOT-RELEASE-STATE: Production's row waits for the reader's review only u
         }),
       }).kind,
     ]).toEqual([row, slot]);
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |   return release.firstProduction ? "put-live" : "release"; →   return "release";
+it("MN-NEXT-RELEASE-DOOR: While the application has no production, the doors to its next release (the menu's release mark, Next release) open Put it live, whose first production is that release; once it has one, the release's sheet; breaks: a row that says a change waits for its first production opens a sheet that only says there is no production to release to", () => {
+  expect(nextReleaseDoor({ firstProduction: true })).toBe("put-live");
+  expect(nextReleaseDoor({ firstProduction: false })).toBe("release");
 });

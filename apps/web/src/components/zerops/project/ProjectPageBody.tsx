@@ -21,7 +21,7 @@ import { comingKeyOf } from "~/zerops/projectsInventory";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
 import { Button, InlineButton } from "../../ui/button";
-import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
+import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../../ui/dialog";
 import { Skeleton } from "../../ui/skeleton";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
@@ -73,7 +73,7 @@ import {
 import { SetupCard } from "./SetupCard";
 import { OutsideProductionForm, type OutsideControl } from "./OutsideProduction";
 import { useOpenLiveElsewhere } from "~/zerops/placeSheet";
-import { useProductionSlot } from "~/zerops/putLive";
+import { useOpenNextRelease, useProductionSlot } from "~/zerops/putLive";
 import { ProductionRow } from "../ProductionRow";
 import { DRAFT_MODE_HASH, MERGING_TITLE } from "../projectMerging/projectMerging.logic";
 import { flowProjectIds } from "../projects/ProjectCards";
@@ -326,8 +326,7 @@ function ProjectPlaces<T>({
   const openLiveElsewhere = useOpenLiveElsewhere();
   const { slots } = facts;
   const lineOf = (id: string) => lines.find((line) => line.projectId === id);
-  const openReview = useOpenReview();
-  const openNextRelease = (from: HTMLElement) => openReview({ kind: "release", groupId }, { from });
+  const openNextRelease = useOpenNextRelease(groupId);
   /**
    * Beside the next release's label, what it holds: against Live, how many merged since; before
    * the first release, the changes that go out (`NextReleaseCarries`).

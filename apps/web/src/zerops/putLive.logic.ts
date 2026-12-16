@@ -159,6 +159,17 @@ export type ProductionSlot =
   | { readonly kind: "again"; readonly may: boolean }
   | { readonly kind: "place" };
 
+/**
+ * Where a door to the next release goes (the menu's release mark, *Next release*): while the
+ * application has no production, Put it live, whose first production is that release, as the
+ * doors' words say ("waits for its first production"); else the release's sheet.
+ */
+export function nextReleaseDoor(release: {
+  readonly firstProduction: boolean;
+}): "put-live" | "release" {
+  return release.firstProduction ? "put-live" : "release";
+}
+
 /** The slot's words, the same on both doors. */
 export const PRODUCTION_SLOT_WORDS = {
   notLive: "Not live yet",

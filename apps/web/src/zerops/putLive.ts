@@ -9,14 +9,15 @@ import type { GroupFlowProduction, ProductionOffer } from "@t3tools/client-runti
 import { useAccountOrgId } from "./accountData";
 import { useAccountOperationsOptional } from "./accountOperations";
 import { useOpenPutLive } from "./placeSheet";
-import { useProductionPlace } from "./projectFlows";
 import { useProjectRelease } from "./projectDoor";
+import { useProductionPlace } from "./projectFlows";
 import {
   productionReleaseOf,
   productionSlotOf,
   putLiveOf,
   type ProductionSlot,
   type PutLiveStanding,
+  nextReleaseDoor,
 } from "./putLive.logic";
 import { useOpenReview } from "./review";
 import { applicationOperationAtom } from "./useEnvironmentOperation";
@@ -77,5 +78,19 @@ export function useProductionSlot(
             });
           }
         : undefined,
+  };
+}
+
+/**
+ * The one press of every door to the application's next release (`nextReleaseDoor`): Put it live
+ * while it has no production, else the release's sheet, from the element pressed.
+ */
+export function useOpenNextRelease(groupId: string): (from: HTMLElement) => void {
+  const release = useProjectRelease(groupId);
+  const openPutLive = useOpenPutLive();
+  const openReview = useOpenReview();
+  return (from) => {
+    if (nextReleaseDoor(release) === "put-live") openPutLive(groupId);
+    else openReview({ kind: "release", groupId }, { from });
   };
 }

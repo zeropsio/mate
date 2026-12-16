@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { RocketIcon } from "lucide-react";
 import { createContext, useContext, type ReactNode } from "react";
 import { appTasksWaitingAtom } from "~/state/zerops";
-import { useOpenReview } from "~/zerops/review";
+import { useOpenNextRelease } from "~/zerops/putLive";
 import { Badge } from "../ui/badge";
 import { releaseTagTip, type ReleaseWaiting } from "./SidebarProjectReview.logic";
 import { tasksWaitingWords } from "./SidebarMateRow.logic";
@@ -85,7 +85,7 @@ function ProjectReleaseMark({
   readonly groupId: string;
   readonly release: ReleaseWaiting;
 }) {
-  const openReview = useOpenReview();
+  const openNextRelease = useOpenNextRelease(groupId);
   const { count } = release;
   return (
     <span className={MARKS} data-zerops-surface="sidebar-project-marks">
@@ -95,7 +95,7 @@ function ProjectReleaseMark({
         door
         onClick={(event) => {
           event.stopPropagation();
-          openReview({ kind: "release", groupId }, { from: event.currentTarget });
+          openNextRelease(event.currentTarget);
         }}
         role="img"
       >
