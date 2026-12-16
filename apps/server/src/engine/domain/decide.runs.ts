@@ -476,8 +476,9 @@ export const endRun = (
 };
 
 /**
- * A message that never reached the agent goes again on a new session: back to the head of the
- * queue. One the person asked to stop ends stopped instead: a resend never undoes a Stop.
+ * A message that goes again on a new session: back to the head of the queue. One the person asked
+ * to stop ends stopped instead: a resend never undoes a Stop. One sent again after a cut that may
+ * have let it reach the agent (`resentAfter`) reads so; any other never reached it.
  */
 export const sendAgain = (
   b: StepBuilder,
@@ -485,7 +486,8 @@ export const sendAgain = (
   why: { readonly reason: string; readonly resentAfter?: string },
 ): void => {
   if (run.stopAsked !== null) {
-    endRun(b, run, { kind: "stopped", by: run.stopAsked.by }, "stop-asked", "refused");
+    const unsent = why.resentAfter === undefined ? "refused" : "unknown";
+    endRun(b, run, { kind: "stopped", by: run.stopAsked.by }, "stop-asked", unsent);
     return;
   }
   b.emit({ _tag: "RunRequeued", runId: run.id, ...why });
