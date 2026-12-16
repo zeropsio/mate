@@ -9,7 +9,12 @@ import { emptyAccount, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
-import { applicationPlaces, placeAddressesOf, placeDoors } from "./place/applicationPlaces.ts";
+import {
+  applicationPlaces,
+  frontDoorGone,
+  placeAddressesOf,
+  placeDoors,
+} from "./place/applicationPlaces.ts";
 import { placeKind, placeAnswers, productionPlace } from "./place/index.ts";
 import { isOpen } from "./place/addressAnswers.ts";
 import { dnsAdvice, type PlaceIps, type PublicAddress } from "../../zerops/placeAddresses.ts";
@@ -716,9 +721,12 @@ const shop = ({
   production,
   stage = [],
   closed = [],
+  hidden = [],
   serves,
 }: {
   readonly frontDoor?: string;
+  /** Places HQ holds that the reader is not shown (`hiddenEnvironments`). */
+  readonly hidden?: ReadonlyArray<{ readonly id: string; readonly tier: "stage" | "production" }>;
   readonly production: ReadonlyArray<string>;
   readonly stage?: ReadonlyArray<string>;
   readonly closed?: ReadonlyArray<string>;
@@ -735,6 +743,7 @@ const shop = ({
       environment("shop-stage", "stage", "stage", ["main"], 2),
     ],
     ...(frontDoor === undefined ? {} : { frontDoor }),
+    ...(hidden.length === 0 ? {} : { hiddenEnvironments: hidden }),
   } satisfies HqAppValue;
   const parts = (projectId: string, names: ReadonlyArray<string>) =>
     names.map((name) => ({
@@ -863,7 +872,7 @@ it("PJ-DOOROFF: An address offered off, its part's switch off and nothing routin
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts |         return services !== undefined && !services.some((service) => service.name === name); →         return false;
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts |       return { name, gone }; →       return { name, gone: false };
 it("PJ-DOORGONE: A front door the application names that no place runs, renamed or removed, is gone where several parts answer, and only elsewhere where another place still runs it; breaks: every row says the front door does not run here, and nobody can pick another", () => {
   const gone = shop({ frontDoor: "shop", production: ["app", "api"], stage: ["app"], serves: {} });
   expect(placeOf(gone, "shop-prod").unmarked).toEqual({
@@ -878,4 +887,24 @@ it("PJ-DOORGONE: A front door the application names that no place runs, renamed 
     serves: {},
   });
   expect(placeOf(elsewhere, "shop-prod").unmarked).toEqual({ kind: "absent", part: "shop" });
+});
+
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts |         (app.value.hiddenEnvironments ?? []).length > 0, →         false,
+it("PJ-DOORGONEHIDDEN: A front door no place the reader is shown runs is never gone while HQ holds a place hidden from them: it may run there, and the places shown say only that it runs elsewhere; breaks: a reader who cannot see Production is told the shop's front door runs in no place and offered to have a Mate pick another for everyone", () => {
+  const inputs = shop({
+    frontDoor: "shop",
+    production: ["api", "admin"],
+    hidden: [{ id: "shop-live", tier: "production" }],
+    serves: {},
+  });
+  expect(placeOf(inputs, "shop-prod").unmarked).toEqual({ kind: "absent", part: "shop" });
+});
+
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts |     (services) => services !== undefined && !services.some((service) => service.name === name), →     (services) => !(services ?? []).some((service) => service.name === name),
+it("PJ-DOORGONEUNREAD: A front door is gone only once every place's services are read and none runs it: a place still unread, or one outside Zerops, may run it; breaks: while Production's services are on their way, every row says the front door runs in no place and offers to pick another", () => {
+  const app = [{ name: "app" }, { name: "api" }];
+  expect(frontDoorGone("shop", [app, app], false)).toBe(true);
+  expect(frontDoorGone("shop", [app, undefined], false)).toBe(false);
+  expect(frontDoorGone("shop", [app, [{ name: "shop" }]], false)).toBe(false);
+  expect(frontDoorGone("shop", [app], true)).toBe(false);
 });

@@ -291,11 +291,26 @@ export function frontDoorAt<Address extends Pick<PublicAddress, "service" | "sta
 }
 
 /**
+ * Whether the front door `name` runs in no place of the application, renamed or removed: every
+ * place is read and none runs a service by that name. `places` is each place's services, none
+ * where unread or outside Zerops; `hidden` that HQ holds places the reader is not shown
+ * (`hiddenEnvironments`). A place unread, outside Zerops or hidden may run it: never gone then.
+ */
+export function frontDoorGone(
+  name: string,
+  places: ReadonlyArray<ReadonlyArray<{ readonly name: string }> | undefined>,
+  hidden: boolean,
+): boolean {
+  if (hidden) return false;
+  return places.every(
+    (services) => services !== undefined && !services.some((service) => service.name === name),
+  );
+}
+
+/**
  * The application's front door (HQ's `frontDoor`) for a project HQ holds as one of its Stages or
- * its Production, and whether it is `gone`: every place of the application is a Zerops project
- * whose services are read, and none of them runs a service by that name (renamed or removed).
- * None for any other project, a Mate's own among them, whose parts are named otherwise
- * (`appstage`). A place not read yet, or one outside Zerops, may run it: never gone then.
+ * its Production, and whether it is `gone` (`frontDoorGone`). None for any other project, a
+ * Mate's own among them, whose parts are named otherwise (`appstage`).
  */
 const placeFrontDoor: Projection<
   ProjectKey,
@@ -312,11 +327,15 @@ const placeFrontDoor: Projection<
         continue;
       const name = app.value.frontDoor;
       if (name === undefined) return undefined;
-      const gone = places.every(({ target }) => {
-        if (target.kind !== "zerops") return false;
-        const { services } = read.derived(projectServices, { orgId, projectId: target.projectId });
-        return services !== undefined && !services.some((service) => service.name === name);
-      });
+      const gone = frontDoorGone(
+        name,
+        places.map(({ target }) =>
+          target.kind === "zerops"
+            ? read.derived(projectServices, { orgId, projectId: target.projectId }).services
+            : undefined,
+        ),
+        (app.value.hiddenEnvironments ?? []).length > 0,
+      );
       return { name, gone };
     }
     return undefined;
