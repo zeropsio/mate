@@ -242,8 +242,11 @@ function processSubject(input: Record<string, unknown>): string {
   if (service !== undefined) {
     return `the work on ${service}`;
   }
-  const ids = Array.isArray(input.processIds) ? input.processIds.length : 0;
-  return oneOrMany(ids, "a process", `${ids} processes`);
+  // zcp's zerops_process takes one `processId` or several `processIds`.
+  const ids =
+    (Array.isArray(input.processIds) ? input.processIds.length : 0) +
+    (readInputString(input, "processId") === undefined ? 0 : 1);
+  return oneOrMany(Math.max(ids, 1), "a process", `${ids} processes`);
 }
 
 function processOutcome(
