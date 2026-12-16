@@ -242,7 +242,7 @@ export function unknownWords(platform: PlatformBlock | undefined): string {
   return platform === undefined ? "unknown" : unknownSaying(platform.object, platform.status);
 }
 
-/** Healthy, unless a service is on no release yet (`UNTOLD_WORDS`): then that, never healthy. */
+/** Healthy, unless a service runs a version no release made (`UNTOLD_WORDS`): then that, never healthy. */
 function healthyWord(chip: ProductionChip): string {
   if (chip.untold === undefined) return "healthy";
   return lowerFirst(UNTOLD_WORDS.runs(chip.untold));

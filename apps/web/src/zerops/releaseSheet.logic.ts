@@ -286,7 +286,7 @@ const wentOut = (outcome: ReleaseOutcome) =>
   outcome.kind === "released" || outcome.kind === "superseded";
 
 /**
- * Whether a sheet says its parts on no release yet (`UNTOLD_WORDS`): while it is offered or on its
+ * Whether a sheet says its parts that run a version no release made (`UNTOLD_WORDS`): while it is offered or on its
  * way, where what it puts there is still to come. Once it went out, failed or stalled, it says
  * nothing of them: what a part runs now is no word on what that release did there.
  */

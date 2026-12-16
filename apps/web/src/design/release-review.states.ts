@@ -8,7 +8,7 @@ export default {
     {
       id: "untold-part",
       label:
-        "Production's api is on no release yet: what goes out says this release puts main on it",
+        "Production's api runs a version no release made: what goes out says this release puts main on it",
     },
     { id: "p66-releasing", label: "P66 · Releasing v0.4.2: web deployed, api deploying" },
     { id: "p98-failed", label: "P98 · v0.4.2 failed at api: Release again, or ask Lark" },

@@ -146,7 +146,7 @@ export const WORK_PLACE_WORDS = {
 export const UNTOLD_WORDS = {
   /** The fact alone, where a press beside it releases (a stop, a health word). */
   runs: (services: ReadonlyArray<string>) =>
-    `${listWords(services)} ${oneOrMany(services.length, "isn't", "aren't")} on a release yet`,
+    `${listWords(services)} ${oneOrMany(services.length, "runs", "run")} a version no release made`,
   /** Under what a release offered or on its way puts live: it puts `main` there as it is. */
   release: (services: ReadonlyArray<string>, which: "this" | "the next") =>
     `${UNTOLD_WORDS.runs(services)}: ${which} release puts main on ${oneOrMany(services.length, "it", "them")}`,
