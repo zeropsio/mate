@@ -291,8 +291,10 @@ export function draftReach(
   if (view.kind !== "people") return null;
   const openers = view.people.filter((person) => person.level !== "hidden").length;
   if (openers <= 1) return { who: "Only you", rest: " can access it." };
-  const from = organization === null ? "" : ` from the ${organization} organization`;
-  return { who: `${String(openers)} people${from}`, rest: " can access it." };
+  const people = `${String(openers)} people`;
+  return organization === null
+    ? { who: people, rest: " can access it." }
+    : { who: `${people} from the ${organization}`, rest: " organization can access it." };
 }
 
 /** How many people's grant differs between two drafts. */
