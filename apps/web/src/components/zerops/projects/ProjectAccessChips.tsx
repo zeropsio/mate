@@ -156,7 +156,8 @@ export function ProjectAccessChips({
       ) : view.kind === "unreadable" ? (
         <Failure cause={view.line} size="line" />
       ) : (
-        <ul aria-label={label} className={rows ? "flex flex-col" : ACCESS_CHIPS}>
+        // A row's own 12 px inset stands outside the column, so faces and levels meet its edges.
+        <ul aria-label={label} className={rows ? "-mx-3 flex flex-col" : ACCESS_CHIPS}>
           {view.people.map((person) => {
             const Person = rows ? AccessRow : AccessChip;
             return (
@@ -328,7 +329,7 @@ function AccessRow({ person, busy, linked, onChoose }: AccessPersonProps) {
         </>
       }
       lead={
-        <span className={dim}>
+        <span className={cn("flex", dim)}>
           <PersonAvatar name={person.name} picture={person.avatarUrl} size={20} />
         </span>
       }
