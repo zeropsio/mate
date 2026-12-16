@@ -641,6 +641,194 @@ const HqChangeNext = Schema.Struct({
 });
 export type HqChangeNext = typeof HqChangeNext.Type;
 
+/** A port of a listener or a page: 1-65535. */
+const ListenerPort = Schema.Number.check(
+  Schema.isInt(),
+  Schema.isGreaterThanOrEqualTo(1),
+  Schema.isLessThanOrEqualTo(65535),
+);
+
+/** An identity as HQ's `internal/names` allows: a Zerops service, an app version, a page's key. */
+const Identity = Schema.String.check(Schema.isPattern(new RegExp(`^${ID}$`, "u")));
+
+/** Words a person reads on a page (HQ's protocol, Pages): 1-255 characters, no control character. */
+const PageWords = Schema.String.check(
+  Schema.makeFilter((words: string) => {
+    const length = [...words].length;
+    return length >= 1 && length <= 255 && !/\p{Cc}/u.test(words)
+      ? undefined
+      : "Expected 1 to 255 characters and no control character";
+  }),
+);
+
+/** Whether `day` is `YYYY-MM-DD` and one the calendar has. */
+const calendarDay = (day: string): boolean => {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(day);
+  if (parts === null) return false;
+  const [year, month, date] = [Number(parts[1]), Number(parts[2]), Number(parts[3])];
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return days !== undefined && date >= 1 && date <= days;
+};
+
+/** A day as `YYYY-MM-DD`, one the calendar has. */
+const PageDay = Schema.String.check(
+  Schema.makeFilter((day: string) =>
+    calendarDay(day) ? undefined : "Expected a day as YYYY-MM-DD",
+  ),
+);
+
+/** A person's choice on a page: the day and a shareable instruction, never a person's name. */
+export const PageStated = Schema.Struct({ on: PageDay, say: PageWords });
+export type PageStated = typeof PageStated.Type;
+
+/** Query and fragment parameter names that carry a credential, lower case with `-` read as `_`. */
+const CREDENTIAL_PARAMETERS = new Set([
+  "token",
+  "access_token",
+  "id_token",
+  "refresh_token",
+  "api_key",
+  "apikey",
+  "secret",
+  "client_secret",
+  "password",
+  "passwd",
+  "pwd",
+  "auth",
+  "jwt",
+  "session",
+  "sessionid",
+  "signature",
+  "sig",
+  "x_amz_signature",
+]);
+
+const namesCredential = (parameters: string): boolean =>
+  parameters.split("&").some((parameter) => {
+    const name = parameter.split("=", 1)[0] ?? "";
+    let decoded = name;
+    try {
+      decoded = decodeURIComponent(name.replaceAll("+", " "));
+    } catch {
+      // A name that does not decode is read as written, as HQ reads it.
+    }
+    return CREDENTIAL_PARAMETERS.has(decoded.toLowerCase().replaceAll("-", "_"));
+  });
+
+/**
+ * Whether `path` is a relative literal of the origin it is applied to (HQ's protocol, Pages): one
+ * leading `/`; no scheme, host, backslash, white space or control character; no `.` or `..`
+ * segment and no leading `//` once decoded; no query or fragment parameter naming a credential.
+ */
+export function isPagePath(path: string): boolean {
+  if (!path.startsWith("/") || path.startsWith("//") || /[\\\s\p{Cc}]/u.test(path)) return false;
+  const hashAt = path.indexOf("#");
+  const beforeHash = hashAt < 0 ? path : path.slice(0, hashAt);
+  const queryAt = beforeHash.indexOf("?");
+  const rawPath = queryAt < 0 ? beforeHash : beforeHash.slice(0, queryAt);
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(rawPath);
+  } catch {
+    return false;
+  }
+  return (
+    !decoded.startsWith("//") &&
+    !decoded.includes("\\") &&
+    !decoded.split("/").some((segment) => segment === "." || segment === "..") &&
+    !namesCredential(queryAt < 0 ? "" : beforeHash.slice(queryAt + 1)) &&
+    !namesCredential(hashAt < 0 ? "" : path.slice(hashAt + 1))
+  );
+}
+
+/** One page a person opens on a service: never an address, a path a browser composes with a route. */
+export const ServicePage = Schema.Struct({
+  key: Identity,
+  label: Schema.optionalKey(PageWords),
+  purpose: Schema.Literals(["app", "admin", "tool", "api"]),
+  path: Schema.String.check(
+    Schema.makeFilter((path: string) =>
+      isPagePath(path) ? undefined : "Expected a relative literal path",
+    ),
+  ),
+  port: Schema.optionalKey(ListenerPort),
+  stated: Schema.optionalKey(PageStated),
+});
+export type ServicePage = typeof ServicePage.Type;
+
+/**
+ * One service's pages as the file of pages in its repository declares them at one commit (HQ's
+ * protocol, Pages; zcp `docs/spec-mate.md` §2.8g). `undescribed` (no line for the service) and
+ * `unknown` (not read, or left out for size) carry nothing else and are never a service with no
+ * pages; `usual` absent is no choice, `null` opens nowhere, a key the page it opens on.
+ */
+export const ServicePages = Schema.Union([
+  Schema.Struct({ state: Schema.Literals(["undescribed", "unknown"]) }),
+  Schema.Struct({
+    state: Schema.Literals(["described", "conflict"]),
+    name: Schema.optionalKey(PageWords),
+    nameStated: Schema.optionalKey(PageStated),
+    usual: Schema.optionalKey(Schema.NullOr(Identity)),
+    usualStated: Schema.optionalKey(PageStated),
+    pages: Schema.Array(ServicePage),
+  }).check(
+    Schema.makeFilter((service) => {
+      const keys = new Set(service.pages.map(({ key }) => key));
+      if (keys.size !== service.pages.length) return "Expected each page's key once";
+      if (typeof service.usual === "string" && !keys.has(service.usual))
+        return "Expected usual to name one of the pages";
+      if (service.nameStated !== undefined && service.name === undefined)
+        return "Expected nameStated only with name";
+      if (service.usualStated !== undefined && service.usual === undefined)
+        return "Expected usualStated only with usual";
+      return undefined;
+    }),
+  ),
+]);
+export type ServicePages = typeof ServicePages.Type;
+
+/** Pages left out: not read, or trimmed for size. */
+export const PAGES_UNKNOWN: ServicePages = { state: "unknown" };
+
+/** How a run, or one listener of it, stands. */
+export const HqRunState = Schema.Literals([
+  "building",
+  "waking",
+  "running",
+  "asleep",
+  "failed",
+  "unknown",
+]);
+
+/** One outward port of a run: a dev copy's named dev server's, or a preview's HTTP-scheme port. */
+export const RunListener = Schema.Struct({
+  server: Schema.optionalKey(upTo(255).check(Schema.isMinLength(1))),
+  port: ListenerPort,
+  state: HqRunState,
+});
+export type RunListener = typeof RunListener.Type;
+
+/** The commit a run's pages were read at; `dirty`, on a dev copy only, its checkout differed. */
+export const PagesAt = Schema.Struct({
+  commit: Sha,
+  dirty: Schema.optionalKey(Schema.Literal(true)),
+});
+export type PagesAt = typeof PagesAt.Type;
+
+/** A Zerops service or app version id, as a run names it. */
+export const RunIdentity = Identity;
+
+/** An RFC 3339 time, as a dev copy's lease acquisition is named. */
+export const RunInstant = Schema.String.check(
+  Schema.makeFilter((at: string) =>
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u.test(at) &&
+    !Number.isNaN(Date.parse(at))
+      ? undefined
+      : "Expected an RFC 3339 time",
+  ),
+);
+
 /**
  * One thing that runs for a Mate's application in its project, as zcp composes it (HQ's protocol,
  * Runs; zcp `docs/spec-mate.md` §2.8e): a `dev` copy holding a branch other than `main`, a change's
@@ -650,7 +838,10 @@ export type HqChangeNext = typeof HqChangeNext.Type;
  * open change. `commit` is the commit its active version was deployed from, `null` where zcp cannot
  * tell; a failed main's preview also names `failedCommit`, its newest version's, the one that failed.
  * `address` is present while it serves one. `state` is `asleep` while it is stopped and `waking` while
- * a start of it runs.
+ * a start of it runs. `serviceId` is the Zerops service it runs in, `appVersionId` a preview's or
+ * main's preview's active version, `acquiredAt` a dev copy's lease acquisition; `listeners` its
+ * outward ports (`[]` none, absent not said); `pages`, on a dev copy or main's preview, its
+ * service's pages read at `pagesAt`, present exactly when the pages are not `unknown`.
  */
 export const HqRun = Schema.Struct({
   slot: Schema.Literals(["dev", "preview", "main"]),
@@ -663,7 +854,13 @@ export const HqRun = Schema.Struct({
   commit: Schema.NullOr(Sha),
   failedCommit: Schema.optionalKey(Sha),
   address: Schema.optionalKey(Schema.String),
-  state: Schema.Literals(["building", "waking", "running", "asleep", "failed", "unknown"]),
+  state: HqRunState,
+  serviceId: Schema.optionalKey(RunIdentity),
+  appVersionId: Schema.optionalKey(RunIdentity),
+  acquiredAt: Schema.optionalKey(RunInstant),
+  listeners: Schema.optionalKey(Schema.Array(RunListener)),
+  pages: Schema.optionalKey(ServicePages),
+  pagesAt: Schema.optionalKey(PagesAt),
 });
 export type HqRun = typeof HqRun.Type;
 
@@ -682,15 +879,28 @@ export function runsMainSince(
   return known.length === 0 ? undefined : known.includes(run.commit);
 }
 
+/** A run a change stands on, by its identity in the Mate's runs report (HQ's protocol, `open.runs`). */
+export const HqOpenRun = Schema.Struct({
+  repo: HqRun.fields.repo,
+  part: HqRun.fields.part,
+  host: HqRun.fields.host,
+  branch: HqRun.fields.branch,
+  change: HqRun.fields.change,
+});
+export type HqOpenRun = typeof HqOpenRun.Type;
+
 /**
  * The one address a change offers a person to open (HQ's protocol, Change standing: `open`): the
  * Draft's dev copy before Accept and after newer work, its preview after a passing Accept, never
- * both; `slot`, `address` and `state` are that run's. Every reader of the change reads the same.
+ * both; `slot`, `address` and `state` are that run's. `runs` names every run the change stands on,
+ * with or without an address, by its identity in the Mate's runs report, whose pages and listeners
+ * a reader takes from there. Every reader of the change reads the same.
  */
 export const HqOpen = Schema.Struct({
   slot: HqRun.fields.slot,
   address: Schema.String,
   state: HqRun.fields.state,
+  runs: Schema.optionalKey(Schema.Array(HqOpenRun)),
 });
 export type HqOpen = typeof HqOpen.Type;
 

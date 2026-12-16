@@ -1255,6 +1255,138 @@ it("HO48: zcp's status file replaces what runs for the application with the runs
   }
 });
 
+/**
+ * The runs value of zcp's status file with the pages of each service, as zcp's spec says it
+ * (docs/spec-mate.md §1.0a, §2.8e and §2.8g): built here until zcp records its status.runs.json
+ * with pages; replace it with that recording then.
+ */
+const RUNS_WITH_PAGES = {
+  dev: {
+    slot: "dev",
+    repo: "app",
+    part: "appdev",
+    host: "devpool-3",
+    branch: "orders",
+    commit: "c".repeat(40),
+    address: "https://devpool-3-1df2-3000.prg1.zerops.app",
+    state: "running",
+    serviceId: "Sx3kQ0pLTgW1d2v4",
+    acquiredAt: "2026-12-16T09:30:00Z",
+    listeners: [
+      { server: "web", port: 3000, state: "running" },
+      { port: 5173, state: "building" },
+    ],
+    pages: {
+      state: "described",
+      name: "Orders",
+      usual: "shop",
+      pages: [
+        { key: "shop", purpose: "app", path: "/" },
+        {
+          key: "admin",
+          label: "Orders admin",
+          purpose: "admin",
+          path: "/admin?tab=orders",
+          port: 3000,
+          stated: { on: "2026-12-15", say: "The admin a shop keeper opens." },
+        },
+      ],
+    },
+    pagesAt: { commit: "c".repeat(40), dirty: true },
+  },
+  main: {
+    slot: "main",
+    repo: "app",
+    part: "appstage",
+    host: "appstage",
+    commit: "a".repeat(40),
+    address: "https://appstage-1df2-3000.prg1.zerops.app",
+    state: "running",
+    serviceId: "Mn7Rq2cZTe0b8yHk",
+    appVersionId: "Av2Lp9xQRk1f3sDw",
+    pages: { state: "undescribed" },
+    pagesAt: { commit: "a".repeat(40) },
+  },
+  preview: {
+    slot: "preview",
+    repo: "app",
+    part: "appstage",
+    host: "appc15",
+    change: 15,
+    role: "changed",
+    commit: "b".repeat(40),
+    state: "building",
+    serviceId: "Pv5Kd8nWTa3c6zXq",
+  },
+} as const;
+
+// witness: apps/server/src/zerops/ZeropsZcpStatus.ts | return read ? { ...kept, pagesAt: at } : { ...kept, pages: PAGES_UNKNOWN }; → return { ...kept, pagesAt: at };
+it("HO-RUNSDOOR: Each run of zcp's status file reaches HQ with its service, version, acquisition, listeners and pages as zcp read them, a member that breaks HQ's rules for its kind of run left out and pages that cannot be trusted sent as unknown, and no run lost for either; breaks: one bad page of a dev copy makes HQ refuse every run of the Mate, or a stale read of a page file shows as its pages", () => {
+  const { dev, main, preview } = RUNS_WITH_PAGES;
+  const read = (runs: ReadonlyArray<unknown>) => parseZcpStatus({ version: 1, runs })?.runs;
+  const cases = [
+    { label: "whole", runs: [dev, main, preview], expected: [dev, main, preview] },
+    {
+      label: "pages of a preview",
+      runs: [{ ...preview, pages: main.pages, pagesAt: main.pagesAt }],
+      expected: [preview],
+    },
+    {
+      label: "a page path naming a credential",
+      runs: [
+        {
+          ...dev,
+          pages: { ...dev.pages, pages: [{ key: "shop", purpose: "app", path: "/?token=x" }] },
+        },
+      ],
+      expected: [{ ...dev, pagesAt: undefined, pages: { state: "unknown" } }],
+    },
+    {
+      label: "usual naming no page",
+      runs: [{ ...dev, pages: { ...dev.pages, usual: "cart" } }],
+      expected: [{ ...dev, pagesAt: undefined, pages: { state: "unknown" } }],
+    },
+    {
+      label: "pages with no commit read at",
+      runs: [{ ...main, pagesAt: undefined }],
+      expected: [{ ...main, pagesAt: undefined, pages: { state: "unknown" } }],
+    },
+    {
+      label: "a dirty read of main",
+      runs: [{ ...main, pagesAt: { commit: main.commit, dirty: true } }],
+      expected: [{ ...main, pagesAt: undefined, pages: { state: "unknown" } }],
+    },
+    {
+      label: "unknown pages with a read",
+      runs: [{ ...main, pages: { state: "unknown" } }],
+      expected: [{ ...main, pagesAt: undefined, pages: { state: "unknown" } }],
+    },
+    {
+      label: "an app version on dev, an acquisition on main",
+      runs: [
+        { ...dev, appVersionId: "Av2Lp9xQRk1f3sDw" },
+        { ...main, acquiredAt: "2026-12-16T09:30:00Z" },
+      ],
+      expected: [dev, main],
+    },
+    {
+      label: "a listener on port 0, a service id with a space",
+      runs: [
+        { ...dev, listeners: [{ port: 0, state: "running" }] },
+        { ...preview, serviceId: "not an id" },
+      ],
+      expected: [
+        { ...dev, listeners: undefined },
+        { ...preview, serviceId: undefined },
+      ],
+    },
+  ];
+  const defined = (run: object) =>
+    Object.fromEntries(Object.entries(run).filter(([, value]) => value !== undefined));
+  for (const { label, runs, expected } of cases)
+    expect(read(runs), label).toStrictEqual(expected.map(defined));
+});
+
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | standup.state === "running" ? standup.startedAt : standup.endedAt → standup.state === "running" ? standup.endedAt : standup.endedAt
 it("HO36: HQ is told how zcp's stand-up of the Mate stands, running, done or failed, with zcp's own stamp of it, and nothing of a stand-up zcp never ran or a status the Mate cannot read; breaks: a Mate whose stand-up failed looks set up to HQ, or one that never stood up looks failed", () => {
   const failed = [{ hostname: "appdev", step: "deploy", cause: "deploy refused" }];

@@ -107,6 +107,7 @@ import {
   RunsUp,
   type ValuesUp,
 } from "@t3tools/shared/mateLink";
+import { PAGES_UNKNOWN, ServicePages, type HqRun } from "@t3tools/shared/hqChanges";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -506,6 +507,37 @@ const valuesFrames = Effect.fnUntraced(function* (values: UpValues) {
 });
 const encodeOperator = Schema.encodeSync(Schema.fromJsonString(MateOperator));
 const encodeRuns = Schema.encodeSync(Schema.fromJsonString(RunsUp.fields.runs));
+const encodePages = Schema.encodeSync(Schema.fromJsonString(ServicePages));
+
+/** A run whose pages are sent as left out for size, with no commit they were read at. */
+const pagesLeftOut = ({ pagesAt: _readAt, ...run }: HqRun): HqRun => ({
+  ...run,
+  pages: PAGES_UNKNOWN,
+});
+
+/**
+ * The runs report as it fits a frame (HQ's protocol, Runs): whole, or with the largest pages sent
+ * as `unknown` first, one at a time, never leaving out a run; none where even that does not fit.
+ */
+export const runsWithin = (
+  runs: ReadonlyArray<HqRun>,
+  fits: (runs: ReadonlyArray<HqRun>) => boolean,
+): ReadonlyArray<HqRun> | undefined => {
+  if (fits(runs)) return runs;
+  const largestFirst = runs
+    .flatMap((run, index) =>
+      run.pages === undefined || run.pages.state === "unknown"
+        ? []
+        : [{ index, bytes: linkFrameBytes(encodePages(run.pages)) }],
+    )
+    .sort((a, b) => b.bytes - a.bytes);
+  const trimmed = [...runs];
+  for (const { index } of largestFirst) {
+    trimmed[index] = pagesLeftOut(trimmed[index]!);
+    if (fits(trimmed)) return trimmed;
+  }
+  return undefined;
+};
 const sameInventoryContents = Schema.toEquivalence(
   Schema.Struct({ lines: InventoryUp.fields.lines, unobserved: InventoryUp.fields.unobserved }),
 );
@@ -890,7 +922,10 @@ export const makeZeropsHqLink = (
           { discard: true },
         ),
       );
-      /** zcp's runs, whole, unless HQ holds them; a report that cannot fit a frame is not sent. */
+      /**
+       * zcp's runs, whole, unless HQ holds them; over a frame, the largest pages go as left out
+       * (`runsWithin`), and a report that fits no frame even so is not sent.
+       */
       const runsValue = (runs: RunsUp["runs"] | undefined) =>
         Effect.gen(function* () {
           if (runs === undefined) return undefined;
@@ -900,12 +935,16 @@ export const makeZeropsHqLink = (
             last !== undefined && last.json === json ? last.version : (last?.version ?? 0) + 1;
           if (hq.get("runs") === version) return undefined;
           const at = Math.max(yield* Clock.currentTimeMillis, runsSentAt + 1);
-          const value = { version, at: DateTime.formatIso(DateTime.makeUnsafe(at)), runs };
-          const bytes = linkFrameBytes(encodeUp({ type: "values", runs: value }));
-          if (bytes > MATE_LINK_FRAME_MAX) {
-            yield* Effect.logWarning("Mate runs exceed the link's byte limit", bytes);
+          const stamp = { version, at: DateTime.formatIso(DateTime.makeUnsafe(at)) };
+          const bytesOf = (sent: ReadonlyArray<HqRun>) =>
+            linkFrameBytes(encodeUp({ type: "values", runs: { ...stamp, runs: sent } }));
+          const sent = runsWithin(runs, (candidate) => bytesOf(candidate) <= MATE_LINK_FRAME_MAX);
+          if (sent === undefined) {
+            yield* Effect.logWarning("Mate runs exceed the link's byte limit", bytesOf(runs));
             return undefined;
           }
+          if (sent !== runs) yield* Effect.logInfo("Mate runs sent with pages left out for size");
+          const value = { ...stamp, runs: sent };
           upSent.set("runs", { version, json });
           hq.set("runs", version);
           runsSentAt = at;

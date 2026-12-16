@@ -19,7 +19,15 @@ import {
   type StandUpRow,
   type StandUpVerdict,
 } from "@t3tools/contracts";
-import { HqRun } from "@t3tools/shared/hqChanges";
+import {
+  HqRun,
+  PAGES_UNKNOWN,
+  PagesAt,
+  RunIdentity,
+  RunInstant,
+  RunListener,
+  ServicePages,
+} from "@t3tools/shared/hqChanges";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -183,6 +191,44 @@ const readProcess = (value: unknown): ZcpProcess | undefined => {
 
 const decodeCopyStatus = Schema.decodeUnknownOption(ZeropsCopyStatus);
 const decodeRuns = Schema.decodeUnknownOption(Schema.Array(HqRun));
+const isIdentity = Schema.is(RunIdentity);
+const isInstant = Schema.is(RunInstant);
+const isListeners = Schema.is(Schema.Array(RunListener));
+const isPages = Schema.is(ServicePages);
+const isPagesAt = Schema.is(PagesAt);
+
+/**
+ * A run's places and pages as HQ's protocol (Runs) takes them, refused here where they enter: a
+ * member that breaks its rule counts as not said, and pages that break theirs, or have no commit
+ * they were read at, as `unknown`, so metadata never costs the run or the report. A preview's pages
+ * are its build's, never a run's. The run's own fields are left to {@link HqRun}.
+ */
+export const runAtDoor = (raw: unknown): unknown => {
+  const row = record(raw);
+  if (row === undefined) return raw;
+  const slot = row["slot"];
+  const kept: Record<string, unknown> = { ...row };
+  const keepWhere = (key: string, holds: (value: unknown) => boolean) => {
+    if (key in kept && !holds(kept[key])) delete kept[key];
+  };
+  keepWhere("serviceId", isIdentity);
+  keepWhere("appVersionId", (value) => slot !== "dev" && isIdentity(value));
+  keepWhere("acquiredAt", (value) => slot === "dev" && isInstant(value));
+  keepWhere("listeners", isListeners);
+  const pages = kept["pages"];
+  const at = kept["pagesAt"];
+  delete kept["pagesAt"];
+  if (!("pages" in kept) || slot === "preview") {
+    delete kept["pages"];
+    return kept;
+  }
+  const read =
+    isPages(pages) &&
+    pages.state !== "unknown" &&
+    isPagesAt(at) &&
+    (at.dirty === undefined || slot === "dev");
+  return read ? { ...kept, pagesAt: at } : { ...kept, pages: PAGES_UNKNOWN };
+};
 
 /**
  * zcp's status file, tolerantly: unknown fields are ignored, and a file of
@@ -196,7 +242,9 @@ export const parseZcpStatus = (raw: unknown): ZcpStatus | undefined => {
   const standup = record(file["standup"]);
   return {
     copies: Option.getOrUndefined(decodeCopyStatus(file["copies"])),
-    runs: Option.getOrUndefined(decodeRuns(file["runs"])),
+    runs: Option.getOrUndefined(
+      decodeRuns(Array.isArray(file["runs"]) ? file["runs"].map(runAtDoor) : file["runs"]),
+    ),
     runtimes:
       runtimes === undefined
         ? undefined
