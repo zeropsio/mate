@@ -23,7 +23,7 @@ import { writesOfPlace, type PlaceWrites } from "./placeWrites.ts";
 import { placeAnswersOf } from "./placeAnswers.ts";
 import { productionPlaceOf, zeropsEnvironments } from "./productionPlace.ts";
 import { placeLineOf, type PlaceLineRead } from "./placeLine.ts";
-import { placeRowsOfApplication, type PlaceRowsRead } from "./placeRows.ts";
+import { placeRowsOfApplication, type PlaceRowsKey, type PlaceRowsRead } from "./placeRows.ts";
 import { placeReadersOf } from "./placeReaders.ts";
 import { mateServicesOf, placeResourcesOf } from "./placeServices.ts";
 import { spendOfPlace, spendTotalsOfPlaces, type PlacesKey } from "./placeSpend.ts";
@@ -34,6 +34,8 @@ export type {
   PlaceRowChange,
   PlaceRowAddress,
   PlaceRowsRead,
+  PlaceRowsKey,
+  PlaceAsker,
   StateTone,
   PlaceStateWord,
 } from "./placeRows.ts";
@@ -344,13 +346,14 @@ export const placeLine: Projection<ApplicationFlowKey, PlaceLineRead> = {
 
 /**
  * `place.rows` · the application's flow, each place's line and addresses, HQ's places, offers,
- * hidden places, read requests, releases and Work · each place as one row in one grammar (name,
- * state word and tone, version, change, when, why, cause, first addresses and their count, Git
- * delivery, page, its one action and whether HQ offers it), Production first, then the Stages,
+ * hidden places, read requests, releases and Work, and the reader's own Mate in the project · each
+ * place as one row in one grammar (name, state word and tone, version, change, when, why, cause,
+ * first addresses and their count, why it stands at no front door, Git delivery, page, its one
+ * action and whether HQ offers it, the ask that picks a front door among them), Production first, then the Stages,
  * then Dev, and whether a row failed. Overview's Places card and Places read it; none words a
  * place's state itself.
  */
-export const placeRows: Projection<ApplicationFlowKey, PlaceRowsRead> = {
+export const placeRows: Projection<PlaceRowsKey, PlaceRowsRead> = {
   name: "placeRows",
   keyOf: (key) => JSON.stringify(key),
   derive: placeRowsOfApplication,

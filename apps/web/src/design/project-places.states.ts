@@ -18,7 +18,7 @@ export default {
     { id: "p2empty-places", label: "p2-empty: not live, no Stage, no Mates" },
     {
       id: "shopdoor-places",
-      label: "A shop beside its API: several parts answer, none named the front door",
+      label: "A shop beside its API: Production names no front door, Stage's isn't public",
     },
   ],
 } as const satisfies FlowStates;

@@ -27,6 +27,7 @@ import { PlatformLink } from "./PlatformLink";
 export function PlaceRow({
   row,
   door,
+  addressesDoor,
   groupId,
   mateProjectId,
   onAction,
@@ -37,6 +38,8 @@ export function PlaceRow({
   readonly row: PlaceRowAnswer;
   /** Where the row leads (its page, or Places for Dev); none: nowhere. */
   readonly door: ReactElement | undefined;
+  /** Its Addresses page, where an address offered off is published; none: not drawn. */
+  readonly addressesDoor?: ReactElement | undefined;
   readonly groupId: string;
   /** The Mate beside whose conversation its addresses open, where the project has one. */
   readonly mateProjectId?: string | undefined;
@@ -156,7 +159,14 @@ export function PlaceRow({
               </span>
             )}
             {row.noAddress === undefined ? null : <span>{row.noAddress}</span>}
-            {row.unnamedDoor === undefined ? null : <span>{row.unnamedDoor.said}</span>}
+            {row.unmarkedDoor === undefined ? null : (
+              <span className="relative z-10 flex min-w-0 flex-wrap items-baseline gap-x-3">
+                <span>{row.unmarkedDoor.said}</span>
+                {row.unmarkedDoor.publish && addressesDoor !== undefined ? (
+                  <PageLink render={addressesDoor}>Publish it</PageLink>
+                ) : null}
+              </span>
+            )}
           </span>
         }
         lineWraps

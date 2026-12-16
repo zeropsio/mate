@@ -12,6 +12,7 @@
  * @module data/projections/place/placeRows
  */
 import type { GroupFlowAddress, GroupFlowStop } from "../../../zerops/groupFlow.ts";
+import type { UnmarkedDoor } from "../../../zerops/placeAddresses.ts";
 import type { ReleaseFailure } from "../../../zerops/releaseFacts.ts";
 import { rolledBackDescription } from "../../../zerops/releaseCarried.ts";
 import { PRODUCTION_FAILED, environmentTitle } from "../../../zerops/work/placeLine.ts";
@@ -95,12 +96,10 @@ export interface PlaceRowRead {
   /** The words saying it runs, its addresses are read, and none of them is open; none otherwise. */
   readonly noAddress: string | undefined;
   /**
-   * Several of its parts answer and none is the one people open (`unnamedParts`): those parts, and
-   * the words that say so. The ask that has a Mate pick it is `useFrontDoorAsk`'s (web).
+   * Why it stands at no address people open while its parts answer (`UnmarkedDoor`), said once;
+   * `publish` where its front door's offered address turns it public, on its Addresses page.
    */
-  readonly unnamedDoor:
-    | { readonly parts: ReadonlyArray<string>; readonly said: string }
-    | undefined;
+  readonly unmarkedDoor: { readonly said: string; readonly publish: boolean } | undefined;
   /** A Stage delivered to a Git branch: its branch and where it is pushed. */
   readonly git: { readonly branch: string; readonly line: string } | undefined;
   /** The key of its page (`placeAnswers`): Mate runs it and the reader reaches it. */
@@ -151,8 +150,31 @@ const PLACE_ROW_WORDS = {
   pushed: "Pushed",
   pushFailed: "Push failed",
   notPushed: "Nothing pushed yet",
-  severalParts: (parts: ReadonlyArray<string>) => `Several parts answer: ${parts.join(", ")}`,
 } as const;
+
+/** A place that stands at no address people open while its parts answer (`UnmarkedDoor`). */
+const FRONT_DOOR_WORDS = {
+  unnamed: (parts: ReadonlyArray<string>) => `Several parts answer: ${parts.join(", ")}`,
+  off: (part: string) => `The front door, ${part}, isn't public here`,
+  absent: (part: string) => `The front door, ${part}, doesn't run here`,
+  ask: (mate: string) => `Ask ${mate} to pick the front door`,
+  /** Where the reader has no Mate in the project: who names it, as HQ's findings say it. */
+  noMate: "A Mate of this project picks the front door",
+  /** What the ask leaves in its Mate's composer. */
+  prompt: (place: string, parts: ReadonlyArray<string>) =>
+    `${place} answers at several parts (${parts.join(", ")}) and none is named the one people open. Ask me which part people open, then name it as the front door.`,
+} as const;
+
+/** The reader's own Mate in the project, the one a place's ask writes to (`PlaceRowsKey`). */
+export interface PlaceAsker {
+  readonly mateProjectId: string;
+  readonly name: string;
+}
+
+/** An application's place rows, and the reader's own Mate there, which a row's ask writes to. */
+export interface PlaceRowsKey extends ApplicationFlowKey {
+  readonly asker?: PlaceAsker | undefined;
+}
 
 const word = (text: string, tone: StateTone, moving = false): PlaceStateWord => ({
   word: text,
@@ -191,8 +213,8 @@ export interface PlaceRowFacts {
   readonly open: ReadonlyArray<PlaceRowAddress> | undefined;
   /** It has addresses and none of them answers from outside (its page lists them, not open). */
   readonly shut: boolean;
-  /** Its parts that answer while none is where people open it (`unnamedParts`); none otherwise. */
-  readonly unnamed?: ReadonlyArray<string> | undefined;
+  /** Why none of its addresses is where people open it (`placePage`'s `unmarked`); none otherwise. */
+  readonly unmarked?: UnmarkedDoor | undefined;
 }
 
 export interface PlaceRowsFacts {
@@ -213,6 +235,8 @@ export interface PlaceRowsFacts {
   readonly asked: ReadonlySet<string>;
   /** HQ's offers on the application (`projectOffers`). */
   readonly offers: { readonly addStage: boolean };
+  /** The reader's own Mate in the project, which an ask writes to; none where they have none. */
+  readonly asker?: PlaceAsker | undefined;
 }
 
 /** A place's state from its chip: one word per state, its tone, and its cause where one is said. */
@@ -276,7 +300,11 @@ function stateOf(
 }
 
 /** One Stage's or the Production's row. */
-function placeRow(facts: PlaceRowFacts, kind: "stage" | "production"): PlaceRowRead {
+function placeRow(
+  facts: PlaceRowFacts,
+  kind: "stage" | "production",
+  asker: PlaceAsker | undefined,
+): PlaceRowRead {
   const production = kind === "production";
   const reading = facts.chip === undefined;
   const { state, cause, raw } = reading ? { state: undefined } : stateOf(facts, production);
@@ -316,18 +344,55 @@ function placeRow(facts: PlaceRowFacts, kind: "stage" | "production"): PlaceRowR
           ? PLACE_ROW_WORDS.notReachable
           : PLACE_ROW_WORDS.noAddress
         : undefined,
-    unnamedDoor:
-      facts.unnamed === undefined || facts.chip?.git !== undefined
-        ? undefined
-        : { parts: facts.unnamed, said: PLACE_ROW_WORDS.severalParts(facts.unnamed) },
+    unmarkedDoor: facts.chip?.git === undefined ? unmarkedSaid(facts.unmarked, asker) : undefined,
     git:
       facts.chip?.git === undefined
         ? undefined
         : { branch: facts.chip.git.version ?? "", line: facts.chip.git.line },
     page: facts.key,
     projectId: facts.projectId,
-    action: undefined,
+    action:
+      facts.unmarked?.kind === "unnamed" && asker !== undefined && facts.chip?.git === undefined
+        ? {
+            kind: "askFrontDoor",
+            label: FRONT_DOOR_WORDS.ask(asker.name),
+            offered: true,
+            ask: {
+              mateProjectId: asker.mateProjectId,
+              prompt: FRONT_DOOR_WORDS.prompt(
+                environmentTitle(kind, facts.name),
+                facts.unmarked.parts,
+              ),
+            },
+          }
+        : undefined,
   };
+}
+
+/**
+ * What a row says of a place that stands at no address people open: several parts answer (and,
+ * where the reader has no Mate there to ask, who picks the front door); the front door is not
+ * public here, which its Addresses page publishes; or the front door does not run here.
+ */
+function unmarkedSaid(
+  unmarked: UnmarkedDoor | undefined,
+  asker: PlaceAsker | undefined,
+): PlaceRowRead["unmarkedDoor"] {
+  switch (unmarked?.kind) {
+    case undefined:
+      return undefined;
+    case "unnamed": {
+      const said = FRONT_DOOR_WORDS.unnamed(unmarked.parts);
+      return {
+        said: asker === undefined ? `${said}. ${FRONT_DOOR_WORDS.noMate}` : said,
+        publish: false,
+      };
+    }
+    case "off":
+      return { said: FRONT_DOOR_WORDS.off(unmarked.part), publish: true };
+    case "absent":
+      return { said: FRONT_DOOR_WORDS.absent(unmarked.part), publish: false };
+  }
 }
 
 /** A place the reader cannot reach: it says so, with Ask for read access until asked. */
@@ -361,7 +426,7 @@ function emptyRow(id: string, kind: PlaceRowRead["kind"]): PlaceRowRead {
     addresses: [],
     addressCount: 0,
     noAddress: undefined,
-    unnamedDoor: undefined,
+    unmarkedDoor: undefined,
     git: undefined,
     page: undefined,
     projectId: undefined,
@@ -385,7 +450,7 @@ export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
     hiddenProduction !== undefined
       ? [hiddenRow(hiddenProduction.id, "production", facts.asked)]
       : facts.production.kind === "place"
-        ? [placeRow(facts.production.place, "production")]
+        ? [placeRow(facts.production.place, "production", facts.asker)]
         : facts.production.kind === "coming"
           ? [
               {
@@ -411,7 +476,7 @@ export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
               ];
   const hiddenStages = facts.hidden.filter(({ tier }) => tier === "stage");
   const stages: ReadonlyArray<PlaceRowRead> = [
-    ...facts.stages.map((stage) => placeRow(stage, "stage")),
+    ...facts.stages.map((stage) => placeRow(stage, "stage", facts.asker)),
     ...hiddenStages.map(({ id }) => hiddenRow(id, "stage", facts.asked)),
   ];
   const rows = [
@@ -454,21 +519,6 @@ export function openAddresses(
   });
 }
 
-/**
- * The parts of a place that answer, live or on their way, while none of its addresses is marked
- * where people open it (`PublicAddress.frontDoor`): two or more of them, else none. One part is
- * the place's own door, and a marked one says it.
- */
-export function unnamedParts(
-  addresses: ReadonlyArray<Pick<GroupFlowAddress, "service" | "state" | "frontDoor">>,
-): ReadonlyArray<string> | undefined {
-  if (addresses.some(({ frontDoor }) => frontDoor === true)) return undefined;
-  const parts = [
-    ...new Set(addresses.filter(({ state }) => state !== "off").map(({ service }) => service)),
-  ];
-  return parts.length > 1 ? parts : undefined;
-}
-
 /** How many titles of what a release brought are named before `+N more`. */
 const BROUGHT_SHOWN = 3;
 
@@ -477,10 +527,7 @@ const BROUGHT_SHOWN = 3;
  * hidden places, read requests, releases and Work, and each place's addresses (`placePage`) ·
  * each place's row (`placeRowsOf`).
  */
-export function placeRowsOfApplication(
-  read: ProjectionReads,
-  key: ApplicationFlowKey,
-): PlaceRowsRead {
+export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey): PlaceRowsRead {
   const orgId = key.organization.organizationId;
   const { appId, hqAddress, viewer } = key;
   const app = { orgId, appId };
@@ -505,9 +552,10 @@ export function placeRowsOfApplication(
     const doors = openAddresses(stop.addresses);
     return doors.length > 0 || page?.state === "failed" ? doors : undefined;
   };
-  const unnamedOf = (stop: GroupFlowStop) => {
+  // Why its page marks no address people open, once its page is read.
+  const unmarkedOf = (stop: GroupFlowStop) => {
     const page = pageOf(stop);
-    return unnamedParts(page?.state === "ready" ? page.addresses : stop.addresses);
+    return page?.state === "ready" ? page.unmarked : undefined;
   };
   // The same answer its page lists: addresses it has, none of them open.
   const shutOf = (stop: GroupFlowStop): boolean => {
@@ -559,7 +607,7 @@ export function placeRowsOfApplication(
       release: production ? servedRelease(served) : undefined,
       open: openOf(stop),
       shut: shutOf(stop),
-      unnamed: unnamedOf(stop),
+      unmarked: unmarkedOf(stop),
     };
   };
   const production = flow.production;
@@ -585,5 +633,6 @@ export function placeRowsOfApplication(
       requests.state === "known" ? requests.requests.map(({ projectId }) => projectId) : [],
     ),
     offers: { addStage: offers.addStage },
+    asker: key.asker,
   });
 }

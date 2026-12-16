@@ -40,6 +40,7 @@ import {
   type PlaceDoor,
   type PlaceIps,
   type PublicAddress,
+  type UnmarkedDoor,
   type ZeropsAddress,
 } from "../../../zerops/placeAddresses.ts";
 import type { ServiceValue } from "../../../zerops/projectServices.ts";
@@ -438,11 +439,12 @@ export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceA
   const names = new Map(services.services.map((service) => [service.id, service.name]));
   const live = services.services.filter(reachable);
   const runtimes = live.filter(isRuntimeService);
+  const frontDoor = read.derived(placeFrontDoor, key);
   const addresses = publicAddresses(
     row,
     services.services,
     routings.rows.map(({ value }) => value),
-    read.derived(placeFrontDoor, key),
+    frontDoor,
   );
   const domains = domainsOf(routings.rows, names, ips);
   const state = routings.complete ? "ready" : "reading";
@@ -464,6 +466,7 @@ export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceA
     readsProject,
     nothingDeployed:
       runtimes.length > 0 && runtimes.every((service) => service.activeAppVersion === null),
+    unmarked: unmarkedDoor(addresses, frontDoor),
   };
 }
 
@@ -478,6 +481,27 @@ export function placeRoutingsDemand(
   return projectRoutings(read, key).readsProject
     ? [{ family: "publicRouting", listing: PROJECT_ROUTINGS_LISTING, ownerId: key.projectId }]
     : [];
+}
+
+/**
+ * Why `frontDoorAt` marked none of a place's addresses (`UnmarkedDoor`), by the same rule: none
+ * where it marked one; the front door off where the place holds only its offered address; absent
+ * where the place holds none of it and other parts answer; unnamed where no front door is named
+ * and several parts answer. Where nothing answers and no front door is offered here, nothing.
+ */
+export function unmarkedDoor(
+  addresses: ReadonlyArray<Pick<PublicAddress, "service" | "state" | "frontDoor">>,
+  frontDoor: string | undefined,
+): UnmarkedDoor | undefined {
+  if (addresses.some((address) => address.frontDoor === true)) return undefined;
+  const parts = [
+    ...new Set(addresses.filter(({ state }) => state !== "off").map(({ service }) => service)),
+  ];
+  if (frontDoor !== undefined && addresses.some(({ service }) => service === frontDoor))
+    return { kind: "off", part: frontDoor };
+  if (parts.length === 0) return undefined;
+  if (frontDoor !== undefined) return { kind: "absent", part: frontDoor };
+  return parts.length > 1 ? { kind: "unnamed", parts } : undefined;
 }
 
 /**

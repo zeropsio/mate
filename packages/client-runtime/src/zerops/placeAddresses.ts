@@ -260,7 +260,20 @@ export interface PlaceAddresses {
   readonly open: ReadonlyArray<PublicAddress>;
   /** Read in full and holding no domain of its own: a domain is worth offering. */
   readonly lacksOwnDomain: boolean;
+  /** Why none of its addresses is marked where people open it (`UnmarkedDoor`); none otherwise. */
+  readonly unmarked?: UnmarkedDoor | undefined;
 }
+
+/**
+ * Why a place whose parts answer stands at no address people open (no `PublicAddress.frontDoor`):
+ * the application names no front door and several parts answer (`unnamed`); its front door runs
+ * here but is not public (`off`: its address is offered, turned off); or its front door does not
+ * run here while several other parts answer (`absent`). Only the marking rule tells them apart.
+ */
+export type UnmarkedDoor =
+  | { readonly kind: "unnamed"; readonly parts: ReadonlyArray<string> }
+  | { readonly kind: "off"; readonly part: string }
+  | { readonly kind: "absent"; readonly part: string };
 
 /** A project's addresses before anything of them is read, and outside an account. */
 export const NOT_READ_ADDRESSES: PlaceAddresses = {
