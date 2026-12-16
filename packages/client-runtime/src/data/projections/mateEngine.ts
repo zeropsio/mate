@@ -78,7 +78,7 @@ import {
   type MateMessageSent,
 } from "../../zerops/model/mateMessage.ts";
 import { collectZeropsCalls } from "../../zerops/model/calls.ts";
-import { draftLeftByCall } from "../../zerops/model/handedChange.ts";
+import { draftLeftByCall, type LeftDraft } from "../../zerops/model/handedChange.ts";
 import {
   conversationAtWork,
   conversationRunsOn,
@@ -1793,9 +1793,6 @@ export interface EngineCardWait {
 
 /** An engine conversation whose record has not come yet: it holds no runs. */
 const NO_CARDS: Readonly<Record<string, EngineRunCard>> = Object.freeze({});
-
-/** A Draft a call left: its number, with its application where the call named one (`draftLeftByCall`). */
-export type LeftDraft = NonNullable<ReturnType<typeof draftLeftByCall>>;
 
 /** Each helper call's Draft left (`draftLeftByCall`), decoded once per item as the fact holds it. */
 const helperDraftsLeft = new WeakMap<Item, LeftDraft | null>();

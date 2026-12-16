@@ -1,4 +1,5 @@
 import type { RestartReading } from "../restart.ts";
+import type { LeftDraft } from "./handedChange.ts";
 import type { CallResultPage, ImageOccurrence, ZeropsDevServer } from "@t3tools/contracts";
 /**
  * The session and operation model — one object per thing Mate does to the
@@ -360,7 +361,7 @@ export interface ChangeRefusal {
    * zcp's answer names, else the one its turn handed over or pushed (`reduceZeropsOperations`; a
    * push names no application).
    */
-  readonly work?: { readonly number: number; readonly appId?: string };
+  readonly work?: LeftDraft;
 }
 
 export interface ZeropsOperation {

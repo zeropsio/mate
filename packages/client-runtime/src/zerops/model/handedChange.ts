@@ -320,15 +320,19 @@ export function changesLeftIn(
   return left.length === 0 ? NO_CHANGES : new Set(left);
 }
 
+/** A Draft a call left: its number, with its application where the call named one (a push, none). */
+export interface LeftDraft {
+  readonly number: number;
+  readonly appId?: string;
+}
+
 /**
  * The Draft a call left, read off the call alone: the one it pushed to, handed over or was refused
  * on, as `changesLeftIn` reads the cards it draws, with its application where zcp named one (a push
  * names none). A helper's calls draw no card, so this is how what a helper did to a Draft is still
  * its turn's.
  */
-export function draftLeftByCall(
-  call: ZeropsCall,
-): { readonly number: number; readonly appId?: string } | undefined {
+export function draftLeftByCall(call: ZeropsCall): LeftDraft | undefined {
   const handed = handedChangeOfCall({ ...call, completed: call.status === "completed" });
   if (handed !== null)
     return handed.appId === undefined

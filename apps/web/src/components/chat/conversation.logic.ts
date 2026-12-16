@@ -40,6 +40,7 @@ import {
   isGitPushOnly,
   isReadOperationKind,
   standupStepRole,
+  type LeftDraft,
   type ZeropsOperation,
   type ZeropsOperationPullRequest,
   type ZeropsStandupStop,
@@ -2301,9 +2302,7 @@ function turnChanges(turn: ConversationTurn): ReadonlyArray<ZeropsOperationPullR
 }
 
 /** The Drafts a turn's zcp calls were refused on: what it was at when they failed. */
-function turnRefusedDrafts(
-  turn: ConversationTurn,
-): ReadonlyArray<{ readonly number: number; readonly appId?: string }> {
+function turnRefusedDrafts(turn: ConversationTurn): ReadonlyArray<LeftDraft> {
   return turn.stretches
     .flatMap((stretch) => stretch.entries)
     .flatMap((entry) => {
@@ -2397,7 +2396,7 @@ export function conversationWorkPlacement(
     | {
         readonly workingOn?: ReadonlyArray<TurnDraft>;
         readonly about?: ReadonlyArray<TurnDraft>;
-        readonly helpersLeft?: ReadonlyArray<{ readonly number: number; readonly appId?: string }>;
+        readonly helpersLeft?: ReadonlyArray<LeftDraft>;
       }
     | undefined,
   /**
@@ -2425,7 +2424,7 @@ export function conversationWorkPlacement(
   const left = turns.map((turn) => turnChanges(turn));
   const drafts = new Map<string, ReadonlyArray<TurnDraft>>();
   // A Draft a call left, in the application it named, else in the Mate's.
-  const inApp = (draft: { readonly number: number; readonly appId?: string | undefined }) => {
+  const inApp = (draft: LeftDraft) => {
     const app = draft.appId ?? appId;
     return app === undefined ? [] : [{ appId: app, number: draft.number }];
   };
