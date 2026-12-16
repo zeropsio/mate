@@ -1157,21 +1157,26 @@ const gateStageTable = {
       : [],
   typecheck: ciOnly((c): GateStage[] => typecheckStages(c.packages)),
   "server-build": ciOnly((): GateStage[] => [buildStages[1]!.stage]),
-  "workflow-schema": (c: StageContext): GateStage[] => [
-    {
-      name: "workflow schema",
-      command: "go",
-      args: [
-        "run",
-        "github.com/rhysd/actionlint/cmd/actionlint@v1.7.12",
-        "-shellcheck=",
-        "-pyflakes=",
-        ...NodeFS.readdirSync(NodePath.join(c.root, ".github/workflows"))
-          .filter((file) => /\.ya?ml$/u.test(file))
-          .map((file) => `.github/workflows/${file}`),
-      ],
-    },
-  ],
+  // The workflows' schema: CI's Check lints them always, a ship only when its diff touches one;
+  // no other file can break it, and a Mate's container has no Go to run it with.
+  "workflow-schema": (c: StageContext): GateStage[] =>
+    c.ci || c.existing.some((path) => path.startsWith(".github/workflows/"))
+      ? [
+          {
+            name: "workflow schema",
+            command: "go",
+            args: [
+              "run",
+              "github.com/rhysd/actionlint/cmd/actionlint@v1.7.12",
+              "-shellcheck=",
+              "-pyflakes=",
+              ...NodeFS.readdirSync(NodePath.join(c.root, ".github/workflows"))
+                .filter((file) => /\.ya?ml$/u.test(file))
+                .map((file) => `.github/workflows/${file}`),
+            ],
+          },
+        ]
+      : [],
   "release-smoke": ciOnly((): GateStage[] => [
     nodeCheck("release smoke", "scripts/release-smoke.ts"),
   ]),
