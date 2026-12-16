@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import { itemId, type KnownEngineEvent, type TurnHandle } from "@t3tools/contracts";
 import type { Command, ProviderSignal } from "./command.ts";
+import { WATCHDOG_SILENCE_MS } from "./decide.runs.ts";
 import { AGENT_TURN_DUE_MS } from "./decide.sessions.ts";
 import type { ConversationState } from "./state.ts";
 import { engineStateBlockers } from "../updateIdle.ts";
@@ -564,6 +565,30 @@ it("ED-LIMITSENDING: A usage limit the driver reports between turns while a run'
   expect(state.runs[r(2)]).toMatchObject({ turn: T(2), end: { kind: "completed" } });
   expect(log.filter((e) => e._tag === "RunEnded").map((e) => e.runId)).toEqual([r(1), r(2)]);
   expect(Object.values(state.wakes).filter((wake) => wake.kind.startsWith("usage"))).toEqual([]);
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | unresponsiveSince: null, // its next send is watched afresh → unresponsiveSince: run.unresponsiveSince, // its next send is watched afresh
+it("ED-REQUEUEWATCHED: A message the watchdog found stuck on its way and sent again on a new session loses the mark: the watchdog watches the new send afresh and a Stop of it interrupts its turn, never closing the new session at once; breaks: Bo's message, sent again after a usage limit, reads not responding on a healthy session and one Stop kills it", () => {
+  const limit = signal({
+    kind: "usage-limit",
+    turn: "x1" as TurnHandle,
+    resetsAt: T0 + 3_600_000,
+    parks: true,
+  });
+  const { state } = play(
+    [
+      ...ownWhileSending(send("next")),
+      fired("watchdog", r(2), T0 + WATCHDOG_SILENCE_MS),
+      ownTurn("x1"),
+      limit,
+      sessionClosed(),
+      opened(2, { selfTurns: true, steer: true, session: "s2" }),
+    ],
+    firstRunLeft(),
+  );
+  expect(state.runs[r(2)]).toMatchObject({ state: "sending", unresponsiveSince: null });
+  const stopped = play([stop()], state);
+  expect(stopped.effects.map((effect) => effect.kind)).toContain("provider.interrupt");
 });
 
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (signal.betweenTurns !== true || runId === null || by.kind !== "mate") return; → if (runId === null || by.kind !== "mate") return;

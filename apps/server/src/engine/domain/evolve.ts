@@ -351,6 +351,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           sessionId: null,
           admittedAt: null,
           awaitsMessage: false,
+          unresponsiveSince: null, // its next send is watched afresh
           ...(event.resentAfter === undefined ? {} : { resentAfter: event.resentAfter }),
         }),
       );
