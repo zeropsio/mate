@@ -68,7 +68,8 @@ type RadioCardProps = Omit<RadioPrimitive.Root.Props, "children" | "title"> & {
   readonly title: ReactNode;
   /** The quiet lines under the name, one column. */
   readonly children?: ReactNode;
-  /** `center` stacks the name and its lines down the card's middle (a row of like tiles). */
+  /** `center` is one of a row of like tiles: its lines down the middle of an outlined card, the
+   * chosen one's outline in the page's ink. */
   readonly align?: "start" | "center";
 };
 
@@ -77,15 +78,20 @@ function RadioCard({ className, title, children, align = "start", ...props }: Ra
   return (
     <RadioPrimitive.Root
       className={cn(
-        "flex min-w-0 cursor-pointer flex-col gap-1.5 rounded-card border-[1.5px] border-transparent bg-foreground/4 px-4 py-3.5 text-start outline-none transition-[background-color,border-color] duration-150 ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring not-data-checked:not-data-disabled:hover:bg-foreground/7 data-checked:border-primary data-checked:bg-transparent data-disabled:cursor-default data-disabled:not-data-checked:opacity-55 max-sm:gap-0.5 max-sm:py-3",
-        align === "center" && "items-center text-center",
+        "flex min-w-0 cursor-pointer flex-col outline-none transition-[background-color,border-color] duration-150 ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-disabled:cursor-default data-disabled:not-data-checked:opacity-55",
+        align === "center"
+          ? "relative min-h-22 items-center justify-center gap-1 rounded-control border border-border bg-card px-3 py-4 text-center not-data-checked:not-data-disabled:hover:border-foreground/30 data-checked:border-foreground"
+          : "gap-1.5 rounded-card border-[1.5px] border-transparent bg-foreground/4 px-4 py-3.5 text-start not-data-checked:not-data-disabled:hover:bg-foreground/7 data-checked:border-primary data-checked:bg-transparent max-sm:gap-0.5 max-sm:py-3",
         className,
       )}
       data-slot="radio-card"
       {...props}
     >
       <span
-        className="flex max-w-full min-w-0 items-center gap-1.5 font-medium text-emphasis leading-5 text-foreground"
+        className={cn(
+          "flex max-w-full min-w-0 items-center gap-1.5 font-medium leading-5 text-foreground",
+          align === "center" ? "text-typed" : "text-emphasis",
+        )}
         data-slot="radio-card-title"
       >
         {title}
@@ -93,8 +99,8 @@ function RadioCard({ className, title, children, align = "start", ...props }: Ra
       {children === undefined ? null : (
         <span
           className={cn(
-            "flex max-w-full min-w-0 flex-col text-caption leading-4.5 text-muted-foreground",
-            align === "center" && "items-center",
+            "flex max-w-full min-w-0 flex-col leading-4.5 text-muted-foreground",
+            align === "center" ? "items-center text-body" : "text-caption",
           )}
           data-slot="radio-card-description"
         >

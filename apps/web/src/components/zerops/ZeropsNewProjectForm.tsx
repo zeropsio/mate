@@ -342,8 +342,8 @@ export function NewProjectFormFrame({
 }
 
 /**
- * Where it lives, as tiles, each with this browser's latency to it — only where the account has
- * more than one place.
+ * Where it lives, as tiles, the nearest to this browser marked *Fastest* where there is more than
+ * one to choose from.
  */
 export function NewProjectLocation({
   form,
@@ -354,12 +354,13 @@ export function NewProjectLocation({
   readonly className?: string;
 }) {
   const { locations, locationId, onLocation, creating, retry, ended, closed } = form.input;
-  if (closed !== undefined || locations.length <= 1) return null;
+  if (closed !== undefined || locations.length === 0) return null;
   const held = creating || retry !== undefined || ended !== undefined;
   // The nearest to this browser, once every place is measured.
-  const fastest = locations.every(({ latencyMs }) => latencyMs !== undefined)
-    ? locations.toSorted((a, b) => (a.latencyMs ?? 0) - (b.latencyMs ?? 0))[0]
-    : undefined;
+  const fastest =
+    locations.length > 1 && locations.every(({ latencyMs }) => latencyMs !== undefined)
+      ? locations.toSorted((a, b) => (a.latencyMs ?? 0) - (b.latencyMs ?? 0))[0]
+      : undefined;
   return (
     <div className={cn("flex flex-col gap-4", className)} data-zerops-surface="region">
       <SectionHeader
@@ -384,14 +385,13 @@ export function NewProjectLocation({
             <RadioCard
               align="center"
               aria-label={location.name}
-              className="relative py-5"
               key={location.id}
               title={<span className="truncate">{place.name}</span>}
               value={location.id}
             >
               {place.city === undefined ? null : (
                 <span className="flex max-w-full items-center gap-1">
-                  <MapPinIcon aria-hidden className="size-3.5 shrink-0" />
+                  <MapPinIcon aria-hidden className="size-3 shrink-0" />
                   <span className="truncate">{place.city}</span>
                 </span>
               )}
@@ -597,7 +597,7 @@ export function NewProjectSetupLines({ form }: { readonly form: NewProjectForm }
           </span>
         )}
         {access === undefined ? null : (
-          <div className={open ? undefined : "max-w-88 text-balance"}>
+          <div className={open ? undefined : "sm:whitespace-nowrap"}>
             {access(form.setUserRoles, undefined, !open)}
           </div>
         )}

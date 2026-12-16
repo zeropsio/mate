@@ -5,7 +5,7 @@
  *
  * Served by the dev server at `/design-firstrun.html` (`?theme=dark`; `?role=developer` — one who
  * starts projects but reaches only the ones given; `reader` — one who sees every project but starts
- * none; `guest` — one who sees only what is shared; `?places=2` or `3` — an account with more places).
+ * none; `guest` — one who sees only what is shared; `?places=1` or `2` — an account with fewer places).
  * `?state=project` opens on the project's name, `?state=edit` on the Mate's edit.
  * `?state=cannot-create` shows the disabled New project press and its reason;
  * `?state=kept` is an organization whose one project HQ holds with no Mate, which is a first run like
@@ -64,9 +64,8 @@ const REACHES_EVERY_PROJECT = ROLE !== "developer" && ROLE !== "guest";
 const PLACES = [
   { id: "prg1", name: "EU Central (prg1)", latencyMs: 15 },
   { id: "ny1", name: "US East (ny1)", latencyMs: 100 },
-  // Its sample not in yet: the tile holds the line.
-  { id: "sea1", name: "US West (sea1)" },
-].slice(0, Number(params.get("places") ?? "1") || 1);
+  { id: "sea1", name: "US West (sea1)", latencyMs: 180 },
+].slice(0, Number(params.get("places") ?? "3") || 3);
 
 const ACCOUNT = zeropsAccountDisplay({
   email: "ada@example.com",
@@ -117,6 +116,7 @@ const menu = (
 );
 
 function Harness() {
+  const [locationId, setLocationId] = useState("prg1");
   const [landed, setLanded] = useState<string | null>(null);
   useEffect(() => {
     (window as unknown as { __firstRunHarness: unknown }).__firstRunHarness = {
@@ -162,7 +162,7 @@ function Harness() {
               defaultBotName: "Quinn",
               defaultTintFor: (name) => newMateTint([], name),
               locationError: null,
-              locationId: "prg1",
+              locationId,
               loading: false,
               names: { check: () => ({ kind: "ok" }), opensKeptCode: () => false },
               locations: PLACES,
@@ -177,7 +177,7 @@ function Harness() {
                     }),
                   ),
                 ),
-              onLocation: () => {},
+              onLocation: setLocationId,
               proposeAnotherName: (current) =>
                 ["Vera", "Wren", "Milo"].find((name) => name !== current) ?? current,
               takenBotNames: { names: [], complete: true },

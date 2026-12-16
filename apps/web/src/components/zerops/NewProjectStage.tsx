@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 
 import { Button } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
+import { cn } from "~/lib/utils";
 
 import { MateFaceRing } from "./MateFacePicker";
 import {
@@ -99,8 +100,9 @@ export function NewProjectStage({
         form={form}
         onPress={editing ? save : step === "meet" ? () => setStep("project") : form.press}
       >
-        {/* The ring's room reaches 65 px past the face both ways, over what stands around it. */}
-        <div className="relative -my-16.25 pt-1">
+        {/* The ring's room reaches 65 px past the face both ways: over what stands around it while it
+            is edited, its die a press; under it otherwise. */}
+        <div className={cn("relative -my-16.25 pt-1", editing && "z-1")}>
           <MateFaceRing
             face={form.face}
             onPickShape={form.pickShape}
