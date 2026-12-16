@@ -53,7 +53,7 @@ import type {
   CanonicalGroupStops,
 } from "../../zerops/groupDeploys.ts";
 import type { Release, HqReleaseTarget } from "@t3tools/shared/hqRelease";
-import { findingsOfHeads, type GitReleaseReviewFacts } from "../../zerops/release.ts";
+import type { GitReleaseReviewFacts } from "../../zerops/release.ts";
 import {
   releaseAskOf,
   releaseOfferWords,
@@ -610,10 +610,7 @@ function projectFlow(
       productionWithheld === undefined
         ? {
             ...offer,
-            // A finding HQ recorded for an older head is not this release's.
-            ...(navigation?.problems !== undefined
-              ? { problems: findingsOfHeads(navigation.problems, repos) }
-              : {}),
+            ...(navigation?.problems !== undefined ? { problems: navigation.problems } : {}),
             releaseTarget: attachment,
             gate,
             suggestion: navigation?.suggestion ?? offer.suggestion,
