@@ -203,7 +203,10 @@ export function NextReleaseCarries({
   if (rows.length === 0) return null;
   const titled = rows.length <= CARRIES_TITLED;
   return (
-    <span className="flex min-w-0 items-center gap-x-2.5" data-next-release-carries="">
+    <span
+      className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1"
+      data-next-release-carries=""
+    >
       {rows.map((row) =>
         row.change !== undefined && !titled ? (
           <ReleaseChangeChip key={row.key} number={row.change.number} />

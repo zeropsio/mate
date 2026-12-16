@@ -23,6 +23,11 @@ export default {
       label: "Almanac · no Production yet: Stage's next release names the change that waits",
       shows: "overview",
     },
+    {
+      id: "names-first-many",
+      label: "Almanac · no Production yet, fifteen changes wait: their chips wrap",
+      shows: "overview",
+    },
     { id: "overview-unpriced", label: "Wizzard · Tokens HQ has no price for", shows: "overview" },
     { id: "overview-harbor", label: "Harbor shop · Production down", shows: "overview" },
     {

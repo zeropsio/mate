@@ -1046,7 +1046,28 @@ function unpricedTokens(fixture: EvidenceFixture<HomeProps>): EvidenceFixture<Ho
  * where it has no Stage (`mate`), and on each of two Mates' (`mates`); and with no Production yet,
  * one merged change waiting for the first (`first`): its Stage row says what goes out.
  */
-function almanac(variant: "stage" | "mate" | "mates" | "first"): EvidenceFixture<HomeProps> {
+const FIRST_ONE = ["Hourly forecast on the home page"];
+const FIRST_MANY = [
+  "Hourly forecast on the home page",
+  "Rain alerts by postcode",
+  "Pollen count beside the forecast",
+  "A week ahead in one row",
+  "Sunrise and sunset on the map",
+  "Wind gusts in the hourly view",
+  "Saved places",
+  "Metric and imperial switch",
+  "Air quality from the nearest station",
+  "Snow depth on mountain pages",
+  "UV index warnings",
+  "Share a forecast as a picture",
+  "Frost dates for gardeners",
+  "A darker map at night",
+  "Faster first load on phones",
+];
+
+function almanac(
+  variant: "stage" | "mate" | "mates" | "first" | "first-many",
+): EvidenceFixture<HomeProps> {
   const id = "almanac";
   const name = "Almanac";
   const prod = "almanac-production";
@@ -1054,8 +1075,14 @@ function almanac(variant: "stage" | "mate" | "mates" | "first"): EvidenceFixture
   const lark = "almanac-lark";
   const wren = "almanac-wren";
   const head = "c0ffee1".padEnd(40, "0");
-  const withStage = variant === "stage" || variant === "first";
-  const withProduction = variant !== "first";
+  const first = variant === "first" || variant === "first-many";
+  const withStage = variant === "stage" || first;
+  const withProduction = !first;
+  // The changes the first release carries: one, or as many as the line can hold and more.
+  const waiting = (variant === "first-many" ? FIRST_MANY : FIRST_ONE).map((title, index) => ({
+    change: 5 + index,
+    title,
+  }));
   const mates = variant === "mates" ? [lark, wren] : [lark];
   const services = (projectId: string, hosts: ReadonlyArray<readonly [string, string]>) =>
     hosts.map(([service, host]) => ({
@@ -1237,7 +1264,7 @@ function almanac(variant: "stage" | "mate" | "mates" | "first"): EvidenceFixture
           release: {
             ...noOpenRelease.release,
             candidate: head,
-            carries: ["c:5"],
+            carries: waiting.map(({ change }) => `c:${String(change)}`),
             gate: "closed",
             reason: "first-setup",
             tag: "v0.1.0",
@@ -1245,23 +1272,21 @@ function almanac(variant: "stage" | "mate" | "mates" | "first"): EvidenceFixture
         },
     withProduction
       ? []
-      : [
-          {
-            task: null,
-            change: 5,
-            title: "Hourly forecast on the home page",
-            state: "merged",
-            standing: null,
-            ask: null,
-            mine: true,
-            holder: null,
-            mate: lark,
-            conversations: [],
-            busy: [],
-            failed: [],
-            stands: null,
-          },
-        ],
+      : waiting.map(({ change, title }) => ({
+          task: null,
+          change,
+          title,
+          state: "merged",
+          standing: null,
+          ask: null,
+          mine: true,
+          holder: null,
+          mate: lark,
+          conversations: [],
+          busy: [],
+          failed: [],
+          stands: null,
+        })),
   );
 }
 
@@ -1270,6 +1295,7 @@ export const projectHomeFixtures = {
   "names-mate": almanac("mate"),
   "names-mates": almanac("mates"),
   "names-first": almanac("first"),
+  "names-first-many": almanac("first-many"),
   "overview-wizzard": wizzard({}),
   "overview-unpriced": unpricedTokens(wizzard({})),
   "overview-harbor": stoppedOverview(),
