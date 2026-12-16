@@ -162,7 +162,7 @@ it("CS19: A Draft another Draft holds stands on its author's card in the convers
   });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |   if (line.step.state === "ended" && fold !== undefined && carried === undefined) return null; →   if (fold !== undefined && carried === undefined) return null;
+// witness: apps/web/src/components/chat/runResult.logic.ts |   const carried = fold?.carried === true ? fold : undefined; →   const carried = fold;
 it("CS-HELDCARD: A Draft another open Draft holds keeps its card in the conversation, its own, read through the application's folds, and its card is no ended row; breaks: an open Draft folded into another loses its card, and its number leads nowhere the conversation draws", () => {
   const { combinedDraft } = baseStandingLiterals;
   const [held] = baseStandingLiterals.combinedChildren;

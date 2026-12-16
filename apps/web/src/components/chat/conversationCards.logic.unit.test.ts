@@ -163,10 +163,7 @@ const leftChange = (number: number, appId?: string): TimelineEntry => ({
 });
 
 /** An open Draft as HQ lists it, its Work verdict read from its detail. */
-const openDraft = (
-  number: number,
-  extra: Pick<HqNavigationChange, "holds"> | Pick<HqNavigationChange, "repos"> | object = {},
-) => {
+const openDraft = (number: number, extra: Pick<HqNavigationChange, "repos"> | object = {}) => {
   const listed = {
     ...navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.ready),
     ...extra,
@@ -189,8 +186,8 @@ const closed = (number: number, extra: Pick<HqChange, "task"> | object = {}): Hq
 });
 
 // witness: apps/web/src/components/chat/conversationCards.logic.ts |   return drawn === undefined ? [] : drawn(outcome).cards.map(changeAnchor); →   return (outcome.cards ?? []).map(({ number }) => changeAnchor({ appId: "app", number }));
-it("CS-CLAIMDRAWN: A conversation's row claims a change's card only where it draws that card, so a press on the change's number lands on a drawn card: a change folded into another, a dropped Board task's change, a change of the setup repository, a change of another application, one HQ lists nowhere and one whose Work verdict is not read are claimed by no row; breaks: the press scrolls to a row that draws nothing and the person is left with a dead press", () => {
-  const holder = openDraft(8, { holds: [{ number: 4, admitted: "combined" }] });
+it("CS-CLAIMDRAWN: A conversation's row claims a change's card only where it draws that card, so a press on the change's number lands on a drawn card: a dropped Board task's change, a change of the setup repository, a change of another application, one HQ lists nowhere and one whose Work verdict is not read are claimed by no row; breaks: the press scrolls to a row that draws nothing and the person is left with a dead press", () => {
+  const holder = openDraft(8);
   const setup = openDraft(9, { repos: [{ repo: RECIPE_REPO, hasHead: true }] });
   const unread = openDraft(3);
   const timelineEntries = [
@@ -213,7 +210,6 @@ it("CS-CLAIMDRAWN: A conversation's row claims a change's card only where it dra
       ended: [
         holder.detail,
         setup.detail,
-        closed(4, { heldBy: 8 }),
         closed(6, {
           task: {
             id: "t6",
