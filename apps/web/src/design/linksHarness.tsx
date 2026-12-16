@@ -259,8 +259,8 @@ function BroughtOverAnswer() {
 }
 
 /**
- * A setup Draft folded into the next, as its Mate's answer names both: #4 wears #5's stop, says
- * where its work goes on, and leads there.
+ * A setup Draft folded into the next, as its Mate's answer names both: #4, still open and held by
+ * #5 (`heldBy`), wears #5's stop and says where its work goes on; a press leads to its own card.
  */
 const holder = changeTokenFace(
   5,
@@ -268,7 +268,7 @@ const holder = changeTokenFace(
   { tone: "busy" },
 );
 const foldedTokens = [
-  changeTokenFace(4, { state: "ended", title: "Set up development in Mate" }, undefined, {
+  changeTokenFace(4, { state: "making", title: "Set up development in Mate" }, undefined, {
     fold: { into: 5 },
     holder,
   }),
