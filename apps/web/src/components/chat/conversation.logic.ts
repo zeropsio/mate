@@ -2387,8 +2387,8 @@ export function conversationWorkPlacement(
   /** Whether the turn changed files: the edits its effort counts, whichever driver ran it. */
   changedFiles: (turn: ConversationTurn) => boolean,
   /**
-   * The turn's card (`EngineRunCard`): while it works, what its own runs are about of what its
-   * conversation at work works on as its row says; once over, the Drafts the server says its runs
+   * The turn's card (`EngineRunCard`): while it works or waits on the person, what its own runs
+   * are about of what its conversation works on as its row says; once over, the Drafts the server says its runs
    * were about and those its helpers left.
    */
   cardOf: (turn: ConversationTurn) =>
@@ -2405,10 +2405,11 @@ export function conversationWorkPlacement(
   readonly draftless: string | null;
   /**
    * The Drafts each turn names on its head, each once: what it is known to have worked on, which a
-   * Draft merged or dropped meanwhile never changes. While it works, its own share of what every
-   * Draft's card reads (`EngineRunCard.workingOn`: its runs at work are about them): a message
-   * aimed at one names it from its first second, a free one beside another turn's running work
-   * names none. Once over, what its runs were about, then each Draft it and its helpers left, in
+   * Draft merged or dropped meanwhile never changes. While it works or waits on the person, its
+   * own share of what every Draft's card reads (`EngineRunCard.workingOn`: its runs at work are
+   * about them): a message aimed at one names it from its first second, a free one beside another
+   * turn's running work names none, nor does one that handed a Draft over before it waits. Once
+   * over, what its runs were about, then each Draft it and its helpers left, in
    * the order they left them, then each its calls were refused on. A turn naming none is absent:
    * what it works on is not known, and no Draft is guessed for it.
    */

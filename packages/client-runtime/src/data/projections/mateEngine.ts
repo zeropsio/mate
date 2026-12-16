@@ -1763,8 +1763,8 @@ export interface EngineRunCard {
    */
   readonly about?: ReadonlyArray<number>;
   /**
-   * While its own run runs or its own work goes on after it, what its head names: the Drafts its
-   * own runs are about among those its conversation at work works on as the row says
+   * While its own run runs, waits on the person, or its own work goes on after it, what its head
+   * names: the Drafts its own runs are about among those its conversation works on as the row says
    * (`workingOn`, the answer every Draft's card reads), never one only another card's work is for.
    */
   readonly workingOn?: ReadonlyArray<number>;
@@ -1900,15 +1900,18 @@ export const engineRunCards: Projection<
       const card = current === null ? undefined : cards[current];
       if (card !== undefined && card.runs.at(-1)?.id === row.value.latestRun.id) {
         card.state = row.value.state;
-        if (conversationAtWork(row.value.state)) {
-          card.atWork = true;
-          // A card over, whose row works on another's background work, works on nothing itself;
-          // one at work works on what its own runs are about of what the row works on, never on a
-          // Draft another card's work still runs for.
-          if (card.runs.at(-1)?.state !== "ended" || card.waitsOn !== undefined) {
-            const rowWorksOn = new Set(workingOn(row.value.state).map((draft) => draft.number));
-            card.workingOn = (card.about ?? []).filter((number) => rowWorksOn.has(number));
-          }
+        const atWork = conversationAtWork(row.value.state);
+        if (atWork) card.atWork = true;
+        // A card over, whose row works on another's background work, works on nothing itself; one
+        // at work, or waiting on the person (a run waiting on an approval is still that run at
+        // work), works on what its own runs are about of what the row works on, never on a Draft
+        // another card's work still runs for, nor one its turn handed over and its card offers.
+        if (
+          (atWork || row.value.state.kind === "waiting") &&
+          (card.runs.at(-1)?.state !== "ended" || card.waitsOn !== undefined)
+        ) {
+          const rowWorksOn = new Set(workingOn(row.value.state).map((draft) => draft.number));
+          card.workingOn = (card.about ?? []).filter((number) => rowWorksOn.has(number));
         }
       }
     }
