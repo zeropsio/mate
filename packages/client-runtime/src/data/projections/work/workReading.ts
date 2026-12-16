@@ -12,6 +12,7 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import { changeLiveRelease } from "../../../zerops/changeHistory.ts";
 import type { ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
+import { type ChangeFold, changeFolds } from "../../../zerops/work/changeFold.ts";
 import type { WorkNextRelease } from "../../../zerops/work/workCard.ts";
 import type { WorkChange } from "./index.ts";
 
@@ -83,12 +84,29 @@ function namedDrafts(
   return Object.keys(named).length === 0 ? undefined : named;
 }
 
-/** Each asked change HQ lists, in the order asked. */
+/**
+ * The application's changes whose work went into another (`changeFolds`), from navigation's
+ * records of its open changes and the detail's of its settled ones.
+ */
+export function workFoldsOf(
+  rows: ReadonlyArray<HqNavigationChange>,
+  ended: ReadonlyArray<HqChange> | undefined,
+): Readonly<Record<number, ChangeFold>> {
+  const open = new Set(rows.map(({ number }) => number));
+  return changeFolds([...rows, ...(ended ?? []).filter(({ number }) => !open.has(number))]);
+}
+
+/** Each asked change HQ lists, in the order asked, with where its work went (`workFoldsOf`). */
 export function workChangesOf(
   asked: ReadonlyArray<number>,
   sources: WorkSources,
 ): ReadonlyArray<WorkChange> {
-  return asked.flatMap((own) => workChangeOf(own, sources) ?? []);
+  const folds = workFoldsOf(sources.rows, sources.ended);
+  return asked.flatMap((own) => {
+    const change = workChangeOf(own, sources);
+    const fold = folds[own];
+    return change === undefined ? [] : [fold === undefined ? change : { ...change, fold }];
+  });
 }
 
 /**

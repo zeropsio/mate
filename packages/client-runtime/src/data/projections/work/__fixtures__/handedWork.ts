@@ -10,7 +10,6 @@ import { changeWorkKey } from "@t3tools/shared/hqWork";
 
 import type { ChangePlacement } from "../../../../zerops/changeStatus.ts";
 import type { ReleaseEndedEvent } from "../../../../zerops/projectFlow.ts";
-import { changeFolds } from "../../../../zerops/work/changeFold.ts";
 import type { ProcessMate } from "../../../../zerops/work/processSteps.ts";
 import type { WorkNextRelease } from "../../../../zerops/work/workCard.ts";
 import { draftMarkOf } from "../draftMark.ts";
@@ -33,21 +32,12 @@ export interface HandedWork {
 /** The reading of every change the state's records list, each once, as a run asks for it once. */
 export function handedReading(work: HandedWork): WorkReading {
   const listed = [...new Set([...work.rows, ...(work.ended ?? [])].map(({ number }) => number))];
-  const open = new Set(work.rows.map(({ number }) => number));
-  // Folds as `appChangeFolds` reads them: navigation's open records, the detail's settled ones.
-  const folds = changeFolds([
-    ...work.rows,
-    ...(work.ended ?? []).filter(({ number }) => !open.has(number)),
-  ]);
   return {
     changes: workChangesOf(listed, {
       rows: work.rows,
       ended: work.ended,
       nextRelease: { release: work.release },
       releasesEnded: () => work.releasesEnded ?? [],
-    }).map((change) => {
-      const fold = folds[change.number];
-      return fold === undefined ? change : { ...change, fold };
     }),
     setup: setupChangeOf(work.rows),
     placement: work.placement ?? {},

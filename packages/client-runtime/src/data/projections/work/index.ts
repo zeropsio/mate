@@ -64,7 +64,7 @@ import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
 import { mateCrewsAtWork, mateTurnsAtWork } from "./atWork.ts";
 import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
-import { changeFolds, type ChangeFold } from "../../../zerops/work/changeFold.ts";
+import type { ChangeFold } from "../../../zerops/work/changeFold.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
 import {
   partsOfSites,
@@ -72,7 +72,7 @@ import {
   sitesWithBuilds,
   turnPartsWithBuilds,
 } from "./siteBuilds.ts";
-import { setupChangeOf, workChangesOf } from "./workReading.ts";
+import { setupChangeOf, workChangesOf, workFoldsOf } from "./workReading.ts";
 import {
   changeSheetSourcesOf,
   type ChangeSheetKey,
@@ -566,8 +566,6 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
     const rows = app.value.changes;
     const turns = mateTurnsAtWork(read, { orgId, appId, mateProjectId });
     const crews = mateCrewsAtWork(read, { orgId, mateProjectId });
-    const folds =
-      key.changes.length === 0 ? NO_FOLDS : read.derived(appChangeFolds, { orgId, appId });
     const changes =
       key.changes.length === 0
         ? []
@@ -579,13 +577,11 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
           }).map((change) => {
             const crew = crews.get(change.number);
             const atWork = draftAtWork({ number: change.number }, turns);
-            const fold = folds[change.number];
-            if (atWork === null && crew === undefined && fold === undefined) return change;
+            if (atWork === null && crew === undefined) return change;
             return {
               ...change,
               ...(atWork === null ? {} : { atWork }),
               ...(crew === undefined ? {} : { crew }),
-              ...(fold === undefined ? {} : { fold }),
             };
           });
     const row = read.derived(mateRow, { orgId, projectId: mateProjectId });
@@ -811,12 +807,10 @@ export const appChangeFolds: Projection<
     const app = read.fact("hqApp", appId);
     // No change is known folded until navigation lists the application's open ones.
     if (app.kind !== "known" || app.value.changes === undefined) return NO_FOLDS;
-    const open = app.value.changes;
-    const listed = new Set(open.map(({ number }) => number));
-    const settled = (read.derived(hqAppDetail, { orgId, appId }).changes ?? []).filter(
-      ({ number }) => !listed.has(number),
+    const folds = workFoldsOf(
+      app.value.changes,
+      read.derived(hqAppDetail, { orgId, appId }).changes,
     );
-    const folds = changeFolds([...open, ...settled]);
     return Object.keys(folds).length === 0 ? NO_FOLDS : folds;
   },
   equals: sameValue,
