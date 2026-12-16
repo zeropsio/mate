@@ -116,10 +116,9 @@ const MAIN_PREVIEW_DOT: Readonly<Record<ChangePartMark, PlaceDot>> = {
 /**
  * The stage row of a project that has no Stage: being set up once its press went; while its Mates'
  * main's previews run the next release (`nextReleaseLinksOf`), the row named Next release, its
- * Mates' tiles at its end and no *Add*, as product.md's Stage row says (the agent and the person
- * both called that the stage while the row offered *Add stage*: F06, R3 and R9 of 2026-12-12), a
- * part that did not build said as the row's trouble; what a Stage is for without *Add* while a
- * Mate's report is unread (no site known is not no site); else that, with *Add*.
+ * Mates' tiles at its end, a part that did not build said as the row's trouble; else what a Stage
+ * is for. Until its press went it always offers *Add*, as product.md's Stage row says: the previews
+ * are each Mate's own, and the project's Stage is made only from here or the project's menu.
  */
 export function missingStageRow(input: {
   readonly name: string;
@@ -149,7 +148,7 @@ export function missingStageRow(input: {
     return {
       line: { ...base, dot: "none", words: [input.isFor] },
       mates,
-      add: where.kind === "mates" && !where.reading,
+      add: true,
     };
   const parts = mates.flatMap((mate) => mate.failure?.parts ?? []);
   const built = mates
@@ -169,6 +168,6 @@ export function missingStageRow(input: {
       trouble: parts.length > 0,
     },
     mates,
-    add: false,
+    add: true,
   };
 }

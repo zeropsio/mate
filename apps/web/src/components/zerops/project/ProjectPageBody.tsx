@@ -496,20 +496,21 @@ function ProjectPlaces<T>({
             onName={runs ? (from) => openNextRelease(from) : undefined}
             says={runs ? nextReleaseHolds(facts.nextRelease.standing) : undefined}
             trailing={
-              runs ? (
+              runs || (slot.add && row.add) ? (
                 <span className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-                  {fixVerb(row.line)}
-                  <NextReleaseTiles links={facts.nextRelease} />
+                  {runs ? fixVerb(row.line) : null}
+                  {runs ? <NextReleaseTiles links={facts.nextRelease} /> : null}
+                  {slot.add && row.add ? (
+                    <Button
+                      disabled={facts.addingBlocked}
+                      onClick={facts.onAddStage}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      Add {slot.name.toLocaleLowerCase()}
+                    </Button>
+                  ) : null}
                 </span>
-              ) : slot.add && row.add ? (
-                <Button
-                  disabled={facts.addingBlocked}
-                  onClick={facts.onAddStage}
-                  size="sm"
-                  variant="secondary"
-                >
-                  Add {slot.name.toLocaleLowerCase()}
-                </Button>
               ) : undefined
             }
           />

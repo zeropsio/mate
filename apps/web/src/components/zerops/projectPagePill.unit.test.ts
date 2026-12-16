@@ -58,10 +58,10 @@ const nextRelease = (
 });
 const words = { name: "stage", adding: false, settingUp: "setting up", isFor: "for" };
 
-// witness: apps/web/src/components/zerops/project/projectPage.logic.ts |   if (mates.length === 0) →   if (mates.length === 0 || mates.every((mate) => mate.failure === undefined))
-it("MN-STAGE-MAIN: A project with no Stage whose Mates' main's previews run the next release names that row Next release, with their tiles and no Add stage; with none it offers Add stage, and one that did not build is said as trouble; breaks: the page offers Add stage while the Mate tells the person the app runs on its stage", () => {
+// witness: apps/web/src/components/zerops/project/projectPage.logic.ts |       add: true, →       add: false,
+it("MN-STAGE-MAIN: A project with no Stage whose Mates' main's previews run the next release names that row Next release, with their tiles and Add stage beside them; with none, or none read yet, it offers Add stage, and one that did not build is said as trouble; breaks: the project has no way to make its Stage while its Mates' previews run", () => {
   expect(missingStageRow({ ...words, nextRelease: nextRelease([mate("running")]) })).toMatchObject({
-    add: false,
+    add: true,
     mates: [{ name: "Lark" }],
     line: { name: "Next release", dot: "running", trouble: false },
   });
@@ -69,14 +69,15 @@ it("MN-STAGE-MAIN: A project with no Stage whose Mates' main's previews run the 
     add: true,
     mates: [],
   });
+  expect(missingStageRow({ ...words, nextRelease: nextRelease([], true) })).toMatchObject({
+    add: true,
+    mates: [],
+  });
   expect(missingStageRow({ ...words, nextRelease: nextRelease([mate("failed")]) })).toMatchObject({
-    add: false,
+    add: true,
     line: { dot: "failed", trouble: true, words: ["app didn't build"] },
   });
-});
-
-// witness: apps/web/src/components/zerops/project/projectPage.logic.ts |       add: where.kind === "mates" && !where.reading, →       add: where.kind === "mates",
-it("MN-STAGE-UNREAD: A project with no Stage whose Mate's runs report is unread offers no Add stage on its stage row, since no main's preview known is not none; breaks: an unlinked Mate's project offers Add stage while its main's preview may run", () => {
-  const row = missingStageRow({ ...words, nextRelease: nextRelease([], true) });
-  expect(row).toMatchObject({ add: false, mates: [], line: { dot: "none", trouble: false } });
+  expect(missingStageRow({ ...words, adding: true, nextRelease: nextRelease([]) })).toMatchObject({
+    add: false,
+  });
 });
