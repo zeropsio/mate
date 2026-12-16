@@ -365,7 +365,8 @@ export type WorkProcess = {
   readonly liveStop?: boolean | undefined;
   /**
    * A change of the application's setup files (`isRecipeChange`): open, it stands at `setup`;
-   * merged, Stage gets it at once and Production with its next release.
+   * merged, where its application's Production takes it (`setupMergedWhere`); HQ's Work names no
+   * Production entry that runs it, so no Live stop.
    */
   readonly setup?: true | undefined;
 } & WorkMoment;

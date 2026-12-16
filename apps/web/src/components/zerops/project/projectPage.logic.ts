@@ -11,7 +11,7 @@ import type {
   NextReleaseMate,
 } from "@t3tools/client-runtime/data/projections/work";
 import type { ChangePartMark } from "@t3tools/client-runtime/zerops/changeSites";
-import { LINK_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { type AppProduction, LINK_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
@@ -33,12 +33,15 @@ export const CHANGES_HELD = 40;
 export function pageChanges(input: {
   readonly flow: Pick<GroupFlow, "pullRequests">;
   readonly read: ZeropsProjectFlow | undefined;
+  /** The application's Production (`appProductionOf`). */
+  readonly production: AppProduction | undefined;
 }): ReadonlyArray<CardChange> {
-  const { flow, read } = input;
+  const { flow, read, production } = input;
   return cardChanges({
     open: flow.pullRequests.map((change) => change.pull),
     merged: read?.merged ?? [],
     limit: CHANGES_HELD,
+    production,
   });
 }
 

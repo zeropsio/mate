@@ -70,7 +70,11 @@ import {
   githubSettingsOf,
   repoPageLocation,
 } from "../zerops/gitMirror.logic";
-import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import {
+  projectProduction,
+  projectRepositories,
+} from "@t3tools/client-runtime/data/projections/project";
+import type { AppProduction } from "@t3tools/client-runtime/zerops/phaseWords";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { ChangeCard, ChangeCardActing, EndedChangeCard } from "../zerops/process/ChangeCard";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
@@ -88,6 +92,7 @@ type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 
 const NOT_WAITING = Atom.make(false);
 const NOT_TIMED = Atom.make<number | undefined>(undefined);
+const UNTOLD_PRODUCTION = Atom.make<AppProduction | undefined>(undefined);
 const MAIN_BUILT = Atom.make<MainPreviewFailure | undefined>(undefined);
 const NO_SITES = Atom.make<ChangeSites | undefined>(undefined);
 
@@ -493,6 +498,11 @@ function useChangeCardFacts(
     orgId === null ? null : { orgId, appId: link.appId, repo: change.repository },
     NOT_TIMED,
   );
+  const appProduction = useProjection(
+    projectProduction,
+    orgId === null ? null : { orgId, appId: link.appId },
+    UNTOLD_PRODUCTION,
+  );
   const mainFailed = useProjection(mainPreviewFailed, mateProjectId ?? null, MAIN_BUILT);
   const buildingKey = useMemo(
     () =>
@@ -521,13 +531,24 @@ function useChangeCardFacts(
       number: link.number,
       app,
       production,
+      ...(appProduction === undefined ? {} : { appProduction }),
       ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
       ...(mainFailed === undefined ? {} : { mainFailed }),
       ...(mainBuilding ? { mainBuilding: true as const } : {}),
       ...(sites === undefined ? {} : { sites }),
       ...(productionSites === undefined ? {} : { productionSites }),
     }),
-    [app, checkUsualMs, link.number, mainBuilding, mainFailed, production, productionSites, sites],
+    [
+      app,
+      appProduction,
+      checkUsualMs,
+      link.number,
+      mainBuilding,
+      mainFailed,
+      production,
+      productionSites,
+      sites,
+    ],
   );
 }
 

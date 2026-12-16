@@ -451,6 +451,26 @@ const turn = "waits its turn";
 const untaken = "not taken";
 const checked = "checked";
 const inMain = "not live yet";
+
+/**
+ * An application's Production as its environments say it (`appProductionOf`): one stands, none
+ * does, or somebody said it is deployed outside Mate.
+ */
+export type AppProduction = "stands" | "none" | "outside";
+
+/**
+ * Where a merged setup change goes, on every surface that says it: only what holds for every merge
+ * of one, whether HQ lands it or a person merges one that changes environments. A production's
+ * tier is the release it deploys, so its next release takes it, or its first where none stands yet;
+ * what a stage does with it depends on how the change merged, which the web is not told, so no
+ * surface says it. Nothing while the environments are untold, or for a production outside Mate,
+ * which no release here deploys.
+ */
+export function setupMergedWhere(production: AppProduction | undefined): string | undefined {
+  if (production === "stands") return "Production takes it with its next release";
+  if (production === "none") return "Production starts with it at its first release";
+  return undefined;
+}
 /** A merged change that no release has taken live yet. */
 export const NOT_LIVE_WORD = "merged · not live yet";
 const live = (tag?: string) => (tag === undefined ? "live" : `live in ${tag}`);
@@ -769,7 +789,8 @@ export const WORK_CELLS = {
   /**
    * A setup change, open (never a Draft: no Accept, no Preview check), by HQ's next move: nothing
    * asked yet; HQ merging it by itself; its Mate fixing what HQ can't merge; a person's Merge, the
-   * reader's or someone else's. Merged, Stage gets it at once and Production with its next release.
+   * reader's or someone else's. Merged. Where it goes once merged depends on the application's
+   * Production (`setupMergedWhere`), which only its card and its project's rows read.
    */
   S0: () => quiet("not merged yet", "Its setup files aren’t in main yet."),
   S1: () =>
@@ -779,17 +800,13 @@ export const WORK_CELLS = {
     ),
   S2: ({ mate }) =>
     running(`${mate} is fixing it`, `HQ can’t merge it as it is. ${mate} is fixing it.`),
-  S3: () =>
-    quiet(
-      "ready to merge",
-      "HQ doesn’t merge this one by itself. Merge adds it to main: Stage gets it at once, Production with its next release.",
-    ),
+  S3: () => quiet("ready to merge", "HQ doesn’t merge this one by itself. Merge adds it to main."),
   S4: ({ actor }) =>
     quiet(
       actor === undefined ? "waits for a merger" : `waits for ${actor}`,
       "HQ doesn’t merge this one by itself: someone who may merge it does.",
     ),
-  S5: () => quiet(inMain, "Merged. Stage gets it at once, Production with its next release."),
+  S5: () => quiet("merged", "Merged. Its setup files are in main."),
   M1: ({ stage }) => running(stage?.word ?? "going to Stage", "Merged. Stage is building it."),
   M1g: ({ stage }) =>
     stage?.tone === "busy"

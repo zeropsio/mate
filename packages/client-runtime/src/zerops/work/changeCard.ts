@@ -20,8 +20,10 @@ import {
   LINK_WORDS,
   PLACE_WORDS,
   PROCESS_PRESS_WORDS,
+  setupMergedWhere,
   STOP_WORDS,
   STOPPED_WORD,
+  type AppProduction,
   type WorkStop,
 } from "../phaseWords.ts";
 import {
@@ -174,6 +176,11 @@ export interface ChangeCardFacts {
   readonly app: string;
   /** The application has a Production; unknown before its Draft. */
   readonly production: boolean | undefined;
+  /**
+   * The application's Production as its environments say it (`appProductionOf`), which says where a
+   * merged setup change goes; unknown until they are told.
+   */
+  readonly appProduction?: AppProduction | undefined;
   /** How long the application's Preview check usually takes (`previewCheckUsualMs`); none unmeasured. */
   readonly checkUsualMs?: number | undefined;
   /** Its Mate's main's previews that did not build (`mainPreviewFailed`); none while all built. */
@@ -344,10 +351,16 @@ export const CHANGE_CARD_WORDS = {
     word: "Automatic Accept stopped",
   },
   tipTryAgain: "Lets its rule try the automatic Accept again",
-  /** A setup change's Merge: it changes how Stage and Production are built. */
-  tipMergeSetup: "Adds it to main: Stage gets it at once, Production with its next release",
-  /** A merged setup change: Stage is built again from main, Production at its next release. */
-  setupMerged: "Stage gets it at once, Production with its next release.",
+  /** A setup change's Merge, and where it goes once merged (`setupMergedWhere`). */
+  tipMergeSetup: (production: AppProduction | undefined) => {
+    const where = setupMergedWhere(production);
+    return where === undefined ? "Adds it to main" : `Adds it to main: ${where}`;
+  },
+  /** A merged setup change, as every surface says it (`setupMergedWhere`). */
+  setupMerged: (production: AppProduction | undefined) => {
+    const where = setupMergedWhere(production);
+    return where === undefined ? "Merged." : `${where}.`;
+  },
   /** Where a setup change stands before main, by its number. */
   setupPlace: (number: number | undefined) =>
     number === undefined ? "Setup change" : `Setup change #${String(number)}`,
@@ -510,9 +523,9 @@ function setupTips(
   const workMeans = "Nothing is built from its setup files until they are in main.";
   const reviewMeans =
     "HQ merges it by itself, unless it changes how Stage or Production is built: then someone who may merge it does.";
-  const mergedMeans = CHANGE_CARD_WORDS.setupMerged;
+  const mergedMeans = CHANGE_CARD_WORDS.setupMerged(facts.appProduction);
   const liveMeans =
-    facts.production === false
+    facts.appProduction === "none"
       ? `${facts.app} has no Production yet: it is set up the first time you put it live.`
       : `It goes out with the next version of ${facts.app} you put live.`;
   return [
@@ -539,11 +552,11 @@ function setupTips(
     tip(
       2,
       {
-        passed: { head: "It was added to main.", means: "Stage got it at once." },
+        passed: { head: "It was added to main.", means: mergedMeans },
         here: { head: "It is in main.", means: mergedMeans },
         ahead: { head: "Added to main once it is merged.", means: mergedMeans },
       },
-      `Merge adds ${n} to main, and Stage is built again from it.`,
+      `Merge adds ${n} to main.`,
       "HQ, or someone who may merge it, takes it here.",
     ),
     tip(
@@ -556,7 +569,7 @@ function setupTips(
         here: { head: "Production has it.", means: `${facts.app}'s Production is built with it.` },
         ahead: {
           head:
-            facts.production === false
+            facts.appProduction === "none"
               ? `Goes live once ${facts.app} has a Production.`
               : "Goes live with the next release.",
           means: liveMeans,
@@ -896,13 +909,15 @@ export function changeCard(
           own,
           process,
           reader,
-          process.mergeSays ?? CHANGE_CARD_WORDS.tipMergeSetup,
+          process.mergeSays ?? CHANGE_CARD_WORDS.tipMergeSetup(facts.appProduction),
         );
       }
       case "merged": {
         // Its tiles say where it runs; its line, what goes out with it.
         if (process.setup === true && process.outsideProduction !== true)
-          return own(said(CHANGE_CARD_WORDS.setupMerged, LINK_WORDS.inNext(undefined)));
+          return own(
+            said(CHANGE_CARD_WORDS.setupMerged(facts.appProduction), LINK_WORDS.inNext(undefined)),
+          );
         const words =
           process.outsideProduction === true
             ? LINK_WORDS.outside

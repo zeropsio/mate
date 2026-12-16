@@ -11,7 +11,12 @@
  * what waits for production — and each repository's state on GitHub come from the same reads the
  * project's pages draw (`useMatePanelProject`, the flow's repositories).
  */
-import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import {
+  projectProduction,
+  projectRepositories,
+} from "@t3tools/client-runtime/data/projections/project";
+import type { AppProduction } from "@t3tools/client-runtime/zerops/phaseWords";
+import { Atom } from "effect/reactivity";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import type { FlowPullRequest, GitBlock } from "@t3tools/client-runtime/zerops";
@@ -44,6 +49,8 @@ import { useMateOnPanel } from "./useMateOnPanel";
 import { useMatePanelProject } from "./useMatePanelProject";
 import { ZeropsGitTab } from "./ZeropsGitTab";
 
+const UNTOLD_PRODUCTION = Atom.make<AppProduction | undefined>(undefined);
+
 export function ZeropsGitSurface({
   threadRef,
   composerDraftTarget,
@@ -74,6 +81,11 @@ export function ZeropsGitSurface({
     useMemo(() => (groupId === undefined ? [] : [groupId]), [groupId]),
   );
   const projectFlow = groupId === undefined ? undefined : flows.get(groupId);
+  const production = useProjection(
+    projectProduction,
+    orgId === null || groupId === undefined ? null : { orgId, appId: groupId },
+    UNTOLD_PRODUCTION,
+  );
 
   /**
    * Whose Mate this is. A checkout verb runs in the container as the agent's
@@ -134,18 +146,18 @@ export function ZeropsGitSurface({
             places: project.places,
             changes:
               projectFlow?.changesKnown === true
-                ? pageChanges({ flow: groupFlow, read: projectFlow })
+                ? pageChanges({ flow: groupFlow, read: projectFlow, production })
                 : undefined,
             next: project.next,
             mate: { projectId: mateProjectId, tint },
             waiting,
           }),
-    [groupFlow, mateProjectId, project, projectFlow, tint, waiting],
+    [groupFlow, mateProjectId, production, project, projectFlow, tint, waiting],
   );
   const landedWords = useCallback(
     (change: FlowPullRequest) =>
-      projectFlow === undefined ? undefined : landedChangeWords(projectFlow, change),
-    [projectFlow],
+      projectFlow === undefined ? undefined : landedChangeWords(projectFlow, change, production),
+    [production, projectFlow],
   );
 
   // Each repository's state on GitHub, in the words its row on the project's page says it.
