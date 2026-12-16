@@ -13,6 +13,7 @@ import type { ApplicationPlaces } from "~/components/zerops/system/useApplicatio
 import { useProjectDevWork } from "~/components/zerops/system/useProjectDevWork";
 import { DevLine } from "~/components/zerops/primitives/DraftRow";
 import { placeRowsAtom } from "~/zerops/applicationFlow";
+import { useFrontDoorAsk } from "~/zerops/frontDoorAsk";
 import { useOpenAddStage } from "~/zerops/placeSheet";
 import { useProjectOffers } from "~/zerops/projectDoor";
 
@@ -101,12 +102,15 @@ function PlacesCards({
   const openAddStage = useOpenAddStage();
   const offers = useProjectOffers(groupId);
   const mates = useProjectMateCards(groupId, true);
+  const frontDoor = useFrontDoorAsk(groupId);
   // Dev's cost is a sum only of two Mates or more: one Mate's card already says its own.
   const devSums = mates.read === "known" && mates.cards.length > 1;
   const onAction = (action: PlaceRowAction) => {
     if (action.kind === "addStage") openAddStage(groupId);
+    else if (action.kind === "askFrontDoor") frontDoor.ask(action);
     else if (action.environmentId !== undefined) askRead(action.environmentId);
   };
+  const shown = frontDoor.rows(rows);
   return (
     <PlacesView
       addStage={
@@ -129,7 +133,7 @@ function PlacesCards({
       groupId={groupId}
       held={offers.app === undefined}
       onAction={onAction}
-      rows={rows}
+      rows={shown}
       soleMate={undefined}
       when={when}
     />

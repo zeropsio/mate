@@ -25,6 +25,7 @@ const row = (
   addresses: [],
   addressCount: 0,
   noAddress: undefined,
+  unnamedDoor: undefined,
   git: undefined,
   page: undefined,
   projectId: undefined,
@@ -64,6 +65,22 @@ const REFUSED =
   'Get "http://127.0.0.1:3000/": dial tcp 127.0.0.1:3000: connect: connection refused';
 
 export const placeRowsFixtures = {
+  shopdoor: rows(
+    row({
+      id: "shopdoor-production",
+      kind: "production",
+      name: "Production",
+      state: LIVE,
+      version: "v1.4.0",
+      when: "2026-12-14T16:05:00Z",
+      addresses: [site("api-41c2-3000.prg1.zerops.app")],
+      addressCount: 2,
+      unnamedDoor: { parts: ["api", "app"], said: "Several parts answer: api, app" },
+      action: { kind: "askFrontDoor", label: "Ask Nova to pick the front door", offered: true },
+      page: "shopdoor-production",
+    }),
+    NO_STAGE,
+  ),
   kanboard: rows(
     row({
       id: "kanboard-production",

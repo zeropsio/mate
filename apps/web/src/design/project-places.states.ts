@@ -16,5 +16,9 @@ export default {
     { id: "p2team-places", label: "p2-team: live, a Git Stage, one Mate" },
     { id: "xyz-places", label: "xyz: Production's release failed" },
     { id: "p2empty-places", label: "p2-empty: not live, no Stage, no Mates" },
+    {
+      id: "shopdoor-places",
+      label: "A shop beside its API: several parts answer, none named the front door",
+    },
   ],
 } as const satisfies FlowStates;

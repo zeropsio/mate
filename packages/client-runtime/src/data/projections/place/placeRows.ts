@@ -53,7 +53,7 @@ export interface PlaceRowChange {
 }
 
 export interface PlaceRowAction {
-  readonly kind: "addStage" | "askRead";
+  readonly kind: "addStage" | "askRead" | "askFrontDoor";
   readonly label: string;
   /**
    * The reader may press it now. An action HQ does not offer is absent; one the reader asked
@@ -62,6 +62,8 @@ export interface PlaceRowAction {
   readonly offered: boolean;
   /** The place's own HQ id, where the action names one (Ask for read access). */
   readonly environmentId?: string | undefined;
+  /** The Mate it asks and what it leaves in that Mate's composer (Ask ‹Mate› to pick the front door). */
+  readonly ask?: { readonly mateProjectId: string; readonly prompt: string } | undefined;
 }
 
 export interface PlaceRowRead {
@@ -92,6 +94,13 @@ export interface PlaceRowRead {
   readonly addressCount: number;
   /** The words saying it runs, its addresses are read, and none of them is open; none otherwise. */
   readonly noAddress: string | undefined;
+  /**
+   * Several of its parts answer and none is the one people open (`unnamedParts`): those parts, and
+   * the words that say so. The ask that has a Mate pick it is `useFrontDoorAsk`'s (web).
+   */
+  readonly unnamedDoor:
+    | { readonly parts: ReadonlyArray<string>; readonly said: string }
+    | undefined;
   /** A Stage delivered to a Git branch: its branch and where it is pushed. */
   readonly git: { readonly branch: string; readonly line: string } | undefined;
   /** The key of its page (`placeAnswers`): Mate runs it and the reader reaches it. */
@@ -142,6 +151,7 @@ const PLACE_ROW_WORDS = {
   pushed: "Pushed",
   pushFailed: "Push failed",
   notPushed: "Nothing pushed yet",
+  severalParts: (parts: ReadonlyArray<string>) => `Several parts answer: ${parts.join(", ")}`,
 } as const;
 
 const word = (text: string, tone: StateTone, moving = false): PlaceStateWord => ({
@@ -181,6 +191,8 @@ export interface PlaceRowFacts {
   readonly open: ReadonlyArray<PlaceRowAddress> | undefined;
   /** It has addresses and none of them answers from outside (its page lists them, not open). */
   readonly shut: boolean;
+  /** Its parts that answer while none is where people open it (`unnamedParts`); none otherwise. */
+  readonly unnamed?: ReadonlyArray<string> | undefined;
 }
 
 export interface PlaceRowsFacts {
@@ -304,6 +316,10 @@ function placeRow(facts: PlaceRowFacts, kind: "stage" | "production"): PlaceRowR
           ? PLACE_ROW_WORDS.notReachable
           : PLACE_ROW_WORDS.noAddress
         : undefined,
+    unnamedDoor:
+      facts.unnamed === undefined || facts.chip?.git !== undefined
+        ? undefined
+        : { parts: facts.unnamed, said: PLACE_ROW_WORDS.severalParts(facts.unnamed) },
     git:
       facts.chip?.git === undefined
         ? undefined
@@ -345,6 +361,7 @@ function emptyRow(id: string, kind: PlaceRowRead["kind"]): PlaceRowRead {
     addresses: [],
     addressCount: 0,
     noAddress: undefined,
+    unnamedDoor: undefined,
     git: undefined,
     page: undefined,
     projectId: undefined,
@@ -437,6 +454,21 @@ export function openAddresses(
   });
 }
 
+/**
+ * The parts of a place that answer, live or on their way, while none of its addresses is marked
+ * where people open it (`PublicAddress.frontDoor`): two or more of them, else none. One part is
+ * the place's own door, and a marked one says it.
+ */
+export function unnamedParts(
+  addresses: ReadonlyArray<Pick<GroupFlowAddress, "service" | "state" | "frontDoor">>,
+): ReadonlyArray<string> | undefined {
+  if (addresses.some(({ frontDoor }) => frontDoor === true)) return undefined;
+  const parts = [
+    ...new Set(addresses.filter(({ state }) => state !== "off").map(({ service }) => service)),
+  ];
+  return parts.length > 1 ? parts : undefined;
+}
+
 /** How many titles of what a release brought are named before `+N more`. */
 const BROUGHT_SHOWN = 3;
 
@@ -472,6 +504,10 @@ export function placeRowsOfApplication(
     if (page?.state === "ready") return openAddresses(page.open);
     const doors = openAddresses(stop.addresses);
     return doors.length > 0 || page?.state === "failed" ? doors : undefined;
+  };
+  const unnamedOf = (stop: GroupFlowStop) => {
+    const page = pageOf(stop);
+    return unnamedParts(page?.state === "ready" ? page.addresses : stop.addresses);
   };
   // The same answer its page lists: addresses it has, none of them open.
   const shutOf = (stop: GroupFlowStop): boolean => {
@@ -523,6 +559,7 @@ export function placeRowsOfApplication(
       release: production ? servedRelease(served) : undefined,
       open: openOf(stop),
       shut: shutOf(stop),
+      unnamed: unnamedOf(stop),
     };
   };
   const production = flow.production;

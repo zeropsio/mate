@@ -330,6 +330,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`placeRowsAtom` from `zerops/applicationFlow.ts`",
   },
   {
+    // A place where several parts answer with none named the front door: the ask that has the
+    // reader's own Mate in the project pick it, or who picks it where they have none.
+    concept: "front door ask",
+    owner: [`${WEB}/zerops/frontDoorAsk.ts`],
+    answer: ["useFrontDoorAsk"],
+    derive: [],
+    read: "`useFrontDoorAsk` from `zerops/frontDoorAsk.ts`",
+  },
+  {
     concept: "mate cards",
     owner: [`${PROJECTIONS}/mate/mateCard.ts`, `${PROJECTIONS}/work/index.ts`],
     answer: [

@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 import {
   openAddresses,
   placeRowsOf,
+  unnamedParts,
   type PlaceRowFacts,
   type PlaceRowsFacts,
 } from "./place/placeRows.ts";
@@ -204,4 +205,36 @@ it("PJ342: A running place whose addresses all stand unanswered says they are no
   expect(said(true)).toBeDefined();
   expect(said(false)).toBeDefined();
   expect(said(true)).not.toBe(said(false));
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | return parts.length > 1 ? parts : undefined; → return parts.length > 0 ? parts : undefined;
+it("PJ-UNNAMEDDOOR: A place where several parts answer and none is marked where people open it says which parts answer; one part, a marked front door, or a part whose address is off says nothing; breaks: a shop with an API beside it shows the API's address as the place's and nobody is told to name the front door", () => {
+  const door = (service: string, state: "live" | "pending" | "off" = "live") => ({
+    service,
+    state,
+  });
+  expect(unnamedParts([door("app"), door("api", "pending"), door("app")])).toEqual(["app", "api"]);
+  expect(
+    unnamedParts(
+      [door("app"), door("api")].map((d, i) => (i === 0 ? { ...d, frontDoor: true as const } : d)),
+    ),
+  ).toBeUndefined();
+  expect(unnamedParts([door("app"), door("app")])).toBeUndefined();
+  expect(unnamedParts([door("app"), door("mail", "off")])).toBeUndefined();
+  const production = rowOf(
+    placeRowsOf(
+      facts({
+        production: { kind: "place", place: place({ served: "v2", unnamed: ["app", "api"] }) },
+      }),
+    ),
+    "production",
+  );
+  expect(production?.unnamedDoor?.parts).toEqual(["app", "api"]);
+  expect(production?.unnamedDoor?.said).toContain("app, api");
+  expect(
+    rowOf(
+      placeRowsOf(facts({ production: { kind: "place", place: place({ served: "v2" }) } })),
+      "production",
+    )?.unnamedDoor,
+  ).toBeUndefined();
 });

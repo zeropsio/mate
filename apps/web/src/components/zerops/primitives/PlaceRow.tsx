@@ -156,6 +156,7 @@ export function PlaceRow({
               </span>
             )}
             {row.noAddress === undefined ? null : <span>{row.noAddress}</span>}
+            {row.unnamedDoor === undefined ? null : <span>{row.unnamedDoor.said}</span>}
           </span>
         }
         lineWraps

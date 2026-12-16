@@ -89,6 +89,7 @@ export default defineFlow<(typeof states.states)[number], Props>(states, {
     "p2team-places": fixture("p2team"),
     "xyz-places": fixture("xyz"),
     "p2empty-places": fixture("p2empty"),
+    "shopdoor-places": fixture("shopdoor"),
   },
   view: (props) => (
     <Page>
