@@ -236,9 +236,9 @@ it("PJ197: Work keeps HQ's living Mate assignment separate from its holder", () 
   ]);
 });
 
-// witness: packages/client-runtime/src/data/adapters/hqPictures.ts | readsOfState(store.state()).fact(family, id).kind === "known" → false
+// witness: packages/client-runtime/src/data/families/hqReleaseReview.ts |   JSON.stringify([orgId, owner]); →   JSON.stringify([orgId, releaseReviewRequest(owner)?.request.candidateKey ?? owner]);
 it.effect(
-  "PJ195: Reopening the same release candidate keeps its review and a new candidate reads once",
+  "PJ-REVIEW-HEAD: Reopening the same release request keeps its review, and a head that moved under the same candidate is reviewed anew, as a new candidate is; breaks: the sheet shows the review HQ gave an older head of main",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -288,14 +288,15 @@ it.effect(
           yield* Deferred.await(ready);
           expect(
             hqReleaseReview.derive(readsOfState(store.state()), { orgId: ORG, owner }),
-          ).toMatchObject({ kind: "ready", plan: { candidateKey }, request: { groupHead: sha } });
+          ).toMatchObject({ kind: "ready", plan: { candidateKey }, request: { groupHead } });
           store.dispatch({ kind: "release", now: 0, scopes: [scope] });
           yield* reader([]);
         });
         yield* review("candidate-A");
+        yield* review("candidate-A");
         yield* review("candidate-A", "b".repeat(40));
         yield* review("candidate-B");
-        expect(seen).toEqual(["candidate-A", "candidate-B"]);
+        expect(seen).toEqual(["candidate-A", "candidate-A", "candidate-B"]);
       }),
     ),
 );
