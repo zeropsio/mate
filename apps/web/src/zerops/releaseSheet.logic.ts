@@ -25,6 +25,7 @@ import type { NamingWords } from "@t3tools/client-runtime/zerops/phaseWords";
 import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 
 import type { FixProblem } from "./fixRequest";
+import { movedSinceRead } from "./releaseReviewRound.logic";
 import type { KeyRenewal } from "./renewDeployKey.logic";
 import type { useReleaseServicePlan } from "./useReleaseServicePlan";
 
@@ -349,6 +350,11 @@ export interface ReleaseSheetOffers {
    * (`rollbackAskOf`): the ask to roll back to it, or that one stands for it. Gone once pressed.
    */
   readonly ask: "ask" | "asked" | null;
+  /**
+   * Beside a press HQ refused because what goes out moved since it was read (`movedSinceRead`):
+   * Review again, which reads it again and reviews it.
+   */
+  readonly reviewAgain: boolean;
 }
 
 export function releaseSheetOffers(input: {
@@ -366,6 +372,8 @@ export function releaseSheetOffers(input: {
   readonly rollBackTo?: string | undefined;
   /** A roll back's: the release it goes back to, and what its reader may ask (`rollbackAskOf`). */
   readonly rollback?: { readonly tag: string; readonly ask: RollbackAsk } | undefined;
+  /** HQ's code for the refused press (`candidate_moved`), where it named one. */
+  readonly refusal?: string | undefined;
 }): ReleaseSheetOffers {
   const pressed = input.press === "running" || input.press === "done";
   const unpressedOffer = input.outcome === "offered" && !pressed;
@@ -387,5 +395,7 @@ export function releaseSheetOffers(input: {
           : "another",
     rollBackOffer:
       input.kind === "release" && input.outcome === "released" && input.rollBackTo !== undefined,
+    reviewAgain:
+      input.kind === "release" && input.press === "refused" && movedSinceRead(input.refusal),
   };
 }

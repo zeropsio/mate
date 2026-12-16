@@ -44,7 +44,6 @@ import {
   type ReviewPress,
 } from "@t3tools/client-runtime/zerops";
 import { placeAddress } from "@t3tools/client-runtime/zerops/addressFirst";
-import { movedSinceRead } from "~/zerops/releaseReviewRound.logic";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { ChevronRightIcon, CircleCheckIcon, GlobeIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
@@ -1251,6 +1250,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         ? undefined
         : { changing, invalid: checkedVersion?.error !== undefined },
     rollBackTo: props.rollBackTo,
+    refusal: press.kind === "refused" ? press.code : undefined,
   });
   const fieldShown = offers.version === "field";
   const rollBackTo = offers.rollBackOffer ? props.rollBackTo : undefined;
@@ -1275,7 +1275,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
             words: inProductionWords(refused, props.environmentName),
             tone: "failed" as const,
             // Its words say to review it again: the press that does is beside them.
-            ...(press.kind === "refused" && movedSinceRead(press.code)
+            ...(offers.reviewAgain
               ? {
                   again: {
                     label: REVIEW_AGAIN,
@@ -1537,6 +1537,7 @@ function GitReleaseView(
       version === undefined
         ? undefined
         : { changing, invalid: checkedVersion?.error !== undefined },
+    refusal: press.kind === "refused" ? press.code : undefined,
   });
   const fieldShown = offers.version === "field";
   const release: ReadonlyArray<ProcessPress> =
@@ -1553,7 +1554,23 @@ function GitReleaseView(
       foot={
         <>
           <HqProblems problems={problems} />
-          {refused === undefined ? null : <SheetLine tone="failed" words={refused} />}
+          {refused === undefined ? null : (
+            <SheetLine
+              tone="failed"
+              words={refused}
+              again={
+                offers.reviewAgain
+                  ? {
+                      label: REVIEW_AGAIN,
+                      onPress: () => {
+                        props.onReviewNew?.();
+                        props.onRetryServicePlan?.();
+                      },
+                    }
+                  : undefined
+              }
+            />
+          )}
           {ready || releaser !== undefined || refused !== undefined ? null : (
             <SheetLine words={model.verdict.why} />
           )}

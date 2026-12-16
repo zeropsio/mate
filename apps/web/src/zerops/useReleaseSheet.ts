@@ -740,7 +740,8 @@ export function useReleaseSheetData({
   );
 
   // A branch production releases only what HQ just found ready on its remote branch: the review
-  // asks HQ to check it on opening and whenever what goes out changes, until it is pressed.
+  // asks HQ to check it on opening and whenever what goes out changes, until it is pressed, and
+  // again once HQ refuses the press: what goes out may have moved since it was checked.
   const preflight = useGitTargetOperations(flow.groupId).actions?.preflight;
   const preflightRef = useRef(preflight);
   preflightRef.current = preflight;
@@ -749,7 +750,8 @@ export function useReleaseSheetData({
     flow.release.git === undefined
       ? undefined
       : flow.release.entries.map(({ service, commit }) => `${service}@${commit}`).join(" ");
-  const checking = press.kind === "idle" ? checked : undefined;
+  // A press is on its way between them, so a refused one checks anew.
+  const checking = press.kind === "idle" || press.kind === "refused" ? checked : undefined;
   const canCheck = preflight !== undefined;
   useEffect(() => {
     if (checking === undefined || !canCheck) return;

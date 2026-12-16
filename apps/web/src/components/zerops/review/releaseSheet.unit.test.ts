@@ -239,7 +239,7 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
   const cases = [
     [
       { kind: "release", outcome: "offered", press: "idle", allowed: true, version },
-      { steps: true, version: "another", rollBackOffer: false, ask: null },
+      { steps: true, version: "another", rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       {
@@ -249,7 +249,7 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: true,
         version: { changing: false, invalid: true },
       },
-      { steps: true, version: "field", rollBackOffer: false, ask: null },
+      { steps: true, version: "field", rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       {
@@ -259,27 +259,27 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: true,
         version: { changing: true, invalid: true },
       },
-      { steps: true, version: null, rollBackOffer: false, ask: null },
+      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       { kind: "release", outcome: "offered", press: "running", allowed: true, version },
-      { steps: true, version: null, rollBackOffer: false, ask: null },
+      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       { kind: "release", outcome: "releasing", press: "done", allowed: true, version },
-      { steps: true, version: null, rollBackOffer: false, ask: null },
+      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       { kind: "release", outcome: "released", press: "done", allowed: true, rollBackTo: "v0.1.0" },
-      { steps: true, version: null, rollBackOffer: true, ask: null },
+      { steps: true, version: null, rollBackOffer: true, ask: null, reviewAgain: false },
     ],
     [
       { kind: "release", outcome: "released", press: "idle", allowed: true },
-      { steps: true, version: null, rollBackOffer: false, ask: null },
+      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       { kind: "rollback", outcome: "offered", press: "idle", allowed: false },
-      { steps: false, version: null, rollBackOffer: false, ask: null },
+      { steps: false, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       {
@@ -289,7 +289,7 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: false,
         rollback: back({ kind: "ask", asked: null }),
       },
-      { steps: false, version: null, rollBackOffer: false, ask: "ask" },
+      { steps: false, version: null, rollBackOffer: false, ask: "ask", reviewAgain: false },
     ],
     [
       {
@@ -299,7 +299,7 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: false,
         rollback: back({ kind: "ask", asked }),
       },
-      { steps: false, version: null, rollBackOffer: false, ask: "asked" },
+      { steps: false, version: null, rollBackOffer: false, ask: "asked", reviewAgain: false },
     ],
     [
       {
@@ -309,7 +309,7 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: false,
         rollback: back({ kind: "ask", asked: { ...asked, tag: "v0.1.54" } }),
       },
-      { steps: false, version: null, rollBackOffer: false, ask: "ask" },
+      { steps: false, version: null, rollBackOffer: false, ask: "ask", reviewAgain: false },
     ],
     [
       {
@@ -319,7 +319,7 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: false,
         rollback: back({ kind: "none" }),
       },
-      { steps: false, version: null, rollBackOffer: false, ask: null },
+      { steps: false, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       {
@@ -329,18 +329,49 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: true,
         rollback: back({ kind: "ask", asked }),
       },
-      { steps: true, version: null, rollBackOffer: false, ask: null },
+      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       { kind: "rollback", outcome: "offered", press: "idle", allowed: true },
-      { steps: true, version: null, rollBackOffer: false, ask: null },
+      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       { kind: "rollback", outcome: "released", press: "done", allowed: false },
-      { steps: true, version: null, rollBackOffer: false, ask: null },
+      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
   ] as const;
   for (const [input, offers] of cases) expect(releaseSheetOffers(input)).toEqual(offers);
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |       input.kind === "release" && input.press === "refused" && movedSinceRead(input.refusal), →       false,
+it("RV-REVIEW-AGAIN: A release press HQ refused because what goes out moved since it was read offers Review again beside its words, on a Zerops or a Git production alike, and no other refusal does; breaks: the sheet tells the person to review it again with no press that does", () => {
+  const refused = (refusal: string | undefined) =>
+    releaseSheetOffers({
+      kind: "release",
+      outcome: "offered",
+      press: "refused",
+      allowed: true,
+      refusal,
+    }).reviewAgain;
+  expect({
+    candidate_moved: refused("candidate_moved"),
+    group_moved: refused("group_moved"),
+    release_setup_missing: refused("release_setup_missing"),
+    unnamed: refused(undefined),
+    idle: releaseSheetOffers({
+      kind: "release",
+      outcome: "offered",
+      press: "idle",
+      allowed: true,
+      refusal: "candidate_moved",
+    }).reviewAgain,
+  }).toEqual({
+    candidate_moved: true,
+    group_moved: true,
+    release_setup_missing: false,
+    unnamed: false,
+    idle: false,
+  });
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts |   steps.flatMap((step) => (step.write.kind === "saved" ? [step.key] : [])); →   steps.flatMap((step) => (step.write.kind !== "saved" ? [step.key] : []));
