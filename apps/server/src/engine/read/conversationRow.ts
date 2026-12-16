@@ -166,6 +166,9 @@ const workOf = (view: ConversationView): BackgroundWork => {
   };
 };
 
+/** What the runs at work are known to work on (`ConversationView.about`); none known, nothing said. */
+const aboutOf = (view: ConversationView) => (view.about.length === 0 ? {} : { about: view.about });
+
 /**
  * The row's state: a question first, then the run on, an ask on a card, the queue, a
  * pause, a failure, rest.
@@ -190,6 +193,7 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
       since: active.startedAt ?? active.queuedAt,
       waitsOnHelpers: false,
       ...stopping,
+      ...aboutOf(view),
     };
   }
   const card = cardAsk(view);
@@ -202,7 +206,7 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
     return { kind: "paused", resetsAt: view.pausedUntil === "unknown" ? null : view.pausedUntil };
   }
   const waiting = active ?? view.queued[0];
-  if (waiting !== undefined) return { kind: "queued", since: waiting.queuedAt };
+  if (waiting !== undefined) return { kind: "queued", since: waiting.queuedAt, ...aboutOf(view) };
   // A run due at once (an answered value's word to the agent, a crash's note): the commit that
   // ended what came before armed it, so the row goes on working into it, never through idle
   // (Milo's run 9). It reads as the turn a finished job is due, the one way every reader takes as
@@ -214,6 +218,7 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
       waitsOnHelpers: true,
       turnDue: true,
       work: workOf(view),
+      ...aboutOf(view),
     };
   }
   if (view.background === "working" || view.turnDue === true) {
@@ -224,6 +229,7 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
       ...(view.background !== "working" ? { turnDue: true as const } : {}),
       ...stopping,
       work: workOf(view),
+      ...aboutOf(view),
     };
   }
   const brokeOff = brokeOffLine(view.lastEnded?.end ?? null);

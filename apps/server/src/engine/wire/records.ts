@@ -76,6 +76,7 @@ interface RunRow {
   readonly ended_at: number | null;
   readonly unresponsive_since: number | null;
   readonly agent_json: string | null;
+  readonly about_json: string | null;
 }
 
 export interface ItemRow {
@@ -278,6 +279,7 @@ export const makeRecords = Effect.gen(function* () {
           endedAt: row.ended_at,
           unresponsiveSince: row.unresponsive_since,
           ...(row.agent_json === null ? {} : { agent: parse(row.agent_json) }),
+          ...(row.about_json === null ? {} : { about: parse(row.about_json) }),
           summary: summaryOf(row.run_id, row.end_json),
         }),
       ).pipe(Effect.map((runs) => runs.map((run) => ({ ...run, turnState: turnStateOf(run) }))));

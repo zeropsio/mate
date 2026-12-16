@@ -115,6 +115,21 @@ export interface RunRecord {
   /** The person message that queued it, as the record shows it. */
   readonly personBody: PersonBody | null;
   /**
+   * Its own messages that name a Draft, in the order they came: its opening message's aim or
+   * notice, then each aimed message steered into it, while it is delivered or being delivered (a
+   * steer the agent refused names none; a message that folds into another names none: only typed
+   * words fold).
+   */
+  readonly aimed: ReadonlyArray<AimedMessage>;
+  /** What the run it joins works on (`runAbout`), as it stood when this one was queued. */
+  readonly joinedAbout: ReadonlyArray<number>;
+  /**
+   * What the runs whose work its turn took up were about, as each stood then: a finished result
+   * the driver handed into its turn (`ResultTaken`), a turn filed under another run beside its
+   * own as its message was on its way (`TurnFiled`), which the agent goes on with as it lands.
+   */
+  readonly takenAbout: ReadonlyArray<number>;
+  /**
    * The person's messages queued in a row before its own that go in its turn, oldest first: each
    * one's run ended folded into this one (`RunEnd` "folded").
    */
@@ -134,6 +149,12 @@ export interface RunRecord {
   readonly lastSaid: LastSaid | null;
 }
 
+/** A message of a run's that names a Draft (`messageAbout`): its item, and the Draft's number. */
+export interface AimedMessage {
+  readonly itemId: ItemId;
+  readonly number: number;
+}
+
 /** A person's message that goes in a later run's turn: its own run, its item, what the agent is told. */
 export interface FoldedMessage {
   readonly runId: RunId;
@@ -141,6 +162,44 @@ export interface FoldedMessage {
   readonly text: string;
   readonly body: PersonBody;
 }
+
+/**
+ * The Drafts a run works on (`Run.about`): what the run it joins works on, whatever kind of run that
+ * is (a compaction, a withdrawn one), then those its own messages name, then what the runs whose
+ * work its turn took up were about.
+ */
+export const runAbout = (
+  run: Pick<RunRecord, "aimed" | "joinedAbout" | "takenAbout">,
+): ReadonlyArray<number> =>
+  withAbout(
+    withAbout(
+      run.joinedAbout,
+      run.aimed.map((message) => message.number),
+    ),
+    run.takenAbout,
+  );
+
+/** The Draft a person's message names: the one it was aimed at, or a notice's. */
+export const messageAbout = (body: PersonBody): number | undefined => {
+  if (body.from.kind === "aimed") {
+    const about = body.from.about;
+    return about?.kind === "change" ? about.number : undefined;
+  }
+  return body.from.kind === "mate" && body.from.message.kind === "notice"
+    ? body.from.message.about.number
+    : undefined;
+};
+
+/** `about` with `numbers` added, each once, in order. */
+export const withAbout = (
+  about: ReadonlyArray<number>,
+  numbers: ReadonlyArray<number>,
+): ReadonlyArray<number> => {
+  const added = numbers.filter(
+    (number, index) => !about.includes(number) && numbers.indexOf(number) === index,
+  );
+  return added.length === 0 ? about : [...about, ...added];
+};
 
 /** What the agent is told in a run's turn: the messages folded into it, then its own, in order. */
 export const toldOf = (run: Pick<RunRecord, "folded" | "text">): string =>

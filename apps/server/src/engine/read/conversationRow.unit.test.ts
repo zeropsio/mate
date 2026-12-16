@@ -85,6 +85,7 @@ function view(patch: Partial<ConversationView> = {}): ConversationView {
     lastAgent: { text: `Deployed, pushed with ${token}.`, at: 400 },
     liveCall: null,
     background: null,
+    about: [],
     ...patch,
   };
 }
@@ -218,6 +219,23 @@ it("RS6: While its run is on the row reads working since the run started, and qu
   for (const [name, patch, state] of rows) {
     expect(stateOf(patch), name).toEqual(state);
   }
+});
+
+// witness: apps/server/src/engine/read/conversationRow.ts | const aboutOf = (view: ConversationView) => (view.about.length === 0 ? {} : { about: view.about }); → const aboutOf = (_view: ConversationView) => ({});
+it("RS-ABOUT: A working row names the Drafts its runs at work are known to work on, while its run runs, while the work it started goes on after it and while a run is due, and none where none is known", () => {
+  const after = { lastEnded: ended(1, { kind: "completed" }), work: [helperWork] } as const;
+  expect({
+    running: stateOf({ activeRun: run(1), about: [7] }),
+    working: stateOf({ ...after, background: "working", about: [7, 9] }),
+    due: stateOf({ lastEnded: ended(1, { kind: "completed" }), runDue: true, about: [9] }),
+    none: stateOf({ activeRun: run(1) }),
+  }).toMatchObject({
+    running: { kind: "working", about: [7] },
+    working: { kind: "working", about: [7, 9] },
+    due: { kind: "working", about: [9] },
+    none: { kind: "working" },
+  });
+  expect(stateOf({ activeRun: run(1) })).not.toHaveProperty("about");
 });
 
 // witness: apps/server/src/engine/read/conversationRow.ts | (request.runId === active?.id || helperWaitsOn(request)), → helperWaitsOn(request),

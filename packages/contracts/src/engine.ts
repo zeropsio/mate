@@ -385,6 +385,16 @@ export const ConversationRunStatus = forwardCompatibleLiterals(["running", "erro
 export const RunAgent = Schema.Struct({ driver: Schema.String, switched: Schema.Boolean });
 export type RunAgent = typeof RunAgent.Type;
 
+/**
+ * The Drafts a run is known to work on, by number, each once: what the run it joins (`joins`) works
+ * on, whatever that run is, then the one its opening message was aimed at (from its card, a fix
+ * asked from a card or a refusal, a retry of a run that named it) or a notice was about, then each
+ * aimed message steered into it. The only answer every surface reads of which Draft a run works on:
+ * a run nothing names a Draft for names none, never a guess.
+ */
+export const RunAbout = Schema.Array(PositiveInt);
+export type RunAbout = typeof RunAbout.Type;
+
 /** A run as the engine projects it. */
 export const Run = Schema.Struct({
   id: RunId,
@@ -415,6 +425,8 @@ export const Run = Schema.Struct({
   unresponsiveSince: Schema.NullOr(Millis),
   /** The agent it ran on; absent until it reached one, and on a run recorded before the engine kept it. */
   agent: Schema.optionalKey(RunAgent),
+  /** The Drafts it is known to work on (`RunAbout`); absent: none known. */
+  about: Schema.optionalKey(RunAbout),
 });
 export type Run = typeof Run.Type;
 
@@ -1210,7 +1222,15 @@ export const ConversationRowState = forwardCompatibleUnion({
   known: ["idle", "queued", "working", "waiting", "paused", "failed", "unknown"],
   members: [
     Schema.Struct({ kind: Schema.Literal("idle") }),
-    Schema.Struct({ kind: Schema.Literal("queued"), since: Millis }),
+    Schema.Struct({
+      kind: Schema.Literal("queued"),
+      since: Millis,
+      /**
+       * The Drafts the runs at work work on (`ConversationView.about`) while its run is admitted or
+       * on its way, or waits for a session the background work still holds. Absent: none known.
+       */
+      about: Schema.optionalKey(RunAbout),
+    }),
     Schema.Struct({
       kind: Schema.Literal("working"),
       since: Millis,
@@ -1227,6 +1247,12 @@ export const ConversationRowState = forwardCompatibleUnion({
        * from an older server, which says nothing until they have.
        */
       stopping: Schema.optionalKey(Schema.Literal(true)),
+      /**
+       * The Drafts its runs at work work on (`Run.about` over the run on, each whose background
+       * work runs or whose finished result is due, each a due wake goes on from). Absent: none
+       * known, and from an older server.
+       */
+      about: Schema.optionalKey(RunAbout),
     }),
     Schema.Struct({
       kind: Schema.Literal("waiting"),
@@ -1693,6 +1719,12 @@ export const ReportsTaken = event("ReportsTaken", { reason: Schema.String });
  */
 export const ReportDue = event("ReportDue", { runId: RunId });
 /**
+ * The Mate's own work that finished in an agent's turn, or while a message was on its way, went
+ * into the turn of `runId`, another run than `from`, whose turn started the work: the driver hands
+ * the result to the turn open then. `runId` goes on with that work.
+ */
+export const ResultTaken = event("ResultTaken", { runId: RunId, from: RunId });
+/**
  * The conversation is given the agent it belongs to (and runs that agent's model). `keepsThread`:
  * an instance of the same driver whose sessions resume the old one's, so its thread carries over.
  * `brief`: another agent takes a started conversation over: its first session reads the record
@@ -1911,6 +1943,7 @@ const knownEvents = [
   QueueHeld,
   ReportsTaken,
   ReportDue,
+  ResultTaken,
   AgentAssigned,
   ModelSwitched,
   RuntimeModeSet,

@@ -17,6 +17,7 @@ import {
   Principal,
   RequestAsk,
   RequestId,
+  RunAbout,
   RunEnd,
   RunEndSource,
   RunId,
@@ -166,6 +167,12 @@ export interface ConversationView {
   readonly runDue?: true;
   /** A person's Stop is in force: the run on, or the session its work lives in, is being ended. */
   readonly stopping?: true;
+  /**
+   * What its runs at work are known to work on (`Run.about`), each once, oldest run first: the run
+   * on, each run whose background work (a helper, a command) still runs or whose finished work
+   * the agent's turn is due on, and each run a wake due now goes on from. Empty: none known.
+   */
+  readonly about: RunAbout;
   /** The runs a usage limit ended that a usage wake will resume (`joins`). Absent: none. */
   readonly usageResumes?: ReadonlyArray<RunId>;
 }
@@ -181,6 +188,7 @@ const decodeEnd = decode(RunEnd);
 const decodeAsk = decode(RequestAsk);
 const decodeBody = decode(ItemBody);
 const decodeSource = Schema.decodeUnknownEffect(RunEndSource);
+const decodeAbout = decode(RunAbout);
 
 interface RunRow {
   readonly run_id: string;
@@ -422,11 +430,12 @@ export const readConversationView = (conversationId: ConversationId) =>
         : yield* decodeBody(call.body_json);
     const work = yield* sql<{
       readonly body_json: string;
+      readonly run_id: string | null;
       readonly by_kind: string | null;
       readonly helper_id: string | null;
       readonly at: number;
     }>`
-      SELECT body_json, json_extract(by_json, '$.kind') AS by_kind,
+      SELECT body_json, run_id, json_extract(by_json, '$.kind') AS by_kind,
         json_extract(by_json, '$.helperId') AS helper_id, at FROM engine_item
       WHERE conversation_id = ${conversationId} AND kind = 'work' AND state = 'open'
       ORDER BY opened_seq
@@ -454,6 +463,33 @@ export const readConversationView = (conversationId: ConversationId) =>
     );
     const asks = yield* lastAsks;
     const now = yield* Clock.currentTimeMillis;
+    const wakesDue = Object.values(state.wakes).filter(
+      (wake) => !NO_RUN_WAKES.has(wake.kind) && wake.dueAt <= head.updated_at,
+    );
+    // The runs at work: the one on (admitted, on its way, running or waiting), which works on
+    // what each run whose work its turn took up was about; each whose background work runs on
+    // (never a monitor, which watches for hours and keeps no turn working); each whose finished
+    // work its agent's turn is due on, from the moment the work ends; and each a wake due now
+    // goes on from.
+    const atWork = new Set<string>([
+      ...(activeRun === null ? [] : [activeRun.id]),
+      ...alive.flatMap(({ body, row }) =>
+        body.workKind === "monitor" || row.run_id === null ? [] : [row.run_id],
+      ),
+      ...state.reportsDue,
+      ...wakesDue.flatMap((wake) => (wake.joins === null ? [] : [wake.joins])),
+    ]);
+    const aboutRows =
+      atWork.size === 0
+        ? []
+        : yield* sql<{ readonly about_json: string }>`
+            SELECT about_json FROM engine_run
+            WHERE ${sql.in("run_id", [...atWork])} AND about_json IS NOT NULL ORDER BY ordinal
+          `;
+    const about: number[] = [];
+    for (const row of aboutRows)
+      for (const number of yield* decodeAbout(row.about_json))
+        if (!about.includes(number)) about.push(number);
     const usageResumes = Object.values(state.wakes).flatMap((wake) =>
       isUsageWake(wake.kind) && wake.joins !== null ? [wake.joins] : [],
     );
@@ -496,11 +532,8 @@ export const readConversationView = (conversationId: ConversationId) =>
       ...(Object.values(state.wakes).some((wake) => wake.kind === "agent-turn-due")
         ? { turnDue: true as const }
         : {}),
-      ...(Object.values(state.wakes).some(
-        (wake) => !NO_RUN_WAKES.has(wake.kind) && wake.dueAt <= head.updated_at,
-      )
-        ? { runDue: true as const }
-        : {}),
+      ...(wakesDue.length > 0 ? { runDue: true as const } : {}),
+      about,
       ...(usageResumes.length === 0 ? {} : { usageResumes }),
       // A Stop is in force on the run it was asked of, or, with no run at work, on the session it
       // closes; a later run admitted while that session still closes is not stopping.

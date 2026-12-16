@@ -128,7 +128,8 @@ const routed = (b: StepBuilder, turn: TurnHandle | undefined): RunRecord | undef
  * The Mate's own work that finished between its agent's turns (a helper's reports to its helper)
  * waits for a turn the agent opens itself, on an agent that opens its own; one that finished in a
  * turn was folded into it, as is one that finished while a message was on its way: the driver
- * hands it to the turn that message runs in.
+ * hands it to the turn that message runs in, whose run then goes on with that work
+ * (`ResultTaken`).
  */
 const reportIfDue = (
   b: StepBuilder,
@@ -137,12 +138,21 @@ const reportIfDue = (
   status: string,
   signal: Extract<ProviderSignal, { kind: "work-upserted" }>,
 ): void => {
-  if (signal.betweenTurns !== true || runId === null || by.kind !== "mate") return;
+  if (runId === null || by.kind !== "mate") return;
   if (status !== "completed" && status !== "failed") return;
+  const active = activeRun(b.state);
+  const between = signal.betweenTurns === true && active?.state !== "sending";
+  if (!between) {
+    const open = active !== undefined && TAKES_RESULTS.has(active.state);
+    if (open && active.id !== runId) b.emit({ _tag: "ResultTaken", runId: active.id, from: runId });
+    return;
+  }
   if (b.state.session?.capabilities.selfTurns !== true) return;
-  if (activeRun(b.state)?.state === "sending") return;
   b.emit({ _tag: "ReportDue", runId });
 };
+
+/** The states of a run whose turn takes a finished result in: open, or its message on its way. */
+const TAKES_RESULTS: ReadonlySet<string> = new Set(["sending", "running", "waiting"]);
 
 const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal): void => {
   switch (signal.kind) {

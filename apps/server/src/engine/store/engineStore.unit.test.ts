@@ -7,6 +7,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import {
   ConversationAgent,
   ConversationId,
+  effectId,
   type MateMessage,
   type ThreadLease,
   mateMessageItemOf,
@@ -1007,5 +1008,79 @@ it.effect(
         [r(1), { driver: "claude", switched: false }],
         [r(2), undefined],
       ]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+/** A session that takes a message into its running turn. */
+const steers: Command = {
+  _tag: "EffectSettled",
+  effectId: effectId(r(1), "session.open", 1),
+  outcome: {
+    kind: "ok",
+    value: {
+      sessionId: "s1",
+      driver: "claude",
+      model: null,
+      nativeRef: "n",
+      capabilities: { steer: true },
+    },
+  },
+};
+/** A message aimed at Draft 7 from its card, running in a turn that takes steers. */
+const aimedAt7: ReadonlyArray<Command> = [
+  {
+    _tag: "Send",
+    text: "Fix the footer",
+    from: { kind: "aimed", about: { kind: "change", number: 7 } },
+  },
+  prepared(1),
+  steers,
+  sent(1),
+];
+
+// witness: apps/server/src/engine/store/conversationProjections.ts | event.body.kind === "person" && messageAbout(event.body) !== undefined → false
+it.effect(
+  "ES-RUN-ABOUT: A run's record carries the Drafts it is known to work on to every client, its aimed opener's and each aimed message's steered into it, and a typed message's run carries none; breaks: a card says its Mate is changing it only on the device that sent the aimed message",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      yield* drive(store, initialState(conversation), [
+        ...aimedAt7,
+        { _tag: "Steer", runId: r(1), text: "and #9", about: { kind: "change", number: 9 } },
+        send("and the header"),
+      ]);
+      const records = yield* makeRecords;
+      const { runs } = yield* records.changedSince(conversation, 0);
+      expect(runs.map((run) => [run.id, run.about])).toEqual([
+        [r(1), [7, 9]],
+        [r(2), undefined],
+      ]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/engine/store/conversationProjections.ts |             event.body.delivery.state === "refused" && → false &&
+it.effect(
+  "ES-ABOUT-REFUSED: A steer naming a Draft that the agent refused leaves the run's record about what its delivered messages name; breaks: every client holds that Draft's Accept until the run ends",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      const steered = yield* drive(store, initialState(conversation), [
+        ...aimedAt7,
+        { _tag: "Steer", runId: r(1), text: "and #9", about: { kind: "change", number: 9 } },
+      ]);
+      const item = Object.values(steered.state.items).find(
+        (each) => each.body.kind === "person" && each.body.delivery.state === "steered",
+      );
+      if (item === undefined) return yield* Effect.die("the steer opened no item");
+      yield* drive(store, steered.state, [
+        {
+          _tag: "EffectSettled",
+          effectId: effectId(item.id, "provider.steer", 1),
+          outcome: { kind: "failed", reason: "refused" },
+        },
+      ]);
+      const records = yield* makeRecords;
+      const { runs } = yield* records.changedSince(conversation, 0);
+      expect(runs.map((run) => [run.id, run.about])).toEqual([[r(1), [7]]]);
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
