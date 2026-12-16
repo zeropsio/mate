@@ -568,7 +568,8 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
     const rows = app.value.changes;
     const turns = mateTurnsAtWork(read, { orgId, appId, mateProjectId });
     const crews = mateCrewsAtWork(read, { orgId, mateProjectId });
-    const ended = read.derived(hqAppDetail, { orgId, appId }).changes;
+    const detail = read.derived(hqAppDetail, { orgId, appId });
+    const ended = detail.changes;
     const changes =
       key.changes.length === 0
         ? []
@@ -596,7 +597,7 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
     }
     return {
       changes,
-      unread: workUnreadOf(key.changes, { rows, ended }),
+      unread: workUnreadOf(key.changes, { rows, ended, undecoded: detail.unreadChanges }),
       setup: setupChangeOf(rows),
       placement: read.derived(changePlacement, { orgId, appId }),
       mate: { id: mateProjectId, name: row.name, tint: row.face.tint, shape: row.face.shape },

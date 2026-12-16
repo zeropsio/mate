@@ -7,6 +7,7 @@ import {
   standingLiterals,
 } from "../../zerops/standingLiterals.ts";
 import { handedReading } from "./work/__fixtures__/handedWork.ts";
+import { workUnreadOf } from "./work/workReading.ts";
 
 // witness: packages/client-runtime/src/data/projections/work/workReading.ts |     return change === undefined ? [] : [fold === undefined ? change : { ...change, fold }]; →     return change === undefined ? [] : [change];
 it("PJ-FOLDJOIN: A Mate's reading of its changes says, on each, where its work went, from the same records the application's folds read: a Draft another holds names its holder, the holder names none; breaks: a conversation draws a card of its own, or an ended Dropped row, for work that went into another Draft", () => {
@@ -25,6 +26,19 @@ it("PJ-FOLDJOIN: A Mate's reading of its changes says, on each, where its work w
     [8, undefined],
     [7, { into: 8 }],
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts |   if ((sources.undecoded ?? 0) > 0) return []; →   if ((sources.undecoded ?? 0) < 0) return [];
+it("PJ-UNDECODED: A Draft HQ's detail sent but this build could not read counts as read: its Work verdict is waited for no longer; breaks: a press on a Draft HQ sent in a shape this build cannot read waits twenty seconds before its sheet opens", () => {
+  const read = navigationStandingLiteral(8, "Filter", standingLiterals.ready);
+  const dropped = navigationStandingLiteral(9, "Colours", standingLiterals.ready);
+  expect(
+    workUnreadOf([8, 9], {
+      rows: [read, dropped],
+      ended: [changeDetailLiteral(read)],
+      undecoded: 1,
+    }),
+  ).toEqual([]);
 });
 
 // witness: packages/client-runtime/src/data/projections/work/workReading.ts |   if (ended === undefined) return asked; →   if (ended === undefined) return [];

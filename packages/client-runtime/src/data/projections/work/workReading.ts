@@ -114,14 +114,17 @@ export function workChangesOf(
 /**
  * The asked changes whose Work verdict HQ's detail has not read: every one while the detail is
  * unread, else each navigation lists that the detail has not caught up with yet. Where such a
- * change's card goes is not known until it is read.
+ * change's card goes is not known until it is read. A detail that left changes out because this
+ * build could not read them (`undecoded`, `readEach`) has answered: what it left out is read, and
+ * nothing waits for it.
  */
 export function workUnreadOf(
   asked: ReadonlyArray<number>,
-  sources: Pick<WorkSources, "rows" | "ended">,
+  sources: Pick<WorkSources, "rows" | "ended"> & { readonly undecoded?: number },
 ): ReadonlyArray<number> {
   const { rows, ended } = sources;
   if (ended === undefined) return asked;
+  if ((sources.undecoded ?? 0) > 0) return [];
   return asked.filter(
     (own) =>
       rows.some(({ number }) => number === own) && !ended.some(({ number }) => number === own),
