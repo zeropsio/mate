@@ -132,7 +132,8 @@ export function ReleaseOfferAsk({
               ask.notTheirs !== undefined
                 ? { allowed: false, reason: ask.notTheirs }
                 : { allowed: offered },
-            inFlight: release?.inFlight ?? undefined,
+            // Production's rollout, as the card's steps and the app bar read it; never a second source.
+            inFlight: offer.inFlight,
             git: offer.git !== undefined,
             waiting: release?.carries?.length,
           },
@@ -189,8 +190,9 @@ export function ReleaseOfferAsk({
       onReview={() => {
         if (groupId === undefined) return;
         const pressed = document.activeElement;
+        // A release made from this ask opens its own sheet; one not made yet, the next release's.
         openReview(
-          { kind: "release", groupId },
+          { kind: "release", groupId, tag: made?.tag },
           { from: pressed instanceof HTMLElement ? pressed : null },
         );
       }}
