@@ -14,6 +14,7 @@ import {
   turnParts,
   type ChangePart,
   type ChangeSites,
+  type AwaitsAddress,
   type TurnService,
 } from "../../../zerops/changeSites.ts";
 import {
@@ -55,7 +56,6 @@ import { productionPlaceOf as productionPlace } from "../place/productionPlace.t
 import { addressesOfPlace as placePage, placeDoors } from "../place/applicationPlaces.ts";
 import { spendTotalsOfPlaces as placeSpendTotals } from "../place/placeSpend.ts";
 import { releasesEnded } from "../releasesEnded.ts";
-import { projectsServices } from "../services.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
 import { mateCrewsAtWork, mateTurnsAtWork } from "./atWork.ts";
@@ -203,7 +203,12 @@ export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
     }),
   }),
   equals: sameValue,
-  demand: (read, { orgId, appId }) => nextRelease.demand?.(read, { orgId, appId }) ?? [],
+  // What its card holds too, so the sheet and the card say the same of its parts.
+  demand: (read, { orgId, appId, mateProjectId, number }) => [
+    ...(nextRelease.demand?.(read, { orgId, appId }) ?? []),
+    ...(changeSitesOf.demand?.(read, { orgId, appId, mateProjectId, number }) ?? []),
+    ...(productionSitesOf.demand?.(read, { orgId, appId, mateProjectId }) ?? []),
+  ],
 };
 
 /** One change of one application, and the Mate whose runs report says where it runs. */
@@ -214,13 +219,37 @@ export interface ChangeSitesKey {
   readonly number: number;
 }
 
+/** A part runs with nothing to open: whether its public address is on its way is worth reading. */
+const runsUnopened = (parts: ReadonlyArray<ChangePart>): boolean =>
+  parts.some((part) => part.mark === "running" && part.address === undefined);
+
+/**
+ * Which services of a Mate's project have a public address on its way: a door there that serves
+ * nothing yet (`placeDoors` of `placePage`, the one address rule). A live door is not one: zcp
+ * reports only a part's zerops.app subdomain, so a part routed to an own domain, or live before
+ * zcp reports it, has its address already. Read only when a part asks; none while it is unread.
+ */
+function mateAwaitsAddress(read: ProjectionReads, orgId: string, projectId: string): AwaitsAddress {
+  let pending: ReadonlySet<string> | undefined;
+  return (host) => {
+    pending ??= new Set(
+      placeDoors(read.derived(placePage, { orgId, projectId }).addresses)
+        .filter(({ state }) => state === "pending")
+        .map(({ service }) => service),
+    );
+    return pending.has(host);
+  };
+}
+
 /**
  * Where a change runs, part by part (`changeSites`): its record in the application's detail says
  * which runs it offers, its Mate's runs report (its parts) what runs, and the detail's repositories
  * where main stands, which a merged change's main's previews must run to carry it; a part on its
- * way carries its build as the platform runs it (`sitesWithBuilds`). Its card and its sheet read
- * this one answer; none until both are read. Holds the application's detail and, while a part
- * builds, its Mate's project's services.
+ * way carries its build as the platform runs it (`sitesWithBuilds`), and one that runs with no
+ * address says it has none yet only while its public address is on its way
+ * (`mateAwaitsAddress`). Its card and its sheet read this one answer; none until both are read.
+ * Holds the application's detail; while a part builds, its Mate's project's services; while one
+ * runs with nothing to open, what that project's addresses are read from (`placePage`).
  */
 export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> = {
   name: "changeSitesOf",
@@ -232,7 +261,8 @@ export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> 
     const parts = read.fact("mateParts", mateProjectId);
     if (change === undefined || parts.kind !== "known") return undefined;
     const runs = parts.value.runs?.runs;
-    return sitesWithBuilds(read, changeSites(runs, change, mainHeadsOf(detail)), {
+    const awaitsAddress = mateAwaitsAddress(read, orgId, mateProjectId);
+    return sitesWithBuilds(read, changeSites(runs, change, mainHeadsOf(detail), awaitsAddress), {
       orgId,
       mateProjectId,
       runs,
@@ -240,10 +270,16 @@ export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> 
     });
   },
   equals: sameValue,
-  demand: (read, key) => [
-    { family: "hqAppDetail", ownerId: key.appId },
-    ...siteBuildsDemand(read, partsOfSites(read.derived(changeSitesOf, key)), key),
-  ],
+  demand: (read, key) => {
+    const parts = partsOfSites(read.derived(changeSitesOf, key));
+    return [
+      { family: "hqAppDetail", ownerId: key.appId },
+      // Its Mate's project's services name its builds and give its doors alike.
+      ...(runsUnopened(parts)
+        ? (placePage.demand?.(read, { orgId: key.orgId, projectId: key.mateProjectId }) ?? [])
+        : siteBuildsDemand(read, parts, key)),
+    ];
+  },
 };
 
 /**
@@ -438,9 +474,9 @@ export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = 
     return [
       { family: "hqAppDetail", ownerId: appId },
       { family: "hqAppWork", ownerId: appId },
-      // Its Stage's addresses read from that project's own services.
+      // Its Stage's addresses, read from that project's own services and routings (`placePage`).
       ...(stage?.target.kind === "zerops"
-        ? (projectsServices.demand?.(read, { orgId, projectIds: [stage.target.projectId] }) ?? [])
+        ? (placePage.demand?.(read, { orgId, projectId: stage.target.projectId }) ?? [])
         : []),
     ];
   },
@@ -465,13 +501,12 @@ export const productionSitesOf: Projection<NextReleaseKey, ChangeSites | undefin
     });
   },
   equals: sameValue,
-  // Its addresses read from Production's own services.
+  // Its addresses, read from Production's own services and routings (`placePage`).
   demand: (read, { orgId, appId }) => {
     const production = read.derived(productionPlace, { orgId, appId });
     return production?.target.kind !== "zerops"
       ? []
-      : (projectsServices.demand?.(read, { orgId, projectIds: [production.target.projectId] }) ??
-          []);
+      : (placePage.demand?.(read, { orgId, projectId: production.target.projectId }) ?? []);
   },
 };
 

@@ -46,6 +46,7 @@ import {
   type PublicPortRoutingValue,
 } from "../../families/publicPortRouting.ts";
 import {
+  PROJECT_ROUTINGS_LISTING,
   projectRoutingsScope,
   routingsScope,
   type PublicRoutingValue,
@@ -58,7 +59,8 @@ import { scopeFreshness } from "../freshness.ts";
 import { certificateServes, domainFace, placeIps } from "./placeDomains.ts";
 import type { ProjectKey } from "../processes.ts";
 import type { ApplicationPlace } from "./index.ts";
-import { projectServices } from "../services.ts";
+import { projectServices, projectsServices } from "../services.ts";
+import type { DetailDemand } from "../../demand.ts";
 
 /**
  * Where the project's routings stand: the ones read, by id, or why there are none to show.
@@ -408,12 +410,32 @@ export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceA
   };
 }
 
-/** The door's `placePage`, defined beside its rule so the atom host reads it without the door. */
+/**
+ * The project's own routings, where the organization's search is refused to the viewer alone
+ * (`readsProject`): the listing its addresses are read from in their place.
+ */
+export function placeRoutingsDemand(
+  read: ProjectionReads,
+  key: ProjectKey,
+): ReadonlyArray<DetailDemand> {
+  return projectRoutings(read, key).readsProject
+    ? [{ family: "publicRouting", listing: PROJECT_ROUTINGS_LISTING, ownerId: key.projectId }]
+    : [];
+}
+
+/**
+ * The door's `placePage`, defined beside its rule so the atom host reads it without the door.
+ * Holds the project's services and, where the viewer reads them so, its own routings.
+ */
 export const addressesOfPlace: Projection<ProjectKey, PlaceAddresses> = {
   name: "placePage",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   derive: placeAddressesOf,
   equals: sameValue,
+  demand: (read, key) => [
+    ...(projectsServices.demand?.(read, { orgId: key.orgId, projectIds: [key.projectId] }) ?? []),
+    ...placeRoutingsDemand(read, key),
+  ],
 };
 
 /**

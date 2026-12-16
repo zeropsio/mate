@@ -45,13 +45,20 @@ const run = (part: string, host: string, patch: Partial<HqRun>): HqRun => ({
   ...patch,
 });
 
+/** How a service of Wren's project faces the internet: its ports, and its zerops.app switch. */
+interface Facing {
+  readonly ports?: ReadonlyArray<{ readonly port: number; readonly scheme?: "http" }>;
+  readonly subdomainAccess?: boolean;
+}
+
 /** A service of Wren's project, by its hostname. */
-const service = (name: string) => ({
+const service = (name: string, facing: Facing = {}) => ({
   id: `${WREN}-${name}`,
   projectId: WREN,
   name,
   status: "ACTIVE" as const,
   base: "nodejs@22",
+  ...facing,
 });
 
 /** A build the platform runs on a service now, `minutes` in, past its build container. */
@@ -74,12 +81,23 @@ const building = (name: string, minutes: number) => ({
   },
 });
 
-function evidence(runs: ReadonlyArray<HqRun>, builds: ReadonlyArray<string>) {
+function evidence(
+  runs: ReadonlyArray<HqRun>,
+  builds: ReadonlyArray<string>,
+  facings: Readonly<Record<string, Facing>> = {},
+) {
   const hosts = [...new Set([...runs.map(({ host }) => host), ...builds, "mailpit"])];
   return projectEvidence({
     apps: [projectApp(SHOP, "Shop", { projectIds: [WREN] })],
     placements: [matePlacement(SHOP, WREN, "Wren")],
-    projects: [zeropsProject(WREN, "Wren", ["mate"])],
+    // Its zerops.app subdomain, which a service with its switch on and a web port is reached at.
+    projects: [
+      {
+        ...zeropsProject(WREN, "Wren", ["mate"]),
+        publicZone: "1df2.prg1-zerops.zone",
+        zeropsSubdomainHost: "1df2",
+      },
+    ],
     commits: [
       projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-mate-parts`, [
         {
@@ -102,7 +120,7 @@ function evidence(runs: ReadonlyArray<HqRun>, builds: ReadonlyArray<string>) {
         hosts.map((name) => ({
           family: "service",
           id: `${WREN}-${name}`,
-          value: service(name),
+          value: service(name, facings[name]),
           revision: zeropsRevision,
         })),
       ),
@@ -214,3 +232,47 @@ export const draftlessDeployReport: EvidenceFixture<ComponentProps<typeof TurnRe
     },
   },
 };
+
+/**
+ * Wren's stage halves as they face the internet: the app serves the public at its zerops.app
+ * address, the api serves HTTP inside the project with its switch off, the worker serves no HTTP.
+ */
+const STAGE_FACINGS: Readonly<Record<string, Facing>> = {
+  appstage: { ports: [{ port: 3000, scheme: "http" }], subdomainAccess: true },
+  apistage: { ports: [{ port: 3000, scheme: "http" }], subdomainAccess: false },
+};
+
+const APP_ADDRESS = "https://appstage-1df2-3000.prg1.zerops.app";
+
+/** The turn merged Draft #5 and its builds ended, the app's address `reported` or not yet. */
+function mergedBuilt(
+  key: string,
+  reported: boolean,
+): EvidenceFixture<ComponentProps<typeof TurnReport>> {
+  return {
+    ...mergedBesideCardReport,
+    evidence: evidence(
+      PARTS.map((name) =>
+        run(`${name}stage`, `${name}stage`, {
+          state: "running",
+          ...(name === "app" && reported ? { address: APP_ADDRESS } : {}),
+        }),
+      ),
+      [],
+      STAGE_FACINGS,
+    ),
+    props: {
+      ...mergedBesideCardReport.props,
+      outcome: { ...mergedBesideCardReport.props.outcome, key: `outcome:${key}`, turnKey: key },
+    },
+  };
+}
+
+/**
+ * Its builds ended: the card's internal worker and api say they run, with no address line, and
+ * the public app opens at its address, saying it runs.
+ */
+export const mergedBuiltReport = mergedBuilt("merged-built", true);
+
+/** Its builds ended before zcp reported the public app's address: the app alone says it has none yet. */
+export const mergedBuiltAwaitingReport = mergedBuilt("merged-built-awaiting", false);

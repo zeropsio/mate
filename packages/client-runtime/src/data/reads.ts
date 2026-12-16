@@ -39,7 +39,6 @@ import {
 import type { ProjectServices } from "../zerops/projectServices.ts";
 import { addressesOfPlace } from "./projections/place/applicationPlaces.ts";
 import { NOT_READ_ADDRESSES, type PlaceAddresses } from "../zerops/placeAddresses.ts";
-import { PROJECT_ROUTINGS_LISTING } from "./families/publicRouting.ts";
 import { creditForecast, type CreditForecast } from "./projections/creditForecast.ts";
 import {
   organizationBilling,
@@ -254,30 +253,23 @@ export const heldProjectServicesAtom = Atom.family((projectId: string) =>
   }).pipe(Atom.withLabel(`data:held-project-services:${projectId}`)),
 );
 
-/** One project's addresses, with its fallback listing held while a consumer reads it. */
+/**
+ * One project's addresses, with what they are read from held while a consumer reads them: its
+ * services, and its own routings where the viewer reads them so (`addressesOfPlace`'s demand).
+ */
 export const projectAddressesAtom = Atom.family((projectId: string) => {
-  const source = Atom.make((get): PlaceAddresses => {
-    const account = get(accountReadsAtom);
-    if (account === null || account.orgId === null) return NOT_READ_ADDRESSES;
-    return get(account.data.project(addressesOfPlace, { orgId: account.orgId, projectId }));
-  });
-  const readsProject = Atom.make((get) => get(source).readsProject).pipe(
-    Atom.withEquality((left, right) => left === right),
-  );
   const demand = Atom.make((get) => {
     const account = get(accountReadsAtom);
-    if (account !== null && get(readsProject))
-      get.onObserved(() =>
-        account.demandDetail({
-          family: "publicRouting",
-          listing: PROJECT_ROUTINGS_LISTING,
-          ownerId: projectId,
-        }),
-      );
+    if (account === null || account.orgId === null) return;
+    const key = { orgId: account.orgId, projectId };
+    for (const read of get(account.data.project(demandOf(addressesOfPlace), key)))
+      get.onObserved(() => account.demandDetail(read));
   });
   return Atom.make((get): PlaceAddresses => {
     get(demand);
-    return get(source);
+    const account = get(accountReadsAtom);
+    if (account === null || account.orgId === null) return NOT_READ_ADDRESSES;
+    return get(account.data.project(addressesOfPlace, { orgId: account.orgId, projectId }));
   });
 });
 

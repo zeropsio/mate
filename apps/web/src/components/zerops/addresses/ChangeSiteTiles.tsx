@@ -22,7 +22,7 @@ import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
 import { ADDRESS_LINK_WORDS, AddressTile, AddressWord } from "./AddressLink";
-import { PART_MARK } from "./partMark.logic";
+import { PART_MARK, partTileWords } from "./partMark.logic";
 
 /**
  * How a part stands, in one 12 px seat whatever its state, so a tile never changes width with
@@ -72,8 +72,8 @@ function PartWords({ part }: { readonly part: ChangePart }) {
   );
 }
 
-/** What a tile says on itself while it waits: its state in words, and its build's meter and clock. */
-interface Waiting {
+/** What a tile says on itself: its state in words, and while it builds its build's meter and clock. */
+interface Saying {
   readonly words: string;
   /** How far its build has got, 0 to 1; none before the platform runs one. */
   readonly progress: number | undefined;
@@ -82,38 +82,45 @@ interface Waiting {
 }
 
 /**
- * A waiting tile's words after its name, quiet, or in the failed ink where it did not build; while
- * the platform builds it, the same meter and clock a check's row draws, the meter at a fixed width
- * so the tile holds its size as the build gets on.
+ * A tile's words after its name, quiet, or in the failed ink where it did not build; while the
+ * platform builds it, the same meter and clock a check's row draws, the meter at a fixed width so
+ * the tile holds its size as the build gets on.
  */
-function WaitingWords({ waiting }: { readonly waiting: Waiting }) {
+function TileWords({ saying }: { readonly saying: Saying }) {
   return (
     <Text
       className="flex min-w-0 items-center gap-2"
       render={<span />}
-      variant={waiting.failed ? "error" : "meta"}
+      variant={saying.failed ? "error" : "meta"}
     >
-      <span className="truncate">{waiting.words}</span>
-      {waiting.progress === undefined ? null : (
+      <span className="truncate">{saying.words}</span>
+      {saying.progress === undefined ? null : (
         <span className="flex w-10 shrink-0">
-          <Meter tone="primary" value={waiting.progress} />
+          <Meter tone="primary" value={saying.progress} />
         </span>
       )}
-      {waiting.clock === undefined ? null : (
-        <span className="shrink-0 tabular-nums">{waiting.clock}</span>
+      {saying.clock === undefined ? null : (
+        <span className="shrink-0 tabular-nums">{saying.clock}</span>
       )}
     </Text>
   );
 }
 
+const sameSaying = (left: Saying | undefined, right: Saying): boolean =>
+  left?.words === right.words &&
+  left.progress === right.progress &&
+  left.clock === right.clock &&
+  left.failed === right.failed;
+
 /**
  * One part as a tile, the same button in every state: it opens the part beside the chat (waking it
- * where it sleeps), its ↗ in a new tab (`AddressTile`). Its tooltip says how the part stands and
- * its host, never what a press does. While it has nothing to open it is that button, disabled,
- * saying on itself why: its build in words with its meter and clock, that it did not build, or
- * how it stands with no address to open. Where the surface says that already (`said`), the
- * disabled button keeps its mark and its tooltip. When its address arrives the words leave, the ↗
- * takes their room and the room folds away in one short ease.
+ * where it sleeps), its ↗ in a new tab (`AddressTile`). It says how the part stands after its name
+ * wherever that is known (`partTileWords`): "Running" or "Asleep" before its ↗ while it opens;
+ * while it has nothing to open, its build in words with its meter and clock, that it did not
+ * build, that it has no public address yet, or that it runs serving none. Where the surface says what it waits for
+ * already (`said`), the disabled button keeps its mark and its tooltip. Its tooltip says how the
+ * part stands and its host, never what a press does. When its address arrives the waiting words
+ * leave, its state and ↗ take their room and the room folds away in one short ease.
  */
 function SiteTile({
   part,
@@ -123,12 +130,14 @@ function SiteTile({
   readonly said?: boolean | undefined;
 }) {
   const { address } = part;
-  // Nothing to open: it says why on itself (building, didn't build, no public address, asleep).
-  const waits = address === undefined && !said && part.mark !== "unknown";
+  const words = partTileWords(part, said);
   // The platform ends a build a moment before its part opens: what it last said of it stands.
   const [lastBuild, setLastBuild] = useState(part.build);
   if (part.build !== undefined && part.build !== lastBuild) setLastBuild(part.build);
-  const build = waits && part.mark === "busy" ? (part.build ?? lastBuild) : undefined;
+  const build =
+    words !== undefined && address === undefined && part.mark === "busy"
+      ? (part.build ?? lastBuild)
+      : undefined;
   const nowMs = useSecondsNowMs(build !== undefined);
   // Paced as a check's row paces its bar (`progressFraction`), never a step back.
   const progress = useForwardOnly(
@@ -143,25 +152,19 @@ function SiteTile({
         }),
     build?.since ?? "",
   );
-  const waiting: Waiting | undefined =
-    !waits || part.words === undefined
+  const saying: Saying | undefined =
+    words === undefined
       ? undefined
       : {
-          words: part.words,
+          words,
           progress: build === undefined ? undefined : progress,
           clock: build === undefined ? undefined : formatElapsed(nowMs - Date.parse(build.since)),
           failed: part.mark === "failed",
         };
-  // What it last said while waiting, whose room its ↗ takes, folding, once it opens.
+  // What it last said while it had nothing to open, whose room its words and ↗ take, folding.
+  const waiting = address === undefined ? saying : undefined;
   const [room, setRoom] = useState(waiting);
-  if (
-    waiting !== undefined &&
-    (room?.words !== waiting.words ||
-      room.progress !== waiting.progress ||
-      room.clock !== waiting.clock ||
-      room.failed !== waiting.failed)
-  )
-    setRoom(waiting);
+  if (waiting !== undefined && !sameSaying(room, waiting)) setRoom(waiting);
   const opens =
     address === undefined
       ? (part.words ?? part.name)
@@ -173,9 +176,7 @@ function SiteTile({
       address={address}
       data-change-site={part.name}
       data-mark={part.mark}
-      held={
-        address === undefined || room === undefined ? undefined : <WaitingWords waiting={room} />
-      }
+      held={address === undefined || room === undefined ? undefined : <TileWords saying={room} />}
       name={part.name}
       opens={opens}
       tip={
@@ -189,10 +190,13 @@ function SiteTile({
           </>
         )
       }
+      words={
+        address === undefined || saying === undefined ? undefined : <TileWords saying={saying} />
+      }
     >
       <PartMark part={part} />
       <span className="truncate font-medium text-body">{part.name}</span>
-      {waiting === undefined ? null : <WaitingWords waiting={waiting} />}
+      {waiting === undefined ? null : <TileWords saying={waiting} />}
     </AddressTile>
   );
   // Nothing to open: the disabled button takes no pointer, so its tooltip hangs on the tile.

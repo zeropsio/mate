@@ -14,6 +14,16 @@ export default {
         "A run merged a Draft and created a service: its card draws the parts, the result the new one",
     },
     {
+      id: "merged-built",
+      label:
+        "Its builds ended: the internal worker and api say Running, the public app opens and says Running",
+    },
+    {
+      id: "merged-built-awaiting",
+      label:
+        "Its builds ended before the public app's address came: only the app says it has none yet",
+    },
+    {
       id: "draftless-deploy",
       label: "A run with no Draft deployed two dev services and created one: each a tile",
     },
