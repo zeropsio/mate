@@ -461,8 +461,13 @@ function deriveTurnSpans(input: {
         !isCommandMessage(entries[index] as MessageEntry) &&
         (entries[index] as MessageEntry).message.turnId == null,
     );
+  // A run the engine's records hold no card of yet, which no message of the person's opened, waits
+  // for them to say the card it goes on (the menu row names a run before the records do): a usage
+  // resume joins its limited run's card, and drew a second card under it until they came.
+  const awaitsItsCard = cards.length > 0 && waiting === undefined;
   if (input.unsettledTurnId !== null) {
-    if (!byTurnId.has(input.unsettledTurnId)) open(input.unsettledTurnId, personEntry(waiting));
+    if (!byTurnId.has(input.unsettledTurnId) && !awaitsItsCard)
+      open(input.unsettledTurnId, personEntry(waiting));
   } else if (input.isWorking && waiting !== undefined) {
     open(null, personEntry(waiting));
   }

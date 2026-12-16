@@ -203,3 +203,11 @@ it("CS-RESUMEONECARD: A usage resume that joins the run its limit cut goes on in
     [{ kind: "starting", on: "admission" }, true],
   ]);
 });
+
+// witness: apps/web/src/components/chat/conversation.logic.ts |   const awaitsItsCard = cards.length > 0 && waiting === undefined; →   const awaitsItsCard = cards.length > 0 && waiting !== undefined;
+it("CS-RESUMEBEFORERECORDS: A usage resume the menu row names before the conversation's records hold it draws no card of its own: the limit's pause stands until the records put the resume in the limited run's card; breaks: Continue drew a second working card under the pause for the moment the row led the records, which then went", () => {
+  const { rows } = continuedAfterLimit(false);
+  expect(
+    rows.flatMap((row) => (row.kind === "pause" || row.kind === "record" ? [row.kind] : [])),
+  ).toEqual(["pause"]);
+});
