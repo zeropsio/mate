@@ -1405,8 +1405,8 @@ it("SH-UNSET: HQ's answer to GET /api/mate/state is read with the keys of the pr
   expect(answer.mate.standupUnset).toEqual(["SMTP_PASS", "SEED"]);
 });
 
-// witness: packages/shared/src/userAsk.ts | ask.startsWith(MATE_STAND_UP_MESSAGE) && → ask === MATE_STAND_UP_MESSAGE &&
-it("SH-STANDUP-ASK: The stand-up ask names the project variables the Mate's birth did not set for its agent to ask for or set, and reads as the stand-up whether or not it names any and whether a preview folds its paragraph, while another ask that only begins alike does not; breaks: the stand-up that names variables shows as the person's own message and its run as their task", () => {
+// witness: packages/shared/src/userAsk.ts | rest.trimStart().startsWith(UNSET_OPENER) → true
+it("SH-STANDUP-ASK: The stand-up ask names the project variables the Mate's birth did not set for its agent to ask for or set, and reads as the stand-up whether or not it names any and whether a preview folds its paragraph, while a person's ask that only begins alike, words of their own after the sentence included, does not; breaks: the stand-up that names variables shows as the person's own message and its run as their task", () => {
   const ask = mateStandUpAsk(["SMTP_PASS", "SEED"]);
   expect(ask).toBe(
     "Stand up development of the project.\n\nThese project variables are declared but not set: SMTP_PASS, SEED. Ask the person for them, or set them.",
@@ -1418,8 +1418,9 @@ it("SH-STANDUP-ASK: The stand-up ask names the project variables the Mate's birt
       ask.replace("\n\n", " "),
       mateStandUpAsk([]),
       "Stand up development of the project.x",
+      "Stand up development of the project. Then add a blog page.",
     ].map(isMateStandUpAsk),
-  ).toEqual([true, true, true, false]);
+  ).toEqual([true, true, true, false, false]);
 });
 
 // witness: packages/shared/src/zeropsPermissions.ts | if (task.forMate !== null && !own.some → if (false && !own.some

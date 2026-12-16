@@ -38,6 +38,9 @@ export const USAGE_LIMIT_RESUME_PROMPT =
 /** The ask sent by setup on the person's behalf. */
 export const MATE_STAND_UP_MESSAGE = "Stand up development of the project.";
 
+/** The fixed words that open a stand-up's paragraph of unset variables ({@link mateStandUpAsk}). */
+const UNSET_OPENER = "These project variables are declared but not set:";
+
 /**
  * The stand-up ask the server sends: {@link MATE_STAND_UP_MESSAGE}, then, where the Mate's birth did
  * not write project variables its tier declares (HQ's `standupUnset`), a paragraph naming them for
@@ -45,15 +48,21 @@ export const MATE_STAND_UP_MESSAGE = "Stand up development of the project.";
  */
 export function mateStandUpAsk(unset: ReadonlyArray<string>): string {
   if (unset.length === 0) return MATE_STAND_UP_MESSAGE;
-  return `${MATE_STAND_UP_MESSAGE}\n\nThese project variables are declared but not set: ${unset.join(", ")}. Ask the person for them, or set them.`;
+  return `${MATE_STAND_UP_MESSAGE}\n\n${UNSET_OPENER} ${unset.join(", ")}. Ask the person for them, or set them.`;
 }
 
-/** Whether text is a stand-up ask ({@link mateStandUpAsk}), with or without its paragraph. */
+/**
+ * Whether text is a stand-up ask ({@link mateStandUpAsk}): the sentence alone, or followed by its
+ * paragraph, folded into one line by a preview or not. A person's words after the sentence are not.
+ */
 export function isMateStandUpAsk(text: string): boolean {
   const ask = text.trim();
-  // A preview may fold the paragraph's line breaks into a space.
+  if (ask === MATE_STAND_UP_MESSAGE) return true;
+  const rest = ask.slice(MATE_STAND_UP_MESSAGE.length);
   return (
-    ask.startsWith(MATE_STAND_UP_MESSAGE) && /^(\s|$)/.test(ask.slice(MATE_STAND_UP_MESSAGE.length))
+    ask.startsWith(MATE_STAND_UP_MESSAGE) &&
+    /^\s/.test(rest) &&
+    rest.trimStart().startsWith(UNSET_OPENER)
   );
 }
 
