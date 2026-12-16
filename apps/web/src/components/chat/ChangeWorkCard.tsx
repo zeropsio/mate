@@ -298,7 +298,7 @@ function useChangePresses({
     askMate(mateProjectId, "", {
       send: false,
       threadId: timeline?.threadRef?.threadId,
-      about: { kind: "change", number: link.number },
+      about: { kind: "change", appId: link.appId, number: link.number },
       failedCheck,
     });
   // Leaves the request to fix main's preview in its Mate's composer: main is no Draft to aim at.

@@ -1894,6 +1894,7 @@ const WAITING_CHANGES = {
       merged: [],
     },
   },
+  appId: "plant-shop",
   mateOf: (projectId: string) => {
     const face = faceOf(projectId);
     return face === undefined ? undefined : { name: face.name, tint: face.tint, shape: face.shape };
@@ -2145,6 +2146,7 @@ const GRAMMAR_CHANGES: BoardChangesView = {
       ],
     },
   },
+  appId: "plant-shop",
   mateOf: (projectId) => {
     const face = faceOf(projectId);
     return face === undefined ? undefined : { name: face.name, tint: face.tint, shape: face.shape };

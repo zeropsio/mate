@@ -890,7 +890,7 @@ function ChangeItem({
       }
       end={
         ask === null || mate === undefined ? null : (
-          <AskChangeMate ask={ask} item={item} mateName={mate.name} />
+          <AskChangeMate appId={changes.appId} ask={ask} item={item} mateName={mate.name} />
         )
       }
       mark={<WorkMark asks={look.asks} ink={look.ink} number={look.number} phase={look.phase} />}
@@ -940,10 +940,13 @@ function changeAskProblem(ask: "retry" | "fix", item: BoardChangeItem): FixProbl
  * try again, which HQ runs.
  */
 function AskChangeMate({
+  appId,
   ask,
   item,
   mateName,
 }: {
+  /** The application the Board's changes are of: the one the ask is aimed in. */
+  readonly appId: string;
   readonly ask: "retry" | "fix";
   readonly item: BoardChangeItem;
   readonly mateName: string;
@@ -961,7 +964,7 @@ function AskChangeMate({
           pull.mateProjectId,
           {
             ...changeAskProblem(ask, item),
-            about: { kind: "change", number: pull.number },
+            about: { kind: "change", appId, number: pull.number },
           },
           {
             branch: pull.branch,

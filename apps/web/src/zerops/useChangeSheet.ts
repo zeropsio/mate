@@ -320,6 +320,7 @@ export function useChangeSheetSide({
           ? undefined
           : {
               kind: "change",
+              appId: subject.appId,
               number: subject.number,
               ...(shown.head === null ? {} : { head: shown.head }),
             },
