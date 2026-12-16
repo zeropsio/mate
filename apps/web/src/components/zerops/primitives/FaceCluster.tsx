@@ -43,13 +43,15 @@ export type FaceClusterCorner = "working" | "asks";
 
 /**
  * The ground it is drawn on, which rings its overlapping faces and cuts its corner: the menu's own
- * (`--menu-ground`), a card's, a popover's, the toolbar's.
+ * (`--menu-ground`), a card's, a popover's, the toolbar's,
+ * the muted ground of the app bar's switcher.
  */
 const GROUND = {
   menu: undefined,
   card: "var(--color-card)",
   popover: "var(--color-popover)",
   toolbar: "var(--color-toolbar)",
+  muted: "var(--color-muted)",
 } as const;
 
 export type FaceClusterGround = keyof typeof GROUND;

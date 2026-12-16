@@ -1,10 +1,11 @@
 /**
  * A project's app bar: reads what each part says from its one owner (HQ's tasks and application
  * work, the Mate's crews and their run, the release offer), asks `mateBar` for the answer,
- * and wires each part's press as `pillParts` answers for where the person stands (`here`). With a
+ * and wires each part's press for where the person stands (`here`). With a
  * current Mate it is `MateAppBar`; without one, `ProjectAppBar`. It decides nothing itself.
  */
 import { useHourClock } from "../../../hooks/useHourClock";
+import { useDraftPress } from "~/zerops/draftPress";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -14,30 +15,27 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { appWorkActiveRows, appWorkIsReading } from "@t3tools/client-runtime/data";
-import {
-  productionPlace,
-  type ProductionPlace,
-} from "@t3tools/client-runtime/data/projections/place";
 import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
 import { crewAsking } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   MATE_BAR_WORDS,
   mateBar,
+  mateBarRelease,
   mateBarSeats,
-  projectPartOpens,
+  type BarHere,
+  type MateBarAct,
   type MateBarCrewInput,
+  type MateBarRelease,
   type MateBarRow,
-  type ProjectSheet,
+  type ReleaseOpens,
 } from "@t3tools/client-runtime/zerops/mateBar";
-import { releaseMeter, rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import {
   draftMark,
   draftMarks,
   unreadChanges,
   type DraftMark,
 } from "@t3tools/client-runtime/data/projections/work";
-import type { PillHere } from "@t3tools/client-runtime/zerops/pillParts";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -55,7 +53,6 @@ import { crewCopies } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { githubHoldLocation } from "~/components/zerops/gitMirror.logic";
 import { useCrewReviewer } from "~/components/zerops/crew/useCrewReader";
 import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
-import { useProjectMarkFaces } from "~/components/zerops/useProjectMarkFaces";
 import type { MateFaceProps } from "~/components/zerops/primitives";
 import { panelDraws, panelLaunches } from "~/components/zerops/panelDoors.logic";
 import { mergedGateView } from "@t3tools/client-runtime/zerops/work/mergedGate";
@@ -88,46 +85,33 @@ import { useMateReach, useMateWatching } from "~/zerops/useMateReadOnly";
 import { useOpenReview } from "~/zerops/review";
 import { useOpenPutLive } from "~/zerops/placeSheet";
 import { usePutLiveStanding } from "~/zerops/putLive";
-import { PRODUCTION_SLOT_WORDS, putLiveMeter } from "~/zerops/putLive.logic";
+import { PRODUCTION_SLOT_WORDS } from "~/zerops/putLive.logic";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 
 import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
 import { AppBarView, type BarFace } from "./AppBar";
+import { AppReleaseCard } from "./AppReleaseCard";
+import { TaskPress } from "./TasksPanel";
 import {
   CrewPopover,
   CrewRunSaid,
-  MatePopover,
   WorkRowWords,
   type CrewPopoverCrewmate,
-  type MatePopoverGroup,
   type MatePopoverRow,
 } from "./AppBarPopovers";
 import { useMergedGate, useProjectName } from "~/zerops/projectDoor";
-import {
-  MateNextReleaseBarLine,
-  showsNextRelease,
-  useNextReleaseLinks,
-} from "~/components/zerops/place/NextReleaseLinks";
+import { ZeropsChangeReview } from "~/components/zerops/review/ZeropsChangeReview";
 import { noticeDoor } from "~/lib/notices";
 
-/**
- * Where a Mate's pill stands in its header: centred on the header's whole width. Below md the
- * menu's opener holds the corner, so the pill starts where the header's words do.
- */
+/** Where a project's bar stands in its header: across it, from its start to its end. */
 export function AppBarSeat({ children }: { readonly children: ReactNode }) {
-  return (
-    <div className="pointer-events-none absolute inset-0 flex items-center max-md:ps-(--workspace-titlebar-content-left) md:items-start md:pt-3">
-      {children}
-    </div>
-  );
+  return <div className="flex min-w-0 flex-1 items-center">{children}</div>;
 }
 
 const NO_SIDE_PANEL: AppBarSidePanel = {
   actions: [],
   open: new Set(),
-  isOpen: false,
-  shortcut: null,
 };
 /**
  * A Mate's pill while its conversation is on its way (`MateLinkStage`): what is known without the
@@ -163,18 +147,8 @@ export interface AppBarSidePanel {
   readonly actions: readonly SurfaceAction[];
   /** The pages standing open in the panel, by kind. */
   readonly open: ReadonlySet<string>;
-  readonly isOpen: boolean;
-  readonly shortcut: string | null;
 }
 
-const NO_PRODUCTION = Atom.make<ProductionPlace | undefined>(undefined);
-/** A first Put it live that runs: the project's mark breathes with its steps (`ReleaseMark`). */
-const PUT_LIVE_PILL = {
-  word: PRODUCTION_SLOT_WORDS.releasing,
-  tone: "info",
-  pulse: true,
-  press: "release",
-} as const;
 /** Every change HQ sent was read, until a held detail says otherwise. */
 const ALL_READ = Atom.make(0);
 const NO_MARKS = Atom.make<Readonly<Record<string, DraftMark>>>({});
@@ -189,6 +163,19 @@ const AT_WORK = new Set([
   "limit",
   "finishing",
 ]);
+
+/** A first Put it live that runs: its own sheet says how far it is. */
+const PUT_LIVE_RUNS: MateBarRelease = {
+  look: "releasing",
+  said: PRODUCTION_SLOT_WORDS.releasing,
+  opens: { kind: "put-live" },
+};
+/** No application: no Release is drawn (`releaseCard`), and the bar counts it read. */
+const NOTHING_TO_RELEASE: MateBarRelease = {
+  look: "rest",
+  said: "",
+  opens: { kind: "card" },
+};
 
 const NO_TASKS: never[] = [];
 const NO_DRAFTS: never[] = [];
@@ -301,7 +288,7 @@ function MateCrewPopover({
 
 /**
  * What the project's own parts read and where they go, with or without a Mate: the Board's tasks,
- * the live version and the release offer, what the project's part opens (`projectPartOpens`), and
+ * the live version and the release offer, and
  * the presses to the Board, the project's page (its Overview, where its places stand) and a
  * release's sheet.
  */
@@ -332,11 +319,6 @@ function useProjectParts(groupId: string | null) {
   // production runs is the same door's chip, as the menu and the project's places say it.
   const { rollsBackTo, production: productionChip } = useAtomValue(placeLineAtom(groupId ?? ""));
   const orgId = useAccountOrgId();
-  const production = useProjection(
-    productionPlace,
-    orgId === null || groupId === null ? null : { orgId, appId: groupId },
-    NO_PRODUCTION,
-  );
   // Where each open Draft's card stands: whether its row failed or waits on the reader.
   const marks = useProjection(
     draftMarks,
@@ -357,24 +339,13 @@ function useProjectParts(groupId: string | null) {
     marks,
     unread,
     live: productionChip?.version ?? null,
-    // No application, nothing to release; otherwise unread until its Merged gate is.
+    // No application, nothing to release; otherwise none until its Merged gate is read.
     release:
-      putLive.kind === "going"
-        ? {
-            pill: PUT_LIVE_PILL,
-            said: PRODUCTION_SLOT_WORDS.releasing,
-            progress: putLiveMeter(putLive, production?.release?.steps),
-          }
-        : groupId !== null && gateView === null
-          ? null
-          : {
-              pill: gateView?.pill ?? null,
-              said: gateView?.head ?? null,
-              progress: releaseMeter(
-                rolloutStepsOf(production?.release, gate.g === "releasing" ? gate.version : null),
-              ),
-              ...(gate.g === "failed" ? { failed: { tag: gate.version, next: gate.next } } : {}),
-            },
+      groupId === null
+        ? NOTHING_TO_RELEASE
+        : putLive.kind === "going"
+          ? PUT_LIVE_RUNS
+          : mateBarRelease(gate, gateView, rollsBackTo),
     onBoard: () => {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/board", params: { groupId } });
@@ -383,18 +354,57 @@ function useProjectParts(groupId: string | null) {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/settings", params: { groupId } });
     },
-    opens: projectPartOpens(gate, rollsBackTo, putLive.kind === "going"),
-    onRelease: (sheet: ProjectSheet, from: HTMLElement) => {
+    onReleaseSheet: (
+      opens: Exclude<ReleaseOpens, { readonly kind: "card" }>,
+      from: HTMLElement,
+    ) => {
       if (groupId === null) return;
-      if (sheet.kind === "put-live") return openPutLive(groupId);
-      openReview(
-        sheet.kind === "release"
-          ? { kind: "release", groupId, tag: sheet.tag }
-          : { kind: "rollback", groupId, tag: sheet.tag },
-        { from },
-      );
+      if (opens.kind === "put-live") return openPutLive(groupId);
+      openReview({ kind: "rollback", groupId, tag: opens.tag }, { from });
     },
+    // No application, no Release.
+    releaseCard:
+      groupId === null
+        ? null
+        : ({ tag, close }: { readonly tag: string | undefined; readonly close: () => void }) => (
+            <AppReleaseCard groupId={groupId} onClose={close} tag={tag} />
+          ),
   };
+}
+
+/** No Mate, no tasks panel: nothing of it is drawn. */
+const NO_PANEL = {
+  rowOf: (row: MateBarRow): MatePopoverRow => ({ ...row, said: null, onOpen: () => {} }),
+  press: () => null,
+  detail: () => null,
+};
+
+/** Each act's press on a row, and its words while it is on its way. */
+const ACT_WORDS: Readonly<Record<MateBarAct, { readonly label: string; readonly busy: string }>> = {
+  accept: { label: "Accept", busy: "Accepting" },
+  "accept-merge": { label: "Accept and merge", busy: "Accepting" },
+  merge: { label: "Merge", busy: "Merging" },
+};
+
+/** A Draft's Accept or Merge on its row in the tasks panel (`useDraftPress`). */
+function DraftRowPress({
+  appId,
+  number,
+  act,
+}: {
+  readonly appId: string;
+  readonly number: number;
+  readonly act: MateBarAct;
+}) {
+  const { press, ...standing } = useDraftPress(appId, number, act);
+  return (
+    <TaskPress
+      {...standing}
+      busyLabel={ACT_WORDS[act].busy}
+      label={ACT_WORDS[act].label}
+      onPress={press}
+    />
+  );
 }
 
 /**
@@ -408,10 +418,9 @@ export function ProjectAppBar({
 }: {
   readonly groupId: string;
   readonly projectName: string | null;
-  readonly here: PillHere;
+  readonly here: BarHere;
 }) {
   const parts = useProjectParts(groupId);
-  const mark = useProjectMarkFaces(groupId);
   const bar = mateBar({
     mateProjectId: "",
     tasks: parts.tasks,
@@ -429,14 +438,13 @@ export function ProjectAppBar({
       crewPopover={null}
       here={here}
       mate={null}
-      matePopover={null}
       onBoard={parts.onBoard}
       onProject={parts.onProject}
-      onRelease={parts.onRelease}
-      opens={parts.opens}
+      onReleaseSheet={parts.onReleaseSheet}
       panelMenu={null}
-      panelOpen={false}
-      project={projectName === null ? null : { name: projectName, ...mark }}
+      project={projectName === null ? null : { name: projectName }}
+      releaseCard={parts.releaseCard}
+      tasks={NO_PANEL}
     />
   );
 }
@@ -452,7 +460,7 @@ export function MateAppBarOffChat({
 }: {
   readonly environmentId: EnvironmentId;
   readonly mate: ZeropsMateIdentity;
-  readonly here: PillHere;
+  readonly here: BarHere;
 }) {
   const mainThread = useMateMainConversation(environmentId);
   const watching = useMateWatching(environmentId);
@@ -488,7 +496,7 @@ export function MateAppBar({
    * Where the person stands: the Mate in its conversation (the default), the Board or the project
    * elsewhere. In a crewmate's conversation the person stands on none of the three.
    */
-  readonly here?: PillHere;
+  readonly here?: BarHere;
   /** The side panel's pages; without them (off a conversation) the side panel press stands dimmed. */
   readonly sidePanel?: AppBarSidePanel | null;
 }) {
@@ -508,8 +516,6 @@ export function MateAppBar({
   // The Mate's open Drafts and their branches, as the conversation already holds its application;
   // `undefined` until the application is read, when its Drafts and their standing are.
   const detail = useHeldHqAppDetail(groupId);
-  // Its one link, under its name in its card: the next release.
-  const nextRelease = useNextReleaseLinks(groupId, mate.projectId);
   const openDrafts = detail.openChanges;
   const drafts = groupId === null ? NO_DRAFTS : openDrafts;
   // Each builder's own piece, from the person's message until it lands, then while its Draft is open.
@@ -614,7 +620,6 @@ export function MateAppBar({
     known: face.known,
     restarting: face.restarting,
   };
-  const mark = useProjectMarkFaces(groupId, { projectId: mate.projectId, face: mateBarFace });
   const settings = useMateSettingsLocation(groupId, mate.projectId);
   // In a crewmate's conversation, its seat in the crew whose conversation it is.
   const crewOfConversation =
@@ -672,10 +677,6 @@ export function MateAppBar({
     said: saidOf(row),
     onOpen: () => openRow(row),
   });
-  const groups: ReadonlyArray<MatePopoverGroup> = [
-    { stop: 1, rows: (bar.inProgress ?? []).map(listRow) },
-    { stop: 2, rows: (bar.inReview ?? []).map(listRow) },
-  ];
   const panelActions = sidePanel?.actions;
   const panelOpenKinds = sidePanel?.open;
   const panelSheet = useCallback(
@@ -715,31 +716,33 @@ export function MateAppBar({
         }
         crewmate={crewmateFace}
         mate={mateBarFace}
-        mateLine={
-          groupId === null || !showsNextRelease(nextRelease) ? undefined : (
-            <MateNextReleaseBarLine groupId={groupId} links={nextRelease} />
-          )
-        }
-        matePopover={
-          <MatePopover
-            groups={groups}
-            hold={
-              bar.hold === undefined || groupId === null
-                ? undefined
-                : {
-                    cause: bar.hold.cause,
-                    press: bar.hold.press,
-                    onPress: () => {
-                      if (bar.hold !== undefined)
-                        void navigate(githubHoldLocation(groupId, bar.hold));
-                    },
-                  }
-            }
-            mateName={mate.name}
-            queued={bar.queued}
-            unread={bar.unread}
-          />
-        }
+        tasks={{
+          rowOf: listRow,
+          press: (row) =>
+            groupId === null || row.act === undefined || row.number === undefined ? null : (
+              <DraftRowPress act={row.act} appId={groupId} key={row.key} number={row.number} />
+            ),
+          detail: ({ number, titleId, onBack, onClose }) =>
+            groupId === null ? null : (
+              <ZeropsChangeReview
+                back={{ label: MATE_BAR_WORDS.tasksBack, onPress: onBack }}
+                onClose={onClose}
+                target={{ kind: "change", groupId, number }}
+                titleId={titleId}
+              />
+            ),
+          hold:
+            bar.hold === undefined || groupId === null
+              ? undefined
+              : {
+                  cause: bar.hold.cause,
+                  press: bar.hold.press,
+                  onPress: () => {
+                    if (bar.hold !== undefined)
+                      void navigate(githubHoldLocation(groupId, bar.hold));
+                  },
+                },
+        }}
         mateFaceSlot={openingSlot}
         onSettings={settings === null ? null : () => void navigate(settings)}
         // In a crewmate's conversation the person stands on none of the three: the Mate's part
@@ -753,17 +756,15 @@ export function MateAppBar({
         }}
         onBoard={projectParts.onBoard}
         onProject={projectParts.onProject}
-        onRelease={projectParts.onRelease}
-        opens={projectParts.opens}
+        onReleaseSheet={projectParts.onReleaseSheet}
+        releaseCard={projectParts.releaseCard}
         panelMenu={
           sidePanel !== null && panelLaunches(reach) ? (
             <SurfaceMenuItems actions={sidePanel.actions} open={sidePanel.open} />
           ) : null
         }
         panelSheet={panelSheet}
-        panelOpen={sidePanel?.isOpen ?? false}
-        panelShortcut={sidePanel?.shortcut}
-        project={projectName === null ? null : { name: projectName, ...mark }}
+        project={projectName === null ? null : { name: projectName }}
       />
       {run.dialog}
     </>

@@ -9,6 +9,10 @@
   --info-foreground: var(--color-blue-700);
   --success: #00cc55;
   --success-foreground: #0f7a38;
+  /* The slide that reaches everyone (a release): its dark track, its words and its white handle. */
+  --zerops-slide: #1c272d;
+  --zerops-slide-foreground: #f3f6f7;
+  --zerops-slide-handle: #ffffff;
   --zerops-status-ok: #66bb6a;
   --zerops-status-ok-surface: #e8f7ec;
   --zerops-status-ok-text: #2e7d32;
@@ -155,6 +159,7 @@
   --run-tray: oklch(0.968 0.004 255.5);
 
   @variant dark {
+    --zerops-slide: #0a0e10;
     color-scheme: dark;
     --adobe-express-button: #ffffff;
     --adobe-express-button-foreground: #000b1d;

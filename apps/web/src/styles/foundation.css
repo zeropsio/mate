@@ -423,6 +423,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --animate-review-what-gap: review-what-gap var(--duration-base) var(--ease-out-strong) forwards;
   /* The conversation header's Review and Release pill: arriving, each half coming and going,
      its count rolling, a change opening its place in the popover. */
+  --animate-slide-dot: slide-dot 1.4s var(--ease-in-out-strong) infinite;
   --animate-review-arrive: review-arrive var(--duration-slow) var(--ease-out-strong) both;
   --animate-tag-in: tag-in var(--duration-base) var(--ease-out-strong);
   --animate-tag-out: tag-out var(--duration-quick) var(--ease-out-strong) forwards;
@@ -517,6 +518,9 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-status-off-surface: var(--zerops-status-off-surface);
   --color-adobe-express: var(--adobe-express-button);
   --color-adobe-express-foreground: var(--adobe-express-button-foreground);
+  --color-slide: var(--zerops-slide);
+  --color-slide-foreground: var(--zerops-slide-foreground);
+  --color-slide-handle: var(--zerops-slide-handle);
   --color-stage: var(--zerops-stage);
   --color-stage-foreground: var(--zerops-stage-foreground);
   --color-annotation: var(--zerops-annotation);

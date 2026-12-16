@@ -574,7 +574,7 @@ export const ChatHeader = memo(function ChatHeader({
           // the conversation itself.
           <div aria-hidden="true" className="min-w-0 flex-1" />
         ) : lead === "strip" ? (
-          // The app bar: one pill over the conversation. It stands while an opening stage says the
+          // The app bar, across the conversation. It stands while an opening stage says the
           // Mate (`MateAppBarStandIn` before the route places the conversation), and its face takes
           // the stage's face.
           <>
@@ -603,7 +603,6 @@ export const ChatHeader = memo(function ChatHeader({
                 words={linkVoice.text ?? "Reconnecting…"}
               />
             ) : null}
-            <div className="min-w-0 flex-1" />
           </>
         ) : (
           <WorkspaceBreadcrumb ariaLabel="Thread breadcrumb" className="flex-1">

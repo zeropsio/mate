@@ -232,24 +232,6 @@ export function MateNextReleaseList({
 }
 
 /**
- * Under the Mate's name in its app bar card, as Production's line stands under the project's: its
- * next release, where it has one to open.
- */
-export function MateNextReleaseBarLine({
-  groupId,
-  links,
-}: {
-  readonly groupId: string;
-  readonly links: NextReleaseLinks;
-}) {
-  return (
-    <div className="flex min-h-8 min-w-0 items-center px-2.5" data-mate-next-release="">
-      <NextReleaseLine groupId={groupId} links={links} />
-    </div>
-  );
-}
-
-/**
  * Every tile of the next release: the Stage's, or each Mate's main's previews, a row per Mate. Where
  * there are several, each row says whose ("Juno's preview"), so no copy is chosen in secret; `led`
  * (the release's sheet) leads every row with its place, a single Mate's with "Main's preview".
@@ -319,9 +301,4 @@ export function ReleaseSites({
       )}
     </div>
   );
-}
-
-/** Whether a Mate has a next release to show in its app bar card: a Stage, or main's previews. */
-export function showsNextRelease(links: NextReleaseLinks): boolean {
-  return links.where.kind === "stage" || links.where.mates.length > 0;
 }

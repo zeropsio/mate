@@ -5243,7 +5243,7 @@ function ConversationView(props: ChatViewProps) {
     }
     kind satisfies never;
   };
-  // The app bar's side panel press lists the same pages as the tab strip's "+", checking those
+  // The app bar's Mate menu lists the same pages as the tab strip's "+", checking those
   // standing open (`MateAppBar`).
   const sidePanel = {
     actions: surfaceActions({
@@ -5256,11 +5256,9 @@ function ConversationView(props: ChatViewProps) {
     open: new Set<string>(
       rightPanelOpen ? rightPanelState.surfaces.map((surface) => surface.kind) : [],
     ),
-    isOpen: rightPanelOpen,
-    shortcut: shortcutLabelForCommand(keybindings, "rightPanel.toggle"),
   };
-  // A Mate's conversation is headed by its app bar, whose last part is the side panel press: no
-  // corner toggles over it.
+  // A Mate's conversation is headed by its app bar, whose Mate menu opens the side panel's pages:
+  // no corner toggles over it.
   const appBarHeads = headerLead(ownMate.kind, { chief: chiefConversation }) === "strip";
   function renderRightPanel(threadRef: ScopedThreadRef) {
     // A Chief's overview opens wide enough for two of its cards side by side, as its opening's

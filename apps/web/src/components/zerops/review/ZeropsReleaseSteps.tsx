@@ -23,7 +23,6 @@ import {
   type ReleaseDialogEvent,
 } from "./ZeropsReleaseSteps.logic";
 import { useReviewEscape } from "./ZeropsReviewDialog";
-import type { ReviewReleaseRow } from "./ZeropsReviewSurface";
 import { cn } from "~/lib/utils";
 
 const STEP_MS = 220;
@@ -33,12 +32,18 @@ function stillMotion(): boolean {
   return prefersReducedMotion();
 }
 
+/** A row that steps into its change: where the focus returns, and the change where it has one. */
+interface StepRow {
+  readonly key: string;
+  readonly change?: ReleaseDialogChange | undefined;
+}
+
 interface ReleaseSteps {
   readonly step: ReleaseDialogStep;
   /** The change drawn: it stays while it slides away after back. */
   readonly shown: ReleaseDialogChange | undefined;
   /** A release row pressed: its change, in place. */
-  readonly open: (row: ReviewReleaseRow) => void;
+  readonly open: (row: StepRow) => void;
   readonly back: () => void;
   /** Where the steps and each step are drawn, as `ZeropsReleaseSteps` lays them. */
   readonly place: {
@@ -48,10 +53,16 @@ interface ReleaseSteps {
   };
 }
 
-/** The step the release dialog stands on, and the ways between its steps. */
-export function useReleaseSteps(): ReleaseSteps {
-  const [step, setStep] = useState<ReleaseDialogStep>(RELEASE_DIALOG_START);
-  const [shown, setShown] = useState<ReleaseDialogChange | undefined>(undefined);
+/** The step the dialog stands on, the list or the change `opensOn`, and the ways between them. */
+export function useReleaseSteps(opensOn?: number): ReleaseSteps {
+  const [step, setStep] = useState<ReleaseDialogStep>(
+    opensOn === undefined
+      ? RELEASE_DIALOG_START
+      : { view: "change", change: { number: opensOn }, rowKey: "", releaseScroll: 0 },
+  );
+  const [shown, setShown] = useState<ReleaseDialogChange | undefined>(
+    opensOn === undefined ? undefined : { number: opensOn },
+  );
   // What `go` reads: every step goes through it, so it is never behind the state.
   const stepRef = useRef(step);
   const box = useRef<HTMLDivElement | null>(null);
@@ -95,7 +106,7 @@ export function useReleaseSteps(): ReleaseSteps {
   useReviewEscape(step.view === "change" ? escape : undefined);
 
   const open = useCallback(
-    (row: ReviewReleaseRow) => {
+    (row: StepRow) => {
       if (row.change === undefined) return;
       go({
         kind: "open",

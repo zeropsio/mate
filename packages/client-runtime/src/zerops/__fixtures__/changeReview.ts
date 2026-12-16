@@ -284,11 +284,14 @@ export function reviewChange({
   described = true,
   readout = REVIEW_READ,
   commentCount = KIT_CHANGE.comments,
+  standing,
 }: {
   readonly over?: Partial<FlowPullRequest> | undefined;
   readonly described?: boolean | undefined;
   readonly readout?: ReviewReadout | undefined;
   readonly commentCount?: number | undefined;
+  /** Where it stands, over the one its merge says (`standingLiterals`). */
+  readonly standing?: keyof typeof standingLiterals | undefined;
 }) {
   const item = reviewPull(described ? { description: WORDS, ...over } : over);
   const current = readout.kind === "read" ? readout.value : undefined;
@@ -300,7 +303,7 @@ export function reviewChange({
       : {
           change: {
             ...KIT_CHANGE,
-            ...(item.merged ? standingLiterals.mergedInMate : standingLiterals.mergeableAuthor),
+            ...standingLiterals[standing ?? (item.merged ? "mergedInMate" : "mergeableAuthor")],
             repos: item.repos.map(({ repo, pullRequest }) => ({
               ...KIT_CHANGE.repos[0]!,
               repo,

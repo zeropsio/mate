@@ -81,6 +81,15 @@ import { useOpenReview, type ReviewTarget } from "~/zerops/review";
 import { ZeropsReadFailure } from "../ZeropsReadFailure";
 import { ReleaseSites } from "../place/NextReleaseLinks";
 
+import {
+  RELEASE_CARD_WORDS,
+  ReleaseCardAll,
+  ReleaseCardFrame,
+  ReleaseCardRows,
+  ReleaseHost,
+  ReleaseSlide,
+  useReleaseLook,
+} from "./ReleaseCard";
 import { ZeropsChangeReview } from "./ZeropsChangeReview";
 import { ReleaseValueRows, type ReleasePlanValues, type ReleaseStepLog } from "./ZeropsReleasePlan";
 import { useReleaseSteps, ZeropsReleaseSteps } from "./ZeropsReleaseSteps";
@@ -247,7 +256,7 @@ function ChangeSteps({
   );
 }
 
-function ReleaseData({
+export function ReleaseData({
   project,
   ...props
 }: ReleaseSheetDataProps & { readonly project: ReleaseSheetProject }) {
@@ -508,15 +517,20 @@ const OFFERED = { kind: "offered" } as const;
 export function WhatGoesOut({
   outcome,
   count,
+  said,
   action,
   children,
 }: {
   readonly outcome: ReleaseOutcome;
+  /** How much goes out in one line, as the release's card says it over the rows. */
+  readonly said?: string | undefined;
   readonly count?: string | undefined;
   readonly action?: ReactNode;
   readonly children: ReactNode;
 }) {
   const fold = useReviewFold(true);
+  if (useReleaseLook().kind === "card")
+    return <ReleaseCardRows words={said}>{children}</ReleaseCardRows>;
   return (
     <ReviewSection
       action={action}
@@ -633,8 +647,10 @@ function ReleaseChangeRow({
   readonly appId: string | undefined;
 }) {
   const stage = STAGE_WORDS[row.stage];
+  // The card names who made each change; the sheet, the parts it moves.
+  const card = useReleaseLook().kind === "card";
   const maker =
-    row.parts !== undefined && row.parts.length > 0 ? (
+    row.parts !== undefined && row.parts.length > 0 && !card ? (
       <span className="flex items-center gap-1">
         {row.parts.map((part) => (
           <Badge key={part}>{part}</Badge>
@@ -647,7 +663,7 @@ function ReleaseChangeRow({
     ) : (
       <MateFace
         shape={row.face.shape}
-        size={16}
+        size={card ? 20 : 16}
         state={row.face.state ?? "idle"}
         tint={row.face.tint}
       />
@@ -992,6 +1008,8 @@ function ReleaseSheet(props: {
   readonly steps: ReadonlyArray<RolloutStep>;
   /** Where production answers, without its scheme. */
   readonly host?: string | undefined;
+  /** The same address as its link opens it. */
+  readonly url?: string | undefined;
   /** The service whose job failed it, where HQ recorded one. */
   readonly failedService?: string | undefined;
   readonly released: { readonly by: ProcessPerson; readonly at: string } | undefined;
@@ -1005,6 +1023,8 @@ function ReleaseSheet(props: {
   readonly reader: ProcessReader;
   /** A write of its own on its way, or the press held: its presses stand disabled. */
   readonly writing: boolean;
+  /** Its Release pressed and not yet answered. */
+  readonly pressing?: boolean | undefined;
   readonly presses: (stopped: StoppedStep | undefined) => ReadonlyArray<ProcessPress>;
   readonly beside?: ReactNode;
   readonly onPress: (press: ProcessPress, stopped: StoppedStep | undefined) => void;
@@ -1027,6 +1047,7 @@ function ReleaseSheet(props: {
   readonly children?: ReactNode;
 }) {
   const { reader } = props;
+  const look = useReleaseLook();
   const process = releaseProcessOf({
     tag: props.tag,
     outcome: props.outcome,
@@ -1057,6 +1078,86 @@ function ReleaseSheet(props: {
         props.tag,
         props.outcome,
       );
+  const foot = typeof props.foot === "function" ? props.foot(stopped) : props.foot;
+  if (look.kind === "card") {
+    const { outcome } = props;
+    const offered = outcome.kind === "offered";
+    const live = outcome.kind === "released";
+    // The one press the card makes a slide of; any other stands on its step, as in the sheet.
+    const slides = offered && presses.some((press) => press.act === "release");
+    return (
+      <ReleaseCardFrame
+        foot={
+          (nothing || live) && look.onAll !== undefined ? (
+            <ReleaseCardAll onAll={look.onAll} />
+          ) : undefined
+        }
+        line={
+          props.host === undefined ? undefined : <ReleaseHost host={props.host} url={props.url} />
+        }
+        live={live}
+        title={
+          nothing
+            ? LINK_WORDS.next
+            : props.rollback === true
+              ? title
+              : outcome.kind === "offered" ||
+                  outcome.kind === "releasing" ||
+                  outcome.kind === "released"
+                ? RELEASE_CARD_WORDS.title[outcome.kind]
+                : title
+        }
+        titleId={props.titleId}
+      >
+        <div className="grid min-h-0 gap-4 overflow-y-auto px-5 pb-5">
+          {props.alone === undefined ? null : (
+            <div className="grid gap-2">
+              <SheetLine words={props.alone} />
+              {props.aloneFoot}
+            </div>
+          )}
+          {outcome.kind === "releasing" ? null : props.children}
+          {props.alone !== undefined || live || slides ? null : (
+            <ProcessLine
+              needs={props.needs}
+              onPress={onPress}
+              process={process}
+              reader={reader}
+              writing={props.writing}
+              yours={
+                presses.length === 0 ? null : (
+                  <>
+                    {presses.map((press) => (
+                      <StepPress
+                        key={`${press.act}:${press.target ?? ""}`}
+                        onPress={onPress}
+                        press={press}
+                      />
+                    ))}
+                    {props.beside}
+                  </>
+                )
+              }
+            />
+          )}
+          {slides ? props.needs : null}
+          {props.alone !== undefined ? null : foot}
+          {slides || outcome.kind === "releasing" ? (
+            <ReleaseSlide
+              beside={slides ? props.beside : null}
+              busy={!slides || props.pressing === true}
+              held={props.writing}
+              onRelease={() => {
+                const release = presses.find((press) => press.act === "release");
+                if (release !== undefined) onPress(release);
+              }}
+              tag={props.tag}
+            />
+          ) : null}
+        </div>
+      </ReleaseCardFrame>
+    );
+  }
   return (
     <WorkCardSheet
       {...ProjectWays(props.project)}
@@ -1099,10 +1200,8 @@ function ReleaseSheet(props: {
             <SheetLine words={props.alone} />
             {props.aloneFoot}
           </>
-        ) : typeof props.foot === "function" ? (
-          props.foot(stopped)
         ) : (
-          props.foot
+          foot
         )
       }
       menu={props.menu}
@@ -1458,9 +1557,11 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           ?.service
       }
       host={open?.host}
+      pressing={press.kind === "running"}
       steps={steps}
       tag={tag}
       titleId={props.titleId}
+      url={open?.url}
       why={stops ? (stopReason ?? model.verdict.why) : undefined}
       writing={offered && !mayRelease}
     >
@@ -1469,6 +1570,18 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           action={!props.hasStage || rows.length === 0 ? undefined : <StageMark rows={rows} />}
           count={props.changesPending === true ? undefined : String(rows.length)}
           outcome={outcome}
+          said={
+            props.changesPending === true || rows.length === 0
+              ? undefined
+              : outcome.kind === "released"
+                ? RELEASE_CARD_WORDS.shipped(rows.length, tag)
+                : offered
+                  ? RELEASE_CARD_WORDS.goesLive(
+                      rows.length,
+                      new Set(rows.flatMap((row) => row.mateProjectId ?? [])).size,
+                    )
+                  : RELEASE_CARD_WORDS.carried(rows.length, tag)
+          }
         >
           {props.comparisonFailure === undefined ? null : (
             <ZeropsReadFailure action="Compare again" {...props.comparisonFailure} />

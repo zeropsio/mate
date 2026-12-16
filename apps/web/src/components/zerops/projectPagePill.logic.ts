@@ -7,12 +7,12 @@
  *
  * Pure: `ProjectPagePill` mounts this answer.
  */
-import type { PillHere } from "@t3tools/client-runtime/zerops/pillParts";
+import type { BarHere } from "@t3tools/client-runtime/zerops/mateBar";
 
 /** A project's page off the chat that stands the pill. */
 export type ProjectPage = "project" | "board" | "place" | "change" | "delete";
 
-const HERE: Readonly<Record<ProjectPage, PillHere>> = {
+const HERE: Readonly<Record<ProjectPage, BarHere>> = {
   project: "project",
   board: "board",
   place: null,
@@ -21,8 +21,8 @@ const HERE: Readonly<Record<ProjectPage, PillHere>> = {
 };
 
 export type ProjectPagePillAnswer<M> =
-  | { readonly bar: "mate"; readonly current: M; readonly here: PillHere }
-  | { readonly bar: "project"; readonly here: PillHere };
+  | { readonly bar: "mate"; readonly current: M; readonly here: BarHere }
+  | { readonly bar: "project"; readonly here: BarHere };
 
 /** @param current the project's current Mate (`useCurrentMate`); undefined where there is none */
 export function projectPagePill<M>(

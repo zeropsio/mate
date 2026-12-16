@@ -88,10 +88,14 @@ function Change({
   frame,
   by,
   sites,
+  standing,
+  back,
+  titleId,
+  onClose = noop,
 }: {
   readonly over?: Partial<FlowPullRequest>;
   /** Who HQ recorded it is by, over the reader's own change. */
-  readonly by?: Partial<Pick<HqChange, "authorUserId" | "merge">>;
+  readonly by?: Partial<Pick<HqChange, "authorUserId" | "merge" | "work">>;
   readonly described?: boolean;
   readonly readout?: ReviewReadout;
   readonly open?: ReadonlyArray<string>;
@@ -99,14 +103,16 @@ function Change({
   readonly frame?: ChangeReviewViewProps["frame"];
   /** Where it runs now, part by part, as its Mate's runs report says. */
   readonly sites?: ChangeSites;
-}) {
-  const change = reviewChange({ over, described, readout });
+  readonly standing?: Parameters<typeof reviewChange>[0]["standing"];
+} & Partial<Pick<ChangeReviewViewProps, "back" | "titleId" | "onClose">>) {
+  const change = reviewChange({ over, described, readout, standing });
   const detail =
     by === undefined || change.record === undefined
       ? change.record
       : { ...change.record, change: { ...change.record.change, ...by } };
   return (
     <ChangeReviewView
+      back={back}
       comments={conversation}
       commits={change.commits}
       detail={detail}
@@ -128,7 +134,8 @@ function Change({
         related: [],
       }}
       now={NOW}
-      onClose={noop}
+      onClose={onClose}
+      titleId={titleId}
       onReadAgain={change.readout.kind === "failed" ? noop : undefined}
       onOpenRun={change.item.description === undefined ? undefined : noop}
       openFiles={open}
@@ -136,6 +143,42 @@ function Change({
       reading={change.readout.kind === "reading"}
       trail={frame === "page" ? TRAIL : undefined}
       viewerId="u-ada"
+    />
+  );
+}
+
+/** A Draft's review as the conversation's tasks panel shows it, with the way back to its list. */
+export function TaskReviewFixture({
+  number,
+  title,
+  draft,
+  titleId,
+  onBack,
+  onClose,
+}: {
+  readonly number: number;
+  readonly title: string;
+  /** It waits for Accept, else for Merge. */
+  readonly draft: boolean;
+  readonly titleId: string | undefined;
+  readonly onBack: () => void;
+  readonly onClose: () => void;
+}) {
+  return (
+    <Change
+      back={{ label: "Tasks", onPress: onBack }}
+      by={{
+        work: {
+          key: `c:${String(number)}`,
+          title,
+          state: draft ? "making" : "checked",
+          stands: null,
+        },
+      }}
+      onClose={onClose}
+      over={{ number, title }}
+      standing={draft ? "readyMergeFirst" : undefined}
+      titleId={titleId}
     />
   );
 }

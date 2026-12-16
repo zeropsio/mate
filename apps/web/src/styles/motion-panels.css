@@ -75,4 +75,11 @@
   }
 }
 
+/* The dots on a slide's track light one after another toward its end (`SlideGo`). */
+@keyframes slide-dot {
+  30% {
+    opacity: 1;
+  }
+}
+
 /* ==== end of the panels' keyframes ==== */

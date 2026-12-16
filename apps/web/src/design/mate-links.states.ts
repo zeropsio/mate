@@ -15,11 +15,6 @@ export default {
         "The newest release went out to three of four parts: what waits beside it and its parts",
     },
     { id: "first", label: "Never released, four services: the label and a tile per service" },
-    {
-      id: "first-at-work",
-      label:
-        "Its app bar card whole: never released, a crew's task with no Draft yet, a Draft to accept",
-    },
     { id: "stage", label: "The project has a Stage: the next release opens it" },
     {
       id: "no-main",

@@ -26,6 +26,7 @@ import {
   type RollbackList,
 } from "~/components/zerops/review/ZeropsReleaseReview";
 import type { ReleaseProgress, ReleaseValueWrite } from "~/zerops/releaseSheet.logic";
+import { ReleaseLookContext } from "~/components/zerops/review/ReleaseCard";
 import { ChangeSiteTiles } from "~/components/zerops/addresses/ChangeSiteTiles";
 import { Text } from "~/components/ui/text";
 import { organizationEvidence } from "./add-mate.fixtures";
@@ -548,6 +549,53 @@ function Release({
   );
 }
 
+/** Plant shop's release as its card in the conversation's head shows it, by state. */
+export type PlantRelease =
+  | "offered"
+  | "pressed"
+  | "releasing"
+  | "failed"
+  | "released"
+  | "notYours"
+  | "value";
+
+const PLANT_CARD: Readonly<Record<PlantRelease, () => ReleaseSheet["props"]>> = {
+  offered: () => ({ over: PLANT }),
+  pressed: () => ({ over: PLANT, press: { kind: "running" } }),
+  releasing: () => PLANT_RELEASING,
+  failed: () => PLANT_FAILED,
+  released: () => ({
+    outcome: { kind: "released", at: secondsAgo(8) },
+    press: { kind: "done" },
+    over: {
+      ...PLANT,
+      sites: PLANT_LIVE,
+      started: { at: secondsAgo(188), by: "you" },
+      steps: hqSteps(["done", "done", "done", "done"], secondsAgo(8)),
+    },
+  }),
+  notYours: () => ({ over: { ...PLANT, ...NOT_RELEASER, ask: releaseAsk({ kind: "ask" }) } }),
+  value: () => ({ over: { ...PLANT, values: lackingValue({ kind: "none" }) } }),
+};
+
+export function PlantReleaseCard({
+  state,
+  onClose,
+  onRelease = noop,
+}: {
+  readonly state: PlantRelease;
+  readonly onClose: () => void;
+  readonly onRelease?: () => void;
+}) {
+  const { over, ...props } = PLANT_CARD[state]();
+  return (
+    <ReleaseLookContext value={CARD_LOOK}>
+      <Release {...props} over={{ ...over, onClose, onRelease }} />
+    </ReleaseLookContext>
+  );
+}
+const CARD_LOOK = { kind: "card", onAll: noop } as const;
+
 /** Immediate deploy answers, before the same jobs arrive in HQ's stream. */
 const DEPLOY_ANSWER: HqDeployAnswer = {
   jobs: [
@@ -634,55 +682,51 @@ const KEY_DEPLOYS = [
   }),
 ];
 
+const PLANT_RELEASING: ReleaseSheet["props"] = {
+  outcome: { kind: "releasing" },
+  press: { kind: "done" },
+  over: {
+    ...PLANT,
+    sites: PLANT_LIVE,
+    started: { at: secondsAgo(152), by: "you" },
+    steps: hqSteps(["done", "now", "next", "next"]),
+    progress: {
+      creation: undefined,
+      deploys: [
+        deployOf("web", "live", { at: secondsAgo(152), endedAt: secondsAgo(48) }),
+        deployOf("api", "building", { at: secondsAgo(48) }),
+      ],
+    },
+  },
+};
+const PLANT_FAILED: ReleaseSheet["props"] = {
+  outcome: { kind: "failed", error: "Health check: no answer after 60 s" },
+  press: { kind: "done" },
+  over: {
+    ...PLANT,
+    sites: PLANT_LIVE,
+    started: { at: secondsAgo(240), by: "you" },
+    steps: hqSteps(["done", "failed", "next", "next"], secondsAgo(60)),
+    progress: {
+      creation: undefined,
+      deploys: [
+        deployOf("web", "live", { at: secondsAgo(240), endedAt: secondsAgo(136) }),
+        deployOf("api", "failed", {
+          at: secondsAgo(136),
+          endedAt: secondsAgo(60),
+          reason: "Health check: no answer after 60 s",
+        }),
+      ],
+    },
+    onReviewNew: noop,
+  },
+};
 const RELEASE_SHEETS = [
   { id: "release-reading-project", props: {} },
   { id: "p65-ready", props: { over: PLANT } },
   { id: "untold-part", props: { over: { ...PLANT, untold: ["api"] } } },
-  {
-    id: "p66-releasing",
-    props: {
-      outcome: { kind: "releasing" },
-      press: { kind: "done" },
-      over: {
-        ...PLANT,
-        sites: PLANT_LIVE,
-        started: { at: secondsAgo(152), by: "you" },
-        steps: hqSteps(["done", "now", "next", "next"]),
-        progress: {
-          creation: undefined,
-          deploys: [
-            deployOf("web", "live", { at: secondsAgo(152), endedAt: secondsAgo(48) }),
-            deployOf("api", "building", { at: secondsAgo(48) }),
-          ],
-        },
-      },
-    },
-  },
-  {
-    id: "p98-failed",
-    props: {
-      outcome: { kind: "failed", error: "Health check: no answer after 60 s" },
-      press: { kind: "done" },
-      over: {
-        ...PLANT,
-        sites: PLANT_LIVE,
-        started: { at: secondsAgo(240), by: "you" },
-        steps: hqSteps(["done", "failed", "next", "next"], secondsAgo(60)),
-        progress: {
-          creation: undefined,
-          deploys: [
-            deployOf("web", "live", { at: secondsAgo(240), endedAt: secondsAgo(136) }),
-            deployOf("api", "failed", {
-              at: secondsAgo(136),
-              endedAt: secondsAgo(60),
-              reason: "Health check: no answer after 60 s",
-            }),
-          ],
-        },
-        onReviewNew: noop,
-      },
-    },
-  },
+  { id: "p66-releasing", props: PLANT_RELEASING },
+  { id: "p98-failed", props: PLANT_FAILED },
   {
     id: "release-reading",
     props: { over: { changesPending: true, expected: 2, servicePlanPending: true } },
