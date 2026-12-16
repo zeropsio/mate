@@ -120,9 +120,9 @@ const RELEASE_ROWS = [
   },
 ];
 
-/** The sheet's words where HQ said main moved again, and where the group could not be read afresh. */
+/** The sheet's words where HQ said main moved again, and where what goes out could not be checked. */
 const MOVED_AGAIN = "What goes out changed again while HQ reviewed it.";
-const GROUP_UNREAD = "Mate couldn't read afresh what goes out. Review again reads it again.";
+const GROUP_UNREAD = "Mate couldn't check what goes out. Review again checks it again.";
 
 /** The change a merge on main added while the sheet was open: what goes out is read again. */
 const HEAD_MOVED_ROW = {

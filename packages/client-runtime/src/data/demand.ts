@@ -31,6 +31,14 @@ export interface DetailDemand {
   readonly ownerId: string;
 }
 
+/** How long a read afresh waits for its answer (`readAfresh`), and what stops it waiting. */
+export interface ReadAfreshOptions {
+  /** Past this many ms without an answer, it answers `false`. */
+  readonly within: number;
+  /** Aborted: it answers `false` and lets the detail go. */
+  readonly signal?: AbortSignal | undefined;
+}
+
 /** The scope a detail demand observes under the organization's link. */
 export function detailScopeOf(orgId: string, demand: DetailDemand): ScopeKey {
   const { scope } = familySpec(demand.family);

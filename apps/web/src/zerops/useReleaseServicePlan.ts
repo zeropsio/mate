@@ -23,7 +23,7 @@ const PENDING = Atom.make<HqReleaseReview>({ kind: "pending" });
  * HQ's review of a release to a Zerops production: what it creates and deploys there. Only the
  * review reads Production's services (navigation names none), so the release waits for it while
  * its gate allows; a Git production has its preflight instead. The review asked is always of the
- * request the group makes now (`releaseReviewId`); `again` reads the group afresh first, as the
+ * request the group makes now (`releaseReviewId`); `again` reads the group again first, as the
  * sheet does itself where HQ says the group moved under the review (`reviewRound`).
  */
 export function useReleaseServicePlan(
@@ -78,38 +78,41 @@ export function useReleaseServicePlan(
   const step = reviewRound({ owner, view, round });
   if (step.round !== round) setRound(step.round);
   const appId = flow?.groupId;
-  // The group read afresh, whole: the Work that names the candidate, the detail that names the heads.
+  // The group read again, whole: the Work that names the candidate, the detail that names the heads.
   useEffect(() => {
     if (round.kind !== "rereading") return;
-    let following = true;
+    const stop = new AbortController();
+    const options = { within: RELEASE_PLAN_WAIT_MS, signal: stop.signal };
     void (
       account === null || appId === undefined
         ? Promise.resolve([false])
         : Promise.all([
-            account.readAfresh({ family: "hqAppWork", ownerId: appId }),
-            account.readAfresh({ family: "hqAppDetail", ownerId: appId }),
+            account.readAfresh({ family: "hqAppWork", ownerId: appId }, options),
+            account.readAfresh({ family: "hqAppDetail", ownerId: appId }, options),
           ])
     ).then((read) => {
-      if (following)
-        setRound(read.every(Boolean) ? { kind: "read" } : { kind: "unread", of: round.of });
+      if (stop.signal.aborted) return;
+      setRound(
+        read.every(Boolean)
+          ? { kind: "read", of: round.of, pressed: round.pressed }
+          : { kind: "unread", of: round.of },
+      );
     });
-    return () => {
-      following = false;
-    };
+    return () => stop.abort();
   }, [account, appId, round]);
-  // Then the review of the request that group makes, asked afresh: held answers are no answer.
+  // The person's press on an unchanged request: its review asked again, held answers no answer.
   useEffect(() => {
     if (round.kind !== "asked" || round.answered) return;
-    let following = true;
+    const stop = new AbortController();
     void (
-      account?.readAfresh({ family: "hqReleaseReview", ownerId: round.of }) ??
-      Promise.resolve(false)
+      account?.readAfresh(
+        { family: "hqReleaseReview", ownerId: round.of },
+        { within: RELEASE_PLAN_WAIT_MS, signal: stop.signal },
+      ) ?? Promise.resolve(false)
     ).then(() => {
-      if (following) setRound({ ...round, answered: true });
+      if (!stop.signal.aborted) setRound({ ...round, answered: true });
     });
-    return () => {
-      following = false;
-    };
+    return () => stop.abort();
   }, [account, round]);
   const shown = step.shown;
   return {
@@ -118,7 +121,7 @@ export function useReleaseServicePlan(
     asked: owner !== null,
     view: shown,
     request: shown.kind === "ready" ? shown.request : undefined,
-    again: () => setRound({ kind: "rereading", of: owner }),
+    again: () => setRound({ kind: "rereading", of: owner, pressed: true }),
   };
 }
 
@@ -130,7 +133,7 @@ const WORKING_MS = 4_000;
 /** The read's own deadline (`STREAM_POLICY.baselineTimeoutMs`): past it HQ is asked again. */
 const LATE_MS = 20_000;
 /** The review's own: past it the wait is over, whatever is still asked behind it. */
-const EXPIRED_MS = 45_000;
+const RELEASE_PLAN_WAIT_MS = 45_000;
 
 /**
  * The wait for HQ's plan, counted while the tab is shown: what it says after a while, past the
@@ -145,7 +148,7 @@ export function useReleasePlanWait(waiting: boolean): {
   const stretch = waiting && shown ? `wait:${String(round)}` : null;
   const working = useHeldForKey(stretch, WORKING_MS);
   const late = useHeldForKey(stretch, LATE_MS);
-  const expired = useHeldForKey(stretch, EXPIRED_MS);
+  const expired = useHeldForKey(stretch, RELEASE_PLAN_WAIT_MS);
   return {
     stage: expired ? "expired" : late ? "late" : working ? "working" : "started",
     restart: () => setRound((before) => before + 1),

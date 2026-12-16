@@ -26,7 +26,7 @@ export default {
     {
       id: "release-head-moved",
       label:
-        "Release · main moved under the review: the new head's changes, its review read afresh",
+        "Release · main moved under the review: Mate checks what goes out again, the new head's changes",
     },
     {
       id: "release-moved-again",
@@ -34,7 +34,7 @@ export default {
     },
     {
       id: "release-group-unread",
-      label: "Release · what goes out could not be read afresh: plain words, with Review again",
+      label: "Release · what goes out could not be checked: plain words, with Review again",
     },
     {
       id: "release-reading-unanswered",

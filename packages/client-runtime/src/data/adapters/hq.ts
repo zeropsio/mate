@@ -51,7 +51,12 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
-import { detailScopeOf, makeDetailDemands, type DetailDemand } from "../demand.ts";
+import {
+  detailScopeOf,
+  makeDetailDemands,
+  type DetailDemand,
+  type ReadAfreshOptions,
+} from "../demand.ts";
 import { appWorkRecordId } from "../families/hqAppWork.ts";
 import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { changeReadId, changeReadRequest } from "../families/hqChangeRead.ts";
@@ -225,10 +230,12 @@ export function hqNavigationLink(options: {
   readonly retryDetail: (demand: DetailDemand) => void;
   /**
    * The person's again on a detail, read whole: HQ is asked for it from no position, or a
-   * sampled one (a release review) anew, so nothing held of it answers. `true` once a read begun after the ask answered it; `false` once that read
-   * failed or was refused, the detail is not HQ's, or HQ's link is not open to ask on.
+   * sampled one (a release review) anew, so nothing held of it answers. It asks once HQ's link
+   * is open, and holds the detail until it is answered: `true` once a read begun after the ask
+   * answered it; `false` once that read failed or was refused, for a detail that is not HQ's, on
+   * `signal`, and past `within` ms without an answer.
    */
-  readonly readAfresh: (demand: DetailDemand) => Promise<boolean>;
+  readonly readAfresh: (demand: DetailDemand, options: ReadAfreshOptions) => Promise<boolean>;
   /**
    * The person's access moved in the client's own Zerops data (`data/accountRuntime/accessChanges.ts`)
    * on these projects, or on their membership alone: the navigation, every organization-wide scope
@@ -1150,30 +1157,41 @@ export function hqNavigationLink(options: {
         Effect.map(Clock.currentTimeMillis, (now) => refreshDetail(scope, now, "manual-retry")),
       );
     },
-    readAfresh: (demand) =>
+    readAfresh: (demand, { within, signal }) =>
       new Promise<boolean>((resolve) => {
         const scope = detailScopeOf(orgId, demand);
         const registered = detailOf(scope);
         const sampled = scopeSpec(scope).sampled !== undefined;
-        if (
-          stopped ||
-          (registered === null && !sampled) ||
-          streamOf(store.state(), key).phase !== "live"
-        )
+        if (stopped || signal?.aborted === true || (registered === null && !sampled))
           return resolve(false);
         const release = demands.hold(scope);
-        const asked = streamOf(store.state(), scope).generation;
-        let stopHearing = () => {};
+        let asked: number | undefined;
         let answered = false;
+        let stopHearing = () => {};
+        const given = () => answer(false);
+        // Bounded: a scope this link never registers (Work before HQ serves it) is never read.
+        const bound = Effect.runFork(Effect.andThen(Effect.sleep(within), Effect.sync(given)));
         const answer = (read: boolean) => {
           if (answered) return;
           answered = true;
+          Effect.runFork(Fiber.interrupt(bound));
+          signal?.removeEventListener("abort", given);
           stopHearing();
           release();
           resolve(read);
         };
+        signal?.addEventListener("abort", given);
         const hear = () => {
-          if (stopped || streamOf(store.state(), key).phase !== "live") return answer(false);
+          if (stopped) return answer(false);
+          if (asked === undefined) {
+            // The ask waits for HQ's link: one not open yet, or lost, is no answer.
+            if (streamOf(store.state(), key).phase !== "live") return;
+            asked = streamOf(store.state(), scope).generation;
+            // From no position: HQ answers with the scope whole, whatever this link holds of it.
+            // A sampled read (a release review) holds none: it is read anew.
+            if (registered !== null) positions.delete(hqScopeKey(registered.wire));
+            refreshDetail(scope, Effect.runSync(Clock.currentTimeMillis), "manual-retry");
+          }
           const stream = streamOf(store.state(), scope);
           // Only a read begun after the ask answers it; a refusal no retry lifts asks nothing.
           if (stream.generation <= asked) {
@@ -1181,13 +1199,10 @@ export function hqNavigationLink(options: {
             return;
           }
           if (stream.phase === "live") return answer(true);
-          if (stream.phase !== "connecting" && stream.phase !== "baselining") answer(false);
+          // The read itself failed or was refused; one waiting on HQ's link waits on.
+          if (stream.phase === "refused" || stream.phase === "recovering") answer(false);
         };
         stopHearing = store.subscribe(hear);
-        // From no position: HQ answers with the scope whole, whatever this link holds of it. A
-        // sampled read (a release review) holds none: it is read anew.
-        if (registered !== null) positions.delete(hqScopeKey(registered.wire));
-        refreshDetail(scope, Effect.runSync(Clock.currentTimeMillis), "manual-retry");
         hear();
       }),
     accessChanged: (projects) => {
