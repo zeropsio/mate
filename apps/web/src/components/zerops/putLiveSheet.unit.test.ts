@@ -1,13 +1,9 @@
 import { expect, it } from "vite-plus/test";
 
-import {
-  stageMakerOf,
-  stageSheet,
-  stageSheetNow,
-  stageStandingOf,
-} from "../../zerops/addStage.logic.ts";
+import { stageSheet, stageSheetNow, stageStandingOf } from "../../zerops/addStage.logic.ts";
 import type { GroupFlowProduction, GroupFlowStop } from "@t3tools/client-runtime/zerops";
 import {
+  makerOf,
   productionReleaseOf,
   productionSlotOf,
   putLiveOf,
@@ -87,16 +83,26 @@ it("MN-PRODUCTION-SLOT: Production's one slot holds a run HQ shows before any of
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   const mine = standing.kind === "review" && standing.by === input.readerId; →   const mine = standing.kind === "review";
-it("MN-PRODUCTION-SLOT-REVIEW: On the doors, as in the sheet, only the run's maker is offered its review; anyone else's slot names whose review it waits for; breaks: a colleague presses Review release on the row and HQ refuses them", () => {
-  const at = (readerId: string) =>
+it("MN-PRODUCTION-SLOT-REVIEW: On the doors, as in the sheet, only the run's maker is offered its review or its Continue; anyone else's slot names whose it waits for; breaks: a colleague presses Review release on the row and HQ refuses them, or reads On hold with nobody named", () => {
+  const at = (readerId: string, standing: PutLiveStanding = { kind: "review", by: "ada" }) =>
     productionSlotOf({
-      standing: { kind: "review", by: "ada" },
+      standing,
       offer: { kind: "none" },
       readerId,
       nameOf: (userId) => (userId === "ada" ? "Ada" : undefined),
     });
   expect(at("ada")).toEqual({ kind: "review", mine: true });
   expect(at("dana")).toEqual({ kind: "review", mine: false, maker: "Ada" });
+  const waiting = (yours: boolean): PutLiveStanding => ({
+    kind: "waiting",
+    id: "op-1",
+    yours,
+    by: "ada",
+    press: "Continue",
+    line: "",
+  });
+  expect(at("ada", waiting(true))).toEqual({ kind: "waiting", press: "Continue" });
+  expect(at("dana", waiting(false))).toEqual({ kind: "waiting", press: undefined, maker: "Ada" });
 });
 
 // witness: packages/client-runtime/src/zerops/groupEnvironments.ts |     return reason === undefined ? NO_PRODUCTION_OFFER : { kind: "refused", reason }; →     return { kind: "refused", reason: reason ?? "" };
@@ -131,6 +137,7 @@ it("MN-PUT-LIVE-SHEET: The sheet's press waits until who production is for is an
     placed: false,
     version: undefined,
     offered: true,
+    refusal: undefined,
     shapes: 2,
     shape: undefined,
     hold: undefined,
@@ -156,6 +163,29 @@ it("MN-PUT-LIVE-SHEET: The sheet's press waits until who production is for is an
   expect(putLiveSheetOf({ ...ready, placed: true }).at).toBe("live");
 });
 
+// witness: apps/web/src/zerops/putLive.logic.ts |         ...(input.offered ? putLive(PRODUCTION_SLOT_WORDS.putLive) : { hold: input.refusal }), →         ...(input.offered ? putLive(PRODUCTION_SLOT_WORDS.putLive) : {}),
+it("MN-PUT-LIVE-SHEET-WHO-CAN: A reader HQ refuses Put it live who opens the sheet from the menu's mark or Next release reads who can in HQ's words, with no press; breaks: the sheet stands ready with nothing to press and no reason", () => {
+  const reason = "Only the people who may merge this project's changes put it live.";
+  const sheet = putLiveSheetOf({
+    standing: { kind: "none" },
+    pressedHere: false,
+    placed: false,
+    version: undefined,
+    offered: false,
+    refusal: reason,
+    shapes: 0,
+    shape: undefined,
+    hold: undefined,
+    elsewhereOffered: false,
+    elsewhereOnly: false,
+    readerId: "dana",
+    nameOf: () => undefined,
+    asker: "Nova",
+    firstRelease: "clear",
+  });
+  expect([sheet.at, sheet.press, sheet.hold]).toEqual(["ready", undefined, reason]);
+});
+
 // witness: apps/web/src/zerops/putLive.logic.ts | elsewhereOnly: false, → elsewhereOnly: input.elsewhereOnly,
 it("MN-PUT-LIVE-ELSEWHERE-ONLY: The sheet opens on Already live elsewhere only while nothing is pressed, running or live, though the run's own production takes the slot HQ offered; breaks: the press lands the person on a form to record production elsewhere while Mate makes it", () => {
   const ready = {
@@ -164,6 +194,7 @@ it("MN-PUT-LIVE-ELSEWHERE-ONLY: The sheet opens on Already live elsewhere only w
     placed: false,
     version: undefined,
     offered: false,
+    refusal: undefined,
     shapes: 2,
     shape: "small" as const,
     hold: undefined,
@@ -194,6 +225,7 @@ it("MN-PUT-LIVE-FIRST-REVIEW: Put it live is offered only once HQ's review of th
     placed: false,
     version: undefined,
     offered: true,
+    refusal: undefined,
     shapes: 2,
     shape: "small" as const,
     hold: undefined,
@@ -224,6 +256,7 @@ it("MN-PUT-LIVE-REVIEW-MAKER: A run stopped at its release's review offers the r
       placed: false,
       version: undefined,
       offered: true,
+      refusal: undefined,
       shapes: 2,
       shape: "small",
       hold: undefined,
@@ -329,6 +362,7 @@ it("MN-PUT-LIVE-MOVED: Where HQ refuses the first release's review or its start 
     placed: false,
     version: undefined,
     offered: true,
+    refusal: undefined,
     shapes: 2,
     shape: "small",
     hold: undefined,
@@ -352,6 +386,7 @@ it("MN-PUT-LIVE-REVIEW-GATE: The first release is reviewed only while the sheet 
     standing: { kind: "none" } as const,
     placed: false,
     offered: true,
+    refusal: undefined,
     hold: undefined,
   };
   expect(firstReviewWanted(gate)).toBe(true);
@@ -389,6 +424,7 @@ it("MN-PUT-LIVE-WHO: Where HQ refuses the reader the first release itself (who m
     placed: false,
     version: undefined,
     offered: true,
+    refusal: undefined,
     shapes: 2,
     shape: "small" as const,
     hold: undefined,
@@ -579,13 +615,13 @@ it("MN-STAGE-STANDS: The Stage sheet stands as HQ's operation for a Stage does, 
   expect([at(stopped).press?.act, at(stopped).press?.held]).toEqual(["add", false]);
 });
 
-// witness: apps/web/src/zerops/addStage.logic.ts |   if (madeBy !== undefined && madeBy === reader.id) return reader; →   return reader;
-it("MN-STAGE-MAKER: A Stage set-up names its maker as HQ's operation does: the reader only where it is theirs, a colleague by name, one whose name is not read never as the reader; waiting on a colleague it says whom it waits for and offers the End HQ offers; breaks: a colleague's set-up reads Started · You and waits on nobody named", () => {
+// witness: apps/web/src/zerops/putLive.logic.ts |   if (madeBy !== undefined && madeBy === reader.id) return reader; →   return reader;
+it("MN-STAGE-MAKER: A Stage set-up and Put it live name their maker as HQ's operation does: the reader only where it is theirs, a colleague by name, one whose name is not read never as the reader; waiting on a colleague they say whom they wait for, and a Stage offers the End HQ offers; breaks: a colleague's set-up reads Started · You and waits on nobody named", () => {
   const dana = { id: "dana", name: "Dana" };
   const personOf = (userId: string) => (userId === "ada" ? { id: "ada", name: "Ada" } : undefined);
-  expect(stageMakerOf("dana", dana, personOf)).toBe(dana);
-  expect(stageMakerOf("ada", dana, personOf).name).toBe("Ada");
-  expect(stageMakerOf("zed", dana, personOf).id).not.toBe(dana.id);
+  expect(makerOf("dana", dana, personOf)).toBe(dana);
+  expect(makerOf("ada", dana, personOf).name).toBe("Ada");
+  expect(makerOf("zed", dana, personOf).id).not.toBe(dana.id);
   const operation: HqOperation = {
     id: "op-3",
     kind: "environment",
@@ -603,7 +639,7 @@ it("MN-STAGE-MAKER: A Stage set-up names its maker as HQ's operation does: the r
     {
       pressedHere: false,
       standing: stageStandingOf(operation),
-      maker: stageMakerOf(operation.madeBy, dana, personOf).name,
+      maker: makerOf(operation.madeBy, dana, personOf).name,
       otherSetup: false,
       zeropsStage: true,
       waits: undefined,
@@ -615,6 +651,24 @@ it("MN-STAGE-MAKER: A Stage set-up names its maker as HQ's operation does: the r
     true,
     expect.stringContaining("Ada"),
   ]);
+  const putLive = putLiveSheetOf({
+    standing: { kind: "waiting", id: "op-4", yours: false, by: "ada", press: "Continue", line: "" },
+    pressedHere: false,
+    placed: false,
+    version: undefined,
+    offered: true,
+    refusal: undefined,
+    shapes: 0,
+    shape: undefined,
+    hold: undefined,
+    elsewhereOffered: false,
+    elsewhereOnly: false,
+    readerId: "dana",
+    nameOf: (userId) => personOf(userId)?.name,
+    asker: undefined,
+    firstRelease: "clear",
+  });
+  expect([putLive.press, putLive.title]).toEqual([undefined, expect.stringContaining("Ada")]);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   return release.firstProduction ? "put-live" : "release"; →   return "release";

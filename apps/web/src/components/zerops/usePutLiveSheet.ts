@@ -39,6 +39,7 @@ import {
   firstFindingsOf,
   firstReleaseOf,
   firstReviewWanted,
+  makerOf,
   putLiveApproves,
   putLiveCause,
   reviewMoved,
@@ -219,6 +220,8 @@ export function usePutLiveSheet(groupId: string) {
     offered:
       environments.production.kind === "offered" ||
       (standing.kind === "failed" && offers?.production === true),
+    refusal:
+      environments.production.kind === "refused" ? environments.production.reason : undefined,
     shapes: shapes?.length,
     shape,
     hold,
@@ -302,7 +305,7 @@ export function usePutLiveSheet(groupId: string) {
   const started =
     standing.kind === "going"
       ? {
-          by: (standing.by === undefined ? undefined : personOf(standing.by)) ?? reader.person,
+          by: makerOf(standing.by, reader.person, personOf),
           at: new Date(standing.startedAt ?? now).toISOString(),
         }
       : view.at === "running"

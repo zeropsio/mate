@@ -121,7 +121,11 @@ export function PutLiveSheet({
         ) : null}
       </>
     );
-  const askShown = shapes === undefined || shapes.length > 0;
+  // A reader HQ refuses has nothing to answer before a run: the ask stands only where it is
+  // theirs to answer, or answered.
+  const askShown =
+    (shapes === undefined || shapes.length > 0) &&
+    (view.shapeOpen || shape !== undefined || view.at !== "ready");
   return (
     <WorkCardSheet
       card={

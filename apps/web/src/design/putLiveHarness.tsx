@@ -5,7 +5,8 @@
  *   state its slot holds (`ProductionSlot`), then the place lines a live, outside or empty
  *   production stands as instead.
  * - `?sheet=`: the sheet over them — `ready`, `answered`, `reading`, `running`, `releasing`,
- *   `review`, `review-other` (another's run at its review), `waiting`, `failed`, `failed-long` (a cause that wraps), `retained` (a stop that left
+ *   `review`, `review-other` (another's run at its review), `waiting`, `waiting-other` (another's
+ *   run waiting for their Continue), `who-can` (HQ refuses the reader: who can, no press), `failed`, `failed-long` (a cause that wraps), `retained` (a stop that left
  *   a project), `live`, `lacking` (HQ finds production's setup leaves out a part the project
  *   runs: its press asks the reader's Mate to fix it), `blocked` (HQ's review of the first release blocks it before
  *   anything is set up: its press asks the reader's Mate to fix it), `who` (HQ refuses the reader
@@ -44,9 +45,10 @@ import type { PlaceLine as PlaceLineData } from "~/components/zerops/projects/pr
 import type { ReviewReleaseRow } from "~/components/zerops/review/ZeropsReviewSurface";
 import { PlaceLine } from "~/components/zerops/system";
 import { DialogPopup } from "~/components/ui/dialog";
-import { stageMakerOf, stageSheet, stageSheetNow, stageStandingOf } from "~/zerops/addStage.logic";
+import { stageSheet, stageSheetNow, stageStandingOf } from "~/zerops/addStage.logic";
 import {
   firstReleaseOf,
+  makerOf,
   putLiveCause,
   putLiveServices,
   putLiveShapes,
@@ -195,7 +197,10 @@ const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlo
   { name: "Stops for your review", slot: { kind: "review", mine: true } },
   { name: "Stops for a colleague's review", slot: { kind: "review", mine: false, maker: "Ada" } },
   { name: "Waits for its maker, you", slot: { kind: "waiting", press: "Continue" } },
-  { name: "Waits for its maker, someone else", slot: { kind: "waiting", press: undefined } },
+  {
+    name: "Waits for its maker, someone else",
+    slot: { kind: "waiting", press: undefined, maker: "Ada" },
+  },
   { name: "Failed", slot: { kind: "again", may: true } },
   { name: "Failed, you may not", slot: { kind: "again", may: false } },
 ];
@@ -387,7 +392,7 @@ const STAGE_OPERATION = {
   madeBy: STAGE === "waiting-other" ? "ada" : "dana",
 } as const;
 /** Its maker by the names the organization knows, as the sheet names them. */
-const STAGE_MAKER = stageMakerOf(STAGE_OPERATION.madeBy, { id: "dana", name: "Dana" }, (userId) =>
+const STAGE_MAKER = makerOf(STAGE_OPERATION.madeBy, { id: "dana", name: "Dana" }, (userId) =>
   userId === "ada" ? { id: "ada", name: "Ada" } : undefined,
 );
 const STAGE_STANDING = stageStandingOf(
@@ -419,6 +424,8 @@ function sheetState(name: string): {
   readonly placed?: boolean;
   readonly shape?: ProductionShape;
   readonly hold?: string;
+  /** HQ's verdict refuses the reader, in its words: no press, who can instead. */
+  readonly refusal?: string;
   readonly process: Omit<PutLiveProcess, "process" | "mayPress" | "parts">;
 } {
   const started = { by: READER.person, at: at(3) };
@@ -428,6 +435,30 @@ function sheetState(name: string): {
         standing: { kind: "none" },
         shape: "small",
         process: { setup: { state: "next" }, steps: RELEASE_STEPS_AHEAD, tag: "v0.1.0" },
+      };
+    case "who-can":
+      return {
+        standing: { kind: "none" },
+        refusal: "Only the people who may merge this project's changes put it live.",
+        process: { setup: { state: "next" }, steps: RELEASE_STEPS_AHEAD, tag: "v0.1.0" },
+      };
+    case "waiting-other":
+      return {
+        standing: {
+          kind: "waiting",
+          id: "op-1",
+          yours: false,
+          by: "ada",
+          press: "Continue",
+          line: "Their Zerops sign-in ran out before it finished.",
+        },
+        shape: "small",
+        process: {
+          started: { by: { id: "ada", name: "Ada" }, at: at(3) },
+          setup: { state: "now" },
+          steps: RELEASE_STEPS_AHEAD,
+          tag: "v0.1.0",
+        },
       };
     case "reading":
       return {
@@ -476,6 +507,7 @@ function sheetState(name: string): {
           kind: "waiting",
           id: "op-1",
           yours: true,
+          by: "dana",
           press: "Continue",
           line: "Your Zerops sign-in ran out before it finished.",
         },
@@ -563,7 +595,8 @@ function Sheet() {
     pressedHere: state.pressedHere === true,
     placed: state.placed === true,
     version: "v0.1.0",
-    offered: true,
+    offered: state.refusal === undefined,
+    refusal: state.refusal,
     shapes: shapes?.length,
     shape,
     hold: state.hold,

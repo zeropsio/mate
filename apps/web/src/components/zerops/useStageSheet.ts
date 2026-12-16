@@ -11,7 +11,8 @@ import { useMemo, useState } from "react";
 
 import { useAccountOrgId } from "~/zerops/accountData";
 import { useAccountOperations } from "~/zerops/accountOperations";
-import { stageMakerOf, stageSheet, stageSheetNow, stageStandingOf } from "~/zerops/addStage.logic";
+import { stageSheet, stageSheetNow, stageStandingOf } from "~/zerops/addStage.logic";
+import { makerOf } from "~/zerops/putLive.logic";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useCompactProjectFlows } from "~/zerops/projectFlows";
@@ -106,7 +107,7 @@ export function useStageSheet(groupId: string) {
   const maker =
     stageOperation === undefined
       ? undefined
-      : stageMakerOf(stageOperation.madeBy, reader.person, personOf);
+      : makerOf(stageOperation.madeBy, reader.person, personOf);
   const sheet = stageSheetNow(model, {
     // Taken, and not yet shown by HQ's navigation either way: still under way.
     pressedHere: pressed && !done && stopped === undefined && standing.kind !== "waiting",

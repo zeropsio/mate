@@ -16,6 +16,7 @@ import { useProductionSlot } from "~/zerops/putLive";
 import {
   PRODUCTION_SLOT_WORDS as WORDS,
   waitsForReview,
+  waitsToContinue,
   type ProductionSlot,
 } from "~/zerops/putLive.logic";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
@@ -194,7 +195,7 @@ function rowParts(
       return {
         mark: hollow,
         words: WORDS.notLive,
-        // HQ's own words where its verdict names who can; else the doors' own.
+        // HQ's own words: its Put it live verdict names who can.
         end: presses.quiet(slot.reason),
       };
     case "nothing-yet":
@@ -227,7 +228,10 @@ function rowParts(
         ? { mark: waits, words: WORDS.review, end: presses.review() }
         : { mark: waits, words: waitsForReview(slot.maker), end: null };
     case "waiting":
-      return { mark: waits, words: WORDS.onHold, end: presses.proceed?.() ?? null };
+      // Only its maker continues it; anyone else reads whose Continue it waits for.
+      return slot.press === undefined
+        ? { mark: waits, words: waitsToContinue(slot.maker), end: null }
+        : { mark: waits, words: WORDS.onHold, end: presses.proceed?.() ?? null };
     case "again":
       return { mark: waits, words: WORDS.failed, end: slot.may ? presses.again() : null };
   }
