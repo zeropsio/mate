@@ -277,6 +277,31 @@ it("MN-HEADKNOWN: A turn names on its head only the Drafts it is known to work o
   });
 });
 
+// witness: apps/web/src/components/chat/conversation.logic.ts |             ...(card?.about ?? []), →             ...(card?.about ?? []).map((d) => ({ ...d, appId: appId ?? d.appId })),
+it("MN-HEADAPP: A turn names on its head each Draft its runs were about in that Draft's own application, one of the application its Mate has since left included, beside the Draft it handed over in its Mate's application now; breaks: the chip of a turn that worked on the old application's #8 before its Mate moved presses this application's #8", () => {
+  const turn = TurnId.make("before-the-move");
+  const { turns } = deriveConversationStructure({
+    runCards: {},
+    timelineEntries: [said(turn), reading(turn), handover(turn, "describe-change", 9)],
+    latestTurn: null,
+    runningTurnId: null,
+    isWorking: false,
+    activeTurnStartedAt: null,
+  });
+  const { drafts } = conversationWorkPlacement(
+    turns,
+    () => false,
+    () => ({ about: [{ appId: "before-the-move", number: 8 }] }),
+    "project",
+  );
+  expect(turns.map((one) => drafts.get(one.key))).toEqual([
+    [
+      { appId: "before-the-move", number: 8 },
+      { appId: "project", number: 9 },
+    ],
+  ]);
+});
+
 // witness: apps/web/src/components/chat/runResult.logic.ts | if (opensNothing && service.word === DEV_SERVER_RUNS) continue; → if (opensNothing && service.word === "") continue;
 it('MN292: A dev server that only runs, with no address to open, is not told as what a turn left; breaks: every answer ends on a "Dev server running" line the reader can do nothing with', () => {
   const [service] = partsRunningReport.props.outcome.live;
