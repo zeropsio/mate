@@ -20,6 +20,9 @@
  * flow, or from HQ for one the flow does not carry (`useLinkedChange`).
  */
 import { flowStandingLine, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import { appChangeFolds } from "@t3tools/client-runtime/data/projections/work";
+import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { Atom } from "effect/reactivity";
 import { parseChangeUrl } from "@t3tools/shared/hqChanges";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
@@ -32,6 +35,7 @@ import { Dot } from "../ui/dot";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useAppsChanges, useHqAddress } from "../../zerops/projectFlows";
 import { useLinkedChange } from "../../zerops/useLinkedChange";
+import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { Text } from "~/components/ui/text";
 
 /**
@@ -40,6 +44,8 @@ import { Text } from "~/components/ui/text";
  * landed glyph read as history, not a contradiction.
  */
 export const ChangeChipMomentContext = createContext<string | null>(null);
+
+const NO_FOLDS = Atom.make<Readonly<Record<number, number>>>({});
 
 const TONE_GLYPH: Record<ServiceStatusToneId, string> = {
   ok: "text-status-ok",
@@ -93,13 +99,18 @@ function ChangeLinkChip({
   // The application's open changes and its newest landed ones, held while the chip is drawn.
   const appId = link?.appId;
   const { changes } = useAppsChanges(useMemo(() => (appId === undefined ? [] : [appId]), [appId]));
+  const orgId = useAccountOrgId();
+  const folds = useProjection(
+    appChangeFolds,
+    orgId === null || appId === undefined ? null : { orgId, appId },
+    NO_FOLDS,
+  );
   const flow = appId === undefined ? undefined : changes.get(appId);
   const named = (entry: FlowPullRequest) => entry.number === link?.number;
   const held = flow?.pullRequests.find(named) ?? flow?.merged.find(named);
   // Only a change the flow does not carry is asked for, once its application's detail answered.
   const landed = useLinkedChange(link, held !== undefined);
   const pull = held ?? (landed.kind === "read" ? landed.pull : undefined);
-  const follow = href === undefined ? null : (openInApp?.(href) ?? null);
   // Drawn from the url while HQ is still answering: the number is in the
   // address, so the chip does not have to arrive as a
   // full-width url that turns into a chip a moment later. Only the word waits.
@@ -133,14 +144,26 @@ function ChangeLinkChip({
   }
 
   const line = pull?.line ?? `#${String(link?.number ?? 0)}`;
+  // Folded into another Draft, it stands as that Draft does, says so and leads there.
+  const into = link === null ? undefined : folds[link.number];
+  const holder =
+    into === undefined ? undefined : flow?.pullRequests.find((entry) => entry.number === into);
   // The state is a glyph of one size, never a word of its own width: a change
   // landing reflows nothing in the sentence around it. The words are the
   // tooltip's.
-  const row = pull === undefined ? undefined : flowStandingLine(pull);
+  const stands = into === undefined ? pull : holder;
+  const row = stands === undefined ? undefined : flowStandingLine(stands);
   const work = row?.step.state;
   const kind =
     work === "merged" || work === "live" ? "landed" : work === "ended" ? "closed" : "open";
-  const state = row?.words === undefined ? undefined : { word: row.words, tone: row.ink, kind };
+  const state =
+    into !== undefined
+      ? { word: WORK_CARD_WORDS.foldedInto(into), tone: row?.ink ?? ("busy" as const), kind }
+      : row?.words === undefined
+        ? undefined
+        : { word: row.words, tone: row.ink, kind };
+  const address = holder?.url ?? href;
+  const follow = address === undefined ? null : (openInApp?.(address) ?? null);
   const landedSince =
     pull?.merged === true &&
     writtenAt !== null &&
@@ -165,7 +188,7 @@ function ChangeLinkChip({
         event.preventDefault();
         follow();
       }}
-      render={<a href={href} rel="noopener noreferrer" target="_blank" />}
+      render={<a href={address} rel="noopener noreferrer" target="_blank" />}
       tone="plain"
     >
       <span className="relative inline-flex shrink-0 self-center [--mark-ground:var(--color-muted)]">

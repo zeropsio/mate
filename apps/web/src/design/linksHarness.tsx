@@ -258,6 +258,43 @@ function BroughtOverAnswer() {
   );
 }
 
+/**
+ * A setup Draft folded into the next, as its Mate's answer names both: #4 wears #5's stop, says
+ * where its work goes on, and leads there.
+ */
+const holder = changeTokenFace(
+  5,
+  { state: "making", title: "Weather dashboard" },
+  { tone: "busy" },
+);
+const foldedTokens = [
+  changeTokenFace(4, { state: "ended", title: "Set up development in Mate" }, undefined, {
+    into: 5,
+    holder,
+  }),
+  holder,
+].map((face) => (
+  <ChangeTokenView
+    face={face}
+    key={face.number}
+    onClick={() => console.info("open change", face.into ?? face.number)}
+    titled={false}
+  />
+));
+
+function FoldedAnswer() {
+  return (
+    <div className="min-w-0 flex-1 px-8 py-10">
+      <div className="chat-markdown mx-auto w-full max-w-3xl" data-variant="answer">
+        <p>
+          {foldedTokens[1]} includes the earlier setup change {foldedTokens[0]}, so you review and
+          accept them together.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function Harness() {
   const state = new URLSearchParams(location.search).get("state") ?? "default";
   const [version, setVersion] = useState<number>();
@@ -274,6 +311,8 @@ function Harness() {
             <TokensAnswer />
           ) : state === "brought-over" ? (
             <BroughtOverAnswer />
+          ) : state === "folded" ? (
+            <FoldedAnswer />
           ) : (
             <AddressAnswer state={state} />
           )}

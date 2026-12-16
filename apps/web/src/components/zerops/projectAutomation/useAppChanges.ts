@@ -3,7 +3,11 @@ import { useAtomValue } from "@effect/atom-react";
 import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
 import { flowChange } from "@t3tools/client-runtime/zerops";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
-import { draftMarks, type DraftMark } from "@t3tools/client-runtime/data/projections/work";
+import {
+  appChangeFolds,
+  draftMarks,
+  type DraftMark,
+} from "@t3tools/client-runtime/data/projections/work";
 import type { BoardHistory } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
 import { useProjection } from "~/zerops/accountData";
@@ -24,6 +28,7 @@ import type { BoardView } from "./boardView";
 import { boardStagesOf } from "./taskBoard.logic";
 
 const NO_MARKS = Atom.make<Readonly<Record<string, DraftMark>>>({});
+const NO_FOLDS = Atom.make<Readonly<Record<number, number>>>({});
 const NO_CHANGES: BoardHistory["changes"] = [];
 
 /**
@@ -56,6 +61,13 @@ export function useAppChanges(
       ? null
       : { orgId: activeOrganization.id, appId: groupId },
     NO_MARKS,
+  );
+  const folds = useProjection(
+    appChangeFolds,
+    activeOrganization === null || activeOrganization === undefined
+      ? null
+      : { orgId: activeOrganization.id, appId: groupId },
+    NO_FOLDS,
   );
   const mateOf = useMemo(() => {
     const mates = new Map(
@@ -116,6 +128,7 @@ export function useAppChanges(
               workRows,
               listed,
               marks,
+              folds,
               mateOf,
               ladder: placement.ladder,
               reader: {
@@ -128,6 +141,7 @@ export function useAppChanges(
     [
       address,
       changes,
+      folds,
       mateOf,
       person,
       placement.ladder,

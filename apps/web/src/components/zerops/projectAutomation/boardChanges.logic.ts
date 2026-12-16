@@ -104,7 +104,8 @@ export type BoardChangeMateOf = (projectId: string) =>
  * holder. Merged changes
  * carry their production position for the ended lanes, where their Stage or release build stands
  * by their `app-work` row (`workRows`), and HQ's ask of the reader. Changes HQ stands dropped are
- * `dropped`, for the lane of work that stopped.
+ * `dropped`, for the lane of work that stopped, but for one folded into another Draft (`folds`),
+ * whose work goes on in that one.
  */
 export function overviewSections(input: {
   readonly changes: ReadonlyArray<FlowPullRequest> | undefined;
@@ -117,6 +118,8 @@ export function overviewSections(input: {
   readonly listed?: ReadonlySet<string> | undefined;
   /** Where each open Draft's card stands (`draftMarks`), by Work key: its row's ink and turn. */
   readonly marks?: Readonly<Record<string, DraftMark>> | undefined;
+  /** The application's folded changes (`appChangeFolds`): each moves with its holder, no lane of its own. */
+  readonly folds?: Readonly<Record<number, number>> | undefined;
 }) {
   const active = (input.changes ?? []).flatMap((pull) => {
     if (pull.merged) return [];
@@ -225,6 +228,8 @@ export function overviewSections(input: {
   // Ended changes: merged ones with their production position, and dropped ones, as their Work's
   // step stands them (a change another one landed with stands merged, as its part).
   const ended = (input.changes ?? []).flatMap((pull) => {
+    // Folded into another Draft, its work goes on there: it was never dropped.
+    if (input.folds?.[pull.number] !== undefined) return [];
     const release = pull.merged ? workReleaseStanding(pull.work) : undefined;
     if (pull.merged && release === undefined) return [];
     const key = changeWorkKey(pull.number);

@@ -55,6 +55,7 @@ import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople } from "../zeropsPeople.ts";
 import { mateCrewsInDrafts, mateTurnsAtWork } from "./atWork.ts";
 import { draftAtWork } from "../../../zerops/work/turnSubject.ts";
+import { WORK_CARD_WORDS } from "../../../zerops/phaseWords.ts";
 
 /** A change whose sheet is read, and the reader's organization as they see it. */
 export interface ChangeSheetKey {
@@ -101,6 +102,8 @@ export interface ChangeSheetSources {
    * the crew's; once it ended, the crew's part is a step of its history.
    */
   readonly crew?: ProcessCrew | undefined;
+  /** The Draft it was folded into (`appChangeFolds`), where its work goes on. */
+  readonly foldedInto?: number | undefined;
 }
 
 /** What the tab holds of a sheet: the version read, the reader, their clock and a press on its way. */
@@ -280,7 +283,12 @@ export function changeSheetOf(
     // A hold step says the standing's own word and whom it waits on ("No longer builds on main",
     // "Not on the Preview yet", a clash, GitHub's lost connection), so under the steps stands only
     // why.
-    heading: steps.some((item) => item.key === "hold") ? undefined : words.title,
+    heading:
+      sources.foldedInto !== undefined
+        ? WORK_CARD_WORDS.foldedInto(sources.foldedInto)
+        : steps.some((item) => item.key === "hold")
+          ? undefined
+          : words.title,
     footPresses: sheetFootPresses(writes, {
       unmapped,
       steps,
@@ -288,7 +296,8 @@ export function changeSheetOf(
       crewAtWork: process?.crew?.run !== undefined,
     }),
     /** What its path says of the changes it was built on or clashes with, each once. */
-    relations: mergeNotes(baseNote(change)),
+    // Folded, it is part of the Draft that holds it, whether HQ still says so (`heldBy`) or not.
+    relations: mergeNotes(baseNote({ ...change, heldBy: change.heldBy ?? sources.foldedInto })),
     /** Its check phase by phase for the Checks fold; none while the check shows its progress under Now. */
     checkSteps: words.previewProgress === undefined ? previewCheckSteps(change.previewBuild) : [],
     /** Its files and history as HQ recorded them, where no comparison was read. */

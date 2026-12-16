@@ -62,6 +62,7 @@ import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
 import { draftsHeld, mateCrewsAtWork, mateTurnsAtWork } from "./atWork.ts";
 import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
+import { changeFolds } from "../../../zerops/work/changeFold.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
 import {
   partsOfSites,
@@ -207,6 +208,7 @@ export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
     JSON.stringify([orgId, appId, mateProjectId, number, viewer]),
   derive: (read, key) => ({
     ...changeSheetSourcesOf(read, key),
+    foldedInto: read.derived(appChangeFolds, { orgId: key.orgId, appId: key.appId })[key.number],
     nextRelease: read.derived(nextRelease, { orgId: key.orgId, appId: key.appId }),
     sites: read.derived(changeSitesOf, {
       orgId: key.orgId,
@@ -767,6 +769,35 @@ export const mateCards: Projection<MateCardsKey, MateCardsRead> = {
   equals: sameValue,
 };
 
+const NO_FOLDS: Readonly<Record<number, number>> = {};
+
+/**
+ * The application's folded changes by number, each with the Draft that holds its work
+ * (`changeFolds`), from navigation's records of its open changes and the detail's of its settled
+ * ones: what every surface reads before it draws a change as dropped or as work of its own.
+ */
+export const appChangeFolds: Projection<
+  { readonly orgId: string; readonly appId: string },
+  Readonly<Record<number, number>>
+> = {
+  name: "appChangeFolds",
+  keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
+  derive: (read, { orgId, appId }) => {
+    if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return NO_FOLDS;
+    const app = read.fact("hqApp", appId);
+    // No change is known folded until navigation lists the application's open ones.
+    if (app.kind !== "known" || app.value.changes === undefined) return NO_FOLDS;
+    const open = app.value.changes;
+    const listed = new Set(open.map(({ number }) => number));
+    const settled = (read.derived(hqAppDetail, { orgId, appId }).changes ?? []).filter(
+      ({ number }) => !listed.has(number),
+    );
+    const folds = changeFolds([...open, ...settled]);
+    return Object.keys(folds).length === 0 ? NO_FOLDS : folds;
+  },
+  equals: sameValue,
+};
+
 /** A Draft, by its application and its number there. */
 export interface DraftKey {
   readonly orgId: string;
@@ -797,6 +828,35 @@ export interface DraftMark {
    * (`SharedHold`): a list of several says it once, and their rows keep their mark alone.
    */
   readonly hold?: SharedHold;
+  /**
+   * It was folded into this Draft (`appChangeFolds`): its work goes on there, so it wears that
+   * Draft's mark and leads there.
+   */
+  readonly foldedInto?: number;
+}
+
+function ownDraftMark(
+  read: ProjectionReads,
+  { orgId, appId, number }: DraftKey,
+): DraftMark | undefined {
+  if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return undefined;
+  const app = read.fact("hqApp", appId);
+  // Its Mate's reading is none until navigation lists the application's changes.
+  if (app.kind !== "known" || app.value.changes === undefined) return undefined;
+  const same = (change: { readonly number: number }) => change.number === number;
+  const listed =
+    app.value.changes.find(same) ?? read.derived(hqAppDetail, { orgId, appId }).changes?.find(same);
+  if (listed === undefined) return undefined;
+  const reading = read.derived(workReading, {
+    orgId,
+    appId,
+    mateProjectId: listed.mateProjectId,
+    changes: [number],
+    userId: zeropsViewerId(read, orgId),
+    // The organization as the reader sees it names a live Draft's release, which no mark says.
+    viewer: undefined,
+  });
+  return reading === undefined ? undefined : draftMarkOf(reading, number);
 }
 
 /**
@@ -807,26 +867,14 @@ export interface DraftMark {
 export const draftMark: Projection<DraftKey, DraftMark | undefined> = {
   name: "draftMark",
   keyOf: ({ orgId, appId, number }) => JSON.stringify([orgId, appId, number]),
-  derive: (read, { orgId, appId, number }) => {
-    if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return undefined;
-    const app = read.fact("hqApp", appId);
-    // Its Mate's reading is none until navigation lists the application's changes.
-    if (app.kind !== "known" || app.value.changes === undefined) return undefined;
-    const same = (change: { readonly number: number }) => change.number === number;
-    const listed =
-      app.value.changes.find(same) ??
-      read.derived(hqAppDetail, { orgId, appId }).changes?.find(same);
-    if (listed === undefined) return undefined;
-    const reading = read.derived(workReading, {
-      orgId,
-      appId,
-      mateProjectId: listed.mateProjectId,
-      changes: [number],
-      userId: zeropsViewerId(read, orgId),
-      // The organization as the reader sees it names a live Draft's release, which no mark says.
-      viewer: undefined,
-    });
-    return reading === undefined ? undefined : draftMarkOf(reading, number);
+  derive: (read, key) => {
+    const into = read.derived(appChangeFolds, key)[key.number];
+    if (into === undefined) return ownDraftMark(read, key);
+    // Folded, it wears the mark of the Draft its work goes on in, under its own title.
+    const holder = ownDraftMark(read, { ...key, number: into });
+    if (holder === undefined) return undefined;
+    const own = ownDraftMark(read, key);
+    return { ...holder, title: own?.title ?? holder.title, foldedInto: into };
   },
   equals: sameValue,
   demand: (read, { orgId, appId }) => nextRelease.demand?.(read, { orgId, appId }) ?? [],

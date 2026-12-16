@@ -3,7 +3,8 @@
  * as the sender of what woke a turn. It wears the ink of the stop its card stands at, as the work
  * door marks it (`draftMark`), and its title is its tooltip; pressed, the conversation goes to the
  * Draft's one card (`showAskInConversation`), and where no turn holds one (a Draft dropped before
- * its card stood), the press opens the Draft's sheet.
+ * its card stood), the press opens the Draft's sheet. Folded into another Draft, it wears that
+ * Draft's mark and leads to its card.
  */
 import { draftMark, type DraftMark } from "@t3tools/client-runtime/data/projections/work";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -40,8 +41,16 @@ export function DraftChip({
     orgId === null || appId === undefined ? null : { orgId, appId, number },
     NO_MARK,
   );
-  const titled = `${WORK_CARD_WORDS.number(number)}${mark === undefined ? "" : ` ${mark.title}`}`;
+  // Folded into another Draft, it wears that Draft's mark, says so and leads there.
+  const into = mark?.foldedInto;
+  const titled = [
+    `${WORK_CARD_WORDS.number(number)}${mark === undefined ? "" : ` ${mark.title}`}`,
+    into === undefined ? undefined : WORK_CARD_WORDS.foldedInto(into),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const said = saved === undefined ? titled : `${titled} · ${saved}`;
+  const leads = into ?? number;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -52,13 +61,13 @@ export function DraftChip({
             disabled={appId === undefined}
             onClick={() => {
               if (appId === undefined) return;
-              const anchor = changeAnchor(number);
+              const anchor = changeAnchor(leads);
               showAskInConversation({
-                askId: changeCardId({ groupId: appId, number }),
+                askId: changeCardId({ groupId: appId, number: leads }),
                 holds: (row, anchorsOf) => anchorsOf(row).includes(anchor),
                 // Its card stands under the newest turn that changed it: never earlier than its number.
                 known: true,
-                elsewhere: () => openReview({ kind: "change", groupId: appId, number }),
+                elsewhere: () => openReview({ kind: "change", groupId: appId, number: leads }),
               });
             }}
             variant="bare"

@@ -8,6 +8,7 @@ import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/change
 import type { ComponentProps } from "react";
 
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
+import { useOpenReview } from "~/zerops/review";
 import { cn } from "~/lib/utils";
 import { InlineButton } from "../ui/button";
 import { StopGlyph, stopInk, type StopGlyphTone } from "../ui/stops";
@@ -18,6 +19,7 @@ const INK: Record<ChangeTokenFace["state"], StopGlyphTone> = {
   phase: "own",
   failed: "failed",
   ended: "muted",
+  folded: "own",
 };
 
 /** The words a tab or a reader says for it: `#N` and its title. */
@@ -104,11 +106,18 @@ export function ChangeTokenView({
       {!titled || face.title === undefined ? null : <> {face.title}</>}
     </InlineButton>
   );
-  if (titled || face.title === undefined) return press;
+  // Folded, the tooltip says where its work goes on beside its title.
+  const tip =
+    face.state === "folded"
+      ? [titled ? undefined : face.title, face.said].filter(Boolean).join(" · ")
+      : titled
+        ? undefined
+        : face.title;
+  if (tip === undefined) return press;
   return (
     <Tooltip>
       <TooltipTrigger render={press} />
-      <TooltipPopup>{face.title}</TooltipPopup>
+      <TooltipPopup>{tip}</TooltipPopup>
     </Tooltip>
   );
 }
@@ -116,16 +125,34 @@ export function ChangeTokenView({
 /**
  * A change of the conversation's application, named in the Mate's words by its number alone: its
  * card carries its title, so a reply names it once (the audit: a Draft's full title stood in one
- * answer four times, and again on its card).
+ * answer four times, and again on its card). Folded into another Draft, it leads to that Draft.
  */
 export function ChangeToken({
   appId,
   number,
+  onClick,
   ...props
 }: {
   readonly appId: string;
   readonly number: number;
 } & Omit<ComponentProps<typeof InlineButton>, "children">) {
   const face = useChangeTokenFace(appId, { number });
-  return <ChangeTokenView {...props} face={face} titled={false} />;
+  const openReview = useOpenReview();
+  const { into } = face;
+  return (
+    <ChangeTokenView
+      {...props}
+      face={face}
+      onClick={
+        into === undefined
+          ? onClick
+          : (press) =>
+              openReview(
+                { kind: "change", groupId: appId, number: into },
+                { from: press.currentTarget },
+              )
+      }
+      titled={false}
+    />
+  );
 }

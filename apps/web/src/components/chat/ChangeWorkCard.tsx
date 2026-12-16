@@ -15,6 +15,7 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
 import { mainPreviewFailed } from "@t3tools/client-runtime/data/projections/mate";
 import {
+  appChangeFolds,
   changeSitesOf,
   previewCheckUsual,
   productionSitesOf,
@@ -115,6 +116,7 @@ export interface ChangeWorkCardProps {
 }
 
 const NO_SIGN_INS = Atom.make<ReturnType<typeof matesWaitingForSignIn.derive>>({});
+const NO_FOLDS = Atom.make<Readonly<Record<number, number>>>({});
 
 export function ChangeWorkCard({
   change,
@@ -156,6 +158,14 @@ export function ChangeWorkCard({
     [now, signsIn, timestampFormat, work.reader],
   );
   const openReview = useOpenReview();
+  const folds = useProjection(
+    appChangeFolds,
+    orgId === null ? null : { orgId, appId: link.appId },
+    NO_FOLDS,
+  );
+  // A Draft folded into another draws no card of its own, nor an ended row: its holder's card
+  // says it includes it.
+  if (folds[link.number] !== undefined) return null;
   // Dropped, it keeps its place as the ended row: the conversation says once where it went.
   if (card === null && change.dropped === true)
     return (
@@ -168,9 +178,7 @@ export function ChangeWorkCard({
         />
       </SightedCard>
     );
-  // A Draft another holds draws no card of its own: its holder's says it includes it.
-  if (card === null || (card.process.at === "draft" && card.process.heldBy !== undefined))
-    return null;
+  if (card === null) return null;
   // Merged and live under One draft, the card folds to its chapter break (product.md, One draft);
   // a Step by step Mate keeps main's settled card.
   if (card.process.at === "live" && oneDraft)
