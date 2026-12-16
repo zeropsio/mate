@@ -54,7 +54,11 @@ export type PutLiveStanding =
       /** Its maker's Zerops user id (HQ's `madeBy`). */
       readonly by: string | undefined;
     }
-  | { readonly kind: "review" }
+  | {
+      readonly kind: "review";
+      /** Its maker's Zerops user id (HQ's `madeBy`): the review is theirs. */
+      readonly by: string | undefined;
+    }
   | {
       readonly kind: "waiting";
       readonly id: string;
@@ -91,7 +95,9 @@ export function putLiveOf(operation: HqOperation | undefined): PutLiveStanding {
       };
     }
     case "needs":
-      return standing.needs === "release_review" ? { kind: "review" } : NOT_PUT_LIVE;
+      return standing.needs === "release_review"
+        ? { kind: "review", by: operation?.madeBy }
+        : NOT_PUT_LIVE;
     case "waiting":
       return {
         kind: "waiting",
@@ -443,6 +449,10 @@ export function putLiveSheetOf(input: {
    * slot HQ offers, so this turns true under a run: only a ready sheet reads it.
    */
   readonly elsewhereOnly: boolean;
+  /** The reader's Zerops user id: a run's review is its maker's (`madeBy`) alone. */
+  readonly readerId: string | undefined;
+  /** People's names by Zerops user id, as the member list calls them. */
+  readonly nameOf: (userId: string) => string | undefined;
   /** The reader's Mate in the project, asked to fix what HQ found; none where they have none here. */
   readonly asker: string | undefined;
   /**
@@ -503,9 +513,12 @@ export function putLiveSheetOf(input: {
   if (input.pressedHere || standing.kind === "going") return view("running");
   switch (standing.kind) {
     case "review":
-      return view("review", {
-        press: { act: "review", label: PRODUCTION_SLOT_WORDS.reviewPress, held: false },
-      });
+      // The review is its maker's: anyone else reads whose it is.
+      return standing.by === undefined || standing.by === input.readerId
+        ? view("review", {
+            press: { act: "review", label: PRODUCTION_SLOT_WORDS.reviewPress, held: false },
+          })
+        : view("review", { title: waitsForReview(input.nameOf(standing.by)) });
     case "waiting":
       return view("waiting", {
         press:
@@ -526,6 +539,10 @@ export function putLiveSheetOf(input: {
 }
 
 const WAITS_FOR_MAKER = "It waits for the person who started it to continue it.";
+
+/** "Waits for Ada's review": whose review a run stopped at, as anyone else reads it. */
+const waitsForReview = (maker: string | undefined) =>
+  maker === undefined ? "Waits for its maker's review" : `Waits for ${maker}'s review`;
 
 const liveTitle = (version: string | undefined) =>
   version === undefined ? "It's live" : `${version} is live`;

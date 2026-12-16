@@ -120,7 +120,7 @@ export function usePutLiveSheet(groupId: string) {
   const mates = useZeropsReviewMates(groupId);
   const mateNames = useMateNames();
   const now = useNowMs();
-  const { personOf, readerAt } = useReleaseSheetReader();
+  const { viewer, nameOf, personOf, readerAt } = useReleaseSheetReader();
   const reader = readerAt(now);
   const release = flow?.release;
   const changes = useMemo(() => {
@@ -218,6 +218,8 @@ export function usePutLiveSheet(groupId: string) {
     hold,
     elsewhereOffered: outside.editable === true || gitOffered,
     elsewhereOnly: offers?.zerops?.production === false && gitOffered,
+    readerId: viewer,
+    nameOf,
     asker: asker?.name,
     firstRelease,
   });

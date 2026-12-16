@@ -5,7 +5,7 @@
  *   state its slot holds (`ProductionSlot`), then the place lines a live, outside or empty
  *   production stands as instead.
  * - `?sheet=`: the sheet over them — `ready`, `answered`, `reading`, `running`, `releasing`,
- *   `review`, `waiting`, `failed`, `failed-long` (a cause that wraps), `retained` (a stop that left
+ *   `review`, `review-other` (another's run at its review), `waiting`, `failed`, `failed-long` (a cause that wraps), `retained` (a stop that left
  *   a project), `live`, `lacking` (HQ finds production's setup leaves out a part the project
  *   runs: its press asks the reader's Mate to fix it), `blocked` (HQ's review of the first release blocks it before
  *   anything is set up: its press asks the reader's Mate to fix it), `who` (HQ refuses the reader
@@ -418,11 +418,13 @@ function sheetState(name: string): {
         },
       };
     case "review":
+    case "review-other":
       return {
-        standing: { kind: "review" },
+        // Another's run reads whose review it waits for.
+        standing: { kind: "review", by: name === "review" ? "dana" : "ada" },
         shape: "small",
         process: {
-          started,
+          started: name === "review" ? started : { ...started, by: { id: "ada", name: "Ada" } },
           setup: { state: "done" },
           steps: RELEASE_STEPS_AHEAD,
           tag: "v0.1.0",
@@ -527,6 +529,8 @@ function Sheet() {
     hold: state.hold,
     elsewhereOffered: true,
     elsewhereOnly: false,
+    readerId: "dana",
+    nameOf: (userId) => (userId === "ada" ? "Ada" : undefined),
     asker: "Nova",
     firstRelease: firstReleaseOf({
       wanted: true,

@@ -66,7 +66,9 @@ it("MN-PRODUCTION-SLOT: Production's one slot holds a run HQ shows before any of
     kind: "again",
     may: false,
   });
-  expect(productionSlotOf({ standing: { kind: "review" }, offer: "none" }).kind).toBe("review");
+  expect(productionSlotOf({ standing: { kind: "review", by: "dana" }, offer: "none" }).kind).toBe(
+    "review",
+  );
   const none: PutLiveStanding = { kind: "none" };
   expect(
     (["offered", "refused", "nothing-yet", "none"] as const).map(
@@ -88,6 +90,8 @@ it("MN-PUT-LIVE-SHEET: The sheet's press waits until who production is for is an
     hold: undefined,
     elsewhereOffered: true,
     elsewhereOnly: false,
+    readerId: "dana",
+    nameOf: () => undefined,
     asker: "Nova",
     firstRelease: "clear" as const,
   };
@@ -119,6 +123,8 @@ it("MN-PUT-LIVE-ELSEWHERE-ONLY: The sheet opens on Already live elsewhere only w
     hold: undefined,
     elsewhereOffered: true,
     elsewhereOnly: true,
+    readerId: "dana",
+    nameOf: () => undefined,
     asker: "Nova",
     firstRelease: "clear" as const,
   };
@@ -128,7 +134,7 @@ it("MN-PUT-LIVE-ELSEWHERE-ONLY: The sheet opens on Already live elsewhere only w
       { ...ready, pressedHere: true },
       { ...ready, standing: going },
       { ...ready, standing: { ...going, releasing: true } },
-      { ...ready, standing: { kind: "review" } as const },
+      { ...ready, standing: { kind: "review", by: "dana" } as const },
       { ...ready, placed: true },
     ].map((input) => putLiveSheetOf(input).elsewhereOnly),
   ).toEqual([false, false, false, false, false]);
@@ -147,6 +153,8 @@ it("MN-PUT-LIVE-FIRST-REVIEW: Put it live is offered only once HQ's review of th
     hold: undefined,
     elsewhereOffered: false,
     elsewhereOnly: false,
+    readerId: "dana",
+    nameOf: () => undefined,
     asker: "Nova",
   };
   const said = (firstRelease: FirstRelease) => {
@@ -167,6 +175,29 @@ it("MN-PUT-LIVE-FIRST-REVIEW: Put it live is offered only once HQ's review of th
     false,
     "HQ couldn't finish checking its first release just now. It's temporary: check again in a moment.",
   ]);
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |       return standing.by === undefined || standing.by === input.readerId →       return true
+it("MN-PUT-LIVE-REVIEW-MAKER: A run stopped at its release's review offers the review only to its maker; anyone else reads whose review it waits for, by name; breaks: a colleague is pressed into a review HQ refuses them", () => {
+  const at = (readerId: string) =>
+    putLiveSheetOf({
+      standing: { kind: "review", by: "ada" },
+      pressedHere: false,
+      placed: false,
+      version: undefined,
+      offered: true,
+      shapes: 2,
+      shape: "small",
+      hold: undefined,
+      elsewhereOffered: false,
+      elsewhereOnly: false,
+      readerId,
+      nameOf: (userId) => (userId === "ada" ? "Ada" : undefined),
+      asker: undefined,
+      firstRelease: "clear",
+    });
+  expect([at("ada").press?.act, at("ada").title]).toEqual(["review", "Waits for your review"]);
+  expect([at("dana").press, at("dana").title]).toEqual([undefined, "Waits for Ada's review"]);
 });
 
 /** A finding HQ codes, its fix the given actor's. */
@@ -230,7 +261,7 @@ it("MN-PUT-LIVE-REVIEW-GATE: The first release is reviewed only while the sheet 
       { ...gate, hold: "Reading the project…" },
       { ...gate, placed: true },
       { ...gate, offered: false },
-      { ...gate, standing: { kind: "review" } as const },
+      { ...gate, standing: { kind: "review", by: "dana" } as const },
     ].map(firstReviewWanted),
   ).toEqual([false, false, false, false]);
 });
@@ -264,6 +295,8 @@ it("MN-PUT-LIVE-WHO: Where HQ refuses the reader the first release itself (who m
     hold: undefined,
     elsewhereOffered: false,
     elsewhereOnly: false,
+    readerId: "dana",
+    nameOf: () => undefined,
     asker: "Nova",
   };
   const who =
@@ -393,7 +426,7 @@ it("MN-SLOT-RELEASE-STATE: Production's row waits for the reader's review only u
     expect([
       row,
       productionSlotOf({
-        standing: { kind: "review" },
+        standing: { kind: "review", by: undefined },
         offer: "none",
         production: productionReleaseOf({
           production,
