@@ -5,7 +5,7 @@ import { conversationAtWork, draftAtWork, turnSubject, type TurnDraft } from "./
 const d15: TurnDraft = { number: 15 };
 const d16: TurnDraft = { number: 16 };
 
-// witness: packages/client-runtime/src/zerops/work/turnSubject.ts |   if (works.some((work) => has(work.known))) return "changing"; →   if (works.some((work) => has(work.known) || work.known.length === 0)) return "changing";
+// witness: packages/client-runtime/src/zerops/work/turnSubject.ts | work.resumesAt === undefined && has(work.known))) return "changing"; → work.resumesAt === undefined && (has(work.known) || work.known.length === 0))) return "changing";
 it("WSA-KNOWNONLY: A Draft's Mate is changing it only while a conversation or crew of its Mate's is known to work on it, as the server says its runs at work are about it; a conversation that only holds its copy while its runs go on leaves it waiting, claiming no change; a turn whose subject is not known, or is another Draft, in a conversation whose copy is bound elsewhere leaves it alone; breaks: a free message about something else holds the Accept of every Draft open beside it, feedback typed after a hand-over says its Mate is changing a Draft nothing says it changes, a person accepts a Draft its Mate is retrying, or one busy run takes every Draft's Accept away", () => {
   const work = (known: ReadonlyArray<TurnDraft>, held: ReadonlyArray<TurnDraft> = []) => ({
     known,

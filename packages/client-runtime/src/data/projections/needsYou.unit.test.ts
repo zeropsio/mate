@@ -644,7 +644,7 @@ function wrenAsks() {
   return { turn, copies, waiting, atWork, marks };
 }
 
-// witness: packages/client-runtime/src/data/projections/work/index.ts |             const atWork = draftAtWork({ number: change.number }, turns); →             const atWork = false;
+// witness: packages/client-runtime/src/data/projections/work/index.ts |             const atWork = draftAtWork({ number: change.number }, turns); →             const atWork = null;
 it("PJ307: Needs you leaves out a Draft while its Mate's turn is at work on it and lists it again once the turn stops; breaks: the menu counts a Draft for the reader to accept while its card says its Mate is changing it", () => {
   const { turn, waiting } = wrenAsks();
   expect(waiting()).toEqual(["c:3", "c:4"]);
@@ -654,7 +654,7 @@ it("PJ307: Needs you leaves out a Draft while its Mate's turn is at work on it a
   expect(waiting()).toEqual(["c:3", "c:4"]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/turnSubject.ts |   return turnSubject((state.about ?? []).map((number) => ({ number }))); →   return [];
+// witness: packages/client-runtime/src/zerops/work/turnSubject.ts |   if (!conversationRunsOn(state) || (state?.kind !== "queued" && state?.kind !== "working")) →   if (true)
 it("PJ-ATWORKROW: A Draft's Mate is at work on it while the run at work is about it as the server's row says, whether or not the account holds the conversation's records; a run about another Draft or about none leaves it asking; breaks: a rework aimed from the card holds the Accept only on the device that sent it, or a free message about something else holds every open Draft", () => {
   const { turn, waiting } = wrenAsks();
   const working = (about?: ReadonlyArray<number>) =>
@@ -681,7 +681,7 @@ it("PJ-ATWORKQUEUED: A Draft's Mate is at work on it while its row is queued and
   expect(waiting(), "queued, about none").toEqual(["c:3", "c:4"]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/atWork.ts |       held: listed(draftsHeld(lines, conversationId)), →       held: [],
+// witness: packages/client-runtime/src/data/projections/work/atWork.ts | held: listed(draftsHeld(lines, conversationId)) } → held: [] }
 it("PJ-ATWORKCOPY: While a conversation's runs go on, each Draft whose copy HQ's report says it holds asks the reader nothing; a conversation not at work, or whose copy is bound to another Draft, leaves it asking, and a copy moved to a new Draft mid-turn takes the hold along; breaks: feedback typed after a hand-over lets a person accept a Draft its Mate's next edit lands in, or a free turn holds a Draft its copy left", () => {
   const { turn, copies, waiting, atWork } = wrenAsks();
   const free = { kind: "working", since: 0, waitsOnHelpers: false } as const;
@@ -709,6 +709,20 @@ it("PJ-COPYWAITS: A Draft held only by its copy's conversation going on says it 
   });
   turn({ ...free, about: [3] }, 2);
   expect(marks()[0]?.word, "known to be about it").toBe("Wren is changing it");
+});
+
+// witness: packages/client-runtime/src/zerops/work/turnSubject.ts |   if (paused !== undefined) return { resumesAt: paused.resumesAt ?? null }; →   if (false) return { resumesAt: paused.resumesAt ?? null };
+it("PJ-ATWORKPAUSED: A Draft whose rework a usage limit paused asks the reader nothing until its Mate resumes, as the paused row says the runs its usage wake resumes are about, and says it waits until then; a paused row about none holds nothing; breaks: a paused rework offers its Draft's Accept for the hours until it resumes", () => {
+  const { turn, waiting, marks } = wrenAsks();
+  turn({ kind: "paused", resetsAt: Date.parse("2026-12-06T19:00:00Z"), about: [3] }, 1);
+  expect(waiting(), "paused, about #3").toEqual(["c:4"]);
+  expect(marks()[0], "waits until it resumes").toEqual({
+    number: 3,
+    word: "Waits until Wren resumes",
+    atWork: true,
+  });
+  turn({ kind: "paused", resetsAt: null }, 2);
+  expect(waiting(), "paused, about none").toEqual(["c:3", "c:4"]);
 });
 
 // witness: packages/client-runtime/src/data/projections/work/atWork.ts |     open === undefined ? drafts : drafts.filter((draft) => open.has(draft.number)); →     drafts;

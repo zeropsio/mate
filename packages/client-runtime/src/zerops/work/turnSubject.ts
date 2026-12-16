@@ -63,28 +63,42 @@ export function workingOn(state: ConversationRow["state"] | undefined): Readonly
 }
 
 /**
- * What a conversation whose runs go on does to its Mate's Drafts: those its runs are known to work
- * on (`workingOn`, or a crew's run in it), and those whose copy it holds (`held`: its copy stays
- * bound to their branch, so any edit its runs make lands there).
+ * What the runs of a conversation a usage limit paused are about, which its usage wake will
+ * resume (`ConversationRowState.about` on a paused row). None while it is not paused.
+ */
+export function pausedOn(state: ConversationRow["state"] | undefined): ReadonlyArray<TurnDraft> {
+  if (state?.kind !== "paused") return [];
+  return turnSubject((state.about ?? []).map((number) => ({ number })));
+}
+
+/**
+ * What a conversation does to its Mate's Drafts: those its runs are known to work on
+ * (`workingOn`, or a crew's run in it), and those whose copy it holds (`held`: its copy stays bound
+ * to their branch, so any edit its runs make lands there). `resumesAt` where a usage limit paused
+ * it: `known` is then what the runs it will resume are about, and it holds no copy meanwhile.
  */
 export interface ConversationWork {
   readonly known: ReadonlyArray<TurnDraft>;
   readonly held: ReadonlyArray<TurnDraft>;
+  readonly resumesAt?: number | null | undefined;
 }
 
 /**
  * How a Draft's Mate is at work on it: `changing`, a conversation or crew of its Mate's is known to
  * work on it (its card says its Mate is changing it); `waits`, only a conversation holding its copy
- * goes on (its card says it waits while its Mate works, claiming no change). Either holds its
- * Accept until the work stops; `null`, neither.
+ * goes on (its card says it waits while its Mate works, claiming no change); `resumesAt`, the run
+ * known to work on it is paused for a usage limit until then (`null`: no time known), and its card
+ * says it waits until its Mate resumes. Each holds its Accept; `null`, none.
  */
-export type DraftWork = "changing" | "waits";
+export type DraftWork = "changing" | "waits" | { readonly resumesAt: number | null };
 
 export function draftAtWork(
   draft: TurnDraft,
   works: ReadonlyArray<ConversationWork>,
 ): DraftWork | null {
   const has = (drafts: ReadonlyArray<TurnDraft>) => drafts.some((held) => sameDraft(held, draft));
-  if (works.some((work) => has(work.known))) return "changing";
+  if (works.some((work) => work.resumesAt === undefined && has(work.known))) return "changing";
+  const paused = works.find((work) => work.resumesAt !== undefined && has(work.known));
+  if (paused !== undefined) return { resumesAt: paused.resumesAt ?? null };
   return works.some((work) => has(work.held)) ? "waits" : null;
 }

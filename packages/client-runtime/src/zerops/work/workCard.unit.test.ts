@@ -1396,7 +1396,7 @@ it("WSA-CONFLICTASK: A change that clashes with main, whose Mate took the notice
   expect([acts(null), acts("changing")]).toEqual([["ask-mate"], []]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeWork.ts |   if (input.atWork === "changing") return true; →   if (input.atWork != null) return true;
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |   const known = input.atWork !== null && input.atWork !== undefined && input.atWork !== "waits"; →   const known = input.atWork !== null && input.atWork !== undefined;
 it("WSA-WAITSASK: A change HQ asks the reader to have its Mate bring main in keeps that press while only its copy's conversation works, since nothing says the Mate is at it, and loses it only to a turn known to work on it; a ready Draft whose copy's conversation works waits with no Accept; breaks: feedback typed after a hand-over hides Ask the Mate to bring main in, and the Draft waits on a Mate nobody asked", () => {
   const conflict = {
     ...navigationStandingLiteral(9, "Search", {
@@ -1440,6 +1440,83 @@ it("WSA-WAITSASK: A change HQ asks the reader to have its Mate bring main in kee
   expect(acts(ready, ["accept", "drop"], "waits"), "ready, its copy's conversation works").toEqual(
     [],
   );
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |   const known = input.atWork !== null && input.atWork !== undefined && input.atWork !== "waits"; →   const known = input.atWork === "changing";
+it("WSA-PAUSEDASK: A change HQ asks the reader to have its Mate bring main in, whose rework a usage limit paused, offers no ask press, as while its Mate changes it: the paused rework is known work, and goes on with the change at its reset; breaks: the reader presses Ask the Mate to bring main in, which replaces the paused rework at the reset", () => {
+  const change = {
+    ...navigationStandingLiteral(9, "Search", {
+      ...standingLiterals.conflictAuthor,
+      standing: { draft: null, change: { kind: "conflict", notice: "taken" } },
+      next: { who: ["dana"], move: "ask-mate" },
+    }),
+    authorUserId: "dana",
+  };
+  const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: false, merge: false, waits: step.waits },
+    standingReader,
+  );
+  const card = (atWork: DraftWork) => {
+    const { process } = changeWorkProcess(
+      change,
+      { step, people, presses: ["review", "ask-mate", "drop"] },
+      { ...standingReader, mate: lark },
+      { atWork },
+    );
+    if (process === null) throw new Error("no moment");
+    const model = changeCard(process, reader(people.reader), {
+      number: 9,
+      app: "web",
+      production: true,
+    });
+    return { line: model.line?.said, presses: model.presses.map(({ act }) => act) };
+  };
+  expect(card({ resumesAt: null })).toEqual({ line: "Clashes with main", presses: [] });
+  expect(card({ resumesAt: null }), "as while its Mate changes it").toEqual(card("changing"));
+});
+
+/** Lark's ready Draft #9 whose rework a usage limit paused until `resumesAt`: its line and presses. */
+const pausedCard = (resumesAt: number | null) => {
+  const change = navigationStandingLiteral(9, "Search", standingLiterals.ready);
+  const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: true, merge: false, waits: step.waits },
+    standingReader,
+  );
+  const { process } = changeWorkProcess(
+    change,
+    { step, people, presses: ["accept", "drop"] },
+    { ...standingReader, mate: lark },
+    { atWork: { resumesAt } },
+  );
+  if (process === null) throw new Error("no moment");
+  const model = changeCard(process, reader(people.reader), {
+    number: 9,
+    app: "web",
+    production: true,
+  });
+  return { line: model.line?.said, presses: model.presses.map(({ act }) => act) };
+};
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |                 : process.mateWait?.on === "resume" →                 : false
+it("WSA-WAITSRESUME: A ready Draft whose rework a usage limit paused waits until its Mate resumes, saying when where the limit says, with no Accept; breaks: a rework paused for hours offers its Draft's Accept, or reads as its Mate changing it while nothing runs", () => {
+  expect([pausedCard(Date.parse("2026-12-06T19:00:00Z")), pausedCard(null)]).toEqual([
+    { line: "Waits until Lark resumes, 19:00.", presses: [] },
+    { line: "Waits until Lark resumes.", presses: [] },
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |                       process.mateWait.at === null || process.mateWait.at <= reader.now →                       process.mateWait.at === null
+it("WSA-RESUMEPAST: A paused rework's Draft whose reset time has passed says only that it waits until its Mate resumes, naming no time; breaks: a Mate that has not come back yet reads as resuming at a time already gone", () => {
+  expect(pausedCard(Date.parse("2026-12-06T16:00:00Z"))).toEqual({
+    line: "Waits until Lark resumes.",
+    presses: [],
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts |       draft?.kind !== "ready" && →       true &&

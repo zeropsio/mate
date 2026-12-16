@@ -19,6 +19,10 @@ export default {
     { id: "at-work", label: "Ready, its Mate at work on it: no Accept until it stops" },
     { id: "at-work-other", label: "Ready, its Mate at work on another Draft: Accept stays" },
     {
+      id: "at-work-paused",
+      label: "Ready, its Mate's rework on it paused for a usage limit: waits until it resumes",
+    },
+    {
       id: "at-work-copy",
       label: "Ready, its copy's conversation at work on nothing named: waits, no Accept",
     },

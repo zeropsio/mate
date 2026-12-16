@@ -76,6 +76,15 @@ export interface ProcessCrew {
     | undefined;
 }
 
+/**
+ * What a Draft's Accept waits on where nothing says its Mate is changing it now: its copy's
+ * conversation at work (`work`, any edit it makes lands there), or the usage limit the rework
+ * known to work on it is paused for, until `at` (`resume`; `null`: no time known).
+ */
+export type ProcessMateWait =
+  | { readonly on: "work" }
+  | { readonly on: "resume"; readonly at: number | null };
+
 /** Who reads the block, the time it is read at, and how a clock time is written for them. */
 export interface ProcessReader {
   readonly person: ProcessPerson;
@@ -176,11 +185,8 @@ type WorkMoment =
       readonly mayTryAgain?: true | undefined;
       /** Its Mate is pushing to it now (HQ's D1, D10): Accept comes back once the push lands. */
       readonly changing?: true | undefined;
-      /**
-       * Its Accept waits only because its copy's conversation goes on: any edit it makes lands
-       * here, though nothing says its Mate is changing it.
-       */
-      readonly waitsOnMate?: true | undefined;
+      /** What its Accept waits on where nothing says its Mate is changing it now. */
+      readonly mateWait?: ProcessMateWait | undefined;
       /** An earlier version was accepted, by `by` where HQ names a person, and it changed since. */
       readonly changedSinceAccept?: { readonly by?: ProcessPerson | undefined } | undefined;
       /** Its last Accept's check was stopped, by `by` where HQ names them, until its next Accept. */
@@ -944,9 +950,9 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
                 : [],
           }),
         ];
-      // Its copy's conversation goes on: its Work stands as built, and its Accept waits with no
-      // press until it stops.
-      if (work.waitsOnMate === true)
+      // Its copy's conversation goes on, or its rework waits out a usage limit: its Work stands as
+      // built, and its Accept waits with no press until it stops.
+      if (work.mateWait !== undefined)
         return [
           ...crewBuilt,
           step("build", "done", PROCESS_STEP.built, { actor: builder, time: tookOf(work.tookMs) }),

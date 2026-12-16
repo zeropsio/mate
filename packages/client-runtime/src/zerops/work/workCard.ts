@@ -52,6 +52,7 @@ import type {
   ProcessStage,
   ProcessCrew,
   ProcessMate,
+  ProcessMateWait,
   ProcessNamedDraft,
   ProcessPerson,
   ProcessHold,
@@ -638,8 +639,8 @@ export interface WorkChangeFacts {
   readonly mayMerge?: boolean | undefined;
   /** Its Mate is pushing to its Draft now, as HQ's step says (D1, D10). */
   readonly changing?: boolean | undefined;
-  /** It is changing only as far as its copy's conversation goes on (`DraftWork`'s `waits`). */
-  readonly waitsOnMate?: boolean | undefined;
+  /** It is changing only as far as its Mate's work waits on it (`ProcessMateWait`). */
+  readonly mateWait?: ProcessMateWait | undefined;
   /** The Drafts HQ combined into it. */
   readonly includes?: ReadonlyArray<ProcessNamedDraft> | undefined;
   /** The unmerged Draft it is built on, which must merge first. */
@@ -712,8 +713,8 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
             ...(change.mayDrop === true ? { mayDrop: true } : {}),
             ...(change.mayTryAgain === true ? { mayTryAgain: true } : {}),
             ...(change.changing === true ? { changing: true } : {}),
-            ...(change.changing === true && change.waitsOnMate === true
-              ? { waitsOnMate: true }
+            ...(change.changing === true && change.mateWait !== undefined
+              ? { mateWait: change.mateWait }
               : {}),
             ...(reaccepted === undefined ? {} : { changedSinceAccept: reaccepted }),
             ...(stopped === undefined ? {} : { checkStopped: stopped }),

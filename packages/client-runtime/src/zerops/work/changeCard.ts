@@ -8,6 +8,7 @@
  * has no line; a failure's cause stands first. One derivation over the moment `changeWorkProcess`
  * stood and the stop `cardStanding` gave it; the card draws this answer and decides nothing.
  */
+import { DateTime } from "effect";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { changePressWords } from "../applicationLadder.ts";
 import { reasonLead } from "../changeNotices.ts";
@@ -228,6 +229,11 @@ export const CHANGE_CARD_WORDS = {
   waitsWhile: (mate: string) => ({
     line: `Waits while ${mate} works.`,
     word: `Waits while ${mate} works`,
+  }),
+  /** The rework known to work on it waits out a usage limit, until `at` where it is known. */
+  waitsResume: (mate: string, at: string | null) => ({
+    line: at === null ? `Waits until ${mate} resumes.` : `Waits until ${mate} resumes, ${at}.`,
+    word: `Waits until ${mate} resumes`,
   }),
   /** A crew's run works in it: its next landing changes it, so nobody accepts it yet. */
   crewWorking: (crew: string) => ({
@@ -614,9 +620,19 @@ export function changeCard(
           const words =
             crew !== undefined
               ? CHANGE_CARD_WORDS.crewWorking(crew.name)
-              : process.waitsOnMate === true
+              : process.mateWait?.on === "work"
                 ? CHANGE_CARD_WORDS.waitsWhile(mate)
-                : CHANGE_CARD_WORDS.changing(mate);
+                : process.mateWait?.on === "resume"
+                  ? CHANGE_CARD_WORDS.waitsResume(
+                      mate,
+                      // A reset already past says no time: the Mate resumes once it is back.
+                      process.mateWait.at === null || process.mateWait.at <= reader.now
+                        ? null
+                        : reader.clock(
+                            DateTime.formatIso(DateTime.makeUnsafe(process.mateWait.at)),
+                          ),
+                    )
+                  : CHANGE_CARD_WORDS.changing(mate);
           const face = crew?.lead === undefined ? {} : { face: crew.lead };
           return own(
             {

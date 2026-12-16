@@ -120,10 +120,13 @@ export function mateTurnsAtWork(
     held: [],
   }));
   return [
-    ...read.derived(engineConversationsAtWork, environmentId).map(({ conversationId, about }) => ({
-      known: listed(about),
-      held: listed(draftsHeld(lines, conversationId)),
-    })),
+    ...read
+      .derived(engineConversationsAtWork, environmentId)
+      .map(({ conversationId, about, resumesAt }) =>
+        resumesAt === undefined
+          ? { known: listed(about), held: listed(draftsHeld(lines, conversationId)) }
+          : { known: listed(about), held: [], resumesAt },
+      ),
     ...crews,
   ];
 }
