@@ -629,6 +629,16 @@ export function putLiveSheetOf(input: {
   }
 }
 
+/**
+ * Whether the start's refusal still stands: only while HQ's run stands as it did when the start
+ * was refused. A colleague's run that started meanwhile and stopped again offers Put it live
+ * again, never held by a refusal over a run that has ended.
+ */
+export const startRefusalStands = (
+  under: PutLiveStanding["kind"],
+  standing: PutLiveStanding,
+): boolean => under === standing.kind;
+
 const WAITS_FOR_MAKER = "It waits for the person who started it to continue it.";
 
 /** Why a set-up that waits for its maker offers anyone else nothing: "Waits for Ada to continue it." */

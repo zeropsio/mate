@@ -47,7 +47,9 @@ import {
   putLiveServices,
   putLiveShapes,
   putLiveSheetOf,
+  startRefusalStands,
   type PutLiveShapeChoice,
+  type PutLiveStanding,
 } from "~/zerops/putLive.logic";
 import { useReleaseServicePlan } from "~/zerops/useReleaseServicePlan";
 import { useApplicationEnvironmentFacts, useEnvironmentOffers } from "~/zerops/useAddEnvironment";
@@ -93,6 +95,8 @@ type PutLivePress =
       readonly moved?: true | undefined;
       /** The review it was refused over (its owner): a review of another request supersedes it. */
       readonly over: string | null;
+      /** How HQ's run stood when it was refused (`startRefusalStands`). */
+      readonly under: PutLiveStanding["kind"];
     };
 
 /** The repositories of *Already live elsewhere…*'s second answer, as the Git form reads them. */
@@ -118,7 +122,11 @@ export function usePutLiveSheet(groupId: string) {
   const orgId = useAccountOrgId();
   const git = useGitEnvironmentFormInputs(orgId, groupId);
   const standing = usePutLiveStanding(groupId);
-  const [press, setPress] = useState<PutLivePress>({ kind: "idle" });
+  const [pressed, setPress] = useState<PutLivePress>({ kind: "idle" });
+  const press: PutLivePress =
+    pressed.kind === "refused" && !startRefusalStands(pressed.under, standing)
+      ? { kind: "idle" }
+      : pressed;
   // Who production is for: never picked for the person.
   const [shape, setShape] = useState<PutLiveShapeChoice["shape"] | undefined>(undefined);
   const project = entry?.group.name ?? "The project";
@@ -283,6 +291,7 @@ export function usePutLiveSheet(groupId: string) {
             : {
                 kind: "refused",
                 reason: trouble,
+                under: standing.kind,
                 over: firstReview.owner,
                 // HQ's start reviews the release again before it creates anything: its findings
                 // stand in the sheet as the review's own would.

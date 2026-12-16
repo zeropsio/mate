@@ -13,6 +13,7 @@ import {
   firstReleaseOf,
   firstReviewWanted,
   putLiveApproves,
+  startRefusalStands,
   type FirstRelease,
   type PutLiveStanding,
 } from "../../zerops/putLive.logic.ts";
@@ -669,6 +670,13 @@ it("MN-STAGE-MAKER: A Stage set-up and Put it live name their maker as HQ's oper
     firstRelease: "clear",
   });
   expect([putLive.press, putLive.title]).toEqual([undefined, expect.stringContaining("Ada")]);
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts | ): boolean => under === standing.kind; → ): boolean => true;
+it("MN-PUT-LIVE-REFUSAL-STANDS: A start HQ refused because a colleague's run took the slot mid-press holds the sheet only while HQ's run stands as it did then; once that run stops, Put it live again is the reader's; breaks: the reader's sheet stays held by a refusal over a run that has ended", () => {
+  expect(startRefusalStands("none", { kind: "none" })).toBe(true);
+  expect(startRefusalStands("none", failed)).toBe(false);
+  expect(startRefusalStands("failed", failed)).toBe(true);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   return release.firstProduction ? "put-live" : "release"; →   return "release";
