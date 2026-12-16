@@ -75,7 +75,7 @@ export const wakeFired = (
   }
   switch (wake.kind) {
     case "watchdog":
-      return watchdogFired(b, wake.joins);
+      return watchdogFired(b, wake);
     // The agent's own turn never came: the conversation is at rest.
     case "agent-turn-due":
       return;
@@ -247,11 +247,18 @@ const startFromWake = (
   admitNext(b);
 };
 
-const watchdogFired = (b: StepBuilder, id: RunId | null): void => {
-  const run = id === null ? undefined : b.state.runs[id];
-  // Only a running run is watched: one waiting on a person is not silent, it is waiting.
-  if (run === undefined || run.state !== "running" || run.unresponsiveSince !== null) return;
-  const lastActivity = run.lastActivityAt ?? run.startedAt ?? b.now;
+const watchdogFired = (b: StepBuilder, wake: ArmedWake): void => {
+  const run = wake.joins === null ? undefined : b.state.runs[wake.joins];
+  // A running run is watched, and one whose message is on its way (its turn may never come); one
+  // waiting on a person is not silent, it is waiting.
+  if (run === undefined || (run.state !== "running" && run.state !== "sending")) return;
+  if (run.unresponsiveSince !== null) return;
+  // Silent since the last word the watchdog saw: the send, its turn's start, or what it said.
+  const lastActivity = Math.max(
+    run.lastActivityAt ?? 0,
+    run.startedAt ?? 0,
+    wake.dueAt - WATCHDOG_SILENCE_MS,
+  );
   if (b.now - lastActivity >= WATCHDOG_SILENCE_MS) {
     b.emit({ _tag: "RunUnresponsive", runId: run.id, silentSince: lastActivity });
     return;

@@ -188,7 +188,7 @@ const TABLE: ReadonlyArray<readonly [input: string, ...outcomes: ReadonlyArray<s
     "watchdog fired",
     "refused wake-not-armed",
     "refused wake-not-armed",
-    "refused wake-not-armed",
+    "stays",
     "stays",
     "refused wake-not-armed",
     "refused wake-not-armed",

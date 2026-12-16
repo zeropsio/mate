@@ -343,6 +343,8 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
       ...(run.interactionMode === "default" ? {} : { interactionMode: run.interactionMode }),
     });
     b.emit({ _tag: "RunSending", runId: run.id, sessionId: session.id, effectId: effect });
+    // A message whose turn never comes is as silent as a turn that says nothing.
+    armWatchdog(b, b.run(run.id), b.now);
     return;
   }
   // Read loosely: a record from before the rotation was kept carries none.
@@ -517,11 +519,14 @@ export const markResumed = (b: StepBuilder, run: RunRecord): void => {
   armWatchdog(b, b.run(run.id), b.now);
 };
 
-/** A run spoke again: its mark clears and, while it runs, the watchdog watches it again. */
+/**
+ * A run spoke again: its mark clears and, while it runs or its message is on its way, the watchdog
+ * watches it again.
+ */
 export const markResponsive = (b: StepBuilder, run: RunRecord): void => {
   b.emit({ _tag: "RunResponsive", runId: run.id });
   const live = b.run(run.id);
-  if (live.state === "running") armWatchdog(b, live, b.now);
+  if (live.state === "running" || live.state === "sending") armWatchdog(b, live, b.now);
 };
 
 export const markStarted = (
@@ -532,6 +537,8 @@ export const markStarted = (
   delivery: "delivered" | "steered" = "delivered",
 ): void => {
   b.emit({ _tag: "RunStarted", runId: run.id, providerTurnId, turn });
+  // The turn of a message the watchdog found stuck came after all.
+  if (run.unresponsiveSince !== null) b.emit({ _tag: "RunResponsive", runId: run.id });
   endTurnDue(b);
   spendLostWorkNote(b, run);
   const brief = b.state.brief ?? null;
