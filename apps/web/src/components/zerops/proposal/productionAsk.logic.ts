@@ -49,7 +49,7 @@ export interface ReleaseOfferLive {
   readonly gate: { readonly allowed: boolean; readonly reason?: string } | undefined;
   /** HQ's offer of the release to the viewer; `undefined` while HQ has not said. */
   readonly permission: { readonly allowed: boolean; readonly reason?: string } | undefined;
-  /** The release on its way to production now. */
+  /** The release on its way to production now: production's rollout of it (`productionRolloutOf`). */
   readonly inFlight: string | undefined;
   /** How many changes wait for production, where HQ counted them. */
   readonly waiting: number | undefined;
