@@ -137,7 +137,10 @@ function mainRunStanding(run: HqRun, mainHeads: ReadonlyMap<string, string>): Ru
 
 /**
  * One run as its tile draws it, opening only while it serves what is asked of it (`RunStanding`).
- * None where it has no address and is not on its way to one: it offers nothing to try.
+ * None where it runs and serves no address: it offers nothing to try. One zcp cannot tell of
+ * (`unknown`) keeps its tile, quiet, and opens only where it has an address: zcp reports every
+ * run so while one of its own reads fails, and a row whose tiles all left for that gap would
+ * empty and fill again with each report.
  */
 function runPart(
   run: HqRun,
@@ -145,7 +148,7 @@ function runPart(
   place: PartPlace,
 ): ChangePart | undefined {
   const host = run.address === undefined ? undefined : hostOf(run.address);
-  if (host === undefined && (mark === "running" || mark === "unknown")) return undefined;
+  if (host === undefined && mark === "running") return undefined;
   return {
     key: run.host,
     name: partName(run.part),

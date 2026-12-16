@@ -155,7 +155,13 @@ it("ZV-MATEMAIN: A Mate's own sites are its main's previews, one per part, never
   expect([
     sites?.place,
     sites?.changed.map((part) => [part.name, part.mark, part.address?.host]),
-  ]).toEqual(["main", [["api", "running", "apistage-1df2-3000.prg1.zerops.app"]]]);
+  ]).toEqual([
+    "main",
+    [
+      ["api", "running", "apistage-1df2-3000.prg1.zerops.app"],
+      ["web", "unknown", undefined],
+    ],
+  ]);
   expect(
     mateMainSites(
       runs.filter(({ slot }) => slot !== "main"),
@@ -243,4 +249,38 @@ it("ZV-ACCEPTPARTS: While an Accept's Preview build runs and HQ still offers the
   expect(accepting("passed", "preview")?.changed[1]?.address?.host).toBe(
     "adminc24-1df2.prg1.zerops.app",
   );
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | if (host === undefined && mark === "running") return undefined; → if (host === undefined && (mark === "running" || mark === "unknown")) return undefined;
+it("ZV-REPORTGAP: A merged change keeps a tile for each of its parts while zcp's runs report cannot tell how they stand, each quiet and with nothing to open, so its row never empties; breaks: every tile vanishes and comes back as a report lapses, and the card's height jumps with it", () => {
+  const merged = {
+    ...change,
+    mergedAt: "2026-12-12T18:30:00Z",
+    repos: [{ repo: "app", mergedSha: landing }],
+  };
+  const part = (name: string, gap: boolean) =>
+    decodeRun({
+      slot: "main",
+      repo: "app",
+      part: `${name}stage`,
+      host: `${name}stage`,
+      commit: gap ? null : landing,
+      ...(gap ? {} : { address: `https://${name}stage-1df2-3000.prg1.zerops.app` }),
+      state: gap ? "unknown" : "running",
+    });
+  const drawn = (gap: boolean) =>
+    changeSites(
+      ["app", "api", "web"].map((name) => part(name, gap)),
+      merged,
+    )?.changed.map((tile) => [tile.key, tile.mark, tile.address === undefined]);
+  expect(drawn(false)).toEqual([
+    ["appstage", "running", false],
+    ["apistage", "running", false],
+    ["webstage", "running", false],
+  ]);
+  expect(drawn(true)).toEqual([
+    ["appstage", "unknown", true],
+    ["apistage", "unknown", true],
+    ["webstage", "unknown", true],
+  ]);
 });
