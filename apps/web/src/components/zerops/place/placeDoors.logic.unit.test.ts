@@ -1,7 +1,7 @@
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { expect, it } from "vite-plus/test";
 
-import { placeSitesOf } from "./place/placeDoors.logic";
+import { placeSitesOf } from "./placeDoors.logic";
 
 const address = (host: string, open: boolean, frontDoor?: true): AppAddress => ({
   ...(frontDoor === undefined ? {} : { frontDoor }),
@@ -20,7 +20,7 @@ const address = (host: string, open: boolean, frontDoor?: true): AppAddress => (
 });
 
 // witness: apps/web/src/components/zerops/place/placeDoors.logic.ts | !line.addresses.some(({ open }) => open) → !line.addresses.some(({ open, frontDoor }) => open && frontDoor === true)
-it("MN-SITESDOOR: A place offers its Sites while any of its addresses answers, its front door down or unnamed included, and none while nothing answers; breaks: the Sites door vanishes while the shop restarts though its API answers", () => {
+it("PDR-SITESDOOR: A place offers its Sites while any of its addresses answers, its front door down or unnamed included, and none while nothing answers; breaks: the Sites door vanishes while the shop restarts though its API answers", () => {
   const line = (addresses: ReadonlyArray<AppAddress>) =>
     placeSitesOf(
       {
