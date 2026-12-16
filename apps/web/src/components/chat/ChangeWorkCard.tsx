@@ -55,6 +55,7 @@ import { useAskMate } from "../../zerops/useAskMate";
 import type { CrewCardActions, CrewOnCard } from "../ask/crewOnCard.logic";
 import { CrewInDraftCard } from "../ask/CrewInDraft";
 import { drawsChangeCard } from "./drawnWork";
+import { pressDraft } from "./pressDraft";
 import { useWorkChange } from "../../zerops/useAppWork";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { usePreviewStop } from "../../zerops/previewStop";
@@ -169,11 +170,11 @@ export function ChangeWorkCard({
           carried={ended?.carried === true}
           number={link.number}
           onOpen={() =>
-            openReview(
-              ended === undefined || ended.opens === link.number
-                ? targetOf(change)
-                : { kind: "change", groupId: link.appId, number: ended.opens },
-            )
+            // Carried, it leads where every press on its carrier goes (`pressDraft`); dropped, to its
+            // own sheet.
+            ended?.carried === true
+              ? pressDraft({ appId: link.appId, number: ended.opens, openReview })
+              : openReview(targetOf(change))
           }
           title={title}
           word={ended?.word ?? change.status.word}

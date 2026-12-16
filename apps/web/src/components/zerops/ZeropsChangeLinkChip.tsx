@@ -37,6 +37,8 @@ import { Dot } from "../ui/dot";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useAppsChanges, useHqAddress } from "../../zerops/projectFlows";
 import { useLinkedChange } from "../../zerops/useLinkedChange";
+import { useOpenReview } from "../../zerops/review";
+import { pressDraft } from "../chat/pressDraft";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { Text } from "~/components/ui/text";
 
@@ -65,6 +67,8 @@ export const ReplyOwnDraftsContext = createContext<ReadonlySet<string>>(new Set(
 
 export function ZeropsChangeLinkChip(props: {
   readonly href: string | undefined;
+  /** In a Mate's answer in its conversation: a press goes where every press on a Draft goes. */
+  readonly inAnswer: boolean;
   readonly words?: ReactNode;
   readonly children: ReactNode;
 }) {
@@ -82,10 +86,12 @@ export function ZeropsChangeLinkChip(props: {
 function ChangeLinkChip({
   href,
   link,
+  inAnswer,
   words,
   children,
 }: {
   readonly href: string | undefined;
+  readonly inAnswer: boolean;
   /** The change the href names (`parseChangeUrl`), read once by `ZeropsChangeLinkChip`. */
   readonly link: { readonly appId: string; readonly number: number } | null;
   /**
@@ -96,6 +102,7 @@ function ChangeLinkChip({
   readonly children: ReactNode;
 }) {
   const openInApp = useContext(AppLinkContext);
+  const openReview = useOpenReview();
   const writtenAt = useContext(ChangeChipMomentContext);
 
   // The application's open changes and its newest landed ones, held while the chip is drawn.
@@ -173,9 +180,16 @@ function ChangeLinkChip({
       : row?.words === undefined
         ? undefined
         : { word: row.words, tone: row.ink, kind };
-  const leadsAway = link !== null && foldLead(link.number, fold) !== link.number;
-  const address = (leadsAway ? holder?.url : undefined) ?? href;
-  const follow = address === undefined ? null : (openInApp?.(address) ?? null);
+  const leads = link === null ? null : foldLead(link.number, fold);
+  const address = (leads !== link?.number ? holder?.url : undefined) ?? href;
+  // In an answer, a press goes where every press on a Draft goes (`pressDraft`); elsewhere the
+  // address opens in the app.
+  const follow =
+    inAnswer && link !== null && leads !== null
+      ? () => pressDraft({ appId: link.appId, number: leads, openReview })
+      : address === undefined
+        ? null
+        : (openInApp?.(address) ?? null);
   const landedSince =
     pull?.merged === true &&
     writtenAt !== null &&

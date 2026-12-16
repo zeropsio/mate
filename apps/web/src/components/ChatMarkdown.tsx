@@ -2637,7 +2637,11 @@ const CHAT_MARKDOWN_COMPONENTS = {
       // link back unchanged for every address it cannot claim.
       return (
         <ExpressDesignLinkChip href={href} words={bareUrl === null ? children : undefined}>
-          <ZeropsChangeLinkChip href={href} words={bareUrl === null ? children : undefined}>
+          <ZeropsChangeLinkChip
+            href={href}
+            inAnswer={inAnswer}
+            words={bareUrl === null ? children : undefined}
+          >
             {!faviconHost || !resolvedHref ? (
               link
             ) : (
