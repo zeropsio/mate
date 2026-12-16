@@ -209,6 +209,7 @@ const projectWith = (
     case "UsagePauseLifted":
     case "QueueHeld":
     case "ReportsTaken":
+    case "ReportDue":
     case "ConversationArchived":
     case "ConversationUnarchived":
     case "MateAnswerHeard":

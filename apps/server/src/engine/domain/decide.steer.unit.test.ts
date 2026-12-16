@@ -132,6 +132,7 @@ it("ED102: A turn the agent starts itself joins the run whose finished work it t
       workKind: "shell",
       status,
       title: key,
+      ...(status === "completed" ? { betweenTurns: true as const } : {}),
     });
   const reported = play([
     send(),

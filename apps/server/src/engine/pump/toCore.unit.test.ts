@@ -199,3 +199,28 @@ it("PU-TAKENLATE: A message the driver took into a turn that ended before the dr
     "ended r2",
   ]);
 });
+
+// witness: apps/server/src/engine/pump/toCore.ts | ...(between ? { betweenTurns: true as const } : {}), → ...(openTurns.size === 0 ? { betweenTurns: true as const } : {}),
+it("PU-BETWEEN: The agent's own work that ends while no turn of it is open says so, and work that ends in a turn (folded into it) or a helper's own work does not; breaks: a result the open turn already took waits for a turn of its own, and the agent's next own turn joins the wrong person's run", () => {
+  const session = SessionId.make("s1");
+  const core = makeToCore({ selfTurns: true });
+  let seq = 0;
+  const step = (signal: object) => core.step({ session, seq: ++seq, ...signal } as never, 0);
+  const ends = (key: string, extra: object = {}) =>
+    step({
+      type: "work.upsert",
+      work: key,
+      origin: "t1",
+      kind: "shell",
+      status: "completed",
+      ...extra,
+    }).signals.find((each) => each.kind === "work-upserted");
+  step({ type: "turn.opened", turn: "t1", origin: "engine" });
+  for (const key of ["folded", "between", "helper-step"]) {
+    step({ type: "work.upsert", work: key, origin: "t1", kind: "shell", status: "running" });
+  }
+  expect(ends("folded")).not.toHaveProperty("betweenTurns");
+  step({ type: "turn.ended", turn: "t1", outcome: { kind: "completed" }, source: "agent" });
+  expect(ends("between")).toMatchObject({ betweenTurns: true });
+  expect(ends("helper-step", { helper: "h1" })).not.toHaveProperty("betweenTurns");
+});

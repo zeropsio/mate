@@ -8,9 +8,11 @@ import {
   itemId as deriveItemId,
   requestId as deriveRequestId,
   wakeId as deriveWakeId,
+  type ItemActor,
   type ItemBody,
   type RunEnd,
   type RunEndDetail,
+  type RunId,
   type SessionId,
   type TurnHandle,
   isCardAsk,
@@ -120,6 +122,24 @@ const routed = (b: StepBuilder, turn: TurnHandle | undefined): RunRecord | undef
     return active !== undefined && isLive(active) ? active : undefined;
   }
   return runOfTurn(b.state, turn);
+};
+
+/**
+ * The Mate's own work that finished between its agent's turns (a helper's reports to its helper)
+ * waits for a turn the agent opens itself, on an agent that opens its own; one that finished in a
+ * turn was folded into it.
+ */
+const reportIfDue = (
+  b: StepBuilder,
+  runId: RunId | null,
+  by: ItemActor,
+  status: string,
+  signal: Extract<ProviderSignal, { kind: "work-upserted" }>,
+): void => {
+  if (signal.betweenTurns !== true || runId === null || by.kind !== "mate") return;
+  if (status !== "completed" && status !== "failed") return;
+  if (b.state.session?.capabilities.selfTurns !== true) return;
+  b.emit({ _tag: "ReportDue", runId });
 };
 
 const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal): void => {
@@ -435,6 +455,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
             itemId: open.id,
             body: { ...body, endedAt: b.now },
           });
+          reportIfDue(b, open.runId, open.by, body.status, signal);
           expectAgentTurn(b);
           // The bridge's word that the work's session is closing: asked, for the reason asked;
           // else it died.
@@ -482,6 +503,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
           itemId: id,
           body: { ...body, endedAt: b.now },
         });
+        reportIfDue(b, owner.id, by, body.status, signal);
         expectAgentTurn(b);
       }
       return;

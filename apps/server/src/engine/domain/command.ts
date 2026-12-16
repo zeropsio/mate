@@ -221,6 +221,11 @@ export type ProviderSignal =
       readonly call?: string;
       /** What it said as it ended, in a line. */
       readonly report?: string;
+      /**
+       * The Mate's own work ended while no turn of its agent was open: its result waits for a turn
+       * the agent opens itself (one ended in a turn is folded into that turn).
+       */
+      readonly betweenTurns?: true;
     }
   /** A limit whose reset was unknown learned its reset time (the driver's rate-limit report). */
   | { readonly kind: "usage-reset-known"; readonly resetsAt: number }

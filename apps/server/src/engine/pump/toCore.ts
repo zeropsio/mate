@@ -455,12 +455,13 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
         }
         break;
       }
-      case "work.upsert":
+      case "work.upsert": {
+        let between = false;
         if (LIVE_WORK.has(signal.status)) liveWork.add(signal.work);
         else {
           const ended = liveWork.delete(signal.work);
-          if (ended && signal.helper === undefined && openTurns.size === 0)
-            endedBetween.push(signal.work);
+          between = ended && signal.helper === undefined && openTurns.size === 0;
+          if (between) endedBetween.push(signal.work);
           // A helper's own work reports to its helper; the agent's own wakes the agent.
           if (ended && options.selfTurns === true && signal.helper === undefined)
             reportDue = {
@@ -478,8 +479,10 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
           ...(signal.helper === undefined ? {} : { helper: signal.helper }),
           ...(signal.call === undefined ? {} : { call: signal.call }),
           ...(signal.report === undefined ? {} : { report: signal.report }),
+          ...(between ? { betweenTurns: true as const } : {}),
         });
         break;
+      }
       case "request.opened":
         if (signal.item !== undefined && items.delete(signal.item)) {
           // The question takes the place of the message that asked it: its words are the ask's,

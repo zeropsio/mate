@@ -468,13 +468,6 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         event.at,
       );
       const item = touched.items[event.itemId];
-      // The Mate's own work that finished (a helper's reports to its helper): its agent takes the
-      // result in a turn it opens itself, when it opens its own, and that turn joins this run.
-      const reported =
-        item?.by.kind === "mate" &&
-        event.body.kind === "work" &&
-        (event.body.status === "completed" || event.body.status === "failed") &&
-        state.session?.capabilities.selfTurns === true;
       return {
         ...touched,
         // A message it sent another Mate: waited on until its answer comes.
@@ -482,10 +475,6 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           ordinal: event.runId === null ? 0 : (touched.runs[event.runId]?.ordinal ?? 0),
           at: event.at,
         }),
-        reportsDue:
-          reported && event.runId !== null
-            ? [...touched.reportsDue, event.runId]
-            : touched.reportsDue,
         items: without(touched.items, event.itemId),
         // Only an item with the driver's key is kept closed; every such item has a run.
         closedItems:
@@ -840,6 +829,8 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       return { ...state, wakes: without(state.wakes, event.wakeId) };
     case "ReportsTaken":
       return { ...state, reportsDue: [] };
+    case "ReportDue":
+      return { ...state, reportsDue: [...state.reportsDue, event.runId] };
     case "HistoryImportStarted":
       return { ...state, nextRunOrdinal: Math.max(state.nextRunOrdinal, event.runs + 1) };
     // The earlier record is the projections' alone: the rules never act on it.

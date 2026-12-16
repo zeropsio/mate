@@ -1668,6 +1668,12 @@ export const QueueHeld = event("QueueHeld", { by: Schema.NullOr(Schema.Literal("
  */
 export const ReportsTaken = event("ReportsTaken", { reason: Schema.String });
 /**
+ * The Mate's own background work finished while no turn of its agent was open: the agent hands its
+ * result over in a turn of its own, which joins `runId`, the run whose turn started the work. Work
+ * that finished while a turn was open is folded into that turn and is due no turn of its own.
+ */
+export const ReportDue = event("ReportDue", { runId: RunId });
+/**
  * The conversation is given the agent it belongs to (and runs that agent's model). `keepsThread`:
  * an instance of the same driver whose sessions resume the old one's, so its thread carries over.
  * `brief`: another agent takes a started conversation over: its first session reads the record
@@ -1885,6 +1891,7 @@ const knownEvents = [
   UsagePauseLifted,
   QueueHeld,
   ReportsTaken,
+  ReportDue,
   AgentAssigned,
   ModelSwitched,
   RuntimeModeSet,
