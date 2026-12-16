@@ -550,6 +550,7 @@ export function ChangeReviewView({
       production: detail?.change.work?.reach?.production === true,
       stage: false,
       ...(sources.mainFailed === undefined ? {} : { mainFailed: sources.mainFailed }),
+      ...(sources.mainBuilding === true ? { mainBuilding: true as const } : {}),
       ...(sources.checkUsualMs === undefined ? {} : { checkUsualMs: sources.checkUsualMs }),
       ...(sources.sites === undefined ? {} : { sites: sources.sites }),
       ...(sources.productionSites === undefined
@@ -562,6 +563,7 @@ export function ChangeReviewView({
       detail?.change.repos,
       detail?.change.work?.reach?.production,
       sources.mainFailed,
+      sources.mainBuilding,
       sources.checkUsualMs,
       sources.sites,
       sources.productionSites,

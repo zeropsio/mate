@@ -1918,3 +1918,62 @@ it("WSA-STEP-TIP: Each stop's tip stands as its stop does, passed, the one the w
   // Not reached, Live says what it waits for; reached, what holds.
   expect(merged[3]?.head).not.toBe(live[3]?.head);
 });
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (process.queued === true) { → if (process.queued === false) {
+it("WSA-QUEUEDCHECK: A check whose build waits queued says what it waits for, the next release to build main after a merge or else to be built, as its one step with its clock and no meter; breaks: a check nothing builds of reads Building the Preview and Taking longer than usual for as long as main's previews build a merge", () => {
+  const checking: WorkProcess = {
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: hq("making", "checking", { tone: "busy" }),
+    at: "checking",
+    accepted: { by: dana },
+    check: [{ name: "Preview", state: "running" }],
+    checkFrom: "2026-12-06T16:20:00Z",
+    queued: true,
+  };
+  const facts = { number: 16, app: "web", production: true, checkUsualMs: 300_000 };
+  const runOf = (mainBuilding: boolean) =>
+    changeCard(checking, reader(dana), {
+      ...facts,
+      ...(mainBuilding ? { mainBuilding: true } : {}),
+    }).run;
+  const waiting = (mainBuilds: boolean) => ({
+    label: CHANGE_CARD_WORDS.checkingLabel,
+    steps: [CHANGE_CARD_WORDS.checkWaits(mainBuilds)],
+    at: 0,
+    startedAt: "2026-12-06T16:20:00Z",
+    meter: false,
+  });
+  expect([runOf(true), runOf(false)]).toEqual([waiting(true), waiting(false)]);
+  expect(CHANGE_CARD_WORDS.checkWaits(true)).not.toBe(CHANGE_CARD_WORDS.checkWaits(false));
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     ...(build?.state === "queued" ? { queued: true as const } : {}), →     ...(build !== undefined ? { queued: true as const } : {}),
+it("WSA-QUEUEDBUILD: An accepted change's check waits queued only while HQ holds its Preview build queued, and runs once zcp took it; breaks: a taken build reads as waiting, or a queued one as building", () => {
+  const build = {
+    id: "b",
+    number: 31,
+    repos: [{ repo: "shop", head: "a".repeat(40) }],
+    origin: "accept",
+    at: "2026-12-06T15:02:00Z",
+  } as const;
+  const queuedOf = (state: "queued" | "building") => {
+    const record: WorkChangeRecord = {
+      acceptedVersion: { acceptedAt: "2026-12-06T15:02:00Z" },
+      previewBuild: { ...build, state },
+    };
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 31,
+        step: hq("checked"),
+        record,
+        check: previewCheck(record.previewBuild),
+        merger: { kind: "role", words: "a merger" },
+      },
+    );
+    return process !== null && "queued" in process ? process.queued : undefined;
+  };
+  expect([queuedOf("queued"), queuedOf("building")]).toEqual([true, undefined]);
+});

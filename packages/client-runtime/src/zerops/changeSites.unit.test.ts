@@ -5,6 +5,7 @@ import { expect, it } from "vite-plus/test";
 import type { RunningLine } from "./activity/runningNow.ts";
 import {
   changeSites,
+  mainPreviewBuilds,
   mateMainSites,
   partBuilds,
   placeLead,
@@ -286,6 +287,22 @@ it("ZV-MATEMAINHEAD: A Mate's main's preview opens only while it runs main's hea
     ["running", true],
     ["failed", false],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts |     builds: behind || run.state === "building", →     builds: run.state === "building",
+it("ZV-MAINBUILDS: A Mate's main's previews build main while one builds or still runs an older main than main's head, as its tile's building mark says, and not while each runs main's head, failed, or only another slot builds; breaks: a Draft's queued check says it waits for its turn while main's preview is about to build the merge", () => {
+  const heads = new Map([["app", later]]);
+  const asDev = { ...mainRun(later, "building"), slot: "dev" as const };
+  expect(
+    [
+      [mainRun(later, "building")],
+      [mainRun(older, "running")],
+      [mainRun(older, "asleep")],
+      [mainRun(later, "running")],
+      [mainRun(older, "failed")],
+      [asDev],
+    ].map((one) => mainPreviewBuilds(one, heads)),
+  ).toEqual([true, true, true, false, false, false]);
 });
 
 /** A monorepo's Draft #24: one dev copy runs its web part, and its Accept builds a preview of every part. */

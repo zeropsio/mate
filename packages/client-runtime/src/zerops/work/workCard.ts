@@ -912,14 +912,22 @@ export function openedPullRequest(
     : { number: pullRequest.number };
 }
 
-/** The check that runs: its build's start, and whose main moved where HQ checks it again. */
-function runningCheck(change: WorkChangeRecord): { checkFrom?: string; mainMoved?: string } {
+/**
+ * The check that runs: its build's start, whose main moved where HQ checks it again, and whether its
+ * build still waits queued.
+ */
+function runningCheck(change: WorkChangeRecord): {
+  checkFrom?: string;
+  mainMoved?: string;
+  queued?: true;
+} {
   const build = change.previewBuild;
   const moved = change.standing?.change;
   return {
     ...(build !== undefined && (build.state === "queued" || build.state === "building")
       ? { checkFrom: build.at }
       : {}),
+    ...(build?.state === "queued" ? { queued: true as const } : {}),
     ...(moved?.kind === "rebuilding" && moved.repo !== undefined ? { mainMoved: moved.repo } : {}),
   };
 }

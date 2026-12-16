@@ -222,6 +222,8 @@ type WorkMoment =
       readonly checkFrom?: string | undefined;
       /** HQ checks it again because this repository's main moved under its check. */
       readonly mainMoved?: string | undefined;
+      /** Its build waits queued at HQ: no Mate took it yet, so nothing of it builds. */
+      readonly queued?: true | undefined;
       /** HQ offers the reader Stop on its open build: the running check offers it, quiet. */
       readonly mayStop?: true | undefined;
       readonly hold?: ProcessHold | undefined;

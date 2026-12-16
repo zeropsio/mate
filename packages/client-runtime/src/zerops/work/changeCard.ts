@@ -178,6 +178,8 @@ export interface ChangeCardFacts {
   readonly checkUsualMs?: number | undefined;
   /** Its Mate's main's previews that did not build (`mainPreviewFailed`); none while all built. */
   readonly mainFailed?: MainPreviewFailure | undefined;
+  /** One of its Mate's main's previews builds main now (`mainPreviewBuilding`). */
+  readonly mainBuilding?: true | undefined;
   /** Where it runs, part by part (`changeSitesOf`); none before its record and runs are read. */
   readonly sites?: ChangeSites | undefined;
   /** Production's doors (`productionSitesOf`), where it runs once released; none before read. */
@@ -224,6 +226,14 @@ export const CHANGE_CARD_WORDS = {
         ? `Building the ${PLACE_WORDS.preview}`
         : `Checking again: other work reached ${mainMoved}`
       : `${mainMoved === undefined ? "Building" : "Checking again ·"} ${part} · ${String(index + 1)} of ${String(total)}`,
+  /**
+   * Its build waits queued, nothing of it built yet: for the next release (main's previews) to
+   * build main before it (zcp takes a build after a merge only then), else to be taken.
+   */
+  checkWaits: (mainBuilds: boolean) =>
+    mainBuilds
+      ? `Waits for ${LINK_WORDS.next} to build`
+      : `Waits to build the ${PLACE_WORDS.preview}`,
   changing: (mate: string) => ({ line: `${mate} is changing it.`, word: `${mate} is changing it` }),
   /** Its copy's conversation goes on: true without claiming the change. */
   waitsWhile: (mate: string) => ({
@@ -694,6 +704,25 @@ export function changeCard(
           return process.hold.failed
             ? failedModel(own, process.hold, reader, mate, process.changing === true)
             : holdModel(base, process.hold, reader);
+        // Its clock runs from the build that runs: a recheck's began long after its Accept.
+        const from = process.checkFrom ?? process.accepted.at;
+        // Queued, nothing of it builds: it says what it waits for, with no usual time to overrun.
+        if (process.queued === true) {
+          const waits = CHANGE_CARD_WORDS.checkWaits(facts.mainBuilding === true);
+          return own(
+            { word: { said: waits } },
+            {
+              run: {
+                label: CHANGE_CARD_WORDS.checkingLabel,
+                steps: [waits],
+                at: 0,
+                ...(from === undefined ? {} : { startedAt: from }),
+                meter: false,
+              },
+              stoppable: true,
+            },
+          );
+        }
         const total = process.check.length;
         const running = process.check.findIndex((part) => part.state !== "done");
         const steps = process.check.map((part, index) =>
@@ -701,8 +730,6 @@ export function changeCard(
         );
         const index = running === -1 ? Math.max(0, total - 1) : running;
         const step = steps[index];
-        // Its clock runs from the build that runs: a recheck's began long after its Accept.
-        const from = process.checkFrom ?? process.accepted.at;
         // Its progress says it on the card; its folded row says the step it is on.
         return own(step === undefined ? {} : { word: { said: step } }, {
           run: {

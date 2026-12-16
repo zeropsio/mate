@@ -143,6 +143,8 @@ export interface RunStanding {
   readonly words?: string;
   /** Not while it builds, did not build, or still runs an older main. */
   readonly serves: boolean;
+  /** It builds what is asked of it: a build, or still on an older main (the building mark). */
+  readonly builds: boolean;
 }
 
 /** How a run stands; one still on an older main (`olderMain`) is building what is asked of it. */
@@ -150,7 +152,11 @@ function runStanding(run: HqRun, olderMain: boolean): RunStanding {
   const behind = run.state !== "failed" && olderMain;
   // Building, not built, or an older main: what it serves is not what is asked of it.
   const serves = !behind && run.state !== "building" && run.state !== "failed";
-  return { ...MARK[behind ? "building" : run.state], serves };
+  return {
+    ...MARK[behind ? "building" : run.state],
+    serves,
+    builds: behind || run.state === "building",
+  };
 }
 
 /**
@@ -169,6 +175,19 @@ function mainRunStanding(run: HqRun, mainHeads: ReadonlyMap<string, string>): Ru
 export type AwaitsAddress = (host: string) => boolean;
 
 const AWAITS_NONE: AwaitsAddress = () => false;
+
+/**
+ * Whether one of a Mate's main's previews builds main now, as its tile's building mark says
+ * (`mainRunStanding`): a build, or one still on an older main than main's head, which zcp builds.
+ * After a merge, a Preview build waits queued until they run the moved main (zcp B1).
+ */
+export function mainPreviewBuilds(
+  runs: ReadonlyArray<HqRun> | undefined,
+  /** Each repository's `main` head as HQ records it, by the repository's name. */
+  mainHeads: ReadonlyMap<string, string>,
+): boolean {
+  return (runs ?? []).some((run) => run.slot === "main" && mainRunStanding(run, mainHeads).builds);
+}
 
 /**
  * One run as its tile draws it, opening only while it serves what is asked of it (`RunStanding`).

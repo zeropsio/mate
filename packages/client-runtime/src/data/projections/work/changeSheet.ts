@@ -49,7 +49,7 @@ import { hqAppsScope } from "../../families/hqNavigation.ts";
 import type { ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { hqAppDetail } from "../hqAppDetail.ts";
-import { mainPreviewFailed, mateRow } from "../mate/index.ts";
+import { mainPreviewBuilding, mainPreviewFailed, mateRow } from "../mate/index.ts";
 import { projectPlacesOf } from "../project/places.ts";
 import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople } from "../zeropsPeople.ts";
@@ -86,6 +86,8 @@ export interface ChangeSheetSources {
   readonly atWork: DraftWork | null;
   /** Its Mate's main's previews that did not build (`mainPreviewFailed`). */
   readonly mainFailed: MainPreviewFailure | undefined;
+  /** One of its Mate's main's previews builds main now (`mainPreviewBuilding`). */
+  readonly mainBuilding?: boolean | undefined;
   /** Where it runs, part by part (`changeSitesOf`), as its card lists it. */
   readonly sites: ChangeSites | undefined;
   /** Production's doors, where it runs once released (`productionSitesOf`), as its card lists them. */
@@ -382,6 +384,7 @@ export function changeSheetSourcesOf(
     atWork: draftAtWork({ number }, mateTurnsAtWork(read, { orgId, appId, mateProjectId })),
     ...(crew === undefined ? {} : { crew }),
     mainFailed: read.derived(mainPreviewFailed, mateProjectId),
+    mainBuilding: read.derived(mainPreviewBuilding, { orgId, appId, mateProjectId }),
     ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
     pausedRepos: (detail.repos ?? []).flatMap((repo) =>
       mirrorDivergedSince(repo) === undefined ? [] : [repo.name],
