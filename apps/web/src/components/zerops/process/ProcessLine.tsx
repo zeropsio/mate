@@ -556,7 +556,6 @@ function LineStep({
           </span>
           {item.meter === undefined &&
           item.figure === undefined &&
-          item.parts === undefined &&
           item.since === undefined &&
           quiet === undefined &&
           item.time === undefined ? null : (
