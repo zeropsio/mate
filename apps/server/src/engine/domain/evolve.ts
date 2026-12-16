@@ -355,6 +355,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           sessionId: null,
           admittedAt: null,
           awaitsMessage: false,
+          ...(event.resentAfter === undefined ? {} : { resentAfter: event.resentAfter }),
         }),
       );
     case "RunTakenUp":

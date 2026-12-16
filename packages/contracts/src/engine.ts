@@ -1521,7 +1521,15 @@ export const RunNotContinued = event("RunNotContinued", { runId: RunId, reason: 
  * A run goes back to the head of the queue before its message reached the agent: a restart cut
  * its send before it started, or the agent opened a turn of its own while the run was prepared.
  */
-export const RunRequeued = event("RunRequeued", { runId: RunId, reason: Schema.String });
+export const RunRequeued = event("RunRequeued", {
+  runId: RunId,
+  reason: Schema.String,
+  /**
+   * What cut a send that may have reached the agent: each later send of the message says it is
+   * sent again after it.
+   */
+  resentAfter: Schema.optionalKey(Schema.String),
+});
 /**
  * The agent worked in the engine's own compaction (Claude took a message steered too late into the
  * turn before, or a background job's notice, into the `/compact` turn): the run is a turn of the

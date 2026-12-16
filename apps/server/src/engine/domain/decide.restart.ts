@@ -124,7 +124,7 @@ export const recovered = (
         // A send cut mid-flight may or may not have arrived: its own words go again, marked.
         text:
           run.state === "sending"
-            ? resentText(toldOf(run))
+            ? resentText(toldOf(run), "a server restart")
             : continueText(
                 run.lastSaid?.kind === "answer" && lastWords?.runId === run.id
                   ? { lastSaid: { kind: "answer", tail: lastWords.tail } }

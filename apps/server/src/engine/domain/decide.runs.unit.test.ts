@@ -605,7 +605,7 @@ it("ED40: A run's end says why it broke off: a prompt that outgrew the context r
   expect(finished.events.find((e) => e._tag === "RunEnded")).not.toHaveProperty("detail");
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | const refused = told.refusedWith(withLostWorkNote(b, run), run); → const refused = withLostWorkNote(b, run);
+// witness: apps/server/src/engine/domain/decide.runs.ts | const refused = told.refusedWith(words, run); → const refused = words;
 it("ED185: The gate's words on a call its driver refused without them reach the agent once, in front of the next run's whole message, messages folded into it included, on each send of that run and on no later run's; breaks: an agent whose calls are refused wordlessly retries them blind, or hears an old refusal again with every message", () => {
   const block =
     "<zerops-refused>\nCalls of yours refused since your last message, and why:\n- Bash: no\n</zerops-refused>\n\ngo";

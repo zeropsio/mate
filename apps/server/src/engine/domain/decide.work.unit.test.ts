@@ -486,7 +486,7 @@ it("ED-FILEDASK: An ask from the agent's own turn filed under a run that has end
 });
 
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (run !== undefined && filedBeside(run, signal.turn)) { → if (run !== undefined && filedBeside(run, signal.turn) && !isLive(run)) {
-it("ED-LIMITBESIDE: A usage limit that parks a turn filed beside a run's own (the agent's, opened as the run's message was on its way) ends no run: the session closes and the message goes back to the head of the queue, sent on the next session with its own words; breaks: the person's message ends as limited without ever running, the closed session loses it, and the resume only says to continue", () => {
+it("ED-LIMITBESIDE: A usage limit that parks a turn filed beside a run's own (the agent's, opened as the run's message was on its way) ends no run: the session closes and the message goes back to the head of the queue, sent on the next session with its own words, marked as sent again since it may have reached the agent; breaks: the person's message ends as limited without ever running, the closed session loses it, and the resume only says to continue", () => {
   const limit = signal({
     kind: "usage-limit",
     turn: "x1" as TurnHandle,
@@ -513,7 +513,14 @@ it("ED-LIMITBESIDE: A usage limit that parks a turn filed beside a run's own (th
     );
     expect(state.runs[r(2)]).toMatchObject({ state: "sending", end: null });
     expect(log.filter((e) => e._tag === "RunEnded").map((e) => e.runId)).toEqual([r(1)]);
-    expect(effects).toMatchObject([{ kind: "provider.send", payload: { text: "next" } }]);
+    expect(effects).toMatchObject([
+      {
+        kind: "provider.send",
+        payload: {
+          text: "(Sent again after a usage limit closed the session; it may have reached you already.)\n\nnext",
+        },
+      },
+    ]);
   }
 });
 

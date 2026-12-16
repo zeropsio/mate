@@ -78,9 +78,9 @@ export const continueText = (run: Pick<RunRecord, "lastSaid">): string => {
   }
 };
 
-/** A message a restart cut mid-send goes again in its own words, marked so the agent knows. */
-export const resentText = (text: string): string =>
-  `(Sent again after a server restart; it may have reached you already.)\n\n${text}`;
+/** A message cut mid-send (by `after`) goes again in its own words, marked so the agent knows. */
+export const resentText = (text: string, after: string): string =>
+  `(Sent again after ${after}; it may have reached you already.)\n\n${text}`;
 
 /** What a run's end carries beyond its kind: its cost, its context, why it broke off. */
 export type EndFacts = Pick<
@@ -329,7 +329,9 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
   if (closeFor !== null) return closeSession(b, closeFor);
   if (session !== null) {
     const selection = selectionOf(b.state);
-    const refused = told.refusedWith(withLostWorkNote(b, run), run);
+    const said = withLostWorkNote(b, run);
+    const words = run.resentAfter === undefined ? said : resentText(said, run.resentAfter);
+    const refused = told.refusedWith(words, run);
     const text = withBrief(b, run, told.whereWith(refused, run, chapterTask(b.state, run)));
     const effect = b.effect("provider.send", run.id, run.sendAttempts + 1, run.id, {
       runId: run.id,

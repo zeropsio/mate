@@ -95,6 +95,8 @@ export interface RunRecord {
   readonly sessionOpenAttempts: number;
   /** Sends asked for this run: a run requeued before its send started sends again. */
   readonly sendAttempts: number;
+  /** What cut a send of its message that may have reached the agent (`RunRequeued`). */
+  readonly resentAfter?: string;
   /** Its admission (`run.prepare`): none asked, asked, or settled — the send waits on it. */
   readonly prepare: "none" | "asked" | "done";
   /** The agent instance its latest admission ask was for: an admission holds for that one only. */

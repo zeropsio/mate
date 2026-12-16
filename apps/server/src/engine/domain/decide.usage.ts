@@ -48,7 +48,12 @@ export const limitBeside = (b: StepBuilder, parks: boolean): void => {
       outcome: { kind: "cut", reason },
     });
   }
-  b.emit({ _tag: "RunRequeued", runId: sending.id, reason });
+  b.emit({
+    _tag: "RunRequeued",
+    runId: sending.id,
+    reason,
+    resentAfter: "a usage limit closed the session",
+  });
   closeSession(b, "usage-limit");
   admitNext(b);
 };
