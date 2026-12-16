@@ -890,7 +890,9 @@ function ProjectCard<T>({
             {production !== undefined && productionRows.own ? (
               <CardPlace groupId={group.groupId} line={production} onVault={props.openPlaceVault} />
             ) : null}
-            {productionRows.slot ? <ProductionRow density="card" slot={slot} /> : null}
+            {productionRows.slot ? (
+              <ProductionRow beside={productionRows.own} density="card" slot={slot} />
+            ) : null}
             {lines
               .filter((line) => line.kind === "stage")
               .map((line) =>

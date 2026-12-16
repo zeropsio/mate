@@ -386,6 +386,7 @@ function Composed({
       ) : null}
       {rows.slot && !offerAtLine ? (
         <ProductionRowView
+          beside={rows.own}
           density={page ? "page" : "card"}
           onContinue={noop}
           onOpen={noop}

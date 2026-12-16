@@ -36,15 +36,19 @@ import { ALREADY_LIVE_ELSEWHERE } from "./PutLiveSheet";
 export function ProductionRow({
   slot,
   density,
+  beside,
   onElsewhere,
 }: {
   readonly slot: ReturnType<typeof useProductionSlot>;
   readonly density: ProductionRowDensity;
+  /** It stands beside production's own line (`productionRowsOf`): it names the run. */
+  readonly beside: boolean;
   /** Opens *Already live elsewhere…*, where the reader may say so. */
   readonly onElsewhere?: (() => void) | undefined;
 }) {
   return (
     <ProductionRowView
+      beside={beside}
       density={density}
       onContinue={slot.onContinue}
       onElsewhere={onElsewhere}
@@ -65,6 +69,7 @@ export type ProductionRowDensity = "card" | "page";
 export function ProductionRowView({
   slot,
   density,
+  beside = false,
   onOpen,
   onReview,
   onContinue,
@@ -72,6 +77,11 @@ export function ProductionRowView({
 }: {
   readonly slot: ProductionSlot;
   readonly density: ProductionRowDensity;
+  /**
+   * It stands beside production's own line, which names Production: the row names the run, Put it
+   * live, on both doors, so two rows never read as two productions.
+   */
+  readonly beside?: boolean;
   /** Opens the sheet: Put it live, again, or the run in it. */
   readonly onOpen: () => void;
   readonly onReview: (from: HTMLElement) => void;
@@ -123,9 +133,9 @@ export function ProductionRowView({
     <>
       {/* A dot's width: the spinner overhangs it, so the words stand on one edge in every state. */}
       <span className="flex w-2 shrink-0 items-center justify-center">{view.mark}</span>
-      {page ? (
+      {page || beside ? (
         <span className="shrink-0 font-medium text-foreground" data-zerops-place-name="">
-          Production
+          {beside ? WORDS.putLive : "Production"}
         </span>
       ) : null}
       <span

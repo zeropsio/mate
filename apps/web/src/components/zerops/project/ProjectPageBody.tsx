@@ -450,7 +450,7 @@ function ProjectPlaces<T>({
    * production outside Mate, that production's own line (`productionRowsOf`), Put it live at its
    * end where HQ allows it.
    */
-  const productionRow = (key: string) => {
+  const productionRow = (key: string, beside: boolean) => {
     const outside = entry.flow.production.kind === "outside";
     const rows = productionRowsOf(productionSlot.slot, outside);
     const offerAtLine = outside && productionSlot.slot.kind === "offer";
@@ -483,6 +483,7 @@ function ProjectPlaces<T>({
         ) : null}
         {rows.slot && !offerAtLine ? (
           <ProductionRow
+            beside={beside || rows.own}
             density="page"
             onElsewhere={
               facts.outside?.editable === true ? () => openLiveElsewhere(groupId) : undefined
@@ -498,14 +499,14 @@ function ProjectPlaces<T>({
     if (tier !== "production") return ownPlaceCard(slot);
     // A Put it live under way or at its review is production's one row, whatever stands; one that
     // stopped after production was placed stands beside production's own row.
-    if (slot.kind === "slot") return productionRow("production");
+    if (slot.kind === "slot") return productionRow("production", false);
     const rows = productionRowsOf(productionSlot.slot, true);
-    if (!rows.own) return productionRow(slot.id);
+    if (!rows.own) return productionRow(slot.id, false);
     if (!rows.slot) return ownPlaceCard(slot);
     return (
       <Fragment key={slot.id}>
         {ownPlaceCard(slot)}
-        {productionRow(`${slot.id}:put-live`)}
+        {productionRow(`${slot.id}:put-live`, true)}
       </Fragment>
     );
   };
