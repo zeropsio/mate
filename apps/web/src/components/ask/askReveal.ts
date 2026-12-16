@@ -118,6 +118,8 @@ export function useAskReveal(
   const onLoadEarlier = earlier?.onLoadEarlier;
   useEffect(() => {
     if (target === null || !shown) return;
+    // A reveal settled or replaced since this list last drew (the person went on) is not this one.
+    if (useReveal.getState().target !== target) return;
     if (target.conversation !== undefined && (target.conversation !== conversation || !placed))
       return;
     const before = held.current;
