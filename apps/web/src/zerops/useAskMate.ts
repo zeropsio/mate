@@ -32,7 +32,7 @@
  * conversation it hands over to. Only an ask that names no Mate goes to the
  * projects screen.
  */
-import type { EnvironmentId, MessageAbout, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import {
   leaseOfRepository,
   resolvePrimaryConversation,
@@ -47,7 +47,11 @@ import { useCallback } from "react";
 import { newCommandId, newMessageId } from "../lib/utils";
 import { useThreadShells } from "../state/entities";
 import { buildThreadRouteParams } from "../threadRoutes";
-import { useComposerDraftStore, type ComposerSendIds } from "../composerDraftStore";
+import {
+  useComposerDraftStore,
+  type ComposerAimAbout,
+  type ComposerSendIds,
+} from "../composerDraftStore";
 import { useOpenMate } from "./useOpenMate";
 import { useZeropsDetailCandidates } from "./useZeropsCandidates";
 
@@ -79,7 +83,7 @@ export type AskMate = (
      * (the draft store's `aimComposer`), beside the words when there are any. Either way the turn names the Draft
      * from its start.
      */
-    readonly about?: MessageAbout | undefined;
+    readonly about?: ComposerAimAbout | undefined;
     /**
      * The Draft it is about failed its check, for these words of why: in place of `ask`, the
      * composer is given the request to fix it ("Ask <Mate> to fix it").
@@ -175,7 +179,7 @@ function askIn(
   ask: string,
   send: boolean,
   ids: ComposerSendIds | undefined,
-  about: MessageAbout | undefined,
+  about: ComposerAimAbout | undefined,
 ): void {
   const drafts = useComposerDraftStore.getState();
   if (!send) {

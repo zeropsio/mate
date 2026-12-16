@@ -3416,11 +3416,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
                 {isComposerCollapsedMobile || isComposerApprovalState ? null : (
                   <ComposerAim
-                    draft={
-                      composerDraft.aim?.appId === undefined
-                        ? undefined
-                        : { appId: composerDraft.aim.appId, number: composerDraft.aim.number }
-                    }
+                    draft={composerDraft.aim}
                     onClear={() => clearComposerAim(composerDraftTarget)}
                   />
                 )}

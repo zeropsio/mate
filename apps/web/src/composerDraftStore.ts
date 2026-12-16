@@ -451,10 +451,14 @@ export interface ComposerSendIds {
   readonly continues?: string;
 }
 
-/** What a surface asked the composer to send: its words, and its ids when it carries some. */
-/** What a composer is aimed at: what its next send goes about (`ComposerSendIds.about`). */
-type ComposerAimAbout = NonNullable<ComposerSendIds["about"]>;
+/**
+ * What a composer is aimed at: the Draft its next send goes about (`ComposerSendIds.about`), by
+ * its application and its number there. The page that aims it shows the Draft, so it always
+ * knows the application; only the wire leaves it optional (`MessageAbout`).
+ */
+export type ComposerAimAbout = NonNullable<ComposerSendIds["about"]> & { readonly appId: string };
 
+/** What a surface asked the composer to send: its words, and its ids when it carries some. */
 interface ComposerSendRequest {
   readonly prompt: string;
   readonly ids?: ComposerSendIds | undefined;
