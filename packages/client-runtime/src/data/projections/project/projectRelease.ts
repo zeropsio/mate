@@ -23,6 +23,8 @@ export interface ProjectReleaseRead {
   readonly refused: boolean;
   /** HQ's gate says the application has no production yet (`first-setup`): Put it live makes it. */
   readonly firstProduction: boolean;
+  /** HQ's Put it live verdict lets the reader start it now (navigation's `putLive`). */
+  readonly putLive: boolean;
   /** How many changes the next release carries (HQ's `summary.changeCount`). */
   readonly count: number;
   /** The release on its way to production, by its tag. */
@@ -64,6 +66,7 @@ const UNREAD: ProjectReleaseRead = {
   offered: false,
   refused: false,
   firstProduction: false,
+  putLive: false,
   count: 0,
   inFlight: null,
   suggestion: null,
@@ -104,6 +107,7 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     offered: offer.gate.allow && offer.inFlight === null,
     refused: !offer.gate.allow,
     firstProduction: !offer.gate.allow && offer.gate.code === "first-setup",
+    putLive: app.value.putLive?.allow === true,
     count: offer.summary.changeCount,
     inFlight: offer.inFlight,
     suggestion: offer.suggestion,
@@ -160,12 +164,16 @@ export interface ReleaseWaits {
 
 /**
  * The release that waits in an application, or none: the next release the reader may make now,
- * and merged changes that wait for its first production, a waiting release like any other. Either
- * goes while one is on its way (a release, or the Put it live that makes production).
+ * and merged changes that wait for its first production where HQ lets the reader put it live, a
+ * waiting release like any other. Either goes while one is on its way (a release, or the Put it
+ * live that makes production).
  */
 export function releaseWaitsOf(release: ProjectReleaseRead): ReleaseWaits | undefined {
   if (release.offered) return { count: release.count };
-  return release.firstProduction && release.putLiveBy === null && release.count > 0
+  return release.firstProduction &&
+    release.putLive &&
+    release.putLiveBy === null &&
+    release.count > 0
     ? { count: release.count, first: true }
     : undefined;
 }

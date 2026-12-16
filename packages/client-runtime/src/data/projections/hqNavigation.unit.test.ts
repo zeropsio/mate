@@ -749,9 +749,12 @@ it("PJ370: A Put it live that runs names its maker as the one releasing to every
   ).toBeNull();
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |   return release.firstProduction && release.putLiveBy === null && release.count > 0 →   return release.firstProduction && release.putLiveBy === null && release.count > 1
-it("PJ-FIRST-RELEASE-WAITS: A merged change waiting for the project's first production is a waiting release, said as one for its first production, and nothing waits before anything is merged; breaks: the menu says nothing while a merged change waits for the first production", () => {
-  const waitsWith = (changeCount: number) => {
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |     release.putLive && →     true &&
+it("PJ-FIRST-RELEASE-WAITS: A merged change waiting for the project's first production is a waiting release, said as one for its first production, to a reader HQ lets put it live; nothing waits before anything is merged, nor for a reader HQ refuses; breaks: the menu says nothing while a merged change waits for the first production, or tells a reader a release waits that HQ will not let them make", () => {
+  const waitsWith = (
+    changeCount: number,
+    putLive: { allow: boolean; reason?: string; code?: string },
+  ) => {
     const app = hqAppFamily.hq!.decode(
       {
         id: "shop",
@@ -769,6 +772,7 @@ it("PJ-FIRST-RELEASE-WAITS: A merged change waiting for the project's first prod
           },
           inFlight: null,
         },
+        putLive,
       },
       "app:shop",
     )!;
@@ -785,6 +789,12 @@ it("PJ-FIRST-RELEASE-WAITS: A merged change waiting for the project's first prod
     ]);
     return releaseWaits.derive(readsOfState(state), ORG);
   };
-  expect(waitsWith(1)).toEqual([["shop", { count: 1, first: true }]]);
-  expect(waitsWith(0)).toEqual([]);
+  expect(waitsWith(1, { allow: true })).toEqual([["shop", { count: 1, first: true }]]);
+  expect(waitsWith(0, { allow: true })).toEqual([]);
+  const refused = {
+    allow: false,
+    reason: "Only the people who may merge this project's changes put it live.",
+    code: "not_app_merger",
+  };
+  expect(waitsWith(1, refused)).toEqual([]);
 });
