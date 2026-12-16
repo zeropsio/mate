@@ -8,6 +8,7 @@ import {
   mergedRepair,
   noticeChanges,
   noticeWithChange,
+  steeredIntoCompaction,
   wokenByNotice,
   wokenByTask,
 } from "./mate-notice.fixtures";
@@ -36,5 +37,7 @@ export default defineFlow(states, {
     "N-woke-task-ended": wokenByTask(false),
     "N-limit-continued": continuedAfterLimit(false),
     "N-limit-continued-on-another": continuedAfterLimit(true),
+    "N-steer-compact-working": steeredIntoCompaction(true),
+    "N-steer-compact-ended": steeredIntoCompaction(false),
   },
 });

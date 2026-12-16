@@ -15,8 +15,10 @@ import {
   engineRunCardsOfRecords,
   engineShellThreadOfRecords,
   engineThreadOfRecords,
+  markerItem,
   noteItem,
   personItem,
+  thoughtItem,
   workItem,
   type EngineRecords,
 } from "@t3tools/client-runtime/data/fixtures";
@@ -611,6 +613,272 @@ export function continuedAfterLimit(onAnother: boolean) {
       routeThreadKey: conversationId,
       isWorking: true,
       activeTurnStartedAt: new Date(s(0)).toISOString(),
+      latestTurn: shell?.latestTurn ?? null,
+      runningTurnId: shell?.session?.activeTurnId ?? null,
+      givenRunCards: engineRunCardsOfRecords(key, records),
+    },
+  };
+}
+
+/**
+ * Claude's turn ends 0.7 s after the person steered a message into it, before reading it; the
+ * engine's `/compact` joins that turn, and Claude takes the message (and a background job's notice)
+ * into it and works there, so the compaction is the Mate's turn (`RunTakenUp`). A background job
+ * of the ended turn still runs, as does one its helper started; `live`: the compaction's turn still
+ * works, else it ended with an answer and nothing works.
+ */
+export function steeredIntoCompaction(live: boolean) {
+  const conversationId = "design-late-steer";
+  const key = { environmentId, conversationId } as never;
+  const r = (n: number) => `${conversationId}/r/${n}`;
+  const s = (sec: number) => Date.parse(minutesAgo(12)) + sec * 1000;
+  let seq = 0;
+  const at = <T extends { readonly seq: number; readonly at: number }>(item: T, sec: number): T => {
+    seq += 1;
+    return { ...item, seq, rev: seq, at: s(sec) };
+  };
+  const ended = s(653);
+  const records = {
+    runs: [
+      engineRun(conversationId, 1, {
+        queuedAt: s(0),
+        admittedAt: s(0),
+        startedAt: s(0),
+        endedAt: s(40),
+        summary: { items: 3, calls: {}, answerItemId: `${r(1)}/i/3`, lastItemSeq: 3 },
+      } as never),
+      engineRun(conversationId, 2, {
+        trigger: { kind: "wake", cause: "self", wakeId: null, wokenBy: ["job-suite"] },
+        joins: r(1),
+        queuedAt: s(60),
+        admittedAt: s(60),
+        startedAt: s(60),
+        endedAt: ended,
+        summary: { items: 9, calls: { command: 2 }, answerItemId: `${r(2)}/i/8`, lastItemSeq: 12 },
+      } as never),
+      engineRun(conversationId, 3, {
+        trigger: { kind: "wake", cause: "compaction", wakeId: null },
+        joins: r(2),
+        ...(live ? { state: "running", end: null, endSource: null, endedAt: null } : {}),
+        queuedAt: ended,
+        admittedAt: ended,
+        startedAt: ended + 1_200,
+        ...(live ? {} : { endedAt: s(700) }),
+        summary: {
+          items: 5,
+          calls: { command: 2 },
+          answerItemId: live ? null : `${r(3)}/i/4`,
+          lastItemSeq: 19,
+        },
+      } as never),
+    ],
+    items: [
+      at(
+        personItem(r(1), 1, "Rebuild the website and the landing pages, then lint and test them."),
+        0,
+      ),
+      at(
+        callItem(r(1), 20, {
+          words: "Run the unit suite",
+          tool: { name: "Bash" },
+          shows: {
+            toolName: "Bash",
+            input: {
+              command: "vp test run",
+              description: "Run the unit suite",
+              run_in_background: true,
+            },
+            rawOutput: { content: "Command running in background with ID: job-suite" },
+          },
+          endedAt: s(4),
+        } as never),
+        4,
+      ),
+      at(
+        workItem(r(1), 2, {
+          work: "job-suite",
+          call: `${r(1)}/i/20`,
+          workKind: "shell",
+          status: "completed",
+          title: "Run the unit suite",
+          endedAt: s(59),
+        } as never),
+        5,
+      ),
+      at(
+        noteItem(
+          r(1),
+          3,
+          "The unit suite is running in the background; I'll read it when it ends.",
+        ),
+        40,
+      ),
+      at(callItem(r(2), 1, { words: "Read the unit suite's output", endedAt: s(70) } as never), 65),
+      at(
+        callItem(r(2), 20, {
+          words: "Build the website and landing pages, test and lint",
+          tool: { name: "Bash" },
+          shows: {
+            toolName: "Bash",
+            input: {
+              command: "vp run build && vp check",
+              description: "Build the website and landing pages, test and lint",
+              run_in_background: true,
+            },
+            rawOutput: { content: "Command running in background with ID: job-build" },
+          },
+          endedAt: s(149),
+        } as never),
+        149,
+      ),
+      at(
+        workItem(r(2), 2, {
+          work: "job-build",
+          call: `${r(2)}/i/20`,
+          workKind: "shell",
+          status: "running",
+          title: "Build the website and landing pages, test and lint",
+        } as never),
+        150,
+      ),
+      at(
+        workItem(r(2), 3, {
+          work: "job-fix",
+          workKind: "helper",
+          status: "running",
+          title: "Fix the landing page's broken links",
+        } as never),
+        200,
+      ),
+      at(
+        callItem(r(2), 4, {
+          words: "Edited src/pages/pricing.tsx",
+          step: "edit",
+          endedAt: s(260),
+        } as never),
+        255,
+      ),
+      at(
+        callItem(r(2), 21, {
+          words: "Lint the site",
+          tool: { name: "Bash" },
+          shows: {
+            toolName: "Bash",
+            input: { command: "vp lint", description: "Lint the site", run_in_background: true },
+            rawOutput: { content: "Command running in background with ID: job-lint" },
+          },
+          endedAt: s(399),
+        } as never),
+        399,
+      ),
+      at(
+        workItem(r(2), 5, {
+          work: "job-lint",
+          call: `${r(2)}/i/21`,
+          workKind: "shell",
+          status: "completed",
+          title: "Lint the site",
+          endedAt: s(420),
+        } as never),
+        400,
+      ),
+      at(
+        {
+          ...workItem(r(2), 6, {
+            work: "job-typecheck",
+            workKind: "shell",
+            status: "running",
+            title: "Type-check the landing pages",
+          } as never),
+          by: { kind: "helper", helperId: "job-fix" },
+        } as never,
+        630,
+      ),
+      at(
+        callItem(r(2), 7, { words: "Ran the pricing page's tests", endedAt: s(600) } as never),
+        560,
+      ),
+      at(
+        noteItem(r(2), 8, "My part of the fixes is done. Next I'm checking the build's output."),
+        645,
+      ),
+      at(
+        personItem(r(2), 9, "Why does the build say 32 vCPUs here when the service has 8?", {
+          delivery: { state: "steered", at: ended - 700 },
+        } as never),
+        652.3,
+      ),
+      at(markerItem(r(3), 1, { kind: "compacted" }), 655),
+      at(thoughtItem(r(3), 2, "The person asks where the 32 vCPUs come from."), 656),
+      at(callItem(r(3), 3, { words: "Read the service's scaling", endedAt: s(662) } as never), 658),
+      at(
+        noteItem(
+          r(3),
+          4,
+          "The 32 vCPUs are the build container's, not your service's: builds run on their own machine, and your service still has 8.",
+          { answer: false } as never,
+        ),
+        670,
+      ),
+      at(
+        callItem(r(3), 20, {
+          words: "Type-check, test, lint and build",
+          tool: { name: "Bash" },
+          shows: {
+            toolName: "Bash",
+            input: {
+              command: "vp run typecheck && vp test && vp check && vp run build",
+              description: "Type-check, test, lint and build",
+              run_in_background: true,
+            },
+            rawOutput: { content: "Command running in background with ID: job-check" },
+          },
+          endedAt: s(679),
+        } as never),
+        679,
+      ),
+      at(
+        workItem(r(3), 5, {
+          work: "job-check",
+          call: `${r(3)}/i/20`,
+          workKind: "shell",
+          status: "running",
+          title: "Type-check, test, lint and build",
+        } as never),
+        680,
+      ),
+    ],
+    row: engineRow(
+      environmentId,
+      conversationId,
+      live
+        ? {
+            state: { kind: "working", since: ended + 1_200, waitsOnHelpers: false },
+            activeRunId: r(3) as never,
+            latestRun: { id: r(3) as never, end: null, endedAt: null, turnState: "running" },
+          }
+        : {},
+    ),
+    header: {
+      activeRunId: live ? (r(3) as never) : null,
+      latestRunId: r(3) as never,
+      runStatus: live ? "running" : "ready",
+    },
+  } satisfies EngineRecords & { readonly row: unknown };
+  const thread = engineThreadOfRecords(key, records);
+  const v1 = { id: conversationId, projectId: "wren", session: null, latestTurn: null };
+  const shell = engineShellThreadOfRecords(key, records, v1 as never);
+  const fixture = timelineFixture(
+    thread === null ? [] : engineFixtureTimeline(thread as never),
+    names,
+  );
+  return {
+    ...fixture,
+    props: {
+      ...fixture.props,
+      routeThreadKey: conversationId,
+      isWorking: live,
+      activeTurnStartedAt: live ? new Date(ended + 1_200).toISOString() : null,
       latestTurn: shell?.latestTurn ?? null,
       runningTurnId: shell?.session?.activeTurnId ?? null,
       givenRunCards: engineRunCardsOfRecords(key, records),

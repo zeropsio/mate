@@ -22,5 +22,13 @@ export default {
       id: "N-limit-continued-on-another",
       label: "Continue on another agent after a usage limit, its resume starting",
     },
+    {
+      id: "N-steer-compact-working",
+      label: "A turn ends past a steered message, the compaction after it working on it",
+    },
+    {
+      id: "N-steer-compact-ended",
+      label: "A turn ended past a steered message, the compaction after it answered it",
+    },
   ],
 } as const;
