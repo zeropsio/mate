@@ -111,7 +111,7 @@ import {
   useReviewFold,
   type ReviewReleaseRow,
 } from "./ZeropsReviewSurface";
-import { NOBODY_RELEASES } from "@t3tools/client-runtime/zerops/hq";
+import { NOBODY_RELEASES, problemSaid } from "@t3tools/client-runtime/zerops/hq";
 import { PressWithSentence } from "../PressWithSentence";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
@@ -973,22 +973,25 @@ interface StoppedStep {
  * on.
  */
 /**
- * The ask HQ's findings offer where their fix is the Mate's: the reader's own Mate, sent the one
- * finding as every ask to fix sends it (`onFix`); none where they have no Mate in the project.
+ * Whether the sheet's one press is *Ask ‹Mate› to fix it*: HQ's findings stop the release and
+ * their fix is the Mate's (`problemSaid`'s `asksMate`), and the reader has their own Mate here to
+ * ask. The press stands on the reader's step; the findings hold only their words.
  */
-function problemAsk(
+function mateFixes(
+  problems: ReadonlyArray<ReleaseSheetProblem> | undefined,
   fixer: string | undefined,
-  onFix: ((problem: ReleaseSheetFix) => void) | undefined,
-) {
-  if (fixer === undefined || fixer === "" || onFix === undefined) return undefined;
-  return {
-    mate: fixer,
-    onAsk: (problem: ReleaseSheetProblem) => {
-      const fix = releaseSheetFix([problem], undefined);
-      if (fix !== undefined) onFix(fix.problem);
-    },
-  };
+): boolean {
+  return (
+    fixer !== undefined && fixer !== "" && (problems ?? []).some((p) => problemSaid(p).asksMate)
+  );
 }
+
+/** The reader's step's press where the fix is the Mate's (`mateFixes`). */
+const askPress = (fixer: string | undefined): ProcessPress => ({
+  act: "ask-to-fix",
+  ...PROCESS_PRESS.askToFix(fixer ?? ""),
+  look: "primary",
+});
 
 function ReleaseSheet(props: {
   readonly project: ReleaseSheetProject;
@@ -1224,11 +1227,21 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       ...(stoppedAt?.reason === undefined ? {} : { error: stoppedAt.reason }),
       ask: "Find out why, fix it, and release again.",
     };
+  const asksMate = mateFixes(problems, props.fixer);
   const presses = (stoppedAt: StoppedStep | undefined): ReadonlyArray<ProcessPress> =>
     offered
-      ? model.primary === undefined
-        ? []
-        : [{ act: "release", label: model.primary.label, tip: model.consequence, look: "primary" }]
+      ? asksMate
+        ? [askPress(props.fixer)]
+        : model.primary === undefined
+          ? []
+          : [
+              {
+                act: "release",
+                label: model.primary.label,
+                tip: model.consequence,
+                look: "primary",
+              },
+            ]
       : goOn !== undefined
         ? [
             {
@@ -1304,22 +1317,25 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         ? undefined
         : { words: props.permission.reason }
       : refused !== undefined
-        ? {
-            words: inProductionWords(refused, props.environmentName),
-            tone: "failed" as const,
-            // Its words say to review it again: the press that does is beside them.
-            ...(offers.reviewAgain
-              ? {
-                  again: {
-                    label: REVIEW_AGAIN,
-                    onPress: () => {
-                      props.onReviewNew?.();
-                      props.onRetryServicePlan?.();
+        ? // HQ's findings say why, once: the refusal's own sentence is theirs.
+          problems !== undefined && problems.length > 0
+          ? undefined
+          : {
+              words: inProductionWords(refused, props.environmentName),
+              tone: "failed" as const,
+              // Its words say to review it again: the press that does is beside them.
+              ...(offers.reviewAgain
+                ? {
+                    again: {
+                      label: REVIEW_AGAIN,
+                      onPress: () => {
+                        props.onReviewNew?.();
+                        props.onRetryServicePlan?.();
+                      },
                     },
-                  },
-                }
-              : {}),
-          }
+                  }
+                : {}),
+            }
         : props.servicePlanFailure !== undefined
           ? {
               words:
@@ -1332,7 +1348,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
                 onPress: () => props.onRetryServicePlan?.(),
               },
             }
-          : blocked
+          : blocked && (problems === undefined || problems.length === 0)
             ? { words: inProductionWords(model.verdict.why, props.environmentName) }
             : undefined;
   // Why it stopped, where its failed step is not the reader's own to say it.
@@ -1370,7 +1386,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     const keyStop = stoppedAt === undefined ? undefined : stop?.deployKey;
     return (
       <>
-        <HqProblems ask={problemAsk(props.fixer, props.onFix)} problems={problems} />
+        <HqProblems asked={asksMate} problems={problems} />
         {held === undefined ? null : <SheetLine {...held} />}
         {offered ? <ReleaseAskFoot view={props.ask} /> : null}
         {/* A step that failed says why itself: said here only where none did. */}
@@ -1471,7 +1487,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       tag={tag}
       titleId={props.titleId}
       why={stops ? (stopReason ?? model.verdict.why) : undefined}
-      writing={offered && !mayRelease}
+      writing={offered && !mayRelease && !asksMate}
     >
       {!listsOut ? null : (
         <WhatGoesOut
@@ -1573,10 +1589,15 @@ function GitReleaseView(
     refusal: press.kind === "refused" ? press.code : undefined,
   });
   const fieldShown = offers.version === "field";
-  const release: ReadonlyArray<ProcessPress> =
-    !offered || model.primary === undefined
-      ? []
-      : [{ act: "release", label: model.primary.label, tip: model.consequence, look: "primary" }];
+  const asksMate = mateFixes(problems, props.fixer);
+  const release: ReadonlyArray<ProcessPress> = !offered
+    ? []
+    : asksMate
+      ? [askPress(props.fixer)]
+      : model.primary === undefined
+        ? []
+        : [{ act: "release", label: model.primary.label, tip: model.consequence, look: "primary" }];
+  const found = problems !== undefined && problems.length > 0;
   return (
     <ReleaseSheet
       project={props.project}
@@ -1586,8 +1607,8 @@ function GitReleaseView(
       fixer={props.fixer}
       foot={
         <>
-          <HqProblems ask={problemAsk(props.fixer, props.onFix)} problems={problems} />
-          {refused === undefined ? null : (
+          <HqProblems asked={asksMate} problems={problems} />
+          {refused === undefined || found ? null : (
             <SheetLine
               tone="failed"
               words={refused}
@@ -1604,7 +1625,7 @@ function GitReleaseView(
               }
             />
           )}
-          {ready || releaser !== undefined || refused !== undefined ? null : (
+          {ready || releaser !== undefined || refused !== undefined || found ? null : (
             <SheetLine words={model.verdict.why} />
           )}
           {offered ? <ReleaseAskFoot view={props.ask} /> : null}
@@ -1630,6 +1651,10 @@ function GitReleaseView(
       onClose={props.onClose}
       onPress={(pressed) => {
         if (pressed.act === "release") props.onRelease();
+        if (pressed.act === "ask-to-fix" && problems !== undefined) {
+          const fix = releaseSheetFix(problems, undefined);
+          if (fix !== undefined) props.onFix(fix.problem);
+        }
       }}
       outcome={outcome}
       presses={() => release}
@@ -1844,8 +1869,10 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
   const startedBy =
     started.by === undefined ? undefined : started.by === "you" ? reader.person : started.by;
   // Its press is the roll back's own, in its words; a roll back that stopped is asked of its Mate.
-  const presses: ReadonlyArray<ProcessPress> =
-    model.primary !== undefined && !pressed
+  const asksMate = props.onFix !== undefined && mateFixes(problems, props.fixer);
+  const presses: ReadonlyArray<ProcessPress> = asksMate
+    ? [askPress(props.fixer)]
+    : model.primary !== undefined && !pressed
       ? [{ act: "release", label: model.primary.label, tip: model.consequence, look: "primary" }]
       : fix !== undefined && props.onFix !== undefined
         ? [{ act: "ask-to-fix", ...PROCESS_PRESS.askToFix(props.fixer ?? ""), look: "quiet" }]
@@ -1874,7 +1901,7 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
   const comesBackEmpty = props.comingBack.state === "known" && props.comingBack.rows.length === 0;
   const foot = (stoppedAt: StoppedStep | undefined) => (
     <>
-      <HqProblems ask={problemAsk(props.fixer, props.onFix)} problems={problems} />
+      <HqProblems asked={asksMate} problems={problems} />
       {/* A step that failed says why itself: said here only where none did. */}
       {said === undefined || releaser !== undefined || stoppedAt !== undefined ? null : (
         <SheetLine {...said} />
@@ -1923,7 +1950,7 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
           ? model.verdict.why
           : undefined
       }
-      writing={model.primary?.enabled !== true || press.kind === "running"}
+      writing={(model.primary?.enabled !== true && !asksMate) || press.kind === "running"}
     >
       <RollbackListSection
         appId={props.appId}
