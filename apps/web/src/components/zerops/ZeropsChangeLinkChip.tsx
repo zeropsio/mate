@@ -19,6 +19,7 @@
  * application and number are in it — and takes its word from the
  * flow, or from HQ for one the flow does not carry (`useLinkedChange`).
  */
+import { foldLead } from "@t3tools/client-runtime/zerops/work/changeFold";
 import { flowStandingLine, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import { appChangeFolds } from "@t3tools/client-runtime/data/projections/work";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -146,7 +147,7 @@ function ChangeLinkChip({
 
   const line = pull?.line ?? `#${String(link?.number ?? 0)}`;
   // Its work gone into another change (folded, or carried by its landing), it stands as that
-  // change does, says so and leads there.
+  // change does and says so; it leads there once that change's landing carried it (`foldLead`).
   const fold = link === null ? undefined : folds[link.number];
   const into = fold?.into;
   const holder =
@@ -172,7 +173,8 @@ function ChangeLinkChip({
       : row?.words === undefined
         ? undefined
         : { word: row.words, tone: row.ink, kind };
-  const address = holder?.url ?? href;
+  const leadsAway = link !== null && foldLead(link.number, fold) !== link.number;
+  const address = (leadsAway ? holder?.url : undefined) ?? href;
   const follow = address === undefined ? null : (openInApp?.(address) ?? null);
   const landedSince =
     pull?.merged === true &&

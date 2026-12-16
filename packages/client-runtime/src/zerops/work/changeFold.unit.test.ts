@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { changeFolds } from "./changeFold.ts";
+import { changeFolds, foldLead } from "./changeFold.ts";
 
 // witness: packages/client-runtime/src/zerops/work/changeFold.ts |     const into = change.heldBy ?? holders.get(change.number); →     const into = holders.get(change.number) ?? change.heldBy;
 it("WSA-FOLDED: An open Draft is folded into the open Draft its own record names as its holder, whatever order HQ lists the application's changes in, and a Draft another holds only as its base is folded into nothing; breaks: in a stack of three Drafts HQ lists newest first, the bottom one reads as folded into the top one, and its chip leads past the Draft that holds it", () => {
@@ -30,4 +30,13 @@ it("WSA-CARRIED: A change HQ closed because another change's landing carried it 
     { number: 1, mergedAt: "2026-12-16T10:00:00Z" },
   ]);
   expect(folds).toEqual({ 3: { into: 1, carried: true } });
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeFold.ts |   return fold?.carried === true ? fold.into : number; →   return fold?.into ?? number;
+it("WSA-LEAD: A press on a Draft another open Draft holds leads to its own card, and one another's landing carried leads to that change; breaks: an open held Draft's chip and token skip its own card, which says what holds it, and land on the holder's", () => {
+  expect([
+    foldLead(7, { into: 8 }),
+    foldLead(7, { into: 8, carried: true }),
+    foldLead(7, undefined),
+  ]).toEqual([7, 8, 7]);
 });

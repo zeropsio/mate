@@ -125,7 +125,7 @@ export function ChangeTokenView({
 /**
  * A change of the conversation's application, named in the Mate's words by its number alone: its
  * card carries its title, so a reply names it once (the audit: a Draft's full title stood in one
- * answer four times, and again on its card). Folded into another Draft, it leads to that Draft.
+ * answer four times, and again on its card). Carried by another's landing, it leads to that change.
  */
 export function ChangeToken({
   appId,

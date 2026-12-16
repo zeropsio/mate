@@ -147,6 +147,10 @@
       "types": "./src/zerops/work/changeCard.ts",
       "default": "./src/zerops/work/changeCard.ts"
     },
+    "./zerops/work/changeFold": {
+      "types": "./src/zerops/work/changeFold.ts",
+      "default": "./src/zerops/work/changeFold.ts"
+    },
     "./zerops/work/mergedGate": {
       "types": "./src/zerops/work/mergedGate.ts",
       "default": "./src/zerops/work/mergedGate.ts"

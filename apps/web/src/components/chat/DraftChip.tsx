@@ -4,10 +4,12 @@
  * door marks it (`draftMark`), and its title is its tooltip; pressed, the conversation goes to the
  * Draft's one card (`showAskInConversation`), and where no turn holds one (a Draft dropped before
  * its card stood), the press opens the Draft's sheet. Folded into another Draft, it wears that
- * Draft's mark and leads to its card.
+ * Draft's mark and leads to its own card, which names the holder; carried by another's landing, it
+ * leads to that change (`foldLead`).
  */
 import { draftMark, type DraftMark } from "@t3tools/client-runtime/data/projections/work";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { foldLead } from "@t3tools/client-runtime/zerops/work/changeFold";
 import { Atom } from "effect/reactivity";
 
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
@@ -42,9 +44,8 @@ export function DraftChip({
     NO_MARK,
   );
   // Its work gone into another change (folded, or carried by its landing), it wears that
-  // change's mark, says so and leads there.
+  // change's mark and says so.
   const fold = mark?.fold;
-  const into = fold?.into;
   const titled = [
     `${WORK_CARD_WORDS.number(number)}${mark === undefined ? "" : ` ${mark.title}`}`,
     fold === undefined ? undefined : WORK_CARD_WORDS.foldedInto(fold),
@@ -52,7 +53,7 @@ export function DraftChip({
     .filter(Boolean)
     .join(" · ");
   const said = saved === undefined ? titled : `${titled} · ${saved}`;
-  const leads = into ?? number;
+  const leads = foldLead(number, fold);
   return (
     <Tooltip>
       <TooltipTrigger

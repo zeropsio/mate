@@ -47,3 +47,11 @@ export function changeFolds(
   }
   return folds;
 }
+
+/**
+ * Where a press on a change's number leads: the change whose landing carried it, else its own. A
+ * Draft another open one holds leads to its own card, which names its holder.
+ */
+export function foldLead(number: number, fold: ChangeFold | undefined): number {
+  return fold?.carried === true ? fold.into : number;
+}

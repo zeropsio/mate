@@ -8,7 +8,7 @@
  * one of the stops, `failed` at its stop, `ended` once it ended off the ladder: a change that closes
  * without merging is dropped (HQ's Work `ended`), and `folded` where its work went into another
  * change (`changeFolds`: folded into a Draft, or carried by its landing), which it wears the stop
- * of, names and leads to, whatever its own Work says.
+ * of and names, whatever its own Work says, and leads to once that change's landing carried it.
  */
 import type { HqWorkVerdict } from "@t3tools/shared/hqWork";
 
@@ -20,7 +20,7 @@ import {
   WORK_PHASE_WORDS,
   type WorkStop,
 } from "../phaseWords.ts";
-import type { ChangeFold } from "./changeFold.ts";
+import { type ChangeFold, foldLead } from "./changeFold.ts";
 import type { WorkStanding } from "./workCard.ts";
 
 export type ChangeTokenState = "reading" | "phase" | "failed" | "ended" | "folded";
@@ -34,7 +34,7 @@ export interface ChangeTokenFace {
   readonly title: string | undefined;
   /** What a reader hears for its glyph. */
   readonly said: string;
-  /** Folded or carried: the change its work went into, which it leads to. */
+  /** Carried by another's landing: that change, which a press on it leads to (`foldLead`). */
   readonly into?: number;
 }
 
@@ -50,7 +50,8 @@ export function changeTokenFace(
 ): ChangeTokenFace {
   if (fold !== undefined) {
     const { holder } = fold;
-    const { into, carried } = fold.fold;
+    const { carried } = fold.fold;
+    const leads = foldLead(number, fold.fold);
     return {
       state: "folded",
       // The holder's stop, its own once HQ answers for it: the work stands where the holder does,
@@ -64,7 +65,7 @@ export function changeTokenFace(
       number,
       title: work?.title,
       said: WORK_CARD_WORDS.foldedInto(fold.fold),
-      into,
+      ...(leads === number ? {} : { into: leads }),
     };
   }
   if (work === undefined || work.state === "unknown")
