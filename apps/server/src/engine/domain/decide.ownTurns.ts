@@ -133,6 +133,7 @@ export const selfStarted = (
   providerTurnId: string | null,
   joined: { readonly joins: RunId | null; readonly principal: Principal },
   wokenBy: ReadonlyArray<string> | undefined,
+  steered: RunId | undefined,
 ) => {
   const run = queueRun(b, {
     trigger: () => ({
@@ -147,5 +148,6 @@ export const selfStarted = (
     text: "",
   });
   b.emit({ _tag: "RunAdmitted", runId: run });
-  markStarted(b, b.run(run), providerTurnId, turn, "delivered", true);
+  // A steer's own turn carries the steered words, never a finished result.
+  markStarted(b, b.run(run), providerTurnId, turn, "delivered", steered === undefined);
 };

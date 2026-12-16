@@ -438,6 +438,35 @@ it("ED-OWNTURNSENDING: A turn the agent opens itself while a run's message is on
   }
 });
 
+// witness: apps/server/src/engine/domain/decide.ownTurns.ts | markStarted(b, b.run(run), providerTurnId, turn, "delivered", steered === undefined); → markStarted(b, b.run(run), providerTurnId, turn, "delivered", true);
+it("ED-STEERTAKESNONE: The turn a steer opens carries the steered words and takes no finished result: a result due stays due for the agent's own turn on it; breaks: Ana's finished job is taken off the list by Bo's steer, and the agent's turn on it joins Bo's run", () => {
+  const steer = play(
+    [
+      turnOver(T(1)),
+      { command: send("next"), by: bo },
+      prepared(2),
+      sentTurn(2),
+      { command: { _tag: "Steer", runId: r(2), text: "and the docs" }, by: bo },
+    ],
+    firstRunLeft(),
+  );
+  const steerEffect = steer.effects.find((effect) => effect.kind === "provider.steer")!;
+  const steerTurn = steerEffect.effectId.slice(
+    0,
+    steerEffect.effectId.indexOf("/e/"),
+  ) as TurnHandle;
+  const { state } = play(
+    [
+      ended(2),
+      jobDone,
+      signal({ kind: "turn-started", turn: steerTurn, origin: "engine", providerTurnId: "xs" }),
+    ],
+    steer.state,
+  );
+  expect(runsOf(state).at(-1)).toMatchObject({ trigger: { cause: "self" }, joins: r(2) });
+  expect(state.reportsDue).toEqual([r(1)]);
+});
+
 // witness: apps/server/src/engine/domain/decide.ownTurns.ts | const taken = steered ?? b.state.reportsDue[0]; → const taken = steered;
 it("ED-OWNTURNTAKES: A turn the agent opens itself on one run's finished work while another run's message is on its way is filed under the run whose work it takes up, and takes that result; the message's run keeps its own turn; breaks: the agent's turn on Ana's checks is filed, and acts, as Bo's run", () => {
   const { state, log } = play(
