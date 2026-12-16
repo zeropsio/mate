@@ -29,7 +29,12 @@ const shown = (
   mateProjectId: string | null,
 ) => {
   const { where } = registry.get(
-    store.data.project(nextReleaseLinksOf, { orgId, appId: "shop", mateProjectId }),
+    store.data.project(nextReleaseLinksOf, {
+      orgId,
+      appId: "shop",
+      mateProjectId,
+      viewer: undefined,
+    }),
   );
   return where.kind === "stage"
     ? ["stage", where.projectId]

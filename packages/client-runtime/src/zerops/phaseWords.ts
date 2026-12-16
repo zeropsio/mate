@@ -151,6 +151,11 @@ export const LINK_WORDS = {
   since: (moment: string) => `since ${moment}`,
   /** How many merged changes it holds beyond the live version, which follows as a chip. */
   ahead: (count: number) => `${String(count)} merged since`,
+  /** How many merged changes wait while the newest release went out partly, which follows as a chip. */
+  waiting: (count: number) => `${String(count)} not live yet`,
+  /** The newest release, live on some of the parts it deploys (`releasePartly`). */
+  partly: (tag: string, live: number, of: number) =>
+    `${tag} · ${String(live)} of ${String(of)} parts`,
   /** A merged change's card: it goes out with the next release, beside the others it holds. */
   inNext: (others: number | undefined) =>
     others === undefined || others === 0

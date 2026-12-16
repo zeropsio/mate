@@ -26,6 +26,7 @@ import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useOpenReview } from "~/zerops/review";
+import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
 
@@ -43,12 +44,13 @@ export function useNextReleaseLinks(
   mateProjectId: string | null | undefined,
 ): NextReleaseLinks {
   const orgId = useAccountOrgId();
+  const viewer = useZeropsSession().activeOrganization ?? undefined;
   const key = useMemo(
     () =>
       orgId === null || groupId == null || mateProjectId === undefined
         ? null
-        : { orgId, appId: groupId, mateProjectId },
-    [groupId, mateProjectId, orgId],
+        : { orgId, appId: groupId, mateProjectId, viewer },
+    [groupId, mateProjectId, orgId, viewer],
   );
   return useProjection(nextReleaseLinksOf, key, READING);
 }
@@ -122,9 +124,10 @@ export function LiveLabel({
 
 /**
  * What the next release holds against Live, beside its label: the same as live and, where
- * `counted`, how many merged since; nothing while it is unread, and nothing before the first
- * release, where there is no Live to hold it against. `inLine`, in the size of the line it stands
- * in (the project page's rows); else in its label's.
+ * `counted`, how many merged since — or, where the newest release went out partly, how many are
+ * not live yet beside that release and its parts; nothing while it is unread, and nothing before
+ * the first release, where there is no Live to hold it against, unless that one went out partly.
+ * `inLine`, in the size of the line it stands in (the project page's rows); else in its label's.
  */
 export function NextReleaseStandingWords({
   standing,
@@ -135,9 +138,23 @@ export function NextReleaseStandingWords({
   readonly counted?: boolean;
   readonly inLine?: boolean;
 }) {
-  if (standing === undefined || standing.kind === "first") return null;
-  if (standing.kind === "ahead" && (!counted || standing.count === undefined)) return null;
-  const words = standing.kind === "same" ? LINK_WORDS.same : LINK_WORDS.ahead(standing.count ?? 0);
+  if (standing === undefined) return null;
+  if (standing.kind !== "same" && (!counted || standing.count === undefined)) return null;
+  // A release that went out partly is named with its parts: Live alone would read as if it never ran.
+  const partly = standing.kind === "same" ? undefined : standing.partly;
+  if (standing.kind === "first" && partly === undefined) return null;
+  const words =
+    standing.kind === "same"
+      ? LINK_WORDS.same
+      : partly !== undefined
+        ? LINK_WORDS.waiting(standing.count ?? 0)
+        : LINK_WORDS.ahead(standing.count ?? 0);
+  const chip =
+    partly !== undefined
+      ? LINK_WORDS.partly(partly.tag, partly.live, partly.of)
+      : standing.kind === "first"
+        ? undefined
+        : standing.live;
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       {inLine ? (
@@ -147,7 +164,7 @@ export function NextReleaseStandingWords({
           {words}
         </Text>
       )}
-      <Chip>{standing.live}</Chip>
+      {chip === undefined ? null : <Chip>{chip}</Chip>}
     </span>
   );
 }

@@ -20,6 +20,7 @@ import {
 import {
   mateNextRelease,
   nextReleaseStanding,
+  releasePartly,
   type MateNextRelease,
   type NextReleaseStanding,
 } from "../../../zerops/nextReleaseLinks.ts";
@@ -55,6 +56,7 @@ import { platformCapabilities, platformMembership } from "../platformCapabilitie
 import { productionPlaceOf as productionPlace } from "../place/productionPlace.ts";
 import { addressesOfPlace as placePage, placeDoors } from "../place/applicationPlaces.ts";
 import { spendTotalsOfPlaces as placeSpendTotals } from "../place/placeSpend.ts";
+import { projectFlow } from "../projectFlow.ts";
 import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
@@ -370,6 +372,8 @@ export interface NextReleaseKey {
   readonly orgId: string;
   readonly appId: string;
   readonly mateProjectId: string | null;
+  /** Who reads it: what production runs, and so how its newest release went out, is theirs to see. */
+  readonly viewer: ZeropsOrganization | undefined;
 }
 
 /** A Mate's part of the next release (`mateNextRelease`), by its project and name. */
@@ -404,16 +408,23 @@ export interface NextReleaseLinks {
 /**
  * `release.carries`, `release.live`, `project.stages`, `mate.runs` · HQ's Work on the application,
  * its environments, the Stage's addresses, its Mates' runs reports and main heads · the next
- * release, everything merged and not live: against Live, and the one link set every surface opens
- * it by, the Stage that follows main where the application has one, else the Mates' main's
- * previews. A Mate's app bar card, its Sites and its page, the project page and the release sheet
- * read this one answer. Holds the application's Work and detail.
+ * release, everything merged and not live: against Live and a newest release that went out partly
+ * (`releasePartly`, from the flow's releases), and the one link set every surface opens it by, the
+ * Stage that follows main where the application has one, else the Mates' main's previews. A Mate's
+ * app bar card, its Sites and its page, the project page and the release sheet read this one
+ * answer. Holds the application's Work and detail.
  */
 export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = {
   name: "nextReleaseLinksOf",
-  keyOf: ({ orgId, appId, mateProjectId }) => JSON.stringify([orgId, appId, mateProjectId]),
-  derive: (read, { orgId, appId, mateProjectId }) => {
-    const standing = nextReleaseStanding(read.derived(appWork, { orgId, appId }).answer);
+  keyOf: ({ orgId, appId, mateProjectId, viewer }) =>
+    JSON.stringify([orgId, appId, mateProjectId, viewer]),
+  derive: (read, { orgId, appId, mateProjectId, viewer }) => {
+    // The releases do not read HQ's address: only the flow's change links do.
+    const flow = read.derived(projectFlow, { orgId, appId, hqAddress: undefined, viewer });
+    const standing = nextReleaseStanding(
+      read.derived(appWork, { orgId, appId }).answer,
+      flow === undefined ? undefined : releasePartly(flow.releases),
+    );
     const environments = read.derived(appEnvironments, { orgId, appId });
     const [stage] = applicationLadder(environments).mainStages;
     if (stage !== undefined) {
@@ -488,7 +499,10 @@ export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = 
  * card, its Mate's), or where every address opens (`null`: the live release's sheet); none without
  * a Production on Zerops or before its addresses are read.
  */
-export const productionSitesOf: Projection<NextReleaseKey, ChangeSites | undefined> = {
+export const productionSitesOf: Projection<
+  Omit<NextReleaseKey, "viewer">,
+  ChangeSites | undefined
+> = {
   name: "productionSitesOf",
   keyOf: ({ orgId, appId, mateProjectId }) => JSON.stringify([orgId, appId, mateProjectId]),
   derive: (read, { orgId, appId, mateProjectId }) => {

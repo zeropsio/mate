@@ -2,7 +2,7 @@ import { HqRun } from "@t3tools/shared/hqChanges";
 import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
 
-import { mateNextRelease, nextReleaseStanding } from "./nextReleaseLinks.ts";
+import { mateNextRelease, nextReleaseStanding, releasePartly } from "./nextReleaseLinks.ts";
 
 const work = (live: string | null, carries: ReadonlyArray<string> | null) => ({
   live: live === null ? null : { tag: live, at: "2026-12-13T12:21:00Z" },
@@ -18,11 +18,53 @@ it("ZV-NEXTSTANDING: The next release is not live yet while nothing went live, t
     nextReleaseStanding(work("v0.1.4", null)),
     nextReleaseStanding(undefined),
   ]).toEqual([
-    { kind: "first" },
+    { kind: "first", count: 1 },
     { kind: "same", live: "v0.1.4" },
     { kind: "ahead", live: "v0.1.4", count: 3 },
     { kind: "ahead", live: "v0.1.4", count: undefined },
     undefined,
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/nextReleaseLinks.ts |       verdict !== "refused" && (standing !== "deploy-failed" || partly !== undefined), →       verdict !== "refused",
+it("ZV-RELEASE-PARTLY: The newest release production was moved to that went out partly is named with its parts beside HQ's count of what waits, past a newer one HQ refused or one that failed on every part; a newest that went live whole or is on its way names none; breaks: a release that went out to three of four parts reads as if it never happened, Next release · 3 merged since the release before it", () => {
+  const partial = {
+    tag: "v0.1.1",
+    verdict: "approved",
+    standing: "deploy-failed",
+    partly: { live: 3, of: 4 },
+  } as const;
+  const v2 = { tag: "v0.1.2", verdict: "approved", partly: undefined } as const;
+  const live = { ...v2, standing: "live" } as const;
+  const onItsWay = { ...v2, standing: undefined } as const;
+  const refused = { ...onItsWay, verdict: "refused" } as const;
+  const failedWhole = { ...v2, standing: "deploy-failed" } as const;
+  expect([
+    releasePartly([partial, live]),
+    releasePartly([live, partial]),
+    releasePartly([onItsWay, partial]),
+    releasePartly([refused, partial]),
+    releasePartly([failedWhole, partial]),
+    releasePartly([failedWhole]),
+    releasePartly([]),
+  ]).toEqual([
+    { tag: "v0.1.1", live: 3, of: 4 },
+    undefined,
+    undefined,
+    { tag: "v0.1.1", live: 3, of: 4 },
+    { tag: "v0.1.1", live: 3, of: 4 },
+    undefined,
+    undefined,
+  ]);
+  const partly = releasePartly([partial]);
+  expect([
+    nextReleaseStanding(work("v0.1.0", ["c:12", "c:13", "c:14"]), partly),
+    nextReleaseStanding(work(null, ["c:12"]), partly),
+    nextReleaseStanding(work("v0.1.1", []), undefined),
+  ]).toEqual([
+    { kind: "ahead", live: "v0.1.0", count: 3, partly: { tag: "v0.1.1", live: 3, of: 4 } },
+    { kind: "first", count: 1, partly: { tag: "v0.1.1", live: 3, of: 4 } },
+    { kind: "same", live: "v0.1.1" },
   ]);
 });
 

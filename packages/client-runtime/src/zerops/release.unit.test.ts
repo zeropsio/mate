@@ -61,6 +61,52 @@ it("ZV145: A release row compares full commits, never short ones, names every fa
   expect(row.failedEntries).toEqual(full.entries);
 });
 
+// witness: packages/client-runtime/src/zerops/release.ts |       ...(live === 0 ? {} : { partly: { live, of: release.entries.length } }), →       ...(live === 0 ? {} : { partly: { live: release.entries.length, of: release.entries.length } }),
+it("ZV-ROW-PARTLY: A release whose deploy failed on some parts and runs on the others went out partly, counted by the parts it lists that production runs, whole commit to short; one that failed on every part, or failed twice in a row with production on the release before, went out on none; breaks: a release that went out to three of four parts reads as one that never ran", () => {
+  const MAIL = "7d7d7d7d".repeat(5);
+  const v1 = release("v0.1.1", [
+    { service: "api", commit: API },
+    { service: "web", commit: WEB },
+    { service: "mail", commit: MAIL },
+  ]);
+  const failedOn = (tag: string, service: string, sha: string): ReleaseDeployFailure => ({
+    tag,
+    service,
+    sha,
+  });
+  const row = (
+    production: ReadonlyMap<string, string>,
+    failed: ReadonlyArray<ReleaseDeployFailure>,
+  ) => releaseRow(v1, 0, { production, failed, live: false });
+  expect(
+    [
+      row(
+        new Map([
+          ["api", API],
+          ["web", WEB.slice(0, 7)],
+          ["mail", OLD],
+        ]),
+        [failedOn("v0.1.1", "mail", MAIL)],
+      ),
+      row(
+        new Map([
+          ["api", OLD],
+          ["web", OLD],
+          ["mail", OLD],
+        ]),
+        [
+          failedOn("v0.1.1", "api", API),
+          failedOn("v0.1.1", "web", WEB),
+          failedOn("v0.1.1", "mail", MAIL),
+        ],
+      ),
+    ].map(({ standing, partly }) => [standing, partly]),
+  ).toEqual([
+    ["deploy-failed", { live: 2, of: 3 }],
+    ["deploy-failed", undefined],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/release.ts |   return ran.slice(Math.max(0, live)).map((release) => { →   return ran.map((release) => {
 it("ZV534: The Board's Live lane offers the version production runs and every release before it, newest first, production's marked, leaving out a release newer than production's, one HQ refused and one whose deploy failed; where nothing says which runs, every release that ran is offered; breaks: the reader picks a release that never reached production and reads its changes as live", () => {
   const at = "2026-11-01T08:00:00Z";

@@ -419,6 +419,11 @@ export interface FlowReleaseRow extends FlowRelease {
   readonly rollBack: boolean;
   /** Each commit, with its service, whose production deploy failed; on a Deploy failed row only. */
   readonly failedEntries: ReadonlyArray<ReleaseEntry>;
+  /**
+   * How many of the parts it lists production runs, of how many: on a Deploy failed row whose
+   * other parts went live, so it went out partly.
+   */
+  readonly partly?: { readonly live: number; readonly of: number } | undefined;
 }
 
 const NO_ENTRIES: ReadonlyArray<ReleaseEntry> = [];
@@ -570,7 +575,10 @@ export function releaseRow(
     release.verdict === "refused"
       ? NO_ENTRIES
       : deployFailed(release, deploys.production, deploys.failed);
-  if (failedEntries.length > 0)
+  if (failedEntries.length > 0) {
+    const live = release.entries.filter(({ service, commit }) =>
+      sameCommit(deploys.production.get(service), commit),
+    ).length;
     return {
       ...release,
       line,
@@ -578,7 +586,9 @@ export function releaseRow(
       word: "Deploy failed",
       rollBack: false,
       failedEntries,
+      ...(live === 0 ? {} : { partly: { live, of: release.entries.length } }),
     };
+  }
   return {
     ...release,
     failedEntries: NO_ENTRIES,
