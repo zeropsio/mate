@@ -79,9 +79,6 @@ const PROBLEM_WORDS: Readonly<Record<string, PersonWords>> = {
   },
   release_schema_invalid: { what: (s) => `Production's setup for ${s} breaks a platform rule.` },
   release_tier_not_yaml: { what: () => "Production's setup file isn't valid YAML." },
-  release_tier_too_large: {
-    what: () => "Production's setup file is over 1 MiB, too large to read.",
-  },
   release_tier_unreadable: {
     what: () => "Production's setup file can't be read right now.",
   },
