@@ -382,8 +382,13 @@ export interface PutLiveProcess {
   readonly process: "put-live";
   /** Who pressed it and when; absent before the press, and after a stop it can be pressed again. */
   readonly started?: { readonly by: ProcessPerson; readonly at: string } | undefined;
-  /** The press is the reader's to make: Put it live, or again after it stopped. */
+  /**
+   * The reader has a press on the run: Put it live, again after it stopped, or, while HQ's run
+   * waits on them (`waitsOnReader`), its review or their Continue.
+   */
   readonly mayPress: boolean;
+  /** HQ's run stopped for the reader, at its release's review or for their Continue. */
+  readonly waitsOnReader?: boolean | undefined;
   /** Setting production up; `since` (wall ms) while it runs, HQ's words where it stopped. */
   readonly setup:
     | { readonly state: "next" | "done" }
@@ -1299,7 +1304,13 @@ function putLiveSteps(run: PutLiveProcess, reader: ProcessReader): ReadonlyArray
       { figure: fact.name === "deploy" && fact.state !== "now" ? run.tag : undefined, time },
     );
   });
-  return [...first, setupStep, ...rest];
+  const steps = [...first, setupStep, ...rest];
+  if (run.waitsOnReader !== true || !run.mayPress) return steps;
+  // Where the run stopped for the reader, their step holds the press that moves it on: before the
+  // first step still ahead, so a step never waits on them without the means to act.
+  const at = steps.findIndex((view) => view.kind === "step" && view.mark === "waiting");
+  const yours = personsStep("yours", PROCESS_STEP.you, reader.person, reader, { presses: [] });
+  return at < 0 ? [...steps, yours] : [...steps.slice(0, at), yours, ...steps.slice(at)];
 }
 
 function crewSetupSteps(

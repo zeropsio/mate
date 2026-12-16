@@ -475,7 +475,8 @@ function Sheet() {
   }, []);
   const process: PutLiveProcess = {
     process: "put-live",
-    mayPress: view.press?.act === "put-live" || view.press?.act === "ask-to-add",
+    mayPress: view.press !== undefined,
+    waitsOnReader: view.press?.act === "review" || view.press?.act === "continue",
     parts: putLiveServices(SHEET_TIER).map(({ hostname }) => hostname),
     ...state.process,
   };

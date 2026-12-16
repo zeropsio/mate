@@ -263,8 +263,10 @@ export function usePutLiveSheet(groupId: string) {
   const process: PutLiveProcess = {
     process: "put-live",
     ...(started === undefined ? {} : { started }),
-    // The reader's step holds their press: Put it live, or the ask that its setup be completed.
-    mayPress: view.press?.act === "put-live" || view.press?.act === "ask-to-add",
+    // The reader's step holds their press: Put it live, the ask that its setup be completed, or,
+    // where the run stopped for them, its review or their Continue.
+    mayPress: view.press !== undefined,
+    waitsOnReader: view.press?.act === "review" || view.press?.act === "continue",
     setup:
       failure !== undefined
         ? { state: "failed", cause: putLiveCause(failure) }

@@ -392,6 +392,38 @@ it("WSA-PUTLIVE-STEPS: A first Put it live keeps the same rows from ready to its
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   if (run.waitsOnReader !== true || !run.mayPress) return steps; →   return steps;
+it("WSA-PUTLIVE-WAITS: A Put it live that stopped at its release's review or for the reader's Continue holds the reader's own step, where the run stopped, before the first step still ahead; breaks: the sheet says it waits for the person and offers nothing to press", () => {
+  const ahead = (["build", "deploy", "check", "live"] as const).map((name) => ({
+    name,
+    state: "next" as const,
+    at: null,
+  }));
+  const atReview: PutLiveProcess = {
+    process: "put-live",
+    started: { by: dana, at: minutesAgo(5) },
+    mayPress: true,
+    waitsOnReader: true,
+    setup: { state: "done" },
+    parts: ["app", "db"],
+    steps: ahead,
+    tag: "v0.1.0",
+  };
+  const said = (process: PutLiveProcess) =>
+    processSteps(process, reader(dana)).steps.map(({ key, kind }) => `${kind}:${key}`);
+  expect(said(atReview)).toEqual([
+    "step:put-live",
+    "step:setup",
+    "person:yours",
+    "step:build",
+    "step:deploy",
+    "step:check",
+    "step:live",
+  ]);
+  expect(said({ ...atReview, setup: { state: "now" } }).indexOf("person:yours")).toBe(2);
+  expect(said({ ...atReview, mayPress: false })).not.toContain("person:yours");
+});
+
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |       if (work.changing === true && work.crew?.run !== undefined) →       if (work.changing === true && work.crew?.run === undefined)
 it("WSA-CREWTELL: While a crew's run works in a Draft its steps end in the crew's work, whose one press for its owner is Tell the crew… naming the lead, with no Accept step and no Send back; once the run ended, Accept is the owner's step again; breaks: the person is offered Send back, which sets its Mate reworking the Draft the crew lands into", () => {
   const crew = { name: "Feature crew", lead: nell, builders: [theo, pax] };
