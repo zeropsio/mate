@@ -637,6 +637,7 @@ const KEY_DEPLOYS = [
 const RELEASE_SHEETS = [
   { id: "release-reading-project", props: {} },
   { id: "p65-ready", props: { over: PLANT } },
+  { id: "untold-part", props: { over: { ...PLANT, untold: ["api"] } } },
   {
     id: "p66-releasing",
     props: {

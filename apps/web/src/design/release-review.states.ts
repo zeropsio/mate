@@ -5,6 +5,11 @@ export default {
   states: [
     { id: "release-reading-project", label: "Release · the project is not read yet" },
     { id: "p65-ready", label: "P65 · Plant shop's v0.4.2, ready: the offer" },
+    {
+      id: "untold-part",
+      label:
+        "Production's api runs a version no release made: what goes out says it takes main as it is",
+    },
     { id: "p66-releasing", label: "P66 · Releasing v0.4.2: web deployed, api deploying" },
     { id: "p98-failed", label: "P98 · v0.4.2 failed at api: Release again, or ask Lark" },
     { id: "release-reading", label: "Release · reading what goes out and what production needs" },

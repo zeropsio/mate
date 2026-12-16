@@ -1491,7 +1491,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           )}
           {untold.length === 0 ? null : (
             <Text className="mt-1.5" render={<p />} variant="description">
-              {cannotTellWhatRuns(untold)}.
+              {RELEASE_SHEET_WORDS.takesMain(untold, outcome)}.
             </Text>
           )}
         </WhatGoesOut>

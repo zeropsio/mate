@@ -303,6 +303,16 @@ export const RELEASE_SHEET_WORDS = {
           : `Roll back to ${tag}`,
   /** Its changes' list: what goes out, said past once it went out. */
   whatGoesOut: (outcome: ReleaseOutcome) => (wentOut(outcome) ? "What went out" : "What goes out"),
+  /**
+   * Under what goes out, the parts no comparison starts from (`releaseReads`' `untold`): what
+   * production runs there came from outside a release, or the account does not list it, so its
+   * changes cannot be listed; the release puts `main` on them as it is, which is what a person can
+   * know and act on.
+   */
+  takesMain: (services: ReadonlyArray<string>, outcome: ReleaseOutcome) =>
+    wentOut(outcome)
+      ? `${listWords(services)} took main as it was`
+      : `${listWords(services)} ${oneOrMany(services.length, "takes", "take")} main as it is`,
   /** Where its code comes from: the repositories, the commits a roll back goes back to. */
   where: "Where",
   stage: "Stage",
