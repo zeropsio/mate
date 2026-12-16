@@ -256,7 +256,8 @@ function WaitingList({
     onClose();
     switch (item.kind) {
       case "release":
-        openReview({ kind: "release", groupId: item.release.groupId });
+        // The release that failed, by its tag: its own sheet says why, and its press goes on.
+        openReview({ kind: "release", groupId: item.release.groupId, tag: item.release.tag });
         return;
       case "rollback":
         openReview({ kind: "rollback", groupId: item.rollback.groupId, tag: item.rollback.tag });
