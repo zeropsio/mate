@@ -863,8 +863,9 @@ export const HqNavigationApp = Schema.Struct({
   mergers: Schema.optionalKey(Schema.NullOr(HqMergers)),
   /**
    * Whether this reader may start Put it live, by the verdict its start is decided by: a closed
-   * one's `reason` is the sentence a person reads (who can put it live) and its `code` the
-   * permission's reason (`not_app_merger`, …). Absent from an HQ before it said so.
+   * one's `reason` is the sentence a person reads (who can put it live, or that nothing is merged
+   * yet) and its `code` the verdict's reason (`not_app_merger`, `nothing_merged`, …). Sent only
+   * while the application has a release offer and no production; absent once a production stands.
    */
   putLive: Schema.optionalKey(HqDecision),
   ...HqApplicationModes.fields,

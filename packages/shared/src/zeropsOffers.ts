@@ -82,13 +82,6 @@ function newStageOffer(facts: PermissionFacts, app: ApplicationFacts): HqDecisio
 }
 
 /**
- * A production is made by Put it live alone, so its offer is HQ's verdict on this reader's start
- * (`putLive`). HQ sends none where a production stands or nothing waits for a first release: there
- * no door offers one.
- */
-const NO_PUT_LIVE: HqDecision = { allow: false, reason: "no_put_live" };
-
-/**
  * An application's verbs: its Mates, structure and remotes, changes and environments. Releasing
  * is HQ's own answer, its navigation `releaseOffer.gate` (`projectRelease`).
  */
@@ -105,7 +98,9 @@ export function applicationOffers(facts: PermissionFacts, app: ApplicationFacts)
     comment_change: changePermission(facts, "comment_change", app.projectIds),
     merge_change: changePermission(facts, "merge_change", app.projectIds, app.mergers),
     add_stage: newStageOffer(facts, app),
-    add_production: app.putLive ?? NO_PUT_LIVE,
+    // A production is made by Put it live alone: its offer is HQ's verdict on this reader's start
+    // (`putLive`), unsaid where HQ sends none, as where a production stands.
+    ...(app.putLive === undefined ? {} : { add_production: app.putLive }),
     add_git_environment: structure,
   };
 }

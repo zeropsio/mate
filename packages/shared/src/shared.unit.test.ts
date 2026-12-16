@@ -550,8 +550,8 @@ it("SH4: The theme defines every colour role in both appearances at full alpha, 
   expect(contrastRatio(light.placeholder, light.input)).toBeGreaterThanOrEqual(4.5);
 });
 
-// witness: packages/shared/src/zeropsOffers.ts |     add_production: app.putLive ?? NO_PUT_LIVE, →     add_production: NO_PUT_LIVE,
-it("SH-PUT-LIVE-HQ: The doors' Put it live offer is HQ's verdict on the reader's start alone, refused with HQ's words and code or allowed, and refused to everyone where HQ sends none; breaks: a person HQ refuses the start is offered Put it live, and refused only after answering who production is for", () => {
+// witness: packages/shared/src/zeropsOffers.ts |     ...(app.putLive === undefined ? {} : { add_production: app.putLive }), →     ...{},
+it("SH-PUT-LIVE-HQ: The doors' Put it live offer is HQ's verdict on the reader's start alone, refused with HQ's words and code or allowed, and unsaid to everyone where HQ sends none; breaks: a person HQ refuses the start is offered Put it live, and refused only after answering who production is for", () => {
   const facts: PermissionFacts = {
     member: { roleCode: "BASIC_USER", status: "ACTIVE", canCreateProjects: true, userId: "U1" },
     project: (id) => (id === "mate" ? {} : undefined),
@@ -573,7 +573,7 @@ it("SH-PUT-LIVE-HQ: The doors' Put it live offer is HQ's verdict on the reader's
   } as const;
   expect(offer(refused)).toMatchObject({ kind: "refused", reason: refused.reason });
   expect(offer({ allow: true }).kind).toBe("allowed");
-  expect(offer(undefined).kind).toBe("refused");
+  expect(offer(undefined).kind).toBe("unknown");
 });
 
 // witness: packages/shared/src/zeropsPermissions.ts | return attachPermission(facts, { projectId, projectIds, kind: "mate", held, slotTaken: false }); → return adds;
