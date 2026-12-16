@@ -118,3 +118,46 @@ it("ED62: A wake is refused when its cron does not parse, when it has neither a 
     ]).decision,
   ).toMatchObject(refusal("wake-not-armed"));
 });
+
+// witness: apps/server/src/engine/domain/decide.wakes.ts | if (command.rearm === true && b.state.wakes[id] === undefined) → if (command.rearm === true && b.state.wakes[id] === null)
+it("ED-REARM: A wake armed again only while it is still armed moves it, and one that fired since is refused; breaks: main's previews that settle after a merged Draft's wake fired at its bound wake the conversation a second time", () => {
+  const armed: Command = {
+    _tag: "ArmWake",
+    kind: "draft-merged",
+    key: "12",
+    dueAt: T0 + 30 * MINUTE,
+    text: "bound",
+  };
+  const settledNow: Command = {
+    _tag: "ArmWake",
+    kind: "draft-merged",
+    key: "12",
+    dueAt: T0 + MINUTE,
+    text: "runs",
+    rearm: true,
+  };
+  const moved = play([armed, { command: settledNow, at: T0 + MINUTE }]);
+  expect(Object.values(moved.state.wakes)).toMatchObject([{ dueAt: T0 + MINUTE, text: "runs" }]);
+  expect(
+    play([armed, fired("draft-merged", "12", T0 + 30 * MINUTE), settledNow]).decision,
+  ).toMatchObject({ _tag: "Reject", rejection: { reason: "wake-not-armed" } });
+});
+
+// witness: apps/server/src/engine/domain/decide.wakes.ts | if (!b.state.archived) startFromWake(b, wake.kind, id, wake); → startFromWake(b, wake.kind, id, wake);
+it("ED-MERGEDWAKE: A merged Draft's wake that fires while a run works queues its run behind that run, and one that fires in a conversation archived since starts none; breaks: the note cuts into the person's turn, or an archived chat wakes for a Draft nobody follows any more", () => {
+  const armed: Command = {
+    _tag: "ArmWake",
+    kind: "draft-merged",
+    key: "12",
+    dueAt: T0,
+    text: "#12 merged",
+  };
+  const busy = play([...running, armed, fired("draft-merged", "12", T0)]);
+  expect(busy.state.runs[r(2)]).toMatchObject({
+    trigger: { kind: "wake", cause: "draft-merged" },
+    state: "queued",
+  });
+  expect(busy.state.activeRunId).toBe(r(1));
+  const archived = play([armed, { _tag: "Archive" }, fired("draft-merged", "12", T0)]);
+  expect(Object.keys(archived.state.runs)).toHaveLength(0);
+});

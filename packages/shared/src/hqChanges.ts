@@ -638,8 +638,10 @@ export type HqChangeNext = typeof HqChangeNext.Type;
  * `preview`, or a part's `main` preview. `part` is the hostname of the part's main's preview,
  * `host` the copy's alias or dev service or the service it runs in. `branch` is a dev copy's;
  * `role` a preview's; `change` a preview's own, and in a person's Mate value also a dev copy's
- * open change. `commit` is `null` where zcp cannot tell; `address` is present while it serves one.
- * `state` is `asleep` while it is stopped and `waking` while a start of it runs.
+ * open change. `commit` is the commit its active version was deployed from, `null` where zcp cannot
+ * tell; a failed main's preview also names `failedCommit`, its newest version's, the one that failed.
+ * `address` is present while it serves one. `state` is `asleep` while it is stopped and `waking` while
+ * a start of it runs.
  */
 export const HqRun = Schema.Struct({
   slot: Schema.Literals(["dev", "preview", "main"]),
@@ -650,16 +652,17 @@ export const HqRun = Schema.Struct({
   change: Schema.optionalKey(ChangeNumber),
   role: Schema.optionalKey(Schema.Literals(["changed", "caller"])),
   commit: Schema.NullOr(Sha),
+  failedCommit: Schema.optionalKey(Sha),
   address: Schema.optionalKey(Schema.String),
   state: Schema.Literals(["building", "waking", "running", "asleep", "failed", "unknown"]),
 });
 export type HqRun = typeof HqRun.Type;
 
 /**
- * Whether a main's preview runs `main` since a change merged: zcp names the commit of what it runs,
- * or of its newest version building or failed (zcp `spec-mate.md` §2.8e), and main stood at each of
- * `shas` since (the change's merge, main's head as HQ's `repos[].mainHead` records it). None where
- * zcp names no commit or nothing tells it: the one verdict every reader of a merged change takes.
+ * Whether a main's preview runs `main` since a change merged: zcp names the commit its active
+ * version was deployed from (zcp `spec-mate.md` §2.8e), and main stood at each of `shas` since (the
+ * change's merge, main's head as HQ's `repos[].mainHead` records it). None where zcp names no commit
+ * or nothing tells it: the one verdict every reader of a merged change takes.
  */
 export function runsMainSince(
   run: Pick<HqRun, "commit">,

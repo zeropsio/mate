@@ -43,6 +43,8 @@ export const armWake = (b: StepBuilder, command: Extract<Command, { _tag: "ArmWa
   if (command.kind === "watchdog")
     throw new Rejected("invalid-wake", "the watchdog is the engine's");
   const id = deriveWakeId(b.state.conversationId, command.kind, command.key);
+  if (command.rearm === true && b.state.wakes[id] === undefined)
+    throw new Rejected("wake-not-armed", "it fired or was cancelled since");
   b.emit({
     _tag: "WakeArmed",
     wakeId: id,

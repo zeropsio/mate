@@ -167,6 +167,7 @@ import { ZeropsMateKey, type ZeropsMateKeyReader } from "./ZeropsMateKey.ts";
 import type { ZeropsKeyRefusal } from "./ZeropsKeyRefusal.ts";
 import { ZeropsAutomation } from "./ZeropsAutomation.ts";
 import { ZeropsMateState } from "./ZeropsMateState.ts";
+import { makeDraftMerged, type DraftMerged } from "./draftMerged.ts";
 import { ZeropsTasks } from "./ZeropsTasks.ts";
 import { ZeropsMateMessages } from "./ZeropsMateMessages.ts";
 import { makeLinkCommands } from "./zeropsLinkCommand.ts";
@@ -380,6 +381,8 @@ interface ZeropsHqLinkOptions {
    * delivered, and whether a turn works, where zcp wakes; none: no file.
    */
   readonly mateState?: MateStateFile;
+  /** Wakes the conversation that handed over a Draft HQ says merged once main's previews run it (`draftMerged`). */
+  readonly draftMerged?: DraftMerged;
   /** Hands on HQ's `chief` value at its version: the project its mark names, or none. */
   readonly chief?: (version: number, projectId: string | null) => Effect.Effect<void>;
   /** Hands on HQ's word on the Mate and the organization's keys (`ZeropsAutomation`). */
@@ -1105,7 +1108,22 @@ export const makeZeropsHqLink = (
               }) ?? Effect.succeed(true)
             ).pipe(
               Effect.tap(() => messages?.standingChanged ?? Effect.void),
-              Effect.flatMap((woken) => (woken ? ackDelivery(frame.delivery) : Effect.void)),
+              Effect.flatMap((woken) => {
+                const draftMerged = options.draftMerged;
+                if (frame.state !== "merged" || draftMerged === undefined) {
+                  return woken ? ackDelivery(frame.delivery) : Effect.void;
+                }
+                // Off the frame loop, which its reads of HQ and the record would hold up; acked
+                // once its wake is armed, and one it could not arm is told again on the next link.
+                const armed = draftMerged
+                  .merged(frame.number)
+                  .pipe(
+                    Effect.flatMap((done) =>
+                      woken && done ? ackDelivery(frame.delivery) : Effect.void,
+                    ),
+                  );
+                return Effect.asVoid(Effect.forkChild(armed, { startImmediately: true }));
+              }),
             );
           case "preview-closed":
             // Named in the file first: zcp's preview pass, woken by the new id, stops the change's
@@ -1549,6 +1567,22 @@ export const layer = (
           Effect.forkScoped,
         );
       const relaysRuns = zcpStatus.named;
+      const draftMerged = yield* makeDraftMerged({
+        engine,
+        state: (yield* ZeropsMateState).current,
+        runs: Effect.map(zcpStatus.current, (status) => status?.runs),
+      });
+      if (relaysRuns) {
+        // Read once as it subscribes: main's previews that settled while the server was down.
+        const runsMoved = yield* zcpStatus.changes;
+        yield* Stream.merge(
+          Stream.succeed(undefined),
+          Stream.fromEffectRepeat(runsMoved.next),
+        ).pipe(
+          Stream.runForEach(() => draftMerged.runsChanged),
+          Effect.forkScoped,
+        );
+      }
       const feed = yield* mateOverviewFeed({
         providers: {
           probes: providers.probes,
@@ -1618,6 +1652,7 @@ export const layer = (
         gitCredential: credential.write,
         observeCredential: observeCredential.write,
         ...(mateState === undefined ? {} : { mateState }),
+        draftMerged,
         observeFingerprint: observeCredential.fingerprint,
         // A moved Chief mark rotates every session on this engine, so each runs a fresh zcp.
         chief: (yield* makeChiefRestart({

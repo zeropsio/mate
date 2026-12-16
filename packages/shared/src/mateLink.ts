@@ -80,7 +80,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { UsageLinkUp, UsageLinkDown } from "./agentUsage.ts";
-import { HqRun, MateChanges } from "./hqChanges.ts";
+import { HqRun, MateChanges, RepoName, Sha } from "./hqChanges.ts";
 import { HqAutoUpdatePolicy } from "./mateAutoUpdatePolicy.ts";
 
 /** A down value's version: HQ's, starting at 0. */
@@ -763,13 +763,16 @@ export const LinkedMate = Schema.Struct({
 export type LinkedMate = typeof LinkedMate.Type;
 
 /**
- * What the Mate reads of HQ's `GET /api/mate/state` answer: the application, its changes, who asked for its stand-up with the persona chosen then,
- * and whether it is automated. The rest of the answer is passed by.
+ * What the Mate reads of HQ's `GET /api/mate/state` answer: the application, its changes, each of
+ * its repositories with `main`'s head (`repos`, `null` before a first commit), who asked for its
+ * stand-up with the persona chosen then, and whether it is automated. The rest of the answer is
+ * passed by.
  */
 export const MateStateAnswer = Schema.Struct({
   mate: Schema.Struct({
     appId: LinkedMate.fields.appId,
     changes: LinkedMate.fields.changes,
+    repos: Schema.Array(Schema.Struct({ name: RepoName, mainHead: Schema.NullOr(Sha) })),
     standupRequestedBy: LinkedMate.fields.standupRequestedBy,
     standupPersona: LinkedMate.fields.standupPersona,
     automated: LinkedMate.fields.automated,

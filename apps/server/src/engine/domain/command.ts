@@ -437,6 +437,8 @@ export type Command =
       readonly cron?: string | null;
       readonly text?: string | null;
       readonly joins?: RunId | null;
+      /** Arms again only a wake still armed: one that fired or was cancelled since is refused. */
+      readonly rearm?: true;
     }
   | { readonly _tag: "CancelWake"; readonly wakeId: WakeId }
   | {

@@ -1341,6 +1341,7 @@ it("SH53: HQ's answer to GET /api/mate/state is read with who asked for the Mate
   const answer = decodeMateState({
     mate: {
       ...mate,
+      repos: [{ name: "appdev", mainHead: "b".repeat(40), mirror: "kept" }],
       standupRequestedBy: "owner",
       standupPersona: persona,
       automated: true,
@@ -1351,6 +1352,7 @@ it("SH53: HQ's answer to GET /api/mate/state is read with who asked for the Mate
   expect(answer.mate).toEqual({
     appId: mate.appId,
     changes: mate.changes,
+    repos: [{ name: "appdev", mainHead: "b".repeat(40) }],
     standupRequestedBy: "owner",
     standupPersona: persona,
     automated: true,

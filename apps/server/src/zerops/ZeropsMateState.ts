@@ -34,10 +34,11 @@ const decodeStateAnswer = Schema.decodeUnknownOption(MateStateAnswer);
 
 /**
  * The parts of HQ's state the readers use beside the Mate's own record (its stand-up's asker and
- * persona, whether it is automated): the application and its changes. HQ reads no other part
- * (previews, inventory, problems, the Chief, starting candidates) for them.
+ * persona, whether it is automated): the application, its changes and its repositories' `main`
+ * heads. HQ reads no other part (previews, inventory, problems, the Chief, starting candidates) for
+ * them.
  */
-export const STATE_PARTS = "app,changes";
+export const STATE_PARTS = "app,changes,repos";
 
 /** One ask of HQ for the Mate's state under its key; `null` while HQ does not answer. */
 export const askState = (

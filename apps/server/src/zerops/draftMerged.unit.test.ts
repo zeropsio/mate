@@ -1,0 +1,384 @@
+import { assert, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
+import { ConversationId, type Principal } from "@t3tools/contracts";
+import type { HqRun, MateChange } from "@t3tools/shared/hqChanges";
+import type { HqMateState } from "@t3tools/shared/mateLink";
+
+import { WakeRefused, type KeptWake } from "../engine/MateEngine.ts";
+import {
+  MAIN_PREVIEW_BOUND_MS,
+  boundNote,
+  mainPreviewVerdict,
+  mergedDraftOf,
+  settledNote,
+} from "./draftMerged.logic.ts";
+import { makeDraftMerged } from "./draftMerged.ts";
+
+const sha = (letter: string) => letter.repeat(40);
+const ANA: Principal = { kind: "person", subject: "ana" };
+const BO: Principal = { kind: "person", subject: "bo" };
+const lead = ConversationId.make("lead");
+const other = ConversationId.make("other");
+
+const change = (
+  number: number,
+  merged: string | null,
+  repos: ReadonlyArray<string> = ["api"],
+): MateChange => ({
+  number,
+  repos: repos.map((repo) => ({ repo, head: null, mergedSha: merged, landedHead: null })),
+  title: `Change ${String(number)}`,
+  state: merged === null ? "open" : "merged",
+  branch: `mate/change-${String(number)}`,
+});
+
+const main = (
+  host: string,
+  commit: string | null,
+  state: HqRun["state"],
+  repo = "api",
+  failedCommit?: string,
+): HqRun => ({
+  slot: "main",
+  repo,
+  part: host,
+  host,
+  commit,
+  state,
+  ...(failedCommit === undefined ? {} : { failedCommit }),
+});
+
+/** A finished `zerops_workflow` call in `conversationId` whose answer names change `number`. */
+const handed = (
+  conversationId: ConversationId,
+  number: number,
+  principal: Principal | null = ANA,
+  action = "describe-change",
+) => ({
+  conversationId,
+  principal,
+  toolName: "zerops_workflow",
+  shows: { input: { action } },
+  resultText: JSON.stringify({
+    pullRequest: number,
+    pullRequestUrl: `https://hq.test/changes/app/${String(number)}`,
+  }),
+});
+
+/**
+ * The engine's wakes as the observer reads and arms them; `fire` is the scheduler's. `crew` are a
+ * crew's conversations (a crew lead's thread among them).
+ */
+const engineOf = (
+  calls: ReadonlyArray<ReturnType<typeof handed>>,
+  archived: ReadonlyArray<ConversationId> = [],
+  crew: ReadonlyArray<ConversationId> = [],
+) => {
+  const wakes = new Map<string, KeptWake & { readonly armed: boolean; readonly text: string }>();
+  const armings: Array<{
+    readonly conversationId: ConversationId;
+    readonly key: string;
+    readonly dueAt: number;
+    readonly text: string;
+    readonly principal: Principal;
+  }> = [];
+  return {
+    wakes,
+    armings,
+    fire: (key: string) => {
+      for (const [id, wake] of wakes)
+        if (wake.key === key) wakes.set(id, { ...wake, armed: false });
+    },
+    engine: {
+      wake: (request: {
+        readonly conversationId: ConversationId;
+        readonly key: string;
+        readonly kind: string;
+        readonly dueAt?: number;
+        readonly text: string;
+        readonly principal: Principal;
+        readonly rearm?: true;
+      }) =>
+        Effect.suspend(() => {
+          const id = `${request.conversationId}/w/${request.kind}/${request.key}`;
+          if (request.rearm === true && wakes.get(id)?.armed !== true)
+            return Effect.fail(new WakeRefused({ message: "wake-not-armed" }));
+          const dueAt = request.dueAt ?? 0;
+          wakes.set(id, {
+            conversationId: request.conversationId,
+            key: request.key,
+            armed: true,
+            principal: request.principal,
+            text: request.text,
+          });
+          armings.push({
+            conversationId: request.conversationId,
+            key: request.key,
+            dueAt,
+            text: request.text,
+            principal: request.principal,
+          });
+          return Effect.succeed({});
+        }),
+      wakesOf: () =>
+        Effect.sync(() =>
+          [...wakes.values()].flatMap(({ conversationId, key, armed, principal }) =>
+            armed ? [{ conversationId, key, principal }] : [],
+          ),
+        ),
+      wakeHeld: (_kind: string, key: string) =>
+        Effect.sync(() => [...wakes.values()].some((wake) => wake.key === key)),
+      finishedCalls: (naming: string) =>
+        Effect.succeed(calls.filter((call) => call.resultText.includes(naming))),
+      conversation: (id: ConversationId) =>
+        Effect.succeed({
+          archived: archived.includes(id),
+          agent: crew.includes(id) ? { profile: { kind: "crewmate" } } : null,
+        }),
+    },
+  };
+};
+
+const stateOf = (
+  changes: ReadonlyArray<MateChange>,
+  mainHead: string | null = changes.find((one) => one.state === "merged")?.repos[0]?.mergedSha ??
+    null,
+): HqMateState => ({
+  appId: "app",
+  changes,
+  repos: [
+    { name: "api", mainHead },
+    { name: "web", mainHead },
+  ],
+  standupRequestedBy: null,
+});
+
+// witness: apps/server/src/zerops/draftMerged.logic.ts | run.failedCommit === draft.merges.get(run.repo), → run.failedCommit !== undefined,
+it("RH-MERGEDMAIN: A merged Draft's main's previews run it once each one's active version holds its merge or main's head since, failed once one names the Draft's own merge as its failed version's, none where its repositories have none, and wait otherwise; breaks: the conversation is told main's preview runs a Draft it does not run yet, or a later merge's failure is blamed on the Draft", () => {
+  const draft = mergedDraftOf([change(12, sha("c"), ["api", "web"])], 12);
+  assert.isDefined(draft);
+  if (draft === undefined) return;
+  // HQ's main head is a later merge (#13's, `d`) in both repositories; `b` is the main before.
+  const heads = new Map([
+    ["api", sha("d")],
+    ["web", sha("d")],
+  ]);
+  const web = main("webstage", sha("c"), "running", "web");
+  const table: ReadonlyArray<{ readonly runs: ReadonlyArray<HqRun>; readonly kind: string }> = [
+    { runs: [main("apistage", sha("c"), "running"), web], kind: "runs" },
+    // Two merges in a row: a main's preview builds the later main, which holds the Draft.
+    {
+      runs: [main("apistage", sha("d"), "running"), main("webstage", sha("c"), "asleep", "web")],
+      kind: "runs",
+    },
+    {
+      runs: [main("apistage", sha("c"), "running"), main("webstage", sha("b"), "running", "web")],
+      kind: "waiting",
+    },
+    { runs: [main("apistage", sha("c"), "building"), web], kind: "waiting" },
+    // The Draft's own build failed: the older main stays active.
+    { runs: [main("apistage", sha("b"), "failed", "api", sha("c")), web], kind: "failed" },
+    // The later merge's build failed while the Draft's runs: it serves the Draft.
+    { runs: [main("apistage", sha("c"), "failed", "api", sha("d")), web], kind: "runs" },
+    // The later merge's build failed before the Draft's ran: never the Draft's failure.
+    { runs: [main("apistage", sha("b"), "failed", "api", sha("d")), web], kind: "waiting" },
+    // The main before the merge failed (#11's).
+    { runs: [main("apistage", sha("a"), "failed", "api", sha("b")), web], kind: "waiting" },
+    { runs: [main("devapi", sha("c"), "running", "other")], kind: "none" },
+  ];
+  assert.deepStrictEqual(
+    table.map(({ runs }) => mainPreviewVerdict(draft, heads, runs).kind),
+    table.map(({ kind }) => kind),
+  );
+});
+
+// witness: apps/server/src/zerops/draftMerged.logic.ts | if (runs === undefined) return { kind: "waiting", unnamed: [] }; → if (runs === undefined) return { kind: "none" };
+it.effect(
+  "RH-MERGEDUNREAD: While zcp's runs cannot be read a merged Draft's wake keeps its bound, and settles only on a read that lists them; breaks: a Mate that has not read zcp yet, at its boot or beside an older zcp, tells the conversation no service runs its repository",
+  () =>
+    Effect.gen(function* () {
+      const fake = engineOf([handed(lead, 12)]);
+      let runs: ReadonlyArray<HqRun> | undefined = undefined;
+      const state = stateOf([change(12, sha("c"))]);
+      const observer = yield* makeDraftMerged({
+        engine: fake.engine,
+        state: Effect.succeed(state),
+        runs: Effect.sync(() => runs),
+      });
+      assert.isTrue(yield* observer.merged(12));
+      yield* observer.runsChanged;
+      runs = [main("apistage", sha("c"), "running")];
+      yield* observer.runsChanged;
+      const draft = mergedDraftOf(state.changes, 12)!;
+      assert.deepStrictEqual(
+        fake.armings.map(({ dueAt, text }) => ({ dueAt, text })),
+        [
+          { dueAt: MAIN_PREVIEW_BOUND_MS, text: boundNote(draft) },
+          { dueAt: 0, text: settledNote(draft, { kind: "runs", hosts: ["apistage"] }) },
+        ],
+      );
+    }),
+);
+
+// witness: apps/server/src/zerops/draftMerged.ts | dueAt: yield* Clock.currentTimeMillis, → dueAt: MAIN_PREVIEW_BOUND_MS,
+it.effect(
+  "RH-MERGEDSETTLE: A merged Draft's wake is armed due at its bound and moved to now, with its main's previews' word, once they run it; breaks: the Mate that promised to check the pages after the merge stays idle until the bound or the person asks",
+  () =>
+    Effect.gen(function* () {
+      const fake = engineOf([handed(lead, 12)]);
+      let runs: ReadonlyArray<HqRun> = [main("apistage", sha("b"), "running")];
+      const state = stateOf([change(12, sha("c"))]);
+      const observer = yield* makeDraftMerged({
+        engine: fake.engine,
+        state: Effect.succeed(state),
+        runs: Effect.sync(() => runs),
+      });
+      assert.isTrue(yield* observer.merged(12));
+      runs = [main("apistage", sha("c"), "building")];
+      yield* observer.runsChanged;
+      yield* TestClock.adjust("12 minutes");
+      runs = [main("apistage", sha("c"), "running")];
+      yield* observer.runsChanged;
+      const draft = mergedDraftOf(state.changes, 12)!;
+      assert.deepStrictEqual(
+        fake.armings.map(({ dueAt, text }) => ({ dueAt, text })),
+        [
+          { dueAt: MAIN_PREVIEW_BOUND_MS, text: boundNote(draft) },
+          { dueAt: 12 * 60_000, text: settledNote(draft, { kind: "runs", hosts: ["apistage"] }) },
+        ],
+      );
+    }),
+);
+
+// witness: apps/server/src/zerops/draftMerged.ts | if (verdict.kind === "waiting" && verdict.unnamed.some((commit) => !seen.has(commit))) { → if (verdict.kind === "waiting" && verdict.unnamed.length < 0) {
+it.effect(
+  "RH-MERGEDLATER: A main's preview on a commit HQ had not named asks HQ once for main's head, so a later merge it builds settles the Draft before it; breaks: after two merges in a row the first Draft's conversation waits for the bound though its main's preview runs it",
+  () =>
+    Effect.gen(function* () {
+      const fake = engineOf([handed(lead, 12)]);
+      let runs: ReadonlyArray<HqRun> = [main("apistage", sha("b"), "running")];
+      let state = stateOf([change(12, sha("c"))]);
+      let asks = 0;
+      const observer = yield* makeDraftMerged({
+        engine: fake.engine,
+        state: Effect.sync(() => {
+          asks += 1;
+          return state;
+        }),
+        runs: Effect.sync(() => runs),
+      });
+      assert.isTrue(yield* observer.merged(12));
+      state = stateOf([change(13, sha("d")), change(12, sha("c"))], sha("d"));
+      runs = [main("apistage", sha("d"), "running")];
+      yield* observer.runsChanged;
+      yield* observer.runsChanged;
+      assert.deepStrictEqual(
+        { asks, settled: fake.armings.slice(1).map(({ key, dueAt }) => ({ key, dueAt })) },
+        { asks: 2, settled: [{ key: "app/12", dueAt: 0 }] },
+      );
+    }),
+);
+
+// witness: apps/server/src/zerops/draftMerged.ts | if (yield* engine.wakeHeld(KIND, key)) return; → if ((yield* engine.wakesOf(KIND)).some((wake) => wake.key === key)) return;
+it.effect(
+  "RH-MERGEDONCE: A merge HQ tells again after its wake fired arms no second wake; breaks: each reconnect that redelivers the merge wakes the conversation once more",
+  () =>
+    Effect.gen(function* () {
+      const fake = engineOf([handed(lead, 12)]);
+      const observer = yield* makeDraftMerged({
+        engine: fake.engine,
+        state: Effect.succeed(stateOf([change(12, sha("c"))])),
+        runs: Effect.succeed([main("apistage", sha("c"), "running")]),
+      });
+      assert.isTrue(yield* observer.merged(12));
+      fake.fire("app/12");
+      assert.isTrue(yield* observer.merged(12));
+      assert.strictEqual(fake.armings.length, 1);
+    }),
+);
+
+// witness: apps/server/src/zerops/draftMerged.ts | if (view === undefined || view.agent?.profile.kind === "crewmate") continue; → if (view === undefined) continue;
+it.effect(
+  "RH-MERGEDHANDOVER: A merged Draft wakes the Mate conversation whose finished handover call named that very change, for that call's principal, past a crew lead's later describe in its crew's thread, a later call naming another change its address begins with, and a close; breaks: a crew's Draft wakes a crew thread that may call nothing, a reused branch or a longer number wakes the wrong conversation, or the wake runs as whoever spoke there last",
+  () =>
+    Effect.gen(function* () {
+      const crewThread = ConversationId.make("crew-lead-thread");
+      const fake = engineOf(
+        [
+          handed(crewThread, 12, BO),
+          handed(other, 120, BO),
+          handed(other, 12, BO, "close-change"),
+          handed(lead, 12, ANA, "open-change"),
+        ],
+        [],
+        [crewThread],
+      );
+      const observer = yield* makeDraftMerged({
+        engine: fake.engine,
+        state: Effect.succeed(stateOf([change(12, sha("c"))])),
+        runs: Effect.succeed([main("apistage", sha("c"), "running")]),
+      });
+      assert.isTrue(yield* observer.merged(12));
+      assert.deepStrictEqual(
+        fake.armings.map(({ conversationId, key, principal }) => ({
+          conversationId,
+          key,
+          principal,
+        })),
+        [{ conversationId: lead, key: "app/12", principal: ANA }],
+      );
+    }),
+);
+
+// witness: apps/server/src/zerops/draftMerged.ts | if (view.archived) return undefined; → if (view.archived && false) return undefined;
+it.effect(
+  "RH-MERGEDARCHIVED: A Draft whose conversation was archived since arms no wake and its merge is done with; breaks: an archived chat starts a turn for a Draft nobody follows any more",
+  () =>
+    Effect.gen(function* () {
+      const fake = engineOf([handed(lead, 12)], [lead]);
+      const observer = yield* makeDraftMerged({
+        engine: fake.engine,
+        state: Effect.succeed(stateOf([change(12, sha("c"))])),
+        runs: Effect.succeed([]),
+      });
+      assert.isTrue(yield* observer.merged(12));
+      assert.strictEqual(fake.armings.length, 0);
+    }),
+);
+
+// witness: apps/server/src/zerops/draftMerged.ts | if (state !== null) return state; → if (state !== null || true) return state;
+it.effect(
+  "RH-MERGEDSILENT: A merge heard while HQ does not answer its state asks again after 10, 30 and 90 seconds, and once HQ stays silent is not done with, so HQ tells it again; breaks: a merge heard during an HQ blip never wakes the conversation",
+  () =>
+    Effect.gen(function* () {
+      const fake = engineOf([handed(lead, 12)]);
+      let asks = 0;
+      let answersAt = 2;
+      const observer = yield* makeDraftMerged({
+        engine: fake.engine,
+        state: Effect.sync(() => {
+          asks += 1;
+          return asks >= answersAt ? stateOf([change(12, sha("c"))]) : null;
+        }),
+        runs: Effect.succeed([main("apistage", sha("c"), "running")]),
+      });
+      const blip = yield* Effect.forkChild(observer.merged(12), { startImmediately: true });
+      yield* TestClock.adjust("10 seconds");
+      const afterBlip = yield* Fiber.join(blip);
+      asks = 0;
+      answersAt = 5;
+      const silent = yield* Effect.forkChild(observer.merged(13), { startImmediately: true });
+      yield* TestClock.adjust("130 seconds");
+      assert.deepStrictEqual(
+        {
+          afterBlip,
+          silent: yield* Fiber.join(silent),
+          asks,
+          armed: fake.armings.map(({ key }) => key),
+        },
+        { afterBlip: true, silent: false, asks: 4, armed: ["app/12"] },
+      );
+    }),
+);

@@ -79,6 +79,23 @@ const decodeAgent = Schema.decodeUnknownEffect(Schema.fromJsonString(Conversatio
 const decodeEnd = Schema.decodeUnknownEffect(Schema.fromJsonString(RunEnd));
 const decodeSource = Schema.decodeUnknownEffect(RunEndSource);
 const decodePrincipal = Schema.decodeUnknownEffect(Schema.fromJsonString(Principal));
+/** A call record as {@link MateEngineService.finishedCalls} reads it: its state, input and result. */
+const decodeFinishedCall = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      state: Schema.optionalKey(Schema.Unknown),
+      shows: Schema.optionalKey(Schema.Unknown),
+      result: Schema.optionalKey(
+        Schema.NullOr(
+          Schema.Struct({
+            toolName: Schema.optionalKey(Schema.Unknown),
+            resultText: Schema.optionalKey(Schema.Unknown),
+          }),
+        ),
+      ),
+    }),
+  ),
+);
 /** The tool a Mate messages another of its person's Mates with (zcp's `zerops_message_mate`). */
 const MATE_MESSAGE_TOOL = "zerops_message_mate";
 
@@ -211,6 +228,7 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
             ...(request.dueAt === undefined ? {} : { dueAt: request.dueAt }),
             ...(request.cron === undefined ? {} : { cron: request.cron }),
             ...(request.joins === undefined ? {} : { joins: request.joins }),
+            ...(request.rearm === true ? { rearm: true } : {}),
           },
         })
         .pipe(
@@ -236,6 +254,91 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
               Effect.fail(new WakeRefused({ message: "The engine could not record the wake." })),
           }),
         );
+
+    const wakesOf: MateEngineService["wakesOf"] = (kind) =>
+      sql<{
+        readonly wake_id: string;
+        readonly owner_conversation_id: string;
+        readonly principal_json: string;
+      }>`
+        SELECT wake_id, owner_conversation_id, principal_json FROM engine_wake
+        WHERE kind = ${kind} AND state = 'armed'
+      `.pipe(
+        Effect.flatMap((rows) =>
+          Effect.forEach(rows, (row) =>
+            Effect.map(decodePrincipal(row.principal_json), (principal) => {
+              const conversationId = ConversationId.make(row.owner_conversation_id);
+              const prefix = `${conversationId}/w/${kind}/`;
+              return {
+                conversationId,
+                key: row.wake_id.startsWith(prefix) ? row.wake_id.slice(prefix.length) : "",
+                principal,
+              };
+            }),
+          ),
+        ),
+        Effect.mapError(
+          (cause) => new EngineStoreModule.EngineStoreError({ operation: "wakes.of", cause }),
+        ),
+      );
+
+    const wakeHeld: MateEngineService["wakeHeld"] = (kind, key) =>
+      sql<{ readonly found: number }>`
+        SELECT 1 AS found FROM engine_wake
+        WHERE kind = ${kind} AND wake_id = owner_conversation_id || '/w/' || kind || '/' || ${key}
+        LIMIT 1
+      `.pipe(
+        Effect.map((rows) => rows.length > 0),
+        Effect.mapError(
+          (cause) => new EngineStoreModule.EngineStoreError({ operation: "wakes.held", cause }),
+        ),
+      );
+
+    const finishedCalls: MateEngineService["finishedCalls"] = (naming) =>
+      // Only the records whose stored text holds the text, as JSON writes it: a scan of the bytes,
+      // never a parse of every record.
+      sql<{
+        readonly conversation_id: string;
+        readonly body_json: string;
+        readonly principal_json: string | null;
+      }>`
+        SELECT i.conversation_id, i.body_json, r.principal_json FROM engine_item i
+        LEFT JOIN engine_run r ON r.run_id = i.run_id
+        WHERE i.kind = 'call' AND instr(i.body_json, ${JSON.stringify(naming).slice(1, -1)}) > 0
+        ORDER BY i.at DESC, i.opened_seq DESC
+      `.pipe(
+        Effect.flatMap((rows) =>
+          Effect.forEach(rows, (row) =>
+            Effect.gen(function* () {
+              const body = yield* decodeFinishedCall(row.body_json);
+              const toolName = body.result?.toolName;
+              const resultText = body.result?.resultText;
+              if (
+                body.state !== "done" ||
+                typeof toolName !== "string" ||
+                typeof resultText !== "string"
+              ) {
+                return [];
+              }
+              const principal =
+                row.principal_json === null ? null : yield* decodePrincipal(row.principal_json);
+              return [
+                {
+                  conversationId: ConversationId.make(row.conversation_id),
+                  principal,
+                  toolName,
+                  shows: body.shows,
+                  resultText,
+                },
+              ];
+            }),
+          ),
+        ),
+        Effect.map((found) => found.flat()),
+        Effect.mapError(
+          (cause) => new EngineStoreModule.EngineStoreError({ operation: "calls.finished", cause }),
+        ),
+      );
 
     const runOutcome: MateEngineService["runOutcome"] = (wakeId) =>
       sql<{ readonly run_id: string; readonly end_json: string; readonly end_source: string }>`
@@ -661,6 +764,9 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       replaceTools,
       wake,
       runOutcome,
+      wakesOf,
+      wakeHeld,
+      finishedCalls,
       assignAgent,
       callProgress,
       itemOfCall,
