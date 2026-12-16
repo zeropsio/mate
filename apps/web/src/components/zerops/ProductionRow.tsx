@@ -24,6 +24,7 @@ import { cn } from "~/lib/utils";
 
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
+import { TooltipWhole } from "../ui/tooltip";
 import { Meter } from "../ui/meter";
 import { formatElapsed } from "../ui/progress.logic";
 import { Spinner } from "../ui/spinner";
@@ -91,10 +92,13 @@ export function ProductionRowView({
       {label}
     </Button>
   );
+  // A note gives way before the row's words: HQ's sentence of who can is cut, never the state.
   const quiet = (words: string) => (
-    <Text render={<span />} variant="note">
-      {words}
-    </Text>
+    <TooltipWhole render={<span className="min-w-0 truncate" />}>
+      <Text render={<span />} variant="note">
+        {words}
+      </Text>
+    </TooltipWhole>
   );
   const view = rowParts(slot, page, {
     putLive: () => press(WORDS.putLive, onOpen),
@@ -124,7 +128,8 @@ export function ProductionRowView({
       ) : null}
       <span
         className={cn(
-          "min-w-0 flex-1 truncate text-start",
+          "min-w-0 truncate text-start",
+          view.end === null ? "flex-1" : "flex-[1_0_auto]",
           slot.kind === "run" ? "text-status-busy-text" : "text-muted-foreground",
         )}
       >
@@ -134,7 +139,7 @@ export function ProductionRowView({
   );
   const end =
     view.end === null ? null : (
-      <span className="relative -my-1 flex shrink-0 items-center gap-2">{view.end}</span>
+      <span className="relative -my-1 flex min-w-0 items-center gap-2">{view.end}</span>
     );
   const row = cn(
     "flex min-w-0 items-center text-body",
@@ -155,7 +160,11 @@ export function ProductionRowView({
     <div className={cn(row, "relative w-full")}>
       <Button
         aria-label={`${view.words}: open its steps`}
-        className="static flex min-w-0 flex-1 after:absolute after:inset-0"
+        className={cn(
+          "static flex min-w-0 after:absolute after:inset-0",
+          // Its words keep their width beside a note at the end, which gives way instead.
+          end === null ? "flex-1" : "flex-[1_0_auto]",
+        )}
         data-zerops-place="production"
         data-zerops-production-slot={slot.kind}
         onClick={onOpen}
