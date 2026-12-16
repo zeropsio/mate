@@ -57,8 +57,8 @@ export function ProductionRow({
 export type ProductionRowDensity = "card" | "page";
 
 /**
- * The row as it is drawn: its mark, its words, and the slot at its end. Under way or waiting on
- * its maker, the whole row opens the sheet, a chevron at its end on the page.
+ * The row as it is drawn: its mark, its words, and the slot at its end. Under way, waiting on
+ * its maker, or stopped where the reader may not put it live again, the whole row opens the sheet, a chevron at its end on the page.
  */
 export function ProductionRowView({
   slot,
@@ -110,7 +110,9 @@ export function ProductionRowView({
         ? undefined
         : () => <InlineButton onClick={onElsewhere}>{ALREADY_LIVE_ELSEWHERE}…</InlineButton>,
   });
-  const opens = slot.kind === "run" || slot.kind === "waiting";
+  // A stop the reader may not put live again opens the sheet, to read where it stopped.
+  const opens =
+    slot.kind === "run" || slot.kind === "waiting" || (slot.kind === "again" && !slot.may);
   const lead = (
     <>
       {/* A dot's width: the spinner overhangs it, so the words stand on one edge in every state. */}
@@ -233,7 +235,15 @@ function rowParts(
         ? { mark: waits, words: waitsToContinue(slot.maker), end: null }
         : { mark: waits, words: WORDS.onHold, end: presses.proceed?.() ?? null };
     case "again":
-      return { mark: waits, words: WORDS.failed, end: slot.may ? presses.again() : null };
+      return {
+        mark: waits,
+        words: WORDS.failed,
+        end: slot.may
+          ? presses.again()
+          : slot.reason === undefined
+            ? null
+            : presses.quiet(slot.reason),
+      };
   }
 }
 

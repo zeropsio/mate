@@ -60,7 +60,7 @@ const going: PutLiveStanding = {
   by: "maker",
 };
 
-// witness: apps/web/src/zerops/putLive.logic.ts | return { kind: "again", may: input.offer.kind === "offered" }; → return { kind: "again", may: true };
+// witness: apps/web/src/zerops/putLive.logic.ts |       return input.offer.kind === "offered" →       return true
 it("MN-PRODUCTION-SLOT: Production's one slot holds a run HQ shows before any offer, Put it live again only for a reader HQ still offers production, and with no run what HQ offers the reader, the same on both doors; breaks: a reader HQ refuses is pressed into a sheet that cannot start, or a run is hidden behind Put it live", () => {
   const kinds = ["offered", "refused", "nothing-yet", "none"] as const;
   const slot = (standing: PutLiveStanding, kind: (typeof kinds)[number]) =>
@@ -72,7 +72,7 @@ it("MN-PRODUCTION-SLOT: Production's one slot holds a run HQ shows before any of
     });
   for (const kind of kinds) expect(slot(going, kind).kind).toBe("run");
   expect(slot(failed, "offered")).toEqual({ kind: "again", may: true });
-  expect(slot(failed, "refused")).toEqual({ kind: "again", may: false });
+  expect(slot(failed, "refused")).toMatchObject({ kind: "again", may: false });
   expect(slot({ kind: "review", by: "dana" }, "none").kind).toBe("review");
   const none: PutLiveStanding = { kind: "none" };
   expect(kinds.map((kind) => slot(none, kind).kind)).toEqual([
@@ -164,6 +164,37 @@ it("MN-PUT-LIVE-SHEET: The sheet's press waits until who production is for is an
   ]);
   expect(putLiveSheetOf({ ...ready, offered: false }).press).toBeUndefined();
   expect(putLiveSheetOf({ ...ready, placed: true }).at).toBe("live");
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |             ...(input.offer.kind === "refused" ? { reason: input.offer.reason } : {}), →             ...{},
+it("MN-PUT-LIVE-AGAIN-WHO-CAN: A colleague's Put it live that stopped tells a reader HQ refuses who can put it live again, on the doors and in the sheet, in HQ's words; breaks: a Basic user outside the merge limit reads Didn't go live with no press and no reason", () => {
+  const reason = "Only the people who may merge this project's changes put it live.";
+  expect(
+    productionSlotOf({
+      standing: failed,
+      offer: { kind: "refused", reason },
+      readerId: "dana",
+      nameOf: () => undefined,
+    }),
+  ).toEqual({ kind: "again", may: false, reason });
+  const sheet = putLiveSheetOf({
+    standing: failed,
+    pressedHere: false,
+    placed: false,
+    version: undefined,
+    offered: false,
+    refusal: reason,
+    shapes: 0,
+    shape: undefined,
+    hold: undefined,
+    elsewhereOffered: false,
+    elsewhereOnly: false,
+    readerId: "dana",
+    nameOf: () => undefined,
+    asker: "Nova",
+    firstRelease: "clear",
+  });
+  expect([sheet.at, sheet.press, sheet.hold]).toEqual(["failed", undefined, reason]);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |         ...(input.offered ? putLive(PRODUCTION_SLOT_WORDS.putLive) : { hold: input.refusal }), →         ...(input.offered ? putLive(PRODUCTION_SLOT_WORDS.putLive) : {}),

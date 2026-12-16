@@ -146,7 +146,7 @@ export function putLiveMeter(
  *   is (`maker`, their name where known) for anyone else;
  * - `waiting` — it waits for its maker, whose press is Continue; anyone else reads whose it is;
  * - `again` — it stopped: *Put it live again*, where the reader may, opens the sheet at the step
- *   that stopped;
+ *   that stopped; else who can, where HQ refuses the reader, and the row opens the sheet;
  * - `place` — production's own line says the rest: live with its address, outside Mate, made with
  *   nothing deployed, or not read yet; no offer stands in it.
  */
@@ -168,7 +168,12 @@ export type ProductionSlot =
       /** Whose Continue it waits for, where the reader is not its maker and their name is known. */
       readonly maker?: string | undefined;
     }
-  | { readonly kind: "again"; readonly may: boolean }
+  | {
+      readonly kind: "again";
+      readonly may: boolean;
+      /** Who can put it live again, in HQ's words, where its verdict refuses the reader. */
+      readonly reason?: string | undefined;
+    }
   | { readonly kind: "place" };
 
 /**
@@ -283,7 +288,13 @@ export function productionSlotOf(input: {
             maker: standing.by === undefined ? undefined : input.nameOf(standing.by),
           };
     case "failed":
-      return { kind: "again", may: input.offer.kind === "offered" };
+      return input.offer.kind === "offered"
+        ? { kind: "again", may: true }
+        : {
+            kind: "again",
+            may: false,
+            ...(input.offer.kind === "refused" ? { reason: input.offer.reason } : {}),
+          };
     case "none":
       switch (input.offer.kind) {
         case "offered":
@@ -619,7 +630,10 @@ export function putLiveSheetOf(input: {
             ),
           });
     case "failed":
-      return view("failed", input.offered ? putLive(PRODUCTION_SLOT_WORDS.again) : {});
+      return view(
+        "failed",
+        input.offered ? putLive(PRODUCTION_SLOT_WORDS.again) : { hold: input.refusal },
+      );
     case "none":
       if (input.placed) return view("live");
       return view("ready", {

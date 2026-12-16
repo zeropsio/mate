@@ -6,7 +6,7 @@
  *   production stands as instead.
  * - `?sheet=`: the sheet over them — `ready`, `answered`, `reading`, `running`, `releasing`,
  *   `review`, `review-other` (another's run at its review), `waiting`, `waiting-other` (another's
- *   run waiting for their Continue), `who-can` (HQ refuses the reader: who can, no press), `failed`, `failed-long` (a cause that wraps), `retained` (a stop that left
+ *   run waiting for their Continue), `who-can` (HQ refuses the reader: who can, no press), `failed`, `failed-long` (a cause that wraps), `failed-who-can` (a colleague's stop, the reader refused), `retained` (a stop that left
  *   a project), `live`, `lacking` (HQ finds production's setup leaves out a part the project
  *   runs: its press asks the reader's Mate to fix it), `blocked` (HQ's review of the first release blocks it before
  *   anything is set up: its press asks the reader's Mate to fix it), `who` (HQ refuses the reader
@@ -202,7 +202,14 @@ const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlo
     slot: { kind: "waiting", press: undefined, maker: "Ada" },
   },
   { name: "Failed", slot: { kind: "again", may: true } },
-  { name: "Failed, you may not", slot: { kind: "again", may: false } },
+  {
+    name: "Failed, you may not",
+    slot: {
+      kind: "again",
+      may: false,
+      reason: "Only the people who may merge this project's changes put it live.",
+    },
+  },
 ];
 
 const live = (over: Partial<PlaceLineData>): PlaceLineData => ({
@@ -521,11 +528,15 @@ function sheetState(name: string): {
       };
     case "failed":
     case "failed-long":
+    case "failed-who-can":
     case "retained": {
       const standing = name === "failed-long" ? FAILED_LONG : FAILED;
       return {
         standing,
         shape: "small",
+        ...(name === "failed-who-can"
+          ? { refusal: "Only the people who may merge this project's changes put it live." }
+          : {}),
         process: {
           setup: {
             state: "failed",
