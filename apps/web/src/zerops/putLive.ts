@@ -7,6 +7,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { ProductionOffer } from "@t3tools/client-runtime/zerops";
 
 import { useAccountOrgId } from "./accountData";
+import { placeLineAtom } from "./applicationFlow";
 import { useAccountOperationsOptional } from "./accountOperations";
 import { useOpenPutLive } from "./placeSheet";
 import { useProductionPlace } from "./projectFlows";
@@ -46,8 +47,21 @@ export function useProductionSlot(
   const openReview = useOpenReview();
   const operations = useAccountOperationsOptional();
   const orgId = useAccountOrgId();
+  // Production's release as its line says it, the one answer the menu and the app bar read too.
+  const chip = useAtomValue(placeLineAtom(groupId)).production;
   return {
-    slot: productionSlotOf({ standing, offer, steps: production?.release?.steps }),
+    slot: productionSlotOf({
+      standing,
+      offer,
+      steps: production?.release?.steps,
+      production:
+        chip === undefined
+          ? undefined
+          : {
+              state: chip.state === "releasing" || chip.state === "failed" ? chip.state : "other",
+              serves: chip.version !== undefined,
+            },
+    }),
     onOpen: () => openPutLive(groupId),
     onReview: (from) => openReview({ kind: "release", groupId }, { from }),
     onContinue:

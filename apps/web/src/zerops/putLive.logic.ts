@@ -174,13 +174,23 @@ export const PRODUCTION_SLOT_WORDS = {
 /**
  * The one rule for production's slot (`ProductionSlot`), read by both doors: a run HQ shows on the
  * application first, whatever production stands as meanwhile; then, where production is not held,
- * what HQ offers the reader (`ProductionOffer`); else production's own line.
+ * what HQ offers the reader (`ProductionOffer`); else production's own line. The review is the
+ * release's own step: once a release is on its way to production, failed there, or production
+ * serves one, its line says where the release stands, however long HQ's run still reads as
+ * waiting for it.
  */
 export function productionSlotOf(input: {
   readonly standing: PutLiveStanding;
   readonly offer: ProductionOffer;
   /** Production's release steps in production, while the run releases to it. */
   readonly steps?: ReadonlyArray<RolloutStep> | undefined;
+  /**
+   * Production's release as its line says it (`placeLine`'s production chip): where its release
+   * stands (on its way, failed), and whether it serves one.
+   */
+  readonly production?:
+    | { readonly state: "releasing" | "failed" | "other"; readonly serves: boolean }
+    | undefined;
 }): ProductionSlot {
   const { standing } = input;
   switch (standing.kind) {
@@ -192,7 +202,10 @@ export function productionSlotOf(input: {
         since: standing.startedAt,
       };
     case "review":
-      return { kind: "review" };
+      return input.production === undefined ||
+        (input.production.state === "other" && !input.production.serves)
+        ? { kind: "review" }
+        : { kind: "place" };
     case "waiting":
       return { kind: "waiting", press: standing.yours ? standing.press : undefined };
     case "failed":
