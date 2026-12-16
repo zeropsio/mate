@@ -78,7 +78,7 @@ export function draftMarkOf(reading: WorkReading, own: number): DraftMark | unde
     rung: standingRungTone(standing),
     waits,
     ...(word === "" ? {} : { word }),
-    ...(change.atWork === true ? { atWork: true as const } : {}),
+    ...(change.atWork === undefined ? {} : { atWork: true as const }),
     ...(hold === undefined ? {} : { hold }),
   };
 }

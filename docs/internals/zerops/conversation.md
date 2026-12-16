@@ -80,8 +80,27 @@ where a test sentence names that row, and updates the row in the same commit.
 - Whether a conversation's run is at work has one answer: its turn runs, or what it started runs on
   after it, and no Stop is in force. It is never at work while it waits on the person, is queued,
   paused, failed or over. _Why:_ Three places said it three ways. _Held by:_ PJ307, CS33, CS36
-- A Draft's card holds while its Mate is at work on it: no Accept, "changing it", nobody's turn.
-  _Why:_ A Draft stood Ready to accept while its Mate was already retrying it. _Held by:_ PJ307
+- A Draft's card holds while its Mate is at work on it: no Accept, nobody's turn. Its Mate is at
+  work on it only while the server says its conversation's runs at work are about it
+  (`ConversationRowState.about`, on a working row and on a queued one: the run on, each whose
+  background work runs or whose finished work the agent's own turn is due on, each a wake due now
+  goes on from; about what their delivered aimed messages and notices name, what the run each joins
+  or continues was about, and what the runs whose finished work its turn took up were about), or a
+  crew's run works on it: its card says its Mate is changing it. It also holds while a conversation
+  whose copy HQ's report says stays bound to it has runs that go on, as any edit they make lands
+  there: its card then says it waits while its Mate works, claiming no change. Neither holds once HQ
+  no longer lists it open. Nothing else names a Draft, and a turn's head never names a Draft for its
+  copy alone. A turn's head names, while it works, what its own runs are about of that; once over,
+  what its runs were about and each Draft it or its helpers pushed to, handed over or were refused
+  on; a Draft merged meanwhile stays on it. A press that goes on with a run that broke off joins it,
+  or is refused when a run already went on with it or newer work came after. _Why:_ A Draft stood
+  Ready to accept while its Mate was already retrying it; a free message about something else named
+  an open Draft on its head and held that Draft's Accept; feedback typed after a hand-over edits the
+  bound copy before anything is pushed. _Held by:_ PJ307, PJ-ATWORKROW, PJ-ATWORKOPEN,
+  PJ-ATWORKQUEUED, PJ-ATWORKCOPY, PJ-COPYWAITS, RS-ABOUT, RS-ABOUTATWORK, RS-ABOUTDUE, RS-ABOUTWAKE,
+  RS-ROWQUEUED, ED-FILEDTAKES, RS-RESULTLATE, ED-RUNABOUT, ED-ABOUTJOINS, ED-ABOUTREFUSED,
+  ED-CONTINUES, ED-CONTINUESONCE, ES-RUN-ABOUT, ES-ABOUT-REFUSED, PJ-CARDDRAFTS, CS-HEADATWORK,
+  CS-HEADMERGED, MN-HEADKNOWN, WSA-KNOWNONLY
 - A refused call is no alarm while its run works; it turns red only once the run ended and nothing
   undid it. A release offered mid-run stands only once that run stops working. _Why:_ A refusal the
   Mate was already acting on read as an alarm. _Held by:_ CS33, CS36

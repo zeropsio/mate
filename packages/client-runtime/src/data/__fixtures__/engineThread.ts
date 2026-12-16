@@ -22,6 +22,7 @@ import type { EnvironmentShellState } from "../adapters/mateShellReplay.ts";
 import { emptyAccount } from "../model.ts";
 import {
   engineCardPagingOf,
+  engineConversationsAtWork,
   engineHeldTurns,
   engineRows,
   engineRunCards,
@@ -106,6 +107,14 @@ export function engineCardPagingOfRecords(
 
 export function engineRunCardsOfRecords(key: EngineConversationKey, records: EngineRecords) {
   return engineRunCards.derive(engineReadsOfRecords(key, records), key);
+}
+
+/** The Mate's conversations at work over the account's records, as every Draft's card reads them. */
+export function engineConversationsAtWorkOfRecords(
+  key: EngineConversationKey,
+  records: EngineRecords,
+) {
+  return engineConversationsAtWork.derive(engineReadsOfRecords(key, records), key.environmentId);
 }
 
 function engineReadsOfRecords(key: EngineConversationKey, records: EngineRecords): ProjectionReads {

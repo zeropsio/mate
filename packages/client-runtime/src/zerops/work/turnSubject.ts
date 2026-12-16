@@ -1,7 +1,8 @@
 /**
- * What a Mate's turn works on, and whether a Draft's Mate is at work on it: one answer for a turn's
- * head, which names its Drafts, and for every place a Draft is drawn (its card, its folded row, its
- * side panel, its mark on the pill and the Board), which holds its Accept while its Mate is at it.
+ * What a Mate's turn works on, and whether a Draft's Mate is at work on it: one answer for every
+ * place a Draft is drawn (its card, its folded row, its side panel, its mark on the pill and the
+ * Board), which holds its Accept while its Mate is at it, and of which a turn's head names its own
+ * share.
  *
  * HQ learns of a revision only once the Mate pushes it: a Mate that reads its logs, retries a
  * refused hand-over or answers "Ask <Mate> to fix it" has pushed nothing yet, so HQ's standing alone
@@ -28,43 +29,62 @@ export interface TurnDraft {
 const sameDraft = (left: TurnDraft, right: TurnDraft) => left.number === right.number;
 
 /**
- * What a turn works on: the Draft its opener named (the person's message aimed at it from its card,
- * a fix asked of it from its card or its refusal, a notice about it), then each Draft its calls
- * named (handed over, or refused with its number), each once, in that order. Empty: not known.
+ * The Drafts a turn names, each once in the order they are named. Empty: no Draft is known, and
+ * then none is named and no Draft's Mate is at work on it for its sake.
  */
-export function turnSubject(
-  opener: TurnDraft | undefined,
-  named: Iterable<TurnDraft>,
-): ReadonlyArray<TurnDraft> {
-  const drafts: TurnDraft[] = opener === undefined ? [] : [opener];
+export function turnSubject(named: Iterable<TurnDraft>): ReadonlyArray<TurnDraft> {
+  const drafts: TurnDraft[] = [];
   for (const draft of named)
     if (!drafts.some((held) => sameDraft(held, draft))) drafts.push({ number: draft.number });
   return drafts;
 }
 
 /**
- * A turn its Mate is at work on now (`conversationAtWork`): what it works on (`turnSubject`; empty: not known), and, where that is not
- * known, every Draft its conversation's turns named, where those Drafts' cards stand.
+ * Whether a conversation's runs go on, as its row says: at work (`conversationAtWork`), or queued,
+ * its next message on its way or waiting on a session while what the runs started goes on. What
+ * its Drafts' cards wait on: any edit it makes lands in the copy it holds.
  */
-export interface TurnAtWork {
-  readonly subject: ReadonlyArray<TurnDraft>;
-  readonly named: ReadonlyArray<TurnDraft>;
+export function conversationRunsOn(state: ConversationRow["state"] | undefined): boolean {
+  return state?.kind === "queued" || conversationAtWork(state);
 }
 
 /**
- * The Drafts a turn at work is at work on: what it works on, or, where that is not known, every
- * Draft its conversation named. Its head names them while it works.
+ * What a conversation whose runs go on (`conversationRunsOn`) is known to work on, the one answer
+ * every Draft's card reads and its turn at work's head names its own share of: the Drafts its row
+ * says its runs at work are about (`ConversationRowState.about`: aimed at, a retry or continuation
+ * of a run that was, a notice about, steered into, a finished result taken up). Nothing else names
+ * a Draft: a turn about something else beside an open Draft leaves that Draft alone. None while
+ * its runs do not go on.
  */
-export function draftsAtWork({ subject, named }: TurnAtWork): ReadonlyArray<TurnDraft> {
-  return subject.length === 0 ? named : subject;
+export function workingOn(state: ConversationRow["state"] | undefined): ReadonlyArray<TurnDraft> {
+  if (!conversationRunsOn(state) || (state?.kind !== "queued" && state?.kind !== "working"))
+    return [];
+  return turnSubject((state.about ?? []).map((number) => ({ number })));
 }
 
 /**
- * Whether a Draft's Mate is at work on it: a turn of its Mate's works on it, or works on something
- * not known in the conversation where its card stands (`draftsAtWork`). A turn known to work on
- * another Draft leaves it alone. Its card then says its Mate is changing it, with no Accept, until
- * the turn stops.
+ * What a conversation whose runs go on does to its Mate's Drafts: those its runs are known to work
+ * on (`workingOn`, or a crew's run in it), and those whose copy it holds (`held`: its copy stays
+ * bound to their branch, so any edit its runs make lands there).
  */
-export function draftAtWork(draft: TurnDraft, turns: ReadonlyArray<TurnAtWork>): boolean {
-  return turns.some((turn) => draftsAtWork(turn).some((held) => sameDraft(held, draft)));
+export interface ConversationWork {
+  readonly known: ReadonlyArray<TurnDraft>;
+  readonly held: ReadonlyArray<TurnDraft>;
+}
+
+/**
+ * How a Draft's Mate is at work on it: `changing`, a conversation or crew of its Mate's is known to
+ * work on it (its card says its Mate is changing it); `waits`, only a conversation holding its copy
+ * goes on (its card says it waits while its Mate works, claiming no change). Either holds its
+ * Accept until the work stops; `null`, neither.
+ */
+export type DraftWork = "changing" | "waits";
+
+export function draftAtWork(
+  draft: TurnDraft,
+  works: ReadonlyArray<ConversationWork>,
+): DraftWork | null {
+  const has = (drafts: ReadonlyArray<TurnDraft>) => drafts.some((held) => sameDraft(held, draft));
+  if (works.some((work) => has(work.known))) return "changing";
+  return works.some((work) => has(work.held)) ? "waits" : null;
 }

@@ -54,7 +54,7 @@ import { projectPlacesOf } from "../project/places.ts";
 import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople } from "../zeropsPeople.ts";
 import { mateCrewsInDrafts, mateTurnsAtWork } from "./atWork.ts";
-import { draftAtWork } from "../../../zerops/work/turnSubject.ts";
+import { draftAtWork, type DraftWork } from "../../../zerops/work/turnSubject.ts";
 import { WORK_CARD_WORDS } from "../../../zerops/phaseWords.ts";
 
 /** A change whose sheet is read, and the reader's organization as they see it. */
@@ -82,7 +82,7 @@ export interface ChangeSheetSources {
   /** The application's releases that ended: the one it went live in. */
   readonly releasesEnded: ReadonlyArray<ReleaseEndedEvent>;
   /** Its Mate is at work on it (`draftAtWork`): its steps say so and offer no Accept. */
-  readonly atWork: boolean;
+  readonly atWork: DraftWork | null;
   /** Its Mate's main's previews that did not build (`mainPreviewFailed`). */
   readonly mainFailed: MainPreviewFailure | undefined;
   /** Where it runs, part by part (`changeSitesOf`), as its card lists it. */

@@ -119,7 +119,7 @@ function Change({
         delivery: undefined,
         nextRelease: undefined,
         releasesEnded: [],
-        atWork: false,
+        atWork: null,
         mainFailed: undefined,
         sites,
         productionSites: undefined,

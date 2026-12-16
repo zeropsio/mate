@@ -68,6 +68,11 @@ export interface QueuedComposerMessage {
    * with — a person's Retry included.
    */
   about?: MessageAbout;
+  /**
+   * The run that broke off which a press sent it to go on with (`ComposerSendIds.continues`):
+   * whatever ids it goes with.
+   */
+  continues?: string;
   createdAt: string;
 }
 
@@ -300,13 +305,14 @@ export function queuedSendAttemptIds(input: {
    * The queued message: the ids its interrupted attempt went with, and a page's ask and what it
    * was written about, which its ids carry whichever they are.
    */
-  readonly message: Pick<QueuedComposerMessage, "sendIds" | "fromPanel" | "about">;
+  readonly message: Pick<QueuedComposerMessage, "sendIds" | "fromPanel" | "about" | "continues">;
   readonly mint: () => ComposerSendIds;
 }): ComposerSendIds {
-  const { sendIds, fromPanel, about } = input.message;
+  const { sendIds, fromPanel, about, continues } = input.message;
   const ids = input.given ?? sendIds ?? input.mint();
   const asked = fromPanel === true ? { ...ids, fromPanel: true as const } : ids;
-  return about === undefined ? asked : { ...asked, about };
+  const aimed = about === undefined ? asked : { ...asked, about };
+  return continues === undefined ? aimed : { ...aimed, continues };
 }
 
 /** What a queued bubble says, and what its ↑ does. */

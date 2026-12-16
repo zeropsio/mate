@@ -176,6 +176,11 @@ type WorkMoment =
       readonly mayTryAgain?: true | undefined;
       /** Its Mate is pushing to it now (HQ's D1, D10): Accept comes back once the push lands. */
       readonly changing?: true | undefined;
+      /**
+       * Its Accept waits only because its copy's conversation goes on: any edit it makes lands
+       * here, though nothing says its Mate is changing it.
+       */
+      readonly waitsOnMate?: true | undefined;
       /** An earlier version was accepted, by `by` where HQ names a person, and it changed since. */
       readonly changedSinceAccept?: { readonly by?: ProcessPerson | undefined } | undefined;
       /** Its last Accept's check was stopped, by `by` where HQ names them, until its next Accept. */
@@ -938,6 +943,14 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
                   ]
                 : [],
           }),
+        ];
+      // Its copy's conversation goes on: its Work stands as built, and its Accept waits with no
+      // press until it stops.
+      if (work.waitsOnMate === true)
+        return [
+          ...crewBuilt,
+          step("build", "done", PROCESS_STEP.built, { actor: builder, time: tookOf(work.tookMs) }),
+          step("accept", "waiting", changePressWords("accept").label),
         ];
       // Its Mate is at it again: its Work runs, and its Accept waits with no press until it stops.
       if (work.changing === true)

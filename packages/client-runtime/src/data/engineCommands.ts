@@ -176,6 +176,7 @@ export const engineStartTurn =
           ...(input.fromPanel === true ? { fromPanel: true as const } : {}),
           ...(input.forBoard === true ? { forBoard: true as const } : {}),
           ...(input.about === undefined ? {} : { about: input.about }),
+          ...(input.continues === undefined ? {} : { continues: input.continues }),
           ...(input.taken === undefined ? {} : { taken: input.taken }),
           commandId,
         });
@@ -183,9 +184,11 @@ export const engineStartTurn =
       // with it where the session's steer carries them; else, for a plan (the run keeps the mode it
       // began in) and for a message the person queued, as the next run: the conversation holds it
       // whatever becomes of the tab that queued it.
-      // A taken task's brief is a turn of its own: never steered into a run, queued behind one.
+      // A taken task's brief is a turn of its own: never steered into a run, queued behind one; so
+      // is a press that goes on with the run that broke off.
+      const ownTurn = input.taken !== undefined || input.continues !== undefined;
       const steered =
-        input.interactionMode !== "plan" && input.queued !== true && input.taken === undefined
+        input.interactionMode !== "plan" && input.queued !== true && !ownTurn
           ? engineSteerTarget(readsOfState(host.store.state()), target, attachments.length > 0)
           : null;
       if (steered === null) return yield* send(input.message.messageId);

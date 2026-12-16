@@ -12,6 +12,7 @@ import { emptyAccount, type AccountState, type Revision } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import {
+  callItem,
   engineHeader,
   engineRow,
   engineRun,
@@ -873,4 +874,40 @@ it("PJ-ROWMODEL: A conversation's row reads the model its held header names only
     models({ ...claude, model: "claude-opus-5" }),
     models({ instanceId: "codex", driver: "codex", model: "gpt-sol", profile: { kind: "mate" } }),
   ]).toEqual([["claude-sonnet-4-5"], ["gpt-sol"]]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |             item.value.by.kind === "helper" && →             item.value.by.kind === "nobody" &&
+it("PJ-CARDDRAFTS: A card names the Drafts the server says its runs are about, the run that joins another included, and each Draft its helpers' calls handed over, which no card of theirs draws; the Mate's own hand-over is its timeline's, never counted twice; breaks: a turn whose helper described a Draft heads its card with nothing while that Draft's card offers Accept", () => {
+  const handsOver = (ordinal: number, number: number, by: Item["by"]) =>
+    callItem(run1, ordinal, {
+      by,
+      step: "mcp",
+      tool: { name: "zerops_workflow" },
+      words: "zerops_workflow",
+      shows: { toolName: "zerops_workflow", input: { action: "describe-change" } },
+      result: {
+        toolName: "zerops_workflow",
+        resultText: JSON.stringify({
+          pullRequest: number,
+          pullRequestUrl: `https://hq.example.test/changes/project/${String(number)}`,
+        }),
+      },
+    } as never);
+  const state = held({
+    runs: [
+      engineRun("thread-ada", 1, { about: [5] }),
+      engineRun("thread-ada", 2, {
+        trigger: { kind: "wake", cause: "self", wakeId: null },
+        joins: run1 as RunRecord["joins"],
+        about: [5],
+      }),
+    ],
+    items: [
+      personItem(run1, 1, "Fix the hydration flicker"),
+      handsOver(2, 6, { kind: "helper", helperId: "h1" } as never),
+      handsOver(3, 7, { kind: "mate" }),
+    ],
+  });
+  const card = engineRunCards.derive(readsOfState(state), key)?.[run1];
+  expect([card?.about, card?.helpersLeft]).toEqual([[5], [6]]);
 });

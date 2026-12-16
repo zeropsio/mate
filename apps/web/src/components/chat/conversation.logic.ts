@@ -664,6 +664,8 @@ export interface BrokeOff {
   readonly quiet?: true;
   /** Its run holds nothing: it ended before it began (its admission refused), never "stopped". */
   readonly beforeStart?: true;
+  /** The run that broke off: what Try again goes on with (`ComposerSendIds.continues`). */
+  readonly run?: string;
 }
 
 /**
@@ -917,6 +919,7 @@ export function deriveConversationStructure(given: {
                 reason: run.end.reason.trim() === "" ? null : run.end.reason,
                 next: run.end.kind === "failed" && isLatestTurn ? run.end.next : null,
                 ...(run.summary.items === 0 ? { beforeStart: true as const } : {}),
+                run: run.id,
               }
             : null;
     // The words an engine card stands over: its runs' answers nothing in the card follows. The
@@ -2307,15 +2310,6 @@ function turnRefusedDrafts(turn: ConversationTurn): ReadonlyArray<TurnDraft> {
     });
 }
 
-/** The Draft a turn's opening message named: aimed at it, a fix asked of it, a notice about it. */
-function openerDraft(turn: ConversationTurn): TurnDraft | undefined {
-  const message = turn.span.opener?.message;
-  const about = message?.about;
-  if (about?.kind === "change") return { number: about.number };
-  const notice = message?.mateMessage?.kind === "notice" ? message.mateMessage.about : undefined;
-  return notice === undefined ? undefined : { number: notice.number };
-}
-
 function turnClaims(turn: ConversationTurn): TurnClaims {
   const known = claimsByTurn.get(turn);
   if (known !== undefined) return known;
@@ -2392,26 +2386,47 @@ export function conversationWorkPlacement(
   turns: ReadonlyArray<ConversationTurn>,
   /** Whether the turn changed files: the edits its effort counts, whichever driver ran it. */
   changedFiles: (turn: ConversationTurn) => boolean,
+  /**
+   * The turn's card (`EngineRunCard`): while it works, what its own runs are about of what its
+   * conversation at work works on as its row says; once over, the Drafts the server says its runs
+   * were about and those its helpers left.
+   */
+  cardOf: (turn: ConversationTurn) =>
+    | {
+        readonly workingOn?: ReadonlyArray<number>;
+        readonly about?: ReadonlyArray<number>;
+        readonly helpersLeft?: ReadonlyArray<number>;
+      }
+    | undefined,
 ): {
   readonly cards: ReadonlyMap<string, ReadonlyArray<ZeropsOperationPullRequest>>;
   /** For each turn holding cards, the turn the earliest of their works began: what they took. */
   readonly since: ReadonlyMap<string, string>;
   readonly draftless: string | null;
   /**
-   * The Drafts each turn names on its head, each once (`turnSubject`): the one its opening message
-   * named, from the turn's first second, then each it left, in the order it left them, then each
-   * its calls were refused on. Only what the turn itself is known to name, at work or ended: a turn
-   * naming none is absent, never guessed from the conversation's other Drafts.
+   * The Drafts each turn names on its head, each once: what it is known to have worked on, which a
+   * Draft merged or dropped meanwhile never changes. While it works, its own share of what every
+   * Draft's card reads (`EngineRunCard.workingOn`: its runs at work are about them): a message
+   * aimed at one names it from its first second, a free one beside another turn's running work
+   * names none. Once over, what its runs were about, then each Draft it and its helpers left, in
+   * the order they left them, then each its calls were refused on. A turn naming none is absent:
+   * what it works on is not known, and no Draft is guessed for it.
    */
   readonly drafts: ReadonlyMap<string, ReadonlyArray<TurnDraft>>;
 } {
   const left = turns.map((turn) => turnChanges(turn));
-  const subjects = turns.map((turn, index) =>
-    turnSubject(openerDraft(turn), [...left[index]!, ...turnRefusedDrafts(turn)]),
-  );
   const drafts = new Map<string, ReadonlyArray<TurnDraft>>();
   turns.forEach((turn, index) => {
-    const subject = subjects[index]!;
+    const card = cardOf(turn);
+    const subject =
+      card?.workingOn !== undefined
+        ? turnSubject(card.workingOn.map((number) => ({ number })))
+        : turnSubject([
+            ...(card?.about ?? []).map((number) => ({ number })),
+            ...left[index]!,
+            ...(card?.helpersLeft ?? []).map((number) => ({ number })),
+            ...turnRefusedDrafts(turn),
+          ]);
     if (subject.length > 0) drafts.set(turn.key, subject);
   });
   const placed = placeWork(

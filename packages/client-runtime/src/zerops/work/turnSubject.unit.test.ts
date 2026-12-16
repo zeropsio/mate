@@ -5,30 +5,25 @@ import { conversationAtWork, draftAtWork, turnSubject, type TurnDraft } from "./
 const d15: TurnDraft = { number: 15 };
 const d16: TurnDraft = { number: 16 };
 
-// witness: packages/client-runtime/src/zerops/work/turnSubject.ts | subject.length === 0 → subject.length >= 0
-it("WSA174: A Draft's Mate is at work on it while a turn of its Mate's works on it, or works on something not known in the conversation where its card stands, and a turn known to work on another Draft leaves it alone; breaks: a person accepts a Draft its Mate is retrying, or one busy run takes every Draft's Accept away", () => {
+// witness: packages/client-runtime/src/zerops/work/turnSubject.ts |   if (works.some((work) => has(work.known))) return "changing"; →   if (works.some((work) => has(work.known) || work.known.length === 0)) return "changing";
+it("WSA-KNOWNONLY: A Draft's Mate is changing it only while a conversation or crew of its Mate's is known to work on it, as the server says its runs at work are about it; a conversation that only holds its copy while its runs go on leaves it waiting, claiming no change; a turn whose subject is not known, or is another Draft, in a conversation whose copy is bound elsewhere leaves it alone; breaks: a free message about something else holds the Accept of every Draft open beside it, feedback typed after a hand-over says its Mate is changing a Draft nothing says it changes, a person accepts a Draft its Mate is retrying, or one busy run takes every Draft's Accept away", () => {
+  const work = (known: ReadonlyArray<TurnDraft>, held: ReadonlyArray<TurnDraft> = []) => ({
+    known,
+    held,
+  });
   const rows = [
-    ["aimed at it from its card", [{ subject: turnSubject(d15, []), named: [] }], true],
-    [
-      "a call of the run named it",
-      [{ subject: turnSubject(undefined, [d16, d15]), named: [] }],
-      true,
-    ],
-    ["known to work on another Draft", [{ subject: [d16], named: [d15] }], false],
-    ["not known, in its card's conversation", [{ subject: [], named: [d16, d15] }], true],
-    ["not known, in another conversation", [{ subject: [], named: [d16] }], false],
-    [
-      "two turns, one on it",
-      [
-        { subject: [d16], named: [] },
-        { subject: [d15], named: [] },
-      ],
-      true,
-    ],
-    ["no turn at work", [], false],
+    ["aimed at it from its card", [work(turnSubject([d15]))], "changing"],
+    ["about it and another", [work(turnSubject([d16, d15]))], "changing"],
+    ["known to work on another Draft", [work([d16])], null],
+    ["not known", [work([])], null],
+    ["not known, its copy held", [work([], [d15])], "waits"],
+    ["known, its copy held too", [work([d15], [d15])], "changing"],
+    ["not known, the copy bound to another Draft", [work([], [d16])], null],
+    ["two turns, one on it", [work([d16]), work([d15])], "changing"],
+    ["no turn at work", [], null],
   ] as const;
-  for (const [label, turns, expected] of rows)
-    expect(draftAtWork(d15, turns), label).toBe(expected);
+  for (const [label, works, expected] of rows)
+    expect(draftAtWork(d15, works), label).toBe(expected);
 });
 
 // witness: packages/client-runtime/src/zerops/work/turnSubject.ts | && state.stopping !== true → && true

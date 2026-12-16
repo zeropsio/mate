@@ -663,8 +663,9 @@ type MessagesTimelineRowBody =
        */
       outcome: OutcomeModel | null;
       /**
-       * The Drafts its head names (`conversationWorkPlacement`): the one it was asked about, then each
-       * it left; while it works, each it is at work on.
+       * The Drafts its head names (`conversationWorkPlacement`): while it works, what its own runs
+       * are about of what its row says its runs at work are about; once over, what its runs were
+       * about and each it or its helpers left.
        */
       drafts?: ReadonlyArray<TurnDraft>;
     }
@@ -3507,11 +3508,15 @@ export function deriveMessagesTimelineRows(input: {
     input.builderPieces ?? [],
     input.handedPieces ?? [],
   );
-  const placement = conversationWorkPlacement(structure.turns, (turn) => {
-    const card = input.runCards[turn.turnId ?? ""];
-    const effort = card === undefined ? NO_EFFORT : engineCardEffort(card.runs);
-    return effort.some(({ kind }) => kind === "edit");
-  });
+  const placement = conversationWorkPlacement(
+    structure.turns,
+    (turn) => {
+      const card = input.runCards[turn.turnId ?? ""];
+      const effort = card === undefined ? NO_EFFORT : engineCardEffort(card.runs);
+      return effort.some(({ kind }) => kind === "edit");
+    },
+    (turn) => input.runCards[turn.turnId ?? ""],
+  );
   const came = turnsThatCame(entries, input.latestTurn ?? null);
   // Which tasks are the commands they track: a command's words, and no row of their own.
   const tracked = {

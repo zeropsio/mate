@@ -5027,10 +5027,11 @@ function ConversationView(props: ChatViewProps) {
   );
 
   // A press that sends the person's message for them (Continue, Try again): queued as theirs, held
-  // until it goes, and sent now.
-  const sendAsPerson = (threadKey: string, prompt: string) => {
+  // until it goes, and sent now; one that goes on with a turn that broke off names it.
+  const sendAsPerson = (threadKey: string, prompt: string, continues?: string) => {
     const message = useQueuedMessageStore.getState().enqueue(threadKey, {
       prompt,
+      ...(continues === undefined ? {} : { continues }),
       images: [],
       terminalContexts: [],
       reviewComments: [],
@@ -5050,7 +5051,11 @@ function ConversationView(props: ChatViewProps) {
       pending.messageId !== interruption.messageId
     )
       return;
-    sendAsPerson(activeThreadKey, "Continue the work that was interrupted by the restart.");
+    sendAsPerson(
+      activeThreadKey,
+      "Continue the work that was interrupted by the restart.",
+      pending.turnId ?? undefined,
+    );
   };
   const usageContinue = () => {
     if (activeThreadKey === null || activeThread === undefined) return;
@@ -5105,10 +5110,11 @@ function ConversationView(props: ChatViewProps) {
       input: { threadId: activeThread.id },
     });
   };
-  // A run that broke off, tried again: the person's message asking for it, sent as a press.
-  const tryAgain = () => {
+  // A run that broke off, tried again: the person's message asking for it, sent as a press that
+  // goes on with that run.
+  const tryAgain = (run: string | undefined) => {
     if (activeThreadKey === null) return;
-    sendAsPerson(activeThreadKey, RUN_END_PRESSES.tryAgain.message);
+    sendAsPerson(activeThreadKey, RUN_END_PRESSES.tryAgain.message, run);
   };
   // A press that aims the person's next message: its words in the composer, focused, theirs to send.
   const aimMessage = (words: string) => {

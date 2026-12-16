@@ -314,7 +314,7 @@ interface MessagesTimelineProps {
   /** Who the person's messages are headed with (`TimelineRowSharedState.asker`). */
   asker?: string | undefined;
   /** `TimelineRowSharedState.onTryAgain`. */
-  onTryAgain?: (() => void) | null;
+  onTryAgain?: ((run: string | undefined) => void) | null;
   /** `TimelineRowSharedState.onAimMessage`. */
   onAimMessage?: ((words: string) => void) | null;
   /** `TimelineRowSharedState.onSummarise`. */

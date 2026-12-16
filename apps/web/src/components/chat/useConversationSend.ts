@@ -660,9 +660,12 @@ export function useConversationSend(input: ConversationSendInput) {
       ) => {
         if (!message || !activeThreadKey) return;
         settleQueuedSend(activeThreadKey, null);
-        const outcome = queuedSendOutcome(failure, message.retries ?? 0);
         const store = useQueuedMessageStore.getState();
-        if (outcome.action === "requeue") {
+        const outcome = queuedSendOutcome(failure, message.retries ?? 0);
+        if (outcome.action === "drop") {
+          store.remove(activeThreadKey, message.id);
+          noticeDoor.add(noticeDoor.stacked({ type: "info", title: outcome.reason }));
+        } else if (outcome.action === "requeue") {
           store.requeueAtFront(
             activeThreadKey,
             attemptIds === undefined ? message : { ...message, sendIds: attemptIds },
@@ -1083,6 +1086,7 @@ export function useConversationSend(input: ConversationSendInput) {
           ...(attemptIds?.fromPanel === true ? { fromPanel: true as const } : {}),
           ...(forBoard ? { forBoard: true as const } : {}),
           ...(attemptIds?.about === undefined ? {} : { about: attemptIds.about }),
+          ...(attemptIds?.continues === undefined ? {} : { continues: attemptIds.continues }),
           ...(route.kind === "queue" ? { queued: true as const } : {}),
           createdAt: messageCreatedAt,
         },

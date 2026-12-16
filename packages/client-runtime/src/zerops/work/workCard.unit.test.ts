@@ -1249,7 +1249,7 @@ it('WSA173: An accepted change HQ never checked on the Preview, brought over bef
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeWork.ts | atWork: local.atWork === true, → atWork: local.atWork === false,
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |   const changing = changeBeingChanged({ ...being, atWork: local.atWork != null }); →   const changing = changeBeingChanged({ ...being, atWork: false });
 it("WSA175: A ready Draft whose Mate is at work on it reads that its Mate is changing it, In progress and nobody's turn, with no Accept on its card or in its side panel's steps, and offers HQ's Accept again once its Mate stops; breaks: a person accepts a Draft its Mate is still fixing, or a Draft keeps saying it is being changed after its Mate stopped", () => {
   const change = {
     ...navigationStandingLiteral(15, "Opening hours", {
@@ -1270,7 +1270,7 @@ it("WSA175: A ready Draft whose Mate is at work on it reads that its Mate is cha
       change,
       { step, people, presses: ["accept", "drop"] },
       { ...standingReader, mate: lark },
-      { atWork },
+      { atWork: atWork ? "changing" : null },
     );
     if (process === null) throw new Error("no moment");
     const card = changeCard(process, reader(people.reader), {
@@ -1383,7 +1383,7 @@ it("WSA-CONFLICTASK: A change that clashes with main, whose Mate took the notice
       change,
       { step, people, presses: ["review", "ask-mate", "drop"] },
       { ...standingReader, mate: lark },
-      { atWork },
+      { atWork: atWork ? "changing" : null },
     );
     if (process === null) throw new Error("no moment");
     return changeCard(process, reader(people.reader), {

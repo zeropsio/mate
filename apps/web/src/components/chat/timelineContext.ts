@@ -123,8 +123,11 @@ export interface TimelineRowSharedState {
   continueOn?: ContinueOn | null;
   /** The Mate's engine tries the provider on Continue before a known reset too. */
   usageContinueTries?: boolean;
-  /** Sends the person's "Try again" (a broke-off latest run's press); null where they may not send. */
-  onTryAgain?: (() => void) | null;
+  /**
+   * Sends the person's "Try again" (a broke-off latest run's press), going on with the run that
+   * broke off (`BrokeOff.run`) so the retry works on what it did; null where they may not send.
+   */
+  onTryAgain?: ((run: string | undefined) => void) | null;
   /** Puts words in the composer and focuses it: a press that aims the person's next message. */
   onAimMessage?: ((words: string) => void) | null;
   /** Summarises the conversation so far (a long conversation's press); null where it may not. */

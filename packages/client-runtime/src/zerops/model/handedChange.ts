@@ -9,6 +9,7 @@ import {
 } from "@t3tools/shared/hqChanges";
 
 import { readRecord, readString, readStringArray } from "../cards/decode.ts";
+import { pushedDraftOfCall } from "./builders/deploy.ts";
 import type {
   ChangeRefusal,
   ZeropsCall,
@@ -329,6 +330,19 @@ export function changesLeftIn(
     return number === null ? [] : [number];
   });
   return left.length === 0 ? NO_CHANGES : new Set(left);
+}
+
+/**
+ * The Draft a call left, read off the call alone: the one it pushed to, handed over or was refused
+ * on, as `changesLeftIn` reads the cards it draws. A helper's calls draw no card, so this is how
+ * what a helper did to a Draft is still its turn's.
+ */
+export function draftLeftByCall(call: ZeropsCall): number | undefined {
+  return (
+    handedChangeOfCall({ ...call, completed: call.status === "completed" })?.number ??
+    refusedChangeOfCall(call)?.work?.number ??
+    pushedDraftOfCall(call)
+  );
 }
 
 /**

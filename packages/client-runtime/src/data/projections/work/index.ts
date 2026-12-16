@@ -38,7 +38,7 @@ import {
 } from "../../../zerops/work/workCard.ts";
 import { type SharedHold, workStep } from "../../../zerops/work/workStep.ts";
 import { workTitleOf } from "../../../zerops/work/workTitle.ts";
-import { draftAtWork } from "../../../zerops/work/turnSubject.ts";
+import { draftAtWork, type DraftWork } from "../../../zerops/work/turnSubject.ts";
 import type { WorkRungTone } from "../../../zerops/work/workLadder.ts";
 import { releaseMeter, rolloutStepsOf } from "../../../zerops/work/releaseSteps.ts";
 import { hqAppsScope, matePartsScope, placementsScope } from "../../families/hqNavigation.ts";
@@ -95,8 +95,11 @@ export type WorkChange = (HqNavigationChange | HqChange) & {
   readonly task?: HqChange["task"];
   /** The titles of the Drafts it holds, by number. */
   readonly named?: Readonly<Record<number, string>> | undefined;
-  /** Its Mate is at work on it (`draftAtWork`), as the account holds the Mate's conversations. */
-  readonly atWork?: true | undefined;
+  /**
+   * Its Mate is at work on it (`draftAtWork`), as its conversations' rows and HQ's report of their
+   * copies say: known to be changing it, or its copy's conversation goes on.
+   */
+  readonly atWork?: DraftWork | undefined;
   /** The crew whose run works in it now (`mateCrewsAtWork`): its next step is the crew's. */
   readonly crew?: ProcessCrew | undefined;
   /**
@@ -152,27 +155,6 @@ export const nextRelease: Projection<
   },
   equals: sameValue,
   demand: (_read, { appId }) => [{ family: "hqAppWork", ownerId: appId }],
-};
-
-/** A Mate's Draft, by its organization, application, the Mate's project and its number there. */
-export interface MateDraftKey {
-  readonly orgId: string;
-  readonly appId: string;
-  readonly mateProjectId: string;
-  readonly number: number;
-}
-
-/**
- * HQ's Mate overview (its environment) and its report of the Mate's work, the rows and held records
- * of the Mate's conversations · whether its Mate is at work on the Draft (`draftAtWork`): what its
- * side panel holds its Accept on, as its card does.
- */
-export const changeAtWork: Projection<MateDraftKey, boolean> = {
-  name: "changeAtWork",
-  keyOf: ({ orgId, appId, mateProjectId, number }) =>
-    JSON.stringify([orgId, appId, mateProjectId, number]),
-  derive: (read, { number, ...mate }) => draftAtWork({ number }, mateTurnsAtWork(read, mate)),
-  equals: sameValue,
 };
 
 /**
@@ -563,8 +545,8 @@ export interface WorkReading {
  * `work.state`, `work.holder`, `work.merger`, `work.mergeRoute`, `work.acceptedBy`, `work.check`,
  * `work.stage`, `work.release`, `work.reach`, `work.title` · HQ's navigation of the application
  * and its detail, its Work answer and the release on its way while a change is asked, the
- * releases' ends for a change that went live, the Mate's row, its conversations as the account
- * holds them and the organization's people · each asked change of a Mate joined once from
+ * releases' ends for a change that went live, the Mate's row, its conversations' rows and the
+ * organization's people · each asked change of a Mate joined once from
  * navigation's row (its offers) and its detail record (its Work verdict, its task, who set it, how
  * it ended), with the release that carries it and whether its Mate is at work on it
  * (`draftAtWork`), for the reader; none while navigation has not listed the application's changes.
@@ -592,10 +574,10 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
           }).map((change) => {
             const crew = crews.get(change.number);
             const atWork = draftAtWork({ number: change.number }, turns);
-            if (!atWork && crew === undefined) return change;
+            if (atWork === null && crew === undefined) return change;
             return {
               ...change,
-              ...(atWork ? { atWork: true as const } : {}),
+              ...(atWork === null ? {} : { atWork }),
               ...(crew === undefined ? {} : { crew }),
             };
           });
@@ -916,7 +898,7 @@ export const draftMark: Projection<DraftKey, DraftMark | undefined> = {
 
 /**
  * HQ's navigation of the application and its detail, its Mates' overviews and reports of their
- * work, the rows and held records of their conversations and the organization's people · each
+ * work, the rows of their conversations and the organization's people · each
  * open change navigation lists in the application, by Work key, with its card's mark
  * (`draftMark`): what the pill's rows and the Board's rows read of whether it failed, waits on the
  * reader or is at its Mate's hands, as its card does. Holds the application's detail and Work while

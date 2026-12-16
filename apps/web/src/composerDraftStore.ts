@@ -444,6 +444,11 @@ export interface ComposerSendIds {
    * it works on it while its run is on.
    */
   readonly about?: MessageAbout;
+  /**
+   * The run that broke off which a press sends this to go on with (Try again, Continue after a
+   * restart): its Mate's run joins that one, so it works on what that one worked on.
+   */
+  readonly continues?: string;
 }
 
 /** What a surface asked the composer to send: its words, and its ids when it carries some. */

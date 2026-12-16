@@ -457,7 +457,7 @@ it("CS-ONEDRAFT-HEADCARD: Under One draft a Draft its Mate is changing keeps its
           reading: {
             ...read.reading,
             changes: read.reading.changes.map((change) =>
-              atWork ? { ...change, atWork: true as const } : change,
+              atWork ? { ...change, atWork: "changing" as const } : change,
             ),
           },
         },

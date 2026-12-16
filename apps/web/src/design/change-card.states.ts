@@ -18,6 +18,10 @@ export default {
     { id: "stage-check-failed", label: "HQ's stage check failed: its Mate told, Accept waits" },
     { id: "at-work", label: "Ready, its Mate at work on it: no Accept until it stops" },
     { id: "at-work-other", label: "Ready, its Mate at work on another Draft: Accept stays" },
+    {
+      id: "at-work-copy",
+      label: "Ready, its copy's conversation at work on nothing named: waits, no Accept",
+    },
     { id: "at-work-ended", label: "Its Mate's run ended: Ready again" },
     { id: "ready-watcher", label: "Ready, read by a colleague who does not accept" },
     { id: "at-work-watcher", label: "The same colleague, its Mate at work on it" },

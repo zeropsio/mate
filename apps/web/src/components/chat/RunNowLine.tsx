@@ -732,7 +732,7 @@ function BrokeOffLine({
           aria-hidden={offers ? undefined : true}
           className={cn("pointer-events-auto relative z-1", !offers && "invisible")}
           data-run-try-again=""
-          onClick={() => ctx.onTryAgain?.()}
+          onClick={() => ctx.onTryAgain?.(brokeOff.run)}
           size="xs"
           variant="secondary"
         >

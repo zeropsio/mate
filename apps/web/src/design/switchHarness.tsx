@@ -32,8 +32,11 @@
  * whether the shown conversation follows its end. `?work=1` leaves a change in Nova's last turn
  * but one; `.workTo(step)` and `.probeWork()` walk its card through its states (`probeWork`);
  * `&aim=1` aims the composer at it, as its card's "Ask Nova to change it" does; `&changing=1` has
- * Nova at work on it again after the person's feedback in its last turn, before it pushes anything,
- * and its run's end (`?end=`, `.endRun()`) pushes to it.
+ * Nova at work on it again in its last turn, on the person's feedback aimed at it from its card,
+ * before it pushes anything, and its run's end (`?end=`, `.endRun()`) pushes to it; `&free=1` has
+ * Nova at work in its last turn on a free message no Draft is named in, its Draft open beside it
+ * and its copy bound to nothing; `&bound=1` with it has the conversation's copy still bound to the
+ * Draft after the hand-over, so the person's free feedback leaves it waiting while Nova works.
  *
  * Fixtures only. Nothing here ships — `design-switch.html` is not
  * `index.html`, and no route imports this module.
@@ -134,12 +137,26 @@ const LINE = params.get("line") === "1";
 const WORK = params.get("work") === "1";
 /** The composer aimed at the walk's change (`ComposerAim`). */
 const AIM = WORK && params.get("aim") === "1";
-/** Nova at work on the walk's change in its last turn, its card's Mate changing it. */
+/** Nova at work on the walk's change in its last turn, aimed at it: its card's Mate changing it. */
 const CHANGING = WORK && params.get("changing") === "1";
+/** Nova at work in its last turn on a free message: its head names no Draft, the card keeps Accept. */
+const FREE = WORK && !CHANGING && params.get("free") === "1";
+/** With `&free=1`, Nova's copy still bound to the Draft: its card waits while Nova works. */
+const BOUND = FREE && params.get("bound") === "1";
 const ENVIRONMENT = EnvironmentId.make("environment-harness");
 const BASE = Date.parse("2026-09-29T07:00:00.000Z");
 const at = (minute: number, second = 0) =>
   new Date(BASE + minute * 60_000 + second * 1000).toISOString();
+
+/** The change Nova's turn leaves. */
+const WORK_PULL: ZeropsOperationPullRequest = { number: 2 };
+/** `&changing=1`: the person's feedback on Nova's Draft, aimed at it from its card. */
+const FEEDBACK = "The list flickers as it loads: keep the rows' height while they come in.";
+/** `&free=1`: a message about something else, aimed at nothing. */
+const FREE_ASK =
+  "The empty states on the board are poorly done, put it on the Board as its own task.";
+/** `&bound=1`: feedback typed freely after the hand-over, aimed at nothing. */
+const BOUND_ASK = "The status page should also say when it was built.";
 
 const ASKS = [
   "Add a /status page that shows the API's version and how long it has been up.",
@@ -316,7 +333,7 @@ interface HarnessThread {
 
 const THREADS: ReadonlyArray<HarnessThread> = [
   // With `?work=1` its last turn is short, so the change's card stands in view over it.
-  { key: "nova", name: "Nova", turns: 14, lastCalls: WORK ? 2 : 18, live: CHANGING },
+  { key: "nova", name: "Nova", turns: 14, lastCalls: WORK ? 2 : 18, live: CHANGING || FREE },
   { key: "juno", name: "Juno", turns: 9 },
   { key: "fen", name: "Fen", turns: 3 },
   { key: "mira", name: "Mira", turns: 5, live: true },
@@ -716,11 +733,24 @@ function liveTurnEntries(
       message: {
         id: MessageId.make(ask),
         role: "user",
-        text: ASKS[turn % ASKS.length]!,
+        text:
+          thread !== "nova"
+            ? ASKS[turn % ASKS.length]!
+            : CHANGING
+              ? FEEDBACK
+              : FREE
+                ? BOUND
+                  ? BOUND_ASK
+                  : FREE_ASK
+                : ASKS[turn % ASKS.length]!,
         turnId: null,
         createdAt: liveAt(0),
         updatedAt: liveAt(0),
         streaming: false,
+        // `&changing=1`: the person's feedback, aimed at the Draft from its card.
+        ...(CHANGING && thread === "nova"
+          ? { about: { kind: "change", number: WORK_PULL.number } }
+          : {}),
       },
     },
     ...Array.from({ length: calls }, (_, call): TimelineEntry => {
@@ -943,6 +973,8 @@ function liveCard(thread: HarnessThread): EngineRunCard {
         ...(ended
           ? { endedAt: liveEndAt as RunRecord["queuedAt"] }
           : { state: "running", end: null, endedAt: null }),
+        // `&changing=1`: the server's word that the run is about the Draft its message was aimed at.
+        ...(CHANGING && thread.key === "nova" ? { about: [WORK_PULL.number] } : {}),
         summary: {
           items: 0,
           calls: {},
@@ -956,8 +988,17 @@ function liveCard(thread: HarnessThread): EngineRunCard {
     limitWaits: [],
     liveCalls: [],
     openerMessageId: `${thread.key}-ask-${turn}`,
-    // At work, as the engine's row says, where Nova's work on its change is walked.
-    ...(CHANGING && !ended ? { atWork: true as const } : {}),
+    // At work, as the engine's row says, where Nova's work beside its change is walked; what it
+    // works on is its own runs' share of the row's (`EngineRunCard.workingOn`): its Draft for
+    // `&changing=1`, none for `&free=1`.
+    ...((CHANGING || FREE) && !ended
+      ? {
+          atWork: true as const,
+          workingOn: CHANGING && thread.key === "nova" ? [WORK_PULL.number] : [],
+        }
+      : {}),
+    // `&changing=1`: what its run was about, as the card reads it once over (`EngineRunCard.about`).
+    ...(CHANGING && thread.key === "nova" ? { about: [WORK_PULL.number] } : {}),
   };
 }
 /**
@@ -1967,8 +2008,6 @@ function Harness() {
  * row under it, and the room between the card and the rows beside it, so a step that cuts, or a
  * list that catches up a frame late, shows as a move.
  */
-/** The change Nova's turn leaves. */
-const WORK_PULL: ZeropsOperationPullRequest = { number: 2 };
 /** The stand-in composer aimed at the walk's change until × clears it. */
 function HarnessAim() {
   const [aimed, setAimed] = useState(true);
@@ -2089,7 +2128,7 @@ const WORK_STEPS: ReadonlyArray<WorkStep> = [
 ];
 
 /** What the run's result reads of the change at `step`, as `useRunResultFacts` would. */
-function workFacts(step: number): ResultFacts {
+function workFacts(step: number, ended: boolean): ResultFacts {
   const at = WORK_STEPS[Math.max(0, Math.min(WORK_STEPS.length - 1, step))]!;
   const changes = handedChanges({
     groupId: "application-harness",
@@ -2101,9 +2140,12 @@ function workFacts(step: number): ResultFacts {
     clock: () => "09:20",
     ...(at.release === undefined ? {} : { release: at.release }),
   });
-  if (!CHANGING) return { changes };
-  // Its Mate at work on it (`draftAtWork`), as the work door reads it while Nova's turn runs.
-  const atWork = changes.reading.changes.map((change) => ({ ...change, atWork: true as const }));
+  // Its Mate at work on it (`draftAtWork`) only while Nova's turn aimed at it runs, or waiting while
+  // a turn of the conversation holding its copy runs: a free message's turn in a conversation whose
+  // copy is bound elsewhere leaves its Accept as HQ offers it, and so does either once it ended.
+  if ((!CHANGING && !BOUND) || ended) return { changes };
+  const kind = CHANGING ? ("changing" as const) : ("waits" as const);
+  const atWork = changes.reading.changes.map((change) => ({ ...change, atWork: kind }));
   return { changes: { ...changes, reading: { ...changes.reading, changes: atWork } } };
 }
 
@@ -2249,8 +2291,14 @@ const NO_OPERATIONS = {} as AccountOperations;
 /** `?work=1`: the change's facts as the walk stands them (`workTo`). */
 function WorkFacts({ children }: { readonly children: ReactNode }) {
   const [step, setStep] = useState(currentWorkStep);
+  const [ended, setEnded] = useState(runEnded);
   useEffect(() => onWorkStep(() => setStep(currentWorkStep())), []);
-  const facts = useMemo(() => workFacts(step), [step]);
+  useEffect(() => {
+    const end = () => setEnded(true);
+    window.addEventListener(ENDED_EVENT, end);
+    return () => window.removeEventListener(ENDED_EVENT, end);
+  }, []);
+  const facts = useMemo(() => workFacts(step, ended), [step, ended]);
   // Its card's presses would act through the account: the walk presses none.
   return (
     <AccountOperationsContext value={NO_OPERATIONS}>

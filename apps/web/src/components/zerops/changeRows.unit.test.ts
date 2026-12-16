@@ -1,4 +1,4 @@
-import { TurnId } from "@t3tools/contracts";
+import { MessageId, TurnId } from "@t3tools/contracts";
 import { assert, expect, it } from "vite-plus/test";
 
 import { handedChanges } from "../../design/handed-work.fixtures";
@@ -172,7 +172,11 @@ it("MN532: A turn draws the work cards placed at it, never every change it left:
   });
   const [turn, later] = turns;
   assert(turn !== undefined && later !== undefined);
-  const { cards } = conversationWorkPlacement(turns, () => false);
+  const { cards } = conversationWorkPlacement(
+    turns,
+    () => false,
+    () => undefined,
+  );
   const drawn = (at: typeof turn, after: ReadonlyArray<typeof turn>) => {
     const outcome = deriveOutcome({ turn: at, landed: [], later: after, cards: cards.get(at.key) });
     return outcome === null
@@ -185,33 +189,84 @@ it("MN532: A turn draws the work cards placed at it, never every change it left:
   });
 });
 
-// witness: apps/web/src/components/chat/conversation.logic.ts | if (subject.length > 0) drafts.set(turn.key, subject); → drafts.set(turn.key, subjects.flat());
-it("MN-HEADKNOWN: A turn names on its head only the Drafts it is known to name, at work or ended: the one its message aimed at and those it left; a turn that names none shows none, never the conversation's other open Drafts; breaks: a Mate starting something new reads as working on a Draft it never touched", () => {
-  const opened = TurnId.make("opens-two");
-  const rework = TurnId.make("reworks");
-  const turnsOf = (reworkEntries: ReadonlyArray<TimelineEntry>) =>
-    deriveConversationStructure({
-      runCards: {},
-      timelineEntries: [
-        handover(opened, "open-change", 5),
-        handover(opened, "open-change", 6),
-        ...reworkEntries,
-      ],
-      latestTurn: null,
-      runningTurnId: null,
-      isWorking: false,
-      activeTurnStartedAt: null,
-    }).turns;
-  const named = (turns: ReturnType<typeof turnsOf>) => {
-    const { drafts } = conversationWorkPlacement(turns, () => false);
-    return turns.map((turn) => drafts.get(turn.key)?.map((draft) => draft.number) ?? []);
+/** The person's message that opens a turn. */
+function said(turnId: TurnId): TimelineEntry {
+  const id = `${turnId}:said`;
+  const createdAt = "2026-01-15T08:18:00.000Z";
+  return {
+    id,
+    kind: "message",
+    createdAt,
+    message: {
+      id: MessageId.make(id),
+      role: "user",
+      text: "The loading states are poorly done",
+      turnId,
+      streaming: false,
+      createdAt,
+      updatedAt: createdAt,
+    },
   };
+}
+
+/**
+ * The Drafts each turn names on its head, by turn: `about`, what the server says each turn's runs
+ * were about; `workingOn`, the turn at work and its own share of what its row says its runs at
+ * work are about (`EngineRunCard.workingOn`); `helpers`, what each turn's helpers left.
+ */
+function headDrafts(
+  entries: ReadonlyArray<TimelineEntry>,
+  given: {
+    readonly about?: Readonly<Record<string, ReadonlyArray<number>>>;
+    readonly workingOn?: Readonly<Record<string, ReadonlyArray<number>>>;
+    readonly helpers?: Readonly<Record<string, ReadonlyArray<number>>>;
+  } = {},
+) {
+  const { turns } = deriveConversationStructure({
+    runCards: {},
+    timelineEntries: entries,
+    latestTurn: null,
+    runningTurnId: null,
+    isWorking: false,
+    activeTurnStartedAt: null,
+  });
+  const { drafts } = conversationWorkPlacement(
+    turns,
+    () => false,
+    (turn) => {
+      const working = given.workingOn?.[turn.turnId ?? ""];
+      return {
+        about: given.about?.[turn.turnId ?? ""] ?? [],
+        helpersLeft: given.helpers?.[turn.turnId ?? ""] ?? [],
+        ...(working === undefined ? {} : { workingOn: working }),
+      };
+    },
+  );
+  return turns.map((turn) => drafts.get(turn.key)?.map((draft) => draft.number) ?? []);
+}
+
+// witness: apps/web/src/components/chat/conversation.logic.ts |       card?.workingOn !== undefined → false
+it("MN-HEADKNOWN: A turn names on its head only the Drafts it is known to work on: while it works, its card's share of what its row says its runs at work are about, so a message aimed at one names it from its first second; once over, what its runs were about and each it or a helper of it handed over or pushed to; a turn about none whose calls left none names none, though Drafts the conversation opened stand open beside it; breaks: a free message about something else heads its working card with a Draft it has nothing to do with, a turn aimed at one of two open Drafts names both, or a working head names a Draft its card offers to accept", () => {
+  const opened = TurnId.make("opens-two");
+  const next = TurnId.make("next");
+  const before = [handover(opened, "open-change", 5), handover(opened, "open-change", 6)];
+  const heads = (entries: ReadonlyArray<TimelineEntry>, given: Parameters<typeof headDrafts>[1]) =>
+    headDrafts([...before, said(next), reading(next), ...entries], given);
+  const pushed = [handover(next, "describe-change", 6)];
   expect({
-    unknown: named(turnsOf([reading(rework)])),
-    known: named(turnsOf([reading(rework), handover(rework, "describe-change", 6)])),
+    free: heads([], {}),
+    aimed: heads([], { about: { [next]: [6] } }),
+    pushes: heads(pushed, {}),
+    helper: heads([], { helpers: { [next]: [6] } }),
+    working: heads([], { workingOn: { [next]: [6] } }),
+    workingFree: heads(pushed, { workingOn: { [next]: [] } }),
   }).toEqual({
-    unknown: [[5, 6], []],
-    known: [[5, 6], [6]],
+    free: [[5, 6], []],
+    aimed: [[5, 6], [6]],
+    pushes: [[5, 6], [6]],
+    helper: [[5, 6], [6]],
+    working: [[5, 6], [6]],
+    workingFree: [[5, 6], []],
   });
 });
 

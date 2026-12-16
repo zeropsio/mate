@@ -124,7 +124,7 @@ export type ChangeSheetKitState = {
     Pick<HqChange, "base" | "holds" | "mergeCandidates" | "mergeRefusal" | "next"> &
     Partial<Pick<HqChange, "title">>;
   readonly cutover?: true;
-  /** Its Mate is at work on it (`changeAtWork`). */
+  /** Its Mate is at work on it (`draftAtWork`). */
   readonly atWork?: true;
   readonly stage?: Extract<HqJob["state"], "queued" | "building" | "live" | "failed">;
   /** Its Stage's result is not read yet. */
@@ -781,7 +781,7 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
             : undefined,
     nextRelease: undefined,
     releasesEnded: [],
-    atWork: state.atWork === true,
+    atWork: state.atWork === true ? "changing" : null,
     mainFailed: state.mainFailed,
     sites: state.sites,
     productionSites: undefined,

@@ -829,6 +829,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`mateOperationPresses(useMateActions(…).actionsFor(candidate).entries)`: the End and Continue HQ offers for a Mate's stopped operation, which every surface drawing its stopped line draws",
   },
   {
+    concept: "a press too late to go on with the run that broke off",
+    owner: [`${WEB}/zerops/sendRefusal.ts`],
+    answer: ["continueTooLate"],
+    derive: [],
+    read: "`continueTooLate` from `zerops/sendRefusal.ts`: a queued Try again or Continue the engine refused, as a run already went on with it or newer work came after it, is dropped with its words, never held to be sent again",
+  },
+  {
     concept: "Mate version row",
     owner: [`${WEB}/components/settingsNext/mates/mateLead.logic.ts`],
     answer: ["mateUpdateAnswer", "mateUpdateOffer", "mateVersionStanding", "mateVersionRow"],

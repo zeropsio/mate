@@ -355,6 +355,15 @@ function decodeGitPushResult(
   };
 }
 
+/**
+ * The Draft a finished git push says it went to (`pullRequest`), read off the call alone: a
+ * helper's push, which draws no card, still names the Draft it changed. None for any other call.
+ */
+export function pushedDraftOfCall(call: ZeropsCall): number | undefined {
+  if (call.toolName !== "zerops_deploy" || call.status === "failed") return undefined;
+  return decodeGitPushResult(decodeCall(call).document)?.pullRequest?.number;
+}
+
 /** The change a push lands through, by its number in the application. */
 function decodePullRequest(
   record: Record<string, unknown> | undefined,

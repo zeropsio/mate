@@ -31,6 +31,7 @@ import {
   type WorkNextRelease,
 } from "./workCard.ts";
 import { workRevisionInProgress } from "./changeReviewOffers.ts";
+import type { DraftWork } from "./turnSubject.ts";
 import { previewFailedRepo, previewFailureReason, type WorkStep } from "./workStep.ts";
 
 /** HQ's record of a change, as far as its moment reads it: its navigation row or its detail. */
@@ -83,8 +84,11 @@ export interface ChangeWorkLocal {
   readonly mergeSays?: string | undefined;
   /** This tab pressed its Merge. */
   readonly merging?: boolean | undefined;
-  /** Its Mate is at work on it (`draftAtWork`), though it has pushed nothing HQ knows of yet. */
-  readonly atWork?: boolean | undefined;
+  /**
+   * Its Mate is at work on it (`draftAtWork`), though it has pushed nothing HQ knows of yet: known to
+   * be changing it, or only its copy's conversation goes on.
+   */
+  readonly atWork?: DraftWork | null | undefined;
 }
 
 /** A change's moment and what holds it short of its merge (`workHold`). */
@@ -139,13 +143,15 @@ export function changeWorkProcess(
       standingFacts({ standing: change.standing, may: change.may, asks: change.asks })?.notice ===
       "taken",
   });
-  const changing = changeBeingChanged({
-    atWork: local.atWork === true,
+  const being = {
     cell: step.cell,
     readyDraft: step.readyDraft === true,
     hold: asked,
     revising: workRevisionInProgress(change.standing),
-  });
+  };
+  const changing = changeBeingChanged({ ...being, atWork: local.atWork != null });
+  // Held only by its copy's conversation going on: nothing else says its Mate is changing it.
+  const waitsOnMate = local.atWork === "waits" && !changeBeingChanged({ ...being, atWork: false });
   // A turn of its Mate at work on it takes up what HQ asked: the ask's press waits until it stops.
   // A failed check says so itself (`failedModel`).
   const hold =
@@ -199,6 +205,7 @@ export function changeWorkProcess(
     mayStop: presses.includes("stop"),
     mayMerge: presses.includes("merge"),
     changing,
+    waitsOnMate,
     ...(includes === undefined ? {} : { includes: includes.numbers.map(named) }),
     ...(waitsOn === undefined ? {} : { waitsOn: named(waitsOn) }),
   };

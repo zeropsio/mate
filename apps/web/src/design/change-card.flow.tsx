@@ -149,8 +149,9 @@ const makingIt: WorkProcess = { ...work, at: "building", tookMs: 64_000 };
 const REQUEST = { knownBy: "request", words: "feel free to do the weather dashboard" } as const;
 
 /**
- * The ready Draft as `changeWorkProcess` stands it while Lark is at work on it (`draftAtWork`):
- * HQ still offers its Accept, and the card says Lark is changing it.
+ * The ready Draft as `changeWorkProcess` stands it while a run of Lark's known to work on it is at
+ * work (`draftAtWork`: its conversation's row says a run at work is about it, as a message aimed
+ * at it from its card makes it): HQ still offers its Accept, and the card says Lark is changing it.
  */
 const atWork: WorkProcess = { ...ready, changing: true };
 
@@ -275,6 +276,9 @@ export default defineFlow(states, {
     "at-work": { process: atWork },
     // Lark's turn names #1: this Draft keeps HQ's Accept.
     "at-work-other": { process: ready },
+    // Free feedback after the hand-over, in the conversation whose copy stays bound to this Draft:
+    // its edits land here, so Accept waits, though nothing says Lark is changing it.
+    "at-work-copy": { process: { ...atWork, waitsOnMate: true } },
     // Lark's run ended without a push: HQ's standing again.
     "at-work-ended": { process: ready },
     "ready-watcher": { process: watched },

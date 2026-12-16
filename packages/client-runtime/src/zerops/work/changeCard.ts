@@ -224,6 +224,11 @@ export const CHANGE_CARD_WORDS = {
         : `Checking again: other work reached ${mainMoved}`
       : `${mainMoved === undefined ? "Building" : "Checking again ·"} ${part} · ${String(index + 1)} of ${String(total)}`,
   changing: (mate: string) => ({ line: `${mate} is changing it.`, word: `${mate} is changing it` }),
+  /** Its copy's conversation goes on: true without claiming the change. */
+  waitsWhile: (mate: string) => ({
+    line: `Waits while ${mate} works.`,
+    word: `Waits while ${mate} works`,
+  }),
   /** A crew's run works in it: its next landing changes it, so nobody accepts it yet. */
   crewWorking: (crew: string) => ({
     line: `${crew} is working on it.`,
@@ -607,9 +612,11 @@ export function changeCard(
           // A crew's run in it: the crew says it, its lead's face leading.
           const crew = process.crew?.run === undefined ? undefined : process.crew;
           const words =
-            crew === undefined
-              ? CHANGE_CARD_WORDS.changing(mate)
-              : CHANGE_CARD_WORDS.crewWorking(crew.name);
+            crew !== undefined
+              ? CHANGE_CARD_WORDS.crewWorking(crew.name)
+              : process.waitsOnMate === true
+                ? CHANGE_CARD_WORDS.waitsWhile(mate)
+                : CHANGE_CARD_WORDS.changing(mate);
           const face = crew?.lead === undefined ? {} : { face: crew.lead };
           return own(
             {
