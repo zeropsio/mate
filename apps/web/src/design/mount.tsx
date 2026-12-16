@@ -461,6 +461,7 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
       renewHeld: ignore,
       revalidate: ignore,
       retryDetail: ignore,
+      readAfresh: async () => false,
       compare: noAccountOperation,
     };
     registry.set(accountReadsAtom, account);

@@ -102,6 +102,8 @@ interface RunningHq extends Omit<RunningLink, "revalidate" | "owedRead" | "renew
   readonly opened: (open: HqOpened) => void;
   /** The person's access moved on these projects, or their membership alone: HQ reads again. */
   readonly accessChanged: (projects: ReadonlyArray<string>) => void;
+  /** The person's again on an HQ detail, read whole; whether a read begun after it answered. */
+  readonly readAfresh: (demand: DetailDemand) => Promise<boolean>;
 }
 
 /** A comparison asked of an application's repository, by its name: git's `base..head`. */
@@ -125,6 +127,7 @@ function startHqNavigation(options: {
     signal: (signal) => void Effect.runFork(supervisor.signal(signal)),
     demandDetail: link.demandDetail,
     retryDetail: link.retryDetail,
+    readAfresh: link.readAfresh,
     moveOffers: (projectId) => Effect.runPromise(link.moveOffers(projectId)),
     compare: (ask) =>
       // HQ's words for why it did not answer, as what the promise rejects with.
@@ -190,6 +193,13 @@ export interface AccountObservation {
   readonly revalidate: (demand: DetailDemand) => void;
   /** The person's "try again" on one detail of the organization shown. */
   readonly retryDetail: (demand: DetailDemand) => void;
+  /**
+   * The person's again on one of the shown organization's HQ details, when what they see must be
+   * HQ's records as they are now: it is asked whole, so nothing held of it answers. `true` once a
+   * read begun after the ask answered it; `false` once that read failed or was refused, at once
+   * for a detail that is not HQ's, and with HQ's link not open: no ask waits for a link.
+   */
+  readonly readAfresh: (demand: DetailDemand) => Promise<boolean>;
   /**
    * The person's access moved in the live Zerops data of the organization shown, on these
    * projects or on their membership alone (`followAccessChanges`): its HQ reads again the
@@ -432,6 +442,10 @@ export function observeAccount(options: {
       if (familySpec(demand.family).scope.source === "hq") hq?.retryDetail(demand);
       else shown?.link.retryDetail(demand);
     },
+    readAfresh: (demand) =>
+      familySpec(demand.family).scope.source === "hq" && hq !== null
+        ? hq.readAfresh(demand)
+        : Promise.resolve(false),
     accessChanged: (projects) => hq?.accessChanged(projects),
     rereadListing: (orgId) => {
       if (shown?.orgId === orgId) shown.link.reread();

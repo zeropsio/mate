@@ -334,7 +334,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | phase === "baselining" && scopeSpec(scope).family === "hqChangeMetadata" → phase === "baselining" && scopeSpec(scope).family === "hqChangeCommits"
+// witness: packages/client-runtime/src/data/adapters/hq.ts | (family === "hqChangeMetadata" || family === "hqReleaseReview") → (family === "hqChangeCommits" || family === "hqReleaseReview")
 it.effect(
   "AD99: An open change read follows a second Accept even when an earlier read is in flight; breaks: the review never shows version two or offers Merge",
   () =>
