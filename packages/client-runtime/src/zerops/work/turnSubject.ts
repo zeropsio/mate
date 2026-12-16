@@ -49,14 +49,17 @@ export function conversationRunsOn(state: ConversationRow["state"] | undefined):
 }
 
 /**
- * What a conversation whose runs go on (`conversationRunsOn`) is known to work on, the one answer
- * every Draft's card reads and its turn at work's head names its own share of: the Drafts its row
- * says its runs at work are about (`ConversationRowState.about`: aimed at, a retry or continuation
- * of a run that was, a notice about, steered into, a finished result taken up). Nothing else names
- * a Draft: a turn about something else beside an open Draft leaves that Draft alone. None while
- * its runs do not go on.
+ * What a conversation whose runs go on (`conversationRunsOn`) or wait on the person is known to
+ * work on, the one answer every Draft's card reads and its turn at work's head names its own share
+ * of: the Drafts its row says its runs at work are about (`ConversationRowState.about`: aimed at,
+ * a retry or continuation of a run that was, a notice about, steered into, a filed turn gone
+ * into). A run waiting on an approval is still that run at work. Nothing else names a Draft: a turn
+ * about something else beside an open Draft leaves that Draft alone. None while its runs neither go
+ * on nor wait.
  */
 export function workingOn(state: ConversationRow["state"] | undefined): ReadonlyArray<TurnDraft> {
+  if (state?.kind === "waiting")
+    return turnSubject((state.about ?? []).map((number) => ({ number })));
   if (!conversationRunsOn(state) || (state?.kind !== "queued" && state?.kind !== "working"))
     return [];
   return turnSubject((state.about ?? []).map((number) => ({ number })));

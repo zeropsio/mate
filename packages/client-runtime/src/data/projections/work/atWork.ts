@@ -92,9 +92,10 @@ function draftsHeld(lines: HqMateWork["lines"], conversationId: string): Readonl
 }
 
 /**
- * What each of a Mate's conversations whose runs go on does to its Drafts (`ConversationWork`):
- * what its row says its runs are about, and the Drafts whose copy HQ's report says it holds, as it
- * says now, so a copy moved to another Draft mid-turn takes its hold along. Each Draft a crew's run
+ * What each of a Mate's conversations whose runs go on, wait on the person or are paused does to
+ * its Drafts (`ConversationWork`): what its row says its runs are about, and, while its runs go on,
+ * the Drafts whose copy HQ's report says it holds, as it says now, so a copy moved to another Draft
+ * mid-turn takes its hold along; one waiting on the person or paused edits nothing meanwhile. Each Draft a crew's run
  * works in (`mateCrewsAtWork`, from its feed or HQ's digest) is known: its next landing pushes to
  * it. Never a Draft HQ's navigation no longer lists open (merged or dropped). What `draftAtWork`
  * reads.
@@ -122,10 +123,10 @@ export function mateTurnsAtWork(
   return [
     ...read
       .derived(engineConversationsAtWork, environmentId)
-      .map(({ conversationId, about, resumesAt }) =>
-        resumesAt === undefined
-          ? { known: listed(about), held: listed(draftsHeld(lines, conversationId)) }
-          : { known: listed(about), held: [], resumesAt },
+      .map(({ conversationId, about, runsOn, resumesAt }) =>
+        resumesAt !== undefined
+          ? { known: listed(about), held: [], resumesAt }
+          : { known: listed(about), held: runsOn ? listed(draftsHeld(lines, conversationId)) : [] },
       ),
     ...crews,
   ];

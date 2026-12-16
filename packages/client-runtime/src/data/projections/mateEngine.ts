@@ -2532,18 +2532,21 @@ export const engineHeldTurns: Projection<string, Readonly<Record<string, HeldTur
 };
 
 /**
- * A Mate's conversation whose runs go on (`conversationRunsOn`), or that a usage limit paused
- * (`resumesAt`, its row's reset), and what its row says they are about.
+ * A Mate's conversation whose runs go on (`conversationRunsOn`), wait on the person, or that a
+ * usage limit paused (`resumesAt`, its row's reset), and what its row says they are about.
  */
 export interface EngineConversationAtWork {
   readonly conversationId: string;
   readonly about: ReadonlyArray<TurnDraft>;
+  /** Its runs go on (`conversationRunsOn`): any edit they make lands in the copy it holds. */
+  readonly runsOn: boolean;
   readonly resumesAt?: number | null;
 }
 
 /**
- * Each of a Mate's conversations whose runs go on, or that a usage limit paused, as its row says,
- * whether or not the account holds their records: what each Draft's card asks of its Mate's work.
+ * Each of a Mate's conversations whose runs go on, wait on the person, or that a usage limit
+ * paused, as its row says, whether or not the account holds their records: what each Draft's card
+ * asks of its Mate's work.
  */
 export const engineConversationsAtWork: Projection<
   string,
@@ -2558,9 +2561,15 @@ export const engineConversationsAtWork: Projection<
       const row = read.fact("mateEngineRow", id);
       if (row.kind !== "known") continue;
       const { conversationId, state } = row.value;
-      if (conversationRunsOn(state)) atWork.push({ conversationId, about: workingOn(state) });
+      if (conversationRunsOn(state) || state.kind === "waiting")
+        atWork.push({ conversationId, about: workingOn(state), runsOn: state.kind !== "waiting" });
       else if (state.kind === "paused")
-        atWork.push({ conversationId, about: pausedOn(state), resumesAt: state.resetsAt });
+        atWork.push({
+          conversationId,
+          about: pausedOn(state),
+          runsOn: false,
+          resumesAt: state.resetsAt,
+        });
     }
     return atWork;
   },
