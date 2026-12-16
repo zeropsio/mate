@@ -1068,6 +1068,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "from `components/chat/draftHolder.ts`: a reveal of a Draft no run of its conversation left asks `useDraftHolder` which conversation HQ's Work row names, and opens it through `OpenDraftHolderProvider` where ChatView provides it",
   },
   {
+    // A press reveals its card in one conversation; it ends where that conversation's pane says.
+    concept: "a press's reveal of a card in a conversation, and when it ends",
+    owner: [`${WEB}/components/ask/askReveal.ts`],
+    answer: ["useAskReveal", "useRevealPane"],
+    derive: [],
+    read: "from `components/ask/askReveal.ts`: a conversation's list takes a press's reveal through `useAskReveal`, and the pane that opens conversations (`KeptTimelines`) ends one aimed elsewhere through `useRevealPane`",
+  },
+  {
     // One rule for every press on a Draft's number: its card where it draws one, else its sheet.
     concept: "where a press on a Draft's number goes",
     owner: [`${WEB}/components/chat/pressDraft.ts`],

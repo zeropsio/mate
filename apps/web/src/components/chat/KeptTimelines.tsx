@@ -57,6 +57,7 @@ import { ConversationOpeningLayer } from "./ConversationOpeningStage";
 import { MessagesTimeline } from "./MessagesTimeline";
 import { forgetRunFolds } from "./runCard.logic";
 import { ConversationWatchContext } from "./conversationWatch";
+import { useRevealPane } from "../ask/askReveal";
 
 type TimelineProps = ComponentProps<typeof MessagesTimeline>;
 
@@ -110,6 +111,8 @@ export function KeptTimelines({
   /** What reads an out-of-sight list's own props (`useWarmTimeline`). */
   readonly Reader?: TimelineReader;
 }) {
+  // A press aimed at another conversation ends as this one opens.
+  useRevealPane(open);
   // Subscribed here, not by the view around: only the keeper hears the shells change.
   const listed = useKeptTimelineAlive();
   const alive = aliveAsSaid ?? listed;

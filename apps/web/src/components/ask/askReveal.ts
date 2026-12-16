@@ -58,6 +58,33 @@ export function showAskInConversation(target: AskRevealTarget): void {
 /** How long a page of earlier turns asked for may take before the reveal says it did not come. */
 const EARLIER_PAGE_DEADLINE_MS = 20_000;
 
+/** The reveals a list took up (`useAskReveal`): only one no list took ends at its deadline. */
+const taken = new WeakSet<AskRevealTarget>();
+
+/**
+ * Where the conversation pane opens a conversation (`KeptTimelines`): the one place a press aimed
+ * at a conversation ends without its list, when the pane opens another than it, or when no list
+ * took it up by the deadline (its list never placed). A later return there never acts on it.
+ */
+export function useRevealPane(open: string): void {
+  const target = useReveal((state) => state.target);
+  const opened = useRef(open);
+  useEffect(() => {
+    if (opened.current === open) return;
+    opened.current = open;
+    const aimed = useReveal.getState().target?.conversation;
+    if (aimed !== undefined && aimed !== open) useReveal.setState({ target: null });
+  }, [open]);
+  useEffect(() => {
+    if (target === null) return;
+    const timer = setTimeout(() => {
+      if (useReveal.getState().target === target && !taken.has(target))
+        useReveal.setState({ target: null });
+    }, EARLIER_PAGE_DEADLINE_MS);
+    return () => clearTimeout(timer);
+  }, [target]);
+}
+
 /** A reveal a list holds, and the page of earlier turns it asked for: where the read turns began
  * then, when, and whether it was seen on its way since. */
 interface HeldReveal {
@@ -122,6 +149,7 @@ export function useAskReveal(
     if (useReveal.getState().target !== target) return;
     if (target.conversation !== undefined && (target.conversation !== conversation || !placed))
       return;
+    taken.add(target);
     const before = held.current;
     const mine: HeldReveal =
       before?.target === target ? before : { target, asked: null, waitedForVerdict: null };
