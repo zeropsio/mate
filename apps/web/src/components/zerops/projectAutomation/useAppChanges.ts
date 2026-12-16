@@ -9,6 +9,7 @@ import {
   type DraftMark,
 } from "@t3tools/client-runtime/data/projections/work";
 import type { BoardHistory } from "@t3tools/client-runtime/data/projections/project";
+import type { ChangeFold } from "@t3tools/client-runtime/data/projections/work";
 import { Atom } from "effect/reactivity";
 import { useProjection } from "~/zerops/accountData";
 import { NO_MATE_ROWS, rowName } from "~/zerops/mateRowFallback";
@@ -28,7 +29,7 @@ import type { BoardView } from "./boardView";
 import { boardStagesOf } from "./taskBoard.logic";
 
 const NO_MARKS = Atom.make<Readonly<Record<string, DraftMark>>>({});
-const NO_FOLDS = Atom.make<Readonly<Record<number, number>>>({});
+const NO_FOLDS = Atom.make<Readonly<Record<number, ChangeFold>>>({});
 const NO_CHANGES: BoardHistory["changes"] = [];
 
 /**

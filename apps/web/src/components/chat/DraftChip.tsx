@@ -41,11 +41,13 @@ export function DraftChip({
     orgId === null || appId === undefined ? null : { orgId, appId, number },
     NO_MARK,
   );
-  // Folded into another Draft, it wears that Draft's mark, says so and leads there.
-  const into = mark?.foldedInto;
+  // Its work gone into another change (folded, or carried by its landing), it wears that
+  // change's mark, says so and leads there.
+  const fold = mark?.fold;
+  const into = fold?.into;
   const titled = [
     `${WORK_CARD_WORDS.number(number)}${mark === undefined ? "" : ` ${mark.title}`}`,
-    into === undefined ? undefined : WORK_CARD_WORDS.foldedInto(into),
+    fold === undefined ? undefined : WORK_CARD_WORDS.foldedInto(fold),
   ]
     .filter(Boolean)
     .join(" · ");

@@ -219,8 +219,12 @@ export const WORK_CARD_WORDS = {
   /** The same, said in full where its sheet says where it stands. */
   repliedBy: (mate: string) => `${mate} replied without a change`,
   number: (draft: number) => `#${String(draft)}`,
-  /** A change folded into another Draft (`changeFolds`): where its work goes on. */
-  foldedInto: (draft: number) => `In #${String(draft)}`,
+  /**
+   * A change whose work went into another (`changeFolds`): folded, where it goes on; carried by
+   * that one's landing, what it went out with.
+   */
+  foldedInto: ({ into, carried }: { readonly into: number; readonly carried?: true }) =>
+    carried === true ? `Merged with #${String(into)}` : `In #${String(into)}`,
   /** The name of a change whose title nothing read yet says (`workTitleOf`). */
   change: (draft: number) => `Change #${String(draft)}`,
   /** The card's ··· menu. */

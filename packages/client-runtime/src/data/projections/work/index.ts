@@ -64,7 +64,7 @@ import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
 import { mateCrewsAtWork, mateTurnsAtWork } from "./atWork.ts";
 import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
-import { changeFolds } from "../../../zerops/work/changeFold.ts";
+import { changeFolds, type ChangeFold } from "../../../zerops/work/changeFold.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
 import {
   partsOfSites,
@@ -81,6 +81,7 @@ import {
 
 export type { ChangeSheetKey, ChangeSheetSources } from "./changeSheet.ts";
 export type { NextReleaseStanding } from "../../../zerops/nextReleaseLinks.ts";
+export type { ChangeFold } from "../../../zerops/work/changeFold.ts";
 
 /** A change as its card draws it: a navigation row or, once navigation dropped it, its detail record. */
 export type WorkChange = (HqNavigationChange | HqChange) & {
@@ -173,7 +174,7 @@ export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
     JSON.stringify([orgId, appId, mateProjectId, number, viewer]),
   derive: (read, key) => ({
     ...changeSheetSourcesOf(read, key),
-    foldedInto: read.derived(appChangeFolds, { orgId: key.orgId, appId: key.appId })[key.number],
+    fold: read.derived(appChangeFolds, { orgId: key.orgId, appId: key.appId })[key.number],
     nextRelease: read.derived(nextRelease, { orgId: key.orgId, appId: key.appId }),
     sites: read.derived(changeSitesOf, {
       orgId: key.orgId,
@@ -785,16 +786,17 @@ export const mateCards: Projection<MateCardsKey, MateCardsRead> = {
   equals: sameValue,
 };
 
-const NO_FOLDS: Readonly<Record<number, number>> = {};
+const NO_FOLDS: Readonly<Record<number, ChangeFold>> = {};
 
 /**
- * The application's folded changes by number, each with the Draft that holds its work
- * (`changeFolds`), from navigation's records of its open changes and the detail's of its settled
- * ones: what every surface reads before it draws a change as dropped or as work of its own.
+ * The application's changes whose work went into another, by number, each with the change that
+ * holds or carried it (`changeFolds`), from navigation's records of its open changes and the
+ * detail's of its settled ones: what every surface reads before it draws a change as dropped or as
+ * work of its own.
  */
 export const appChangeFolds: Projection<
   { readonly orgId: string; readonly appId: string },
-  Readonly<Record<number, number>>
+  Readonly<Record<number, ChangeFold>>
 > = {
   name: "appChangeFolds",
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
@@ -845,10 +847,10 @@ export interface DraftMark {
    */
   readonly hold?: SharedHold;
   /**
-   * It was folded into this Draft (`appChangeFolds`): its work goes on there, so it wears that
-   * Draft's mark and leads there.
+   * Its work went into this change (`appChangeFolds`): folded into it, or carried by its landing,
+   * so it wears that change's mark and leads there.
    */
-  readonly foldedInto?: number;
+  readonly fold?: ChangeFold;
 }
 
 function ownDraftMark(
@@ -884,13 +886,13 @@ export const draftMark: Projection<DraftKey, DraftMark | undefined> = {
   name: "draftMark",
   keyOf: ({ orgId, appId, number }) => JSON.stringify([orgId, appId, number]),
   derive: (read, key) => {
-    const into = read.derived(appChangeFolds, key)[key.number];
-    if (into === undefined) return ownDraftMark(read, key);
-    // Folded, it wears the mark of the Draft its work goes on in, under its own title.
-    const holder = ownDraftMark(read, { ...key, number: into });
+    const fold = read.derived(appChangeFolds, key)[key.number];
+    if (fold === undefined) return ownDraftMark(read, key);
+    // Its work went into another: it wears that change's mark, under its own title.
+    const holder = ownDraftMark(read, { ...key, number: fold.into });
     if (holder === undefined) return undefined;
     const own = ownDraftMark(read, key);
-    return { ...holder, title: own?.title ?? holder.title, foldedInto: into };
+    return { ...holder, title: own?.title ?? holder.title, fold };
   },
   equals: sameValue,
   demand: (read, { orgId, appId }) => nextRelease.demand?.(read, { orgId, appId }) ?? [],

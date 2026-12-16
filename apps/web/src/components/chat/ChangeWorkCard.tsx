@@ -39,6 +39,7 @@ import { mergePressed, type WorkCardInput } from "@t3tools/client-runtime/zerops
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { changeUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
 import { useNavigate } from "@tanstack/react-router";
+import type { ChangeFold } from "@t3tools/client-runtime/data/projections/work";
 import { Atom } from "effect/reactivity";
 import { useContext, useMemo, useState } from "react";
 
@@ -116,7 +117,7 @@ export interface ChangeWorkCardProps {
 }
 
 const NO_SIGN_INS = Atom.make<ReturnType<typeof matesWaitingForSignIn.derive>>({});
-const NO_FOLDS = Atom.make<Readonly<Record<number, number>>>({});
+const NO_FOLDS = Atom.make<Readonly<Record<number, ChangeFold>>>({});
 
 export function ChangeWorkCard({
   change,
@@ -163,8 +164,8 @@ export function ChangeWorkCard({
     orgId === null ? null : { orgId, appId: link.appId },
     NO_FOLDS,
   );
-  // A Draft folded into another draws no card of its own, nor an ended row: its holder's card
-  // says it includes it.
+  // A Draft whose work went into another (folded, or carried by its landing) draws no card of its
+  // own, nor an ended row: the other's card carries it.
   if (folds[link.number] !== undefined) return null;
   // Dropped, it keeps its place as the ended row: the conversation says once where it went.
   if (card === null && change.dropped === true)

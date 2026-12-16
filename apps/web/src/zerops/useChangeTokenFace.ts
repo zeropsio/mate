@@ -7,6 +7,7 @@ import {
   changeTokenFace,
   type ChangeTokenFace,
 } from "@t3tools/client-runtime/zerops/work/changeToken";
+import type { ChangeFold } from "@t3tools/client-runtime/data/projections/work";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
@@ -14,7 +15,7 @@ import { useAccountOrgId, useProjection } from "./accountData";
 import { useWorkChange } from "./useAppWork";
 
 const NO_MARK = Atom.make<DraftMark | undefined>(undefined);
-const NO_FOLDS = Atom.make<Readonly<Record<number, number>>>({});
+const NO_FOLDS = Atom.make<Readonly<Record<number, ChangeFold>>>({});
 
 type Work = ReturnType<typeof useWorkChange>;
 
@@ -35,8 +36,8 @@ function useOwnFace(appId: string | null, number: number, work: Work): ChangeTok
 
 /**
  * A change's token face, from HQ's Work verdict on its own record and where its card stands
- * (`draftMark`), the one verdict of whether it failed; folded into another Draft
- * (`appChangeFolds`), that Draft's stop, named (held while the caller is drawn).
+ * (`draftMark`), the one verdict of whether it failed; its work gone into another change
+ * (`appChangeFolds`: folded or carried), that change's stop, named (held while the caller is drawn).
  */
 export function useChangeTokenFace(
   appId: string | null,
@@ -49,14 +50,14 @@ export function useChangeTokenFace(
     orgId === null || appId === null ? null : { orgId, appId },
     NO_FOLDS,
   );
-  const into = folds[number];
+  const fold = folds[number];
   const work = useWorkChange(appId, change);
   const own = useOwnFace(appId, number, work);
   // The holder's face is read always, the change's own number standing in while it is not folded.
-  const held = into ?? number;
+  const held = fold?.into ?? number;
   const holder = useOwnFace(appId, held, useWorkChange(appId, { number: held }));
   return useMemo(
-    () => (into === undefined ? own : changeTokenFace(number, work, undefined, { into, holder })),
-    [holder, into, number, own, work],
+    () => (fold === undefined ? own : changeTokenFace(number, work, undefined, { fold, holder })),
+    [fold, holder, number, own, work],
   );
 }

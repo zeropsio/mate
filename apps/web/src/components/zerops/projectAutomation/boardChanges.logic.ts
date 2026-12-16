@@ -22,6 +22,7 @@ import {
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { changeByline, type ChangeByline } from "@t3tools/client-runtime/zerops/work/changeByline";
 import type { DraftMark } from "@t3tools/client-runtime/data/projections/work";
+import type { ChangeFold } from "@t3tools/client-runtime/data/projections/work";
 import type { ProcessWho } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -118,8 +119,11 @@ export function overviewSections(input: {
   readonly listed?: ReadonlySet<string> | undefined;
   /** Where each open Draft's card stands (`draftMarks`), by Work key: its row's ink and turn. */
   readonly marks?: Readonly<Record<string, DraftMark>> | undefined;
-  /** The application's folded changes (`appChangeFolds`): each moves with its holder, no lane of its own. */
-  readonly folds?: Readonly<Record<number, number>> | undefined;
+  /**
+   * The application's changes whose work went into another (`appChangeFolds`, folded or carried by
+   * its landing): each moves with that change, no lane of its own.
+   */
+  readonly folds?: Readonly<Record<number, ChangeFold>> | undefined;
 }) {
   const active = (input.changes ?? []).flatMap((pull) => {
     if (pull.merged) return [];
@@ -228,7 +232,7 @@ export function overviewSections(input: {
   // Ended changes: merged ones with their production position, and dropped ones, as their Work's
   // step stands them (a change another one landed with stands merged, as its part).
   const ended = (input.changes ?? []).flatMap((pull) => {
-    // Folded into another Draft, its work goes on there: it was never dropped.
+    // Its work went into another change (folded, or carried by its landing): never dropped.
     if (input.folds?.[pull.number] !== undefined) return [];
     const release = pull.merged ? workReleaseStanding(pull.work) : undefined;
     if (pull.merged && release === undefined) return [];
