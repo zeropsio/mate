@@ -13,7 +13,8 @@ open; `found` — "ka" typed there; `ticked` — the first found given Full; `un
  * `closed` — the person may not add projects
  * here, the reason in the form's place; `pressing` — the press made: the page gives way to
  * the first Mate's page at once, the steps this tab runs advancing under the project's row
- * (`pressPage.tsx`, `&fail=` stops one); `&locations=1` offers one region, which is then no
+ * (`pressPage.tsx`, `&fail=` stops one); `ready`, `connect`, `connect-open` — that page once the
+ * Mate is up, at its sign-in, and with Claude Code open; `&locations=1` offers one region, which is then no
  * choice; `&unverified=<n>` says Zerops' project limit under the press, for an unverified
  * organization holding n projects). Its *Project access* lists eighteen people of twenty-one, the rest
  * found by *Add people*. The menu beside it is 368 px, as in the app. Open it at 1440 × 800.
@@ -124,7 +125,18 @@ function Harness() {
       );
     if (STATE === "name-taken") steps.push(() => typeInto("#zerops-new-project", "Acme Billing"));
     if (STATE === "unnamed") steps.push(() => click('[data-zerops-new-project="create"]'));
-    if (["style", "picked", "creating", "refused", "pressing"].includes(STATE)) {
+    if (
+      [
+        "style",
+        "picked",
+        "creating",
+        "refused",
+        "pressing",
+        "ready",
+        "connect",
+        "connect-open",
+      ].includes(STATE)
+    ) {
       steps.push(() => typeInto("#zerops-new-project", "Acme CRM"));
     }
     if (STATE === "style" || STATE === "picked")
@@ -134,7 +146,8 @@ function Harness() {
       steps.push(() => click('[role="radio"][aria-label="Seal"]'));
       steps.push(() => click('[data-zerops-surface="new-project-form"] [type="submit"]'));
     }
-    if (STATE === "pressing") steps.push(() => click('[data-zerops-new-project="create"]'));
+    if (["pressing", "ready", "connect", "connect-open"].includes(STATE))
+      steps.push(() => click('[data-zerops-new-project="create"]'));
     const timers = steps.map((run, index) => window.setTimeout(run, 150 + index * 250));
     return () => {
       for (const timer of timers) window.clearTimeout(timer);

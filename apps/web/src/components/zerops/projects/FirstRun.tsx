@@ -113,7 +113,7 @@ export function FirstRunView({
   const words = firstRunWords({ create: form !== undefined, reachesEveryProject });
   return (
     <section
-      className="@container/first-run relative isolate flex min-h-0 min-w-0 flex-auto flex-col overflow-y-auto bg-background"
+      className="@container/first-run relative isolate flex min-h-0 min-w-0 flex-auto flex-col scrollbar-gutter-both overflow-y-auto bg-background"
       data-first-run={words.kind}
       data-zerops-surface="first-run"
     >

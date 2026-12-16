@@ -78,6 +78,9 @@ import { useHqPersonNames } from "../../zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "../../zerops/ZeropsSessionProvider";
 import { restartLine } from "~/zerops/restartLine";
 
+import { useMateReadyStep } from "~/zerops/mateReadyStep";
+
+import { Progress } from "../ui/progress";
 import { ArrivalSwap } from "./ArrivalSwap";
 import { ArrivalRuntimesLine } from "./ZeropsArrivalSteps";
 import { MateFace, type MateFaceProps } from "./primitives";
@@ -288,6 +291,8 @@ export interface MateEmptyComing {
   readonly restarting?: boolean | undefined;
   readonly restartLines?: ReadonlyArray<string> | undefined;
   readonly kind: MateViewKind;
+  /** When it began, wall ms, where it is known: its clock. */
+  readonly since?: number | undefined;
   readonly below: ReactNode;
   /** The sentence under the headline: how long is left, or why it stopped. */
   readonly sentence?: string | undefined;
@@ -422,8 +427,19 @@ export function MateEmptyStateView({
                     retry: standUpFailure?.state,
                   }),
           };
-  const slot =
-    kind === "setup-stopped" && standUpFailure?.retry !== undefined
+  const [readyPressed, pressOn] = useMateReadyStep(mate.name);
+  // It just came up, and its person has yet to press on to its sign-in.
+  const ready = kind === "sign-in" && signIn !== null && !readyPressed;
+  const slot = ready
+    ? {
+        id: "ready",
+        node: (
+          <Button data-mate-ready="" onClick={pressOn} size="lg" variant="primary">
+            Let's start building
+          </Button>
+        ),
+      }
+    : kind === "setup-stopped" && standUpFailure?.retry !== undefined
       ? setupRetrySlot(standUpFailure.state, standUpFailure.retry)
       : arrivalSlot({ kind, coming, signIn, unknown, runtimes });
 
@@ -437,9 +453,19 @@ export function MateEmptyStateView({
       faceSlot={faceSlot === null && slot.id === "sign-in" ? undefined : faceSlot}
       notice={notice}
       bottomInset={bottomInset}
-      clauses={clauses}
+      clauses={ready ? ["Your project workspace is ready!"] : clauses}
       headline={headline}
       kind={kind}
+      progress={
+        kind === "coming" && coming !== null ? (
+          <ComingProgress
+            name={mate.name}
+            note={sentence}
+            since={coming.since}
+            slot={coming.below}
+          />
+        ) : undefined
+      }
       mate={named}
       pressed={pressed}
       restarting={coming?.restarting === true}
@@ -452,6 +478,41 @@ export function MateEmptyStateView({
       }
       status={opening || standUpFailure !== undefined}
     />
+  );
+}
+
+/** How long a Mate usually takes to come up: its bar's pace. */
+const COMING_PACE_MS = 20_000;
+
+/** A Mate coming up: what is done now, for how long, and that nobody has to wait here for it. */
+function ComingProgress({
+  name,
+  since,
+  note,
+  slot,
+}: {
+  readonly name: string;
+  readonly since: number | undefined;
+  /** What its source says of it beyond coming up; empty where nothing. */
+  readonly note: string;
+  readonly slot: ReactNode;
+}) {
+  const [opened] = useState(() => Date.now());
+  return (
+    <div className="mt-11 flex w-full max-w-110 flex-col gap-4" data-mate-coming-progress="">
+      <Progress
+        at={0}
+        label={`Preparing ${name}`}
+        look="page"
+        paceMs={COMING_PACE_MS}
+        startedAtMs={since ?? opened}
+        steps={[`Preparing ${name}'s tools & services…`]}
+      />
+      <p className="m-0 text-center text-caption leading-4.25 text-muted-foreground">
+        {note === "" ? "You can leave this page. The setup will continue in the background." : note}
+      </p>
+      <div className="text-center empty:hidden">{slot}</div>
+    </div>
   );
 }
 
@@ -499,7 +560,10 @@ function ArrivalComposition({
   bottomInset = 0,
   notice,
   faceSlot,
+  progress,
 }: {
+  /** Coming up: its progress, in the place of the headline, the sentence and the slot. */
+  readonly progress?: ReactNode;
   readonly faceSlot?: MateFaceSlot;
   readonly kind: ArrivalKind;
   /** Null while the directory has not named the Mate: its face's place held, empty. */
@@ -523,6 +587,8 @@ function ArrivalComposition({
   // Standing up, it paces the headline's width; done, it gives a satisfied little dance.
   const pacing = kind === "standing-up" && slot.id !== "stand-up-failed";
   const signingIn = SIGN_IN_KINDS.has(kind);
+  // A new Mate's own steps, from coming up to its sign-in: its face large, the block centred.
+  const large = signingIn || progress !== undefined;
   const [headlineWords, setHeadlineWords] = useState<HTMLSpanElement | null>(null);
   const [faceElement, setFaceElement] = useState<HTMLDivElement | null>(null);
   const pace = useHeadlineReach(headlineWords, faceElement, pacing);
@@ -571,7 +637,7 @@ function ArrivalComposition({
     >
       {/* Steps and Details grow down from a fixed height. The film and the sign-in centre as
           one block, and scroll from the top when taller than the room. */}
-      {signingIn ? null : (
+      {large ? null : (
         <div
           aria-hidden="true"
           className="h-[max(0px,calc(50%-12rem))] shrink-0 group-has-[[data-arrival-film]]/stage:hidden"
@@ -580,7 +646,7 @@ function ArrivalComposition({
       <div
         className={cn(
           "flex w-full max-w-2xl shrink-0 flex-col items-center group-has-[[data-arrival-film]]/stage:my-auto group-has-[[data-arrival-film]]/stage:max-w-[55rem]",
-          signingIn && "my-auto",
+          large && "my-auto",
         )}
         data-mate-empty-lead
         role={status ? "status" : undefined}
@@ -593,11 +659,11 @@ function ArrivalComposition({
             <div aria-hidden="true" className={MATE_EMPTY_FACE_CLASS} data-mate-face-reserved="" />
           )
         ) : (
-          // Asking for a sign-in, the face stands at 120 px (the owner's design, 2026-11-23).
+          // From coming up to its sign-in, the face stands at 173 px (the owner's design, 2026-12-16).
           <div
             className={
-              signingIn
-                ? "*:size-30! *:transition-[width,height] *:duration-260 *:ease-out-strong motion-reduce:*:transition-none"
+              large
+                ? "*:size-43.25! *:transition-[width,height] *:duration-260 *:ease-out-strong motion-reduce:*:transition-none"
                 : "*:transition-[width,height] *:duration-260 *:ease-out-strong motion-reduce:*:transition-none"
             }
             data-arrival-face=""
@@ -612,74 +678,86 @@ function ArrivalComposition({
                 : faceSlot}
           </div>
         )}
-        <ArrivalSwap
-          // Asking for a sign-in, the headline stands 20 px under the face; the Chief's face is
-          // the product's mark, drawn edge to edge in its box, so it stands further off.
-          className={
-            signingIn
-              ? "mt-5 w-full max-w-2xl group-has-[[data-arrival-face]_[data-mate-mark]]/stage:mt-8"
-              : "mt-6 w-full max-w-2xl group-has-[[data-arrival-film]]/stage:px-5 max-sm:group-has-[[data-arrival-film]]/stage:mt-4 max-sm:group-has-[[data-arrival-film]]/stage:[&_h1]:min-h-0"
-          }
-          id={clauses.join(" ")}
-          kind="words"
-        >
-          <h1
-            aria-describedby={spokenSentence.length === 0 ? undefined : sentenceId}
-            aria-live="polite"
-            className={cn(
-              MATE_EMPTY_HEADLINE_CLASS,
-              "text-balance outline-none",
-              // A press's words on a narrow screen wrap to two lines where a stop's take one: the
-              // headline holds two lines' room from the press, set on its last lines, next to its
-              // sentence, so a stop and Try again move nothing.
-              pressed === "" && "max-sm:flex max-sm:min-h-16 max-sm:flex-col max-sm:justify-end",
-            )}
-            ref={headline}
-            tabIndex={-1}
-          >
-            {/* One run of words, set on the room's last lines where it holds more than it says. */}
-            <span ref={setHeadlineWords}>
-              {clauses.map((clause, at) => (
-                <Fragment key={clause}>
-                  {at === 0 ? null : " "}
-                  <span className="inline-block max-w-full">{clause}</span>
-                </Fragment>
-              ))}
-            </span>
-          </h1>
-        </ArrivalSwap>
-        {spokenSentence.length === 0 ? null : (
-          <ArrivalSwap
-            className="mt-2 w-full max-w-2xl group-has-[[data-arrival-film]]/stage:px-5"
-            domId={sentenceId}
-            id={spokenSentence}
-            kind="words"
-            live="polite"
-          >
-            {/* The one sentence under the headline: 15 px, muted, one line where it fits. */}
-            <p
-              className={cn(
-                "text-center text-emphasis leading-5.5 text-balance text-muted-foreground",
-                pressed === "" &&
-                  "max-sm:min-h-11 max-sm:group-has-[[data-arrival-film]]/stage:min-h-0",
-              )}
+        {progress !== undefined ? (
+          <>
+            {notice}
+            {progress}
+          </>
+        ) : (
+          <>
+            <ArrivalSwap
+              // Asking for a sign-in, the headline stands 20 px under the face; the Chief's face is
+              // the product's mark, drawn edge to edge in its box, so it stands further off.
+              className={
+                signingIn
+                  ? "mt-5 w-full max-w-2xl group-has-[[data-arrival-face]_[data-mate-mark]]/stage:mt-8"
+                  : "mt-6 w-full max-w-2xl group-has-[[data-arrival-film]]/stage:px-5 max-sm:group-has-[[data-arrival-film]]/stage:mt-4 max-sm:group-has-[[data-arrival-film]]/stage:[&_h1]:min-h-0"
+              }
+              id={clauses.join(" ")}
+              kind="words"
             >
-              {spokenSentence}
-            </p>
-          </ArrivalSwap>
+              <h1
+                aria-describedby={spokenSentence.length === 0 ? undefined : sentenceId}
+                aria-live="polite"
+                className={cn(
+                  MATE_EMPTY_HEADLINE_CLASS,
+                  "text-balance outline-none",
+                  // A press's words on a narrow screen wrap to two lines where a stop's take one: the
+                  // headline holds two lines' room from the press, set on its last lines, next to its
+                  // sentence, so a stop and Try again move nothing.
+                  pressed === "" &&
+                    "max-sm:flex max-sm:min-h-16 max-sm:flex-col max-sm:justify-end",
+                )}
+                ref={headline}
+                tabIndex={-1}
+              >
+                {/* One run of words, set on the room's last lines where it holds more than it says. */}
+                <span ref={setHeadlineWords}>
+                  {clauses.map((clause, at) => (
+                    <Fragment key={clause}>
+                      {at === 0 ? null : " "}
+                      <span className="inline-block max-w-full">{clause}</span>
+                    </Fragment>
+                  ))}
+                </span>
+              </h1>
+            </ArrivalSwap>
+            {spokenSentence.length === 0 ? null : (
+              <ArrivalSwap
+                className="mt-2 w-full max-w-2xl group-has-[[data-arrival-film]]/stage:px-5"
+                domId={sentenceId}
+                id={spokenSentence}
+                kind="words"
+                live="polite"
+              >
+                {/* The one sentence under the headline: 15 px, muted, one line where it fits. */}
+                <p
+                  className={cn(
+                    "text-center text-emphasis leading-5.5 text-balance text-muted-foreground",
+                    pressed === "" &&
+                      "max-sm:min-h-11 max-sm:group-has-[[data-arrival-film]]/stage:min-h-0",
+                  )}
+                >
+                  {spokenSentence}
+                </p>
+              </ArrivalSwap>
+            )}
+            {notice}
+            <ArrivalSwap
+              className={cn(
+                // Signing in, the slot holds two of the sign-in's cards to a line.
+                "w-full text-center group-has-[[data-arrival-film]]/stage:mt-2 group-has-[[data-arrival-film]]/stage:max-w-full",
+                signingIn
+                  ? ["max-w-178", slot.id === "ready" ? "mt-7" : "mt-9"]
+                  : ["max-w-126", slot.node !== null && "mt-7"],
+              )}
+              id={slot.id}
+              kind="slot"
+            >
+              {slot.node}
+            </ArrivalSwap>
+          </>
         )}
-        {notice}
-        <ArrivalSwap
-          className={cn(
-            // Signing in, the slot holds two of the sign-in's cards to a line.
-            "w-full text-center group-has-[[data-arrival-film]]/stage:mt-2 group-has-[[data-arrival-film]]/stage:max-w-full",
-            signingIn ? "mt-9 max-w-178" : ["max-w-126", slot.node !== null && "mt-7"],
-          )}
-          id={slot.id}
-          kind="slot"
-        >
-          {slot.node}
-        </ArrivalSwap>
       </div>
     </div>
   );

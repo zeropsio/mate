@@ -37,7 +37,7 @@ export function ZeropsNewProjectPage({
   const form = useNewProjectForm(input, nameField);
   return (
     <section
-      className="relative flex h-full min-h-0 min-w-0 flex-col overflow-y-auto bg-background"
+      className="relative flex h-full min-h-0 min-w-0 flex-col scrollbar-gutter-both overflow-y-auto bg-background"
       data-zerops-surface="new-project"
     >
       <NewProjectStage form={form} nameField={nameField} onClose={onClose} opensAt="project" />

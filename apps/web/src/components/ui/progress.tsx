@@ -50,6 +50,7 @@ function Progress({
   label,
   renderSurface,
   size = "md",
+  look = "row",
   glyph = true,
   meter: drawsMeter = true,
 }: {
@@ -85,6 +86,8 @@ function Progress({
    * check), a short meter between its words and its clock.
    */
   readonly size?: "md" | "sm" | "inline";
+  /** `page`: the one thing on its page, its words centred over the bar, its clock at the bar's end, its bar in the page's ink. */
+  readonly look?: "row" | "page" | undefined;
   /** Its state's mark before its words; none where the row stands in a list whose marks say it. */
   readonly glyph?: boolean | undefined;
   /** No meter where it could not move: one step, with no estimate or pace to move it by. */
@@ -121,10 +124,11 @@ function Progress({
   const attached = renderSurface !== undefined;
   const inline = size === "inline";
   const line = size !== "md";
+  const page = look === "page";
   const meter = !drawsMeter ? null : (
     <Meter
       className={attached ? "h-[3px]" : inline ? "w-28 shrink-0" : undefined}
-      color={attached && state === "running" ? "var(--foreground)" : undefined}
+      color={(attached || page) && state === "running" ? "var(--foreground)" : undefined}
       label={label}
       role="progressbar"
       tone={state === "failed" ? "danger" : state === "done" ? "success" : "primary"}
@@ -146,6 +150,7 @@ function Progress({
           "flex min-w-0 items-center gap-2",
           attached ? "min-h-5 justify-center px-5" : line ? "min-h-5" : "min-h-7",
           inline && "gap-3",
+          page && "relative justify-center px-10",
         )}
       >
         <span
@@ -171,8 +176,8 @@ function Progress({
           aria-live="polite"
           className={cn(
             "min-w-0 text-foreground",
-            line ? "text-line" : "text-body",
-            inline ? "truncate" : !attached && "flex-1",
+            line ? "text-line" : page ? "text-emphasis" : "text-body",
+            inline ? "truncate" : !attached && !page && "flex-1",
           )}
           data-slot="progress-words"
           role={state === "failed" ? "alert" : "status"}
@@ -184,6 +189,7 @@ function Progress({
           <span
             className={cn(
               "shrink-0 tabular-nums",
+              page && "absolute right-0",
               line ? "text-line" : "text-caption",
               clock.overrun ? "text-foreground" : "text-muted-foreground",
             )}

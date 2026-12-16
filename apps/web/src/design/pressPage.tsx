@@ -14,19 +14,25 @@ import { comingSentenceOf } from "~/zerops/mateNoticeVoice";
  * route imports this module.
  */
 import type { ZeropsMateFace } from "@t3tools/client-runtime/zerops";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
 
 import { ComingBelow, type ArrivalProgress } from "~/components/zerops/ZeropsMateComingPage";
 import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";
 import { openAccountLifetime } from "~/zerops/accountLifetime";
-import { mateArrival } from "@t3tools/client-runtime/data";
 import { creationSubsteps, newProjectComing, type NewProjectBirth } from "~/zerops/newProjectBirth";
-import { useSecondsNowMs } from "~/zerops/useNowMs";
+import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
+import { ZeropsAgentId } from "@t3tools/contracts";
+import { AgentSignInView } from "~/components/zerops/ZeropsAgentSignIn";
+import { TERMINAL, useFixtureSignIn } from "./signInFixtures";
 
 openAccountLifetime("harness-person");
 
-const FAIL = new URLSearchParams(location.search).get("fail");
+const params = new URLSearchParams(location.search);
+const FAIL = params.get("fail");
+/** The step after coming up the page opens on (`?state=`). */
+const STEP =
+  ["ready", "connect", "connect-open"].find((step) => step === params.get("state")) ?? null;
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => {
@@ -101,7 +107,7 @@ export function beginHarnessPress(input: {
   const createProject = async () => {
     tries += 1;
     const refused = FAIL === "created" && tries === 1;
-    await wait(2_000);
+    await wait(STEP === null ? 2_000 : 0);
     if (refused) {
       moved(id, { failed: { reason: "No room in this organization.", uncertain: false } });
       return;
@@ -114,7 +120,7 @@ export function beginHarnessPress(input: {
   });
   void (async () => {
     if (!adds) {
-      await wait(400);
+      await wait(STEP === null ? 400 : 0);
       moved(id, { appId: "g-harness", intent: "intent-harness", step: "create" });
     }
     await createProject();
@@ -136,11 +142,12 @@ export function HarnessPressPage({ birthId }: { readonly birthId: string }) {
   const mate = mateOf(birth);
   const coming = newProjectComing(birth);
   return (
-    <div data-harness-page={birthId}>
+    <div className="h-full" data-harness-page={birthId}>
       <MateEmptyStateView
         focusOnArrival
         coming={{
           kind: coming.kind,
+          since: birth.startedAt,
           pressed: true,
           sentence: comingSentenceOf({ coming, progress }),
           below: (
@@ -171,9 +178,14 @@ const mateOf = (birth: NewProjectBirth) => ({
   connected: false,
 });
 
+/** How long the harness's Mate takes to come up; a state further on opens there at once. */
+const COMING_MS = STEP === null ? 8_000 : 0;
+
+const SIGN_IN_NEEDED = { kind: "nobody", canSignIn: true } as unknown as MateSignInStanding;
+
 /**
  * The Mate's own view after the hand-over (`/mate/$projectId`), composed as `ZeropsMateComingPage`
- * composes it: the Mate coming up, as the platform gives it.
+ * composes it: coming up, then ready, then its sign-in, answered as a Mate answers it.
  */
 function HarnessMatePage({
   made,
@@ -182,32 +194,61 @@ function HarnessMatePage({
   readonly made: NewProjectBirth;
   readonly projectId: string;
 }) {
-  const nowMs = useSecondsNowMs(true);
-  const coming =
-    mateArrival({
-      candidate: { group: "provisioning", service: { status: "CREATING" } },
-      birth: { kind: "none" },
-      firstBuild: { kind: "unread" },
-      nowMs,
-      tab: { made: {} },
-    }).coming ?? newProjectComing(made);
-  const mate = mateOf(made);
+  const [at, setAt] = useState<"coming" | "sign-in" | "standing-up">("coming");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setAt("sign-in"), COMING_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    if (at !== "sign-in" || (STEP !== "connect" && STEP !== "connect-open")) return;
+    const press = window.setTimeout(() => {
+      document.querySelector<HTMLElement>("[data-mate-ready]")?.click();
+    }, 100);
+    const open = window.setTimeout(() => {
+      if (STEP === "connect-open")
+        document.querySelector<HTMLElement>('[data-agent-id="claude-code"] button')?.click();
+    }, 900);
+    return () => {
+      window.clearTimeout(press);
+      window.clearTimeout(open);
+    };
+  }, [at]);
+  const mate = { ...mateOf(made), connected: at !== "coming" };
   return (
-    <div data-harness-page={projectId}>
+    <div className="h-full" data-harness-page={projectId}>
       <MateEmptyStateView
-        coming={{
-          kind: coming.kind,
-          pressed: true,
-          sentence: comingSentenceOf({ coming, progress: undefined }),
-          below: <ComingBelow coming={coming} progress={undefined} />,
-        }}
+        coming={at === "coming" ? { kind: "coming", since: made.startedAt, below: null } : null}
         focusOnArrival
         mate={mate}
-        phase={null}
-        signIn={null}
-        signInStanding={null}
+        phase={at === "coming" ? null : at}
+        signIn={<HarnessSignIn mateName={made.botName} onSignedIn={() => setAt("standing-up")} />}
+        signInStanding={SIGN_IN_NEEDED}
         unknown={null}
       />
     </div>
+  );
+}
+
+function HarnessSignIn({
+  mateName,
+  onSignedIn,
+}: {
+  readonly mateName: string;
+  readonly onSignedIn: () => void;
+}) {
+  const { logins, onStart, onSubmitCode, onCancel } = useFixtureSignIn({}, onSignedIn, false);
+  return (
+    <AgentSignInView
+      agents={(["claude-code", "codex", "grok", "antigravity"] as const).map((agentId) => ({
+        agentId: ZeropsAgentId.make(agentId),
+        login: logins[agentId],
+      }))}
+      codeField
+      mateName={mateName}
+      onCancel={onCancel}
+      onStart={onStart}
+      onSubmitCode={onSubmitCode}
+      terminal={(agentId) => <pre className="h-full overflow-auto p-3">{TERMINAL[agentId]}</pre>}
+    />
   );
 }

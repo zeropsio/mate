@@ -314,6 +314,7 @@ export function SharedBirthStage({ birth }: { readonly birth: SharedBirth }) {
       <MateEmptyStateView
         coming={{
           kind: attention ? "failed" : "coming",
+          since: birth.startedAt,
           headline: mate.name,
           sentence: presentation.line,
           severity: attention ? "attention" : "info",
@@ -865,6 +866,7 @@ function ExistingMateComingPage({
         ? null
         : {
             kind: shown.kind,
+            ...(shown.kind === "coming" && shown.since !== undefined ? { since: shown.since } : {}),
             pressed: made !== undefined,
             sentence: arrivalWords.secondary,
             below: (

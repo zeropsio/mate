@@ -4,8 +4,9 @@
  * under that. The face and the headline stand where "What should Wren do on Fernwood?" will stand,
  * so every state from the press to the first answer changes words and the slot, never places.
  *
- * - Coming up: asleep, "Wren is coming up on Fernwood." and nothing else: a birth from the pool is
- *   nearly instant, so it shows no steps and no clock (the owner, 2026-12-09).
+ * - Coming up: one line, "Preparing Wren's tools & services…", its clock and a bar paced by time
+ *   (the owner's design, 2026-12-16). Then "Your project workspace is ready!", until its person
+ *   presses on to the sign-in (`mateReadyStep.ts`).
  * - Signing in: awake, "Connect your AI provider", and the sign-in itself
  *   (`ZeropsAgentSignIn`). A colleague who opens a Mate nobody has signed in sees the same screen;
  *   only the sentence says who added it and that signing it in makes it theirs. A watcher, whom HQ
@@ -134,7 +135,7 @@ export function arrivalHeadlineClauses(mate: Named, kind: ArrivalKind): Readonly
     case "sign-in":
     case "sign-in-plain":
     case "sign-in-colleague":
-      return ["Connect your AI provider", `to ${keptWhole(mate.name)}`];
+      return ["Connect your AI provider"];
     case "sign-in-watching":
       return [`${keptWhole(mate.name)} isn't signed in yet.`];
     case "standing-up":
