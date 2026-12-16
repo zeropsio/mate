@@ -1,5 +1,5 @@
 import { CheckIcon, CircleAlertIcon, CircleDashedIcon } from "lucide-react";
-import { useState, type ReactElement, type ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
@@ -7,16 +7,7 @@ import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { FailureDetails } from "./failure";
 import { Meter } from "./meter";
 import { progressClock, progressFraction, type ProgressState } from "./progress.logic";
-
-/** The highest value seen for `key`: the bar never takes a step back, even when its input does. */
-function useForwardOnly(value: number, key: string): number {
-  const [high, setHigh] = useState({ key, value });
-  if (high.key !== key || value > high.value) {
-    setHigh({ key, value });
-    return value;
-  }
-  return high.value;
-}
+import { useForwardOnly } from "./useForwardOnly";
 
 export type ProgressView =
   | { readonly state: "running" }
