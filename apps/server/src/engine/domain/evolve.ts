@@ -259,14 +259,18 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
     case "RunStarted": {
       // A turn the agent opened itself took one finished result.
       const took = event.own === true ? { ...state, reportsDue: state.reportsDue.slice(1) } : state;
-      // A turn filed under a run that a message then went into is that message's run's alone.
+      // A turn filed under a run that a message then went into is that message's run's alone, and
+      // the message's run goes on with what that run was about.
       const filer = event.turn === null ? undefined : state.turns[event.turn];
+      const filedRun = filer === undefined || filer === event.runId ? undefined : took.runs[filer];
+      const into = filedRun?.filed?.some((filed) => filed.turn === event.turn) === true;
       const given = withRun(took, filer ?? null, (run) =>
         run.filed === undefined
           ? run
           : { ...run, filed: run.filed.filter((filed) => filed.turn !== event.turn) },
       );
-      const turned = event.turn === null ? given : withTurn(given, event.turn, event.runId);
+      const taken = into ? takeAbout(given, event.runId, filedRun) : given;
+      const turned = event.turn === null ? taken : withTurn(taken, event.turn, event.runId);
       const running = withRun(turned, event.runId, (run) => ({
         ...run,
         state: RUN_MOVES.RunStarted.to,
@@ -283,13 +287,8 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         ...run,
         filed: [...(run.filed ?? []), { turn: event.turn, providerTurnId: event.providerTurnId }],
       }));
-      // The run whose message is on its way goes on with the turn filed beside its own as it
-      // lands: it works on what that turn's run was about.
-      const active = state.activeRunId === null ? undefined : state.runs[state.activeRunId];
-      const taking = active?.state === "sending" && active.id !== event.runId ? active.id : null;
-      const took = taking === null ? filed : takeAbout(filed, taking, filed.runs[event.runId]);
       // A turn the agent opened itself took one finished result.
-      return event.own ? { ...took, reportsDue: took.reportsDue.slice(1) } : took;
+      return event.own ? { ...filed, reportsDue: filed.reportsDue.slice(1) } : filed;
     }
     case "TaskTakeHeld":
       return state;

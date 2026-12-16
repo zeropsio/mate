@@ -97,19 +97,13 @@ const projectWith = (
       return releaseTaskTake(sql, event);
     case "TurnFiled": {
       // Each item's row names its run; the driver's id for the turn finds the run it is filed under.
-      const filed =
-        event.providerTurnId === null
-          ? Effect.void
-          : sql`
+      return event.providerTurnId === null
+        ? Effect.void
+        : sql`
         INSERT INTO engine_filed_turn (provider_turn_id, run_id)
         VALUES (${event.providerTurnId}, ${event.runId})
         ON CONFLICT (provider_turn_id) DO UPDATE SET run_id = excluded.run_id
       `.pipe(Effect.asVoid);
-      // The run whose message is on its way took up what the filed turn's run was about.
-      const taking = state.activeRunId === event.runId ? null : state.activeRunId;
-      return taking === null
-        ? filed
-        : Effect.andThen(filed, upsertRun(sql, state, taking, event.seq));
     }
     case "TaskTakeHeld":
       // Reserved before the step was committed, in this same transaction.

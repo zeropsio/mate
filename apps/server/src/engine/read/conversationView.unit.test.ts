@@ -533,10 +533,12 @@ const openedTakingEffort = settledOk(1, "session.open", {
 
 // witness: apps/server/src/engine/read/conversationRow.ts |   if (waiting !== undefined) return { kind: "queued", since: waiting.queuedAt, ...aboutOf(view) }; →   if (waiting !== undefined) return { kind: "queued", since: waiting.queuedAt };
 it.effect(
-  "RS-ROWQUEUED: While a run is admitted or its message is on its way, or a message waits for a session the background work holds, the row says what the runs at work are about, as a running one does: the free message the agent's own turn on an aimed run's finished build is filed beside, a restart's continuation waiting for its session, a message held while an aimed run's job lives; breaks: a Draft the Mate works on offers Accept whenever the conversation's run is not yet running",
+  "RS-ROWQUEUED: While a run is admitted or its message is on its way, or a message waits for a session the background work holds, the row says what the runs at work are about, as a running one does: a free message beside an aimed run's finished build, until the agent's own turn takes the build up, and none once the message runs in a turn of its own; a restart's continuation waiting for its session, a message held while an aimed run's job lives; breaks: a Draft the Mate works on offers Accept whenever the conversation's run is not yet running",
   () =>
     Effect.gen(function* () {
       const free = [send("Tidy the README"), prepared(2)];
+      // Claude ends the agent's own turn on the build as the message lands, and runs the message
+      // in a turn of its own.
       const lands = [
         signal({ kind: "turn-started", turn: turn(2), origin: "engine", providerTurnId: "t2" }),
         sent(2),
@@ -563,8 +565,8 @@ it.effect(
         filed: [
           { kind: "working", about: [6] },
           { kind: "queued", about: [6] },
-          { kind: "queued", about: [6] },
-          { kind: "working", about: [6] },
+          { kind: "queued", about: [] },
+          { kind: "working", about: [] },
         ],
         restarted: [
           { kind: "working", about: [6] },

@@ -386,11 +386,14 @@ export const RunAgent = Schema.Struct({ driver: Schema.String, switched: Schema.
 export type RunAgent = typeof RunAgent.Type;
 
 /**
- * The Drafts a run is known to work on, by number, each once: what the run it joins (`joins`) works
- * on, whatever that run is, then the one its opening message was aimed at (from its card, a fix
- * asked from a card or a refusal, a retry of a run that named it) or a notice was about, then each
- * aimed message steered into it. The only answer every surface reads of which Draft a run works on:
- * a run nothing names a Draft for names none, never a guess.
+ * The Drafts a run is known to work on, by number, each once, from exactly three sources: what the
+ * run it joins (`joins`) worked on as this one was queued, whatever that run is; each of its own
+ * messages the agent took that names a Draft, its opening one and each steered into it: aimed at it
+ * (from its card, a fix asked from a card or a refusal, a retry of a run that named it) or a notice
+ * about it, never a message folded into another; and, when its message went into a turn filed
+ * under another run (`TurnFiled`: Claude takes a message on its way into the turn a steer into that
+ * run opened once its turn had ended), what that run was about. The only answer every surface reads
+ * of which Draft a run works on: a run nothing names a Draft for names none, never a guess.
  */
 export const RunAbout = Schema.Array(PositiveInt);
 export type RunAbout = typeof RunAbout.Type;

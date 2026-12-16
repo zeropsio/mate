@@ -124,9 +124,9 @@ export interface RunRecord {
   /** What the run it joins works on (`runAbout`), as it stood when this one was queued. */
   readonly joinedAbout: ReadonlyArray<number>;
   /**
-   * What the runs whose work its turn took up were about, as each stood then: the agent's own turn
-   * on another run's finished work, filed under that run beside its own as its message was on its
-   * way (`TurnFiled`), which the agent goes on with as the message lands.
+   * What the run whose turn it started in was about, as it stood then: the agent's own turn on
+   * another run's finished work, filed under that run (`TurnFiled`), which its message then went
+   * into (`RunStarted` in that turn).
    */
   readonly takenAbout: ReadonlyArray<number>;
   /**
@@ -165,8 +165,8 @@ export interface FoldedMessage {
 
 /**
  * The Drafts a run works on (`Run.about`): what the run it joins works on, whatever kind of run that
- * is (a compaction, a withdrawn one), then those its own messages name, then what the runs whose
- * work its turn took up were about.
+ * is (a compaction, a withdrawn one), then those its own messages name, then what the run whose
+ * filed turn its message went into was about.
  */
 export const runAbout = (
   run: Pick<RunRecord, "aimed" | "joinedAbout" | "takenAbout">,

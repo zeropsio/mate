@@ -1,4 +1,5 @@
 import { expect, it } from "vite-plus/test";
+import type { TurnHandle } from "@t3tools/contracts";
 import type { Command } from "./command.ts";
 import { runAbout } from "./state.ts";
 import {
@@ -155,40 +156,44 @@ it("ED-CONTINUESONCE: A press that goes on with a run too late is refused, never
   expect(refusal(play([...aimedRunning(7), again])), "still on").toBe("nothing-to-continue");
 });
 
-/** A background job run 1's turn started; one that completes does so between the agent's turns. */
-const job = (status: "running" | "completed", between = status === "completed") =>
-  signal({
-    kind: "work-upserted",
-    work: "job",
-    origin: T(1),
-    workKind: "shell",
-    status,
-    title: "pnpm test",
-    ...(between ? { betweenTurns: true as const } : {}),
-  });
-/** Run 1, aimed at #6 on an agent that opens turns of its own, left a job running as it ended. */
-const jobLeft = [
-  send("fix the empty state", { from: aimed(6) }),
-  prepared(1),
-  opened(1, { selfTurns: true, steer: true }),
-  sent(1),
-  job("running"),
-  ended(1),
-];
-const ownTurn = signal({
-  kind: "turn-started",
-  turn: "x1" as never,
-  origin: "self",
-  providerTurnId: "x1",
-});
-/** A free message, on its way. */
-const freeSending = [send("Tidy the README"), prepared(2)];
+/**
+ * Run 1, aimed at #6 on an agent that takes steers and opens turns of its own (Claude), with a free
+ * message queued behind it and a steer asked into it just as its turn ends: run 2's message goes
+ * on its way, and the steer, meeting no turn, opens one of its own, filed under run 1.
+ */
+const steerTurnOpened = (() => {
+  const before = [
+    send("fix the empty state", { from: aimed(6) }),
+    prepared(1),
+    opened(1, { selfTurns: true, steer: true }),
+    sent(1),
+    send("Tidy the README"),
+    steer("and open the Draft"),
+    ended(1),
+    prepared(2),
+  ];
+  const steered = Object.values(play(before).state.effects).find(
+    (effect) => effect.kind === "provider.steer",
+  );
+  const turn = steered!.id.split("/e/")[0] as TurnHandle;
+  return {
+    turn,
+    steps: [
+      ...before,
+      signal({ kind: "turn-started", turn, origin: "engine", providerTurnId: "xs" }),
+    ],
+  };
+})();
 
-// witness: apps/server/src/engine/domain/evolve.ts |       const taking = active?.state === "sending" && active.id !== event.runId ? active.id : null; →       const taking = null;
-it("ED-FILEDTAKES: The run whose message is on its way as the agent's own turn on another run's finished work is filed beside it works on what that run was about, as the agent goes on with it once the message lands; a turn filed under the message's own run takes nothing; breaks: the Draft a rework's finished job was for offers Accept the moment a free message lands while the agent acts on the job's result", () => {
-  const filed = play([...jobLeft, job("completed"), ...freeSending, ownTurn]);
-  expect(filed.state.runs[r(2)]?.trigger.kind).toBe("person");
-  expect([about(filed, 1), about(filed, 2)], "filed under the job's run").toEqual([[6], [6]]);
-  const own = play([...jobLeft, job("completed", false), ...freeSending, ownTurn]);
-  expect(about(own, 2), "nothing due: filed under the message's run").toEqual([]);
+// witness: apps/server/src/engine/domain/evolve.ts |       const taken = into ? takeAbout(given, event.runId, filedRun) : given; →       const taken = given;
+it("ED-FILEDINTO: A free message Claude takes into the turn a steer into an aimed run opened, filed under that run, works on what the run was about; the filed turn takes nothing while the message is on its way, nor does the message running in a turn of its own; breaks: the Draft offers Accept while the agent goes on with the steer's work in the message's turn, or a free message names it for good though it ran in a turn of its own", () => {
+  const { turn, steps } = steerTurnOpened;
+  expect([about(play(steps), 1), about(play(steps), 2)], "filed").toEqual([[6], []]);
+  const into = play([
+    ...steps,
+    settled(r(2), "provider.send", { kind: "ok", value: { turn, providerTurnId: "xs" } }),
+  ]);
+  expect(into.state.runs[r(2)]).toMatchObject({ state: "running", providerTurnId: "xs" });
+  expect(about(into, 2), "into the steer's turn").toEqual([6]);
+  expect(about(play([...steps, sent(2)]), 2), "in a turn of its own").toEqual([]);
 });

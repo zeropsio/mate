@@ -470,12 +470,11 @@ export const readConversationView = (conversationId: ConversationId) =>
     );
     const usageWakes = Object.values(state.wakes).filter((wake) => isUsageWake(wake.kind));
     const usageResumes = usageWakes.flatMap((wake) => (wake.joins === null ? [] : [wake.joins]));
-    // The runs at work: the one on (admitted, on its way, running or waiting), which works on
-    // what each run whose work its turn took up was about; each whose background work runs on
-    // (never a monitor, which watches for hours and keeps no turn working); each whose finished
-    // work its agent's turn is due on, from the moment the work ends; each a wake due now goes on
-    // from; and each a usage limit ended that its usage wake will resume, through the pause, until
-    // a person message sent since would run instead.
+    // The runs at work: the one on (admitted, on its way, running or waiting); each whose
+    // background work runs on (never a monitor, which watches for hours and keeps no turn
+    // working); each whose finished work its agent's turn is due on, from the moment the work
+    // ends; each a wake due now goes on from; and each a usage limit ended that its usage wake will
+    // resume, through the pause, until a person message sent since would run instead.
     const atWork = new Set<string>([
       ...(activeRun === null ? [] : [activeRun.id]),
       ...alive.flatMap(({ body, row }) =>
