@@ -39,6 +39,7 @@ export function classifyHqCall(cause: unknown): StreamFault {
     outcome: "definitive-refusal",
     message: accessEnded(cause) === "session-ended" ? SESSION_REFUSED_WORDS : message,
     code: cause.code,
+    ...(cause.reason === undefined ? {} : { reason: cause.reason }),
     ...(cause.problems === undefined ? {} : { problems: cause.problems }),
   };
 }

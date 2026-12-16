@@ -164,6 +164,7 @@ export const zeropsRefusedWords = (code: string, words: string | null): string =
 const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
   production_moved: "Production changed since the review. Open the review again.",
   group_moved: "Main moved since you opened this. Review it again.",
+  candidate_moved: "What goes out changed since it was reviewed. Review it again.",
   no_group_main: "The project's recipe has nothing on main to tag yet.",
   tag_taken: "A release of this version exists already. Choose a newer version.",
   tag_not_newer: "A newer release exists. Choose a version newer than every release.",

@@ -14,6 +14,8 @@ export type HqReleaseReview =
   | {
       readonly kind: "failed";
       readonly reason: string;
+      /** HQ's reason code for the refusal (`candidate_moved`), where it named one. */
+      readonly refusal?: string | undefined;
       readonly problems?: ReadonlyArray<HqProblem> | undefined;
     };
 export const hqReleaseReview: Projection<
@@ -27,7 +29,12 @@ export const hqReleaseReview: Projection<
     const stream = read.stream(scope);
     const fact = read.fact("hqReleaseReview", releaseReviewId(orgId, owner));
     if (stream.fault !== null)
-      return { kind: "failed", reason: stream.fault.message, problems: stream.fault.problems };
+      return {
+        kind: "failed",
+        reason: stream.fault.message,
+        refusal: stream.fault.reason,
+        problems: stream.fault.problems,
+      };
     if (fact.kind === "known" && stream.phase === "live") return { kind: "ready", ...fact.value };
     return { kind: "pending" };
   },

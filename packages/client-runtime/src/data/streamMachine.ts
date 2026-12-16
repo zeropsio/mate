@@ -35,6 +35,8 @@ export interface StreamFault {
   readonly message: string;
   /** The source's own code for it (HQ's `scope-error` code), where it named one. */
   readonly code?: string;
+  /** The reason code the source named beside its code (HQ's `candidate_moved` beside `conflict`). */
+  readonly reason?: string;
   /** What the source asked for (`Retry-After`), ms. */
   readonly retryAfterMs?: number;
   /**

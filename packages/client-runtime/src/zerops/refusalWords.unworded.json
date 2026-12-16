@@ -101,11 +101,6 @@
   },
   {
     "code": "conflict",
-    "reason": "candidate_moved",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "conflict",
     "reason": "cannot_receive",
     "expires": "refusal-words"
   },
