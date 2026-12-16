@@ -44,7 +44,6 @@ import {
   headOffer,
   type HeadOffer,
 } from "@t3tools/client-runtime/zerops/work/workStep";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { ChangeLink } from "@t3tools/shared/hqChanges";
 import type { WorkChange, WorkReading } from "@t3tools/client-runtime/data/projections/work";
 import type { VaultView } from "@t3tools/client-runtime/data";
@@ -645,7 +644,6 @@ export function chatStandingRow(
   /** How long the run that opened it worked: its Draft's build. */
   builtMs?: number,
 ): ResultRow | null {
-  if (change.repos.some(({ repo }) => repo === RECIPE_REPO)) return null;
   const { live, ...facts } = change;
   const line = changeStandingLine({ ...facts, liveTag: live?.tag }, reader, placement);
   if (line === undefined) return null;

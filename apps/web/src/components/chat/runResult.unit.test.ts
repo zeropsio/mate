@@ -12,6 +12,7 @@ import { changeReviewWriteOffers } from "@t3tools/client-runtime/zerops/work/cha
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { cardStanding } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { HqChange } from "@t3tools/shared/hqChanges";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { EnvironmentId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
@@ -107,6 +108,124 @@ const acceptedDraft = navigationStandingLiteral(
   standingLiterals.mergeableAuthor,
 );
 const { work: _work, ...acceptedNavigation } = acceptedDraft;
+
+/** Opal's setup change #9 as navigation lists it with its Work verdict, in HQ's standing. */
+function setupChange(
+  state: "making" | "checked",
+  answer: Pick<HqNavigationChange, "standing" | "may" | "asks" | "next">,
+): HqNavigationChange & Pick<HqChange, "work"> {
+  const title = "Production for the shop: adds the api part";
+  return {
+    ...navigationStandingLiteral(9, title, answer),
+    repos: [{ repo: RECIPE_REPO, hasHead: true }],
+    work: { key: "c:9", title, state, stands: null, ask: null },
+  };
+}
+
+/** Where the card of a setup change stands for Ada: its stop, its steps, its presses, its tiles. */
+function setupCard(rows: ReadonlyArray<HqNavigationChange>, details: ReadonlyArray<HqChange>) {
+  const process = changeRow({ number: 9 }, handedOf(rows, details))?.change?.work.process;
+  if (process == null) return null;
+  const ada = { person: { id: "ada", name: "Ada" }, now: 0, clock: reader.clock };
+  const card = changeCard(process, ada, { number: 9, app: "Shop", production: true });
+  return {
+    stop: cardStanding(process).stopName,
+    steps: processSteps(process, ada).steps.map(
+      (step) => `${step.key}:${step.kind === "step" ? step.mark : "you"}`,
+    ),
+    presses: card.presses.map(({ act }) => act),
+    tiles: card.sites !== undefined,
+  };
+}
+
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |     setup: isRecipeChange({ repos: change.repos ?? [] }), →     setup: false,
+it("CS-SETUPCARD: A setup change a turn left keeps one card in its conversation through every moment HQ gives it, never as a Draft: HQ merging it by itself, its Mate repairing it, the reader's Merge only where HQ asks them, then merged; breaks: a setup change the Mate opened and described has no card, or its card offers Accept, an Accepted step, a Preview check or a Preview that never builds", () => {
+  const open = (
+    state: "making" | "checked",
+    answer: Pick<HqNavigationChange, "standing" | "may" | "asks" | "next">,
+  ) => {
+    const listed = setupChange(state, answer);
+    return setupCard([listed], [changeDetailLiteral(listed)]);
+  };
+  const plain = { draft: null, change: null };
+  const mergeable = { draft: null, change: { kind: "mergeable" as const } };
+  const listed = setupChange("checked", { standing: mergeable, may: ["review"], asks: false });
+  const merged: HqChange = {
+    ...changeDetailLiteral(listed),
+    state: "merged",
+    standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
+    mergedAt: "2026-01-15T08:20:00.000Z",
+    work: {
+      key: "c:9",
+      title: listed.title,
+      state: "merged",
+      stands: {
+        stage: true,
+        release: "not-carried",
+        reason: "not-production",
+        liveIn: null,
+        since: null,
+      },
+    },
+  };
+  expect([
+    open("making", {
+      standing: plain,
+      may: ["review", "drop"],
+      asks: false,
+      next: { who: null, move: "wait-core" },
+    }),
+    open("making", {
+      standing: plain,
+      may: ["review", "drop"],
+      asks: false,
+      next: { who: "mate", move: "describe" },
+    }),
+    open("checked", {
+      standing: { draft: null, change: { kind: "conflict", notice: "waiting" } },
+      may: ["review", "drop"],
+      asks: false,
+      next: { who: "mate", move: "merge-main" },
+    }),
+    open("checked", {
+      standing: mergeable,
+      may: ["review", "drop"],
+      asks: false,
+      next: { who: null, move: "wait-core" },
+    }),
+    open("checked", {
+      standing: mergeable,
+      may: ["review", "merge", "drop"],
+      asks: true,
+      next: { who: ["ada"], move: "merge" },
+    }),
+    open("checked", {
+      standing: mergeable,
+      may: ["review", "drop"],
+      asks: false,
+      next: { who: "mergers", move: "merge" },
+    }),
+    setupCard([], [merged]),
+  ]).toEqual([
+    { stop: "In progress", steps: ["build:done", "merge:running"], presses: [], tiles: false },
+    {
+      stop: "In progress",
+      steps: ["build:done", "fix:running", "merge:waiting"],
+      presses: [],
+      tiles: false,
+    },
+    {
+      stop: "In review",
+      steps: ["build:done", "fix:running", "merge:waiting"],
+      presses: [],
+      tiles: false,
+    },
+    { stop: "In review", steps: ["build:done", "merge:running"], presses: [], tiles: false },
+    { stop: "In review", steps: ["build:done", "merge:you"], presses: ["merge"], tiles: false },
+    { stop: "In review", steps: ["build:done", "merge:waiting"], presses: [], tiles: false },
+    { stop: "Merged", steps: ["in-main:done", "stage-build:done"], presses: [], tiles: false },
+  ]);
+});
 
 // witness: packages/client-runtime/src/data/projections/work/workReading.ts |   const work = change === undefined ? undefined : detail?.work; →   const work = navigation === undefined ? detail?.work : undefined;
 it("CS28: An open change's card in the conversation stands where the Work verdict on its detail record stands, the record its pill and sheet read: an accepted Draft HQ checked stands In review; breaks: the card reads In progress with a bare Accept while the pill and the sheet say In review", () => {
