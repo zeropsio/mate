@@ -9,7 +9,7 @@ import type { ProviderUsageReport } from "./command.ts";
 import { isUsageWake } from "./evolve.ts";
 import { activeRun, type ConversationState, type RunRecord } from "./state.ts";
 import type { StepBuilder } from "./decide.step.ts";
-import { CONTINUE_TEXT, admitNext } from "./decide.runs.ts";
+import { CONTINUE_TEXT, admitNext, sendAgain } from "./decide.runs.ts";
 import { closeSession } from "./decide.sessions.ts";
 import { wakeFired } from "./decide.wakes.ts";
 
@@ -48,12 +48,7 @@ export const limitBeside = (b: StepBuilder, parks: boolean): void => {
       outcome: { kind: "cut", reason },
     });
   }
-  b.emit({
-    _tag: "RunRequeued",
-    runId: sending.id,
-    reason,
-    resentAfter: "a usage limit closed the session",
-  });
+  sendAgain(b, sending, { reason, resentAfter: "a usage limit closed the session" });
   closeSession(b, "usage-limit");
   admitNext(b);
 };

@@ -14,7 +14,7 @@ import { activeRun, toldOf, type ConversationState, type RunRecord } from "./sta
 import { type StepBuilder, isLive, crewCarriesOn } from "./decide.step.ts";
 import { sessionClosed } from "./decide.sessions.ts";
 import { reopenCarried, waitsOnQuestion } from "./decide.carried.ts";
-import { continueText, resentText, admitNext, dispatch, endRun } from "./decide.runs.ts";
+import { continueText, resentText, admitNext, dispatch, endRun, sendAgain } from "./decide.runs.ts";
 
 /**
  * How many restarts in a row may cut a run's work before it is no longer continued: by then the
@@ -91,11 +91,7 @@ export const recovered = (
   const crewRun = run !== undefined && crewCarriesOn(b.state);
   if (run !== undefined && run.state === "sending" && neverSent.has(run.id) && !crewRun) {
     // Its send never started: nothing reached the agent, so it goes again, as it was.
-    b.emit({
-      _tag: "RunRequeued",
-      runId: run.id,
-      reason: "the server restarted before it was sent",
-    });
+    sendAgain(b, run, { reason: "the server restarted before it was sent" });
   } else if (run !== undefined && isLive(run)) {
     // A crewmate's run ends cut with no continuation: its crew sends it again, or holds.
     const refusal = crewRun ? null : continuationRefusal(b.state, run);

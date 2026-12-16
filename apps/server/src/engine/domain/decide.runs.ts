@@ -475,6 +475,22 @@ export const endRun = (
   b.emit({ _tag: "RunEnded", runId: run.id, end, source, ...facts });
 };
 
+/**
+ * A message that never reached the agent goes again on a new session: back to the head of the
+ * queue. One the person asked to stop ends stopped instead: a resend never undoes a Stop.
+ */
+export const sendAgain = (
+  b: StepBuilder,
+  run: RunRecord,
+  why: { readonly reason: string; readonly resentAfter?: string },
+): void => {
+  if (run.stopAsked !== null) {
+    endRun(b, run, { kind: "stopped", by: run.stopAsked.by }, "stop-asked", "refused");
+    return;
+  }
+  b.emit({ _tag: "RunRequeued", runId: run.id, ...why });
+};
+
 export const settledBody = (body: ItemBody, end: RunEnd): ItemBody => {
   switch (body.kind) {
     case "call":

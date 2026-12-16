@@ -167,7 +167,7 @@ it("ED48: A message whose send a restart cut mid-flight goes again in its own wo
   });
 });
 
-// witness: apps/server/src/engine/domain/decide.effects.ts | if (run.sendAttempts >= 2 || run.stopAsked !== null || run.state !== "sending") return false; → if (run.sendAttempts >= 1 || run.stopAsked !== null || run.state !== "sending") return false;
+// witness: apps/server/src/engine/domain/decide.effects.ts | if (run.sendAttempts >= 2 || run.state !== "sending") return false; → if (run.sendAttempts >= 1 || run.state !== "sending") return false;
 it("ED49: A message the session could not take goes again once, on a new session, and ends its run failed, the message refused, when it could not go twice", () => {
   const undelivered = (n = 1) =>
     settled(

@@ -596,6 +596,30 @@ it("ED-LIMITSENDING: A usage limit the driver reports between turns while a run'
   expect(Object.values(state.wakes).filter((wake) => wake.kind.startsWith("usage"))).toEqual([]);
 });
 
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (run.stopAsked !== null) { → if (run.stopAsked !== null && run.state !== "sending") {
+it("ED-LIMITSTOPPED: A message the person stopped while it was on its way is never sent again: when a usage limit parks the agent's own turn beside it and closes the session, the run ends stopped and the next session gets nothing; breaks: Bo stops his message, the agent's own turn meets its limit, and his message runs on the new session anyway", () => {
+  const limit = signal({
+    kind: "usage-limit",
+    turn: "x1" as TurnHandle,
+    resetsAt: T0 + 3_600_000,
+    parks: true,
+  });
+  const { state, effects } = play(
+    [
+      ...ownWhileSending({ command: send("next"), by: bo }),
+      { command: stop(), by: bo },
+      ownTurn("x1"),
+      limit,
+      sessionClosed(),
+    ],
+    firstRunLeft(),
+  );
+  expect(state.runs[r(2)]).toMatchObject({ end: { kind: "stopped", by: bo } });
+  expect(state.queue).toEqual([]);
+  expect(effects.map((effect) => effect.kind)).not.toContain("provider.send");
+  expect(effects.map((effect) => effect.kind)).not.toContain("provider.open");
+});
+
 // witness: apps/server/src/engine/domain/evolve.ts | unresponsiveSince: null, // its next send is watched afresh → unresponsiveSince: run.unresponsiveSince, // its next send is watched afresh
 it("ED-REQUEUEWATCHED: A message the watchdog found stuck on its way and sent again on a new session loses the mark: the watchdog watches the new send afresh and a Stop of it interrupts its turn, never closing the new session at once; breaks: Bo's message, sent again after a usage limit, reads not responding on a healthy session and one Stop kills it", () => {
   const limit = signal({
