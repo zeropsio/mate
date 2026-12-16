@@ -22,7 +22,7 @@ export function environmentOffersOf(can: HqOffers | undefined): EnvironmentOffer
   const production = can.add_production;
   const refusal =
     production?.allow === false && production.code !== undefined
-      ? { productionRefusal: production.reason }
+      ? { productionRefusal: { reason: production.reason, code: production.code } }
       : {};
   return offered("add_git_environment")
     ? { stage: true, production: true, git: true, zerops, ...refusal }

@@ -33,18 +33,15 @@ const noProduction = { stages: 0, production: false };
 const offeredBoth = { stage: true, production: true };
 
 // witness: packages/client-runtime/src/zerops/groupEnvironments.ts | if (input.held.production || input.productionOutside === true || input.offered === null) → if (input.held.production || input.offered === null)
-it("ZV-PRODUCTION-OFFER: Production's slot offers Put it live only where HQ offers this reader production, the setup files hold it and main holds merged code; it says who can where HQ refuses, nothing to put live yet where nothing is merged, and nothing where production is held or runs outside Mate; breaks: a production said to run outside Mate offers a second one, or a reader HQ refuses is pressed into a sheet that cannot start", () => {
+it("ZV-PRODUCTION-OFFER: Production's slot offers Put it live only where HQ's Put it live verdict allows this reader and the setup files hold production; it says who can where HQ refuses, and nothing where production is held or runs outside Mate; breaks: a production said to run outside Mate offers a second one, or a reader HQ refuses is pressed into a sheet that cannot start", () => {
   const offer = (input: Partial<Parameters<typeof productionOffer>[0]>) =>
     productionOffer({
       held: noProduction,
       offered: offeredBoth,
       addable: true,
-      codeMerged: true,
       ...input,
     }).kind;
   expect(offer({})).toBe("offered");
-  expect(offer({ codeMerged: false })).toBe("nothing-yet");
-  expect(offer({ codeMerged: undefined })).toBe("none");
   expect(offer({ productionOutside: true })).toBe("none");
   expect(offer({ held: { stages: 0, production: true } })).toBe("none");
   expect(offer({ offered: null })).toBe("none");
@@ -52,7 +49,11 @@ it("ZV-PRODUCTION-OFFER: Production's slot offers Put it live only where HQ offe
   expect(offer({ offered: { stage: false, production: false }, addable: false })).toBe("none");
   expect(
     offer({
-      offered: { stage: false, production: false, productionRefusal: "Who can" },
+      offered: {
+        stage: false,
+        production: false,
+        productionRefusal: { reason: "Who can", code: "not_app_merger" },
+      },
       addable: false,
     }),
   ).toBe("refused");
@@ -66,4 +67,22 @@ it("ZV-PRODUCTION-OFFER: Production's slot offers Put it live only where HQ offe
       },
     }),
   ).toBe("offered");
+});
+
+// witness: packages/client-runtime/src/zerops/groupEnvironments.ts |   if (refusal?.code === NOTHING_MERGED) return { kind: "nothing-yet" }; →   if (false) return { kind: "nothing-yet" };
+it("ZV-NOTHING-MERGED: Production's slot says nothing is put live yet exactly where HQ's Put it live verdict says nothing is merged, Git setup offered beside it or not; breaks: the slot reads Nothing to put live yet while HQ would admit the start, or offers Put it live that HQ's start refuses", () => {
+  const nothing = { reason: "Nothing is merged to put live yet.", code: "nothing_merged" };
+  const offer = (offered: Parameters<typeof productionOffer>[0]["offered"]) =>
+    productionOffer({ held: noProduction, offered, addable: true }).kind;
+  expect(offer({ stage: true, production: false, productionRefusal: nothing })).toBe("nothing-yet");
+  expect(
+    offer({
+      stage: true,
+      production: true,
+      git: true,
+      zerops: { stage: true, production: false },
+      productionRefusal: nothing,
+    }),
+  ).toBe("nothing-yet");
+  expect(offer(offeredBoth)).toBe("offered");
 });

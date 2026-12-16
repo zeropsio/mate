@@ -227,9 +227,10 @@ export function usePutLiveSheet(groupId: string) {
     version,
     offered:
       environments.production.kind === "offered" ||
-      (standing.kind === "failed" && offers?.production === true),
-    refusal:
-      environments.production.kind === "refused" ? environments.production.reason : undefined,
+      // Again after a stop: HQ's Put it live verdict itself, never the Git setup offered beside it.
+      (standing.kind === "failed" && (offers?.zerops?.production ?? offers?.production) === true),
+    // HQ's sentence where its Put it live verdict refuses the reader: who can, or nothing merged.
+    refusal: offers?.productionRefusal?.reason,
     shapes: shapes?.length,
     shape,
     hold,

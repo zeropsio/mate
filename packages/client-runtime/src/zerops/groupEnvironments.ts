@@ -204,8 +204,11 @@ export interface EnvironmentOffers {
   readonly git?: boolean;
   /** The Zerops path alone, where Git setup is offered beside it. */
   readonly zerops?: { readonly stage: boolean; readonly production: boolean };
-  /** Who can put it live, in HQ's words, where HQ's verdict refuses this reader production. */
-  readonly productionRefusal?: string | undefined;
+  /**
+   * HQ's Put it live verdict where it refuses this reader production: its sentence, naming who can
+   * or saying nothing is merged yet, and its code.
+   */
+  readonly productionRefusal?: { readonly reason: string; readonly code: string } | undefined;
 }
 
 /**
@@ -236,12 +239,6 @@ export interface ApplicationEnvironmentFacts {
   /** What HQ offers this person; `null` before it says, and nothing is offered on a guess. */
   readonly offered: EnvironmentOffers | null;
   /**
-   * Whether `main` holds merged code a first release would carry, as HQ's navigation counts it
-   * (`releaseOffer.summary`, the setup files' repository left out): what *Put it live* puts live.
-   * `undefined` while HQ has not read it.
-   */
-  readonly codeMerged: boolean | undefined;
-  /**
    * Its production is deployed outside Mate (its environment of the `outside` kind): no door offers
    * a production here, which would be a second one.
    */
@@ -252,8 +249,9 @@ export interface ApplicationEnvironmentFacts {
  * What production's slot offers the person reading, the one answer both doors draw (the overview
  * card's Production row and the project page's): *Put it live*; who can, where HQ refuses this
  * reader, in its own words (its Put it live verdict's `reason`, navigation's `putLive`); nothing
- * to put live yet, where `main` holds no merged code; or nothing, where production is held, said
- * to run outside Mate, not in the setup files, not read yet, or HQ sends no verdict.
+ * to put live yet, where that verdict says nothing is merged (`nothing_merged`); or nothing, where
+ * production is held, said to run outside Mate, not in the setup files, not read yet, or HQ sends
+ * no verdict.
  */
 export type ProductionOffer =
   | { readonly kind: "offered" | "nothing-yet" | "none" }
@@ -346,15 +344,18 @@ export function applicationEnvironments(
   };
 }
 
+/** HQ's Put it live verdict's code where nothing is merged to put live yet. */
+const NOTHING_MERGED = "nothing_merged";
+
 /** Production's slot offers nothing: held, outside Mate, not in the setup files, or not read. */
 export const NO_PRODUCTION_OFFER: ProductionOffer = { kind: "none" };
 
 /**
- * The one rule for production's slot (`ProductionOffer`): none while it is held or said to run
- * outside Mate; who can, once HQ's Put it live verdict refused this reader and HQ offers no branch
- * of their repository either; none where HQ sends no verdict, the setup files lack production or
- * HQ has not said; then *Put it live* where `main` holds merged code, nothing to put live yet where
- * it holds none.
+ * The one rule for production's slot (`ProductionOffer`), over HQ's Put it live verdict: none
+ * while production is held or said to run outside Mate, or HQ has not said; nothing to put live
+ * yet where the verdict says nothing is merged; who can, where it refuses this reader and HQ
+ * offers no branch of their repository either; none where HQ sends no verdict or the setup files
+ * lack production; else *Put it live*.
  */
 export function productionOffer(input: {
   readonly held: ReturnType<typeof heldTiers>;
@@ -362,17 +363,17 @@ export function productionOffer(input: {
   readonly offered: EnvironmentOffers | null;
   /** The tier may be added by the one rule (`environmentAddable`). */
   readonly addable: boolean;
-  readonly codeMerged: boolean | undefined;
 }): ProductionOffer {
   if (input.held.production || input.productionOutside === true || input.offered === null)
     return NO_PRODUCTION_OFFER;
   const zerops = input.offered.zerops?.production ?? input.offered.production;
-  if (!zerops && input.offered.git !== true) {
-    const reason = input.offered.productionRefusal;
-    return reason === undefined ? NO_PRODUCTION_OFFER : { kind: "refused", reason };
-  }
-  if (!input.addable || input.codeMerged === undefined) return NO_PRODUCTION_OFFER;
-  return { kind: input.codeMerged ? "offered" : "nothing-yet" };
+  const refusal = input.offered.productionRefusal;
+  if (refusal?.code === NOTHING_MERGED) return { kind: "nothing-yet" };
+  if (!zerops && input.offered.git !== true)
+    return refusal === undefined
+      ? NO_PRODUCTION_OFFER
+      : { kind: "refused", reason: refusal.reason };
+  return input.addable ? { kind: "offered" } : NO_PRODUCTION_OFFER;
 }
 
 /**

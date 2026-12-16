@@ -106,15 +106,17 @@ it("MN-PRODUCTION-SLOT-REVIEW: On the doors, as in the sheet, only the run's mak
   expect(at("dana", waiting(false))).toEqual({ kind: "waiting", press: undefined, maker: "Ada" });
 });
 
-// witness: packages/client-runtime/src/zerops/groupEnvironments.ts |     return reason === undefined ? NO_PRODUCTION_OFFER : { kind: "refused", reason }; →     return { kind: "refused", reason: reason ?? "" };
+// witness: packages/client-runtime/src/zerops/groupEnvironments.ts |       ? NO_PRODUCTION_OFFER →       ? { kind: "refused", reason: "" }
 it("MN-PRODUCTION-WHO-CAN: Where HQ's Put it live verdict refuses the reader, the doors name who can in HQ's words, carried from its can record through the production offer; where HQ sends no verdict, no door offers production; breaks: a reader reads who can put it live where a production stands or nothing waits for one", () => {
   const reason = "Only the people who may merge this project's changes put it live.";
-  const refusedBy = (decision: { allow: false; reason: string; code?: string }) =>
+  const refusedBy = (decision?: { allow: false; reason: string; code: string }) =>
     productionOffer({
       held: { stages: 0, production: false },
-      offered: environmentOffersOf({ add_stage: { allow: true }, add_production: decision }),
+      offered: environmentOffersOf({
+        add_stage: { allow: true },
+        ...(decision === undefined ? {} : { add_production: decision }),
+      }),
       addable: true,
-      codeMerged: true,
     });
   const slot = (offer: ProductionOffer) =>
     productionSlotOf({
@@ -127,7 +129,7 @@ it("MN-PRODUCTION-WHO-CAN: Where HQ's Put it live verdict refuses the reader, th
     kind: "who-can",
     reason,
   });
-  expect(slot(refusedBy({ allow: false, reason: "no_put_live" }))).toEqual({ kind: "place" });
+  expect(slot(refusedBy())).toEqual({ kind: "place" });
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | (input.shapes > 0 && input.shape === undefined), → (input.shapes > 0 && input.shape !== undefined),
