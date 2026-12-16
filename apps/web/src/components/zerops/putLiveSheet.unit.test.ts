@@ -8,6 +8,7 @@ import {
   putLiveOf,
   putLiveSheetOf,
   nextReleaseDoor,
+  firstFindingsOf,
   firstReleaseOf,
   firstReviewWanted,
   putLiveApproves,
@@ -141,7 +142,7 @@ it("MN-PUT-LIVE-ELSEWHERE-ONLY: The sheet opens on Already live elsewhere only w
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |     if (firstRelease === "checking") return ready(label, FIRST_RELEASE_CHECKING); →     if (firstRelease === "checking") return ready(label);
-it("MN-PUT-LIVE-FIRST-REVIEW: Put it live is offered only once HQ's review of the first release passed: while it reads the press waits, where it blocks nothing is offered that would set production up, its Mate's fix is the one press, and a read HQ could not make just now is checked again; breaks: production is set up, paid core included, for a release HQ then refuses", () => {
+it("MN-PUT-LIVE-FIRST-REVIEW: Put it live is offered only once HQ's review of the first release passed: while it reads the press waits and says why, where it blocks nothing is offered that would set production up, its Mate's fix is the one press, and where someone else acts the reader may check again; breaks: production is set up, paid core included, for a release HQ then refuses", () => {
   const ready = {
     standing: { kind: "none" } as const,
     pressedHere: false,
@@ -157,27 +158,20 @@ it("MN-PUT-LIVE-FIRST-REVIEW: Put it live is offered only once HQ's review of th
     nameOf: () => undefined,
     asker: "Nova",
   };
-  const said = (firstRelease: FirstRelease) => {
-    const sheet = putLiveSheetOf({ ...ready, firstRelease });
-    return [sheet.press?.act, sheet.press?.held, sheet.hold];
+  const said = (firstRelease: FirstRelease, asker: string | undefined) => {
+    const sheet = putLiveSheetOf({ ...ready, asker, firstRelease });
+    return [sheet.press?.act, sheet.press?.held, sheet.hold !== undefined];
   };
-  expect(said("clear")).toEqual(["put-live", false, undefined]);
-  expect(said("checking")).toEqual([
-    "put-live",
-    true,
-    "Checking that its first release can go out…",
-  ]);
-  expect(said("blocked-mate")).toEqual(["ask-to-fix", false, undefined]);
-  expect(said("blocked")).toEqual([undefined, undefined, undefined]);
-  expect(said("again")).toEqual([
-    "check-again",
-    false,
-    "HQ couldn't finish checking its first release just now. It's temporary: check again in a moment.",
-  ]);
+  expect(said("clear", "Nova")).toEqual(["put-live", false, false]);
+  expect(said("checking", "Nova")).toEqual(["put-live", true, true]);
+  expect(said("blocked-mate", "Nova")).toEqual(["ask-to-fix", false, false]);
+  expect(said("blocked-mate", undefined)).toEqual([undefined, undefined, false]);
+  expect(said("blocked", "Nova")).toEqual(["check-again", false, false]);
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts |       return standing.by === undefined || standing.by === input.readerId →       return true
+// witness: apps/web/src/zerops/putLive.logic.ts |       return standing.by === input.readerId →       return true
 it("MN-PUT-LIVE-REVIEW-MAKER: A run stopped at its release's review offers the review only to its maker; anyone else reads whose review it waits for, by name; breaks: a colleague is pressed into a review HQ refuses them", () => {
+  const nameOf = (userId: string) => (userId === "ada" ? "Ada" : undefined);
   const at = (readerId: string) =>
     putLiveSheetOf({
       standing: { kind: "review", by: "ada" },
@@ -191,12 +185,13 @@ it("MN-PUT-LIVE-REVIEW-MAKER: A run stopped at its release's review offers the r
       elsewhereOffered: false,
       elsewhereOnly: false,
       readerId,
-      nameOf: (userId) => (userId === "ada" ? "Ada" : undefined),
+      nameOf,
       asker: undefined,
       firstRelease: "clear",
     });
-  expect([at("ada").press?.act, at("ada").title]).toEqual(["review", "Waits for your review"]);
-  expect([at("dana").press, at("dana").title]).toEqual([undefined, "Waits for Ada's review"]);
+  expect(at("ada").press?.act).toBe("review");
+  expect(at("dana").press).toBeUndefined();
+  expect(at("dana").title).toContain("Ada");
 });
 
 /** A finding HQ codes, its fix the given actor's. */
@@ -208,22 +203,22 @@ const finding = (code: string, actor = "application-mate") => ({
   next: { actor, action: "Fix it." },
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts |   if (!input.asked || review.kind === "pending") return "checking"; →   if (input.asked && review.kind === "pending") return "checking";
-it("MN-PUT-LIVE-FIRST-RELEASE-OF: The first release stands checking while its review is wanted and not asked yet or not answered, clear once it passed, blocked on HQ's findings (the start's own refusal first), again where every finding is a read HQ could not make, refused where HQ refuses the reader; breaks: while the candidate is re-read the sheet offers a Put it live HQ never checked", () => {
-  const pending = { kind: "pending" } as const;
-  const at = (over: Partial<Parameters<typeof firstReleaseOf>[0]>) =>
-    firstReleaseOf({
-      wanted: true,
-      asked: true,
-      review: pending,
-      startProblems: undefined,
-      startMoved: false,
-      ...over,
-    });
-  expect(at({ asked: false })).toBe("checking");
+/** The first release read from a review still pending, asked as `r1`, with no start refused. */
+const firstAt = (over: Partial<Parameters<typeof firstReleaseOf>[0]>) => ({
+  wanted: true,
+  reviewing: "r1",
+  review: { kind: "pending" } as const,
+  start: undefined,
+  ...over,
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |   if (input.reviewing === null || review.kind === "pending") return "checking"; →   if (input.reviewing !== null && review.kind === "pending") return "checking";
+it("MN-PUT-LIVE-FIRST-RELEASE-OF: The first release stands checking while its review is wanted and not asked yet or not answered, clear once it passed, blocked on HQ's findings (the start's own refusal first), refused where HQ refuses the reader; breaks: while the candidate is re-read the sheet offers a Put it live HQ never checked", () => {
+  const at = (over: Partial<Parameters<typeof firstReleaseOf>[0]>) => firstReleaseOf(firstAt(over));
+  expect(at({ reviewing: null })).toBe("checking");
   expect(at({})).toBe("checking");
   expect(at({ review: { kind: "ready" } })).toBe("clear");
-  expect(at({ wanted: false, asked: false })).toBe("clear");
+  expect(at({ wanted: false, reviewing: null })).toBe("clear");
   const blocked = {
     kind: "failed",
     reason: "blocked",
@@ -231,13 +226,13 @@ it("MN-PUT-LIVE-FIRST-RELEASE-OF: The first release stands checking while its re
   } as const;
   expect(at({ review: blocked })).toBe("blocked-mate");
   expect(
-    at({ review: { ...blocked, problems: [finding("release_identity_ambiguous", "person")] } }),
+    at({ review: { ...blocked, problems: [finding("release_tier_unreadable", "hq-operator")] } }),
   ).toBe("blocked");
   expect(
-    at({ review: { ...blocked, problems: [finding("release_tier_unreadable", "person")] } }),
-  ).toBe("again");
-  expect(
-    at({ review: { kind: "ready" }, startProblems: [finding("release_code_unpinned", "author")] }),
+    at({
+      review: { kind: "ready" },
+      start: { problems: [finding("release_code_unpinned", "author")], moved: false, over: "r1" },
+    }),
   ).toBe("blocked-mate");
   expect(
     at({ review: { kind: "failed", reason: "Only Ada releases here.", refused: true } }),
@@ -247,30 +242,42 @@ it("MN-PUT-LIVE-FIRST-RELEASE-OF: The first release stands checking while its re
   );
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts |     return reviewMoved(review.refusal) ? "moved" : { refused: review.reason }; →     return { refused: review.reason };
-it("MN-PUT-LIVE-MOVED: Where HQ refuses the first release's review or its start because what it read moved meanwhile (candidate_moved, group_moved), the sheet offers Check again and says why, never holds the press on HQ's refusal; breaks: a sheet whose Work moved stays refused until it is closed", () => {
-  const moved = firstReleaseOf({
-    wanted: true,
-    asked: true,
+// witness: apps/web/src/zerops/putLive.logic.ts |   input.start !== undefined && input.start.over === input.reviewing ? input.start : undefined; →   input.start;
+it("MN-PUT-LIVE-SUPERSEDED: A start HQ refused on its findings stands until a review of another request answers: once the Mate's fix is merged and its review passes, Put it live is offered again, the old findings gone; breaks: the sheet stays blocked on a fix already made until it is closed", () => {
+  const start = {
+    problems: [finding("release_code_unpinned", "author")],
+    moved: false,
+    over: "r1",
+  };
+  const after = firstAt({ reviewing: "r2", review: { kind: "ready" }, start });
+  expect([firstReleaseOf(after), firstFindingsOf(after)]).toEqual(["clear", undefined]);
+  expect(firstReleaseOf(firstAt({ reviewing: "r2", start }))).toBe("checking");
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |   if (firstReleaseMoved(input)) return "moved"; →   if (false) return "moved";
+it("MN-PUT-LIVE-MOVED: Where HQ refuses the first release's review or its start because what it read moved meanwhile (candidate_moved, group_moved), the sheet offers Check again whatever findings ride along, never holds the press on HQ's refusal nor shows findings of a request now gone; breaks: a sheet whose Work moved stays refused until it is closed", () => {
+  const problems = [finding("release_code_unpinned", "author")];
+  const reviewMovedAt = firstAt({
     review: {
       kind: "failed",
       reason: "The release moved.",
       refused: true,
-      refusal: "candidate_moved",
+      refusal: "group_moved",
+      problems,
     },
-    startProblems: undefined,
-    startMoved: false,
   });
-  expect(moved).toBe("moved");
-  expect(
-    firstReleaseOf({
-      wanted: true,
-      asked: true,
-      review: { kind: "ready" },
-      startProblems: undefined,
-      startMoved: true,
-    }),
-  ).toBe("moved");
+  const startMovedAt = firstAt({
+    review: { kind: "ready" },
+    start: { problems, moved: true, over: "r1" },
+  });
+  expect([firstReleaseOf(reviewMovedAt), firstFindingsOf(reviewMovedAt)]).toEqual([
+    "moved",
+    undefined,
+  ]);
+  expect([firstReleaseOf(startMovedAt), firstFindingsOf(startMovedAt)]).toEqual([
+    "moved",
+    undefined,
+  ]);
   const sheet = putLiveSheetOf({
     standing: { kind: "none" },
     pressedHere: false,
@@ -285,11 +292,12 @@ it("MN-PUT-LIVE-MOVED: Where HQ refuses the first release's review or its start 
     readerId: "dana",
     nameOf: () => undefined,
     asker: undefined,
-    firstRelease: moved,
+    firstRelease: "moved",
   });
-  expect([sheet.press?.act, sheet.hold]).toEqual([
+  expect([sheet.press?.act, sheet.press?.held, sheet.hold !== undefined]).toEqual([
     "check-again",
-    "What goes out changed while HQ checked it, so check it again.",
+    false,
+    true,
   ]);
 });
 

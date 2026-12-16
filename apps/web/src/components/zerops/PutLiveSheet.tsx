@@ -185,11 +185,7 @@ export function PutLiveSheet({
         findings === undefined ? undefined : (
           <>
             {/* What HQ's review of the first release found: the reader's step holds its ask. */}
-            <HqProblems
-              again={view.press?.act === "check-again"}
-              asked={view.press?.act === "ask-to-fix"}
-              problems={findings}
-            />
+            <HqProblems asked={view.press?.act === "ask-to-fix"} problems={findings} />
             {view.hold === undefined || holdAtPress ? null : (
               <Text render={<p />} role="status" variant="remark">
                 {view.hold}

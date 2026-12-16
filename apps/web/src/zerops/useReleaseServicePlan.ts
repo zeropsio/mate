@@ -125,6 +125,8 @@ export function useReleaseServicePlan(
     required,
     /** Whether HQ is asked at all: no version to review under asks nothing. */
     asked: owner !== null,
+    /** The review asked, by its owner (its whole request); `null` where nothing is asked. */
+    owner,
     view: shown,
     request: shown.kind === "ready" ? shown.request : undefined,
     /** The review's wait (`useReleasePlanWait`): another request or another round waits anew. */

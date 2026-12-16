@@ -87,10 +87,4 @@ export {
   type HqRevealRecord,
 } from "./chief.ts";
 
-export {
-  problemPresentation,
-  problemSaid,
-  problemsFix,
-  problemsTemporary,
-  unverifiedStops,
-} from "./problems.ts";
+export { problemPresentation, problemSaid, problemsFix, unverifiedStops } from "./problems.ts";

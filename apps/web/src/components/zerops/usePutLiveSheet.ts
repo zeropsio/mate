@@ -36,6 +36,7 @@ import { useCompactProjectFlows, useMateNames, useProductionPlace } from "~/zero
 import { useProjectInventoryEntry } from "~/zerops/projectsInventory";
 import { usePutLiveStanding } from "~/zerops/putLive";
 import {
+  firstFindingsOf,
   firstReleaseOf,
   firstReviewWanted,
   putLiveApproves,
@@ -89,6 +90,8 @@ type PutLivePress =
       readonly problems?: ReadonlyArray<Parameters<typeof problemSaid>[0]> | undefined;
       /** What its review read moved meanwhile (`reviewMoved`): checked again, never held. */
       readonly moved?: true | undefined;
+      /** The review it was refused over (its owner): a review of another request supersedes it. */
+      readonly over: string | null;
     };
 
 /** The repositories of *Already live elsewhere…*'s second answer, as the Git form reads them. */
@@ -194,21 +197,18 @@ export function usePutLiveSheet(groupId: string) {
     work.answer?.release?.candidate ?? undefined,
     shape,
   );
-  const startProblems = press.kind === "refused" ? press.problems : undefined;
-  const firstRelease = firstReleaseOf({
+  const first = {
     wanted,
-    asked: firstReview.asked,
+    reviewing: firstReview.owner,
     review: firstReview.view,
-    startProblems,
-    startMoved: press.kind === "refused" && press.moved === true,
-  });
-  // What HQ found, the start's own refusal first: it is the newer answer.
-  const findings =
-    (startProblems?.length ?? 0) > 0
-      ? startProblems
-      : firstReview.view.kind === "failed" && (firstReview.view.problems?.length ?? 0) > 0
-        ? firstReview.view.problems
-        : undefined;
+    start:
+      press.kind === "refused"
+        ? { problems: press.problems, moved: press.moved === true, over: press.over }
+        : undefined,
+  };
+  const firstRelease = firstReleaseOf(first);
+  // What HQ found, the start's own refusal first while no newer review answered.
+  const findings = firstFindingsOf(first);
   const view = putLiveSheetOf({
     standing,
     // Pressed here: the run stands from the press until HQ shows it, on any device.
@@ -280,6 +280,7 @@ export function usePutLiveSheet(groupId: string) {
             : {
                 kind: "refused",
                 reason: trouble,
+                over: firstReview.owner,
                 // HQ's start reviews the release again before it creates anything: its findings
                 // stand in the sheet as the review's own would.
                 ...(progress.stage === "refused" && (progress.problems?.length ?? 0) > 0
@@ -344,7 +345,7 @@ export function usePutLiveSheet(groupId: string) {
     putLive,
     /** What HQ's review of the first release found, where it stops the release. */
     findings,
-    /** HQ asked its review of the first release again, after a read it could not make. */
+    /** HQ asked its review of the first release again: its request moved, or someone acted. */
     checkAgain: () => {
       setPress({ kind: "idle" });
       firstReview.again();

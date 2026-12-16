@@ -84,18 +84,16 @@ const PROBLEM_WORDS: Readonly<Record<string, PersonWords>> = {
   },
   release_tier_unreadable: {
     what: () => "Production's setup file can't be read right now.",
-    next: AGAIN,
   },
   release_declarations_unreadable: {
     what: () => "Production's setup files can't be read as services.",
   },
   release_validation_unavailable: {
     what: () => "Production's setup files can't be checked right now.",
-    next: AGAIN,
+    next: "Whoever runs HQ has to restore the check; then review the release again.",
   },
   release_platform_unavailable: {
     what: () => "The platform didn't answer a read this release needs.",
-    next: AGAIN,
   },
   release_platform_refused: {
     what: () => "The platform refused a read this release needs.",
@@ -119,7 +117,7 @@ const PROBLEM_WORDS: Readonly<Record<string, PersonWords>> = {
   },
   release_refused: {
     what: () => "HQ refused this release without naming why.",
-    next: "Review the release again. If it's refused again, ask the Mate to look into it.",
+    next: AGAIN,
   },
 };
 
@@ -158,24 +156,8 @@ export function problemSaid(problem: HqProblem) {
     { label: "Rule", value: shown.rule },
     ...(shown.evidence === undefined ? [] : [{ label: "Evidence", value: shown.evidence }]),
   ];
-  /** A read HQ could not make just now (`TEMPORARY`): asked again, it may pass. */
-  const temporary = TEMPORARY.has(problem.code);
-  return { what, next: said, asksMate, temporary, details };
+  return { what, next: said, asksMate, details };
 }
-
-/**
- * HQ's findings that are each a read it could not make just now (a setup file, the platform's
- * check, the platform): asked again, the review may pass. Any other finding stands until fixed.
- */
-const TEMPORARY: ReadonlySet<string> = new Set([
-  "release_tier_unreadable",
-  "release_validation_unavailable",
-  "release_platform_unavailable",
-]);
-
-/** Every finding is temporary (`TEMPORARY`): the review is asked again, nothing is fixed. */
-export const problemsTemporary = (problems: ReadonlyArray<HqProblem>): boolean =>
-  problems.length > 0 && problems.every(({ code }) => TEMPORARY.has(code));
 
 /**
  * HQ's open findings that a service stop it asked for in this Zerops project is not confirmed. Each

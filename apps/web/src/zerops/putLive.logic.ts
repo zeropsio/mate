@@ -9,11 +9,7 @@
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { hqOperationOf, operationFailureWords } from "@t3tools/client-runtime/data";
-import {
-  problemSaid,
-  problemsTemporary,
-  type HqOperation,
-} from "@t3tools/client-runtime/zerops/hq";
+import { problemSaid, type HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { GroupFlowProduction, ProductionOffer } from "@t3tools/client-runtime/zerops";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -293,7 +289,8 @@ export interface PutLiveSheetView {
     | {
         /**
          * `ask-to-fix`: the reader's Mate is asked to fix what HQ's review of the first release
-         * found; `check-again`: HQ is asked that review again after a read it could not make.
+         * found; `check-again`: HQ is asked that review again, after its request moved or after
+         * whoever HQ names acted on what it found.
          */
         readonly act: "put-live" | "review" | "continue" | "ask-to-fix" | "check-again";
         readonly label: string;
@@ -316,10 +313,10 @@ export interface PutLiveSheetView {
 /**
  * HQ's review of the first release before anything is set up (S18a with no production): `checking`
  * while HQ reads it, or while what it reviews (the candidate, the tag) is still read; `blocked`
- * where its findings stop the release, `blocked-mate` where their fix is the Mate's
- * (`problemSaid`'s `asksMate`); `again` where every finding is a read HQ could not make just now
- * (`problemsTemporary`): the press checks again; `moved` where what it reviewed moved meanwhile
- * (`candidate_moved`, a start's `group_moved`): the press checks again; `refused` where HQ refuses the reader the release
+ * where its findings stop the release and someone else acts (HQ's next step names who): the press
+ * checks again; `blocked-mate` where their fix is the Mate's (`problemSaid`'s `asksMate`); `moved`
+ * where what it reviewed moved meanwhile (`candidate_moved`, a start's `group_moved`), whatever
+ * else rides along: the press checks again; `refused` where HQ refuses the reader the release
  * itself, in its words (who can put it live: `not_app_merger`, `not_releaser`); `clear` once it
  * passed, or where HQ could not be reached: its own start reviews it again and refuses before it
  * creates anything.
@@ -329,7 +326,6 @@ export type FirstRelease =
   | "clear"
   | "blocked"
   | "blocked-mate"
-  | "again"
   | "moved"
   | { readonly refused: string };
 
@@ -375,34 +371,66 @@ export type FirstReview =
     };
 
 /**
- * Where the first release stands for the sheet (`FirstRelease`). The start's own refusal on its
- * review (`startProblems`) is the newer answer and comes first; a review wanted but not asked yet,
- * because what it reviews is still read, is `checking`, never an unchecked Put it live.
+ * The start's own refusal as the sheet keeps it: HQ's findings on its review, whether what that
+ * review read moved meanwhile (`reviewMoved`), and the review it was refused over (its owner).
  */
-export function firstReleaseOf(input: {
+export interface FirstReleaseStart {
+  readonly problems: ReadonlyArray<Finding> | undefined;
+  readonly moved: boolean;
+  readonly over: string | null;
+}
+
+/** HQ's review and the start's refusal, as the first release is read from them. */
+export interface FirstReleaseInput {
   readonly wanted: boolean;
-  readonly asked: boolean;
+  /** The review asked now (its owner); `null` where nothing is asked. */
+  readonly reviewing: string | null;
   readonly review: FirstReview;
-  readonly startProblems: ReadonlyArray<Finding> | undefined;
-  /** The start was refused because what its review read moved meanwhile (`reviewMoved`). */
-  readonly startMoved: boolean;
-}): FirstRelease {
+  readonly start: FirstReleaseStart | undefined;
+}
+
+/** The start's refusal while it is the newer answer: no review answered since, over another request. */
+const standingStart = (input: FirstReleaseInput) =>
+  input.start !== undefined && input.start.over === input.reviewing ? input.start : undefined;
+
+/** Whether what was reviewed moved meanwhile, by the start's refusal or the review's: checked again. */
+const firstReleaseMoved = (input: FirstReleaseInput) =>
+  standingStart(input)?.moved === true ||
+  (input.review.kind === "failed" &&
+    input.review.refused === true &&
+    reviewMoved(input.review.refusal));
+
+/**
+ * What HQ found of the first release: the start's own findings while they stand (`standingStart`),
+ * else the review's. None where what it read moved: what it found was of a request now gone.
+ */
+export function firstFindingsOf(input: FirstReleaseInput): ReadonlyArray<Finding> | undefined {
+  if (firstReleaseMoved(input)) return undefined;
+  const startProblems = standingStart(input)?.problems;
   const { review } = input;
-  const findings =
-    (input.startProblems?.length ?? 0) > 0
-      ? input.startProblems
-      : review.kind === "failed" && (review.problems?.length ?? 0) > 0
-        ? review.problems
-        : undefined;
-  if (findings !== undefined) {
-    if (problemsTemporary(findings)) return "again";
+  return (startProblems?.length ?? 0) > 0
+    ? startProblems
+    : review.kind === "failed" && (review.problems?.length ?? 0) > 0
+      ? review.problems
+      : undefined;
+}
+
+/**
+ * Where the first release stands for the sheet (`FirstRelease`). A moved request comes first,
+ * whatever it found; then what HQ found (`firstFindingsOf`); a start's refusal stands until a
+ * review of another request answers, so the Mate's fix, once merged and reviewed clean, offers
+ * Put it live again. A review wanted but not asked yet, because what it reviews is still read, is
+ * `checking`, never an unchecked Put it live.
+ */
+export function firstReleaseOf(input: FirstReleaseInput): FirstRelease {
+  const { review } = input;
+  if (firstReleaseMoved(input)) return "moved";
+  const findings = firstFindingsOf(input);
+  if (findings !== undefined)
     return findings.some((problem) => problemSaid(problem).asksMate) ? "blocked-mate" : "blocked";
-  }
-  if (input.startMoved) return "moved";
-  if (review.kind === "failed" && review.refused === true)
-    return reviewMoved(review.refusal) ? "moved" : { refused: review.reason };
+  if (review.kind === "failed" && review.refused === true) return { refused: review.reason };
   if (!input.wanted) return "clear";
-  if (!input.asked || review.kind === "pending") return "checking";
+  if (input.reviewing === null || review.kind === "pending") return "checking";
   return "clear";
 }
 
@@ -425,8 +453,6 @@ export function putLiveApproves(
 
 const CHECK_AGAIN = "Check again";
 const FIRST_RELEASE_CHECKING = "Checking that its first release can go out…";
-const FIRST_RELEASE_AGAIN =
-  "HQ couldn't finish checking its first release just now. It's temporary: check again in a moment.";
 const FIRST_RELEASE_MOVED = "What goes out changed while HQ checked it, so check it again.";
 
 /** The sheet's titles, by where it stands; a live one names its version. */
@@ -494,23 +520,25 @@ export function putLiveSheetOf(input: {
     const { firstRelease } = input;
     if (firstRelease === "checking") return ready(label, FIRST_RELEASE_CHECKING);
     // HQ's findings and their press say why it's blocked: nothing more is said under the steps.
-    if (firstRelease === "blocked-mate" || firstRelease === "blocked")
+    // The Mate's fix is the Mate's press; anyone else's (HQ's next step names who) is followed by
+    // the reader's Check again, which claims nothing of when it passes.
+    if (firstRelease === "blocked-mate")
       return {
         press:
-          firstRelease === "blocked-mate" && input.asker !== undefined
-            ? {
+          input.asker === undefined
+            ? undefined
+            : {
                 act: "ask-to-fix",
                 label: PROCESS_PRESS_WORDS.askToFix(input.asker).label,
                 held: false,
-              }
-            : undefined,
+              },
         elsewhere: input.elsewhereOffered,
         shapeOpen: true,
       };
-    if (firstRelease === "again" || firstRelease === "moved")
+    if (firstRelease === "blocked" || firstRelease === "moved")
       return {
         press: { act: "check-again", label: CHECK_AGAIN, held: false },
-        hold: firstRelease === "again" ? FIRST_RELEASE_AGAIN : FIRST_RELEASE_MOVED,
+        hold: firstRelease === "moved" ? FIRST_RELEASE_MOVED : undefined,
         elsewhere: input.elsewhereOffered,
         shapeOpen: true,
       };
@@ -533,12 +561,16 @@ export function putLiveSheetOf(input: {
   if (input.pressedHere || standing.kind === "going") return view("running");
   switch (standing.kind) {
     case "review":
-      // The review is its maker's: anyone else reads whose it is.
-      return standing.by === undefined || standing.by === input.readerId
+      // The review is its maker's alone (HQ's put_live names its maker): anyone else reads whose.
+      return standing.by === input.readerId
         ? view("review", {
             press: { act: "review", label: PRODUCTION_SLOT_WORDS.reviewPress, held: false },
           })
-        : view("review", { title: waitsForReview(input.nameOf(standing.by)) });
+        : view("review", {
+            title: waitsForReview(
+              standing.by === undefined ? undefined : input.nameOf(standing.by),
+            ),
+          });
     case "waiting":
       return view("waiting", {
         press:
