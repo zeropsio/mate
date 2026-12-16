@@ -431,9 +431,12 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   with the selected Work's phase and number, never its line. Application Work asks come
   from HQ's `asks` record. Until that record arrives, its asks are unknown. An empty `asks` record and
   a `null` Work selection are answers.
-- A release review belongs to HQ’s candidate and the proposed tag and production inputs. The
-  same inputs keep their reviewed plan across openings. A changed candidate calls for a new
-  review. The approval carries the candidate and the plan hash HQ returned for it.
+- A release review belongs to its whole request: HQ’s candidate, the group head and each entry’s
+  commit, the proposed tag and production inputs. The same request keeps its reviewed plan across
+  openings; a changed candidate or a moved head calls for a new review. Review again, and HQ
+  answering that the candidate moved, read the application's Work and detail afresh before the
+  review is asked again. A finding HQ recorded at a head other than its repository's main is no
+  finding of the release. The approval carries the candidate and the plan hash HQ returned for it.
 - HQ's application Work row supplies standing, the reader's ask and Mine, and the conversations
   holding its copies in one snapshot. Work by key supplies the reader's ask and Mine for named
   reads. Only a named ask can mark a Work line as the reader's turn.

@@ -5,7 +5,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import { Atom } from "effect/reactivity";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   useAccountDataOptional,
   useAccountOrgId,
@@ -14,6 +14,7 @@ import {
 } from "./ZeropsAccountData";
 import { useTabShown } from "./browserSignals";
 import type { ZeropsProjectFlow } from "./projectFlows";
+import { REVIEW_SETTLED, reviewRound, type ReviewRound } from "./releaseReviewRound.logic";
 import { useHeldForKey } from "./useHeldFor";
 
 const PENDING = Atom.make<HqReleaseReview>({ kind: "pending" });
@@ -21,7 +22,9 @@ const PENDING = Atom.make<HqReleaseReview>({ kind: "pending" });
 /**
  * HQ's review of a release to a Zerops production: what it creates and deploys there. Only the
  * review reads Production's services (navigation names none), so the release waits for it while
- * its gate allows; a Git production has its preflight instead.
+ * its gate allows; a Git production has its preflight instead. The review asked is always of the
+ * request the group makes now (`releaseReviewId`); `again` reads the group afresh first, as the
+ * sheet does itself where HQ says the group moved under the review (`reviewRound`).
  */
 export function useReleaseServicePlan(
   /** The application's flow; `undefined` while it is not read: nothing is asked. */
@@ -39,16 +42,10 @@ export function useReleaseServicePlan(
   const orgId = useAccountOrgId();
   const offer = flow?.release;
   const required = reviewing && offer !== undefined && offer.git === undefined;
-  const key =
-    !reviewing || flow === undefined || candidate == null || tag === undefined
-      ? null
-      : JSON.stringify([flow.groupId, candidate, tag, shape ?? null]);
-  const [held, setHeld] = useState<{ readonly key: string; readonly owner: string }>();
-  const proposed =
+  const owner =
     flow !== undefined &&
     offer !== undefined &&
     required &&
-    reviewing &&
     offer.groupHead !== undefined &&
     tag !== undefined &&
     candidate != null
@@ -71,27 +68,57 @@ export function useReleaseServicePlan(
           },
         })
       : null;
-  if (key !== null && held?.key !== key && proposed !== null) setHeld({ key, owner: proposed });
-  const owner = held?.key === key ? held.owner : proposed;
   useDetailDemand("hqReleaseReview", undefined, owner);
   const view = useProjection(
     hqReleaseReview,
     orgId === null || owner === null ? null : { orgId, owner },
     PENDING,
   );
+  const [round, setRound] = useState<ReviewRound>(REVIEW_SETTLED);
+  const step = reviewRound({ owner, view, round });
+  if (step.round !== round) setRound(step.round);
+  const appId = flow?.groupId;
+  // The group read afresh, whole: the Work that names the candidate, the detail that names the heads.
+  useEffect(() => {
+    if (round.kind !== "rereading") return;
+    let following = true;
+    void (
+      account === null || appId === undefined
+        ? Promise.resolve([false])
+        : Promise.all([
+            account.readAfresh({ family: "hqAppWork", ownerId: appId }),
+            account.readAfresh({ family: "hqAppDetail", ownerId: appId }),
+          ])
+    ).then((read) => {
+      if (following)
+        setRound(read.every(Boolean) ? { kind: "read" } : { kind: "unread", of: round.of });
+    });
+    return () => {
+      following = false;
+    };
+  }, [account, appId, round]);
+  // Then the review of the request that group makes, asked afresh: held answers are no answer.
+  useEffect(() => {
+    if (round.kind !== "asked" || round.answered) return;
+    let following = true;
+    void (
+      account?.readAfresh({ family: "hqReleaseReview", ownerId: round.of }) ??
+      Promise.resolve(false)
+    ).then(() => {
+      if (following) setRound({ ...round, answered: true });
+    });
+    return () => {
+      following = false;
+    };
+  }, [account, round]);
+  const shown = step.shown;
   return {
     required,
     /** Whether HQ is asked at all: no version to review under asks nothing. */
     asked: owner !== null,
-    view,
-    request: view.kind === "ready" ? view.request : undefined,
-    again: () => {
-      if (key !== null && proposed !== null && proposed !== owner) {
-        setHeld({ key, owner: proposed });
-        account?.retryDetail({ family: "hqReleaseReview", ownerId: proposed });
-      } else if (owner !== null)
-        account?.retryDetail({ family: "hqReleaseReview", ownerId: owner });
-    },
+    view: shown,
+    request: shown.kind === "ready" ? shown.request : undefined,
+    again: () => setRound({ kind: "rereading", of: owner }),
   };
 }
 
