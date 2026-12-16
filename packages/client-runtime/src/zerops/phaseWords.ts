@@ -323,6 +323,10 @@ export const PROCESS_STEP_WORDS = {
   intoMain: STOP_WORDS[2],
   inMain: STOP_WORDS[2],
   stageBuild: "Stage build",
+  /** Its Mate repairing what HQ could not merge, on a setup change. */
+  fix: "Fix",
+  /** HQ itself, where it merges a setup change by itself. */
+  hq: "HQ",
   release: "Release",
   /** The pressed Release, done: it started the release, whose deploys may still run under it. */
   released: "Release started",
@@ -762,6 +766,30 @@ export const WORK_CELLS = {
               ? `GitHub is disconnected for ${repo}; its repository page says why. Reconnect it there, or disconnect it to merge in Mate.`
               : "Waits for an organisation owner or admin to reconnect GitHub.",
           ),
+  /**
+   * A setup change, open (never a Draft: no Accept, no Preview check), by HQ's next move: nothing
+   * asked yet; HQ merging it by itself; its Mate fixing what HQ can't merge; a person's Merge, the
+   * reader's or someone else's. Merged, Stage gets it at once and Production with its next release.
+   */
+  S0: () => quiet("not merged yet", "Its setup files aren’t in main yet."),
+  S1: () =>
+    running(
+      "HQ is merging it",
+      "HQ checks its setup files and merges them by itself, or says why it can’t.",
+    ),
+  S2: ({ mate }) =>
+    running(`${mate} is fixing it`, `HQ can’t merge it as it is. ${mate} is fixing it.`),
+  S3: () =>
+    quiet(
+      "ready to merge",
+      "HQ doesn’t merge this one by itself. Merge adds it to main: Stage gets it at once, Production with its next release.",
+    ),
+  S4: ({ actor }) =>
+    quiet(
+      actor === undefined ? "waits for a merger" : `waits for ${actor}`,
+      "HQ doesn’t merge this one by itself: someone who may merge it does.",
+    ),
+  S5: () => quiet(inMain, "Merged. Stage gets it at once, Production with its next release."),
   M1: ({ stage }) => running(stage?.word ?? "going to Stage", "Merged. Stage is building it."),
   M1g: ({ stage }) =>
     stage?.tone === "busy"

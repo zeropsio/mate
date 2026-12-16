@@ -392,7 +392,7 @@ it("WSA209: A running check offers Stop only to a reader HQ offers it to; breaks
   expect([stops(true), stops(false)]).toEqual([true, false]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |                 work.mayMerge === true →                 work.mayMerge !== false
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |       work.mayMerge === true →       work.mayMerge !== false
 it("WSA211: A checked change's merger step offers Merge only to a reader HQ offers it to on the version read; breaks: a reader whose read of the change holds no Merge is drawn one, and pressing it does nothing", () => {
   const merges = (mayMerge: boolean) => {
     const process = workMoment(
@@ -1647,7 +1647,7 @@ it("WSA-MERGE-ORDER: A checked change that merges into several repositories says
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |         if (!whoIsReader(process.merger, reader)) return waitingOn(base, process, reader); →         if (!whoIsReader(process.merger, reader)) return base;
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (!whoIsReader(process.merger, reader)) return waitingOn(base, process, reader); →   if (!whoIsReader(process.merger, reader)) return base;
 it("WSA-CARDWAITS: A checked change whose Merge is a colleague's leads its card's line and its folded row with that colleague, and names nobody where a role merges; breaks: the card says nothing of who it waits for, and the person cannot tell whom to ask", () => {
   const checked = (merger: Extract<WorkProcess, { at: "checked" }>["merger"]): WorkProcess => ({
     process: "work",

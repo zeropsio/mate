@@ -344,6 +344,13 @@ export const CHANGE_CARD_WORDS = {
     word: "Automatic Accept stopped",
   },
   tipTryAgain: "Lets its rule try the automatic Accept again",
+  /** A setup change's Merge: it changes how Stage and Production are built. */
+  tipMergeSetup: "Adds it to main: Stage gets it at once, Production with its next release",
+  /** A merged setup change: Stage is built again from main, Production at its next release. */
+  setupMerged: "Stage gets it at once, Production with its next release.",
+  /** Where a setup change stands before main, by its number. */
+  setupPlace: (number: number | undefined) =>
+    number === undefined ? "Setup change" : `Setup change #${String(number)}`,
 } as const;
 
 const NO_PRESSES: ReadonlyArray<ChangeCardPress> = [];
@@ -355,6 +362,14 @@ const placesOf = (number: number | undefined): ReadonlyArray<string> => [
   "main",
   PLACE_WORDS.production,
 ];
+
+/** One stop's tooltip from its words in each standing, what happens there, and what brings it. */
+type StopTip = (
+  stop: PathStop,
+  words: Record<PhaseStanding, { readonly head: string; readonly means: string }>,
+  happens: string,
+  otherwise: string,
+) => PhaseTip;
 
 /**
  * Each stop's tooltip, the press that brings the work there named against where it stands, its
@@ -371,17 +386,18 @@ export function phaseTips(
   const mate = process.mate.name;
   // Starting a sentence: a task nobody has taken yet is built by "a Mate".
   const Mate = `${mate.charAt(0).toUpperCase()}${mate.slice(1)}`;
-  const places = placesOf(facts.number);
+  // A setup change passes no Draft and no Preview: itself until merged, Stage, then Production.
+  const places =
+    process.setup === true
+      ? [CHANGE_CARD_WORDS.setupPlace(facts.number), PLACE_WORDS.stage, PLACE_WORDS.production]
+      : placesOf(facts.number);
+  const placeOf = (stop: PathStop): number =>
+    process.setup === true ? Math.max(0, stop - 1) : stop;
   const bringer = (stop: PathStop): string | undefined => {
     const press = presses.find((candidate) => candidate.toward === stop);
     return press === undefined ? undefined : `${press.label} takes ${n} here.`;
   };
-  const tip = (
-    stop: PathStop,
-    words: Record<PhaseStanding, { readonly head: string; readonly means: string }>,
-    happens: string,
-    otherwise: string,
-  ): PhaseTip => {
+  const tip: StopTip = (stop, words, happens, otherwise) => {
     const standing = phaseStanding(stop, at);
     return {
       stop,
@@ -389,7 +405,7 @@ export function phaseTips(
       standing,
       ...words[standing],
       places,
-      place: stop,
+      place: placeOf(stop),
       happens,
       foot:
         standing === "passed"
@@ -399,6 +415,7 @@ export function phaseTips(
             : (bringer(stop) ?? otherwise),
     };
   };
+  if (process.setup === true) return setupTips(tip, { Mate, mate, n, facts, at });
   const draftMeans = `Only people in ${facts.app} see it. Ask for a change and ${mate} makes a new version.`;
   const checkMeans = `Nothing changes for your users. If the check fails, the card says why and ${mate} can fix it.`;
   const mergedMeans = "Your users see nothing yet. It goes out with the next version you put live.";
@@ -462,6 +479,90 @@ export function phaseTips(
         },
       },
       `Putting a version live builds main on Production, at ${facts.app}'s own address.`,
+      phaseStanding(2, at) === "ahead"
+        ? "Putting a version live takes it here, once it is merged."
+        : "Putting a version live takes it here.",
+    ),
+  ];
+}
+
+/**
+ * A setup change's tips: its Mate changes the setup files on its branch; HQ merges it by itself
+ * unless it changes how Stage or Production is built, which a person merges; merged, Stage is
+ * built again from main; Production gets it with its next release. No Draft, Accept or Preview.
+ */
+function setupTips(
+  tip: StopTip,
+  {
+    Mate,
+    mate,
+    n,
+    facts,
+    at,
+  }: {
+    readonly Mate: string;
+    readonly mate: string;
+    readonly n: string;
+    readonly facts: ChangeCardFacts;
+    readonly at: PathStop | -1;
+  },
+): ReadonlyArray<PhaseTip> {
+  const workMeans = "Nothing is built from its setup files until they are in main.";
+  const reviewMeans =
+    "HQ merges it by itself, unless it changes how Stage or Production is built: then someone who may merge it does.";
+  const mergedMeans = CHANGE_CARD_WORDS.setupMerged;
+  const liveMeans =
+    facts.production === false
+      ? `${facts.app} has no Production yet: it is set up the first time you put it live.`
+      : `It goes out with the next version of ${facts.app} you put live.`;
+  return [
+    tip(
+      0,
+      {
+        passed: { head: `${Mate} changed its setup files.`, means: workMeans },
+        here: { head: `${Mate} changes its setup files.`, means: workMeans },
+        ahead: { head: `${Mate} changes its setup files.`, means: workMeans },
+      },
+      `${Mate} writes the setup files that say how Stage and Production are built.`,
+      `${n} stands here while ${mate} works on it.`,
+    ),
+    tip(
+      1,
+      {
+        passed: { head: "It was ready to merge.", means: reviewMeans },
+        here: { head: "It is ready to merge.", means: reviewMeans },
+        ahead: { head: "Ready to merge once HQ can merge it.", means: reviewMeans },
+      },
+      "HQ checks that its setup files are valid and merge cleanly with main.",
+      "HQ takes it here once its setup files are valid.",
+    ),
+    tip(
+      2,
+      {
+        passed: { head: "It was added to main.", means: "Stage got it at once." },
+        here: { head: "It is in main.", means: mergedMeans },
+        ahead: { head: "Added to main once it is merged.", means: mergedMeans },
+      },
+      `Merge adds ${n} to main, and Stage is built again from it.`,
+      "HQ, or someone who may merge it, takes it here.",
+    ),
+    tip(
+      3,
+      {
+        passed: {
+          head: "Production has it.",
+          means: `${facts.app}'s Production is built with it.`,
+        },
+        here: { head: "Production has it.", means: `${facts.app}'s Production is built with it.` },
+        ahead: {
+          head:
+            facts.production === false
+              ? `Goes live once ${facts.app} has a Production.`
+              : "Goes live with the next release.",
+          means: liveMeans,
+        },
+      },
+      "Putting a version live builds Production with these setup files.",
       phaseStanding(2, at) === "ahead"
         ? "Putting a version live takes it here, once it is merged."
         : "Putting a version live takes it here.",
@@ -542,6 +643,29 @@ function waitingOn(base: CardState, process: WorkProcess, reader: ProcessReader)
   if (person === undefined) return base;
   const said = CHANGE_CARD_WORDS.waitsFor(person.name);
   return { ...base, line: { said, person }, word: { said, person } };
+}
+
+/**
+ * A change ready to merge: Merge, where the step is the reader's, the press saying it all; else
+ * whom it waits for (`waitingOn`).
+ */
+function mergeModel(
+  base: CardState,
+  own: (
+    words: { readonly line?: ChangeCardWords; readonly word?: ChangeCardWords },
+    extra?: Partial<CardState>,
+  ) => CardState,
+  process: Extract<WorkProcess, { readonly at: "checked" | "setup" }>,
+  reader: ProcessReader,
+  tip: string,
+): CardState {
+  if (!whoIsReader(process.merger, reader)) return waitingOn(base, process, reader);
+  return own(
+    {},
+    {
+      presses: [{ act: "merge", label: CHANGE_CARD_WORDS.merge, look: "primary", toward: 2, tip }],
+    },
+  );
 }
 
 /** Long and short words of one state, said once each. */
@@ -755,25 +879,30 @@ export function changeCard(
             relation: { kind: "built-on", drafts: [process.waitsOn] },
           });
         }
-        if (!whoIsReader(process.merger, reader)) return waitingOn(base, process, reader);
-        // Merge is the reader's: the press says it.
-        return own(
-          {},
-          {
-            presses: [
-              {
-                act: "merge",
-                label: CHANGE_CARD_WORDS.merge,
-                look: "primary",
-                toward: 2,
-                tip: process.mergeSays ?? CHANGE_CARD_WORDS.tipMerge,
-              },
-            ],
-          },
+        return mergeModel(
+          base,
+          own,
+          process,
+          reader,
+          process.mergeSays ?? CHANGE_CARD_WORDS.tipMerge,
+        );
+      }
+      case "setup": {
+        // No check ran on it: a merge HQ refused says HQ's own words, with its press.
+        if (process.hold !== undefined) return holdModel(base, process.hold, reader);
+        if (process.merging === true || process.by !== "merger") return base;
+        return mergeModel(
+          base,
+          own,
+          process,
+          reader,
+          process.mergeSays ?? CHANGE_CARD_WORDS.tipMergeSetup,
         );
       }
       case "merged": {
         // Its tiles say where it runs; its line, what goes out with it.
+        if (process.setup === true && process.outsideProduction !== true)
+          return own(said(CHANGE_CARD_WORDS.setupMerged, LINK_WORDS.inNext(undefined)));
         const words =
           process.outsideProduction === true
             ? LINK_WORDS.outside

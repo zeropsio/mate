@@ -10,6 +10,7 @@ import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 
 import { changeUsesGithub, type PressContext } from "../applicationLadder.ts";
 import { baseNote } from "../baseNote.ts";
+import { isRecipeChange } from "../projectFlow.ts";
 import type { StandingReader } from "../standingReader.ts";
 import { standingFacts } from "../standingTable.ts";
 import type {
@@ -224,6 +225,7 @@ export function changeWorkProcess(
     mateWait,
     ...(includes === undefined ? {} : { includes: includes.numbers.map(named) }),
     ...(waitsOn === undefined ? {} : { waitsOn: named(waitsOn) }),
+    setup: isRecipeChange({ repos: change.repos ?? [] }),
   };
   return {
     process: workMoment({ mate: reader.mate, owner: people.owner, crew: local.crew }, facts),

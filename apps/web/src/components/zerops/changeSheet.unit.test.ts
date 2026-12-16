@@ -9,6 +9,7 @@ import {
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { workPhase, type WorkCellId } from "@t3tools/client-runtime/zerops/phaseWords";
 import { HqChange, type ChangeLink } from "@t3tools/shared/hqChanges";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
 import { changeSheetVerdict } from "@t3tools/client-runtime/zerops/work/changeSheetWords";
@@ -79,9 +80,11 @@ it("MN520: Every HQ standing that once had its own phrase stands in one work cel
   const reader = { mateName: "Wren", userId: "dana", person: (id: string) => id };
   const titles = (answer: (typeof L)[Name], previewBuild?: typeof cutoverPreviewBuild) => {
     const { standing } = answer;
+    // A setup change has no Draft side: HQ sends it no accepted version.
+    const setup = "repos" in answer && answer.repos.some(({ repo }) => repo === RECIPE_REPO);
     const change = read({
       ...record,
-      ...(standing.change == null ? {} : { acceptedVersion }),
+      ...(standing.change == null || setup ? {} : { acceptedVersion }),
       ...(standing.draft == null
         ? {}
         : {

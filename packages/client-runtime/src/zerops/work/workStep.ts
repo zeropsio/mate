@@ -30,6 +30,7 @@ import {
   UNARCHIVE_ON_GITHUB,
 } from "../standingTable.ts";
 import { mergedInWords } from "../mergeRefusal.ts";
+import { isRecipeChange } from "../projectFlow.ts";
 import { requestedChangesOf, requiredChecksOf } from "../githubWait.ts";
 import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
 import { gitStageForMerge, stageLine, type StageStanding } from "./stageLine.ts";
@@ -529,6 +530,8 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
   });
   // Several repositories name the one they speak of; one repository's change needs no name.
   const several = repos.length > 1;
+  // A setup change is never a Draft: HQ merges it by itself, or its Mate or a person does.
+  const setup = isRecipeChange({ repos });
   const mergeOnStage =
     state === "merged" && !failed.includes("stage")
       ? row.stage?.kind === "git"
@@ -641,6 +644,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         { ...primary(press), ...(secondary === undefined ? {} : { secondary }), menu: [] },
       );
     }
+    if (setup) return setupStep();
     if (row.selectedVersion !== undefined && look?.draft !== true && draft != null)
       return checked();
 
@@ -814,28 +818,35 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     return cell("T4", {}, { menu });
   }
 
+  /**
+   * It clashes with main (C8). The Mate took HQ's notice: it is bringing main in only while HQ asks
+   * nobody for it. Where HQ still asks the reader, the Mate set it aside, and the ask stands, as
+   * Needs you lists it. `mateBrings`: HQ names its Mate for the move, which it told by itself.
+   */
+  function clash(mateBrings: boolean): WorkStepDecision {
+    const noticeTaken =
+      (change?.kind === "conflict" || change?.kind === "not-merged") &&
+      change.notice === "taken" &&
+      ask !== "ask-mate";
+    const taken = mateBrings || noticeTaken;
+    const clashWith = change?.kind === "conflict" ? (change.with ?? undefined) : undefined;
+    return cell(
+      "C8",
+      {
+        taken,
+        watcher: watcher || (!own && ask === undefined),
+        owner: row.holderOwner,
+        ...(clashWith === undefined ? {} : { clashWith }),
+      },
+      writesWith(taken ? undefined : write("ask-mate")),
+    );
+  }
+
   function checked(): WorkStepDecision {
     const notMergedBecauseOfConflict =
       change?.kind === "not-merged" && change.reason === "conflict";
-    if (ask === "ask-mate" || change?.kind === "conflict" || notMergedBecauseOfConflict) {
-      // The Mate took HQ's notice: it is bringing main in only while HQ asks nobody for it. Where
-      // HQ still asks the reader, the Mate set it aside, and the ask stands, as Needs you lists it.
-      const taken =
-        (change?.kind === "conflict" || change?.kind === "not-merged") &&
-        change.notice === "taken" &&
-        ask !== "ask-mate";
-      const clashWith = change?.kind === "conflict" ? (change.with ?? undefined) : undefined;
-      return cell(
-        "C8",
-        {
-          taken,
-          watcher: watcher || (!own && ask === undefined),
-          owner: row.holderOwner,
-          ...(clashWith === undefined ? {} : { clashWith }),
-        },
-        writesWith(taken ? undefined : write("ask-mate")),
-      );
-    }
+    if (ask === "ask-mate" || change?.kind === "conflict" || notMergedBecauseOfConflict)
+      return clash(false);
     const waiting =
       change?.kind === "merge-waits" || change?.kind === "github-wait"
         ? change.reason
@@ -893,18 +904,6 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
           ...(required === undefined ? {} : { required }),
         },
         writesWith(),
-      );
-    }
-    if (waiting === "setup") {
-      // HQ's own merge waits for the setup; a reader HQ lets merge may merge it before.
-      const setupWith = change?.kind === "merge-waits" ? (change.with ?? undefined) : undefined;
-      return cell(
-        "C6d",
-        {
-          canMerge: evidence?.may?.includes("merge") === true,
-          ...(setupWith === undefined ? {} : { setupWith }),
-        },
-        writesWith(write("merge")),
       );
     }
     if (change?.kind === "sending")
@@ -969,6 +968,45 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     return cell("C3", { actor: acceptor, at: row.acceptedMoment, canMerge: false }, writesWith());
   }
 
+  /**
+   * An open setup change, by HQ's next move: HQ merging it by itself (`wait-core`), its Mate
+   * repairing what HQ can't merge (`merge-main`, `describe`), its merge waiting for the setup it
+   * builds on (`merge-waits` for `setup`), or a person's Merge. HQ tells its
+   * Mate by itself, so a clash its Mate is named for is being brought in. Never a Draft: no Accept,
+   * no Preview check, whatever its standing.
+   */
+  function setupStep(): WorkStepDecision {
+    const next = evidence?.next;
+    const mateRepairs = next?.who === "mate";
+    if (change?.kind === "merging") return cell("C11");
+    if (change?.kind === "conflict" || next?.move === "merge-main") return clash(mateRepairs);
+    if (mateRepairs) return cell("S2", {}, writesWith());
+    if (next?.move === "wait-core") return cell("S1", {}, writesWith());
+    if (change?.kind === "merge-waits" && change.reason === "setup") {
+      // HQ's own merge waits for the setup; a reader HQ lets merge may merge it before.
+      const setupWith = change.with ?? undefined;
+      return cell(
+        "C6d",
+        {
+          canMerge: evidence?.may?.includes("merge") === true,
+          ...(setupWith === undefined ? {} : { setupWith }),
+        },
+        writesWith(write("merge")),
+      );
+    }
+    if (change?.kind === "not-merged") return checked();
+    // HQ offers the reader Merge, or asks it of them.
+    const merge = write("merge");
+    if (ask === "merge" || merge !== undefined || evidence?.may?.includes("merge") === true)
+      return cell("S3", {}, writesWith(merge));
+    if (next?.move === "merge") {
+      const named = Array.isArray(next.who) && next.who.length === 1 ? next.who[0] : undefined;
+      const actor = row.askedOfName ?? (named === undefined ? undefined : reader.person(named));
+      return cell("S4", { actor }, writesWith());
+    }
+    return cell("S0", {}, writesWith());
+  }
+
   function merged(): WorkStepDecision {
     const why = stands?.reason;
     const opts = { menu: askMate };
@@ -1004,6 +1042,8 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         },
       );
     }
+    // A setup change's merge says in its own words where it goes.
+    if (setup) return cell("S5", {}, { ...opts, composer: "receipt" });
     if (why === "history-unknown") return cell("M16", {}, { ...opts, composer: "receipt" });
     if (why === "outside-candidate" || why === "not-production")
       return cell("M7", {}, { ...opts, composer: "receipt" });

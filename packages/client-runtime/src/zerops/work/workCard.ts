@@ -130,6 +130,7 @@ export function cardStanding(process: WorkProcess): WorkStanding {
         ? standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true })
         : stepStanding(process.step);
     case "checked":
+    case "setup":
       return process.merging === true
         ? stepStanding({
             state: process.step.state,
@@ -645,6 +646,30 @@ export interface WorkChangeFacts {
   readonly includes?: ReadonlyArray<ProcessNamedDraft> | undefined;
   /** The unmerged Draft it is built on, which must merge first. */
   readonly waitsOn?: ProcessNamedDraft | undefined;
+  /** A change of the application's setup files (`isRecipeChange`): never a Draft. */
+  readonly setup?: boolean | undefined;
+}
+
+/**
+ * Who takes an open setup change into main, by HQ's step of it (`workStep`'s setup cells): a clash
+ * is its Mate's only while it brings main in.
+ */
+function setupLander(
+  step: Pick<WorkChangeFacts["step"], "cell" | "tone">,
+): "hq" | "mate" | "merger" | "nobody" {
+  switch (step.cell) {
+    case "S1":
+      return "hq";
+    case "S2":
+      return "mate";
+    case "C8":
+      return step.tone === "busy" ? "mate" : "nobody";
+    case "S3":
+    case "S4":
+      return "merger";
+    default:
+      return "nobody";
+  }
 }
 
 /**
@@ -659,6 +684,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
     process: "work",
     ...frame,
     liveStop: workLiveStop(state, change.reach),
+    ...(change.setup === true ? { setup: true as const } : {}),
   } as const;
   const record = change.record ?? {};
   const accepted = acceptedOf(record, change);
@@ -686,6 +712,20 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
       return null;
   }
   const step: ProcessWorkStep = { ...change.step, state };
+  // An open setup change is never a Draft: no Accept and no Preview check stand on it.
+  if (change.setup === true && (state === "making" || state === "checked"))
+    return {
+      ...work,
+      step,
+      at: "setup",
+      ...(change.builtMs === undefined ? {} : { tookMs: change.builtMs }),
+      by: setupLander(change.step),
+      merger: change.merger,
+      ...(change.mayMerge === true ? { mayMerge: true } : {}),
+      ...(change.mergeSays === undefined ? {} : { mergeSays: change.mergeSays }),
+      // A merge under way is what holds it now; a hold returns if the merge does not go through.
+      ...(merging ? { merging: true } : change.hold === undefined ? {} : { hold: change.hold }),
+    };
   switch (state) {
     case "making":
       // Accepted, it stands at its check: running, or stopped where HQ holds it.
@@ -800,7 +840,9 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
 
 /** A checked change whose Merge was just pressed: Merge runs in place until HQ's record moves. */
 export function mergePressed(process: WorkProcess, press: string | undefined): WorkProcess {
-  return press === "merge" && process.at === "checked" ? { ...process, merging: true } : process;
+  return press === "merge" && (process.at === "checked" || process.at === "setup")
+    ? { ...process, merging: true }
+    : process;
 }
 
 /**

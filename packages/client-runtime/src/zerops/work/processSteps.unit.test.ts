@@ -273,7 +273,7 @@ it("WSA168: A live change's step offers Open its site only where its host can op
   expect(presses(live)).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |         work.merger.kind === "role" →         work.merger.kind === "mate"
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | if (work.merger.kind === "role") → if (work.merger.kind === "mate")
 it('WSA172: A checked change\'s Merge step names who merges only where HQ names a person, and names nobody where HQ names a role in place of people; breaks: a colleague reads "Merge · a merger", plumbing that names no one they could ask', () => {
   const checked = (merger: Extract<WorkProcess, { at: "checked" }>["merger"]): WorkProcess => ({
     process: "work",

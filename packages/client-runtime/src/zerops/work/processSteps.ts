@@ -268,6 +268,25 @@ type WorkMoment =
       /** The unmerged Draft it is built on, which must merge first (HQ's C6c). */
       readonly waitsOn?: ProcessNamedDraft | undefined;
     }
+  /**
+   * A setup change, open: never a Draft, so no Accept and no Preview check. HQ merges it by itself,
+   * its Mate first repairs what HQ can't merge, or a person merges it, as HQ's next move says.
+   */
+  | {
+      readonly at: "setup";
+      readonly step: ProcessWorkStep;
+      readonly tookMs?: number | undefined;
+      /** Who takes it into main now: HQ itself, its Mate repairing it first, a merger, nobody asked. */
+      readonly by: "hq" | "mate" | "merger" | "nobody";
+      readonly merger: ProcessWho;
+      /** HQ offers the reader Merge on it. */
+      readonly mayMerge?: true | undefined;
+      /** What Merge does here, where HQ's delivery says more than the plain words. */
+      readonly mergeSays?: string | undefined;
+      /** Its merge is under way before main holds it: Merge runs in place. */
+      readonly merging?: true | undefined;
+      readonly hold?: ProcessHold | undefined;
+    }
   /** Merged: GitHub's checks run before it is in main. */
   | {
       readonly at: "merging";
@@ -344,6 +363,11 @@ export type WorkProcess = {
   readonly part?: ProcessPart | undefined;
   /** Whether its line has a Live stop: HQ says it can reach Production (`workLiveStop`). */
   readonly liveStop?: boolean | undefined;
+  /**
+   * A change of the application's setup files (`isRecipeChange`): open, it stands at `setup`;
+   * merged, Stage gets it at once and Production with its next release.
+   */
+  readonly setup?: true | undefined;
 } & WorkMoment;
 
 /** An application's release: offered, running, failed or live. */
@@ -1108,27 +1132,10 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
             ...order,
           }),
         ];
-      return [
-        ...head,
-        checked(work.checkParts, work.checkTookMs),
-        work.merger.kind === "role"
-          ? step("merge", "waiting", merge.label, order)
-          : whoseStep("merge", merge.label, work.merger, work.mate, reader, {
-              ...order,
-              presses:
-                work.mayMerge === true
-                  ? [
-                      {
-                        act: "merge",
-                        label: merge.label,
-                        tip: work.mergeSays ?? merge.sentence,
-                        look: "primary",
-                      },
-                    ]
-                  : [],
-            }),
-      ];
+      return [...head, checked(work.checkParts, work.checkTookMs), mergerStep(work, reader, order)];
     }
+    case "setup":
+      return setupSteps(work, reader);
     case "merging":
       return [
         step("merge", "done", changePressWords("merge").label, {
@@ -1189,6 +1196,87 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
         },
       ];
     }
+  }
+}
+
+/**
+ * The merger's Merge, the step a change ready to merge waits at: a role merges with nobody named;
+ * a person's step offers Merge only where HQ offers it to the reader on the version read.
+ */
+function mergerStep(
+  work: {
+    readonly merger: ProcessWho;
+    readonly mate: ProcessMate;
+    readonly mayMerge?: true | undefined;
+    readonly mergeSays?: string | undefined;
+  },
+  reader: ProcessReader,
+  order: { readonly remark?: string } = {},
+): ProcessStepView {
+  const merge = changePressWords("merge");
+  if (work.merger.kind === "role") return step("merge", "waiting", merge.label, order);
+  return whoseStep("merge", merge.label, work.merger, work.mate, reader, {
+    ...order,
+    presses:
+      work.mayMerge === true
+        ? [
+            {
+              act: "merge",
+              label: merge.label,
+              tip: work.mergeSays ?? merge.sentence,
+              look: "primary",
+            },
+          ]
+        : [],
+  });
+}
+
+/** HQ itself, where it merges a setup change by itself: its word, never a face. */
+const HQ_ACTOR: ProcessActor = { kind: "role", name: PROCESS_STEP.hq };
+
+/**
+ * An open setup change's steps: its Mate's work, then its way into main. HQ merging it by itself
+ * runs Merge; its Mate repairing it runs Fix before Merge; a merger's Merge is theirs to press, as
+ * on any change; a hold (a merge HQ refused) stands before Merge. No Accept, no Preview check.
+ */
+function setupSteps(
+  work: Extract<WorkProcess, { readonly at: "setup" }>,
+  reader: ProcessReader,
+): ReadonlyArray<ProcessStepView> {
+  const merge = changePressWords("merge");
+  const worked = step("build", "done", PROCESS_STEP.built, {
+    actor: mateActor(work.mate),
+    time: tookOf(work.tookMs),
+    presses: [whatChanged],
+  });
+  const merger = work.by === "merger" ? mergerActor(work.merger, work.mate, reader) : HQ_ACTOR;
+  if (work.merging === true)
+    return [worked, step("merge", "running", PROCESS_STEP.merging, { actor: merger })];
+  if (work.hold !== undefined) {
+    const { hold } = work;
+    return [
+      worked,
+      whoseStep("hold", holdTitle(hold), hold.who, work.mate, reader, {
+        title: holdTitle(hold),
+        tone: hold.failed ? "failed" : "attention",
+        presses: [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)],
+      }),
+      step("merge", "waiting", merge.label, { actor: merger }),
+    ];
+  }
+  switch (work.by) {
+    case "hq":
+      return [worked, step("merge", "running", merge.label, { actor: HQ_ACTOR })];
+    case "mate":
+      return [
+        worked,
+        step("fix", "running", PROCESS_STEP.fix, { actor: mateActor(work.mate, "working") }),
+        step("merge", "waiting", merge.label, { actor: HQ_ACTOR }),
+      ];
+    case "merger":
+      return [worked, mergerStep(work, reader)];
+    case "nobody":
+      return [worked, step("merge", "waiting", merge.label)];
   }
 }
 
