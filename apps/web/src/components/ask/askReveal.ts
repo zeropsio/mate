@@ -55,6 +55,8 @@ const EARLIER_PAGE_DEADLINE_MS = 20_000;
 interface HeldReveal {
   readonly target: AskRevealTarget;
   asked: { readonly from: string; readonly at: number; seenLoading: boolean } | null;
+  /** When it began to wait for where the conversation's changes are drawn; `null` before. */
+  waitedForCards: number | null;
 }
 
 /** The conversation's earlier turns, as its list reads them (`MessagesTimeline`'s `loadEarlier`). */
@@ -91,9 +93,11 @@ export function useAskReveal(
     readonly conversation: string;
     /** The cards each row draws (`rowCardAnchors` with where its runs' changes are drawn). */
     readonly anchorsOf: (row: MessagesTimelineRow) => ReadonlyArray<string>;
+    /** Where its runs' changes are drawn is still being read (`useDrawnWork`). */
+    readonly reading: boolean;
   },
 ): void {
-  const { shown, placed, conversation, anchorsOf } = list;
+  const { shown, placed, conversation, anchorsOf, reading } = list;
   const target = useReveal((state) => state.target);
   // The reveal this list holds, and the page of earlier turns it asked for.
   const held = useRef<HeldReveal | null>(null);
@@ -108,7 +112,8 @@ export function useAskReveal(
     if (target.conversation !== undefined && (target.conversation !== conversation || !placed))
       return;
     const before = held.current;
-    const mine: HeldReveal = before?.target === target ? before : { target, asked: null };
+    const mine: HeldReveal =
+      before?.target === target ? before : { target, asked: null, waitedForCards: null };
     held.current = mine;
     if (mine.asked !== null && loading) mine.asked.seenLoading = true;
     const next = revealStep({
@@ -117,9 +122,17 @@ export function useAskReveal(
       asked: mine.asked,
       elsewhere: target.elsewhere !== undefined,
       known: target.known === true,
+      reading,
     });
-    // A page asked for that has not come by its deadline did not come.
-    const overdue = mine.asked !== null && woke >= mine.asked.at + EARLIER_PAGE_DEADLINE_MS;
+    // Where the changes are drawn is waited for under the same deadline as a page.
+    if (next.kind === "wait" && reading && mine.waitedForCards === null) {
+      mine.waitedForCards = performance.now();
+      setDeadline(EARLIER_PAGE_DEADLINE_MS);
+    }
+    // A page asked for, or where the changes are drawn, that has not come by its deadline did not.
+    const overdue = [mine.asked?.at ?? null, mine.waitedForCards].some(
+      (at) => at !== null && woke >= at + EARLIER_PAGE_DEADLINE_MS,
+    );
     const step = next.kind === "wait" && overdue ? ({ kind: "unread" } as const) : next;
     const settle = () => {
       held.current = null;
@@ -163,6 +176,7 @@ export function useAskReveal(
     loading,
     onLoadEarlier,
     placed,
+    reading,
     rows,
     scrollTo,
     setDeadline,

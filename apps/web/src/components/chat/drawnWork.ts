@@ -67,32 +67,54 @@ interface DrawnKey {
   readonly turns: ReadonlyArray<DrawnTurn>;
 }
 
-/** Where the conversation's runs draw their changes, by outcome key; none while HQ is unread. */
-type DrawnByTurn = Readonly<Record<string, DrawnChanges>> | undefined;
+/**
+ * Whether a change a run left has a Work verdict HQ has not read yet (`workUnreadOf`): until it is
+ * read, whether its card is drawn is not known.
+ */
+function verdictUnread(cards: NonNullable<OutcomeModel["cards"]>, facts: ResultFacts): boolean {
+  const changes = facts.changes;
+  if (changes === undefined) return cards.length > 0;
+  return cards.some(
+    ({ number, appId }) =>
+      (appId === undefined || appId === changes.groupId) && changes.reading.unread.includes(number),
+  );
+}
+
+/** Where the conversation's runs draw their changes, and whether that answer is whole. */
+interface ConversationDrawn {
+  /** By outcome key; none while HQ is unread. */
+  readonly byTurn: Readonly<Record<string, DrawnChanges>> | undefined;
+  /** A change a run left whose Work verdict HQ has not read yet: where its card goes is not known. */
+  readonly reading: boolean;
+}
 
 /**
  * Where the conversation's runs draw their changes, from the Mate's work reading (`workReading`),
  * compared by value: a change's progress that moves no card leaves the answer as it was, and the
  * conversation's list draws nothing anew for it.
  */
-const drawnChanges: Projection<DrawnKey, DrawnByTurn> = {
+const drawnChanges: Projection<DrawnKey, ConversationDrawn> = {
   name: "drawnChanges",
   keyOf: JSON.stringify,
   equals: sameValue,
   derive: (read, { work, oneDraft, turns }) => {
     const reading = read.derived(workReading, work);
-    if (reading === undefined) return undefined;
+    if (reading === undefined) return UNREAD;
     // Only where a card goes is read here: its words are its report's, told by the reader's clock.
     const facts: ResultFacts = {
       ...(oneDraft ? { oneDraft: true } : {}),
       changes: { groupId: work.appId, reading, clock: (at) => at },
     };
-    return Object.fromEntries(turns.map(({ key, cards }) => [key, drawnWork({ cards }, facts)]));
+    return {
+      byTurn: Object.fromEntries(turns.map(({ key, cards }) => [key, drawnWork({ cards }, facts)])),
+      reading: turns.some(({ cards }) => verdictUnread(cards, facts)),
+    };
   },
   demand: (read, { work }) => workReading.demand?.(read, work) ?? [],
 };
 
-const UNREAD_DRAWN = Atom.make<DrawnByTurn>(undefined);
+const UNREAD: ConversationDrawn = { byTurn: undefined, reading: true };
+const UNREAD_DRAWN = Atom.make(UNREAD);
 const NO_DRAWN: DrawnChanges = { cards: [], heads: [] };
 
 /** The outcome a row draws a run's changes under: its answer's, its result row's, its line's. */
@@ -115,14 +137,14 @@ function drawnTurnsKey(rows: ReadonlyArray<MessagesTimelineRow>): string {
 
 /**
  * Where each of the conversation's runs draws its changes (`drawnWork`), read from the same HQ
- * reading their reports draw from (`drawnChanges`), or the facts a harness hands in. A new answer
- * only where a change is drawn somewhere else.
+ * reading their reports draw from (`drawnChanges`), or the facts a harness hands in, and whether
+ * that answer is still being read. A new answer only where a change is drawn somewhere else.
  */
 export function useDrawnWork(
   environmentId: EnvironmentId | null,
   projectId: string | undefined,
   rows: ReadonlyArray<MessagesTimelineRow>,
-): DrawnWork | undefined {
+): { readonly drawn: DrawnWork | undefined; readonly reading: boolean } {
   const handed = useContext(HandedResultFactsContext);
   const oneDraft = useMateDrafts(environmentId) === "one-draft";
   const { groupId } = useMateGroup(projectId);
@@ -142,9 +164,17 @@ export function useDrawnWork(
       turns,
     };
   }, [groupId, handed, oneDraft, orgId, projectId, turnsKey, userId, viewer]);
-  const byTurn = useProjection(drawnChanges, key, UNREAD_DRAWN);
-  return useMemo((): DrawnWork | undefined => {
+  const { byTurn, reading } = useProjection(drawnChanges, key, UNREAD_DRAWN);
+  const drawn = useMemo((): DrawnWork | undefined => {
     if (handed !== null) return (outcome) => drawnWork(outcome, handed);
     return byTurn === undefined ? undefined : (outcome) => byTurn[outcome.key] ?? NO_DRAWN;
   }, [byTurn, handed]);
+  // Unread until its runs leave a change; a harness's facts say for themselves.
+  const unread =
+    handed === null
+      ? turnsKey !== "[]" && reading
+      : (JSON.parse(turnsKey) as ReadonlyArray<DrawnTurn>).some(({ cards }) =>
+          verdictUnread(cards, handed),
+        );
+  return { drawn, reading: unread };
 }

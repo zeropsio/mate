@@ -110,6 +110,23 @@ export function workChangesOf(
 }
 
 /**
+ * The asked changes whose Work verdict HQ's detail has not read: every one while the detail is
+ * unread, else each navigation lists that the detail has not caught up with yet. Where such a
+ * change's card goes is not known until it is read.
+ */
+export function workUnreadOf(
+  asked: ReadonlyArray<number>,
+  sources: Pick<WorkSources, "rows" | "ended">,
+): ReadonlyArray<number> {
+  const { rows, ended } = sources;
+  if (ended === undefined) return asked;
+  return asked.filter(
+    (own) =>
+      rows.some(({ number }) => number === own) && !ended.some(({ number }) => number === own),
+  );
+}
+
+/**
  * The open change that holds the application's setup, among the open changes navigation lists: a
  * change of its setup repository, the first where there are several.
  */

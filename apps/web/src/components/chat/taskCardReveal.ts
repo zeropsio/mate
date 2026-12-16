@@ -58,6 +58,8 @@ export function useTaskCardReveal(
       asked: mine,
       elsewhere: false,
       known: true,
+      // A task's head is drawn from its row alone, never from where its changes are drawn.
+      reading: false,
     });
     const drop = () => {
       asked.current = null;

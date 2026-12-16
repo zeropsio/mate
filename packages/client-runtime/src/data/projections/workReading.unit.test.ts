@@ -25,3 +25,19 @@ it("PJ-FOLDJOIN: A Mate's reading of its changes says, on each, where its work w
     [7, { into: 8 }],
   ]);
 });
+
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts |   if (ended === undefined) return asked; →   if (ended === undefined) return [];
+it("PJ-VERDICTUNREAD: A Mate's reading of its changes says which of them HQ's detail has not read a Work verdict of: all while the detail is unread, then a Draft navigation lists before the detail has caught up with it; breaks: a press on a Draft's number in a conversation opened before its detail is read opens the sheet, and the card pops in a moment later", () => {
+  const read = navigationStandingLiteral(8, "Filter", standingLiterals.ready);
+  const fresh = navigationStandingLiteral(9, "Colours", standingLiterals.ready);
+  const mate = { id: "mate", name: "Opal", tint: "violet" } as const;
+  expect([
+    handedReading({ rows: [read, fresh], mate }).unread,
+    handedReading({ rows: [read, fresh], ended: [changeDetailLiteral(read)], mate }).unread,
+    handedReading({
+      rows: [read, fresh],
+      ended: [changeDetailLiteral(read), changeDetailLiteral(fresh)],
+      mate,
+    }).unread,
+  ]).toEqual([[8, 9], [9], []]);
+});

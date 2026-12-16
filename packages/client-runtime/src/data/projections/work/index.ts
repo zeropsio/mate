@@ -72,7 +72,7 @@ import {
   sitesWithBuilds,
   turnPartsWithBuilds,
 } from "./siteBuilds.ts";
-import { setupChangeOf, workChangesOf, workFoldsOf } from "./workReading.ts";
+import { setupChangeOf, workChangesOf, workFoldsOf, workUnreadOf } from "./workReading.ts";
 import {
   changeSheetSourcesOf,
   type ChangeSheetKey,
@@ -531,6 +531,8 @@ export interface WorkKey {
 export interface WorkReading {
   /** Each asked change HQ lists, in the order asked; a change HQ lists nowhere is absent. */
   readonly changes: ReadonlyArray<WorkChange>;
+  /** The asked changes whose Work verdict HQ's detail has not read yet (`workUnreadOf`). */
+  readonly unread: ReadonlyArray<number>;
   /** The application's open setup change, the first by number: what a stopped stand-up waits on. */
   readonly setup: HqNavigationChange | undefined;
   readonly placement: ChangePlacement;
@@ -566,12 +568,13 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
     const rows = app.value.changes;
     const turns = mateTurnsAtWork(read, { orgId, appId, mateProjectId });
     const crews = mateCrewsAtWork(read, { orgId, mateProjectId });
+    const ended = read.derived(hqAppDetail, { orgId, appId }).changes;
     const changes =
       key.changes.length === 0
         ? []
         : workChangesOf(key.changes, {
             rows,
-            ended: read.derived(hqAppDetail, { orgId, appId }).changes,
+            ended,
             nextRelease: read.derived(nextRelease, { orgId, appId }),
             releasesEnded: () => read.derived(releasesEnded, { orgId, appId, viewer: key.viewer }),
           }).map((change) => {
@@ -593,6 +596,7 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
     }
     return {
       changes,
+      unread: workUnreadOf(key.changes, { rows, ended }),
       setup: setupChangeOf(rows),
       placement: read.derived(changePlacement, { orgId, appId }),
       mate: { id: mateProjectId, name: row.name, tint: row.face.tint, shape: row.face.shape },
