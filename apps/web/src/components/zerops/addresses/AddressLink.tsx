@@ -41,7 +41,8 @@ const tileLabel = (does: string, name: string): string => `${does}: ${name}`;
 /**
  * The presses of a tile whose part serves: the whole tile opens it beside, its ↗ at the tile's end
  * a new tab. Where the browser would not show it, the whole tile is the ↗, and no second one
- * repeats it. What the tile said while it waited (`held`) keeps its room, unseen, under the ↗.
+ * repeats it. What the tile said while it waited (`held`) leaves its room under the ↗, which folds
+ * away in one short ease, so the tile narrows to its name instead of jumping.
  */
 function TileOpening({
   address,
@@ -85,11 +86,16 @@ function TileOpening({
           <span className="grid gap-0.5">{tip}</span>
         </TooltipPopup>
       </Tooltip>
-      {/* The ↗'s seat: over the room of what the tile said while it waited, so its width holds. */}
+      {/* The ↗'s seat: over the room of what the tile said while it waited, which folds away. */}
       <span className="relative order-last grid shrink-0 items-center">
         {held === undefined ? null : (
-          <span aria-hidden="true" className="invisible col-start-1 row-start-1 ps-2 pe-2.5">
-            {held}
+          <span
+            aria-hidden="true"
+            className="col-start-1 row-start-1 grid grid-cols-[0fr] transition-[grid-template-columns] duration-200 ease-out starting:grid-cols-[1fr] motion-reduce:transition-none"
+          >
+            <span className="invisible min-w-0 overflow-hidden whitespace-nowrap">
+              <span className="flex ps-2 pe-2.5">{held}</span>
+            </span>
           </span>
         )}
         {beside === null ? (
@@ -125,8 +131,7 @@ function TileOpening({
  * the whole tile is a secondary button that opens it (`TileOpening`), and the host is said only in
  * its tooltip; its link is copied from the bar of the browser it opens. With no address yet it is
  * the same button, disabled, with what its part waits for drawn on it (`children`); as
- * the address arrives that leaves and the ↗ takes its room (`held`), so the tile keeps its size and
- * nothing beside it moves. It keeps to its own box, so a card's row, a sheet's list and a turn's
+ * the address arrives that leaves, the ↗ takes its room (`held`) and the room folds away. It keeps to its own box, so a card's row, a sheet's list and a turn's
  * report hold it alike.
  */
 export function AddressTile({
@@ -149,7 +154,7 @@ export function AddressTile({
   readonly opens: string;
   /** What its tooltip says while it opens: how the part stands and its host, never what a press does. */
   readonly tip: ReactNode;
-  /** What it said while it waited, once its address arrived: its room stays under the ↗. */
+  /** What it said while it waited, once its address arrived: its room folds away under the ↗. */
   readonly held?: ReactNode;
   /** What the tile shows: how the part stands and its name. */
   readonly children: ReactNode;

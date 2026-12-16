@@ -82,8 +82,8 @@ export const CHANGE_SITES_WORDS = {
 } as const;
 
 /**
- * The word before a change's parts that names where they run, the same on its card and its sheet:
- * none for its Draft or its preview, which its card's lit stop already names; once merged, the next
+ * The word before a change's parts on its sheet's line that names where they run (its card's own
+ * line says it): none for its Draft or its preview, which its lit stop already names; once merged, the next
  * release (main's previews or Stage, never named as such: `LINK_WORDS.next`); once released, Live on
  * Production.
  */

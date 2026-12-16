@@ -112,8 +112,8 @@ function WaitingWords({ waiting }: { readonly waiting: Waiting }) {
  * its host, never what a press does. While it has nothing to open it is that button, disabled,
  * saying on itself what it waits for: its build in words with its meter and clock, or that it did
  * not build. Where the surface says that already (`said`), the
- * disabled button keeps its mark and its tooltip. When its address arrives the words leave and the
- * ↗ takes their room, so the tile keeps its size and the tiles after it stay where they are.
+ * disabled button keeps its mark and its tooltip. When its address arrives the words leave, the ↗
+ * takes their room and the room folds away in one short ease.
  */
 function SiteTile({
   part,
@@ -151,7 +151,7 @@ function SiteTile({
           clock: build === undefined ? undefined : formatElapsed(nowMs - Date.parse(build.since)),
           failed: part.mark === "failed",
         };
-  // What it last said while waiting, whose room its ↗ takes once it opens.
+  // What it last said while waiting, whose room its ↗ takes, folding, once it opens.
   const [room, setRoom] = useState(waiting);
   if (
     waiting !== undefined &&
@@ -219,22 +219,9 @@ export function PartTiles({
 }
 
 /**
- * Before a change's tiles, the word for where they run (`placeLead`) in the next release label's
- * own look; none for a Draft or a preview, whose card's lit stop says it.
- */
-export function PlaceLead({ place }: { readonly place: ChangeSites["place"] }) {
-  const words = placeLead(place);
-  return words === undefined ? null : (
-    <Text className="shrink-0" render={<span />} variant="label">
-      {words}
-    </Text>
-  );
-}
-
-/**
- * Where something runs, a tile per service, after what names the place where the surface does not
- * say it (`lead`): a change's card, once merged or live, its place's word (`placeLead`); the next
- * release, its label. They wrap as they come; then one press for the parts a change leaves as on
+ * Where something runs, a tile per service; the surface names the place (a change's card in its
+ * line, the next release in its label), and where several Mates' tiles stand together each group
+ * is led by whose it is (`lead`). They wrap as they come; then one press for the parts a change leaves as on
  * main, which lists them. The long generated hosts stay in the tooltips.
  */
 export function ChangeSiteTiles({
@@ -243,7 +230,7 @@ export function ChangeSiteTiles({
   said,
 }: {
   readonly sites: ChangeSites;
-  /** Before the tiles: what they are of, where the surface does not say it. */
+  /** Before the tiles: whose they are, where the surface does not say it. */
   readonly lead?: ReactNode;
   /** The surface itself says what its parts wait for: its check's row, or the line that it failed. */
   readonly said?: boolean | undefined;
@@ -273,8 +260,8 @@ export function ChangeSiteTiles({
 
 /**
  * What a change changes, as a sheet's line under its title says it: "Changes web, api (asleep),
- * worker (building)", or where its card names the place, the same word (`placeLead`): once merged
- * "Next release app (building)", once released "Live on" its Production's services. Each part by its
+ * worker (building)", or once it left its Draft, the word for where it runs (`placeLead`): once
+ * merged "Next release app (building)", once released "Live on" its Production's services. Each part by its
  * service's name, a link where it opens, then how it stands in words where it does not serve yet
  * (`partStandingWords`), never a bare mark; the parts it leaves as on main, one quiet press that
  * lists them.

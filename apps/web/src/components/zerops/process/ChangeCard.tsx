@@ -77,7 +77,7 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import type { ActView } from "~/zerops/act";
-import { ChangeSiteTiles, PlaceLead } from "../addresses/ChangeSiteTiles";
+import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
 import {
   type CrewCardAct,
   type CrewCardActions,
@@ -891,7 +891,6 @@ function OpenCard({
         {/* Where it runs, a group of its own: the parts to open, before what happens next. */}
         {model.sites === undefined ? null : (
           <ChangeSiteTiles
-            lead={<PlaceLead place={model.sites.place} />}
             said={run !== undefined || model.mainFailed !== undefined}
             sites={model.sites}
           />
