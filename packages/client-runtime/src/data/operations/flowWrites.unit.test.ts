@@ -501,6 +501,62 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | if (cause.kind === "refused") → if (cause.kind === "refused" && cause.problems !== undefined)
+it.effect(
+  "OP-RELEASE-409: A Release HQ answers 409 is refused with HQ's code, with problems or without, and only a lost answer is uncertain; breaks: a release refused because what goes out moved reads as maybe made, and the press offers no Review again",
+  () =>
+    Effect.gen(function* () {
+      const blocked = {
+        code: "release_setup_missing",
+        what: "api has no zerops.yaml at aaaaaaa",
+        where: { appId: "app-1", service: "api" },
+        rule: { source: "hq", code: "release_setup_missing" },
+        next: { actor: "mate", action: "add_setup" },
+      };
+      const answers: Record<string, () => Response> = {
+        "409 with problems": () =>
+          Response.json(
+            {
+              code: "conflict",
+              reason: blocked.what,
+              reasonCode: "release_setup_missing",
+              problems: [blocked],
+            },
+            { status: 409 },
+          ),
+        "409 with a code alone": () =>
+          Response.json({ code: "conflict", reason: "candidate_moved" }, { status: 409 }),
+        "lost answer": () => {
+          throw new TypeError("connection reset");
+        },
+      };
+      const ended: Record<string, unknown> = {};
+      for (const [answer, respond] of Object.entries(answers)) {
+        const store = makeAccountStore(AtomRegistry.make());
+        const operations = changeOperations(store, respond);
+        const requestId = yield* operations.submit({
+          kind: "release",
+          orgId: ORG,
+          appId: "app-1",
+          tag: "v1.0.1",
+          groupHead: HEAD,
+          entries: [{ service: "api", sha: SHA }],
+        });
+        const progress = operationProgress.derive(readsOfState(store.state()), requestId);
+        ended[answer] = {
+          stage: progress?.stage,
+          code: progress?.stage === "refused" ? progress.code : undefined,
+          problems: progress?.stage === "refused" ? progress.problems?.length : undefined,
+        };
+      }
+      expect(ended).toEqual({
+        "409 with problems": { stage: "refused", code: "release_setup_missing", problems: 1 },
+        "409 with a code alone": { stage: "refused", code: "candidate_moved", problems: undefined },
+        "lost answer": { stage: "uncertain", code: undefined, problems: undefined },
+      });
+    }),
+);
+
 // witness: packages/client-runtime/src/data/operations/flowWrites.ts | return committed !== undefined && committedReached(read, intent.orgId, committed) → return true
 it.effect(
   "OP136: A Merge claim stays pending until its own attempt settles, keeping HQ's refusal code and reason",
