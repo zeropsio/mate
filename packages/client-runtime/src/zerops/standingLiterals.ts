@@ -9,6 +9,7 @@ import type {
   HqRun,
   RepoListEntry,
 } from "@t3tools/shared/hqChanges";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import type { HqMateWork, HqNavigationChange, HqNavigationMate } from "@t3tools/shared/hqStream";
 
@@ -36,6 +37,7 @@ const reviewMergeAndDrop = ["review", "merge", "drop"] as const;
 const mergeable = { kind: "mergeable" } as const;
 const firstVersion = { kind: "ready", note: "first version" } as const;
 const needsMateUpdate = { kind: "ready", note: "needs a Mate update" } as const;
+const recipeRepos = [changeRepoLiteral(RECIPE_REPO, "e".repeat(40))];
 
 export const cutoverPreviewBuild = {
   id: "preview-1",
@@ -167,6 +169,16 @@ export const standingLiterals = {
   mergeWaitsChecksReader: change({ kind: "merge-waits", reason: "checks" }, review, false),
   mergeWaitsReview: change({ kind: "merge-waits", reason: "review" }, reviewAndDrop, false),
   mergeWaitsBase: change({ kind: "merge-waits", reason: "base" }, reviewAndDrop, false),
+  // HQ holds only a recipe change for setup: its recipe repository's, with no Draft side.
+  mergeWaitsSetup: {
+    ...change({ kind: "merge-waits", reason: "setup", with: null }, reviewMergeAndDrop, false),
+    repos: recipeRepos,
+  },
+  mergeWaitsSetupWith: {
+    ...change({ kind: "merge-waits", reason: "setup", with: 12 }, reviewMergeAndDrop, false),
+    repos: recipeRepos,
+    next: { who: null, move: "wait-setup" },
+  },
   notMergedAuthor: change({ kind: "not-merged", reason: "refused" }, reviewAndDrop, true),
   notMergedRefusedMerger: change(
     { kind: "not-merged", reason: "refused" },

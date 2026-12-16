@@ -494,6 +494,8 @@ interface CellEvidence {
   readonly baseDropped?: boolean | undefined;
   /** The merged change a conflicting change clashes with (HQ's `standing.change.with`). */
   readonly clashWith?: number | undefined;
+  /** The open change whose merge brings the setup a change waits for (C6d: HQ's `with`). */
+  readonly setupWith?: number | undefined;
   readonly watcher?: boolean | undefined;
   readonly canMerge?: boolean | undefined;
   readonly canReconnect?: boolean | undefined;
@@ -669,6 +671,19 @@ export const WORK_CELLS = {
             ? "It builds on another work that must merge first."
             : `It builds on “${title}”, which must merge first.`,
         ),
+  // HQ merges it by itself once the setup it needs is in main; a merger may merge it before.
+  C6d: ({ setupWith, canMerge }) => {
+    const after = setupWith === undefined ? undefined : `#${String(setupWith)}`;
+    const now = canMerge === true ? " You can merge it now." : "";
+    return quiet(
+      after === undefined
+        ? "merges once the code it needs is merged"
+        : `merges once ${after} is merged`,
+      after === undefined
+        ? `It needs setup that isn’t in main yet, and merges by itself once that is merged.${now}`
+        : `It needs setup that ${after} brings, and merges by itself once ${after} is merged.${now}`,
+    );
+  },
   C7: ({ mate, reason }) =>
     reason === "diverged"
       ? failed(

@@ -551,9 +551,16 @@ export const HqAcceptedChangeStanding = Schema.Union([
     githubReview: Schema.optionalKey(HqGithubReview),
     requiredChecks: Schema.optionalKey(Schema.Array(HqRequiredCheck)),
   }),
+  // `setup`: HQ's landing of a change waits for setup it needs to reach `main`; a person with the
+  // right may still merge it, as a `mergeable` one.
   Schema.Struct({
     kind: Schema.Literal("merge-waits"),
-    reason: Schema.Literals(["checks", "review", "base"]),
+    reason: Schema.Literals(["checks", "review", "base", "setup"]),
+    /**
+     * On `setup`: the open change whose landing would let it land; `null` where no single open
+     * change carries that setup, HQ could not read the heads, or that change is no longer open.
+     */
+    with: Schema.optionalKey(Schema.NullOr(ChangeNumber)),
     githubReview: Schema.optionalKey(HqGithubReview),
     requiredChecks: Schema.optionalKey(Schema.Array(HqRequiredCheck)),
   }),
@@ -623,6 +630,8 @@ const HqChangeNext = Schema.Struct({
       "wait-mate",
       "wait-build",
       "wait-base",
+      // For the change `with` names, or a change carrying the setup it waits for, to land.
+      "wait-setup",
       "wait-checks",
       "wait-review",
       "wait-github",

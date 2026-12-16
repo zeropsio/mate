@@ -895,6 +895,18 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         writesWith(),
       );
     }
+    if (waiting === "setup") {
+      // HQ's own merge waits for the setup; a reader HQ lets merge may merge it before.
+      const setupWith = change?.kind === "merge-waits" ? (change.with ?? undefined) : undefined;
+      return cell(
+        "C6d",
+        {
+          canMerge: evidence?.may?.includes("merge") === true,
+          ...(setupWith === undefined ? {} : { setupWith }),
+        },
+        writesWith(write("merge")),
+      );
+    }
     if (change?.kind === "sending")
       return cell("C7", { reason: change.reason }, writesWith(write("ask-mate")));
     if (change?.kind === "not-merged") {

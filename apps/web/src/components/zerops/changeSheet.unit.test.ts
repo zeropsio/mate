@@ -63,6 +63,8 @@ it("MN520: Every HQ standing that once had its own phrase stands in one work cel
     mergeWaitsChecks: ["C6", "Waits for GitHub checks"],
     githubWaitReview: ["C6b", "Waits for a GitHub review"],
     mergeWaitsReview: ["C6b", "Waits for a GitHub review"],
+    mergeWaitsSetup: ["C6d", "Merges once the code it needs is merged"],
+    mergeWaitsSetupWith: ["C6d", "Merges once #12 is merged"],
     notMergedAuthor: ["C9", "Didn’t merge"],
     notMergedCheck: ["C9", "Didn’t merge"],
     notMergedNoRight: ["C9", "Didn’t merge"],

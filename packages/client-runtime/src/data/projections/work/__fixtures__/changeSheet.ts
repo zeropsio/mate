@@ -295,6 +295,8 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
     answer: B.mergeWaitsChecks,
   },
   { id: "B-merge-waits-review", answer: B.mergeWaitsReview },
+  { id: "B-merge-waits-setup", answer: B.mergeWaitsSetup },
+  { id: "B-merge-waits-setup-with", answer: B.mergeWaitsSetupWith },
   { id: "B-conflict", answer: B.conflictAuthor },
   { id: "B-conflict-waiting", answer: B.conflictWaiting },
   { id: "B-conflict-told", answer: B.conflictTold },
