@@ -46,7 +46,7 @@ export const makeHqPictureReads = (options: {
     const { store, signal } = options;
     const active = new Map<
       ScopeKey,
-      { readonly generation: number; readonly fiber: Fiber.Fiber<void>; readonly reviewId?: string }
+      { readonly generation: number; readonly fiber: Fiber.Fiber<void> }
     >();
     const observe = Effect.fnUntraced(function* (scopes: ReadonlyArray<ScopeKey>) {
       const wanted = new Set(
@@ -123,7 +123,6 @@ export const makeHqPictureReads = (options: {
               ? liveWorkId(options.orgId, owner)
               : changeReadId(options.orgId, owner)
             : pictureId({ orgId: options.orgId, link: link as HqPictureLink });
-        if (isReview && [...active.values()].some(({ reviewId }) => reviewId === id)) continue;
         yield* signal(scope, { kind: "attempt" });
         yield* signal(scope, { kind: "handshake" });
         const generation = streamOf(store.state(), scope).generation;
@@ -268,7 +267,7 @@ export const makeHqPictureReads = (options: {
           ),
         );
         const fiber = yield* Effect.forkScoped(read, { startImmediately: false });
-        active.set(scope, { generation, fiber, ...(isReview ? { reviewId: id } : {}) });
+        active.set(scope, { generation, fiber });
       }
       return wakeAt;
     });
