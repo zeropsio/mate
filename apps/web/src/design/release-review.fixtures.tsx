@@ -120,6 +120,24 @@ const RELEASE_ROWS = [
   },
 ];
 
+/** The sheet's words where HQ said main moved again, and where the group could not be read afresh. */
+const MOVED_AGAIN = "What goes out changed again while HQ reviewed it.";
+const GROUP_UNREAD = "Mate couldn't read afresh what goes out. Review again reads it again.";
+
+/** The change a merge on main added while the sheet was open: what goes out is read again. */
+const HEAD_MOVED_ROW = {
+  key: "c3",
+  title: "Pin the worker's code source for production",
+  change: { repository: "appdev", number: 56 },
+  mateProjectId: "p-juno",
+  mergedAt: minutesAgo(1),
+  stage: "on-stage" as const,
+  parts: ["worker"],
+  face: { tint: "sky" as const },
+  mate: "Juno",
+  sub: "Juno · merged 1 minute ago",
+};
+
 /** What a roll back to v0.1.55 takes off production: the two changes v0.1.57 put live. */
 const LEAVING: RollbackList = { state: "known", rows: RELEASE_ROWS, count: 2, atLeast: false };
 const NOTHING_BACK: RollbackList = { state: "known", rows: [], count: 0, atLeast: false };
@@ -699,6 +717,31 @@ const RELEASE_SHEETS = [
       over: {
         gate: { allowed: false, reason: "The production plan changed. Review it again." },
         servicePlanFailure: "The production plan changed. Review it again.",
+        onRetryServicePlan: noop,
+      },
+    },
+  },
+  {
+    id: "release-head-moved",
+    props: { over: { rows: [...RELEASE_ROWS, HEAD_MOVED_ROW], servicePlanPending: true } },
+  },
+  {
+    id: "release-moved-again",
+    props: {
+      over: {
+        rows: [...RELEASE_ROWS, HEAD_MOVED_ROW],
+        gate: { allowed: false, reason: MOVED_AGAIN },
+        servicePlanFailure: MOVED_AGAIN,
+        onRetryServicePlan: noop,
+      },
+    },
+  },
+  {
+    id: "release-group-unread",
+    props: {
+      over: {
+        gate: { allowed: false, reason: GROUP_UNREAD },
+        servicePlanFailure: GROUP_UNREAD,
         onRetryServicePlan: noop,
       },
     },

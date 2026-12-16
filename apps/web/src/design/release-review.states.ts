@@ -24,6 +24,19 @@ export default {
       label: "Release · the plan read for 20 s: later than usual, with Try again",
     },
     {
+      id: "release-head-moved",
+      label:
+        "Release · main moved under the review: the new head's changes, its review read afresh",
+    },
+    {
+      id: "release-moved-again",
+      label: "Release · main moved again while HQ reviewed it: plain words, with Review again",
+    },
+    {
+      id: "release-group-unread",
+      label: "Release · what goes out could not be read afresh: plain words, with Review again",
+    },
+    {
       id: "release-reading-unanswered",
       label: "Release · no plan after 45 s: the wait is over, with Try again",
     },
