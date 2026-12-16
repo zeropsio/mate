@@ -55,7 +55,7 @@ const changeAnswer =
     expect(decoded, name).toStrictEqual(expected(answer));
   };
 
-const acceptRoute = "POST /api/apps/:appId/changes/:repo/:n/accept";
+const acceptRoute = "POST /api/apps/:appId/changes/:n/accept";
 const press = { requestId: "change-press" };
 const versionPress = { ...press, ...VERSION_PIN };
 const accept = (api: ReturnType<typeof hqAnswering>) =>
@@ -84,7 +84,7 @@ it(
 it(
   "AD111: The recorded Stop receipt decodes in full with the identity and outcome of the stopped build",
   changeAnswer(
-    "POST /api/apps/:appId/changes/:repo/:n/stop",
+    "POST /api/apps/:appId/changes/:n/stop",
     200,
     "change.stop",
     (api) => api.stopPreviewBuild(CHANGE_LINK, { ...press, ...CHANGE_PRESSES.stop.pin }),
@@ -100,7 +100,7 @@ it(
 // witness: packages/shared/src/hqChanges.ts | Schema.Struct({ buildId: Schema.String }) → Schema.Struct({ buildId: Schema.String.check(Schema.isPattern(/^build-/u)) })
 it(
   "AD112: The recorded Rebuild receipt decodes in full with the new build identity HQ issued",
-  changeAnswer("POST /api/apps/:appId/changes/:repo/:n/rebuild", 202, "change.rebuild", (api) =>
+  changeAnswer("POST /api/apps/:appId/changes/:n/rebuild", 202, "change.rebuild", (api) =>
     api.rebuildVersion(CHANGE_LINK, versionPress),
   ),
 );
@@ -108,7 +108,7 @@ it(
 // witness: packages/shared/src/hqChanges.ts | const HqAsked = Schema.Struct({ userId: Schema.String, at: Instant }); → const HqAsked = Schema.Struct({ userId: Schema.String });
 it(
   "AD114: The recorded merge ask receipt decodes in full and keeps whom the author asked and when",
-  changeAnswer("POST /api/apps/:appId/changes/:repo/:n/merge-ask", 200, "change.merge-ask", (api) =>
+  changeAnswer("POST /api/apps/:appId/changes/:n/merge-ask", 200, "change.merge-ask", (api) =>
     api.askVersionMerge(CHANGE_LINK, { ...press, ...MERGE_RECIPIENT }),
   ),
 );
@@ -116,11 +116,8 @@ it(
 // witness: packages/shared/src/hqChanges.ts | Schema.Struct({ asked: Schema.Null }) → Schema.Struct({ asked: HqAsked })
 it(
   "AD115: The recorded Take back receipt decodes in full and explicitly clears the merge ask",
-  changeAnswer(
-    "DELETE /api/apps/:appId/changes/:repo/:n/merge-ask",
-    200,
-    "change.take-back",
-    (api) => api.takeBackVersionMergeAsk(CHANGE_LINK, versionPress),
+  changeAnswer("DELETE /api/apps/:appId/changes/:n/merge-ask", 200, "change.take-back", (api) =>
+    api.takeBackVersionMergeAsk(CHANGE_LINK, versionPress),
   ),
 );
 

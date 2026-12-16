@@ -1,19 +1,20 @@
 {
   "$provenance": {
     "producer": "mate-hq",
-    "schema": "GET /api/apps/:appId/changes/:repo/:n/metadata 200",
-    "target": "production HQ, the standing Mate-key fixture in mate-hq docs/operations/alfa.md",
+    "schema": "GET /api/apps/:appId/changes/:n/metadata 200",
+    "target": "alfa HQ, the standing Mate-key fixture in mate-hq docs/operations/alfa.md",
     "command": "GOTOOLCHAIN=local go run ./cmd/live --hq \u003corigin\u003e --owner-profile test-rw --record-mate-answers \u003cdir\u003e",
     "steps": [
       "Prepare the standing Mate-key fixture and sign in the author and eligible merger profiles as in mate-hq docs/operations/alfa.md, Standing fixtures.",
       "The recorder cuts a fresh review branch from current main, pushes a fixture commit with the standing key, and opens and describes the change at that head.",
+      "On its link, the fixture Mate reports a whole overview advertising identity.previews protocol 1 and a runs report of a dev copy of the change's branch; the author's app-detail delivery shows the Draft opening that copy.",
       "Separate author and colleague sessions read the Draft. The author receives a stale-revision refusal and the colleague receives a not-your-change refusal.",
-      "The author Accepts three times at the same revision. The fixture Mate reports a failed build, the author Stops the second build, and the fixture Mate reports the third build passed. The recorder reads version 1, the app-detail delivery and the empty GitHub checks.",
-      "A second fixture change, cut from the same main on its own branch, is Accepted by the author, reported passed by the fixture Mate and Merged by the colleague, so the recorded change reads mergeable with the main moved note.",
-      "The fixture Mate reports version 1 on its Preview. The author Rebuilds it on the moved main, asks the eligible colleague to merge, and takes back the ask. The colleague Merges and the author reads the settled change.",
+      "The author Accepts three times at the same revision. The fixture Mate reports a failed build, the author Stops the second build, the fixture Mate reports the change's preview running beside the dev copy and then the third build passed. The recorder reads version 1, the app-detail delivery, the empty GitHub checks and the author's first navigation delivery whose fixture project's Mate value carries the preview and the dev copy, each with the change.",
+      "A second fixture change, cut from the same main on its own branch, is Accepted by the author, reported passed by the fixture Mate and Merged by the colleague, so HQ rechecks the recorded change by itself: its app-detail delivery reads rebuilding naming the repository, and the fixture Mate reports that Rebuild failed.",
+      "The author Rebuilds version 1 on the moved main, asks the eligible colleague to merge, and takes back the ask. The colleague Merges and the author reads the settled change.",
       "The recorder removes the recovery request, ends both sessions and writes the complete set in the public form."
     ],
-    "recordedAt": "2026-12-08T19:33:02Z"
+    "recordedAt": "2026-12-16T14:31:20Z"
   },
   "value": {
     "change": {
@@ -33,17 +34,30 @@
         "who": "mergers",
         "move": "merge"
       },
+      "open": {
+        "slot": "preview",
+        "address": "v1",
+        "state": "running",
+        "runs": [
+          {
+            "repo": "v2",
+            "part": "v3",
+            "host": "v3",
+            "change": 1
+          }
+        ]
+      },
       "work": {
-        "key": "v1",
-        "title": "v2",
+        "key": "v4",
+        "title": "v5",
         "state": "checked",
         "stands": null,
         "ask": null,
-        "acceptedBy": "v3",
+        "acceptedBy": "v6",
         "mine": false,
         "holder": {
           "kind": "mate",
-          "id": "v4"
+          "id": "v7"
         },
         "busy": [],
         "failed": [],
@@ -51,93 +65,131 @@
           "production": true
         }
       },
-      "authorUserId": "v3",
+      "authorUserId": "v6",
       "acceptedVersion": {
         "number": 1,
-        "head": "81859259e803475493990edc98046de6e2eebf2d",
-        "title": "v2",
-        "acceptedAt": "v6",
-        "acceptedBy": "v3",
-        "text": "9ef916325a7f4ea4058341902949117d2a8254c8b3ff89cbb15ab6364492c069",
-        "main": "eb0f2b19be8ab18b84943a42e745105f0a18a435",
-        "builtTree": "442ce8ec1aeb38dc7529af861b76919a8cb3f95e",
-        "body": "v10",
-        "buildId": "v11",
-        "latestBuildId": "v11",
+        "repos": [
+          {
+            "repo": "v2",
+            "head": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a",
+            "main": "74f46112aac680815f27929f42f4b80f60eae5af",
+            "builtTree": "50f0d7a9acf4290dd52d55108488cb52200aa238",
+            "headRef": "v11",
+            "builtRef": "v12"
+          }
+        ],
+        "title": "v5",
+        "acceptedAt": "v13",
+        "acceptedBy": "v6",
+        "text": "856bc989c7b9708bf35ec43b8def720dad4409948608181f43fc9480b71e1c4d",
+        "body": "v15",
+        "buildId": "v16",
+        "latestBuildId": "v16",
         "snapshot": {
           "services": [],
-          "vaultDigest": "v12"
+          "vaultDigest": "v3"
         },
-        "headRef": "v13",
-        "builtRef": "v14"
+        "head": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a",
+        "main": "74f46112aac680815f27929f42f4b80f60eae5af",
+        "builtTree": "50f0d7a9acf4290dd52d55108488cb52200aa238",
+        "headRef": "v11",
+        "builtRef": "v12"
       },
       "versions": [
         {
           "number": 1,
-          "head": "81859259e803475493990edc98046de6e2eebf2d",
-          "title": "v2",
-          "acceptedAt": "v6",
-          "acceptedBy": "v3"
+          "heads": {
+            "v2": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a"
+          },
+          "title": "v5",
+          "acceptedAt": "v13",
+          "acceptedBy": "v6",
+          "head": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a"
         }
       ],
       "previewBuild": {
-        "id": "v11",
-        "repo": "v15",
+        "id": "v16",
         "number": 1,
-        "head": "81859259e803475493990edc98046de6e2eebf2d",
-        "main": "eb0f2b19be8ab18b84943a42e745105f0a18a435",
+        "repos": [
+          {
+            "repo": "v2",
+            "head": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a",
+            "main": "74f46112aac680815f27929f42f4b80f60eae5af"
+          }
+        ],
         "origin": "accept",
         "version": 1,
         "state": "passed",
         "steps": [
           {
-            "part": "v12",
+            "part": "v3",
             "phase": "build",
             "state": "started"
           }
         ],
         "parts": [
           {
-            "part": "v12",
-            "setup": "v12",
-            "stage": "v12",
+            "repo": "v2",
+            "part": "v3",
+            "setup": "v3",
+            "role": "changed",
+            "service": "v3",
+            "commit": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a",
+            "main": "74f46112aac680815f27929f42f4b80f60eae5af",
+            "address": "v1",
             "outcome": "ok",
-            "appVersionId": "v11"
+            "appVersionId": "v16"
           }
         ],
-        "at": "v16"
+        "at": "v17",
+        "repo": "v2",
+        "head": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a",
+        "main": "74f46112aac680815f27929f42f4b80f60eae5af"
       },
-      "appId": "v17",
-      "repo": "v15",
+      "appId": "v18",
       "number": 1,
-      "mateProjectId": "v4",
-      "branch": "v18",
-      "title": "v2",
-      "body": "v10",
+      "mateProjectId": "v7",
+      "branch": "v19",
+      "title": "v5",
+      "body": "v15",
       "state": "open",
-      "head": "81859259e803475493990edc98046de6e2eebf2d",
-      "mergedSha": null,
-      "landedHead": null,
-      "openedAt": "v19",
+      "openedAt": "v20",
       "mergedAt": null,
       "closedAt": null,
-      "updatedAt": "v6",
-      "mergeability": "clean",
-      "behind": false,
+      "updatedAt": "v13",
       "ready": true,
       "comments": 2,
       "without": [
         3
       ],
+      "repos": [
+        {
+          "repo": "v2",
+          "head": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a",
+          "mergedSha": null,
+          "landedHead": null,
+          "mergeability": "clean",
+          "behind": false,
+          "mergeRoute": {
+            "via": "hq"
+          }
+        }
+      ],
+      "repo": "v2",
+      "head": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a",
+      "mergedSha": null,
+      "landedHead": null,
+      "mergeability": "clean",
+      "behind": false,
       "mergeRoute": {
         "via": "hq"
       }
     },
     "review": {
-      "mergeBase": "eb0f2b19be8ab18b84943a42e745105f0a18a435",
+      "mergeBase": "74f46112aac680815f27929f42f4b80f60eae5af",
       "files": [
         {
-          "path": "v20",
+          "path": "v21",
           "status": "M",
           "added": 4,
           "deleted": 4,
@@ -148,10 +200,10 @@
       "conflictPaths": [],
       "commits": [
         {
-          "sha": "81859259e803475493990edc98046de6e2eebf2d",
-          "subject": "v2",
-          "authorName": "v21",
-          "at": "v22"
+          "sha": "d30b6844ba18cc1f0d64f05b2c8782d64ec8d35a",
+          "subject": "v5",
+          "authorName": "v22",
+          "at": "v23"
         }
       ],
       "commitsTruncated": false

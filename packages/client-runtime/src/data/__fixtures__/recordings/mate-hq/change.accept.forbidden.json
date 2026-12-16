@@ -1,19 +1,20 @@
 {
   "$provenance": {
     "producer": "mate-hq",
-    "schema": "POST /api/apps/:appId/changes/:repo/:n/accept 403",
-    "target": "production HQ, the standing Mate-key fixture in mate-hq docs/operations/alfa.md",
+    "schema": "POST /api/apps/:appId/changes/:n/accept 403",
+    "target": "alfa HQ, the standing Mate-key fixture in mate-hq docs/operations/alfa.md",
     "command": "GOTOOLCHAIN=local go run ./cmd/live --hq \u003corigin\u003e --owner-profile test-rw --record-mate-answers \u003cdir\u003e",
     "steps": [
       "Prepare the standing Mate-key fixture and sign in the author and eligible merger profiles as in mate-hq docs/operations/alfa.md, Standing fixtures.",
       "The recorder cuts a fresh review branch from current main, pushes a fixture commit with the standing key, and opens and describes the change at that head.",
+      "On its link, the fixture Mate reports a whole overview advertising identity.previews protocol 1 and a runs report of a dev copy of the change's branch; the author's app-detail delivery shows the Draft opening that copy.",
       "Separate author and colleague sessions read the Draft. The author receives a stale-revision refusal and the colleague receives a not-your-change refusal.",
-      "The author Accepts three times at the same revision. The fixture Mate reports a failed build, the author Stops the second build, and the fixture Mate reports the third build passed. The recorder reads version 1, the app-detail delivery and the empty GitHub checks.",
-      "A second fixture change, cut from the same main on its own branch, is Accepted by the author, reported passed by the fixture Mate and Merged by the colleague, so the recorded change reads mergeable with the main moved note.",
-      "The fixture Mate reports version 1 on its Preview. The author Rebuilds it on the moved main, asks the eligible colleague to merge, and takes back the ask. The colleague Merges and the author reads the settled change.",
+      "The author Accepts three times at the same revision. The fixture Mate reports a failed build, the author Stops the second build, the fixture Mate reports the change's preview running beside the dev copy and then the third build passed. The recorder reads version 1, the app-detail delivery, the empty GitHub checks and the author's first navigation delivery whose fixture project's Mate value carries the preview and the dev copy, each with the change.",
+      "A second fixture change, cut from the same main on its own branch, is Accepted by the author, reported passed by the fixture Mate and Merged by the colleague, so HQ rechecks the recorded change by itself: its app-detail delivery reads rebuilding naming the repository, and the fixture Mate reports that Rebuild failed.",
+      "The author Rebuilds version 1 on the moved main, asks the eligible colleague to merge, and takes back the ask. The colleague Merges and the author reads the settled change.",
       "The recorder removes the recovery request, ends both sessions and writes the complete set in the public form."
     ],
-    "recordedAt": "2026-12-08T19:33:02Z"
+    "recordedAt": "2026-12-16T14:31:20Z"
   },
   "value": {
     "code": "forbidden",
