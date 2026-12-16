@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { firstAddress } from "./addressFirst.ts";
+import { firstAddress, placeAddress } from "./addressFirst.ts";
 import { isOpen } from "../data/projections/place/addressAnswers.ts";
 import type { AddressPlace, Answers, AppAddress } from "./placeAddresses.ts";
 
@@ -68,7 +68,7 @@ it("ZV450: Opening Versions in a conversation prefers its Draft, then its Mate's
   ).toBe(production.host);
 });
 
-// witness: packages/client-runtime/src/zerops/addressFirst.ts | openAddresses.find((address) => address.place === "stage") ?? → openAddresses.find((address) => address.place === "production") ??
+// witness: packages/client-runtime/src/zerops/addressFirst.ts | placeAddress(list.filter((address) => address.place === "stage")) ?? → placeAddress(list.filter((address) => address.place === "production")) ??
 it("ZV451: Opening Versions for an application prefers offered Stage, then Production, then the first offered address in bar order.", () => {
   const from = { kind: "application" } as const;
   const production = address("sprig.example", "production", "unknown");
@@ -88,4 +88,17 @@ it("ZV452: Opening Versions selects no address when nothing is offered.", () => 
   const stopped = address("sprig.example", "production", "stopped");
   expect(firstAddress([empty, stopped], from)).toBeUndefined();
   expect(firstAddress([], from)).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/addressFirst.ts |   return list.find(({ open }) => open); →   return list.findLast(({ open }) => open);
+it("ZV-PLACE-ADDRESS: A place is named at its first open address in its project's order, the one Open site opens and a release's Live step names, never the part that opened last; breaks: the release sheet's Live step names one address and Open site another, or the name follows whichever part finished last", () => {
+  // In its order, as `applicationPlaces` lists it; api's not open yet, mailpit opened last.
+  const list = [
+    address("api-9000.fernwood.example", "production", "empty"),
+    address("app.fernwood.example", "production"),
+    address("mailpit.fernwood.example", "production"),
+  ];
+  const live = placeAddress(list);
+  expect(live?.host).toBe("app.fernwood.example");
+  expect(firstAddress(list, { kind: "application" })).toBe(live);
 });

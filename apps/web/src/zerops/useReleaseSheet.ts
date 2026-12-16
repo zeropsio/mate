@@ -638,7 +638,7 @@ export function useReleaseSheetData({
   // Production's Zerops project, where it is one: a Git destination has no addresses here.
   const productionProject =
     production?.target.kind === "zerops" ? production.target.projectId : undefined;
-  const productionAddresses = usePlaceAddresses(productionProject).open;
+  const productionAddresses = usePlaceAddresses(productionProject).addresses;
   // Its Where row follows HQ's deploys of it: released is said with them, never before.
   const followed = useDeployAnswerFollowing(useReviewDeploys(press)).answer;
   const {

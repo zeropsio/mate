@@ -43,6 +43,7 @@ import {
   type ReleaseVersionSuggestion,
   type ReviewPress,
 } from "@t3tools/client-runtime/zerops";
+import { placeAddress } from "@t3tools/client-runtime/zerops/addressFirst";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { ChevronRightIcon, CircleCheckIcon, GlobeIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
@@ -427,8 +428,10 @@ export interface ReleaseReviewViewProps {
   readonly production?:
     | {
         readonly at: string | undefined;
-        /** Production's doors (`placeDoors`): its first is where it is opened. */
-        readonly addresses: ReadonlyArray<Pick<GroupFlowAddress, "service" | "url" | "host">>;
+        /** Production's addresses in its order, each open or not: `placeAddress` names it. */
+        readonly addresses: ReadonlyArray<
+          Pick<GroupFlowAddress, "service" | "url" | "host"> & { readonly open: boolean }
+        >;
         readonly parts: ReadonlyArray<{
           readonly hostname: string;
           readonly version: string | undefined;
@@ -1161,7 +1164,11 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         (outcome.kind === "failed" ? outcome.problems : props.problems));
   const fix = releaseSheetFix(problems, model.verdict.fix);
 
-  const open = props.production?.addresses[0];
+  // Production's address as Open site names it (`placeAddress`): the first open one in its order,
+  // never the part that finished last. No source names the application's front door yet (HQ
+  // keeping the one the setup declares is its own seam change); until then this order guesses it.
+  const open =
+    props.production === undefined ? undefined : placeAddress(props.production.addresses);
   // HQ's steps once production's rollout is this release's; before, each is still to come.
   const steps =
     props.steps ?? (offered || outcome.kind === "releasing" ? RELEASE_STEPS_AHEAD : NO_STEPS);

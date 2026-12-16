@@ -11,6 +11,20 @@ export function addressAtUrl(list: ReadonlyArray<AppAddress>, url: string): AppA
   return addressAt(list, new URL(url).hostname);
 }
 
+/**
+ * The address a place of the application is named at and opened at: its first open one, in the
+ * order its project's addresses stand (`applicationPlaces`: own domains first, then a service named
+ * `web`, then by service and port). Open site and a release's Live step both name it. It is the
+ * first open one, so it can move while a release opens its parts one by one: no source says which
+ * part is the application's front door yet (HQ keeping the one the setup declares is its own seam
+ * change), and until one does, this order is the guess.
+ */
+export function placeAddress<A extends { readonly open: boolean }>(
+  list: ReadonlyArray<A>,
+): A | undefined {
+  return list.find(({ open }) => open);
+}
+
 export function firstAddress(
   list: ReadonlyArray<AppAddress>,
   from: VersionsFrom,
@@ -29,8 +43,8 @@ export function firstAddress(
   }
 
   return (
-    openAddresses.find((address) => address.place === "stage") ??
-    openAddresses.find((address) => address.place === "production") ??
+    placeAddress(list.filter((address) => address.place === "stage")) ??
+    placeAddress(list.filter((address) => address.place === "production")) ??
     openAddresses[0]
   );
 }
