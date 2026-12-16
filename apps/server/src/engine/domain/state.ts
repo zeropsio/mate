@@ -441,10 +441,11 @@ export interface ConversationState {
   readonly answering: Readonly<Record<string, OpenRequest>>;
   readonly wakes: Readonly<Record<string, ArmedWake>>;
   /**
-   * The Mate's finished background work whose result its agent has not taken yet: an agent that
-   * opens its own turns (Claude) hands each over in a turn of its own, one per turn.
+   * The Mate's finished background work whose result its agent has not taken yet, by the run
+   * whose turn started each, oldest first: an agent that opens its own turns (Claude) hands each
+   * over in a turn of its own, one per turn, and that turn joins the run of the one it takes.
    */
-  readonly reportsDue: number;
+  readonly reportsDue: ReadonlyArray<RunId>;
   readonly effects: Readonly<Record<string, EffectInFlight>>;
 }
 
@@ -489,7 +490,7 @@ export const initialState = (conversationId: ConversationId): ConversationState 
   requests: {},
   answering: {},
   wakes: {},
-  reportsDue: 0,
+  reportsDue: [],
   effects: {},
 });
 

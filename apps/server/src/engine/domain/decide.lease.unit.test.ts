@@ -144,15 +144,13 @@ const brief = (taskId: string): Command => ({
     },
   },
 });
-/** The agent started a turn of its own after `run` ended, reporting on its work. */
-const ownTurn = (run: number): Command =>
-  signal({
-    kind: "turn-started",
-    turn: "own" as TurnHandle,
-    origin: "self",
-    providerTurnId: "own-1",
-    reportsOn: r(run),
-  });
+/** The agent started a turn of its own after the run before it ended. */
+const ownTurn: Command = signal({
+  kind: "turn-started",
+  turn: "own" as TurnHandle,
+  origin: "self",
+  providerTurnId: "own-1",
+});
 
 // witness: apps/server/src/engine/domain/decide.lease.ts | const taskId = command.task === undefined ? (run?.taskId ?? null) : command.task; → const taskId = command.task === undefined ? null : command.task;
 it("ED154: Every lease the conversation's agent acquires binds the conversation beside the ones it holds, each with the task whose run acquired it — the taken brief of the run under way, or of the run the agent's own turn carries on — and none while no taken task's run is under way; a lease bound already binds nothing again; breaks: a lease the agent acquires for a second task is ignored and that task's change is never linked to it", () => {
@@ -164,7 +162,7 @@ it("ED154: Every lease the conversation's agent acquires binds the conversation 
     sent(1),
     bind(webpool4),
     ended(1),
-    ownTurn(1),
+    ownTurn,
     bind(webpool5),
     signal({
       kind: "turn-ended",

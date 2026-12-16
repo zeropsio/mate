@@ -54,7 +54,7 @@ export const turnDueWakeId = (b: StepBuilder) =>
  * `AGENT_TURN_DUE_MS` of now. A run on, or one waiting to go, is the conversation going on.
  */
 export const expectAgentTurn = (b: StepBuilder): void => {
-  if (b.state.reportsDue === 0) return;
+  if (b.state.reportsDue.length === 0) return;
   if (b.state.session === null || b.state.closing !== null) return;
   if (b.state.activeRunId !== null || b.state.queue.length > 0) return;
   b.emit({
@@ -126,7 +126,7 @@ export const endStaleTools = (b: StepBuilder): void => {
  * clears). The pump's drain holds for the same two (`SessionHost.updateBlockers`).
  */
 export const agentOwes = (state: ConversationState): boolean =>
-  workLives(state) || state.reportsDue > 0;
+  workLives(state) || state.reportsDue.length > 0;
 
 /**
  * What a live session lacks to run the conversation's next run, or null when it fits — the one

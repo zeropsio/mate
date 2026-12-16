@@ -13,17 +13,22 @@ import { misfit } from "./decide.sessions.ts";
 import { queueRun, markStarted } from "./decide.runs.ts";
 import { takenBrief } from "./decide.taskChange.ts";
 
-/** A turn the agent started on its own: a run that joins the run whose work it reports. */
 /**
- * The run a self turn joins (the bridge's word, else the latest that ran; none when that run was
- * stopped) and its principal.
+ * The run a turn the agent opened itself joins, and that run's principal: the steered run when the
+ * turn is a steer's own, else the run whose turn started the oldest finished work still due (the
+ * result the agent takes up first), else the latest that ran. It joins none when that run was
+ * stopped; with no run before it there is nobody to act for.
  */
 export const selfJoins = (
   b: StepBuilder,
-  reportsOn: RunId | null,
+  steered: RunId | undefined,
 ): { readonly joins: RunId | null; readonly principal: Principal } | undefined => {
-  const joins = reportsOn ?? b.state.endedRuns.at(-1) ?? b.state.latestRunId;
-  const joined = joins === null ? undefined : b.state.runs[joins];
+  const named = steered ?? b.state.reportsDue[0];
+  const latest = b.state.endedRuns.at(-1) ?? b.state.latestRunId;
+  // A run since forgotten (pruned with the oldest ended runs) gives way to the latest.
+  const joined =
+    (named === undefined ? undefined : b.state.runs[named]) ??
+    (latest === null ? undefined : b.state.runs[latest]);
   if (joined === undefined || joined.principal.kind === "engine") return undefined;
   // A run the person stopped stays stopped: a turn after it answers on a card of its own.
   const stopped = joined.end?.kind === "stopped";

@@ -99,8 +99,6 @@ export type ProviderSignal =
       /** `self`: the agent opened it with no message from the engine (Claude's background results). */
       readonly origin: "engine" | "self";
       readonly providerTurnId: string | null;
-      /** For a turn the agent started itself: the run whose work it reports, when the bridge knows. */
-      readonly reportsOn?: RunId | null;
       /** For a turn the agent started itself: the work whose end woke it, as the bridge saw it end. */
       readonly wokenBy?: ReadonlyArray<string>;
     }

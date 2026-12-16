@@ -23,7 +23,6 @@ import {
   type ItemBody,
   type RequestAsk,
   type RequestState,
-  type RunId,
   type SpiToolCallImage,
   type ThreadTokenUsageSnapshot,
   type TurnHandle,
@@ -147,8 +146,7 @@ export interface ToCore {
   };
 }
 
-/** Turns remembered for whom a self turn reports on; closed item keys remembered for repeats. */
-const KEPT_TURNS = 64;
+/** Closed item keys remembered for repeats. */
 const KEPT_CLOSED_KEYS = 512;
 /**
  * How long finished work waits for the turn its agent opens to take the result, once no turn is
@@ -211,12 +209,8 @@ const CLOSE_WORDS: Record<string, string> = {
 export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
   const items = new Map<string, ItemState>();
   const liveWork = new Set<string>();
-  /** Turns the engine sent, by handle: a self turn reports on the run whose work just ended. */
-  const engineTurns = new Map<string, true>();
   /** Items the record holds, with the state they closed in: a repeat of that end is not told. */
   const closedKeys = new Map<string, ItemStatus>();
-  const selfReports = new Map<string, RunId | null>();
-  let lastEndedWorkOrigin: string | null = null;
   /**
    * The agent's own work that ended between turns, in the order it ended: the next turn the agent
    * opens itself takes its results in (Claude hands what finished over at once), so that turn
@@ -237,12 +231,6 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
    */
   let lastContext: ThreadTokenUsageSnapshot | null | undefined;
   let markers = 0;
-
-  const reportsOn = (): RunId | null => {
-    if (lastEndedWorkOrigin === null) return null;
-    if (engineTurns.has(lastEndedWorkOrigin)) return lastEndedWorkOrigin as RunId;
-    return selfReports.get(lastEndedWorkOrigin) ?? null;
-  };
 
   const step = (
     signal: DriverSignal,
@@ -292,10 +280,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
         liveWork.clear();
         openTurns.clear();
         reportDue = null;
-        // Nothing of a closed session's work reaches a later turn: a turn the agent opens of its
-        // own schedule after it reports on no run (Milo's cron reply was filed under a helpers run
-        // the person had stopped four turns before, whose helpers' end was the last remembered).
-        lastEndedWorkOrigin = null;
+        // Nothing of a closed session's work woke a later turn.
         endedBetween.length = 0;
         if (!asked) signals.push({ kind: "session-exited", reason: words });
         break;
@@ -318,18 +303,13 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
           if (signal.origin === "self") reportDue.count -= 1;
           reportDue = reportDue.count > 0 ? { count: reportDue.count, since: null } : null;
         }
-        if (signal.origin === "engine") keep(engineTurns, signal.turn, true, KEPT_TURNS);
-        const reports = signal.origin === "self" ? reportsOn() : null;
-        if (signal.origin === "self") keep(selfReports, signal.turn, reports, KEPT_TURNS);
         const woken = endedBetween.splice(0);
         signals.push({
           kind: "turn-started",
           turn: signal.turn,
           origin: signal.origin,
           providerTurnId: options.nativeTurn?.(signal.turn) ?? null,
-          ...(signal.origin === "self"
-            ? { reportsOn: reports, ...(woken.length === 0 ? {} : { wokenBy: woken }) }
-            : {}),
+          ...(signal.origin === "self" && woken.length > 0 ? { wokenBy: woken } : {}),
         });
         break;
       }
@@ -479,7 +459,6 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
         if (LIVE_WORK.has(signal.status)) liveWork.add(signal.work);
         else {
           const ended = liveWork.delete(signal.work);
-          if (signal.origin !== "unknown") lastEndedWorkOrigin = signal.origin;
           if (ended && signal.helper === undefined && openTurns.size === 0)
             endedBetween.push(signal.work);
           // A helper's own work reports to its helper; the agent's own wakes the agent.
@@ -607,7 +586,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
     retained: () => ({
       items: items.size,
       text: [...items.values()].reduce((sum, item) => sum + item.text.size, 0),
-      turns: engineTurns.size + selfReports.size + lastActivity.size,
+      turns: lastActivity.size,
     }),
   };
 };

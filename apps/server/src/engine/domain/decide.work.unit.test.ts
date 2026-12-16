@@ -117,7 +117,7 @@ it("ED78: A helper finishing after its run keeps the conversation going until th
   ]);
 });
 
-// witness: apps/server/src/engine/domain/decide.sessions.ts | workLives(state) || state.reportsDue > 0; → workLives(state);
+// witness: apps/server/src/engine/domain/decide.sessions.ts | workLives(state) || state.reportsDue.length > 0; → workLives(state);
 it("ED-TOOLSREPORTS: Tools replaced under a self-turning agent close its session only once no finished result is still due", () => {
   const replaced: Command = { _tag: "ReplaceTools" };
   const steps = [
@@ -137,7 +137,7 @@ it("ED-TOOLSREPORTS: Tools replaced under a self-turning agent close its session
   expect(turnDue(state)).toHaveLength(1);
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts | ? { ...state, reportsDue: Math.max(0, state.reportsDue - 1) } → ? { ...state, reportsDue: 0 }
+// witness: apps/server/src/engine/domain/evolve.ts | ? { ...state, reportsDue: state.reportsDue.slice(1) } → ? { ...state, reportsDue: [] }
 it("ED79: Each turn the agent opens itself takes one finished result and the rest stay due, unless the turn reports several at once", () => {
   const both = [
     ...selfTurning,
@@ -167,7 +167,7 @@ it("ED79: Each turn the agent opens itself takes one finished result and the res
     expect(turnDue(play([...selfTurning, ...steps]).state)).toHaveLength(1);
     const { state, log } = play([...selfTurning, ...steps, signal({ kind: "agent-caught-up" })]);
     expect(turnDue(state)).toEqual([]);
-    expect(state.reportsDue).toBe(0);
+    expect(state.reportsDue).toEqual([]);
     expect(log.map((event) => event._tag)).toContain("ReportsTaken");
   }
 });

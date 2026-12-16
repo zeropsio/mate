@@ -237,7 +237,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       // A turn the agent opened itself took one finished result.
       const took =
         started?.trigger.kind === "wake" && started.trigger.cause === "self"
-          ? { ...state, reportsDue: Math.max(0, state.reportsDue - 1) }
+          ? { ...state, reportsDue: state.reportsDue.slice(1) }
           : state;
       const turned = event.turn === null ? took : withTurn(took, event.turn, event.runId);
       const running = withRun(turned, event.runId, (run) => ({
@@ -461,14 +461,12 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       );
       const item = touched.items[event.itemId];
       // The Mate's own work that finished (a helper's reports to its helper): its agent takes the
-      // result in a turn it opens itself, when it opens its own.
-      const reports =
+      // result in a turn it opens itself, when it opens its own, and that turn joins this run.
+      const reported =
         item?.by.kind === "mate" &&
         event.body.kind === "work" &&
         (event.body.status === "completed" || event.body.status === "failed") &&
-        state.session?.capabilities.selfTurns === true
-          ? 1
-          : 0;
+        state.session?.capabilities.selfTurns === true;
       return {
         ...touched,
         // A message it sent another Mate: waited on until its answer comes.
@@ -476,7 +474,10 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           ordinal: event.runId === null ? 0 : (touched.runs[event.runId]?.ordinal ?? 0),
           at: event.at,
         }),
-        reportsDue: touched.reportsDue + reports,
+        reportsDue:
+          reported && event.runId !== null
+            ? [...touched.reportsDue, event.runId]
+            : touched.reportsDue,
         items: without(touched.items, event.itemId),
         // Only an item with the driver's key is kept closed; every such item has a run.
         closedItems:
@@ -651,7 +652,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         ...state,
         session: state.session?.id === event.sessionId ? null : state.session,
         // Its agent is gone, and nothing it finished reaches a turn now.
-        reportsDue: state.session?.id === event.sessionId ? 0 : state.reportsDue,
+        reportsDue: state.session?.id === event.sessionId ? [] : state.reportsDue,
         closing: state.closing?.sessionId === event.sessionId ? null : state.closing,
         // A session replaced (a model switch, a setting, a rotation) hands its place to the next one.
         rotatingFrom:
@@ -824,13 +825,13 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         usageLimit: isUsageWake(wake?.kind) ? null : state.usageLimit,
         pausedUntil: isUsageWake(wake?.kind) ? null : state.pausedUntil,
         // The agent's own turn never came for what it finished: nothing waits for it now.
-        reportsDue: wake?.kind === "agent-turn-due" ? 0 : state.reportsDue,
+        reportsDue: wake?.kind === "agent-turn-due" ? [] : state.reportsDue,
       };
     }
     case "WakeCancelled":
       return { ...state, wakes: without(state.wakes, event.wakeId) };
     case "ReportsTaken":
-      return { ...state, reportsDue: 0 };
+      return { ...state, reportsDue: [] };
     case "HistoryImportStarted":
       return { ...state, nextRunOrdinal: Math.max(state.nextRunOrdinal, event.runs + 1) };
     // The earlier record is the projections' alone: the rules never act on it.
