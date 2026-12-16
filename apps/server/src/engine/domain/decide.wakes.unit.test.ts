@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import type { Command } from "./command.ts";
 import { WATCHDOG_SILENCE_MS } from "./decide.runs.ts";
+import { runAbout } from "./state.ts";
 import {
   T,
   T0,
@@ -160,4 +161,24 @@ it("ED-MERGEDWAKE: A merged Draft's wake that fires while a run works queues its
   expect(busy.state.activeRunId).toBe(r(1));
   const archived = play([armed, { _tag: "Archive" }, fired("draft-merged", "12", T0)]);
   expect(Object.keys(archived.state.runs)).toHaveLength(0);
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts |         wokeAbout: event.about === undefined ? [] : [event.about], →         wokeAbout: [],
+it("ED-WAKEABOUT: A merged Draft's wake names its Draft: the run it starts works on that Draft, in its application, also once the wake was armed again as main's previews settled; breaks: the turn woken after a merge names no Draft on its head, though it is about exactly that Draft", () => {
+  const about = { appId: "app-a", number: 12 };
+  const armed: Command = {
+    _tag: "ArmWake",
+    kind: "draft-merged",
+    key: "app-a/12",
+    dueAt: T0 + 30 * MINUTE,
+    text: "bound",
+    about,
+  };
+  const settledNow: Command = { ...armed, dueAt: T0 + MINUTE, text: "runs", rearm: true };
+  const woken = play([
+    armed,
+    { command: settledNow, at: T0 + MINUTE },
+    fired("draft-merged", "app-a/12", T0 + MINUTE),
+  ]);
+  expect(Object.values(woken.state.runs).map(runAbout)).toEqual([[about]]);
 });

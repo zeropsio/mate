@@ -129,6 +129,8 @@ export interface RunRecord {
    * when it joins only as the latest that ran (`RunQueued.joinsLatest`).
    */
   readonly joinedAbout: ReadonlyArray<RunDraft>;
+  /** The Draft the wake that queued it names (`RunQueued.about`): a merged Draft's wake. */
+  readonly wokeAbout: ReadonlyArray<RunDraft>;
   /**
    * What the run whose turn it started in was about, as it stood then: the turn a steer into
    * another run opened, filed under that run (`TurnFiled`), which its message then went into
@@ -172,15 +174,15 @@ export interface FoldedMessage {
 
 /**
  * The Drafts a run works on (`Run.about`): what the run it joins works on, whatever kind of run that
- * is (a compaction, a withdrawn one), then those its own messages name, then what the run whose
- * filed turn its message went into was about.
+ * is (a compaction, a withdrawn one), then the one the wake that queued it names, then those its
+ * own messages name, then what the run whose filed turn its message went into was about.
  */
 export const runAbout = (
-  run: Pick<RunRecord, "aimed" | "joinedAbout" | "takenAbout">,
+  run: Pick<RunRecord, "aimed" | "joinedAbout" | "wokeAbout" | "takenAbout">,
 ): ReadonlyArray<RunDraft> =>
   withAbout(
     withAbout(
-      run.joinedAbout,
+      withAbout(run.joinedAbout, run.wokeAbout),
       run.aimed.map((message) => message.draft),
     ),
     run.takenAbout,
@@ -383,6 +385,8 @@ export interface ArmedWake {
   readonly principal: Principal;
   readonly joins: RunId | null;
   readonly text: string | null;
+  /** The Draft the run it starts works on (`WakeArmed.about`). */
+  readonly about?: RunDraft;
   /** Sequence of its `WakeArmed`: a person message after it is newer work. */
   readonly armedSeq: number;
 }

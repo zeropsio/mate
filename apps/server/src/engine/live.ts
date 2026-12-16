@@ -228,6 +228,7 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
             ...(request.dueAt === undefined ? {} : { dueAt: request.dueAt }),
             ...(request.cron === undefined ? {} : { cron: request.cron }),
             ...(request.joins === undefined ? {} : { joins: request.joins }),
+            ...(request.about === undefined ? {} : { about: request.about }),
             ...(request.rearm === true ? { rearm: true } : {}),
           },
         })

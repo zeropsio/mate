@@ -16,7 +16,9 @@ import { tallyItem } from "./runTally.ts";
 const json = (value: unknown): string | null => (value === null ? null : JSON.stringify(value));
 
 /** What a run is known to work on as its record keeps it (`Run.about`); none known: none kept. */
-const aboutJson = (run: Pick<RunRecord, "aimed" | "joinedAbout" | "takenAbout">): string | null => {
+const aboutJson = (
+  run: Pick<RunRecord, "aimed" | "joinedAbout" | "wokeAbout" | "takenAbout">,
+): string | null => {
   const about = runAbout(run);
   return about.length === 0 ? null : JSON.stringify(about);
 };

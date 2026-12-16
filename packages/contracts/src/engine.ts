@@ -399,8 +399,9 @@ export const sameRunDraft = (
 ): boolean => left.appId === right.appId && left.number === right.number;
 
 /**
- * The Drafts a run is known to work on, each once, from exactly three sources: what the
- * run it joins (`joins`) worked on as this one was queued, whatever that run is; each of its own
+ * The Drafts a run is known to work on, each once, from exactly four sources: what the
+ * run it joins (`joins`) worked on as this one was queued, whatever that run is; the Draft the
+ * wake that queued it names (`WakeArmed.about`: a merged Draft's wake); each of its own
  * messages the agent took that names a Draft, its opening one and each steered into it: aimed at it
  * (from its card, a fix asked from a card or a refusal, a retry of a run that named it) or a notice
  * about it, never a message folded into another; and, when its message went into a turn filed
@@ -1529,6 +1530,8 @@ export const RunQueued = event("RunQueued", {
    * (`RunAbout`). Absent: it goes on with what it joins.
    */
   joinsLatest: Schema.optionalKey(Schema.Literal(true)),
+  /** The Draft the wake that queued it names (`WakeArmed.about`); absent: none. */
+  about: Schema.optionalKey(RunDraft),
 });
 export const RunAdmitted = event("RunAdmitted", { runId: RunId });
 export const RunSending = event("RunSending", {
@@ -1883,6 +1886,11 @@ export const WakeArmed = event("WakeArmed", {
   principal: Principal,
   joins: Schema.NullOr(RunId),
   text: Schema.NullOr(Schema.String),
+  /**
+   * The Draft the run it starts works on, which its arming knew (a merged Draft's wake: that
+   * Draft); absent: none, or what the run it `joins` works on.
+   */
+  about: Schema.optionalKey(RunDraft),
 });
 export const WakeFired = event("WakeFired", { wakeId: WakeId, dueAt: Millis });
 export const WakeCancelled = event("WakeCancelled", { wakeId: WakeId, reason: Schema.String });

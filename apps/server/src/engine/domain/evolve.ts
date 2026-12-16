@@ -201,6 +201,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           state.runs[event.joins] === undefined
             ? []
             : runAbout(state.runs[event.joins]!),
+        wokeAbout: event.about === undefined ? [] : [event.about],
         folded: [],
         interactionMode: event.interactionMode ?? "default",
         ...(event.locale === undefined ? {} : { locale: event.locale }),
@@ -872,6 +873,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
             principal: event.principal,
             joins: event.joins,
             text: event.text,
+            ...(event.about === undefined ? {} : { about: event.about }),
             armedSeq: event.seq,
           },
         },

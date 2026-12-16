@@ -47,6 +47,7 @@ import type {
   TurnEndSource,
   TurnHandle,
   WakeId,
+  RunDraft,
 } from "@t3tools/contracts";
 
 export type FailureClass =
@@ -437,6 +438,8 @@ export type Command =
       readonly cron?: string | null;
       readonly text?: string | null;
       readonly joins?: RunId | null;
+      /** The Draft the run it starts works on (`WakeArmed.about`). */
+      readonly about?: RunDraft;
       /** Arms again only a wake still armed: one that fired or was cancelled since is refused. */
       readonly rearm?: true;
     }

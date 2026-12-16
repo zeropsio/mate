@@ -2,7 +2,7 @@ import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { ConversationId, type Principal } from "@t3tools/contracts";
+import { ConversationId, type Principal, type RunDraft } from "@t3tools/contracts";
 import type { HqRun, MateChange } from "@t3tools/shared/hqChanges";
 import type { HqMateState } from "@t3tools/shared/mateLink";
 
@@ -87,6 +87,7 @@ const engineOf = (
     readonly dueAt: number;
     readonly text: string;
     readonly principal: Principal;
+    readonly about: RunDraft;
   }> = [];
   return {
     wakes,
@@ -103,6 +104,7 @@ const engineOf = (
         readonly dueAt?: number;
         readonly text: string;
         readonly principal: Principal;
+        readonly about: RunDraft;
         readonly rearm?: true;
       }) =>
         Effect.suspend(() => {
@@ -123,6 +125,7 @@ const engineOf = (
             dueAt,
             text: request.text,
             principal: request.principal,
+            about: request.about,
           });
           return Effect.succeed({});
         }),
@@ -221,6 +224,31 @@ it.effect(
         [
           { dueAt: MAIN_PREVIEW_BOUND_MS, text: boundNote(draft) },
           { dueAt: 0, text: settledNote(draft, { kind: "runs", hosts: ["apistage"] }) },
+        ],
+      );
+    }),
+);
+
+// witness: apps/server/src/zerops/draftMerged.ts |             about: { appId: state.appId, number }, →             about: { appId: state.appId, number: number + 1 },
+it.effect(
+  "RH-MERGEDABOUT: A merged Draft's wake names that Draft, its application and number, when it is armed at its bound and when main's previews move it to now, so the run it starts is about the Draft; breaks: the turn woken after a merge names no Draft on its head",
+  () =>
+    Effect.gen(function* () {
+      const fake = engineOf([handed(lead, 12)]);
+      let runs: ReadonlyArray<HqRun> = [main("apistage", sha("b"), "running")];
+      const observer = yield* makeDraftMerged({
+        engine: fake.engine,
+        state: Effect.succeed(stateOf([change(12, sha("c"))])),
+        runs: Effect.sync(() => runs),
+      });
+      assert.isTrue(yield* observer.merged(12));
+      runs = [main("apistage", sha("c"), "running")];
+      yield* observer.runsChanged;
+      assert.deepStrictEqual(
+        fake.armings.map(({ about }) => about),
+        [
+          { appId: "app", number: 12 },
+          { appId: "app", number: 12 },
         ],
       );
     }),

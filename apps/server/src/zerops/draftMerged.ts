@@ -23,7 +23,7 @@ import { shownCallInput, isHandoverCall } from "@t3tools/shared/changeHandover";
 import { changeOfZcpAnswer, type HqRun } from "@t3tools/shared/hqChanges";
 import type { HqMateState } from "@t3tools/shared/mateLink";
 
-import type { ConversationId, Principal } from "@t3tools/contracts";
+import type { ConversationId, Principal, RunDraft } from "@t3tools/contracts";
 
 import {
   MAIN_PREVIEW_BOUND_MS,
@@ -61,6 +61,8 @@ export interface DraftMergedEngine {
     readonly principal: Principal;
     readonly text: string;
     readonly dueAt: number;
+    /** The merged Draft: the run the wake starts works on it (`WakeArmed.about`). */
+    readonly about: RunDraft;
     readonly rearm?: true;
   }) => Effect.Effect<unknown, EngineFailure>;
   readonly wakesOf: (kind: typeof KIND) => Effect.Effect<
@@ -200,6 +202,7 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
             principal: handing.principal,
             text: note ?? boundNote(draft),
             dueAt: note === undefined ? now + MAIN_PREVIEW_BOUND_MS : now,
+            about: { appId: state.appId, number },
           });
           known.set(key, note === undefined ? { draft, heads } : { draft, heads, settled: true });
         }),
@@ -271,6 +274,7 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
                 principal: wake.principal,
                 text: note,
                 dueAt: yield* Clock.currentTimeMillis,
+                about: of,
                 rearm: true,
               })
               .pipe(Effect.ignore);
