@@ -327,6 +327,13 @@ export const PROCESS_STEP_WORDS = {
   fix: "Fix",
   /** HQ itself, where it merges a setup change by itself. */
   hq: "HQ",
+  /** HQ's merge of a setup change waiting for the setup it builds on: the change bringing it. */
+  setupFirst: (number: number | undefined) =>
+    number === undefined
+      ? "Lands once the code it needs is merged"
+      : `Lands once #${String(number)} is merged`,
+  /** A setup change HQ lets nobody merge. */
+  noMerger: "Nobody here may merge it",
   release: "Release",
   /** The pressed Release, done: it started the release, whose deploys may still run under it. */
   released: "Release started",
@@ -524,6 +531,8 @@ interface CellEvidence {
   readonly setupWith?: number | undefined;
   readonly watcher?: boolean | undefined;
   readonly canMerge?: boolean | undefined;
+  /** HQ offers the reader Drop on it (S6). */
+  readonly canDrop?: boolean | undefined;
   readonly canReconnect?: boolean | undefined;
   /** What frees a change GitHub holds (C13), by what GitHub last told of its repository. */
   readonly move?: "reconnect" | "disconnect" | "unarchive" | undefined;
@@ -789,7 +798,9 @@ export const WORK_CELLS = {
   /**
    * A setup change, open (never a Draft: no Accept, no Preview check), by HQ's next move: nothing
    * asked yet; HQ merging it by itself; its Mate fixing what HQ can't merge; a person's Merge, the
-   * reader's or someone else's. Merged. Where it goes once merged depends on the application's
+   * reader's or someone else's; one HQ can't land and its Mate won't repair (gone, or never told),
+   * the person HQ asks to review it, offered Merge and Drop as HQ offers them; nobody HQ lets merge it,
+   * with Drop where HQ offers it. Merged. Where it goes once merged depends on the application's
    * Production (`setupMergedWhere`), which only its card and its project's rows read.
    */
   S0: () => quiet("not merged yet", "Its setup files aren’t in main yet."),
@@ -807,6 +818,32 @@ export const WORK_CELLS = {
       "HQ doesn’t merge this one by itself: someone who may merge it does.",
     ),
   S5: () => quiet("merged", "Merged. Its setup files are in main."),
+  /** HQ can't land it and asks the reader to review it: their Merge and Drop as HQ offers them. */
+  S6: ({ canMerge, canDrop }) =>
+    quiet(
+      "asks you to review it",
+      canMerge === true && canDrop === true
+        ? "HQ can’t land it as it is. Review it: merge it, or drop it."
+        : canMerge === true
+          ? "HQ can’t land it as it is. Review it, and merge it if it’s right."
+          : canDrop === true
+            ? "HQ can’t land it as it is. Review it, and drop it if it’s no longer needed."
+            : "HQ can’t land it as it is. Review it.",
+    ),
+  /** HQ can't land it and asks someone else to review it. */
+  S7: ({ actor }) =>
+    quiet(
+      actor === undefined ? "waits for a merger" : `waits for ${actor}`,
+      "HQ can’t land it as it is: someone who may merge it reviews it.",
+    ),
+  /** HQ can't land it, its Mate won't repair it and HQ lets nobody merge it: Drop where HQ offers it. */
+  S8: ({ canDrop }) =>
+    quiet(
+      "nobody may merge it",
+      canDrop === true
+        ? "Nobody here may merge it. Drop it if it’s no longer needed."
+        : "Nobody here may merge it.",
+    ),
   M1: ({ stage }) => running(stage?.word ?? "going to Stage", "Merged. Stage is building it."),
   M1g: ({ stage }) =>
     stage?.tone === "busy"

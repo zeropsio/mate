@@ -971,7 +971,9 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
   /**
    * An open setup change, by HQ's next move: HQ merging it by itself (`wait-core`), its Mate
    * repairing what HQ can't merge (`merge-main`, `describe`), its merge waiting for the setup it
-   * builds on (`merge-waits` for `setup`), or a person's Merge. HQ tells its
+   * builds on (`merge-waits` for `setup`), the person HQ asks to review what it can't land and its Mate
+   * won't repair, gone or never told (`review`), or a person's Merge; no move at all (`null`), when
+   * HQ lets nobody merge what its Mate won't repair. HQ tells its
    * Mate by itself, so a clash its Mate is named for is being brought in. Never a Draft: no Accept,
    * no Preview check, whatever its standing.
    */
@@ -979,6 +981,22 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     const next = evidence?.next;
     const mateRepairs = next?.who === "mate";
     if (change?.kind === "merging") return cell("C11");
+    // HQ can't land it and its Mate won't repair it: HQ asks its owner, or its mergers, to review it.
+    if (next?.move === "review") {
+      const merge = write("merge");
+      const drop = write("drop");
+      // HQ names each person it asks: its Mate's owner, or every eligible merger.
+      const people = Array.isArray(next.who) ? next.who : [];
+      const named = people.length === 1 ? people[0] : undefined;
+      if (ask === "review" || (reader.userId !== undefined && people.includes(reader.userId)))
+        return cell(
+          "S6",
+          { canMerge: merge !== undefined, canDrop: drop !== undefined },
+          writesWith(merge ?? drop, merge === undefined ? undefined : drop),
+        );
+      const actor = row.askedOfName ?? (named === undefined ? undefined : reader.person(named));
+      return cell("S7", { actor }, writesWith());
+    }
     if (change?.kind === "conflict" || next?.move === "merge-main") return clash(mateRepairs);
     if (mateRepairs) return cell("S2", {}, writesWith());
     if (next?.move === "wait-core") return cell("S1", {}, writesWith());
@@ -995,14 +1013,19 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       );
     }
     if (change?.kind === "not-merged") return checked();
-    // HQ offers the reader Merge, or asks it of them.
     const merge = write("merge");
+    // HQ offers the reader Merge, or asks it of them.
     if (ask === "merge" || merge !== undefined || evidence?.may?.includes("merge") === true)
       return cell("S3", {}, writesWith(merge));
     if (next?.move === "merge") {
       const named = Array.isArray(next.who) && next.who.length === 1 ? next.who[0] : undefined;
       const actor = row.askedOfName ?? (named === undefined ? undefined : reader.person(named));
       return cell("S4", { actor }, writesWith());
+    }
+    // HQ answered no next move: its Mate won't repair it and HQ lets nobody merge it.
+    if (next === null) {
+      const drop = write("drop");
+      return cell("S8", { canDrop: drop !== undefined }, writesWith(drop));
     }
     return cell("S0", {}, writesWith());
   }

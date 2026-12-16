@@ -128,18 +128,21 @@ function setupCard(rows: ReadonlyArray<HqNavigationChange>, details: ReadonlyArr
   if (process == null) return null;
   const ada = { person: { id: "ada", name: "Ada" }, now: 0, clock: reader.clock };
   const card = changeCard(process, ada, { number: 9, app: "Shop", production: true });
+  const steps = processSteps(process, ada).steps;
+  const last = steps.at(-1);
   return {
     stop: cardStanding(process).stopName,
-    steps: processSteps(process, ada).steps.map(
-      (step) => `${step.key}:${step.kind === "step" ? step.mark : "you"}`,
-    ),
+    steps: steps.map((step) => `${step.key}:${step.kind === "step" ? step.mark : "you"}`),
     presses: card.presses.map(({ act }) => act),
     tiles: card.sites !== undefined,
+    // The last step's actor and remark, where it names them.
+    ...(last?.kind === "step" && last.actor?.kind === "role" ? { by: last.actor.name } : {}),
+    ...(last?.kind === "step" && last.remark !== undefined ? { remark: last.remark } : {}),
   };
 }
 
 // witness: packages/client-runtime/src/zerops/work/changeWork.ts |     setup: isRecipeChange({ repos: change.repos ?? [] }), →     setup: false,
-it("CS-SETUPCARD: A setup change a turn left keeps one card in its conversation through every moment HQ gives it, never as a Draft: HQ merging it by itself, its Mate repairing it, the reader's Merge only where HQ asks them, then merged; breaks: a setup change the Mate opened and described has no card, or its card offers Accept, an Accepted step, a Preview check or a Preview that never builds", () => {
+it("CS-SETUPCARD: A setup change a turn left keeps one card in its conversation through every moment HQ gives it, never as a Draft: HQ merging it by itself, HQ's merge waiting for the change that brings the setup it builds on with Merge exactly where HQ offers it, its Mate repairing it, the reader's Merge only where HQ asks them, the review HQ asks of what it can't land, its Mate gone or placed but never told, of the reader by name or among every eligible merger HQ names, or of another person, with Merge and Drop exactly where HQ offers the reader them, or HQ letting nobody merge it, which it says, with Drop exactly where HQ offers it, then merged; breaks: a setup change the Mate opened and described has no card, its card offers Accept, an Accepted step, a Preview check or a Preview that never builds, or a setup wait's Merge names nobody and stands where HQ offers no Merge, or a review asked of several mergers, or of another person, offers no Drop HQ offers, or one HQ lets nobody merge says nothing of it or offers no Drop HQ offers", () => {
   const open = (
     state: "making" | "checked",
     answer: Pick<HqNavigationChange, "standing" | "may" | "asks" | "next">,
@@ -149,6 +152,10 @@ it("CS-SETUPCARD: A setup change a turn left keeps one card in its conversation 
   };
   const plain = { draft: null, change: null };
   const mergeable = { draft: null, change: { kind: "mergeable" as const } };
+  const waitsSetup = {
+    draft: null,
+    change: { kind: "merge-waits" as const, reason: "setup" as const, with: 12 },
+  };
   const listed = setupChange("checked", { standing: mergeable, may: ["review"], asks: false });
   const merged: HqChange = {
     ...changeDetailLiteral(listed),
@@ -205,24 +212,153 @@ it("CS-SETUPCARD: A setup change a turn left keeps one card in its conversation 
       asks: false,
       next: { who: "mergers", move: "merge" },
     }),
+    open("checked", {
+      standing: waitsSetup,
+      may: ["review", "drop"],
+      asks: false,
+      next: { who: null, move: "wait-setup" },
+    }),
+    open("checked", {
+      standing: waitsSetup,
+      may: ["review", "merge", "drop"],
+      asks: false,
+      next: { who: null, move: "wait-setup" },
+    }),
+    open("checked", {
+      standing: mergeable,
+      may: ["review", "merge", "drop"],
+      asks: true,
+      next: { who: ["ada"], move: "review" },
+    }),
+    // Its Mate is placed but never told: HQ asks the same review, with Drop alone where it can't merge.
+    open("making", {
+      standing: plain,
+      may: ["review", "drop"],
+      asks: true,
+      next: { who: ["ada"], move: "review" },
+    }),
+    open("checked", {
+      standing: mergeable,
+      may: ["review"],
+      asks: true,
+      next: { who: ["ada"], move: "review" },
+    }),
+    // Its Mate is gone with no owner to ask: HQ names every eligible merger, the reader among them.
+    open("checked", {
+      standing: mergeable,
+      may: ["review", "merge", "drop"],
+      asks: false,
+      next: { who: ["bo", "ada"], move: "review" },
+    }),
+    open("making", {
+      standing: plain,
+      may: ["review", "drop"],
+      asks: false,
+      next: { who: ["bo", "ada"], move: "review" },
+    }),
+    // HQ asks another merger, its Mate's owner: the reader keeps what HQ offers them.
+    open("checked", {
+      standing: mergeable,
+      may: ["review", "merge", "drop"],
+      asks: false,
+      next: { who: ["bo"], move: "review" },
+    }),
+    // Its Mate won't repair it and HQ lets nobody merge it: no move, and Drop only where HQ offers it.
+    open("checked", { standing: mergeable, may: ["review", "drop"], asks: false, next: null }),
+    open("checked", { standing: mergeable, may: ["review"], asks: false, next: null }),
     setupCard([], [merged]),
   ]).toEqual([
-    { stop: "In progress", steps: ["build:done", "merge:running"], presses: [], tiles: false },
+    {
+      stop: "In progress",
+      steps: ["build:done", "merge:running"],
+      presses: [],
+      tiles: false,
+      by: "HQ",
+    },
     {
       stop: "In progress",
       steps: ["build:done", "fix:running", "merge:waiting"],
       presses: [],
       tiles: false,
+      by: "HQ",
     },
     {
       stop: "In review",
       steps: ["build:done", "fix:running", "merge:waiting"],
       presses: [],
       tiles: false,
+      by: "HQ",
     },
-    { stop: "In review", steps: ["build:done", "merge:running"], presses: [], tiles: false },
+    {
+      stop: "In review",
+      steps: ["build:done", "merge:running"],
+      presses: [],
+      tiles: false,
+      by: "HQ",
+    },
     { stop: "In review", steps: ["build:done", "merge:you"], presses: ["merge"], tiles: false },
     { stop: "In review", steps: ["build:done", "merge:waiting"], presses: [], tiles: false },
+    {
+      stop: "In review",
+      steps: ["build:done", "merge:waiting"],
+      presses: [],
+      tiles: false,
+      by: "HQ",
+      remark: "Lands once #12 is merged",
+    },
+    {
+      stop: "In review",
+      steps: ["build:done", "merge:waiting"],
+      presses: ["merge"],
+      tiles: false,
+      by: "HQ",
+      remark: "Lands once #12 is merged",
+    },
+    {
+      stop: "In review",
+      steps: ["build:done", "merge:you"],
+      presses: ["merge", "drop"],
+      tiles: false,
+    },
+    {
+      stop: "In progress",
+      steps: ["build:done", "merge:waiting"],
+      presses: ["drop"],
+      tiles: false,
+    },
+    { stop: "In review", steps: ["build:done", "merge:waiting"], presses: [], tiles: false },
+    {
+      stop: "In review",
+      steps: ["build:done", "merge:you"],
+      presses: ["merge", "drop"],
+      tiles: false,
+    },
+    {
+      stop: "In progress",
+      steps: ["build:done", "merge:waiting"],
+      presses: ["drop"],
+      tiles: false,
+    },
+    {
+      stop: "In review",
+      steps: ["build:done", "merge:you"],
+      presses: ["merge", "drop"],
+      tiles: false,
+    },
+    {
+      stop: "In review",
+      steps: ["build:done", "merge:waiting"],
+      presses: ["drop"],
+      tiles: false,
+      remark: "Nobody here may merge it",
+    },
+    {
+      stop: "In review",
+      steps: ["build:done", "merge:waiting"],
+      presses: [],
+      tiles: false,
+      remark: "Nobody here may merge it",
+    },
     { stop: "Merged", steps: ["in-main:done", "stage-build:done"], presses: [], tiles: false },
   ]);
 });

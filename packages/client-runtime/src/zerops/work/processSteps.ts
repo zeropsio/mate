@@ -276,11 +276,19 @@ type WorkMoment =
       readonly at: "setup";
       readonly step: ProcessWorkStep;
       readonly tookMs?: number | undefined;
-      /** Who takes it into main now: HQ itself, its Mate repairing it first, a merger, nobody asked. */
-      readonly by: "hq" | "mate" | "merger" | "nobody";
+      /**
+       * Who takes it into main now: HQ itself, HQ once the setup it builds on is in main, its Mate
+       * repairing it first, a merger, the people HQ asks to review what it can't land, nobody HQ lets
+       * merge it, nobody asked.
+       */
+      readonly by: "hq" | "setup" | "mate" | "merger" | "review" | "no-merger" | "nobody";
+      /** The open change whose merge brings the setup it waits for (`by: "setup"`), where HQ names one. */
+      readonly setupWith?: number | undefined;
       readonly merger: ProcessWho;
       /** HQ offers the reader Merge on it. */
       readonly mayMerge?: true | undefined;
+      /** HQ offers the reader Drop on it: the review step offers it beside Merge. */
+      readonly mayDrop?: true | undefined;
       /** What Merge does here, where HQ's delivery says more than the plain words. */
       readonly mergeSays?: string | undefined;
       /** Its merge is under way before main holds it: Merge runs in place. */
@@ -1218,18 +1226,26 @@ function mergerStep(
   if (work.merger.kind === "role") return step("merge", "waiting", merge.label, order);
   return whoseStep("merge", merge.label, work.merger, work.mate, reader, {
     ...order,
-    presses:
-      work.mayMerge === true
-        ? [
-            {
-              act: "merge",
-              label: merge.label,
-              tip: work.mergeSays ?? merge.sentence,
-              look: "primary",
-            },
-          ]
-        : [],
+    presses: mergePresses(work),
   });
+}
+
+/**
+ * Merge as a step offers it: only where HQ offers it to the reader, in what HQ's delivery says it
+ * does here.
+ */
+function mergePresses(work: {
+  readonly mayMerge?: true | undefined;
+  readonly mergeSays?: string | undefined;
+}): ReadonlyArray<ProcessPress> {
+  const merge = changePressWords("merge");
+  const press: ProcessPress = {
+    act: "merge",
+    label: merge.label,
+    tip: work.mergeSays ?? merge.sentence,
+    look: "primary",
+  };
+  return work.mayMerge === true ? [press] : [];
 }
 
 /** HQ itself, where it merges a setup change by itself: its word, never a face. */
@@ -1237,8 +1253,9 @@ const HQ_ACTOR: ProcessActor = { kind: "role", name: PROCESS_STEP.hq };
 
 /**
  * An open setup change's steps: its Mate's work, then its way into main. HQ merging it by itself
- * runs Merge; its Mate repairing it runs Fix before Merge; a merger's Merge is theirs to press, as
- * on any change; a hold (a merge HQ refused) stands before Merge. No Accept, no Preview check.
+ * runs Merge; waiting for the setup it builds on, HQ's Merge waits, naming the change bringing it;
+ * its Mate repairing it runs Fix before Merge; a merger's Merge is theirs to press, as on any
+ * change; a hold (a merge HQ refused) stands before Merge. No Accept, no Preview check.
  */
 function setupSteps(
   work: Extract<WorkProcess, { readonly at: "setup" }>,
@@ -1250,7 +1267,10 @@ function setupSteps(
     time: tookOf(work.tookMs),
     presses: [whatChanged],
   });
-  const merger = work.by === "merger" ? mergerActor(work.merger, work.mate, reader) : HQ_ACTOR;
+  const merger =
+    work.by === "merger" || work.by === "review"
+      ? mergerActor(work.merger, work.mate, reader)
+      : HQ_ACTOR;
   if (work.merging === true)
     return [worked, step("merge", "running", PROCESS_STEP.merging, { actor: merger })];
   if (work.hold !== undefined) {
@@ -1268,6 +1288,16 @@ function setupSteps(
   switch (work.by) {
     case "hq":
       return [worked, step("merge", "running", merge.label, { actor: HQ_ACTOR })];
+    case "setup":
+      // HQ's own merge waits; Merge is the reader's only where HQ offers it to them.
+      return [
+        worked,
+        step("merge", "waiting", merge.label, {
+          actor: HQ_ACTOR,
+          remark: PROCESS_STEP.setupFirst(work.setupWith),
+          presses: mergePresses(work),
+        }),
+      ];
     case "mate":
       return [
         worked,
@@ -1276,6 +1306,25 @@ function setupSteps(
       ];
     case "merger":
       return [worked, mergerStep(work, reader)];
+    case "review": {
+      // The review HQ asks, of the reader or of others: Merge and Drop, each only as HQ offers it to the reader.
+      const reviewed = mergerStep(work, reader);
+      return [
+        worked,
+        work.mayDrop === true && "presses" in reviewed
+          ? { ...reviewed, presses: [...reviewed.presses, dropPress("quiet")] }
+          : reviewed,
+      ];
+    }
+    case "no-merger":
+      // HQ lets nobody merge it: it says so, with Drop where HQ offers it to the reader.
+      return [
+        worked,
+        step("merge", "waiting", merge.label, {
+          remark: PROCESS_STEP.noMerger,
+          ...(work.mayDrop === true ? { presses: [dropPress("quiet")] } : {}),
+        }),
+      ];
     case "nobody":
       return [worked, step("merge", "waiting", merge.label)];
   }

@@ -648,6 +648,8 @@ export interface WorkChangeFacts {
   readonly waitsOn?: ProcessNamedDraft | undefined;
   /** A change of the application's setup files (`isRecipeChange`): never a Draft. */
   readonly setup?: boolean | undefined;
+  /** The open change whose merge brings the setup it waits for, where HQ names one. */
+  readonly setupWith?: number | undefined;
 }
 
 /**
@@ -656,17 +658,24 @@ export interface WorkChangeFacts {
  */
 function setupLander(
   step: Pick<WorkChangeFacts["step"], "cell" | "tone">,
-): "hq" | "mate" | "merger" | "nobody" {
+): "hq" | "setup" | "mate" | "merger" | "review" | "no-merger" | "nobody" {
   switch (step.cell) {
     case "S1":
       return "hq";
+    case "C6d":
+      return "setup";
     case "S2":
       return "mate";
     case "C8":
       return step.tone === "busy" ? "mate" : "nobody";
+    case "S6":
+    case "S7":
+      return "review";
     case "S3":
     case "S4":
       return "merger";
+    case "S8":
+      return "no-merger";
     default:
       return "nobody";
   }
@@ -720,8 +729,10 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
       at: "setup",
       ...(change.builtMs === undefined ? {} : { tookMs: change.builtMs }),
       by: setupLander(change.step),
+      ...(change.setupWith === undefined ? {} : { setupWith: change.setupWith }),
       merger: change.merger,
       ...(change.mayMerge === true ? { mayMerge: true } : {}),
+      ...(change.mayDrop === true ? { mayDrop: true } : {}),
       ...(change.mergeSays === undefined ? {} : { mergeSays: change.mergeSays }),
       // A merge under way is what holds it now; a hold returns if the merge does not go through.
       ...(merging ? { merging: true } : change.hold === undefined ? {} : { hold: change.hold }),

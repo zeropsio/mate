@@ -392,7 +392,7 @@ it("WSA209: A running check offers Stop only to a reader HQ offers it to; breaks
   expect([stops(true), stops(false)]).toEqual([true, false]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |       work.mayMerge === true →       work.mayMerge !== false
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   return work.mayMerge === true ? [press] : []; →   return work.mayMerge !== false ? [press] : [];
 it("WSA211: A checked change's merger step offers Merge only to a reader HQ offers it to on the version read; breaks: a reader whose read of the change holds no Merge is drawn one, and pressing it does nothing", () => {
   const merges = (mayMerge: boolean) => {
     const process = workMoment(

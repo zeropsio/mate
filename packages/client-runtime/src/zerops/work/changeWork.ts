@@ -158,6 +158,8 @@ export function changeWorkProcess(
     revising: workRevisionInProgress(change.standing),
   };
   const changing = changeBeingChanged({ ...being, atWork: local.atWork });
+  // A setup change waiting for the setup it builds on: the change HQ names as bringing it.
+  const setupWaits = change.standing?.change;
   // Held only by its copy's conversation going on, or by its rework's usage limit: nothing else
   // says its Mate is changing it now.
   const atWork = local.atWork;
@@ -226,6 +228,11 @@ export function changeWorkProcess(
     ...(includes === undefined ? {} : { includes: includes.numbers.map(named) }),
     ...(waitsOn === undefined ? {} : { waitsOn: named(waitsOn) }),
     setup: isRecipeChange({ repos: change.repos ?? [] }),
+    ...(setupWaits?.kind === "merge-waits" &&
+    setupWaits.reason === "setup" &&
+    setupWaits.with != null
+      ? { setupWith: setupWaits.with }
+      : {}),
   };
   return {
     process: workMoment({ mate: reader.mate, owner: people.owner, crew: local.crew }, facts),

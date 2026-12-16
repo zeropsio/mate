@@ -361,6 +361,8 @@ export const CHANGE_CARD_WORDS = {
     const where = setupMergedWhere(production);
     return where === undefined ? "Merged." : `${where}.`;
   },
+  /** A setup change HQ lets nobody merge. */
+  setupNoMerger: { line: "Nobody here may merge it.", word: "Nobody may merge it" },
   /** Where a setup change stands before main, by its number. */
   setupPlace: (number: number | undefined) =>
     number === undefined ? "Setup change" : `Setup change #${String(number)}`,
@@ -673,13 +675,20 @@ function mergeModel(
   tip: string,
 ): CardState {
   if (!whoIsReader(process.merger, reader)) return waitingOn(base, process, reader);
-  return own(
-    {},
-    {
-      presses: [{ act: "merge", label: CHANGE_CARD_WORDS.merge, look: "primary", toward: 2, tip }],
-    },
-  );
+  return own({}, { presses: [mergeOffer(tip)] });
 }
+
+/** The card's Merge, toward In main. */
+const mergeOffer = (tip: string) =>
+  ({ act: "merge", label: CHANGE_CARD_WORDS.merge, look: "primary", toward: 2, tip }) as const;
+
+/** Drop, quiet: it moves the card nowhere, and opens its confirmation. */
+const dropOffer = {
+  act: "drop",
+  label: changePressWords("drop").label,
+  look: "quiet",
+  tip: changePressWords("drop").sentence,
+} as const;
 
 /** Long and short words of one state, said once each. */
 const said = (line: string, word: string) => ({ line: { said: line }, word: { said: word } });
@@ -903,14 +912,32 @@ export function changeCard(
       case "setup": {
         // No check ran on it: a merge HQ refused says HQ's own words, with its press.
         if (process.hold !== undefined) return holdModel(base, process.hold, reader);
-        if (process.merging === true || process.by !== "merger") return base;
-        return mergeModel(
-          base,
-          own,
-          process,
-          reader,
-          process.mergeSays ?? CHANGE_CARD_WORDS.tipMergeSetup(facts.appProduction),
-        );
+        if (process.merging === true) return base;
+        // Merge stands where HQ offers it to the reader, as the project page offers it; while HQ asks
+        // a review, of the reader or of others, Drop also stands where HQ offers it to the reader.
+        const reviewed = process.by === "review" || process.by === "no-merger";
+        const drop = reviewed && process.mayDrop === true ? [dropOffer] : [];
+        const noMerger =
+          process.by === "no-merger"
+            ? said(CHANGE_CARD_WORDS.setupNoMerger.line, CHANGE_CARD_WORDS.setupNoMerger.word)
+            : {};
+        if (process.mayMerge === true || drop.length > 0)
+          return own(noMerger, {
+            presses: [
+              ...(process.mayMerge === true
+                ? [
+                    mergeOffer(
+                      process.mergeSays ?? CHANGE_CARD_WORDS.tipMergeSetup(facts.appProduction),
+                    ),
+                  ]
+                : []),
+              ...drop,
+            ],
+          });
+        if (process.by === "no-merger") return own(noMerger);
+        return process.by === "merger" || process.by === "review"
+          ? waitingOn(base, process, reader)
+          : base;
       }
       case "merged": {
         // Its tiles say where it runs; its line, what goes out with it.
