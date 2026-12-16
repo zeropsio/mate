@@ -6,7 +6,8 @@
  *   production stands as instead.
  * - `?sheet=`: the sheet over them — `ready`, `answered`, `reading`, `running`, `releasing`,
  *   `review`, `review-other` (another's run at its review), `waiting`, `waiting-other` (another's
- *   run waiting for their Continue), `who-can` (HQ refuses the reader: who can, no press), `failed`, `failed-long` (a cause that wraps), `failed-who-can` (a colleague's stop, the reader refused), `retained` (a stop that left
+ *   run waiting for their Continue), `who-can` (HQ refuses the reader: who can, no press), `no-setup` (HQ allows it, production's
+ *   setup file is absent: no press, why), `failed`, `failed-long` (a cause that wraps), `failed-who-can` (a colleague's stop, the reader refused), `retained` (a stop that left
  *   a project), `live`, `lacking` (HQ finds production's setup leaves out a part the project
  *   runs: its press asks the reader's Mate to fix it), `blocked` (HQ's review of the first release blocks it before
  *   anything is set up: its press asks the reader's Mate to fix it), `who` (HQ refuses the reader
@@ -436,6 +437,8 @@ function sheetState(name: string): {
   readonly hold?: string;
   /** HQ's verdict refuses the reader, in its words: no press, who can instead. */
   readonly refusal?: string;
+  /** The doors offer no Put it live though HQ allows it (production's setup file absent). */
+  readonly unoffered?: true;
   readonly process: Omit<PutLiveProcess, "process" | "mayPress" | "parts">;
 } {
   const started = { by: READER.person, at: at(3) };
@@ -469,6 +472,13 @@ function sheetState(name: string): {
           steps: RELEASE_STEPS_AHEAD,
           tag: "v0.1.0",
         },
+      };
+    case "no-setup":
+      return {
+        standing: { kind: "none" },
+        unoffered: true,
+        hold: "The project has no setup files for production yet: ask the Mate to add them.",
+        process: { setup: { state: "next" }, steps: RELEASE_STEPS_AHEAD, tag: "v0.1.0" },
       };
     case "reading":
       return {
@@ -609,7 +619,7 @@ function Sheet() {
     pressedHere: state.pressedHere === true,
     placed: state.placed === true,
     version: "v0.1.0",
-    offered: state.refusal === undefined,
+    offered: state.refusal === undefined && state.unoffered !== true,
     refusal: state.refusal,
     shapes: shapes?.length,
     shape,
