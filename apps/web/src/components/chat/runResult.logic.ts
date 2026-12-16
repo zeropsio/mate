@@ -652,7 +652,6 @@ export function chatStandingRow(
   const { fold } = change;
   // Another change's landing carried it, as HQ settled it (`landedWith`): it went out merged with
   // that change.
-  // An open Draft another holds keeps its card, saying so.
   const carried = fold?.carried === true ? fold : undefined;
   const { step, ink, status, number, title, button, askToMerge } = line;
   const repository = changeHoldRepo(change) ?? "";

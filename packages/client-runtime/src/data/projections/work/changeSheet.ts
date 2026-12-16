@@ -297,7 +297,8 @@ export function changeSheetOf(
       crewAtWork: process?.crew?.run !== undefined,
     }),
     /** What its path says of the changes it was built on or clashes with, each once. */
-    // Folded, it is part of the Draft that holds it, whether HQ still says so (`heldBy`) or not.
+    // Held, it is part of the Draft that holds it: HQ's `heldBy` on this record, or the fold's for
+    // the moment this record and the one the fold read disagree.
     relations: mergeNotes(
       baseNote({
         ...change,

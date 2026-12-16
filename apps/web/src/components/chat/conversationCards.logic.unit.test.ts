@@ -110,7 +110,7 @@ it("CS13: A turn's change card is anchored to the row that draws it, the answer 
 });
 
 // witness: apps/web/src/components/chat/conversationCards.logic.ts |   return `change:${change.appId}#${String(change.number)}`; →   return `change:#${String(change.number)}`;
-it("CS-ANCHORAPP: A change's card is anchored by its application and its number, so a press on another application's Draft of the same number finds no row in this conversation; breaks: after a Mate moves to another application, its old Draft #8's chip scrolls to the new application's #8 card", () => {
+it("CS-ANCHORAPP: A change's card is anchored by its application and its number, so a press on another application's Draft of the same number finds no row in this conversation; breaks: a link chip to another application's Draft #8 scrolls to this application's #8 card", () => {
   const timelineEntries = [
     said("ask-filter", "10:00", "user", "Hide the sold-out products from the shop."),
     opened,
