@@ -31,7 +31,7 @@ repeating it. A receipt lives as long as its sender can tell its command again: 
 the receipts of commands that only a sender living in the previous process could tell.
 
 Every run names its principal. Any run in a crewmate's conversation is the crew's to carry on: the
-engine arms no continuation, usage resume, lost-work or finished-work turn for it. A crew's report to any other
+engine arms no continuation, usage resume or lost-work turn for it. A crew's report to any other
 conversation is carried on there like any run: the crew tells it once and carries no run on there.
 A Mate's crews take turns, and a crew's turn ends only once the run its report queued has ended,
 since that run ships what the crew landed and may move the dev services the next crew works on.

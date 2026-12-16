@@ -4,7 +4,6 @@ import type { Command, ProviderSignal } from "./command.ts";
 import { AGENT_TURN_DUE_MS } from "./decide.sessions.ts";
 import type { ConversationState } from "./state.ts";
 import {
-  ended,
   opened,
   play,
   prepared,
@@ -118,7 +117,7 @@ it("ED78: A helper finishing after its run keeps the conversation going until th
   ]);
 });
 
-// witness: apps/server/src/engine/domain/decide.sessions.ts | workLives(state) || state.reportsDue.length > 0; → workLives(state);
+// witness: apps/server/src/engine/domain/decide.sessions.ts | workLives(state) || state.reportsDue > 0; → workLives(state);
 it("ED-TOOLSREPORTS: Tools replaced under a self-turning agent close its session only once no finished result is still due", () => {
   const replaced: Command = { _tag: "ReplaceTools" };
   const steps = [
@@ -138,7 +137,7 @@ it("ED-TOOLSREPORTS: Tools replaced under a self-turning agent close its session
   expect(turnDue(state)).toHaveLength(1);
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts | ? { ...state, reportsDue: state.reportsDue.slice(1) } → ? { ...state, reportsDue: [] }
+// witness: apps/server/src/engine/domain/evolve.ts | ? { ...state, reportsDue: Math.max(0, state.reportsDue - 1) } → ? { ...state, reportsDue: 0 }
 it("ED79: Each turn the agent opens itself takes one finished result and the rest stay due, unless the turn reports several at once", () => {
   const both = [
     ...selfTurning,
@@ -168,7 +167,7 @@ it("ED79: Each turn the agent opens itself takes one finished result and the res
     expect(turnDue(play([...selfTurning, ...steps]).state)).toHaveLength(1);
     const { state, log } = play([...selfTurning, ...steps, signal({ kind: "agent-caught-up" })]);
     expect(turnDue(state)).toEqual([]);
-    expect(state.reportsDue).toEqual([]);
+    expect(state.reportsDue).toBe(0);
     expect(log.map((event) => event._tag)).toContain("ReportsTaken");
   }
 });
@@ -183,93 +182,7 @@ it("ED80: The wait for the turn a helper's end wakes ends with that turn or at t
     { command: { _tag: "WakeFired", wakeId: due.id }, at: due.dueAt! },
   ]);
   expect(turnDue(bounded.state)).toEqual([]);
-});
-
-/** Background commands the run's turn started, each ending with the line its driver gave. */
-const command = (key: string, status: "running" | "completed", report?: string): Command =>
-  signal({
-    kind: "work-upserted",
-    work: key,
-    origin: T(1),
-    workKind: "shell",
-    status,
-    title: key === "c1" ? "run the checks" : "wait for the checks",
-    ...(report === undefined ? {} : { report }),
-  });
-const checksFinished = [
-  ...selfTurning,
-  command("c1", "running"),
-  command("c2", "running"),
-  turnEnded,
-  command("c1", "completed", 'Background command "run the checks" completed (exit code 0)'),
-  command("c2", "completed"),
-];
-const fireDue = (steps: ReadonlyArray<Command>) => {
-  const due = turnDue(play(steps).state)[0]!;
-  return { command: { _tag: "WakeFired", wakeId: due.id } as Command, at: due.dueAt };
-};
-const queued = (log: ReadonlyArray<KnownEngineEvent>) =>
-  log.flatMap((e) => (e._tag === "RunQueued" ? [e] : []));
-
-// witness: apps/server/src/engine/domain/decide.wakes.ts | return workEndedFired(b, id, reports); → return;
-it("ED-WORKENDED: Finished background work its agent opens no turn for within the wait wakes the agent once, on the run that started it, with each piece's line", () => {
-  const { log, state } = play([...checksFinished, fireDue(checksFinished)]);
-  const woke = queued(log).slice(1);
-  expect(woke).toMatchObject([
-    {
-      trigger: { kind: "wake", cause: "work-ended", wokenBy: ["c1", "c2"] },
-      joins: r(1),
-      principal: { kind: "person", subject: "ana" },
-      maintenance: false,
-    },
-  ]);
-  expect(woke[0]!.text).toContain('Background command "run the checks" completed (exit code 0)');
-  expect(woke[0]!.text).toContain("“wait for the checks” finished");
-  expect(state.activeRunId).toBe(woke[0]!.runId);
-  expect(state.reportsDue).toEqual([]);
-});
-
-// witness: apps/server/src/engine/domain/evolve.ts | ? { ...state, reportsDue: state.reportsDue.slice(1) } → ? { ...state, reportsDue: state.reportsDue.slice(0) }
-it("ED-WORKENDEDOWN: The agent's own turn on its finished work leaves the engine no turn to start", () => {
-  const finished = [
-    ...selfTurning,
-    command("c1", "running"),
-    turnEnded,
-    command("c1", "completed"),
-  ];
-  const { state } = play([...finished, selfStarted, selfEnded]);
-  expect(turnDue(state)).toEqual([]);
-  expect(Object.values(state.runs).map((run) => run.trigger)).not.toContainEqual(
-    expect.objectContaining({ cause: "work-ended" }),
-  );
-});
-
-// witness: apps/server/src/engine/domain/decide.wakes.ts | if (b.state.archived || crewCarriesOn(b.state) || personStopped(b.state)) return; → if (b.state.archived || crewCarriesOn(b.state)) return;
-it("ED-WORKENDEDSTOP: After the person's Stop the agent's finished work starts nothing of the engine's", () => {
-  const stopped = [
-    ...checksFinished,
-    send("next"),
-    prepared(2),
-    sentTurn(2),
-    stop(2),
-    ended(2, { kind: "interrupted" }, "stop-confirmed"),
-  ];
-  const { log } = play([...stopped, fireDue(stopped)]);
-  expect(queued(log).map((e) => e.trigger)).not.toContainEqual(
-    expect.objectContaining({ cause: "work-ended" }),
-  );
-});
-
-// witness: apps/server/src/engine/domain/decide.sessions.ts | if (b.state.wakes[turnDueWakeId(b)] !== undefined) { → if (b.state.wakes[turnDueWakeId(b)] === undefined) {
-it("ED-WORKENDEDCLOSED: A session that closes before the agent's turn on its finished work ends the wait, and nothing is started for that work", () => {
-  const { state, log } = play([
-    ...checksFinished,
-    signal({ kind: "session-exited", reason: "The agent's process exited." }),
-  ]);
-  expect(state.session).toBeNull();
-  expect(turnDue(state)).toEqual([]);
-  expect(state.reportsDue).toEqual([]);
-  expect(queued(log)).toHaveLength(1);
+  expect(Object.keys(bounded.state.runs)).toEqual([r(1)]);
 });
 
 // witness: apps/server/src/engine/domain/decide.sessions.ts | status: reason === "stop" ? "stopped" : "lost", endedAt: b.now → status: reason === "restart" ? "stopped" : "lost", endedAt: b.now

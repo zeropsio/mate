@@ -298,17 +298,6 @@ export interface ArmedWake {
   readonly armedSeq: number;
 }
 
-/** A finished piece of the Mate's background work whose result its agent has not taken yet. */
-export interface DueReport {
-  /** The driver's key of the work. */
-  readonly work: string;
-  /** The run whose turn started it. */
-  readonly runId: RunId;
-  readonly title: string | null;
-  /** The line it ended with, when the driver gave one. */
-  readonly report: string | null;
-}
-
 export interface EffectInFlight {
   readonly id: EffectId;
   readonly kind: string;
@@ -452,11 +441,10 @@ export interface ConversationState {
   readonly answering: Readonly<Record<string, OpenRequest>>;
   readonly wakes: Readonly<Record<string, ArmedWake>>;
   /**
-   * The Mate's finished background work whose result its agent has not taken yet, in the order it
-   * finished: an agent that opens its own turns (Claude) hands each over in a turn of its own, one
-   * per turn; one that opens none is woken on them (`decide.wakes`).
+   * The Mate's finished background work whose result its agent has not taken yet: an agent that
+   * opens its own turns (Claude) hands each over in a turn of its own, one per turn.
    */
-  readonly reportsDue: ReadonlyArray<DueReport>;
+  readonly reportsDue: number;
   readonly effects: Readonly<Record<string, EffectInFlight>>;
 }
 
@@ -501,7 +489,7 @@ export const initialState = (conversationId: ConversationId): ConversationState 
   requests: {},
   answering: {},
   wakes: {},
-  reportsDue: [],
+  reportsDue: 0,
   effects: {},
 });
 

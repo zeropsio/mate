@@ -477,7 +477,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       // One turn may take several results (Claude folds what finished into the turn that runs,
       // and hands a batch over at once): its word that nothing waits ends every one still due.
       const due = b.state.wakes[turnDueWakeId(b)];
-      if (b.state.reportsDue.length === 0 && due === undefined) return;
+      if (b.state.reportsDue === 0 && due === undefined) return;
       b.emit({ _tag: "ReportsTaken", reason: "the agent took every finished result" });
       if (due !== undefined)
         b.emit({ _tag: "WakeCancelled", wakeId: due.id, reason: "the agent took every result" });

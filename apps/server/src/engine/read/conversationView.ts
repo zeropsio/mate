@@ -76,10 +76,7 @@ export interface ViewCall {
   readonly at: number;
 }
 
-/**
- * The wakes the view does not count as a run due: a watch and an idle close start none, and the
- * agent's expected turn is `turnDue`, whose firing starts that turn only for work still unread.
- */
+/** The wakes that start no run when they fire: a watch, an idle close, an expected turn. */
 const NO_RUN_WAKES: ReadonlySet<string> = new Set(["watchdog", "session-idle", "agent-turn-due"]);
 
 export interface ConversationView {
