@@ -62,6 +62,7 @@ import {
   draftChoose,
   draftPeople,
   draftPrefill,
+  draftReach,
   draftSpeaks,
   draftSummary,
   draftView,
@@ -734,8 +735,9 @@ export function ProjectAccessDraft({
   /** What the creation form names the section: "Project access", "Who can work with this Mate". */
   readonly label: string;
   /** `fold`: one line opening the chips (a creation dialog); `page`: the New project page's
-   * section, its people listed and *Add people* in place (`NewProjectAccess`). */
-  readonly look?: "fold" | "page";
+   * section, its people listed and *Add people* in place (`NewProjectAccess`); `line`: that section shut, how
+   * many it reaches (`draftReach`). */
+  readonly look?: "fold" | "page" | "line";
   /** The page look's *Add people* words (`NewProjectAccess`). */
   readonly addLabel?: string;
 }) {
@@ -776,6 +778,12 @@ export function ProjectAccessDraft({
       ),
     [base.members.list, list],
   );
+  if (look === "line")
+    return view.kind === "reading" ? (
+      <Skeleton className="h-4 w-64 max-w-full" />
+    ) : (
+      draftReach(view, organization)
+    );
   // Someone alone in the organization is asked nothing: the creator's own chip says nothing new.
   if (!draftSpeaks(view)) return null;
   // Said in one line, the chips opened only to change it (`AccessDraftFold`); drawn open only

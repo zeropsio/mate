@@ -1,20 +1,14 @@
 /**
- * An account's first run is a screen of its own (`useClaimWholeWindow`): the account holds nothing
- * the menu could list yet, so no menu stands around it — Zerops' logo in one corner, the account
- * in the other, and the one job between them.
+ * An account's first run: the page beside the menu while the account holds nothing yet.
  *
- * One who may start a project meets its first Mate by name, centred (the owner's design,
- * 2026-11-26): its face, large, its eyes on the pointer, with its colours and shapes opening as a
- * ring around it (*Change style*); the heading naming it, its name editable where it stands;
- * *Shuffle*; then the project's name and the press that starts the project with it, its access
- * and region folded under it. The New project form is the page itself (`useNewProjectAnswer`,
- * `useNewProjectForm`). Create carries the face onto the first Mate's own page (`mate-birth`), and
- * the menu comes with that page.
+ * One who may start a project meets its first Mate by name, then names the project
+ * (`FirstRunStage`). The New project form is the page itself (`useNewProjectAnswer`,
+ * `useNewProjectForm`), and Create lands on the first Mate's own page.
  *
  * One who may not start a project is told why the page is empty, under a face that waits.
  */
 import { recordedMateFace, type ZeropsMateFace } from "@t3tools/client-runtime/zerops";
-import { Building2Icon, PlusIcon } from "lucide-react";
+import { DicesIcon, PencilIcon, PlusIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -22,21 +16,17 @@ import { EmptyState } from "~/components/ui/empty";
 import { Text } from "~/components/ui/text";
 import { useNewProjectDoor } from "~/zerops/addMateDoor";
 
-import { ZeropsMark } from "../../ZeropsMark";
-import { sidebarAccountDestinationIcon } from "../../sidebar/SidebarChrome";
-import { useClaimWholeWindow } from "../../wholeWindow";
 import { MateFacePreview, MateFaceRing } from "../MateFacePicker";
 import { NoMateProjects, useNoMateProjects } from "../NoMateProjects";
-import { SidebarZeropsAccountRow } from "../SidebarZeropsAccount";
 import { useNewProjectAnswer } from "../ZeropsNewProjectHost";
 import {
   CreateProjectButton,
   NewMateHeading,
-  NewMateTools,
+  NewProjectHeading,
   NewProjectFormFrame,
   NewProjectLine,
   NewProjectNameInput,
-  NewProjectSetup,
+  NewProjectSetupLines,
   useNewMateShuffle,
   useNewProjectForm,
   type NewProjectForm,
@@ -47,17 +37,14 @@ import { firstRunWords } from "./firstRun.logic";
 /** Who waits with a person who may not start a project: nobody yet, in the unread face. */
 const NOBODY: ZeropsMateFace = recordedMateFace(undefined);
 
-/** The screen, wired: it holds the whole window while it stands. */
+/** The screen, wired. */
 export function FirstRunScreen({ reachesEveryProject }: { readonly reachesEveryProject: boolean }) {
-  useClaimWholeWindow();
   const newProject = useNewProjectDoor();
-  const account = <FirstRunAccount />;
   const noMate = <NoMateProjects count={useNoMateProjects()} />;
   return newProject.kind === "offered" ? (
-    <FirstRunStart account={account} noMate={noMate} reachesEveryProject={reachesEveryProject} />
+    <FirstRunStart noMate={noMate} reachesEveryProject={reachesEveryProject} />
   ) : (
     <FirstRunView
-      account={account}
       form={undefined}
       newProjectWhy={newProject.kind === "off" ? newProject.why : undefined}
       noMate={noMate}
@@ -67,11 +54,9 @@ export function FirstRunScreen({ reachesEveryProject }: { readonly reachesEveryP
 }
 
 function FirstRunStart({
-  account,
   noMate,
   reachesEveryProject,
 }: {
-  readonly account: ReactNode;
   readonly noMate: ReactNode;
   readonly reachesEveryProject: boolean;
 }) {
@@ -80,7 +65,6 @@ function FirstRunStart({
   if (answer.kind !== "form") return null;
   return (
     <FirstRunFormView
-      account={account}
       input={answer.form}
       noMate={noMate}
       reachesEveryProject={reachesEveryProject}
@@ -91,40 +75,24 @@ function FirstRunStart({
 /** The screen with its form, from the form's input: what the app and the design harness draw. */
 export function FirstRunFormView({
   input,
-  account,
+  opensAt,
   noMate,
   reachesEveryProject,
 }: {
   readonly input: NewProjectFormInput;
-  readonly account: ReactNode;
+  readonly opensAt?: FirstRunStep | "edit";
   readonly noMate?: ReactNode;
   readonly reachesEveryProject: boolean;
 }) {
   const nameField = useRef<HTMLInputElement>(null);
   const form = useNewProjectForm(input, nameField);
-  // It opens on the project's name, ready to type, where a keyboard is at hand: never raising a
-  // phone's over the Mate it introduces.
-  useEffect(() => {
-    if (window.matchMedia("(pointer: fine)").matches) nameField.current?.focus();
-  }, []);
   return (
     <FirstRunView
-      account={account}
       form={form}
       nameField={nameField}
       noMate={noMate}
+      opensAt={opensAt}
       reachesEveryProject={reachesEveryProject}
-    />
-  );
-}
-
-/** The account in the screen's corner: who is signed in, the organization, and the way out. */
-function FirstRunAccount() {
-  return (
-    <SidebarZeropsAccountRow
-      chiefIcon={<Building2Icon />}
-      destinationIcon={sidebarAccountDestinationIcon}
-      unlisted
     />
   );
 }
@@ -132,7 +100,7 @@ function FirstRunAccount() {
 export function FirstRunView({
   form,
   nameField,
-  account,
+  opensAt = "meet",
   newProjectWhy,
   noMate,
   reachesEveryProject,
@@ -141,7 +109,8 @@ export function FirstRunView({
   readonly form: NewProjectForm | undefined;
   /** Its project's name field. */
   readonly nameField?: RefObject<HTMLInputElement | null> | undefined;
-  readonly account: ReactNode;
+  /** Where it opens; the design harness opens it further in. */
+  readonly opensAt?: FirstRunStep | "edit" | undefined;
   readonly newProjectWhy?: string | undefined;
   /** The projects HQ holds with no Mate, in one line (`NoMateProjects`). */
   readonly noMate?: ReactNode;
@@ -155,13 +124,14 @@ export function FirstRunView({
       data-first-run={words.kind}
       data-zerops-surface="first-run"
     >
-      {/* Along the top: Zerops' logo and the account. */}
-      <header className="flex h-16 shrink-0 items-center justify-between gap-4 ps-6 pe-3">
-        <ZeropsMark className="h-6.5 w-auto text-foreground" named variant="company" />
-        <div className="w-68 min-w-0">{account}</div>
-      </header>
       {words.kind === "start" && form !== undefined && nameField !== undefined ? (
-        <FirstRunStage form={form} nameField={nameField} noMate={noMate} note={words.note} />
+        <FirstRunStage
+          form={form}
+          nameField={nameField}
+          noMate={noMate}
+          note={words.note}
+          opensAt={opensAt}
+        />
       ) : words.kind === "wait" ? (
         <EmptyState
           action={
@@ -195,78 +165,188 @@ export function FirstRunView({
   );
 }
 
+/** Where the first run stands: meeting the Mate, or naming the project it starts with. */
+export type FirstRunStep = "meet" | "project";
+
 /**
- * The first Mate and the project, one centred column, to the design's measures: the face's ring
- * 16 px in from above and below, 10 px over the heading; *Shuffle* and *Change style* 16 px under
- * it and 64 px over the project's name; the form 480 px wide, its name and press 48 px each, 16 px apart,
- * the setup 20 px under the press.
+ * The first Mate, then the project, one centred column to the design's measures (the owner,
+ * 2026-12-16): the face 173 px, a quarter of the window down, staying where it is through every
+ * step; under it what the step asks. The pencil on the face opens its edit in either step: the
+ * colours and shapes as a ring around the face, the die at the ring's foot, the name, and *Save
+ * changes* or *Cancel*, which puts the Mate back as it was.
  */
 function FirstRunStage({
   form,
   nameField,
   noMate,
   note,
+  opensAt,
 }: {
   readonly form: NewProjectForm;
   readonly nameField: RefObject<HTMLInputElement | null>;
   readonly noMate: ReactNode;
   readonly note: string | undefined;
+  readonly opensAt: FirstRunStep | "edit";
 }) {
-  const [styling, setStyling] = useState(false);
+  const [step, setStep] = useState<FirstRunStep>(opensAt === "project" ? "project" : "meet");
+  // While the Mate is edited: what puts it back as it was.
+  const [putBack, setPutBack] = useState<(() => void) | null>(() =>
+    opensAt === "edit" ? form.holdMate() : null,
+  );
+  const editing = putBack !== null;
+  const mateName = useRef<HTMLInputElement>(null);
   const shuffle = useNewMateShuffle(form);
-  const { closed, forecast } = form.input;
-  // By the name as it is typed; with none yet, the Mate it will be.
+  const { closed, creating, forecast } = form.input;
   const called = form.botName.replace(/\s+/g, " ").trim();
+  // Each step opens on what it asks, ready to type, where a keyboard is at hand: never raising a
+  // phone's over the Mate.
+  useEffect(() => {
+    if (!window.matchMedia("(pointer: fine)").matches) return;
+    if (editing) mateName.current?.focus();
+    else if (step === "project") nameField.current?.focus();
+  }, [editing, nameField, step]);
+  const save = () => {
+    if (called !== "" && !shuffle.rolling) setPutBack(null);
+  };
   return (
-    <NewProjectFormFrame
-      className="m-auto flex w-full max-w-176 flex-col items-center px-6 pt-4 pb-16"
-      form={form}
-    >
-      <MateFaceRing
-        className="mt-4 mb-6.5"
-        face={form.face}
-        onPickShape={form.pickShape}
-        onPickTint={form.pickTint}
-        open={styling}
-        size="page"
-      />
-      <NewMateHeading after=", your first Mate" before="Meet " form={form} />
-      <NewMateTools
-        className="mt-4"
+    <>
+      {/* A quarter of the window over the face. */}
+      <div aria-hidden className="min-h-20 shrink-0 basis-1/4" />
+      <NewProjectFormFrame
+        className="mx-auto flex w-full max-w-122 flex-col items-center shrink-0 px-6 pb-20"
         form={form}
-        onStyling={setStyling}
-        shuffle={shuffle}
-        styling={styling}
-      />
-      <div className="relative flex w-full max-w-120 flex-col gap-4 px-2 pt-16 pb-10">
-        {closed === undefined ? (
-          <>
-            <NewProjectNameInput form={form} inputRef={nameField} />
-            <CreateProjectButton
-              className="w-full"
-              form={form}
-              label={called === "" ? "Start a project" : `Start a project with ${called}`}
-              rolling={shuffle.rolling}
-              size="lg"
-            />
-            {/* What is wrong or what it waits on; saying nothing, it gives the gap back. */}
-            <NewProjectLine className="text-center empty:-mt-4" form={form} />
-            {forecast}
-            <NewProjectSetup className="pt-1" form={form} />
-            {note === undefined ? null : (
-              <p className="mt-2 text-center text-caption leading-4.25 text-pretty text-muted-foreground">
-                {note}
-              </p>
-            )}
-          </>
+        onPress={editing ? save : step === "meet" ? () => setStep("project") : form.press}
+      >
+        {/* The ring's room reaches 65 px past the face both ways, over what stands around it. */}
+        <div className="relative -my-16.25 pt-1">
+          <MateFaceRing
+            face={form.face}
+            onPickShape={form.pickShape}
+            onPickTint={form.pickTint}
+            open={editing}
+            size="stage"
+          />
+          {editing ? (
+            <span className="absolute bottom-1.5 left-1/2 -translate-x-1/2">
+              <Button
+                aria-busy={shuffle.rolling || undefined}
+                aria-label="Shuffle"
+                onClick={shuffle.roll}
+                shape="round"
+                size="icon-md"
+                type="button"
+                variant="ghost-muted"
+              >
+                <DicesIcon aria-hidden />
+              </Button>
+            </span>
+          ) : (
+            <span className="absolute top-48.5 left-49.5 grid rounded-full bg-background/60 p-1">
+              <Button
+                aria-label={`Edit ${called}`}
+                data-zerops-new-project="style"
+                disabled={creating || closed !== undefined}
+                onClick={() => setPutBack(() => form.holdMate())}
+                shape="round"
+                size="icon-md"
+                type="button"
+                variant="secondary"
+              >
+                <PencilIcon aria-hidden />
+              </Button>
+            </span>
+          )}
+        </div>
+        {editing ? (
+          <div className="relative flex flex-col items-center gap-8 pt-24">
+            <div className="max-w-full border-b border-border px-0.5 pb-1.5">
+              <NewMateHeading form={form} inputRef={mateName} />
+            </div>
+            <div className="flex gap-2">
+              <Button
+                disabled={shuffle.rolling}
+                onClick={() => {
+                  putBack();
+                  setPutBack(null);
+                }}
+                size="lg"
+                type="button"
+                variant="secondary"
+              >
+                Cancel
+              </Button>
+              <Button disabled={called === "" || shuffle.rolling} size="lg" type="submit">
+                Save changes
+              </Button>
+            </div>
+          </div>
+        ) : step === "meet" ? (
+          <div className="relative flex w-full flex-col items-center gap-10 pt-9">
+            <NewProjectHeading>
+              Hi, I'm {called}, your AI developer.
+              <span className="mt-1 block text-muted-foreground/70">What do you want to do?</span>
+            </NewProjectHeading>
+            <div className="flex w-full flex-col items-center gap-4 text-center">
+              {closed === undefined ? (
+                <Button
+                  className="w-full max-w-76"
+                  data-zerops-new-project="start"
+                  size="lg"
+                  type="submit"
+                >
+                  Start a project
+                </Button>
+              ) : (
+                <Text className="m-0" render={<p />} variant="description">
+                  {closed}
+                </Text>
+              )}
+              {note === undefined ? null : (
+                <p className="m-0 text-caption leading-4.25 text-pretty text-muted-foreground">
+                  {note}
+                </p>
+              )}
+              <div className="empty:hidden">{noMate}</div>
+            </div>
+          </div>
         ) : (
-          <Text className="m-0 text-center" render={<p />} variant="description">
-            {closed}
-          </Text>
+          <div className="relative flex w-full flex-col gap-4 pt-10">
+            {closed === undefined ? (
+              <>
+                <NewProjectNameInput form={form} inputRef={nameField} />
+                <CreateProjectButton
+                  className="w-full"
+                  form={form}
+                  label="Start a project"
+                  size="lg"
+                />
+                {/* What is wrong or what it waits on; saying nothing, it gives the gap back. */}
+                <NewProjectLine className="text-center empty:-mt-4" form={form} />
+                {forecast}
+                <NewProjectSetupLines form={form} />
+              </>
+            ) : (
+              <Text className="m-0 text-center" render={<p />} variant="description">
+                {closed}
+              </Text>
+            )}
+          </div>
         )}
-        {/* 20 px under it all, in the column's own end room: the centred form keeps its place. */}
-        <div className="absolute inset-x-2 top-full -mt-5 text-center empty:hidden">{noMate}</div>
-      </div>
-    </NewProjectFormFrame>
+      </NewProjectFormFrame>
+      {step === "project" && !editing ? (
+        <span className="absolute end-4 top-4">
+          <Button
+            aria-label="Close"
+            disabled={creating}
+            onClick={() => setStep("meet")}
+            size="icon-md"
+            type="button"
+            variant="ghost-muted"
+          >
+            <XIcon aria-hidden />
+          </Button>
+        </span>
+      ) : null}
+    </>
   );
 }

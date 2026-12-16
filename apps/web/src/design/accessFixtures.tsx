@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
   draftChoose,
+  draftReach,
   draftSummary,
   draftView,
   type DraftInput,
@@ -56,14 +57,18 @@ export function HarnessAccess({
   onChange,
   label = "Who gets access to this project",
   addLabel,
+  folded = false,
 }: {
   readonly onChange: (list: ReadonlyArray<ProjectGrant>) => void;
   readonly label?: string;
   readonly addLabel?: string;
+  /** The section shut: its one line (`ProjectAccessDraft`'s `line`). */
+  readonly folded?: boolean;
 }) {
   const [list, setList] = useState<ReadonlyArray<ProjectGrant>>([]);
   const view = useMemo(() => draftView({ ...DRAFT, list }), [list]);
   useEffect(() => onChange(list), [list, onChange]);
+  if (folded) return draftReach(view, "Mate s.r.o.");
   const summary = draftSummary({ view, organization: "Mate s.r.o.", prefill: [], list });
   return (
     <NewProjectAccess

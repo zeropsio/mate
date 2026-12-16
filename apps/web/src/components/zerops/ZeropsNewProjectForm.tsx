@@ -26,6 +26,8 @@ import {
   MapPinIcon,
   PencilIcon,
   DicesIcon,
+  ServerIcon,
+  Settings2Icon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
@@ -135,6 +137,8 @@ export interface NewProjectForm {
   readonly face: ZeropsMateFace;
   readonly pickTint: (tint: MateTintId) => void;
   readonly pickShape: (shape: MateShapeId) => void;
+  /** The Mate as it is now, its name and face: calling what this returns puts it back. */
+  readonly holdMate: () => () => void;
   /** Create was pressed with no project name. */
   readonly unnamed: boolean;
   /** Why the project's name will not do, said at its field; Create waits for another. */
@@ -305,6 +309,12 @@ export function useNewProjectForm(
     pickShape: (shape) => {
       if (!creating) setPicked((current) => ({ ...current, shape }));
     },
+    holdMate: () => () => {
+      setTyped(typed);
+      setProposal(proposal);
+      setHeldName(heldName);
+      setPicked(picked);
+    },
     unnamed,
     nameRefused,
     peopleRefused,
@@ -316,13 +326,15 @@ export function useNewProjectForm(
   };
 }
 
-/** The form element: Enter anywhere in it presses Create. */
+/** The form element: Enter anywhere in it presses Create, or what the step on show does (`onPress`). */
 export function NewProjectFormFrame({
   form,
+  onPress = form.press,
   className,
   children,
 }: {
   readonly form: NewProjectForm;
+  readonly onPress?: () => void;
   readonly className?: string;
   readonly children: ReactNode;
 }) {
@@ -332,7 +344,7 @@ export function NewProjectFormFrame({
       data-zerops-surface="new-project-form"
       onSubmit={(event) => {
         event.preventDefault();
-        form.press();
+        onPress();
       }}
     >
       {children}
@@ -524,7 +536,7 @@ export function ZeropsNewProjectPage(input: NewProjectFormInput) {
   if (closed !== undefined)
     return (
       <NewProjectPageFrame>
-        <h1 className={HEADING_CLASS}>What do you want to build?</h1>
+        <NewProjectHeading>What do you want to build?</NewProjectHeading>
         <Text className="m-0 text-center" render={<p />} variant="description">
           {closed}
         </Text>
@@ -585,7 +597,7 @@ export function ZeropsNewProjectPage(input: NewProjectFormInput) {
     );
   return (
     <NewProjectPageFrame>
-      <h1 className={HEADING_CLASS}>What do you want to build?</h1>
+      <NewProjectHeading>What do you want to build?</NewProjectHeading>
       <form
         className="flex w-full flex-col items-center pt-6"
         data-zerops-surface="new-project-form"
@@ -623,36 +635,35 @@ export function ZeropsNewProjectPage(input: NewProjectFormInput) {
   );
 }
 
-/**
- * The new Mate's name as the screen's headline, editable where it stands: on New project alone,
- * on the first run between the words around it ("Meet …, your first Mate").
- */
+/** The new Mate's name as the screen's headline, editable where it stands. */
 export function NewMateHeading({
   form,
-  before,
-  after,
+  inputRef,
 }: {
   readonly form: NewProjectForm;
-  readonly before?: ReactNode;
-  readonly after?: ReactNode;
+  readonly inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   return (
-    <h1 className={HEADING_CLASS}>
-      {before}
+    <NewProjectHeading>
       <MateNameText
         describedBy={LINE}
+        inputRef={inputRef}
         onValueChange={form.nameMate}
         readOnly={form.input.creating}
         value={form.botName}
       />
-      {after}
-    </h1>
+    </NewProjectHeading>
   );
 }
 
 /** The Mate's own headlines' size and weight (`MATE_EMPTY_HEADLINE_CLASS`). */
 const HEADING_CLASS =
   "m-0 text-center text-title font-normal tracking-tight text-balance text-foreground sm:text-display";
+
+/** The one headline over the form. */
+export function NewProjectHeading({ children }: { readonly children: ReactNode }) {
+  return <h1 className={HEADING_CLASS}>{children}</h1>;
+}
 
 /** *Shuffle*'s roll of the form's new Mate: its colour, shape and name. */
 export function useNewMateShuffle(form: NewProjectForm): MateShuffle {
@@ -750,6 +761,58 @@ export function NewProjectSetup({
           </div>
         </CollapsiblePanel>
       </Collapsible>
+    </div>
+  );
+}
+
+/**
+ * The first run's setup: where the project will run and how many will reach it, in two lines, and *Manage location &
+ * access*, which opens both in their place to change them.
+ */
+export function NewProjectSetupLines({ form }: { readonly form: NewProjectForm }) {
+  const [open, setOpen] = useState(false);
+  const { access, locations, locationId } = form.input;
+  const location = locations.find(({ id }) => id === locationId);
+  if (access === undefined && location === undefined) return null;
+  return (
+    <div className="flex flex-col gap-6 pt-4" data-zerops-new-project="setup">
+      <div className={open ? "self-center" : "order-last self-center"}>
+        <Button
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          size="lg"
+          type="button"
+          variant="ghost-muted"
+        >
+          <Settings2Icon aria-hidden />
+          {open ? "Hide settings" : "Manage location & access"}
+        </Button>
+      </div>
+      {/* One section, shut or open: the people chosen stay chosen as it shuts. */}
+      <div
+        className={
+          open
+            ? "flex flex-col gap-10"
+            : "flex flex-col items-center gap-0.5 text-center text-body text-muted-foreground"
+        }
+      >
+        {open ? (
+          <NewProjectLocation form={form} />
+        ) : location === undefined ? null : (
+          <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5">
+            Your project will run on
+            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+              <ServerIcon aria-hidden className="size-4" />
+              {regionPlace(location.name).name} server.
+            </span>
+          </span>
+        )}
+        {access === undefined ? null : (
+          <div className={open ? undefined : "max-w-88 text-balance"}>
+            {access(form.setUserRoles, undefined, !open)}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
