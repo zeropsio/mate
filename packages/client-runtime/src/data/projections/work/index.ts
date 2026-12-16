@@ -57,6 +57,7 @@ import { productionPlaceOf as productionPlace } from "../place/productionPlace.t
 import { addressesOfPlace as placePage, placeDoors } from "../place/applicationPlaces.ts";
 import { spendTotalsOfPlaces as placeSpendTotals } from "../place/placeSpend.ts";
 import { projectFlow } from "../projectFlow.ts";
+import { releaseCreationsFailed } from "../../../zerops/releaseEnded.ts";
 import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
@@ -421,9 +422,13 @@ export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = 
   derive: (read, { orgId, appId, mateProjectId, viewer }) => {
     // The releases do not read HQ's address: only the flow's change links do.
     const flow = read.derived(projectFlow, { orgId, appId, hqAddress: undefined, viewer });
+    const production = read.derived(productionPlace, { orgId, appId });
+    const notCreated = new Set(
+      releaseCreationsFailed(production?.jobs ?? []).map(({ tag }) => tag),
+    );
     const standing = nextReleaseStanding(
       read.derived(appWork, { orgId, appId }).answer,
-      flow === undefined ? undefined : releasePartly(flow.releases),
+      flow === undefined ? undefined : releasePartly(flow.releases, notCreated),
     );
     const environments = read.derived(appEnvironments, { orgId, appId });
     const [stage] = applicationLadder(environments).mainStages;

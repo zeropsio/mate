@@ -123,6 +123,46 @@ it("ZV-RELEASE-PARTLY: A failed release that runs on some of the parts it moved 
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/nextReleaseLinks.ts |     if (release.failedEntries.some((entry) => entry.service === service)) return true; →     if (release.failedEntries.some((entry) => entry.service === service)) return false;
+it("ZV-RELEASE-PARTLY-NEW: A part a release adds and whose first deploy failed is one it moved, as HQ ran its deploy, so a release that ran on its other moved parts went out partly; breaks: a release whose only failure is a new part's first deploy reads N merged since the release before, as if it never ran", () => {
+  const v0 = row("v0.1.0", { api: "a", web: "c" }, { standing: "live" });
+  const v1 = row(
+    "v0.1.1",
+    { api: "b", web: "c", worker: "d" },
+    { standing: "deploy-failed", failed: ["worker"], running: ["api", "web"] },
+  );
+  expect(releasePartly([v1, v0])).toEqual({ tag: "v0.1.1", live: 1, of: 2 });
+});
+
+// witness: packages/client-runtime/src/zerops/nextReleaseLinks.ts |   release.verdict === "refused" || (notCreated.has(release.tag) && release.standing !== "live"); →   release.verdict === "refused";
+it("ZV-RELEASE-PARTLY-UNCREATED: A release whose creation of services failed deployed nothing: it is no part's earlier commit and is passed over, as a refused one is, unless production runs it; breaks: a release after one that could not be created reads as gone out on none, or one that could not be created hides the partial release before it", () => {
+  const v0 = row("v0.1.0", { api: "a", web: "c" }, { standing: "live" });
+  const uncreated = row("v0.1.1", { api: "b", web: "c", db: "1" });
+  // v0.1.2 lists api's v0.1.1 commit again, which deploys, and moves web, which fails.
+  const v2 = row(
+    "v0.1.2",
+    { api: "b", web: "e", db: "1" },
+    { standing: "deploy-failed", failed: ["web", "db"], running: ["api"] },
+  );
+  const partial = row(
+    "v0.1.1",
+    { api: "b", web: "e" },
+    { standing: "deploy-failed", failed: ["web"], running: ["api"] },
+  );
+  const addsDb = row("v0.1.2", { api: "b", web: "e", db: "1" });
+  expect([
+    releasePartly([v2, uncreated, v0], new Set(["v0.1.1"])),
+    releasePartly([addsDb, partial, v0], new Set(["v0.1.2"])),
+    releasePartly([addsDb, partial, v0], new Set()),
+    releasePartly([{ ...addsDb, standing: "live" }, partial, v0], new Set(["v0.1.2"])),
+  ]).toEqual([
+    { tag: "v0.1.2", live: 1, of: 3 },
+    { tag: "v0.1.1", live: 1, of: 2 },
+    undefined,
+    undefined,
+  ]);
+});
+
 const decodeRun = Schema.decodeUnknownSync(HqRun);
 
 // witness: packages/client-runtime/src/zerops/nextReleaseLinks.ts |     runs: runs?.some(({ slot }) => slot === "main") === true, →     runs: runs?.some(({ slot, address }) => slot === "main" && address !== undefined) === true,
