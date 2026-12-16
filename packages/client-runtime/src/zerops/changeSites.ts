@@ -16,10 +16,22 @@
  */
 import type { HqChange, HqRun } from "@t3tools/shared/hqChanges";
 
+import type { RunningLine } from "./activity/runningNow.ts";
 import { partName } from "./recipeTier.ts";
 
 /** How a part's run stands, as its mark draws it: serving, asleep, starting up, or not built. */
 export type ChangePartMark = "running" | "asleep" | "busy" | "failed" | "unknown";
+
+/** A part's build as the platform runs it now: since when, and which of its steps it is on. */
+export interface PartBuild {
+  /** When it began, ISO. */
+  readonly since: string;
+  /** The step it is on, from 0, of `steps`: its build container, the build, the deploy. */
+  readonly at: number;
+  readonly steps: number;
+  /** How long such a build usually takes (`previewCheckUsualMs`); none unmeasured. */
+  readonly usualMs?: number | undefined;
+}
 
 /** One part a change runs on: its name, how it stands and where. */
 export interface ChangePart {
@@ -29,6 +41,8 @@ export interface ChangePart {
   readonly mark: ChangePartMark;
   /** How it stands, in words beside its mark; none where nothing reports it. */
   readonly words?: string;
+  /** Its build, while it has nothing to open yet and the platform runs one (`withBuilds`). */
+  readonly build?: PartBuild;
   /**
    * Where it serves, while it serves what is asked of it: in its application, and the Mate whose
    * conversation opens it beside, where one runs it (a Stage's or Production's has none).
@@ -230,6 +244,41 @@ export function mateMainSites(
     if (part !== undefined) parts.push(part);
   }
   return parts.length === 0 ? undefined : { place: "main", changed: parts, unchanged: [] };
+}
+
+/**
+ * The builds the platform runs now, by the service each is on (`runningLines`), as the part that
+ * service runs draws its own: one that only waits has not begun, and says nothing yet.
+ */
+export function partBuilds(
+  lines: ReadonlyArray<RunningLine>,
+  usualMs: (service: string) => number | undefined,
+): ReadonlyMap<string, PartBuild> {
+  const builds = new Map<string, PartBuild>();
+  for (const { service, trail, waiting, since } of lines) {
+    if (service === undefined || trail === undefined || waiting) continue;
+    const first = trail.findIndex(({ state }) => state !== "done");
+    builds.set(service, {
+      since,
+      at: first === -1 ? trail.length - 1 : first,
+      steps: trail.length,
+      usualMs: usualMs(service),
+    });
+  }
+  return builds;
+}
+
+/** The sites with each part that builds what it has yet to serve carrying its own build. */
+export function withBuilds(
+  sites: ChangeSites | undefined,
+  builds: ReadonlyMap<string, PartBuild>,
+): ChangeSites | undefined {
+  if (sites === undefined || builds.size === 0) return sites;
+  const built = (part: ChangePart): ChangePart => {
+    const build = part.mark === "busy" && part.address === undefined && builds.get(part.key);
+    return build ? { ...part, build } : part;
+  };
+  return { ...sites, changed: sites.changed.map(built), unchanged: sites.unchanged.map(built) };
 }
 
 /**

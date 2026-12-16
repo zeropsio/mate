@@ -56,6 +56,7 @@ import { draftsHeld, mateCrewsAtWork, mateTurnsAtWork } from "./atWork.ts";
 import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
+import { siteBuildsDemand, sitesWithBuilds } from "./siteBuilds.ts";
 import { setupChangeOf, workChangesOf } from "./workReading.ts";
 import {
   changeSheetSourcesOf,
@@ -222,8 +223,10 @@ export interface ChangeSitesKey {
 /**
  * Where a change runs, part by part (`changeSites`): its record in the application's detail says
  * which runs it offers, its Mate's runs report (its parts) what runs, and the detail's repositories
- * where main stands, which a merged change's main's previews must run to carry it. Its card and its sheet read this one
- * answer; none until both are read. Holds the application's detail.
+ * where main stands, which a merged change's main's previews must run to carry it; a part on its
+ * way carries its build as the platform runs it (`sitesWithBuilds`). Its card and its sheet read
+ * this one answer; none until both are read. Holds the application's detail and, while a part
+ * builds, its Mate's project's services.
  */
 export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> = {
   name: "changeSitesOf",
@@ -234,10 +237,19 @@ export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> 
     const change = detail.changes?.find((candidate) => candidate.number === number);
     const parts = read.fact("mateParts", mateProjectId);
     if (change === undefined || parts.kind !== "known") return undefined;
-    return changeSites(parts.value.runs?.runs, change, mainHeadsOf(detail));
+    const runs = parts.value.runs?.runs;
+    return sitesWithBuilds(read, changeSites(runs, change, mainHeadsOf(detail)), {
+      orgId,
+      mateProjectId,
+      runs,
+      changes: detail.changes,
+    });
   },
   equals: sameValue,
-  demand: (_read, { appId }) => [{ family: "hqAppDetail", ownerId: appId }],
+  demand: (read, key) => [
+    { family: "hqAppDetail", ownerId: key.appId },
+    ...siteBuildsDemand(read, read.derived(changeSitesOf, key), key),
+  ],
 };
 
 /**
@@ -322,7 +334,8 @@ export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = 
               name: named.find(({ projectId }) => projectId === mateProjectId)?.name ?? "",
             },
           ];
-    const heads = mainHeadsOf(read.derived(hqAppDetail, { orgId, appId }));
+    const detail = read.derived(hqAppDetail, { orgId, appId });
+    const heads = mainHeadsOf(detail);
     // Unread until HQ's list of runs reports is whole: a Mate it lists none for has no main's preview.
     const whole = read.coverage(matePartsScope(orgId)) === "complete";
     let reading = false;
@@ -333,11 +346,15 @@ export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = 
         if (parts.kind === "unknown" && !whole) reading = true;
         continue;
       }
-      const part = mateNextRelease(parts.value.runs?.runs, heads, {
-        groupId: appId,
+      const runs = parts.value.runs?.runs;
+      const part = mateNextRelease(runs, heads, { groupId: appId, mateProjectId: projectId });
+      const sites = sitesWithBuilds(read, part.sites, {
+        orgId,
         mateProjectId: projectId,
+        runs,
+        changes: detail.changes,
       });
-      if (part.runs) mates.push({ ...part, mateProjectId: projectId, name });
+      if (part.runs) mates.push({ ...part, sites, mateProjectId: projectId, name });
     }
     return { standing, where: { kind: "mates", reading, mates } };
   },

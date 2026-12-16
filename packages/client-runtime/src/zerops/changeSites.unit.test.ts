@@ -2,7 +2,15 @@ import { HqRun } from "@t3tools/shared/hqChanges";
 import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
 
-import { changeSites, mateMainSites, turnParts, type ChangePart } from "./changeSites.ts";
+import type { RunningLine } from "./activity/runningNow.ts";
+import {
+  changeSites,
+  mateMainSites,
+  partBuilds,
+  turnParts,
+  withBuilds,
+  type ChangePart,
+} from "./changeSites.ts";
 import status from "./fixtures/zcp/status.runs.json" with { type: "json" };
 
 const recorded = Schema.decodeUnknownSync(Schema.Array(HqRun))(status.runs);
@@ -282,5 +290,66 @@ it("ZV-REPORTGAP: A merged change keeps a tile for each of its parts while zcp's
     ["appstage", "unknown", true],
     ["apistage", "unknown", true],
     ["webstage", "unknown", true],
+  ]);
+});
+
+const line = (service: string, trail: RunningLine["trail"], waiting = false): RunningLine => ({
+  id: `${service}-build`,
+  service,
+  words: "Building v0.1.60",
+  doing: "is building v0.1.60",
+  trail,
+  waiting,
+  behind: undefined,
+  since: "2026-12-12T18:31:00Z",
+  version: "v0.1.60",
+  kind: "build",
+  versionId: undefined,
+  rank: 0,
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | const build = part.mark === "busy" && part.address === undefined && builds.get(part.key); → const build = part.mark === "busy" && builds.get(part.key);
+it("ZV-PARTBUILD: A part on its way carries the build the platform runs on its own service, at the step that build is on; a build that only waits, or a part that already opens, carries none; breaks: a tile's progress is another service's build, a queued build reads as begun, or an open tile fills as if it were building", () => {
+  const builds = partBuilds(
+    [
+      line("apistage", [
+        { label: "Build container", state: "done" },
+        { label: "Build", state: "busy" },
+        { label: "Deploy", state: "waiting" },
+      ]),
+      line("webstage", [{ label: "Build container", state: "waiting" }], true),
+      line("appstage", [
+        { label: "Build container", state: "done" },
+        { label: "Build", state: "done" },
+        { label: "Deploy", state: "busy" },
+      ]),
+    ],
+    (service) => (service === "apistage" ? 120_000 : undefined),
+  );
+  const tile = (key: string, address?: string): ChangePart => ({
+    key,
+    name: key.replace("stage", ""),
+    mark: "busy",
+    words: "Building",
+    ...(address === undefined
+      ? {}
+      : { address: { url: `https://${address}`, host: address, groupId: "shop" } }),
+  });
+  const sites = withBuilds(
+    {
+      place: "main",
+      changed: [
+        tile("apistage"),
+        tile("webstage"),
+        tile("appstage", "appstage-1df2.prg1.zerops.app"),
+      ],
+      unchanged: [],
+    },
+    builds,
+  );
+  expect(sites?.changed.map((part) => part.build)).toEqual([
+    { since: "2026-12-12T18:31:00Z", at: 1, steps: 3, usualMs: 120_000 },
+    undefined,
+    undefined,
   ]);
 });
