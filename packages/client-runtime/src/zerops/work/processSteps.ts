@@ -415,8 +415,13 @@ export interface AddStageProcess {
   readonly process: "add-stage";
   /** Who pressed it and when; absent before the press, and after a stop it can be pressed again. */
   readonly started?: { readonly by: ProcessPerson; readonly at: string } | undefined;
-  /** The reader has the press: Add a Stage, again after it stopped, or the ask to fix its setup. */
+  /**
+   * The reader has the press: Add a Stage, again after it stopped, the ask to fix its setup, or,
+   * where it waits for them (`waitsOnReader`), their Continue.
+   */
   readonly mayPress: boolean;
+  /** The set-up stopped for the reader: their step holds the press that moves it on. */
+  readonly waitsOnReader?: boolean | undefined;
   /** Setting the Stage up; `since` (wall ms) while it runs, HQ's words where it stopped. */
   readonly setup:
     | { readonly state: "next" | "done" }
@@ -1348,7 +1353,8 @@ const ADD_STAGE_STEP = {
 
 /**
  * An Add a Stage's steps: the reader's press (theirs while it is not pressed, or once it stopped)
- * or who started it, then the Stage set up with the parts it makes. A stop says why on its line.
+ * or who started it, then the Stage set up with the parts it makes. A stop says why on its line;
+ * one that waits for the reader holds their step, with its Continue, before the set-up.
  */
 function addStageSteps(
   run: AddStageProcess,
@@ -1368,8 +1374,13 @@ function addStageSteps(
           ];
   const { setup } = run;
   const parts = run.parts.length === 0 ? undefined : run.parts;
+  const yours =
+    run.waitsOnReader === true && run.mayPress && run.started !== undefined && !failed
+      ? [personsStep("yours", PROCESS_STEP.you, reader.person, reader, { presses: [] })]
+      : [];
   return [
     ...first,
+    ...yours,
     setup.state === "failed"
       ? step("setup", "failed", ADD_STAGE_STEP.setup.failed, { cause: setup.cause, parts })
       : step(

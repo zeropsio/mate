@@ -13,9 +13,16 @@
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { recipeTierRunning } from "@t3tools/client-runtime/zerops";
+import { hqOperationOf, type HqOperationStanding } from "@t3tools/client-runtime/data";
+import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 
-import { highlyAvailableCopies, putLiveServices, type PutLiveService } from "./putLive.logic";
+import {
+  highlyAvailableCopies,
+  putLiveServices,
+  WAITS_FOR_MAKER,
+  type PutLiveService,
+} from "./putLive.logic";
 
 export interface StageSheetModel {
   readonly title: string;
@@ -27,13 +34,18 @@ export interface StageSheetModel {
     readonly costs: string | undefined;
   };
   /**
-   * The reader's step's press: Add a Stage, `held` while it waits (`hold`); or, where HQ refused
-   * on a finding the Mate fixes, the ask to fix it. None once it runs.
+   * The reader's step's press: Add a Stage, `held` while it waits (`hold`); where HQ refused on a
+   * finding the Mate fixes, the ask to fix it; where its set-up waits for the reader, their
+   * Continue. None once it runs.
    */
   readonly press:
-    | { readonly act: "add" | "ask-to-fix"; readonly label: string; readonly held: boolean }
+    | {
+        readonly act: "add" | "ask-to-fix" | "continue";
+        readonly label: string;
+        readonly held: boolean;
+      }
     | undefined;
-  /** Why the press waits, where it does. */
+  /** Why the press waits, or why the set-up waits for its maker, where it does. */
   readonly hold: string | undefined;
   /** Why HQ did not take the last press, said under the steps; the press is pressed again. */
   readonly refused?: string | undefined;
@@ -78,16 +90,28 @@ export function stageSheet(input: {
 }
 
 /**
+ * How the application's Stage set-up stands, as HQ's navigation shows it to every device: its
+ * `environment` operation for a Stage (`hqOperationOf`), whoever started it; any other is none.
+ */
+export function stageStandingOf(operation: HqOperation | undefined): HqOperationStanding {
+  return operation?.kind === "environment" && operation.tier === "stage"
+    ? hqOperationOf(operation, "environment")
+    : { kind: "none" };
+}
+
+/**
  * The sheet as HQ's answers stand now, on any device: pressed here, the press under way; else a
- * Stage HQ is already adding, whichever device's press started it, another setup, what HQ offers,
- * and why the press waits. A project may hold several Stages: one made meanwhile holds nothing.
+ * Stage HQ is already adding, whichever device's press started it, one that waits for its maker
+ * (their Continue, or whose it is), another setup, what HQ offers, and why the press waits. A
+ * stopped one offers Add a Stage again, its step saying why. A project may hold several Stages:
+ * one made meanwhile holds nothing.
  */
 export function stageSheetNow(
   model: StageSheetModel,
   input: {
     readonly pressedHere: boolean;
-    /** HQ's `environment` operation adds a Stage to the application. */
-    readonly going: boolean;
+    /** HQ's `environment` operation for a Stage, as it stands (`stageStandingOf`). */
+    readonly standing: HqOperationStanding;
     /** The Stage pressed here is set up: nothing is left to press. */
     readonly done?: boolean | undefined;
     readonly otherSetup: boolean;
@@ -110,8 +134,16 @@ export function stageSheetNow(
     hold,
     setUpYourself: true,
   });
-  if (input.pressedHere || input.going || input.done === true)
+  const { standing } = input;
+  if (input.pressedHere || standing.kind === "going" || input.done === true)
     return { ...model, press: undefined, hold: undefined, setUpYourself: false };
+  if (standing.kind === "waiting")
+    return {
+      ...model,
+      press: standing.yours ? { act: "continue", label: standing.press, held: false } : undefined,
+      hold: standing.yours ? standing.line : WAITS_FOR_MAKER,
+      setUpYourself: false,
+    };
   if (input.otherSetup) return held(OTHER_SETUP);
   if (input.zeropsStage === false) return held(GIT_ONLY);
   if (input.blocked !== undefined)

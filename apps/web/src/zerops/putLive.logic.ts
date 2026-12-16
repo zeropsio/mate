@@ -590,7 +590,8 @@ export function putLiveSheetOf(input: {
   }
 }
 
-const WAITS_FOR_MAKER = "It waits for the person who started it to continue it.";
+/** Why a set-up that waits for its maker offers anyone else nothing. */
+export const WAITS_FOR_MAKER = "It waits for the person who started it to continue it.";
 
 /** "Waits for Ada's review": whose review a run stopped at, as anyone else reads it. */
 const waitsForReview = (maker: string | undefined) =>

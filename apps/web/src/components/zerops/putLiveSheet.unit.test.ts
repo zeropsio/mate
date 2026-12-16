@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { stageSheet, stageSheetNow } from "../../zerops/addStage.logic.ts";
+import { stageSheet, stageSheetNow, stageStandingOf } from "../../zerops/addStage.logic.ts";
 import type { GroupFlowProduction, GroupFlowStop } from "@t3tools/client-runtime/zerops";
 import {
   productionReleaseOf,
@@ -385,7 +385,7 @@ it("MN73: A Put it live waiting on a lost answer can be ended by whoever HQ offe
   expect(endOperationIntent(putLiveOf(waiting(["continue"])), "org-1", "app-1")).toBeUndefined();
 });
 
-// witness: apps/web/src/zerops/addStage.logic.ts | if (input.otherSetup) return → if (input.otherSetup && input.going) return
+// witness: apps/web/src/zerops/addStage.logic.ts | if (input.otherSetup) return → if (input.otherSetup && standing.kind === "going") return
 it("MN547: The Stage sheet names the services and running copies the project's Stage setup file makes, and its press waits while another setup runs on the application; breaks: a press HQ refuses with operation_in_flight is offered, or the sheet counts copies the Stage does not run", () => {
   const yaml = [
     "services:",
@@ -400,7 +400,7 @@ it("MN547: The Stage sheet names the services and running copies the project's S
   expect(model.stage.costs).toContain("3 running copies");
   const idle = {
     pressedHere: false,
-    going: false,
+    standing: { kind: "none" } as const,
     otherSetup: false,
     zeropsStage: true,
     waits: undefined,
@@ -415,7 +415,7 @@ it("MN-STAGE-BLOCKED: Where HQ refuses the Stage on findings its Mate fixes, the
   const model = stageSheet({ project: "Shop", recipe: "present", yaml: "services: []" });
   const blocked = {
     pressedHere: false,
-    going: false,
+    standing: { kind: "none" } as const,
     otherSetup: false,
     zeropsStage: true,
     waits: undefined,
@@ -424,7 +424,7 @@ it("MN-STAGE-BLOCKED: Where HQ refuses the Stage on findings its Mate fixes, the
     asker: "Juno",
   };
   const sheet = stageSheetNow(model, blocked);
-  expect(sheet.press).toEqual({ act: "ask-to-fix", label: "Ask Juno to fix it", held: false });
+  expect([sheet.press?.act, sheet.press?.held]).toEqual(["ask-to-fix", false]);
   expect([sheet.hold, sheet.refused]).toEqual([undefined, undefined]);
   expect(stageSheetNow(model, { ...blocked, asker: undefined }).press).toBeUndefined();
 });
@@ -490,6 +490,46 @@ it("MN-SLOT-RELEASE-STATE: Production's row waits for the reader's review only u
         }),
       }).kind,
     ]).toEqual([row, slot]);
+});
+
+// witness: apps/web/src/zerops/addStage.logic.ts |   if (standing.kind === "waiting") →   if (false)
+it("MN-STAGE-STANDS: The Stage sheet stands as HQ's operation for a Stage does, on any device: one that waits for its maker offers them Continue and anyone else nothing, never Add a Stage; one that stopped offers Add a Stage again; another environment's operation is none of it; breaks: a set-up waiting for its maker's Continue reads Set-up failed and offers a second Stage", () => {
+  const operation: HqOperation = {
+    id: "op-2",
+    kind: "environment",
+    tier: "stage",
+    phase: "project_requested",
+    acceptedAt: "2026-11-24T10:00:00Z",
+    at: "2026-11-24T10:00:00Z",
+    failure: { step: "create", code: "token_expired", origin: "hq", at: "2026-11-24T10:00:00Z" },
+    continueBy: "dana",
+    offers: ["continue"],
+  };
+  const waiting = stageStandingOf(operation);
+  const { continueBy: _maker, ...ended } = operation;
+  const stopped = stageStandingOf({ ...ended, offers: [] });
+  expect([waiting.kind, stopped.kind]).toEqual(["waiting", "failed"]);
+  expect(stageStandingOf({ ...operation, tier: "production" }).kind).toBe("none");
+  const model = stageSheet({ project: "Shop", recipe: "present", yaml: "services: []" });
+  const at = (standing: ReturnType<typeof stageStandingOf>) =>
+    stageSheetNow(model, {
+      pressedHere: false,
+      standing,
+      otherSetup: false,
+      zeropsStage: true,
+      waits: undefined,
+      refused: undefined,
+    });
+  const yours = at(waiting);
+  expect([
+    yours.press?.act,
+    yours.press?.held,
+    yours.hold !== undefined,
+    yours.setUpYourself,
+  ]).toEqual(["continue", false, true, false]);
+  const theirs = at(stageStandingOf({ ...operation, offers: [] }));
+  expect([theirs.press, theirs.hold !== undefined]).toEqual([undefined, true]);
+  expect([at(stopped).press?.act, at(stopped).press?.held]).toEqual(["add", false]);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   return release.firstProduction ? "put-live" : "release"; →   return "release";

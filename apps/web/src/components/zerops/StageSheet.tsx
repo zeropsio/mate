@@ -1,14 +1,15 @@
 /**
  * The *Add a Stage* sheet, in Put it live's anatomy (`WorkCardSheet`, `ProcessLine`): the
  * project over its title, the reader's step with its one press and *Set up the Stage yourself…*,
- * the Stage set up with the parts it makes, then what it costs, why the press waits and what HQ
- * found where it refused (`addStage.logic.ts`). The same steps stand from the press to done.
+ * the Stage set up with the parts it makes, then what HQ found where it refused and what it
+ * costs (`addStage.logic.ts`). Why the press waits stands right under it, said once. The same
+ * steps stand from the press to done.
  */
 import type {
   AddStageProcess,
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 
 import type { StageSheetModel } from "~/zerops/addStage.logic";
 
@@ -26,6 +27,7 @@ export function StageSheet({
   process,
   reader,
   findings,
+  foot,
   onPress,
   onSetUpYourself,
   onProject,
@@ -39,6 +41,8 @@ export function StageSheet({
   readonly reader: ProcessReader;
   /** What HQ found where it refused the start: its setup files can't make the Stage. */
   readonly findings?: Parameters<typeof HqProblems>[0]["problems"];
+  /** Under the steps, past the rest: a waiting set-up's End, where HQ offers it. */
+  readonly foot?: ReactNode;
   /** The press on the reader's step (`model.press`). */
   readonly onPress: () => void;
   /** The project's own form for a Stage: its name, an agent in it, or a branch of their Git. */
@@ -70,6 +74,15 @@ export function StageSheet({
       </>
     );
   const said = model.hold ?? model.refused;
+  // Why the press waits stands under it, where the eye goes when it does not answer; with no press
+  // of the reader's, under the steps.
+  const atPress = said !== undefined && press !== undefined;
+  const sayPress =
+    said === undefined ? null : (
+      <Text render={<p />} role="status" variant="remark">
+        {said}
+      </Text>
+    );
   return (
     <WorkCardSheet
       card={
@@ -80,6 +93,9 @@ export function StageSheet({
           <ProcessLine
             process={process}
             reader={reader}
+            under={
+              atPress ? { [press.act === "continue" ? "yours" : "add-stage"]: sayPress } : undefined
+            }
             writing={press?.held === true}
             yours={yours}
           />
@@ -98,11 +114,8 @@ export function StageSheet({
               {stage.costs}
             </Text>
           )}
-          {said === undefined ? null : (
-            <Text render={<p />} role="status" variant="remark">
-              {said}
-            </Text>
-          )}
+          {atPress ? null : sayPress}
+          {foot}
         </>
       }
       headingRef={headingRef}

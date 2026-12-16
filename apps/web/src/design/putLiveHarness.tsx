@@ -12,7 +12,7 @@
  *   the release itself: the press held with its words), `again` (a read HQ could not make, its
  *   next step HQ's operator's: Check again beside it); `elsewhere` and `elsewhere-git` its other answer; `git` the Git form at its
  *   repository's token; `stage` the Stage sheet, with `&recipe=loading`
- *   and `&stage=running|done|blocked|stopped`.
+ *   and `&stage=running|done|blocked|stopped|waiting|waiting-other`.
  *
  * Served by the dev server at `/design-put-live.html` (`?theme=dark`). Fixtures only: nothing
  * here ships, and no route imports this module.
@@ -37,6 +37,7 @@ import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
 import { ProductionRowView } from "~/components/zerops/ProductionRow";
 import { PutLiveElsewhere, PutLiveSheet } from "~/components/zerops/PutLiveSheet";
 import { StageSheet } from "~/components/zerops/StageSheet";
+import { ZeropsOperationEnd } from "~/components/zerops/ZeropsOperationEnd";
 import { ZeropsUnplacedProject } from "~/components/zerops/ZeropsUnplacedProject";
 import { OutsideProductionForm } from "~/components/zerops/project/OutsideProduction";
 import { outsideAddressOf } from "~/components/zerops/project/outsideProduction.logic";
@@ -44,7 +45,7 @@ import type { PlaceLine as PlaceLineData } from "~/components/zerops/projects/pr
 import type { ReviewReleaseRow } from "~/components/zerops/review/ZeropsReviewSurface";
 import { PlaceLine } from "~/components/zerops/system";
 import { DialogPopup } from "~/components/ui/dialog";
-import { stageSheet, stageSheetNow } from "~/zerops/addStage.logic";
+import { stageSheet, stageSheetNow, stageStandingOf } from "~/zerops/addStage.logic";
 import {
   firstReleaseOf,
   putLiveCause,
@@ -366,6 +367,31 @@ const FAILED_LONG: PutLiveStanding = {
 
 /** The Stage pressed here two minutes ago, by the reader. */
 const STAGE_STARTED = { by: { id: "dana", name: "Dana" }, at: at(2) };
+/**
+ * HQ's operation for the Stage, as navigation shows it (`stageStandingOf`): waiting for the reader's
+ * Continue (`waiting`) or for a colleague's (`waiting-other`), or stopped; none otherwise.
+ */
+const STAGE_OPERATION = {
+  id: "op-stage",
+  kind: "environment",
+  tier: "stage",
+  phase: "project_requested",
+  acceptedAt: at(4),
+  at: at(2),
+  madeBy: "dana",
+} as const;
+const STAGE_STANDING = stageStandingOf(
+  STAGE === "waiting" || STAGE === "waiting-other"
+    ? {
+        ...STAGE_OPERATION,
+        failure: { step: "create", code: "token_expired", origin: "hq", at: at(2) },
+        continueBy: STAGE === "waiting" ? "dana" : "ada",
+        offers: STAGE === "waiting" ? ["continue"] : ["end"],
+      }
+    : STAGE === "stopped"
+      ? { ...STAGE_OPERATION, failure: LIMIT_REACHED }
+      : undefined,
+);
 /** What HQ found where it refused the Stage: its setup files leave out a part the project runs. */
 const STAGE_FINDINGS = [lacksPart("stage", "3 — Stage/import.yaml")];
 
@@ -573,7 +599,7 @@ function Sheet() {
       }),
       {
         pressedHere: STAGE === "running",
-        going: false,
+        standing: STAGE_STANDING,
         done: STAGE === "done",
         otherSetup: false,
         zeropsStage: true,
@@ -583,7 +609,12 @@ function Sheet() {
         asker: "Juno",
       },
     );
-    const started = STAGE === "ready" || STAGE === "blocked" ? undefined : STAGE_STARTED;
+    const started =
+      STAGE === "ready" || STAGE === "blocked"
+        ? undefined
+        : STAGE === "waiting-other"
+          ? { ...STAGE_STARTED, by: { id: "ada", name: "Ada" } }
+          : STAGE_STARTED;
     return (
       <DialogPopup className="max-w-md" initialFocus={heading} showCloseButton={false}>
         <StageSheet
@@ -593,11 +624,17 @@ function Sheet() {
           onClose={noop}
           onPress={noop}
           onProject={noop}
+          foot={
+            STAGE === "waiting-other" ? (
+              <ZeropsOperationEnd kind="environment" name="Cookbook" onEnd={noop} />
+            ) : undefined
+          }
           onSetUpYourself={model.setUpYourself === true ? noop : undefined}
           process={{
             process: "add-stage",
             ...(started === undefined ? {} : { started }),
             mayPress: model.press !== undefined,
+            waitsOnReader: model.press?.act === "continue",
             setup:
               STAGE === "running"
                 ? { state: "now", since: Date.parse(STAGE_STARTED.at) }

@@ -9,7 +9,9 @@ import type { AddStageProcess } from "@t3tools/client-runtime/zerops/work/proces
 import { useAtomValue } from "@effect/atom-react";
 import { useMemo, useState } from "react";
 
-import { stageSheet, stageSheetNow } from "~/zerops/addStage.logic";
+import { useAccountOrgId } from "~/zerops/accountData";
+import { useAccountOperations } from "~/zerops/accountOperations";
+import { stageSheet, stageSheetNow, stageStandingOf } from "~/zerops/addStage.logic";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useCompactProjectFlows } from "~/zerops/projectFlows";
@@ -23,6 +25,7 @@ import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
 
 import { useDraftPeople } from "./projects/ProjectPeople";
 import type { StageSheet } from "./StageSheet";
+import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 import {
   PEOPLE_UNREADABLE,
   proposedEnvironmentName,
@@ -50,11 +53,20 @@ export function useSheetProject(groupId: string) {
   return { entry, flow, offers, people, recipe, operation, running, create };
 }
 
+/**
+ * The press here: sent, or taken. `before` is the stopped set-up HQ showed as it was pressed, so
+ * its stop is not read as this press's; `stages`, the Stages the application held once HQ took
+ * it, so a new one there is this one, set up.
+ */
 type StagePress =
   | { readonly kind: "idle" }
-  | { readonly kind: "sending"; readonly at: number }
-  /** HQ took it; the Stages the application held then, so a new one there is this one, set up. */
-  | { readonly kind: "started"; readonly at: number; readonly stages: number }
+  | { readonly kind: "sending"; readonly at: number; readonly before: string | undefined }
+  | {
+      readonly kind: "started";
+      readonly at: number;
+      readonly before: string | undefined;
+      readonly stages: number;
+    }
   | {
       readonly kind: "refused";
       readonly reason: string;
@@ -72,20 +84,28 @@ export function useStageSheet(groupId: string) {
   const [asker] = useFixMates({ projectId: groupId, groupId });
   const askMateToFix = useAskMateToFix();
   const [press, setPress] = useState<StagePress>({ kind: "idle" });
-  const stageOperation =
-    operation?.kind === "environment" && operation.tier === "stage" ? operation : undefined;
-  const going = running?.kind === "environment" && running.tier === "stage";
-  // Stopped after the press here: why, on its step, and the press offered again.
-  const stopped = press.kind === "started" ? stageOperation?.failure : undefined;
+  const orgId = useAccountOrgId();
+  const operations = useAccountOperations();
+  // The Stage's set-up as HQ shows it to every device, whoever pressed it.
+  const standing = stageStandingOf(operation);
+  const stageOperation = standing.kind === "none" ? undefined : operation;
+  const going = standing.kind === "going" || standing.kind === "needs";
+  const pressed = press.kind === "sending" || press.kind === "started";
+  // Stopped, on any device: why, on its step, and the press offered again. One stopped before the
+  // press here is not this press's.
+  const stopped =
+    standing.kind === "failed" && !(pressed && press.before === standing.id)
+      ? standing.failure
+      : undefined;
   const stages = flow?.environmentInputs.filter(({ tier }) => tier === "stage").length ?? 0;
-  const done = press.kind === "started" && !going && stopped === undefined && stages > press.stages;
+  const done = press.kind === "started" && standing.kind === "none" && stages > press.stages;
   const findings = press.kind === "refused" ? press.problems : undefined;
   const project = entry?.group.name ?? "the project";
   const model = stageSheet({ project, recipe: recipe.state, yaml: recipe.tier?.yaml });
   const sheet = stageSheetNow(model, {
     // Taken, and not yet shown by HQ's navigation either way: still under way.
-    pressedHere: press.kind === "sending" || (press.kind === "started" && !done && !stopped),
-    going,
+    pressedHere: pressed && !done && stopped === undefined && standing.kind !== "waiting",
+    standing,
     done,
     // Another operation HQ runs on the application refuses this start (`operation_in_flight`).
     otherSetup: running !== undefined && !going,
@@ -111,7 +131,8 @@ export function useStageSheet(groupId: string) {
     if (press.kind === "sending" || entry === undefined || recipe.tier === undefined) return;
     if (people.kind !== "ready") return;
     const { group, environments } = entry;
-    setPress({ kind: "sending", at: now });
+    const before = standing.kind === "failed" ? standing.id : undefined;
+    setPress({ kind: "sending", at: now, before });
     const run = await create({
       group,
       environments: environments.flatMap(({ item }) => (item === undefined ? [] : [{ item }])),
@@ -131,7 +152,7 @@ export function useStageSheet(groupId: string) {
     });
     setPress(
       run.kind !== "refused"
-        ? { kind: "started", at: now, stages }
+        ? { kind: "started", at: now, before, stages }
         : run.reason === null
           ? { kind: "idle" }
           : { kind: "refused", reason: run.reason, problems: run.problems },
@@ -143,9 +164,9 @@ export function useStageSheet(groupId: string) {
   };
   // Who started it: the reader, pressed here; else its maker where HQ names one, from any device.
   const started =
-    press.kind === "sending" || press.kind === "started"
+    pressed && standing.kind !== "waiting"
       ? { by: reader.person, at: new Date(press.at).toISOString() }
-      : going && stageOperation !== undefined
+      : (going || standing.kind === "waiting") && stageOperation !== undefined
         ? {
             by:
               (stageOperation.madeBy === undefined ? undefined : personOf(stageOperation.madeBy)) ??
@@ -157,15 +178,36 @@ export function useStageSheet(groupId: string) {
     process: "add-stage",
     ...(started === undefined ? {} : { started }),
     mayPress: sheet.press !== undefined,
+    waitsOnReader: sheet.press?.act === "continue",
     setup:
       stopped !== undefined
         ? { state: "failed", cause: operationFailureWords(stopped) }
         : done
           ? { state: "done" }
-          : started !== undefined
-            ? { state: "now", since: Date.parse(started.at) }
-            : { state: "next" },
+          : standing.kind === "waiting"
+            ? { state: "next" }
+            : started !== undefined
+              ? { state: "now", since: Date.parse(started.at) }
+              : { state: "next" },
     parts: sheet.stage.creates?.map(({ hostname }) => hostname) ?? [],
   };
-  return { sheet, project, process, reader, findings, add, askToFix };
+  /** Its maker's Continue of a set-up that waits for them. */
+  const proceed = () => {
+    if (standing.kind === "waiting" && orgId !== null)
+      void operations.submit({
+        kind: "continue-operation",
+        orgId,
+        id: standing.id,
+        appId: groupId,
+      });
+  };
+  /** The End HQ offers of a set-up that waits for its maker, where it offers it to the reader. */
+  const endIntent = endOperationIntent(standing, orgId ?? undefined, groupId);
+  const end =
+    endIntent === undefined
+      ? undefined
+      : () => {
+          void operations.submit(endIntent);
+        };
+  return { sheet, project, process, reader, findings, add, askToFix, proceed, end };
 }

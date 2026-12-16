@@ -309,7 +309,8 @@ function StageSheetContainer({
   const close = usePlaceSheet((state) => state.close);
   const navigate = useNavigate();
   const heading = useRef<HTMLHeadingElement>(null);
-  const { sheet, project, process, reader, findings, add, askToFix } = useStageSheet(groupId);
+  const { sheet, project, process, reader, findings, add, askToFix, proceed, end } =
+    useStageSheet(groupId);
   return (
     <DialogPopup
       className="max-w-md"
@@ -323,11 +324,26 @@ function StageSheetContainer({
         headingRef={heading}
         model={sheet}
         onClose={close}
+        foot={
+          end === undefined ? undefined : (
+            <ZeropsOperationEnd kind="environment" name={project} onEnd={end} />
+          )
+        }
         onPress={() => {
-          if (sheet.press?.act === "ask-to-fix") {
-            close();
-            askToFix();
-          } else void add();
+          switch (sheet.press?.act) {
+            case "ask-to-fix":
+              close();
+              askToFix();
+              return;
+            case "continue":
+              proceed();
+              return;
+            case "add":
+              void add();
+              return;
+            case undefined:
+              return;
+          }
         }}
         onProject={() => {
           close();
