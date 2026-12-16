@@ -238,6 +238,27 @@ export function releaseCandidate(
   return { candidate, groupHead: heads.get(RECIPE_REPO) };
 }
 
+/**
+ * HQ's findings that are still about the release as it stands: a finding HQ gave for a repository
+ * at a head (a review's of the group at its head, a setup's of a repository at an entry's commit)
+ * belongs to that head, and is left out once the repository's `main` is another commit. One that
+ * names no head, or a repository whose `main` is not read, stands.
+ */
+export function findingsOfHeads<
+  P extends { readonly where: { readonly repo?: string; readonly head?: string } },
+>(
+  findings: ReadonlyArray<P>,
+  repos: ReadonlyArray<Pick<RepoListEntry, "name" | "mainHead">> | undefined,
+): ReadonlyArray<P> {
+  const heads = new Map((repos ?? []).map((repo) => [repo.name, repo.mainHead]));
+  const current = findings.filter(({ where: { repo, head } }) => {
+    if (repo === undefined || head === undefined) return true;
+    const main = heads.get(repo);
+    return main == null || sameCommit(head, main);
+  });
+  return current.length === findings.length ? findings : current;
+}
+
 /** What a release would list: every service the basis has a commit for. */
 export function releaseEntries(
   candidate: ReadonlyMap<string, string>,

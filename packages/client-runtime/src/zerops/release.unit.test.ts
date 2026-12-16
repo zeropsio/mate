@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { ReleaseDeployFailure } from "./groupDeploys.ts";
 import {
+  findingsOfHeads,
   rollBackTags,
   rollBackTarget,
   type FlowRelease,
@@ -142,4 +143,28 @@ it("ZV537: A Roll back may take production to every release older than the one i
       releases.map(({ tag }) => tag),
       tags,
     ]);
+});
+
+const finding = (repo: string | undefined, head: string | undefined) => ({
+  code: "release_refused",
+  where: {
+    appId: "app",
+    ...(repo === undefined ? {} : { repo }),
+    ...(head === undefined ? {} : { head }),
+  },
+});
+
+// witness: packages/client-runtime/src/zerops/release.ts |     return main == null || sameCommit(head, main); →     return true;
+it("ZV-FINDING-HEAD: A finding HQ recorded for a repository at a head is left out of the release once that repository's main is another commit, and one naming no head, or a main not read, stands; breaks: the release sheet shows a refusal HQ gave an older head of main as the current release's", () => {
+  const group = finding("group", OLD);
+  const api = finding("api", API);
+  const noHead = finding("group", undefined);
+  const unread = finding("web", OLD);
+  const repos = [
+    { name: "group", mainHead: WEB },
+    { name: "api", mainHead: API },
+    { name: "web", mainHead: null },
+  ];
+  expect(findingsOfHeads([group, api, noHead, unread], repos)).toEqual([api, noHead, unread]);
+  expect(findingsOfHeads([group], undefined)).toEqual([group]);
 });
