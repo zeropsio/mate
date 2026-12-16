@@ -95,6 +95,9 @@ export function PutLiveSheet({
 }) {
   const asked = useId();
   const { press } = view;
+  // Why a held press waits stands right under it, where the eye goes when it does not answer;
+  // a hold with no press of the reader's stays under the steps. Said once, either way.
+  const holdAtPress = press?.held === true && view.hold !== undefined;
   const yours =
     press === undefined ? null : (
       <>
@@ -161,12 +164,25 @@ export function PutLiveSheet({
             process={process}
             reader={reader}
             writing={press?.held === true}
+            under={
+              holdAtPress
+                ? {
+                    "put-live": (
+                      <Text render={<p />} role="status" variant="remark">
+                        {view.hold}
+                      </Text>
+                    ),
+                  }
+                : undefined
+            }
             yours={yours}
           />
         </div>
       }
       foot={
-        view.hold === undefined && foot === undefined && findings === undefined ? undefined : (
+        (view.hold === undefined || holdAtPress) &&
+        foot === undefined &&
+        findings === undefined ? undefined : (
           <>
             {/* What HQ's review of the first release found: the reader's step holds its ask. */}
             <HqProblems
@@ -174,7 +190,7 @@ export function PutLiveSheet({
               asked={view.press?.act === "ask-to-fix"}
               problems={findings}
             />
-            {view.hold === undefined ? null : (
+            {view.hold === undefined || holdAtPress ? null : (
               <Text render={<p />} role="status" variant="remark">
                 {view.hold}
               </Text>

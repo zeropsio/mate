@@ -173,7 +173,10 @@ export interface ProcessLineProps {
    * far a release is, where it runs.
    */
   readonly beside?: ReactNode;
-  /** What the surface opens under a step, by its key: the pieces a crew built, under its step. */
+  /**
+   * What the surface opens under a step, by its key: the pieces a crew built, under its step; under
+   * the reader's own, why their held press waits, right under it.
+   */
   readonly under?: Readonly<Record<string, ReactNode>> | undefined;
 }
 
@@ -355,6 +358,7 @@ function LineStep({
                 <StepRemark remark={item.remark} />
               </span>
             )}
+            {under}
           </>
         );
       const failedOnly = item.tone === "failed" && theirs === null;
@@ -364,7 +368,8 @@ function LineStep({
             className={cn(
               markClass,
               // Beside its presses alone, on their middle; over rows, on the first row's.
-              !named && (needs === undefined ? "self-center" : "mt-0.5"),
+              // Over a line under its presses, on the presses' middle still.
+              !named && (needs === undefined && under === undefined ? "self-center" : "mt-0.5"),
             )}
           >
             {failedOnly ? (
