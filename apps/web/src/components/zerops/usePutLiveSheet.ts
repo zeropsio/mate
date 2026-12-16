@@ -81,7 +81,12 @@ type PutLivePress =
   | { readonly kind: "sending"; readonly intent: PutLiveIntent }
   | { readonly kind: "taken" }
   | { readonly kind: "uncertain"; readonly intent: PutLiveIntent; readonly reason: string }
-  | { readonly kind: "refused"; readonly reason: string };
+  | {
+      readonly kind: "refused";
+      readonly reason: string;
+      /** HQ's findings where its start refused on its review (`release_review_blocked`). */
+      readonly problems?: ReadonlyArray<Parameters<typeof problemSaid>[0]> | undefined;
+    };
 
 /** The repositories of *Already live elsewhere…*'s second answer, as the Git form reads them. */
 export type ElsewhereRepositories = NonNullable<
@@ -176,7 +181,8 @@ export function usePutLiveSheet(groupId: string) {
                   ? PEOPLE_UNREADABLE
                   : people.kind === "reading"
                     ? READING_PEOPLE
-                    : press.kind === "uncertain" || press.kind === "refused"
+                    : press.kind === "uncertain" ||
+                        (press.kind === "refused" && press.problems === undefined)
                       ? press.reason
                       : undefined;
   const gitOffered = git?.offered.add === true;
@@ -190,19 +196,21 @@ export function usePutLiveSheet(groupId: string) {
     work.answer?.release?.candidate ?? undefined,
     shape,
   );
+  // The start's own refusal on its review first: it is the newer answer.
   const findings =
-    firstReview.view.kind === "failed" && (firstReview.view.problems?.length ?? 0) > 0
-      ? firstReview.view.problems
-      : undefined;
-  const firstRelease: FirstRelease = !firstReview.asked
-    ? "clear"
-    : firstReview.view.kind === "pending"
-      ? "checking"
-      : findings === undefined
-        ? "clear"
-        : findings.some((problem) => problemSaid(problem).asksMate)
-          ? "blocked-mate"
-          : "blocked";
+    press.kind === "refused" && press.problems !== undefined
+      ? press.problems
+      : firstReview.view.kind === "failed" && (firstReview.view.problems?.length ?? 0) > 0
+        ? firstReview.view.problems
+        : undefined;
+  const firstRelease: FirstRelease =
+    findings !== undefined
+      ? findings.some((problem) => problemSaid(problem).asksMate)
+        ? "blocked-mate"
+        : "blocked"
+      : firstReview.asked && firstReview.view.kind === "pending"
+        ? "checking"
+        : "clear";
   const view = putLiveSheetOf({
     standing,
     // Pressed here: the run stands from the press until HQ shows it, on any device.
@@ -274,7 +282,15 @@ export function usePutLiveSheet(groupId: string) {
           ? { kind: "taken" }
           : progress.stage === "uncertain"
             ? { kind: "uncertain", intent, reason: trouble }
-            : { kind: "refused", reason: trouble },
+            : {
+                kind: "refused",
+                reason: trouble,
+                // HQ's start reviews the release again before it creates anything: its findings
+                // stand in the sheet as the review's own would.
+                ...(progress.stage === "refused" && (progress.problems?.length ?? 0) > 0
+                  ? { problems: progress.problems }
+                  : {}),
+              },
       );
     } catch {
       setPress({ kind: "uncertain", intent, reason: HQ_UNFOLLOWED });
