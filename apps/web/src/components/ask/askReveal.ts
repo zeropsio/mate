@@ -11,6 +11,7 @@ import { create } from "zustand";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
+import { useDraftDraws } from "../chat/drawnWork";
 import { revealStep } from "./askReveal.logic";
 
 interface AskRevealTarget {
@@ -33,6 +34,12 @@ interface AskRevealTarget {
   readonly elsewhere?: (() => void) | undefined;
   /** The conversation is known to hold the card (its Work row names it): it is read back to. */
   readonly known?: boolean | undefined;
+  /**
+   * The Draft whose card it is (`pressDraft`): known to be held where its own reading draws a card
+   * (`useDraftDraws`), else gone to its sheet at once; while the conversation's Work verdicts are
+   * read, it waits for them.
+   */
+  readonly draft?: { readonly appId: string; readonly number: number } | undefined;
   /**
    * The card is rung in the attention ink: it waits on the person, and the pointer over the
    * conversation's foot led here. Otherwise in the focus ring's.
@@ -99,6 +106,7 @@ export function useAskReveal(
 ): void {
   const { shown, placed, conversation, anchorsOf, reading } = list;
   const target = useReveal((state) => state.target);
+  const draws = useDraftDraws(target?.draft ?? null);
   // The reveal this list holds, and the page of earlier turns it asked for.
   const held = useRef<HeldReveal | null>(null);
   const [woke, setDeadline] = useDeadline();
@@ -121,8 +129,10 @@ export function useAskReveal(
       earlier: from === null ? null : { from, loading },
       asked: mine.asked,
       elsewhere: target.elsewhere !== undefined,
-      known: target.known === true,
-      reading,
+      // A Draft is held where its own reading draws a card, or while that reading is unread.
+      known: target.draft === undefined ? target.known === true : draws !== false,
+      // Only a Draft's card waits on where the conversation's changes are drawn.
+      reading: reading && target.draft !== undefined,
     });
     // Where the changes are drawn is waited for under the same deadline as a page.
     if (next.kind === "wait" && reading && mine.waitedForCards === null) {
@@ -172,6 +182,7 @@ export function useAskReveal(
   }, [
     anchorsOf,
     conversation,
+    draws,
     from,
     loading,
     onLoadEarlier,

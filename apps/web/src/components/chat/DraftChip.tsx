@@ -1,11 +1,10 @@
 /**
  * A Draft's number wherever the conversation names it beside something else: on a turn's head,
  * as the sender of what woke a turn. It wears the ink of the stop its card stands at, as the work
- * door marks it (`draftMark`), and its title is its tooltip; pressed, the conversation goes to the
- * Draft's one card (`showAskInConversation`), and where no turn holds one (a Draft dropped before
- * its card stood), the press opens the Draft's sheet. Folded into another Draft, it wears that
- * Draft's mark and leads to its own card, which names the holder; carried by another's landing, it
- * leads to that change (`foldLead`).
+ * door marks it (`draftMark`), and its title is its tooltip; pressed, it goes where every press on
+ * a Draft goes (`pressDraft`): its card where it draws one, else its sheet. Folded into another
+ * Draft, it wears that Draft's mark and leads to its own card, which names the holder; carried by
+ * another's landing, it leads to that change (`foldLead`).
  */
 import { draftMark, type DraftMark } from "@t3tools/client-runtime/data/projections/work";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -14,11 +13,10 @@ import { Atom } from "effect/reactivity";
 
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { useOpenReview } from "../../zerops/review";
-import { changeCardId, showAskInConversation } from "../ask/askReveal";
 import { Button } from "../ui/button";
 import { Chip } from "../ui/chip";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { changeAnchor } from "./conversationCards.logic";
+import { pressDraft } from "./pressDraft";
 import type { TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject";
 
 const NO_MARK = Atom.make<DraftMark | undefined>(undefined);
@@ -62,16 +60,9 @@ export function DraftChip({
             aria-label={said}
             className="shrink-0"
             disabled={appId === undefined}
-            onClick={() => {
+            onClick={(press) => {
               if (appId === undefined) return;
-              const anchor = changeAnchor(leads);
-              showAskInConversation({
-                askId: changeCardId({ groupId: appId, number: leads }),
-                holds: (row, anchorsOf) => anchorsOf(row).includes(anchor),
-                // Its card stands under the newest turn that changed it: never earlier than its number.
-                known: true,
-                elsewhere: () => openReview({ kind: "change", groupId: appId, number: leads }),
-              });
+              pressDraft({ appId, number: leads, openReview, from: press.currentTarget });
             }}
             variant="bare"
           />

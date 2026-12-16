@@ -857,28 +857,42 @@ export interface DraftMark {
   readonly fold?: ChangeFold;
 }
 
-function ownDraftMark(
-  read: ProjectionReads,
-  { orgId, appId, number }: DraftKey,
-): DraftMark | undefined {
-  if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return undefined;
-  const app = read.fact("hqApp", appId);
-  // Its Mate's reading is none until navigation lists the application's changes.
-  if (app.kind !== "known" || app.value.changes === undefined) return undefined;
-  const same = (change: { readonly number: number }) => change.number === number;
-  const listed =
-    app.value.changes.find(same) ?? read.derived(hqAppDetail, { orgId, appId }).changes?.find(same);
-  if (listed === undefined) return undefined;
-  const reading = read.derived(workReading, {
-    orgId,
-    appId,
-    mateProjectId: listed.mateProjectId,
-    changes: [number],
-    userId: zeropsViewerId(read, orgId),
-    // The organization as the reader sees it names a live Draft's release, which no mark says.
-    viewer: undefined,
-  });
-  return reading === undefined ? undefined : draftMarkOf(reading, number);
+/**
+ * `work.state`, `work.title` and the Work fields its card reads · HQ's navigation of the application
+ * and its detail, and its Mate's reading of its changes (`workReading`) · a Draft's own Mate's
+ * reading of it alone, for the reader: what its mark and whether it draws a card are read from;
+ * none until navigation lists the application's changes, or where HQ lists it nowhere.
+ */
+export const draftReading: Projection<DraftKey, WorkReading | undefined> = {
+  name: "draftReading",
+  keyOf: ({ orgId, appId, number }) => JSON.stringify([orgId, appId, number]),
+  derive: (read, { orgId, appId, number }) => {
+    if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return undefined;
+    const app = read.fact("hqApp", appId);
+    // Its Mate's reading is none until navigation lists the application's changes.
+    if (app.kind !== "known" || app.value.changes === undefined) return undefined;
+    const same = (change: { readonly number: number }) => change.number === number;
+    const listed =
+      app.value.changes.find(same) ??
+      read.derived(hqAppDetail, { orgId, appId }).changes?.find(same);
+    if (listed === undefined) return undefined;
+    return read.derived(workReading, {
+      orgId,
+      appId,
+      mateProjectId: listed.mateProjectId,
+      changes: [number],
+      userId: zeropsViewerId(read, orgId),
+      // The organization as the reader sees it names a live Draft's release, which no mark says.
+      viewer: undefined,
+    });
+  },
+  equals: sameValue,
+  demand: (read, { orgId, appId }) => nextRelease.demand?.(read, { orgId, appId }) ?? [],
+};
+
+function ownDraftMark(read: ProjectionReads, key: DraftKey): DraftMark | undefined {
+  const reading = read.derived(draftReading, key);
+  return reading === undefined ? undefined : draftMarkOf(reading, key.number);
 }
 
 /**

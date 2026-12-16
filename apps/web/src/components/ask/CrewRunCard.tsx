@@ -36,8 +36,7 @@ import { crewCardCrews, crewCardProposedAgain, crewCardsNewest } from "./crewRun
 import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDialog";
 import { CrewChangeCard, crewCardActions } from "./CrewChangeCard";
-import { changeCardId, showAskInConversation } from "./askReveal";
-import { changeAnchor } from "../chat/conversationCards.logic";
+import { pressDraft } from "../chat/pressDraft";
 import {
   type CrewCardAct,
   type CrewCardActions,
@@ -221,12 +220,8 @@ export function CrewRunChangeCard({
   const picked = useReviewShows(opens);
   const open = () => {
     if (sheet.kind !== "draft") return openReview(opens);
-    // The Draft's own card, where the conversation holds it; its sheet where no turn read does.
-    showAskInConversation({
-      askId: changeCardId(sheet),
-      holds: (row, anchorsOf) => anchorsOf(row).includes(changeAnchor(sheet.number)),
-      elsewhere: () => openReview(opens),
-    });
+    // Where every press on a Draft goes (`pressDraft`): its card, else its sheet.
+    pressDraft({ appId: sheet.groupId, number: sheet.number, openReview });
   };
   // The panel is handed the very answer the card draws, and its presses, while it shows it.
   const panel: CrewTaskPanelRead | null =

@@ -2518,6 +2518,8 @@ const CHAT_MARKDOWN_COMPONENTS = {
       text,
     } = use(ChatMarkdownRendererContext);
     const ownDrafts = use(ReplyOwnDraftsContext);
+    // A Mate's answer in its conversation: its Draft's token goes where a press on a Draft goes.
+    const inAnswer = use(ChatMarkdownChangeNumbersContext);
     const {
       destination,
       href: resolvedHref,
@@ -2537,7 +2539,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       addressLink?.change !== undefined &&
       !namesChangeElsewhere(text, addressLink.change.number, plainHastText(node) ?? "")
     ) {
-      const { change: drafted, open } = addressLink;
+      const { change: drafted } = addressLink;
       // A One draft reply's own Draft: its head or card is the control, the words say #N.
       if (ownDrafts.has(`${drafted.groupId}#${String(drafted.number)}`))
         return <>{`#${String(drafted.number)}`}</>;
@@ -2545,8 +2547,8 @@ const CHAT_MARKDOWN_COMPONENTS = {
         <ChangeToken
           appId={drafted.groupId}
           data-markdown-copy={href}
+          inAnswer={inAnswer}
           number={drafted.number}
-          onClick={(press) => open(press.currentTarget)}
         />
       );
     }

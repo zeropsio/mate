@@ -25,7 +25,8 @@ export type RevealStep =
  * place of its own goes there, any other is gone. A card the conversation is known to hold is gone
  * to however much of the conversation is read; one with a place of its own that nothing places in
  * the conversation goes to that place without the read. While where the conversation's changes are
- * drawn is still being read, no row holding the card says nothing yet: it waits for that answer.
+ * drawn is still being read, no row holding a card the conversation is known to hold says nothing
+ * yet: it waits for that answer.
  */
 export function revealStep(input: {
   /** The row that holds the card; -1 where none of the rows read does. */
@@ -47,12 +48,12 @@ export function revealStep(input: {
   readonly reading: boolean;
 }): RevealStep {
   if (input.index >= 0) return { kind: "show", index: input.index };
-  // A half-read answer never sends the press elsewhere: the card may be drawn once it is read.
-  if (input.reading) return { kind: "wait" };
   const nowhere: RevealStep = input.elsewhere ? { kind: "elsewhere" } : { kind: "gone" };
-  if (input.earlier === null) return nowhere;
   // Its own place at once where nothing says the conversation holds it: never a read of every turn.
   if (input.elsewhere && !input.known) return nowhere;
+  // A half-read answer never sends the press elsewhere: the card may be drawn once it is read.
+  if (input.reading) return { kind: "wait" };
+  if (input.earlier === null) return nowhere;
   if (input.earlier.loading) return { kind: "wait" };
   if (input.asked === null || input.asked.from !== input.earlier.from)
     return { kind: "read-earlier" };

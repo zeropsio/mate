@@ -6,7 +6,12 @@
  */
 import type { Projection } from "@t3tools/client-runtime/data";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
-import { type WorkKey, workReading } from "@t3tools/client-runtime/data/projections/work";
+import {
+  type DraftKey,
+  draftReading,
+  type WorkKey,
+  workReading,
+} from "@t3tools/client-runtime/data/projections/work";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { useContext, useMemo } from "react";
@@ -16,7 +21,7 @@ import { useMateDrafts } from "../../zerops/mateDrafts";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import type { OutcomeModel } from "./conversation.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
-import { changeRows, type ResultFacts, type ResultRow } from "./runResult.logic";
+import { changeRow, changeRows, type ResultFacts, type ResultRow } from "./runResult.logic";
 import { HandedResultFactsContext, useMateGroup } from "./runResultFacts";
 
 /**
@@ -179,4 +184,54 @@ export function useDrawnWork(
           verdictUnread(cards, handed),
         );
   return { drawn, reading: unread };
+}
+
+/**
+ * Whether a Draft draws a card, from its own reading (`drawsChangeCard` of its row); `undefined`
+ * while that reading or its Work verdict is unread.
+ */
+export function draftDrawsOf(number: number, changes: ResultFacts["changes"]): boolean | undefined {
+  if (changes === undefined || changes.reading.unread.includes(number)) return undefined;
+  const change = changeRow({ number }, changes)?.change;
+  return change !== undefined && drawsChangeCard(change);
+}
+
+/** Whether a Draft draws a card, from its own Mate's reading of it (`draftReading`). */
+const draftDraws: Projection<DraftKey, boolean | undefined> = {
+  name: "draftDraws",
+  keyOf: ({ orgId, appId, number }) => JSON.stringify([orgId, appId, number]),
+  equals: Object.is,
+  derive: (read, key) => {
+    const reading = read.derived(draftReading, key);
+    return draftDrawsOf(
+      key.number,
+      reading === undefined ? undefined : { groupId: key.appId, reading, clock: (at) => at },
+    );
+  },
+  demand: (read, key) => draftReading.demand?.(read, key) ?? [],
+};
+
+const UNREAD_DRAWS = Atom.make<boolean | undefined>(undefined);
+
+/**
+ * Whether a Draft draws a card anywhere (`draftDraws`), or in the facts a harness hands in: a press
+ * on its number goes to that card, else to its sheet at once (`pressDraft`). `undefined` while its
+ * own reading is unread.
+ */
+export function useDraftDraws(
+  draft: { readonly appId: string; readonly number: number } | null,
+): boolean | undefined {
+  const handed = useContext(HandedResultFactsContext);
+  const orgId = useAccountOrgId();
+  const appId = draft?.appId;
+  const number = draft?.number;
+  const read = useProjection(
+    draftDraws,
+    handed !== null || orgId === null || appId === undefined || number === undefined
+      ? null
+      : { orgId, appId, number },
+    UNREAD_DRAWS,
+  );
+  if (handed === null || number === undefined) return read;
+  return handed.changes?.groupId === appId ? draftDrawsOf(number, handed.changes) : undefined;
 }

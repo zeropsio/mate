@@ -10,6 +10,7 @@ import type { ComponentProps } from "react";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { useOpenReview } from "~/zerops/review";
 import { cn } from "~/lib/utils";
+import { pressDraft } from "../chat/pressDraft";
 import { InlineButton } from "../ui/button";
 import { StopGlyph, stopInk, type StopGlyphTone } from "../ui/stops";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -125,33 +126,34 @@ export function ChangeTokenView({
 /**
  * A change of the conversation's application, named in the Mate's words by its number alone: its
  * card carries its title, so a reply names it once (the audit: a Draft's full title stood in one
- * answer four times, and again on its card). Carried by another's landing, it leads to that change.
+ * answer four times, and again on its card). Pressed in its Mate's answer, it goes where every
+ * press on a Draft goes (`pressDraft`): its card where it draws one, else its sheet; carried by
+ * another's landing, to that change. Anywhere else (a sheet's description, a task's brief) it opens
+ * the sheet.
  */
 export function ChangeToken({
   appId,
   number,
-  onClick,
+  inAnswer,
   ...props
 }: {
   readonly appId: string;
   readonly number: number;
-} & Omit<ComponentProps<typeof InlineButton>, "children">) {
+  /** Named in its Mate's answer in the conversation (`ChatMarkdown`'s `answer`). */
+  readonly inAnswer: boolean;
+} & Omit<ComponentProps<typeof InlineButton>, "children" | "onClick">) {
   const face = useChangeTokenFace(appId, { number });
   const openReview = useOpenReview();
-  const { into } = face;
+  const leads = face.into ?? number;
   return (
     <ChangeTokenView
       {...props}
       face={face}
-      onClick={
-        into === undefined
-          ? onClick
-          : (press) =>
-              openReview(
-                { kind: "change", groupId: appId, number: into },
-                { from: press.currentTarget },
-              )
-      }
+      onClick={(press) => {
+        const from = press.currentTarget;
+        if (inAnswer) pressDraft({ appId, number: leads, openReview, from });
+        else openReview({ kind: "change", groupId: appId, number: leads }, { from });
+      }}
       titled={false}
     />
   );

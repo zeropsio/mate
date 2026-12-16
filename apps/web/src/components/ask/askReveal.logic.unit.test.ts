@@ -82,17 +82,19 @@ it("AK39: A press to show a work's card the conversation is known to hold goes t
 });
 
 // witness: apps/web/src/components/ask/askReveal.logic.ts |   if (input.reading) return { kind: "wait" }; →   if (input.reading && input.earlier !== null) return { kind: "wait" };
-it("AK-READING: A press to show a work's card waits while a change of the conversation's runs has a Work verdict HQ has not read, whatever is read of its turns, and shows the card once a row holds it; breaks: a press from Needs you opens the Draft's sheet and its card pops into the conversation a moment later", () => {
-  const work = { index: -1, asked: null, elsewhere: true, known: false, reading: true } as const;
+it("AK-READING: A press to show a work's card the conversation is known to hold waits while a change of the conversation's runs has a Work verdict HQ has not read, whatever is read of its turns, and shows the card once a row holds it; one nothing says the conversation holds goes to its sheet at once; breaks: a press from Needs you opens the Draft's sheet and its card pops into the conversation a moment later", () => {
+  const work = { index: -1, asked: null, elsewhere: true, known: true, reading: true } as const;
   expect([
     revealStep({ ...work, earlier: { from: "run 60", loading: false } }),
     revealStep({ ...work, earlier: null }),
     revealStep({ ...work, earlier: null, index: 3 }),
     revealStep({ ...work, earlier: null, reading: false }),
+    revealStep({ ...work, earlier: null, known: false }),
   ]).toEqual([
     { kind: "wait" },
     { kind: "wait" },
     { kind: "show", index: 3 },
+    { kind: "elsewhere" },
     { kind: "elsewhere" },
   ]);
 });

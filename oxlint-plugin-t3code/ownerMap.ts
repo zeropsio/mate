@@ -1055,9 +1055,24 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // change's number never lands on a row that draws nothing.
     concept: "where a run's changes are drawn in its conversation",
     owner: [`${WEB}/components/chat/drawnWork.ts`],
-    answer: ["drawnWork", "drawsChangeCard", "DrawnWork", "DrawnChanges", "useDrawnWork"],
+    answer: [
+      "drawnWork",
+      "drawsChangeCard",
+      "DrawnWork",
+      "DrawnChanges",
+      "useDrawnWork",
+      "useDraftDraws",
+    ],
     derive: [],
-    read: "from `components/chat/drawnWork.ts`: a run's report (`TurnReport`) and its work card (`ChangeWorkCard`) draw a change's card where `drawsChangeCard` says, and the timeline's rows claim it through `useDrawnWork`",
+    read: "from `components/chat/drawnWork.ts`: a run's report (`TurnReport`) and its work card (`ChangeWorkCard`) draw a change's card where `drawsChangeCard` says, the timeline's rows claim it through `useDrawnWork`, and a reveal of a Draft's card asks `useDraftDraws` whether it draws one",
+  },
+  {
+    // One rule for every press on a Draft's number: its card where it draws one, else its sheet.
+    concept: "where a press on a Draft's number goes",
+    owner: [`${WEB}/components/chat/pressDraft.ts`],
+    answer: ["pressDraft"],
+    derive: [],
+    read: "`pressDraft` from `components/chat/pressDraft.ts`: a reply head's Draft chip, a word token in a Mate's answer, a Needs you row and a crew card press a Draft through it",
   },
   {
     concept: "a reply's head under One draft",
