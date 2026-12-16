@@ -38,6 +38,7 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { changeWorkProcess } from "@t3tools/client-runtime/zerops/work/changeWork";
+import { foldedStop, foldLead } from "@t3tools/client-runtime/zerops/work/changeFold";
 import {
   changeHoldRepo,
   headOffer,
@@ -238,14 +239,14 @@ export interface ResultRow {
     readonly work: ChangeWork;
     /**
      * Its card is the ended row (`EndedChangeCard`): it closed without merging (HQ's Work `ended`),
-     * or a landing carried it (`carried`). The row says how, and opens the change its work is in.
+     * or a landing carried it (`ChangeFold`). The row says how, and opens the change its work is in.
      */
     readonly ended?: {
       readonly word: string;
       /** The change the row opens: its own, or the one whose landing carried it. */
       readonly opens: number;
-      /** It went out merged with `opens`, never dropped. */
-      readonly carried?: true;
+      /** Where its work stands in the change that carried it (`foldedStop`); absent, it was dropped. */
+      readonly stop?: ReturnType<typeof foldedStop>;
     };
     /**
      * Its reply's head carries it instead of a card (`headOffer`): the reader's ready Draft HQ
@@ -682,8 +683,8 @@ export function chatStandingRow(
         ? {
             ended: {
               word: WORK_CARD_WORDS.foldedInto(carried),
-              opens: carried.into,
-              carried: true as const,
+              opens: foldLead(number, carried),
+              stop: foldedStop(carried),
             },
           }
         : step.state === "ended"

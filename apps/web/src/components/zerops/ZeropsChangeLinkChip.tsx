@@ -19,7 +19,7 @@
  * application and number are in it — and takes its word from the
  * flow, or from HQ for one the flow does not carry (`useLinkedChange`).
  */
-import { foldLead } from "@t3tools/client-runtime/zerops/work/changeFold";
+import { foldedStop, foldLead } from "@t3tools/client-runtime/zerops/work/changeFold";
 import { flowStandingLine, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import { appChangeFolds } from "@t3tools/client-runtime/data/projections/work";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -174,8 +174,8 @@ function ChangeLinkChip({
     fold !== undefined
       ? {
           word: WORK_CARD_WORDS.foldedInto(fold),
-          tone: row?.ink ?? (fold.carried === true ? ("ok" as const) : ("busy" as const)),
-          kind: fold.carried === true ? ("landed" as const) : kind,
+          tone: row?.ink ?? (foldedStop(fold) === 3 ? ("ok" as const) : ("busy" as const)),
+          kind: foldedStop(fold) === 3 ? ("landed" as const) : kind,
         }
       : row?.words === undefined
         ? undefined
@@ -186,7 +186,7 @@ function ChangeLinkChip({
   // address opens in the app.
   const follow =
     inAnswer && link !== null && leads !== null
-      ? () => pressDraft({ appId: link.appId, number: leads, openReview })
+      ? (from: HTMLElement) => pressDraft({ appId: link.appId, number: leads, openReview, from })
       : address === undefined
         ? null
         : (openInApp?.(address) ?? null);
@@ -212,7 +212,7 @@ function ChangeLinkChip({
         )
           return;
         event.preventDefault();
-        follow();
+        follow(event.currentTarget);
       }}
       render={<a href={address} rel="noopener noreferrer" target="_blank" />}
       tone="plain"

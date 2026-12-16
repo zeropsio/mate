@@ -1079,9 +1079,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // Whether a change's work went into another, and where a press on its number leads: one answer.
     concept: "where a change's work went: folded into another Draft, or carried by its landing",
     owner: [`${RUNTIME}/work/changeFold.ts`],
-    answer: ["changeFolds", "foldLead", "ChangeFold"],
+    answer: ["changeFolds", "foldLead", "foldedStop", "ChangeFold"],
     derive: [],
-    read: "`foldLead` from `@t3tools/client-runtime/zerops/work/changeFold`: a Draft chip and a link chip lead a press there; the folds themselves ride on the work reading (`WorkChange.fold`) and `appChangeFolds`, which `changeFolds` derives",
+    read: "`foldLead` and `foldedStop` from `@t3tools/client-runtime/zerops/work/changeFold`: a Draft chip, a link chip and a carried change's ended row lead a press there and stand where its work went; the folds themselves ride on the work reading (`WorkChange.fold`) and `appChangeFolds`, which `changeFolds` derives",
   },
   {
     concept: "a reply's head under One draft",

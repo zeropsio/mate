@@ -20,7 +20,7 @@ import {
   WORK_PHASE_WORDS,
   type WorkStop,
 } from "../phaseWords.ts";
-import { type ChangeFold, foldLead } from "./changeFold.ts";
+import { type ChangeFold, foldedStop, foldLead } from "./changeFold.ts";
 import type { WorkStanding } from "./workCard.ts";
 
 export type ChangeTokenState = "reading" | "phase" | "failed" | "ended" | "folded";
@@ -50,18 +50,13 @@ export function changeTokenFace(
 ): ChangeTokenFace {
   if (fold !== undefined) {
     const { holder } = fold;
-    const { carried } = fold.fold;
     const leads = foldLead(number, fold.fold);
     return {
       state: "folded",
       // The holder's stop, its own once HQ answers for it: the work stands where the holder does,
       // Merged at least where its landing carried it.
       stop:
-        holder.state === "phase" || holder.state === "failed"
-          ? holder.stop
-          : carried === true
-            ? 3
-            : 1,
+        holder.state === "phase" || holder.state === "failed" ? holder.stop : foldedStop(fold.fold),
       number,
       title: work?.title,
       said: WORK_CARD_WORDS.foldedInto(fold.fold),

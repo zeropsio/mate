@@ -179,8 +179,8 @@ it("CS-HELDCARD: A Draft another open Draft holds keeps its card in the conversa
   }).toEqual({ drawn: true, ended: undefined, at: "draft" });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |               opens: carried.into, →               opens: number,
-it("CS-CARRIEDROW: A change another change's landing carried, once HQ settled it, stays in the turn that left it as the ended row, saying it merged with that change and opening it; until HQ settles it, the Draft reads as HQ stands it, held, its card standing; breaks: the change's card vanishes from its turn when the landing settles, or its ended row opens the closed change instead of the one its work went out with", () => {
+// witness: apps/web/src/components/chat/runResult.logic.ts | opens: foldLead(number, carried), → opens: number,
+it("CS-CARRIEDROW: A change another change's landing carried, once HQ settled it, stays in the turn that left it as the ended row, standing at Merged and opening that change; until HQ settles it, the Draft reads as HQ stands it, held, its card standing; breaks: the change's card vanishes from its turn when the landing settles, or its ended row opens the closed change instead of the one its work went out with", () => {
   const draft = navigationStandingLiteral(7, "Colours", standingLiterals.ready);
   const holder = {
     ...changeDetailLiteral(navigationStandingLiteral(8, "Filter", standingLiterals.ready)),
@@ -198,10 +198,10 @@ it("CS-CARRIEDROW: A change another change's landing carried, once HQ settled it
     { number: 7 },
     handedOf([{ ...draft, heldBy: 8 }], [changeDetailLiteral({ ...draft, heldBy: 8 }), holder]),
   )?.change;
-  expect([settled?.ended, unsettled?.ended]).toEqual([
-    { word: "Merged with #8", opens: 8, carried: true },
-    undefined,
-  ]);
+  // The row stands at Merged, never the dropped mark, and opens the change that carried it.
+  expect(
+    [settled?.ended, unsettled?.ended].map((ended) => ended && [ended.stop, ended.opens]),
+  ).toEqual([[3, 8], undefined]);
   expect(
     [settled, unsettled].map((change) => change !== undefined && drawsChangeCard(change)),
   ).toEqual([true, true]);

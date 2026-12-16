@@ -50,3 +50,12 @@ export function changeFolds(
 export function foldLead(number: number, fold: ChangeFold | undefined): number {
   return fold?.carried === true ? fold.into : number;
 }
+
+/**
+ * The stop a change whose work went into another wears where its holder's own stop is not read:
+ * Merged once a landing carried it, else In progress, the work going on in its holder. Its token,
+ * its ended row and its link chip stand it there.
+ */
+export function foldedStop(fold: ChangeFold): 1 | 3 {
+  return fold.carried === true ? 3 : 1;
+}

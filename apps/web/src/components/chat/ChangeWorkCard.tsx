@@ -167,15 +167,15 @@ export function ChangeWorkCard({
     return (
       <SightedCard cardId={changeCardId({ groupId: link.appId, number: link.number })}>
         <EndedChangeCard
-          carried={ended?.carried === true}
           number={link.number}
-          onOpen={() =>
+          onOpen={(from) =>
             // Carried, it leads where every press on its carrier goes (`pressDraft`); dropped, to its
             // own sheet.
-            ended?.carried === true
-              ? pressDraft({ appId: link.appId, number: ended.opens, openReview })
-              : openReview(targetOf(change))
+            ended !== undefined && ended.opens !== link.number
+              ? pressDraft({ appId: link.appId, number: ended.opens, openReview, from })
+              : openReview(targetOf(change), { from })
           }
+          stop={ended?.stop}
           title={title}
           word={ended?.word ?? change.status.word}
         />
