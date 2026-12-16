@@ -250,6 +250,8 @@ export interface OpenRequest {
   readonly dismissible?: boolean;
   /** Asked by a helper: it outlives its run while the session that asked lives. */
   readonly byHelper?: true;
+  /** The turn whose own call waits on the answer, parked until the person answers. */
+  readonly parks?: TurnHandle;
   /**
    * A question its agent waits on: its questions as asked, so a session's end can ask them again
    * by message (`endRun`). Absent in a snapshot taken before it was kept.

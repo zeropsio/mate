@@ -513,6 +513,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
             answers: 0,
             kind: event.ask.kind,
             ...(event.byHelper === true ? { byHelper: true as const } : {}),
+            ...(event.parks === undefined ? {} : { parks: event.parks }),
             ...(event.ask.kind === "question"
               ? event.ask.dismissible
                 ? { dismissible: true, questions: askedQuestions(event.ask.questions) }
@@ -577,6 +578,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
             ...(answered?.kind === undefined ? {} : { kind: answered.kind }),
             ...(answered?.dismissible === true ? { dismissible: true } : {}),
             ...(answered?.byHelper === true ? { byHelper: true as const } : {}),
+            ...(answered?.parks === undefined ? {} : { parks: answered.parks }),
             ...(answered?.questions === undefined ? {} : { questions: answered.questions }),
             ...(answered?.asked === undefined ? {} : { asked: answered.asked }),
             ...(answered?.vault === undefined ? {} : { vault: answered.vault }),

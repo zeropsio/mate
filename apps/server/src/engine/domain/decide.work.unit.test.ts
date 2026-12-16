@@ -520,6 +520,52 @@ it("ED-FILEDASK: An ask from the agent's own turn filed under a run that has end
   ]);
 });
 
+const pushAsked = signal({
+  kind: "request-opened",
+  turn: "x1" as TurnHandle,
+  key: "push",
+  ask: { kind: "approval", requestKind: "command", detail: "git push" },
+});
+const onAntigravity = (state: ConversationState): ConversationState => ({
+  ...state,
+  session: { ...state.session!, driver: "antigravity" },
+});
+
+// witness: apps/server/src/engine/domain/decide.wakes.ts | (request.parks === run.turn || run.state === "sending"), → run.state === "sending",
+it("ED-ASKWAITSIN: A message that went into the agent's own turn while that turn waits on the person's answer is waiting, never silent: the watchdog leaves it unmarked and a Stop interrupts the turn (Claude); breaks: Bo's message, taken into the turn parked on approving `git push`, reads not responding after ten minutes while the card waits on him", () => {
+  const { state } = play(
+    [
+      ...ownWhileSending({ command: send("next"), by: bo }, [jobDone]),
+      ownTurn("x1", ["job"]),
+      pushAsked,
+      settled(r(2), "provider.send", { kind: "ok", value: { turn: "x1", providerTurnId: "x1" } }),
+      fired("watchdog", r(2), T0 + WATCHDOG_SILENCE_MS),
+    ],
+    firstRunLeft(),
+  );
+  expect(state.runs[r(2)]).toMatchObject({ state: "running", turn: "x1", unresponsiveSince: null });
+  expect(Object.values(state.wakes).map((wake) => wake.kind)).toContain("watchdog");
+  const stopped = play([{ command: stop(), by: bo }], state);
+  expect(stopped.effects.map((effect) => effect.kind)).toContain("provider.interrupt");
+});
+
+// witness: apps/server/src/engine/domain/decide.wakes.ts | (request.parks === run.turn || run.state === "sending"), → request.parks === run.turn,
+it("ED-ASKWAITSBEHIND: A message on its way behind the agent's own turn while that turn waits on the person's answer is waiting, never silent: the watchdog leaves it unmarked and one Stop interrupts, never closing the session (Antigravity, whose send waits for the answer); breaks: Bo's message, held behind the turn parked on approving `git push`, reads not responding after ten minutes, and his one Stop closes the session with the card still open", () => {
+  const { state } = play(
+    [
+      ...ownWhileSending({ command: send("next"), by: bo }, [jobDone]),
+      ownTurn("x1", ["job"]),
+      pushAsked,
+      fired("watchdog", r(2), T0 + WATCHDOG_SILENCE_MS),
+    ],
+    onAntigravity(firstRunLeft()),
+  );
+  expect(state.runs[r(2)]).toMatchObject({ state: "sending", unresponsiveSince: null });
+  const stopped = play([{ command: stop(), by: bo }], state);
+  expect(stopped.effects.map((effect) => effect.kind)).toContain("provider.interrupt");
+  expect(stopped.state.closing).toBeNull();
+});
+
 // witness: apps/server/src/engine/domain/decide.sessions.ts | if (b.state.session?.id === sessionId) { → if (b.state.session?.id === sessionId && reason !== "restart") {
 it("ED-RESTARTASK: A restart expires an ask that outlives its run, as the close of its session does, so no card is left answerable that nothing can take and no update waits on it; breaks: after an update the card to approve `git push` stays, its answer goes nowhere, and every later update is held by it", () => {
   const asked = play(

@@ -1571,6 +1571,11 @@ export const RequestOpened = event("RequestOpened", {
    * session lives.
    */
   byHelper: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * The turn whose own call waits on the answer (never a helper's): it is parked until the person
+   * answers, and a message sent meanwhile runs in it or waits behind it.
+   */
+  parks: Schema.optionalKey(TurnHandle),
 });
 export const RequestAnswered = event("RequestAnswered", {
   runId: RunId,

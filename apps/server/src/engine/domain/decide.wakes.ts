@@ -247,12 +247,28 @@ const startFromWake = (
   admitNext(b);
 };
 
+/**
+ * Whether the agent waits on the person for `run`'s message: an ask stands in its session from a
+ * turn parked on it that the message runs in, or that the message, still on its way, waits behind
+ * (the agent's own turn, asking as the message reached the driver).
+ */
+const waitsOnPerson = (state: ConversationState, run: RunRecord): boolean =>
+  Object.values(state.requests).some(
+    (request) =>
+      request.answerable &&
+      request.parks !== undefined &&
+      state.runs[request.runId]?.sessionId === run.sessionId &&
+      (request.parks === run.turn || run.state === "sending"),
+  );
+
 const watchdogFired = (b: StepBuilder, wake: ArmedWake): void => {
   const run = wake.joins === null ? undefined : b.state.runs[wake.joins];
   // A running run is watched, and one whose message is on its way (its turn may never come); one
   // waiting on a person is not silent, it is waiting.
   if (run === undefined || (run.state !== "running" && run.state !== "sending")) return;
   if (run.unresponsiveSince !== null) return;
+  // Its turn waits on the person's answer: watched again after it.
+  if (waitsOnPerson(b.state, run)) return armWatchdog(b, run, b.now);
   // Silent since the last word the watchdog saw: the send, its turn's start, or what it said.
   const lastActivity = Math.max(
     run.lastActivityAt ?? 0,

@@ -302,6 +302,8 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         (signal.byHelper === true || filedBeside(run, signal.turn)) &&
         !byMessage &&
         b.state.session?.id === sessionId;
+      // The turn the ask parks: its own call waits on the answer (a helper's waits on its own).
+      const parks = byMessage || signal.byHelper === true ? null : (signal.turn ?? run.turn);
       b.emit({
         _tag: "RequestOpened",
         runId: run.id,
@@ -311,6 +313,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         answerable: (live || byMessage || byHelper) && (signal.answerable ?? true),
         principal: run.principal,
         ...(byHelper ? { byHelper: true as const } : {}),
+        ...(parks === null ? {} : { parks }),
       });
       // The agent's message that asked it: the request takes its place in the record.
       const asker =
