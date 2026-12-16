@@ -440,15 +440,8 @@ export function MateEmptyStateView({
                     retry: standUpFailure?.state,
                   }),
           };
-  const [readyPressed, pressOn] = useMateReadyStep(mate.name);
-  // It just came up, and its person has yet to press on to its first sign-in: never one under way,
-  // nor a Mate whose sign-in lapsed.
-  const ready =
-    kind === "sign-in" &&
-    signIn !== null &&
-    signInStanding?.kind === "needs-sign-in" &&
-    signInStanding.need === "first-sign-in" &&
-    !readyPressed;
+  // It just came up, and its person has yet to press on to its first sign-in.
+  const [ready, pressOn] = useMateReadyStep(mate, kind, signInStanding);
   const slot = ready
     ? {
         id: "ready",

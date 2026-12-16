@@ -7,13 +7,15 @@ import { DraftId } from "../composerDraftId";
 
 // The theme's own font sizes, radii and ground clip (index.css). Unregistered, tailwind-merge reads
 // text-caption as a colour and drops it next to text-muted-foreground, and reads bg-clip-ground as
-// a background colour and drops the bg-card or bg-field before it.
+// a background colour and drops the bg-card or bg-field before it. A named size it does not know
+// stays beside the component's own, which then wins.
 const twMerge = extendTailwindMerge({
   extend: {
     classGroups: { "bg-clip": [{ "bg-clip": ["ground"] }] },
     theme: {
       text: Object.keys(TYPE_SCALE),
       radius: Object.keys(RADII),
+      spacing: ["draft-face"],
     },
   },
 });

@@ -29,11 +29,11 @@ export interface MatePersonaView {
  * The first-pass sentence leaves once the Mate's settings show a persona; only someone who may
  * write those settings is offered it.
  */
-export function useMatePersona(input: {
+export function useMatePersonaAsk(input: {
   readonly environmentId: EnvironmentId;
   readonly threadRef: ScopedThreadRef | null;
   readonly here: boolean;
-  readonly setup?: { readonly written: boolean };
+  readonly written: boolean;
 }): MatePersonaView | null {
   const { environmentId, threadRef } = input;
   const found = zeropsMateAt(useZeropsMateDirectory(), environmentId);
@@ -58,12 +58,11 @@ export function useMatePersona(input: {
     return null;
   }
   if (
-    input.setup !== undefined &&
     !matePersonaAsked({
       persona: settings.persona,
       madeBy: mate.madeBy ?? mate.standUp?.by,
       viewer,
-      written: input.setup.written,
+      written: input.written,
     })
   ) {
     return null;
@@ -94,13 +93,4 @@ export function useMatePersona(input: {
       });
     },
   };
-}
-
-export function useMatePersonaAsk(input: {
-  readonly environmentId: EnvironmentId;
-  readonly threadRef: ScopedThreadRef | null;
-  readonly here: boolean;
-  readonly written: boolean;
-}): MatePersonaView | null {
-  return useMatePersona({ ...input, setup: { written: input.written } });
 }

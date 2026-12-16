@@ -34,11 +34,9 @@ import {
   type ZeropsAgentLoginState,
   ZeropsUserId,
   type MatePersona,
-  type RuntimeMode,
 } from "@t3tools/contracts";
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
 import * as DateTime from "effect/DateTime";
-import { ArrowUpIcon, ChevronDownIcon } from "lucide-react";
 import {
   type ReactNode,
   StrictMode,
@@ -51,9 +49,7 @@ import {
 import { createRoot } from "react-dom/client";
 
 import { StandUpAskLine } from "~/components/chat/ConversationRows";
-import { ComposerAccessControl } from "~/components/chat/ComposerModelControl";
-import { ClaudeAI } from "~/components/Icons";
-import { PersonaAsk, PersonaFailure, PersonaWay } from "~/components/persona/PersonaAsk";
+import { PersonaAsk } from "~/components/persona/PersonaAsk";
 import { personaFromTemplate } from "~/components/persona/PersonaPanel.logic";
 import type { MatePersonaView } from "~/components/persona/useMatePersonaAsk";
 import { RunLine } from "~/components/chat/RunChat";
@@ -100,7 +96,14 @@ import {
   type MateSetupRetryState,
   type MateStandUpPhase,
 } from "~/zerops/mateStandUp";
-import { login, TERMINAL, useFixtureSignIn, type Logins } from "./pressPage";
+import {
+  ComposerStandIn,
+  login,
+  NewChatStandIn,
+  TERMINAL,
+  useFixtureSignIn,
+  type Logins,
+} from "./pressPage";
 import "../index.css";
 import { harnessAppearance, harnessFramed } from "./harnessPage";
 
@@ -163,11 +166,12 @@ interface HarnessState {
   readonly setupAddedBy?: string | null;
   readonly watching?: boolean;
   /**
-   * How the Mate works with its person, as its sentence says it: its own way, one way pressed and
-   * saving, a way held, or saved but not shown. An empty conversation's (no `conversation`) ends
-   * its headline (`PersonaWay`); while it sets up, its first message (`PersonaAsk`).
+   * How the Mate works with its person, while it sets up, as its first message says it
+   * (`PersonaAsk`): its own way, a way held, or saved but not shown.
    */
-  readonly persona?: "asked" | "saving" | "answered" | "failed";
+  readonly persona?: "asked" | "answered" | "failed";
+  /** Its conversation is a draft: the question over the composer. */
+  readonly newChat?: true;
   /** A moment of a birth: the page's decision fed what the birth has handed it by then. */
   readonly birth?: BirthMomentId;
 }
@@ -726,32 +730,11 @@ const STATES: ReadonlyArray<HarnessState> = [
     conversation: true,
   },
   {
-    id: "persona-new",
-    label: "5 Persona · an empty conversation: it works its own way",
+    id: "new-chat",
+    label: "5 An empty conversation: what to build",
     mate: WREN,
     phase: null,
-    persona: "asked",
-  },
-  {
-    id: "persona-new-saving",
-    label: "5 Persona · an empty conversation: a way pressed, saving",
-    mate: WREN,
-    phase: null,
-    persona: "saving",
-  },
-  {
-    id: "persona-new-answered",
-    label: "5 Persona · an empty conversation: it works as a teacher",
-    mate: WREN,
-    phase: null,
-    persona: "answered",
-  },
-  {
-    id: "persona-new-failed",
-    label: "5 Persona · an empty conversation: saved, not shown",
-    mate: WREN,
-    phase: null,
-    persona: "failed",
+    newChat: true,
   },
   {
     id: "persona-standup",
@@ -1207,9 +1190,7 @@ function usePersonaView(state: HarnessState) {
   const [persona, setPersona] = useState<MatePersona | null>(() =>
     state.persona === "answered" ? TEACHER : null,
   );
-  const [saving, setSaving] = useState<string | null>(() =>
-    state.persona === "saving" ? PICKED : null,
-  );
+  const [saving, setSaving] = useState<string | null>(null);
   const [failure, setFailure] = useState<MatePersonaView["failure"]>(() =>
     state.persona === "failed"
       ? { choice: PICKED, words: `${mateName} has not shown it yet.` }
@@ -1237,67 +1218,6 @@ function usePersonaView(state: HarnessState) {
   return view;
 }
 
-/** The composer as a Mate's conversation draws it: its words, the model, the access, Send. */
-function ComposerStandIn({ mateName }: { readonly mateName: string }) {
-  const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>("full-access");
-  return (
-    <div
-      className="w-full rounded-sheet border border-border bg-card"
-      data-chat-composer-main-surface="true"
-    >
-      <p className="px-5 pt-4 pb-2 text-muted-foreground text-prose">
-        Ask {mateName} to do something…
-      </p>
-      <div className="flex items-center gap-2 pt-1.5 pe-3 pb-3 ps-3.5">
-        {/* The model's picker as it reads at rest (`ProviderModelPicker`). */}
-        <Button className="min-w-0 shrink" size="sm" variant="ghost-muted">
-          <ClaudeAI aria-hidden="true" />
-          Opus 5.5
-          <ChevronDownIcon aria-hidden="true" />
-        </Button>
-        <ComposerAccessControl onRuntimeModeChange={setRuntimeMode} runtimeMode={runtimeMode} />
-        <span className="flex-1" />
-        <Button aria-label="Send" disabled shape="round" size="icon-md" variant="send">
-          <ArrowUpIcon aria-hidden="true" />
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-/**
- * A Mate's empty conversation, as `ChatView` draws it: its face, its headline ending with how it
- * works with its person (`PersonaWay`), and the composer.
- */
-function NewProjectPersona({ state }: { readonly state: HarnessState }) {
-  const view = usePersonaView(state);
-  return (
-    <div
-      className="absolute inset-0 flex flex-col items-center justify-center overflow-y-auto px-6 py-8"
-      data-harness-composer="hero"
-    >
-      <div className="flex w-full max-w-3xl flex-col items-center">
-        <MateFace shape={state.mate.shape} size={64} state="idle" tint={state.mate.tint} />
-        <h1 className="pt-5 text-center font-normal text-title text-foreground tracking-tight sm:text-display">
-          What should {state.mate.name} do on {state.mate.project}
-          {view === null ? null : (
-            <>
-              , <PersonaWay align="center" view={view} />
-            </>
-          )}
-          ?
-        </h1>
-        <div className="mt-2 flex justify-center text-center">
-          {view === null ? null : <PersonaFailure view={view} />}
-        </div>
-        <div className="w-full pt-4">
-          <ComposerStandIn mateName={state.mate.name} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function SetupPersonaConversation({ state }: { readonly state: HarnessState }) {
   const view = usePersonaView(state);
   return (
@@ -1306,7 +1226,7 @@ function SetupPersonaConversation({ state }: { readonly state: HarnessState }) {
         <Conversation ask={view === null ? null : <PersonaAsk {...view} />} />
       </div>
       <div className="mx-auto w-full max-w-3xl shrink-0 px-6 pb-5" data-harness-composer>
-        <ComposerStandIn mateName={state.mate.name} />
+        <ComposerStandIn />
       </div>
     </div>
   );
@@ -1475,8 +1395,8 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
           ) : (
             <SetupPersonaConversation key={state.id} state={state} />
           )
-        ) : state.persona !== undefined ? (
-          <NewProjectPersona key={state.id} state={state} />
+        ) : state.newChat === true ? (
+          <NewChatStandIn mate={state.mate} />
         ) : (
           stage
         )}

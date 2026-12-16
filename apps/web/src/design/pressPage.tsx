@@ -18,13 +18,19 @@ import type { ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 
+import { ArrowUpIcon, ChevronDownIcon } from "lucide-react";
+import { ComposerAccessControl } from "~/components/chat/ComposerModelControl";
+import { ClaudeAI } from "~/components/Icons";
+import { Button } from "~/components/ui/button";
+import { MateFace } from "~/components/zerops/primitives";
+import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import { ComingBelow, type ArrivalProgress } from "~/components/zerops/ZeropsMateComingPage";
 import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";
 import { openAccountLifetime } from "~/zerops/accountLifetime";
 import { creationSubsteps, newProjectComing, type NewProjectBirth } from "~/zerops/newProjectBirth";
 import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { AGENT_SIGN_IN_CARDS } from "@t3tools/client-runtime/zerops/agentSignIn";
-import { ZeropsAgentId, type ZeropsAgentLoginState } from "@t3tools/contracts";
+import { ZeropsAgentId, type RuntimeMode, type ZeropsAgentLoginState } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { AgentSignInView } from "~/components/zerops/ZeropsAgentSignIn";
 
@@ -204,7 +210,7 @@ function HarnessMatePage({
   readonly made: NewProjectBirth;
   readonly projectId: string;
 }) {
-  const [at, setAt] = useState<"coming" | "sign-in" | "standing-up">("coming");
+  const [at, setAt] = useState<"coming" | "sign-in" | "signed-in">("coming");
   const [step, setStep] = useState<ArrivalStep>(COMING_PLAY[0]);
   useEffect(() => {
     const timers = [
@@ -230,6 +236,10 @@ function HarnessMatePage({
     };
   }, [at]);
   const mate = { ...mateOf(made), connected: at !== "coming" };
+  // A Mate added to a project stands up its development; a new project's is asked none, so its
+  // sign-in has no phase and its conversation opens after it.
+  const standsUp = made.adds !== undefined;
+  if (at === "signed-in" && !standsUp) return <NewChatStandIn mate={mate} />;
   return (
     <div className="h-full" data-harness-page={projectId}>
       <MateEmptyStateView
@@ -238,8 +248,8 @@ function HarnessMatePage({
         }
         focusOnArrival
         mate={mate}
-        phase={at === "coming" ? null : at}
-        signIn={<HarnessSignIn mateName={made.botName} onSignedIn={() => setAt("standing-up")} />}
+        phase={!standsUp || at === "coming" ? null : at === "sign-in" ? at : "standing-up"}
+        signIn={<HarnessSignIn mateName={made.botName} onSignedIn={() => setAt("signed-in")} />}
         signInStanding={SIGN_IN_NEEDED}
         unknown={null}
       />
@@ -387,4 +397,62 @@ export function useFixtureSignIn(initial: Logins, onSignedIn: () => void, fail: 
     setLogins((current) => ({ ...current, [agentId]: undefined }));
   }, []);
   return { logins, onStart, onSubmitCode, onCancel };
+}
+
+/** The composer as a Mate's conversation draws it: its words, the model, the access, Send. */
+export function ComposerStandIn() {
+  const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>("full-access");
+  return (
+    <div
+      className="w-full rounded-sheet border border-border bg-card"
+      data-chat-composer-main-surface="true"
+    >
+      <p className="px-5 pt-4 pb-2 text-muted-foreground text-prose">
+        Describe what you want to build or change…
+      </p>
+      <div className="flex items-center gap-2 pt-1.5 pe-3 pb-3 ps-3.5">
+        {/* The model's picker as it reads at rest (`ProviderModelPicker`). */}
+        <Button className="min-w-0 shrink" size="sm" variant="ghost-muted">
+          <ClaudeAI aria-hidden="true" />
+          Opus 5.5
+          <ChevronDownIcon aria-hidden="true" />
+        </Button>
+        <ComposerAccessControl onRuntimeModeChange={setRuntimeMode} runtimeMode={runtimeMode} />
+        <span className="flex-1" />
+        <Button aria-label="Send" disabled shape="round" size="icon-md" variant="send">
+          <ArrowUpIcon aria-hidden="true" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** A Mate's draft conversation, measured as `ChatView` and `DraftHeroHeadline` draw it. */
+export function NewChatStandIn({
+  mate,
+}: {
+  readonly mate: Pick<ZeropsMateIdentity, "name" | "shape" | "tint">;
+}) {
+  return (
+    <div
+      className="absolute inset-0 flex items-center px-6 pt-draft-lead"
+      data-harness-composer="hero"
+    >
+      <div className="relative mx-auto w-full max-w-3xl">
+        <div className="absolute inset-x-0 bottom-full flex flex-col items-center gap-5 pb-9">
+          <MateFace
+            className="size-draft-face"
+            shape={mate.shape}
+            size={64}
+            state="idle"
+            tint={mate.tint}
+          />
+          <h1 className="m-0 text-center font-normal text-title text-foreground tracking-tight sm:text-display">
+            What do you want to build with {mate.name}?
+          </h1>
+        </div>
+        <ComposerStandIn />
+      </div>
+    </div>
+  );
 }

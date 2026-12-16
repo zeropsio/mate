@@ -43,7 +43,7 @@ const ENDS: Readonly<Record<string, string>> = {
 };
 
 /** The sentence's last words for what the Mate holds, or for the way just pressed. */
-export function personaWayWords(view: MatePersonaView): string {
+function personaWayWords(view: MatePersonaView): string {
   const key = view.saving ?? PERSONA_OWN_WAY;
   if (key === PERSONA_OWN_WAY) return OWN_WAY_WORDS;
   return ENDS[key] ?? `as ${PERSONA_CHOICES.find((choice) => choice.key === key)?.name ?? key}`;
@@ -72,16 +72,9 @@ export function PersonaSentence({
 
 /**
  * The sentence's last words as the choice: the underlined words open the ways the Mate can work,
- * and a press shows as saving beside them until the Mate holds it. A Mate's empty conversation
- * ends its headline with them ("What should Ada do on Shop, its own way?").
+ * and a press shows as saving beside them until the Mate holds it.
  */
-export function PersonaWay({
-  view,
-  align = "start",
-}: {
-  readonly view: MatePersonaView;
-  readonly align?: "start" | "center";
-}) {
+function PersonaWay({ view }: { readonly view: MatePersonaView }) {
   const id = useId();
   return (
     <>
@@ -96,7 +89,7 @@ export function PersonaWay({
         >
           {personaWayWords(view)}
         </MenuTrigger>
-        <MenuPopup align={align}>
+        <MenuPopup align="start">
           <MenuRadioGroup
             onValueChange={(value) => {
               if (typeof value === "string") view.onPick(value);
@@ -146,7 +139,7 @@ export function PersonaWay({
 }
 
 /** Why the last press did not take, with the way to press it again; nothing while none failed. */
-export function PersonaFailure({ view }: { readonly view: MatePersonaView }) {
+function PersonaFailure({ view }: { readonly view: MatePersonaView }) {
   const { failure } = view;
   return failure === null ? null : (
     <Text render={<p />} role="alert" variant="error">

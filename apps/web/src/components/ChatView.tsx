@@ -348,7 +348,6 @@ import {
 import { environmentShell } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
-import { useMatePersona } from "./persona/useMatePersonaAsk";
 import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
@@ -2945,17 +2944,6 @@ function ConversationView(props: ChatViewProps) {
   // A started conversation keeps its login; its admission item explains why Send waits.
   const zeropsSendBlockReason = admission.sendBlockReason;
   const zeropsArrivalHoldsComposer = admission.holdsComposer || mateSignIn;
-  const personaMate =
-    admissionMate.kind === "mate" &&
-    admissionMate.mate.chief !== true &&
-    activeThreadShell?.crew == null
-      ? admissionMate.mate
-      : null;
-  const heroPersona = useMatePersona({
-    environmentId,
-    threadRef: routeThreadRef,
-    here: isDraftHeroState && !zeropsArrivalHoldsComposer && personaMate !== null,
-  });
   const activeProjectDisplayName = zeropsChrome.projectName ?? activeProject?.title;
   const composerPlaceholders = resolveComposerPlaceholders({
     whoLivesHere: whoLivesHereKind,
@@ -5858,7 +5846,9 @@ function ConversationView(props: ChatViewProps) {
               data-chat-composer-hero={isDraftHeroState ? "true" : undefined}
               className={cn(
                 isDraftHeroState
-                  ? "pointer-events-none absolute inset-0 z-20 flex items-center"
+                  ? // Padded by what stands over the composer (the face, the question and their gaps), so
+                    // the three are centred as one.
+                    "pointer-events-none absolute inset-0 z-20 flex items-center pt-draft-lead"
                   : // Docked at the column's foot, a full-screen composer's overlay takes the whole
                     // column and keeps the composer at its foot.
                     "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-6 has-data-composer-full:top-0 has-data-composer-full:flex has-data-composer-full:flex-col has-data-composer-full:justify-end sm:pt-7",
@@ -5885,7 +5875,7 @@ function ConversationView(props: ChatViewProps) {
                   {isDraftHeroState ? (
                     <div className="absolute inset-x-0 bottom-full z-0">
                       <div
-                        className="pb-4"
+                        className="pb-9"
                         style={
                           forceExpandedMobileComposer
                             ? { viewTransitionName: MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME }
@@ -5895,7 +5885,6 @@ function ConversationView(props: ChatViewProps) {
                         <DraftHeroHeadline
                           activeProjectRef={activeProjectRef}
                           activeProjectTitle={activeProjectDisplayName ?? null}
-                          persona={heroPersona}
                         />
                       </div>
                       <NoticesOverComposer notices={conversationNotices} />
