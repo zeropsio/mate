@@ -10,9 +10,9 @@ import type { TimelineRowSharedState } from "./timelineContext";
 /**
  * How a run's card stands in this conversation. Live work starts watched;
  * an explicit Show/Hide choice carries through completion. Otherwise, as it
- * settles its work eases shut into its line — unless the person is reading
- * it right then, when it stays open until they leave (`forgetRunFolds`) or it
- * is drawn again. A run that settled out of sight is simply folded, and so is
+ * settles its work eases shut into its line — unless something in it they
+ * opened is still open, when it stays until they leave (`forgetRunFolds`) or
+ * it is drawn again. A run that settled out of sight is simply folded, and so is
  * every run under reduced motion.
  */
 export function useRunFold({

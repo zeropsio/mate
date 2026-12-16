@@ -168,7 +168,7 @@ interface Landing {
  * happened, in one scroll, and under it the Mate's status — the present said
  * once. As the run settles its work eases shut into the line, the summary
  * (the owner, 2026-09-29: "why didn't this autocollapse at the end?"), unless
- * the person is reading the work right then; a run they come back to is
+ * something in the work they opened is still open; a run they come back to is
  * closed to that line, and "Show work" opens the scroll under it.
  */
 export function RunChat({ row }: { readonly row: RecordRow }) {
@@ -192,8 +192,8 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   // Whether its turn's answer is on its way, as last drawn (`liveHeightOf`).
   const answeringRef = useRef(row.answering);
   answeringRef.current = row.answering;
-  // Whether the person reads the work this moment — scrolled up in it, or
-  // something in it opened: a run settling then stays open.
+  // Whether the person reads the work this moment — something in it they
+  // opened: a run settling then stays open.
   const readingRef = useRef(false);
   // How the history's scroll keeps to its foot, for a line landing in it.
   const keepScrollRef = useRef<((lands?: boolean) => void) | null>(null);

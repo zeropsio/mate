@@ -1256,10 +1256,10 @@ export function formatClock(ms: number): string {
 /**
  * How a run's card stands (K12): open while it runs; folded to its summary
  * line as it settles, the work easing shut into the line (the owner,
- * 2026-09-29: "why didn't this autocollapse at the end?") — unless the person
- * is reading the work right then, when it stays open as it was until they
- * leave or it is drawn again — and open again, the scroll under the line,
- * once they ask for the work.
+ * 2026-09-29: "why didn't this autocollapse at the end?"), scrolled up in it
+ * too — unless something in it the person opened is still open, when it stays
+ * as it was until they leave or it is drawn again — and open again, the scroll
+ * under the line, once they ask for the work.
  */
 export type RunFold = "watched" | "folding" | "folded" | "shown";
 
