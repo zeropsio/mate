@@ -636,6 +636,8 @@ const HqChangeNext = Schema.Struct({
       "wait-review",
       "wait-github",
       "wait-merge",
+      // HQ judges a setup change's latest push: it lands it on main by itself, or says why not.
+      "wait-core",
     ]),
   ]),
 });
