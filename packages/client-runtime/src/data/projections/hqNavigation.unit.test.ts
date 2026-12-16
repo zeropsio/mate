@@ -749,8 +749,8 @@ it("PJ370: A Put it live that runs names its maker as the one releasing to every
   ).toBeNull();
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |     release.putLive && →     true &&
-it("PJ-FIRST-RELEASE-WAITS: A merged change waiting for the project's first production is a waiting release, said as one for its first production, to a reader HQ lets put it live; nothing waits before anything is merged, nor for a reader HQ refuses; breaks: the menu says nothing while a merged change waits for the first production, or tells a reader a release waits that HQ will not let them make", () => {
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |   return release.firstProduction && release.putLive && release.putLiveBy === null →   return release.firstProduction && release.putLive && release.putLiveBy === null && release.count > 0
+it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly where HQ's Put it live verdict lets the reader put it live, said as one for its first production, though the offer counts none of its changes (merged outside production's setup); nothing waits for a reader HQ refuses, or where it says nothing is merged; breaks: the menu says nothing while a merged change waits for the first production, or tells a reader a release waits that HQ will not let them make", () => {
   const waitsWith = (
     changeCount: number,
     putLive: { allow: boolean; reason?: string; code?: string },
@@ -790,7 +790,14 @@ it("PJ-FIRST-RELEASE-WAITS: A merged change waiting for the project's first prod
     return releaseWaits.derive(readsOfState(state), ORG);
   };
   expect(waitsWith(1, { allow: true })).toEqual([["shop", { count: 1, first: true }]]);
-  expect(waitsWith(0, { allow: true })).toEqual([]);
+  expect(waitsWith(0, { allow: true })).toEqual([["shop", { count: 0, first: true }]]);
+  expect(
+    waitsWith(0, {
+      allow: false,
+      reason: "Nothing is merged to put live yet.",
+      code: "nothing_merged",
+    }),
+  ).toEqual([]);
   const refused = {
     allow: false,
     reason: "Only the people who may merge this project's changes put it live.",

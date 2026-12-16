@@ -164,16 +164,14 @@ export interface ReleaseWaits {
 
 /**
  * The release that waits in an application, or none: the next release the reader may make now,
- * and merged changes that wait for its first production where HQ lets the reader put it live, a
- * waiting release like any other. Either goes while one is on its way (a release, or the Put it
- * live that makes production).
+ * and, before a first production, whatever HQ's Put it live verdict lets the reader put live, a
+ * waiting release like any other. That verdict alone decides: it refuses where nothing is merged,
+ * while the offer's count leaves out changes outside production's setup (a part it lacks). Either
+ * goes while one is on its way (a release, or the Put it live that makes production).
  */
 export function releaseWaitsOf(release: ProjectReleaseRead): ReleaseWaits | undefined {
   if (release.offered) return { count: release.count };
-  return release.firstProduction &&
-    release.putLive &&
-    release.putLiveBy === null &&
-    release.count > 0
+  return release.firstProduction && release.putLive && release.putLiveBy === null
     ? { count: release.count, first: true }
     : undefined;
 }

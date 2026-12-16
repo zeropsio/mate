@@ -88,7 +88,9 @@ export interface ReleaseWaiting {
 /** The release mark's words: what waits for production, or for the first. */
 export function releaseTagTip(release: ReleaseWaiting): string {
   const { count } = release;
-  if (count <= 0) return "Ready for production";
+  // Before a first production a release may carry changes outside production's setup, uncounted.
+  if (count <= 0)
+    return release.first === true ? "Ready for the first production" : "Ready for production";
   const waits = oneOrMany(count, "1 change waits", `${String(count)} changes wait`);
   return release.first === true ? `${waits} for the first production` : `${waits} for production`;
 }
