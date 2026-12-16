@@ -76,7 +76,7 @@ export const CHANGE_SITES_WORDS = {
   wakeAndOpen: "Wakes and opens beside the chat",
   building: "Building",
   running: "Running",
-  /** A part that runs with no address to open: no public access is set up for it. */
+  /** A part that runs with no address of its own while its public address is on its way. */
   noAddress: "No public address yet",
   unchanged: (count: number) => `+${count} unchanged`,
   /** Before its parts' names on a sheet's line under the title, where no place is named: what it changes. */
@@ -172,18 +172,37 @@ function mainRunStanding(run: HqRun, mainHeads: ReadonlyMap<string, string>): Ru
 }
 
 /**
- * One run as its tile draws it, opening only while it serves what is asked of it (`RunStanding`).
- * One that runs with no address of its own (a service with no public access) keeps its tile and
- * says so: a change's part never leaves its card for having nothing to open. One zcp cannot tell
- * of (`unknown`) keeps its tile, quiet, and opens only where it has an address: zcp reports every
- * run so while one of its own reads fails, and a row whose tiles all left for that gap would
- * empty and fill again with each report.
+ * Whether a part's service has a public address on its way: a door in its project that serves
+ * nothing yet (`pending` in `placeDoors`, the one address rule: routed, or its zerops.app switch
+ * on with a web port). False for a live door, for none, and while its project is unread.
  */
-function runPart(run: HqRun, standing: RunStanding, place: PartPlace): ChangePart {
+export type AwaitsAddress = (host: string) => boolean;
+
+const AWAITS_NONE: AwaitsAddress = () => false;
+
+/**
+ * One run as its tile draws it, opening only while it serves what is asked of it (`RunStanding`).
+ * One that runs with no address of its own keeps its tile: a change's part never leaves its card
+ * for having nothing to open. It says it has no public address yet only while its service's
+ * public address is on its way (`awaitsAddress`); a worker or an internal API serves none by
+ * design, and one whose door is live already (an own domain, the subdomain zcp has yet to report)
+ * opens nothing from here: each says it runs. One zcp cannot tell of (`unknown`) keeps its tile,
+ * quiet, and opens only where it has an address: zcp reports every run so while one of its own
+ * reads fails, and a row whose tiles all left for that gap would empty and fill again with each
+ * report.
+ */
+function runPart(
+  run: HqRun,
+  standing: RunStanding,
+  place: PartPlace,
+  awaitsAddress: AwaitsAddress,
+): ChangePart {
   const host = run.address === undefined ? undefined : hostOf(run.address);
   const { mark, serves } = standing;
   const words =
-    host === undefined && mark === "running" ? CHANGE_SITES_WORDS.noAddress : standing.words;
+    host === undefined && mark === "running" && awaitsAddress(run.host)
+      ? CHANGE_SITES_WORDS.noAddress
+      : standing.words;
   return {
     key: run.host,
     name: partName(run.part),
@@ -206,7 +225,9 @@ export function changeSites(
       | undefined;
   },
   /** Each repository's `main` head as HQ records it, by the repository's name. */
-  mainHeads?: ReadonlyMap<string, string>,
+  mainHeads: ReadonlyMap<string, string> | undefined,
+  /** Which of its Mate's services have a public address on its way. */
+  awaitsAddress: AwaitsAddress,
 ): ChangeSites | undefined {
   // Main took it (`mergedAt`): it runs where main runs.
   const merged = change.mergedAt != null;
@@ -238,7 +259,12 @@ export function changeSites(
   for (const run of runs ?? []) {
     if (run.slot !== slot || !ours(run)) continue;
     const standing = runStanding(run, olderMain(run));
-    const part = runPart(run, previewing ? { ...standing, serves: false } : standing, place);
+    const part = runPart(
+      run,
+      previewing ? { ...standing, serves: false } : standing,
+      place,
+      awaitsAddress,
+    );
     (run.role === "caller" ? unchanged : changed).push(part);
   }
   if (changed.length + unchanged.length === 0) return undefined;
@@ -261,7 +287,7 @@ export function mateMainSites(
   const parts: Array<ChangePart> = [];
   for (const run of runs ?? []) {
     if (run.slot !== "main") continue;
-    const part = runPart(run, mainRunStanding(run, mainHeads), place);
+    const part = runPart(run, mainRunStanding(run, mainHeads), place, AWAITS_NONE);
     // The next release's links are what it opens: one that runs with no address opens nothing.
     if (part.address !== undefined || part.mark !== "running") parts.push(part);
   }

@@ -8,7 +8,6 @@
  * @module data/projections/applicationFlow
  */
 import type { DetailDemand } from "../demand.ts";
-import { PROJECT_ROUTINGS_LISTING } from "../families/publicRouting.ts";
 import { PROJECT_VERSIONS, PROJECTS_VERSIONS, projectsVersionsScope } from "../families/version.ts";
 import { linkKeys } from "../model.ts";
 import { hqAppsScope } from "../families/hqNavigation.ts";
@@ -16,7 +15,7 @@ import type { Projection, ProjectionReads } from "../store.ts";
 import { appEnvironments } from "./appEnvironments.ts";
 import { sameValue } from "./equal.ts";
 import { placedInApplication, placementName } from "./hqNavigation.ts";
-import { applicationPlaces } from "./place/applicationPlaces.ts";
+import { applicationPlaces, placeRoutingsDemand } from "./place/applicationPlaces.ts";
 import { platformAccess } from "./platformAccess.ts";
 import { projectFlow } from "./projectFlow.ts";
 import { projectServices, projectsServices } from "./services.ts";
@@ -270,12 +269,8 @@ export const applicationFlow: Projection<ApplicationFlowKey, ApplicationFlow> = 
     for (const stop of stopKeysOf(read, key)) reads.push(...(stopRuns.demand?.(read, stop) ?? []));
     // A place whose routings are refused to the viewer answers its doors from its project's listing.
     for (const place of read.derived(applicationPlaces, { orgId, appId: key.appId }).places ?? [])
-      if (place.readsProject && place.projectId !== undefined)
-        reads.push({
-          family: "publicRouting",
-          listing: PROJECT_ROUTINGS_LISTING,
-          ownerId: place.projectId,
-        });
+      if (place.projectId !== undefined)
+        reads.push(...placeRoutingsDemand(read, { orgId, projectId: place.projectId }));
     return reads;
   },
 };

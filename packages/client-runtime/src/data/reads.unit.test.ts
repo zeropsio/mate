@@ -58,25 +58,27 @@ it("ST31: A denied or deleted project keeps its name for recovery without exposi
   }
 });
 
-// witness: packages/client-runtime/src/data/reads.ts | if (account !== null && get(readsProject)) → if (account !== null && !get(readsProject))
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | return projectRoutings(read, key).readsProject → return !projectRoutings(read, key).readsProject
 it("ST32: A project's public access is read from its own routings while the organization's routings are refused, held until the account closes", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   liveZerops({ running: [], projects: [{ id: "p1" }], services: [] }).forEach(store.dispatch);
-  const demands: DetailDemand[] = [];
-  const held = new Set<string>();
+  // What is held now, each read by how many holds it has.
+  const holds = new Map<string, number>();
+  const held = () => [...holds].flatMap(([key, count]) => (count > 0 ? [key] : [])).sort();
   registry.set(accountReadsAtom, {
     data: store.data,
     organization: fixtureOrganization(ORG),
     demandDetail: (demand) => {
-      demands.push(demand);
-      held.add(demand.ownerId);
-      return () => void held.delete(demand.ownerId);
+      const key = `${demand.family}:${demand.listing ?? ""}:${demand.ownerId}`;
+      holds.set(key, (holds.get(key) ?? 0) + 1);
+      return () => void holds.set(key, (holds.get(key) ?? 0) - 1);
     },
     renewHeld: () => {},
   });
   const atom = projectAddressesAtom("p1");
   const stop = registry.mount(atom);
+  expect(held()).toEqual(["service:project-services:p1"]);
   const scope = routingsScope(ORG);
   for (const event of [
     { kind: "demand", demanded: true },
@@ -89,7 +91,7 @@ it("ST32: A project's public access is read from its own routings while the orga
   ] as const)
     store.dispatch({ kind: "stream", key: scope, now: 0, event });
   expect(registry.get(atom).readsProject).toBe(true);
-  expect(demands).toEqual([{ family: "publicRouting", listing: "projectRoutings", ownerId: "p1" }]);
+  expect(held()).toEqual(["publicRouting:projectRoutings:p1", "service:project-services:p1"]);
   const own = projectRoutingsScope(ORG, "p1");
   for (const event of [
     { kind: "demand", demanded: true },
@@ -108,10 +110,10 @@ it("ST32: A project's public access is read from its own routings while the orga
   });
   store.dispatch({ kind: "stream", key: own, now: 0, event: { kind: "baseline-committed" } });
   expect(registry.get(atom).state).toBe("ready");
-  expect([...held]).toEqual(["p1"]);
+  expect(held()).toEqual(["publicRouting:projectRoutings:p1", "service:project-services:p1"]);
   registry.set(accountReadsAtom, null);
   expect(registry.get(atom).readsProject).toBe(false);
-  expect([...held]).toEqual([]);
+  expect(held()).toEqual([]);
   stop();
   registry.dispose();
 });

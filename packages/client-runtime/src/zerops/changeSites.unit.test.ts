@@ -27,6 +27,8 @@ const devCopy = Schema.decodeUnknownSync(HqRun)({
   address: "https://webpool-1df2-4003.prg1.zerops.app",
   state: "asleep",
 });
+/** A Mate's project with no public address on its way for any part. */
+const NO_ADDRESS_COMING = () => false;
 const runs = [...recorded, devCopy];
 const change = { appId: "shop", mateProjectId: "mate", number: 15, acceptedVersion: { number: 1 } };
 const offering = (open: "dev" | "preview" | null) =>
@@ -37,6 +39,8 @@ const shown = (open?: "dev" | "preview" | null) => {
   const sites = changeSites(
     runs,
     open === undefined ? change : { ...change, open: offering(open) },
+    undefined,
+    NO_ADDRESS_COMING,
   );
   const drawn = (parts: ReadonlyArray<ChangePart>) =>
     parts.map((part) => [part.name, part.mark, part.address?.host]);
@@ -134,8 +138,8 @@ it("ZV-TURNCARDS: A turn's report leaves out every part a change's card in the c
   expect(parts.map((part) => [part.key, part.mark])).toEqual([["appdev", "busy"]]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts |     host === undefined && mark === "running" ? CHANGE_SITES_WORDS.noAddress : standing.words; →     standing.words;
-it("ZV-NOADDRESS: A merged change's part whose build finished with no public address keeps its tile, saying it has no public address and opening nothing, so the card's row never empties as its builds end; breaks: every tile of a project whose stage has no public access vanishes once its build is done, leaving the card with nothing to say where it runs", () => {
+// witness: packages/client-runtime/src/zerops/changeSites.ts | host === undefined && mark === "running" && awaitsAddress(run.host) → host === undefined && mark === "running"
+it("ZV-NOADDRESS: A merged change's part whose build finished with no address keeps its tile and opens nothing, saying it has no public address yet only while its public address is on its way, and that it runs where it serves none by design; breaks: a worker or an internal API reads as a part whose public address went missing", () => {
   const merged = {
     ...change,
     mergedAt: "2026-12-12T18:30:00Z",
@@ -152,17 +156,21 @@ it("ZV-NOADDRESS: A merged change's part whose build finished with no public add
     });
   const drawn = (state: HqRun["state"]) =>
     changeSites(
-      ["app", "worker"].map((name) => part(name, state)),
+      ["app", "worker", "api"].map((name) => part(name, state)),
       merged,
+      undefined,
+      (host) => host === "appstage",
     )?.changed.map((tile) => [tile.name, tile.mark, tile.words, tile.address === undefined]);
   expect([drawn("building"), drawn("running")]).toEqual([
     [
       ["app", "busy", "Building", true],
       ["worker", "busy", "Building", true],
+      ["api", "busy", "Building", true],
     ],
     [
       ["app", "running", "No public address yet", true],
-      ["worker", "running", "No public address yet", true],
+      ["worker", "running", "Running", true],
+      ["api", "running", "Running", true],
     ],
   ]);
 });
@@ -175,7 +183,8 @@ it("ZV-MAINBEHIND: A merged change's main's preview is building it while it stil
     repos: [{ repo: "app", mergedSha: landing }],
   };
   const mark = (commit: string | null, state: HqRun["state"] = "running") =>
-    changeSites([mainRun(commit, state)], merged, new Map([["app", later]]))?.changed[0]?.mark;
+    changeSites([mainRun(commit, state)], merged, new Map([["app", later]]), NO_ADDRESS_COMING)
+      ?.changed[0]?.mark;
   expect([mark(older), mark(landing), mark(later), mark(null), mark(older, "failed")]).toEqual([
     "busy",
     "running",
@@ -204,7 +213,7 @@ it("ZV-OPENSNOW: A change's part opens only where it runs the change's code now:
   const accepted = { ...change, open: offering("preview") };
   expect(
     (["building", "failed", "running", "asleep"] as const).map(
-      (state) => opens(changeSites([preview(state)], accepted))?.[0],
+      (state) => opens(changeSites([preview(state)], accepted, undefined, NO_ADDRESS_COMING))?.[0],
     ),
   ).toEqual([false, false, true, true]);
   const merged = {
@@ -213,8 +222,8 @@ it("ZV-OPENSNOW: A change's part opens only where it runs the change's code now:
     repos: [{ repo: "app", mergedSha: landing }],
   };
   expect([
-    opens(changeSites([mainRun(older, "running")], merged))?.[0],
-    opens(changeSites([mainRun(landing, "running")], merged))?.[0],
+    opens(changeSites([mainRun(older, "running")], merged, undefined, NO_ADDRESS_COMING))?.[0],
+    opens(changeSites([mainRun(landing, "running")], merged, undefined, NO_ADDRESS_COMING))?.[0],
   ]).toEqual([false, true]);
 });
 
@@ -291,12 +300,17 @@ const monorepoRuns = [
   ),
 ];
 const accepting = (build: "building" | "failed" | "passed", open: "dev" | "preview") =>
-  changeSites(monorepoRuns, {
-    ...change,
-    number: 24,
-    open: offering(open),
-    previewBuild: { id: "b24", number: 24, repos: [], origin: "accept", state: build, at: "" },
-  });
+  changeSites(
+    monorepoRuns,
+    {
+      ...change,
+      number: 24,
+      open: offering(open),
+      previewBuild: { id: "b24", number: 24, repos: [], origin: "accept", state: build, at: "" },
+    },
+    undefined,
+    NO_ADDRESS_COMING,
+  );
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts | change.previewBuild?.state === "building" && → change.previewBuild?.state === "queued" &&
 it("ZV-ACCEPTPARTS: While an Accept's Preview build runs and HQ still offers the Draft's copy, a change's tiles are the previews that build makes, each in its own state and none to open, and a failed build goes back to the Draft's copy; breaks: a monorepo's Draft whose copy runs one part reads as changing only that part while its Accept builds every part", () => {
@@ -343,6 +357,8 @@ it("ZV-REPORTGAP: A merged change keeps a tile for each of its parts while zcp's
     changeSites(
       ["app", "api", "web"].map((name) => part(name, gap)),
       merged,
+      undefined,
+      NO_ADDRESS_COMING,
     )?.changed.map((tile) => [tile.key, tile.mark, tile.address === undefined]);
   expect(drawn(false)).toEqual([
     ["appstage", "running", false],
