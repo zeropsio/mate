@@ -37,7 +37,7 @@ export const selfJoins = (
 
 /** `turn` was filed under the run beside its own turn: its items are the run's, its end is not. */
 export const filedBeside = (run: RunRecord, turn: TurnHandle | undefined): boolean =>
-  turn !== undefined && turn !== run.turn && (run.filed?.includes(turn) ?? false);
+  turn !== undefined && turn !== run.turn && (run.filed?.some((f) => f.turn === turn) ?? false);
 
 /**
  * The run a turn that opened while `sending`'s message is on its way is filed under: the steered
@@ -64,11 +64,12 @@ export const fileTurn = (
   b: StepBuilder,
   sending: RunRecord,
   turn: TurnHandle,
+  providerTurnId: string | null,
   steered: RunId | undefined,
 ): void => {
   const own = steered === undefined;
   const under = filingRun(b, sending, steered);
-  b.emit({ _tag: "TurnFiled", runId: under.id, turn, own });
+  b.emit({ _tag: "TurnFiled", runId: under.id, turn, providerTurnId, own });
   if (own) endTurnDue(b);
 };
 

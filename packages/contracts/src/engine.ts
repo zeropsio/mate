@@ -1465,6 +1465,8 @@ export const RunStarted = event("RunStarted", {
 export const TurnFiled = event("TurnFiled", {
   runId: RunId,
   turn: TurnHandle,
+  /** The driver's own id for the turn, which the agent's tools name it by. */
+  providerTurnId: Schema.NullOr(Schema.String),
   /** The agent opened it itself: it took up one finished result. */
   own: Schema.Boolean,
 });

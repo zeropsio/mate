@@ -254,7 +254,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
     case "TurnFiled": {
       const filed = withRun(withTurn(state, event.turn, event.runId), event.runId, (run) => ({
         ...run,
-        filed: [...(run.filed ?? []), event.turn],
+        filed: [...(run.filed ?? []), { turn: event.turn, providerTurnId: event.providerTurnId }],
       }));
       // A turn the agent opened itself took one finished result.
       return event.own ? { ...filed, reportsDue: filed.reportsDue.slice(1) } : filed;

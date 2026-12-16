@@ -319,3 +319,51 @@ it("ED180: A newly acquired holding that arrives after archive gets a release re
   expect(sibling.state.leases.map(({ lease }) => lease.alias)).toEqual(["webpool-3", "webpool-4"]);
   expect(releaseOf(sibling)).toEqual([]);
 });
+
+// witness: apps/server/src/engine/domain/decide.lease.ts | (run.filed?.some((f) => f.providerTurnId === providerTurnId) ?? false), → false,
+it("ED-LEASEFILED: A lease acquired in a turn the agent opened itself as another message was on its way binds the task of the run that turn was filed under, the run whose finished work it took up; breaks: the Draft the agent opens in that turn is linked to no task", () => {
+  const selfTurning: Command = {
+    _tag: "EffectSettled",
+    effectId: effectId(r(1), "session.open", 1),
+    outcome: {
+      kind: "ok",
+      value: {
+        sessionId: "s1",
+        driver: "claude",
+        model: null,
+        nativeRef: "native-1",
+        capabilities: { steer: false, selfTurns: true },
+      },
+    },
+  };
+  const job = (status: "running" | "completed"): Command =>
+    signal({
+      kind: "work-upserted",
+      work: "checks",
+      origin: turn(1),
+      workKind: "shell",
+      status,
+      title: "checks",
+      ...(status === "completed" ? { betweenTurns: true as const } : {}),
+    });
+  const { state } = play([
+    brief("task-7"),
+    prepared(1),
+    selfTurning,
+    sent(1),
+    job("running"),
+    ended(1),
+    job("completed"),
+    send("next"),
+    prepared(2),
+    signal({
+      kind: "turn-started",
+      turn: "x1" as TurnHandle,
+      origin: "self",
+      providerTurnId: "x1",
+    }),
+    signal({ kind: "turn-started", turn: turn(2), origin: "engine", providerTurnId: "t2" }),
+    { _tag: "BindLease", lease: webpool4, providerTurnId: "x1" },
+  ]);
+  expect(state.leases).toEqual([{ lease: webpool4, taskId: "task-7" }]);
+});

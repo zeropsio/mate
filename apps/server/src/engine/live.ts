@@ -523,6 +523,9 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
                   ? sql<RunEndRow>`
             SELECT run_id, end_json, end_source, started_at, principal_json FROM engine_run
             WHERE provider_turn_id = ${find.providerTurnId}
+              OR run_id IN (
+                SELECT run_id FROM engine_filed_turn WHERE provider_turn_id = ${find.providerTurnId}
+              )
             ORDER BY ordinal DESC LIMIT 1
           `
                   : sql<RunEndRow>`

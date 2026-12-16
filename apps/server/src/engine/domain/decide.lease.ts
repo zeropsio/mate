@@ -18,10 +18,17 @@ import type { Command, HeldTask } from "./command.ts";
 import { isLive, type StepBuilder } from "./decide.step.ts";
 import { activeRun, leaseHoldingId, type ConversationState, type RunRecord } from "./state.ts";
 
-/** A named acquire can finish after another run has started. */
+/**
+ * A named acquire can finish after another run has started; one from a turn filed beside a run's
+ * own is that run's.
+ */
 const acquiringRun = (state: ConversationState, providerTurnId: string | undefined) => {
   if (providerTurnId !== undefined) {
-    return Object.values(state.runs).findLast((run) => run.providerTurnId === providerTurnId);
+    return Object.values(state.runs).findLast(
+      (run) =>
+        run.providerTurnId === providerTurnId ||
+        (run.filed?.some((f) => f.providerTurnId === providerTurnId) ?? false),
+    );
   }
   const run = activeRun(state);
   return run !== undefined && isLive(run) ? run : undefined;

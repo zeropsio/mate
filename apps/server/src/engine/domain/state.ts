@@ -73,10 +73,13 @@ export interface RunRecord {
   /** The turn the run lives in, once it is sending or started. */
   readonly turn: TurnHandle | null;
   /**
-   * Turns filed under it beside its own while its message was on its way (`TurnFiled`): their items
-   * are its, their ends are not.
+   * Turns filed under it beside its own while a message was on its way (`TurnFiled`), with the
+   * driver's id for each: their items are its, their ends are not.
    */
-  readonly filed?: ReadonlyArray<TurnHandle>;
+  readonly filed?: ReadonlyArray<{
+    readonly turn: TurnHandle;
+    readonly providerTurnId: string | null;
+  }>;
   readonly waitingOn: RequestId | null;
   readonly stopAsked: { readonly by: Principal; readonly at: number } | null;
   readonly end: RunEnd | null;
