@@ -8,6 +8,7 @@ import {
   productionSlotOf,
   putLiveOf,
   putLiveSheetOf,
+  type FirstRelease,
   type PutLiveStanding,
 } from "../../zerops/putLive.logic.ts";
 import type { HqJob, HqOperation } from "@t3tools/client-runtime/zerops/hq";
@@ -86,6 +87,7 @@ it("MN-PUT-LIVE-SHEET: The sheet's press waits until who production is for is an
     elsewhereOnly: false,
     lacking: [],
     asker: "Nova",
+    firstRelease: "clear" as const,
   };
   expect(putLiveSheetOf(ready).press?.held).toBe(true);
   expect(putLiveSheetOf({ ...ready, shape: "small" }).press?.held).toBe(false);
@@ -155,6 +157,7 @@ it("MN-PUT-LIVE-LACKS: Where production's setup files leave out a part stage run
     elsewhereOnly: false,
     lacking,
     asker: "Nova",
+    firstRelease: "clear" as const,
   });
   expect([sheet.press?.act, sheet.press?.label, sheet.hold]).toEqual([
     "ask-to-add",
@@ -178,6 +181,7 @@ it("MN-PUT-LIVE-ELSEWHERE-ONLY: The sheet opens on Already live elsewhere only w
     elsewhereOnly: true,
     lacking: [],
     asker: "Nova",
+    firstRelease: "clear" as const,
   };
   expect(putLiveSheetOf(ready).elsewhereOnly).toBe(true);
   expect(
@@ -189,6 +193,37 @@ it("MN-PUT-LIVE-ELSEWHERE-ONLY: The sheet opens on Already live elsewhere only w
       { ...ready, placed: true },
     ].map((input) => putLiveSheetOf(input).elsewhereOnly),
   ).toEqual([false, false, false, false, false]);
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |     if (firstRelease === "blocked") → if (false)
+it("MN-PUT-LIVE-FIRST-REVIEW: Put it live is offered only once HQ's review of the first release passed: while it reads the press waits, where it blocks nothing is offered that would set production up, its Mate's fix is the one press; breaks: production is set up, paid core included, for a release HQ then refuses", () => {
+  const ready = {
+    standing: { kind: "none" } as const,
+    pressedHere: false,
+    placed: false,
+    version: undefined,
+    offered: true,
+    shapes: 2,
+    shape: "small" as const,
+    hold: undefined,
+    elsewhereOffered: false,
+    elsewhereOnly: false,
+    lacking: [],
+    asker: "Nova",
+  };
+  const said = (firstRelease: FirstRelease) => {
+    const sheet = putLiveSheetOf({ ...ready, firstRelease });
+    return [sheet.press?.act, sheet.press?.held, sheet.hold];
+  };
+  expect(said("clear")).toEqual(["put-live", false, undefined]);
+  expect(said("checking")).toEqual([
+    "put-live",
+    true,
+    "Checking that its first release can go out…",
+  ]);
+  const blocked = "Its first release can't go out as the project stands, so nothing is set up yet.";
+  expect(said("blocked-mate")).toEqual(["ask-to-fix", false, blocked]);
+  expect(said("blocked")).toEqual([undefined, undefined, blocked]);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | ...(standing.endable === true ? { endable: true as const } : {}), → ...({}),

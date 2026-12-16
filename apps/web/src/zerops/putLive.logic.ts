@@ -13,6 +13,7 @@ import { hqOperationOf, operationFailureWords } from "@t3tools/client-runtime/da
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { GroupFlowProduction, ProductionOffer } from "@t3tools/client-runtime/zerops";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { WaitingWords } from "@t3tools/client-runtime/data";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
@@ -273,8 +274,11 @@ export interface PutLiveSheetView {
    */
   readonly press:
     | {
-        /** `ask-to-add`: the reader's Mate is asked to add the parts production's setup lacks. */
-        readonly act: "put-live" | "review" | "continue" | "ask-to-add";
+        /**
+         * `ask-to-add`: the reader's Mate is asked to add the parts production's setup lacks;
+         * `ask-to-fix`: to fix what HQ's review of the first release found.
+         */
+        readonly act: "put-live" | "review" | "continue" | "ask-to-add" | "ask-to-fix";
         readonly label: string;
         readonly held: boolean;
       }
@@ -291,6 +295,18 @@ export interface PutLiveSheetView {
   /** Who it is for may still be answered; once pressed, the answer stands as a fact. */
   readonly shapeOpen: boolean;
 }
+
+/**
+ * HQ's review of the first release before anything is set up (S18a with no production): `checking`
+ * while HQ reads it; `blocked` where its findings stop the release, `blocked-mate` where their fix
+ * is the Mate's (`problemSaid`'s `asksMate`); `clear` once it passed, or where it could not be
+ * asked — HQ's own start reviews it again and refuses before it creates anything.
+ */
+export type FirstRelease = "checking" | "clear" | "blocked" | "blocked-mate";
+
+const FIRST_RELEASE_CHECKING = "Checking that its first release can go out…";
+const FIRST_RELEASE_BLOCKED =
+  "Its first release can't go out as the project stands, so nothing is set up yet.";
 
 /** The sheet's titles, by where it stands; a live one names its version. */
 const SHEET_TITLE: { readonly [At in Exclude<PutLiveAt, "live">]: string } = {
@@ -336,6 +352,11 @@ export function putLiveSheetOf(input: {
   readonly lacking: ReadonlyArray<PartProductionLacks>;
   /** The reader's Mate in the project, asked to add them; none where the reader has none here. */
   readonly asker: string | undefined;
+  /**
+   * HQ's review of the first release, asked before anything is set up (`FirstRelease`): Put it live
+   * is offered only once it passed, so production is never set up for a release that can't go out.
+   */
+  readonly firstRelease: FirstRelease;
 }): PutLiveSheetView {
   const { standing } = input;
   const view = (at: PutLiveAt, rest: Partial<PutLiveSheetView> = {}): PutLiveSheetView => ({
@@ -348,32 +369,42 @@ export function putLiveSheetOf(input: {
     shapeOpen: false,
     ...rest,
   });
-  const putLive = (label: string): Partial<PutLiveSheetView> =>
-    input.hold === undefined && input.lacking.length > 0
-      ? {
-          press:
-            input.asker === undefined
-              ? undefined
-              : {
-                  act: "ask-to-add",
-                  label: `Ask ${input.asker} to add ${oneOrMany(input.lacking.length, "it", "them")}`,
-                  held: false,
-                },
-          hold: lacksWords(input.lacking),
-          elsewhere: input.elsewhereOffered,
-          shapeOpen: true,
-        }
-      : ready(label);
-  const ready = (label: string): Partial<PutLiveSheetView> => ({
+  const asks = (act: "ask-to-add" | "ask-to-fix", label: string, hold: string) => ({
+    press: input.asker === undefined ? undefined : { act, label, held: false },
+    hold,
+    elsewhere: input.elsewhereOffered,
+    shapeOpen: true,
+  });
+  const putLive = (label: string): Partial<PutLiveSheetView> => {
+    if (input.hold !== undefined) return ready(label);
+    if (input.lacking.length > 0)
+      return asks(
+        "ask-to-add",
+        `Ask ${input.asker ?? ""} to add ${oneOrMany(input.lacking.length, "it", "them")}`,
+        lacksWords(input.lacking),
+      );
+    const { firstRelease } = input;
+    if (firstRelease === "checking") return ready(label, FIRST_RELEASE_CHECKING);
+    if (firstRelease === "blocked-mate")
+      return asks(
+        "ask-to-fix",
+        PROCESS_PRESS_WORDS.askToFix(input.asker ?? "").label,
+        FIRST_RELEASE_BLOCKED,
+      );
+    if (firstRelease === "blocked")
+      return { hold: FIRST_RELEASE_BLOCKED, elsewhere: input.elsewhereOffered, shapeOpen: true };
+    return ready(label);
+  };
+  const ready = (label: string, hold = input.hold): Partial<PutLiveSheetView> => ({
     press: {
       act: "put-live" as const,
       label,
       held:
-        input.hold !== undefined ||
+        hold !== undefined ||
         input.shapes === undefined ||
         (input.shapes > 0 && input.shape === undefined),
     },
-    hold: input.hold,
+    hold,
     elsewhere: input.elsewhereOffered,
     shapeOpen: true,
   });
@@ -416,7 +447,10 @@ export interface PartProductionLacks {
  * leave out, each once, in stage's order: a part is a stage service HQ deploys the application's
  * code to (a deploy it records there), and production has it where its setup names a service of
  * that part's name. Nothing while the stages' services are not read: no part is claimed missing
- * without stage running it.
+ * without stage running it. The client's own check because HQ has no verdict for it: HQ's review
+ * of a first release judges production's tier and the release's entries, which come from that same
+ * tier, so a part the tier leaves out is invisible to it. Once HQ judges production's tier against
+ * stage's, this goes and the sheet reads HQ's finding.
  */
 export function partsProductionLacks(input: {
   readonly environments: ReadonlyArray<Pick<GroupEnvironmentRowInput, "tier" | "services">>;

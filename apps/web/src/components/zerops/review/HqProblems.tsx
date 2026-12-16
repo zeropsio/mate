@@ -22,10 +22,13 @@ const MATE_FIXES = "A Mate of this project fixes this in the code or setup files
 export function HqProblems({
   problems,
   ask,
+  askBeside = false,
 }: {
   readonly problems: ReadonlyArray<Problem> | undefined;
   /** The reader's Mate to ask, and the ask; absent where they have none in the project. */
   readonly ask?: { readonly mate: string; readonly onAsk: (problem: Problem) => void } | undefined;
+  /** The surface's own step holds the ask (Put it live's): the findings name nothing more to do. */
+  readonly askBeside?: boolean;
 }) {
   if (problems === undefined || problems.length === 0) return null;
   return (
@@ -33,7 +36,9 @@ export function HqProblems({
       <ol className="m-0 grid list-none gap-2 p-0">
         {problems.map((problem, index) => {
           const said = problemSaid(problem);
-          const next = said.next ?? (said.asksMate && ask === undefined ? MATE_FIXES : undefined);
+          const next =
+            said.next ??
+            (said.asksMate && ask === undefined && !askBeside ? MATE_FIXES : undefined);
           return (
             <li key={index}>
               <Alert

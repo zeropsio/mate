@@ -10,6 +10,7 @@ import { RELEASE_STEPS_AHEAD } from "@t3tools/client-runtime/zerops/work/release
 import type { PutLiveProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { useAtomValue } from "@effect/atom-react";
 import { hqOperationOf } from "@t3tools/client-runtime/data";
+import { problemSaid, problemsFix } from "@t3tools/client-runtime/zerops/hq";
 import { useMemo, useState } from "react";
 
 import { useGitEnvironmentFormInputs } from "./useGitEnvironmentFormInputs";
@@ -42,8 +43,10 @@ import {
   putLiveServices,
   putLiveShapes,
   putLiveSheetOf,
+  type FirstRelease,
   type PutLiveShapeChoice,
 } from "~/zerops/putLive.logic";
+import { useReleaseServicePlan } from "~/zerops/useReleaseServicePlan";
 import { useApplicationEnvironmentFacts, useEnvironmentOffers } from "~/zerops/useAddEnvironment";
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 import { useAppWork } from "~/zerops/useAppWork";
@@ -177,6 +180,29 @@ export function usePutLiveSheet(groupId: string) {
                       ? press.reason
                       : undefined;
   const gitOffered = git?.offered.add === true;
+  // HQ's review of the first release, before anything is set up: production is set up only for a
+  // release that can go out. Asked while the sheet could offer Put it live, with who it is for.
+  const fresh = standing.kind === "none" && !placed && environments.production === "offered";
+  const firstReview = useReleaseServicePlan(
+    flow,
+    release?.suggestion,
+    fresh && hold === undefined && lacking.length === 0,
+    work.answer?.release?.candidate ?? undefined,
+    shape,
+  );
+  const findings =
+    firstReview.view.kind === "failed" && (firstReview.view.problems?.length ?? 0) > 0
+      ? firstReview.view.problems
+      : undefined;
+  const firstRelease: FirstRelease = !firstReview.asked
+    ? "clear"
+    : firstReview.view.kind === "pending"
+      ? "checking"
+      : findings === undefined
+        ? "clear"
+        : findings.some((problem) => problemSaid(problem).asksMate)
+          ? "blocked-mate"
+          : "blocked";
   const view = putLiveSheetOf({
     standing,
     // Pressed here: the run stands from the press until HQ shows it, on any device.
@@ -194,6 +220,7 @@ export function usePutLiveSheet(groupId: string) {
     elsewhereOnly: offers?.zerops?.production === false && gitOffered,
     lacking,
     asker: asker?.name,
+    firstRelease,
   });
   const putLive = async () => {
     if (orgId === null || entry === undefined || press.kind === "sending") return;
@@ -226,8 +253,14 @@ export function usePutLiveSheet(groupId: string) {
                 ...(shape === undefined ? {} : { shape }),
               },
               // The press approves what the sheet named, and nothing else: HQ ends at the release's
-              // review where the release creates anything more.
-              approves: creates?.map((service) => service.hostname) ?? [],
+              // review where the release creates anything more. HQ's own review names them where
+              // it answered; else the setup files do.
+              approves:
+                firstReview.view.kind === "ready"
+                  ? firstReview.view.plan.operations.flatMap((operation) =>
+                      operation.kind === "create" ? [operation.service] : [],
+                    )
+                  : (creates?.map((service) => service.hostname) ?? []),
             },
           };
     setPress({ kind: "sending", intent });
@@ -295,6 +328,13 @@ export function usePutLiveSheet(groupId: string) {
     setShape,
     changes,
     putLive,
+    /** What HQ's review of the first release found, where it stops the release. */
+    findings,
+    /** The reader's Mate asked to fix what HQ's review of the first release found. */
+    askToFix: () => {
+      const fix = findings === undefined ? undefined : problemsFix(findings);
+      if (asker !== undefined && fix !== undefined) askMateToFix(asker.mateProjectId, fix.problem);
+    },
     /** The reader's Mate asked to add the parts production's setup lacks, its composer written. */
     askToAdd: () => {
       if (asker !== undefined && lacking.length > 0)

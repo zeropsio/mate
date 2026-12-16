@@ -27,6 +27,7 @@ import { RadioCard, RadioGroup, RadioRow } from "../ui/radio-group";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Skeleton } from "../ui/skeleton";
 import { Text } from "../ui/text";
+import { HqProblems } from "./review/HqProblems";
 import { ProcessAsk, ProcessLine, StepPress } from "./process/ProcessLine";
 import type { OutsideControl } from "./project/OutsideProduction";
 import { ReleaseChangeRows, WhatGoesOut } from "./review/ZeropsReleaseReview";
@@ -55,6 +56,7 @@ export function PutLiveSheet({
   shape,
   changes,
   foot,
+  findings,
   onShape,
   onPress,
   onElsewhere,
@@ -74,6 +76,8 @@ export function PutLiveSheet({
   readonly changes: ReadonlyArray<ReviewReleaseRow> | undefined;
   /** Under the steps, past why the press waits: what a stop left, or its End. */
   readonly foot?: ReactNode;
+  /** What HQ's review of the first release found, where it stops the release before set-up. */
+  readonly findings?: Parameters<typeof HqProblems>[0]["problems"];
   readonly onShape: (shape: PutLiveShapeChoice["shape"]) => void;
   /** The press on the reader's step (`view.press`). */
   readonly onPress: () => void;
@@ -91,7 +95,8 @@ export function PutLiveSheet({
         <StepPress
           onPress={press.held ? undefined : onPress}
           press={{
-            act: press.act === "ask-to-add" ? "ask-to-fix" : "release",
+            act:
+              press.act === "ask-to-add" || press.act === "ask-to-fix" ? "ask-to-fix" : "release",
             label: press.label,
             look: "primary",
           }}
@@ -151,8 +156,10 @@ export function PutLiveSheet({
         </div>
       }
       foot={
-        view.hold === undefined && foot === undefined ? undefined : (
+        view.hold === undefined && foot === undefined && findings === undefined ? undefined : (
           <>
+            {/* What HQ's review of the first release found: the reader's step holds its ask. */}
+            <HqProblems askBeside problems={findings} />
             {view.hold === undefined ? null : (
               <Text render={<p />} role="status" variant="remark">
                 {view.hold}

@@ -7,7 +7,8 @@
  * - `?sheet=`: the sheet over them — `ready`, `answered`, `reading`, `running`, `releasing`,
  *   `review`, `waiting`, `failed`, `failed-long` (a cause that wraps), `retained` (a stop that left
  *   a project), `live`, `lacking` (production's setup leaves out a part stage runs: its press asks
- *   the reader's Mate to add it); `elsewhere` and `elsewhere-git` its other answer; `git` the Git form at its
+ *   the reader's Mate to add it), `blocked` (HQ's review of the first release blocks it before
+ *   anything is set up: its press asks the reader's Mate to fix it); `elsewhere` and `elsewhere-git` its other answer; `git` the Git form at its
  *   repository's token; `stage` the Stage sheet, with `&recipe=loading` and `&busy=1`.
  *
  * Served by the dev server at `/design-put-live.html` (`?theme=dark`). Fixtures only: nothing
@@ -85,6 +86,31 @@ const TIER = [
 const TIER_WITHOUT_API = TIER.replace("  - hostname: api\n    type: nodejs@24\n", "");
 const LACKING = SHEET === "lacking" ? [{ part: "api", stageHostname: "apistage" }] : [];
 const SHEET_TIER = LACKING.length > 0 ? TIER_WITHOUT_API : TIER;
+/** What HQ's review of the first release found: a part whose code no release can carry. */
+const FINDINGS =
+  SHEET === "blocked"
+    ? [
+        {
+          code: "release_code_unpinned",
+          what: "mailpit creation has an unsupported or unpinned code source; include this runtime's main commit, or correct its tier in 4 — Small Production/import.yaml.",
+          where: {
+            appId: "g-1",
+            repo: "recipe",
+            head: "4f1c2a9e0b7d",
+            tier: "production",
+            file: "4 — Small Production/import.yaml",
+            releaseTag: "v0.1.0",
+            service: "mailpit",
+          },
+          rule: { source: "hq" as const, code: "release_code_unpinned" },
+          next: {
+            actor: "author",
+            action:
+              "Include this runtime's main commit, or correct its production tier, then review the new head.",
+          },
+        },
+      ]
+    : undefined;
 /** An invented stage tier: one copy of each part, as recipes write a stage. */
 const STAGE_TIER = [
   "services:",
@@ -463,6 +489,7 @@ function Sheet() {
     elsewhereOnly: false,
     lacking: LACKING,
     asker: "Nova",
+    firstRelease: FINDINGS === undefined ? "clear" : "blocked-mate",
   });
   // The other answer picked, as a press picks it.
   useEffect(() => {
@@ -533,6 +560,7 @@ function Sheet() {
       ) : (
         <PutLiveSheet
           changes={CHANGES}
+          findings={FINDINGS}
           headingRef={heading}
           foot={
             SHEET === "retained" ? (

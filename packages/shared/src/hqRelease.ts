@@ -340,11 +340,15 @@ export const ReleaseVault = Schema.Struct({
   gaps: Schema.Array(ReleaseVaultGap),
 });
 
-/** HQ's persisted exact production effects, reviewed before service creation. */
+/**
+ * HQ's persisted exact production effects, reviewed before service creation. A review of a first
+ * release before production exists stores nothing and binds nothing: its `hash` is `""`, and its
+ * plan is never approved (S18a).
+ */
 export const ReleaseServicePlan = Schema.Struct({
   candidateKey: Schema.optionalKey(Schema.String),
   vault: ReleaseVault,
-  hash: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)),
+  hash: Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{64})?$/u)),
   operations: Schema.Array(
     Schema.Union([
       Schema.Struct({

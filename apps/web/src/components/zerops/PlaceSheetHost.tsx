@@ -309,10 +309,15 @@ function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
                 close();
                 sheet.askToAdd();
                 return;
+              case "ask-to-fix":
+                close();
+                sheet.askToFix();
+                return;
               case undefined:
                 return;
             }
           }}
+          findings={sheet.findings}
           onProject={onProject}
           onShape={sheet.setShape}
           process={sheet.process}

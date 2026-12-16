@@ -253,7 +253,8 @@ export function releaseRequestOf(
     groupHead,
     entries:
       reviewed?.entries ?? offer.entries.map(({ service, commit }) => ({ service, sha: commit })),
-    ...((creates || candidateKey !== undefined) && plan !== undefined
+    // A plan reviewed before production existed binds nothing (`hash` `""`): it approves nothing.
+    ...((creates || candidateKey !== undefined) && plan !== undefined && plan.hash !== ""
       ? {
           planHash: plan.hash,
           ...(productionShape === undefined ? {} : { productionShape }),
