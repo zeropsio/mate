@@ -68,6 +68,9 @@ export const PLACE_WORDS = {
   production: "Production",
 } as const;
 
+/** One Mate's main's previews, where several Mates' stand side by side: "Juno's preview". */
+export const matePreviewWords = (mate: string): string => `${mate}'s preview`;
+
 /** A release's state, where Production's line and the work card say one. */
 export const PLACE_STATE_WORDS = {
   "release-failed": "Release failed",

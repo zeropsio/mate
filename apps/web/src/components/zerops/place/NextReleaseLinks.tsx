@@ -12,7 +12,11 @@ import {
   type NextReleaseStanding,
 } from "@t3tools/client-runtime/data/projections/work";
 import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
-import { LINK_WORDS, PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import {
+  LINK_WORDS,
+  matePreviewWords,
+  PLACE_WORDS,
+} from "@t3tools/client-runtime/zerops/phaseWords";
 import { Atom } from "effect/reactivity";
 import { useMemo, type MouseEvent } from "react";
 
@@ -229,37 +233,43 @@ export function MateNextReleaseBarLine({
 }
 
 /**
- * Every tile of the next release, as the project page's row and the release's sheet show it: the
- * Stage's, or each Mate's main's previews, a group per Mate, which says whose where there are
- * several, so no copy is chosen in secret.
+ * Every tile of the next release: the Stage's, or each Mate's main's previews, a row per Mate. Where
+ * there are several, each row says whose ("Juno's preview"), so no copy is chosen in secret; `led`
+ * (the release's sheet) leads every row with its place, a single Mate's with "Main's preview".
  */
-export function NextReleaseTiles({ links }: { readonly links: NextReleaseLinks }) {
+export function NextReleaseTiles({
+  links,
+  led = false,
+}: {
+  readonly links: NextReleaseLinks;
+  readonly led?: boolean;
+}) {
   const { where } = links;
   if (where.kind === "stage")
-    return where.sites === undefined ? null : <ChangeSiteTiles sites={where.sites} />;
+    return where.sites === undefined ? null : (
+      <ChangeSiteTiles lead={led ? placeLabel(PLACE_WORDS.stage) : undefined} sites={where.sites} />
+    );
+  const several = where.mates.length > 1;
   return where.mates.map((mate) =>
     mate.sites === undefined ? null : (
       <ChangeSiteTiles
         key={mate.mateProjectId}
-        lead={where.mates.length > 1 ? <Text variant="label">{mate.name}</Text> : undefined}
+        lead={
+          several
+            ? placeLabel(matePreviewWords(mate.name))
+            : led
+              ? placeLabel(PLACE_WORDS.main)
+              : undefined
+        }
         sites={mate.sites}
       />
     ),
   );
 }
 
-const NO_SITES = Atom.make<ChangeSites | undefined>(undefined);
+const placeLabel = (place: string) => <Text variant="label">{place}</Text>;
 
-/** A row of a release's tiles, led by the place they are of: a sheet's head says whose they are. */
-export function ReleaseSiteTiles({
-  place,
-  sites,
-}: {
-  readonly place: string;
-  readonly sites: ChangeSites;
-}) {
-  return <ChangeSiteTiles lead={<Text variant="label">{place}</Text>} sites={sites} />;
-}
+const NO_SITES = Atom.make<ChangeSites | undefined>(undefined);
 
 /**
  * A release's links, one row of tiles under its sheet's title, each row led by its place. Until
@@ -281,27 +291,14 @@ export function ReleaseSites({
     orgId === null ? null : { orgId, appId: groupId, mateProjectId: null },
     NO_SITES,
   );
-  const { where } = next;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2" data-release-sites="">
       {inProduction ? (
         live === undefined ? null : (
-          <ReleaseSiteTiles place={PLACE_WORDS.production} sites={live} />
-        )
-      ) : where.kind === "stage" ? (
-        where.sites === undefined ? null : (
-          <ReleaseSiteTiles place={PLACE_WORDS.stage} sites={where.sites} />
+          <ChangeSiteTiles lead={placeLabel(PLACE_WORDS.production)} sites={live} />
         )
       ) : (
-        where.mates.map((mate) =>
-          mate.sites === undefined ? null : (
-            <ReleaseSiteTiles
-              key={mate.mateProjectId}
-              place={where.mates.length > 1 ? mate.name : PLACE_WORDS.main}
-              sites={mate.sites}
-            />
-          ),
-        )
+        <NextReleaseTiles led links={next} />
       )}
     </div>
   );

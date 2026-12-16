@@ -26,7 +26,8 @@ import {
   type RollbackList,
 } from "~/components/zerops/review/ZeropsReleaseReview";
 import type { ReleaseProgress, ReleaseValueWrite } from "~/zerops/releaseSheet.logic";
-import { ReleaseSiteTiles } from "~/components/zerops/place/NextReleaseLinks";
+import { ChangeSiteTiles } from "~/components/zerops/addresses/ChangeSiteTiles";
+import { Text } from "~/components/ui/text";
 import { organizationEvidence } from "./add-mate.fixtures";
 import type { ChangeReviewStageProps } from "./change-review.fixtures";
 import type { EvidenceFixture } from "./mount";
@@ -460,8 +461,8 @@ function releaseSites(
   parts: ReadonlyArray<readonly [name: string, host: string]>,
 ) {
   return (
-    <ReleaseSiteTiles
-      place={place === "stage" ? "Stage" : "Production"}
+    <ChangeSiteTiles
+      lead={<Text variant="label">{place === "stage" ? "Stage" : "Production"}</Text>}
       sites={{
         place,
         changed: parts.map(([name, host]) => ({
