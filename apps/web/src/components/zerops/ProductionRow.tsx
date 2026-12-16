@@ -202,13 +202,11 @@ function rowParts(
   const hollow = <Badge aria-label={WORDS.notLive} dot hollow />;
   const waits = <Badge aria-label={WORDS.onHold} dot tone="warning" />;
   switch (slot.kind) {
-    case "offer":
+    case "offer": {
       // Beside a production outside Mate, which Put it live replaces: the row says where it runs.
-      return {
-        mark: hollow,
-        words: slot.outside === true ? OUTSIDE_MATE : WORDS.notLive,
-        end: presses.putLive(),
-      };
+      const words = slot.outside === true ? OUTSIDE_MATE : WORDS.notLive;
+      return { mark: <Badge aria-label={words} dot hollow />, words, end: presses.putLive() };
+    }
     case "who-can":
       return {
         mark: hollow,
