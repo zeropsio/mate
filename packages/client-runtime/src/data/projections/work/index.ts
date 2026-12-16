@@ -864,7 +864,7 @@ export interface DraftMark {
  * reading of it alone, for the reader: what its mark is read from;
  * none until navigation lists the application's changes, or where HQ lists it nowhere.
  */
-export const draftReading: Projection<DraftKey, WorkReading | undefined> = {
+const draftReading: Projection<DraftKey, WorkReading | undefined> = {
   name: "draftReading",
   keyOf: ({ orgId, appId, number }) => JSON.stringify([orgId, appId, number]),
   derive: (read, { orgId, appId, number }) => {
