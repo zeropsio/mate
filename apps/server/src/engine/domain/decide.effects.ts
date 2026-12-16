@@ -294,7 +294,9 @@ const helperAnswerSettled = (
  * one (or ends stopped, when a Stop is asked). False when it already went twice: then it ends.
  */
 export const sendsAgain = (b: StepBuilder, run: RunRecord, reason: string): boolean => {
-  if (run.sendAttempts >= 2 || run.state !== "sending") return false;
+  if (run.state !== "sending") return false;
+  // The person's Stop comes before the cap: a message they stopped ends stopped, never failed.
+  if (run.sendAttempts >= 2 && run.stopAsked === null) return false;
   if (b.state.session !== null && b.state.session.id === run.sessionId) {
     sessionClosed(b, b.state.session.id, "exited");
   }

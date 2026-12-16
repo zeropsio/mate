@@ -167,7 +167,7 @@ it("ED48: A message whose send a restart cut mid-flight goes again in its own wo
   });
 });
 
-// witness: apps/server/src/engine/domain/decide.effects.ts | if (run.sendAttempts >= 2 || run.state !== "sending") return false; → if (run.sendAttempts >= 1 || run.state !== "sending") return false;
+// witness: apps/server/src/engine/domain/decide.effects.ts | if (run.sendAttempts >= 2 && run.stopAsked === null) return false; → if (run.sendAttempts >= 1 && run.stopAsked === null) return false;
 it("ED49: A message the session could not take goes again once, on a new session, and ends its run failed, the message refused, when it could not go twice", () => {
   const undelivered = (n = 1) =>
     settled(
@@ -199,6 +199,28 @@ it("ED49: A message the session could not take goes again once, on a new session
   ]);
   expect(failed.state.runs[r(1)]?.end).toMatchObject({ kind: "failed" });
   expect(delivery(failed.log)).toBe("refused");
+});
+
+// witness: apps/server/src/engine/domain/decide.effects.ts | if (run.sendAttempts >= 2 && run.stopAsked === null) return false; → if (run.sendAttempts >= 2) return false;
+it("ED-STOPPEDTWICE: A message the person stopped while it went again ends stopped when its second send is not taken either, never failed with a try again; breaks: Bo stops a message the session could not take, the new session cannot take it either, and it offers Try again for what he stopped", () => {
+  const undelivered = (n: number) =>
+    settled(
+      r(1),
+      "provider.send",
+      { kind: "failed", reason: "no live session", undelivered: true },
+      n,
+    );
+  const { state, log } = play([
+    send("go"),
+    prepared(1),
+    opened(1),
+    undelivered(1),
+    opened(1, { session: "s2", n: 2 }),
+    stop(),
+    undelivered(2),
+  ]);
+  expect(state.runs[r(1)]?.end).toMatchObject({ kind: "stopped" });
+  expect(delivery(log)).toBe("refused");
 });
 
 // witness: apps/server/src/engine/domain/decide.runs.ts | if (run.personBody?.delivery.state === "queued") { → if (run.personBody?.delivery.state === "queued" && end.kind !== "usage-limit") {
