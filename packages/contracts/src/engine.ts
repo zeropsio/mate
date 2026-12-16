@@ -1556,8 +1556,9 @@ export const RequestOpened = event("RequestOpened", {
   answerable: Schema.Boolean,
   principal: Principal,
   /**
-   * Asked by work that runs on past its turn (a helper): it outlives the run that started that
-   * work, and the person answers it while its session lives.
+   * Asked by work that runs on past its turn (a helper), or by the agent's own turn filed beside
+   * another run's: it outlives the run it is recorded under, and the person answers it while its
+   * session lives.
    */
   byHelper: Schema.optionalKey(Schema.Literal(true)),
 });

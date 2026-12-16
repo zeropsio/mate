@@ -455,6 +455,36 @@ it("ED-OWNTURNTAKES: A turn the agent opens itself on one run's finished work wh
   expect(Object.keys(state.runs)).toEqual([r(1), r(2)]);
 });
 
+// witness: apps/server/src/engine/domain/decide.signals.ts | (signal.byHelper === true || filedBeside(run, signal.turn)) && → signal.byHelper === true &&
+it("ED-FILEDASK: An ask from the agent's own turn filed under a run that has ended stays answerable while its session lives and takes its answer in that session, and holds no run waiting; breaks: Claude waits on approving `git push` in its turn on Ana's checks while the card lapsed at once, and Bo's message sits unanswered behind it", () => {
+  const push = signal({
+    kind: "request-opened",
+    turn: "x1" as TurnHandle,
+    key: "push",
+    ask: { kind: "approval", requestKind: "command", detail: "git push" },
+  });
+  const asked = play(
+    [
+      ...ownWhileSending({ command: send("next"), by: bo }),
+      shell("job", "completed", T(1)),
+      ownTurn("x1", ["job"]),
+      push,
+    ],
+    firstRunLeft(),
+  );
+  const [request] = Object.values(asked.state.requests);
+  expect(request).toMatchObject({ runId: r(1), answerable: true, byHelper: true });
+  expect(asked.log.filter((e) => e._tag === "RequestClosed")).toEqual([]);
+  expect(asked.state.runs[r(2)]).toMatchObject({ state: "sending", waitingOn: null });
+  const answered = play(
+    [{ _tag: "Answer", requestId: request!.id, answer: "accept", summary: "Approved" }],
+    asked.state,
+  );
+  expect(answered.effects).toMatchObject([
+    { kind: "provider.respond", payload: { key: "push", sessionId: "s1" } },
+  ]);
+});
+
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (run !== undefined && filedBeside(run, signal.turn)) { → if (run !== undefined && filedBeside(run, signal.turn) && !isLive(run)) {
 it("ED-LIMITBESIDE: A usage limit that parks a turn filed beside a run's own (the agent's, opened as the run's message was on its way) ends no run: the session closes and the message goes back to the head of the queue, sent on the next session with its own words; breaks: the person's message ends as limited without ever running, the closed session loses it, and the resume only says to continue", () => {
   const limit = signal({

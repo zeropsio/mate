@@ -293,8 +293,13 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       const byMessage =
         (signal.ask.kind === "question" && signal.ask.dismissible) || isCardAsk(signal.ask.kind);
       // A helper's ask outlives the turn that started its helper: the driver waits on it while
-      // the session that asked lives (Milo's final engine run, seg E: helpers hung unasked).
-      const byHelper = signal.byHelper === true && !byMessage && b.state.session?.id === sessionId;
+      // the session that asked lives (Milo's final engine run, seg E: helpers hung unasked). So
+      // does an ask from the agent's own turn filed beside another run's: its run may have ended
+      // while the turn, and the driver's wait on the answer, go on.
+      const byHelper =
+        (signal.byHelper === true || filedBeside(run, signal.turn)) &&
+        !byMessage &&
+        b.state.session?.id === sessionId;
       b.emit({
         _tag: "RequestOpened",
         runId: run.id,
