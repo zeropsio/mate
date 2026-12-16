@@ -889,7 +889,12 @@ function OpenCard({
         {/* With no line of the crew's to stand under, the reader's part follows who would do it. */}
         {turn && !lined ? yours : null}
         {/* Where it runs, a group of its own: the parts to open, before what happens next. */}
-        {model.sites === undefined ? null : <ChangeSiteTiles sites={model.sites} />}
+        {model.sites === undefined ? null : (
+          <ChangeSiteTiles
+            said={run !== undefined || model.mainFailed !== undefined}
+            sites={model.sites}
+          />
+        )}
         {/* What happens next, a group of its own. */}
         {!hasNext ? null : (
           <div className="grid min-w-0 content-start gap-2.5">

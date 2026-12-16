@@ -73,10 +73,24 @@ export default {
     { id: "failed-told", label: "Its check failed, its Mate told: no press" },
     { id: "merged", label: "Merged, HQ counts nothing beside it: in the next release" },
     { id: "merged-main-building", label: "Merged, no Production: its tile builds it" },
+    { id: "merged-main-queued", label: "Merged, no Production: its build has yet to begin" },
     { id: "merged-main-runs", label: "Merged, no Production: its tile opens the next release" },
     {
       id: "merged-main-failed",
       label: "Merged, no Production: the next release didn't build, Ask to fix it",
+    },
+    {
+      id: "merged-parts-building",
+      label: "Merged, four parts going onto the next release: each tile its build, two under way",
+    },
+    {
+      id: "merged-outside",
+      label: "Merged, Production deployed outside Mate: goes live with your own deploy",
+    },
+    { id: "merged-one-failed", label: "Merged, one part of the next release didn't build" },
+    {
+      id: "merged-arrives",
+      label: "Merged: a part's address arrives, its tile turns into its press in place",
     },
     { id: "merged-next", label: "Merged: in the next release with 2 others" },
     { id: "live", label: "Live: the version it runs in" },

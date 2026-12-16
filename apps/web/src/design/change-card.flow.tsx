@@ -7,12 +7,14 @@ import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/change
 import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 import { DraftOpeningStill } from "~/components/zerops/process/__fixtures__/draftOpening";
+import { SitesArrivingStill } from "~/components/zerops/process/__fixtures__/sitesArriving";
 import { ChangeCard, type ChangeCardProps } from "~/components/zerops/process/ChangeCard";
 
 import { organizationEvidence } from "./add-mate.fixtures";
 import { defineFlow } from "./mount";
 import { at, crew, dana, hqStep, lark, readerAt } from "./work.fixtures";
 import states from "./change-card.states";
+import { NOW } from "./time.fixtures";
 
 /** Dana reads every state at 16:40, so its clock reads the same on every look. */
 const reader = readerAt("16:40");
@@ -38,13 +40,15 @@ interface CardState {
   readonly opens?: boolean;
   /** Its side panel is open. */
   readonly picked?: boolean;
+  /** Where it runs once a press stands for a part's address arriving, in place. */
+  readonly arrives?: ChangeSites;
 }
 
 /** Where a part runs for it, at a made-up address of its Mate's. */
 const part = (
   name: string,
   host: string | undefined,
-  extra: Partial<Pick<ChangePart, "mark" | "words">> = {},
+  extra: Partial<Pick<ChangePart, "mark" | "words" | "build">> = {},
 ): ChangePart => ({
   key: `${name}:${host ?? "none"}`,
   name,
@@ -58,6 +62,21 @@ const part = (
 
 const ASLEEP = { mark: "asleep", words: "Asleep" } as const;
 const BUILDING = { mark: "busy", words: "Building" } as const;
+/** Its build as the platform runs it, `secondsIn` before the kit's clock (`NOW`), at step `step` of three. */
+const builtSoFar = (secondsIn: number, step: number) =>
+  ({
+    ...BUILDING,
+    build: {
+      since: new Date(NOW - secondsIn * 1000).toISOString(),
+      at: step,
+      steps: 3,
+      usualMs: 120_000,
+    },
+  }) as const;
+/** 46 seconds in, at its build commands. */
+const BUILT_SO_FAR = builtSoFar(46, 1);
+/** 92 seconds in, deploying. */
+const DEPLOYING = builtSoFar(92, 2);
 const WAKING = { mark: "busy", words: "Waking" } as const;
 const FAILED = { mark: "failed", words: "Didn’t build" } as const;
 /** Merged into an application with no Production: it runs on its Mate's main's preview. */
@@ -173,7 +192,7 @@ function cardProps({
   };
 }
 
-function ChangeCardView({ opens = false, ...state }: CardState) {
+function ChangeCardView({ opens = false, arrives, ...state }: CardState) {
   // Before its Draft, the request it is known by; opened, the Draft its Mate goes on changing.
   if (opens)
     return (
@@ -182,6 +201,15 @@ function ChangeCardView({ opens = false, ...state }: CardState) {
         before={cardProps({ process: makingIt, making: REQUEST })}
       />
     );
+  if (arrives !== undefined) {
+    const given = state.facts ?? facts();
+    return (
+      <SitesArrivingStill
+        after={cardProps({ ...state, facts: { ...given, sites: arrives } })}
+        before={cardProps(state)}
+      />
+    );
+  }
   return <ChangeCard {...cardProps(state)} />;
 }
 
@@ -491,6 +519,10 @@ export default defineFlow(states, {
     },
     "merged-main-building": {
       process: noProduction,
+      facts: facts({ sites: onMain(part("app", undefined, BUILT_SO_FAR)) }),
+    },
+    "merged-main-queued": {
+      process: noProduction,
       facts: facts({ sites: onMain(part("app", undefined, BUILDING)) }),
     },
     "merged-main-runs": signedIn({
@@ -504,6 +536,59 @@ export default defineFlow(states, {
         mainFailed: { parts: ["app"] },
       }),
     },
+    "merged-parts-building": {
+      process: { ...mergedWith, others: 2 },
+      facts: facts({
+        production: true,
+        sites: onMain(
+          part("app", undefined, DEPLOYING),
+          part("admin", undefined, BUILT_SO_FAR),
+          part("api", undefined, BUILDING),
+          part("web", undefined, BUILDING),
+        ),
+      }),
+    },
+    "merged-outside": {
+      process: { ...mergedWith, outsideProduction: true },
+      facts: facts({
+        production: true,
+        sites: onMain(
+          part("app", undefined, DEPLOYING),
+          part("admin", undefined, BUILT_SO_FAR),
+          part("api", undefined, BUILDING),
+          part("web", undefined, BUILDING),
+        ),
+      }),
+    },
+    "merged-one-failed": signedIn({
+      process: { ...mergedWith, others: 2 },
+      facts: facts({
+        production: true,
+        sites: onMain(
+          part("app", "appstage-1df2-3000.prg1.zerops.app"),
+          part("api", undefined, FAILED),
+          part("admin", "adminstage-1df2-3000.prg1.zerops.app"),
+        ),
+      }),
+    }),
+    "merged-arrives": signedIn({
+      process: { ...mergedWith, others: 2 },
+      facts: facts({
+        production: true,
+        sites: onMain(
+          part("app", "appstage-1df2-3000.prg1.zerops.app"),
+          part("admin", undefined, DEPLOYING),
+          part("api", undefined, BUILT_SO_FAR),
+          part("web", "webstage-1df2-3000.prg1.zerops.app"),
+        ),
+      }),
+      arrives: onMain(
+        part("app", "appstage-1df2-3000.prg1.zerops.app"),
+        { ...part("admin", "adminstage-1df2-3000.prg1.zerops.app"), key: "admin:none" },
+        part("api", undefined, BUILT_SO_FAR),
+        part("web", "webstage-1df2-3000.prg1.zerops.app"),
+      ),
+    }),
     "merged-next": {
       process: { ...mergedWith, others: 2 },
     },
@@ -562,7 +647,7 @@ export default defineFlow(states, {
         sites: onMain(
           part("app", "appstage-1df2-3000.prg1.zerops.app"),
           part("api", "apistage-1df2-8080.prg1.zerops.app"),
-          part("admin", undefined, BUILDING),
+          part("admin", undefined, BUILT_SO_FAR),
         ),
       }),
     }),
