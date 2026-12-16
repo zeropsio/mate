@@ -589,6 +589,22 @@ export default defineFlow(states, {
         part("web", "webstage-1df2-3000.prg1.zerops.app"),
       ),
     }),
+    "merged-no-address": {
+      process: { ...mergedWith, others: 2 },
+      facts: facts({
+        production: true,
+        sites: onMain(
+          part("app", undefined, DEPLOYING),
+          part("worker", undefined, BUILT_SO_FAR),
+          part("api", undefined, BUILT_SO_FAR),
+        ),
+      }),
+      arrives: onMain(
+        ...["app", "worker", "api"].map((name) =>
+          part(name, undefined, { mark: "running", words: "No public address yet" }),
+        ),
+      ),
+    },
     "merged-next": {
       process: { ...mergedWith, others: 2 },
     },

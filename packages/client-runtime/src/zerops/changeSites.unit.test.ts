@@ -106,6 +106,39 @@ const landing = "d".repeat(40);
 const later = "e".repeat(40);
 const older = "f".repeat(40);
 
+// witness: packages/client-runtime/src/zerops/changeSites.ts |     host === undefined && mark === "running" ? CHANGE_SITES_WORDS.noAddress : standing.words; →     standing.words;
+it("ZV-NOADDRESS: A merged change's part whose build finished with no public address keeps its tile, saying it has no public address and opening nothing, so the card's row never empties as its builds end; breaks: every tile of a project whose stage has no public access vanishes once its build is done, leaving the card with nothing to say where it runs", () => {
+  const merged = {
+    ...change,
+    mergedAt: "2026-12-12T18:30:00Z",
+    repos: [{ repo: "app", mergedSha: landing }],
+  };
+  const part = (name: string, state: HqRun["state"]) =>
+    decodeRun({
+      slot: "main",
+      repo: "app",
+      part: name,
+      host: `${name}stage`,
+      commit: landing,
+      state,
+    });
+  const drawn = (state: HqRun["state"]) =>
+    changeSites(
+      ["app", "worker"].map((name) => part(name, state)),
+      merged,
+    )?.changed.map((tile) => [tile.name, tile.mark, tile.words, tile.address === undefined]);
+  expect([drawn("building"), drawn("running")]).toEqual([
+    [
+      ["app", "busy", "Building", true],
+      ["worker", "busy", "Building", true],
+    ],
+    [
+      ["app", "running", "No public address yet", true],
+      ["worker", "running", "No public address yet", true],
+    ],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/changeSites.ts | return known.length > 0 && !known.includes(run.commit); → return known.length > 0 && known.includes(run.commit);
 it("ZV-MAINBEHIND: A merged change's main's preview is building it while it still runs an older main, and runs it once it runs the change's landing or main's head since; one whose build failed stays failed; breaks: the card says a merged change runs on main's preview before that preview has built it", () => {
   const merged = {
@@ -261,7 +294,7 @@ it("ZV-ACCEPTPARTS: While an Accept's Preview build runs and HQ still offers the
   );
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts | if (host === undefined && mark === "running") return undefined; → if (host === undefined && (mark === "running" || mark === "unknown")) return undefined;
+// witness: packages/client-runtime/src/zerops/changeSites.ts |     (run.role === "caller" ? unchanged : changed).push(part); →     if (part.mark !== "unknown") (run.role === "caller" ? unchanged : changed).push(part);
 it("ZV-REPORTGAP: A merged change keeps a tile for each of its parts while zcp's runs report cannot tell how they stand, each quiet and with nothing to open, so its row never empties; breaks: every tile vanishes and comes back as a report lapses, and the card's height jumps with it", () => {
   const merged = {
     ...change,

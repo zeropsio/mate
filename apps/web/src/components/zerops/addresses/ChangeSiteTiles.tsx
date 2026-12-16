@@ -110,8 +110,8 @@ function WaitingWords({ waiting }: { readonly waiting: Waiting }) {
  * One part as a tile, the same button in every state: it opens the part beside the chat (waking it
  * where it sleeps), its ↗ in a new tab (`AddressTile`). Its tooltip says how the part stands and
  * its host, never what a press does. While it has nothing to open it is that button, disabled,
- * saying on itself what it waits for: its build in words with its meter and clock, or that it did
- * not build. Where the surface says that already (`said`), the
+ * saying on itself why: its build in words with its meter and clock, that it did not build, or
+ * how it stands with no address to open. Where the surface says that already (`said`), the
  * disabled button keeps its mark and its tooltip. When its address arrives the words leave, the ↗
  * takes their room and the room folds away in one short ease.
  */
@@ -123,7 +123,8 @@ function SiteTile({
   readonly said?: boolean | undefined;
 }) {
   const { address } = part;
-  const waits = address === undefined && !said && (part.mark === "busy" || part.mark === "failed");
+  // Nothing to open: it says why on itself (building, didn't build, no public address, asleep).
+  const waits = address === undefined && !said && part.mark !== "unknown";
   // The platform ends a build a moment before its part opens: what it last said of it stands.
   const [lastBuild, setLastBuild] = useState(part.build);
   if (part.build !== undefined && part.build !== lastBuild) setLastBuild(part.build);

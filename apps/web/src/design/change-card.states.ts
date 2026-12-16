@@ -92,6 +92,10 @@ export default {
       id: "merged-arrives",
       label: "Merged: a part's address arrives, its tile turns into its press in place",
     },
+    {
+      id: "merged-no-address",
+      label: "Merged: its builds end on a stage with no public access, each tile stays and says so",
+    },
     { id: "merged-next", label: "Merged: in the next release with 2 others" },
     { id: "live", label: "Live: the version it runs in" },
     { id: "stops-progress-one", label: "Its tiles at In progress: one service" },
