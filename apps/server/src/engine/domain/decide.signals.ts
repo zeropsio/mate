@@ -50,7 +50,7 @@ import {
   markStarted,
 } from "./decide.runs.ts";
 import { agentSchedule } from "./decide.wakes.ts";
-import { resetTime, limited } from "./decide.usage.ts";
+import { resetTime, limited, limitBeside } from "./decide.usage.ts";
 import {
   sameOriginAddress,
   settleOrigins,
@@ -538,6 +538,9 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
     }
     case "usage-limit": {
       const run = routed(b, signal.turn);
+      if (run !== undefined && filedBeside(run, signal.turn)) {
+        return limitBeside(b, signal.parks === true);
+      }
       if (run !== undefined && isLive(run)) {
         endRun(
           b,

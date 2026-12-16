@@ -7,9 +7,10 @@ import { wakeId as deriveWakeId } from "@t3tools/contracts";
 
 import type { ProviderUsageReport } from "./command.ts";
 import { isUsageWake } from "./evolve.ts";
-import type { ConversationState, RunRecord } from "./state.ts";
+import { activeRun, type ConversationState, type RunRecord } from "./state.ts";
 import type { StepBuilder } from "./decide.step.ts";
 import { CONTINUE_TEXT, admitNext } from "./decide.runs.ts";
+import { closeSession } from "./decide.sessions.ts";
 import { wakeFired } from "./decide.wakes.ts";
 
 /** The first probe of a usage limit whose reset is unknown, and the longest a probe waits. */
@@ -20,6 +21,36 @@ export const resetTime = (resetsAt: string): number | null => {
   if (resetsAt === "unknown") return null;
   const at = Date.parse(resetsAt);
   return Number.isNaN(at) ? null : at;
+};
+
+/**
+ * A usage limit met in a turn filed beside a run's own (the agent's, opened as a message was on
+ * its way) is not that message's: it never ran. A turn the driver parks on it (Claude) holds its
+ * session until the reset, with the message queued behind it in a CLI that only a close frees,
+ * and the close would lose it: the message goes back to the head of the queue and is sent on a
+ * new session with its own words, where its own turn meets the limit and pauses the conversation.
+ * One that parks nothing ends with the message's landing, which then runs as it was sent.
+ */
+export const limitBeside = (b: StepBuilder, parks: boolean): void => {
+  const sending = activeRun(b.state);
+  if (!parks || sending?.state !== "sending") return;
+  const reason =
+    "the agent met its usage limit in a turn of its own before this message reached it";
+  const send = Object.values(b.state.effects).find(
+    (effect) => effect.kind === "provider.send" && effect.runId === sending.id,
+  );
+  // Its result says nothing of the message now: the message goes again.
+  if (send !== undefined) {
+    b.emit({
+      _tag: "EffectOutcomeRecorded",
+      effectId: send.id,
+      kind: send.kind,
+      outcome: { kind: "cut", reason },
+    });
+  }
+  b.emit({ _tag: "RunRequeued", runId: sending.id, reason });
+  closeSession(b, "usage-limit");
+  admitNext(b);
 };
 
 /**

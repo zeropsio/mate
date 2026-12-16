@@ -455,6 +455,38 @@ it("ED-OWNTURNTAKES: A turn the agent opens itself on one run's finished work wh
   expect(Object.keys(state.runs)).toEqual([r(1), r(2)]);
 });
 
+// witness: apps/server/src/engine/domain/decide.signals.ts | if (run !== undefined && filedBeside(run, signal.turn)) { → if (run !== undefined && filedBeside(run, signal.turn) && !isLive(run)) {
+it("ED-LIMITBESIDE: A usage limit that parks a turn filed beside a run's own (the agent's, opened as the run's message was on its way) ends no run: the session closes and the message goes back to the head of the queue, sent on the next session with its own words; breaks: the person's message ends as limited without ever running, the closed session loses it, and the resume only says to continue", () => {
+  const limit = signal({
+    kind: "usage-limit",
+    turn: "x1" as TurnHandle,
+    resetsAt: T0 + 3_600_000,
+    parks: true,
+  });
+  const rows = [
+    // Nothing to take up: the agent's turn is filed under the message's run.
+    { steps: [] },
+    // Ana's job finished: the agent's turn is filed under her ended run.
+    { steps: [shell("job", "completed", T(1))] },
+  ];
+  for (const row of rows) {
+    const { state, log, effects } = play(
+      [
+        ...ownWhileSending(send("next")),
+        ...row.steps,
+        ownTurn("x1"),
+        limit,
+        sessionClosed(),
+        opened(2, { selfTurns: true, steer: true, session: "s2" }),
+      ],
+      firstRunLeft(),
+    );
+    expect(state.runs[r(2)]).toMatchObject({ state: "sending", end: null });
+    expect(log.filter((e) => e._tag === "RunEnded").map((e) => e.runId)).toEqual([r(1)]);
+    expect(effects).toMatchObject([{ kind: "provider.send", payload: { text: "next" } }]);
+  }
+});
+
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (signal.betweenTurns !== true || runId === null || by.kind !== "mate") return; → if (runId === null || by.kind !== "mate") return;
 it("ED-FOLDED: Work that finished while a turn was open was folded into that turn and is due no turn of its own: the next turn the agent opens itself joins the run of the work that finished between turns; breaks: the agent's own turn on Bo's build is filed under Ana's run, whose checks the agent already reported", () => {
   const { state } = play(
