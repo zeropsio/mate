@@ -8,7 +8,7 @@
  *
  * @module zeropsOffers
  */
-import type { HqOffers } from "./hqOffers.ts";
+import type { HqDecision, HqOffers } from "./hqOffers.ts";
 import {
   addMatePermission,
   attachPermission,
@@ -18,11 +18,9 @@ import {
   deployPermission,
   detachPermission,
   mateRecordPermission,
-  newProductionReleasePermission,
   operateMatePermission,
   setUpMatePermission,
   structurePermission,
-  type Decision,
   type MergeLimit,
   type PermissionFacts,
   type ReleaseProduction,
@@ -55,6 +53,8 @@ export interface ApplicationFacts {
   readonly placements: ReadonlyArray<{ readonly projectId: string; readonly kind: string }>;
   /** Who merges its changes, where it limits that; absent: whoever may push. */
   readonly mergers?: MergeLimit | null | undefined;
+  /** HQ's verdict on this reader starting Put it live (navigation's `putLive`), where it sent one. */
+  readonly putLive?: HqDecision | undefined;
 }
 
 /** Whether a tier's place is taken: by a project Zerops lists, or a production delivered to Git. */
@@ -71,18 +71,18 @@ function slotTaken(facts: PermissionFacts, tier: string, app: ApplicationFacts):
 
 /**
  * Adding a tier environment the person makes: only an empty place is offered. A production is
- * made by Put it live, whose start HQ admits only where its first release may go out: the offer is
- * that same verdict, so a person outside the application's merge limit reads who can put it live,
- * never a press HQ refuses (`newProductionReleasePermission`).
+ * made by Put it live, so where HQ sends its verdict on this reader's start (`putLive`) the offer
+ * is that verdict, never a second one: a person HQ would refuse reads who can put it live.
  */
 function newEnvironmentOffer(
   facts: PermissionFacts,
   tier: "stage" | "production",
   app: ApplicationFacts,
-): Decision {
+): HqDecision {
+  const taken = slotTaken(facts, tier, app);
+  if (tier === "production" && app.putLive !== undefined && !taken) return app.putLive;
   const creator = createAppPermission(facts);
   if (!creator.allow) return creator;
-  const taken = slotTaken(facts, tier, app);
   const decision = attachPermission(facts, {
     projectId: null,
     projectIds: app.placements.map((row) => row.projectId),
@@ -90,9 +90,7 @@ function newEnvironmentOffer(
     held: "none",
     slotTaken: taken,
   });
-  if (!decision.allow) return decision;
-  if (taken) return { allow: false, reason: "slot_taken" };
-  return tier === "production" ? newProductionReleasePermission(facts, app.mergers) : decision;
+  return decision.allow && taken ? { allow: false, reason: "slot_taken" } : decision;
 }
 
 /**

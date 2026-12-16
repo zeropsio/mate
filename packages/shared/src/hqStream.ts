@@ -861,6 +861,12 @@ export const HqNavigationApp = Schema.Struct({
    * Owner and Admins, and the people it names. Absent, or null: whoever may push merges.
    */
   mergers: Schema.optionalKey(Schema.NullOr(HqMergers)),
+  /**
+   * Whether this reader may start Put it live, by the verdict its start is decided by: a closed
+   * one's `reason` is the sentence a person reads (who can put it live) and its `code` the
+   * permission's reason (`not_app_merger`, …). Absent from an HQ before it said so.
+   */
+  putLive: Schema.optionalKey(HqDecision),
   ...HqApplicationModes.fields,
   /**
    * Its recent rollouts, newest first, to whoever reads its environments. A rollout not listed: not

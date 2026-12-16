@@ -68,7 +68,12 @@ import {
   permissionVectors,
   type PermissionCall,
 } from "./zeropsPermissions.vectors.ts";
-import { applicationOffers, organizationOffers, placementOffers } from "./zeropsOffers.ts";
+import {
+  applicationOffers,
+  organizationOffers,
+  placementOffers,
+  type ApplicationFacts,
+} from "./zeropsOffers.ts";
 import { mateReach } from "./mateReach.ts";
 import { mayCreateProjects, projectReach } from "./zeropsRoles.ts";
 
@@ -545,32 +550,33 @@ it("SH4: The theme defines every colour role in both appearances at full alpha, 
   expect(contrastRatio(light.placeholder, light.input)).toBeGreaterThanOrEqual(4.5);
 });
 
-// witness: packages/shared/src/zeropsOffers.ts |   return tier === "production" ? newProductionReleasePermission(facts, app.mergers) : decision; →   return decision;
-it("SH-PUT-LIVE-OFFER: Put it live is offered under the same verdict as its start: where the application limits who merges, only an owner or admin, or a person it names, is offered a production, and the Stage stays offered to whoever may make one; breaks: a person outside the limit presses Put it live and HQ refuses it after asking who production is for", () => {
-  const table = [
-    ["OWNER", undefined, "allowed"],
-    ["BASIC_USER", undefined, "not_app_merger"],
-    ["BASIC_USER", "U1", "allowed"],
-  ] as const;
-  for (const [roleCode, named, want] of table) {
-    const facts: PermissionFacts = {
-      member: { roleCode, status: "ACTIVE", canCreateProjects: true, userId: "U1" },
-      project: (id) => (id === "mate" ? {} : undefined),
-    };
-    const can = applicationOffers(facts, {
-      projectIds: ["mate"],
-      placements: [{ projectId: "mate", kind: "mate" }],
-      production: null,
-      mergers: { people: named === undefined ? [] : [named] },
-    });
-    const said = hqOffer(can, "add_production");
-    expect([roleCode, named, said.kind === "refused" ? said.reason : said.kind]).toEqual([
-      roleCode,
-      named,
-      want,
-    ]);
-    expect(hqOffer(can, "add_stage").kind).toBe("allowed");
-  }
+// witness: packages/shared/src/zeropsOffers.ts |   if (tier === "production" && app.putLive !== undefined && !taken) return app.putLive; →   if (false) return app.putLive;
+it("SH-PUT-LIVE-HQ: The doors' Put it live offer is HQ's verdict on the reader's start where HQ sends one, refused with HQ's words and code or allowed, and a taken production place is offered to nobody; breaks: a person HQ refuses the start is offered Put it live, and refused only after answering who production is for", () => {
+  const facts: PermissionFacts = {
+    member: { roleCode: "BASIC_USER", status: "ACTIVE", canCreateProjects: true, userId: "U1" },
+    project: (id) => (id === "mate" ? {} : undefined),
+  };
+  const offer = (
+    putLive: ApplicationFacts["putLive"],
+    production: ApplicationFacts["production"],
+  ) =>
+    hqOffer(
+      applicationOffers(facts, {
+        projectIds: ["mate"],
+        placements: [{ projectId: "mate", kind: "mate" }],
+        production,
+        ...(putLive === undefined ? {} : { putLive }),
+      }),
+      "add_production",
+    );
+  const refused = {
+    allow: false,
+    reason: "An Owner or Admin can put it live.",
+    code: "not_app_merger",
+  } as const;
+  expect(offer(refused, null)).toMatchObject({ kind: "refused", reason: refused.reason });
+  expect(offer({ allow: true }, null).kind).toBe("allowed");
+  expect(offer({ allow: true }, { kind: "git" }).kind).toBe("refused");
 });
 
 // witness: packages/shared/src/zeropsPermissions.ts | return attachPermission(facts, { projectId, projectIds, kind: "mate", held, slotTaken: false }); → return adds;
