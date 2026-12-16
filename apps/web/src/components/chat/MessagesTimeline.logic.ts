@@ -4251,6 +4251,8 @@ export function deriveMessagesTimelineRows(input: {
           ? backgroundWoke(wokeFacts)
           : null;
     // The Drafts its head names; the one HQ's notice quoted under the head is named there, once.
+    // By number alone: a push the turn made names no application and is read in the Mate's, so
+    // the same Draft may stand on the head under another application than the notice's.
     const named = placement.drafts
       .get(turn.key)
       ?.filter((draft) => runWoke?.kind !== "notice" || draft.number !== runWoke.about.number);

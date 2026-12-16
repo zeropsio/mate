@@ -603,7 +603,7 @@ export function NowLine({
               conversation={ctx.threadRef}
               appId={one.appId}
               head={one.head}
-              key={one.number}
+              key={`${one.appId}#${one.number}`}
               number={one.number}
             />
           ))}

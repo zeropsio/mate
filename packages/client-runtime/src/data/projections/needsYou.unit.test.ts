@@ -779,7 +779,7 @@ it("PJ-NOCOPYHOLD: A conversation a usage limit paused, or waiting on the person
   expect(waiting(), "a pause about #4").toEqual(["c:3"]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/atWork.ts |     open === undefined ? drafts : drafts.filter((draft) => open.has(draft.number)); →     drafts;
+// witness: packages/client-runtime/src/data/projections/work/atWork.ts | (draft) => draft.appId === appId && (open === undefined || open.has(draft.number)), → (draft) => draft.appId === appId,
 it("PJ-ATWORKOPEN: A Draft HQ's navigation no longer lists as open (merged or dropped) is never at work, though a run at work is about it, while the open Draft beside it is; breaks: the sheet of a Draft merged mid-rework says its Mate is changing it until the turn ends", () => {
   const { turn, atWork } = wrenAsks();
   turn({ kind: "working", since: 0, waitsOnHelpers: false, about: [d(3), d(9)] }, 1);

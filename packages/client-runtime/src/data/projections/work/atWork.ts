@@ -111,14 +111,17 @@ export function mateTurnsAtWork(
   const environmentId = read.derived(hqMateOverview, { orgId, projectId: mateProjectId })?.identity
     ?.environmentId;
   if (environmentId === undefined) return [];
-  // HQ's navigation lists the application's open changes: one merged or dropped leaves it.
+  // HQ's navigation lists the application's open changes: one merged or dropped leaves it, and a
+  // Draft of another application (a run from before its Mate moved) is never one of them.
   const app = read.fact("hqApp", appId);
   const open =
     app.kind === "known" && app.value.changes !== undefined
       ? new Set(app.value.changes.map((change) => change.number))
       : undefined;
   const listed = (drafts: ReadonlyArray<TurnDraft>) =>
-    open === undefined ? drafts : drafts.filter((draft) => open.has(draft.number));
+    drafts.filter(
+      (draft) => draft.appId === appId && (open === undefined || open.has(draft.number)),
+    );
   const lines = read.derived(hqAppMateWork, { orgId, appId })[mateProjectId]?.work.lines ?? [];
   const crews = [...mateCrewsAtWork(read, { orgId, mateProjectId }).keys()].map((number) => ({
     known: listed([{ appId, number }]),
