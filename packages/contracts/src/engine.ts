@@ -1281,8 +1281,9 @@ export const ConversationRowState = forwardCompatibleUnion({
       kind: Schema.Literal("paused"),
       resetsAt: Schema.NullOr(Millis),
       /**
-       * The Drafts the runs a usage wake will resume work on (`ConversationView.about`): they
-       * wait until it resumes. Absent: none known.
+       * The Drafts the runs at work work on (`ConversationView.about`) through the pause: an
+       * earlier run's background work that goes on. What the runs waiting the pause out work on is
+       * the row's `pause`, which a card's ask outranking this state keeps. Absent: none known.
        */
       about: Schema.optionalKey(RunAbout),
     }),
@@ -1349,6 +1350,14 @@ export const ConversationRow = Schema.Struct({
    * their latest Take. Absent when the conversation carries none.
    */
   takenTasks: Schema.optionalKey(Schema.Array(Schema.String)),
+  /**
+   * While a usage limit pauses the conversation, whatever its state says first (a card's ask or a
+   * helper's question outranks the pause): the Drafts the runs waiting it out are known to work on,
+   * each its usage wake will resume (never in an archived conversation or a crewmate's chat, nor
+   * once a person message sent since runs instead) and each message queued meanwhile, and when the
+   * limit resets (`null`: not known). On every row while the pause holds; absent: no pause.
+   */
+  pause: Schema.optionalKey(Schema.Struct({ about: RunAbout, resetsAt: Schema.NullOr(Millis) })),
   /** How freely its agent works, once a person set it; absent: the workspace's mode. */
   runtimeMode: Schema.optionalKey(forwardCompatibleLiterals(RuntimeMode.literals)),
   /** The pool leases still bound to this conversation. Absence means there are none. */

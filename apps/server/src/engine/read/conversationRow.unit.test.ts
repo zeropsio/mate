@@ -271,6 +271,29 @@ it("RS7: The row waits on a question or an approval its running turn asks, in th
   }
 });
 
+// witness: apps/server/src/engine/read/conversationRow.ts |     ...(pause === undefined ? {} : { pause }), →     ...{},
+it("RS-PAUSEUNDERASK: A row whose card asks the person something while a usage limit pauses it waits on that ask and keeps the pause: what the runs waiting it out are about, none when none names a Draft, and when it resets; no pause says none; breaks: a rework paused with a value asked of the person offers its Draft's Accept, or loses the time it resumes", () => {
+  const asks = {
+    lastEnded: ended(1, { kind: "usage-limit", resetsAt: 3_600_000 }),
+    openRequests: [request(stripeAsk)],
+  };
+  const row = (patch: Partial<ConversationView>) => {
+    const { state, pause } = conversationRowOf(view({ ...asks, ...patch }), revision);
+    return { state: state.kind, pause };
+  };
+  expect([
+    row({ pausedUntil: 3_600_000, pauseAbout: [6] }),
+    row({ pausedUntil: "unknown", pauseAbout: [6] }),
+    row({ pausedUntil: 3_600_000 }),
+    row({ pauseAbout: [6] }),
+  ]).toEqual([
+    { state: "waiting", pause: { about: [6], resetsAt: 3_600_000 } },
+    { state: "waiting", pause: { about: [6], resetsAt: null } },
+    { state: "waiting", pause: { about: [], resetsAt: 3_600_000 } },
+    { state: "waiting", pause: undefined },
+  ]);
+});
+
 // witness: apps/server/src/engine/read/conversationRow.ts | const card = cardAsk(view); → const card = active === null ? undefined : cardAsk(view);
 it("RS8: A value asked of the person makes the row wait on them in the ask's words once the run that asked ended, and the row reads working while the agent works on", () => {
   const rows: ReadonlyArray<[string, Partial<ConversationView>, unknown]> = [

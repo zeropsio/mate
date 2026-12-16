@@ -308,6 +308,18 @@ const saidByOf = (said: NonNullable<ConversationView["latestAsk"]>): MateRowRef 
         mateName: mateMessageSenderName(said.mateMessage.from),
       };
 
+/**
+ * A row's pause (`ConversationRow.pause`), on every row while a usage limit pauses the
+ * conversation: what the runs waiting it out are about, and when it resets.
+ */
+export const pauseOf = (view: ConversationView): ConversationRow["pause"] =>
+  view.pausedUntil === null
+    ? undefined
+    : {
+        about: view.pauseAbout ?? [],
+        resetsAt: view.pausedUntil === "unknown" ? null : view.pausedUntil,
+      };
+
 /** The menu row of a conversation, at the revision its environment and epoch give it. */
 export const conversationRowOf = (
   view: ConversationView,
@@ -315,6 +327,7 @@ export const conversationRowOf = (
 ): ConversationRow => {
   const latest = latestOf(view);
   const state = rowStateOf(view);
+  const pause = pauseOf(view);
   const said = view.latestAsk;
   const answer = answerOf(view);
   const saidBy = said === null ? undefined : saidByOf(said);
@@ -358,6 +371,7 @@ export const conversationRowOf = (
           })),
         }),
     ...(view.takenTasks === undefined ? {} : { takenTasks: [...view.takenTasks] }),
+    ...(pause === undefined ? {} : { pause }),
     ...(view.runtimeMode == null ? {} : { runtimeMode: view.runtimeMode }),
     ...(view.leases.length === 0 ? {} : { leases: view.leases }),
     ...(view.archived ? { archived: true as const } : {}),

@@ -41,7 +41,8 @@ import {
   sqliteWithEngineTables,
   turn,
 } from "../testing/fixtures.ts";
-import { rowStateOf } from "./conversationRow.ts";
+import { limitedAnswer } from "../../zerops/admission/admissionVerdict.ts";
+import { conversationRowOf } from "./conversationRow.ts";
 import { readConversationView, readMateTurn } from "./conversationView.ts";
 
 const engine = Conversations.layer().pipe(
@@ -495,10 +496,17 @@ const rowAfter = (...stages: ReadonlyArray<ReadonlyArray<Command>>) =>
       const store = yield* EngineStore;
       yield* drive(store, initialState(conversation), stages.slice(0, index + 1).flat(), T0);
       const view = yield* readConversationView(conversation);
-      const row = view === undefined ? undefined : rowStateOf(view);
+      const row =
+        view === undefined
+          ? undefined
+          : conversationRowOf(view, { environmentId: "env-1", epoch: 1 });
       return row === undefined
         ? undefined
-        : { kind: row.kind, about: "about" in row ? row.about : [] };
+        : {
+            kind: row.state.kind,
+            about: "about" in row.state ? row.state.about : [],
+            ...(row.pause === undefined ? {} : { pause: row.pause }),
+          };
     }).pipe(Effect.provide(engine)),
   );
 
@@ -628,13 +636,17 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/engine/read/conversationView.ts |         wake.joins !== null && usageWakeResumes(state, wake) ? [wake.joins] : [], →         [],
+const RESET = T0 + 3_600_000;
+const limit = signal({ kind: "usage-limit", resetsAt: RESET });
+/** A rework aimed at #6 that hit a usage limit resetting at `RESET`. */
+const reworkPaused = [aimedAt(6, "Fix #6"), prepared(1), opened(1), sent(1), limit];
+
+// witness: apps/server/src/engine/read/conversationView.ts | [...usageResumes, ...runs → [...runs
 it.effect(
-  "RS-ROWPAUSED: While a usage limit pauses the conversation, the row says what the runs its usage wake will resume are about: an aimed rework names its Draft, a free message's run none; breaks: a rework paused for a usage limit offers its Draft's Accept for the hours until it resumes",
+  "RS-ROWPAUSED: While a usage limit pauses the conversation, the row's pause says what the runs its usage wake will resume are about, and when it resets: on every paused row: an aimed rework names its Draft, a free message's run none; breaks: a rework paused for a usage limit offers its Draft's Accept for the hours until it resumes",
   () =>
     Effect.gen(function* () {
-      const limit = signal({ kind: "usage-limit", resetsAt: T0 + 3_600_000 });
-      const aimed = yield* rowAfter([aimedAt(6, "Fix #6"), prepared(1), opened(1), sent(1), limit]);
+      const aimed = yield* rowAfter(reworkPaused);
       const free = yield* rowAfter([
         send("Tidy the README"),
         prepared(1),
@@ -643,23 +655,91 @@ it.effect(
         limit,
       ]);
       expect({ aimed, free }).toStrictEqual({
-        aimed: [{ kind: "paused", about: [6] }],
-        free: [{ kind: "paused", about: [] }],
+        aimed: [{ kind: "paused", about: [], pause: { about: [6], resetsAt: RESET } }],
+        free: [{ kind: "paused", about: [], pause: { about: [], resetsAt: RESET } }],
       });
     }),
 );
 
-// witness: apps/server/src/engine/read/conversationView.ts |         wake.joins !== null && usageWakeResumes(state, wake) ? [wake.joins] : [], →         wake.joins !== null ? [wake.joins] : [],
+// witness: apps/server/src/engine/read/conversationView.ts |       isUsageWake(wake.kind) && wake.joins !== null && usageWakeResumes(state, wake) →       isUsageWake(wake.kind) && wake.joins !== null
 it.effect(
-  "RS-PAUSEDNEWER: A person message sent during the pause ends the paused rework's claim on its Draft, since that message runs at the reset instead; breaks: a Draft reads as waiting on a rework that will never resume",
+  "RS-PAUSEDNEWER: A person message sent during the pause ends the paused run's claim on its Draft, and its usage wake no longer resumes it, so another Mate's message that run was answering settles at once rather than at the reset; breaks: a Draft reads as waiting on a rework that will never resume, and the asking Mate hears nothing for hours, then a failure",
   () =>
     Effect.gen(function* () {
-      const limit = signal({ kind: "usage-limit", resetsAt: T0 + 3_600_000 });
-      const paused = [aimedAt(6, "Fix #6"), prepared(1), opened(1), sent(1), limit];
-      expect(yield* rowAfter([...paused, send("Something else first")])).toStrictEqual([
-        { kind: "paused", about: [] },
+      const store = yield* EngineStore;
+      yield* drive(store, initialState(conversation), [
+        ...reworkPaused,
+        send("Something else first"),
+      ]);
+      const view = yield* readConversationView(conversation);
+      const row = conversationRowOf(view!, { environmentId: "env-1", epoch: 1 });
+      expect({
+        state: row.state,
+        pause: row.pause,
+        usageResumes: view?.usageResumes,
+        answer: limitedAnswer(undefined, undefined, view?.usageResumes?.includes(r(1)) === true),
+      }).toStrictEqual({
+        state: { kind: "paused", resetsAt: RESET },
+        pause: { about: [], resetsAt: RESET },
+        usageResumes: undefined,
+        answer: "failed",
+      });
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/read/conversationView.ts | ...runs.flatMap((run) => (run.state === "queued" ? [run.id] : [])) → ...[]
+it.effect(
+  "RS-PAUSEQUEUED: A message aimed at a Draft queued during the pause holds that Draft through the pause, as the row's pause says, since it runs once the limit resets; breaks: Ask the Mate to fix #6, sent while the Mate is paused, leaves #6 offering Accept until the reset",
+  () =>
+    Effect.gen(function* () {
+      const freePaused = [send("Tidy the README"), prepared(1), opened(1), sent(1), limit];
+      expect(yield* rowAfter([...freePaused, aimedAt(6, "Fix #6 too")])).toStrictEqual([
+        { kind: "paused", about: [], pause: { about: [6], resetsAt: RESET } },
       ]);
     }),
+);
+
+// witness: apps/server/src/engine/read/conversationView.ts |     const pauseAbout = yield* aboutOf(pauseRuns); →     const pauseAbout = yield* aboutOf(new Set([...pauseRuns, ...atWork]));
+it.effect(
+  "RS-PAUSEBUILD: A Draft whose aimed run's build still runs while a later free message waits out a usage limit is at work through that build, on the paused row's own about, never on the pause, which names what waits for the reset; breaks: a Draft being built reads as waiting on a resume that is not for it",
+  () =>
+    Effect.gen(function* () {
+      expect(
+        yield* rowAfter([
+          aimedAt(6, "Build #6"),
+          prepared(1),
+          opened(1),
+          sent(1),
+          commandRuns(1),
+          ended(1),
+          send("Tidy the README"),
+          prepared(2),
+          sent(2),
+          signal({ kind: "turn-started", turn: turn(2), origin: "engine", providerTurnId: "t2" }),
+          signal({ kind: "usage-limit", resetsAt: RESET }),
+        ]),
+      ).toStrictEqual([{ kind: "paused", about: [6], pause: { about: [], resetsAt: RESET } }]);
+    }),
+);
+
+// witness: apps/server/src/engine/read/conversationView.ts |         !NO_RUN_WAKES.has(wake.kind) && !isUsageWake(wake.kind) && wake.dueAt <= head.updated_at, →         !NO_RUN_WAKES.has(wake.kind) && wake.dueAt <= head.updated_at,
+it.effect(
+  "RS-PAUSEBOOT: A usage wake come due before it fired (the server was down across the reset) keeps no run at work: a run a person message sent during the pause replaced names nothing; breaks: after a boot past the reset, the rework a newer message replaced names its Draft again until the wake fires",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const { state } = yield* drive(store, initialState(conversation), [
+        ...reworkPaused,
+        send("Something else first"),
+      ]);
+      yield* drive(
+        store,
+        state,
+        [{ _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] }],
+        RESET + 60_000,
+      );
+      expect((yield* readConversationView(conversation))?.about).toEqual([]);
+    }).pipe(Effect.provide(engine)),
 );
 
 // witness: apps/server/src/engine/read/conversationRow.ts |     return { kind: "waiting", on, words: askWords(asked), ...aboutOf(view) }; →     return { kind: "waiting", on, words: askWords(asked) };

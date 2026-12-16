@@ -47,6 +47,7 @@ export {
   attributedLine,
   brokeOffLine,
   conversationRowOf,
+  pauseOf,
   rowStateOf,
 } from "./read/conversationRow.ts";
 export { turnStateOfEnd } from "./read/runState.ts";

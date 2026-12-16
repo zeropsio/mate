@@ -171,11 +171,20 @@ export interface ConversationView {
   /**
    * What its runs at work are known to work on (`Run.about`), each once, oldest run first: the run
    * on, each run whose background work (a helper, a command) still runs or whose finished work
-   * the agent's turn is due on, each run a wake due now goes on from, and each a usage wake will
-   * resume when it fires (`usageWakeResumes`). Empty: none known.
+   * the agent's turn is due on, and each run a wake due now goes on from. Empty: none known.
    */
   readonly about: RunAbout;
-  /** The runs a usage limit ended that a usage wake will resume (`joins`). Absent: none. */
+  /**
+   * While a usage limit pauses it (`pausedUntil`), what the runs waiting the pause out are known to
+   * work on: each its usage wake will resume (`usageResumes`), each message queued meanwhile.
+   * Absent: no pause, or none known.
+   */
+  readonly pauseAbout?: RunAbout;
+  /**
+   * The runs a usage limit ended that their usage wake will resume when it fires
+   * (`usageWakeResumes`: never in an archived conversation or a crewmate's chat, nor once a person
+   * message sent since runs instead). Absent: none.
+   */
   readonly usageResumes?: ReadonlyArray<RunId>;
 }
 
@@ -465,16 +474,22 @@ export const readConversationView = (conversationId: ConversationId) =>
     );
     const asks = yield* lastAsks;
     const now = yield* Clock.currentTimeMillis;
+    // A usage wake goes on from its run only as its pause waits out (`usageResumes`), never by
+    // coming due: a boot after the reset finds it due before it fires, perhaps on a run a newer
+    // message replaced.
     const wakesDue = Object.values(state.wakes).filter(
-      (wake) => !NO_RUN_WAKES.has(wake.kind) && wake.dueAt <= head.updated_at,
+      (wake) =>
+        !NO_RUN_WAKES.has(wake.kind) && !isUsageWake(wake.kind) && wake.dueAt <= head.updated_at,
     );
-    const usageWakes = Object.values(state.wakes).filter((wake) => isUsageWake(wake.kind));
-    const usageResumes = usageWakes.flatMap((wake) => (wake.joins === null ? [] : [wake.joins]));
+    const usageResumes = Object.values(state.wakes).flatMap((wake) =>
+      isUsageWake(wake.kind) && wake.joins !== null && usageWakeResumes(state, wake)
+        ? [wake.joins]
+        : [],
+    );
     // The runs at work: the one on (admitted, on its way, running or waiting); each whose
     // background work runs on (never a monitor, which watches for hours and keeps no turn
     // working); each whose finished work its agent's turn is due on, from the moment the work
-    // ends; each a wake due now goes on from; and each a usage limit ended that its usage wake will
-    // resume, through the pause, until a person message sent since would run instead.
+    // ends; and each a wake due now goes on from.
     const atWork = new Set<string>([
       ...(activeRun === null ? [] : [activeRun.id]),
       ...alive.flatMap(({ body, row }) =>
@@ -482,21 +497,29 @@ export const readConversationView = (conversationId: ConversationId) =>
       ),
       ...state.reportsDue,
       ...wakesDue.flatMap((wake) => (wake.joins === null ? [] : [wake.joins])),
-      ...usageWakes.flatMap((wake) =>
-        wake.joins !== null && usageWakeResumes(state, wake) ? [wake.joins] : [],
-      ),
     ]);
-    const aboutRows =
-      atWork.size === 0
+    // While a usage limit pauses the conversation, the runs that wait it out: each its usage wake
+    // will resume, and each message queued meanwhile, which runs once it resets.
+    const pauseRuns = new Set<string>(
+      state.pausedUntil === null
         ? []
-        : yield* sql<{ readonly about_json: string }>`
-            SELECT about_json FROM engine_run
-            WHERE ${sql.in("run_id", [...atWork])} AND about_json IS NOT NULL ORDER BY ordinal
-          `;
-    const about: number[] = [];
-    for (const row of aboutRows)
-      for (const number of yield* decodeAbout(row.about_json))
-        if (!about.includes(number)) about.push(number);
+        : [...usageResumes, ...runs.flatMap((run) => (run.state === "queued" ? [run.id] : []))],
+    );
+    const aboutOf = (ids: ReadonlySet<string>) =>
+      Effect.gen(function* () {
+        if (ids.size === 0) return [];
+        const rows = yield* sql<{ readonly about_json: string }>`
+          SELECT about_json FROM engine_run
+          WHERE ${sql.in("run_id", [...ids])} AND about_json IS NOT NULL ORDER BY ordinal
+        `;
+        const about: number[] = [];
+        for (const row of rows)
+          for (const number of yield* decodeAbout(row.about_json))
+            if (!about.includes(number)) about.push(number);
+        return about;
+      });
+    const about = yield* aboutOf(atWork);
+    const pauseAbout = yield* aboutOf(pauseRuns);
     const view: ConversationView = {
       conversationId,
       seq: head.head_seq,
@@ -538,6 +561,7 @@ export const readConversationView = (conversationId: ConversationId) =>
         : {}),
       ...(wakesDue.length > 0 ? { runDue: true as const } : {}),
       about,
+      ...(pauseAbout.length === 0 ? {} : { pauseAbout }),
       ...(usageResumes.length === 0 ? {} : { usageResumes }),
       // A Stop is in force on the run it was asked of, or, with no run at work, on the session it
       // closes; a later run admitted while that session still closes is not stopping.
