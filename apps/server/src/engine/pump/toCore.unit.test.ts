@@ -268,26 +268,26 @@ it("PU-LATECLAIMS: A message taken late claims only a turn no other pending mess
 });
 
 // witness: apps/server/src/engine/bridge/translate.ts | return turn?.phase === "joined" ? turns.get(turn.joinedInto!)?.native : turn?.native; → return turn?.native;
-it("PU-JOINEDNATIVE: A message the driver took into a running turn is known by that turn's own id, so its run is found by it and a Stop of it reaches that turn; breaks: a lease the agent takes in the turn a compaction's message joined binds the run filed there before, and a Stop of that message never reaches the driver", () => {
+it("PU-JOINEDNATIVE: A message the driver took into a turn still running (OpenCode) is known by that turn's own id, so its run is found by it and a Stop of it reaches that turn; breaks: a lease the agent takes in the turn a message joined binds an earlier run, and a Stop of that message never reaches the driver", () => {
   const session = SessionId.make("s1");
+  const first = "r1" as TurnHandle;
   const message = "r2" as TurnHandle;
-  const bridge = makeTranslator({ driver: "claudeAgent", threadId: hostThread });
-  for (const input of [
+  const bridge = makeTranslator({ driver: "opencode", threadId: hostThread });
+  const told = [
     { kind: "start", session, from: "fresh" },
     { kind: "started" },
-    {
-      kind: "event",
-      event: hostEvent("turn.started", {
-        turnId: "X1",
-        raw: { source: "claude.sdk.message", method: "claude/synthetic-turn-start", payload: {} },
-      }),
-    },
-    { kind: "send", turn: message, mode: "steer" },
-    { kind: "sent", turn: message, nativeTurn: "X1" },
-  ] as const) {
-    bridge.step(input);
-  }
-  expect(bridge.nativeTurn(message)).toBe("X1");
+    { kind: "send", turn: first, mode: "new" },
+    { kind: "sent", turn: first, nativeTurn: "T1" },
+    { kind: "send", turn: message, mode: "new" },
+    { kind: "sent", turn: message, nativeTurn: "T1" },
+  ].flatMap((input) => bridge.step(input as never));
+  expect(
+    told.find((signal) => signal.type === "send.accepted" && signal.turn === message),
+  ).toMatchObject({
+    as: "steered",
+    into: first,
+  });
+  expect(bridge.nativeTurn(message)).toBe("T1");
 });
 
 // witness: apps/server/src/engine/pump/toCore.ts | ...(between ? { betweenTurns: true as const } : {}), → ...(openTurns.size === 0 ? { betweenTurns: true as const } : {}),

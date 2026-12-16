@@ -367,3 +367,63 @@ it("ED-LEASEFILED: A lease acquired in a turn the agent opened itself as another
   ]);
   expect(state.leases).toEqual([{ lease: webpool4, taskId: "task-7" }]);
 });
+
+// witness: apps/server/src/engine/domain/decide.lease.ts | return owners.findLast(isLive) ?? owners.at(-1); → return owners.at(-1);
+it("ED-LEASELIVE: A lease acquired in a turn that was filed under an ended run and then took a later message binds the task of the message's run, live in that turn, though the run it was filed under came after; breaks: the Draft opened for one task is linked to the task whose finished work the turn had taken up", () => {
+  const selfTurning: Command = {
+    _tag: "EffectSettled",
+    effectId: effectId(r(1), "session.open", 1),
+    outcome: {
+      kind: "ok",
+      value: {
+        sessionId: "s1",
+        driver: "claude",
+        model: null,
+        nativeRef: "native-1",
+        capabilities: { steer: false, selfTurns: true },
+      },
+    },
+  };
+  const shell = (work: string, origin: TurnHandle, status: "running" | "completed"): Command =>
+    signal({
+      kind: "work-upserted",
+      work,
+      origin,
+      workKind: "shell",
+      status,
+      title: work,
+      ...(status === "completed" ? { betweenTurns: true as const } : {}),
+    });
+  const own = (id: string): Command =>
+    signal({ kind: "turn-started", turn: id as TurnHandle, origin: "self", providerTurnId: id });
+  const s3 = "s3" as TurnHandle;
+  const { state } = play([
+    brief("task-7"),
+    prepared(1),
+    selfTurning,
+    sent(1),
+    shell("checks", turn(1), "running"),
+    ended(1),
+    // Task 9's run is being admitted when task 7's checks finish: the agent's own turn on them
+    // runs first, as run 3, and starts a build.
+    brief("task-9"),
+    shell("checks", turn(1), "completed"),
+    own("s3"),
+    shell("build", s3, "running"),
+    signal({ kind: "turn-ended", turn: s3, outcome: { kind: "completed" }, source: "agent" }),
+    // The build finishes while task 9's run is admitted again; its message goes on its way, the
+    // agent's own turn on the build is filed under run 3, and the message goes into that turn.
+    shell("build", s3, "completed"),
+    prepared(2),
+    own("x1"),
+    {
+      _tag: "EffectSettled",
+      effectId: effectId(r(2), "provider.send", 1),
+      outcome: { kind: "ok", value: { turn: "x1", providerTurnId: "x1" } },
+    },
+    { _tag: "BindLease", lease: webpool4, providerTurnId: "x1" },
+  ]);
+  expect(state.runs[r(3)]).toMatchObject({ end: { kind: "completed" }, filed: [{ turn: "x1" }] });
+  expect(state.runs[r(2)]).toMatchObject({ state: "running", providerTurnId: "x1" });
+  expect(state.leases).toEqual([{ lease: webpool4, taskId: "task-9" }]);
+});
