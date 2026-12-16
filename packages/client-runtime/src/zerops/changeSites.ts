@@ -14,7 +14,7 @@
  * judged the same way, against main's head (`mateMainSites`): with a Stage's doors
  * (`placeSites`), what the next release's links open.
  */
-import type { HqChange, HqRun } from "@t3tools/shared/hqChanges";
+import { type HqChange, type HqRun, runsMainSince } from "@t3tools/shared/hqChanges";
 
 import type { RunningLine } from "./activity/runningNow.ts";
 import type { Answers } from "./placeAddresses.ts";
@@ -137,17 +137,6 @@ interface PartPlace {
   readonly mateProjectId?: string | undefined;
 }
 
-/**
- * Whether a main's preview still runs an older main: it runs the commit its active version was
- * deployed from (zcp `spec-mate.md` §2.8e), and main has stood at each of `shas` since. A commit zcp
- * cannot tell, or nothing to tell it by, leaves its state alone.
- */
-function runsOlderMain(run: HqRun, shas: ReadonlyArray<string | null | undefined>): boolean {
-  if (run.commit === null) return false;
-  const known = shas.filter((sha): sha is string => typeof sha === "string");
-  return known.length > 0 && !known.includes(run.commit);
-}
-
 /** How a run stands, as its mark draws it, and whether it serves what is asked of it now. */
 export interface RunStanding {
   readonly mark: ChangePartMark;
@@ -169,7 +158,7 @@ function runStanding(run: HqRun, olderMain: boolean): RunStanding {
  * a Mate's part of the next release (`mateMainSites`) reads.
  */
 function mainRunStanding(run: HqRun, mainHeads: ReadonlyMap<string, string>): RunStanding {
-  return runStanding(run, runsOlderMain(run, [mainHeads.get(run.repo)]));
+  return runStanding(run, runsMainSince(run, [mainHeads.get(run.repo)]) === false);
 }
 
 /**
@@ -235,10 +224,10 @@ export function changeSites(
   // Neither the change's landing nor main's head since is an older main, which zcp builds again.
   const olderMain = (run: HqRun): boolean =>
     merged &&
-    runsOlderMain(run, [
+    runsMainSince(run, [
       change.repos?.find(({ repo }) => repo === run.repo)?.mergedSha,
       mainHeads?.get(run.repo),
-    ]);
+    ]) === false;
   if (!merged && (change.open === null || change.open?.slot === "main")) return undefined;
   const offered = merged
     ? "main"

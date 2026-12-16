@@ -197,7 +197,7 @@ it("ZV-NOADDRESS: A merged change's part whose build finished with no address ke
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts | return known.length > 0 && !known.includes(run.commit); → return known.length > 0 && known.includes(run.commit);
+// witness: packages/shared/src/hqChanges.ts | return known.length === 0 ? undefined : known.includes(run.commit); → return known.length === 0 ? undefined : !known.includes(run.commit);
 it("ZV-MAINBEHIND: A merged change's main's preview is building it while it still runs an older main, and runs it once it runs the change's landing or main's head since; one whose build failed stays failed; breaks: the card says a merged change runs on main's preview before that preview has built it", () => {
   const merged = {
     ...change,
@@ -273,7 +273,7 @@ it("ZV-MATEMAIN: A Mate's own sites are its main's previews, one per part, never
   ).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeSites.ts | return runStanding(run, runsOlderMain(run, [mainHeads.get(run.repo)])); → return runStanding(run, false);
+// witness: packages/client-runtime/src/zerops/changeSites.ts | return runStanding(run, runsMainSince(run, [mainHeads.get(run.repo)]) === false); → return runStanding(run, false);
 it("ZV-MATEMAINHEAD: A Mate's main's preview opens only while it runs main's head: one still on an older main is building, one whose build failed offers nothing to open; breaks: a Mate's stable link opens an older main's build while the new one builds", () => {
   const tile = (commit: string | null, state: HqRun["state"] = "running") => {
     const part = mateMainSites([mainRun(commit, state)], new Map([["app", later]]), mate)

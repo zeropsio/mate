@@ -656,6 +656,21 @@ export const HqRun = Schema.Struct({
 export type HqRun = typeof HqRun.Type;
 
 /**
+ * Whether a main's preview runs `main` since a change merged: zcp names the commit of what it runs,
+ * or of its newest version building or failed (zcp `spec-mate.md` §2.8e), and main stood at each of
+ * `shas` since (the change's merge, main's head as HQ's `repos[].mainHead` records it). None where
+ * zcp names no commit or nothing tells it: the one verdict every reader of a merged change takes.
+ */
+export function runsMainSince(
+  run: Pick<HqRun, "commit">,
+  shas: ReadonlyArray<string | null | undefined>,
+): boolean | undefined {
+  if (run.commit === null) return undefined;
+  const known = shas.filter((sha): sha is string => typeof sha === "string");
+  return known.length === 0 ? undefined : known.includes(run.commit);
+}
+
+/**
  * The one address a change offers a person to open (HQ's protocol, Change standing: `open`): the
  * Draft's dev copy before Accept and after newer work, its preview after a passing Accept, never
  * both; `slot`, `address` and `state` are that run's. Every reader of the change reads the same.
