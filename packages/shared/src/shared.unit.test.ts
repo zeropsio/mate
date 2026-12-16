@@ -486,7 +486,7 @@ it("SH41: A conversation's kind comes from the engine row, with its pause read a
       [{ kind: "working", waitsOnHelpers: false, since: 1 }, "working"],
       [{ kind: "working", waitsOnHelpers: true, since: 1 }, "working"],
       [{ kind: "queued", since: 1 }, "working"],
-      [{ kind: "paused", resetsAt: 1 }, "idle"],
+      [{ kind: "paused" }, "idle"],
       [{ kind: "failed", errorLine: "Model not found" }, "failed"],
       [{ kind: "idle" }, "idle"],
       [{ kind: "unknown" }, "idle"],

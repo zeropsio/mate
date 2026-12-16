@@ -357,21 +357,22 @@ it("RS9: After its run ended, an approval or a question a helper waits on makes 
 });
 
 // witness: apps/server/src/engine/read/conversationRow.ts | if (view.pausedUntil !== null) { → if (typeof view.pausedUntil === "number") {
-it("RS10: A usage limit holding the queue reads paused until its reset, and paused with no reset when the reset is unknown", () => {
+it("RS10: A usage limit holding the queue reads paused, its pause saying when it resets, and no time when the reset is unknown", () => {
   const rows: ReadonlyArray<[string, Partial<ConversationView>, unknown]> = [
     [
       "a known reset",
       { lastEnded: ended(1, { kind: "usage-limit", resetsAt: 9_000 }), pausedUntil: 9_000 },
-      { kind: "paused", resetsAt: 9_000 },
+      { state: { kind: "paused" }, pause: { about: [], resetsAt: 9_000 } },
     ],
     [
       "an unknown reset",
       { lastEnded: ended(1, { kind: "usage-limit", resetsAt: null }), pausedUntil: "unknown" },
-      { kind: "paused", resetsAt: null },
+      { state: { kind: "paused" }, pause: { about: [], resetsAt: null } },
     ],
   ];
-  for (const [name, patch, state] of rows) {
-    expect(stateOf(patch), name).toEqual(state);
+  for (const [name, patch, expected] of rows) {
+    const { state, pause } = conversationRowOf(view(patch), revision);
+    expect({ state, pause }, name).toEqual(expected);
   }
 });
 

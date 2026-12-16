@@ -51,7 +51,7 @@ it("WSA176: A conversation's run is at work while its Mate's turn runs or what t
     ],
     ["it waits on the person", { kind: "waiting", on: "question", words: null }, false],
     ["queued", { kind: "queued", since: 1 }, false],
-    ["paused for a usage limit", { kind: "paused", resetsAt: null }, false],
+    ["paused for a usage limit", { kind: "paused" }, false],
     ["over", { kind: "idle" }, false],
     ["nothing says", undefined, false],
   ] as const;

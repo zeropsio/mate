@@ -1125,7 +1125,7 @@ it("HO15: A usage pause reaches HQ with its provider and its reset, or a null re
                   autoResume: true,
                 },
         },
-        { kind: "paused", resetsAt: reset === null ? null : Date.parse(reset) },
+        { kind: "paused" },
       ),
     ]);
     expect(overview.main?.refusal).toEqual({ turnId: null, provider: "Claude", resetsAt: reset });

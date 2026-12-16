@@ -688,7 +688,7 @@ it.effect(
         usageResumes: view?.usageResumes,
         answer: limitedAnswer(undefined, undefined, view?.usageResumes?.includes(r(1)) === true),
       }).toStrictEqual({
-        state: { kind: "paused", resetsAt: RESET },
+        state: { kind: "paused" },
         pause: { about: [], resetsAt: RESET },
         usageResumes: undefined,
         answer: "failed",
