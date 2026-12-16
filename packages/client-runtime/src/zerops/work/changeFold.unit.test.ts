@@ -2,8 +2,8 @@ import { expect, it } from "vite-plus/test";
 
 import { changeFolds, foldLead } from "./changeFold.ts";
 
-// witness: packages/client-runtime/src/zerops/work/changeFold.ts |     const into = change.heldBy ?? holders.get(change.number); →     const into = holders.get(change.number) ?? change.heldBy;
-it("WSA-FOLDED: An open Draft is folded into the open Draft its own record names as its holder, whatever order HQ lists the application's changes in, and a Draft another holds only as its base is folded into nothing; breaks: in a stack of three Drafts HQ lists newest first, the bottom one reads as folded into the top one, and its chip leads past the Draft that holds it", () => {
+// witness: packages/client-runtime/src/zerops/work/changeFold.ts |     const into = change.heldBy; →     const into = change.heldBy ?? change.holds?.find(({ admitted }) => admitted === "combined")?.number;
+it("WSA-FOLDED: An open Draft is folded into the open Draft its own record names as its holder, whatever order HQ lists the application's changes in, and one whose record names no holder is folded into nothing, whatever it holds or is held as; breaks: a Draft that holds others reads as folded into one of them, or one held only as a base reads as folded, and its chip leads away from its own card", () => {
   // #9 holds #8 and #7 combined, #8 holds #7 combined, and #9 starts from #2's Accepted version.
   const stack = [
     {

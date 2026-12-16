@@ -194,7 +194,7 @@ it("CS-CLAIMDRAWN: A conversation's row claims a change's card only where it dra
       ended: [
         holder.detail,
         setup.detail,
-        closed(4),
+        closed(4, { heldBy: 8 }),
         closed(6, {
           task: {
             id: "t6",

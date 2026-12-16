@@ -12,7 +12,7 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 type FoldFacts = Pick<HqChange, "number"> & {
-  readonly [Field in "holds" | "heldBy" | "landedWith" | "mergedAt"]?: HqChange[Field] | undefined;
+  readonly [Field in "heldBy" | "landedWith" | "mergedAt"]?: HqChange[Field] | undefined;
 };
 
 /** Where a change's work went: the change that holds it, and whether that one's landing carried it. */
@@ -25,16 +25,11 @@ export interface ChangeFold {
 /**
  * Each change of an application whose work went into another, by its number, whatever order HQ
  * lists them in. A change's own record decides: `landedWith` carried it, else `heldBy` names its
- * holder. Only where its record names no holder does a holder's `holds` entry admitted `combined`
- * stand in, the first listed where several name it.
+ * holder; a record that names neither went into no other.
  */
 export function changeFolds(
   changes: ReadonlyArray<FoldFacts>,
 ): Readonly<Record<number, ChangeFold>> {
-  const holders = new Map<number, number>();
-  for (const holder of changes)
-    for (const { number, admitted } of holder.holds ?? [])
-      if (admitted === "combined" && !holders.has(number)) holders.set(number, holder.number);
   const folds: Record<number, ChangeFold> = {};
   for (const change of changes) {
     if ((change.mergedAt ?? null) !== null) continue;
@@ -42,7 +37,7 @@ export function changeFolds(
       folds[change.number] = { into: change.landedWith, carried: true };
       continue;
     }
-    const into = change.heldBy ?? holders.get(change.number);
+    const into = change.heldBy;
     if (into !== undefined) folds[change.number] = { into };
   }
   return folds;
