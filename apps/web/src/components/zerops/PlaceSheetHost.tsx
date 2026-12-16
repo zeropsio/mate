@@ -12,23 +12,15 @@
 import { defaultAgentForRole, newMateTint } from "@t3tools/client-runtime/zerops";
 import { newMateRecipeChange } from "@t3tools/client-runtime/zerops/newMateDoor";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import { useAtomValue } from "@effect/atom-react";
-import { hqOperationOf } from "@t3tools/client-runtime/data";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useAccountOrgId } from "~/zerops/accountData";
 import { useTakenBotNames, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
-import { stageSheet, stageSheetNow } from "~/zerops/addStage.logic";
 import { usePlaceSheet, type PlaceSheetAsk } from "~/zerops/placeSheet";
-import { useCompactProjectFlows } from "~/zerops/projectFlows";
-import { useProjectInventoryEntry } from "~/zerops/projectsInventory";
 import { useOpenReview } from "~/zerops/review";
-import { useEnvironmentOffers } from "~/zerops/useAddEnvironment";
-import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
-import { useEnvironmentCreation } from "~/zerops/useEnvironmentCreation";
 import { usePutLiveSheet } from "./usePutLiveSheet";
-import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
+import { useSheetProject, useStageSheet } from "./useStageSheet";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { Dialog, DialogPopup } from "../ui/dialog";
@@ -41,13 +33,8 @@ import { StageSheet } from "./StageSheet";
 import { ZeropsOperationEnd } from "./ZeropsOperationEnd";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 import { ZeropsUnplacedProject } from "./ZeropsUnplacedProject";
-import { ProjectAccessDraft, useDraftPeople } from "./projects/ProjectPeople";
-import {
-  creationRecipe,
-  PEOPLE_UNREADABLE,
-  proposedEnvironmentName,
-  READING_PEOPLE,
-} from "./ZeropsEnvironmentCreationDialog.logic";
+import { ProjectAccessDraft } from "./projects/ProjectPeople";
+import { creationRecipe, proposedEnvironmentName } from "./ZeropsEnvironmentCreationDialog.logic";
 import { noticeDoor } from "~/lib/notices";
 
 /** The dialog either sheet stands in, over the page. */
@@ -118,27 +105,6 @@ export function PlaceSheetHost() {
       )}
     </>
   );
-}
-
-/**
- * What the Stage sheet and the project's own form read of the project: its inventory entry and
- * flow, what HQ offers to add, the people the Stage gets, its setup file, the operation HQ runs on
- * the application while it is under way, and the account's one creation every Stage starts through.
- */
-function useSheetProject(groupId: string) {
-  const entry = useProjectInventoryEntry(groupId);
-  const flow = useCompactProjectFlows(useMemo(() => [groupId], [groupId])).flows.get(groupId);
-  const offers = useEnvironmentOffers()(groupId);
-  // The Stage gets the project's people at their level there, as the project's own form gives it.
-  const people = useDraftPeople(groupId, "stage");
-  const recipe = useZeropsGroupRecipe({ appId: groupId, tier: "stage", enabled: true });
-  const operation = useAtomValue(applicationOperationAtom(groupId));
-  const running =
-    operation !== undefined && hqOperationOf(operation, operation.kind).kind === "going"
-      ? operation
-      : undefined;
-  const create = useEnvironmentCreation();
-  return { entry, flow, offers, people, recipe, running, create };
 }
 
 /**
@@ -332,11 +298,6 @@ function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
   );
 }
 
-type StagePress =
-  | { readonly kind: "idle" }
-  | { readonly kind: "sending" }
-  | { readonly kind: "refused"; readonly reason: string };
-
 function StageSheetContainer({
   ask,
   onSetUpYourself,
@@ -345,69 +306,46 @@ function StageSheetContainer({
   /** Asks for the project's own form for a Stage once the sheet has gone. */
   readonly onSetUpYourself: () => void;
 }) {
-  const { entry, flow, offers, people, recipe, running, create } = useSheetProject(ask.groupId);
+  const { groupId } = ask;
   const close = usePlaceSheet((state) => state.close);
-  const going = running?.kind === "environment" && running.tier === "stage";
-  const [press, setPress] = useState<StagePress>({ kind: "idle" });
-  const model = stageSheet({
-    project: entry?.group.name ?? "the project",
-    recipe: recipe.state,
-    yaml: recipe.tier?.yaml,
-  });
-  const sheet = stageSheetNow(model, {
-    pressedHere: press.kind === "sending",
-    going,
-    // Another operation HQ runs on the application refuses this start (`operation_in_flight`).
-    otherSetup: running !== undefined && !going,
-    zeropsStage: offers?.zerops?.stage,
-    waits:
-      entry === undefined || flow === undefined
-        ? "Reading the project…"
-        : people.kind === "failed"
-          ? PEOPLE_UNREADABLE
-          : people.kind === "reading"
-            ? READING_PEOPLE
-            : undefined,
-    refused: press.kind === "refused" ? press.reason : undefined,
-  });
-  const add = async () => {
-    if (press.kind === "sending" || entry === undefined || recipe.tier === undefined) return;
-    if (people.kind !== "ready") return;
-    const { group, environments } = entry;
-    setPress({ kind: "sending" });
-    const run = await create({
-      group,
-      environments: environments.flatMap(({ item }) => (item === undefined ? [] : [{ item }])),
-      role: "stage",
-      choice: {
-        name: proposedEnvironmentName({
-          groupName: group.name,
-          roleLabel: "stage",
-          taken: environments.flatMap(({ item }) =>
-            item === undefined ? [] : [item.project.name],
-          ),
-        }),
-        withAgent: false,
-        recipe: recipe.tier,
-        userRoles: people.userRoles,
-      },
-    });
-    if (run.kind === "refused" && run.reason !== null)
-      setPress({ kind: "refused", reason: run.reason });
-    else close();
-  };
+  const navigate = useNavigate();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { sheet, project, process, reader, findings, add, askToFix } = useStageSheet(groupId);
   return (
-    <StageSheet
-      model={sheet}
-      onAdd={() => void add()}
-      onSetUpYourself={
-        sheet.setUpYourself === true
-          ? () => {
-              onSetUpYourself();
-              close();
-            }
-          : undefined
-      }
-    />
+    <DialogPopup
+      className="max-w-md"
+      data-zerops-surface="add-stage-sheet"
+      // Its title, never a press: nothing lights a ring the person did not ask for.
+      initialFocus={heading}
+      showCloseButton={false}
+    >
+      <StageSheet
+        findings={findings}
+        headingRef={heading}
+        model={sheet}
+        onClose={close}
+        onPress={() => {
+          if (sheet.press?.act === "ask-to-fix") {
+            close();
+            askToFix();
+          } else void add();
+        }}
+        onProject={() => {
+          close();
+          void navigate({ to: "/group/$groupId/settings", params: { groupId } });
+        }}
+        onSetUpYourself={
+          sheet.setUpYourself === true
+            ? () => {
+                onSetUpYourself();
+                close();
+              }
+            : undefined
+        }
+        process={process}
+        project={project}
+        reader={reader}
+      />
+    </DialogPopup>
   );
 }

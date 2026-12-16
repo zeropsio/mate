@@ -488,6 +488,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "production's row reads `useProductionSlot`, the sheet `usePutLiveSheet`, and the app bar's mark `usePutLiveStanding` with `putLiveMeter`",
   },
   {
+    // Add a Stage's sheet and the project's own Stage form read the project, HQ's `environment`
+    // operation and what HQ found where it refused the Stage through these owners.
+    concept: "add a stage",
+    owner: [`${WEB}/zerops/addStage.logic.ts`, `${WEB}/components/zerops/useStageSheet.ts`],
+    answer: ["StageSheetModel", "useSheetProject", "useStageSheet"],
+    derive: [],
+    read: "the Stage sheet reads `useStageSheet`, the project's own Stage form `useSheetProject`",
+  },
+  {
     concept: "HQ findings",
     owner: [`${RUNTIME}/hq/problems.ts`],
     answer: ["problemPresentation", "problemSaid", "problemsFix", "unverifiedStops"],

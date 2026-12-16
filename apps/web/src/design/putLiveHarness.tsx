@@ -9,7 +9,8 @@
  *   a project), `live`, `lacking` (production's setup leaves out a part stage runs: its press asks
  *   the reader's Mate to add it), `blocked` (HQ's review of the first release blocks it before
  *   anything is set up: its press asks the reader's Mate to fix it); `elsewhere` and `elsewhere-git` its other answer; `git` the Git form at its
- *   repository's token; `stage` the Stage sheet, with `&recipe=loading` and `&busy=1`.
+ *   repository's token; `stage` the Stage sheet, with `&recipe=loading`
+ *   and `&stage=running|done|blocked|stopped`.
  *
  * Served by the dev server at `/design-put-live.html` (`?theme=dark`). Fixtures only: nothing
  * here ships, and no route imports this module.
@@ -56,7 +57,8 @@ import "../index.css";
 const params = new URLSearchParams(location.search);
 const SHEET = params.get("sheet");
 const RECIPE_READING = params.get("recipe") === "loading";
-const BUSY = params.get("busy") === "1";
+/** The Stage sheet's state: `ready`, `running`, `done`, `blocked` or `stopped`. */
+const STAGE = params.get("stage") ?? "ready";
 
 /** An invented production tier, highly available as recipes write it, with a part of each kind. */
 const TIER = [
@@ -301,16 +303,14 @@ const CHANGES: ReadonlyArray<ReviewReleaseRow> = [
   },
 ];
 
-const FAILED: PutLiveStanding = {
-  kind: "failed",
-  failure: {
-    step: "create",
-    code: "projectLimitReached",
-    at: at(2),
-    origin: "zerops",
-    zerops: { words: "project limit reached" },
-  },
-};
+const LIMIT_REACHED = {
+  step: "create",
+  code: "projectLimitReached",
+  at: at(2),
+  origin: "zerops",
+  zerops: { words: "project limit reached" },
+} as const;
+const FAILED: PutLiveStanding = { kind: "failed", failure: LIMIT_REACHED };
 const FAILED_LONG: PutLiveStanding = {
   kind: "failed",
   failure: {
@@ -324,6 +324,25 @@ const FAILED_LONG: PutLiveStanding = {
     },
   },
 };
+
+/** The Stage pressed here two minutes ago, by the reader. */
+const STAGE_STARTED = { by: { id: "dana", name: "Dana" }, at: at(2) };
+/** What HQ found where it refused the Stage: its setup files leave out a part main runs. */
+const STAGE_FINDINGS = [
+  {
+    code: "release_runtime_missing",
+    what: "api runs on main, and the stage tier in 2 — Stage/import.yaml has no service for it.",
+    where: {
+      appId: "g-1",
+      repo: "recipe",
+      tier: "stage",
+      file: "2 — Stage/import.yaml",
+      service: "api",
+    },
+    rule: { source: "hq" as const, code: "release_runtime_missing" },
+    next: { actor: "application-mate", action: "Add api to the stage tier." },
+  },
+];
 
 const steps = (states: ReadonlyArray<RolloutStep["state"]>): ReadonlyArray<RolloutStep> =>
   (["build", "deploy", "check", "live"] as const).map((name, index) => ({
@@ -507,28 +526,56 @@ function Sheet() {
     parts: putLiveServices(SHEET_TIER).map(({ hostname }) => hostname),
     ...state.process,
   };
-  if (SHEET === "stage")
-    return (
-      <StageSheet
-        model={stageSheetNow(
-          stageSheet({
-            project: "Cookbook",
-            recipe: RECIPE_READING ? "loading" : "present",
-            yaml: RECIPE_READING ? undefined : STAGE_TIER,
-          }),
-          {
-            pressedHere: BUSY,
-            going: false,
-            otherSetup: false,
-            zeropsStage: true,
-            waits: undefined,
-            refused: undefined,
-          },
-        )}
-        onAdd={noop}
-        onSetUpYourself={BUSY ? undefined : noop}
-      />
+  if (SHEET === "stage") {
+    const model = stageSheetNow(
+      stageSheet({
+        project: "Cookbook",
+        recipe: RECIPE_READING ? "loading" : "present",
+        yaml: RECIPE_READING ? undefined : STAGE_TIER,
+      }),
+      {
+        pressedHere: STAGE === "running",
+        going: false,
+        done: STAGE === "done",
+        otherSetup: false,
+        zeropsStage: true,
+        waits: undefined,
+        refused: undefined,
+        blocked: STAGE === "blocked" ? "mate" : undefined,
+        asker: "Juno",
+      },
     );
+    const started = STAGE === "ready" || STAGE === "blocked" ? undefined : STAGE_STARTED;
+    return (
+      <DialogPopup className="max-w-md" initialFocus={heading} showCloseButton={false}>
+        <StageSheet
+          findings={STAGE === "blocked" ? STAGE_FINDINGS : undefined}
+          headingRef={heading}
+          model={model}
+          onClose={noop}
+          onPress={noop}
+          onProject={noop}
+          onSetUpYourself={model.setUpYourself === true ? noop : undefined}
+          process={{
+            process: "add-stage",
+            ...(started === undefined ? {} : { started }),
+            mayPress: model.press !== undefined,
+            setup:
+              STAGE === "running"
+                ? { state: "now", since: Date.parse(STAGE_STARTED.at) }
+                : STAGE === "done"
+                  ? { state: "done" }
+                  : STAGE === "stopped"
+                    ? { state: "failed", cause: putLiveCause(LIMIT_REACHED) }
+                    : { state: "next" },
+            parts: model.stage.creates?.map(({ hostname }) => hostname) ?? [],
+          }}
+          project="Cookbook"
+          reader={READER}
+        />
+      </DialogPopup>
+    );
+  }
   return (
     <DialogPopup className="max-w-md" initialFocus={heading} showCloseButton={false}>
       {SHEET === "git" ? (

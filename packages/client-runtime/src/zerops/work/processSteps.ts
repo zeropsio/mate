@@ -406,6 +406,26 @@ export interface PutLiveProcess {
   readonly cause?: string | undefined;
 }
 
+/**
+ * A project's Stage being added, in Put it live's grammar: the reader's press, then the Stage set
+ * up from its setup files (HQ's `environment` operation for tier `stage`). The steps stand the
+ * same from the press to done.
+ */
+export interface AddStageProcess {
+  readonly process: "add-stage";
+  /** Who pressed it and when; absent before the press, and after a stop it can be pressed again. */
+  readonly started?: { readonly by: ProcessPerson; readonly at: string } | undefined;
+  /** The reader has the press: Add a Stage, again after it stopped, or the ask to fix its setup. */
+  readonly mayPress: boolean;
+  /** Setting the Stage up; `since` (wall ms) while it runs, HQ's words where it stopped. */
+  readonly setup:
+    | { readonly state: "next" | "done" }
+    | { readonly state: "now"; readonly since?: number | undefined }
+    | { readonly state: "failed"; readonly cause: string };
+  /** The services setting it up makes, by hostname. */
+  readonly parts: ReadonlyArray<string>;
+}
+
 /** A crew being set up: a working copy per builder, then its first task. */
 export interface CrewSetupProcess {
   readonly process: "crew-setup";
@@ -448,6 +468,7 @@ export type ProcessInput =
   | WorkProcess
   | ReleaseProcess
   | PutLiveProcess
+  | AddStageProcess
   | CrewSetupProcess
   | PieceProcess;
 
@@ -1313,6 +1334,53 @@ function putLiveSteps(run: PutLiveProcess, reader: ProcessReader): ReadonlyArray
   return at < 0 ? [...steps, yours] : [...steps.slice(0, at), yours, ...steps.slice(at)];
 }
 
+/** The words of an Add a Stage's steps. */
+const ADD_STAGE_STEP = {
+  press: "Add a Stage",
+  started: "Started",
+  setup: {
+    next: "Set up Stage",
+    now: "Setting up Stage",
+    done: "Stage set up",
+    failed: "Set-up failed",
+  },
+} as const;
+
+/**
+ * An Add a Stage's steps: the reader's press (theirs while it is not pressed, or once it stopped)
+ * or who started it, then the Stage set up with the parts it makes. A stop says why on its line.
+ */
+function addStageSteps(
+  run: AddStageProcess,
+  reader: ProcessReader,
+): ReadonlyArray<ProcessStepView> {
+  const failed = run.setup.state === "failed";
+  const first: ReadonlyArray<ProcessStepView> =
+    run.mayPress && (run.started === undefined || failed)
+      ? [personsStep("add-stage", ADD_STAGE_STEP.press, reader.person, reader, { presses: [] })]
+      : run.started === undefined
+        ? []
+        : [
+            step("add-stage", "done", ADD_STAGE_STEP.started, {
+              actor: personActor(run.started.by, reader),
+              time: reader.clock(run.started.at),
+            }),
+          ];
+  const { setup } = run;
+  const parts = run.parts.length === 0 ? undefined : run.parts;
+  return [
+    ...first,
+    setup.state === "failed"
+      ? step("setup", "failed", ADD_STAGE_STEP.setup.failed, { cause: setup.cause, parts })
+      : step(
+          "setup",
+          setup.state === "done" ? "done" : setup.state === "now" ? "running" : "waiting",
+          ADD_STAGE_STEP.setup[setup.state],
+          { parts, since: setup.state === "now" ? setup.since : undefined },
+        ),
+  ];
+}
+
 function crewSetupSteps(
   setup: CrewSetupProcess,
   reader: ProcessReader,
@@ -1449,9 +1517,11 @@ export function processSteps(
         ? releaseStepViews(process, reader)
         : process.process === "put-live"
           ? putLiveSteps(process, reader)
-          : process.process === "piece"
-            ? pieceSteps(process, reader)
-            : crewSetupSteps(process, reader);
+          : process.process === "add-stage"
+            ? addStageSteps(process, reader)
+            : process.process === "piece"
+              ? pieceSteps(process, reader)
+              : crewSetupSteps(process, reader);
   const shown = options.sheet === true ? sheetSteps(steps) : steps;
   const current = currentOf(shown);
   const waitsFor = waitingOn(shown[current], reader);

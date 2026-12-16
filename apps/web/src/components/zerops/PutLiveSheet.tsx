@@ -38,7 +38,13 @@ import type { ReviewReleaseRow } from "./review/ZeropsReviewSurface";
 export const ALREADY_LIVE_ELSEWHERE = "Already live elsewhere";
 
 /** Its project over its title, which opens the project's page. */
-function ProjectTrail({ name, onOpen }: { readonly name: string; readonly onOpen: () => void }) {
+export function ProjectTrail({
+  name,
+  onOpen,
+}: {
+  readonly name: string;
+  readonly onOpen: () => void;
+}) {
   return (
     <Button onClick={onOpen} size="sm" variant="ghost-muted">
       {name}

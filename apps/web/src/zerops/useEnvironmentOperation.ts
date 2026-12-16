@@ -7,7 +7,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { hqOperationOf } from "@t3tools/client-runtime/data";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
-import type { HqEnvironmentStart, HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import {
+  HqError,
+  type HqEnvironmentStart,
+  type HqOperation,
+} from "@t3tools/client-runtime/zerops/hq";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -57,6 +61,14 @@ export function useEnvironmentStarts(): EnvironmentStarts {
         throw new Error("Open an organization to set this up.");
       const { progress, evidence } = await operations.submit(intent(orgId), id);
       const trouble = writeTrouble(progress, evidence);
+      // HQ's refusal on findings stays HQ's refusal, so the press shows what it found.
+      if (trouble !== null && progress.stage === "refused" && (progress.problems?.length ?? 0) > 0)
+        throw new HqError({
+          kind: "refused",
+          code: progress.code ?? "conflict",
+          message: trouble,
+          problems: progress.problems,
+        });
       if (trouble !== null) throw new Error(trouble);
     },
     [operations, orgId],

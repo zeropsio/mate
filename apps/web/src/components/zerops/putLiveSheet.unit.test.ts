@@ -254,7 +254,7 @@ it("MN73: A Put it live waiting on a lost answer can be ended by whoever HQ offe
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts | if (input.otherSetup) return → if (input.otherSetup && input.going) return
-it("MN547: The Stage sheet names the services and running copies the project's Stage setup file makes, and its button waits while another setup runs on the application; breaks: a press HQ refuses with operation_in_flight is offered, or the sheet counts copies the Stage does not run", () => {
+it("MN547: The Stage sheet names the services and running copies the project's Stage setup file makes, and its press waits while another setup runs on the application; breaks: a press HQ refuses with operation_in_flight is offered, or the sheet counts copies the Stage does not run", () => {
   const yaml = [
     "services:",
     "  - hostname: app",
@@ -275,7 +275,26 @@ it("MN547: The Stage sheet names the services and running copies the project's S
     refused: undefined,
   };
   expect(stageSheetNow(model, idle).hold).toBeUndefined();
-  expect(stageSheetNow(model, { ...idle, otherSetup: true }).hold).toBeDefined();
+  expect(stageSheetNow(model, { ...idle, otherSetup: true }).press?.held).toBe(true);
+});
+
+// witness: apps/web/src/zerops/addStage.logic.ts |   if (input.blocked !== undefined) →   if (false)
+it("MN-STAGE-BLOCKED: Where HQ refuses the Stage on findings its Mate fixes, the reader's one press is Ask ‹Mate› to fix it and the sheet says nothing was set up; with no Mate of theirs to ask, no press; breaks: Add a Stage is offered again, which HQ refuses the same way", () => {
+  const model = stageSheet({ project: "Shop", recipe: "present", yaml: "services: []" });
+  const blocked = {
+    pressedHere: false,
+    going: false,
+    otherSetup: false,
+    zeropsStage: true,
+    waits: undefined,
+    refused: "The Stage can't be made from its setup files.",
+    blocked: "mate" as const,
+    asker: "Juno",
+  };
+  const sheet = stageSheetNow(model, blocked);
+  expect(sheet.press).toEqual({ act: "ask-to-fix", label: "Ask Juno to fix it", held: false });
+  expect(sheet.hold).toContain("nothing is set up");
+  expect(stageSheetNow(model, { ...blocked, asker: undefined }).press).toBeUndefined();
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |     rolledOut: input.rolledOut, →     rolledOut: false,
