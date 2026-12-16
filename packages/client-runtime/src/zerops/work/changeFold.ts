@@ -11,6 +11,8 @@
  */
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
+import type { WorkStop } from "../phaseWords.ts";
+
 type FoldFacts = Pick<HqChange, "number"> & {
   readonly [Field in "heldBy" | "landedWith" | "mergedAt"]?: HqChange[Field] | undefined;
 };
@@ -52,10 +54,10 @@ export function foldLead(number: number, fold: ChangeFold | undefined): number {
 }
 
 /**
- * The stop a change whose work went into another wears where its holder's own stop is not read:
- * Merged once a landing carried it, else In progress, the work going on in its holder. Its token,
- * its ended row and its link chip stand it there.
+ * The stop a change whose work went into another stands at: Merged once a landing carried it,
+ * whatever its carrier has reached since; else where its holder stands (`holderStop`, once HQ
+ * answers for it), In progress before. Its token, its ended row and its link chip stand it there.
  */
-export function foldedStop(fold: ChangeFold): 1 | 3 {
-  return fold.carried === true ? 3 : 1;
+export function foldedStop(fold: ChangeFold, holderStop?: WorkStop): WorkStop {
+  return fold.carried === true ? 3 : (holderStop ?? 1);
 }

@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
+import { foldedStop } from "./changeFold.ts";
 import { changeTokenFace } from "./changeToken.ts";
 
 // witness: packages/client-runtime/src/zerops/work/changeToken.ts |   if (card?.tone === "failed") →   if (card?.tone !== "busy")
@@ -34,4 +35,16 @@ it("WSA-DROPPED: A change HQ closed without merging wears its ended face, its ti
     undefined,
   );
   expect([state, stop, title, said]).toEqual(["ended", 0, "Footer", "Dropped"]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeFold.ts |   return fold.carried === true ? 3 : (holderStop ?? 1); →   return holderStop ?? (fold.carried === true ? 3 : 1);
+it("WSA-CARRIEDSTOP: A change another's landing carried stands at Merged on its token, as its ended row stands it, whatever its carrier reached since, while a Draft another open one holds stands where its holder does; breaks: a carried change's #N reads Live in its reply while its own ended row beside it says Merged", () => {
+  const carrier = changeTokenFace(8, { state: "live", title: "Filter" }, { tone: "ok" });
+  const holder = changeTokenFace(9, { state: "checked", title: "Search" }, undefined);
+  const carried = { into: 8, carried: true } as const;
+  expect([
+    changeTokenFace(7, undefined, undefined, { fold: carried, holder: carrier }).stop,
+    foldedStop(carried),
+    changeTokenFace(6, undefined, undefined, { fold: { into: 9 }, holder }).stop,
+  ]).toEqual([3, 3, 2]);
 });

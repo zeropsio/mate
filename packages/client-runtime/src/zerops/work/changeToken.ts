@@ -53,10 +53,10 @@ export function changeTokenFace(
     const leads = foldLead(number, fold.fold);
     return {
       state: "folded",
-      // The holder's stop, its own once HQ answers for it: the work stands where the holder does,
-      // Merged at least where its landing carried it.
-      stop:
-        holder.state === "phase" || holder.state === "failed" ? holder.stop : foldedStop(fold.fold),
+      stop: foldedStop(
+        fold.fold,
+        holder.state === "phase" || holder.state === "failed" ? holder.stop : undefined,
+      ),
       number,
       title: work?.title,
       said: WORK_CARD_WORDS.foldedInto(fold.fold),
