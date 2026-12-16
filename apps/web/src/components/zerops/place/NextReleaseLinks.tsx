@@ -12,7 +12,7 @@ import {
   type NextReleaseStanding,
 } from "@t3tools/client-runtime/data/projections/work";
 import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
-import { LINK_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { LINK_WORDS, PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { Atom } from "effect/reactivity";
 import { useMemo, type MouseEvent } from "react";
 
@@ -250,16 +250,29 @@ export function NextReleaseTiles({ links }: { readonly links: NextReleaseLinks }
 
 const NO_SITES = Atom.make<ChangeSites | undefined>(undefined);
 
+/** A row of a release's tiles, led by the place they are of: a sheet's head says whose they are. */
+export function ReleaseSiteTiles({
+  place,
+  sites,
+}: {
+  readonly place: string;
+  readonly sites: ChangeSites;
+}) {
+  return <ChangeSiteTiles lead={<Text variant="label">{place}</Text>} sites={sites} />;
+}
+
 /**
- * A release's links, one row of tiles under its sheet's title: the next release's while it is
- * offered or on its way (`NextReleaseTiles`), Production's once it went out (`productionSitesOf`).
+ * A release's links, one row of tiles under its sheet's title, each row led by its place. Until
+ * the press, where what goes out can be tried: the next release's Stage, else each Mate's main's
+ * previews (`NextReleaseTiles`). From the press on, Production's alone (`productionSitesOf`): the
+ * release is Production's, so a Stage building a later merge is no step of it.
  */
 export function ReleaseSites({
   groupId,
-  wentOut,
+  inProduction,
 }: {
   readonly groupId: string;
-  readonly wentOut: boolean;
+  readonly inProduction: boolean;
 }) {
   const orgId = useAccountOrgId();
   const next = useNextReleaseLinks(groupId, null);
@@ -268,14 +281,27 @@ export function ReleaseSites({
     orgId === null ? null : { orgId, appId: groupId, mateProjectId: null },
     NO_SITES,
   );
+  const { where } = next;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2" data-release-sites="">
-      {wentOut ? (
+      {inProduction ? (
         live === undefined ? null : (
-          <ChangeSiteTiles sites={live} />
+          <ReleaseSiteTiles place={PLACE_WORDS.production} sites={live} />
+        )
+      ) : where.kind === "stage" ? (
+        where.sites === undefined ? null : (
+          <ReleaseSiteTiles place={PLACE_WORDS.stage} sites={where.sites} />
         )
       ) : (
-        <NextReleaseTiles links={next} />
+        where.mates.map((mate) =>
+          mate.sites === undefined ? null : (
+            <ReleaseSiteTiles
+              key={mate.mateProjectId}
+              place={where.mates.length > 1 ? mate.name : PLACE_WORDS.main}
+              sites={mate.sites}
+            />
+          ),
+        )
       )}
     </div>
   );

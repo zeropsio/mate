@@ -256,10 +256,7 @@ function ReleaseData({
       onRollBack={(tag) => openReview({ kind: "rollback", groupId: props.flow.groupId, tag })}
       project={project}
       sites={
-        <ReleaseSites
-          groupId={props.flow.groupId}
-          wentOut={data.outcome.kind === "released" || data.outcome.kind === "superseded"}
-        />
+        <ReleaseSites groupId={props.flow.groupId} inProduction={data.outcome.kind !== "offered"} />
       }
     />
   );
@@ -400,8 +397,8 @@ export interface ReleaseReviewViewProps {
     | { readonly reason: string; readonly again?: (() => void) | undefined }
     | undefined;
   /**
-   * Under its title, its service links (`ReleaseSites`): the next release's while it is offered or
-   * on its way, Production's once it went out.
+   * Under its title, its service links, each row led by its place (`ReleaseSites`): where the
+   * next release can be tried while it is offered, Production's from the press on.
    */
   readonly sites?: ReactNode;
   /** Who reads the sheet: the release's steps are theirs or another's. */

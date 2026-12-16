@@ -26,7 +26,7 @@ import {
   type RollbackList,
 } from "~/components/zerops/review/ZeropsReleaseReview";
 import type { ReleaseProgress, ReleaseValueWrite } from "~/zerops/releaseSheet.logic";
-import { ChangeSiteTiles } from "~/components/zerops/addresses/ChangeSiteTiles";
+import { ReleaseSiteTiles } from "~/components/zerops/place/NextReleaseLinks";
 import { organizationEvidence } from "./add-mate.fixtures";
 import type { ChangeReviewStageProps } from "./change-review.fixtures";
 import type { EvidenceFixture } from "./mount";
@@ -432,13 +432,14 @@ const job57 = (service: string, state: HqJob["state"], over: Partial<HqJob> = {}
   ...over,
 });
 
-/** A release's service links as its sheet's title row draws them (`ReleaseSites`). */
+/** A release's service links as its sheet's title row draws them, led by their place (`ReleaseSites`). */
 function releaseSites(
   place: "stage" | "production",
   parts: ReadonlyArray<readonly [name: string, host: string]>,
 ) {
   return (
-    <ChangeSiteTiles
+    <ReleaseSiteTiles
+      place={place === "stage" ? "Stage" : "Production"}
       sites={{
         place,
         changed: parts.map(([name, host]) => ({
@@ -453,6 +454,11 @@ function releaseSites(
     />
   );
 }
+/** Production's tiles: from the press on, the release's tiles are Production's alone. */
+const PLANT_LIVE = releaseSites("production", [
+  ["web", "plantshop.example"],
+  ["api", "api.plantshop.example"],
+]);
 const FERNWOOD_NEXT = releaseSites("stage", [
   ["app", "app-3847-3000.prg1.zerops.app"],
   ["api", "api-3847-8080.prg1.zerops.app"],
@@ -471,9 +477,7 @@ function Release({
 }: ReleaseSheet["props"]) {
   return (
     <ReleaseReviewView
-      sites={
-        outcome.kind === "released" || outcome.kind === "superseded" ? FERNWOOD_LIVE : FERNWOOD_NEXT
-      }
+      sites={outcome.kind === "offered" ? FERNWOOD_NEXT : FERNWOOD_LIVE}
       onOpenChange={onOpenChange}
       fixer="Juno"
       project={FERNWOOD}
@@ -612,6 +616,7 @@ const RELEASE_SHEETS = [
       press: { kind: "done" },
       over: {
         ...PLANT,
+        sites: PLANT_LIVE,
         started: { at: secondsAgo(152), by: "you" },
         steps: hqSteps(["done", "now", "next", "next"]),
         progress: {
@@ -631,6 +636,7 @@ const RELEASE_SHEETS = [
       press: { kind: "done" },
       over: {
         ...PLANT,
+        sites: PLANT_LIVE,
         started: { at: secondsAgo(240), by: "you" },
         steps: hqSteps(["done", "failed", "next", "next"], secondsAgo(60)),
         progress: {
