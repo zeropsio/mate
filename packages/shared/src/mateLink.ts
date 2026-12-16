@@ -116,9 +116,11 @@ export const MATE_PREVIEWS_PROTOCOL = { build: 1, wake: 2, pools: 3, check: 4 } 
  * The changes protocols of the Mate's server and its zcp: `numbers` (1) while they name a change by its
  * application's number alone (zcp lists `change-numbers`), and HQ serves them every route of a change
  * touching one repository; `repos` (2) while they also read a change as touching several repositories,
- * each with its own head (zcp lists `change-repos`), and HQ also lets them join a second repository.
+ * each with its own head (zcp lists `change-repos`), and HQ also lets them join a second repository;
+ * `next` (3) while its zcp also reads HQ's next move on a change (zcp lists `change-next`), so HQ may
+ * name the Mate the one to repair a setup change Core refused.
  */
-export const MATE_CHANGES_PROTOCOL = { numbers: 1, repos: 2 } as const;
+export const MATE_CHANGES_PROTOCOL = { numbers: 1, repos: 2, next: 3 } as const;
 /** A delivery's id, a UUID: heard once, and acknowledged by `delivery-ack`. */
 export const DeliveryId = Schema.String.check(Schema.isUUID());
 
@@ -195,7 +197,7 @@ export const OverviewIdentity = Schema.Struct({
   previews: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
   /**
    * How it reads changes (`MATE_CHANGES_PROTOCOL`): 1 while its zcp lists `change-numbers`, 2 while it
-   * lists `change-repos`. Absent: HQ refuses its change routes `mate_needs_update` and builds and wakes
+   * lists `change-repos`, 3 while it lists `change-next` beside it. Absent: HQ refuses its change routes `mate_needs_update` and builds and wakes
    * none of its previews.
    */
   changes: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),

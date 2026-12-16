@@ -354,6 +354,24 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
+// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | ? MATE_CHANGES_PROTOCOL.next → ? MATE_CHANGES_PROTOCOL.repos
+it("HO-CHANGESNEXT: The Mate reads changes at protocol 3 while its zcp lists change-next beside change-repos, and change-next without change-repos raises nothing; breaks: HQ never names a Mate whose zcp reads its next moves the one to repair its setup change, so a person is asked instead, or names one whose zcp reads only one repository", () => {
+  const protocolOf = (capabilities: ReadonlyArray<string>) =>
+    zcpChangesProtocol({
+      installed: "1.0.0",
+      latest: "1.0.0",
+      contract: 2,
+      updateAvailable: false,
+      checkedAt: "2026-12-10T10:00:00Z",
+      capabilities,
+    });
+  expect({
+    next: protocolOf(["change-numbers", "change-repos", "change-next"]),
+    repos: protocolOf(["change-numbers", "change-repos"]),
+    nextAlone: protocolOf(["change-numbers", "change-next"]),
+  }).toStrictEqual({ next: 3, repos: 2, nextAlone: 1 });
+});
+
 // witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | return MATE_PREVIEWS_PROTOCOL.pools; → return MATE_PREVIEWS_PROTOCOL.wake;
 it("HO51: The overview says the Mate builds previews at protocol 3 while its zcp lists previews, previews-wake and pools-sleep, and at protocol 1 while it lists previews and pools-sleep without previews-wake; breaks: HQ refuses every wake of a Draft's asleep dev copy, or a person is offered a wake of previews no zcp wakes", () => {
   const protocolOf = (capabilities: ReadonlyArray<string>) =>
