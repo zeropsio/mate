@@ -84,7 +84,10 @@ export interface NativeRequest {
 export interface Translator {
   readonly step: (input: BridgeInput) => ReadonlyArray<DriverSignal>;
   readonly dropped: () => ReadonlyArray<DroppedInput>;
-  /** The driver's own id for a turn, once the driver named it: what an interrupt is sent for. */
+  /**
+   * The driver's own id for a turn, once the driver named it: what an interrupt is sent for. A
+   * message the driver took into a running turn has that turn's id.
+   */
   readonly nativeTurn: (turn: TurnHandle) => string | undefined;
   /** An open request's native id and kind; none once it closed: nothing can take an answer. */
   readonly nativeRequest: (key: RequestKey) => NativeRequest | undefined;
@@ -1238,7 +1241,10 @@ export function makeTranslator(options: TranslatorOptions): Translator {
       return out;
     },
     dropped: () => dropped,
-    nativeTurn: (turn) => turns.get(turn)?.native,
+    nativeTurn: (handle) => {
+      const turn = turns.get(handle);
+      return turn?.phase === "joined" ? turns.get(turn.joinedInto!)?.native : turn?.native;
+    },
     itemOfNative: (nativeId) => session?.items.get(nativeId)?.key,
     retained: () => ({
       turns: turns.size,

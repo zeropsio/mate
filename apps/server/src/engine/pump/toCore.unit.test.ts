@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 import { SessionId, type TurnHandle } from "@t3tools/contracts";
 
 import type { ItemKey } from "../bridge/spi3.ts";
-import { translate } from "../bridge/translate.ts";
+import { makeTranslator, translate } from "../bridge/translate.ts";
 import { hostEvent, hostThread } from "../testing/pump/hostHarness.ts";
 import { makeToCore } from "./toCore.ts";
 
@@ -198,6 +198,29 @@ it("PU-TAKENLATE: A message the driver took into a turn that ended before the dr
     "accepted r2 opened",
     "ended r2",
   ]);
+});
+
+// witness: apps/server/src/engine/bridge/translate.ts | return turn?.phase === "joined" ? turns.get(turn.joinedInto!)?.native : turn?.native; → return turn?.native;
+it("PU-JOINEDNATIVE: A message the driver took into a running turn is known by that turn's own id, so its run is found by it and a Stop of it reaches that turn; breaks: a lease the agent takes in the turn a compaction's message joined binds the run filed there before, and a Stop of that message never reaches the driver", () => {
+  const session = SessionId.make("s1");
+  const message = "r2" as TurnHandle;
+  const bridge = makeTranslator({ driver: "claudeAgent", threadId: hostThread });
+  for (const input of [
+    { kind: "start", session, from: "fresh" },
+    { kind: "started" },
+    {
+      kind: "event",
+      event: hostEvent("turn.started", {
+        turnId: "X1",
+        raw: { source: "claude.sdk.message", method: "claude/synthetic-turn-start", payload: {} },
+      }),
+    },
+    { kind: "send", turn: message, mode: "steer" },
+    { kind: "sent", turn: message, nativeTurn: "X1" },
+  ] as const) {
+    bridge.step(input);
+  }
+  expect(bridge.nativeTurn(message)).toBe("X1");
 });
 
 // witness: apps/server/src/engine/pump/toCore.ts | ...(between ? { betweenTurns: true as const } : {}), → ...(openTurns.size === 0 ? { betweenTurns: true as const } : {}),

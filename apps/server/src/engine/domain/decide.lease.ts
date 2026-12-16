@@ -24,11 +24,13 @@ import { activeRun, leaseHoldingId, type ConversationState, type RunRecord } fro
  */
 const acquiringRun = (state: ConversationState, providerTurnId: string | undefined) => {
   if (providerTurnId !== undefined) {
-    return Object.values(state.runs).findLast(
+    // A turn filed under an ended run that a later message went into is that message's run's.
+    const owners = Object.values(state.runs).filter(
       (run) =>
         run.providerTurnId === providerTurnId ||
         (run.filed?.some((f) => f.providerTurnId === providerTurnId) ?? false),
     );
+    return owners.findLast(isLive) ?? owners.at(-1);
   }
   const run = activeRun(state);
   return run !== undefined && isLive(run) ? run : undefined;
