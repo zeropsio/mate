@@ -27,7 +27,6 @@ import { GitDeliveryStatus } from "../GitDeliveryStatus";
 import {
   RELEASE_ASK_PRESS,
   ROLLBACK_ASK_PRESS,
-  cannotTellWhatRuns,
   gitWhereLine,
   type GroupFlowAddress,
   releaseReview,
@@ -70,6 +69,7 @@ import {
   PLACE_STOP,
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
+  UNTOLD_WORDS,
   WORK_CARD_WORDS,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { DeployLogDetails } from "../ZeropsDeployLog";
@@ -93,6 +93,7 @@ import {
   releaseSheetOffers,
   stoppedPressOf,
   releaseStopReason,
+  untoldSaid,
   valuesAdded,
   valuesHoldWords,
   valuesLacking,
@@ -1491,9 +1492,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
               outside={props.outside}
             />
           )}
-          {untold.length === 0 ? null : (
+          {untold.length === 0 || !untoldSaid(outcome.kind) ? null : (
             <Text className="mt-1.5" render={<p />} variant="description">
-              {RELEASE_SHEET_WORDS.takesMain(untold, outcome)}.
+              {UNTOLD_WORDS.release(untold, "this")}.
             </Text>
           )}
         </WhatGoesOut>
@@ -1922,9 +1923,9 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
         side="leaving"
         title={RELEASE_SHEET_WORDS.leaves(outcome, offers.steps)}
       >
-        {untold.length === 0 ? null : (
+        {untold.length === 0 || !untoldSaid(props.outcome.kind) ? null : (
           <Text className="mt-1.5" render={<p />} variant="description">
-            {cannotTellWhatRuns(untold)}.
+            {UNTOLD_WORDS.rollback(untold, tag)}.
           </Text>
         )}
       </RollbackListSection>

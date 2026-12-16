@@ -138,6 +138,24 @@ export const WORK_PLACE_WORDS = {
 } as const;
 
 /**
+ * The production parts no comparison starts from (`releaseReads`' `untold`), as every surface
+ * says them: what production runs there came from outside a release, or the account does not list
+ * it, so its changes cannot be listed. Said with what a release does there, never as nothing
+ * waiting.
+ */
+export const UNTOLD_WORDS = {
+  /** The fact alone, where a press beside it releases (a stop, a health word). */
+  runs: (services: ReadonlyArray<string>) =>
+    `${listWords(services)} ${oneOrMany(services.length, "isn't", "aren't")} on a release yet`,
+  /** Under what a release offered or on its way puts live: it puts `main` there as it is. */
+  release: (services: ReadonlyArray<string>, which: "this" | "the next") =>
+    `${UNTOLD_WORDS.runs(services)}: ${which} release puts main on ${oneOrMany(services.length, "it", "them")}`,
+  /** Under what a roll back offered or on its way takes off: it puts `tag`'s commits there. */
+  rollback: (services: ReadonlyArray<string>, tag: string) =>
+    `${UNTOLD_WORDS.runs(services)}: the roll back puts ${tag}'s on ${oneOrMany(services.length, "it", "them")}`,
+} as const;
+
+/**
  * What a link to the running app opens, in a person's words: a change's own tiles carry no word
  * (its card's lit stop says where it is), everything merged and not live is the next release, and
  * what users have is Live, by its version. The place words above stay where places are managed.

@@ -351,12 +351,7 @@ export {
   type BuildWait,
   type BuildWordsInput,
 } from "./buildWords.ts";
-export {
-  cannotTellWhatRuns,
-  changesCountWords,
-  viewerOwnsMate,
-  type MateWhose,
-} from "./projectAttention.ts";
+export { changesCountWords, viewerOwnsMate, type MateWhose } from "./projectAttention.ts";
 export {
   changeAskLabel,
   changeHandedPrompt,

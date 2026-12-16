@@ -31,7 +31,8 @@ import { deployLogTarget, type DeployLogTarget } from "../hq/deployLog.ts";
 import type { Shown } from "../knowledge/known.ts";
 import type { TierStop } from "@t3tools/shared/hqRelease";
 import { listWords, oneOrMany, countWords } from "@t3tools/shared/listWords";
-import { cannotTellWhatRuns, changesNotLive } from "../projectAttention.ts";
+import { changesNotLive } from "../projectAttention.ts";
+import { UNTOLD_WORDS } from "../phaseWords.ts";
 import { serviceDashboardUrl } from "../gui.ts";
 import type { ZeropsPublicRoute, ZeropsRouteOffer } from "../publicRoutes.ts";
 import { sameCommit } from "../versionName.ts";
@@ -356,7 +357,7 @@ export function stopVerdict(input: {
   if (input.untold.length > 0)
     return {
       tone: "busy",
-      text: `${cannotTellWhatRuns(input.untold)}.`,
+      text: `${UNTOLD_WORDS.runs(input.untold)}.`,
       detail: `Production runs ${label}`,
       verb: releaseVerb,
     };

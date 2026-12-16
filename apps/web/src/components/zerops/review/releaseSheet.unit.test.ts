@@ -20,6 +20,7 @@ import {
   releaseSheetOffers,
   releaseStopReason,
   stoppedPressOf,
+  untoldSaid,
   valuesAdded,
 } from "~/zerops/releaseSheet.logic";
 import { RollbackReviewView } from "./ZeropsReleaseReview.tsx";
@@ -436,4 +437,13 @@ it("RV-STOPPED-PRESS: A stopped release offers its press wherever HQ offers the 
     undefined,
     undefined,
   ]);
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |   outcome === "offered" || outcome === "releasing"; →   outcome !== "released";
+it("RV-UNTOLD-SAID: A sheet says its parts on no release yet while its release is offered or on its way, and never once it went out, was followed, failed or stalled; breaks: a failed or followed release's sheet says it puts main on a part, or that it put main there though it may never have run", () => {
+  expect(
+    (["offered", "releasing", "released", "superseded", "failed", "stalled"] as const).map(
+      untoldSaid,
+    ),
+  ).toEqual([true, true, false, false, false, false]);
 });

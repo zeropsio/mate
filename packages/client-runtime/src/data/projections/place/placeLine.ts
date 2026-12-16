@@ -30,7 +30,8 @@ import { nameUnderApp } from "../../../zerops/groups.ts";
 import type { Shown } from "../../../zerops/knowledge/known.ts";
 import { summarizeEnvironmentServices } from "../../../zerops/environmentSummary.ts";
 import type { ReleaseFailure } from "../../../zerops/releaseFacts.ts";
-import { cannotTellWhatRuns, changesCountWords } from "../../../zerops/projectAttention.ts";
+import { changesCountWords } from "../../../zerops/projectAttention.ts";
+import { UNTOLD_WORDS } from "../../../zerops/phaseWords.ts";
 import {
   unknownSaying,
   type ProjectStatus,
@@ -241,10 +242,10 @@ export function unknownWords(platform: PlatformBlock | undefined): string {
   return platform === undefined ? "unknown" : unknownSaying(platform.object, platform.status);
 }
 
-/** Healthy, unless what a service runs cannot be told: then that, never healthy. */
+/** Healthy, unless a service is on no release yet (`UNTOLD_WORDS`): then that, never healthy. */
 function healthyWord(chip: ProductionChip): string {
   if (chip.untold === undefined) return "healthy";
-  return lowerFirst(cannotTellWhatRuns(chip.untold));
+  return lowerFirst(UNTOLD_WORDS.runs(chip.untold));
 }
 
 /**
