@@ -51,7 +51,7 @@ it("ED-RUNABOUT: A run is known to work on the Draft its message was aimed at, t
 });
 
 // witness: apps/server/src/engine/domain/evolve.ts | : runAbout(state.runs[event.joins]!), → : [],
-it("ED-ABOUTJOINS: A run works on what the run it joins works on, then on what its own messages name, through every run between: a usage resume, a resume of a resume, a restart's continuation, the agent's own turn after a hidden compaction", () => {
+it("ED-ABOUTJOINS: A run works on what the run it joins works on, then on what its own messages name, through every run between: a usage resume, a resume of a resume, a restart's continuation, the agent's own turn after a hidden compaction; the agent's own turn that joins the latest run only because it ran last, with no steer or finished result of it to take up, works on none of its Drafts; breaks: a watcher an aimed run on #6 left wakes the agent while the conversation is idle, and its turn names #7, the Draft the run after it worked on", () => {
   const limited = [...aimedRunning(7), signal({ kind: "usage-limit", resetsAt: T0 + MINUTE })];
   const resumed = [...limited, fired("usage-resume", r(1), T0 + MINUTE)];
   expect(about(play(resumed), 2), "a usage resume").toEqual([7]);
@@ -98,6 +98,28 @@ it("ED-ABOUTJOINS: A run works on what the run it joins works on, then on what i
   expect(about(compacted, 3)).toEqual([7]);
   const free = play([...running, recovered, fired("restart-continuation", r(1), T0)]);
   expect(about(free, 2), "the continuation of a typed message's run").toEqual([]);
+  const watched = play([
+    send("ship #6", { from: aimed(6) }),
+    prepared(1),
+    opened(1, { selfTurns: true, steer: true }),
+    sent(1),
+    signal({
+      kind: "work-upserted",
+      work: "watch",
+      origin: T(1),
+      workKind: "monitor",
+      status: "running",
+      title: "watch the deploy",
+    }),
+    ended(1),
+    send("fix #7", { from: aimed(7) }),
+    prepared(2),
+    sent(2),
+    ended(2),
+    signal({ kind: "turn-started", turn: "w1" as never, origin: "self", providerTurnId: "w1" }),
+  ]);
+  expect(watched.state.runs[r(3)]?.joins, "the watcher wakes the agent").toBe(r(2));
+  expect(about(watched, 3), "only the latest that ran").toEqual([]);
 });
 
 // witness: apps/server/src/engine/domain/evolve.ts |                 body.delivery.state === "refused" && → false &&

@@ -1493,6 +1493,12 @@ export const RunQueued = event("RunQueued", {
   interactionMode: Schema.optionalKey(ProviderInteractionMode),
   /** The language of the person's app when they sent it (`PersonLocale`); absent: not a person's. */
   locale: Schema.optionalKey(PersonLocale),
+  /**
+   * It joins `joins` only as the latest run that ran: the agent's own turn with no steer of that
+   * run's and no finished result of it to take up. It works on none of that run's Drafts
+   * (`RunAbout`). Absent: it goes on with what it joins.
+   */
+  joinsLatest: Schema.optionalKey(Schema.Literal(true)),
 });
 export const RunAdmitted = event("RunAdmitted", { runId: RunId });
 export const RunSending = event("RunSending", {

@@ -100,6 +100,7 @@ export const queueRun = (
     readonly text: string;
     readonly interactionMode?: ProviderInteractionMode;
     readonly locale?: string;
+    readonly joinsLatest?: true;
   },
 ): RunId => {
   const ordinal = b.state.nextRunOrdinal;
@@ -117,6 +118,7 @@ export const queueRun = (
       ? {}
       : { interactionMode: input.interactionMode }),
     ...(input.locale === undefined ? {} : { locale: input.locale }),
+    ...(input.joinsLatest === true ? { joinsLatest: true as const } : {}),
   });
   b.result = { ...b.result, runId: id };
   return id;

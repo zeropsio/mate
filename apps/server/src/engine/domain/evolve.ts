@@ -194,8 +194,11 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         personBody: null,
         aimed: [],
         takenAbout: [],
+        // Only the latest that ran, nothing it is known to go on with: none of its Drafts.
         joinedAbout:
-          event.joins === null || state.runs[event.joins] === undefined
+          event.joins === null ||
+          event.joinsLatest === true ||
+          state.runs[event.joins] === undefined
             ? []
             : runAbout(state.runs[event.joins]!),
         folded: [],

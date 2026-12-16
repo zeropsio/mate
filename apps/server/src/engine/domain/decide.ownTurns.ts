@@ -10,29 +10,36 @@ import { steeredWith } from "./told.ts";
 import type { StepBuilder } from "./decide.step.ts";
 import { withLostWorkNote } from "./decide.lostWork.ts";
 import { endTurnDue, misfit } from "./decide.sessions.ts";
-import { queueRun, markStarted } from "./decide.runs.ts";
+import { isAutoCompaction, queueRun, markStarted } from "./decide.runs.ts";
 import { takenBrief } from "./decide.taskChange.ts";
 
 /**
  * The run a turn the agent opened itself joins, and that run's principal: the steered run when the
  * turn is a steer's own, else the run whose turn started the oldest finished work still due (the
- * result the agent takes up first), else the latest that ran. It joins none when that run was
- * stopped; with no run before it there is nobody to act for.
+ * result the agent takes up first), else the latest that ran. A compaction's goes on with the run
+ * it compacted; any other latest run is only the latest (`latest`): nothing says the turn goes on
+ * with its work, so it takes none of its Drafts. It joins none when that run was stopped; with no
+ * run before it there is nobody to act for.
  */
 export const selfJoins = (
   b: StepBuilder,
   steered: RunId | undefined,
-): { readonly joins: RunId | null; readonly principal: Principal } | undefined => {
+):
+  | { readonly joins: RunId | null; readonly principal: Principal; readonly latest: boolean }
+  | undefined => {
   const named = steered ?? b.state.reportsDue[0];
-  const latest = b.state.endedRuns.at(-1) ?? b.state.latestRunId;
+  const latestId = b.state.endedRuns.at(-1) ?? b.state.latestRunId;
   // A run since forgotten (pruned with the oldest ended runs) gives way to the latest.
-  const joined =
-    (named === undefined ? undefined : b.state.runs[named]) ??
-    (latest === null ? undefined : b.state.runs[latest]);
+  const known = named === undefined ? undefined : b.state.runs[named];
+  const joined = known ?? (latestId === null ? undefined : b.state.runs[latestId]);
   if (joined === undefined || joined.principal.kind === "engine") return undefined;
   // A run the person stopped stays stopped: a turn after it answers on a card of its own.
   const stopped = joined.end?.kind === "stopped";
-  return { joins: stopped ? null : joined.id, principal: joined.principal };
+  return {
+    joins: stopped ? null : joined.id,
+    principal: joined.principal,
+    latest: known === undefined && !isAutoCompaction(joined),
+  };
 };
 
 /** `turn` was filed under the run beside its own turn: its items are the run's, its end is not. */
@@ -131,11 +138,12 @@ export const selfStarted = (
   b: StepBuilder,
   turn: TurnHandle,
   providerTurnId: string | null,
-  joined: { readonly joins: RunId | null; readonly principal: Principal },
+  joined: { readonly joins: RunId | null; readonly principal: Principal; readonly latest: boolean },
   wokenBy: ReadonlyArray<string> | undefined,
   steered: RunId | undefined,
 ) => {
   const run = queueRun(b, {
+    ...(joined.latest && joined.joins !== null ? { joinsLatest: true as const } : {}),
     trigger: () => ({
       kind: "wake",
       cause: "self",

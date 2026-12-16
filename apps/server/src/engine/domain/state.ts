@@ -121,7 +121,10 @@ export interface RunRecord {
    * words fold).
    */
   readonly aimed: ReadonlyArray<AimedMessage>;
-  /** What the run it joins works on (`runAbout`), as it stood when this one was queued. */
+  /**
+   * What the run it joins works on (`runAbout`), as it stood when this one was queued; nothing
+   * when it joins only as the latest that ran (`RunQueued.joinsLatest`).
+   */
   readonly joinedAbout: ReadonlyArray<number>;
   /**
    * What the run whose turn it started in was about, as it stood then: the agent's own turn on
