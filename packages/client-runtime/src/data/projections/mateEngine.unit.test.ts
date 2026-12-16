@@ -360,7 +360,7 @@ it("PJ107: A message queued behind a working run leaves the working run the turn
   expect(engineStopTarget(readsOfState(state), key, run1)).toBe(run1);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |       const storyAt = iso(placedAt(item.runId) ?? personStoryAt({ ...item, delivery }) ?? item.at); →       const storyAt = iso(personStoryAt({ ...item, delivery }) ?? item.at);
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |       const storyAt = iso(place?.at ?? personStoryAt({ ...item, delivery }) ?? item.at); →       const storyAt = iso(personStoryAt({ ...item, delivery }) ?? item.at);
 it("PJ187: A message queued behind a working run draws its run on that run's card until that run ends with an answer; then its run is a card of its own under the answer, and the message heads that card where its turn begins; breaks: the working card stands above a finished answer and its asks, or the message stands above an answer that never read it while its own turn's head stands alone below", () => {
   const run2 = "thread-ada/r/2";
   const first = engineRun("thread-ada", 1);
@@ -412,6 +412,61 @@ it("PJ187: A message queued behind a working run draws its run on that run's car
     ["Add some state tracking too", run2],
   ]);
   expect(thread(answered)?.session?.activeTurnId).toBe(run2);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     if ((lastAgentSeq.get(run.id) ?? 0) > item.seq) continue; →     if ((lastAgentSeq.get(run.id) ?? 0) < item.seq) continue;
+it("PJ-STEERED-PAST: A message steered into a turn that ended before the agent read it stands with the agent's next turn, a line of that turn's card where it began, and alone under the ended card until one begins; one the agent read after it stays in its turn; breaks: the ended card stands under a message it never read, and the turn that answers it stands apart from it", () => {
+  const run2 = "thread-ada/r/2";
+  const T = engineRun("thread-ada", 1).startedAt ?? 0;
+  const ended = T + 10_000;
+  const asked = "Why does the build say 32 vCPUs here?";
+  const items = [
+    personItem(run1, 1, "Rebuild the site", { at: T }),
+    noteItem(run1, 2, "My part is done; checking the build next.", { at: T + 9_000 }),
+    personItem(run1, 3, asked, {
+      at: ended - 700,
+      delivery: { state: "steered", at: ended - 700 },
+    }),
+  ];
+  const first = engineRun("thread-ada", 1, {
+    endedAt: ended,
+    summary: { items: 3, calls: {}, answerItemId: `${run1}/i/2` as never, lastItemSeq: 3 },
+  });
+  const next = engineRun("thread-ada", 2, {
+    trigger: { kind: "wake", cause: "compaction", wakeId: null },
+    joins: run1 as never,
+    queuedAt: ended,
+    admittedAt: ended,
+    startedAt: ended + 1_200,
+    state: "running",
+    end: null,
+    endedAt: null,
+  });
+  const taken = held({
+    runs: [first, next],
+    items: [
+      ...items,
+      noteItem(run2, 1, "Builds run on their own machine.", { seq: 4, at: ended + 2_000 }),
+    ],
+  });
+  const story = (state: AccountState) =>
+    [...(thread(state)?.messages ?? [])]
+      .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
+      .map((message) => [message.text, message.turnId, Date.parse(message.createdAt)]);
+  expect(story(taken)).toEqual([
+    ["Rebuild the site", run1, T],
+    ["My part is done; checking the build next.", run1, T + 9_000],
+    [asked, run2, ended + 1_200],
+    ["Builds run on their own machine.", run2, ended + 2_000],
+  ]);
+  // Nothing began since: it stands alone under the ended card.
+  expect(story(held({ runs: [first], items })).at(-1)).toEqual([asked, null, ended]);
+  // Read: the agent did something after it in that turn.
+  const read = held({
+    runs: [{ ...first, summary: { ...first.summary, items: 4, lastItemSeq: 4 } }],
+    items: [...items, noteItem(run1, 4, "The 32 are the build's.", { at: ended - 100 })],
+  });
+  expect(story(read).find(([text]) => text === asked)).toEqual([asked, run1, ended - 700]);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts |         ? waitsBehind(run) →         ? queuedBehind(runs, run)
@@ -490,7 +545,7 @@ it("PJ-QUEUE-ORDER: Two messages queued behind a working turn keep their order o
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     return at + before; →     return at;
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     return { ...place, at: place.at + before }; →     return place;
 it("PJ-FOLD-ORDER: Two messages queued behind a working turn and folded into one run when it answered stand in the order they were sent, the first first; breaks: both stand at the run's start and the conversation draws the second above the first", () => {
   const T = engineRun("thread-ada", 1).startedAt ?? 0;
   const run2 = "thread-ada/r/2";

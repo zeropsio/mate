@@ -138,6 +138,24 @@ const latestTurnOf = (run: RunRecord, card: RunRecord): OrchestrationLatestTurn 
 /** The message id a person's words go by: the send's own id, so its pending bubble is this row. */
 const personMessageId = (item: Extract<Item, { kind: "person" }>) => drawnItemId(item);
 
+/** What the agent, or a helper of its, does in a run: a message steered before any of it was not read. */
+const AGENT_ITEM: ReadonlySet<Item["kind"]> = new Set([
+  "note",
+  "thought",
+  "call",
+  "work",
+  "request",
+]);
+
+/**
+ * Where a person's message stands when not where it was sent, and — for one steered into a run
+ * that ended before it was read — the run whose turn read it (`null`: none begun yet).
+ */
+interface MessagePlace {
+  readonly at: number;
+  readonly runId?: string | null;
+}
+
 /**
  * The card an item draws on: its run's, or — for a run that continues another (`joins`) — the
  * card of the run it continues, which they share while nothing on it has answered (`cardsOf`).
@@ -282,7 +300,7 @@ function messageOf(
     itemId: string,
   ) => { readonly to: MateMessageFrom; readonly followUp: boolean } | undefined = () => undefined,
   runStartedAt: (runId: string) => number | null = () => null,
-  placedAt: (runId: string | null) => number | null = () => null,
+  placed: (item: Extract<Item, { kind: "person" }>) => MessagePlace | null = () => null,
 ): EngineMessage | null {
   const base = {
     turnId: cardOf(item.runId) as OrchestrationMessage["turnId"],
@@ -306,13 +324,22 @@ function messageOf(
           : item.delivery;
       // Queued behind a card that answered without it, it heads its own turn under that answer;
       // still waiting behind a run begun since it was sent, it stands under that run's head.
-      const storyAt = iso(placedAt(item.runId) ?? personStoryAt({ ...item, delivery }) ?? item.at);
+      // Steered into a run that ended before reading it, it goes with the turn that read it.
+      const place = placed(item);
+      const storyAt = iso(place?.at ?? personStoryAt({ ...item, delivery }) ?? item.at);
       return {
         ...base,
         createdAt: storyAt,
         updatedAt: storyAt,
         // A message whose run ended before it began names no run, as a V1 message no run took.
         ...(neverStarted(item.runId) ? { turnId: null } : {}),
+        ...(place?.runId === undefined
+          ? {}
+          : {
+              turnId: (place.runId === null
+                ? null
+                : cardOf(place.runId)) as EngineMessage["turnId"],
+            }),
         // Queued while its run waits in the engine's queue, behind another run or a usage
         // limit: once admitted, the run is the Mate taking it up (its snapshot, its session).
         ...(delivery.state === "queued" && item.runId !== null && queued(item.runId)
@@ -1245,13 +1272,38 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   // up first): it stands after every turn that began, a line of that run's card, and never moves up
   // the conversation as the queue ahead of it drains. A task's brief is a turn of its own where its
   // run took it (`personStoryAt`).
+  const items = valuesOf(read, "mateEngineItem", "engineItemsIn", conversationKey);
   const briefRuns = new Set(
-    valuesOf(read, "mateEngineItem", "engineItemsIn", conversationKey).flatMap((item) =>
+    items.flatMap((item) =>
       item.kind === "person" && item.runId !== null && isBrief(item.from)
         ? [item.runId as string]
         : [],
     ),
   );
+  // A message steered into a run whose turn ended before the agent read it (nothing of the
+  // agent's came after it in that run) is read by the agent's next turn: Claude takes it into the
+  // next turn it runs, whatever that turn is (the engine's `/compact` 0.7 s later, production).
+  // It stands with that turn, a line of its card where it began; with none begun yet, alone under
+  // the ended card. An ended card never stands under a message it never read.
+  const lastAgentSeq = new Map<string, number>();
+  for (const item of items)
+    if (item.runId !== null && AGENT_ITEM.has(item.kind) && item.by.kind !== "person")
+      lastAgentSeq.set(item.runId, Math.max(item.seq, lastAgentSeq.get(item.runId) ?? 0));
+  const steeredPast = new Map<string, MessagePlace>();
+  for (const item of items) {
+    if (item.kind !== "person" || item.delivery.state !== "steered" || item.runId === null)
+      continue;
+    const run = byId.get(item.runId);
+    if (run?.state !== "ended" || run.endedAt === null) continue;
+    if ((lastAgentSeq.get(run.id) ?? 0) > item.seq) continue;
+    const taker = runs.find((later) => later.ordinal > run.ordinal && later.startedAt !== null);
+    steeredPast.set(
+      item.id,
+      taker === undefined
+        ? { at: run.endedAt, runId: null }
+        : { at: taker.startedAt ?? run.endedAt, runId: taker.id },
+    );
+  }
   const roots = new Map<string, RunRecord>();
   /**
    * Where a queued message stands, by its run, where that is not where it was sent: where its own
@@ -1317,6 +1369,16 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     const turnRun = turnRunOf(runId);
     return turnRun === null ? null : (placed.get(turnRun) ?? null);
   };
+  /**
+   * Where a person's message stands, where that is not where it was sent: a steered one its run
+   * ended past (`steeredPast`), with the run whose turn read it; else a queued one (`placedAt`).
+   */
+  const messagePlace = (item: Extract<Item, { kind: "person" }>): MessagePlace | null => {
+    const steered = steeredPast.get(item.id);
+    if (steered !== undefined) return steered;
+    const at = placedAt(item.runId);
+    return at === null ? null : { at };
+  };
   // The turn is the live run; a queued run is a message waiting its turn (behind a working run, or
   // held by a usage-limit pause), never the work Stop ends.
   const activeRun = header?.activeRunId == null ? null : (byId.get(header.activeRunId) ?? null);
@@ -1352,7 +1414,7 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     runs,
     rootOf,
     cardOf,
-    placedAt,
+    messagePlace,
     turnRunOf,
     latest,
     turn: compacting ? { ...turn, status: "ready" as const } : turn,
@@ -1469,7 +1531,7 @@ export function engineThreadOf(
   if (conversation.kind !== "known") return null;
   const { header } = conversation.value;
   const conversationKey = engineConversationId(key);
-  const { runs, rootOf, cardOf, placedAt, turnRunOf, latest, turn, withdrawn } = cardsOf(
+  const { runs, rootOf, cardOf, messagePlace, turnRunOf, latest, turn, withdrawn } = cardsOf(
     read,
     conversationKey,
     header,
@@ -1529,12 +1591,12 @@ export function engineThreadOf(
   // at work) keep the order they were sent in: each a millisecond after the one sent before it.
   // Items come in their order (`seq`).
   const sentBefore = new Map<number, number>();
-  const placedInOrder = (runId: string | null): number | null => {
-    const at = placedAt(runId);
-    if (at === null) return null;
-    const before = sentBefore.get(at) ?? 0;
-    sentBefore.set(at, before + 1);
-    return at + before;
+  const placedInOrder = (item: Extract<Item, { kind: "person" }>): MessagePlace | null => {
+    const place = messagePlace(item);
+    if (place === null) return null;
+    const before = sentBefore.get(place.at) ?? 0;
+    sentBefore.set(place.at, before + 1);
+    return { ...place, at: place.at + before };
   };
   // A try the limit refused again says nothing new: the card keeps the limit's first words.
   const refusedTries = new Set(runs.filter(refusedUsageTry).map((run) => run.id as string));
