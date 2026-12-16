@@ -1,7 +1,8 @@
 /**
  * The New project page's *Project access*: its name and who can open it in one line
  * (`draftSummary`), *Add people to this project*, which opens the *Add people* card in place, then
- * everyone the project will reach, one person a row with their level and a ··· to change it.
+ * everyone the project will reach, those whose access can be changed first, one person a row with
+ * their level and a ··· to change it.
  *
  * A pure view like `ProjectAccessChips`: the draft (`ProjectAccessDraft`) keeps every choice.
  */
@@ -53,6 +54,20 @@ export function NewProjectAccess({
   readonly onAdd: (picks: ReadonlyArray<AccessPick>) => void;
 }) {
   const [adding, setAdding] = useState(false);
+  // Whose access can be changed here stands first, over those whose role gives it to them.
+  const ordered = useMemo<ProjectPeopleView>(
+    () =>
+      view.kind === "people"
+        ? {
+            ...view,
+            people: [
+              ...view.people.filter(({ change }) => change !== null),
+              ...view.people.filter(({ change }) => change === null),
+            ],
+          }
+        : view,
+    [view],
+  );
   const candidates = view.kind === "people" && view.invite ? view.candidates : [];
   return (
     <section
@@ -98,7 +113,7 @@ export function NewProjectAccess({
             {addLabel}
           </Button>
         )}
-        <ProjectAccessChips heading={false} label={label} onChoose={onChoose} rows view={view} />
+        <ProjectAccessChips heading={false} label={label} onChoose={onChoose} rows view={ordered} />
       </div>
     </section>
   );
