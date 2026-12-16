@@ -9,8 +9,11 @@ import { setupFailedNotice } from "~/components/chat/conversationNotices";
 import type { MateMessageRow } from "~/components/zerops/MateMessageRow";
 import type { TimelineEntry } from "~/session-logic";
 import {
+  callItem,
+  engineRow,
   engineRun,
   engineRunCardsOfRecords,
+  engineShellThreadOfRecords,
   engineThreadOfRecords,
   noteItem,
   personItem,
@@ -534,6 +537,82 @@ export function wokenByTask(live: boolean) {
       ...fixture.props,
       isWorking: live,
       activeTurnStartedAt: live ? new Date(s(120)).toISOString() : null,
+      givenRunCards: engineRunCardsOfRecords(key, records),
+    },
+  };
+}
+
+/**
+ * A run Claude's weekly limit cut mid-work, then the person's Continue (on Claude again, or on
+ * Codex, `onAnother`): the engine's usage resume joins the cut run and is taking up its session,
+ * the menu row naming it on. The view reads the thread the row lays over the records, as a Mate's
+ * conversation does.
+ */
+export function continuedAfterLimit(onAnother: boolean) {
+  const conversationId = "design-limit-continue";
+  const key = { environmentId, conversationId } as never;
+  const r = (n: number) => `${conversationId}/r/${n}`;
+  const s = (sec: number) => Date.parse(minutesAgo(3)) + sec * 1000;
+  const records = {
+    runs: [
+      engineRun(conversationId, 1, {
+        agent: { driver: "claudeAgent", switched: false },
+        queuedAt: s(0),
+        admittedAt: s(0),
+        startedAt: s(0),
+        endedAt: s(40),
+        end: { kind: "usage-limit", resetsAt: s(86_400), driver: "claudeAgent", window: "7-day" },
+        summary: { items: 3, calls: {}, answerItemId: null, lastItemSeq: 3 },
+      } as never),
+      engineRun(conversationId, 2, {
+        agent: { driver: onAnother ? "codex" : "claudeAgent", switched: onAnother },
+        trigger: { kind: "wake", cause: "usage-resume", wakeId: null },
+        joins: r(1),
+        state: "sending",
+        queuedAt: s(160),
+        admittedAt: s(160),
+        startedAt: null,
+        endedAt: null,
+        end: null,
+        summary: { items: 0, calls: {}, answerItemId: null, lastItemSeq: null },
+      } as never),
+    ],
+    items: [
+      {
+        ...personItem(r(1), 1, "Add a status page with the uptime and the last deploy."),
+        at: s(0),
+      },
+      {
+        ...callItem(r(1), 2, { words: "Read src/server/router.ts", endedAt: s(9) } as never),
+        at: s(8),
+      },
+      {
+        ...noteItem(r(1), 3, "You've hit your weekly limit · resets Dec 16, 2am (UTC)"),
+        at: s(40),
+      },
+    ],
+    row: engineRow(environmentId, conversationId, {
+      state: { kind: "working", since: s(160), waitsOnHelpers: false },
+      activeRunId: r(2) as never,
+      latestRun: { id: r(2) as never, end: null, endedAt: null, turnState: "running" },
+    }),
+  } satisfies EngineRecords & { readonly row: unknown };
+  const thread = engineThreadOfRecords(key, records);
+  const v1 = { id: conversationId, projectId: "wren", session: null, latestTurn: null };
+  const shell = engineShellThreadOfRecords(key, records, v1 as never);
+  const fixture = timelineFixture(
+    thread === null ? [] : engineFixtureTimeline(thread as never),
+    names,
+  );
+  return {
+    ...fixture,
+    props: {
+      ...fixture.props,
+      routeThreadKey: conversationId,
+      isWorking: true,
+      activeTurnStartedAt: new Date(s(0)).toISOString(),
+      latestTurn: shell?.latestTurn ?? null,
+      runningTurnId: shell?.session?.activeTurnId ?? null,
       givenRunCards: engineRunCardsOfRecords(key, records),
     },
   };

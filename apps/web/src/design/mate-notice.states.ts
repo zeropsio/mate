@@ -17,5 +17,10 @@ export default {
     { id: "N-woke-ended", label: "A run the checks notice woke, ended" },
     { id: "N-woke-task-working", label: "A run its own background command woke, still working" },
     { id: "N-woke-task-ended", label: "A run its own background command woke, ended" },
+    { id: "N-limit-continued", label: "Continue on a usage limit, its resume starting" },
+    {
+      id: "N-limit-continued-on-another",
+      label: "Continue on another agent after a usage limit, its resume starting",
+    },
   ],
 } as const;

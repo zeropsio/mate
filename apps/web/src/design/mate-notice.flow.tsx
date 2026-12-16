@@ -2,6 +2,7 @@ import { MessagesTimeline } from "~/components/chat/MessagesTimeline";
 import {
   checkNotices,
   commentedNotice,
+  continuedAfterLimit,
   droppedRepair,
   failedSetup,
   mergedRepair,
@@ -33,5 +34,7 @@ export default defineFlow(states, {
     "N-woke-ended": wokenByNotice(false),
     "N-woke-task-working": wokenByTask(true),
     "N-woke-task-ended": wokenByTask(false),
+    "N-limit-continued": continuedAfterLimit(false),
+    "N-limit-continued-on-another": continuedAfterLimit(true),
   },
 });
