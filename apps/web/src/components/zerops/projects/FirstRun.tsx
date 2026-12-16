@@ -2,14 +2,13 @@
  * An account's first run: the page beside the menu while the account holds nothing yet.
  *
  * One who may start a project meets its first Mate by name, then names the project
- * (`NewProjectStage`). The New project form is the page itself (`useNewProjectAnswer`,
- * `useNewProjectForm`), and Create lands on the first Mate's own page.
+ * (`NewProjectStage`). The New project form is the page itself (`useNewProjectAnswer`), and Create lands on the first Mate's own page.
  *
  * One who may not start a project is told why the page is empty, under a face that waits.
  */
 import { recordedMateFace, type ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import { PlusIcon } from "lucide-react";
-import { useId, useRef, type ReactNode, type RefObject } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
@@ -19,12 +18,7 @@ import { useNewProjectDoor } from "~/zerops/addMateDoor";
 import { MateFacePreview } from "../MateFacePicker";
 import { NoMateProjects, useNoMateProjects } from "../NoMateProjects";
 import { useNewProjectAnswer } from "../ZeropsNewProjectHost";
-import { NewProjectStage, type NewProjectStep } from "../NewProjectStage";
-import {
-  useNewProjectForm,
-  type NewProjectForm,
-  type NewProjectFormInput,
-} from "../ZeropsNewProjectForm";
+import { NewProjectStage, type NewProjectStageStep } from "../NewProjectStage";
 import { firstRunWords } from "./firstRun.logic";
 
 /** Who waits with a person who may not start a project: nobody yet, in the unread face. */
@@ -38,7 +32,7 @@ export function FirstRunScreen({ reachesEveryProject }: { readonly reachesEveryP
     <FirstRunStart noMate={noMate} reachesEveryProject={reachesEveryProject} />
   ) : (
     <FirstRunView
-      form={undefined}
+      input={undefined}
       newProjectWhy={newProject.kind === "off" ? newProject.why : undefined}
       noMate={noMate}
       reachesEveryProject={reachesEveryProject}
@@ -57,74 +51,37 @@ function FirstRunStart({
   // The organization is chosen before a first run is: its read back is never awaited here.
   if (answer.kind !== "form") return null;
   return (
-    <FirstRunFormView
-      input={answer.form}
-      noMate={noMate}
-      reachesEveryProject={reachesEveryProject}
-    />
+    <FirstRunView input={answer.form} noMate={noMate} reachesEveryProject={reachesEveryProject} />
   );
 }
 
-/** The screen with its form, from the form's input: what the app and the design harness draw. */
-export function FirstRunFormView({
-  input,
-  opensAt,
-  noMate,
-  reachesEveryProject,
-}: {
-  readonly input: NewProjectFormInput;
-  readonly opensAt?: NewProjectStep | "edit";
-  readonly noMate?: ReactNode;
-  readonly reachesEveryProject: boolean;
-}) {
-  const nameField = useRef<HTMLInputElement>(null);
-  const form = useNewProjectForm(input, nameField);
-  return (
-    <FirstRunView
-      form={form}
-      nameField={nameField}
-      noMate={noMate}
-      opensAt={opensAt}
-      reachesEveryProject={reachesEveryProject}
-    />
-  );
-}
-
+/** The screen, from the form's input: what the app and the design harness draw. */
 export function FirstRunView({
-  form,
-  nameField,
+  input,
   opensAt = "meet",
   newProjectWhy,
   noMate,
   reachesEveryProject,
 }: {
-  /** The New project form, where the viewer's role starts projects. */
-  readonly form: NewProjectForm | undefined;
-  /** Its project's name field. */
-  readonly nameField?: RefObject<HTMLInputElement | null> | undefined;
+  /** What the New project form asks of, where the viewer's role starts projects. */
+  readonly input: ComponentProps<typeof NewProjectStage>["input"] | undefined;
   /** Where it opens; the design harness opens it further in. */
-  readonly opensAt?: NewProjectStep | "edit" | undefined;
+  readonly opensAt?: NewProjectStageStep | "edit" | undefined;
   readonly newProjectWhy?: string | undefined;
   /** The projects HQ holds with no Mate, in one line (`NoMateProjects`). */
   readonly noMate?: ReactNode;
   readonly reachesEveryProject: boolean;
 }) {
   const newProjectWhyId = useId();
-  const words = firstRunWords({ create: form !== undefined, reachesEveryProject });
+  const words = firstRunWords({ create: input !== undefined, reachesEveryProject });
   return (
     <section
       className="@container/first-run relative isolate flex min-h-0 min-w-0 flex-auto flex-col scrollbar-gutter-both overflow-y-auto bg-background"
       data-first-run={words.kind}
       data-zerops-surface="first-run"
     >
-      {words.kind === "start" && form !== undefined && nameField !== undefined ? (
-        <NewProjectStage
-          form={form}
-          nameField={nameField}
-          noMate={noMate}
-          note={words.note}
-          opensAt={opensAt}
-        />
+      {words.kind === "start" && input !== undefined ? (
+        <NewProjectStage input={input} noMate={noMate} note={words.note} opensAt={opensAt} />
       ) : words.kind === "wait" ? (
         <EmptyState
           action={

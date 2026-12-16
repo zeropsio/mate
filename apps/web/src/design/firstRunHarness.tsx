@@ -42,7 +42,7 @@ import {
   SidebarProvider,
 } from "~/components/ui/sidebar";
 import { NoMateProjects } from "~/components/zerops/NoMateProjects";
-import { FirstRunFormView, FirstRunView } from "~/components/zerops/projects/FirstRun";
+import { FirstRunView } from "~/components/zerops/projects/FirstRun";
 import { SidebarFirstRunHint } from "~/components/zerops/SidebarFirstRunHint";
 import { SidebarZeropsAccount } from "~/components/zerops/SidebarZeropsAccount";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
@@ -152,7 +152,7 @@ function Harness() {
             <HarnessPressPage birthId={landed} />
           </main>
         ) : CREATES ? (
-          <FirstRunFormView
+          <FirstRunView
             input={{
               access: (onChange, _mate, folded = false) => (
                 <HarnessAccess folded={folded} onChange={onChange} />
@@ -188,7 +188,7 @@ function Harness() {
           />
         ) : (
           <FirstRunView
-            form={undefined}
+            input={undefined}
             newProjectWhy={NEW_PROJECT_WHY}
             noMate={NO_MATE}
             reachesEveryProject={REACHES_EVERY_PROJECT}

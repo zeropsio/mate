@@ -4,7 +4,7 @@
  * an account's first run meets the Mate before it (`FirstRunView`).
  */
 import { DicesIcon, PencilIcon, XIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
@@ -21,32 +21,35 @@ import {
   NewProjectSetupLines,
   useNewMateShuffle,
   useNewProjectForm,
-  type NewProjectForm,
   type NewProjectFormInput,
 } from "./ZeropsNewProjectForm";
+
+interface NewProjectStageProps {
+  readonly input: NewProjectFormInput;
+  readonly noMate?: ReactNode;
+  readonly note?: string | undefined;
+  readonly opensAt: NewProjectStageStep | "edit";
+  /** Leaves the project's step; without it, back to meeting the Mate. */
+  readonly onClose?: () => void;
+}
 
 /** The page a press of *New project* opens. */
 export function ZeropsNewProjectPage({
   input,
   onClose,
-}: {
-  readonly input: NewProjectFormInput;
-  readonly onClose: () => void;
-}) {
-  const nameField = useRef<HTMLInputElement>(null);
-  const form = useNewProjectForm(input, nameField);
+}: Required<Pick<NewProjectStageProps, "input" | "onClose">>) {
   return (
     <section
       className="relative flex h-full min-h-0 min-w-0 flex-col scrollbar-gutter-both overflow-y-auto bg-background"
       data-zerops-surface="new-project"
     >
-      <NewProjectStage form={form} nameField={nameField} onClose={onClose} opensAt="project" />
+      <NewProjectStage input={input} onClose={onClose} opensAt="project" />
     </section>
   );
 }
 
 /** Where it stands: meeting the Mate (a first run), or naming the project it starts with. */
-export type NewProjectStep = "meet" | "project";
+export type NewProjectStageStep = "meet" | "project";
 
 /**
  * The first Mate, then the project, one centred column to the design's measures (the owner,
@@ -55,23 +58,10 @@ export type NewProjectStep = "meet" | "project";
  * colours and shapes as a ring around the face, the die at the ring's foot, the name, and *Save
  * changes* or *Cancel*, which puts the Mate back as it was.
  */
-export function NewProjectStage({
-  form,
-  nameField,
-  noMate,
-  note,
-  opensAt,
-  onClose,
-}: {
-  readonly form: NewProjectForm;
-  readonly nameField: RefObject<HTMLInputElement | null>;
-  readonly noMate?: ReactNode;
-  readonly note?: string | undefined;
-  readonly opensAt: NewProjectStep | "edit";
-  /** Leaves the project's step; without it, back to meeting the Mate. */
-  readonly onClose?: () => void;
-}) {
-  const [step, setStep] = useState<NewProjectStep>(opensAt === "project" ? "project" : "meet");
+export function NewProjectStage({ input, noMate, note, opensAt, onClose }: NewProjectStageProps) {
+  const nameField = useRef<HTMLInputElement>(null);
+  const form = useNewProjectForm(input, nameField);
+  const [step, setStep] = useState<NewProjectStageStep>(opensAt === "project" ? "project" : "meet");
   // While the Mate is edited: what puts it back as it was.
   const [putBack, setPutBack] = useState<(() => void) | null>(() =>
     opensAt === "edit" ? form.holdMate() : null,

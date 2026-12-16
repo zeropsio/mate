@@ -100,7 +100,7 @@ import {
   type MateSetupRetryState,
   type MateStandUpPhase,
 } from "~/zerops/mateStandUp";
-import { login, TERMINAL, useFixtureSignIn, type Logins } from "./signInFixtures";
+import { login, TERMINAL, useFixtureSignIn, type Logins } from "./pressPage";
 import "../index.css";
 import { harnessAppearance, harnessFramed } from "./harnessPage";
 
@@ -1412,7 +1412,7 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
       signInStanding={
         signingIn
           ? {
-              kind: "needs-sign-in",
+              kind: Object.keys(state.logins ?? {}).length > 0 ? "signing-in" : "needs-sign-in",
               canSignIn: state.watchedFrom === undefined,
               waitsOnViewer: state.watchedFrom === undefined,
               need: "first-sign-in",

@@ -10,11 +10,11 @@ import { comingSentenceOf } from "~/zerops/mateNoticeVoice";
  *
  * Once the platform takes its project the page hands over to the Mate's own view, as the app's
  * route does (`/mate/$projectId`). `?fail=created` refuses the first *Create* before the take, on
- * `/mate/new`, where *Try again* goes through. Fixtures only: nothing here ships, and no
+ * `/mate/new`, where *Try again* goes through; `?fail=sign-in` lets a Codex sign-in expire. Fixtures only: nothing here ships, and no
  * route imports this module.
  */
 import type { ZeropsMateFace } from "@t3tools/client-runtime/zerops";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 
 import { ComingBelow, type ArrivalProgress } from "~/components/zerops/ZeropsMateComingPage";
@@ -22,9 +22,10 @@ import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";
 import { openAccountLifetime } from "~/zerops/accountLifetime";
 import { creationSubsteps, newProjectComing, type NewProjectBirth } from "~/zerops/newProjectBirth";
 import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
-import { ZeropsAgentId } from "@t3tools/contracts";
+import { AGENT_SIGN_IN_CARDS } from "@t3tools/client-runtime/zerops/agentSignIn";
+import { ZeropsAgentId, type ZeropsAgentLoginState } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { AgentSignInView } from "~/components/zerops/ZeropsAgentSignIn";
-import { TERMINAL, useFixtureSignIn } from "./signInFixtures";
 
 openAccountLifetime("harness-person");
 
@@ -181,7 +182,12 @@ const mateOf = (birth: NewProjectBirth) => ({
 /** How long the harness's Mate takes to come up; a state further on opens there at once. */
 const COMING_MS = STEP === null ? 8_000 : 0;
 
-const SIGN_IN_NEEDED = { kind: "nobody", canSignIn: true } as unknown as MateSignInStanding;
+const SIGN_IN_NEEDED: MateSignInStanding = {
+  kind: "needs-sign-in",
+  canSignIn: true,
+  waitsOnViewer: true,
+  need: "first-sign-in",
+};
 
 /**
  * The Mate's own view after the hand-over (`/mate/$projectId`), composed as `ZeropsMateComingPage`
@@ -236,7 +242,11 @@ function HarnessSignIn({
   readonly mateName: string;
   readonly onSignedIn: () => void;
 }) {
-  const { logins, onStart, onSubmitCode, onCancel } = useFixtureSignIn({}, onSignedIn, false);
+  const { logins, onStart, onSubmitCode, onCancel } = useFixtureSignIn(
+    {},
+    onSignedIn,
+    FAIL === "sign-in",
+  );
   return (
     <AgentSignInView
       agents={(["claude-code", "codex", "grok", "antigravity"] as const).map((agentId) => ({
@@ -251,4 +261,118 @@ function HarnessSignIn({
       terminal={(agentId) => <pre className="h-full overflow-auto p-3">{TERMINAL[agentId]}</pre>}
     />
   );
+}
+
+// The sign-in as the harnesses' Mates answer it, the arrival's harness among them.
+
+/** How long a login takes to print its page's address: `?pageMs=`, else as a Mate takes, ~3 s. */
+const PAGE_MS = Number(params.get("pageMs") ?? 3000);
+
+const CLAUDE_URL = "https://claude.example/oauth/authorize?code=true";
+const OPENAI_URL = "https://openai.example/codex/device";
+const DEVICE_CODE = "K7QF-2M9D";
+const GOOGLE_URL = "https://google.example/o/oauth2/auth?response_type=code";
+const GROK_BUILD_URL = "https://cursor.example/api/auth/login?redirect_uri=%2FloginDeepControl";
+
+/** What each agent's login has printed once its page is ready. */
+const PRINTED: Record<ZeropsAgentId, Partial<ZeropsAgentLoginState>> = {
+  "claude-code": { url: CLAUDE_URL },
+  codex: { url: OPENAI_URL, code: DEVICE_CODE },
+  antigravity: { url: GOOGLE_URL },
+  grok: { url: GROK_BUILD_URL },
+};
+
+export type Logins = Partial<Record<ZeropsAgentId, ZeropsAgentLoginState>>;
+
+export const login = (
+  agentId: ZeropsAgentId,
+  phase: ZeropsAgentLoginState["phase"],
+  extra: Partial<ZeropsAgentLoginState> = {},
+): ZeropsAgentLoginState => ({
+  phase,
+  ...(phase === "starting"
+    ? {}
+    : { terminal: { threadId: `agent-login:${agentId}`, terminalId: "sign-in" } }),
+  startedAt: DateTime.makeUnsafe(Date.now() - 20_000),
+  ...(phase === "starting" || phase === "menu" ? {} : PRINTED[agentId]),
+  ...extra,
+});
+
+export const TERMINAL: Record<ZeropsAgentId, string> = {
+  "claude-code": `$ claude /login\nBrowser didn't open? Use the url below to sign in\n${CLAUDE_URL}&state=…\nPaste code here if prompted >`,
+  codex: `$ codex login --device-auth\nOpen this link in your browser and sign in to your account\n${OPENAI_URL}\nThen enter this one-time code: ${DEVICE_CODE}\nWaiting for you to finish…`,
+  antigravity: `$ agy acp --login\nOpen this link in a browser to log in with Google:\n  ${GOOGLE_URL}\nThen paste the authorization code, or the full URL of the page you land on, and press Enter:`,
+  grok: `$ grok login --device-auth\nOpen this URL in a browser to sign in:\n\n  ${GROK_BUILD_URL}\n\nWaiting for the sign-in to finish...`,
+};
+
+/** An attempt's own start, carried to its next phase. */
+const startedOf = (attempt: ZeropsAgentLoginState | undefined) =>
+  attempt === undefined ? {} : { startedAt: attempt.startedAt };
+
+/** The sign-in as a Mate answers it: a login's page ready in `PAGE_MS`, a pasted code in 1.2 s. */
+export function useFixtureSignIn(initial: Logins, onSignedIn: () => void, fail: boolean) {
+  const [logins, setLogins] = useState<Logins>(initial);
+  // Mounted, rather than timers cleared on unmount: development mounts twice, and a dialog starts
+  // its login once, on the first mount, whose timers a clearing unmount would drop for good.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const later = (ms: number, run: () => void) => {
+    window.setTimeout(() => {
+      if (mounted.current) run();
+    }, ms);
+  };
+  const onStart = useCallback(
+    (agentId: ZeropsAgentId) => {
+      const startedAt = DateTime.makeUnsafe(Date.now());
+      setLogins((current) => ({
+        ...current,
+        [agentId]: login(agentId, "starting", { startedAt }),
+      }));
+      later(PAGE_MS, () =>
+        setLogins((current) => ({
+          ...current,
+          [agentId]: login(agentId, "awaiting-browser", { startedAt }),
+        })),
+      );
+      // A code to confirm or an approval finishes by itself, on the provider's page.
+      if (AGENT_SIGN_IN_CARDS[agentId].flow !== "paste") {
+        later(PAGE_MS + (fail ? 1600 : 3000), () =>
+          setLogins((current) => ({
+            ...current,
+            [agentId]: fail
+              ? login(agentId, "failed", { startedAt, message: "the one-time code expired" })
+              : login(agentId, "succeeded", { startedAt }),
+          })),
+        );
+        if (!fail) later(PAGE_MS + 3600, onSignedIn);
+      }
+    },
+    [fail, onSignedIn],
+  );
+  const onSubmitCode = useCallback(
+    async (agentId: ZeropsAgentId) => {
+      setLogins((current) => ({
+        ...current,
+        [agentId]: login(agentId, "verifying-code", startedOf(current[agentId])),
+      }));
+      later(1200, () => {
+        setLogins((current) => ({
+          ...current,
+          [agentId]: login(agentId, "succeeded", startedOf(current[agentId])),
+        }));
+        later(500, onSignedIn);
+      });
+      return true;
+    },
+    [onSignedIn],
+  );
+  const onCancel = useCallback((agentId: ZeropsAgentId) => {
+    setLogins((current) => ({ ...current, [agentId]: undefined }));
+  }, []);
+  return { logins, onStart, onSubmitCode, onCancel };
 }

@@ -428,8 +428,14 @@ export function MateEmptyStateView({
                   }),
           };
   const [readyPressed, pressOn] = useMateReadyStep(mate.name);
-  // It just came up, and its person has yet to press on to its sign-in.
-  const ready = kind === "sign-in" && signIn !== null && !readyPressed;
+  // It just came up, and its person has yet to press on to its first sign-in: never one under way,
+  // nor a Mate whose sign-in lapsed.
+  const ready =
+    kind === "sign-in" &&
+    signIn !== null &&
+    signInStanding?.kind === "needs-sign-in" &&
+    signInStanding.need === "first-sign-in" &&
+    !readyPressed;
   const slot = ready
     ? {
         id: "ready",
@@ -470,7 +476,7 @@ export function MateEmptyStateView({
       pressed={pressed}
       restarting={coming?.restarting === true}
       restartLines={coming?.restartLines}
-      sentence={sentence}
+      sentence={ready ? "" : sentence}
       severity={coming?.severity}
       slot={slot}
       state={
@@ -497,7 +503,6 @@ function ComingProgress({
   readonly note: string;
   readonly slot: ReactNode;
 }) {
-  const [opened] = useState(() => Date.now());
   return (
     <div className="mt-11 flex w-full max-w-110 flex-col gap-4" data-mate-coming-progress="">
       <Progress
@@ -505,7 +510,8 @@ function ComingProgress({
         label={`Preparing ${name}`}
         look="page"
         paceMs={COMING_PACE_MS}
-        startedAtMs={since ?? opened}
+        meter={since !== undefined}
+        startedAtMs={since ?? null}
         steps={[`Preparing ${name}'s tools & services…`]}
       />
       <p className="m-0 text-center text-caption leading-4.25 text-muted-foreground">

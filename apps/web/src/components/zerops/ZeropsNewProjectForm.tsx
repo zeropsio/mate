@@ -19,7 +19,7 @@ import {
   Settings2Icon,
   ZapIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { cn } from "~/lib/utils";
@@ -45,6 +45,7 @@ import {
 } from "./ZeropsEnvironmentCreationDialog.logic";
 import { newProjectButton, regionPlace } from "./ZeropsNewProjectForm.logic";
 import { Text } from "~/components/ui/text";
+import { Card } from "~/components/ui/card";
 
 /** What the form hands over: the project's name, its first Mate's, and the Mate's face. */
 export interface NewProjectChoice {
@@ -407,10 +408,16 @@ export function NewProjectLocation({
           );
         })}
       </RadioGroup>
-      <p className="m-0 mt-2 flex items-center justify-center gap-2 rounded-control bg-foreground/4 px-3 py-2 text-body text-muted-foreground">
-        <InfoIcon aria-hidden className="size-4 shrink-0" />
-        Selected region can't be changed later.
-      </p>
+      <Card className="mt-2" size="sm" variant="inset">
+        <Text
+          className="m-0 flex items-center justify-center gap-2"
+          render={<p />}
+          variant="description"
+        >
+          <InfoIcon aria-hidden className="size-4 shrink-0" />
+          Selected region can't be changed later.
+        </Text>
+      </Card>
     </div>
   );
 }

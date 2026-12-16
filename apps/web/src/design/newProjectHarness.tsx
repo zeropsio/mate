@@ -158,7 +158,7 @@ function Harness() {
     <div className="min-h-screen bg-background text-foreground">
       <SidebarProvider className="flex">
         <aside
-          className="h-screen shrink-0 border-e border-border bg-sidebar"
+          className="h-screen shrink-0 max-md:hidden border-e border-border bg-sidebar"
           data-sidebar="sidebar"
           style={{ width: MENU_WIDTH }}
         />

@@ -196,10 +196,9 @@ export function arrivalSentence(
       return context.why ?? comingSentence(context.late);
     case "coming-failed":
       return context.why ?? "";
-    // The headline says it all (the owner's design, 2026-11-23).
     case "sign-in":
     case "sign-in-plain":
-      return "";
+      return `Your AI subscription powers ${name}. Connect it to start building.`;
     case "sign-in-colleague":
       return context.addedBy === undefined
         ? `Nobody has signed ${name} in yet. Sign it in with your own account and it's yours.`
