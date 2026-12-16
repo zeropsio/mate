@@ -176,15 +176,15 @@ it("MN547: The Stage sheet names the services and running copies the project's S
   expect(stageSheetNow(model, { ...idle, otherSetup: true }).hold).toBeDefined();
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts |     onItsWay: production.kind === "releasing" || input.inFlight != null, →     onItsWay: production.kind === "releasing",
-it("MN-SLOT-RELEASE-STATE: Production's row waits for the reader's review only until production's flow says a release is on its way, failed, or production serves one, whatever its services read meanwhile or HQ's Put it live still reads as; breaks: the project page says Waits for your review while the menu and the app bar say Releasing, flips between the two while a first release creates its services, or says it after a release failed or went live", () => {
+// witness: apps/web/src/zerops/putLive.logic.ts |     rolledOut: input.rolledOut, →     rolledOut: false,
+it("MN-SLOT-RELEASE-STATE: Production's row waits for the reader's review only until production's flow says a release is on its way or failed, or HQ holds a release's rollout in production, whatever its services read meanwhile or HQ's Put it live still reads as; breaks: the project page says Waits for your review while the menu and the app bar say Releasing, flips between the two while a first release creates its services, or says it on a live application after a cold load or a failed platform read", () => {
   const stop = (served: string | undefined) =>
     ({ served: served === undefined ? undefined : { label: served } }) as unknown as GroupFlowStop;
   const rows: ReadonlyArray<
     readonly [
       string,
       GroupFlowProduction,
-      { readonly inFlight?: string; readonly failed?: string },
+      { readonly inFlight?: string; readonly failed?: string; readonly rolledOut?: true },
       "review" | "place",
     ]
   > = [
@@ -214,7 +214,14 @@ it("MN-SLOT-RELEASE-STATE: Production's row waits for the reader's review only u
       "place",
     ],
     ["unknown", { kind: "checking", stop: stop(undefined), line: "" }, {}, "review"],
-    ["serving", { kind: "live", stop: stop("v0.1.0"), line: "" }, {}, "place"],
+    // A cold load, an unanswered or failed platform read: nothing served yet, HQ's rollout is live.
+    [
+      "cold load of a live application",
+      { kind: "checking", stop: stop(undefined), line: "" },
+      { rolledOut: true },
+      "place",
+    ],
+    ["serving", { kind: "live", stop: stop("v0.1.0"), line: "" }, { rolledOut: true }, "place"],
   ];
   for (const [row, production, release, slot] of rows)
     expect([
@@ -226,6 +233,7 @@ it("MN-SLOT-RELEASE-STATE: Production's row waits for the reader's review only u
           production,
           inFlight: release.inFlight ?? null,
           failed: release.failed ?? null,
+          rolledOut: release.rolledOut === true,
         }),
       }).kind,
     ]).toEqual([row, slot]);

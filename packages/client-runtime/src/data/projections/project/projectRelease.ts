@@ -30,6 +30,11 @@ export interface ProjectReleaseRead {
   /** The tag of Production's last release when it ended without landing, for every reader. */
   readonly failed: string | null;
   /**
+   * HQ holds a release's rollout in Production, whatever its state (`productionRollout`): a
+   * release reached it, so its first review is past.
+   */
+  readonly rolledOut: boolean;
+  /**
    * HQ's gate in words (`releaseOfferWords`): why it is closed, or what an open one is read with
    * where HQ counts from the root (a release taking all of main); `null` otherwise.
    */
@@ -60,6 +65,7 @@ const UNREAD: ProjectReleaseRead = {
   inFlight: null,
   suggestion: null,
   failed: null,
+  rolledOut: false,
   says: null,
   releasers: null,
   asked: null,
@@ -74,6 +80,7 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
   if (app.kind !== "known") return UNREAD;
   const rollout = read.derived(productionRollout, appId);
   const failed = rolloutFailed(rollout) ? (rollout?.tag ?? null) : null;
+  const rolledOut = rollout !== undefined;
   const { operation } = app.value;
   // A Put it live that runs: not stopped, waiting on its maker, or ended at a review.
   const putLiveBy =
@@ -86,9 +93,9 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     app.value.hiddenEnvironments?.some((environment) => environment.tier === "production") ?? false;
   const offer = app.value.releaseOffer;
   if (offer == null)
-    return failed === null && putLiveBy === null && !hidden
+    return failed === null && !rolledOut && putLiveBy === null && !hidden
       ? UNREAD
-      : { ...UNREAD, failed, putLiveBy, hidden };
+      : { ...UNREAD, failed, rolledOut, putLiveBy, hidden };
   return {
     known: true,
     offered: offer.gate.allow && offer.inFlight === null,
@@ -97,6 +104,7 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     inFlight: offer.inFlight,
     suggestion: offer.suggestion,
     failed,
+    rolledOut,
     says: offer.gate.allow
       ? offer.fromRoot === true
         ? RELEASE_FROM_ROOT

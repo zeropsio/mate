@@ -177,26 +177,27 @@ export interface ProductionRelease {
   readonly onItsWay: boolean;
   /** Its last release or deploy ended without landing. */
   readonly failed: boolean;
-  /** It serves a version. */
-  readonly serves: boolean;
+  /** HQ holds a release's rollout in it, whatever its state: a release reached it. */
+  readonly rolledOut: boolean;
 }
 
 /**
  * Production's release from its flow (`groupFlow`'s production) and HQ's navigation of its release
- * (`projectRelease`: the tag in flight, the last one that failed), never from the platform's state
- * of its services, which a first release's services being created leaves unknown or absent.
+ * (`projectRelease`: the tag in flight, the last one that failed, whether HQ holds a rollout),
+ * never from the platform's state of its services, which a first release's services being created,
+ * a cold load or a failed read leaves unknown or absent.
  */
 export function productionReleaseOf(input: {
   readonly production: GroupFlowProduction;
   readonly inFlight: string | null | undefined;
   readonly failed: string | null | undefined;
+  readonly rolledOut: boolean;
 }): ProductionRelease {
   const { production } = input;
-  const stop = "stop" in production ? production.stop : undefined;
   return {
     onItsWay: production.kind === "releasing" || input.inFlight != null,
     failed: production.kind === "deploy-failed" || input.failed != null,
-    serves: stop?.served !== undefined,
+    rolledOut: input.rolledOut,
   };
 }
 
@@ -204,9 +205,9 @@ export function productionReleaseOf(input: {
  * The one rule for production's slot (`ProductionSlot`), read by both doors: a run HQ shows on the
  * application first, whatever production stands as meanwhile; then, where production is not held,
  * what HQ offers the reader (`ProductionOffer`); else production's own line. The review is the
- * release's own step: once a release is on its way to production, failed there, or production
- * serves one, its line says where the release stands, however long HQ's run still reads as
- * waiting for it.
+ * release's own step: once a release is on its way to production, failed there, or HQ holds a
+ * rollout of one there, its line says where the release stands, however long HQ's run still reads
+ * as waiting for it (HQ keeps an ended Put it live's `needs` until the next start).
  */
 export function productionSlotOf(input: {
   readonly standing: PutLiveStanding;
@@ -228,7 +229,7 @@ export function productionSlotOf(input: {
     case "review":
       return input.production?.onItsWay === true ||
         input.production?.failed === true ||
-        input.production?.serves === true
+        input.production?.rolledOut === true
         ? { kind: "place" }
         : { kind: "review" };
     case "waiting":

@@ -246,7 +246,7 @@ it("PJ198: A production release HQ says failed or refused asks the requester eve
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |       : { ...UNREAD, failed, putLiveBy, hidden }; →       : { ...UNREAD, putLiveBy, hidden };
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |       : { ...UNREAD, failed, rolledOut, putLiveBy, hidden }; →       : { ...UNREAD, rolledOut, putLiveBy, hidden };
 it("PJ276: A failed release reads failed to everyone who sees the project, whoever pressed it and whether or not a next release is offered; breaks: the pill hides a failed release from a colleague, or once HQ offers nothing to release", () => {
   const release = {
     id: "rollout",

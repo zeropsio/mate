@@ -61,6 +61,7 @@ export function useProductionSlot(
         production: flowProduction,
         inFlight: release.inFlight,
         failed: release.failed,
+        rolledOut: release.rolledOut,
       }),
     }),
     onOpen: () => openPutLive(groupId),
