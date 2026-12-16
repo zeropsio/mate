@@ -29,12 +29,18 @@ export function firstAddress(
   }
 
   // A Stage or Production stands at the address its people open alone (`applicationPlaces` marks
-  // it): another part's is never the place's. With none open, a Mate's own address.
+  // it): another part's is never the place's. With none open, the conversation's own Mate's
+  // address, never a colleague's preview or Draft; from anywhere else, none.
   const doors = openAddresses.filter(({ frontDoor }) => frontDoor === true);
   return (
     doors.find(({ place }) => place === "stage") ??
     doors.find(({ place }) => place === "production") ??
-    openAddresses.find(({ place }) => place !== "stage" && place !== "production")
+    (from.kind === "conversation"
+      ? openAddresses.find(
+          ({ place, mate }) =>
+            place !== "stage" && place !== "production" && mate?.projectId === from.mateProjectId,
+        )
+      : undefined)
   );
 }
 

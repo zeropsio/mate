@@ -416,16 +416,17 @@ export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
   return { read: "known", rows, failed: rows.some(({ state }) => state?.tone === "danger") };
 }
 
-/** A place's open addresses as a row shows them: its own domains first, each host once. */
+/**
+ * A place's open addresses as a row shows them: where people open it first
+ * (`PublicAddress.frontDoor`), the rest in the projection's order, each host once.
+ */
 export function openAddresses(
-  addresses: ReadonlyArray<
-    Pick<GroupFlowAddress, "url" | "open"> & { readonly ownDomain?: boolean }
-  >,
+  addresses: ReadonlyArray<Pick<GroupFlowAddress, "url" | "open" | "frontDoor">>,
 ): ReadonlyArray<PlaceRowAddress> {
   const open = addresses.filter(({ open }) => open);
   const ordered = [
-    ...open.filter(({ ownDomain }) => ownDomain === true),
-    ...open.filter(({ ownDomain }) => ownDomain !== true),
+    ...open.filter(({ frontDoor }) => frontDoor === true),
+    ...open.filter(({ frontDoor }) => frontDoor !== true),
   ];
   const seen = new Set<string>();
   return ordered.flatMap(({ url }) => {

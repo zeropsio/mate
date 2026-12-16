@@ -635,7 +635,7 @@ it("PJ240: A production deployed outside Mate is a place whose one door is the a
 });
 
 // witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts |           frontDoor: true, →           ...{},
-it("PJ-OUTSIDEDOOR: A production deployed outside Mate is opened at the one address its person gave, marked as where people open it like any place's; breaks: the change card, the Browser and the release's Live step name no address for an application whose production runs elsewhere", () => {
+it("PJ-OUTSIDEDOOR: A production deployed outside Mate is opened at the one address its person gave, marked as where people open it like any place's; breaks: the change card's Open site and the Browser name no address for an application whose production runs elsewhere", () => {
   const outside = placesOf(kanboard({ address: "https://board.example.com" }))?.find(
     ({ environmentId }) => environmentId === "outside",
   );

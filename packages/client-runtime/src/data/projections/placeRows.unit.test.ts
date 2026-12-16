@@ -170,21 +170,24 @@ it("PJ312: A place the reader cannot reach says it has no access and offers Ask 
   expect(asked?.action).toMatchObject({ kind: "askRead", offered: false });
 });
 
-// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | ...open.filter(({ ownDomain }) => ownDomain === true), → ...open.filter(({ ownDomain }) => ownDomain === false),
-it("PJ314: A place's row shows its own domain first, then counts all its open addresses, each host once; breaks: the platform's address stands before the place's own domain, or the count leaves addresses out", () => {
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | ...open.filter(({ frontDoor }) => frontDoor === true), → ...open.filter(({ frontDoor }) => frontDoor === false),
+it("PJ314: A place's row shows the address people open there first, the rest in the place's order, and counts all its open addresses, each host once; breaks: Places shows the API's domain as the place's address while its storefront is the front door, or the count leaves addresses out", () => {
   const open = openAddresses([
-    site("app-2ffd-3000.prg1.zerops.app"),
-    site("shop.example", true),
-    site("shop.example", true),
-    site("www.shop.example", true),
+    site("api.example", true),
+    site("api.example", true),
+    { ...site("app-2ffd-3000.prg1.zerops.app"), frontDoor: true },
+    site("www.api.example", true),
     { ...site("old.example", true), open: false },
   ]);
   const production = rowOf(
     placeRowsOf(facts({ production: { kind: "place", place: place({ served: "v2", open }) } })),
     "production",
   );
-  expect(production?.addresses.map(({ host }) => host)).toEqual(["shop.example"]);
+  expect(production?.addresses.map(({ host }) => host)).toEqual(["app-2ffd-3000.prg1.zerops.app"]);
   expect(production?.addressCount).toBe(3);
+  expect(
+    openAddresses([site("b.example"), site("a.example", true)]).map(({ host }) => host),
+  ).toEqual(["b.example", "a.example"]);
 });
 
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts | ? facts.shut → ? false
