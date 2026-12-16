@@ -100,22 +100,25 @@ export interface ChangeWorkMoment {
 
 /**
  * Whether its Mate is at work on a change, the one answer its card and Needs you read: its Mate's
- * turn works on it (`draftAtWork`), before any push, so nobody accepts what is still being worked
- * on. Where HQ asks nobody for its next step, also HQ's word: its Mate pushes to its Draft, a
- * watcher sees it at work that is not ready yet, or its standing says a failed check is being
- * revised. Where HQ asks someone (a failed check's fix, say), that ask stands until a turn of its
- * Mate takes it up: a standing left over from the notice its Mate took and set aside is no work.
+ * turn is known to work on it (`draftAtWork`'s `changing`), before any push, so nobody accepts what
+ * is still being worked on. Where HQ asks someone (a failed check's fix, bringing main in), that
+ * ask stands until a turn of its Mate takes it up: a standing left over from the notice its Mate
+ * took and set aside is no work, and neither is a conversation that only holds its copy
+ * (`waits`), which claims no change. Where HQ asks nobody for its next step, also HQ's word: its
+ * Mate pushes to its Draft, a watcher sees it at work that is not ready yet, or its standing says
+ * a failed check is being revised; else its copy's conversation goes on (`waits`).
  */
 export function changeBeingChanged(input: {
-  readonly atWork: boolean;
+  readonly atWork: DraftWork | null | undefined;
   readonly cell: WorkStep["cell"];
   readonly readyDraft: boolean;
   readonly hold: ProcessHold | undefined;
   readonly revising: boolean;
 }): boolean {
-  if (input.atWork) return true;
+  if (input.atWork === "changing") return true;
   if (input.hold?.press !== undefined) return false;
   return (
+    input.atWork === "waits" ||
     input.cell === "D1" ||
     input.cell === "D10" ||
     input.cell === "D11" ||
@@ -149,9 +152,10 @@ export function changeWorkProcess(
     hold: asked,
     revising: workRevisionInProgress(change.standing),
   };
-  const changing = changeBeingChanged({ ...being, atWork: local.atWork != null });
+  const changing = changeBeingChanged({ ...being, atWork: local.atWork });
   // Held only by its copy's conversation going on: nothing else says its Mate is changing it.
-  const waitsOnMate = local.atWork === "waits" && !changeBeingChanged({ ...being, atWork: false });
+  const waitsOnMate =
+    local.atWork === "waits" && changing && !changeBeingChanged({ ...being, atWork: null });
   // A turn of its Mate at work on it takes up what HQ asked: the ask's press waits until it stops.
   // A failed check says so itself (`failedModel`).
   const hold =
