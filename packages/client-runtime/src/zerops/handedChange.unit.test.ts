@@ -20,7 +20,7 @@ const answer = (pullRequest: unknown, path = "app-1/7", branch = "home-thanks-li
     pullRequestUrl: `https://hq.example.invalid/changes/${path}`,
   });
 
-// witness: packages/client-runtime/src/zerops/model/handedChange.ts | const HANDOVER_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change"]); → const HANDOVER_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change", "close-change"]);
+// witness: packages/shared/src/changeHandover.ts | const HANDOVER_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change"]); → const HANDOVER_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change", "close-change"]);
 it("ZV217: The change a call hands the person is the one zcp's answer to its open-change or describe-change names, by the application its address names and the number it answers, and none for its close-change, an unfinished or failed call, or another tool's; breaks: a finishing message's Open the Draft's site opens a closed change, or another change than the one its turn handed over", () => {
   const call = (
     action: string,
@@ -104,7 +104,7 @@ it("ZV219: A conversation's own changes are each one its runs pushed or a finish
   ).toBe(0);
 });
 
-// witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (call.status !== "failed" || !isHandoverCall(call)) return undefined; → if (!isHandoverCall(call)) return undefined;
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (call.status !== "failed" || !isHandoverCall(call.toolName, call.input)) return undefined; → if (!isHandoverCall(call.toolName, call.input)) return undefined;
 it("ZV226: Only a failed open-change or describe-change with an error has a refusal to show; breaks: a completed handover or a different tool call shows a change refusal", () => {
   const refusal = "This Mate already holds as many open changes as HQ keeps here.";
   const call = (fields: Partial<Parameters<typeof refusedChangeOfCall>[0]>) =>
@@ -129,7 +129,7 @@ it("ZV226: Only a failed open-change or describe-change with an error has a refu
   expect(call({ resultText: undefined })).toBeNull();
 });
 
-// witness: packages/client-runtime/src/zerops/model/calls.ts | const candidate = data?.input ?? readRecord(data?.item)?.arguments; → const candidate = data?.input;
+// witness: packages/shared/src/changeHandover.ts | recordOf(data?.input) ?? recordOf(recordOf(data?.item)?.arguments); → recordOf(data?.input);
 it("ZV397: A Codex call's tool item arguments are its input, as a Claude call's input is; breaks: a Codex Mate's open past HQ's limit shows no Open limit reached notice", () => {
   const [call] = collectZeropsCalls(
     [
