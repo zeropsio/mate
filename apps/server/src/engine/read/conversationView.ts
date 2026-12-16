@@ -31,6 +31,7 @@ import {
   type RunState,
   type RuntimeMode,
   type ThreadLease,
+  sameRunDraft,
 } from "@t3tools/contracts";
 
 import { userAskOf } from "@t3tools/shared/userAsk";
@@ -516,8 +517,7 @@ export const readConversationView = (conversationId: ConversationId) =>
         const about: RunDraft[] = [];
         for (const row of rows)
           for (const draft of yield* decodeAbout(row.about_json))
-            if (!about.some((held) => held.appId === draft.appId && held.number === draft.number))
-              about.push(draft);
+            if (!about.some((held) => sameRunDraft(held, draft))) about.push(draft);
         return about;
       });
     const about = yield* aboutOf(atWork);

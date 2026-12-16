@@ -114,6 +114,15 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // Which Drafts a turn is known to work on, each named by its application and number: the
+    // turn's head, every Draft's card and sheet and Needs you read this one answer, and two names
+    // are the same Draft only as the contracts' equality says.
+    concept: "the Draft a turn works on",
+    owner: [`${RUNTIME}/work/turnSubject.ts`, "packages/contracts/src/engine.ts"],
+    answer: ["turnSubject", "TurnDraft", "sameRunDraft"],
+    derive: [],
+  },
+  {
     // The notice door (design-system §9): every notice the app raises goes through it, and the
     // toast managers and the stacked builder are private to it and the kit (lint notice-door).
     concept: "notice",

@@ -47,6 +47,7 @@ import {
   type RunDraft,
   type RunRecord,
   isCardAsk,
+  sameRunDraft,
   type ThreadMessagePreview,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -82,7 +83,6 @@ import {
   conversationAtWork,
   conversationRunsOn,
   pausedOn,
-  sameDraft,
   turnSubject,
   workingOn,
   type TurnDraft,
@@ -1875,9 +1875,7 @@ export const engineRunCards: Projection<
             const left = helperDraftLeft(item.value);
             if (
               left !== null &&
-              !(card.helpersLeft ??= []).some(
-                (held) => held.number === left.number && held.appId === left.appId,
-              )
+              !(card.helpersLeft ??= []).some((held) => sameRunDraft(held, left))
             )
               card.helpersLeft.push(left);
           }
@@ -1936,7 +1934,7 @@ export const engineRunCards: Projection<
         ) {
           const rowWorksOn = workingOn(row.value.state);
           card.workingOn = (card.about ?? []).filter((draft) =>
-            rowWorksOn.some((held) => sameDraft(held, draft)),
+            rowWorksOn.some((held) => sameRunDraft(held, draft)),
           );
         }
       }

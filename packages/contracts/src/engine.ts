@@ -390,6 +390,15 @@ export const RunDraft = Schema.Struct({ appId: TrimmedNonEmptyString, number: Po
 export type RunDraft = typeof RunDraft.Type;
 
 /**
+ * Whether two names of a Draft are the same Draft: its application and its number there. A name
+ * without an application (a push's, which names none) is the same only as another without one.
+ */
+export const sameRunDraft = (
+  left: { readonly appId?: string | undefined; readonly number: number },
+  right: { readonly appId?: string | undefined; readonly number: number },
+): boolean => left.appId === right.appId && left.number === right.number;
+
+/**
  * The Drafts a run is known to work on, each once, from exactly three sources: what the
  * run it joins (`joins`) worked on as this one was queued, whatever that run is; each of its own
  * messages the agent took that names a Draft, its opening one and each steered into it: aimed at it

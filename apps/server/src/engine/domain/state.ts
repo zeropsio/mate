@@ -36,7 +36,7 @@ import type {
   TurnHandle,
   WakeId,
 } from "@t3tools/contracts";
-import { isCardAsk } from "@t3tools/contracts";
+import { isCardAsk, sameRunDraft } from "@t3tools/contracts";
 
 import type { AwaitedAnswer } from "./mateAsks.ts";
 import type { Take } from "./takeTable.ts";
@@ -206,9 +206,6 @@ export const messageAbout = (body: PersonBody): RunDraft | undefined => {
     : undefined;
 };
 
-const sameDraft = (left: RunDraft, right: RunDraft) =>
-  left.appId === right.appId && left.number === right.number;
-
 /** `about` with `drafts` added, each once, in order. */
 export const withAbout = (
   about: ReadonlyArray<RunDraft>,
@@ -216,8 +213,8 @@ export const withAbout = (
 ): ReadonlyArray<RunDraft> => {
   const added = drafts.filter(
     (draft, index) =>
-      !about.some((held) => sameDraft(held, draft)) &&
-      drafts.findIndex((other) => sameDraft(other, draft)) === index,
+      !about.some((held) => sameRunDraft(held, draft)) &&
+      drafts.findIndex((other) => sameRunDraft(other, draft)) === index,
   );
   return added.length === 0 ? about : [...about, ...added];
 };

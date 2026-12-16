@@ -9,7 +9,7 @@
  * would offer Accept on what is still being worked on.
  */
 
-import type { ConversationRow, RunDraft } from "@t3tools/contracts";
+import { sameRunDraft, type ConversationRow, type RunDraft } from "@t3tools/contracts";
 
 /**
  * Whether a conversation's run is at work, as its row says (the one answer every surface reads):
@@ -22,18 +22,11 @@ export function conversationAtWork(state: ConversationRow["state"] | undefined):
 }
 
 /**
- * A Draft a turn names: its change's application, and its number there. Numbers are per
- * application: a Draft of another application, which a Mate moved between them may have worked on
- * under the same number, is never this one.
+ * A Draft a turn names (`RunDraft`): its change's application, and its number there. Numbers are
+ * per application: a Draft of another application, which a Mate moved between them may have
+ * worked on under the same number, is never this one.
  */
-export interface TurnDraft {
-  readonly appId: string;
-  readonly number: number;
-}
-
-/** Whether two named Drafts are one: the same application and number. */
-export const sameDraft = (left: TurnDraft, right: TurnDraft) =>
-  left.appId === right.appId && left.number === right.number;
+export type TurnDraft = RunDraft;
 
 /**
  * The Drafts a turn names, each once in the order they are named. Empty: no Draft is known, and
@@ -42,7 +35,7 @@ export const sameDraft = (left: TurnDraft, right: TurnDraft) =>
 export function turnSubject(named: Iterable<TurnDraft>): ReadonlyArray<TurnDraft> {
   const drafts: TurnDraft[] = [];
   for (const draft of named)
-    if (!drafts.some((held) => sameDraft(held, draft)))
+    if (!drafts.some((held) => sameRunDraft(held, draft)))
       drafts.push({ appId: draft.appId, number: draft.number });
   return drafts;
 }
@@ -112,7 +105,8 @@ export function draftAtWork(
   draft: TurnDraft,
   works: ReadonlyArray<ConversationWork>,
 ): DraftWork | null {
-  const has = (drafts: ReadonlyArray<TurnDraft>) => drafts.some((held) => sameDraft(held, draft));
+  const has = (drafts: ReadonlyArray<TurnDraft>) =>
+    drafts.some((held) => sameRunDraft(held, draft));
   if (works.some((work) => work.resumesAt === undefined && has(work.known))) return "changing";
   const paused = works.find((work) => work.resumesAt !== undefined && has(work.known));
   if (paused !== undefined) return { resumesAt: paused.resumesAt ?? null };

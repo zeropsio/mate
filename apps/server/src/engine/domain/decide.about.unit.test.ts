@@ -257,7 +257,7 @@ it("ED-OWNFILED: A free message that goes into the agent's own turn, filed under
   expect(about(scene, 2)).toEqual([]);
 });
 
-// witness: apps/server/src/engine/domain/state.ts |   left.appId === right.appId && left.number === right.number; →   left.number === right.number;
+// witness: apps/server/src/engine/domain/state.ts |       !about.some((held) => sameRunDraft(held, draft)) && →       !about.some((held) => held.number === draft.number) &&
 it("ED-ABOUTAPP: A run names each Draft with its application: an aimed message its page's, a notice its own, and a run that joins another carries those whole, beside another application's Draft of the same number; an aim from a client that names no application names none; breaks: a rework of #5 that outlives its Mate's move to another application holds that application's #5, or a notice about the old one names the new one's", () => {
   const limited = [...aimedRunning(5), signal({ kind: "usage-limit", resetsAt: T0 + MINUTE })];
   const resumed = play([

@@ -26,7 +26,7 @@ it("WSA-KNOWNONLY: A Draft's Mate is changing it only while a conversation or cr
     expect(draftAtWork(d15, works), label).toBe(expected);
 });
 
-// witness: packages/client-runtime/src/zerops/work/turnSubject.ts |   left.appId === right.appId && left.number === right.number; →   left.number === right.number;
+// witness: packages/client-runtime/src/zerops/work/turnSubject.ts | drafts.some((held) => sameRunDraft(held, draft)); → drafts.some((held) => held.number === draft.number);
 it("WSA-APPDRAFT: A Draft is at work only by a run known to work on that Draft of its own application, because Draft numbers are per application; breaks: a rework that outlived its Mate's move to another application says its Mate is changing that application's Draft of the same number and holds its Accept", () => {
   const moved: TurnDraft = { appId: "app-b", number: 15 };
   const work = (known: ReadonlyArray<TurnDraft>) => ({ known, held: [] });

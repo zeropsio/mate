@@ -1,3 +1,4 @@
+import { sameRunDraft } from "@t3tools/contracts";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { MOTION } from "@t3tools/shared/brand";
 import { ChevronDownIcon } from "lucide-react";
@@ -314,7 +315,7 @@ export function NowLine({
   // The reader's ready Draft this reply saved: its head carries it (product.md, One draft).
   const heads = useReplyHeads(head === undefined ? null : outcome);
   const chips = (head?.drafts ?? []).filter(
-    (draft) => !heads.some((one) => one.appId === draft.appId && one.number === draft.number),
+    (draft) => !heads.some((one) => sameRunDraft(one, draft)),
   );
   const effort = worked.words;
   const baseLine = nowLineOf({
