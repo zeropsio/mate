@@ -167,7 +167,9 @@ export interface ReleaseWaits {
  * and, before a first production, whatever HQ's Put it live verdict lets the reader put live, a
  * waiting release like any other. That verdict alone decides: it refuses where nothing is merged,
  * while the offer's count leaves out changes outside production's setup (a part it lacks). Either
- * goes while one is on its way (a release, or the Put it live that makes production).
+ * goes while one is on its way (a release, or the Put it live that makes production). Beside a
+ * production outside Mate it says nothing, by intent: HQ's gate names no first production there,
+ * and a Put it live that would replace that production is no release waiting.
  */
 export function releaseWaitsOf(release: ProjectReleaseRead): ReleaseWaits | undefined {
   if (release.offered) return { count: release.count };
