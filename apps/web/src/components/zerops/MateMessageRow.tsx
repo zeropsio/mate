@@ -128,7 +128,8 @@ function NoticeMessageRow({
   readonly item: Extract<MateMessageItem, { kind: "notice" }>;
 }) {
   const change = useNoticeChange(item.about);
-  const { heading, settled } = mateNoticeLook(item, change);
+  const { heading, settled, outdated } = mateNoticeLook(item, change);
+  if (outdated) return null;
   if (settled !== undefined)
     return (
       <SpeakerTurn
@@ -293,7 +294,8 @@ function useNoticeChange(about: Extract<MateMessageItem, { kind: "notice" }>["ab
   const listed = useAtomValue(shownHqAppChangesAtom, (apps) =>
     apps[appId]?.find((change) => change.number === number),
   );
-  const { changes } = useHqAppDetail("conflict" in about ? appId : null);
+  // A conflict follows its change's standing, a refusal its head: both read the change's record.
+  const { changes } = useHqAppDetail("conflict" in about || "refused" in about ? appId : null);
   const current = changes?.find((change) => change.number === number);
   // The shared app stream has all visible open changes and bounded settled history.
   const older = useLinkedChange(
