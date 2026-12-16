@@ -16,6 +16,7 @@ export default {
     { id: "asleep-preview", label: "An asleep Preview, opened to wake", shows: "asleep" },
     { id: "unknown-host", label: "An address outside the application", shows: "unknown-host" },
     { id: "reading", label: "Addresses arriving", shows: "reading" },
+    { id: "pick", label: "Addresses answer, none stands first", shows: "pick" },
     { id: "empty", label: "No addresses", shows: "empty" },
     { id: "unavailable", label: "Application unavailable", shows: "unavailable" },
   ],

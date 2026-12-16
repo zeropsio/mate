@@ -70,6 +70,8 @@ export type BrowserView =
   /** A preview or Draft its Mate wakes, asleep or waking: shown where its page would load, and woken. */
   | { readonly kind: "asleep"; readonly target: AppAddress & { readonly sleep: PreviewSleep } }
   | { readonly kind: "closed-address"; readonly message: string }
+  /** Opened on no host where no address stands first for it (`firstAddress`): the person picks one. */
+  | { readonly kind: "pick" }
   | { readonly kind: "reading" | "unknown-host" | "empty" | "unavailable" };
 
 function closedAddressMessage(address: AppAddress): string {
@@ -94,7 +96,8 @@ function addressView(address: AppAddress): BrowserView {
 
 /**
  * What the browser shows for the host it was opened on: that address, why it shows nothing, or,
- * opened on none, the first address for where it was opened from (`firstAddress`).
+ * opened on none, the first address for where it was opened from (`firstAddress`); with none first,
+ * the person picks one of the addresses its bar lists (`browserVersions`).
  */
 export function browserView(
   addresses: ReadonlyArray<AppAddress>,
@@ -108,7 +111,8 @@ export function browserView(
   const target = host === undefined ? firstAddress(addresses, from) : undefined;
   if (target !== undefined) return { kind: "target", target };
   if (read === "reading") return { kind: "reading" };
-  return { kind: host === undefined ? "empty" : "unknown-host" };
+  if (host !== undefined) return { kind: "unknown-host" };
+  return { kind: addresses.some(({ listed }) => listed) ? "pick" : "empty" };
 }
 
 /**

@@ -80,6 +80,17 @@ it("MB1: The browser refuses an explicit host outside the application's known ad
   });
 });
 
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return { kind: addresses.some(({ listed }) => listed) ? "pick" : "empty" }; → return { kind: "empty" };
+it("MB-PICK: The browser opened on no address, where none stands first for it, lists the addresses that answer for the person to pick one and says nothing runs only where none answers; breaks: an application whose parts all answer says nothing of it runs and its bar offers no address", () => {
+  const unmarked = [stageAddress, stageApi];
+  expect(browserView(unmarked, undefined, "ready", application)).toEqual({ kind: "pick" });
+  expect(browserView([], undefined, "ready", application)).toEqual({ kind: "empty" });
+  expect(browserView([{ ...stageApi, listed: false }], undefined, "ready", application)).toEqual({
+    kind: "empty",
+  });
+  expect(browserView(unmarked, undefined, "reading", application)).toEqual({ kind: "reading" });
+});
+
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (address.open) return → if (address.answers !== "stopped") return
 it("MB2: An explicit address of a known empty Preview shows why nothing runs there and opens no frame.", () => {
   const preview: AppAddress = {
