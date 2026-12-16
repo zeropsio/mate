@@ -1115,6 +1115,8 @@ export const ThreadTurnStartCommand = Schema.Struct({
   forBoard: Schema.optional(Schema.Literal(true)),
   /** What a page wrote it about (`MessageAbout`): its Mate's row works on it while its run is on. */
   about: Schema.optional(MessageAbout),
+  /** The run that broke off which the press goes on with (`EngineSendInput.continues`). */
+  continues: Schema.optional(Schema.String),
   /**
    * A task of the Board the person took for this Mate: the message is its brief, and the task is
    * the conversation's task in hand from then on (`EngineSendInput.taken`).
@@ -1151,6 +1153,8 @@ const ClientThreadTurnStartCommand = Schema.Struct({
   queued: Schema.optional(Schema.Literal(true)),
   /** What a page wrote it about (`MessageAbout`): its Mate's row works on it while its run is on. */
   about: Schema.optional(MessageAbout),
+  /** The run that broke off which the press goes on with (`EngineSendInput.continues`). */
+  continues: Schema.optional(Schema.String),
   /**
    * A task of the Board the person took for this Mate: the message is its brief, and the task is
    * the conversation's task in hand from then on (`EngineSendInput.taken`).

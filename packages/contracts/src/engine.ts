@@ -2031,6 +2031,10 @@ const rejectionReasons = [
   /** The agent's background work lives in the session a change would replace. */
   "background-work",
   "task-brief-unavailable",
+  /** A press that goes on with a run that broke off, made after a run already went on with it. */
+  "run-continued",
+  /** A press that goes on with a run that did not break off, or that newer work came after. */
+  "nothing-to-continue",
   "unknown",
 ] as const;
 const knownRejectionReasons = new Set<string>(rejectionReasons);

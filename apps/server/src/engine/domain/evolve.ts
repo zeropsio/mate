@@ -213,8 +213,10 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         interactionMode:
           event.trigger.kind === "person" ? run.interactionMode : state.interactionMode,
       };
+      // A restart's continuation, or a person's press that goes on with the cut run, continues it.
       const continuesCut =
-        event.trigger.kind === "wake" && event.trigger.cause === "restart-continuation";
+        (event.trigger.kind === "wake" && event.trigger.cause === "restart-continuation") ||
+        (event.trigger.kind === "person" && event.joins !== null);
       return continuesCut
         ? withRun(next, event.joins, (joined) =>
             joined.end?.kind === "cut-by-restart"

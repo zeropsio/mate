@@ -114,6 +114,47 @@ it("ED-ABOUTREFUSED: A run is about the Draft an aimed message names only while 
   ]);
   expect(about(refused, 1), "refused").toEqual([7]);
 });
+
+// witness: apps/server/src/engine/domain/decide.send.ts |     joins: continues?.id ?? null, →     joins: null,
+it("ED-CONTINUES: A person's press that goes on with the run that broke off (Try again, Continue after a restart) joins it and works on what it worked on, whole: one that failed, crashed, or was cut by a restart nothing continued; breaks: Try again on a rework aimed at a Draft names nothing and leaves that Draft's Accept open while the Mate works on it again", () => {
+  const again = send("Try again", { continues: r(1) });
+  const failed = [...aimedRunning(7), ended(1, { kind: "failed", class: "provider", words: "x" })];
+  const crashed = [...aimedRunning(7), signal({ kind: "session-exited", reason: "exit 137" })];
+  const cut = [...aimedRunning(7), recovered];
+  for (const [kind, scene] of [
+    ["failed", play([...failed, again])],
+    ["crashed", play([...crashed, again])],
+    ["cut", play([...cut, again])],
+  ] as const) {
+    expect(scene.state.runs[r(1)]?.end?.kind, kind).toBe(
+      kind === "cut" ? "cut-by-restart" : kind === "failed" ? "failed" : "crashed",
+    );
+    expect(scene.state.runs[r(2)]?.joins, kind).toBe(r(1));
+    expect(about(scene, 2), kind).toEqual([7]);
+  }
+  expect(play([...cut, again]).state.runs[r(1)]?.end).toMatchObject({ continuedBy: r(2) });
+});
+
+// witness: apps/server/src/engine/domain/decide.send.ts |   if (continued) throw new Rejected("run-continued"); →   if (false) throw new Rejected("run-continued");
+it("ED-CONTINUESONCE: A press that goes on with a run too late is refused, never sent as a message of its own: once a run went on with it (the press made twice, Continue after the restart's own continuation) as already continued, and where newer work came after it, it ended well or it is still on as nothing to continue; two presses make one retry", () => {
+  const again = send("Try again", { continues: r(1) });
+  const crashed = [...aimedRunning(7), signal({ kind: "session-exited", reason: "exit 137" })];
+  const refusal = (scene: ReturnType<typeof play>) =>
+    scene.decision._tag === "Reject" ? scene.decision.rejection.reason : "accepted";
+  const twice = play([...crashed, again, again]);
+  expect(refusal(twice), "pressed twice").toBe("run-continued");
+  expect(Object.keys(twice.state.runs), "one retry").toEqual([r(1), r(2)]);
+  const continued = [...aimedRunning(7), recovered, fired("restart-continuation", r(1), T0)];
+  expect(refusal(play([...continued, again])), "the restart's continuation").toBe("run-continued");
+  expect(refusal(play([...crashed, send("Something else"), again])), "newer work").toBe(
+    "nothing-to-continue",
+  );
+  expect(refusal(play([...aimedRunning(7), ended(1), again])), "ended well").toBe(
+    "nothing-to-continue",
+  );
+  expect(refusal(play([...aimedRunning(7), again])), "still on").toBe("nothing-to-continue");
+});
+
 /** A background job run 1's turn started; one that completes does so between the agent's turns. */
 const job = (status: "running" | "completed", between = status === "completed") =>
   signal({

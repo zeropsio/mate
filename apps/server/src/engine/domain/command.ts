@@ -291,6 +291,11 @@ export type Command =
       /** HQ confirmed a take on this Mate, so it can also open a new take after a release. */
       readonly takenFromHq?: true;
       /**
+       * The run that broke off which the person's press goes on with (Try again, Continue after
+       * a restart): the message's run joins it, or the press is refused (`continuable`).
+       */
+      readonly continues?: RunId;
+      /**
        * What the agent hears in place of `text` and its context: a Mate's message framed for its
        * agent. The person item keeps `text`, the sending Mate's own words.
        */
