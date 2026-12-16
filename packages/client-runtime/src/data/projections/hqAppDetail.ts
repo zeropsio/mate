@@ -23,22 +23,11 @@ import { scopeFreshness } from "./freshness.ts";
 import { accessEnded, APP_DENIED_WORDS } from "../../zerops/hq/accessEnded.ts";
 import type { ScopeFreshness } from "../../zerops/scopeFreshness.ts";
 import type { RosterRead } from "./projects.ts";
-import { appRecipeOf, type AppRecipe } from "../../zerops/groupDeploys.ts";
 
 export interface HqAppRecipes {
   readonly mate?: RecipeTierResponse;
   readonly stage?: RecipeTierResponse;
   readonly production?: RecipeTierResponse;
-}
-
-/** The recipe on `main` its Stage and Production setup files make; `undefined` until both are read. */
-export function recipeOfDetail({ stage, production }: HqAppRecipes): AppRecipe | undefined {
-  return stage === undefined || production === undefined
-    ? undefined
-    : appRecipeOf({
-        stage: stage.state === "present" ? stage.importYaml : null,
-        production: production.state === "present" ? production.importYaml : null,
-      });
 }
 
 export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {

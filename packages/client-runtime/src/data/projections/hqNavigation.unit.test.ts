@@ -12,7 +12,6 @@ import {
   placementsScope,
 } from "../families/hqNavigation.ts";
 import { scopeOf } from "../families/spec.ts";
-import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { emptyAccount, linkKeys, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
@@ -21,8 +20,6 @@ import { liveProjects } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { boardWaits } from "./boardWaits.ts";
 import { projectRelease, releaseWaits } from "./project/index.ts";
-import { releaseWaitsOf } from "./project/projectRelease.ts";
-import { waitingReleases } from "./project/releaseWaits.ts";
 import { sameValue } from "./equal.ts";
 import { hqAppChanges, hqAppMateWork, hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
@@ -752,52 +749,35 @@ it("PJ370: A Put it live that runs names its maker as the one releasing to every
   ).toBeNull();
 });
 
-/**
- * An application before its first production, its first release carrying `changeCount`, under
- * HQ's Put it live verdict, with production's setup file as its detail says it, if read.
- */
-const firstReleaseState = (
-  changeCount: number,
-  putLive: { allow: boolean; reason?: string; code?: string },
-  production?: "present" | "absent",
-) => {
-  const app = hqAppFamily.hq!.decode(
-    {
-      id: "shop",
-      name: "Shop",
-      asks: {},
-      environments: [],
-      releaseOffer: {
-        head: "1234567890123456789012345678901234567890",
-        suggestion: "v0.1.0",
-        summary: { subjects: [], changeCount, total: changeCount, more: 0, atLeast: false },
-        gate: {
-          allow: false,
-          reason: "There is no production to release to.",
-          code: "first-setup",
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |   return release.firstProduction && release.putLive && release.putLiveBy === null →   return release.firstProduction && release.putLive && release.putLiveBy === null && release.count > 0
+it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly where HQ's Put it live verdict lets the reader put it live, said as one for its first production, though the offer counts none of its changes (merged outside production's setup); nothing waits for a reader HQ refuses, or where it says nothing is merged; breaks: the menu says nothing while a merged change waits for the first production, or tells a reader a release waits that HQ will not let them make", () => {
+  const waitsWith = (
+    changeCount: number,
+    putLive: { allow: boolean; reason?: string; code?: string },
+  ) => {
+    const app = hqAppFamily.hq!.decode(
+      {
+        id: "shop",
+        name: "Shop",
+        asks: {},
+        environments: [],
+        releaseOffer: {
+          head: "1234567890123456789012345678901234567890",
+          suggestion: "v0.1.0",
+          summary: { subjects: [], changeCount, total: changeCount, more: 0, atLeast: false },
+          gate: {
+            allow: false,
+            reason: "There is no production to release to.",
+            code: "first-setup",
+          },
+          inFlight: null,
         },
-        inFlight: null,
+        putLive,
       },
-      putLive,
-    },
-    "app:shop",
-  )!;
-  const tier = (state: "present" | "absent") =>
-    state === "present"
-      ? { state, importYaml: "services:\n  - hostname: app\n", mainHead: "a".repeat(40) }
-      : { state };
-  const recipe = (name: string, state: "present" | "absent"): Row =>
-    ({
-      family: "hqAppDetail",
-      id: `shop/recipe:${name}`,
-      revision,
-      value: { kind: "recipe", value: tier(state) },
-    }) as Row;
-  return readsOfState(
-    apply(read, [
+      "app:shop",
+    )!;
+    const state = apply(read, [
       ...membershipInputs("BASIC_USER"),
-      // Zerops lists the organization's projects: none yet, so HQ's offers are decided.
-      ...liveProjects(ORG, []),
       {
         kind: "delivery",
         via: "hq-stream",
@@ -806,66 +786,22 @@ const firstReleaseState = (
         rows: [{ family: "hqApp", id: "shop", value: app, revision: { ...revision, revision: 2 } }],
         removals: [],
       },
-      ...(production === undefined
-        ? []
-        : [
-            stream(hqAppDetailScope(ORG, "shop"), { kind: "demand", demanded: true }),
-            stream(hqAppDetailScope(ORG, "shop"), { kind: "attempt" }),
-            stream(hqAppDetailScope(ORG, "shop"), { kind: "handshake" }),
-            {
-              kind: "delivery" as const,
-              via: "hq-stream" as const,
-              scopes: [{ scope: hqAppDetailScope(ORG, "shop"), generation: 1 }],
-              reset: false,
-              rows: [recipe("stage", "present"), recipe("production", production)],
-              removals: [],
-            },
-          ]),
-    ]),
-  );
-};
-
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |   return release.firstProduction && release.putLiveBy === null →   return release.firstProduction && release.putLiveBy === null && release.count > 0
-it("PJ-FIRST-RELEASE-WAITS: Before a first production, its first release waits while no Put it live runs, said as one for its first production, though the offer counts none of its changes (merged outside production's setup); breaks: the menu says nothing while a merged change waits for the first production", () => {
-  const waits = (changeCount: number) =>
-    releaseWaitsOf(
-      projectRelease.derive(firstReleaseState(changeCount, { allow: true }), {
-        orgId: ORG,
-        appId: "shop",
-      }),
-    );
-  expect([waits(1), waits(0)]).toEqual([
-    { count: 1, first: true },
-    { count: 0, first: true },
-  ]);
-});
-
-// witness: packages/client-runtime/src/data/projections/project/releaseWaits.ts |           ? firstReleaseWaits(waits, productionOfferOf(read, orgId, appId)) →           ? waits
-it("PJ-FIRST-RELEASE-OFFERED: The menu's mark tells a first release only where the doors offer the reader Put it live, never where HQ refuses them, nothing is merged, or production's setup file is unread or absent, and holds the application's detail that says it while the release waits; breaks: the menu says Ready for the first production and its press opens a sheet that offers nothing", () => {
-  const allowed = { allow: true };
-  const mark = (state: ReturnType<typeof firstReleaseState>) => releaseWaits.derive(state, ORG);
-  expect(mark(firstReleaseState(1, allowed, "present"))).toEqual([
-    ["shop", { count: 1, first: true }],
-  ]);
-  const nothing = {
-    allow: false,
-    reason: "Nothing is merged to put live yet.",
-    code: "nothing_merged",
+    ]);
+    return releaseWaits.derive(readsOfState(state), ORG);
   };
+  expect(waitsWith(1, { allow: true })).toEqual([["shop", { count: 1, first: true }]]);
+  expect(waitsWith(0, { allow: true })).toEqual([["shop", { count: 0, first: true }]]);
+  expect(
+    waitsWith(0, {
+      allow: false,
+      reason: "Nothing is merged to put live yet.",
+      code: "nothing_merged",
+    }),
+  ).toEqual([]);
   const refused = {
     allow: false,
     reason: "Only the people who may merge this project's changes put it live.",
     code: "not_app_merger",
   };
-  expect(
-    [
-      firstReleaseState(1, allowed),
-      firstReleaseState(1, allowed, "absent"),
-      firstReleaseState(0, nothing, "present"),
-      firstReleaseState(1, refused, "present"),
-    ].map(mark),
-  ).toEqual([[], [], [], []]);
-  expect(waitingReleases.demand?.(firstReleaseState(1, allowed), ORG)).toEqual([
-    { family: "hqAppDetail", ownerId: "shop" },
-  ]);
+  expect(waitsWith(1, refused)).toEqual([]);
 });

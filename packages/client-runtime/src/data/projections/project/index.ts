@@ -32,10 +32,10 @@ import {
   releaseOfProject,
   failedReleases,
   offeredReleases,
+  waitingReleases,
   type ProjectReleaseRead,
   type ReleaseWaits,
 } from "./projectRelease.ts";
-import { waitingReleases } from "./releaseWaits.ts";
 
 export type {
   ProjectListRead,
