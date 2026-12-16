@@ -17,6 +17,7 @@
 import type { HqChange, HqRun } from "@t3tools/shared/hqChanges";
 
 import type { RunningLine } from "./activity/runningNow.ts";
+import { LINK_WORDS } from "./phaseWords.ts";
 import { partName } from "./recipeTier.ts";
 
 /** How a part's run stands, as its mark draws it: serving, asleep, starting up, or not built. */
@@ -76,9 +77,28 @@ export const CHANGE_SITES_WORDS = {
   building: "Building",
   running: "Running",
   unchanged: (count: number) => `+${count} unchanged`,
-  /** Before its parts' names on a sheet's line under the title: what it changes, or where it is live. */
-  lead: (place: ChangePlace) => (place === "production" ? "Live on" : "Changes"),
+  /** Before its parts' names on a sheet's line under the title, where no place is named: what it changes. */
+  changes: "Changes",
 } as const;
+
+/**
+ * The word before a change's parts that names where they run, the same on its card and its sheet:
+ * none for its Draft or its preview, which its card's lit stop already names; once merged, the next
+ * release (main's previews or Stage, never named as such: `LINK_WORDS.next`); once released, Live on
+ * Production.
+ */
+export function placeLead(place: ChangePlace): string | undefined {
+  switch (place) {
+    case "draft":
+    case "preview":
+      return undefined;
+    case "main":
+    case "stage":
+      return LINK_WORDS.next;
+    case "production":
+      return "Live on";
+  }
+}
 
 /**
  * How a part stands, said after its name on a line of words: nothing while it serves or while

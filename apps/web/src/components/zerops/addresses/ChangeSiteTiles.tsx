@@ -1,6 +1,7 @@
 import {
   CHANGE_SITES_WORDS,
   partStandingWords,
+  placeLead,
   type ChangePart,
   type ChangeSites,
 } from "@t3tools/client-runtime/zerops/changeSites";
@@ -218,9 +219,22 @@ export function PartTiles({
 }
 
 /**
- * Where something runs, a tile per service: a change, as its card and its sheet draw it right under
- * its path, with no place word, since its card's lit stop says where it is; the next release, after
- * its label (`lead`). They wrap as they come; then one press for the parts a change leaves as on
+ * Before a change's tiles, the word for where they run (`placeLead`) in the next release label's
+ * own look; none for a Draft or a preview, whose card's lit stop says it.
+ */
+export function PlaceLead({ place }: { readonly place: ChangeSites["place"] }) {
+  const words = placeLead(place);
+  return words === undefined ? null : (
+    <Text className="shrink-0" render={<span />} variant="label">
+      {words}
+    </Text>
+  );
+}
+
+/**
+ * Where something runs, a tile per service, after what names the place where the surface does not
+ * say it (`lead`): a change's card, once merged or live, its place's word (`placeLead`); the next
+ * release, its label. They wrap as they come; then one press for the parts a change leaves as on
  * main, which lists them. The long generated hosts stay in the tooltips.
  */
 export function ChangeSiteTiles({
@@ -259,7 +273,8 @@ export function ChangeSiteTiles({
 
 /**
  * What a change changes, as a sheet's line under its title says it: "Changes web, api (asleep),
- * worker (building)", or once released "Live on" its Production's services. Each part by its
+ * worker (building)", or where its card names the place, the same word (`placeLead`): once merged
+ * "Next release app (building)", once released "Live on" its Production's services. Each part by its
  * service's name, a link where it opens, then how it stands in words where it does not serve yet
  * (`partStandingWords`), never a bare mark; the parts it leaves as on main, one quiet press that
  * lists them.
@@ -273,7 +288,7 @@ export function ChangeParts({ sites }: { readonly sites: ChangeSites }) {
       render={<span />}
       variant="meta"
     >
-      <span>{CHANGE_SITES_WORDS.lead(sites.place)}</span>
+      <span>{placeLead(sites.place) ?? CHANGE_SITES_WORDS.changes}</span>
       {sites.changed.map((part, index) => {
         const standing = partStandingWords(part);
         return (

@@ -7,9 +7,11 @@ import {
   changeSites,
   mateMainSites,
   partBuilds,
+  placeLead,
   turnParts,
   withBuilds,
   type ChangePart,
+  type ChangePlace,
 } from "./changeSites.ts";
 import status from "./fixtures/zcp/status.runs.json" with { type: "json" };
 
@@ -290,6 +292,18 @@ it("ZV-REPORTGAP: A merged change keeps a tile for each of its parts while zcp's
     ["appstage", "unknown", true],
     ["apistage", "unknown", true],
     ["webstage", "unknown", true],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | return LINK_WORDS.next; → return undefined;
+it("ZV-PLACELEAD: A change's tiles are led by the word for where they run: nothing for its Draft or its preview, whose lit stop says it, Next release once merged, Live on once released; breaks: a merged change's tiles stand with nothing to say what they are of", () => {
+  const places: ReadonlyArray<ChangePlace> = ["draft", "preview", "main", "stage", "production"];
+  expect(places.map(placeLead)).toEqual([
+    undefined,
+    undefined,
+    "Next release",
+    "Next release",
+    "Live on",
   ]);
 });
 
