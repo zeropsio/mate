@@ -3,7 +3,8 @@
  *
  * - Default: production's row on the overview card and on the project page, side by side, in each
  *   state its slot holds (`ProductionSlot`), then the place lines a live, outside or empty
- *   production stands as instead.
+ *   production stands as instead, then both together as the doors compose them
+ *   (`productionRowsOf`): beside a production outside Mate, and after a stop that placed one.
  * - `?sheet=`: the sheet over them — `ready`, `answered`, `reading`, `running`, `releasing`,
  *   `review`, `review-other` (another's run at its review), `waiting`, `waiting-other` (another's
  *   run waiting for their Continue), `who-can` (HQ refuses the reader: who can, no press), `no-setup` (HQ allows it, production's
@@ -33,6 +34,7 @@ import * as Schema from "effect/Schema";
 import { StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { GitEnvironmentForm } from "~/components/zerops/GitEnvironmentForm";
@@ -55,6 +57,9 @@ import {
   putLiveServices,
   putLiveShapes,
   putLiveSheetOf,
+  PRODUCTION_SLOT_WORDS,
+  productionRowsOf,
+  productionSlotOf,
   type ProductionSlot,
   type PutLiveStanding,
 } from "~/zerops/putLive.logic";
@@ -174,7 +179,6 @@ const noop = () => {};
 
 const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlot }> = [
   { name: "Not live, you may", slot: { kind: "offer" } },
-  { name: "Outside Mate, you may", slot: { kind: "offer", outside: true } },
   {
     name: "Not live, you may not",
     slot: {
@@ -237,32 +241,74 @@ const live = (over: Partial<PlaceLineData>): PlaceLineData => ({
   ...over,
 });
 
+/** Production outside Mate, its address the one the person gave. */
+const OUTSIDE_LINE = live({
+  projectId: undefined,
+  dot: "none",
+  words: ["Outside Mate"],
+  ...harnessPlaceVersion({
+    role: "production",
+    projectId: undefined,
+    name: undefined,
+    versionKey: undefined,
+    addresses: [{ service: "app", url: "https://teashop.example" }],
+  }),
+});
+/** Production made, nothing deployed to it yet. */
+const EMPTY_LINE = live({
+  dot: "none",
+  words: ["Not released yet"],
+  addresses: [],
+  addressVersion: undefined,
+  nothingDeployed: true,
+});
+
 const PLACES: ReadonlyArray<{ readonly name: string; readonly line: PlaceLineData }> = [
   { name: "Live: the slot is the address", line: live({}) },
+  { name: "Live outside Mate", line: OUTSIDE_LINE },
+  { name: "Production made, nothing deployed", line: EMPTY_LINE },
+];
+
+const WHO_CAN = "Only the people who may merge this project's changes put it live.";
+/** Beside a production outside Mate, the slot each HQ verdict gives (`productionSlotOf`). */
+const outsideSlot = (offer: Parameters<typeof productionSlotOf>[0]["offer"]) =>
+  productionSlotOf({
+    standing: { kind: "none" },
+    offer,
+    outside: true,
+    readerId: "dana",
+    nameOf: () => undefined,
+  });
+
+const COMPOSED: ReadonlyArray<{
+  readonly name: string;
+  readonly slot: ProductionSlot;
+  readonly line: PlaceLineData;
+  readonly outside: boolean;
+}> = [
   {
-    name: "Live outside Mate",
-    line: live({
-      projectId: undefined,
-      dot: "none",
-      words: ["Outside Mate"],
-      ...harnessPlaceVersion({
-        role: "production",
-        projectId: undefined,
-        name: undefined,
-        versionKey: undefined,
-        addresses: [{ service: "app", url: "https://teashop.example" }],
-      }),
-    }),
+    name: "Outside Mate, you may",
+    slot: outsideSlot({ kind: "offered" }),
+    line: OUTSIDE_LINE,
+    outside: true,
   },
   {
-    name: "Production made, nothing deployed",
-    line: live({
-      dot: "none",
-      words: ["Not released yet"],
-      addresses: [],
-      addressVersion: undefined,
-      nothingDeployed: true,
-    }),
+    name: "Outside Mate, you may not",
+    slot: outsideSlot({ kind: "refused", reason: WHO_CAN }),
+    line: OUTSIDE_LINE,
+    outside: true,
+  },
+  {
+    name: "Outside Mate, nothing merged yet",
+    slot: outsideSlot({ kind: "nothing-yet", reason: "Nothing is merged to put live yet." }),
+    line: OUTSIDE_LINE,
+    outside: true,
+  },
+  {
+    name: "Failed after production was placed",
+    slot: { kind: "again", may: false },
+    line: EMPTY_LINE,
+    outside: false,
   },
 ];
 
@@ -294,6 +340,63 @@ function Frame({
   );
 }
 
+/**
+ * Production's own line beside its slot's row, as the card and the project page compose them
+ * (`productionRowsOf`); on the page, Put it live stands at the end of an outside production's line.
+ */
+function Composed({
+  slot,
+  line,
+  outside,
+  page,
+}: {
+  readonly slot: ProductionSlot;
+  readonly line: PlaceLineData;
+  readonly outside: boolean;
+  readonly page: boolean;
+}) {
+  const rows = productionRowsOf(slot, true);
+  const offerAtLine = page && outside && slot.kind === "offer";
+  const own = rows.own || offerAtLine;
+  return (
+    <div className={page ? "grid gap-2" : "grid gap-0.5"}>
+      {own && page ? (
+        <PlaceLine
+          density="row"
+          line={line}
+          trailing={
+            outside ? (
+              <span className="flex items-center gap-x-4">
+                <OutsideProductionForm
+                  control={OUTSIDE_CONTROL}
+                  current={{ address: "https://teashop.example" }}
+                  name="Tea shop"
+                />
+                {offerAtLine ? (
+                  <Button onClick={noop} size="sm" variant="primary">
+                    {PRODUCTION_SLOT_WORDS.putLive}
+                  </Button>
+                ) : null}
+              </span>
+            ) : undefined
+          }
+        />
+      ) : own ? (
+        <PlaceLine density="compact" line={line} />
+      ) : null}
+      {rows.slot && !offerAtLine ? (
+        <ProductionRowView
+          density={page ? "page" : "card"}
+          onContinue={noop}
+          onOpen={noop}
+          onReview={noop}
+          slot={slot}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function Doors() {
   return (
     <main className="grid gap-x-10 gap-y-6 bg-background p-10 text-foreground lg:grid-cols-[auto_auto]">
@@ -316,6 +419,16 @@ function Doors() {
               onReview={noop}
               slot={slot}
             />
+          </Frame>
+        </div>
+      ))}
+      {COMPOSED.map((composed) => (
+        <div className="contents" key={composed.name}>
+          <Frame name={`${composed.name} · card`} width="card">
+            <Composed {...composed} page={false} />
+          </Frame>
+          <Frame name={`${composed.name} · page`} width="page">
+            <Composed {...composed} page />
           </Frame>
         </div>
       ))}
@@ -375,6 +488,17 @@ const LIMIT_REACHED = {
   zerops: { words: "project limit reached" },
 } as const;
 const FAILED: PutLiveStanding = { kind: "failed", failure: LIMIT_REACHED };
+/** A stop after production was placed: HQ lost Zerops' answer about its deploy token. */
+const FAILED_PLACED: PutLiveStanding = {
+  kind: "failed",
+  failure: {
+    step: "key",
+    code: "deploy_token_mint_failed",
+    at: at(2),
+    origin: "hq",
+    tokenId: "T9",
+  },
+};
 const FAILED_LONG: PutLiveStanding = {
   kind: "failed",
   failure: {
@@ -546,7 +670,8 @@ function sheetState(name: string): {
     case "failed-who-can":
     case "failed-placed":
     case "retained": {
-      const standing = name === "failed-long" ? FAILED_LONG : FAILED;
+      const standing =
+        name === "failed-long" ? FAILED_LONG : name === "failed-placed" ? FAILED_PLACED : FAILED;
       return {
         standing,
         shape: "small",

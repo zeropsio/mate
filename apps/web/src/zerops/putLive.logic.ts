@@ -234,6 +234,22 @@ export function productionReleaseOf(input: {
 }
 
 /**
+ * Which of production's rows a door draws: production's own line, where one stands (placed, or
+ * outside Mate), and the slot's row. Its own line alone where the slot holds nothing else; both
+ * where a run stopped after production was placed, so the sheet's "carry on from its row" is true
+ * on every door; else the slot's row alone.
+ */
+export function productionRowsOf(
+  slot: ProductionSlot,
+  /** Production's own line stands. */
+  own: boolean,
+): { readonly own: boolean; readonly slot: boolean } {
+  if (!own) return { own: false, slot: true };
+  if (slot.kind === "place") return { own: true, slot: false };
+  return { own: slot.kind === "again", slot: true };
+}
+
+/**
  * The one rule for production's slot (`ProductionSlot`), read by both doors: a run HQ shows on the
  * application first, whatever production stands as meanwhile; then, where production is not held,
  * what HQ offers the reader (`ProductionOffer`); else production's own line. The review is the

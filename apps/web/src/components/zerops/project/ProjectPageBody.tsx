@@ -22,7 +22,7 @@ import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
 import { Button, InlineButton } from "../../ui/button";
 import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
-import { PRODUCTION_SLOT_WORDS } from "~/zerops/putLive.logic";
+import { PRODUCTION_SLOT_WORDS, productionRowsOf } from "~/zerops/putLive.logic";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../../ui/dialog";
 import { Skeleton } from "../../ui/skeleton";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
@@ -445,50 +445,73 @@ function ProjectPlaces<T>({
     );
   };
   const productionLine = lines.find(({ kind }) => kind === "production");
-  /** Production's one row while it is not live here, or a Put it live runs (`ProductionRow`). */
-  const productionRow = (key: string) => (
-    <PlaceCard data-zerops-place="production" key={key}>
-      {entry.flow.production.kind === "outside" &&
-      (productionSlot.slot.kind === "place" || productionSlot.slot.kind === "offer") ? (
-        <PlaceLine
-          density="row"
-          line={productionLine ?? OUTSIDE_LINE}
-          trailing={
-            facts.outside?.editable === true || productionSlot.slot.kind === "offer" ? (
-              <span className="flex items-center gap-x-4">
-                {facts.outside?.editable === true ? (
-                  <OutsideProductionForm
-                    control={facts.outside}
-                    current={{ address: entry.flow.production.addresses[0]?.url ?? null }}
-                    name={entry.group.name}
-                  />
-                ) : null}
-                {/* HQ allows Put it live beside it: the production it makes takes this one's place. */}
-                {productionSlot.slot.kind === "offer" ? (
-                  <Button onClick={productionSlot.onOpen} size="sm" variant="primary">
-                    {PRODUCTION_SLOT_WORDS.putLive}
-                  </Button>
-                ) : null}
-              </span>
-            ) : undefined
-          }
-        />
-      ) : (
-        <ProductionRow
-          density="page"
-          onElsewhere={
-            facts.outside?.editable === true ? () => openLiveElsewhere(groupId) : undefined
-          }
-          slot={productionSlot}
-        />
-      )}
-    </PlaceCard>
-  );
+  /**
+   * Production's row while it is not live here, or a Put it live runs (`ProductionRow`); beside a
+   * production outside Mate, that production's own line (`productionRowsOf`), Put it live at its
+   * end where HQ allows it.
+   */
+  const productionRow = (key: string) => {
+    const outside = entry.flow.production.kind === "outside";
+    const rows = productionRowsOf(productionSlot.slot, outside);
+    const offerAtLine = outside && productionSlot.slot.kind === "offer";
+    return (
+      <PlaceCard data-zerops-place="production" key={key}>
+        {entry.flow.production.kind === "outside" && (rows.own || offerAtLine) ? (
+          <PlaceLine
+            density="row"
+            line={productionLine ?? OUTSIDE_LINE}
+            trailing={
+              facts.outside?.editable === true || productionSlot.slot.kind === "offer" ? (
+                <span className="flex items-center gap-x-4">
+                  {facts.outside?.editable === true ? (
+                    <OutsideProductionForm
+                      control={facts.outside}
+                      current={{ address: entry.flow.production.addresses[0]?.url ?? null }}
+                      name={entry.group.name}
+                    />
+                  ) : null}
+                  {/* HQ allows Put it live beside it: the production it makes takes this one's place. */}
+                  {productionSlot.slot.kind === "offer" ? (
+                    <Button onClick={productionSlot.onOpen} size="sm" variant="primary">
+                      {PRODUCTION_SLOT_WORDS.putLive}
+                    </Button>
+                  ) : null}
+                </span>
+              ) : undefined
+            }
+          />
+        ) : null}
+        {rows.slot && !offerAtLine ? (
+          <ProductionRow
+            density="page"
+            onElsewhere={
+              facts.outside?.editable === true ? () => openLiveElsewhere(groupId) : undefined
+            }
+            slot={productionSlot}
+          />
+        ) : null}
+      </PlaceCard>
+    );
+  };
   const placeCard = (slot: EnvironmentSlotRow) => {
     const tier = slot.kind === "devstage" ? "stage" : slot.tier;
-    // A Put it live under way, stopped or at its review is production's one row, whatever stands.
-    if (tier === "production" && (slot.kind === "slot" || productionSlot.slot.kind !== "place"))
-      return productionRow(slot.kind === "slot" ? "production" : slot.id);
+    if (tier !== "production") return ownPlaceCard(slot);
+    // A Put it live under way or at its review is production's one row, whatever stands; one that
+    // stopped after production was placed stands beside production's own row.
+    if (slot.kind === "slot") return productionRow("production");
+    const rows = productionRowsOf(productionSlot.slot, true);
+    if (!rows.own) return productionRow(slot.id);
+    if (!rows.slot) return ownPlaceCard(slot);
+    return (
+      <Fragment key={slot.id}>
+        {ownPlaceCard(slot)}
+        {productionRow(`${slot.id}:put-live`)}
+      </Fragment>
+    );
+  };
+  /** A place's own card: its line, its doors, its fix. */
+  const ownPlaceCard = (slot: EnvironmentSlotRow) => {
+    const tier = slot.kind === "devstage" ? "stage" : slot.tier;
     if (slot.kind === "slot") {
       // Its press went: the slot says it is being set up from then on, never Add again.
       const row = missingStageRow({

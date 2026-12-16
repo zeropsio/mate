@@ -5,6 +5,7 @@ import type { GroupFlowProduction, GroupFlowStop } from "@t3tools/client-runtime
 import {
   makerOf,
   productionReleaseOf,
+  productionRowsOf,
   productionSlotOf,
   putLiveOf,
   putLiveSheetOf,
@@ -270,6 +271,30 @@ it("MN-PUT-LIVE-STOPPED-PLACED: A Put it live that stopped after its production 
     }).hold;
   expect(stopped(true)).not.toBe(stopped(false));
   expect(stopped(true)).toMatch(/^Production is there/u);
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |   return { own: slot.kind === "again", slot: true }; →   return { own: false, slot: true };
+it("MN-PRODUCTION-ROWS: Each door draws production's own line alone where its slot holds nothing else, that line and the stopped run's row where a run stopped after production stood, and the slot's row alone where no line stands or a run goes on; breaks: a stopped run sends the reader to production's row and no door draws it", () => {
+  const again = { kind: "again", may: false } as const;
+  const run = {
+    kind: "run",
+    step: "releasing",
+    meter: { done: 3, total: 5 },
+    since: undefined,
+  } as const;
+  expect([
+    productionRowsOf({ kind: "place" }, true),
+    productionRowsOf(again, true),
+    productionRowsOf(run, true),
+    productionRowsOf({ kind: "offer" }, false),
+    productionRowsOf(again, false),
+  ]).toEqual([
+    { own: true, slot: false },
+    { own: true, slot: true },
+    { own: false, slot: true },
+    { own: false, slot: true },
+    { own: false, slot: true },
+  ]);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |             ...(input.offer.kind === "refused" ? { reason: input.offer.reason } : {}), →             ...{},
