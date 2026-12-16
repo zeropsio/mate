@@ -72,6 +72,11 @@ export interface RunRecord {
   readonly providerTurnId: string | null;
   /** The turn the run lives in, once it is sending or started. */
   readonly turn: TurnHandle | null;
+  /**
+   * Turns filed under it beside its own while its message was on its way (`TurnFiled`): their items
+   * are its, their ends are not.
+   */
+  readonly filed?: ReadonlyArray<TurnHandle>;
   readonly waitingOn: RequestId | null;
   readonly stopAsked: { readonly by: Principal; readonly at: number } | null;
   readonly end: RunEnd | null;

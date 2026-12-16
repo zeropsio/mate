@@ -9,7 +9,7 @@ import { activeRun, attachmentsOf, type RunRecord } from "./state.ts";
 import { steeredWith } from "./told.ts";
 import type { StepBuilder } from "./decide.step.ts";
 import { withLostWorkNote } from "./decide.lostWork.ts";
-import { misfit } from "./decide.sessions.ts";
+import { endTurnDue, misfit } from "./decide.sessions.ts";
 import { queueRun, markStarted } from "./decide.runs.ts";
 import { takenBrief } from "./decide.taskChange.ts";
 
@@ -33,6 +33,21 @@ export const selfJoins = (
   // A run the person stopped stays stopped: a turn after it answers on a card of its own.
   const stopped = joined.end?.kind === "stopped";
   return { joins: stopped ? null : joined.id, principal: joined.principal };
+};
+
+/** `turn` was filed under the run beside its own turn: its items are the run's, its end is not. */
+export const filedBeside = (run: RunRecord, turn: TurnHandle | undefined): boolean =>
+  turn !== undefined && turn !== run.turn && (run.filed?.includes(turn) ?? false);
+
+/**
+ * A turn opened while a run's message is on its way: the agent's own (`own`), which Claude and
+ * Antigravity end as the message lands and then run the message in a turn of its own, or the one
+ * a steer opened, which Claude takes the message into. Its items are that run's, and the run
+ * keeps its own turn to stop and to end with.
+ */
+export const fileTurn = (b: StepBuilder, run: RunRecord, turn: TurnHandle, own: boolean): void => {
+  b.emit({ _tag: "TurnFiled", runId: run.id, turn, own });
+  if (own) endTurnDue(b);
 };
 
 /** The run a steer still in flight was asked into, when `turn` is that steer's message. */

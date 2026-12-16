@@ -251,6 +251,14 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       }));
       return ranOn(running, event.runId, running.runs[event.runId]?.sessionId ?? null);
     }
+    case "TurnFiled": {
+      const filed = withRun(withTurn(state, event.turn, event.runId), event.runId, (run) => ({
+        ...run,
+        filed: [...(run.filed ?? []), event.turn],
+      }));
+      // A turn the agent opened itself took one finished result.
+      return event.own ? { ...filed, reportsDue: filed.reportsDue.slice(1) } : filed;
+    }
     case "TaskTakeHeld":
       return state;
     case "TaskTakeReleased":

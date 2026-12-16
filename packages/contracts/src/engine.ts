@@ -1455,6 +1455,18 @@ export const RunStarted = event("RunStarted", {
   /** The turn the run lives in: its own handle, or the agent's turn its message joined. */
   turn: Schema.NullOr(TurnHandle),
 });
+/**
+ * A turn opened while a run's message was on its way to the agent, filed under that run: the
+ * agent's own (Claude and Antigravity end it as the message lands and run the message in a turn
+ * of its own), or the one a steer opened (Claude takes the message into it). Its items are the
+ * run's; the run keeps its own turn, to stop and to end with.
+ */
+export const TurnFiled = event("TurnFiled", {
+  runId: RunId,
+  turn: TurnHandle,
+  /** The agent opened it itself: it took up one finished result. */
+  own: Schema.Boolean,
+});
 export const TaskTakeHeld = event("TaskTakeHeld", {
   taskId: Schema.String,
   runId: RunId,
@@ -1845,6 +1857,7 @@ const knownEvents = [
   RunAdmitted,
   RunSending,
   RunStarted,
+  TurnFiled,
   TaskTakeHeld,
   TaskTakeReleased,
   RunWaiting,

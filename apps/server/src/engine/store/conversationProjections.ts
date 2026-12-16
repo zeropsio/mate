@@ -80,6 +80,9 @@ const projectWith = (
       return upsertRun(sql, state, event.runId, event.seq);
     case "TaskTakeReleased":
       return releaseTaskTake(sql, event);
+    case "TurnFiled":
+      // Which run a turn's items belong to is the decider's; each item's row names its run.
+      return Effect.void;
     case "TaskTakeHeld":
       // Reserved before the step was committed, in this same transaction.
       return Effect.void;

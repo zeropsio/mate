@@ -60,7 +60,9 @@ import {
 import { resumeIfAnswered } from "./decide.questions.ts";
 import { sendsAgain } from "./decide.effects.ts";
 import {
+  fileTurn,
   selfJoins,
+  filedBeside,
   steerOpened,
   waitingMessage,
   joinOwnTurn,
@@ -100,9 +102,12 @@ export const signals = (
   noteLostWork(b);
 };
 
-/** A boundary from a live run: one while it is still sending means its turn started. */
-const awaken = (b: StepBuilder, run: RunRecord): RunRecord => {
-  if (run.state === "sending") markStarted(b, run, null);
+/**
+ * A boundary from a live run: one while it is still sending means its turn started, unless it came
+ * from a turn filed under the run beside its own.
+ */
+const awaken = (b: StepBuilder, run: RunRecord, turn: TurnHandle | undefined): RunRecord => {
+  if (run.state === "sending" && !filedBeside(run, turn)) markStarted(b, run, null);
   const live = b.run(run.id);
   if (live.unresponsiveSince !== null) markResponsive(b, live);
   return b.run(run.id);
@@ -130,6 +135,11 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       const steered = steerOpened(b, signal.turn);
       if (signal.origin !== "self" && steered === undefined) return;
       const active = activeRun(b.state);
+      if (active?.state === "sending") {
+        return fileTurn(b, active, signal.turn, steered === undefined);
+      }
+      // No turn of its own while a run is running or waiting: Claude and Antigravity open one only
+      // when no turn of theirs is open, and the end of that turn ended the run first.
       if (active !== undefined && active.state !== "admitted") return;
       // A person's message waiting for its turn goes into this one, never after it.
       const waiting = steered === undefined ? waitingMessage(b) : undefined;
@@ -160,7 +170,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       if (run === undefined || !isLive(run)) return;
       const quiet = b.now - (run.lastActivityAt ?? 0) >= WATCHDOG_SILENCE_MS / 2;
       if (run.unresponsiveSince !== null || quiet) {
-        if (run.state === "sending") markStarted(b, run, null);
+        if (run.state === "sending" && !filedBeside(run, signal.turn)) markStarted(b, run, null);
         markResponsive(b, b.run(run.id));
       }
       return;
@@ -194,7 +204,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         return;
       }
       if (signal.kind === "item-updated" && (open === undefined || !isLive(owner))) return;
-      const run = isLive(owner) ? awaken(b, owner) : owner;
+      const run = isLive(owner) ? awaken(b, owner, signal.turn) : owner;
       let id = open?.id;
       if (id === undefined) {
         const by = (signal.kind === "item-updated" ? undefined : signal.by) ?? { kind: "mate" };
@@ -246,7 +256,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       if (signal.ask.kind === "secret" && secretAskOpen(b.state, signal.ask)) return;
       const owner = routed(b, signal.turn);
       if (owner === undefined) return;
-      const run = isLive(owner) ? awaken(b, owner) : owner;
+      const run = isLive(owner) ? awaken(b, owner, signal.turn) : owner;
       const id = deriveRequestId(run.id, run.nextRequestOrdinal);
       // An origin asked again for the same repository is the one question: the earlier ask
       // needs the person no more.
@@ -294,7 +304,8 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         b.emit({ _tag: "RequestClosed", runId: run.id, requestId: id, state: "lapsed" });
         return;
       }
-      if (b.run(run.id).state !== "waiting") markWaiting(b, b.run(run.id), id);
+      // A run still sending (the ask came from a turn filed beside its own) waits on nothing yet.
+      if (b.run(run.id).state === "running") markWaiting(b, b.run(run.id), id);
       return;
     }
     case "request-closed": {
@@ -352,6 +363,8 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
     case "turn-ended": {
       const run = runOfTurn(b.state, signal.turn);
       if (run === undefined || !isLive(run)) return;
+      // A turn filed under a run beside its own is not the run's: the run ends with its own.
+      if (filedBeside(run, signal.turn)) return;
       if (signal.outcome.kind === "undelivered" && sendsAgain(b, run, signal.outcome.words)) return;
       // A turn that ends before it was seen to start still started: the message reached the agent.
       if (run.state === "sending") markStarted(b, run, null, signal.turn);
