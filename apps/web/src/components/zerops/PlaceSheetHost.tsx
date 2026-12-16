@@ -324,11 +324,7 @@ function StageSheetContainer({
         headingRef={heading}
         model={sheet}
         onClose={close}
-        foot={
-          end === undefined ? undefined : (
-            <ZeropsOperationEnd kind="environment" name={project} onEnd={end} />
-          )
-        }
+        onEnd={end}
         onPress={() => {
           switch (sheet.press?.act) {
             case "ask-to-fix":

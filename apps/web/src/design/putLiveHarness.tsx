@@ -37,7 +37,6 @@ import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
 import { ProductionRowView } from "~/components/zerops/ProductionRow";
 import { PutLiveElsewhere, PutLiveSheet } from "~/components/zerops/PutLiveSheet";
 import { StageSheet } from "~/components/zerops/StageSheet";
-import { ZeropsOperationEnd } from "~/components/zerops/ZeropsOperationEnd";
 import { ZeropsUnplacedProject } from "~/components/zerops/ZeropsUnplacedProject";
 import { OutsideProductionForm } from "~/components/zerops/project/OutsideProduction";
 import { outsideAddressOf } from "~/components/zerops/project/outsideProduction.logic";
@@ -45,7 +44,7 @@ import type { PlaceLine as PlaceLineData } from "~/components/zerops/projects/pr
 import type { ReviewReleaseRow } from "~/components/zerops/review/ZeropsReviewSurface";
 import { PlaceLine } from "~/components/zerops/system";
 import { DialogPopup } from "~/components/ui/dialog";
-import { stageSheet, stageSheetNow, stageStandingOf } from "~/zerops/addStage.logic";
+import { stageMakerOf, stageSheet, stageSheetNow, stageStandingOf } from "~/zerops/addStage.logic";
 import {
   firstReleaseOf,
   putLiveCause,
@@ -378,14 +377,18 @@ const STAGE_OPERATION = {
   phase: "project_requested",
   acceptedAt: at(4),
   at: at(2),
-  madeBy: "dana",
+  madeBy: STAGE === "waiting-other" ? "ada" : "dana",
 } as const;
+/** Its maker by the names the organization knows, as the sheet names them. */
+const STAGE_MAKER = stageMakerOf(STAGE_OPERATION.madeBy, { id: "dana", name: "Dana" }, (userId) =>
+  userId === "ada" ? { id: "ada", name: "Ada" } : undefined,
+);
 const STAGE_STANDING = stageStandingOf(
   STAGE === "waiting" || STAGE === "waiting-other"
     ? {
         ...STAGE_OPERATION,
         failure: { step: "create", code: "token_expired", origin: "hq", at: at(2) },
-        continueBy: STAGE === "waiting" ? "dana" : "ada",
+        continueBy: STAGE_OPERATION.madeBy,
         offers: STAGE === "waiting" ? ["continue"] : ["end"],
       }
     : STAGE === "stopped"
@@ -600,6 +603,7 @@ function Sheet() {
       {
         pressedHere: STAGE === "running",
         standing: STAGE_STANDING,
+        maker: STAGE_MAKER.name,
         done: STAGE === "done",
         otherSetup: false,
         zeropsStage: true,
@@ -610,11 +614,7 @@ function Sheet() {
       },
     );
     const started =
-      STAGE === "ready" || STAGE === "blocked"
-        ? undefined
-        : STAGE === "waiting-other"
-          ? { ...STAGE_STARTED, by: { id: "ada", name: "Ada" } }
-          : STAGE_STARTED;
+      STAGE === "ready" || STAGE === "blocked" ? undefined : { ...STAGE_STARTED, by: STAGE_MAKER };
     return (
       <DialogPopup className="max-w-md" initialFocus={heading} showCloseButton={false}>
         <StageSheet
@@ -624,17 +624,13 @@ function Sheet() {
           onClose={noop}
           onPress={noop}
           onProject={noop}
-          foot={
-            STAGE === "waiting-other" ? (
-              <ZeropsOperationEnd kind="environment" name="Cookbook" onEnd={noop} />
-            ) : undefined
-          }
+          onEnd={noop}
           onSetUpYourself={model.setUpYourself === true ? noop : undefined}
           process={{
             process: "add-stage",
             ...(started === undefined ? {} : { started }),
-            mayPress: model.press !== undefined,
-            waitsOnReader: model.press?.act === "continue",
+            mayPress: model.press !== undefined || model.end === true,
+            waitsOnReader: model.press?.act === "continue" || model.end === true,
             setup:
               STAGE === "running"
                 ? { state: "now", since: Date.parse(STAGE_STARTED.at) }

@@ -11,7 +11,7 @@ import { useMemo, useState } from "react";
 
 import { useAccountOrgId } from "~/zerops/accountData";
 import { useAccountOperations } from "~/zerops/accountOperations";
-import { stageSheet, stageSheetNow, stageStandingOf } from "~/zerops/addStage.logic";
+import { stageMakerOf, stageSheet, stageSheetNow, stageStandingOf } from "~/zerops/addStage.logic";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useCompactProjectFlows } from "~/zerops/projectFlows";
@@ -102,10 +102,16 @@ export function useStageSheet(groupId: string) {
   const findings = press.kind === "refused" ? press.problems : undefined;
   const project = entry?.group.name ?? "the project";
   const model = stageSheet({ project, recipe: recipe.state, yaml: recipe.tier?.yaml });
+  // Its maker as HQ's operation names them, on any device: "You" only for the reader.
+  const maker =
+    stageOperation === undefined
+      ? undefined
+      : stageMakerOf(stageOperation.madeBy, reader.person, personOf);
   const sheet = stageSheetNow(model, {
     // Taken, and not yet shown by HQ's navigation either way: still under way.
     pressedHere: pressed && !done && stopped === undefined && standing.kind !== "waiting",
     standing,
+    maker: maker?.name,
     done,
     // Another operation HQ runs on the application refuses this start (`operation_in_flight`).
     otherSetup: running !== undefined && !going,
@@ -166,19 +172,17 @@ export function useStageSheet(groupId: string) {
   const started =
     pressed && standing.kind !== "waiting"
       ? { by: reader.person, at: new Date(press.at).toISOString() }
-      : (going || standing.kind === "waiting") && stageOperation !== undefined
-        ? {
-            by:
-              (stageOperation.madeBy === undefined ? undefined : personOf(stageOperation.madeBy)) ??
-              reader.person,
-            at: stageOperation.acceptedAt,
-          }
+      : (going || standing.kind === "waiting") &&
+          stageOperation !== undefined &&
+          maker !== undefined
+        ? { by: maker, at: stageOperation.acceptedAt }
         : undefined;
   const process: AddStageProcess = {
     process: "add-stage",
     ...(started === undefined ? {} : { started }),
-    mayPress: sheet.press !== undefined,
-    waitsOnReader: sheet.press?.act === "continue",
+    mayPress: sheet.press !== undefined || sheet.end === true,
+    // Stopped for the reader: their step holds what moves it on, their Continue or HQ's End.
+    waitsOnReader: sheet.press?.act === "continue" || sheet.end === true,
     setup:
       stopped !== undefined
         ? { state: "failed", cause: operationFailureWords(stopped) }

@@ -550,18 +550,20 @@ export type ProcessAct =
   | "open-review"
   | "rebuild-copy"
   | "sign-in"
-  | "tell-crew";
+  | "tell-crew"
+  | "end";
 
 /**
  * A press: what it does, its label and what happens on click. `primary` is the step's one filled
  * press, `secondary` beside it, `site` a secondary that opens a site, `quiet` a ghost, `more` a
- * quiet word with a chevron. `target` names the row it acts on, `choice` an answer's choice.
+ * quiet word with a chevron, `danger` one that ends what runs (an operation's End). `target` names
+ * the row it acts on, `choice` an answer's choice.
  */
 export interface ProcessPress {
   readonly act: ProcessAct;
   readonly label: string;
   readonly tip?: string | undefined;
-  readonly look: "primary" | "secondary" | "site" | "quiet" | "more";
+  readonly look: "primary" | "secondary" | "site" | "quiet" | "more" | "danger";
   readonly target?: string | undefined;
   readonly choice?: string | undefined;
   /** The page on GitHub an open press opens in a new tab: the review that asked for changes. */

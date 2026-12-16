@@ -15,12 +15,13 @@ import { oneOrMany } from "@t3tools/shared/listWords";
 import { recipeTierRunning } from "@t3tools/client-runtime/zerops";
 import { hqOperationOf, type HqOperationStanding } from "@t3tools/client-runtime/data";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import type { ProcessPerson } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 
 import {
   highlyAvailableCopies,
   putLiveServices,
-  WAITS_FOR_MAKER,
+  waitsForMaker,
   type PutLiveService,
 } from "./putLive.logic";
 
@@ -47,6 +48,11 @@ export interface StageSheetModel {
     | undefined;
   /** Why the press waits, or why the set-up waits for its maker, where it does. */
   readonly hold: string | undefined;
+  /**
+   * HQ offers the reader the End of a set-up that waits for its maker: it stands in the reader's
+   * step's press row, beside their Continue where they are the maker.
+   */
+  readonly end?: boolean | undefined;
   /** Why HQ did not take the last press, said under the steps; the press is pressed again. */
   readonly refused?: string | undefined;
   /** Whether the project's own form for a Stage is offered from the sheet. */
@@ -99,6 +105,28 @@ export function stageStandingOf(operation: HqOperation | undefined): HqOperation
     : { kind: "none" };
 }
 
+/** A maker HQ names whose name the organization's people do not give. */
+const UNNAMED_MAKER = "Someone";
+
+/**
+ * Who started a Stage's set-up, as HQ's operation names them (`madeBy`): the reader where it is
+ * theirs, else that person by the names the organization knows; one HQ does not name, or whose
+ * name is not read, is never taken for the reader.
+ */
+export function stageMakerOf(
+  madeBy: string | undefined,
+  reader: ProcessPerson,
+  personOf: (userId: string) => ProcessPerson | undefined,
+): ProcessPerson {
+  if (madeBy !== undefined && madeBy === reader.id) return reader;
+  return (
+    (madeBy === undefined ? undefined : personOf(madeBy)) ?? {
+      id: madeBy ?? "unnamed-maker",
+      name: UNNAMED_MAKER,
+    }
+  );
+}
+
 /**
  * The sheet as HQ's answers stand now, on any device: pressed here, the press under way; else a
  * Stage HQ is already adding, whichever device's press started it, one that waits for its maker
@@ -112,6 +140,8 @@ export function stageSheetNow(
     readonly pressedHere: boolean;
     /** HQ's `environment` operation for a Stage, as it stands (`stageStandingOf`). */
     readonly standing: HqOperationStanding;
+    /** Its maker's name (`stageMakerOf`), whom a set-up waiting on them names to anyone else. */
+    readonly maker?: string | undefined;
     /** The Stage pressed here is set up: nothing is left to press. */
     readonly done?: boolean | undefined;
     readonly otherSetup: boolean;
@@ -141,7 +171,8 @@ export function stageSheetNow(
     return {
       ...model,
       press: standing.yours ? { act: "continue", label: standing.press, held: false } : undefined,
-      hold: standing.yours ? standing.line : WAITS_FOR_MAKER,
+      hold: standing.yours ? standing.line : waitsForMaker(input.maker),
+      end: standing.endable === true,
       setUpYourself: false,
     };
   if (input.otherSetup) return held(OTHER_SETUP);

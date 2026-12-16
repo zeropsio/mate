@@ -88,6 +88,7 @@ const PRESS_LOOK = {
   site: { variant: "secondary", size: "sm" },
   quiet: { variant: "ghost", size: "md" },
   more: { variant: "ghost-aside", size: "xs" },
+  danger: { variant: "destructive", size: "sm" },
 } as const;
 
 function Press({ press, onPress }: { readonly press: ProcessPress; readonly onPress: OnPress }) {

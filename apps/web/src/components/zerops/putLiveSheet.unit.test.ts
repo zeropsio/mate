@@ -1,6 +1,11 @@
 import { expect, it } from "vite-plus/test";
 
-import { stageSheet, stageSheetNow, stageStandingOf } from "../../zerops/addStage.logic.ts";
+import {
+  stageMakerOf,
+  stageSheet,
+  stageSheetNow,
+  stageStandingOf,
+} from "../../zerops/addStage.logic.ts";
 import type { GroupFlowProduction, GroupFlowStop } from "@t3tools/client-runtime/zerops";
 import {
   productionReleaseOf,
@@ -530,6 +535,44 @@ it("MN-STAGE-STANDS: The Stage sheet stands as HQ's operation for a Stage does, 
   const theirs = at(stageStandingOf({ ...operation, offers: [] }));
   expect([theirs.press, theirs.hold !== undefined]).toEqual([undefined, true]);
   expect([at(stopped).press?.act, at(stopped).press?.held]).toEqual(["add", false]);
+});
+
+// witness: apps/web/src/zerops/addStage.logic.ts |   if (madeBy !== undefined && madeBy === reader.id) return reader; →   return reader;
+it("MN-STAGE-MAKER: A Stage set-up names its maker as HQ's operation does: the reader only where it is theirs, a colleague by name, one whose name is not read never as the reader; waiting on a colleague it says whom it waits for and offers the End HQ offers; breaks: a colleague's set-up reads Started · You and waits on nobody named", () => {
+  const dana = { id: "dana", name: "Dana" };
+  const personOf = (userId: string) => (userId === "ada" ? { id: "ada", name: "Ada" } : undefined);
+  expect(stageMakerOf("dana", dana, personOf)).toBe(dana);
+  expect(stageMakerOf("ada", dana, personOf).name).toBe("Ada");
+  expect(stageMakerOf("zed", dana, personOf).id).not.toBe(dana.id);
+  const operation: HqOperation = {
+    id: "op-3",
+    kind: "environment",
+    tier: "stage",
+    phase: "project_requested",
+    acceptedAt: "2026-11-24T10:00:00Z",
+    at: "2026-11-24T10:00:00Z",
+    failure: { step: "create", code: "token_expired", origin: "hq", at: "2026-11-24T10:00:00Z" },
+    madeBy: "ada",
+    continueBy: "ada",
+    offers: ["end"],
+  };
+  const sheet = stageSheetNow(
+    stageSheet({ project: "Shop", recipe: "present", yaml: "services: []" }),
+    {
+      pressedHere: false,
+      standing: stageStandingOf(operation),
+      maker: stageMakerOf(operation.madeBy, dana, personOf).name,
+      otherSetup: false,
+      zeropsStage: true,
+      waits: undefined,
+      refused: undefined,
+    },
+  );
+  expect([sheet.press, sheet.end, sheet.hold]).toEqual([
+    undefined,
+    true,
+    expect.stringContaining("Ada"),
+  ]);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   return release.firstProduction ? "put-live" : "release"; →   return "release";
