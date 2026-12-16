@@ -66,7 +66,9 @@ export function useCodeStandings(): (appId: string) => CodeStandingView {
         standing,
         offers,
         ...(door.kind === "off" ? { addMateWhy: door.why } : {}),
-        ...(deletion.kind === "failed" ? { stopped: operationFailureWords(deletion.failure) } : {}),
+        ...(deletion.kind === "failed"
+          ? { stopped: operationFailureWords(deletion.failure, "app_deletion") }
+          : {}),
       };
     },
     [structure, questions, appMates, orgOffers, addMateDoor],

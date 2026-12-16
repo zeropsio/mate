@@ -345,7 +345,7 @@ it("WSA85: A release sees Git Stage CI only when that Stage carries every reposi
   }
 });
 
-// witness: packages/client-runtime/src/zerops/work/placeLine.ts | ? operationFailureWords(failure) → ? failure.code
+// witness: packages/client-runtime/src/zerops/work/placeLine.ts | ? operationFailureWords(failure, "release") → ? failure.code
 it("WSA86: Places word a structured operation failure through the operation's own reason", () => {
   const failure = { step: "create", code: "zerops_platform_error", origin: "zerops_process", at };
   const line = production({
@@ -353,7 +353,7 @@ it("WSA86: Places word a structured operation failure through the operation's ow
     outcome: { kind: "failed", error: "Internal platform trace" },
     failure,
   });
-  expect(line.reason).toBe(operationFailureWords(failure));
+  expect(line.reason).toBe(operationFailureWords(failure, "release"));
   expect(line.text).not.toContain("Internal platform trace");
   expect(line.details).toBe("Internal platform trace");
 });

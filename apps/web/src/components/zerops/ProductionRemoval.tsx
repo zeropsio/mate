@@ -334,7 +334,7 @@ function ZeropsProductionRemoval({
       {removal.kind === "failed" ? (
         <div className="w-full min-w-0">
           <Failure
-            cause={`Production was not removed · ${operationFailureWords(removal.failure)}`}
+            cause={`Production was not removed · ${operationFailureWords(removal.failure, "production_removal")}`}
             className="mt-1.5"
             data-zerops-surface="production-removal-failed"
             details={details ?? undefined}

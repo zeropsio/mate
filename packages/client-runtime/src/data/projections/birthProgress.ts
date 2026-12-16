@@ -380,7 +380,10 @@ export function birthPresentation(birth: SharedBirth): {
   if (birth.deletion !== undefined) {
     const { failure, continueBy, offers = [] } = birth.deletion;
     const continues = offers.includes("continue");
-    const line = failure === undefined ? "Deleting Mate setup" : operationFailureWords(failure);
+    const line =
+      failure === undefined
+        ? "Deleting Mate setup"
+        : operationFailureWords(failure, "birth_deletion");
     return {
       row: line,
       line,
@@ -423,12 +426,12 @@ export function birthPresentation(birth: SharedBirth): {
     (failure === undefined
       ? null
       : cleanupRefused
-        ? `Mate could not delete the project${birth.intent?.projectName ? ` ${birth.intent.projectName}` : ""} it created: delete it in Platform. ${operationFailureWords(failure)}`
+        ? `Mate could not delete the project${birth.intent?.projectName ? ` ${birth.intent.projectName}` : ""} it created: delete it in Platform. ${operationFailureWords(failure, "birth")}`
         : phase === "deleting-project" &&
             (failure.code === "chief_already_registered" ||
               failure.code === "another_persons_chief")
-          ? operationFailureWords(failure)
-          : `${FAILURE_STEP[failure.step]} · ${operationFailureWords(failure)}`);
+          ? operationFailureWords(failure, "birth")
+          : `${FAILURE_STEP[failure.step]} · ${operationFailureWords(failure, "birth")}`);
   const detail =
     reason ??
     (next.kind === "blocked"

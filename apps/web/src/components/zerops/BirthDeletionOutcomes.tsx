@@ -36,7 +36,7 @@ export function BirthDeletionOutcomes() {
         failure !== undefined &&
         outcome.outcome !== "done" &&
         outcome.outcome !== "unconfirmed_setup"
-          ? { kind: "failed" as const, reason: operationFailureWords(failure) }
+          ? { kind: "failed" as const, reason: operationFailureWords(failure, "birth_deletion") }
           : { kind: "succeeded" as const };
       if (outcome.outcome === "unconfirmed_setup") {
         const resources = outcome.unconfirmedSetup ?? [];
@@ -56,7 +56,7 @@ export function BirthDeletionOutcomes() {
           id: requestId,
           type: "error",
           title: "Mate setup could not be deleted",
-          description: operationFailureWords(outcome.operation.failure),
+          description: operationFailureWords(outcome.operation.failure, "birth_deletion"),
           timeout: 0,
         });
       }

@@ -728,13 +728,9 @@ export function makerOf(
 const liveTitle = (version: string | undefined) =>
   version === undefined ? "It's live" : `${version} is live`;
 
-/**
- * What stopped a run, on the step it stopped at: HQ's failure in plain words. Once production is
- * placed nothing starts it again (HQ refuses a second start, `production_exists`): it goes on
- * from production's own row, so the words never say to start it again.
- */
-export const putLiveCause = (failure: HqOperationFailure, placed: boolean): string =>
-  operationFailureWords(failure, !placed);
+/** What stopped a run, on the step it stopped at: HQ's failure in plain words. */
+export const putLiveCause = (failure: HqOperationFailure): string =>
+  operationFailureWords(failure, "put_live");
 
 // ---------------------------------------------------------------------------
 // Who it is for, and what the press approves

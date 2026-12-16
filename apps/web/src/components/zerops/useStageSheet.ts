@@ -186,7 +186,7 @@ export function useStageSheet(groupId: string) {
     waitsOnReader: sheet.press?.act === "continue" || sheet.end === true,
     setup:
       stopped !== undefined
-        ? { state: "failed", cause: operationFailureWords(stopped) }
+        ? { state: "failed", cause: operationFailureWords(stopped, "environment") }
         : done
           ? { state: "done" }
           : standing.kind === "waiting"

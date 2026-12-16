@@ -683,10 +683,7 @@ function sheetState(name: string): {
         process: {
           setup: {
             state: "failed",
-            cause:
-              standing.kind === "failed"
-                ? putLiveCause(standing.failure, name === "failed-placed")
-                : "",
+            cause: standing.kind === "failed" ? putLiveCause(standing.failure) : "",
           },
           steps: RELEASE_STEPS_AHEAD,
           tag: "v0.1.0",
@@ -834,7 +831,7 @@ function Sheet() {
                 : STAGE === "done"
                   ? { state: "done" }
                   : STAGE === "stopped"
-                    ? { state: "failed", cause: putLiveCause(LIMIT_REACHED, false) }
+                    ? { state: "failed", cause: putLiveCause(LIMIT_REACHED) }
                     : { state: "next" },
             parts: model.stage.creates?.map(({ hostname }) => hostname) ?? [],
           }}

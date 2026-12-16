@@ -27,13 +27,16 @@ it("PJ128: A stopped operation reads by who stopped it: Zerops' refusal as Zerop
     failure("zerops", "several_containers", null),
     failure("zerops_process", "several_containers"),
     failure("hq", "several_containers"),
-  ].map((each) => operationFailureWords(each));
+  ].map((each) => operationFailureWords(each, "birth"));
   expect(new Set(byOrigin).size).toBe(3);
 
-  const refused = operationFailureWords(failure("zerops", "v1", "the project limit is reached"));
+  const refused = operationFailureWords(
+    failure("zerops", "v1", "the project limit is reached"),
+    "birth",
+  );
   expect(refused).toContain("the project limit is reached");
   expect(refused).not.toContain("v1");
-  expect(operationFailureWords(failure("zerops", "v1", null))).toContain("v1");
+  expect(operationFailureWords(failure("zerops", "v1", null), "birth")).toContain("v1");
 
   // HQ's stops in spec/protocol.md under Operation failures, including delete_app refusals
   // and environment stops from the project placement, recipe and deploy-token steps.
@@ -74,14 +77,14 @@ it("PJ128: A stopped operation reads by who stopped it: Zerops' refusal as Zerop
     "effect_failed",
     "grant_lost",
   ];
-  const isolation = operationFailureWords(failure("hq", "isolation_blocked"));
+  const isolation = operationFailureWords(failure("hq", "isolation_blocked"), "birth");
   expect(isolation).toContain("sshIsolation or envIsolation");
   expect(isolation).toContain("Remove that rule");
   for (const code of hqCodes)
-    expect(operationFailureWords(failure("hq", code))).not.toBe(
-      operationFailureWords(failure("v3", code)),
+    expect(operationFailureWords(failure("hq", code), "birth")).not.toBe(
+      operationFailureWords(failure("v3", code), "birth"),
     );
-  expect(operationFailureWords(failure("zerops_process", "build_failed"))).not.toContain(
+  expect(operationFailureWords(failure("zerops_process", "build_failed"), "birth")).not.toContain(
     "build_failed",
   );
 
@@ -92,7 +95,7 @@ it("PJ128: A stopped operation reads by who stopped it: Zerops' refusal as Zerop
     failure("v3", "v2"),
     failure("v3", "token_expired"),
   ])
-    expect(operationFailureWords(unknown)).toContain(unknown.code);
+    expect(operationFailureWords(unknown, "birth")).toContain(unknown.code);
 });
 
 // witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | if (failure.tokenIds !== undefined && failure.tokenIds.length > 0) return failure.tokenIds; → if (failure.tokenIds !== undefined && failure.tokenIds.length > 0) return failure.tokenIds.slice(0, 1);
@@ -261,7 +264,8 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
       "HQ stopped it: future_code Delete tokens T9, T10 in Platform.",
     ],
   ];
-  for (const [input, words] of cases) expect(operationFailureWords(input)).toBe(words);
+  for (const [input, words] of cases)
+    expect(operationFailureWords(input, "deploy_key")).toBe(words);
 
   const withIds = {
     step: "key",
@@ -315,6 +319,22 @@ const decodeFailure = (failure: unknown) =>
     failure,
   }).failure!;
 
+// witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | const DEPLOY_TOKEN_RESTARTS: ReadonlySet<string> = new Set(["deploy_key"]); → const DEPLOY_TOKEN_RESTARTS: ReadonlySet<string> = new Set(["deploy_key", "environment", "put_live"]);
+it("PJ-DEPLOY-TOKEN-RESTART: A deploy-token stop says to start it again only for a deploy key's own operation; a Stage's or a Put it live's, which already hold their environment, says which tokens to delete and never to start it again; breaks: a Stage or a Put it live stopped at its key tells the person to start it again, and HQ refuses the second start", () => {
+  const minted = {
+    step: "key",
+    code: "deploy_token_mint_failed",
+    at: "2026-12-16T10:00:00.000Z",
+    origin: "hq",
+    tokenId: "T9",
+  };
+  const lost =
+    "HQ lost Zerops' answer about the new deploy token, and Zerops lists none. Delete token T9 in Platform";
+  expect(
+    ["deploy_key", "environment", "put_live"].map((kind) => operationFailureWords(minted, kind)),
+  ).toEqual([`${lost}, then start it again.`, `${lost}.`, `${lost}.`]);
+});
+
 // witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | return failure.origin === "zerops" ? JSON → return failure.origin !== "" ? JSON
 it("PJ129: Zerops' whole answer is given as text for a Zerops refusal and for nothing else; breaks: support gets a sentence without the answer behind it, or Details open on a stop Zerops never answered", () => {
   const details = operationFailureDetails(decodeFailure(refusedCreate));
@@ -344,7 +364,7 @@ it("PJ145: A birth waiting on lost access has its own line, which differs for a 
   expect(waits).not.toBeNull();
   expect(continues).not.toBe(waits);
   expect(continues).not.toContain(lost.code);
-  expect(operationFailureWords(lost)).not.toContain(lost.code);
+  expect(operationFailureWords(lost, "birth")).not.toContain(lost.code);
   expect(accessLostLine({ ...lost, code: "token_expired" }, true)).toBeNull();
   expect(accessLostLine({ ...lost, origin: "zerops" }, true)).toBeNull();
 });
@@ -352,8 +372,8 @@ it("PJ145: A birth waiting on lost access has its own line, which differs for a 
 // witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | const ZEROPS_NOT_ANSWERING_WORDS = "Zerops has not been answering, so HQ stopped asking."; → const ZEROPS_NOT_ANSWERING_WORDS = "Zerops had an internal error.";
 it("PJ151: A read Zerops stopped answering is said as Zerops not answering, never as its internal error; breaks: a person is told Zerops broke when it was only silent.", () => {
   const silent = failure("hq", "zerops_not_answering");
-  expect(operationFailureWords(silent)).not.toContain("internal error");
-  expect(operationFailureWords(silent)).not.toContain(silent.code);
+  expect(operationFailureWords(silent, "birth")).not.toContain("internal error");
+  expect(operationFailureWords(silent, "birth")).not.toContain(silent.code);
   expect(waitingWords(silent.code).line).not.toContain("internal error");
   expect(waitingWords(silent.code).press).toBe("Try again");
 });
@@ -406,7 +426,7 @@ it("PJ153: An access change whose Zerops retries are spent decodes with its fail
 // witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | if (failure.origin === "zerops" && failure.code === OBSERVATION_REFUSED) → if (failure.origin === "zerops" && failure.code === "")
 it("PJ146: A check of an operation that Zerops refused reads in words, never as HQ's internal code; breaks: a person reads `Zerops refused: operation_observation_refused`", () => {
   const refused = failure("zerops", "operation_observation_refused", null);
-  expect(operationFailureWords(refused)).not.toContain(refused.code);
+  expect(operationFailureWords(refused, "birth")).not.toContain(refused.code);
 });
 
 // witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | ${PLATFORM_ERROR_WAY[way]}` → ${PLATFORM_ERROR_WAY.continue}`
@@ -416,9 +436,9 @@ it("PJ141: A Zerops platform error reads as Zerops' fault with the person's proj
   expect(platformErrorLine(stopped, "continue")).toContain(offersContinue);
   expect(platformErrorLine(stopped, "maker-continues")).not.toContain(offersContinue);
   expect(platformErrorLine(stopped, "ended")).not.toContain(offersContinue);
-  expect(operationFailureWords(stopped)).not.toContain(stopped.code);
-  expect(operationFailureWords(stopped)).not.toBe(
-    operationFailureWords({ ...stopped, code: "build_failed" }),
+  expect(operationFailureWords(stopped, "birth")).not.toContain(stopped.code);
+  expect(operationFailureWords(stopped, "birth")).not.toBe(
+    operationFailureWords({ ...stopped, code: "build_failed" }, "birth"),
   );
   expect(platformErrorLine({ ...stopped, code: "build_failed" }, "continue")).toBeNull();
 });

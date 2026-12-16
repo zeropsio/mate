@@ -131,7 +131,7 @@ export function accessOperationRows(
       if (failure === undefined) return { ...base, state: "running", mine: false };
       const stopped = {
         ...base,
-        failure: operationFailureWords(failure),
+        failure: operationFailureWords(failure, "access"),
         details: operationFailureDetails(failure),
         ...(change.kind === "resend" && operation.phase === "invite_requested"
           ? { invitationLost: true as const }
@@ -142,7 +142,7 @@ export function accessOperationRows(
           ...stopped,
           state: "waiting",
           continueBy,
-          failure: operationFailureWords(failure),
+          failure: operationFailureWords(failure, "access"),
           press: waitingWords(failure.code).press,
           mine: continueBy === viewer,
           ...(viewer !== null && continueBy !== viewer ? { endable: true as const } : {}),

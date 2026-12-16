@@ -1314,7 +1314,7 @@ export function mateDeletionLine(deletion: MateDeletion | undefined): MateRowSec
     case "failed":
       return {
         kind: "deletion-failed",
-        text: `Deleting failed · ${operationFailureWords(deletion.failure)}`,
+        text: `Deleting failed · ${operationFailureWords(deletion.failure, "mate_deletion")}`,
       };
   }
 }
@@ -1347,7 +1347,7 @@ export function mateMoveLine(
     case "failed":
       return {
         kind: "move-failed",
-        text: `Moved, but not renamed in Platform · ${operationFailureWords(move.failure)}`,
+        text: `Moved, but not renamed in Platform · ${operationFailureWords(move.failure, "project_move")}`,
       };
   }
 }
@@ -1376,7 +1376,7 @@ export function mateRestartLine(
     case "failed":
       return {
         kind: "restart-failed",
-        text: `Restart failed · ${operationFailureWords(restart.failure)}`,
+        text: `Restart failed · ${operationFailureWords(restart.failure, "mate_restart")}`,
       };
   }
 }
@@ -1404,7 +1404,7 @@ export function mateProjectChangeLine(change: MateProjectChange | undefined) {
       return {
         kind: "mate-change-failed" as const,
         label: words.failed,
-        text: `${words.failed} · ${operationFailureWords(standing.failure)}`,
+        text: `${words.failed} · ${operationFailureWords(standing.failure, change.kind)}`,
       };
     default:
       return undefined;
@@ -1436,7 +1436,7 @@ export function mateHandOverLine(handOver: MateHandOver | undefined): MateRowSec
     case "failed":
       return {
         kind: "handover-failed",
-        text: `Hand-over failed · ${operationFailureWords(handOver.failure)}`,
+        text: `Hand-over failed · ${operationFailureWords(handOver.failure, "mate_handover")}`,
       };
   }
 }

@@ -33,7 +33,7 @@ export const keyRenewPress = (renewal: KeyRenewal | undefined): string =>
 
 /** What the person is told of a renewal HQ stopped. */
 export function keyRenewFailureWords(failure: HqOperationFailure): string {
-  if (failure.step !== "retire") return operationFailureWords(failure);
+  if (failure.step !== "retire") return operationFailureWords(failure, "deploy_key");
   const who =
     failure.code === "ownerRoleRequired"
       ? "the organisation's Owner"

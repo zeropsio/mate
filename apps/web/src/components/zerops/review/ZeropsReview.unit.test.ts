@@ -672,15 +672,15 @@ it("RV6: The renewal's press is a start for whoever HQ's keep rule admits or has
     expect(keyRenewOffer(standing, mayKeep)).toBe(answer);
 });
 
-// witness: apps/web/src/zerops/renewDeployKey.logic.ts | if (failure.step !== "retire") return operationFailureWords(failure); → if (failure.step === "retire") return operationFailureWords(failure);
+// witness: apps/web/src/zerops/renewDeployKey.logic.ts | if (failure.step !== "retire") return operationFailureWords(failure, "deploy_key"); → if (failure.step === "retire") return operationFailureWords(failure, "deploy_key");
 it("RV7: A renewal HQ ended at its retire step is told as a kept key whose previous token stays, with who deletes it by Zerops' code, and a stop at any other step in the operation's own words; breaks: a person whose renewal worked reads that it failed.", () => {
   const owner = { step: "retire", code: "ownerRoleRequired", at: "now", origin: "zerops" };
   const other = { ...owner, code: "other" };
   const key = { ...other, step: "key" };
   expect(keyRenewFailureWords(owner)).not.toBe(keyRenewFailureWords(other));
-  expect(keyRenewFailureWords(owner)).not.toBe(operationFailureWords(owner));
-  expect(keyRenewFailureWords(other)).not.toBe(operationFailureWords(other));
-  expect(keyRenewFailureWords(key)).toBe(operationFailureWords(key));
+  expect(keyRenewFailureWords(owner)).not.toBe(operationFailureWords(owner, "deploy_key"));
+  expect(keyRenewFailureWords(other)).not.toBe(operationFailureWords(other, "deploy_key"));
+  expect(keyRenewFailureWords(key)).toBe(operationFailureWords(key, "deploy_key"));
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return { whatChanged: !facts.walking, files: facts.draft && !facts.walking }; → return { whatChanged: !facts.walking, files: facts.draft };
