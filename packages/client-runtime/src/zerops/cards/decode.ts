@@ -20,6 +20,7 @@
  * ordinary, not exceptional.
  */
 import type { ZeropsActivityResult } from "../activityResult.ts";
+import type { ZeropsCall } from "../model/types.ts";
 
 export interface ZeropsCardSource {
   /** Tool name without the `mcp__<server>__` prefix, e.g. `zerops_deploy`. */
@@ -81,3 +82,17 @@ export const readStringArray = (value: unknown): ReadonlyArray<string> =>
 
 export const readRecordArray = (value: unknown): ReadonlyArray<Record<string, unknown>> =>
   readArray(value).filter(isRecord);
+
+/** A call's card source: every call read on the client goes through here, the one wire reader. */
+export function callCardSource(
+  call: Pick<ZeropsCall, "toolName" | "resultText" | "truncated" | "status">,
+): ZeropsCardSource | undefined {
+  return readZeropsCardSource(
+    {
+      toolName: call.toolName,
+      ...(call.resultText !== undefined ? { resultText: call.resultText } : {}),
+      ...(call.truncated ? { truncated: true } : {}),
+    },
+    { failed: call.status === "failed" },
+  );
+}

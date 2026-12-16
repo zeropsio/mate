@@ -8,7 +8,7 @@ import type { ZeropsProposal } from "../proposal.ts";
  */
 import type { DeployBuildRead } from "../../activity/deployBuild.ts";
 import { deployFailureWords, readFailureClassification } from "../../operations/failureWords.ts";
-import { readString, readZeropsCardSource, type ZeropsCardSource } from "../../cards/decode.ts";
+import { callCardSource, readString } from "../../cards/decode.ts";
 import { decodeZeropsCard, type ZeropsCardPayload } from "../../cards/payloads.ts";
 import {
   neutralStatusWord,
@@ -172,18 +172,6 @@ export function buildStep(
   };
 }
 
-/** Every call read in this module goes through here — the one wire reader. */
-function cardSourceForCall(call: ZeropsCall): ZeropsCardSource | undefined {
-  return readZeropsCardSource(
-    {
-      toolName: call.toolName,
-      ...(call.resultText !== undefined ? { resultText: call.resultText } : {}),
-      ...(call.truncated ? { truncated: true } : {}),
-    },
-    { failed: call.status === "failed" },
-  );
-}
-
 export interface DecodedEntry {
   readonly document?: Record<string, unknown> | undefined;
   readonly card?: ZeropsCardPayload | undefined;
@@ -191,7 +179,7 @@ export interface DecodedEntry {
 
 /** A call decoded exactly once, at fold time — every later read reuses this. */
 export function decodeCall(call: ZeropsCall): DecodedEntry {
-  const source = cardSourceForCall(call);
+  const source = callCardSource(call);
   return { document: source?.document, card: decodeZeropsCard(source) };
 }
 

@@ -9,7 +9,7 @@ import {
 } from "@t3tools/shared/hqChanges";
 
 import { readRecord, readString, readStringArray } from "../cards/decode.ts";
-import { pushedDraftOfCall } from "./builders/deploy.ts";
+import { pushedDraftOfCall } from "./builders/gitPush.ts";
 import type {
   ChangeRefusal,
   ZeropsCall,
