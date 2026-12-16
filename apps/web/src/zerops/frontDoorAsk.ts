@@ -10,23 +10,22 @@ const NONE: PlaceAsker = { kind: "none" };
 /**
  * Which Mate a project's place rows ask to pick the front door, given the one held so far: a held
  * Mate stays while it is still offered, so a press's label never moves from one Mate to another
- * under the cursor; a held "none" stays, so no press appears under it. Otherwise, once the listing
- * settles, the first Mate offered, or none; reading until then. A held Mate that leaves the list is
- * never kept: its press would ask a Mate that is gone.
+ * under the cursor. Otherwise the first Mate offered, or none; reading until the listing first
+ * settles. A held "none" yields to the first Mate that appears (one made after the page opened),
+ * and a held Mate that leaves the list is never kept: its press would ask a Mate that is gone.
  */
 export function frontDoorAsker(
   held: PlaceAsker | undefined,
   offered: ReadonlyArray<{ readonly mateProjectId: string; readonly name: string }>,
   settled: boolean,
 ): PlaceAsker {
-  if (held?.kind === "none") return held;
   if (held?.kind === "mate" && offered.some((mate) => mate.mateProjectId === held.mateProjectId))
     return held;
-  if (!settled) return READING;
+  // A held answer means the listing settled once; a later reload of it keeps the rows answering.
+  if (!settled && held === undefined) return READING;
   const first = offered[0];
-  return first === undefined
-    ? NONE
-    : { kind: "mate", mateProjectId: first.mateProjectId, name: first.name };
+  if (first === undefined) return held?.kind === "none" ? held : NONE;
+  return { kind: "mate", mateProjectId: first.mateProjectId, name: first.name };
 }
 
 /**
