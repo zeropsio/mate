@@ -235,7 +235,14 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
     case "RunStarted": {
       // A turn the agent opened itself took one finished result.
       const took = event.own === true ? { ...state, reportsDue: state.reportsDue.slice(1) } : state;
-      const turned = event.turn === null ? took : withTurn(took, event.turn, event.runId);
+      // A turn filed under a run that a message then went into is that message's run's alone.
+      const filer = event.turn === null ? undefined : state.turns[event.turn];
+      const given = withRun(took, filer ?? null, (run) =>
+        run.filed === undefined
+          ? run
+          : { ...run, filed: run.filed.filter((filed) => filed.turn !== event.turn) },
+      );
+      const turned = event.turn === null ? given : withTurn(given, event.turn, event.runId);
       const running = withRun(turned, event.runId, (run) => ({
         ...run,
         state: RUN_MOVES.RunStarted.to,

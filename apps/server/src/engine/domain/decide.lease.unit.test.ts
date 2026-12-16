@@ -368,8 +368,8 @@ it("ED-LEASEFILED: A lease acquired in a turn the agent opened itself as another
   expect(state.leases).toEqual([{ lease: webpool4, taskId: "task-7" }]);
 });
 
-// witness: apps/server/src/engine/domain/decide.lease.ts | return owners.findLast(isLive) ?? owners.at(-1); → return owners.at(-1);
-it("ED-LEASELIVE: A lease acquired in a turn that was filed under an ended run and then took a later message binds the task of the message's run, live in that turn, though the run it was filed under came after; breaks: the Draft opened for one task is linked to the task whose finished work the turn had taken up", () => {
+// witness: apps/server/src/engine/domain/evolve.ts | : { ...run, filed: run.filed.filter((filed) => filed.turn !== event.turn) }, → : run,
+it("ED-LEASELIVE: A turn filed under an ended run that then took a later message is that message's run's alone: a lease acquired in it binds the message's task, while it runs and once both runs have ended, though the run it was filed under came after; breaks: the Draft opened for one task is linked to the task whose finished work the turn had taken up", () => {
   const selfTurning: Command = {
     _tag: "EffectSettled",
     effectId: effectId(r(1), "session.open", 1),
@@ -397,7 +397,7 @@ it("ED-LEASELIVE: A lease acquired in a turn that was filed under an ended run a
   const own = (id: string): Command =>
     signal({ kind: "turn-started", turn: id as TurnHandle, origin: "self", providerTurnId: id });
   const s3 = "s3" as TurnHandle;
-  const { state } = play([
+  const scene = play([
     brief("task-7"),
     prepared(1),
     selfTurning,
@@ -421,9 +421,21 @@ it("ED-LEASELIVE: A lease acquired in a turn that was filed under an ended run a
       effectId: effectId(r(2), "provider.send", 1),
       outcome: { kind: "ok", value: { turn: "x1", providerTurnId: "x1" } },
     },
-    { _tag: "BindLease", lease: webpool4, providerTurnId: "x1" },
   ]);
-  expect(state.runs[r(3)]).toMatchObject({ end: { kind: "completed" }, filed: [{ turn: "x1" }] });
+  const { state } = scene;
+  expect(state.runs[r(3)]).toMatchObject({ end: { kind: "completed" } });
   expect(state.runs[r(2)]).toMatchObject({ state: "running", providerTurnId: "x1" });
-  expect(state.leases).toEqual([{ lease: webpool4, taskId: "task-9" }]);
+  const bind: Command = { _tag: "BindLease", lease: webpool4, providerTurnId: "x1" };
+  expect(playFrom(scene, bind).state.leases).toEqual([{ lease: webpool4, taskId: "task-9" }]);
+  const over = playFrom(
+    scene,
+    signal({
+      kind: "turn-ended",
+      turn: "x1" as TurnHandle,
+      outcome: { kind: "completed" },
+      source: "agent",
+    }),
+  );
+  expect(over.state.runs[r(2)]).toMatchObject({ end: { kind: "completed" } });
+  expect(playFrom(over, bind).state.leases).toEqual([{ lease: webpool4, taskId: "task-9" }]);
 });

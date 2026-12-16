@@ -20,17 +20,16 @@ import { activeRun, leaseHoldingId, type ConversationState, type RunRecord } fro
 
 /**
  * A named acquire can finish after another run has started; one from a turn filed beside a run's
- * own is that run's.
+ * own is that run's. A turn is the run's that took it last (a message that went into a filed turn
+ * takes it from the run it was filed under; a message that joined a running turn, from its run).
  */
 const acquiringRun = (state: ConversationState, providerTurnId: string | undefined) => {
   if (providerTurnId !== undefined) {
-    // A turn filed under an ended run that a later message went into is that message's run's.
-    const owners = Object.values(state.runs).filter(
+    return Object.values(state.runs).findLast(
       (run) =>
         run.providerTurnId === providerTurnId ||
         (run.filed?.some((f) => f.providerTurnId === providerTurnId) ?? false),
     );
-    return owners.findLast(isLive) ?? owners.at(-1);
   }
   const run = activeRun(state);
   return run !== undefined && isLive(run) ? run : undefined;

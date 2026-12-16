@@ -10,8 +10,9 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type { RunEndRow } from "./messageRuns.ts";
 
 /**
- * A turn can be both: filed under a run that ended, then the turn a later message went into. The
- * run still live in it answers, else the latest.
+ * One run holds a turn: a message that went into a filed turn takes its row from the run it was
+ * filed under. A message that joined a running turn shares its driver's id with that turn's run:
+ * the latest answers.
  */
 export const turnRun = (providerTurnId: string) =>
   Effect.gen(function* () {
@@ -20,7 +21,7 @@ export const turnRun = (providerTurnId: string) =>
       SELECT run_id, end_json, end_source, started_at, principal_json FROM engine_run
       WHERE provider_turn_id = ${providerTurnId}
         OR run_id IN (SELECT run_id FROM engine_filed_turn WHERE provider_turn_id = ${providerTurnId})
-      ORDER BY end_json IS NOT NULL, ordinal DESC LIMIT 1
+      ORDER BY ordinal DESC LIMIT 1
     `;
     return row;
   });

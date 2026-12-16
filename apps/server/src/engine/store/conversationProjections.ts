@@ -67,7 +67,6 @@ const projectWith = (
       );
     case "RunAdmitted":
     case "RunSending":
-    case "RunStarted":
     case "RunWaiting":
     case "RunResumed":
     case "RunStopAsked":
@@ -78,6 +77,14 @@ const projectWith = (
     case "RunUnresponsive":
     case "RunResponsive":
       return upsertRun(sql, state, event.runId, event.seq);
+    case "RunStarted":
+      // A turn a run started in is that run's alone: the run it was filed under gives it up.
+      return Effect.andThen(
+        event.providerTurnId === null
+          ? Effect.void
+          : sql`DELETE FROM engine_filed_turn WHERE provider_turn_id = ${event.providerTurnId}`,
+        upsertRun(sql, state, event.runId, event.seq),
+      );
     case "TaskTakeReleased":
       return releaseTaskTake(sql, event);
     case "TurnFiled":
