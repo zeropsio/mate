@@ -247,7 +247,7 @@ const NO_CHANGES: ReadonlyArray<number> = [];
  * application's open setup change, and the reader's clock. `undefined` while unread or outside a
  * project.
  */
-export function useMateWork(
+function useMateWork(
   groupId: string | undefined,
   projectId: string | undefined,
   asked: ReadonlyArray<number>,

@@ -4,14 +4,20 @@
  * these cards, and for the conversation's rows, which claim a change's card only where it is drawn
  * (`rowCardAnchors`), so a press on a change's number never lands on a row that draws nothing.
  */
+import type { Projection } from "@t3tools/client-runtime/data";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
+import { type WorkKey, workReading } from "@t3tools/client-runtime/data/projections/work";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import { useContext, useMemo } from "react";
 
+import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { useMateDrafts } from "../../zerops/mateDrafts";
+import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import type { OutcomeModel } from "./conversation.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import { changeRows, type ResultFacts, type ResultRow } from "./runResult.logic";
-import { HandedResultFactsContext, useMateGroup, useMateWork } from "./runResultFacts";
+import { HandedResultFactsContext, useMateGroup } from "./runResultFacts";
 
 /**
  * Whether a run's change draws its work card (`ChangeWorkCard`): a reply head that decides is its
@@ -34,7 +40,10 @@ export interface DrawnChanges {
 export type DrawnWork = (outcome: OutcomeModel) => DrawnChanges;
 
 /** Where one run's changes are drawn, from the change rows its report draws (`changeRows`). */
-export function drawnWork(outcome: OutcomeModel, facts: ResultFacts): DrawnChanges {
+export function drawnWork(
+  outcome: Pick<OutcomeModel, "cards" | "workedMs">,
+  facts: ResultFacts,
+): DrawnChanges {
   const rows = changeRows(outcome, facts);
   return {
     cards: rows.flatMap(({ change }) =>
@@ -46,6 +55,46 @@ export function drawnWork(outcome: OutcomeModel, facts: ResultFacts): DrawnChang
   };
 }
 
+/** A run of the conversation that left changes: its outcome's key, and the changes it left. */
+interface DrawnTurn {
+  readonly key: string;
+  readonly cards: NonNullable<OutcomeModel["cards"]>;
+}
+
+interface DrawnKey {
+  readonly work: WorkKey;
+  readonly oneDraft: boolean;
+  readonly turns: ReadonlyArray<DrawnTurn>;
+}
+
+/** Where the conversation's runs draw their changes, by outcome key; none while HQ is unread. */
+type DrawnByTurn = Readonly<Record<string, DrawnChanges>> | undefined;
+
+/**
+ * Where the conversation's runs draw their changes, from the Mate's work reading (`workReading`),
+ * compared by value: a change's progress that moves no card leaves the answer as it was, and the
+ * conversation's list draws nothing anew for it.
+ */
+const drawnChanges: Projection<DrawnKey, DrawnByTurn> = {
+  name: "drawnChanges",
+  keyOf: JSON.stringify,
+  equals: sameValue,
+  derive: (read, { work, oneDraft, turns }) => {
+    const reading = read.derived(workReading, work);
+    if (reading === undefined) return undefined;
+    // Only where a card goes is read here: its words are its report's, told by the reader's clock.
+    const facts: ResultFacts = {
+      ...(oneDraft ? { oneDraft: true } : {}),
+      changes: { groupId: work.appId, reading, clock: (at) => at },
+    };
+    return Object.fromEntries(turns.map(({ key, cards }) => [key, drawnWork({ cards }, facts)]));
+  },
+  demand: (read, { work }) => workReading.demand?.(read, work) ?? [],
+};
+
+const UNREAD_DRAWN = Atom.make<DrawnByTurn>(undefined);
+const NO_DRAWN: DrawnChanges = { cards: [], heads: [] };
+
 /** The outcome a row draws a run's changes under: its answer's, its result row's, its line's. */
 function rowOutcome(row: MessagesTimelineRow): OutcomeModel | null {
   if (row.kind === "message") return row.report ?? null;
@@ -53,11 +102,21 @@ function rowOutcome(row: MessagesTimelineRow): OutcomeModel | null {
   return null;
 }
 
-const NO_CHANGES: ReadonlyArray<number> = [];
+/** The conversation's runs that left changes, each once, as one string: a streaming row asks nothing anew. */
+function drawnTurnsKey(rows: ReadonlyArray<MessagesTimelineRow>): string {
+  const turns = new Map<string, DrawnTurn>();
+  for (const row of rows.flatMap((each) => (each.kind === "card" ? each.parts : [each]))) {
+    const outcome = rowOutcome(row);
+    if (outcome?.cards !== undefined && outcome.cards.length > 0)
+      turns.set(outcome.key, { key: outcome.key, cards: outcome.cards });
+  }
+  return JSON.stringify([...turns.values()]);
+}
 
 /**
  * Where each of the conversation's runs draws its changes (`drawnWork`), read from the same HQ
- * reading their reports draw from, or the facts a harness hands in.
+ * reading their reports draw from (`drawnChanges`), or the facts a harness hands in. A new answer
+ * only where a change is drawn somewhere else.
  */
 export function useDrawnWork(
   environmentId: EnvironmentId | null,
@@ -67,23 +126,25 @@ export function useDrawnWork(
   const handed = useContext(HandedResultFactsContext);
   const oneDraft = useMateDrafts(environmentId) === "one-draft";
   const { groupId } = useMateGroup(projectId);
-  // The changes the rows' runs left, as one string: a streaming row asks nothing anew.
-  const asked = [
-    ...new Set(
-      rows
-        .flatMap((row) => (row.kind === "card" ? row.parts : [row]))
-        .flatMap((row) => (rowOutcome(row)?.cards ?? []).map(({ number }) => number)),
-    ),
-  ].join(",");
-  const numbers = useMemo(
-    () => (asked === "" ? NO_CHANGES : asked.split(",").map(Number)),
-    [asked],
-  );
-  const changes = useMateWork(handed === null ? groupId : undefined, projectId, numbers);
-  return useMemo(() => {
-    const facts: ResultFacts | null =
-      handed ??
-      (changes === undefined ? null : { ...(oneDraft ? { oneDraft: true } : {}), changes });
-    return facts === null ? undefined : (outcome) => drawnWork(outcome, facts);
-  }, [changes, handed, oneDraft]);
+  const orgId = useAccountOrgId();
+  const session = useZeropsSessionOptional();
+  const userId = session?.user?.id;
+  const viewer = session?.activeOrganization ?? undefined;
+  const turnsKey = drawnTurnsKey(rows);
+  const key = useMemo((): DrawnKey | null => {
+    if (handed !== null || orgId === null || groupId === undefined || projectId === undefined)
+      return null;
+    const turns = JSON.parse(turnsKey) as ReadonlyArray<DrawnTurn>;
+    const changes = [...new Set(turns.flatMap(({ cards }) => cards.map(({ number }) => number)))];
+    return {
+      work: { orgId, appId: groupId, mateProjectId: projectId, changes, userId, viewer },
+      oneDraft,
+      turns,
+    };
+  }, [groupId, handed, oneDraft, orgId, projectId, turnsKey, userId, viewer]);
+  const byTurn = useProjection(drawnChanges, key, UNREAD_DRAWN);
+  return useMemo((): DrawnWork | undefined => {
+    if (handed !== null) return (outcome) => drawnWork(outcome, handed);
+    return byTurn === undefined ? undefined : (outcome) => byTurn[outcome.key] ?? NO_DRAWN;
+  }, [byTurn, handed]);
 }

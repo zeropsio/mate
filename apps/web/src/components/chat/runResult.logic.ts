@@ -698,7 +698,10 @@ export interface ReplyHead {
  * hand-over named in another application (its Mate moved since) is that application's #N, never
  * this one's. The reader's ready Draft is its head's (`headOffer`), the rest are cards.
  */
-export function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
+export function changeRows(
+  outcome: Pick<OutcomeModel, "cards" | "workedMs">,
+  facts: ResultFacts,
+): ResultRow[] {
   const changes = facts.changes;
   if (changes === undefined) return [];
   return (outcome.cards ?? []).flatMap((own) => {
