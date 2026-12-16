@@ -288,10 +288,11 @@ const folded = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /**
  * A task named by the command it tracks — Grok names one by the command's
- * first line, cut; Antigravity by the command whole: those are no words.
+ * first line, cut; Claude by the command, cut with an ellipsis; Antigravity by
+ * the command whole: those are no words.
  */
 function namesItself(command: WorkLogEntry, description: string): boolean {
-  const said = folded(description);
+  const said = folded(description).replace(/(?:…|\.{3})$/u, "");
   const raw = command.rawCommand ?? command.command ?? "";
   return [raw, unwrapShell(raw)].some((text) => folded(text).startsWith(said));
 }
