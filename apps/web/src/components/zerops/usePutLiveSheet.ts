@@ -208,9 +208,11 @@ export function usePutLiveSheet(groupId: string) {
       ? findings.some((problem) => problemSaid(problem).asksMate)
         ? "blocked-mate"
         : "blocked"
-      : firstReview.asked && firstReview.view.kind === "pending"
-        ? "checking"
-        : "clear";
+      : firstReview.view.kind === "failed" && firstReview.view.refused === true
+        ? { refused: firstReview.view.reason }
+        : firstReview.asked && firstReview.view.kind === "pending"
+          ? "checking"
+          : "clear";
   const view = putLiveSheetOf({
     standing,
     // Pressed here: the run stands from the press until HQ shows it, on any device.

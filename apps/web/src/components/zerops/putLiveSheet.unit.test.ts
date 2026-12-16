@@ -227,6 +227,28 @@ it("MN-PUT-LIVE-FIRST-REVIEW: Put it live is offered only once HQ's review of th
   expect(said("blocked")).toEqual([undefined, undefined, blocked]);
 });
 
+// witness: apps/web/src/zerops/putLive.logic.ts |     if (typeof firstRelease === "object") return ready(label, firstRelease.refused); →     // dropped
+it("MN-PUT-LIVE-WHO: Where HQ refuses the reader the first release itself (who may release here), Put it live is held with HQ's words before anything is set up; breaks: the press is offered and HQ refuses it only after the reader presses", () => {
+  const ready = {
+    standing: { kind: "none" } as const,
+    pressedHere: false,
+    placed: false,
+    version: undefined,
+    offered: true,
+    shapes: 2,
+    shape: "small" as const,
+    hold: undefined,
+    elsewhereOffered: false,
+    elsewhereOnly: false,
+    lacking: [],
+    asker: "Nova",
+  };
+  const who =
+    "Only the organization's Owner and Admins, and the people they pick, merge and release here.";
+  const sheet = putLiveSheetOf({ ...ready, firstRelease: { refused: who } });
+  expect([sheet.press?.act, sheet.press?.held, sheet.hold]).toEqual(["put-live", true, who]);
+});
+
 // witness: apps/web/src/zerops/putLive.logic.ts | ...(standing.endable === true ? { endable: true as const } : {}), → ...({}),
 it("MN73: A Put it live waiting on a lost answer can be ended by whoever HQ offers its End, and by nobody else; breaks: the application stays held with no way out", () => {
   const waiting = (offers: ReadonlyArray<string>): HqOperation => ({

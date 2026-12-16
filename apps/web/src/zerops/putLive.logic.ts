@@ -310,10 +310,17 @@ export interface PutLiveSheetView {
 /**
  * HQ's review of the first release before anything is set up (S18a with no production): `checking`
  * while HQ reads it; `blocked` where its findings stop the release, `blocked-mate` where their fix
- * is the Mate's (`problemSaid`'s `asksMate`); `clear` once it passed, or where it could not be
- * asked — HQ's own start reviews it again and refuses before it creates anything.
+ * is the Mate's (`problemSaid`'s `asksMate`); `refused` where HQ refuses the reader the release
+ * itself, in its words (who can put it live: `not_app_merger`, `not_releaser`); `clear` once it
+ * passed, or where it could not be asked — HQ's own start reviews it again and refuses before it
+ * creates anything.
  */
-export type FirstRelease = "checking" | "clear" | "blocked" | "blocked-mate";
+export type FirstRelease =
+  | "checking"
+  | "clear"
+  | "blocked"
+  | "blocked-mate"
+  | { readonly refused: string };
 
 const FIRST_RELEASE_CHECKING = "Checking that its first release can go out…";
 const FIRST_RELEASE_BLOCKED =
@@ -404,6 +411,7 @@ export function putLiveSheetOf(input: {
       );
     if (firstRelease === "blocked")
       return { hold: FIRST_RELEASE_BLOCKED, elsewhere: input.elsewhereOffered, shapeOpen: true };
+    if (typeof firstRelease === "object") return ready(label, firstRelease.refused);
     return ready(label);
   };
   const ready = (label: string, hold = input.hold): Partial<PutLiveSheetView> => ({
