@@ -122,7 +122,7 @@ const released = (
 
 /**
  * Production, where `tag` went live on app, api and admin and failed on docs, which runs the
- * release before it where there was one: HQ's environment with its jobs and rollout, the
+ * release before it: HQ's environment with its jobs and rollout, the
  * services as Zerops lists them, and HQ's records of both releases.
  */
 interface PartlyProduction {
@@ -139,7 +139,7 @@ type HqRelease = Extract<Detail, { kind: "releases" }>["value"][number];
 
 const PARTS = ["app", "api", "admin", "docs"] as const;
 
-const partlyProduction = (tag: string, before: string | null): PartlyProduction => {
+const partlyProduction = (tag: string, before: string): PartlyProduction => {
   const version = (name: string, commit: string) =>
     ({
       id: `${PRODUCTION}-${name}`,
@@ -163,7 +163,7 @@ const partlyProduction = (tag: string, before: string | null): PartlyProduction 
         released("api", tag, "live"),
         released("admin", tag, "live"),
         released("docs", tag, "failed"),
-        ...(before === null ? [] : [released("docs", before, "live", OLDER)]),
+        released("docs", before, "live", OLDER),
       ]),
       release: {
         id: `rollout-${tag}`,
@@ -180,10 +180,9 @@ const partlyProduction = (tag: string, before: string | null): PartlyProduction 
       ...projectFixtureWeb(PRODUCTION),
       id: `${PRODUCTION}-${name}`,
       name,
-      activeAppVersion:
-        name === "docs" ? (before === null ? null : version(before, OLDER)) : version(tag, MAIN),
+      activeAppVersion: name === "docs" ? version(before, OLDER) : version(tag, MAIN),
     })),
-    releases: [record(tag, MAIN), ...(before === null ? [] : [record(before, OLDER)])],
+    releases: [record(tag, MAIN), record(before, OLDER)],
   };
 };
 
@@ -307,7 +306,6 @@ export const mateLinksFixtures = {
     {},
     partlyProduction("v0.1.5", "v0.1.4"),
   ),
-  "first-partly": fixture(FOUR, work(null, ["c:23"]), false, {}, partlyProduction("v0.1.0", null)),
   first: fixture(FOUR, work(null, null)),
   "first-at-work": fixture(FOUR, work(null, null), false, { atWork: true }),
   stage: fixture(ONE, AHEAD, true),

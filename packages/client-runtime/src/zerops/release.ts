@@ -420,10 +420,10 @@ export interface FlowReleaseRow extends FlowRelease {
   /** Each commit, with its service, whose production deploy failed; on a Deploy failed row only. */
   readonly failedEntries: ReadonlyArray<ReleaseEntry>;
   /**
-   * How many of the parts it lists production runs, of how many: on a Deploy failed row whose
-   * other parts went live, so it went out partly.
+   * Each commit it lists that production runs; on a Deploy failed row only, where it holds the
+   * parts it may have put live (`releasePartly` tells which of them it moved).
    */
-  readonly partly?: { readonly live: number; readonly of: number } | undefined;
+  readonly running?: ReadonlyArray<ReleaseEntry> | undefined;
 }
 
 const NO_ENTRIES: ReadonlyArray<ReleaseEntry> = [];
@@ -576,9 +576,9 @@ export function releaseRow(
       ? NO_ENTRIES
       : deployFailed(release, deploys.production, deploys.failed);
   if (failedEntries.length > 0) {
-    const live = release.entries.filter(({ service, commit }) =>
+    const running = release.entries.filter(({ service, commit }) =>
       sameCommit(deploys.production.get(service), commit),
-    ).length;
+    );
     return {
       ...release,
       line,
@@ -586,7 +586,7 @@ export function releaseRow(
       word: "Deploy failed",
       rollBack: false,
       failedEntries,
-      ...(live === 0 ? {} : { partly: { live, of: release.entries.length } }),
+      ...(running.length === 0 ? {} : { running }),
     };
   }
   return {

@@ -26,44 +26,99 @@ it("ZV-NEXTSTANDING: The next release is not live yet while nothing went live, t
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/nextReleaseLinks.ts |       verdict !== "refused" && (standing !== "deploy-failed" || partly !== undefined), →       verdict !== "refused",
-it("ZV-RELEASE-PARTLY: The newest release production was moved to that went out partly is named with its parts beside HQ's count of what waits, past a newer one HQ refused or one that failed on every part; a newest that went live whole or is on its way names none; breaks: a release that went out to three of four parts reads as if it never happened, Next release · 3 merged since the release before it", () => {
-  const partial = {
-    tag: "v0.1.1",
-    verdict: "approved",
-    standing: "deploy-failed",
-    partly: { live: 3, of: 4 },
-  } as const;
-  const v2 = { tag: "v0.1.2", verdict: "approved", partly: undefined } as const;
-  const live = { ...v2, standing: "live" } as const;
-  const onItsWay = { ...v2, standing: undefined } as const;
-  const refused = { ...onItsWay, verdict: "refused" } as const;
-  const failedWhole = { ...v2, standing: "deploy-failed" } as const;
+const sha = (letter: string) => letter.repeat(40);
+
+/** A release row: its commit per part, the parts whose deploy failed and the ones production runs. */
+const row = (
+  tag: string,
+  commits: Readonly<Record<string, string>>,
+  over: {
+    readonly standing?: "live" | "deploy-failed";
+    readonly verdict?: "approved" | "refused";
+    readonly failed?: ReadonlyArray<string>;
+    readonly running?: ReadonlyArray<string>;
+  } = {},
+) => {
+  const entries = Object.entries(commits).map(([service, letter]) => ({
+    service,
+    commit: sha(letter),
+  }));
+  const of = (services: ReadonlyArray<string> | undefined) =>
+    entries.filter(({ service }) => services?.includes(service) === true);
+  return {
+    tag,
+    verdict: over.verdict ?? "approved",
+    standing: over.standing,
+    entries,
+    failedEntries: of(over.failed),
+    ...(over.running === undefined ? {} : { running: of(over.running) }),
+  };
+};
+
+// witness: packages/client-runtime/src/zerops/nextReleaseLinks.ts |     return before !== undefined && !sameCommit(before, commit); →     return !sameCommit(before, commit);
+it("ZV-RELEASE-PARTLY: A failed release that runs on some of the parts it moved went out partly, counted over those parts against what the release before ran, past a newer one HQ refused or one that failed on every part it moved; a part it left as it was never counts, so one that failed on the only part it moved, or a first release, went out on none; breaks: a release that went out to three of four parts reads as if it never happened, or one that failed on the one part it moved reads 1 of 2 parts instead of what merged since the release before", () => {
+  const v0 = row("v0.1.0", { app: "a", api: "b", worker: "c", mail: "d" }, { standing: "live" });
+  // v0.1.1 moved all four; mail failed, the others run it.
+  const v1 = row(
+    "v0.1.1",
+    { app: "e", api: "f", worker: "1", mail: "2" },
+    { standing: "deploy-failed", failed: ["mail"], running: ["app", "api", "worker"] },
+  );
+  // v0.1.1 moved only api, which failed: web runs the commit v0.1.0 ran.
+  const onlyApi = row(
+    "v0.1.1",
+    { app: "a", api: "f", worker: "c", mail: "d" },
+    { standing: "deploy-failed", failed: ["api"], running: ["app", "worker", "mail"] },
+  );
+  const v2 = (over: Parameters<typeof row>[2]) =>
+    row("v0.1.2", { app: "3", api: "4", worker: "5", mail: "6" }, over);
+  const failedWhole = v2({ standing: "deploy-failed", failed: ["app", "api", "worker", "mail"] });
+  const partly = { tag: "v0.1.1", live: 3, of: 4 };
   expect([
-    releasePartly([partial, live]),
-    releasePartly([live, partial]),
-    releasePartly([onItsWay, partial]),
-    releasePartly([refused, partial]),
-    releasePartly([failedWhole, partial]),
-    releasePartly([failedWhole]),
+    releasePartly([v1, v0]),
+    releasePartly([onlyApi, v0]),
+    releasePartly([v2({ standing: "live" }), v1, v0]),
+    releasePartly([v2({}), v1, v0]),
+    releasePartly([v2({ verdict: "refused" }), v1, v0]),
+    releasePartly([failedWhole, v1, v0]),
+    // A first release after Put it live: production already ran main, the release moved nothing.
+    releasePartly([
+      row(
+        "v0.1.0",
+        { app: "a", mail: "d" },
+        { standing: "deploy-failed", failed: ["mail"], running: ["app"] },
+      ),
+    ]),
+    // A second partial release moved worker and mail, mail against v0.1.0, the last that ran it.
+    releasePartly([
+      row(
+        "v0.1.2",
+        { app: "e", api: "f", worker: "8", mail: "7" },
+        { standing: "deploy-failed", failed: ["worker"], running: ["app", "api", "mail"] },
+      ),
+      v1,
+      v0,
+    ]),
     releasePartly([]),
   ]).toEqual([
-    { tag: "v0.1.1", live: 3, of: 4 },
+    partly,
     undefined,
     undefined,
-    { tag: "v0.1.1", live: 3, of: 4 },
-    { tag: "v0.1.1", live: 3, of: 4 },
     undefined,
+    partly,
+    partly,
+    undefined,
+    { tag: "v0.1.2", live: 1, of: 2 },
     undefined,
   ]);
-  const partly = releasePartly([partial]);
+  const said = releasePartly([v1, v0]);
   expect([
-    nextReleaseStanding(work("v0.1.0", ["c:12", "c:13", "c:14"]), partly),
-    nextReleaseStanding(work(null, ["c:12"]), partly),
+    nextReleaseStanding(work("v0.1.0", ["c:12", "c:13", "c:14"]), said),
+    nextReleaseStanding(work(null, ["c:12"]), said),
     nextReleaseStanding(work("v0.1.1", []), undefined),
   ]).toEqual([
-    { kind: "ahead", live: "v0.1.0", count: 3, partly: { tag: "v0.1.1", live: 3, of: 4 } },
-    { kind: "first", count: 1, partly: { tag: "v0.1.1", live: 3, of: 4 } },
+    { kind: "ahead", live: "v0.1.0", count: 3, partly },
+    { kind: "first", count: 1, partly },
     { kind: "same", live: "v0.1.1" },
   ]);
 });

@@ -10,10 +10,11 @@ import { changeWorkKey, type HqWork } from "@t3tools/shared/hqWork";
 import { mateMainSites, type ChangeSites } from "./changeSites.ts";
 import { mainPreviewFailure, type MainPreviewFailure } from "./mainPreview.ts";
 import type { FlowReleaseRow } from "./release.ts";
+import { sameCommit } from "./versionName.ts";
 
 /**
- * The newest release where it went live on some of its parts and failed on the rest: its tag, how
- * many parts run it and how many it deploys.
+ * The newest release where it went live on some of the parts it moved and failed on the rest: its
+ * tag, how many of those parts run it, and how many it moved.
  */
 export interface ReleasePartly {
   readonly tag: string;
@@ -46,19 +47,62 @@ export type NextReleaseWork = Pick<HqWork, "live"> & {
   readonly release: Pick<HqWork["release"], "carries">;
 };
 
+/** A release row as `releasePartly` reads it. */
+type PartlyRow = Pick<
+  FlowReleaseRow,
+  "tag" | "verdict" | "standing" | "entries" | "failedEntries" | "running"
+>;
+
 /**
- * The newest release production was moved to, where it went out partly (`FlowReleaseRow.partly`):
- * releases newest first, past one HQ refused and one whose deploy failed on every part, as
- * neither moved production.
+ * The commit an older release ran on `service`: the newest of `older` (newest first) HQ did not
+ * refuse whose deploy there did not fail; none where no release ran it.
  */
-export function releasePartly(
-  releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "verdict" | "standing" | "partly">>,
-): ReleasePartly | undefined {
-  const newest = releases.find(
-    ({ verdict, standing, partly }) =>
-      verdict !== "refused" && (standing !== "deploy-failed" || partly !== undefined),
-  );
-  return newest?.partly === undefined ? undefined : { tag: newest.tag, ...newest.partly };
+function ranBefore(service: string, older: ReadonlyArray<PartlyRow>): string | undefined {
+  for (const release of older) {
+    if (release.verdict === "refused") continue;
+    if (release.failedEntries.some((entry) => entry.service === service)) continue;
+    const entry = release.entries.find((listed) => listed.service === service);
+    if (entry !== undefined) return entry.commit;
+  }
+  return undefined;
+}
+
+/**
+ * How a failed release went out over the parts it moved: those whose commit differs from what the
+ * release before it ran there. A release lists every part, so one it left as it was runs
+ * whatever happened; and a first release moved nothing any release ran before. `none`: production
+ * runs none of them; `whole`: it runs each.
+ */
+function partsMoved(
+  release: PartlyRow,
+  older: ReadonlyArray<PartlyRow>,
+): "none" | "whole" | { readonly live: number; readonly of: number } {
+  const moved = release.entries.filter(({ service, commit }) => {
+    const before = ranBefore(service, older);
+    return before !== undefined && !sameCommit(before, commit);
+  });
+  const live = moved.filter(({ service, commit }) =>
+    (release.running ?? []).some(
+      (running) => running.service === service && sameCommit(running.commit, commit),
+    ),
+  ).length;
+  return live === 0 ? "none" : live === moved.length ? "whole" : { live, of: moved.length };
+}
+
+/**
+ * The newest release production was moved to, where it went out partly: releases newest first,
+ * past one HQ refused and one whose deploy failed on every part it moved, as neither moved
+ * production; counted over the parts it moved (`partsMoved`).
+ */
+export function releasePartly(releases: ReadonlyArray<PartlyRow>): ReleasePartly | undefined {
+  for (const [index, release] of releases.entries()) {
+    if (release.verdict === "refused") continue;
+    if (release.standing !== "deploy-failed") return undefined;
+    const parts = partsMoved(release, releases.slice(index + 1));
+    if (parts === "whole") return undefined;
+    if (parts !== "none") return { tag: release.tag, ...parts };
+  }
+  return undefined;
 }
 
 /**

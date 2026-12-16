@@ -14,10 +14,6 @@ export default {
       label:
         "The newest release went out to three of four parts: what waits beside it and its parts",
     },
-    {
-      id: "first-partly",
-      label: "The first release went out to three of four parts: never whole, named with its parts",
-    },
     { id: "first", label: "Never released, four services: the label and a tile per service" },
     {
       id: "first-at-work",
