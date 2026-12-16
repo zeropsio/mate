@@ -156,7 +156,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       if (signal.origin !== "self" && steered === undefined) return;
       const active = activeRun(b.state);
       if (active?.state === "sending") {
-        return fileTurn(b, active, signal.turn, steered === undefined);
+        return fileTurn(b, active, signal.turn, steered);
       }
       // No turn of its own while a run is running or waiting: Claude and Antigravity open one only
       // when no turn of theirs is open, and the end of that turn ended the run first.

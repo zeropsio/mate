@@ -1456,10 +1456,11 @@ export const RunStarted = event("RunStarted", {
   turn: Schema.NullOr(TurnHandle),
 });
 /**
- * A turn opened while a run's message was on its way to the agent, filed under that run: the
- * agent's own (Claude and Antigravity end it as the message lands and run the message in a turn
- * of its own), or the one a steer opened (Claude takes the message into it). Its items are the
- * run's; the run keeps its own turn, to stop and to end with.
+ * A turn opened while a run's message was on its way to the agent (Claude and Antigravity end the
+ * agent's own turn as the message lands and run the message in a turn of its own), filed under a
+ * run beside that run's own turn: the steered run for the turn a steer opened, the run whose
+ * finished work the agent's own turn takes up, else the run on its way. Its items are that run's;
+ * its end is not.
  */
 export const TurnFiled = event("TurnFiled", {
   runId: RunId,

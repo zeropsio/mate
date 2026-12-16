@@ -285,7 +285,7 @@ const filedUnder = (log: ReadonlyArray<KnownEngineEvent>) =>
   );
 
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (active?.state === "sending") { → if (active?.state === "sending" && steered === undefined) {
-it("ED-SELFAFTERSTEER: The turn a steer opens (a message steered into a turn that had just ended) is the agent's own on the steered run, or the compaction's whose send is on its way, with every item it says; the agent's own turns on work it started there join that run; breaks: the agent commits, pushes and hands a Draft over in turns the chat never shows", () => {
+it("ED-SELFAFTERSTEER: The turn a steer opens (a message steered into a turn that had just ended) is the agent's own on the steered run, or, with the compaction's send on its way, filed under the steered run until that send goes into it; the agent's own turns on work it started there join the run it ran under; breaks: the agent commits, pushes and hands a Draft over in turns the chat never shows", () => {
   const steer: Command = { _tag: "Steer", runId: r(2), text: "and open the Draft" };
   const steerTurn = itemId(r(2), 1) as string as TurnHandle;
   const steerLanded = settled(itemId(r(2), 1), "provider.steer", { kind: "ok" });
@@ -321,6 +321,7 @@ it("ED-SELFAFTERSTEER: The turn a steer opens (a message steered into a turn tha
           value: { turn: steerTurn, providerTurnId: "xs" },
         }),
       ],
+      promise: r(2),
       filed: r(3),
       cause: "compaction",
     },
@@ -334,6 +335,7 @@ it("ED-SELFAFTERSTEER: The turn a steer opens (a message steered into a turn tha
         steerLanded,
         says(steerTurn, "promise"),
       ],
+      promise: r(3),
       filed: r(3),
       cause: "self",
     },
@@ -368,65 +370,11 @@ it("ED-SELFAFTERSTEER: The turn a steer opens (a message steered into a turn tha
     const [second, third] = own.slice(-2);
     expect([second?.joins, third?.joins]).toEqual([row.filed, row.filed]);
     expect(filedUnder(log)).toMatchObject({
-      promise: row.filed,
+      promise: row.promise,
       committed: second?.id,
       "handed over": third?.id,
     });
     expect(runsOf(state).map((run) => run.end?.kind)).not.toContain(undefined);
-    expect(turnDue(state)).toEqual([]);
-  }
-});
-
-// witness: apps/server/src/engine/domain/decide.signals.ts | if (filedBeside(run, signal.turn)) return; → if (filedBeside(run, undefined)) return;
-it("ED-OWNTURNSENDING: A turn the agent opens itself while a run's message is on its way (a person's, or the engine's compaction) is filed under that run, which keeps its own turn: the agent's words there are the run's, the turn's end as the message lands ends nothing, and the run ends with the turn the message runs in; breaks: what the agent says before the message lands vanishes, or the run ends as that turn closes while its answer still runs", () => {
-  const rows = [
-    {
-      // The person's next message is on its way when the agent's turn on its checks opens.
-      steps: [send("next"), prepared(2)],
-      trigger: { kind: "person" },
-    },
-    {
-      // The engine's compaction is on its way: the agent working in it makes it the Mate's turn.
-      steps: [prepared(2)],
-      trigger: { kind: "wake", cause: "compaction" },
-      context: near,
-    },
-  ];
-  for (const row of rows) {
-    const before = onClaude(
-      play([
-        send("go"),
-        prepared(1),
-        opened(1, { selfTurns: true, steer: true }),
-        sentTurn(1),
-        shell("checks", "running", T(1)),
-      ]).state,
-    );
-    const { state, log } = play(
-      [
-        turnOver(T(1), row.context),
-        ...row.steps,
-        shell("checks", "completed", T(1)),
-        ownTurn("x1", ["checks"]),
-        says("x1", "checks passed"),
-        turnOver("x1"),
-        signal({ kind: "turn-started", turn: T(2), origin: "engine", providerTurnId: "t2" }),
-        sentTurn(2),
-        says(T(2), "answer"),
-        ended(2),
-      ],
-      before,
-    );
-    expect(filedUnder(log)).toMatchObject({ "checks passed": r(2), answer: r(2) });
-    expect(state.runs[r(2)]).toMatchObject({
-      turn: T(2),
-      providerTurnId: "t2",
-      trigger: row.trigger,
-      maintenance: false,
-      end: { kind: "completed" },
-    });
-    expect(Object.keys(state.runs)).toEqual([r(1), r(2)]);
-    expect(state.reportsDue).toEqual([]);
     expect(turnDue(state)).toEqual([]);
   }
 });
@@ -443,6 +391,70 @@ const firstRunLeft = () =>
     ]).state,
   );
 const bo = { kind: "person", subject: "bo" } as const;
+/** Run 1's turn ends and run 2's message (`send`) goes on its way. */
+const ownWhileSending = (send: Command | { command: Command; by: typeof bo }) => [
+  turnOver(T(1)),
+  send,
+  prepared(2),
+];
+const turnTwo = [
+  signal({ kind: "turn-started", turn: T(2), origin: "engine", providerTurnId: "t2" }),
+  sentTurn(2),
+  says(T(2), "answer"),
+  ended(2),
+];
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | if (filedBeside(run, signal.turn)) return; → if (filedBeside(run, signal.turn) && run.state === "running") return;
+it("ED-OWNTURNSENDING: A turn the agent opens itself while a run's message is on its way (a person's, or the engine's compaction), with no finished result to take up, is filed under that run beside its own turn: the agent's words there are the run's, that turn's end as the message lands ends nothing, and the run ends with the turn the message runs in; breaks: what the agent says before the message lands vanishes, or the run ends as that turn closes while its answer still runs", () => {
+  const rows = [
+    { context: undefined, steps: [send("next")], trigger: { kind: "person" } },
+    { context: near, steps: [], trigger: { kind: "wake", cause: "compaction" } },
+  ];
+  for (const row of rows) {
+    const { state, log } = play(
+      [
+        turnOver(T(1), row.context),
+        ...row.steps,
+        prepared(2),
+        ownTurn("x1"),
+        says("x1", "on it"),
+        turnOver("x1"),
+        ...turnTwo,
+      ],
+      firstRunLeft(),
+    );
+    expect(filedUnder(log)).toMatchObject({ "on it": r(2), answer: r(2) });
+    expect(state.runs[r(2)]).toMatchObject({
+      trigger: row.trigger,
+      turn: T(2),
+      providerTurnId: "t2",
+      maintenance: false,
+      end: { kind: "completed" },
+    });
+    expect(Object.keys(state.runs)).toEqual([r(1), r(2)]);
+  }
+});
+
+// witness: apps/server/src/engine/domain/decide.ownTurns.ts | const taken = steered ?? b.state.reportsDue[0]; → const taken = steered;
+it("ED-OWNTURNTAKES: A turn the agent opens itself on one run's finished work while another run's message is on its way is filed under the run whose work it takes up, and takes that result; the message's run keeps its own turn; breaks: the agent's turn on Ana's checks is filed, and acts, as Bo's run", () => {
+  const { state, log } = play(
+    [
+      ...ownWhileSending({ command: send("next"), by: bo }),
+      shell("job", "completed", T(1)),
+      ownTurn("x1", ["job"]),
+      says("x1", "job passed"),
+      turnOver("x1"),
+      ...turnTwo,
+    ],
+    firstRunLeft(),
+  );
+  expect(filedUnder(log)).toMatchObject({ "job passed": r(1), answer: r(2) });
+  expect(state.runs[r(1)]?.principal).toMatchObject({ subject: "ana" });
+  expect(state.runs[r(2)]).toMatchObject({ principal: bo, turn: T(2), end: { kind: "completed" } });
+  expect(state.reportsDue).toEqual([]);
+  expect(Object.keys(state.runs)).toEqual([r(1), r(2)]);
+});
+
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (signal.betweenTurns !== true || runId === null || by.kind !== "mate") return; → if (runId === null || by.kind !== "mate") return;
 it("ED-FOLDED: Work that finished while a turn was open was folded into that turn and is due no turn of its own: the next turn the agent opens itself joins the run of the work that finished between turns; breaks: the agent's own turn on Bo's build is filed under Ana's run, whose checks the agent already reported", () => {
   const { state } = play(

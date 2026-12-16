@@ -40,13 +40,35 @@ export const filedBeside = (run: RunRecord, turn: TurnHandle | undefined): boole
   turn !== undefined && turn !== run.turn && (run.filed?.includes(turn) ?? false);
 
 /**
- * A turn opened while a run's message is on its way: the agent's own (`own`), which Claude and
- * Antigravity end as the message lands and then run the message in a turn of its own, or the one
- * a steer opened, which Claude takes the message into. Its items are that run's, and the run
- * keeps its own turn to stop and to end with.
+ * The run a turn that opened while `sending`'s message is on its way is filed under: the steered
+ * run for the turn a steer opened, the run whose finished work the agent's own turn takes up (as
+ * a helper's late words go to their ended run), else the run on its way. Never one the person
+ * stopped, nor the engine's own.
  */
-export const fileTurn = (b: StepBuilder, run: RunRecord, turn: TurnHandle, own: boolean): void => {
-  b.emit({ _tag: "TurnFiled", runId: run.id, turn, own });
+const filingRun = (b: StepBuilder, sending: RunRecord, steered: RunId | undefined): RunRecord => {
+  const taken = steered ?? b.state.reportsDue[0];
+  const run = taken === undefined ? undefined : b.state.runs[taken];
+  if (run === undefined || run.principal.kind === "engine" || run.end?.kind === "stopped") {
+    return sending;
+  }
+  return run;
+};
+
+/**
+ * A turn opened while a run's message is on its way: Claude and Antigravity end the agent's own
+ * turn as the message lands and run the message in a turn of its own; Claude takes the message
+ * into the turn a steer opened. The turn is filed beside a run's own turn (`filingRun`), which it
+ * never moves: the run's own turn stays the one to stop and to end with.
+ */
+export const fileTurn = (
+  b: StepBuilder,
+  sending: RunRecord,
+  turn: TurnHandle,
+  steered: RunId | undefined,
+): void => {
+  const own = steered === undefined;
+  const under = filingRun(b, sending, steered);
+  b.emit({ _tag: "TurnFiled", runId: under.id, turn, own });
   if (own) endTurnDue(b);
 };
 
