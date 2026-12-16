@@ -661,3 +661,16 @@ it.effect(
       ]);
     }),
 );
+
+// witness: apps/server/src/engine/read/conversationRow.ts |     return { kind: "waiting", on, words: askWords(asked), ...aboutOf(view) }; →     return { kind: "waiting", on, words: askWords(asked) };
+it.effect(
+  "RS-ROWWAITING: While a run waits on the person's approval, the row says what the runs at work are about, as a working one does: the run waiting is still that run at work; breaks: an aimed rework that asks to run a command offers its Draft's Accept until the person answers",
+  () =>
+    Effect.gen(function* () {
+      const ask = { kind: "approval", requestKind: "command", detail: "pnpm build" } as const;
+      const waiting = signal({ kind: "request-opened", key: "q1", ask, answerable: true });
+      expect(
+        yield* rowAfter([aimedAt(6, "Fix #6"), prepared(1), opened(1), sent(1), waiting]),
+      ).toStrictEqual([{ kind: "waiting", about: [6] }]);
+    }),
+);

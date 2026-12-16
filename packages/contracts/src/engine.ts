@@ -1271,6 +1271,11 @@ export const ConversationRowState = forwardCompatibleUnion({
         "plan",
       ]),
       words: Schema.NullOr(Schema.String),
+      /**
+       * The Drafts the runs at work work on (`ConversationView.about`) while it waits on the
+       * person: a run waiting on an approval is still that run at work. Absent: none known.
+       */
+      about: Schema.optionalKey(RunAbout),
     }),
     Schema.Struct({
       kind: Schema.Literal("paused"),

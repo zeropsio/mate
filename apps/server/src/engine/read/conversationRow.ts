@@ -183,7 +183,7 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
   // A secret for stage or production waits on a key, as a value for the Mate's own vault does.
   const on = asked?.ask.kind === "secret" ? "vault" : asked?.ask.kind;
   if (asked !== undefined && on !== undefined && waitsOn(on)) {
-    return { kind: "waiting", on, words: askWords(asked) };
+    return { kind: "waiting", on, words: askWords(asked), ...aboutOf(view) };
   }
   // A person's Stop in force says so on the row, whichever control or device sent it.
   const stopping = view.stopping === true ? { stopping: true as const } : {};
@@ -200,7 +200,7 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
   // A plan for the Board waits on the person as a board ask does: older readers know that word.
   const cardOn = card?.ask.kind === "board-plan" ? "board" : card?.ask.kind;
   if (card !== undefined && cardOn !== undefined && waitsOn(cardOn)) {
-    return { kind: "waiting", on: cardOn, words: askWords(card) };
+    return { kind: "waiting", on: cardOn, words: askWords(card), ...aboutOf(view) };
   }
   if (view.pausedUntil !== null) {
     return {
