@@ -13,8 +13,9 @@ before the first edit: they bind every change. Claude Code loads them through `C
   or stopping one by hand, read [Dev server](docs/internals/dev-server.md). Stop only a server
   you started, by its PID, and treat the live `~/.t3/userdata` as read-only.
 - **While building:** `node scripts/gate-changed.ts --item` (the sentences, the touched files, the
-  owner map, typecheck of the touched packages, T1's cases of the units the diff reaches). The
-  commit hook formats the staged files.
+  owner map, typecheck of the touched packages, T1's cases of the units the diff reaches) until
+  green; one run names every red. Then the landing's gate, once: the bare `gate-changed.ts` before
+  it only repeats that gate. The commit hook formats the staged files.
 - **Tests:** T1, typecheck and the builds run in CI on every push to `main`, never in the landing's
   gate; other suites and test machinery run only at a maintainer's request (`--tests`). Before test work, read the [shared testing rules](docs/testing-rules.md)
   and the [repository testing guide](docs/internals/testing.md).
