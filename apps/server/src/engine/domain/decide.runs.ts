@@ -48,7 +48,9 @@ import {
   cancelIdle,
   closeSession,
   endStaleTools,
+  expectAgentTurn,
   misfit,
+  turnDueWakeId,
 } from "./decide.sessions.ts";
 import { answerCarried, reopenCarried, askAgainByMessage } from "./decide.carried.ts";
 
@@ -152,7 +154,8 @@ export const takeUpCompaction = (
 
 /**
  * Admits the oldest queued run when nothing is active and no usage limit holds the queue; with
- * nothing to admit, an open session starts its idle time.
+ * nothing to admit, an open session starts its idle time, and the agent's own turn on finished
+ * work still due is waited for (a wait already armed keeps its time).
  */
 export const admitNext = (b: StepBuilder): void => {
   if (b.state.activeRunId !== null) return;
@@ -160,6 +163,7 @@ export const admitNext = (b: StepBuilder): void => {
   if (head === undefined) {
     releaseLostWork(b);
     endStaleTools(b);
+    if (b.state.wakes[turnDueWakeId(b)] === undefined) expectAgentTurn(b);
     return armIdle(b);
   }
   cancelIdle(b);

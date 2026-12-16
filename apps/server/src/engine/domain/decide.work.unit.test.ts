@@ -619,6 +619,25 @@ it("ED-JOINTAKES: A turn the agent opens itself on a finished result while a per
   expect(turnDue(state)).toEqual([]);
 });
 
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (b.state.wakes[turnDueWakeId(b)] === undefined) expectAgentTurn(b); → if (b.state.wakes[turnDueWakeId(b)] !== undefined) expectAgentTurn(b);
+it("ED-DUEAFTERRUN: Work that finished while a message's run was being admitted is waited for once that run ends without a turn, as after any turn's end, and an update holds for it meanwhile; breaks: Bo's message is refused, nothing waits for the agent's report on Ana's job, and an update restarts the Mate before the agent can give it", () => {
+  const { state } = play(
+    [
+      turnOver(T(1)),
+      { command: send("next"), by: bo },
+      jobDone,
+      prepared(2, { kind: "failed", reason: "refused", refused: true }),
+    ],
+    firstRunLeft(),
+  );
+  expect(state.runs[r(2)]?.end).toMatchObject({ kind: "failed" });
+  expect(state.reportsDue).toEqual([r(1)]);
+  expect(turnDue(state)).toHaveLength(1);
+  expect(engineStateBlockers(state)).toContain(
+    "finished background work its agent has not taken up",
+  );
+});
+
 // witness: apps/server/src/engine/updateIdle.ts | if (state.reportsDue.length > 0 && awaited) { → if (state.reportsDue.length > 1 && awaited) {
 it("ED-DUEHOLDS: An update waits while the engine waits for the agent's own turn on a finished result, and no longer once that wait ends; breaks: a restart closes the session before the agent reports the checks it just ran, or an update waits on a pump's guess the engine already settled", () => {
   const waits = "finished background work its agent has not taken up";

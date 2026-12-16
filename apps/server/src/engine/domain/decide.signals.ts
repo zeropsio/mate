@@ -419,7 +419,6 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         b.emit({ _tag: "RunRequeued", runId: compact, reason: "compact before the next ask" });
       }
       admitNext(b);
-      expectAgentTurn(b);
       return;
     }
     case "work-upserted": {
