@@ -230,9 +230,9 @@ export function overviewSections(input: {
     }
   }
   // Ended changes: merged ones with their production position, and dropped ones, as their Work's
-  // step stands them (a change another one landed with stands merged, as its part).
+  // step stands them. A change whose work went into another (folded, or carried by its landing) is
+  // that change's part: never an ended change of its own, never dropped.
   const ended = (input.changes ?? []).flatMap((pull) => {
-    // Its work went into another change (folded, or carried by its landing): never dropped.
     if (input.folds?.[pull.number] !== undefined) return [];
     const release = pull.merged ? workReleaseStanding(pull.work) : undefined;
     if (pull.merged && release === undefined) return [];
