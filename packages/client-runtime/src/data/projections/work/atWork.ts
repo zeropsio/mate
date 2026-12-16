@@ -74,10 +74,7 @@ export function mateCrewsAtWork(
  * their cards stand, one its project setup opened too. A helper's copy is the crew's, never its
  * chat's.
  */
-export function draftsHeld(
-  lines: HqMateWork["lines"],
-  conversationId: string,
-): ReadonlyArray<TurnDraft> {
+function draftsHeld(lines: HqMateWork["lines"], conversationId: string): ReadonlyArray<TurnDraft> {
   return turnSubject(
     undefined,
     lines.flatMap((line) =>

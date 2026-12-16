@@ -30,7 +30,6 @@ import {
   leadHandOutsOf,
   ownPieces,
 } from "@t3tools/client-runtime/zerops/crew/builderWork";
-import { Atom } from "effect/reactivity";
 import {
   memo,
   use,
@@ -84,8 +83,6 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
-import { conversationDrafts } from "@t3tools/client-runtime/data/projections/work";
-import type { TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
 import { TaskAtWorkContext } from "~/zerops/useTaskSession";
@@ -125,7 +122,6 @@ import { useLoadFill } from "~/lib/loadFills";
  * menu's fill; the rest pays for the pass that takes the hold's end to the stage.
  */
 const PAGE_HOLDS_FOR_MENU_MS = 32;
-const NO_DRAFTS = Atom.make<ReadonlyArray<TurnDraft>>([]);
 import { useZeropsThreadActivity } from "../../zerops/useZeropsAgentActivity";
 import {
   TimelineCrewCardsCtx,
@@ -493,17 +489,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     NO_MATE_ROW,
   ).application?.id;
   const draftlessWork = useChatDraftlessWork(mateProjectId, timelineThread?.threadId).length > 0;
-  const conversationId = timelineThread?.threadId;
-  const heldDrafts = useProjection(
-    conversationDrafts,
-    orgId === null ||
-      appId === undefined ||
-      mateProjectId === undefined ||
-      conversationId === undefined
-      ? null
-      : { orgId, appId, mateProjectId, conversationId },
-    NO_DRAFTS,
-  );
   const builderPieces = useMemo(
     () => (crew === null ? undefined : ownPieces(crew.tasks, crew.crewmate.handle)),
     [crew],
@@ -567,7 +552,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         startAsks,
         boardAsks,
         draftlessWork,
-        heldDrafts,
         ...(builderPieces === undefined ? {} : { builderPieces }),
         ...(handed === undefined ? {} : { handedPieces: handed }),
         ...(leadHandOuts === undefined ? {} : { leadHandOuts }),
@@ -577,7 +561,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       handed,
       leadHandOuts,
       draftlessWork,
-      heldDrafts,
       inCrewmate,
       mateName,
       mateProjectId,
