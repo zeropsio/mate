@@ -429,7 +429,7 @@ export function mergedGateView(
     case "outside":
       return {
         head: "Production runs outside Mate",
-        detail: "Your own deploy takes these out; the Board can't say what Production runs",
+        detail: "These go live with your own deploy; the Board can't say what Production runs",
         tone: "neutral",
         pill: null,
         presses: [],
