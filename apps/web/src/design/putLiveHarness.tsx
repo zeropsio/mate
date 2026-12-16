@@ -6,8 +6,8 @@
  *   production stands as instead.
  * - `?sheet=`: the sheet over them — `ready`, `answered`, `reading`, `running`, `releasing`,
  *   `review`, `waiting`, `failed`, `failed-long` (a cause that wraps), `retained` (a stop that left
- *   a project), `live`, `lacking` (production's setup leaves out a part stage runs: its press asks
- *   the reader's Mate to add it), `blocked` (HQ's review of the first release blocks it before
+ *   a project), `live`, `lacking` (HQ finds production's setup leaves out a part the project
+ *   runs: its press asks the reader's Mate to fix it), `blocked` (HQ's review of the first release blocks it before
  *   anything is set up: its press asks the reader's Mate to fix it), `who` (HQ refuses the reader
  *   the release itself: the press held with its words); `elsewhere` and `elsewhere-git` its other answer; `git` the Git form at its
  *   repository's token; `stage` the Stage sheet, with `&recipe=loading`
@@ -85,10 +85,22 @@ const TIER = [
   "  - hostname: worker",
   "    type: nodejs@24",
 ].join("\n");
-/** The same tier with no setup for `api`, which stage runs as `apistage`. */
-const TIER_WITHOUT_API = TIER.replace("  - hostname: api\n    type: nodejs@24\n", "");
-const LACKING = SHEET === "lacking" ? [{ part: "api", stageHostname: "apistage" }] : [];
-const SHEET_TIER = LACKING.length > 0 ? TIER_WITHOUT_API : TIER;
+/** Production's tier as `lacking` has it: no api, which the application runs. */
+const SHEET_TIER =
+  SHEET === "lacking" ? TIER.replace("  - hostname: api\n    type: nodejs@24\n", "") : TIER;
+/** HQ's finding where a tier has no part the application runs (`tier_runtime_missing`): api. */
+function lacksPart(tier: "production" | "stage", file: string) {
+  return {
+    code: "tier_runtime_missing",
+    what: `${tier === "stage" ? "Stage" : "Production"}'s tier has no api, which the application runs as apistage; add api to ${file}.`,
+    where: { appId: "g-1", repo: "group", head: "4f1c2a9e0b7d", tier, file, service: "api" },
+    rule: { source: "hq" as const, code: "tier_runtime_missing" },
+    next: {
+      actor: "application-mate",
+      action: "Add the part to this tier in a recipe change and merge it, then ask again.",
+    },
+  };
+}
 /** HQ's refusal of the first release to a reader outside who may release here. */
 const WHO =
   "Only the organization's Owner and Admins, and the people they pick, merge and release here.";
@@ -116,7 +128,9 @@ const FINDINGS =
           },
         },
       ]
-    : undefined;
+    : SHEET === "lacking"
+      ? [lacksPart("production", "4 — Small Production/import.yaml")]
+      : undefined;
 /** An invented stage tier: one copy of each part, as recipes write a stage. */
 const STAGE_TIER = [
   "services:",
@@ -331,22 +345,8 @@ const FAILED_LONG: PutLiveStanding = {
 
 /** The Stage pressed here two minutes ago, by the reader. */
 const STAGE_STARTED = { by: { id: "dana", name: "Dana" }, at: at(2) };
-/** What HQ found where it refused the Stage: its setup files leave out a part main runs. */
-const STAGE_FINDINGS = [
-  {
-    code: "release_runtime_missing",
-    what: "api runs on main, and the stage tier in 2 — Stage/import.yaml has no service for it.",
-    where: {
-      appId: "g-1",
-      repo: "recipe",
-      tier: "stage",
-      file: "2 — Stage/import.yaml",
-      service: "api",
-    },
-    rule: { source: "hq" as const, code: "release_runtime_missing" },
-    next: { actor: "application-mate", action: "Add api to the stage tier." },
-  },
-];
+/** What HQ found where it refused the Stage: its setup files leave out a part the project runs. */
+const STAGE_FINDINGS = [lacksPart("stage", "3 — Stage/import.yaml")];
 
 const steps = (states: ReadonlyArray<RolloutStep["state"]>): ReadonlyArray<RolloutStep> =>
   (["build", "deploy", "check", "live"] as const).map((name, index) => ({
@@ -510,7 +510,6 @@ function Sheet() {
     hold: state.hold,
     elsewhereOffered: true,
     elsewhereOnly: false,
-    lacking: LACKING,
     asker: "Nova",
     firstRelease:
       FINDINGS !== undefined ? "blocked-mate" : SHEET === "who" ? { refused: WHO } : "clear",

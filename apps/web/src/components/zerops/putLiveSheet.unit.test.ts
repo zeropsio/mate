@@ -3,7 +3,6 @@ import { expect, it } from "vite-plus/test";
 import { stageSheet, stageSheetNow } from "../../zerops/addStage.logic.ts";
 import type { GroupFlowProduction, GroupFlowStop } from "@t3tools/client-runtime/zerops";
 import {
-  partsProductionLacks,
   productionReleaseOf,
   productionSlotOf,
   putLiveOf,
@@ -12,7 +11,7 @@ import {
   type FirstRelease,
   type PutLiveStanding,
 } from "../../zerops/putLive.logic.ts";
-import type { HqJob, HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic.ts";
 
 // witness: apps/web/src/zerops/putLive.logic.ts | : { unplacedProjectId: standing.unplacedProjectId }), → : {}),
@@ -86,7 +85,6 @@ it("MN-PUT-LIVE-SHEET: The sheet's press waits until who production is for is an
     hold: undefined,
     elsewhereOffered: true,
     elsewhereOnly: false,
-    lacking: [],
     asker: "Nova",
     firstRelease: "clear" as const,
   };
@@ -105,68 +103,6 @@ it("MN-PUT-LIVE-SHEET: The sheet's press waits until who production is for is an
   expect(putLiveSheetOf({ ...ready, placed: true }).at).toBe("live");
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts | if (service.deploy === undefined || production.has(part) || lacking.has(part)) continue; → if (service.deploy === undefined || lacking.has(part)) continue;
-it("MN-PUT-LIVE-LACKS: Where production's setup files leave out a part stage runs, the sheet names it and its one press asks the reader's Mate to add it, never Put it live; breaks: production comes up without a part stage runs", () => {
-  const job: HqJob = {
-    id: "job-1",
-    kind: "deploy",
-    service: "apistage",
-    sha: "1234567890123456789012345678901234567890",
-    state: "live",
-    cause: "merge",
-    ref: "main",
-    reason: null,
-    appVersionId: "v-1",
-    processId: null,
-    requestedBy: null,
-    at: "2026-12-16T10:00:00Z",
-    endedAt: "2026-12-16T10:01:00Z",
-    supersededBy: null,
-  };
-  const deploy = { latest: job, live: job };
-  const lacking = partsProductionLacks({
-    environments: [
-      {
-        tier: "stage",
-        services: [
-          { hostname: "appstage", deploy },
-          { hostname: "apistage", deploy },
-          { hostname: "mailpit" },
-        ],
-      },
-    ],
-    productionYaml: [
-      "services:",
-      "  - hostname: app",
-      "    type: nodejs@22",
-      "    buildFromGit: https://hq.example/git/shop/app.git",
-      "  - hostname: db",
-      "    type: postgresql@18",
-    ].join("\n"),
-  });
-  expect(lacking).toEqual([{ part: "api", stageHostname: "apistage" }]);
-  const sheet = putLiveSheetOf({
-    standing: { kind: "none" },
-    pressedHere: false,
-    placed: false,
-    version: undefined,
-    offered: true,
-    shapes: 2,
-    shape: "small",
-    hold: undefined,
-    elsewhereOffered: false,
-    elsewhereOnly: false,
-    lacking,
-    asker: "Nova",
-    firstRelease: "clear" as const,
-  });
-  expect([sheet.press?.act, sheet.press?.label, sheet.hold]).toEqual([
-    "ask-to-add",
-    "Ask Nova to add it",
-    "Production has no setup for api, which stage runs.",
-  ]);
-});
-
 // witness: apps/web/src/zerops/putLive.logic.ts | elsewhereOnly: false, → elsewhereOnly: input.elsewhereOnly,
 it("MN-PUT-LIVE-ELSEWHERE-ONLY: The sheet opens on Already live elsewhere only while nothing is pressed, running or live, though the run's own production takes the slot HQ offered; breaks: the press lands the person on a form to record production elsewhere while Mate makes it", () => {
   const ready = {
@@ -180,7 +116,6 @@ it("MN-PUT-LIVE-ELSEWHERE-ONLY: The sheet opens on Already live elsewhere only w
     hold: undefined,
     elsewhereOffered: true,
     elsewhereOnly: true,
-    lacking: [],
     asker: "Nova",
     firstRelease: "clear" as const,
   };
@@ -209,7 +144,6 @@ it("MN-PUT-LIVE-FIRST-REVIEW: Put it live is offered only once HQ's review of th
     hold: undefined,
     elsewhereOffered: false,
     elsewhereOnly: false,
-    lacking: [],
     asker: "Nova",
   };
   const said = (firstRelease: FirstRelease) => {
@@ -240,7 +174,6 @@ it("MN-PUT-LIVE-WHO: Where HQ refuses the reader the first release itself (who m
     hold: undefined,
     elsewhereOffered: false,
     elsewhereOnly: false,
-    lacking: [],
     asker: "Nova",
   };
   const who =

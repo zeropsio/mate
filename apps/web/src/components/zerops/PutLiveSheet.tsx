@@ -101,8 +101,7 @@ export function PutLiveSheet({
         <StepPress
           onPress={press.held ? undefined : onPress}
           press={{
-            act:
-              press.act === "ask-to-add" || press.act === "ask-to-fix" ? "ask-to-fix" : "release",
+            act: press.act === "ask-to-fix" ? "ask-to-fix" : "release",
             label: press.label,
             look: "primary",
           }}

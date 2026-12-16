@@ -48,7 +48,8 @@ const MATE_ACTORS: ReadonlySet<string> = new Set(["author", "application-mate"])
 
 /** What a person reads of a finding HQ codes, and what they do next; `next` absent where the Mate acts. */
 interface PersonWords {
-  readonly what: (service: string) => string;
+  /** By the service HQ names, and the tier it judged (`stage`, `production`) where it names one. */
+  readonly what: (service: string, tier: string | undefined) => string;
   readonly next?: string;
 }
 
@@ -112,6 +113,10 @@ const PROBLEM_WORDS: Readonly<Record<string, PersonWords>> = {
     what: (s) => `${s}, which an earlier release made, is missing from Production.`,
     next: "Look at Production's services, then review the release again.",
   },
+  tier_runtime_missing: {
+    what: (s, tier) =>
+      `${tier === "stage" ? "Stage" : "Production"}'s setup files have no ${s}, which the project runs, so it would come up without it.`,
+  },
   release_refused: {
     what: () => "HQ refused this release without naming why.",
     next: "Review the release again. If it's refused again, ask the Mate to look into it.",
@@ -133,7 +138,8 @@ export function problemSaid(problem: HqProblem) {
     PROBLEM_WORDS[problem.code] ??
     (refusal === undefined ? undefined : { what: () => refusal, next: "" });
   const asksMate = MATE_ACTORS.has(next.actor);
-  const what = words?.what(problem.where.service ?? "a service") ?? problem.what;
+  const what =
+    words?.what(problem.where.service ?? "a service", problem.where.tier) ?? problem.what;
   const actor = NEXT_ACTOR[next.actor] ?? next.actor;
   const action = `${next.action}${next.target === undefined ? "" : ` (${next.target})`}`;
   const hqNext = `${actor}: ${action}`;
