@@ -174,9 +174,10 @@ export interface FlowPullRequest extends ChangeStandingRecord {
 }
 
 /**
- * A Mate's proposal of the application's recipe: the recipe repository's change of zcp's title
- * (`RECIPE_PROPOSAL_TITLE`), the tiers `main` lacks, which Core lands by itself when it only adds
- * files. A new Mate waits on it while `main` has no recipe.
+ * A Mate's proposal of the tiers `main` lacks: the recipe repository's change of zcp's title
+ * (`RECIPE_PROPOSAL_TITLE`), never a part or scale proposal, which Core lands by itself when it
+ * only adds files. A new Mate waits on it while `main` has no recipe, a new Stage while `main` has
+ * no Stage tier.
  */
 export function isRecipeProposal(pull: Pick<FlowPullRequest, "kind" | "title">): boolean {
   return pull.kind === "recipe" && pull.title === RECIPE_PROPOSAL_TITLE;

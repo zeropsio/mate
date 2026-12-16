@@ -113,7 +113,7 @@ function change(overrides: Partial<FlowPullRequest> = {}): FlowPullRequest {
   return {
     repos: [{ repo: "group", headSha: "abc1234" }],
     number: 11,
-    title: "Mate: the group's import files",
+    title: "Set up the app's environments",
     kind: "recipe",
     mateProjectId: "cleo-project",
     url: "https://hq.example.test/changes/fernwood/group/11",
