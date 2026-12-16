@@ -457,7 +457,7 @@ it("ED-OWNTURNTAKES: A turn the agent opens itself on one run's finished work wh
 });
 
 // witness: apps/server/src/engine/domain/decide.signals.ts | (signal.byHelper === true || filedBeside(run, signal.turn)) && → signal.byHelper === true &&
-it("ED-FILEDASK: An ask from the agent's own turn filed under a run that has ended stays answerable while its session lives and takes its answer in that session, and holds no run waiting; breaks: Claude waits on approving `git push` in its turn on Ana's checks while the card lapsed at once, and Bo's message sits unanswered behind it", () => {
+it("ED-FILEDASK: An ask from the agent's own turn filed under a run that has ended stays answerable while its session lives and takes its answer in that session, and holds no run waiting, also once the message on its way goes into that turn; breaks: Claude waits on approving `git push` in its turn on Ana's checks while the card lapsed at once, and Bo's message sits unanswered behind it", () => {
   const push = signal({
     kind: "request-opened",
     turn: "x1" as TurnHandle,
@@ -469,13 +469,18 @@ it("ED-FILEDASK: An ask from the agent's own turn filed under a run that has end
       ...ownWhileSending({ command: send("next"), by: bo }, [jobDone]),
       ownTurn("x1", ["job"]),
       push,
+      // Claude takes Bo's message into its turn, parked on the approval (PU-OWNASK).
+      settled(r(2), "provider.send", {
+        kind: "ok",
+        value: { turn: "x1", providerTurnId: "x1" },
+      }),
     ],
     firstRunLeft(),
   );
   const [request] = Object.values(asked.state.requests);
   expect(request).toMatchObject({ runId: r(1), answerable: true, byHelper: true });
   expect(asked.log.filter((e) => e._tag === "RequestClosed")).toEqual([]);
-  expect(asked.state.runs[r(2)]).toMatchObject({ state: "sending", waitingOn: null });
+  expect(asked.state.runs[r(2)]).toMatchObject({ state: "running", turn: "x1", waitingOn: null });
   const answered = play(
     [{ _tag: "Answer", requestId: request!.id, answer: "accept", summary: "Approved" }],
     asked.state,

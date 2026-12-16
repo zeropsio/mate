@@ -115,10 +115,14 @@ export interface PendingApproval {
   readonly detail?: string;
   readonly suggestions?: ReadonlyArray<PermissionUpdate>;
   readonly decision: Deferred.Deferred<ProviderApprovalDecision>;
+  /** The turn whose own call asks, never a helper's: that turn waits on the answer. */
+  readonly turnId?: TurnId;
 }
 
 export interface PendingUserInput {
   readonly questions: ReadonlyArray<UserInputQuestion>;
+  /** The turn whose own call asks, never a helper's: that turn waits on the answer. */
+  readonly turnId?: TurnId;
   readonly answers: Deferred.Deferred<ProviderUserInputAnswers>;
   /** Unparks the waiting handler as cancelled. Session teardown must run it. */
   readonly cancel: Effect.Effect<void>;

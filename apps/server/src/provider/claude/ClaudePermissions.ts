@@ -125,10 +125,15 @@ export const makeClaudeSessionPermissions = (
       pendingUserInputs.delete(requestId);
       return Deferred.succeed(answersDeferred, {} as ProviderUserInputAnswers).pipe(Effect.ignore);
     });
+    const asker =
+      callbackOptions.toolUseID === undefined
+        ? undefined
+        : context.subagentToolParents.get(callbackOptions.toolUseID);
     const pendingInput: PendingUserInput = {
       questions,
       answers: answersDeferred,
       cancel: settleAsAborted,
+      ...(asker === undefined && context.turnState ? { turnId: context.turnState.turnId } : {}),
     };
 
     // Emit user-input.requested so the UI can present the questions.
@@ -276,17 +281,19 @@ export const makeClaudeSessionPermissions = (
     const requestType = classifyRequestType(toolName);
     const detail = summarizeToolRequest(toolName, toolInput);
     const decisionDeferred = yield* Deferred.make<ProviderApprovalDecision>();
+    // A helper's call asks too, often after the turn that started it ended: it names its
+    // helper as its calls do, so the person is asked on that helper's card.
+    const parentToolUseId = context.subagentToolParents.get(callbackOptions.toolUseID);
+    const agentId = helperOfCall(context.taskAgents, parentToolUseId) ?? callbackOptions.agentID;
     const pendingApproval: PendingApproval = {
       requestType,
       detail,
       decision: decisionDeferred,
       ...(callbackOptions.suggestions ? { suggestions: callbackOptions.suggestions } : {}),
+      ...(parentToolUseId === undefined && agentId === undefined && context.turnState
+        ? { turnId: context.turnState.turnId }
+        : {}),
     };
-
-    // A helper's call asks too, often after the turn that started it ended: it names its
-    // helper as its calls do, so the person is asked on that helper's card.
-    const parentToolUseId = context.subagentToolParents.get(callbackOptions.toolUseID);
-    const agentId = helperOfCall(context.taskAgents, parentToolUseId) ?? callbackOptions.agentID;
     const requestedStamp = yield* makeEventStamp();
     yield* offerRuntimeEvent({
       type: "request.opened",
