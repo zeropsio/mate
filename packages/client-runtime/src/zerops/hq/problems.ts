@@ -115,7 +115,7 @@ const PROBLEM_WORDS: Readonly<Record<string, PersonWords>> = {
   },
   tier_runtime_missing: {
     what: (s, tier) =>
-      `${tier === "stage" ? "Stage" : "Production"}'s setup files have no ${s}, which the project runs, so it would come up without it.`,
+      `${s} runs on main, but ${tier === "stage" ? "Stage" : "Production"}'s setup has no service for it.`,
   },
   release_refused: {
     what: () => "HQ refused this release without naming why.",

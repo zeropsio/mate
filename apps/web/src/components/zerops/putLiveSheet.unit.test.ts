@@ -167,9 +167,8 @@ it("MN-PUT-LIVE-FIRST-REVIEW: Put it live is offered only once HQ's review of th
     true,
     "Checking that its first release can go out…",
   ]);
-  const blocked = "Its first release can't go out as the project stands, so nothing is set up yet.";
-  expect(said("blocked-mate")).toEqual(["ask-to-fix", false, blocked]);
-  expect(said("blocked")).toEqual([undefined, undefined, blocked]);
+  expect(said("blocked-mate")).toEqual(["ask-to-fix", false, undefined]);
+  expect(said("blocked")).toEqual([undefined, undefined, undefined]);
   expect(said("again")).toEqual([
     "check-again",
     false,
@@ -404,7 +403,7 @@ it("MN547: The Stage sheet names the services and running copies the project's S
 });
 
 // witness: apps/web/src/zerops/addStage.logic.ts |   if (input.blocked !== undefined) →   if (false)
-it("MN-STAGE-BLOCKED: Where HQ refuses the Stage on findings its Mate fixes, the reader's one press is Ask ‹Mate› to fix it and the sheet says nothing was set up; with no Mate of theirs to ask, no press; breaks: Add a Stage is offered again, which HQ refuses the same way", () => {
+it("MN-STAGE-BLOCKED: Where HQ refuses the Stage on findings its Mate fixes, the reader's one press is Ask ‹Mate› to fix it and nothing else is said beside the finding; with no Mate of theirs to ask, no press; breaks: Add a Stage is offered again, which HQ refuses the same way", () => {
   const model = stageSheet({ project: "Shop", recipe: "present", yaml: "services: []" });
   const blocked = {
     pressedHere: false,
@@ -418,7 +417,7 @@ it("MN-STAGE-BLOCKED: Where HQ refuses the Stage on findings its Mate fixes, the
   };
   const sheet = stageSheetNow(model, blocked);
   expect(sheet.press).toEqual({ act: "ask-to-fix", label: "Ask Juno to fix it", held: false });
-  expect(sheet.hold).toContain("nothing is set up");
+  expect([sheet.hold, sheet.refused]).toEqual([undefined, undefined]);
   expect(stageSheetNow(model, { ...blocked, asker: undefined }).press).toBeUndefined();
 });
 

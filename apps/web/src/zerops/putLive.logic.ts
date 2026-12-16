@@ -428,8 +428,6 @@ const FIRST_RELEASE_CHECKING = "Checking that its first release can go out…";
 const FIRST_RELEASE_AGAIN =
   "HQ couldn't finish checking its first release just now. It's temporary: check again in a moment.";
 const FIRST_RELEASE_MOVED = "What goes out changed while HQ checked it, so check it again.";
-const FIRST_RELEASE_BLOCKED =
-  "Its first release can't go out as the project stands, so nothing is set up yet.";
 
 /** The sheet's titles, by where it stands; a live one names its version. */
 const SHEET_TITLE: { readonly [At in Exclude<PutLiveAt, "live">]: string } = {
@@ -491,21 +489,24 @@ export function putLiveSheetOf(input: {
     shapeOpen: false,
     ...rest,
   });
-  const asks = (label: string, hold: string) => ({
-    press:
-      input.asker === undefined ? undefined : { act: "ask-to-fix" as const, label, held: false },
-    hold,
-    elsewhere: input.elsewhereOffered,
-    shapeOpen: true,
-  });
   const putLive = (label: string): Partial<PutLiveSheetView> => {
     if (input.hold !== undefined) return ready(label);
     const { firstRelease } = input;
     if (firstRelease === "checking") return ready(label, FIRST_RELEASE_CHECKING);
-    if (firstRelease === "blocked-mate")
-      return asks(PROCESS_PRESS_WORDS.askToFix(input.asker ?? "").label, FIRST_RELEASE_BLOCKED);
-    if (firstRelease === "blocked")
-      return { hold: FIRST_RELEASE_BLOCKED, elsewhere: input.elsewhereOffered, shapeOpen: true };
+    // HQ's findings and their press say why it's blocked: nothing more is said under the steps.
+    if (firstRelease === "blocked-mate" || firstRelease === "blocked")
+      return {
+        press:
+          firstRelease === "blocked-mate" && input.asker !== undefined
+            ? {
+                act: "ask-to-fix",
+                label: PROCESS_PRESS_WORDS.askToFix(input.asker).label,
+                held: false,
+              }
+            : undefined,
+        elsewhere: input.elsewhereOffered,
+        shapeOpen: true,
+      };
     if (firstRelease === "again" || firstRelease === "moved")
       return {
         press: { act: "check-again", label: CHECK_AGAIN, held: false },

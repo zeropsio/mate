@@ -47,7 +47,6 @@ const SETUP_MISSING = "The project has no setup files for a Stage yet: ask the M
 const SETUP_UNREADABLE = "The project's setup files can't be read right now.";
 const OTHER_SETUP = "Another setup on this application is running.";
 const GIT_ONLY = "A Stage can be added here only as a Git branch.";
-const STAGE_BLOCKED = "Its setup files can't make the Stage as they are, so nothing is set up yet.";
 const ADD = "Add a Stage";
 
 /** The sheet from what the project's setup files say of its Stage. */
@@ -126,7 +125,8 @@ export function stageSheetNow(
               held: false,
             }
           : undefined,
-      hold: STAGE_BLOCKED,
+      // The finding and its press say it all: nothing more under the steps.
+      hold: undefined,
       setUpYourself: true,
     };
   if (model.hold !== undefined) return { ...model, setUpYourself: true };
