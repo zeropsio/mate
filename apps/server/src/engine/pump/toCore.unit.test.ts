@@ -92,7 +92,7 @@ it("PU9: An MCP tool call's record carries no words from its driver's title, whi
 // witness: apps/server/src/engine/pump/toCore.ts | const woken = endedBetween.splice(0); → const woken: string[] = [];
 it("PU-WOKEN-BY: A turn the agent opens itself names the agent's own work that ended since the last turn closed, in the order it ended, once; work that ended while a turn ran, a helper's own work, and what a turn the engine sent took in are never named; breaks: a woken run cannot say what woke it, or names a task the run before it took in", () => {
   const session = SessionId.make("s1");
-  const core = makeToCore({ selfTurns: true });
+  const core = makeToCore();
   let seq = 0;
   const step = (signal: object) => core.step({ session, seq: ++seq, ...signal } as never, 0);
   const work = (key: string, status: "running" | "completed", extra: object = {}) =>
@@ -293,7 +293,7 @@ it("PU-JOINEDNATIVE: A message the driver took into a running turn is known by t
 // witness: apps/server/src/engine/pump/toCore.ts | ...(between ? { betweenTurns: true as const } : {}), → ...(openTurns.size === 0 ? { betweenTurns: true as const } : {}),
 it("PU-BETWEEN: The agent's own work that ends while no turn of it is open says so, and work that ends in a turn (folded into it) or a helper's own work does not; breaks: a result the open turn already took waits for a turn of its own, and the agent's next own turn joins the wrong person's run", () => {
   const session = SessionId.make("s1");
-  const core = makeToCore({ selfTurns: true });
+  const core = makeToCore();
   let seq = 0;
   const step = (signal: object) => core.step({ session, seq: ++seq, ...signal } as never, 0);
   const ends = (key: string, extra: object = {}) =>

@@ -535,8 +535,15 @@ export const markStarted = (
   providerTurnId: string | null,
   turn: TurnHandle | null = run.turn,
   delivery: "delivered" | "steered" = "delivered",
+  own = false,
 ): void => {
-  b.emit({ _tag: "RunStarted", runId: run.id, providerTurnId, turn });
+  b.emit({
+    _tag: "RunStarted",
+    runId: run.id,
+    providerTurnId,
+    turn,
+    ...(own ? { own: true as const } : {}),
+  });
   // The turn of a message the watchdog found stuck came after all.
   if (run.unresponsiveSince !== null) b.emit({ _tag: "RunResponsive", runId: run.id });
   endTurnDue(b);

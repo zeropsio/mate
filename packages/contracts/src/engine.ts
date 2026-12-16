@@ -1454,6 +1454,8 @@ export const RunStarted = event("RunStarted", {
   providerTurnId: Schema.NullOr(Schema.String),
   /** The turn the run lives in: its own handle, or the agent's turn its message joined. */
   turn: Schema.NullOr(TurnHandle),
+  /** The agent opened the turn itself: it takes up one finished result still due. */
+  own: Schema.optionalKey(Schema.Literal(true)),
 });
 /**
  * A turn opened while a run's message was on its way to the agent (Claude and Antigravity end the

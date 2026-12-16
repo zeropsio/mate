@@ -41,7 +41,7 @@ export const armIdle = (b: StepBuilder): void => {
 /**
  * How long the engine expects the agent's own turn on what it finished, once no run is on: Claude
  * opens it within seconds (Milo's stress run 4: 1.6–3.3 s). One that never comes, or one turn that
- * took several results, holds nothing longer. The update's drain waits the same (`toCore`).
+ * took several results, holds nothing longer. The update's drain waits for it too.
  */
 export const AGENT_TURN_DUE_MS = 30_000;
 
@@ -123,7 +123,8 @@ export const endStaleTools = (b: StepBuilder): void => {
 /**
  * Whether a close would cut the agent off from work it still owes: background work alive, or
  * finished results its agent has not yet taken up in a turn of its own (`reportsDue`, which a close
- * clears). The pump's drain holds for the same two (`SessionHost.updateBlockers`).
+ * clears). The update's drain holds for the same two: live work (`SessionHost.updateBlockers`)
+ * and results it waits a turn for (`engineStateBlockers`).
  */
 export const agentOwes = (state: ConversationState): boolean =>
   workLives(state) || state.reportsDue.length > 0;

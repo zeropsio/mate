@@ -233,12 +233,8 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       return ranOn(sending, event.runId, event.sessionId);
     }
     case "RunStarted": {
-      const started = state.runs[event.runId];
       // A turn the agent opened itself took one finished result.
-      const took =
-        started?.trigger.kind === "wake" && started.trigger.cause === "self"
-          ? { ...state, reportsDue: state.reportsDue.slice(1) }
-          : state;
+      const took = event.own === true ? { ...state, reportsDue: state.reportsDue.slice(1) } : state;
       const turned = event.turn === null ? took : withTurn(took, event.turn, event.runId);
       const running = withRun(turned, event.runId, (run) => ({
         ...run,

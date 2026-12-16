@@ -124,7 +124,7 @@ export const joinOwnTurn = (
     instanceId: session.instanceId ?? b.state.agent?.instanceId ?? null,
     principal: run.principal,
   });
-  markStarted(b, b.run(run.id), providerTurnId, turn, "steered");
+  markStarted(b, b.run(run.id), providerTurnId, turn, "steered", true);
 };
 
 export const selfStarted = (
@@ -147,5 +147,5 @@ export const selfStarted = (
     text: "",
   });
   b.emit({ _tag: "RunAdmitted", runId: run });
-  markStarted(b, b.run(run), providerTurnId, turn);
+  markStarted(b, b.run(run), providerTurnId, turn, "delivered", true);
 };

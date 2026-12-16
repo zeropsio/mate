@@ -3,8 +3,10 @@ import { itemId, type KnownEngineEvent, type TurnHandle } from "@t3tools/contrac
 import type { Command, ProviderSignal } from "./command.ts";
 import { AGENT_TURN_DUE_MS } from "./decide.sessions.ts";
 import type { ConversationState } from "./state.ts";
+import { engineStateBlockers } from "../updateIdle.ts";
 import {
   ended,
+  fired,
   note,
   opened,
   play,
@@ -391,12 +393,12 @@ const firstRunLeft = () =>
     ]).state,
   );
 const bo = { kind: "person", subject: "bo" } as const;
-/** Run 1's turn ends and run 2's message (`send`) goes on its way. */
-const ownWhileSending = (send: Command | { command: Command; by: typeof bo }) => [
-  turnOver(T(1)),
-  send,
-  prepared(2),
-];
+/** Run 1's turn ends, then (after `between`) run 2's message (`send`) goes on its way. */
+const ownWhileSending = (
+  send: Command | { command: Command; by: typeof bo },
+  between: ReadonlyArray<Command> = [],
+) => [turnOver(T(1)), ...between, send, prepared(2)];
+const jobDone = shell("job", "completed", T(1));
 const turnTwo = [
   signal({ kind: "turn-started", turn: T(2), origin: "engine", providerTurnId: "t2" }),
   sentTurn(2),
@@ -439,8 +441,7 @@ it("ED-OWNTURNSENDING: A turn the agent opens itself while a run's message is on
 it("ED-OWNTURNTAKES: A turn the agent opens itself on one run's finished work while another run's message is on its way is filed under the run whose work it takes up, and takes that result; the message's run keeps its own turn; breaks: the agent's turn on Ana's checks is filed, and acts, as Bo's run", () => {
   const { state, log } = play(
     [
-      ...ownWhileSending({ command: send("next"), by: bo }),
-      shell("job", "completed", T(1)),
+      ...ownWhileSending({ command: send("next"), by: bo }, [jobDone]),
       ownTurn("x1", ["job"]),
       says("x1", "job passed"),
       turnOver("x1"),
@@ -465,8 +466,7 @@ it("ED-FILEDASK: An ask from the agent's own turn filed under a run that has end
   });
   const asked = play(
     [
-      ...ownWhileSending({ command: send("next"), by: bo }),
-      shell("job", "completed", T(1)),
+      ...ownWhileSending({ command: send("next"), by: bo }, [jobDone]),
       ownTurn("x1", ["job"]),
       push,
     ],
@@ -495,15 +495,14 @@ it("ED-LIMITBESIDE: A usage limit that parks a turn filed beside a run's own (th
   });
   const rows = [
     // Nothing to take up: the agent's turn is filed under the message's run.
-    { steps: [] },
+    { between: [] },
     // Ana's job finished: the agent's turn is filed under her ended run.
-    { steps: [shell("job", "completed", T(1))] },
+    { between: [jobDone] },
   ];
   for (const row of rows) {
     const { state, log, effects } = play(
       [
-        ...ownWhileSending(send("next")),
-        ...row.steps,
+        ...ownWhileSending(send("next"), row.between),
         ownTurn("x1"),
         limit,
         sessionClosed(),
@@ -568,6 +567,37 @@ it("ED-FOLDED: Work that finished while a turn was open was folded into that tur
     joins: r(2),
     principal: bo,
   });
+});
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | if (activeRun(b.state)?.state === "sending") return; → if (activeRun(b.state)?.state === "admitted") return;
+it("ED-DUESENDING: Work that finishes while a run's message is on its way is due no turn of its own: the driver hands it to the turn that message runs in, and nothing waits after that turn ends; breaks: after Bo's answer the conversation reads as waiting for the agent's own turn on a result Bo's turn already took", () => {
+  const { state } = play(
+    [...ownWhileSending({ command: send("next"), by: bo }), jobDone, ...turnTwo],
+    firstRunLeft(),
+  );
+  expect(state.reportsDue).toEqual([]);
+  expect(turnDue(state)).toEqual([]);
+  expect(Object.keys(state.runs)).toEqual([r(1), r(2)]);
+});
+
+// witness: apps/server/src/engine/domain/decide.ownTurns.ts | markStarted(b, b.run(run.id), providerTurnId, turn, "steered", true); → markStarted(b, b.run(run.id), providerTurnId, turn, "steered");
+it("ED-JOINTAKES: A turn the agent opens itself on a finished result while a person's message waits takes that result, as any turn of its own does, and the message runs in it; breaks: the result the turn took stays due and the agent's next own turn is taken for Ana's run", () => {
+  const { state } = play(
+    [turnOver(T(1)), jobDone, { command: send("next"), by: bo }, ownTurn("x1", ["job"])],
+    firstRunLeft(),
+  );
+  expect(state.runs[r(2)]).toMatchObject({ principal: bo, state: "running", turn: "x1" });
+  expect(state.reportsDue).toEqual([]);
+  expect(turnDue(state)).toEqual([]);
+});
+
+// witness: apps/server/src/engine/updateIdle.ts | if (state.reportsDue.length > 0 && awaited) { → if (state.reportsDue.length > 1 && awaited) {
+it("ED-DUEHOLDS: An update waits while the engine waits for the agent's own turn on a finished result, and no longer once that wait ends; breaks: a restart closes the session before the agent reports the checks it just ran, or an update waits on a pump's guess the engine already settled", () => {
+  const waits = "finished background work its agent has not taken up";
+  const due = play([turnOver(T(1)), jobDone], firstRunLeft());
+  expect(engineStateBlockers(due.state)).toContain(waits);
+  const over = play([fired("agent-turn-due", "next", T0 + AGENT_TURN_DUE_MS)], due.state);
+  expect(engineStateBlockers(over.state)).not.toContain(waits);
 });
 
 // witness: apps/server/src/engine/domain/decide.sessions.ts | if (b.state.wakes[turnDueWakeId(b)] !== undefined) { → if (b.state.wakes[turnDueWakeId(b)] === undefined) {

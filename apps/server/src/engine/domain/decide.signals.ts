@@ -127,7 +127,8 @@ const routed = (b: StepBuilder, turn: TurnHandle | undefined): RunRecord | undef
 /**
  * The Mate's own work that finished between its agent's turns (a helper's reports to its helper)
  * waits for a turn the agent opens itself, on an agent that opens its own; one that finished in a
- * turn was folded into it.
+ * turn was folded into it, as is one that finished while a message was on its way: the driver
+ * hands it to the turn that message runs in.
  */
 const reportIfDue = (
   b: StepBuilder,
@@ -139,6 +140,7 @@ const reportIfDue = (
   if (signal.betweenTurns !== true || runId === null || by.kind !== "mate") return;
   if (status !== "completed" && status !== "failed") return;
   if (b.state.session?.capabilities.selfTurns !== true) return;
+  if (activeRun(b.state)?.state === "sending") return;
   b.emit({ _tag: "ReportDue", runId });
 };
 
