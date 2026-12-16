@@ -589,7 +589,7 @@ export default defineFlow(states, {
         part("web", "webstage-1df2-3000.prg1.zerops.app"),
       ),
     }),
-    "merged-no-address": {
+    "merged-built": signedIn({
       process: { ...mergedWith, others: 2 },
       facts: facts({
         production: true,
@@ -600,11 +600,11 @@ export default defineFlow(states, {
         ),
       }),
       arrives: onMain(
-        ...["app", "worker", "api"].map((name) =>
-          part(name, undefined, { mark: "running", words: "No public address yet" }),
-        ),
+        { ...part("app", "appstage-1df2-3000.prg1.zerops.app"), key: "app:none" },
+        part("worker", undefined),
+        part("api", undefined),
       ),
-    },
+    }),
     "merged-next": {
       process: { ...mergedWith, others: 2 },
     },

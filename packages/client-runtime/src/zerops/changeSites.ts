@@ -17,6 +17,7 @@
 import type { HqChange, HqRun } from "@t3tools/shared/hqChanges";
 
 import type { RunningLine } from "./activity/runningNow.ts";
+import type { Answers } from "./placeAddresses.ts";
 import { LINK_WORDS } from "./phaseWords.ts";
 import { partName } from "./recipeTier.ts";
 
@@ -342,9 +343,11 @@ export function withBuilds(
 }
 
 /**
- * A shared environment's doors, Stage's or Production's: one per service, each serving and open to
- * the public (`placeDoors` of its open addresses), opened beside the conversation of the Mate it is
- * shown for, where there is one.
+ * A shared environment's doors, Stage's or Production's: one per service, each open to the public
+ * (`placeDoors` of its open addresses), opened beside the conversation of the Mate it is shown
+ * for, where there is one. Each stands as the platform answers for its service: running where it
+ * serves, quiet where the platform cannot tell (a service starting, one running a process of its
+ * own).
  */
 export function placeSites(
   place: "stage" | "production",
@@ -353,15 +356,15 @@ export function placeSites(
     readonly service: string;
     readonly url: string;
     readonly host: string;
+    readonly answers: Answers;
   }>,
   at: PartPlace,
 ): ChangeSites | undefined {
   if (doors.length === 0) return undefined;
-  const parts = doors.map(({ serviceId, service, url, host }): ChangePart => ({
+  const parts = doors.map(({ serviceId, service, url, host, answers }): ChangePart => ({
     key: serviceId,
     name: service,
-    mark: "running",
-    words: CHANGE_SITES_WORDS.running,
+    ...(answers === "serves" ? MARK.running : MARK.unknown),
     address: { url, host, ...at },
   }));
   return { place, changed: parts, unchanged: [] };
@@ -386,7 +389,8 @@ export interface TurnService {
  * report ties to a change is that card's alone, and is left out; the rest stand with their run's
  * state where the report names one (a dev server since asleep says so), opening only while that
  * run serves, as a change's part does (`runStanding`), else with what the turn saw, whose words a
- * running part keeps.
+ * running part keeps; one whose run zcp cannot tell of (`unknown`) says nothing, as a change's
+ * part does.
  */
 export function turnParts(
   services: ReadonlyArray<TurnService>,
@@ -413,7 +417,10 @@ export function turnParts(
         key: service.hostname,
         name: run === undefined ? service.hostname : partName(run.part),
         mark: now.mark,
-        words: now.mark === "running" ? service.words : (now.words ?? service.words),
+        // One zcp cannot tell of stands quiet: what the turn saw of it may be long past.
+        ...(now.mark === "unknown"
+          ? {}
+          : { words: now.mark === "running" ? service.words : (now.words ?? service.words) }),
         ...(url === undefined || host === undefined || place === undefined || !now.serves
           ? {}
           : { address: { url, host, ...place } }),

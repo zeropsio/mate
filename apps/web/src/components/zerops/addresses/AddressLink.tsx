@@ -40,21 +40,24 @@ const tileLabel = (does: string, name: string): string => `${does}: ${name}`;
 
 /**
  * The presses of a tile whose part serves: the whole tile opens it beside, its ↗ at the tile's end
- * a new tab. Where the browser would not show it, the whole tile is the ↗, and no second one
- * repeats it. What the tile said while it waited (`held`) leaves its room under the ↗, which folds
- * away in one short ease, so the tile narrows to its name instead of jumping.
+ * a new tab, how the part stands (`words`) said just before it. Where the browser would not show
+ * it, the whole tile is the ↗, and no second one repeats it. What the tile said while it waited
+ * (`held`) leaves its room under the words and the ↗, which folds away in one short ease, so the
+ * tile narrows to them instead of jumping.
  */
 function TileOpening({
   address,
   name,
   opens,
   tip,
+  words,
   held,
 }: {
   readonly address: AddressToOpen;
   readonly name: string;
   readonly opens: string;
   readonly tip: ReactNode;
+  readonly words: ReactNode;
   readonly held: ReactNode;
 }) {
   const beside = useAddressOpening(address);
@@ -86,8 +89,9 @@ function TileOpening({
           <span className="grid gap-0.5">{tip}</span>
         </TooltipPopup>
       </Tooltip>
-      {/* The ↗'s seat: over the room of what the tile said while it waited, which folds away. */}
-      <span className="relative order-last grid shrink-0 items-center">
+      {/* Its words' and ↗'s seat, over the room of what it said while it waited, which folds away;
+          a press anywhere but the ↗ falls through to the tile's. */}
+      <span className="pointer-events-none relative order-last grid shrink-0 items-center">
         {held === undefined ? null : (
           <span
             aria-hidden="true"
@@ -98,29 +102,34 @@ function TileOpening({
             </span>
           </span>
         )}
-        {beside === null ? (
-          <span className="pointer-events-none col-start-1 row-start-1 flex items-center justify-self-end ps-2 pe-2.5">
-            <ArrowUpRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-          </span>
-        ) : (
-          <span className="col-start-1 row-start-1 flex items-center justify-self-end px-0.5">
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    aria-label={tileLabel(ADDRESS_LINK_WORDS.window, name)}
-                    render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
-                    size="icon-xs"
-                    variant="ghost-muted"
-                  />
-                }
-              >
-                <ArrowUpRightIcon aria-hidden="true" />
-              </TooltipTrigger>
-              <TooltipPopup>{ADDRESS_LINK_WORDS.window}</TooltipPopup>
-            </Tooltip>
-          </span>
-        )}
+        <span className="col-start-1 row-start-1 flex items-center justify-self-end">
+          {words === undefined ? null : (
+            <span className="flex whitespace-nowrap ps-2">{words}</span>
+          )}
+          {beside === null ? (
+            <span className="flex items-center ps-2 pe-2.5">
+              <ArrowUpRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+            </span>
+          ) : (
+            <span className="pointer-events-auto flex items-center px-0.5">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      aria-label={tileLabel(ADDRESS_LINK_WORDS.window, name)}
+                      render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
+                      size="icon-xs"
+                      variant="ghost-muted"
+                    />
+                  }
+                >
+                  <ArrowUpRightIcon aria-hidden="true" />
+                </TooltipTrigger>
+                <TooltipPopup>{ADDRESS_LINK_WORDS.window}</TooltipPopup>
+              </Tooltip>
+            </span>
+          )}
+        </span>
       </span>
     </>
   );
@@ -128,17 +137,19 @@ function TileOpening({
 
 /**
  * An address drawn as a tile for the part it serves, 28 px, a step under the presses beside it:
- * the whole tile is a secondary button that opens it (`TileOpening`), and the host is said only in
- * its tooltip; its link is copied from the bar of the browser it opens. With no address yet it is
- * the same button, disabled, with what its part waits for drawn on it (`children`); as
- * the address arrives that leaves, the ↗ takes its room (`held`) and the room folds away. It keeps to its own box, so a card's row, a sheet's list and a turn's
- * report hold it alike.
+ * the whole tile is a secondary button that opens it (`TileOpening`), how its part stands said
+ * before its ↗ (`words`), and the host is said only in its tooltip; its link is copied from the
+ * bar of the browser it opens. With no address yet it is the same button, disabled, with what its
+ * part waits for drawn on it (`children`); as the address arrives that leaves, the words and the ↗
+ * take its room (`held`) and the room folds away. It keeps to its own box, so a card's row, a
+ * sheet's list and a turn's report hold it alike.
  */
 export function AddressTile({
   address,
   name,
   opens,
   tip,
+  words,
   held,
   children,
   ...data
@@ -154,6 +165,8 @@ export function AddressTile({
   readonly opens: string;
   /** What its tooltip says while it opens: how the part stands and its host, never what a press does. */
   readonly tip: ReactNode;
+  /** How its part stands, said before its ↗ while it opens. */
+  readonly words?: ReactNode;
   /** What it said while it waited, once its address arrived: its room folds away under the ↗. */
   readonly held?: ReactNode;
   /** What the tile shows: how the part stands and its name. */
@@ -170,7 +183,14 @@ export function AddressTile({
           variant="secondary"
         />
       ) : (
-        <TileOpening address={address} held={held} name={name} opens={opens} tip={tip} />
+        <TileOpening
+          address={address}
+          held={held}
+          name={name}
+          opens={opens}
+          tip={tip}
+          words={words}
+        />
       )}
       <span
         className={`pointer-events-none relative flex min-w-0 flex-1 items-center gap-2 ps-2.5 ${address === undefined ? "pe-2.5" : ""}`}

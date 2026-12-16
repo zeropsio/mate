@@ -111,6 +111,28 @@ const landing = "d".repeat(40);
 const later = "e".repeat(40);
 const older = "f".repeat(40);
 
+// witness: packages/client-runtime/src/zerops/changeSites.ts |         ...(now.mark === "unknown" → ...(now.mark === "failed"
+it("ZV-TURNQUIET: A turn's part whose run zcp cannot tell of stands quiet, with no words, as a change's part does; breaks: after zcp loses its read a dev server's tile still says it runs beside a mark that says nothing is known", () => {
+  const parts = turnParts(
+    [{ hostname: "appdev", url: null, words: "Dev server running", busy: false, asleep: false }],
+    [
+      decodeRun({
+        slot: "dev",
+        repo: "app",
+        part: "appstage",
+        host: "appdev",
+        commit: null,
+        state: "unknown",
+      }),
+    ],
+    { groupId: "shop", mateProjectId: "mate" },
+    new Set(),
+  );
+  expect(parts.map((part) => [part.key, part.mark, part.words])).toEqual([
+    ["appdev", "unknown", undefined],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/changeSites.ts |     if (drawn.has(service.hostname)) return []; →     if (drawn.has(partName(service.hostname))) return [];
 it("ZV-TURNCARDS: A turn's report leaves out every part a change's card in the conversation draws, a merged change's main's preview the turn saw building among them, and keeps the services no card draws; breaks: the reply's tiles and the card under it draw the same parts twice, once without the card's build", () => {
   const seen = (hostname: string) => ({
