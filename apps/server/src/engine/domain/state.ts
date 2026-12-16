@@ -74,11 +74,13 @@ export interface RunRecord {
   readonly turn: TurnHandle | null;
   /**
    * Turns filed under it beside its own while a message was on its way (`TurnFiled`), with the
-   * driver's id for each: their items are its, their ends are not.
+   * driver's id for each and whether the agent opened it itself (`own`), else a steer into it did:
+   * their items are its, their ends are not.
    */
   readonly filed?: ReadonlyArray<{
     readonly turn: TurnHandle;
     readonly providerTurnId: string | null;
+    readonly own: boolean;
   }>;
   readonly waitingOn: RequestId | null;
   readonly stopAsked: { readonly by: Principal; readonly at: number } | null;
@@ -127,9 +129,10 @@ export interface RunRecord {
    */
   readonly joinedAbout: ReadonlyArray<number>;
   /**
-   * What the run whose turn it started in was about, as it stood then: the agent's own turn on
-   * another run's finished work, filed under that run (`TurnFiled`), which its message then went
-   * into (`RunStarted` in that turn).
+   * What the run whose turn it started in was about, as it stood then: the turn a steer into
+   * another run opened, filed under that run (`TurnFiled`), which its message then went into
+   * (`RunStarted` in that turn). The agent's own turn filed there gives nothing: its message's run
+   * is not known to go on with that work.
    */
   readonly takenAbout: ReadonlyArray<number>;
   /**

@@ -219,3 +219,33 @@ it("ED-FILEDINTO: A free message Claude takes into the turn a steer into an aime
   expect(about(into, 2), "into the steer's turn").toEqual([6]);
   expect(about(play([...steps, sent(2)]), 2), "in a turn of its own").toEqual([]);
 });
+
+// witness: apps/server/src/engine/domain/evolve.ts | filed.turn === event.turn && !filed.own) → filed.turn === event.turn)
+it("ED-OWNFILED: A free message that goes into the agent's own turn, filed under the aimed run whose finished work that turn takes up, works on none of that run's Drafts; breaks: a message about something else names the Draft whose checks the agent's turn reports on", () => {
+  const job = (status: "running" | "completed") =>
+    signal({
+      kind: "work-upserted",
+      work: "checks",
+      origin: T(1),
+      workKind: "shell",
+      status,
+      title: "checks",
+      ...(status === "completed" ? { betweenTurns: true as const } : {}),
+    });
+  const own = "bg" as TurnHandle;
+  const scene = play([
+    send("ship #6", { from: aimed(6) }),
+    prepared(1),
+    opened(1, { selfTurns: true, steer: true }),
+    sent(1),
+    job("running"),
+    ended(1),
+    job("completed"),
+    send("Tidy the README"),
+    prepared(2),
+    signal({ kind: "turn-started", turn: own, origin: "self", providerTurnId: "bg" }),
+    settled(r(2), "provider.send", { kind: "ok", value: { turn: own, providerTurnId: "bg" } }),
+  ]);
+  expect(scene.state.runs[r(2)]).toMatchObject({ state: "running", turn: own });
+  expect(about(scene, 2)).toEqual([]);
+});

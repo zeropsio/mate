@@ -262,11 +262,12 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
     case "RunStarted": {
       // A turn the agent opened itself took one finished result.
       const took = event.own === true ? { ...state, reportsDue: state.reportsDue.slice(1) } : state;
-      // A turn filed under a run that a message then went into is that message's run's alone, and
-      // the message's run goes on with what that run was about.
+      // A turn filed under a run that a message then went into is that message's run's alone; when
+      // a steer into that run opened it, the message's run goes on with what that run was about.
       const filer = event.turn === null ? undefined : state.turns[event.turn];
       const filedRun = filer === undefined || filer === event.runId ? undefined : took.runs[filer];
-      const into = filedRun?.filed?.some((filed) => filed.turn === event.turn) === true;
+      const into =
+        filedRun?.filed?.some((filed) => filed.turn === event.turn && !filed.own) === true;
       const given = withRun(took, filer ?? null, (run) =>
         run.filed === undefined
           ? run
@@ -288,7 +289,10 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
     case "TurnFiled": {
       const filed = withRun(withTurn(state, event.turn, event.runId), event.runId, (run) => ({
         ...run,
-        filed: [...(run.filed ?? []), { turn: event.turn, providerTurnId: event.providerTurnId }],
+        filed: [
+          ...(run.filed ?? []),
+          { turn: event.turn, providerTurnId: event.providerTurnId, own: event.own },
+        ],
       }));
       // A turn the agent opened itself took one finished result.
       return event.own ? { ...filed, reportsDue: filed.reportsDue.slice(1) } : filed;
