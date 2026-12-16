@@ -751,6 +751,11 @@ export const LinkedMate = Schema.Struct({
    */
   standupPersona: Schema.optionalKey(MatePersona),
   /**
+   * The keys of the project variables its tier declares that its birth did not write, kept with its
+   * stand-up ask, which names them. Absent where none.
+   */
+  standupUnset: Schema.optionalKey(Schema.Array(Schema.String)),
+  /**
    * An automated Mate: it takes tasks from outside (`MateTask`) and runs only on the
    * organization's API keys, never on a person's subscription. Absent: not one.
    */
@@ -765,8 +770,8 @@ export type LinkedMate = typeof LinkedMate.Type;
 /**
  * What the Mate reads of HQ's `GET /api/mate/state` answer: the application, its changes, each of
  * its repositories with `main`'s head (`repos`, `null` before a first commit), who asked for its
- * stand-up with the persona chosen then, and whether it is automated. The rest of the answer is
- * passed by.
+ * stand-up with the persona chosen then and the variables its birth did not set, and whether it is
+ * automated. The rest of the answer is passed by.
  */
 export const MateStateAnswer = Schema.Struct({
   mate: Schema.Struct({
@@ -775,6 +780,7 @@ export const MateStateAnswer = Schema.Struct({
     repos: Schema.Array(Schema.Struct({ name: RepoName, mainHead: Schema.NullOr(Sha) })),
     standupRequestedBy: LinkedMate.fields.standupRequestedBy,
     standupPersona: LinkedMate.fields.standupPersona,
+    standupUnset: LinkedMate.fields.standupUnset,
     automated: LinkedMate.fields.automated,
   }),
 });

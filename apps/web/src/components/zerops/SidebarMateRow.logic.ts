@@ -52,7 +52,7 @@ import {
   type ProjectMove,
 } from "@t3tools/client-runtime/data";
 import { MATE_DELETING_WORD } from "./ZeropsDeleteMateDialog.logic";
-import { MATE_STAND_UP_MESSAGE } from "@t3tools/shared/userAsk";
+import { isMateStandUpAsk } from "@t3tools/shared/userAsk";
 import { backgroundWorkWords, nowLineWords } from "../chat/runCard.logic";
 import { STOPPING_WORDS } from "~/zerops/conversationStop.logic";
 
@@ -350,7 +350,7 @@ export function mateRowView(
   // A new Mate's first run is the stand-up its person's sign-in sent: while it works, and where
   // it stops, the row says so in the person's words — never the command sent on their behalf.
   // Waiting on them, or done, it is any Mate's row.
-  if (activity.standUp === true || ask === MATE_STAND_UP_MESSAGE) {
+  if (activity.standUp === true || (ask !== undefined && isMateStandUpAsk(ask))) {
     if (state === "working") {
       return {
         ...view(SETTING_UP_DEVELOPMENT, clock),

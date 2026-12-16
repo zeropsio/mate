@@ -38,8 +38,23 @@ export const USAGE_LIMIT_RESUME_PROMPT =
 /** The ask sent by setup on the person's behalf. */
 export const MATE_STAND_UP_MESSAGE = "Stand up development of the project.";
 
+/**
+ * The stand-up ask the server sends: {@link MATE_STAND_UP_MESSAGE}, then, where the Mate's birth did
+ * not write project variables its tier declares (HQ's `standupUnset`), a paragraph naming them for
+ * the agent to ask the person for or set.
+ */
+export function mateStandUpAsk(unset: ReadonlyArray<string>): string {
+  if (unset.length === 0) return MATE_STAND_UP_MESSAGE;
+  return `${MATE_STAND_UP_MESSAGE}\n\nThese project variables are declared but not set: ${unset.join(", ")}. Ask the person for them, or set them.`;
+}
+
+/** Whether text is a stand-up ask ({@link mateStandUpAsk}), with or without its paragraph. */
 export function isMateStandUpAsk(text: string): boolean {
-  return text.trim() === MATE_STAND_UP_MESSAGE;
+  const ask = text.trim();
+  // A preview may fold the paragraph's line breaks into a space.
+  return (
+    ask.startsWith(MATE_STAND_UP_MESSAGE) && /^(\s|$)/.test(ask.slice(MATE_STAND_UP_MESSAGE.length))
+  );
 }
 
 /**

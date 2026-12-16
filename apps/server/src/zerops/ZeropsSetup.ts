@@ -42,6 +42,7 @@ import {
 import type { HqMateState } from "@t3tools/shared/mateLink";
 import { awaitUpdateCommitted } from "../update/UpdateCandidate.ts";
 import { completionReceipt } from "@t3tools/shared/completionReceipt";
+import { mateStandUpAsk } from "@t3tools/shared/userAsk";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -83,7 +84,6 @@ import { hasSetupMarker, readServiceVariableKeys } from "./zeropsSetupMarker.ts"
 import { isTaskConversation } from "./ZeropsTasks.ts";
 import { subscribeChanges } from "./zeropsChanges.ts";
 import {
-  STAND_UP_MESSAGE,
   procStartTime,
   runningStandUpProcess,
   sectionCall,
@@ -628,7 +628,7 @@ export const makeZeropsSetup = Effect.gen(function* () {
           kind: "standup",
           key: ids.commandId,
           principal: { kind: "standup", startedBy: decision.userId },
-          text: STAND_UP_MESSAGE,
+          text: mateStandUpAsk(mate.standupUnset ?? []),
           dueAt: yield* Clock.currentTimeMillis,
         });
         return true;

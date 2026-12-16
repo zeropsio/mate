@@ -35,6 +35,7 @@ import { contrastRatio, parseThemeColor } from "./themePreview.ts";
 import { resolveThreadStatus } from "./threadStatus.ts";
 import { rowKind } from "./conversationKind.ts";
 import { pathNames } from "./messagePreview.ts";
+import { isMateStandUpAsk, mateStandUpAsk } from "./userAsk.ts";
 import { backgroundAfterErrorVector, threadStatusVectors } from "./threadStatus.vectors.ts";
 import {
   addMatePermission,
@@ -1388,6 +1389,37 @@ it("SH53: HQ's answer to GET /api/mate/state is read with who asked for the Mate
     standupPersona: persona,
     automated: true,
   });
+});
+
+// witness: packages/shared/src/mateLink.ts | standupUnset: LinkedMate.fields.standupUnset, →
+it("SH-UNSET: HQ's answer to GET /api/mate/state is read with the keys of the project variables the Mate's birth did not set, in HQ's order; breaks: a Mate stands up on a project missing values its tier declares and nobody is told", () => {
+  const answer = decodeMateState({
+    mate: {
+      ...mate,
+      repos: [],
+      standupRequestedBy: "owner",
+      standupUnset: ["SMTP_PASS", "SEED"],
+      rev: 7,
+    },
+  });
+  expect(answer.mate.standupUnset).toEqual(["SMTP_PASS", "SEED"]);
+});
+
+// witness: packages/shared/src/userAsk.ts | ask.startsWith(MATE_STAND_UP_MESSAGE) && → ask === MATE_STAND_UP_MESSAGE &&
+it("SH-STANDUP-ASK: The stand-up ask names the project variables the Mate's birth did not set for its agent to ask for or set, and reads as the stand-up whether or not it names any and whether a preview folds its paragraph, while another ask that only begins alike does not; breaks: the stand-up that names variables shows as the person's own message and its run as their task", () => {
+  const ask = mateStandUpAsk(["SMTP_PASS", "SEED"]);
+  expect(ask).toBe(
+    "Stand up development of the project.\n\nThese project variables are declared but not set: SMTP_PASS, SEED. Ask the person for them, or set them.",
+  );
+  expect(mateStandUpAsk([])).toBe("Stand up development of the project.");
+  expect(
+    [
+      ask,
+      ask.replace("\n\n", " "),
+      mateStandUpAsk([]),
+      "Stand up development of the project.x",
+    ].map(isMateStandUpAsk),
+  ).toEqual([true, true, true, false]);
 });
 
 // witness: packages/shared/src/zeropsPermissions.ts | if (task.forMate !== null && !own.some → if (false && !own.some
