@@ -7,7 +7,7 @@
  * - `?sheet=`: the sheet over them — `ready`, `answered`, `reading`, `running`, `releasing`,
  *   `review`, `review-other` (another's run at its review), `waiting`, `waiting-other` (another's
  *   run waiting for their Continue), `who-can` (HQ refuses the reader: who can, no press), `no-setup` (HQ allows it, production's
- *   setup file is absent: no press, why), `failed`, `failed-long` (a cause that wraps), `failed-who-can` (a colleague's stop, the reader refused), `retained` (a stop that left
+ *   setup file is absent: no press, why), `outside` (it replaces a production outside Mate), `failed`, `failed-long` (a cause that wraps), `failed-who-can` (a colleague's stop, the reader refused), `retained` (a stop that left
  *   a project), `live`, `lacking` (HQ finds production's setup leaves out a part the project
  *   runs: its press asks the reader's Mate to fix it), `blocked` (HQ's review of the first release blocks it before
  *   anything is set up: its press asks the reader's Mate to fix it), `who` (HQ refuses the reader
@@ -173,6 +173,7 @@ const noop = () => {};
 
 const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlot }> = [
   { name: "Not live, you may", slot: { kind: "offer" } },
+  { name: "Outside Mate, you may", slot: { kind: "offer", outside: true } },
   {
     name: "Not live, you may not",
     slot: {
@@ -629,6 +630,7 @@ function Sheet() {
     readerId: "dana",
     nameOf: (userId) => (userId === "ada" ? "Ada" : undefined),
     asker: "Nova",
+    replacesOutside: SHEET === "outside",
     firstRelease: firstReleaseOf({
       wanted: true,
       reviewing: "review",

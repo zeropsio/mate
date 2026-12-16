@@ -240,6 +240,7 @@ export function usePutLiveSheet(groupId: string) {
     nameOf,
     asker: asker?.name,
     firstRelease,
+    replacesOutside: flow?.outside !== undefined,
   });
   const putLive = async () => {
     if (orgId === null || entry === undefined || press.kind === "sending") return;

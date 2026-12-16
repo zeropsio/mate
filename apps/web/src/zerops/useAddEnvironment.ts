@@ -16,7 +16,6 @@ import { hqNavigationAtom } from "../state/zerops";
 import { environmentOffersOf } from "@t3tools/client-runtime/zerops/addEnvironment";
 import { useHeldInventory } from "./inventoryContext";
 import { comingMember, menuTreeAtom } from "./menuRows";
-import type { ZeropsProjectFlow } from "./projectFlows";
 
 /**
  * The stages of each application being set up, as the menu's tree holds them (`menuTree`): its
@@ -40,16 +39,11 @@ function usePendingEnvironments(): ReadonlyMap<string, ReadonlyArray<HeldEnviron
   );
 }
 
-/**
- * What HQ's flow of an application tells its environments' facts, with its outside production
- * (`ZeropsProjectFlow.outside`), which leaves no production to add, and what a first release would
- * carry as navigation counts it (`release.summary`), which is what *Put it live* puts live.
- */
+/** What HQ's flow of an application tells its environments' facts: its environments and recipe. */
 type ApplicationEnvironmentReads = Pick<
   ApplicationEnvironmentFacts,
   "environments" | "recipeRead" | "recipeTiers"
-> &
-  Pick<ZeropsProjectFlow, "outside">;
+>;
 
 /**
  * Every fact an application's environments are told from (`applicationEnvironments`), gathered
@@ -72,7 +66,6 @@ export function useApplicationEnvironmentFacts(): (
       recipeRead: reads?.recipeRead === true,
       recipeTiers: reads?.recipeTiers ?? [],
       offered: offers(groupId),
-      productionOutside: reads?.outside !== undefined,
     }),
     [offers, pending, projects],
   );

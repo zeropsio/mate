@@ -173,27 +173,26 @@ export function heldTiers(environments: ReadonlyArray<HeldEnvironment>): {
 }
 
 /**
- * The one rule for whether a stage or a production may be added to an application — every door
- * (the projects page's menu, the sidebar's, the Environments section, the question after a first
- * merge) asks it. HQ offers the tier to this person (`add_stage` / `add_production`: its `attach`
- * rule, its empty place among the application's live projects); the recipe on `main` holds it;
- * and nothing of the tier stands here that HQ does not hold yet — a creation under way, a
- * half-made project, a Mate that is also the stage.
+ * The one rule for whether a stage may be added to an application — every door (the projects
+ * page's menu, the sidebar's, the Environments section, the question after a first merge) asks it.
+ * HQ offers it to this person (`add_stage`: its `attach` rule, its empty place among the
+ * application's live projects); the recipe on `main` holds a stage; and no stage stands here that
+ * HQ does not hold yet — a creation under way, a half-made project, a Mate that is also the stage.
+ * A production is HQ's verdict alone (`productionOffer`).
  */
 export function environmentAddable(input: {
-  readonly tier: GroupEnvironmentTier;
   readonly recipeRead: boolean;
   /** The tiers the recipe on `main` holds. */
   readonly recipeTiers: ReadonlyArray<GroupEnvironmentTier>;
-  /** HQ offers this person the tier (`add_stage` / `add_production`). */
+  /** HQ offers this person a stage (`add_stage`). */
   readonly offered: boolean;
   /** HQ offers direct Git setup; it needs no Zerops recipe. */
   readonly gitOffered?: boolean;
   readonly held: ReturnType<typeof heldTiers>;
 }): boolean {
-  const zerops = input.offered && input.recipeRead && input.recipeTiers.includes(input.tier);
+  const zerops = input.offered && input.recipeRead && input.recipeTiers.includes("stage");
   if (!zerops && input.gitOffered !== true) return false;
-  return input.tier === "production" ? !input.held.production : input.held.stages === 0;
+  return input.held.stages === 0;
 }
 
 /** The tiers HQ offers this person to add (`add_stage` / `add_production`, `add_git_environment`). */
@@ -238,11 +237,6 @@ export interface ApplicationEnvironmentFacts {
   readonly recipeRead: boolean;
   /** What HQ offers this person; `null` before it says, and nothing is offered on a guess. */
   readonly offered: EnvironmentOffers | null;
-  /**
-   * Its production is deployed outside Mate (its environment of the `outside` kind): no door offers
-   * a production here, which would be a second one.
-   */
-  readonly productionOutside?: boolean | undefined;
 }
 
 /**
@@ -250,8 +244,9 @@ export interface ApplicationEnvironmentFacts {
  * card's Production row and the project page's): *Put it live*; who can, where HQ refuses this
  * reader, in its own words (its Put it live verdict's `reason`, navigation's `putLive`); nothing
  * to put live yet, where that verdict says nothing is merged (`nothing_merged`); or nothing, where
- * production is held, said to run outside Mate, not in the setup files, not read yet, or HQ sends
- * no verdict.
+ * production is held or HQ sends no verdict. HQ's verdict alone decides the rest: it refuses where
+ * production's setup files hold no production, and allows beside a production outside Mate, which
+ * Put it live replaces.
  */
 export type ProductionOffer =
   | { readonly kind: "offered" | "none" }
@@ -301,8 +296,8 @@ export function listedEnvironmentsOf(
 /**
  * The one projection of an application's environments: what it holds — HQ's record (a Zerops one
  * by its project), the account's projects placed as a tier, a Mate that is also the stage, a
- * creation under way — and, by the one rule (`environmentAddable`), which tier may be added: a
- * production only with a change to put live.
+ * creation under way — and which tier may be added: a stage by the one rule
+ * (`environmentAddable`), a production by HQ's verdict (`productionOffer`).
  */
 export function applicationEnvironments(
   facts: ApplicationEnvironmentFacts,
@@ -318,21 +313,20 @@ export function applicationEnvironments(
   ];
   const tiers = heldTiers(held);
   const { offered } = facts;
-  const addable = (tier: GroupEnvironmentTier) =>
+  const stageAddable =
     offered !== null &&
     environmentAddable({
-      tier,
       recipeRead: facts.recipeRead,
       recipeTiers: facts.recipeTiers,
-      offered: offered.zerops?.[tier] ?? offered[tier],
+      offered: offered.zerops?.stage ?? offered.stage,
       gitOffered: offered.git === true,
       held: tiers,
     });
   return {
     held,
     tiers,
-    stageAddable: addable("stage"),
-    production: productionOffer({ ...facts, held: tiers, addable: addable("production") }),
+    stageAddable,
+    production: productionOffer({ held: tiers, offered }),
     stageAbsentLine:
       offered?.git !== true && facts.recipeRead && !facts.recipeTiers.includes("stage")
         ? ENVIRONMENT_AWAITS_RECIPE
@@ -347,33 +341,25 @@ export function applicationEnvironments(
 /** HQ's Put it live verdict's code where nothing is merged to put live yet. */
 const NOTHING_MERGED = "nothing_merged";
 
-/** Production's slot offers nothing: held, outside Mate, not in the setup files, or not read. */
+/** Production's slot offers nothing: held, or HQ has not said. */
 export const NO_PRODUCTION_OFFER: ProductionOffer = { kind: "none" };
 
 /**
- * The one rule for production's slot (`ProductionOffer`), over HQ's Put it live verdict: none
- * while production is held or said to run outside Mate, or HQ has not said; nothing to put live
- * yet where the verdict says nothing is merged; who can, where it refuses this reader and HQ
- * offers no branch of their repository either; none where HQ sends no verdict or the setup files
- * lack production; else *Put it live*.
+ * The one rule for production's slot (`ProductionOffer`), over HQ's verdicts alone: none while
+ * production is held or HQ has not said; nothing to put live yet where its Put it live verdict
+ * says nothing is merged; *Put it live* where it allows the reader, or HQ offers a branch of
+ * their repository instead; else who can, in HQ's words, or nothing where HQ sends no verdict.
  */
 export function productionOffer(input: {
   readonly held: ReturnType<typeof heldTiers>;
-  readonly productionOutside?: boolean | undefined;
   readonly offered: EnvironmentOffers | null;
-  /** The tier may be added by the one rule (`environmentAddable`). */
-  readonly addable: boolean;
 }): ProductionOffer {
-  if (input.held.production || input.productionOutside === true || input.offered === null)
-    return NO_PRODUCTION_OFFER;
+  if (input.held.production || input.offered === null) return NO_PRODUCTION_OFFER;
   const zerops = input.offered.zerops?.production ?? input.offered.production;
   const refusal = input.offered.productionRefusal;
   if (refusal?.code === NOTHING_MERGED) return { kind: "nothing-yet", reason: refusal.reason };
-  if (!zerops && input.offered.git !== true)
-    return refusal === undefined
-      ? NO_PRODUCTION_OFFER
-      : { kind: "refused", reason: refusal.reason };
-  return input.addable ? { kind: "offered" } : NO_PRODUCTION_OFFER;
+  if (zerops || input.offered.git === true) return { kind: "offered" };
+  return refusal === undefined ? NO_PRODUCTION_OFFER : { kind: "refused", reason: refusal.reason };
 }
 
 /**

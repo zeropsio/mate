@@ -62,6 +62,7 @@ export function useProductionSlot(
     slot: productionSlotOf({
       standing,
       offer,
+      outside: flowProduction.kind === "outside",
       steps: production?.release?.steps,
       production: productionReleaseOf({
         production: flowProduction,

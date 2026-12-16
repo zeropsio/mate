@@ -32,32 +32,17 @@ it("ZV164: A stage of an application whose environment operation is open is not 
 const noProduction = { stages: 0, production: false };
 const offeredBoth = { stage: true, production: true };
 
-// witness: packages/client-runtime/src/zerops/groupEnvironments.ts | if (input.held.production || input.productionOutside === true || input.offered === null) → if (input.held.production || input.offered === null)
-it("ZV-PRODUCTION-OFFER: Production's slot offers Put it live only where HQ's Put it live verdict allows this reader and the setup files hold production; it says who can where HQ refuses, and nothing where production is held or runs outside Mate; breaks: a production said to run outside Mate offers a second one, or a reader HQ refuses is pressed into a sheet that cannot start", () => {
+// witness: packages/client-runtime/src/zerops/groupEnvironments.ts |   if (zerops || input.offered.git === true) return { kind: "offered" }; →   if (input.offered.git === true) return { kind: "offered" };
+it("ZV-PRODUCTION-OFFER: Production's slot offers Put it live exactly where HQ's Put it live verdict allows the reader, or HQ offers a branch of their repository instead, beside a production outside Mate too; it says who can, in HQ's words, where HQ refuses, and nothing where production is held or HQ has not said; breaks: a reader HQ allows reads nothing, or one HQ refuses is pressed into a sheet that cannot start", () => {
   const offer = (input: Partial<Parameters<typeof productionOffer>[0]>) =>
-    productionOffer({
-      held: noProduction,
-      offered: offeredBoth,
-      addable: true,
-      ...input,
-    }).kind;
-  expect(offer({})).toBe("offered");
-  expect(offer({ productionOutside: true })).toBe("none");
-  expect(offer({ held: { stages: 0, production: true } })).toBe("none");
-  expect(offer({ offered: null })).toBe("none");
-  expect(offer({ addable: false })).toBe("none");
-  expect(offer({ offered: { stage: false, production: false }, addable: false })).toBe("none");
-  expect(
-    offer({
-      offered: {
-        stage: false,
-        production: false,
-        productionRefusal: { reason: "Who can", code: "not_app_merger" },
-      },
-      addable: false,
-    }),
-  ).toBe("refused");
-  expect(
+    productionOffer({ held: noProduction, offered: offeredBoth, ...input });
+  const refusal = { reason: "Who can", code: "not_app_merger" };
+  expect([
+    offer({}),
+    offer({ held: { stages: 0, production: true } }),
+    offer({ offered: null }),
+    offer({ offered: { stage: false, production: false } }),
+    offer({ offered: { stage: false, production: false, productionRefusal: refusal } }),
     offer({
       offered: {
         stage: true,
@@ -66,19 +51,25 @@ it("ZV-PRODUCTION-OFFER: Production's slot offers Put it live only where HQ's Pu
         zerops: { stage: false, production: false },
       },
     }),
-  ).toBe("offered");
+  ]).toEqual([
+    { kind: "offered" },
+    { kind: "none" },
+    { kind: "none" },
+    { kind: "none" },
+    { kind: "refused", reason: "Who can" },
+    { kind: "offered" },
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/groupEnvironments.ts |   if (refusal?.code === NOTHING_MERGED) return { kind: "nothing-yet", reason: refusal.reason }; →   if (false) return { kind: "nothing-yet", reason: refusal.reason };
 it("ZV-NOTHING-MERGED: Production's slot says nothing is put live yet exactly where HQ's Put it live verdict says nothing is merged, in HQ's words, Git setup offered beside it or not; breaks: the slot says nothing is merged in words of the client's own or while HQ would admit the start, or offers Put it live that HQ's start refuses", () => {
   const nothing = { reason: "Nothing is merged to put live yet.", code: "nothing_merged" };
   const offer = (offered: Parameters<typeof productionOffer>[0]["offered"]) =>
-    productionOffer({ held: noProduction, offered, addable: true }).kind;
+    productionOffer({ held: noProduction, offered }).kind;
   expect(
     productionOffer({
       held: noProduction,
       offered: { stage: true, production: false, productionRefusal: nothing },
-      addable: true,
     }),
   ).toEqual({ kind: "nothing-yet", reason: nothing.reason });
   expect(
