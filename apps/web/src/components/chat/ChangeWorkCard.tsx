@@ -3,7 +3,8 @@
  * card from its Draft to Live wherever it stands, under a chat answer and in a taken task's
  * chapter alike: `#N`, its path with Accept and Merge, the check running in it; it minimises by
  * hand and by itself once the person asks again, and stands folded to its one row in an older
- * chapter. Dropped, it stays as the ended row (`EndedChangeCard`), which opens its sheet. Its moment is the one its turn's result read (`changeRow`), the one its task's head
+ * chapter. Dropped, it stays as the ended row (`EndedChangeCard`), which opens its sheet; carried by
+ * another's landing, the ended row says "Merged with #N" and opens that one's. Its moment is the one its turn's result read (`changeRow`), the one its task's head
  * stands at, with the crew that built it; a press runs where the review sheet
  * runs it: Accept and Merge through HQ (`useChangeReviewPress`), Stop as the Preview build's stop,
  * Close and Drop on the review's confirmation, "Ask <Mate> to change it" written into this
@@ -158,15 +159,24 @@ export function ChangeWorkCard({
   );
   const openReview = useOpenReview();
   if (!drawsChangeCard(change)) return null;
-  // Dropped, it keeps its place as the ended row: the conversation says once where it went.
-  if (card === null)
+  // Dropped, or carried by another's landing, it keeps its place as the ended row: the
+  // conversation says once where it went, and the row opens the change its work is in.
+  const { ended } = change;
+  if (ended !== undefined || card === null)
     return (
       <SightedCard cardId={changeCardId({ groupId: link.appId, number: link.number })}>
         <EndedChangeCard
+          carried={ended?.carried === true}
           number={link.number}
-          onOpen={() => openReview(targetOf(change))}
+          onOpen={() =>
+            openReview(
+              ended === undefined || ended.opens === link.number
+                ? targetOf(change)
+                : { kind: "change", groupId: link.appId, number: ended.opens },
+            )
+          }
           title={title}
-          word={change.status.word}
+          word={ended?.word ?? change.status.word}
         />
       </SightedCard>
     );

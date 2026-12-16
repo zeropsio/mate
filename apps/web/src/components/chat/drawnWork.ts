@@ -21,10 +21,12 @@ import { HandedResultFactsContext, useMateGroup } from "./runResultFacts";
 
 /**
  * Whether a run's change draws its work card (`ChangeWorkCard`): a reply head that decides is its
- * control instead, and a change HQ gives no moment yet draws nothing but its ended row.
+ * control instead, and a change HQ gives no moment draws nothing, or its ended row where it ended.
  */
 export function drawsChangeCard(change: NonNullable<ResultRow["change"]>): boolean {
-  return change.head?.decides !== true && (change.work.process !== null || change.dropped === true);
+  return (
+    change.head?.decides !== true && (change.work.process !== null || change.ended !== undefined)
+  );
 }
 
 /** Where a run's changes are drawn, by number: its work cards, and the Drafts its reply's head decides. */

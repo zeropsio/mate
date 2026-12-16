@@ -18,6 +18,7 @@ import { expect, it } from "vite-plus/test";
 
 import { revisionKey } from "@t3tools/client-runtime/zerops/model";
 import { handedChanges } from "../../design/handed-work.fixtures";
+import { drawsChangeCard } from "./drawnWork";
 import type { OutcomeModel } from "./conversation.logic";
 import {
   changeRow,
@@ -56,7 +57,7 @@ it("CS8: A merged change navigation no longer lists keeps its row in the convers
   ]).toEqual([true, true, false]);
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |       ...(step.state === "ended" ? { dropped: true as const } : {}), →       ...(step.state === "merged" ? { dropped: true as const } : {}),
+// witness: apps/web/src/components/chat/runResult.logic.ts |         : step.state === "ended" →         : step.state === "merged"
 it("CS-DROPROW: A chat's change HQ closed without merging keeps its card as the ended row, saying Dropped, while a merged one keeps its card on the ladder; breaks: a dropped Draft leaves nothing in its conversation, whose last words still call it ready to accept", () => {
   const closed = changeNoticeLiterals.closedOnGitHub;
   const merged = changeNoticeLiterals.merged;
@@ -67,12 +68,12 @@ it("CS-DROPROW: A chat's change HQ closed without merging keeps its card as the 
   const rowOf = (detail: HqChange) =>
     changeRow({ number: detail.number }, handedOf([], [detail]))?.change;
   const drawn = [rowOf(dropped as HqChange), rowOf(merged)].map((change) => [
-    change?.dropped === true,
+    change?.ended,
     change?.status.word,
   ]);
   expect(drawn).toEqual([
-    [true, "Dropped"],
-    [false, "not live yet"],
+    [{ word: "Dropped", opens: closed.number }, "Dropped"],
+    [undefined, "not live yet"],
   ]);
 });
 
@@ -159,6 +160,51 @@ it("CS19: A Draft another Draft holds stands on its author's card in the convers
     presses: [],
     waits: false,
   });
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts |   if (line.step.state === "ended" && fold !== undefined && carried === undefined) return null; →   if (fold !== undefined && carried === undefined) return null;
+it("CS-HELDCARD: A Draft another open Draft holds keeps its card in the conversation, its own, read through the application's folds, and its card is no ended row; breaks: an open Draft folded into another loses its card, and its number leads nowhere the conversation draws", () => {
+  const { combinedDraft } = baseStandingLiterals;
+  const [held] = baseStandingLiterals.combinedChildren;
+  if (held === undefined) throw new Error("no held Draft");
+  const changes = handedOf(
+    [combinedDraft, held],
+    [changeDetailLiteral(combinedDraft), changeDetailLiteral(held)],
+  );
+  const change = changeRow({ number: held.number }, changes)?.change;
+  expect({
+    drawn: change === undefined ? false : drawsChangeCard(change),
+    ended: change?.ended,
+    at: change?.work.process?.at,
+  }).toEqual({ drawn: true, ended: undefined, at: "draft" });
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts |               opens: carried.into, →               opens: number,
+it("CS-CARRIEDROW: A change another change's landing carried, once HQ settled it, stays in the turn that left it as the ended row, saying it merged with that change and opening it; until HQ settles it, the Draft reads as HQ stands it, held, its card standing; breaks: the change's card vanishes from its turn when the landing settles, or its ended row opens the closed change instead of the one its work went out with", () => {
+  const draft = navigationStandingLiteral(7, "Colours", standingLiterals.ready);
+  const holder = {
+    ...changeDetailLiteral(navigationStandingLiteral(8, "Filter", standingLiterals.ready)),
+    state: "merged" as const,
+    mergedAt: "2026-12-16T10:00:00Z",
+  } satisfies HqChange;
+  const closed = {
+    ...changeDetailLiteral(draft),
+    state: "closed" as const,
+    closedAt: "2026-12-16T10:01:00Z",
+    landedWith: 8,
+  } satisfies HqChange;
+  const settled = changeRow({ number: 7 }, handedOf([], [closed, holder]))?.change;
+  const unsettled = changeRow(
+    { number: 7 },
+    handedOf([{ ...draft, heldBy: 8 }], [changeDetailLiteral({ ...draft, heldBy: 8 }), holder]),
+  )?.change;
+  expect([settled?.ended, unsettled?.ended]).toEqual([
+    { word: "Merged with #8", opens: 8, carried: true },
+    undefined,
+  ]);
+  expect(
+    [settled, unsettled].map((change) => change !== undefined && drawsChangeCard(change)),
+  ).toEqual([true, true]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |   if (work.accepts.length > 0) return { kind: "reader", accepts: work.accepts }; →   if (owns && work.accepts.length > 0) return { kind: "reader", accepts: work.accepts };

@@ -36,6 +36,7 @@ import type {
   ProcessPerson,
   WorkProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { changeWorkProcess } from "@t3tools/client-runtime/zerops/work/changeWork";
 import {
   changeHoldRepo,
@@ -235,8 +236,17 @@ export interface ResultRow {
     readonly repository: string;
     /** Its work's moment, the one its card and its task's head draw (`changeWork`). */
     readonly work: ChangeWork;
-    /** It closed without merging (HQ's Work `ended`): its card is the ended row. */
-    readonly dropped?: true;
+    /**
+     * Its card is the ended row (`EndedChangeCard`): it closed without merging (HQ's Work `ended`),
+     * or a landing carried it (`carried`). The row says how, and opens the change its work is in.
+     */
+    readonly ended?: {
+      readonly word: string;
+      /** The change the row opens: its own, or the one whose landing carried it. */
+      readonly opens: number;
+      /** It went out merged with `opens`, never dropped. */
+      readonly carried?: true;
+    };
     /**
      * Its reply's head carries it instead of a card (`headOffer`): the reader's ready Draft HQ
      * offers them to Accept, with what this reply's hand-over saved.
@@ -638,15 +648,23 @@ export function chatStandingRow(
   const { live, ...facts } = change;
   const line = changeStandingLine({ ...facts, liveTag: live?.tag }, reader, placement);
   if (line === undefined) return null;
-  // Ended with its work gone into another change (folded, or carried by its landing): no Dropped
-  // row, the other's card carries it. An open Draft another holds keeps its card, saying so.
-  if (line.step.state === "ended" && change.fold !== undefined) return null;
+  const { fold } = change;
+  // Another change's landing carried it, as HQ settled it (`landedWith`): it went out merged with
+  // that change.
+  const carried = fold?.carried === true ? fold : undefined;
+  // Ended with its work folded into another: no Dropped row, the other's card carries it. An open
+  // Draft another holds keeps its card, saying so.
+  if (line.step.state === "ended" && fold !== undefined && carried === undefined) return null;
   const { step, ink, status, number, title, button, askToMerge } = line;
   const repository = changeHoldRepo(change) ?? "";
   const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button);
   const review = status.press === "Review";
   // Ended, a change keeps its box: its line says where it went; nothing is left to press.
-  const ended = step.state === "merged" || step.state === "live" || step.state === "ended";
+  const ended =
+    carried !== undefined ||
+    step.state === "merged" ||
+    step.state === "live" ||
+    step.state === "ended";
   return {
     key: `change:${turnChangeKey(line)}`,
     group: step.waits ? "waiting" : "running",
@@ -660,7 +678,17 @@ export function chatStandingRow(
       link: { appId: groupId, number },
       repository,
       work: changeWork(change, line, reader, builtMs, placement?.ladder),
-      ...(step.state === "ended" ? { dropped: true as const } : {}),
+      ...(carried !== undefined
+        ? {
+            ended: {
+              word: WORK_CARD_WORDS.foldedInto(carried),
+              opens: carried.into,
+              carried: true as const,
+            },
+          }
+        : step.state === "ended"
+          ? { ended: { word: status.word, opens: number } }
+          : {}),
     },
     words: line.words ?? null,
     sub: null,

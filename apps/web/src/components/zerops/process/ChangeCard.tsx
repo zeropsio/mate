@@ -650,18 +650,21 @@ export function EndedChangeCard({
   number,
   title,
   word,
+  carried = false,
   onOpen,
 }: {
   readonly number: number;
   readonly title: string;
-  /** How it ended, as its standing says it: Dropped. */
+  /** How it ended, as its standing says it: Dropped, or Merged with #N. */
   readonly word: string;
+  /** Another's landing carried it: it wears Merged, never the dropped mark. */
+  readonly carried?: boolean;
   readonly onOpen: () => void;
 }) {
   return (
     <Card data-change-card="ended" variant="default">
       <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
-        <StopGlyph ended label={word} stop={0} />
+        <StopGlyph ended={!carried} label={word} stop={carried ? 3 : 0} />
         <HeadPress align="center" number={number} onOpen={onOpen}>
           <Text className="min-w-0 flex-1" truncate variant="heading">
             {title}

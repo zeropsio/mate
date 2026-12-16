@@ -34,6 +34,10 @@ export default {
     { id: "change-refused", label: "A draft opened after failed attempts in its work log" },
     { id: "change-unresolved", label: "A draft the Mate couldn't prepare for review" },
     { id: "change-limit", label: "A draft refused by the open limit" },
+    {
+      id: "carried-draft",
+      label: "A Draft another one's landing carried: its ended row says it merged with it",
+    },
     { id: "asks-settled", label: "The turn's asks answered, each its card under the answer" },
     { id: "asks-open", label: "An ask still open under the answer beside answered ones" },
     { id: "asks-watched", label: "A watcher reading what became of the turn's asks" },
