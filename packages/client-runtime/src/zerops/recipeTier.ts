@@ -25,16 +25,13 @@
  *   a pair's stage half.
  * - **dev** — every other runtime: a pair's dev half, the Mate's clone target.
  *
- * HQ reads and converts the tier for imports. The web reads service details for its preview
- * and carries a Mate birth's project variables.
+ * HQ reads and converts the tier for imports and a Mate birth's project variables. The web reads
+ * service details for its preview.
  *
  * Pure: no network, no clock, no platform globals (rule R1).
  *
  * @module recipeTier
  */
-
-import { fromYaml } from "@t3tools/shared/schemaYaml";
-import * as Schema from "effect/Schema";
 
 import { isPoolOrSandboxServiceType } from "./infrastructureType.ts";
 
@@ -55,57 +52,6 @@ interface RecipeTierService {
 export interface RecipeRuntime {
   readonly hostname: string;
   readonly role: RecipeRuntimeRole;
-}
-
-export interface TierProjectVariable {
-  readonly key: string;
-  readonly value: string;
-  readonly sensitive: boolean;
-}
-
-const decodeYaml = Schema.decodeUnknownSync(fromYaml(Schema.Unknown));
-
-function record(value: unknown): Readonly<Record<string, unknown>> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Readonly<Record<string, unknown>>)
-    : undefined;
-}
-
-/** The project's own vault; service vaults stay in the import for Zerops to process. */
-export function tierProjectVariables(yaml: string): ReadonlyArray<TierProjectVariable> {
-  const lines = yaml.split("\n");
-  const block = findProjectBlock(lines);
-  if (block === null) return [];
-  const project = record(
-    record(decodeYaml(lines.slice(block.start, block.end).join("\n")))?.project,
-  );
-  if (project === undefined) throw new Error("The tier's project is not a mapping.");
-  const variables: TierProjectVariable[] = [];
-  const keys = new Set<string>();
-  for (const [field, defaultSensitive] of [
-    ["envVariables", false],
-    ["envSecrets", true],
-    ["vault", false],
-  ] as const) {
-    if (project[field] === undefined) continue;
-    const entries = record(project[field]);
-    if (entries === undefined) throw new Error(`The tier's ${field} is not a mapping.`);
-    for (const [key, entry] of Object.entries(entries)) {
-      const full = record(entry);
-      const value = full === undefined ? entry : full.value;
-      const sensitive =
-        full === undefined ? defaultSensitive : (full.sensitive ?? defaultSensitive);
-      if (
-        (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") ||
-        typeof sensitive !== "boolean" ||
-        keys.has(key.toLowerCase())
-      )
-        throw new Error(`The tier's project variable ${key} is invalid or duplicated.`);
-      keys.add(key.toLowerCase());
-      variables.push({ key, value: String(value), sensitive });
-    }
-  }
-  return variables;
 }
 
 // Indentation is the author's: a person's two spaces and zcp's four both
@@ -338,20 +284,4 @@ export function recipeTierSetups(yaml: string): ReadonlyMap<string, string> {
     if (item.hostname !== undefined && setup !== undefined) setups.set(item.hostname, setup);
   }
   return setups;
-}
-
-/** The `project:` block's bounds, or `null` when the document has none. */
-function findProjectBlock(
-  lines: ReadonlyArray<string>,
-): { readonly start: number; readonly end: number } | null {
-  const start = lines.findIndex((line) => /^project:\s*(#.*)?$/.test(line));
-  if (start === -1) return null;
-  let end = lines.length;
-  for (let index = start + 1; index < lines.length; index += 1) {
-    if (/^[^\s#-]/.test(lines[index] ?? "")) {
-      end = index;
-      break;
-    }
-  }
-  return { start, end };
 }

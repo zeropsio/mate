@@ -64,7 +64,6 @@ export {
   type ZeropsProjectOrder,
 } from "./groups.ts";
 export {
-  tierProjectVariables,
   recipeTierServices,
   recipeTierServiceTypes,
   recipeTierRunning,
