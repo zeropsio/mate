@@ -23,6 +23,7 @@ import {
   type FlowRelease,
   deployedVersion,
   flowVerbKey,
+  frontDoorOf,
   holdReleaseFacts,
   movedCommits,
   movedCount,
@@ -632,7 +633,7 @@ export function useReleaseSheetData({
   // Production's Zerops project, where it is one: a Git destination has no addresses here.
   const productionProject =
     production?.target.kind === "zerops" ? production.target.projectId : undefined;
-  const productionAddresses = usePlaceAddresses(productionProject).addresses;
+  const productionFrontDoor = frontDoorOf(usePlaceAddresses(productionProject).addresses);
   // Its Where row follows HQ's deploys of it: released is said with them, never before.
   const followed = useDeployAnswerFollowing(useReviewDeploys(press)).answer;
   const {
@@ -1045,7 +1046,7 @@ export function useReleaseSheetData({
         services: production === undefined ? NO_SERVICES : production.services,
         releasing: outcome.kind === "releasing",
       }),
-      addresses: productionAddresses,
+      ...(productionFrontDoor === undefined ? {} : { frontDoor: productionFrontDoor }),
     },
     permission: flow.release.permission,
     hasStage: stage !== undefined && stageRead(stage),

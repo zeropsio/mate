@@ -241,8 +241,8 @@ export function releaseProcessOf(input: {
   readonly outcome: ReleaseOutcome;
   readonly replaces: ReleaseReplaces;
   readonly steps: ReadonlyArray<RolloutStep>;
-  /** Where production answers, without its scheme. */
-  readonly host?: string | undefined;
+  /** Where production is opened (`ReleaseProcess.frontDoor`). */
+  readonly frontDoor?: ReleaseProcess["frontDoor"];
   readonly released: { readonly by: ProcessPerson; readonly at: string } | undefined;
   readonly mayRelease: boolean;
   /** Who may release, where the reader may not (`PROCESS_STEP.releaser`). */
@@ -275,7 +275,7 @@ export function releaseProcessOf(input: {
     ...(input.rollback === true ? { rollback: true } : {}),
     fixer: input.fixer,
     steps: input.steps,
-    ...(input.host === undefined ? {} : { host: input.host }),
+    ...(input.frontDoor === undefined ? {} : { frontDoor: input.frontDoor }),
     ...(input.why === undefined ? {} : { cause: input.why }),
     ...(input.added === undefined || input.added.length === 0 ? {} : { added: input.added }),
   };

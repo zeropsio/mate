@@ -5,7 +5,7 @@
  * other answer, *Already live elsewhere…* (who may say so, and the repositories Mate may push to);
  * and the Git form's inputs for a repository's branch. The sheet's faces draw this answer.
  */
-import { applicationEnvironments } from "@t3tools/client-runtime/zerops";
+import { applicationEnvironments, openFrontDoor } from "@t3tools/client-runtime/zerops";
 import { RELEASE_STEPS_AHEAD } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type { PutLiveProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { useAtomValue } from "@effect/atom-react";
@@ -159,7 +159,7 @@ export function usePutLiveSheet(groupId: string) {
   const production = useProductionPlace(groupId);
   const productionProject =
     production?.target.kind === "zerops" ? production.target.projectId : undefined;
-  const site = usePlaceAddresses(productionProject).open[0];
+  const site = openFrontDoor(usePlaceAddresses(productionProject).addresses);
   const version = useAtomValue(placeLineAtom(groupId)).production?.version;
   const placed = environments.tiers.production || release?.releaseTarget !== undefined;
   // Another operation HQ runs on the application refuses this start (`operation_in_flight`).

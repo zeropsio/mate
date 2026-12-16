@@ -365,8 +365,13 @@ export interface ReleaseProcess {
   readonly fixer: ProcessMate;
   /** Its steps in production as HQ says them (`ReleaseRollout.steps`). */
   readonly steps: ReadonlyArray<RolloutStep>;
-  /** Where production answers, without its scheme; none where it is not known. */
-  readonly host?: string | undefined;
+  /**
+   * Where production is opened (`frontDoorOf`): its front door's address, without its
+   * scheme, whether it is open yet, and the part it is; none where no part stands for it.
+   */
+  readonly frontDoor?:
+    | { readonly host: string; readonly part: string; readonly open: boolean }
+    | undefined;
   /** Why its failed step failed, in HQ's words, where it said. */
   readonly cause?: string | undefined;
   /** The values added to production's vault for it, by key: its first step says them once pressed. */
@@ -1232,7 +1237,9 @@ function releaseStepViews(
         ? PROCESS_STEP.rolloutStep(fact.name, fact.state)
         : fact.state === "failed"
           ? PROCESS_STEP.notLive
-          : PROCESS_STEP.liveAt(release.host);
+          : release.frontDoor === undefined || release.frontDoor.open
+            ? PROCESS_STEP.liveAt(release.frontDoor?.host)
+            : PROCESS_STEP.opensAt(release.frontDoor.host, release.frontDoor.part);
     if (fact.state === "failed") {
       // A failed release asks the person who pressed Release.
       const fix = PROCESS_PRESS.askToFix(release.fixer.name);
@@ -1255,7 +1262,11 @@ function releaseStepViews(
       return fact.state === "done"
         ? step(fact.name, "done", act, {
             time,
-            presses: [{ act: "open-site", ...PROCESS_PRESS.openSite, look: "site" }],
+            // Open site opens the front door once it answers, never another part in its place.
+            presses:
+              release.frontDoor?.open === true
+                ? [{ act: "open-site", ...PROCESS_PRESS.openSite, look: "site" }]
+                : [],
           })
         : step(fact.name, "waiting", act);
     return step(

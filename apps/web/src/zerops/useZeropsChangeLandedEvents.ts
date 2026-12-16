@@ -23,6 +23,7 @@ import {
   changesByNumber,
   linkedChanges,
   namedChangeNumbers,
+  openFrontDoor,
   productionRelease,
   readZeropsMembership,
   servedPlaces,
@@ -123,7 +124,7 @@ export function useZeropsProductionLive(
   const groupId = mate === undefined ? undefined : readZeropsMembership(mate.project).groupId;
   const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
   const live = productionRelease(useCompactProjectFlows(appIds).flows.get(groupId ?? ""));
-  const address = usePlaceAddresses(live?.projectId).open[0]?.url;
+  const address = openFrontDoor(usePlaceAddresses(live?.projectId).addresses)?.url;
   const tag = live?.tag;
   const taggedAt = live?.taggedAt;
   const rollbackOf = live?.rollbackOf;

@@ -341,6 +341,8 @@ export const PROCESS_STEP_WORDS = {
   notLive: "Not live",
   liveAt: (host: string | undefined) =>
     host === undefined ? "Live in production" : `Live at ${host}`,
+  /** Production's front door, named before it answers: where the release will be opened. */
+  opensAt: (host: string, part: string) => `Opens at ${host} once ${part} is up`,
   /**
    * Under a release's first step: the values added to production's vault for it, by key, past
    * three their count. A value itself is never said.

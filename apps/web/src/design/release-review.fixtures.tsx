@@ -294,9 +294,12 @@ const KEY_RELEASE = {
   services: ["api", "shop"],
   production: {
     at: undefined,
-    addresses: [
-      { service: "shop", url: "https://shop.acme.example", host: "shop.acme.example", open: true },
-    ],
+    frontDoor: {
+      service: "shop",
+      url: "https://shop.acme.example",
+      host: "shop.acme.example",
+      open: true,
+    },
     parts: [
       { hostname: "api", version: "v0.1.56" },
       { hostname: "shop", version: "v0.1.56" },
@@ -370,9 +373,12 @@ const PLANT = {
   replaces: { kind: "release", tag: "v0.4.1" },
   production: {
     at: minutesAgo(60 * 24 * 3),
-    addresses: [
-      { service: "web", url: "https://plantshop.example", host: "plantshop.example", open: true },
-    ],
+    frontDoor: {
+      service: "web",
+      url: "https://plantshop.example",
+      host: "plantshop.example",
+      open: true,
+    },
     parts: [
       { hostname: "web", version: "v0.4.1" },
       { hostname: "api", version: "v0.4.1" },
@@ -510,14 +516,13 @@ function Release({
       hasStage
       production={{
         at: minutesAgo(60 * 24 * 4),
-        addresses: [
-          {
-            service: "app",
-            url: "https://fernwood.example.com",
-            host: "fernwood.example.com",
-            open: true,
-          },
-        ],
+        // The front door answers once the release is live: before, its step says where it opens.
+        frontDoor: {
+          service: "app",
+          url: "https://fernwood.example.com",
+          host: "fernwood.example.com",
+          open: outcome.kind === "released" || outcome.kind === "superseded",
+        },
         parts: [
           { hostname: "app", version: "v0.1.56" },
           { hostname: "api", version: "v0.1.56" },

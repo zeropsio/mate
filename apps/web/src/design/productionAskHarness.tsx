@@ -200,7 +200,7 @@ function Offer(fixture: (typeof OFFERS)[number]) {
             fixture.releases === undefined
               ? undefined
               : { by: fixture.by ?? DANA, at: RELEASED[0]?.taggedAt ?? "" },
-          host: "tea.example.com",
+          frontDoor: { host: "tea.example.com", part: "app", open: true },
           git: false,
           fixer: JUNO,
           watching,

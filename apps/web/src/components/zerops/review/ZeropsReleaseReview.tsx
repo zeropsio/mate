@@ -42,7 +42,6 @@ import {
   type ReleaseVersionSuggestion,
   type ReviewPress,
 } from "@t3tools/client-runtime/zerops";
-import { placeAddress } from "@t3tools/client-runtime/zerops/addressFirst";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { ChevronRightIcon, CircleCheckIcon, GlobeIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
@@ -52,6 +51,7 @@ import type {
   ProcessPerson,
   ProcessPress,
   ProcessReader,
+  ReleaseProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
   RELEASE_STEPS_AHEAD,
@@ -432,10 +432,8 @@ export interface ReleaseReviewViewProps {
   readonly production?:
     | {
         readonly at: string | undefined;
-        /** Production's addresses in its order, each open or not: `placeAddress` names it. */
-        readonly addresses: ReadonlyArray<
-          Pick<GroupFlowAddress, "service" | "url" | "host"> & { readonly open: boolean }
-        >;
+        /** Where production is opened (`frontDoorOf`), open or not yet. */
+        readonly frontDoor?: Pick<GroupFlowAddress, "service" | "url" | "host" | "open">;
         readonly parts: ReadonlyArray<{
           readonly hostname: string;
           readonly version: string | undefined;
@@ -1002,8 +1000,8 @@ function ReleaseSheet(props: {
   readonly replaces: ReleaseReplaces;
   /** HQ's steps of it in production (`ReleaseRollout.steps`). */
   readonly steps: ReadonlyArray<RolloutStep>;
-  /** Where production answers, without its scheme. */
-  readonly host?: string | undefined;
+  /** Where production is opened (`ReleaseProcess.frontDoor`). */
+  readonly frontDoor?: ReleaseProcess["frontDoor"];
   /** The service whose job failed it, where HQ recorded one. */
   readonly failedService?: string | undefined;
   readonly released: { readonly by: ProcessPerson; readonly at: string } | undefined;
@@ -1044,7 +1042,7 @@ function ReleaseSheet(props: {
     outcome: props.outcome,
     replaces: props.replaces,
     steps: props.steps,
-    host: props.host,
+    frontDoor: props.frontDoor,
     released: props.released,
     mayRelease: props.releaser === undefined && props.alone === undefined,
     releaser: props.releaser,
@@ -1183,11 +1181,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         (outcome.kind === "failed" ? outcome.problems : props.problems));
   const fix = releaseSheetFix(problems, model.verdict.fix);
 
-  // Production's address as Open site names it (`placeAddress`): the first open one in its order,
-  // never the part that finished last. No source names the application's front door yet (HQ
-  // keeping the one the setup declares is its own seam change); until then this order guesses it.
-  const open =
-    props.production === undefined ? undefined : placeAddress(props.production.addresses);
+  const frontDoor = props.production?.frontDoor;
   // HQ's steps once production's rollout is this release's; before, each is still to come.
   const steps =
     props.steps ?? (offered || outcome.kind === "releasing" ? RELEASE_STEPS_AHEAD : NO_STEPS);
@@ -1456,11 +1450,11 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       fixer={props.fixer}
       foot={foot}
       menu={
-        outcome.kind === "released" && open !== undefined
+        outcome.kind === "released" && frontDoor?.open === true
           ? [
               {
                 label: PROCESS_PRESS.openSite.label,
-                onPress: () => window.open(open.url, "_blank", "noreferrer"),
+                onPress: () => window.open(frontDoor.url, "_blank", "noreferrer"),
               },
             ]
           : undefined
@@ -1482,7 +1476,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         props.progress?.deploys.find((job) => job.state === "failed" || job.state === "refused")
           ?.service
       }
-      host={open?.host}
+      frontDoor={
+        frontDoor && { host: frontDoor.host, part: frontDoor.service, open: frontDoor.open }
+      }
       steps={steps}
       tag={tag}
       titleId={props.titleId}

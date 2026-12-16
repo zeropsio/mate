@@ -11,7 +11,7 @@ import {
   productionPlace,
   type ProductionPlace,
 } from "@t3tools/client-runtime/data/projections/place";
-import { productionRelease } from "@t3tools/client-runtime/zerops";
+import { openFrontDoor, productionRelease } from "@t3tools/client-runtime/zerops";
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import { releaseMeter, rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -115,7 +115,7 @@ export function ReleaseOfferAsk({
   const carried = releaseOfferRows(work) ?? [];
   const openReview = useOpenReview();
   const live = productionRelease(flow);
-  const site = usePlaceAddresses(live?.projectId).open[0];
+  const site = openFrontDoor(usePlaceAddresses(live?.projectId).addresses);
   const offer = flow?.release;
   const view = releaseOfferView({
     params: proposal.params,
@@ -166,7 +166,7 @@ export function ReleaseOfferAsk({
       made === undefined
         ? undefined
         : { by: made.by === undefined ? undefined : personOf(made.by), at: made.taggedAt },
-    host: site?.host,
+    frontDoor: site && { host: site.host, part: site.service, open: site.open },
     git: offer?.git !== undefined,
     fixer: ask.mate,
     watching,

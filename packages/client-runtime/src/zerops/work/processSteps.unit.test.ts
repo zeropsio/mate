@@ -7,9 +7,11 @@ import {
   type ProcessPerson,
   type ProcessReader,
   type PutLiveProcess,
+  type ReleaseProcess,
   type WorkProcess,
 } from "./processSteps.ts";
 import { sheetFootPresses, stepPressOpens } from "./sheetPresses.ts";
+import { PROCESS_STEP_WORDS } from "../phaseWords.ts";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };
 const rhea: ProcessPerson = { id: "rhea", name: "Rhea" };
@@ -148,7 +150,7 @@ it("WSA102: A failed release asks the person who pressed Release to release agai
     released: { by: dana, at: "2026-12-06T16:38:00Z" },
     mayRelease: true,
     fixer: lark,
-    host: "plantshop.example",
+    frontDoor: { host: "plantshop.example", part: "web", open: true },
     cause: "Health check: no answer after 60 s",
     steps: [
       { name: "build", state: "done", at: null },
@@ -478,4 +480,34 @@ it("WSA-CREWHISTORY: Once a crew's run in a Draft ended, its steps tell the crew
     ["build", "Worked", "mate"],
     ["accept", "person"],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | : release.frontDoor === undefined || release.frontDoor.open → : release.frontDoor === undefined || !release.frontDoor.open
+it("WSA-OPENSAT: A release's Live step names production's front door before it answers, as where it opens once its part is up, then as where it is live, and offers Open site only once it answers; breaks: the Live step names whichever part opened first, or opens a site that does not answer yet", () => {
+  const live = (frontDoor: ReleaseProcess["frontDoor"], state: "now" | "done") =>
+    processSteps(
+      {
+        process: "release",
+        tag: "v0.4.2",
+        at: state === "done" ? "live" : "running",
+        released: { by: dana, at: "2026-12-06T16:38:00Z" },
+        mayRelease: true,
+        fixer: lark,
+        frontDoor,
+        steps: [{ name: "live", state, at: state === "done" ? "2026-12-06T16:41:00Z" : null }],
+      },
+      reader(dana),
+    ).steps.find(({ key }) => key === "live");
+  const shop = { host: "shop.example", part: "app" };
+  const opensAt = PROCESS_STEP_WORDS.opensAt(shop.host, shop.part);
+  expect(live({ ...shop, open: false }, "now")).toMatchObject({ act: opensAt });
+  expect(live({ ...shop, open: false }, "done")).toMatchObject({ act: opensAt, presses: [] });
+  expect(live({ ...shop, open: true }, "done")).toMatchObject({
+    act: PROCESS_STEP_WORDS.liveAt(shop.host),
+    presses: [{ act: "open-site" }],
+  });
+  expect(live(undefined, "done")).toMatchObject({
+    act: PROCESS_STEP_WORDS.liveAt(undefined),
+    presses: [],
+  });
 });
