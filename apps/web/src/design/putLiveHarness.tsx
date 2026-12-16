@@ -7,7 +7,8 @@
  * - `?sheet=`: the sheet over them — `ready`, `answered`, `reading`, `running`, `releasing`,
  *   `review`, `review-other` (another's run at its review), `waiting`, `waiting-other` (another's
  *   run waiting for their Continue), `who-can` (HQ refuses the reader: who can, no press), `no-setup` (HQ allows it, production's
- *   setup file is absent: no press, why), `outside` (it replaces a production outside Mate), `failed`, `failed-long` (a cause that wraps), `failed-who-can` (a colleague's stop, the reader refused), `retained` (a stop that left
+ *   setup file is absent: no press, why), `outside` (it replaces a production outside Mate),
+ *   `failed-placed` (a stop after production was placed: production's row carries on), `failed`, `failed-long` (a cause that wraps), `failed-who-can` (a colleague's stop, the reader refused), `retained` (a stop that left
  *   a project), `live`, `lacking` (HQ finds production's setup leaves out a part the project
  *   runs: its press asks the reader's Mate to fix it), `blocked` (HQ's review of the first release blocks it before
  *   anything is set up: its press asks the reader's Mate to fix it), `who` (HQ refuses the reader
@@ -543,11 +544,14 @@ function sheetState(name: string): {
     case "failed":
     case "failed-long":
     case "failed-who-can":
+    case "failed-placed":
     case "retained": {
       const standing = name === "failed-long" ? FAILED_LONG : FAILED;
       return {
         standing,
         shape: "small",
+        // Its production was placed before it stopped: HQ offers no second one.
+        ...(name === "failed-placed" ? { placed: true, unoffered: true } : {}),
         ...(name === "failed-who-can"
           ? { refusal: "Only the people who may merge this project's changes put it live." }
           : {}),

@@ -236,6 +236,31 @@ it("MN-PUT-LIVE-OUTSIDE: Beside a production outside Mate, Put it live is offere
   ]);
 });
 
+// witness: apps/web/src/zerops/putLive.logic.ts |             { hold: input.placed ? PRODUCTION_STANDS : unoffered }, →             { hold: unoffered },
+it("MN-PUT-LIVE-STOPPED-PLACED: A Put it live that stopped after its production was placed says production is there and sends the reader to production's own row, never that Put it live isn't open to them; breaks: a run that made production reads Put it live isn't open to you yet, with nowhere to go", () => {
+  const stopped = (placed: boolean) =>
+    putLiveSheetOf({
+      standing: failed,
+      pressedHere: false,
+      placed,
+      version: undefined,
+      offered: false,
+      refusal: undefined,
+      shapes: 0,
+      shape: undefined,
+      hold: undefined,
+      elsewhereOffered: false,
+      elsewhereOnly: false,
+      readerId: "dana",
+      nameOf: () => undefined,
+      asker: undefined,
+      firstRelease: "clear",
+      replacesOutside: false,
+    }).hold;
+  expect(stopped(true)).not.toBe(stopped(false));
+  expect(stopped(true)).toMatch(/^Production is there/u);
+});
+
 // witness: apps/web/src/zerops/putLive.logic.ts |             ...(input.offer.kind === "refused" ? { reason: input.offer.reason } : {}), →             ...{},
 it("MN-PUT-LIVE-AGAIN-WHO-CAN: A colleague's Put it live that stopped tells a reader HQ refuses who can put it live again, on the doors and in the sheet, in HQ's words; breaks: a Basic user outside the merge limit reads Didn't go live with no press and no reason", () => {
   const reason = "Only the people who may merge this project's changes put it live.";

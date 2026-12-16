@@ -646,7 +646,10 @@ export function putLiveSheetOf(input: {
     case "failed":
       return view(
         "failed",
-        input.offered ? putLive(PRODUCTION_SLOT_WORDS.again) : { hold: unoffered },
+        input.offered
+          ? putLive(PRODUCTION_SLOT_WORDS.again)
+          : // Production stands after all: its own row carries on from here, never Put it live.
+            { hold: input.placed ? PRODUCTION_STANDS : unoffered },
       );
     case "none":
       if (input.placed) return view("live");
@@ -659,6 +662,9 @@ export function putLiveSheetOf(input: {
 
 /** Why a sheet offers no Put it live where nothing else says why. */
 const PUT_LIVE_UNOFFERED = "Put it live isn't open to you yet.";
+
+/** A stopped run whose production stands: production's own row is where it goes on. */
+const PRODUCTION_STANDS = "Production is there now: carry on from its row on the project.";
 
 /** What Put it live does beside a production outside Mate. */
 const REPLACES_OUTSIDE = "It takes the place of the production outside Mate.";
