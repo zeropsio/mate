@@ -124,6 +124,32 @@ export const queueRun = (
 export const isAutoCompaction = (run: RunRecord): boolean =>
   run.trigger.kind === "wake" && run.trigger.cause === "compaction";
 
+/** What the agent, or a helper of its, does in a turn: words, thoughts, calls, work, asks. */
+const AGENT_WORK: ReadonlySet<ItemBody["kind"]> = new Set([
+  "note",
+  "thought",
+  "call",
+  "work",
+  "request",
+]);
+
+/**
+ * The agent worked in the engine's own compaction: Claude takes a message steered into the turn
+ * before after that turn's end, and a background job's notice, into the next turn it runs, which
+ * is the `/compact` already sent. From its first word or call there the run is the Mate's turn,
+ * drawn and working as one, never housekeeping hidden in the card it joins.
+ */
+export const takeUpCompaction = (
+  b: StepBuilder,
+  run: RunRecord,
+  by: ItemActor,
+  body: ItemBody,
+): void => {
+  if (!run.maintenance || !isAutoCompaction(run)) return;
+  if ((by.kind !== "mate" && by.kind !== "helper") || !AGENT_WORK.has(body.kind)) return;
+  b.emit({ _tag: "RunTakenUp", runId: run.id });
+};
+
 /**
  * Admits the oldest queued run when nothing is active and no usage limit holds the queue; with
  * nothing to admit, an open session starts its idle time.

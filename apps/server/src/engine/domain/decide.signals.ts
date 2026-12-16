@@ -38,6 +38,7 @@ import {
   admitNext,
   queueRun,
   isAutoCompaction,
+  takeUpCompaction,
   dispatch,
   redispatch,
   endRun,
@@ -196,13 +197,15 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       const run = isLive(owner) ? awaken(b, owner) : owner;
       let id = open?.id;
       if (id === undefined) {
+        const by = (signal.kind === "item-updated" ? undefined : signal.by) ?? { kind: "mate" };
+        takeUpCompaction(b, run, by, signal.body);
         id = deriveItemId(run.id, run.nextItemOrdinal);
         b.emit({
           _tag: "ItemOpened",
           runId: run.id,
           itemId: id,
           key: signal.key,
-          by: (signal.kind === "item-updated" ? undefined : signal.by) ?? { kind: "mate" },
+          by,
           body: signal.body,
         });
       } else if (!same && signal.kind !== "item-closed") {
@@ -449,6 +452,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         signal.helper === undefined
           ? { kind: "mate" }
           : { kind: "helper", helperId: signal.helper };
+      takeUpCompaction(b, owner, by, body);
       b.emit({
         _tag: "ItemOpened",
         runId: owner.id,

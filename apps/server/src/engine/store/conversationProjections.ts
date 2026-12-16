@@ -37,7 +37,8 @@ const upsertRun = (
       ${json(run.agent)}
     )
     ON CONFLICT (run_id) DO UPDATE SET
-      rev = excluded.rev, state = excluded.state, waiting_on = excluded.waiting_on,
+      rev = excluded.rev, state = excluded.state, maintenance = excluded.maintenance,
+      waiting_on = excluded.waiting_on,
       stop_asked_json = excluded.stop_asked_json, end_json = excluded.end_json,
       end_source = excluded.end_source, session_id = excluded.session_id,
       provider_turn_id = excluded.provider_turn_id, admitted_at = excluded.admitted_at,
@@ -73,6 +74,7 @@ const projectWith = (
     case "RunEnded":
     case "RunNotContinued":
     case "RunRequeued":
+    case "RunTakenUp":
     case "RunUnresponsive":
     case "RunResponsive":
       return upsertRun(sql, state, event.runId, event.seq);

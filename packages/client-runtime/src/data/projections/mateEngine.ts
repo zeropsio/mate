@@ -1214,7 +1214,8 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   // The engine compacts a long context itself once a turn ended (`/compact` as a maintenance run
   // joining it): its housekeeping, never a turn of the Mate's. It draws no card, its marker stands
   // in the card it joins, and the conversation is not working on it: an empty "Abel worked 36s"
-  // stood under the finishing message (production look 3).
+  // stood under the finishing message (production look 3). One the agent worked in is the Mate's
+  // turn and no maintenance any more (the server's `RunTakenUp`): drawn and working as any turn.
   const hidden = (run: RunRecord): boolean =>
     run.maintenance &&
     run.joins !== null &&

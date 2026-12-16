@@ -1507,6 +1507,12 @@ export const RunNotContinued = event("RunNotContinued", { runId: RunId, reason: 
  * its send before it started, or the agent opened a turn of its own while the run was prepared.
  */
 export const RunRequeued = event("RunRequeued", { runId: RunId, reason: Schema.String });
+/**
+ * The agent worked in the engine's own compaction (Claude took a message steered too late into the
+ * turn before, or a background job's notice, into the `/compact` turn): the run is a turn of the
+ * Mate's from here, never maintenance.
+ */
+export const RunTakenUp = event("RunTakenUp", { runId: RunId });
 export const RunUnresponsive = event("RunUnresponsive", { runId: RunId, silentSince: Millis });
 export const RunResponsive = event("RunResponsive", { runId: RunId });
 export const ItemOpened = event("ItemOpened", {
@@ -1847,6 +1853,7 @@ const knownEvents = [
   RunEnded,
   RunNotContinued,
   RunRequeued,
+  RunTakenUp,
   RunUnresponsive,
   RunResponsive,
   ItemOpened,

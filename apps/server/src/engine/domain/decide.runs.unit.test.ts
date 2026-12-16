@@ -19,6 +19,7 @@ import {
   turnEnded,
   waiting,
 } from "../testing/scene.ts";
+import type { ItemActor, ItemBody } from "@t3tools/contracts";
 import type { ProviderSignal } from "./command.ts";
 import { localeLine } from "./told.ts";
 
@@ -481,6 +482,52 @@ it("ED142: After a Claude turn ends at 3/4 of its compaction point or more, a si
     },
   } as typeof claude;
   expect(play([endAt(320_000)], crewmate).state.runs[r(2)]).toBeUndefined();
+});
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (!run.maintenance || !isAutoCompaction(run)) return; → if (!run.maintenance || isAutoCompaction(run)) return;
+it("ED-COMPACTWORKED: The engine's own compaction stays maintenance while it only compacts, and once the agent says, thinks, calls or starts work in it (a message steered too late into the turn before, a background job's notice) it is the Mate's turn. Breaks: the Mate's whole answer is hidden as housekeeping and the conversation reads idle while it works.", () => {
+  const started = play([...running]).state;
+  const claude = { ...started, session: { ...started.session!, driver: "claudeAgent" } };
+  const compacting = [
+    signal({
+      kind: "turn-ended",
+      turn: T(1),
+      outcome: { kind: "completed" },
+      source: "agent",
+      context: { usedTokens: 320_000, maxTokens: 1_000_000, autoCompactThreshold: 367_000 },
+    }),
+    prepared(2),
+    settled(r(2), "provider.send", { kind: "ok" }),
+  ];
+  const opened = (key: string, body: ItemBody, by: ItemActor = { kind: "mate" }) =>
+    signal({ kind: "item-opened", turn: T(2), key, by, body });
+  const marker: ItemBody = { kind: "marker", marker: { kind: "compacted" } };
+  const onlyCompacts = play([...compacting, opened("m", marker)], claude);
+  expect(onlyCompacts.state.runs[r(2)]).toMatchObject({ state: "running", maintenance: true });
+
+  const worked = play([...compacting, opened("m", marker), opened("n", note("n"))], claude);
+  expect(worked.state.runs[r(2)]?.maintenance).toBe(false);
+  expect(worked.events.filter((event) => event._tag === "RunTakenUp")).toHaveLength(1);
+  const helperCall: ItemBody = {
+    kind: "call",
+    step: "command",
+    tool: { name: "Bash" },
+    words: null,
+    state: "running",
+    endedAt: null,
+  };
+  expect(
+    play([...compacting, opened("c", helperCall, { kind: "helper", helperId: "h1" })], claude).state
+      .runs[r(2)]?.maintenance,
+  ).toBe(false);
+  const job = signal({
+    kind: "work-upserted",
+    work: "w1",
+    workKind: "shell",
+    status: "running",
+    origin: T(2),
+  });
+  expect(play([...compacting, job], claude).state.runs[r(2)]?.maintenance).toBe(false);
 });
 
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (isAutoCompaction(active)) { → if (!isAutoCompaction(active)) {
