@@ -4,6 +4,9 @@ import { expect, it } from "vite-plus/test";
 
 import { mateNextRelease, nextReleaseStanding, releasePartly } from "./nextReleaseLinks.ts";
 
+/** No release whose creation failed. */
+const NONE: ReadonlySet<string> = new Set();
+
 const work = (live: string | null, carries: ReadonlyArray<string> | null) => ({
   live: live === null ? null : { tag: live, at: "2026-12-13T12:21:00Z" },
   release: { carries },
@@ -75,31 +78,37 @@ it("ZV-RELEASE-PARTLY: A failed release that runs on some of the parts it moved 
   const failedWhole = v2({ standing: "deploy-failed", failed: ["app", "api", "worker", "mail"] });
   const partly = { tag: "v0.1.1", live: 3, of: 4 };
   expect([
-    releasePartly([v1, v0]),
-    releasePartly([onlyApi, v0]),
-    releasePartly([v2({ standing: "live" }), v1, v0]),
-    releasePartly([v2({}), v1, v0]),
-    releasePartly([v2({ verdict: "refused" }), v1, v0]),
-    releasePartly([failedWhole, v1, v0]),
+    releasePartly([v1, v0], NONE),
+    releasePartly([onlyApi, v0], NONE),
+    releasePartly([v2({ standing: "live" }), v1, v0], NONE),
+    releasePartly([v2({}), v1, v0], NONE),
+    releasePartly([v2({ verdict: "refused" }), v1, v0], NONE),
+    releasePartly([failedWhole, v1, v0], NONE),
     // A first release after Put it live: production already ran main, the release moved nothing.
-    releasePartly([
-      row(
-        "v0.1.0",
-        { app: "a", mail: "d" },
-        { standing: "deploy-failed", failed: ["mail"], running: ["app"] },
-      ),
-    ]),
+    releasePartly(
+      [
+        row(
+          "v0.1.0",
+          { app: "a", mail: "d" },
+          { standing: "deploy-failed", failed: ["mail"], running: ["app"] },
+        ),
+      ],
+      NONE,
+    ),
     // A second partial release moved worker and mail, mail against v0.1.0, the last that ran it.
-    releasePartly([
-      row(
-        "v0.1.2",
-        { app: "e", api: "f", worker: "8", mail: "7" },
-        { standing: "deploy-failed", failed: ["worker"], running: ["app", "api", "mail"] },
-      ),
-      v1,
-      v0,
-    ]),
-    releasePartly([]),
+    releasePartly(
+      [
+        row(
+          "v0.1.2",
+          { app: "e", api: "f", worker: "8", mail: "7" },
+          { standing: "deploy-failed", failed: ["worker"], running: ["app", "api", "mail"] },
+        ),
+        v1,
+        v0,
+      ],
+      NONE,
+    ),
+    releasePartly([], NONE),
   ]).toEqual([
     partly,
     undefined,
@@ -111,7 +120,7 @@ it("ZV-RELEASE-PARTLY: A failed release that runs on some of the parts it moved 
     { tag: "v0.1.2", live: 1, of: 2 },
     undefined,
   ]);
-  const said = releasePartly([v1, v0]);
+  const said = releasePartly([v1, v0], NONE);
   expect([
     nextReleaseStanding(work("v0.1.0", ["c:12", "c:13", "c:14"]), said),
     nextReleaseStanding(work(null, ["c:12"]), said),
@@ -131,7 +140,7 @@ it("ZV-RELEASE-PARTLY-NEW: A part a release adds and whose first deploy failed i
     { api: "b", web: "c", worker: "d" },
     { standing: "deploy-failed", failed: ["worker"], running: ["api", "web"] },
   );
-  expect(releasePartly([v1, v0])).toEqual({ tag: "v0.1.1", live: 1, of: 2 });
+  expect(releasePartly([v1, v0], NONE)).toEqual({ tag: "v0.1.1", live: 1, of: 2 });
 });
 
 // witness: packages/client-runtime/src/zerops/nextReleaseLinks.ts |   release.verdict === "refused" || (notCreated.has(release.tag) && release.standing !== "live"); →   release.verdict === "refused";

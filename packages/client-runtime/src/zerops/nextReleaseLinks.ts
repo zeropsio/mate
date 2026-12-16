@@ -114,7 +114,7 @@ function partsMoved(
  */
 export function releasePartly(
   releases: ReadonlyArray<PartlyRow>,
-  notCreated: NotCreated = new Set(),
+  notCreated: NotCreated,
 ): ReleasePartly | undefined {
   for (const [index, release] of releases.entries()) {
     if (neverRan(release, notCreated)) continue;
