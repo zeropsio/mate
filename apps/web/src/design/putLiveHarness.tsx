@@ -9,7 +9,8 @@
  *   a project), `live`, `lacking` (HQ finds production's setup leaves out a part the project
  *   runs: its press asks the reader's Mate to fix it), `blocked` (HQ's review of the first release blocks it before
  *   anything is set up: its press asks the reader's Mate to fix it), `who` (HQ refuses the reader
- *   the release itself: the press held with its words); `elsewhere` and `elsewhere-git` its other answer; `git` the Git form at its
+ *   the release itself: the press held with its words), `again` (a read HQ could not make just
+ *   now: its press checks again); `elsewhere` and `elsewhere-git` its other answer; `git` the Git form at its
  *   repository's token; `stage` the Stage sheet, with `&recipe=loading`
  *   and `&stage=running|done|blocked|stopped`.
  *
@@ -45,6 +46,7 @@ import { PlaceLine } from "~/components/zerops/system";
 import { DialogPopup } from "~/components/ui/dialog";
 import { stageSheet, stageSheetNow } from "~/zerops/addStage.logic";
 import {
+  firstReleaseOf,
   putLiveCause,
   putLiveServices,
   putLiveShapes,
@@ -130,7 +132,22 @@ const FINDINGS =
       ]
     : SHEET === "lacking"
       ? [lacksPart("production", "4 — Small Production/import.yaml")]
-      : undefined;
+      : SHEET === "again"
+        ? [
+            {
+              code: "release_tier_unreadable",
+              what: "The production tier at 4f1c2a9e0b7d could not be read from the recipe repository.",
+              where: {
+                appId: "g-1",
+                repo: "recipe",
+                tier: "production",
+                file: "4 — Small Production/import.yaml",
+              },
+              rule: { source: "hq" as const, code: "release_tier_unreadable" },
+              next: { actor: "person", action: "Review the release again." },
+            },
+          ]
+        : undefined;
 /** An invented stage tier: one copy of each part, as recipes write a stage. */
 const STAGE_TIER = [
   "services:",
@@ -511,8 +528,17 @@ function Sheet() {
     elsewhereOffered: true,
     elsewhereOnly: false,
     asker: "Nova",
-    firstRelease:
-      FINDINGS !== undefined ? "blocked-mate" : SHEET === "who" ? { refused: WHO } : "clear",
+    firstRelease: firstReleaseOf({
+      wanted: true,
+      asked: true,
+      review:
+        FINDINGS !== undefined
+          ? { kind: "failed", reason: "", problems: FINDINGS }
+          : SHEET === "who"
+            ? { kind: "failed", reason: WHO, refused: true }
+            : { kind: "ready" },
+      startProblems: undefined,
+    }),
   });
   // The other answer picked, as a press picks it.
   useEffect(() => {

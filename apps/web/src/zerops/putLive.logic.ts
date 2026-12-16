@@ -9,7 +9,11 @@
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { hqOperationOf, operationFailureWords } from "@t3tools/client-runtime/data";
-import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import {
+  problemSaid,
+  problemsTemporary,
+  type HqOperation,
+} from "@t3tools/client-runtime/zerops/hq";
 import type { GroupFlowProduction, ProductionOffer } from "@t3tools/client-runtime/zerops";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -281,8 +285,11 @@ export interface PutLiveSheetView {
    */
   readonly press:
     | {
-        /** `ask-to-fix`: the reader's Mate is asked to fix what HQ's review of the first release found. */
-        readonly act: "put-live" | "review" | "continue" | "ask-to-fix";
+        /**
+         * `ask-to-fix`: the reader's Mate is asked to fix what HQ's review of the first release
+         * found; `check-again`: HQ is asked that review again after a read it could not make.
+         */
+        readonly act: "put-live" | "review" | "continue" | "ask-to-fix" | "check-again";
         readonly label: string;
         readonly held: boolean;
       }
@@ -302,10 +309,12 @@ export interface PutLiveSheetView {
 
 /**
  * HQ's review of the first release before anything is set up (S18a with no production): `checking`
- * while HQ reads it; `blocked` where its findings stop the release, `blocked-mate` where their fix
- * is the Mate's (`problemSaid`'s `asksMate`); `refused` where HQ refuses the reader the release
+ * while HQ reads it, or while what it reviews (the candidate, the tag) is still read; `blocked`
+ * where its findings stop the release, `blocked-mate` where their fix is the Mate's
+ * (`problemSaid`'s `asksMate`); `again` where every finding is a read HQ could not make just now
+ * (`problemsTemporary`): the press checks again; `refused` where HQ refuses the reader the release
  * itself, in its words (who can put it live: `not_app_merger`, `not_releaser`); `clear` once it
- * passed, or where it could not be asked — HQ's own start reviews it again and refuses before it
+ * passed, or where HQ could not be reached: its own start reviews it again and refuses before it
  * creates anything.
  */
 export type FirstRelease =
@@ -313,9 +322,87 @@ export type FirstRelease =
   | "clear"
   | "blocked"
   | "blocked-mate"
+  | "again"
   | { readonly refused: string };
 
+/**
+ * Whether the first release is reviewed now: a sheet that could offer Put it live — no run, no
+ * production, HQ offering the reader one, and nothing else holding the press.
+ */
+export function firstReviewWanted(input: {
+  readonly standing: PutLiveStanding;
+  readonly placed: boolean;
+  readonly offered: boolean;
+  readonly hold: string | undefined;
+}): boolean {
+  return (
+    input.standing.kind === "none" && !input.placed && input.offered && input.hold === undefined
+  );
+}
+
+/** A finding HQ's review answers, as `problemSaid` reads it. */
+type Finding = Parameters<typeof problemSaid>[0];
+
+/** HQ's review as the sheet reads it: what it answered, and whether it was asked at all. */
+export type FirstReview =
+  | { readonly kind: "pending" }
+  | { readonly kind: "ready" }
+  | {
+      readonly kind: "failed";
+      readonly reason: string;
+      readonly problems?: ReadonlyArray<Finding> | undefined;
+      readonly refused?: true | undefined;
+    };
+
+/**
+ * Where the first release stands for the sheet (`FirstRelease`). The start's own refusal on its
+ * review (`startProblems`) is the newer answer and comes first; a review wanted but not asked yet,
+ * because what it reviews is still read, is `checking`, never an unchecked Put it live.
+ */
+export function firstReleaseOf(input: {
+  readonly wanted: boolean;
+  readonly asked: boolean;
+  readonly review: FirstReview;
+  readonly startProblems: ReadonlyArray<Finding> | undefined;
+}): FirstRelease {
+  const { review } = input;
+  const findings =
+    (input.startProblems?.length ?? 0) > 0
+      ? input.startProblems
+      : review.kind === "failed" && (review.problems?.length ?? 0) > 0
+        ? review.problems
+        : undefined;
+  if (findings !== undefined) {
+    if (problemsTemporary(findings)) return "again";
+    return findings.some((problem) => problemSaid(problem).asksMate) ? "blocked-mate" : "blocked";
+  }
+  if (review.kind === "failed" && review.refused === true) return { refused: review.reason };
+  if (!input.wanted) return "clear";
+  if (!input.asked || review.kind === "pending") return "checking";
+  return "clear";
+}
+
+/**
+ * What Put it live's press approves: the services HQ's review creates where it answered, else
+ * those the setup files name. HQ ends at the release's review where the release creates more.
+ */
+export function putLiveApproves(
+  plan:
+    | { readonly operations: ReadonlyArray<{ readonly kind: string; readonly service: string }> }
+    | undefined,
+  creates: ReadonlyArray<{ readonly hostname: string }> | undefined,
+): ReadonlyArray<string> {
+  return plan !== undefined
+    ? plan.operations.flatMap((operation) =>
+        operation.kind === "create" ? [operation.service] : [],
+      )
+    : (creates?.map((service) => service.hostname) ?? []);
+}
+
+const CHECK_AGAIN = "Check again";
 const FIRST_RELEASE_CHECKING = "Checking that its first release can go out…";
+const FIRST_RELEASE_AGAIN =
+  "HQ couldn't finish checking its first release just now. It's temporary: check again in a moment.";
 const FIRST_RELEASE_BLOCKED =
   "Its first release can't go out as the project stands, so nothing is set up yet.";
 
@@ -390,6 +477,13 @@ export function putLiveSheetOf(input: {
       return asks(PROCESS_PRESS_WORDS.askToFix(input.asker ?? "").label, FIRST_RELEASE_BLOCKED);
     if (firstRelease === "blocked")
       return { hold: FIRST_RELEASE_BLOCKED, elsewhere: input.elsewhereOffered, shapeOpen: true };
+    if (firstRelease === "again")
+      return {
+        press: { act: "check-again", label: CHECK_AGAIN, held: false },
+        hold: FIRST_RELEASE_AGAIN,
+        elsewhere: input.elsewhereOffered,
+        shapeOpen: true,
+      };
     if (typeof firstRelease === "object") return ready(label, firstRelease.refused);
     return ready(label);
   };

@@ -101,7 +101,12 @@ export function PutLiveSheet({
         <StepPress
           onPress={press.held ? undefined : onPress}
           press={{
-            act: press.act === "ask-to-fix" ? "ask-to-fix" : "release",
+            act:
+              press.act === "ask-to-fix"
+                ? "ask-to-fix"
+                : press.act === "check-again"
+                  ? "try-again"
+                  : "release",
             label: press.label,
             look: "primary",
           }}
@@ -164,7 +169,11 @@ export function PutLiveSheet({
         view.hold === undefined && foot === undefined && findings === undefined ? undefined : (
           <>
             {/* What HQ's review of the first release found: the reader's step holds its ask. */}
-            <HqProblems asked={view.press?.act === "ask-to-fix"} problems={findings} />
+            <HqProblems
+              again={view.press?.act === "check-again"}
+              asked={view.press?.act === "ask-to-fix"}
+              problems={findings}
+            />
             {view.hold === undefined ? null : (
               <Text render={<p />} role="status" variant="remark">
                 {view.hold}

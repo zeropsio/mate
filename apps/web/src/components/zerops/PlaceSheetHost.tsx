@@ -275,6 +275,9 @@ function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
                 close();
                 sheet.askToFix();
                 return;
+              case "check-again":
+                sheet.checkAgain();
+                return;
               case undefined:
                 return;
             }

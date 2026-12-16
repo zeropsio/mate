@@ -36,12 +36,14 @@ import { useCompactProjectFlows, useMateNames, useProductionPlace } from "~/zero
 import { useProjectInventoryEntry } from "~/zerops/projectsInventory";
 import { usePutLiveStanding } from "~/zerops/putLive";
 import {
+  firstReleaseOf,
+  firstReviewWanted,
+  putLiveApproves,
   putLiveCause,
   putLiveCorePackage,
   putLiveServices,
   putLiveShapes,
   putLiveSheetOf,
-  type FirstRelease,
   type PutLiveShapeChoice,
 } from "~/zerops/putLive.logic";
 import { useReleaseServicePlan } from "~/zerops/useReleaseServicePlan";
@@ -174,31 +176,33 @@ export function usePutLiveSheet(groupId: string) {
   const gitOffered = git?.offered.add === true;
   // HQ's review of the first release, before anything is set up: production is set up only for a
   // release that can go out. Asked while the sheet could offer Put it live, with who it is for.
-  const fresh = standing.kind === "none" && !placed && environments.production === "offered";
+  const wanted = firstReviewWanted({
+    standing,
+    placed,
+    offered: environments.production === "offered",
+    hold,
+  });
   const firstReview = useReleaseServicePlan(
     flow,
     release?.suggestion,
-    fresh && hold === undefined,
+    wanted,
     work.answer?.release?.candidate ?? undefined,
     shape,
   );
-  // The start's own refusal on its review first: it is the newer answer.
+  const startProblems = press.kind === "refused" ? press.problems : undefined;
+  const firstRelease = firstReleaseOf({
+    wanted,
+    asked: firstReview.asked,
+    review: firstReview.view,
+    startProblems,
+  });
+  // What HQ found, the start's own refusal first: it is the newer answer.
   const findings =
-    press.kind === "refused" && press.problems !== undefined
-      ? press.problems
+    (startProblems?.length ?? 0) > 0
+      ? startProblems
       : firstReview.view.kind === "failed" && (firstReview.view.problems?.length ?? 0) > 0
         ? firstReview.view.problems
         : undefined;
-  const firstRelease: FirstRelease =
-    findings !== undefined
-      ? findings.some((problem) => problemSaid(problem).asksMate)
-        ? "blocked-mate"
-        : "blocked"
-      : firstReview.view.kind === "failed" && firstReview.view.refused === true
-        ? { refused: firstReview.view.reason }
-        : firstReview.asked && firstReview.view.kind === "pending"
-          ? "checking"
-          : "clear";
   const view = putLiveSheetOf({
     standing,
     // Pressed here: the run stands from the press until HQ shows it, on any device.
@@ -247,15 +251,11 @@ export function usePutLiveSheet(groupId: string) {
                 entries: release.entries.map(({ service, commit }) => ({ service, sha: commit })),
                 ...(shape === undefined ? {} : { shape }),
               },
-              // The press approves what the sheet named, and nothing else: HQ ends at the release's
-              // review where the release creates anything more. HQ's own review names them where
-              // it answered; else the setup files do.
-              approves:
-                firstReview.view.kind === "ready"
-                  ? firstReview.view.plan.operations.flatMap((operation) =>
-                      operation.kind === "create" ? [operation.service] : [],
-                    )
-                  : (creates?.map((service) => service.hostname) ?? []),
+              // The press approves what the sheet named, and nothing else.
+              approves: putLiveApproves(
+                firstReview.view.kind === "ready" ? firstReview.view.plan : undefined,
+                creates,
+              ),
             },
           };
     setPress({ kind: "sending", intent });
@@ -333,6 +333,11 @@ export function usePutLiveSheet(groupId: string) {
     putLive,
     /** What HQ's review of the first release found, where it stops the release. */
     findings,
+    /** HQ asked its review of the first release again, after a read it could not make. */
+    checkAgain: () => {
+      setPress({ kind: "idle" });
+      firstReview.again();
+    },
     /** The reader's Mate asked to fix what HQ's review of the first release found. */
     askToFix: () => {
       const fix = findings === undefined ? undefined : problemsFix(findings);

@@ -91,7 +91,7 @@ const PROBLEM_WORDS: Readonly<Record<string, PersonWords>> = {
   },
   release_validation_unavailable: {
     what: () => "Production's setup files can't be checked right now.",
-    next: "Whoever runs HQ has to restore the check; then review the release again.",
+    next: AGAIN,
   },
   release_platform_unavailable: {
     what: () => "The platform didn't answer a read this release needs.",
@@ -158,8 +158,24 @@ export function problemSaid(problem: HqProblem) {
     { label: "Rule", value: shown.rule },
     ...(shown.evidence === undefined ? [] : [{ label: "Evidence", value: shown.evidence }]),
   ];
-  return { what, next: said, asksMate, details };
+  /** A read HQ could not make just now (`TEMPORARY`): asked again, it may pass. */
+  const temporary = TEMPORARY.has(problem.code);
+  return { what, next: said, asksMate, temporary, details };
 }
+
+/**
+ * HQ's findings that are each a read it could not make just now (a setup file, the platform's
+ * check, the platform): asked again, the review may pass. Any other finding stands until fixed.
+ */
+const TEMPORARY: ReadonlySet<string> = new Set([
+  "release_tier_unreadable",
+  "release_validation_unavailable",
+  "release_platform_unavailable",
+]);
+
+/** Every finding is temporary (`TEMPORARY`): the review is asked again, nothing is fixed. */
+export const problemsTemporary = (problems: ReadonlyArray<HqProblem>): boolean =>
+  problems.length > 0 && problems.every(({ code }) => TEMPORARY.has(code));
 
 /**
  * HQ's open findings that a service stop it asked for in this Zerops project is not confirmed. Each

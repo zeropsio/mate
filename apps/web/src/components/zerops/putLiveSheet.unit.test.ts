@@ -8,6 +8,9 @@ import {
   putLiveOf,
   putLiveSheetOf,
   nextReleaseDoor,
+  firstReleaseOf,
+  firstReviewWanted,
+  putLiveApproves,
   type FirstRelease,
   type PutLiveStanding,
 } from "../../zerops/putLive.logic.ts";
@@ -131,8 +134,8 @@ it("MN-PUT-LIVE-ELSEWHERE-ONLY: The sheet opens on Already live elsewhere only w
   ).toEqual([false, false, false, false, false]);
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts |     if (firstRelease === "blocked") → if (false)
-it("MN-PUT-LIVE-FIRST-REVIEW: Put it live is offered only once HQ's review of the first release passed: while it reads the press waits, where it blocks nothing is offered that would set production up, its Mate's fix is the one press; breaks: production is set up, paid core included, for a release HQ then refuses", () => {
+// witness: apps/web/src/zerops/putLive.logic.ts |     if (firstRelease === "checking") return ready(label, FIRST_RELEASE_CHECKING); →     if (firstRelease === "checking") return ready(label);
+it("MN-PUT-LIVE-FIRST-REVIEW: Put it live is offered only once HQ's review of the first release passed: while it reads the press waits, where it blocks nothing is offered that would set production up, its Mate's fix is the one press, and a read HQ could not make just now is checked again; breaks: production is set up, paid core included, for a release HQ then refuses", () => {
   const ready = {
     standing: { kind: "none" } as const,
     pressedHere: false,
@@ -159,6 +162,93 @@ it("MN-PUT-LIVE-FIRST-REVIEW: Put it live is offered only once HQ's review of th
   const blocked = "Its first release can't go out as the project stands, so nothing is set up yet.";
   expect(said("blocked-mate")).toEqual(["ask-to-fix", false, blocked]);
   expect(said("blocked")).toEqual([undefined, undefined, blocked]);
+  expect(said("again")).toEqual([
+    "check-again",
+    false,
+    "HQ couldn't finish checking its first release just now. It's temporary: check again in a moment.",
+  ]);
+});
+
+/** A finding HQ codes, its fix the given actor's. */
+const finding = (code: string, actor = "application-mate") => ({
+  code,
+  what: `${code} found`,
+  where: { appId: "g-1", tier: "production", service: "api" },
+  rule: { source: "hq" as const, code },
+  next: { actor, action: "Fix it." },
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |   if (!input.asked || review.kind === "pending") return "checking"; →   if (input.asked && review.kind === "pending") return "checking";
+it("MN-PUT-LIVE-FIRST-RELEASE-OF: The first release stands checking while its review is wanted and not asked yet or not answered, clear once it passed, blocked on HQ's findings (the start's own refusal first), again where every finding is a read HQ could not make, refused where HQ refuses the reader; breaks: while the candidate is re-read the sheet offers a Put it live HQ never checked", () => {
+  const pending = { kind: "pending" } as const;
+  const at = (over: Partial<Parameters<typeof firstReleaseOf>[0]>) =>
+    firstReleaseOf({
+      wanted: true,
+      asked: true,
+      review: pending,
+      startProblems: undefined,
+      ...over,
+    });
+  expect(at({ asked: false })).toBe("checking");
+  expect(at({})).toBe("checking");
+  expect(at({ review: { kind: "ready" } })).toBe("clear");
+  expect(at({ wanted: false, asked: false })).toBe("clear");
+  const blocked = {
+    kind: "failed",
+    reason: "blocked",
+    problems: [finding("tier_runtime_missing")],
+  } as const;
+  expect(at({ review: blocked })).toBe("blocked-mate");
+  expect(
+    at({ review: { ...blocked, problems: [finding("release_identity_ambiguous", "person")] } }),
+  ).toBe("blocked");
+  expect(
+    at({ review: { ...blocked, problems: [finding("release_tier_unreadable", "person")] } }),
+  ).toBe("again");
+  expect(
+    at({ review: { kind: "ready" }, startProblems: [finding("release_code_unpinned", "author")] }),
+  ).toBe("blocked-mate");
+  expect(
+    at({ review: { kind: "failed", reason: "Only Ada releases here.", refused: true } }),
+  ).toEqual({ refused: "Only Ada releases here." });
+  expect(at({ review: { kind: "failed", reason: "HQ is not answering right now." } })).toBe(
+    "clear",
+  );
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |     input.standing.kind === "none" && !input.placed && input.offered && input.hold === undefined →     input.standing.kind === "none" && !input.placed && input.offered
+it("MN-PUT-LIVE-REVIEW-GATE: The first release is reviewed only while the sheet could offer Put it live: no run, no production, HQ offering it, nothing else holding the press; breaks: HQ is asked a review for a sheet whose press waits on something else, or one with a run under way", () => {
+  const gate = {
+    standing: { kind: "none" } as const,
+    placed: false,
+    offered: true,
+    hold: undefined,
+  };
+  expect(firstReviewWanted(gate)).toBe(true);
+  expect(
+    [
+      { ...gate, hold: "Reading the project…" },
+      { ...gate, placed: true },
+      { ...gate, offered: false },
+      { ...gate, standing: { kind: "review" } as const },
+    ].map(firstReviewWanted),
+  ).toEqual([false, false, false, false]);
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |         operation.kind === "create" ? [operation.service] : [], →         [operation.service],
+it("MN-PUT-LIVE-APPROVES: Put it live approves the services HQ's review creates and no other, else those production's setup files name; breaks: the press approves a deploy or an update HQ then runs unreviewed", () => {
+  const plan = {
+    operations: [
+      { kind: "create", service: "db" },
+      { kind: "deploy", service: "app" },
+      { kind: "create", service: "queue" },
+    ],
+  };
+  expect(putLiveApproves(plan, [{ hostname: "cache" }])).toEqual(["db", "queue"]);
+  expect(putLiveApproves(undefined, [{ hostname: "cache" }, { hostname: "db" }])).toEqual([
+    "cache",
+    "db",
+  ]);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |     if (typeof firstRelease === "object") return ready(label, firstRelease.refused); →     // dropped
