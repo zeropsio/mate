@@ -185,15 +185,20 @@ export const runAbout = (
     run.takenAbout,
   );
 
-/** The Draft a person's message names: the one it was aimed at, or a notice's. */
+/**
+ * The Draft a person's message names: the one it was aimed at, or a notice's. A notice's number is
+ * any integer on the wire; one below 1 names no Draft (`RunAbout` holds positive numbers only).
+ */
 export const messageAbout = (body: PersonBody): number | undefined => {
-  if (body.from.kind === "aimed") {
-    const about = body.from.about;
-    return about?.kind === "change" ? about.number : undefined;
-  }
-  return body.from.kind === "mate" && body.from.message.kind === "notice"
-    ? body.from.message.about.number
-    : undefined;
+  const number =
+    body.from.kind === "aimed"
+      ? body.from.about?.kind === "change"
+        ? body.from.about.number
+        : undefined
+      : body.from.kind === "mate" && body.from.message.kind === "notice"
+        ? body.from.message.about.number
+        : undefined;
+  return number !== undefined && number >= 1 ? number : undefined;
 };
 
 /** `about` with `numbers` added, each once, in order. */
