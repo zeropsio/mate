@@ -570,6 +570,34 @@ export const activeRun = (state: ConversationState): RunRecord | undefined =>
   state.activeRunId === null ? undefined : state.runs[state.activeRunId];
 
 /**
+ * Every run in a crewmate's chat, whoever it ran for, is its crew's to carry on: the engine arms no
+ * continuation, usage resume or lost-work turn for it. A person's message reaches it through its
+ * crew, which holds it while the crew is paused or its copy frozen. A crew's report to another
+ * conversation is not: the crew tells it once and tracks no run there, so that conversation's
+ * engine carries it on as any other.
+ */
+export const crewCarriesOn = (state: ConversationState): boolean =>
+  state.agent?.profile.kind === "crewmate";
+
+/** A person message sent after the run a wake continues: that message runs instead. */
+export const newerPersonMessage = (
+  state: ConversationState,
+  wake: { readonly joins: RunId | null; readonly armedSeq: number },
+): boolean => {
+  const joined = wake.joins === null ? undefined : state.runs[wake.joins];
+  return state.lastPersonSeq > (joined?.sinceSeq ?? wake.armedSeq);
+};
+
+/**
+ * A usage wake resumes the run it joins when it fires: never in an archived conversation, never
+ * when a person message sent since runs instead, never in a crewmate's chat, whose crew decides.
+ */
+export const usageWakeResumes = (
+  state: ConversationState,
+  wake: { readonly joins: RunId | null; readonly armedSeq: number },
+): boolean => !state.archived && !newerPersonMessage(state, wake) && !crewCarriesOn(state);
+
+/**
  * A lease bound to the conversation, with the task whose run acquired it, if any.
  */
 export interface BoundLease {

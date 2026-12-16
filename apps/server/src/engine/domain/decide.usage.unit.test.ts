@@ -80,7 +80,7 @@ it("ED52: A usage limit ends its run and holds every later message until the pro
   expect(play([...limited, send("still there?")]).state.runs[r(2)]?.state).toBe("queued");
 });
 
-// witness: apps/server/src/engine/domain/decide.wakes.ts | !newerPersonMessage(b.state, wake) && → newerPersonMessage(b.state, wake) &&
+// witness: apps/server/src/engine/domain/state.ts | !newerPersonMessage(state, wake) && → newerPersonMessage(state, wake) &&
 it("ED53: At the reset the limited work resumes as a run that joins the limited one and acts for its principal, unless a message sent during the limit goes first", () => {
   const resumed = play([...limited, fired("usage-resume", r(1), T0 + 60 * MINUTE)]);
   expect(resumed.state.runs[r(2)]).toMatchObject({

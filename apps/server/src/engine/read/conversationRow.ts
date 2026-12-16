@@ -203,7 +203,11 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
     return { kind: "waiting", on: cardOn, words: askWords(card) };
   }
   if (view.pausedUntil !== null) {
-    return { kind: "paused", resetsAt: view.pausedUntil === "unknown" ? null : view.pausedUntil };
+    return {
+      kind: "paused",
+      resetsAt: view.pausedUntil === "unknown" ? null : view.pausedUntil,
+      ...aboutOf(view),
+    };
   }
   const waiting = active ?? view.queued[0];
   if (waiting !== undefined) return { kind: "queued", since: waiting.queuedAt, ...aboutOf(view) };

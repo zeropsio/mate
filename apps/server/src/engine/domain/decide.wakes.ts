@@ -8,8 +8,15 @@ import * as Result from "effect/Result";
 import { wakeId as deriveWakeId, type Principal, type RunId, isCardAsk } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
-import type { ConversationState, ArmedWake, RunRecord } from "./state.ts";
-import { Rejected, type StepBuilder, crewCarriesOn } from "./decide.step.ts";
+import {
+  type ConversationState,
+  type ArmedWake,
+  type RunRecord,
+  crewCarriesOn,
+  newerPersonMessage,
+  usageWakeResumes,
+} from "./state.ts";
+import { Rejected, type StepBuilder } from "./decide.step.ts";
 import { stoppedWorkWakeId, HELD_FOR_SEND, runPending, rearmLostWork } from "./decide.lostWork.ts";
 import { idleWakeId, closeSession } from "./decide.sessions.ts";
 import { reopenCarried } from "./decide.carried.ts";
@@ -122,9 +129,7 @@ export const wakeFired = (
     case "usage-resume":
     case "usage-probe":
       // A crewmate's limit only held the queue: its crew decides how it goes on.
-      if (!b.state.archived && !newerPersonMessage(b.state, wake) && !crewCarriesOn(b.state)) {
-        startFromWake(b, wake.kind, id, wake);
-      }
+      if (usageWakeResumes(b.state, wake)) startFromWake(b, wake.kind, id, wake);
       admitNext(b);
       return;
     default:
@@ -213,15 +218,6 @@ const agentScheduleFired = (
     principal: wake.principal,
     text: wake.cron === null ? (wake.text ?? "") : scheduleEndedText(wake.text ?? "", wake.cron),
   });
-};
-
-/** A person message sent after the run a wake continues: that message runs instead. */
-const newerPersonMessage = (
-  state: ConversationState,
-  wake: { readonly joins: RunId | null; readonly armedSeq: number },
-): boolean => {
-  const joined = wake.joins === null ? undefined : state.runs[wake.joins];
-  return state.lastPersonSeq > (joined?.sinceSeq ?? wake.armedSeq);
 };
 
 const startFromWake = (

@@ -1269,7 +1269,15 @@ export const ConversationRowState = forwardCompatibleUnion({
       ]),
       words: Schema.NullOr(Schema.String),
     }),
-    Schema.Struct({ kind: Schema.Literal("paused"), resetsAt: Schema.NullOr(Millis) }),
+    Schema.Struct({
+      kind: Schema.Literal("paused"),
+      resetsAt: Schema.NullOr(Millis),
+      /**
+       * The Drafts the runs a usage wake will resume work on (`ConversationView.about`): they
+       * wait until it resumes. Absent: none known.
+       */
+      about: Schema.optionalKey(RunAbout),
+    }),
     Schema.Struct({ kind: Schema.Literal("failed"), errorLine: Schema.String }),
   ],
   fallback: Schema.Struct({ kind: Schema.Literal("unknown") }),

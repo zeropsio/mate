@@ -36,6 +36,7 @@ import { userAskOf } from "@t3tools/shared/userAsk";
 
 import { Conversations } from "../Conversations.ts";
 import { isUsageWake } from "../domain/evolve.ts";
+import { usageWakeResumes } from "../domain/state.ts";
 import type { AwaitedAnswer } from "../domain/mateAsks.ts";
 import { ENGINE_MIGRATIONS_TABLE } from "../store/migrations.ts";
 import { taskTitleOf } from "./conversationRow.ts";
@@ -170,7 +171,8 @@ export interface ConversationView {
   /**
    * What its runs at work are known to work on (`Run.about`), each once, oldest run first: the run
    * on, each run whose background work (a helper, a command) still runs or whose finished work
-   * the agent's turn is due on, and each run a wake due now goes on from. Empty: none known.
+   * the agent's turn is due on, each run a wake due now goes on from, and each a usage wake will
+   * resume when it fires (`usageWakeResumes`). Empty: none known.
    */
   readonly about: RunAbout;
   /** The runs a usage limit ended that a usage wake will resume (`joins`). Absent: none. */
@@ -466,11 +468,14 @@ export const readConversationView = (conversationId: ConversationId) =>
     const wakesDue = Object.values(state.wakes).filter(
       (wake) => !NO_RUN_WAKES.has(wake.kind) && wake.dueAt <= head.updated_at,
     );
+    const usageWakes = Object.values(state.wakes).filter((wake) => isUsageWake(wake.kind));
+    const usageResumes = usageWakes.flatMap((wake) => (wake.joins === null ? [] : [wake.joins]));
     // The runs at work: the one on (admitted, on its way, running or waiting), which works on
     // what each run whose work its turn took up was about; each whose background work runs on
     // (never a monitor, which watches for hours and keeps no turn working); each whose finished
-    // work its agent's turn is due on, from the moment the work ends; and each a wake due now
-    // goes on from.
+    // work its agent's turn is due on, from the moment the work ends; each a wake due now goes on
+    // from; and each a usage limit ended that its usage wake will resume, through the pause, until
+    // a person message sent since would run instead.
     const atWork = new Set<string>([
       ...(activeRun === null ? [] : [activeRun.id]),
       ...alive.flatMap(({ body, row }) =>
@@ -478,6 +483,9 @@ export const readConversationView = (conversationId: ConversationId) =>
       ),
       ...state.reportsDue,
       ...wakesDue.flatMap((wake) => (wake.joins === null ? [] : [wake.joins])),
+      ...usageWakes.flatMap((wake) =>
+        wake.joins !== null && usageWakeResumes(state, wake) ? [wake.joins] : [],
+      ),
     ]);
     const aboutRows =
       atWork.size === 0
@@ -490,9 +498,6 @@ export const readConversationView = (conversationId: ConversationId) =>
     for (const row of aboutRows)
       for (const number of yield* decodeAbout(row.about_json))
         if (!about.includes(number)) about.push(number);
-    const usageResumes = Object.values(state.wakes).flatMap((wake) =>
-      isUsageWake(wake.kind) && wake.joins !== null ? [wake.joins] : [],
-    );
     const view: ConversationView = {
       conversationId,
       seq: head.head_seq,

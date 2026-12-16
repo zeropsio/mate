@@ -625,3 +625,37 @@ it.effect(
       });
     }),
 );
+
+// witness: apps/server/src/engine/read/conversationView.ts |         wake.joins !== null && usageWakeResumes(state, wake) ? [wake.joins] : [], →         [],
+it.effect(
+  "RS-ROWPAUSED: While a usage limit pauses the conversation, the row says what the runs its usage wake will resume are about: an aimed rework names its Draft, a free message's run none; breaks: a rework paused for a usage limit offers its Draft's Accept for the hours until it resumes",
+  () =>
+    Effect.gen(function* () {
+      const limit = signal({ kind: "usage-limit", resetsAt: T0 + 3_600_000 });
+      const aimed = yield* rowAfter([aimedAt(6, "Fix #6"), prepared(1), opened(1), sent(1), limit]);
+      const free = yield* rowAfter([
+        send("Tidy the README"),
+        prepared(1),
+        opened(1),
+        sent(1),
+        limit,
+      ]);
+      expect({ aimed, free }).toStrictEqual({
+        aimed: [{ kind: "paused", about: [6] }],
+        free: [{ kind: "paused", about: [] }],
+      });
+    }),
+);
+
+// witness: apps/server/src/engine/read/conversationView.ts |         wake.joins !== null && usageWakeResumes(state, wake) ? [wake.joins] : [], →         wake.joins !== null ? [wake.joins] : [],
+it.effect(
+  "RS-PAUSEDNEWER: A person message sent during the pause ends the paused rework's claim on its Draft, since that message runs at the reset instead; breaks: a Draft reads as waiting on a rework that will never resume",
+  () =>
+    Effect.gen(function* () {
+      const limit = signal({ kind: "usage-limit", resetsAt: T0 + 3_600_000 });
+      const paused = [aimedAt(6, "Fix #6"), prepared(1), opened(1), sent(1), limit];
+      expect(yield* rowAfter([...paused, send("Something else first")])).toStrictEqual([
+        { kind: "paused", about: [] },
+      ]);
+    }),
+);

@@ -25,12 +25,13 @@ import {
   activeRun,
   closedByKey,
   contentDigest,
+  crewCarriesOn,
   runOfTurn,
   type KeptClose,
   type OpenItem,
   type RunRecord,
 } from "./state.ts";
-import { ENGINE, Rejected, type StepBuilder, crewCarriesOn, isLive } from "./decide.step.ts";
+import { ENGINE, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { BY_THE_PERSON, LOST_HOW, personStopped, noteLostWork } from "./decide.lostWork.ts";
 import { turnDueWakeId, expectAgentTurn, closeSession, sessionClosed } from "./decide.sessions.ts";
 import {
