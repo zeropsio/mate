@@ -30,6 +30,7 @@ import { releaseReviewOwner } from "../families/hqReleaseReview.ts";
 import { hqMateFamily } from "../families/hqMate.ts";
 import { hqMateReportScope } from "../families/hqMateReport.ts";
 import { hqAppsScope, matePartsFamily, placementsScope } from "../families/hqNavigation.ts";
+import type { ReadAfresh } from "../demand.ts";
 import type { Family } from "../model.ts";
 import { makeHqApi } from "../../zerops/hq/client.ts";
 import { makeOperations } from "../operations/coordinator.ts";
@@ -1769,12 +1770,12 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/adapters/hq.ts |         signal?.addEventListener("abort", given); →         void given;
 it.effect(
-  "AD-READ-AFRESH: A detail read afresh waits for HQ's link before it asks, answers true once a read begun after the ask is live, lets the detail go when the asker stops following, and answers false past its bound; breaks: Review again says the group could not be checked while HQ's link reconnects, holds a detail for ever, or never answers",
+  "AD-READ-AFRESH: A detail read afresh waits for HQ's link before it asks, is answered once a read begun after the ask is live, lets the detail go unanswered when the asker stops following, and ends unanswered past its bound on the link's clock; breaks: Review again says the group could not be checked while HQ's link reconnects, holds a detail for ever, or never answers",
   () =>
     Effect.gen(function* () {
       const { fixture, link, fiber } = yield* opened("org");
       const demand = { family: "hqAppDetail", ownerId: APPLICATION_DETAIL.appId } as const;
-      let first: boolean | undefined;
+      let first: ReadAfresh | undefined;
       void link.readAfresh(demand, { within: 60_000 }).then((read) => {
         first = read;
       });
@@ -1786,10 +1787,10 @@ it.effect(
       yield* fixture.send(scopeReady(APPLICATION_DETAIL));
       yield* settle;
       yield* Effect.promise(() => Promise.resolve());
-      expect(first).toBe(true);
+      expect(first).toBe("answered");
 
       const following = new AbortController();
-      let second: boolean | undefined;
+      let second: ReadAfresh | undefined;
       void link.readAfresh(demand, { within: 60_000, signal: following.signal }).then((read) => {
         second = read;
       });
@@ -1798,10 +1799,19 @@ it.effect(
       following.abort();
       yield* settle;
       yield* Effect.promise(() => Promise.resolve());
-      expect(second).toBe(false);
+      expect(second).toBe("unanswered");
       expect(fixture.sent.slice(asked).map(({ request }) => request.type)).toContain("unsubscribe");
 
-      expect(yield* Effect.promise(() => link.readAfresh(demand, { within: 5 }))).toBe(false);
+      let third: ReadAfresh | undefined;
+      void link.readAfresh(demand, { within: 5_000 }).then((read) => {
+        third = read;
+      });
+      yield* settle;
+      expect(third).toBeUndefined();
+      yield* TestClock.adjust(5_000);
+      yield* settle;
+      yield* Effect.promise(() => Promise.resolve());
+      expect(third).toBe("unanswered");
       link.stop();
       yield* Fiber.interrupt(fiber);
     }),

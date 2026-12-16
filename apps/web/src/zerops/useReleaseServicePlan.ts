@@ -2,6 +2,7 @@ import {
   hqReleaseReview,
   releaseReviewOwner,
   type HqReleaseReview,
+  type ReadAfresh,
 } from "@t3tools/client-runtime/data";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import { Atom } from "effect/reactivity";
@@ -14,7 +15,12 @@ import {
 } from "./ZeropsAccountData";
 import { useTabShown } from "./browserSignals";
 import type { ZeropsProjectFlow } from "./projectFlows";
-import { REVIEW_SETTLED, reviewRound, type ReviewRound } from "./releaseReviewRound.logic";
+import {
+  REVIEW_SETTLED,
+  reviewRound,
+  roundAfterReads,
+  type ReviewRound,
+} from "./releaseReviewRound.logic";
 import { useHeldForKey } from "./useHeldFor";
 
 const PENDING = Atom.make<HqReleaseReview>({ kind: "pending" });
@@ -85,18 +91,13 @@ export function useReleaseServicePlan(
     const options = { within: RELEASE_PLAN_WAIT_MS, signal: stop.signal };
     void (
       account === null || appId === undefined
-        ? Promise.resolve([false])
+        ? Promise.resolve<ReadonlyArray<ReadAfresh>>(["unanswered"])
         : Promise.all([
             account.readAfresh({ family: "hqAppWork", ownerId: appId }, options),
             account.readAfresh({ family: "hqAppDetail", ownerId: appId }, options),
           ])
-    ).then((read) => {
-      if (stop.signal.aborted) return;
-      setRound(
-        read.every(Boolean)
-          ? { kind: "read", of: round.of, pressed: round.pressed }
-          : { kind: "unread", of: round.of },
-      );
+    ).then((reads) => {
+      if (!stop.signal.aborted) setRound(roundAfterReads(round, reads));
     });
     return () => stop.abort();
   }, [account, appId, round]);
@@ -108,9 +109,9 @@ export function useReleaseServicePlan(
       account?.readAfresh(
         { family: "hqReleaseReview", ownerId: round.of },
         { within: RELEASE_PLAN_WAIT_MS, signal: stop.signal },
-      ) ?? Promise.resolve(false)
-    ).then(() => {
-      if (!stop.signal.aborted) setRound({ ...round, answered: true });
+      ) ?? Promise.resolve<ReadAfresh>("unanswered")
+    ).then((read) => {
+      if (!stop.signal.aborted) setRound(roundAfterReads(round, [read]));
     });
     return () => stop.abort();
   }, [account, round]);

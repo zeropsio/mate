@@ -10,7 +10,7 @@
  *
  * Pure: the hook (`useReleaseServicePlan`) runs the reads each round asks for.
  */
-import type { HqReleaseReview } from "@t3tools/client-runtime/data";
+import type { HqReleaseReview, ReadAfresh } from "@t3tools/client-runtime/data";
 
 /**
  * - `settled` — nothing asked beyond the review's own read;
@@ -87,6 +87,26 @@ export function reviewRound(input: {
   const settled = round.kind === "settled" ? round : REVIEW_SETTLED;
   if (owner === null || !moved(view)) return { shown: view, round: settled };
   return { shown: PENDING, round: { kind: "rereading", of: owner, pressed: false } };
+}
+
+/**
+ * The round once the reads it asked for ended (`ReadAfresh`). The group read again is `read` only
+ * where every read answered. The review asked again is `answered` by HQ's answer, a refusal too;
+ * none in time leaves the group unchecked, never a review HQ did not give.
+ */
+export function roundAfterReads(round: ReviewRound, reads: ReadonlyArray<ReadAfresh>): ReviewRound {
+  switch (round.kind) {
+    case "rereading":
+      return reads.every((read) => read === "answered")
+        ? { kind: "read", of: round.of, pressed: round.pressed }
+        : { kind: "unread", of: round.of };
+    case "asked":
+      return reads.every((read) => read !== "unanswered")
+        ? { ...round, answered: true }
+        : { kind: "unread", of: round.of };
+    default:
+      return round;
+  }
 }
 
 const moved = (view: HqReleaseReview): boolean =>

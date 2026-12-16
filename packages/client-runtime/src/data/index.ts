@@ -119,7 +119,7 @@ export {
   type HqAppDetailRead,
   type HqAppFailure,
 } from "./projections/hqAppDetail.ts";
-export type { DetailDemand, ReadAfreshOptions } from "./demand.ts";
+export type { DetailDemand, ReadAfresh, ReadAfreshOptions } from "./demand.ts";
 export {
   appWork,
   appWorkRows,

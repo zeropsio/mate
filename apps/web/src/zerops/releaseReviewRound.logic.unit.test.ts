@@ -5,6 +5,7 @@ import {
   REVIEW_ROUND_WORDS,
   REVIEW_SETTLED,
   reviewRound,
+  roundAfterReads,
   type ReviewRound,
 } from "./releaseReviewRound.logic";
 
@@ -117,4 +118,31 @@ it("CDS-REVIEW-HEAD-MOVES: Where the group read again makes another request, its
       round: { kind: "asked", of: OLD_HEAD, answered: false },
     }),
   ).toEqual({ shown: READY, round: REVIEW_SETTLED });
+});
+
+// witness: apps/web/src/zerops/releaseReviewRound.logic.ts |       return reads.every((read) => read !== "unanswered") →       return reads.length > 0
+it("CDS-REVIEW-UNANSWERED: Review again on an unchanged request that HQ leaves unanswered past the wait says Mate couldn't check what goes out, with Review again beside it, while HQ's own answer, a refusal too, is the review's; breaks: the sheet says what goes out changed again while HQ reviewed nothing", () => {
+  const asked: ReviewRound = { kind: "asked", of: OLD_HEAD, answered: false };
+  const after = (read: "answered" | "refused" | "unanswered") =>
+    reviewRound({ owner: OLD_HEAD, view: MOVED, round: roundAfterReads(asked, [read]) }).shown;
+  expect({
+    unanswered: after("unanswered"),
+    refused: after("refused"),
+    answered: after("answered"),
+  }).toEqual({
+    unanswered: { kind: "failed", reason: REVIEW_ROUND_WORDS.unread },
+    refused: { kind: "failed", reason: REVIEW_ROUND_WORDS.moved },
+    answered: { kind: "failed", reason: REVIEW_ROUND_WORDS.moved },
+  });
+  // The group read again: unchecked unless both reads answered.
+  const rereading: ReviewRound = { kind: "rereading", of: OLD_HEAD, pressed: true };
+  expect(roundAfterReads(rereading, ["answered", "refused"])).toEqual({
+    kind: "unread",
+    of: OLD_HEAD,
+  });
+  expect(roundAfterReads(rereading, ["answered", "answered"])).toEqual({
+    kind: "read",
+    of: OLD_HEAD,
+    pressed: true,
+  });
 });

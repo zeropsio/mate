@@ -42,6 +42,7 @@ import type { CompareQuery, CompareResponse, HqChange } from "@t3tools/shared/hq
 import type { HqPictureLink } from "@t3tools/shared/taskPictures";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
@@ -55,6 +56,7 @@ import {
   detailScopeOf,
   makeDetailDemands,
   type DetailDemand,
+  type ReadAfresh,
   type ReadAfreshOptions,
 } from "../demand.ts";
 import { appWorkRecordId } from "../families/hqAppWork.ts";
@@ -231,11 +233,11 @@ export function hqNavigationLink(options: {
   /**
    * The person's again on a detail, read whole: HQ is asked for it from no position, or a
    * sampled one (a release review) anew, so nothing held of it answers. It asks once HQ's link
-   * is open, and holds the detail until it is answered: `true` once a read begun after the ask
-   * answered it; `false` once that read failed or was refused, for a detail that is not HQ's, on
-   * `signal`, and past `within` ms without an answer.
+   * is open, and holds the detail until a read begun after the ask answered it or HQ refused it
+   * (`ReadAfresh`); `unanswered` once that read failed on its way, for a detail that is not HQ's,
+   * on `signal`, and past `within` ms on the link's clock without an answer.
    */
-  readonly readAfresh: (demand: DetailDemand, options: ReadAfreshOptions) => Promise<boolean>;
+  readonly readAfresh: (demand: DetailDemand, options: ReadAfreshOptions) => Promise<ReadAfresh>;
   /**
    * The person's access moved in the client's own Zerops data (`data/accountRuntime/accessChanges.ts`)
    * on these projects, or on their membership alone: the navigation, every organization-wide scope
@@ -456,9 +458,12 @@ export function hqNavigationLink(options: {
   };
   /** The scopes HQ refused, by key: asked again with `retry`, by the person or an access change. */
   const refused = new Set<string>();
+  /** The clock the link's attempts run on: a read afresh's bound counts on it. */
+  let linkClock: Clock.Clock | undefined;
 
   const attempt = (): Effect.Effect<never, StreamFault, Scope.Scope> =>
     Effect.gen(function* () {
+      linkClock = yield* Clock.Clock;
       const signal = (target: LinkKey | ScopeKey, event: StreamEvent) =>
         Effect.map(Clock.currentTimeMillis, (now) =>
           store.dispatch({ kind: "stream", key: target, now, event }),
@@ -1158,20 +1163,22 @@ export function hqNavigationLink(options: {
       );
     },
     readAfresh: (demand, { within, signal }) =>
-      new Promise<boolean>((resolve) => {
+      new Promise<ReadAfresh>((resolve) => {
         const scope = detailScopeOf(orgId, demand);
         const registered = detailOf(scope);
         const sampled = scopeSpec(scope).sampled !== undefined;
         if (stopped || signal?.aborted === true || (registered === null && !sampled))
-          return resolve(false);
+          return resolve("unanswered");
         const release = demands.hold(scope);
         let asked: number | undefined;
         let answered = false;
         let stopHearing = () => {};
-        const given = () => answer(false);
+        const given = () => answer("unanswered");
         // Bounded: a scope this link never registers (Work before HQ serves it) is never read.
-        const bound = Effect.runFork(Effect.andThen(Effect.sleep(within), Effect.sync(given)));
-        const answer = (read: boolean) => {
+        const wait =
+          linkClock === undefined ? Effect.sleep(within) : linkClock.sleep(Duration.millis(within));
+        const bound = Effect.runFork(Effect.andThen(wait, Effect.sync(given)));
+        const answer = (read: ReadAfresh) => {
           if (answered) return;
           answered = true;
           Effect.runFork(Fiber.interrupt(bound));
@@ -1182,7 +1189,7 @@ export function hqNavigationLink(options: {
         };
         signal?.addEventListener("abort", given);
         const hear = () => {
-          if (stopped) return answer(false);
+          if (stopped) return answer("unanswered");
           if (asked === undefined) {
             // The ask waits for HQ's link: one not open yet, or lost, is no answer.
             if (streamOf(store.state(), key).phase !== "live") return;
@@ -1195,12 +1202,13 @@ export function hqNavigationLink(options: {
           const stream = streamOf(store.state(), scope);
           // Only a read begun after the ask answers it; a refusal no retry lifts asks nothing.
           if (stream.generation <= asked) {
-            if (stream.phase === "refused") answer(false);
+            if (stream.phase === "refused") answer("unanswered");
             return;
           }
-          if (stream.phase === "live") return answer(true);
-          // The read itself failed or was refused; one waiting on HQ's link waits on.
-          if (stream.phase === "refused" || stream.phase === "recovering") answer(false);
+          if (stream.phase === "live") return answer("answered");
+          if (stream.phase === "refused") return answer("refused");
+          // The read failed on its way; one waiting on HQ's link waits on.
+          if (stream.phase === "recovering") answer("unanswered");
         };
         stopHearing = store.subscribe(hear);
         hear();

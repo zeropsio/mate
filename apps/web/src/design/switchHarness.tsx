@@ -2327,7 +2327,7 @@ function standingMenu(state: "M-rows" | "M-app") {
     readDetail: async () => false,
     revalidate: () => {},
     retryDetail: () => {},
-    readAfresh: async () => false,
+    readAfresh: async () => "unanswered" as const,
     compare: noOperation,
   };
   const flow: SidebarProjectFlow = {

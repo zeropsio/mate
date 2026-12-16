@@ -12,7 +12,12 @@ import * as Fiber from "effect/Fiber";
 import type { ZeropsUser } from "../zerops/api/account.ts";
 import { hqNavigationLink, type HqMoveOffers, type HqOpened, type HqWire } from "./adapters/hq.ts";
 import { zeropsNavigationLink, type ZeropsWire } from "./adapters/zerops.ts";
-import { detailScopeOf, type DetailDemand, type ReadAfreshOptions } from "./demand.ts";
+import {
+  detailScopeOf,
+  type DetailDemand,
+  type ReadAfresh,
+  type ReadAfreshOptions,
+} from "./demand.ts";
 import { familySpec } from "./families/index.ts";
 import { rereadOnAccessChangeEnds } from "./operations/accessChangeEnds.ts";
 import type { RegisteredOperationKind } from "./operations/kind.ts";
@@ -103,7 +108,7 @@ interface RunningHq extends Omit<RunningLink, "revalidate" | "owedRead" | "renew
   /** The person's access moved on these projects, or their membership alone: HQ reads again. */
   readonly accessChanged: (projects: ReadonlyArray<string>) => void;
   /** The person's again on an HQ detail, read whole; whether a read begun after it answered. */
-  readonly readAfresh: (demand: DetailDemand, options: ReadAfreshOptions) => Promise<boolean>;
+  readonly readAfresh: (demand: DetailDemand, options: ReadAfreshOptions) => Promise<ReadAfresh>;
 }
 
 /** A comparison asked of an application's repository, by its name: git's `base..head`. */
@@ -200,7 +205,7 @@ export interface AccountObservation {
    * was refused, at once for a detail that is not HQ's or with no HQ, on `signal`, and past
    * `within` ms.
    */
-  readonly readAfresh: (demand: DetailDemand, options: ReadAfreshOptions) => Promise<boolean>;
+  readonly readAfresh: (demand: DetailDemand, options: ReadAfreshOptions) => Promise<ReadAfresh>;
   /**
    * The person's access moved in the live Zerops data of the organization shown, on these
    * projects or on their membership alone (`followAccessChanges`): its HQ reads again the
@@ -446,7 +451,7 @@ export function observeAccount(options: {
     readAfresh: (demand, options) =>
       familySpec(demand.family).scope.source === "hq" && hq !== null
         ? hq.readAfresh(demand, options)
-        : Promise.resolve(false),
+        : Promise.resolve<ReadAfresh>("unanswered"),
     accessChanged: (projects) => hq?.accessChanged(projects),
     rereadListing: (orgId) => {
       if (shown?.orgId === orgId) shown.link.reread();

@@ -33,11 +33,18 @@ export interface DetailDemand {
 
 /** How long a read afresh waits for its answer (`readAfresh`), and what stops it waiting. */
 export interface ReadAfreshOptions {
-  /** Past this many ms without an answer, it answers `false`. */
+  /** Past this many ms without an answer, it ends `unanswered`. */
   readonly within: number;
-  /** Aborted: it answers `false` and lets the detail go. */
+  /** Aborted: it ends `unanswered` and lets the detail go. */
   readonly signal?: AbortSignal | undefined;
 }
+
+/**
+ * How a read afresh ended: a read begun after its ask `answered` it or HQ `refused` it, both HQ's
+ * answer as the detail now holds it; `unanswered` where none did (the bound passed, the asker
+ * stopped, HQ's link went away, the read failed on its way, or the detail is not HQ's).
+ */
+export type ReadAfresh = "answered" | "refused" | "unanswered";
 
 /** The scope a detail demand observes under the organization's link. */
 export function detailScopeOf(orgId: string, demand: DetailDemand): ScopeKey {
