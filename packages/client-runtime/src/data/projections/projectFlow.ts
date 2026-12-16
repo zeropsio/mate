@@ -2,7 +2,7 @@
 import { ProjectId } from "@t3tools/contracts";
 import { changePermission } from "@t3tools/shared/zeropsPermissions";
 import { canonicalGroupStopsOf } from "../../zerops/groupDeploys.ts";
-import { flowReleaseOf, appRecipeOf, summarizeEnvironmentServices } from "../../zerops/index.ts";
+import { flowReleaseOf, summarizeEnvironmentServices } from "../../zerops/index.ts";
 import { nameUnderApp } from "../../zerops/groups.ts";
 import { applicationLadder, type ApplicationLadder } from "../../zerops/applicationLadder.ts";
 import { readyGitPreflight } from "../../zerops/release.ts";
@@ -20,7 +20,7 @@ import { hqAppsScope } from "../families/hqNavigation.ts";
 import { linkKeys } from "../model.ts";
 import type { Projection } from "../store.ts";
 import { appEnvironments } from "./appEnvironments.ts";
-import { hqAppDetail } from "./hqAppDetail.ts";
+import { hqAppDetail, recipeOfDetail } from "./hqAppDetail.ts";
 import { platformAccess } from "./platformAccess.ts";
 import { projectServices } from "./services.ts";
 import { serviceRuns } from "./serviceRuns.ts";
@@ -140,14 +140,8 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
     if (fact.kind !== "known") return undefined;
     const app = fact.value;
     const detail = read.derived(hqAppDetail, key);
-    const { mate, stage, production } = detail.recipes;
-    const recipe =
-      stage === undefined || production === undefined
-        ? undefined
-        : appRecipeOf({
-            stage: stage.state === "present" ? stage.importYaml : null,
-            production: production.state === "present" ? production.importYaml : null,
-          });
+    const { mate } = detail.recipes;
+    const recipe = recipeOfDetail(detail.recipes);
     const { environments, unread, rollouts, outside } = read.derived(appEnvironments, key);
     const projectIds = [
       ...new Set(
