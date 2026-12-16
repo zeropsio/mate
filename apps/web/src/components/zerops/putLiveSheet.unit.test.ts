@@ -166,6 +166,38 @@ it("MN-PUT-LIVE-SHEET: The sheet's press waits until who production is for is an
   expect(putLiveSheetOf({ ...ready, placed: true }).at).toBe("live");
 });
 
+// witness: apps/web/src/zerops/putLive.logic.ts |   const unoffered = input.refusal ?? input.hold ?? PUT_LIVE_UNOFFERED; →   const unoffered = input.refusal;
+it("MN-PUT-LIVE-UNOFFERED: A sheet that offers no Put it live says why: who can, in HQ's words, where it refuses the reader; else its hold, such as production's setup file being read, absent or unreadable; never nothing; breaks: a reader HQ allows opens a sheet titled Put it live with no press and no words", () => {
+  const unoffered: Parameters<typeof putLiveSheetOf>[0] = {
+    standing: { kind: "none" },
+    pressedHere: false,
+    placed: false,
+    version: undefined,
+    offered: false,
+    refusal: undefined,
+    shapes: undefined,
+    shape: undefined,
+    hold: "Reading how the project runs…",
+    elsewhereOffered: false,
+    elsewhereOnly: false,
+    readerId: "dana",
+    nameOf: () => undefined,
+    asker: undefined,
+    firstRelease: "clear",
+  };
+  const said = (input: Partial<typeof unoffered>) => {
+    const sheet = putLiveSheetOf({ ...unoffered, ...input });
+    return [sheet.press, sheet.hold !== undefined && sheet.hold.length > 0];
+  };
+  const reason = "Only the people who may merge this project's changes put it live.";
+  expect(putLiveSheetOf({ ...unoffered, refusal: reason }).hold).toBe(reason);
+  expect(putLiveSheetOf(unoffered).hold).toBe(unoffered.hold);
+  expect([said({ hold: undefined }), said({ standing: failed, hold: undefined })]).toEqual([
+    [undefined, true],
+    [undefined, true],
+  ]);
+});
+
 // witness: apps/web/src/zerops/putLive.logic.ts |             ...(input.offer.kind === "refused" ? { reason: input.offer.reason } : {}), →             ...{},
 it("MN-PUT-LIVE-AGAIN-WHO-CAN: A colleague's Put it live that stopped tells a reader HQ refuses who can put it live again, on the doors and in the sheet, in HQ's words; breaks: a Basic user outside the merge limit reads Didn't go live with no press and no reason", () => {
   const reason = "Only the people who may merge this project's changes put it live.";
@@ -197,7 +229,7 @@ it("MN-PUT-LIVE-AGAIN-WHO-CAN: A colleague's Put it live that stopped tells a re
   expect([sheet.at, sheet.press, sheet.hold]).toEqual(["failed", undefined, reason]);
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts |         ...(input.offered ? putLive(PRODUCTION_SLOT_WORDS.putLive) : { hold: input.refusal }), →         ...(input.offered ? putLive(PRODUCTION_SLOT_WORDS.putLive) : {}),
+// witness: apps/web/src/zerops/putLive.logic.ts |   const unoffered = input.refusal ?? input.hold ?? PUT_LIVE_UNOFFERED; →   const unoffered = input.hold ?? PUT_LIVE_UNOFFERED;
 it("MN-PUT-LIVE-SHEET-WHO-CAN: A reader HQ refuses Put it live who opens the sheet from the menu's mark or Next release reads who can in HQ's words, with no press; breaks: the sheet stands ready with nothing to press and no reason", () => {
   const reason = "Only the people who may merge this project's changes put it live.";
   const sheet = putLiveSheetOf({

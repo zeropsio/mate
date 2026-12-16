@@ -526,7 +526,10 @@ export function putLiveSheetOf(input: {
   /** How many answers to who it is for the setup files give; `undefined` while read. */
   readonly shapes: number | undefined;
   readonly shape: ProductionShape | undefined;
-  /** Why the press waits, where it does beyond who it is for. */
+  /**
+   * Why the press waits, where it does beyond who it is for; where production is not offered, why
+   * not (its setup files read, absent or unreadable) unless HQ refuses the reader.
+   */
   readonly hold: string | undefined;
   /** The reader may say production runs elsewhere. */
   readonly elsewhereOffered: boolean;
@@ -601,6 +604,9 @@ export function putLiveSheetOf(input: {
     elsewhere: input.elsewhereOffered,
     shapeOpen: true,
   });
+  // Not offered: who can, where HQ refuses the reader; else why the sheet can't offer it yet (its
+  // setup files read, absent or unreadable), so no sheet stands empty.
+  const unoffered = input.refusal ?? input.hold ?? PUT_LIVE_UNOFFERED;
   if (input.pressedHere || standing.kind === "going") return view("running");
   switch (standing.kind) {
     case "review":
@@ -632,16 +638,19 @@ export function putLiveSheetOf(input: {
     case "failed":
       return view(
         "failed",
-        input.offered ? putLive(PRODUCTION_SLOT_WORDS.again) : { hold: input.refusal },
+        input.offered ? putLive(PRODUCTION_SLOT_WORDS.again) : { hold: unoffered },
       );
     case "none":
       if (input.placed) return view("live");
       return view("ready", {
-        ...(input.offered ? putLive(PRODUCTION_SLOT_WORDS.putLive) : { hold: input.refusal }),
+        ...(input.offered ? putLive(PRODUCTION_SLOT_WORDS.putLive) : { hold: unoffered }),
         elsewhereOnly: input.elsewhereOnly,
       });
   }
 }
+
+/** Why a sheet offers no Put it live where nothing else says why. */
+const PUT_LIVE_UNOFFERED = "Put it live isn't open to you yet.";
 
 /**
  * Whether the start's refusal still stands: only while HQ's run stands as it did when the start
