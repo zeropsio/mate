@@ -1054,13 +1054,10 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // A row claims a change's card (`rowCardAnchors`) only where it draws it: a press on the
     // change's number never lands on a row that draws nothing.
     concept: "where a run's changes are drawn in its conversation",
-    owner: [
-      `${WEB}/components/chat/runResult.logic.ts`,
-      `${WEB}/components/chat/runResultFacts.ts`,
-    ],
+    owner: [`${WEB}/components/chat/drawnWork.ts`],
     answer: ["drawnWork", "drawsChangeCard", "DrawnWork", "DrawnChanges", "useDrawnWork"],
     derive: [],
-    read: "`useDrawnWork` from `components/chat/runResultFacts.ts`: the conversation's rows claim each change's card where its run's report draws it (`drawsChangeCard`), or its reply's head decides it",
+    read: "from `components/chat/drawnWork.ts`: a run's report (`TurnReport`) and its work card (`ChangeWorkCard`) draw a change's card where `drawsChangeCard` says, and the timeline's rows claim it through `useDrawnWork`",
   },
   {
     concept: "a reply's head under One draft",

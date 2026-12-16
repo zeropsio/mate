@@ -14,13 +14,8 @@ import { handedChanges } from "../../design/handed-work.fixtures";
 import type { TimelineEntry } from "../../session-logic";
 import { changeAnchor, rowCardAnchors } from "./conversationCards.logic";
 import { deriveMessagesTimelineRows, type MessagesTimelineRow } from "./MessagesTimeline.logic";
-import {
-  type DrawnWork,
-  drawnWork,
-  drawsChangeCard,
-  resultRows,
-  type ResultFacts,
-} from "./runResult.logic";
+import { type DrawnWork, drawnWork, drawsChangeCard } from "./drawnWork";
+import { resultRows, type ResultFacts } from "./runResult.logic";
 import { turnRunCards } from "./__fixtures__/runCards";
 
 const at = (time: string) => `2026-03-02T${time}:00.000Z`;
@@ -200,11 +195,11 @@ it("CS-CLAIMDRAWN: A conversation's row claims a change's card only where it dra
       row.kind === "message" ? row.report : row.kind === "outcome" ? row.outcome : undefined;
     return outcome == null
       ? []
-      : resultRows(outcome, facts)
-          .filter(drawsChangeCard)
-          .flatMap((drawnRow) =>
-            drawnRow.change === undefined ? [] : [changeAnchor(drawnRow.change.link.number)],
-          );
+      : resultRows(outcome, facts).flatMap((drawnRow) =>
+          drawnRow.change === undefined || !drawsChangeCard(drawnRow.change)
+            ? []
+            : [changeAnchor(drawnRow.change.link.number)],
+        );
   });
   expect(claimed).toEqual(drawn);
   expect(claimed).toEqual([changeAnchor(8)]);

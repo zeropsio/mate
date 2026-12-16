@@ -53,6 +53,7 @@ import { useOpenReview, useReviewShows, type ReviewTarget } from "../../zerops/r
 import { useAskMate } from "../../zerops/useAskMate";
 import type { CrewCardActions, CrewOnCard } from "../ask/crewOnCard.logic";
 import { CrewInDraftCard } from "../ask/CrewInDraft";
+import { drawsChangeCard } from "./drawnWork";
 import { useWorkChange } from "../../zerops/useAppWork";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { usePreviewStop } from "../../zerops/previewStop";
@@ -156,8 +157,9 @@ export function ChangeWorkCard({
     [now, signsIn, timestampFormat, work.reader],
   );
   const openReview = useOpenReview();
+  if (!drawsChangeCard(change)) return null;
   // Dropped, it keeps its place as the ended row: the conversation says once where it went.
-  if (card === null && change.dropped === true)
+  if (card === null)
     return (
       <SightedCard cardId={changeCardId({ groupId: link.appId, number: link.number })}>
         <EndedChangeCard
@@ -168,7 +170,6 @@ export function ChangeWorkCard({
         />
       </SightedCard>
     );
-  if (card === null) return null;
   // Merged and live under One draft, the card folds to its chapter break (product.md, One draft);
   // a Step by step Mate keeps main's settled card.
   if (card.process.at === "live" && oneDraft)

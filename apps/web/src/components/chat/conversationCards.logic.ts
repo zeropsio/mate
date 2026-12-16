@@ -6,7 +6,7 @@ import type { CrewRun } from "@t3tools/contracts";
 
 import { vaultAskAnchor, vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import type { OutcomeModel } from "./conversation.logic";
-import type { DrawnWork } from "./runResult.logic";
+import type { DrawnWork } from "./drawnWork";
 import { holdsItem, type MessagesTimelineRow } from "./MessagesTimeline.logic";
 
 /** A run's work cards its answer or result row draws, as anchors. */

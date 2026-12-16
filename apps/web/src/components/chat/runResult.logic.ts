@@ -698,7 +698,7 @@ export interface ReplyHead {
  * hand-over named in another application (its Mate moved since) is that application's #N, never
  * this one's. The reader's ready Draft is its head's (`headOffer`), the rest are cards.
  */
-function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
+export function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
   const changes = facts.changes;
   if (changes === undefined) return [];
   return (outcome.cards ?? []).flatMap((own) => {
@@ -735,49 +735,6 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
     };
     return [{ ...row, change: { ...row.change, head } }];
   });
-}
-
-/**
- * Whether a run's change row draws its work card (`ChangeWorkCard`): a reply head that decides is
- * its control instead, and a change HQ gives no moment yet draws nothing but its ended row.
- */
-export function drawsChangeCard(row: ResultRow): boolean {
-  const change = row.change;
-  return (
-    change !== undefined &&
-    change.head?.decides !== true &&
-    (change.work.process !== null || change.dropped === true)
-  );
-}
-
-/** Where a run's changes are drawn, by number: its work cards, and the Drafts its reply's head decides. */
-export interface DrawnChanges {
-  readonly cards: ReadonlyArray<number>;
-  readonly heads: ReadonlyArray<number>;
-}
-
-/**
- * Where each run's changes are drawn (`drawnWork`), by its outcome, read from the HQ reading its
- * cards and head are drawn from. Absent while HQ is unread: no card is drawn, and none is claimed.
- */
-export type DrawnWork = (outcome: OutcomeModel) => DrawnChanges;
-
-/**
- * Where a run's changes are drawn, by number: the cards its answer or result row draws
- * (`drawsChangeCard`) and the Drafts its reply's head decides (`ReplyHead.decides`). The one answer
- * the conversation's rows claim a change by (`rowCardAnchors`), read from the rows the head and the
- * cards are drawn from: a row claims a change only where it draws it.
- */
-export function drawnWork(outcome: OutcomeModel, facts: ResultFacts): DrawnChanges {
-  const rows = changeRows(outcome, facts);
-  return {
-    cards: rows.flatMap((row) =>
-      row.change !== undefined && drawsChangeCard(row) ? [row.change.link.number] : [],
-    ),
-    heads: rows.flatMap((row) =>
-      row.change?.head?.decides === true ? [row.change.link.number] : [],
-    ),
-  };
 }
 
 /** Who reads a Mate's changes, as its reading names them, told by the reader's clock. */

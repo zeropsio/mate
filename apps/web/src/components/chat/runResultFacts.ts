@@ -44,15 +44,7 @@ import { useMateOfEnvironment } from "../../zerops/accountEnvironments";
 import { useHqAppMateWork } from "../../zerops/useZeropsMateNextStep";
 import { useMateDrafts } from "../../zerops/mateDrafts";
 import type { OutcomeModel } from "./conversation.logic";
-import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
-import {
-  changeRow,
-  drawnWork,
-  type DrawnWork,
-  runEffortFacts,
-  runEffortWords,
-  type ResultFacts,
-} from "./runResult.logic";
+import { changeRow, runEffortFacts, runEffortWords, type ResultFacts } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 
 export function readRunResultFacts(input: {
@@ -247,47 +239,6 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
   return handed ?? read;
 }
 
-/** The outcome a row draws a run's changes under: its answer's, its result row's, its line's. */
-function rowOutcome(row: MessagesTimelineRow): OutcomeModel | null {
-  if (row.kind === "message") return row.report ?? null;
-  if (row.kind === "outcome" || row.kind === "record") return row.outcome;
-  return null;
-}
-
-/**
- * Where each run's changes are drawn (`drawnWork`), for the conversation's rows to claim each
- * change only where it is drawn (`rowCardAnchors`): read from the same HQ reading the cards and the
- * heads are drawn from, or the facts a harness hands in.
- */
-export function useDrawnWork(
-  environmentId: EnvironmentId | null,
-  projectId: string | undefined,
-  rows: ReadonlyArray<MessagesTimelineRow>,
-): DrawnWork | undefined {
-  const handed = useContext(HandedResultFactsContext);
-  const oneDraft = useMateDrafts(environmentId) === "one-draft";
-  const { groupId } = useMateGroup(projectId);
-  // The changes the rows' runs left, as one string: a streaming row asks nothing anew.
-  const asked = [
-    ...new Set(
-      rows
-        .flatMap((row) => (row.kind === "card" ? row.parts : [row]))
-        .flatMap((row) => (rowOutcome(row)?.cards ?? []).map(({ number }) => number)),
-    ),
-  ].join(",");
-  const numbers = useMemo(
-    () => (asked === "" ? NO_CHANGES : asked.split(",").map(Number)),
-    [asked],
-  );
-  const changes = useMateWork(handed === null ? groupId : undefined, projectId, numbers);
-  return useMemo(() => {
-    const facts: ResultFacts | null =
-      handed ??
-      (changes === undefined ? null : { ...(oneDraft ? { oneDraft: true } : {}), changes });
-    return facts === null ? undefined : (outcome) => drawnWork(outcome, facts);
-  }, [changes, handed, oneDraft]);
-}
-
 const NO_WORK = Atom.make<WorkReading | undefined>(undefined);
 const NO_CHANGES: ReadonlyArray<number> = [];
 
@@ -296,7 +247,7 @@ const NO_CHANGES: ReadonlyArray<number> = [];
  * application's open setup change, and the reader's clock. `undefined` while unread or outside a
  * project.
  */
-function useMateWork(
+export function useMateWork(
   groupId: string | undefined,
   projectId: string | undefined,
   asked: ReadonlyArray<number>,

@@ -32,6 +32,7 @@ import {
 import { useAssetUrlStates, type AssetUrlState } from "../../assets/assetUrls";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { ChangeWorkCard } from "./ChangeWorkCard";
+import { drawsChangeCard } from "./drawnWork";
 import { FixAction } from "./FixAction";
 import { RestartAction } from "./RestartAction";
 import { useOpenReview } from "../../zerops/review";
@@ -44,7 +45,6 @@ import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import {
   replyPictures,
   resultReading,
-  drawsChangeCard,
   resultPictures,
   stripShowsFiles,
   resultRows,
@@ -667,7 +667,10 @@ function Report({
   // turns up later is simply there.
   const [rising, setRising] = useState(settling);
   // The cards its rows draw (`drawsChangeCard`): the answer its rows claim a change by.
-  const works = part === "said" ? [] : rows.filter(drawsChangeCard);
+  const works =
+    part === "said"
+      ? []
+      : rows.filter((row) => row.change !== undefined && drawsChangeCard(row.change));
   const said = part === "work" ? [] : rows.filter((row) => row.change === undefined);
   const boxes = said.filter(isBox);
   const wrong = said.filter((row) => !isBox(row) && isWrong(row));
