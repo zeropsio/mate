@@ -10,7 +10,6 @@ import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { createContext, type ReactNode, use, useMemo, useRef, useState } from "react";
 
-import { AssetImage } from "~/assets/AssetImage";
 import { useMateImage } from "~/assets/MateImages";
 import type { ChatMessage } from "~/types";
 import { useRightPanelStore } from "../../rightPanelStore";
@@ -39,6 +38,7 @@ import { Text } from "~/components/ui/text";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { Fact, Facts } from "~/components/ui/facts";
+import { AttachedPictures } from "../zerops/TaskBriefPictures";
 
 interface PictureAskScope {
   /** What each ask has had answered, step by step (`pictureAnswersOf`). */
@@ -72,13 +72,14 @@ export function usePictureAsks(messages: ReadonlyArray<ChatMessage> | undefined)
 } {
   const answers = useMemo(() => pictureAnswersOf(messages ?? []), [messages]);
   const passed = useMemo(() => pictureAsksPassed(messages ?? []), [messages]);
-  // A step's picture counts once its address is known: the card shows it then.
+  // A step counts once its picture is sent, and the card draws again when the picture the message
+  // carries changes: from the sending browser's copy to the Mate's.
   const identity = [
     [...answers].map(
       ([key, steps]) =>
         `${key}:${[...steps]
           .toSorted(([a], [b]) => a - b)
-          .map(([step, answer]) => `${step}${answer.url === undefined ? "" : "+"}`)
+          .map(([step, { picture }]) => `${step}+${JSON.stringify(picture ?? null)}`)
           .join(",")}`,
     ),
     [...passed].toSorted(),
@@ -124,6 +125,14 @@ function PictureAskCard({
   const working = useExpressOpen((state) => state.working);
   const upload = useRef<HTMLInputElement>(null);
   const answered = answers.get(ask.key) ?? NO_STEPS;
+  const sent = useMemo(
+    () =>
+      [...answered]
+        .toSorted(([a], [b]) => a - b)
+        .flatMap(([, { picture }]) => (picture === undefined ? [] : [picture])),
+    [answered],
+  );
+  const sentNumbers = useMemo(() => sent.map((_, index) => ({ n: index + 1 })), [sent]);
   const steps = pictureAskSteps(ask);
   const next = Array.from({ length: steps }, (_, step) => step).find((step) => !answered.has(step));
   const name = mate ?? MATE_WORD;
@@ -218,7 +227,14 @@ function PictureAskCard({
           threadRef={threadRef}
         />
       ) : state.kind === "done" ? (
-        <SentPictures answered={answered} />
+        // The card keeps what the person sent once its presses are gone, read from the Mate's own
+        // store as the conversation reads it, so a reload or another device shows it too.
+        <AttachedPictures
+          environmentId={threadRef.environmentId}
+          images={sent}
+          numbered={sent.length > 1}
+          pictures={sentNumbers}
+        />
       ) : null}
     </AskCard>
   );
@@ -464,39 +480,3 @@ function DesignCanvas({
 
 /** The tallest a design's canvas stands on its card. */
 const CANVAS_HEIGHT = 240;
-
-/** What the person sent, step by step: the card keeps its pictures once its presses are gone. */
-function SentPictures({ answered }: { readonly answered: ReadonlyMap<number, PictureAnswer> }) {
-  const sent = [...answered].toSorted(([a], [b]) => a - b);
-  return (
-    <div className="flex min-w-0 flex-wrap gap-2">
-      {sent.map(([step, answer]) => (
-        <SentPicture answer={answer} key={step} />
-      ))}
-    </div>
-  );
-}
-
-/** A sent picture 56 px tall in its own shape, a square while its shape is unknown. */
-function SentPicture({ answer }: { readonly answer: PictureAnswer }) {
-  const ratio =
-    answer.width === undefined || answer.height === undefined ? 1 : answer.width / answer.height;
-  return (
-    <PictureFrame
-      className="h-14 shrink-0"
-      size="control"
-      style={{ width: Math.round(Math.min(SENT_HEIGHT * 3, SENT_HEIGHT * ratio)) }}
-    >
-      {answer.url === undefined ? null : (
-        <AssetImage
-          alt=""
-          className="size-full object-cover"
-          src={answer.url}
-          underlay={answer.underlay}
-        />
-      )}
-    </PictureFrame>
-  );
-}
-
-const SENT_HEIGHT = 56;

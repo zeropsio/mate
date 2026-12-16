@@ -7,7 +7,7 @@
  * the card reads its progress from the conversation itself.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
-import type { ChatMessage } from "~/types";
+import { type ChatImageAttachment, type ChatMessage, isImageAttachment } from "~/types";
 import { askKeyOf } from "./ask.logic";
 
 /** The shapes a picture from words can have, and the words the card says. */
@@ -219,14 +219,12 @@ export function pictureAnswerWords(
 }
 
 /**
- * A picture the person sent for a step, as the card shows it: its address (the Mate's copy, as the
- * person's message shows it), the sending browser's own copy under it until that loads, its size.
+ * What the person sent for a step, as their message carries it: the picture, which the card draws
+ * as the conversation draws its attached pictures, from the Mate's own store; none for a file that
+ * is no picture, which still answers its step.
  */
 export interface PictureAnswer {
-  readonly url: string | undefined;
-  readonly underlay: string | undefined;
-  readonly width: number | undefined;
-  readonly height: number | undefined;
+  readonly picture: ChatImageAttachment | undefined;
 }
 
 interface StepAnswer extends PictureAnswer {
@@ -249,17 +247,8 @@ export function pictureAnswersOf(
       answered = (message.attachments ?? []).flatMap((attachment): StepAnswer[] => {
         const answer = pictureAnswerOf(attachment.name);
         if (answer === null) return [];
-        // Only a picture has an address and a size: an answer's file stands as a picture's room.
-        const picture = "previewUrl" in attachment ? attachment : undefined;
-        return [
-          {
-            ...answer,
-            url: picture?.previewUrl,
-            underlay: picture?.localPreviewUrl,
-            width: picture?.width,
-            height: picture?.height,
-          },
-        ];
+        // A message read back carries no address of its own: a picture is known by its type.
+        return [{ ...answer, picture: isImageAttachment(attachment) ? attachment : undefined }];
       });
       read.set(message, answered);
     }

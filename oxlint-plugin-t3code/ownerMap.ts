@@ -499,6 +499,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "a change's comments are read through `useChangeDiscussion` and drawn as `conversationRows`, the reader's own marked",
   },
   {
+    concept: "picture ask answers",
+    owner: [`${WEB}/components/ask/pictureAsk.logic.ts`],
+    answer: ["PictureAnswer", "pictureAnswersOf"],
+    derive: [],
+    read: "what a picture ask has had answered comes from `pictureAnswersOf`, each step's picture as the person's message carries it (`PictureAnswer`)",
+  },
+  {
     concept: "HQ picture",
     owner: [`${WEB}/zerops/useProjectedHqPicture.ts`],
     answer: [
