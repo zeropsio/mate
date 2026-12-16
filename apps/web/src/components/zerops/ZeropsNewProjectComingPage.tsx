@@ -160,6 +160,7 @@ function LocalNewProjectComingPage({ birthId }: { readonly birthId: string }) {
       : {
           kind: coming.kind,
           since: birth?.startedAt,
+          step: "creating",
           pressed: true,
           sentence: comingSentenceOf({ coming, progress }),
           below: (

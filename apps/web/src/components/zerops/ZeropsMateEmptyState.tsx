@@ -276,6 +276,17 @@ const UNNAMED: DrawnMate = {
   connected: false,
 };
 
+/** Every step of a Mate coming up, in the order it takes them, and its words over the bar. */
+const COMING_STEPS = [
+  ["creating", (name: string) => `Creating ${name}'s project…`],
+  ["setting-up", (name: string) => `Setting up ${name}'s project…`],
+  ["preparing", (name: string) => `Preparing ${name}'s tools & services…`],
+  ["late", (name: string) => `Still preparing ${name}'s tools & services…`],
+  ["starting", (name: string) => `Starting ${name}'s computer…`],
+  ["opening", () => "Almost there…"],
+] as const;
+type ComingStep = (typeof COMING_STEPS)[number][0];
+
 /**
  * A Mate still coming up, one that never came, or one on its way to its conversation, as its own
  * view draws it (`ZeropsMateComingPage`): the kind of headline, the sentence under it where the
@@ -293,6 +304,8 @@ export interface MateEmptyComing {
   readonly kind: MateViewKind;
   /** When it began, wall ms, where it is known: its clock. */
   readonly since?: number | undefined;
+  /** Coming up: the step it is on, named over its bar. */
+  readonly step?: ComingStep | undefined;
   readonly below: ReactNode;
   /** The sentence under the headline: how long is left, or why it stopped. */
   readonly sentence?: string | undefined;
@@ -463,12 +476,13 @@ export function MateEmptyStateView({
       headline={headline}
       kind={kind}
       progress={
-        kind === "coming" && coming !== null ? (
+        // A view with a headline of its own (the Chief's) keeps its own words and slot.
+        kind === "coming" && coming !== null && coming.headline === undefined ? (
           <ComingProgress
             name={mate.name}
-            note={sentence}
             since={coming.since}
             slot={coming.below}
+            step={coming.step ?? "preparing"}
           />
         ) : undefined
       }
@@ -494,28 +508,27 @@ const COMING_PACE_MS = 20_000;
 function ComingProgress({
   name,
   since,
-  note,
+  step,
   slot,
 }: {
   readonly name: string;
   readonly since: number | undefined;
-  /** What its source says of it beyond coming up; empty where nothing. */
-  readonly note: string;
+  readonly step: ComingStep;
   readonly slot: ReactNode;
 }) {
   return (
     <div className="mt-11 flex w-full max-w-110 flex-col gap-4" data-mate-coming-progress="">
       <Progress
-        at={0}
+        at={COMING_STEPS.findIndex(([id]) => id === step)}
         label={`Preparing ${name}`}
         look="page"
         paceMs={COMING_PACE_MS}
         meter={since !== undefined}
         startedAtMs={since ?? null}
-        steps={[`Preparing ${name}'s tools & services…`]}
+        steps={COMING_STEPS.map(([, words]) => words(name))}
       />
       <p className="m-0 text-center text-caption leading-4.25 text-muted-foreground">
-        {note === "" ? "You can leave this page. The setup will continue in the background." : note}
+        You can leave this page. The setup will continue in the background.
       </p>
       <div className="text-center empty:hidden">{slot}</div>
     </div>

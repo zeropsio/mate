@@ -4,8 +4,9 @@
  * under that. The face and the headline stand where "What should Wren do on Fernwood?" will stand,
  * so every state from the press to the first answer changes words and the slot, never places.
  *
- * - Coming up: one line, "Preparing Wren's tools & services…", its clock and a bar paced by time
- *   (the owner's design, 2026-12-16). Then "Your project workspace is ready!", until its person
+ * - Coming up: one line that names the step it is on ("Preparing Wren's tools & services…"), its
+ *   clock and a bar paced by time; the line under the bar never changes (the owner's design,
+ *   2026-12-16). Then "Your project workspace is ready!", until its person
  *   presses on to the sign-in (`mateReadyStep.ts`).
  * - Signing in: awake, "Connect your AI provider", and the sign-in itself
  *   (`ZeropsAgentSignIn`). A colleague who opens a Mate nobody has signed in sees the same screen;

@@ -1,3 +1,4 @@
+import type { ArrivalStep } from "@t3tools/client-runtime/data";
 import { comingSentenceOf } from "~/zerops/mateNoticeVoice";
 /**
  * The page a press lands on, for the add dialogs' harnesses (`design-newproject.html`,
@@ -149,6 +150,7 @@ export function HarnessPressPage({ birthId }: { readonly birthId: string }) {
         coming={{
           kind: coming.kind,
           since: birth.startedAt,
+          step: "creating",
           pressed: true,
           sentence: comingSentenceOf({ coming, progress }),
           below: (
@@ -180,7 +182,9 @@ const mateOf = (birth: NewProjectBirth) => ({
 });
 
 /** How long the harness's Mate takes to come up; a state further on opens there at once. */
-const COMING_MS = STEP === null ? 8_000 : 0;
+const COMING_MS = STEP === null ? 10_000 : 0;
+/** The steps it goes through meanwhile, as HQ's birth reports them. */
+const COMING_PLAY = ["setting-up", "preparing", "starting", "opening"] as const;
 
 const SIGN_IN_NEEDED: MateSignInStanding = {
   kind: "needs-sign-in",
@@ -201,9 +205,15 @@ function HarnessMatePage({
   readonly projectId: string;
 }) {
   const [at, setAt] = useState<"coming" | "sign-in" | "standing-up">("coming");
+  const [step, setStep] = useState<ArrivalStep>(COMING_PLAY[0]);
   useEffect(() => {
-    const timer = window.setTimeout(() => setAt("sign-in"), COMING_MS);
-    return () => window.clearTimeout(timer);
+    const timers = [
+      ...COMING_PLAY.map((next, nth) =>
+        window.setTimeout(() => setStep(next), (COMING_MS * nth) / COMING_PLAY.length),
+      ),
+      window.setTimeout(() => setAt("sign-in"), COMING_MS),
+    ];
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, []);
   useEffect(() => {
     if (at !== "sign-in" || (STEP !== "connect" && STEP !== "connect-open")) return;
@@ -223,7 +233,9 @@ function HarnessMatePage({
   return (
     <div className="h-full" data-harness-page={projectId}>
       <MateEmptyStateView
-        coming={at === "coming" ? { kind: "coming", since: made.startedAt, below: null } : null}
+        coming={
+          at === "coming" ? { kind: "coming", since: made.startedAt, step, below: null } : null
+        }
         focusOnArrival
         mate={mate}
         phase={at === "coming" ? null : at}

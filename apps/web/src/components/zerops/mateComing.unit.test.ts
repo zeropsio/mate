@@ -37,6 +37,10 @@ it("MN20: A Mate's coming line and clock are its HQ birth's from the press to th
     line: sharedBirthPresentation(birth).row,
     since: Date.parse("2026-11-21T10:00:00Z"),
   });
+  // Its own page names the step over its bar; one stopped has no step, and says HQ's line instead.
+  const started = { ...birth.progress, phase: "container-starting" } as const;
+  expect(comingOfBirth({ ...birth, progress: started })).toMatchObject({ step: "starting" });
+  expect(comingOfBirth({ ...birth, state: "failed" })).not.toHaveProperty("step");
 });
 
 // witness: apps/web/src/components/zerops/ZeropsMateComingPage.logic.ts | if (deletion.kind === "deleting") return { takesPage: true, action: null }; → if (deletion.kind === "deleting") return { takesPage: false, action: null };

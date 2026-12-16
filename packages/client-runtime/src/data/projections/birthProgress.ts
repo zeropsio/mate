@@ -322,27 +322,34 @@ export const sharedBirths: Projection<
   equals: sameValue,
 };
 
+/** The steps of a Mate coming up, in the order it takes them; `late`: preparing, past its usual. */
+export type ArrivalStep = "creating" | "setting-up" | "preparing" | "late" | "starting" | "opening";
+
 /** Each stage's words for a running birth, a stopped birth and its detail page. */
 const BIRTH_STAGE: Record<
   BirthProgress["phase"],
-  { going: string; stopped: string; detail: string }
+  { step?: ArrivalStep; going: string; stopped: string; detail: string }
 > = {
   "creating-project": {
+    step: "creating",
     going: "Creating its project…",
     stopped: "Setup stopped while creating its project",
     detail: "Creating project",
   },
   "project-created": {
+    step: "setting-up",
     going: "Its project is made, setting it up…",
     stopped: "Setup stopped after its project was created",
     detail: "Project created",
   },
   "import-accepted": {
+    step: "preparing",
     going: "Making its services…",
     stopped: "Setup stopped while its services were being made",
     detail: "Import accepted",
   },
   "container-starting": {
+    step: "starting",
     going: "Starting its computer…",
     stopped: "Setup stopped while its computer was starting",
     detail: "Container starting",
@@ -371,6 +378,8 @@ const FAILURE_STEP: Record<NonNullable<SharedBirth["failure"]>["step"], string> 
 export function birthPresentation(birth: SharedBirth): {
   readonly line: string;
   readonly row: string;
+  /** The step it is on; absent where it is stopped, waits on somebody or is being deleted. */
+  readonly step?: ArrivalStep;
   readonly stopped: boolean;
   readonly attention: boolean;
   readonly actions: ReadonlyArray<"continue-operation" | "end-operation" | "delete">;
@@ -448,6 +457,7 @@ export function birthPresentation(birth: SharedBirth): {
     (next.kind === "wait" && next.for === "several-services");
   return {
     row: failureWords ?? (attention ? stage.stopped : stage.going),
+    ...(attention || failureWords !== null || stage.step === undefined ? {} : { step: stage.step }),
     line:
       failureWords ??
       (next.kind === "wait" && next.for === "hq"

@@ -451,6 +451,7 @@ function birthComing(
   if (arrival !== undefined)
     return {
       kind: arrival.kind,
+      ...(arrival.kind === "coming" ? { since: BIRTH_AT, step: arrival.step } : {}),
       sentence: mateArrivalNotice({ coming: arrival, progress: undefined }).secondary,
       below: <ComingBelow coming={arrival} progress={undefined} />,
     };
