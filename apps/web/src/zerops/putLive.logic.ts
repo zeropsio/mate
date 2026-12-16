@@ -351,11 +351,6 @@ export interface PutLiveSheetView {
   readonly note: string | undefined;
   /** *Already live elsewhere…* stands beside the press: the sheet's one other answer. */
   readonly elsewhere: boolean;
-  /**
-   * The sheet opens on *Already live elsewhere…*: HQ offers the reader only that answer, and
-   * nothing of a run or of production stands. Once pressed, made or live, the steps stay.
-   */
-  readonly elsewhereOnly: boolean;
   /** Who it is for may still be answered; once pressed, the answer stands as a fact. */
   readonly shapeOpen: boolean;
 }
@@ -542,11 +537,6 @@ export function putLiveSheetOf(input: {
   readonly hold: string | undefined;
   /** The reader may say production runs elsewhere. */
   readonly elsewhereOffered: boolean;
-  /**
-   * HQ offers the reader that answer and no Zerops production. Its run's own production takes the
-   * slot HQ offers, so this turns true under a run: only a ready sheet reads it.
-   */
-  readonly elsewhereOnly: boolean;
   /** The reader's Zerops user id: a run's review is its maker's (`madeBy`) alone. */
   readonly readerId: string | undefined;
   /** People's names by Zerops user id, as the member list calls them. */
@@ -568,7 +558,6 @@ export function putLiveSheetOf(input: {
     press: undefined,
     hold: undefined,
     elsewhere: false,
-    elsewhereOnly: false,
     shapeOpen: false,
     note: undefined,
     ...rest,
@@ -658,10 +647,10 @@ export function putLiveSheetOf(input: {
       );
     case "none":
       if (input.placed) return view("live");
-      return view("ready", {
-        ...(input.offered ? putLive(PRODUCTION_SLOT_WORDS.putLive) : { hold: unoffered }),
-        elsewhereOnly: input.elsewhereOnly,
-      });
+      return view(
+        "ready",
+        input.offered ? putLive(PRODUCTION_SLOT_WORDS.putLive) : { hold: unoffered },
+      );
   }
 }
 

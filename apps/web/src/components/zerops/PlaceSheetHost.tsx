@@ -207,8 +207,6 @@ function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
     void navigate({ to: "/group/$groupId/settings", params: { groupId } });
   };
   const end = endOperationIntent(standing, sheet.orgId ?? undefined, groupId);
-  const shown: PutLiveFace =
-    face.kind === "sheet" && view.elsewhereOnly ? { kind: "elsewhere" } : face;
   return (
     <DialogPopup
       className="max-w-md"
@@ -217,22 +215,20 @@ function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
       initialFocus={heading}
       showCloseButton={false}
     >
-      {shown.kind === "git" && sheet.git !== undefined ? (
+      {face.kind === "git" && sheet.git !== undefined ? (
         <GitEnvironmentForm
           {...sheet.git}
-          address={shown.address}
+          address={face.address}
           onAdded={close}
           onBack={() => setFace({ kind: "elsewhere" })}
           onCancel={close}
           tier="production"
         />
-      ) : shown.kind === "elsewhere" ? (
+      ) : face.kind === "elsewhere" ? (
         <PutLiveElsewhere
           addressOf={sheet.elsewhere.addressOf}
           headingRef={heading}
-          onBack={
-            view.elsewhereOnly || ask.elsewhere === true ? close : () => setFace({ kind: "sheet" })
-          }
+          onBack={ask.elsewhere === true ? close : () => setFace({ kind: "sheet" })}
           onClose={close}
           onContinue={(address) => setFace({ kind: "git", address })}
           onProject={onProject}

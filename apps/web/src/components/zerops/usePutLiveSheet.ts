@@ -235,7 +235,6 @@ export function usePutLiveSheet(groupId: string) {
     shape,
     hold,
     elsewhereOffered: outside.editable === true || gitOffered,
-    elsewhereOnly: offers?.zerops?.production === false && gitOffered,
     readerId: viewer,
     nameOf,
     asker: asker?.name,

@@ -144,7 +144,6 @@ it("MN-PUT-LIVE-SHEET: The sheet's press waits until who production is for is an
     shape: undefined,
     hold: undefined,
     elsewhereOffered: true,
-    elsewhereOnly: false,
     readerId: "dana",
     nameOf: () => undefined,
     asker: "Nova",
@@ -179,7 +178,6 @@ it("MN-PUT-LIVE-UNOFFERED: A sheet that offers no Put it live says why: who can,
     shape: undefined,
     hold: "Reading how the project runs…",
     elsewhereOffered: false,
-    elsewhereOnly: false,
     readerId: "dana",
     nameOf: () => undefined,
     asker: undefined,
@@ -237,7 +235,6 @@ it("MN-PUT-LIVE-OUTSIDE: Beside a production outside Mate, Put it live is offere
       shape: undefined,
       hold: undefined,
       elsewhereOffered: false,
-      elsewhereOnly: false,
       readerId: "dana",
       nameOf: () => undefined,
       asker: undefined,
@@ -265,7 +262,6 @@ it("MN-PUT-LIVE-STOPPED-PLACED: A Put it live that stopped after its production 
       shape: undefined,
       hold: undefined,
       elsewhereOffered: false,
-      elsewhereOnly: false,
       readerId: "dana",
       nameOf: () => undefined,
       asker: undefined,
@@ -298,7 +294,6 @@ it("MN-PUT-LIVE-AGAIN-WHO-CAN: A colleague's Put it live that stopped tells a re
     shape: undefined,
     hold: undefined,
     elsewhereOffered: false,
-    elsewhereOnly: false,
     readerId: "dana",
     nameOf: () => undefined,
     asker: "Nova",
@@ -322,7 +317,6 @@ it("MN-PUT-LIVE-SHEET-WHO-CAN: A reader HQ refuses Put it live who opens the she
     shape: undefined,
     hold: undefined,
     elsewhereOffered: false,
-    elsewhereOnly: false,
     readerId: "dana",
     nameOf: () => undefined,
     asker: "Nova",
@@ -330,38 +324,6 @@ it("MN-PUT-LIVE-SHEET-WHO-CAN: A reader HQ refuses Put it live who opens the she
     replacesOutside: false,
   });
   expect([sheet.at, sheet.press, sheet.hold]).toEqual(["ready", undefined, reason]);
-});
-
-// witness: apps/web/src/zerops/putLive.logic.ts | elsewhereOnly: false, → elsewhereOnly: input.elsewhereOnly,
-it("MN-PUT-LIVE-ELSEWHERE-ONLY: The sheet opens on Already live elsewhere only while nothing is pressed, running or live, though the run's own production takes the slot HQ offered; breaks: the press lands the person on a form to record production elsewhere while Mate makes it", () => {
-  const ready = {
-    standing: { kind: "none" } as const,
-    pressedHere: false,
-    placed: false,
-    version: undefined,
-    offered: false,
-    refusal: undefined,
-    shapes: 2,
-    shape: "small" as const,
-    hold: undefined,
-    elsewhereOffered: true,
-    elsewhereOnly: true,
-    readerId: "dana",
-    nameOf: () => undefined,
-    asker: "Nova",
-    firstRelease: "clear" as const,
-    replacesOutside: false,
-  };
-  expect(putLiveSheetOf(ready).elsewhereOnly).toBe(true);
-  expect(
-    [
-      { ...ready, pressedHere: true },
-      { ...ready, standing: going },
-      { ...ready, standing: { ...going, releasing: true } },
-      { ...ready, standing: { kind: "review", by: "dana" } as const },
-      { ...ready, placed: true },
-    ].map((input) => putLiveSheetOf(input).elsewhereOnly),
-  ).toEqual([false, false, false, false, false]);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |     if (firstRelease === "checking") return ready(label, FIRST_RELEASE_CHECKING); →     if (firstRelease === "checking") return ready(label);
@@ -378,7 +340,6 @@ it("MN-PUT-LIVE-FIRST-REVIEW: Put it live is offered only once HQ's review of th
     replacesOutside: false,
     hold: undefined,
     elsewhereOffered: false,
-    elsewhereOnly: false,
     readerId: "dana",
     nameOf: () => undefined,
     asker: "Nova",
@@ -409,7 +370,6 @@ it("MN-PUT-LIVE-REVIEW-MAKER: A run stopped at its release's review offers the r
       shape: "small",
       hold: undefined,
       elsewhereOffered: false,
-      elsewhereOnly: false,
       readerId,
       nameOf,
       asker: undefined,
@@ -516,7 +476,6 @@ it("MN-PUT-LIVE-MOVED: Where HQ refuses the first release's review or its start 
     shape: "small",
     hold: undefined,
     elsewhereOffered: false,
-    elsewhereOnly: false,
     readerId: "dana",
     nameOf: () => undefined,
     asker: undefined,
@@ -580,7 +539,6 @@ it("MN-PUT-LIVE-WHO: Where HQ refuses the reader the first release itself (who m
     replacesOutside: false,
     hold: undefined,
     elsewhereOffered: false,
-    elsewhereOnly: false,
     readerId: "dana",
     nameOf: () => undefined,
     asker: "Nova",
@@ -813,7 +771,6 @@ it("MN-STAGE-MAKER: A Stage set-up and Put it live name their maker as HQ's oper
     shape: undefined,
     hold: undefined,
     elsewhereOffered: false,
-    elsewhereOnly: false,
     readerId: "dana",
     nameOf: (userId) => personOf(userId)?.name,
     asker: undefined,

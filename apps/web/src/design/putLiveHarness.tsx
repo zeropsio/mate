@@ -630,7 +630,6 @@ function Sheet() {
     shape,
     hold: state.hold,
     elsewhereOffered: true,
-    elsewhereOnly: false,
     readerId: "dana",
     nameOf: (userId) => (userId === "ada" ? "Ada" : undefined),
     asker: "Nova",

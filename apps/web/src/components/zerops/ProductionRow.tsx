@@ -78,8 +78,9 @@ export function ProductionRowView({
   /** The maker's Continue of a run that waits for them; absent for anyone else. */
   readonly onContinue: (() => void) | undefined;
   /**
-   * Says production already runs elsewhere, while nothing is merged to put live: the sheet that
-   * offers it beside *Put it live* does not open then. Absent where the reader may not.
+   * Says production already runs elsewhere, where HQ refuses Put it live or nothing is merged to
+   * put live: the sheet that offers it beside *Put it live* does not open then. Absent where the
+   * reader may not.
    */
   readonly onElsewhere?: (() => void) | undefined;
 }) {
@@ -212,8 +213,13 @@ function rowParts(
       return {
         mark: hollow,
         words: WORDS.notLive,
-        // HQ's own words: its Put it live verdict names who can.
-        end: presses.quiet(slot.reason),
+        end: (
+          <>
+            {/* HQ's own words: its Put it live verdict names who can, or why not. */}
+            {presses.quiet(slot.reason)}
+            {presses.elsewhere?.()}
+          </>
+        ),
       };
     case "nothing-yet":
       return {

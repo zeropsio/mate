@@ -347,8 +347,8 @@ export const NO_PRODUCTION_OFFER: ProductionOffer = { kind: "none" };
 /**
  * The one rule for production's slot (`ProductionOffer`), over HQ's verdicts alone: none while
  * production is held or HQ has not said; nothing to put live yet where its Put it live verdict
- * says nothing is merged; *Put it live* where it allows the reader, or HQ offers a branch of
- * their repository instead; else who can, in HQ's words, or nothing where HQ sends no verdict.
+ * says nothing is merged; *Put it live* where it allows the reader; else who can, in HQ's words,
+ * or nothing where HQ sends no verdict.
  */
 export function productionOffer(input: {
   readonly held: ReturnType<typeof heldTiers>;
@@ -358,7 +358,7 @@ export function productionOffer(input: {
   const zerops = input.offered.zerops?.production ?? input.offered.production;
   const refusal = input.offered.productionRefusal;
   if (refusal?.code === NOTHING_MERGED) return { kind: "nothing-yet", reason: refusal.reason };
-  if (zerops || input.offered.git === true) return { kind: "offered" };
+  if (zerops) return { kind: "offered" };
   return refusal === undefined ? NO_PRODUCTION_OFFER : { kind: "refused", reason: refusal.reason };
 }
 
