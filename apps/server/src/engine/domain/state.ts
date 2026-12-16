@@ -72,6 +72,14 @@ export interface RunRecord {
   readonly providerTurnId: string | null;
   /** The turn the run lives in, once it is sending or started. */
   readonly turn: TurnHandle | null;
+  /**
+   * Turns filed under it beside its own while a message was on its way (`TurnFiled`), with the
+   * driver's id for each: their items are its, their ends are not.
+   */
+  readonly filed?: ReadonlyArray<{
+    readonly turn: TurnHandle;
+    readonly providerTurnId: string | null;
+  }>;
   readonly waitingOn: RequestId | null;
   readonly stopAsked: { readonly by: Principal; readonly at: number } | null;
   readonly end: RunEnd | null;
@@ -87,6 +95,8 @@ export interface RunRecord {
   readonly sessionOpenAttempts: number;
   /** Sends asked for this run: a run requeued before its send started sends again. */
   readonly sendAttempts: number;
+  /** What cut a send of its message that may have reached the agent (`RunRequeued`). */
+  readonly resentAfter?: string;
   /** Its admission (`run.prepare`): none asked, asked, or settled — the send waits on it. */
   readonly prepare: "none" | "asked" | "done";
   /** The agent instance its latest admission ask was for: an admission holds for that one only. */
@@ -240,6 +250,8 @@ export interface OpenRequest {
   readonly dismissible?: boolean;
   /** Asked by a helper: it outlives its run while the session that asked lives. */
   readonly byHelper?: true;
+  /** The turn whose own call waits on the answer, parked until the person answers. */
+  readonly parks?: TurnHandle;
   /**
    * A question its agent waits on: its questions as asked, so a session's end can ask them again
    * by message (`endRun`). Absent in a snapshot taken before it was kept.
@@ -296,17 +308,6 @@ export interface ArmedWake {
   readonly text: string | null;
   /** Sequence of its `WakeArmed`: a person message after it is newer work. */
   readonly armedSeq: number;
-}
-
-/** A finished piece of the Mate's background work whose result its agent has not taken yet. */
-export interface DueReport {
-  /** The driver's key of the work. */
-  readonly work: string;
-  /** The run whose turn started it. */
-  readonly runId: RunId;
-  readonly title: string | null;
-  /** The line it ended with, when the driver gave one. */
-  readonly report: string | null;
 }
 
 export interface EffectInFlight {
@@ -452,11 +453,12 @@ export interface ConversationState {
   readonly answering: Readonly<Record<string, OpenRequest>>;
   readonly wakes: Readonly<Record<string, ArmedWake>>;
   /**
-   * The Mate's finished background work whose result its agent has not taken yet, in the order it
-   * finished: an agent that opens its own turns (Claude) hands each over in a turn of its own, one
-   * per turn; one that opens none is woken on them (`decide.wakes`).
+   * The Mate's background work that finished between its agent's turns and whose result the agent
+   * has not taken yet (`ReportDue`), by the run whose turn started each, oldest first: an agent
+   * that opens its own turns (Claude) hands each over in a turn of its own, one per turn, and that
+   * turn joins the run of the one it takes.
    */
-  readonly reportsDue: ReadonlyArray<DueReport>;
+  readonly reportsDue: ReadonlyArray<RunId>;
   readonly effects: Readonly<Record<string, EffectInFlight>>;
 }
 

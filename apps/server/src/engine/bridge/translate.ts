@@ -84,7 +84,10 @@ export interface NativeRequest {
 export interface Translator {
   readonly step: (input: BridgeInput) => ReadonlyArray<DriverSignal>;
   readonly dropped: () => ReadonlyArray<DroppedInput>;
-  /** The driver's own id for a turn, once the driver named it: what an interrupt is sent for. */
+  /**
+   * The driver's own id for a turn, once the driver named it: what an interrupt is sent for. A
+   * message the driver took into a running turn has that turn's id.
+   */
   readonly nativeTurn: (turn: TurnHandle) => string | undefined;
   /** An open request's native id and kind; none once it closed: nothing can take an answer. */
   readonly nativeRequest: (key: RequestKey) => NativeRequest | undefined;
@@ -133,6 +136,11 @@ interface TurnState {
   phase: TurnPhase;
   native?: string;
   joinedInto?: TurnHandle;
+  /**
+   * The driver took it into a turn that had ended before the driver's word came: it runs as the
+   * next turn the driver opens, the driver's own start or not.
+   */
+  takenLate?: true;
   accepted: boolean;
   stopAsked: boolean;
   lastError?: { readonly class?: RuntimeErrorClass; readonly words: string };
@@ -714,13 +722,20 @@ export function makeTranslator(options: TranslatorOptions): Translator {
           if (bound.phase === "queued" || bound.phase === "pending") openTurn(bound, "engine");
           return;
         }
-        const self = isSelfTurnStart(event) || owner.pending.length === 0;
+        // A send taken late runs in the next turn, but claims only one no other pending send could
+        // be: the driver's own start (Claude's), which no send opens, or one with nothing else
+        // pending; a send's start can come before the driver's word on it (OpenCode).
+        const late = owner.pending.find((each) => each.takenLate === true);
+        const claimed = isSelfTurnStart(event)
+          ? late
+          : (owner.pending.find((each) => each.takenLate !== true) ?? late);
+        const self = claimed === undefined;
         let turn: TurnState;
-        if (self) {
+        if (claimed === undefined) {
           owner.selfCount += 1;
           turn = newTurn(`${owner.key}.self${owner.selfCount}` as TurnHandle, owner);
         } else {
-          turn = owner.pending[0]!;
+          turn = claimed;
         }
         if (nativeId !== undefined) {
           turn.native = nativeId;
@@ -1133,17 +1148,24 @@ export function makeTranslator(options: TranslatorOptions): Translator {
         if (turn.phase !== "pending") return;
         const bound = owner.nativeTurns.get(command.nativeTurn);
         if (bound !== undefined && bound !== turn) {
-          // The driver took it into a running turn (Claude, OpenCode).
+          // The driver took it into a running turn (Claude, OpenCode). One that ended before this
+          // word came (Claude closed it as the message queued) runs it in the turn open now, else
+          // in the next one the driver opens: never in a turn whose end was already told.
+          const into = bound.phase === "ended" ? owner.open : bound;
+          if (into === undefined) {
+            turn.takenLate = true;
+            return;
+          }
           removePending(turn);
           turn.phase = "joined";
-          turn.joinedInto = bound.handle;
+          turn.joinedInto = into.handle;
           turn.accepted = true;
-          if (turn.stopAsked) bound.stopAsked = true;
+          if (turn.stopAsked) into.stopAsked = true;
           emit(owner, {
             type: "send.accepted",
             turn: turn.handle,
             as: "steered",
-            into: bound.handle,
+            into: into.handle,
           });
           remember(turn);
           return;
@@ -1224,7 +1246,10 @@ export function makeTranslator(options: TranslatorOptions): Translator {
       return out;
     },
     dropped: () => dropped,
-    nativeTurn: (turn) => turns.get(turn)?.native,
+    nativeTurn: (handle) => {
+      const turn = turns.get(handle);
+      return turn?.phase === "joined" ? turns.get(turn.joinedInto!)?.native : turn?.native;
+    },
     itemOfNative: (nativeId) => session?.items.get(nativeId)?.key,
     retained: () => ({
       turns: turns.size,

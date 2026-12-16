@@ -121,6 +121,11 @@ import { makeClaudeSystemMessages } from "../claude/ClaudeSystemMessages.ts";
 import { makeClaudeSessionStream } from "../claude/ClaudeSessionStream.ts";
 import { makeClaudeSessionPermissions } from "../claude/ClaudePermissions.ts";
 import { makeClaudeRollback } from "../claude/ClaudeHistory.ts";
+/** Whether the turn's own call waits on the person: Claude's loop is parked on the answer. */
+const awaitsPerson = (context: ClaudeSessionContext, turnId: TurnId): boolean =>
+  [...context.pendingApprovals.values(), ...context.pendingUserInputs.values()].some(
+    (pending) => pending.turnId === turnId,
+  );
 /** How long Stop waits for Claude to abort a turn before killing the process. */
 const CLAUDE_INTERRUPT_GRACE = "3 seconds";
 
@@ -793,9 +798,20 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     // queued into the live SDK agent loop and the work continues as the same
     // turn — no synthetic turn boundary. Stale synthetic turns (from
     // background agent responses between user prompts) are auto-closed
-    // instead, so they don't block the user's next turn.
+    // instead, so they don't block the user's next turn. One whose own call
+    // waits on the person is not stale: Claude's loop is parked on that
+    // answer, so the message steers into it and the ask stays answerable
+    // (the CLI takes a message pushed then into that same turn). Once a
+    // message went in, the turn is that message's: later sends steer too.
+    const turnState = context.turnState;
     const steeringTurnState =
-      context.turnState && context.turnState.synthetic !== true ? context.turnState : null;
+      turnState &&
+      (turnState.synthetic !== true ||
+        turnState.messageTaken === true ||
+        awaitsPerson(context, turnState.turnId))
+        ? turnState
+        : null;
+    if (steeringTurnState?.synthetic === true) steeringTurnState.messageTaken = true;
     if (context.turnState && steeringTurnState === null) {
       yield* completeTurn(context, "completed");
     }

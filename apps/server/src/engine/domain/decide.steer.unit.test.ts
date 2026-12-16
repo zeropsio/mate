@@ -122,27 +122,44 @@ it("ED101: Steer is refused where the driver cannot steer, with pictures where t
   );
 });
 
-// witness: apps/server/src/engine/domain/decide.ownTurns.ts | const joins = reportsOn ?? b.state.endedRuns.at(-1) ?? b.state.latestRunId; → const joins = b.state.endedRuns.at(-1) ?? b.state.latestRunId;
-it("ED102: A turn the agent starts itself joins the run whose work it reports, or the latest run when the bridge names none", () => {
+// witness: apps/server/src/engine/domain/decide.ownTurns.ts | const named = steered ?? b.state.reportsDue[0]; → const named = steered;
+it("ED102: A turn the agent starts itself joins the run whose finished work it takes up first — the oldest still due, whichever run's work finished last — or the latest run when none is due; breaks: the agent's turn on one person's checks is filed, and acts, as another person's run", () => {
+  const job = (key: string, run: number, status: "running" | "completed") =>
+    signal({
+      kind: "work-upserted",
+      work: key,
+      origin: T(run),
+      workKind: "shell",
+      status,
+      title: key,
+      ...(status === "completed" ? { betweenTurns: true as const } : {}),
+    });
   const reported = play([
-    ...running,
+    send(),
+    prepared(1),
+    opened(1, { selfTurns: true }),
+    sent(1),
+    job("checks", 1, "running"),
     turnEnded,
     { command: send("other"), by: bo },
     prepared(2),
+    job("build", 2, "running"),
     ended(2),
-    signal({
-      kind: "turn-started",
-      turn: BG,
-      origin: "self",
-      providerTurnId: "bg",
-      reportsOn: r(1),
-    }),
+    job("checks", 1, "completed"),
+    job("build", 2, "completed"),
+    selfTurn(),
+    bgEnded(),
+    selfTurn("bg2" as TurnHandle),
   ]);
   expect(reported.state.runs[r(3)]).toMatchObject({
-    state: "running",
     joins: r(1),
     trigger: { kind: "wake", cause: "self" },
     principal: ana,
+  });
+  expect(reported.state.runs[r(4)]).toMatchObject({
+    state: "running",
+    joins: r(2),
+    principal: bo,
   });
 
   const latest = play([

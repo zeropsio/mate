@@ -9,25 +9,68 @@ import { activeRun, attachmentsOf, type RunRecord } from "./state.ts";
 import { steeredWith } from "./told.ts";
 import type { StepBuilder } from "./decide.step.ts";
 import { withLostWorkNote } from "./decide.lostWork.ts";
-import { misfit } from "./decide.sessions.ts";
+import { endTurnDue, misfit } from "./decide.sessions.ts";
 import { queueRun, markStarted } from "./decide.runs.ts";
 import { takenBrief } from "./decide.taskChange.ts";
 
-/** A turn the agent started on its own: a run that joins the run whose work it reports. */
 /**
- * The run a self turn joins (the bridge's word, else the latest that ran; none when that run was
- * stopped) and its principal.
+ * The run a turn the agent opened itself joins, and that run's principal: the steered run when the
+ * turn is a steer's own, else the run whose turn started the oldest finished work still due (the
+ * result the agent takes up first), else the latest that ran. It joins none when that run was
+ * stopped; with no run before it there is nobody to act for.
  */
 export const selfJoins = (
   b: StepBuilder,
-  reportsOn: RunId | null,
+  steered: RunId | undefined,
 ): { readonly joins: RunId | null; readonly principal: Principal } | undefined => {
-  const joins = reportsOn ?? b.state.endedRuns.at(-1) ?? b.state.latestRunId;
-  const joined = joins === null ? undefined : b.state.runs[joins];
+  const named = steered ?? b.state.reportsDue[0];
+  const latest = b.state.endedRuns.at(-1) ?? b.state.latestRunId;
+  // A run since forgotten (pruned with the oldest ended runs) gives way to the latest.
+  const joined =
+    (named === undefined ? undefined : b.state.runs[named]) ??
+    (latest === null ? undefined : b.state.runs[latest]);
   if (joined === undefined || joined.principal.kind === "engine") return undefined;
   // A run the person stopped stays stopped: a turn after it answers on a card of its own.
   const stopped = joined.end?.kind === "stopped";
   return { joins: stopped ? null : joined.id, principal: joined.principal };
+};
+
+/** `turn` was filed under the run beside its own turn: its items are the run's, its end is not. */
+export const filedBeside = (run: RunRecord, turn: TurnHandle | undefined): boolean =>
+  turn !== undefined && turn !== run.turn && (run.filed?.some((f) => f.turn === turn) ?? false);
+
+/**
+ * The run a turn that opened while `sending`'s message is on its way is filed under: the steered
+ * run for the turn a steer opened, the run whose finished work the agent's own turn takes up (as
+ * a helper's late words go to their ended run), else the run on its way. Never one the person
+ * stopped, nor the engine's own.
+ */
+const filingRun = (b: StepBuilder, sending: RunRecord, steered: RunId | undefined): RunRecord => {
+  const taken = steered ?? b.state.reportsDue[0];
+  const run = taken === undefined ? undefined : b.state.runs[taken];
+  if (run === undefined || run.principal.kind === "engine" || run.end?.kind === "stopped") {
+    return sending;
+  }
+  return run;
+};
+
+/**
+ * A turn opened while a run's message is on its way: Claude and Antigravity end the agent's own
+ * turn as the message lands and run the message in a turn of its own; Claude takes the message
+ * into the turn a steer opened. The turn is filed beside a run's own turn (`filingRun`), which it
+ * never moves: the run's own turn stays the one to stop and to end with.
+ */
+export const fileTurn = (
+  b: StepBuilder,
+  sending: RunRecord,
+  turn: TurnHandle,
+  providerTurnId: string | null,
+  steered: RunId | undefined,
+): void => {
+  const own = steered === undefined;
+  const under = filingRun(b, sending, steered);
+  b.emit({ _tag: "TurnFiled", runId: under.id, turn, providerTurnId, own });
+  if (own) endTurnDue(b);
 };
 
 /** The run a steer still in flight was asked into, when `turn` is that steer's message. */
@@ -81,7 +124,7 @@ export const joinOwnTurn = (
     instanceId: session.instanceId ?? b.state.agent?.instanceId ?? null,
     principal: run.principal,
   });
-  markStarted(b, b.run(run.id), providerTurnId, turn, "steered");
+  markStarted(b, b.run(run.id), providerTurnId, turn, "steered", true);
 };
 
 export const selfStarted = (
@@ -90,6 +133,7 @@ export const selfStarted = (
   providerTurnId: string | null,
   joined: { readonly joins: RunId | null; readonly principal: Principal },
   wokenBy: ReadonlyArray<string> | undefined,
+  steered: RunId | undefined,
 ) => {
   const run = queueRun(b, {
     trigger: () => ({
@@ -104,5 +148,6 @@ export const selfStarted = (
     text: "",
   });
   b.emit({ _tag: "RunAdmitted", runId: run });
-  markStarted(b, b.run(run), providerTurnId, turn);
+  // A steer's own turn carries the steered words, never a finished result.
+  markStarted(b, b.run(run), providerTurnId, turn, "delivered", steered === undefined);
 };

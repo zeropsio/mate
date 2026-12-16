@@ -29,7 +29,6 @@ import {
   contentDigest,
   lastSaidOf,
   type ConversationState,
-  type DueReport,
   type RunRecord,
 } from "./state.ts";
 
@@ -234,15 +233,16 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       return ranOn(sending, event.runId, event.sessionId);
     }
     case "RunStarted": {
-      const started = state.runs[event.runId];
       // A turn the agent opened itself took one finished result.
-      const took =
-        started?.trigger.kind === "wake" &&
-        started.trigger.cause === "self" &&
-        state.reportsDue.length > 0
-          ? { ...state, reportsDue: state.reportsDue.slice(1) }
-          : state;
-      const turned = event.turn === null ? took : withTurn(took, event.turn, event.runId);
+      const took = event.own === true ? { ...state, reportsDue: state.reportsDue.slice(1) } : state;
+      // A turn filed under a run that a message then went into is that message's run's alone.
+      const filer = event.turn === null ? undefined : state.turns[event.turn];
+      const given = withRun(took, filer ?? null, (run) =>
+        run.filed === undefined
+          ? run
+          : { ...run, filed: run.filed.filter((filed) => filed.turn !== event.turn) },
+      );
+      const turned = event.turn === null ? given : withTurn(given, event.turn, event.runId);
       const running = withRun(turned, event.runId, (run) => ({
         ...run,
         state: RUN_MOVES.RunStarted.to,
@@ -253,6 +253,14 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         lastActivityAt: event.at,
       }));
       return ranOn(running, event.runId, running.runs[event.runId]?.sessionId ?? null);
+    }
+    case "TurnFiled": {
+      const filed = withRun(withTurn(state, event.turn, event.runId), event.runId, (run) => ({
+        ...run,
+        filed: [...(run.filed ?? []), { turn: event.turn, providerTurnId: event.providerTurnId }],
+      }));
+      // A turn the agent opened itself took one finished result.
+      return event.own ? { ...filed, reportsDue: filed.reportsDue.slice(1) } : filed;
     }
     case "TaskTakeHeld":
       return state;
@@ -350,6 +358,8 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           sessionId: null,
           admittedAt: null,
           awaitsMessage: false,
+          unresponsiveSince: null, // its next send is watched afresh
+          ...(event.resentAfter === undefined ? {} : { resentAfter: event.resentAfter }),
         }),
       );
     case "RunTakenUp":
@@ -463,23 +473,6 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         event.at,
       );
       const item = touched.items[event.itemId];
-      // The Mate's own work that finished (a helper's reports to its helper): its agent takes the
-      // result in a turn it opens itself, when it opens its own.
-      const reports: ReadonlyArray<DueReport> =
-        item?.by.kind === "mate" &&
-        event.runId !== null &&
-        event.body.kind === "work" &&
-        (event.body.status === "completed" || event.body.status === "failed") &&
-        state.session?.capabilities.selfTurns === true
-          ? [
-              {
-                work: event.body.work,
-                runId: event.runId,
-                title: event.body.title,
-                report: event.body.report ?? null,
-              },
-            ]
-          : [];
       return {
         ...touched,
         // A message it sent another Mate: waited on until its answer comes.
@@ -487,7 +480,6 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           ordinal: event.runId === null ? 0 : (touched.runs[event.runId]?.ordinal ?? 0),
           at: event.at,
         }),
-        reportsDue: reports.length === 0 ? touched.reportsDue : [...touched.reportsDue, ...reports],
         items: without(touched.items, event.itemId),
         // Only an item with the driver's key is kept closed; every such item has a run.
         closedItems:
@@ -528,6 +520,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
             answers: 0,
             kind: event.ask.kind,
             ...(event.byHelper === true ? { byHelper: true as const } : {}),
+            ...(event.parks === undefined ? {} : { parks: event.parks }),
             ...(event.ask.kind === "question"
               ? event.ask.dismissible
                 ? { dismissible: true, questions: askedQuestions(event.ask.questions) }
@@ -592,6 +585,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
             ...(answered?.kind === undefined ? {} : { kind: answered.kind }),
             ...(answered?.dismissible === true ? { dismissible: true } : {}),
             ...(answered?.byHelper === true ? { byHelper: true as const } : {}),
+            ...(answered?.parks === undefined ? {} : { parks: answered.parks }),
             ...(answered?.questions === undefined ? {} : { questions: answered.questions }),
             ...(answered?.asked === undefined ? {} : { asked: answered.asked }),
             ...(answered?.vault === undefined ? {} : { vault: answered.vault }),
@@ -842,6 +836,8 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       return { ...state, wakes: without(state.wakes, event.wakeId) };
     case "ReportsTaken":
       return { ...state, reportsDue: [] };
+    case "ReportDue":
+      return { ...state, reportsDue: [...state.reportsDue, event.runId] };
     case "HistoryImportStarted":
       return { ...state, nextRunOrdinal: Math.max(state.nextRunOrdinal, event.runs + 1) };
     // The earlier record is the projections' alone: the rules never act on it.

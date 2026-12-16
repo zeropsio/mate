@@ -38,6 +38,7 @@ import {
   messageLastWords,
   type RunEndRow,
 } from "./read/messageRuns.ts";
+import { turnRun } from "./read/turnRun.ts";
 import { makeEngineUpdateDrain } from "./updateDrain.ts";
 import * as ConversationsModule from "./Conversations.ts";
 import { Conversations } from "./Conversations.ts";
@@ -520,11 +521,10 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
             ORDER BY ordinal DESC LIMIT 1
           `
                 : "providerTurnId" in find
-                  ? sql<RunEndRow>`
-            SELECT run_id, end_json, end_source, started_at, principal_json FROM engine_run
-            WHERE provider_turn_id = ${find.providerTurnId}
-            ORDER BY ordinal DESC LIMIT 1
-          `
+                  ? Effect.map(
+                      Effect.provideService(turnRun(find.providerTurnId), SqlClient.SqlClient, sql),
+                      (row) => (row === undefined ? [] : [row]),
+                    )
                   : sql<RunEndRow>`
             SELECT run_id, end_json, end_source, started_at, principal_json FROM engine_run
             WHERE conversation_id = ${find.conversationId}

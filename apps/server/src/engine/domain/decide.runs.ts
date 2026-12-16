@@ -48,7 +48,9 @@ import {
   cancelIdle,
   closeSession,
   endStaleTools,
+  expectAgentTurn,
   misfit,
+  turnDueWakeId,
 } from "./decide.sessions.ts";
 import { answerCarried, reopenCarried, askAgainByMessage } from "./decide.carried.ts";
 
@@ -78,9 +80,9 @@ export const continueText = (run: Pick<RunRecord, "lastSaid">): string => {
   }
 };
 
-/** A message a restart cut mid-send goes again in its own words, marked so the agent knows. */
-export const resentText = (text: string): string =>
-  `(Sent again after a server restart; it may have reached you already.)\n\n${text}`;
+/** A message cut mid-send (by `after`) goes again in its own words, marked so the agent knows. */
+export const resentText = (text: string, after: string): string =>
+  `(Sent again after ${after}; it may have reached you already.)\n\n${text}`;
 
 /** What a run's end carries beyond its kind: its cost, its context, why it broke off. */
 export type EndFacts = Pick<
@@ -152,7 +154,8 @@ export const takeUpCompaction = (
 
 /**
  * Admits the oldest queued run when nothing is active and no usage limit holds the queue; with
- * nothing to admit, an open session starts its idle time.
+ * nothing to admit, an open session starts its idle time, and the agent's own turn on finished
+ * work still due is waited for (a wait already armed keeps its time).
  */
 export const admitNext = (b: StepBuilder): void => {
   if (b.state.activeRunId !== null) return;
@@ -160,6 +163,7 @@ export const admitNext = (b: StepBuilder): void => {
   if (head === undefined) {
     releaseLostWork(b);
     endStaleTools(b);
+    if (b.state.wakes[turnDueWakeId(b)] === undefined) expectAgentTurn(b);
     return armIdle(b);
   }
   cancelIdle(b);
@@ -329,7 +333,9 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
   if (closeFor !== null) return closeSession(b, closeFor);
   if (session !== null) {
     const selection = selectionOf(b.state);
-    const refused = told.refusedWith(withLostWorkNote(b, run), run);
+    const said = withLostWorkNote(b, run);
+    const words = run.resentAfter === undefined ? said : resentText(said, run.resentAfter);
+    const refused = told.refusedWith(words, run);
     const text = withBrief(b, run, told.whereWith(refused, run, chapterTask(b.state, run)));
     const effect = b.effect("provider.send", run.id, run.sendAttempts + 1, run.id, {
       runId: run.id,
@@ -341,6 +347,8 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
       ...(run.interactionMode === "default" ? {} : { interactionMode: run.interactionMode }),
     });
     b.emit({ _tag: "RunSending", runId: run.id, sessionId: session.id, effectId: effect });
+    // A message whose turn never comes is as silent as a turn that says nothing.
+    armWatchdog(b, b.run(run.id), b.now);
     return;
   }
   // Read loosely: a record from before the rotation was kept carries none.
@@ -467,6 +475,24 @@ export const endRun = (
   b.emit({ _tag: "RunEnded", runId: run.id, end, source, ...facts });
 };
 
+/**
+ * A message that goes again on a new session: back to the head of the queue. One the person asked
+ * to stop ends stopped instead: a resend never undoes a Stop. One sent again after a cut that may
+ * have let it reach the agent (`resentAfter`) reads so; any other never reached it.
+ */
+export const sendAgain = (
+  b: StepBuilder,
+  run: RunRecord,
+  why: { readonly reason: string; readonly resentAfter?: string },
+): void => {
+  if (run.stopAsked !== null) {
+    const unsent = why.resentAfter === undefined ? "refused" : "unknown";
+    endRun(b, run, { kind: "stopped", by: run.stopAsked.by }, "stop-asked", unsent);
+    return;
+  }
+  b.emit({ _tag: "RunRequeued", runId: run.id, ...why });
+};
+
 export const settledBody = (body: ItemBody, end: RunEnd): ItemBody => {
   switch (body.kind) {
     case "call":
@@ -515,11 +541,14 @@ export const markResumed = (b: StepBuilder, run: RunRecord): void => {
   armWatchdog(b, b.run(run.id), b.now);
 };
 
-/** A run spoke again: its mark clears and, while it runs, the watchdog watches it again. */
+/**
+ * A run spoke again: its mark clears and, while it runs or its message is on its way, the watchdog
+ * watches it again.
+ */
 export const markResponsive = (b: StepBuilder, run: RunRecord): void => {
   b.emit({ _tag: "RunResponsive", runId: run.id });
   const live = b.run(run.id);
-  if (live.state === "running") armWatchdog(b, live, b.now);
+  if (live.state === "running" || live.state === "sending") armWatchdog(b, live, b.now);
 };
 
 export const markStarted = (
@@ -528,8 +557,17 @@ export const markStarted = (
   providerTurnId: string | null,
   turn: TurnHandle | null = run.turn,
   delivery: "delivered" | "steered" = "delivered",
+  own = false,
 ): void => {
-  b.emit({ _tag: "RunStarted", runId: run.id, providerTurnId, turn });
+  b.emit({
+    _tag: "RunStarted",
+    runId: run.id,
+    providerTurnId,
+    turn,
+    ...(own ? { own: true as const } : {}),
+  });
+  // The turn of a message the watchdog found stuck came after all.
+  if (run.unresponsiveSince !== null) b.emit({ _tag: "RunResponsive", runId: run.id });
   endTurnDue(b);
   spendLostWorkNote(b, run);
   const brief = b.state.brief ?? null;

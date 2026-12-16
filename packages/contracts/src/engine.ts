@@ -335,8 +335,7 @@ export const RunEndSource = forwardCompatibleLiterals([
 export type RunEndSource = typeof RunEndSource.Type;
 
 /**
- * Why a run exists: a person's message, or a wake (`cause: "self"` for an agent-started turn,
- * `"work-ended"` for the turn the engine started on finished work the agent opened none for), or
+ * Why a run exists: a person's message, or a wake (`cause: "self"` for an agent-started turn), or
  * a turn the conversation had on the engine before this one, copied in as it ended (`imported`:
  * never sent, never woken, its requests never answerable).
  */
@@ -350,10 +349,10 @@ export const RunTrigger = forwardCompatibleUnion({
       cause: Schema.String,
       wakeId: Schema.NullOr(WakeId),
       /**
-       * A turn the agent opened itself (`cause: "self"`) or the engine opened for it
-       * (`"work-ended"`): the background work (by `work` key) whose end woke it, as the engine saw
-       * it end between turns, in the order it ended. Absent where none did, and on a run recorded
-       * before the engine kept it: then nothing says what woke it.
+       * A turn the agent opened itself (`cause: "self"`): the background work (by `work` key)
+       * whose end woke it, as the engine saw it end between turns, in the order it ended. Absent
+       * where none did, and on a run recorded before the engine kept it: then nothing says what
+       * woke it.
        */
       wokenBy: Schema.optionalKey(Schema.Array(Schema.String)),
     }),
@@ -1455,6 +1454,23 @@ export const RunStarted = event("RunStarted", {
   providerTurnId: Schema.NullOr(Schema.String),
   /** The turn the run lives in: its own handle, or the agent's turn its message joined. */
   turn: Schema.NullOr(TurnHandle),
+  /** The agent opened the turn itself: it takes up one finished result still due. */
+  own: Schema.optionalKey(Schema.Literal(true)),
+});
+/**
+ * A turn opened while a run's message was on its way to the agent (Claude and Antigravity end the
+ * agent's own turn as the message lands and run the message in a turn of its own), filed under a
+ * run beside that run's own turn: the steered run for the turn a steer opened, the run whose
+ * finished work the agent's own turn takes up, else the run on its way. Its items are that run's;
+ * its end is not.
+ */
+export const TurnFiled = event("TurnFiled", {
+  runId: RunId,
+  turn: TurnHandle,
+  /** The driver's own id for the turn, which the agent's tools name it by. */
+  providerTurnId: Schema.NullOr(Schema.String),
+  /** The agent opened it itself: it took up one finished result. */
+  own: Schema.Boolean,
 });
 export const TaskTakeHeld = event("TaskTakeHeld", {
   taskId: Schema.String,
@@ -1507,7 +1523,15 @@ export const RunNotContinued = event("RunNotContinued", { runId: RunId, reason: 
  * A run goes back to the head of the queue before its message reached the agent: a restart cut
  * its send before it started, or the agent opened a turn of its own while the run was prepared.
  */
-export const RunRequeued = event("RunRequeued", { runId: RunId, reason: Schema.String });
+export const RunRequeued = event("RunRequeued", {
+  runId: RunId,
+  reason: Schema.String,
+  /**
+   * What cut a send that may have reached the agent: each later send of the message says it is
+   * sent again after it.
+   */
+  resentAfter: Schema.optionalKey(Schema.String),
+});
 /**
  * The agent worked in the engine's own compaction (Claude took a message steered too late into the
  * turn before, or a background job's notice, into the `/compact` turn): the run is a turn of the
@@ -1542,10 +1566,16 @@ export const RequestOpened = event("RequestOpened", {
   answerable: Schema.Boolean,
   principal: Principal,
   /**
-   * Asked by work that runs on past its turn (a helper): it outlives the run that started that
-   * work, and the person answers it while its session lives.
+   * Asked by work that runs on past its turn (a helper), or by the agent's own turn filed beside
+   * another run's: it outlives the run it is recorded under, and the person answers it while its
+   * session lives.
    */
   byHelper: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * The turn whose own call waits on the answer (never a helper's): it is parked until the person
+   * answers, and a message sent meanwhile runs in it or waits behind it.
+   */
+  parks: Schema.optionalKey(TurnHandle),
 });
 export const RequestAnswered = event("RequestAnswered", {
   runId: RunId,
@@ -1656,6 +1686,12 @@ export const QueueHeld = event("QueueHeld", { by: Schema.NullOr(Schema.Literal("
  * one turn. Nothing is due a turn of its own any more.
  */
 export const ReportsTaken = event("ReportsTaken", { reason: Schema.String });
+/**
+ * The Mate's own background work finished while no turn of its agent was open: the agent hands its
+ * result over in a turn of its own, which joins `runId`, the run whose turn started the work. Work
+ * that finished while a turn was open is folded into that turn and is due no turn of its own.
+ */
+export const ReportDue = event("ReportDue", { runId: RunId });
 /**
  * The conversation is given the agent it belongs to (and runs that agent's model). `keepsThread`:
  * an instance of the same driver whose sessions resume the old one's, so its thread carries over.
@@ -1846,6 +1882,7 @@ const knownEvents = [
   RunAdmitted,
   RunSending,
   RunStarted,
+  TurnFiled,
   TaskTakeHeld,
   TaskTakeReleased,
   RunWaiting,
@@ -1873,6 +1910,7 @@ const knownEvents = [
   UsagePauseLifted,
   QueueHeld,
   ReportsTaken,
+  ReportDue,
   AgentAssigned,
   ModelSwitched,
   RuntimeModeSet,

@@ -1,24 +1,16 @@
 /**
- * Wakes: armed, fired, the agent's own schedule, its finished work, the watchdog.
+ * Wakes: armed, fired, the agent's own schedule, the watchdog.
  *
  * @module engine/domain/decide.wakes
  */
 import * as Cron from "effect/Cron";
 import * as Result from "effect/Result";
 import { wakeId as deriveWakeId, type Principal, type RunId, isCardAsk } from "@t3tools/contracts";
-import { oneOrMany } from "@t3tools/shared/listWords";
 
 import type { Command } from "./command.ts";
-import type { ConversationState, ArmedWake, DueReport, RunRecord } from "./state.ts";
+import type { ConversationState, ArmedWake, RunRecord } from "./state.ts";
 import { Rejected, type StepBuilder, crewCarriesOn } from "./decide.step.ts";
-import {
-  stoppedWorkWakeId,
-  HELD_FOR_SEND,
-  runPending,
-  rearmLostWork,
-  personStopped,
-} from "./decide.lostWork.ts";
-import { selfJoins } from "./decide.ownTurns.ts";
+import { stoppedWorkWakeId, HELD_FOR_SEND, runPending, rearmLostWork } from "./decide.lostWork.ts";
 import { idleWakeId, closeSession } from "./decide.sessions.ts";
 import { reopenCarried } from "./decide.carried.ts";
 import {
@@ -67,8 +59,6 @@ export const wakeFired = (
   if (armedSeq !== undefined && armedSeq !== wake.armedSeq) {
     throw new Rejected("wake-not-armed", "armed again since");
   }
-  // What the agent's due turn would have taken: its firing ends the wait for them.
-  const reports = b.state.reportsDue;
   b.emit({ _tag: "WakeFired", wakeId: id, dueAt: wake.dueAt });
   b.result = { ...b.result, wakeId: id };
   if (wake.cron !== null) {
@@ -85,9 +75,10 @@ export const wakeFired = (
   }
   switch (wake.kind) {
     case "watchdog":
-      return watchdogFired(b, wake.joins);
+      return watchdogFired(b, wake);
+    // The agent's own turn never came: the conversation is at rest.
     case "agent-turn-due":
-      return workEndedFired(b, id, reports);
+      return;
     case "session-idle": {
       // Closes the session only if it is still the one that sat idle and nothing needs it.
       const session = b.state.session;
@@ -140,58 +131,6 @@ export const wakeFired = (
       if (!b.state.archived) startFromWake(b, wake.kind, id, wake);
       return;
   }
-};
-
-/** The cause of the run the engine starts on finished work its agent opened no turn for. */
-const WORK_ENDED_CAUSE = "work-ended";
-
-/** What the agent is told of its finished work: each piece's own line, then to carry on. */
-const workEndedText = (reports: ReadonlyArray<DueReport>): string => {
-  const lines = reports.map(
-    (due) => `- ${due.report ?? `“${due.title ?? "untitled work"}” finished`}`,
-  );
-  const they = oneOrMany(reports.length, "it", "they");
-  return [
-    "Your background work finished:",
-    ...lines,
-    `Take up ${oneOrMany(reports.length, "its result", "their results")} and carry on with what you said you would do once ${they} finished.`,
-  ].join("\n");
-};
-
-/**
- * The agent opened no turn of its own on its finished work within the wait, whatever kept its
- * driver from it (a Claude Mate's promise to go on once its checks passed sat unkept for hours):
- * the engine starts that turn on its behalf, as the agent's turn on the run that started the work,
- * for that run's principal, with the work's lines. Never after a person's Stop, an archive, or in
- * a crewmate's chat, which its crew carries on; a run on or waiting to go takes the results with
- * it, and a closed session's work is gone with it.
- */
-const workEndedFired = (
-  b: StepBuilder,
-  id: Extract<Command, { _tag: "WakeFired" }>["wakeId"],
-  reports: ReadonlyArray<DueReport>,
-): void => {
-  if (reports.length === 0 || b.state.closing !== null) return;
-  if (b.state.archived || crewCarriesOn(b.state) || personStopped(b.state)) return;
-  if (b.state.activeRunId !== null || b.state.queue.length > 0) return;
-  // The agent's own turn would join that run, or none once the person stopped it: then no turn.
-  const joins = selfJoins(b, reports.at(-1)!.runId)?.joins;
-  const joined = joins == null ? undefined : b.state.runs[joins];
-  if (joined === undefined) return;
-  queueRun(b, {
-    trigger: () => ({
-      kind: "wake",
-      cause: WORK_ENDED_CAUSE,
-      wakeId: id,
-      wokenBy: reports.map((due) => due.work),
-    }),
-    joins: joined.id,
-    principal: joined.principal,
-    maintenance: false,
-    text: workEndedText(reports),
-    interactionMode: joined.interactionMode,
-  });
-  admitNext(b);
 };
 
 /**
@@ -308,11 +247,34 @@ const startFromWake = (
   admitNext(b);
 };
 
-const watchdogFired = (b: StepBuilder, id: RunId | null): void => {
-  const run = id === null ? undefined : b.state.runs[id];
-  // Only a running run is watched: one waiting on a person is not silent, it is waiting.
-  if (run === undefined || run.state !== "running" || run.unresponsiveSince !== null) return;
-  const lastActivity = run.lastActivityAt ?? run.startedAt ?? b.now;
+/**
+ * Whether the agent waits on the person for `run`'s message: an ask stands in its session from a
+ * turn parked on it that the message runs in, or that the message, still on its way, waits behind
+ * (the agent's own turn, asking as the message reached the driver).
+ */
+const waitsOnPerson = (state: ConversationState, run: RunRecord): boolean =>
+  Object.values(state.requests).some(
+    (request) =>
+      request.answerable &&
+      request.parks !== undefined &&
+      state.runs[request.runId]?.sessionId === run.sessionId &&
+      (request.parks === run.turn || run.state === "sending"),
+  );
+
+const watchdogFired = (b: StepBuilder, wake: ArmedWake): void => {
+  const run = wake.joins === null ? undefined : b.state.runs[wake.joins];
+  // A running run is watched, and one whose message is on its way (its turn may never come); one
+  // waiting on a person is not silent, it is waiting.
+  if (run === undefined || (run.state !== "running" && run.state !== "sending")) return;
+  if (run.unresponsiveSince !== null) return;
+  // Its turn waits on the person's answer: watched again after it.
+  if (waitsOnPerson(b.state, run)) return armWatchdog(b, run, b.now);
+  // Silent since the last word the watchdog saw: the send, its turn's start, or what it said.
+  const lastActivity = Math.max(
+    run.lastActivityAt ?? 0,
+    run.startedAt ?? 0,
+    wake.dueAt - WATCHDOG_SILENCE_MS,
+  );
   if (b.now - lastActivity >= WATCHDOG_SILENCE_MS) {
     b.emit({ _tag: "RunUnresponsive", runId: run.id, silentSince: lastActivity });
     return;

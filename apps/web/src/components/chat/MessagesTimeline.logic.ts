@@ -3423,8 +3423,6 @@ export function deriveMessagesTimelineRows(input: {
   boardAsks?: ReadonlyArray<BoardAskPlace>;
   /** HQ reports the Mate's work in this conversation that no Draft holds yet (`chatDraftlessWork`). */
   draftlessWork?: boolean;
-  /** The Drafts whose copy this conversation holds, as HQ reports it (`conversationDrafts`). */
-  heldDrafts?: ReadonlyArray<TurnDraft>;
   /** A builder's own pieces in its own conversation, each by when the person's message opened it. */
   builderPieces?: ReadonlyArray<{ readonly id: string; readonly createdAt: string }>;
   /** The pieces a builder was handed, in its own conversation, each by its task's id. */
@@ -3509,17 +3507,11 @@ export function deriveMessagesTimelineRows(input: {
     input.builderPieces ?? [],
     input.handedPieces ?? [],
   );
-  const placement = conversationWorkPlacement(
-    structure.turns,
-    (turn) => {
-      const card = input.runCards[turn.turnId ?? ""];
-      const effort = card === undefined ? NO_EFFORT : engineCardEffort(card.runs);
-      return effort.some(({ kind }) => kind === "edit");
-    },
-    (turn) => input.runCards[turn.turnId ?? ""]?.atWork === true,
-    drafts.ended,
-    input.heldDrafts ?? [],
-  );
+  const placement = conversationWorkPlacement(structure.turns, (turn) => {
+    const card = input.runCards[turn.turnId ?? ""];
+    const effort = card === undefined ? NO_EFFORT : engineCardEffort(card.runs);
+    return effort.some(({ kind }) => kind === "edit");
+  });
   const came = turnsThatCame(entries, input.latestTurn ?? null);
   // Which tasks are the commands they track: a command's words, and no row of their own.
   const tracked = {

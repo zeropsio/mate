@@ -172,13 +172,7 @@ it("MN532: A turn draws the work cards placed at it, never every change it left:
   });
   const [turn, later] = turns;
   assert(turn !== undefined && later !== undefined);
-  const { cards } = conversationWorkPlacement(
-    turns,
-    () => false,
-    () => false,
-    new Set(),
-    [],
-  );
+  const { cards } = conversationWorkPlacement(turns, () => false);
   const drawn = (at: typeof turn, after: ReadonlyArray<typeof turn>) => {
     const outcome = deriveOutcome({ turn: at, landed: [], later: after, cards: cards.get(at.key) });
     return outcome === null
@@ -191,11 +185,11 @@ it("MN532: A turn draws the work cards placed at it, never every change it left:
   });
 });
 
-// witness: apps/web/src/components/chat/conversation.logic.ts | const named = atWork(turn) ? draftsAtWork({ subject, named: open }) : subject; → const named = subject;
-it("MN-HEADATWORK: A turn its Mate is at work on names on its head the Drafts it is at work on, as their cards say their Mate is changing them: what it names, or where it names none yet every Draft the conversation named or whose copy it holds that has not ended, and once it is no longer at work only what it names; breaks: the Mate reworks a Draft after the person's feedback and its working head says nothing of which Draft, a turn that starts something new claims the Drafts already merged, a Draft its project setup opened is missing from the head while its card says the Mate is changing it, or an ended turn's head names every Draft", () => {
+// witness: apps/web/src/components/chat/conversation.logic.ts | if (subject.length > 0) drafts.set(turn.key, subject); → drafts.set(turn.key, subjects.flat());
+it("MN-HEADKNOWN: A turn names on its head only the Drafts it is known to name, at work or ended: the one its message aimed at and those it left; a turn that names none shows none, never the conversation's other open Drafts; breaks: a Mate starting something new reads as working on a Draft it never touched", () => {
   const opened = TurnId.make("opens-two");
   const rework = TurnId.make("reworks");
-  const entries = (reworkEntries: ReadonlyArray<TimelineEntry>) =>
+  const turnsOf = (reworkEntries: ReadonlyArray<TimelineEntry>) =>
     deriveConversationStructure({
       runCards: {},
       timelineEntries: [
@@ -208,38 +202,16 @@ it("MN-HEADATWORK: A turn its Mate is at work on names on its head the Drafts it
       isWorking: false,
       activeTurnStartedAt: null,
     }).turns;
-  const named = (
-    turns: ReturnType<typeof entries>,
-    atWork: boolean,
-    ended: ReadonlyArray<number> = [],
-    held: ReadonlyArray<number> = [],
-  ) => {
-    const { drafts } = conversationWorkPlacement(
-      turns,
-      () => false,
-      (turn) => atWork && turn.key === turns.at(-1)?.key,
-      new Set(ended),
-      held.map((number) => ({ number })),
-    );
+  const named = (turns: ReturnType<typeof turnsOf>) => {
+    const { drafts } = conversationWorkPlacement(turns, () => false);
     return turns.map((turn) => drafts.get(turn.key)?.map((draft) => draft.number) ?? []);
   };
-  const unknown = entries([reading(rework)]);
-  const known = entries([reading(rework), handover(rework, "describe-change", 6)]);
   expect({
-    atWorkUnknown: named(unknown, true),
-    atWorkMerged: named(unknown, true, [5]),
-    atWorkHolds: named(unknown, true, [5, 6], [7]),
-    atWorkKnown: named(known, true, [], [7]),
-    ended: named(unknown, false),
+    unknown: named(turnsOf([reading(rework)])),
+    known: named(turnsOf([reading(rework), handover(rework, "describe-change", 6)])),
   }).toEqual({
-    atWorkUnknown: [
-      [5, 6],
-      [5, 6],
-    ],
-    atWorkMerged: [[5, 6], [6]],
-    atWorkHolds: [[5, 6], [7]],
-    atWorkKnown: [[5, 6], [6]],
-    ended: [[5, 6], []],
+    unknown: [[5, 6], []],
+    known: [[5, 6], [6]],
   });
 });
 

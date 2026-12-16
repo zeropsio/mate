@@ -151,7 +151,7 @@ it("ED47: A restart puts a message whose send never started back at the head, to
   expect(scene.effects).toMatchObject([{ kind: "session.open" }]);
 });
 
-// witness: apps/server/src/engine/domain/decide.restart.ts | ? resentText(toldOf(run)) → ? continueText(run)
+// witness: apps/server/src/engine/domain/decide.restart.ts | ? resentText(toldOf(run), "a server restart") → ? continueText(run)
 it("ED48: A message whose send a restart cut mid-flight goes again in its own words, marked", () => {
   const scene = play([
     ...running,
@@ -167,7 +167,7 @@ it("ED48: A message whose send a restart cut mid-flight goes again in its own wo
   });
 });
 
-// witness: apps/server/src/engine/domain/decide.effects.ts | if (run.sendAttempts >= 2 || run.stopAsked !== null || run.state !== "sending") return false; → if (run.sendAttempts >= 1 || run.stopAsked !== null || run.state !== "sending") return false;
+// witness: apps/server/src/engine/domain/decide.effects.ts | if (run.sendAttempts >= 2 && run.stopAsked === null) return false; → if (run.sendAttempts >= 1 && run.stopAsked === null) return false;
 it("ED49: A message the session could not take goes again once, on a new session, and ends its run failed, the message refused, when it could not go twice", () => {
   const undelivered = (n = 1) =>
     settled(
@@ -201,13 +201,35 @@ it("ED49: A message the session could not take goes again once, on a new session
   expect(delivery(failed.log)).toBe("refused");
 });
 
+// witness: apps/server/src/engine/domain/decide.effects.ts | if (run.sendAttempts >= 2 && run.stopAsked === null) return false; → if (run.sendAttempts >= 2) return false;
+it("ED-STOPPEDTWICE: A message the person stopped while it went again ends stopped when its second send is not taken either, never failed with a try again; breaks: Bo stops a message the session could not take, the new session cannot take it either, and it offers Try again for what he stopped", () => {
+  const undelivered = (n: number) =>
+    settled(
+      r(1),
+      "provider.send",
+      { kind: "failed", reason: "no live session", undelivered: true },
+      n,
+    );
+  const { state, log } = play([
+    send("go"),
+    prepared(1),
+    opened(1),
+    undelivered(1),
+    opened(1, { session: "s2", n: 2 }),
+    stop(),
+    undelivered(2),
+  ]);
+  expect(state.runs[r(1)]?.end).toMatchObject({ kind: "stopped" });
+  expect(delivery(log)).toBe("refused");
+});
+
 // witness: apps/server/src/engine/domain/decide.runs.ts | if (run.personBody?.delivery.state === "queued") { → if (run.personBody?.delivery.state === "queued" && end.kind !== "usage-limit") {
 it("ED50: A person's message never reads queued once its run has ended: a failed send, a restart, an exited session, a usage limit and a turn never seen to start each settle its delivery", () => {
   const endings = [
     settled(r(1), "provider.send", { kind: "failed", reason: "socket closed" }),
     recovered([effectId(r(1), "provider.send", 1)]),
     signal({ kind: "session-exited", reason: "exit 137" }),
-    signal({ kind: "usage-limit", resetsAt: T0 + 60_000 }),
+    signal({ kind: "usage-limit", turn: T(1), resetsAt: T0 + 60_000 }),
     turnEnded,
   ];
   for (const last of endings) {

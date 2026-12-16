@@ -1549,6 +1549,18 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
       }).pipe(Effect.uninterruptible);
 
     return yield* Effect.gen(function* () {
+      // A reply agy started by itself that waits on the person's approval goes on once they answer:
+      // the message waits for that answer rather than end the reply under it. A question its
+      // `ask_question` call asks is answered by this message's text.
+      if (context.selfTurn) {
+        const answers: Array<Effect.Effect<unknown>> = [
+          ...[...context.approvals.values()].map((pending) => Deferred.await(pending.response)),
+          ...[...context.questions.values()].flatMap((pending) =>
+            pending._tag === "permission" ? [Deferred.await(pending.response)] : [],
+          ),
+        ];
+        yield* Effect.all(answers, { discard: true });
+      }
       // A message ends the reply agy started by itself; what it already said lands in that turn.
       if (context.selfTurn) yield* endSelfTurn(context, context.selfTurn, "completed");
       const launch = yield* context.promptLock.withPermit(

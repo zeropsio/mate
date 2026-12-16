@@ -144,15 +144,13 @@ const brief = (taskId: string): Command => ({
     },
   },
 });
-/** The agent started a turn of its own after `run` ended, reporting on its work. */
-const ownTurn = (run: number): Command =>
-  signal({
-    kind: "turn-started",
-    turn: "own" as TurnHandle,
-    origin: "self",
-    providerTurnId: "own-1",
-    reportsOn: r(run),
-  });
+/** The agent started a turn of its own after the run before it ended. */
+const ownTurn: Command = signal({
+  kind: "turn-started",
+  turn: "own" as TurnHandle,
+  origin: "self",
+  providerTurnId: "own-1",
+});
 
 // witness: apps/server/src/engine/domain/decide.lease.ts | const taskId = command.task === undefined ? (run?.taskId ?? null) : command.task; → const taskId = command.task === undefined ? null : command.task;
 it("ED154: Every lease the conversation's agent acquires binds the conversation beside the ones it holds, each with the task whose run acquired it — the taken brief of the run under way, or of the run the agent's own turn carries on — and none while no taken task's run is under way; a lease bound already binds nothing again; breaks: a lease the agent acquires for a second task is ignored and that task's change is never linked to it", () => {
@@ -164,7 +162,7 @@ it("ED154: Every lease the conversation's agent acquires binds the conversation 
     sent(1),
     bind(webpool4),
     ended(1),
-    ownTurn(1),
+    ownTurn,
     bind(webpool5),
     signal({
       kind: "turn-ended",
@@ -320,4 +318,124 @@ it("ED180: A newly acquired holding that arrives after archive gets a release re
   const sibling = playFrom(newDraft, { _tag: "BindLease", lease: webpool5, task: null });
   expect(sibling.state.leases.map(({ lease }) => lease.alias)).toEqual(["webpool-3", "webpool-4"]);
   expect(releaseOf(sibling)).toEqual([]);
+});
+
+// witness: apps/server/src/engine/domain/decide.lease.ts | (run.filed?.some((f) => f.providerTurnId === providerTurnId) ?? false), → false,
+it("ED-LEASEFILED: A lease acquired in a turn the agent opened itself as another message was on its way binds the task of the run that turn was filed under, the run whose finished work it took up; breaks: the Draft the agent opens in that turn is linked to no task", () => {
+  const selfTurning: Command = {
+    _tag: "EffectSettled",
+    effectId: effectId(r(1), "session.open", 1),
+    outcome: {
+      kind: "ok",
+      value: {
+        sessionId: "s1",
+        driver: "claude",
+        model: null,
+        nativeRef: "native-1",
+        capabilities: { steer: false, selfTurns: true },
+      },
+    },
+  };
+  const job = (status: "running" | "completed"): Command =>
+    signal({
+      kind: "work-upserted",
+      work: "checks",
+      origin: turn(1),
+      workKind: "shell",
+      status,
+      title: "checks",
+      ...(status === "completed" ? { betweenTurns: true as const } : {}),
+    });
+  const { state } = play([
+    brief("task-7"),
+    prepared(1),
+    selfTurning,
+    sent(1),
+    job("running"),
+    ended(1),
+    job("completed"),
+    send("next"),
+    prepared(2),
+    signal({
+      kind: "turn-started",
+      turn: "x1" as TurnHandle,
+      origin: "self",
+      providerTurnId: "x1",
+    }),
+    signal({ kind: "turn-started", turn: turn(2), origin: "engine", providerTurnId: "t2" }),
+    { _tag: "BindLease", lease: webpool4, providerTurnId: "x1" },
+  ]);
+  expect(state.leases).toEqual([{ lease: webpool4, taskId: "task-7" }]);
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | : { ...run, filed: run.filed.filter((filed) => filed.turn !== event.turn) }, → : run,
+it("ED-LEASELIVE: A turn filed under an ended run that then took a later message is that message's run's alone: a lease acquired in it binds the message's task, while it runs and once both runs have ended, though the run it was filed under came after; breaks: the Draft opened for one task is linked to the task whose finished work the turn had taken up", () => {
+  const selfTurning: Command = {
+    _tag: "EffectSettled",
+    effectId: effectId(r(1), "session.open", 1),
+    outcome: {
+      kind: "ok",
+      value: {
+        sessionId: "s1",
+        driver: "claude",
+        model: null,
+        nativeRef: "native-1",
+        capabilities: { steer: false, selfTurns: true },
+      },
+    },
+  };
+  const shell = (work: string, origin: TurnHandle, status: "running" | "completed"): Command =>
+    signal({
+      kind: "work-upserted",
+      work,
+      origin,
+      workKind: "shell",
+      status,
+      title: work,
+      ...(status === "completed" ? { betweenTurns: true as const } : {}),
+    });
+  const own = (id: string): Command =>
+    signal({ kind: "turn-started", turn: id as TurnHandle, origin: "self", providerTurnId: id });
+  const s3 = "s3" as TurnHandle;
+  const scene = play([
+    brief("task-7"),
+    prepared(1),
+    selfTurning,
+    sent(1),
+    shell("checks", turn(1), "running"),
+    ended(1),
+    // Task 9's run is being admitted when task 7's checks finish: the agent's own turn on them
+    // runs first, as run 3, and starts a build.
+    brief("task-9"),
+    shell("checks", turn(1), "completed"),
+    own("s3"),
+    shell("build", s3, "running"),
+    signal({ kind: "turn-ended", turn: s3, outcome: { kind: "completed" }, source: "agent" }),
+    // The build finishes while task 9's run is admitted again; its message goes on its way, the
+    // agent's own turn on the build is filed under run 3, and the message goes into that turn.
+    shell("build", s3, "completed"),
+    prepared(2),
+    own("x1"),
+    {
+      _tag: "EffectSettled",
+      effectId: effectId(r(2), "provider.send", 1),
+      outcome: { kind: "ok", value: { turn: "x1", providerTurnId: "x1" } },
+    },
+  ]);
+  const { state } = scene;
+  expect(state.runs[r(3)]).toMatchObject({ end: { kind: "completed" } });
+  expect(state.runs[r(2)]).toMatchObject({ state: "running", providerTurnId: "x1" });
+  const bind: Command = { _tag: "BindLease", lease: webpool4, providerTurnId: "x1" };
+  expect(playFrom(scene, bind).state.leases).toEqual([{ lease: webpool4, taskId: "task-9" }]);
+  const over = playFrom(
+    scene,
+    signal({
+      kind: "turn-ended",
+      turn: "x1" as TurnHandle,
+      outcome: { kind: "completed" },
+      source: "agent",
+    }),
+  );
+  expect(over.state.runs[r(2)]).toMatchObject({ end: { kind: "completed" } });
+  expect(playFrom(over, bind).state.leases).toEqual([{ lease: webpool4, taskId: "task-9" }]);
 });

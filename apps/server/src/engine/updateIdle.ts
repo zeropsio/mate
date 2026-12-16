@@ -14,7 +14,7 @@ type IdleRequest = Pick<OpenRequest, "runId" | "dismissible" | "kind" | "asked" 
 /** Ready sessions and durable armed wakes are safe; accepted work and unsettled writes are not. */
 type IdleState = Pick<
   ConversationState,
-  "activeRunId" | "queue" | "closing" | "pausedUntil" | "wakes"
+  "activeRunId" | "queue" | "closing" | "pausedUntil" | "wakes" | "reportsDue"
 > & {
   readonly runs: Readonly<Record<string, IdleRun>>;
   readonly requests: Readonly<Record<string, IdleRequest>>;
@@ -95,6 +95,11 @@ export const engineStateBlockers = (state: IdleState): ReadonlyArray<string> => 
   if (held || Object.keys(state.answering).length > 0) blockers.push("open request");
   if (Object.keys(state.effects).length > 0) blockers.push("unsettled effect");
   if (state.closing !== null) blockers.push("session closing");
+  // The engine waits for the agent's own turn on what it finished: a restart would lose it.
+  const awaited = Object.values(state.wakes).some((wake) => wake.kind === "agent-turn-due");
+  if (state.reportsDue.length > 0 && awaited) {
+    blockers.push("finished background work its agent has not taken up");
+  }
   return blockers;
 };
 

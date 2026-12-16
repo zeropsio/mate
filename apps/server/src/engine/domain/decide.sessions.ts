@@ -40,8 +40,8 @@ export const armIdle = (b: StepBuilder): void => {
 
 /**
  * How long the engine expects the agent's own turn on what it finished, once no run is on: Claude
- * opens it within seconds (Milo's stress run 4: 1.6–3.3 s). One that never comes is started by the
- * engine on the agent's behalf (`decide.wakes`). The update's drain waits the same (`toCore`).
+ * opens it within seconds (Milo's stress run 4: 1.6–3.3 s). One that never comes, or one turn that
+ * took several results, holds nothing longer. The update's drain waits for it too.
  */
 export const AGENT_TURN_DUE_MS = 30_000;
 
@@ -51,8 +51,7 @@ export const turnDueWakeId = (b: StepBuilder) =>
 /**
  * The Mate's finished work waits for the turn its agent opens to take the result
  * (`reportsDue`): with no run on, the conversation goes on until that turn opens, within
- * `AGENT_TURN_DUE_MS` of now, or until the engine opens it then. A run on, or one waiting to go,
- * is the conversation going on.
+ * `AGENT_TURN_DUE_MS` of now. A run on, or one waiting to go, is the conversation going on.
  */
 export const expectAgentTurn = (b: StepBuilder): void => {
   if (b.state.reportsDue.length === 0) return;
@@ -124,7 +123,8 @@ export const endStaleTools = (b: StepBuilder): void => {
 /**
  * Whether a close would cut the agent off from work it still owes: background work alive, or
  * finished results its agent has not yet taken up in a turn of its own (`reportsDue`, which a close
- * clears). The pump's drain holds for the same two (`SessionHost.updateBlockers`).
+ * clears). The update's drain holds for the same two: live work (`SessionHost.updateBlockers`)
+ * and results it waits a turn for (`engineStateBlockers`).
  */
 export const agentOwes = (state: ConversationState): boolean =>
   workLives(state) || state.reportsDue.length > 0;
@@ -177,6 +177,20 @@ export const sessionClosed = (
   sessionId: SessionId,
   reason: SessionCloseReason,
 ): void => {
+  // An ask that outlives its run (a helper's, or one from a turn filed beside another run's)
+  // lives as long as the session it asked in: nothing can take its answer after. A close the
+  // bridge saw expired it already; a restart's, with no bridge left, expires it here.
+  if (b.state.session?.id === sessionId) {
+    for (const request of Object.values(b.state.requests)) {
+      if (request.byHelper !== true) continue;
+      b.emit({
+        _tag: "RequestClosed",
+        runId: request.runId,
+        requestId: request.id,
+        state: "expired",
+      });
+    }
+  }
   b.emit({ _tag: "SessionClosed", sessionId, reason });
   // Its agent is gone: the turn it would have opened on its finished work never comes.
   if (b.state.wakes[turnDueWakeId(b)] !== undefined) {

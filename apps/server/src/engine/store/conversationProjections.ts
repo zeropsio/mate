@@ -67,7 +67,6 @@ const projectWith = (
       );
     case "RunAdmitted":
     case "RunSending":
-    case "RunStarted":
     case "RunWaiting":
     case "RunResumed":
     case "RunStopAsked":
@@ -78,8 +77,25 @@ const projectWith = (
     case "RunUnresponsive":
     case "RunResponsive":
       return upsertRun(sql, state, event.runId, event.seq);
+    case "RunStarted":
+      // A turn a run started in is that run's alone: the run it was filed under gives it up.
+      return Effect.andThen(
+        event.providerTurnId === null
+          ? Effect.void
+          : sql`DELETE FROM engine_filed_turn WHERE provider_turn_id = ${event.providerTurnId}`,
+        upsertRun(sql, state, event.runId, event.seq),
+      );
     case "TaskTakeReleased":
       return releaseTaskTake(sql, event);
+    case "TurnFiled":
+      // Each item's row names its run; the driver's id for the turn finds the run it is filed under.
+      return event.providerTurnId === null
+        ? Effect.void
+        : sql`
+        INSERT INTO engine_filed_turn (provider_turn_id, run_id)
+        VALUES (${event.providerTurnId}, ${event.runId})
+        ON CONFLICT (provider_turn_id) DO UPDATE SET run_id = excluded.run_id
+      `.pipe(Effect.asVoid);
     case "TaskTakeHeld":
       // Reserved before the step was committed, in this same transaction.
       return Effect.void;
@@ -206,6 +222,7 @@ const projectWith = (
     case "UsagePauseLifted":
     case "QueueHeld":
     case "ReportsTaken":
+    case "ReportDue":
     case "ConversationArchived":
     case "ConversationUnarchived":
     case "MateAnswerHeard":

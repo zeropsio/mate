@@ -8,9 +8,11 @@ import {
   itemId as deriveItemId,
   requestId as deriveRequestId,
   wakeId as deriveWakeId,
+  type ItemActor,
   type ItemBody,
   type RunEnd,
   type RunEndDetail,
+  type RunId,
   type SessionId,
   type TurnHandle,
   isCardAsk,
@@ -48,7 +50,7 @@ import {
   markStarted,
 } from "./decide.runs.ts";
 import { agentSchedule } from "./decide.wakes.ts";
-import { resetTime, limited } from "./decide.usage.ts";
+import { resetTime, limited, limitBeside } from "./decide.usage.ts";
 import {
   sameOriginAddress,
   settleOrigins,
@@ -60,7 +62,9 @@ import {
 import { resumeIfAnswered } from "./decide.questions.ts";
 import { sendsAgain } from "./decide.effects.ts";
 import {
+  fileTurn,
   selfJoins,
+  filedBeside,
   steerOpened,
   waitingMessage,
   joinOwnTurn,
@@ -100,9 +104,12 @@ export const signals = (
   noteLostWork(b);
 };
 
-/** A boundary from a live run: one while it is still sending means its turn started. */
-const awaken = (b: StepBuilder, run: RunRecord): RunRecord => {
-  if (run.state === "sending") markStarted(b, run, null);
+/**
+ * A boundary from a live run: one while it is still sending means its turn started, unless it came
+ * from a turn filed under the run beside its own.
+ */
+const awaken = (b: StepBuilder, run: RunRecord, turn: TurnHandle | undefined): RunRecord => {
+  if (run.state === "sending" && !filedBeside(run, turn)) markStarted(b, run, null);
   const live = b.run(run.id);
   if (live.unresponsiveSince !== null) markResponsive(b, live);
   return b.run(run.id);
@@ -115,6 +122,26 @@ const routed = (b: StepBuilder, turn: TurnHandle | undefined): RunRecord | undef
     return active !== undefined && isLive(active) ? active : undefined;
   }
   return runOfTurn(b.state, turn);
+};
+
+/**
+ * The Mate's own work that finished between its agent's turns (a helper's reports to its helper)
+ * waits for a turn the agent opens itself, on an agent that opens its own; one that finished in a
+ * turn was folded into it, as is one that finished while a message was on its way: the driver
+ * hands it to the turn that message runs in.
+ */
+const reportIfDue = (
+  b: StepBuilder,
+  runId: RunId | null,
+  by: ItemActor,
+  status: string,
+  signal: Extract<ProviderSignal, { kind: "work-upserted" }>,
+): void => {
+  if (signal.betweenTurns !== true || runId === null || by.kind !== "mate") return;
+  if (status !== "completed" && status !== "failed") return;
+  if (b.state.session?.capabilities.selfTurns !== true) return;
+  if (activeRun(b.state)?.state === "sending") return;
+  b.emit({ _tag: "ReportDue", runId });
 };
 
 const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal): void => {
@@ -130,13 +157,18 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       const steered = steerOpened(b, signal.turn);
       if (signal.origin !== "self" && steered === undefined) return;
       const active = activeRun(b.state);
+      if (active?.state === "sending") {
+        return fileTurn(b, active, signal.turn, signal.providerTurnId, steered);
+      }
+      // No turn of its own while a run is running or waiting: Claude and Antigravity open one only
+      // when no turn of theirs is open, and the end of that turn ended the run first.
       if (active !== undefined && active.state !== "admitted") return;
       // A person's message waiting for its turn goes into this one, never after it.
       const waiting = steered === undefined ? waitingMessage(b) : undefined;
       if (waiting !== undefined) {
         return joinOwnTurn(b, waiting, signal.turn, signal.providerTurnId);
       }
-      const joined = selfJoins(b, signal.reportsOn ?? steered ?? null);
+      const joined = selfJoins(b, steered);
       // Nobody to act for (no run before it): the turn is not the engine's to record as a run.
       if (joined === undefined) return;
       // A run still being prepared has sent nothing: it goes back to the head of the queue and
@@ -153,14 +185,14 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
           });
         }
       }
-      return selfStarted(b, signal.turn, signal.providerTurnId, joined, signal.wokenBy);
+      return selfStarted(b, signal.turn, signal.providerTurnId, joined, signal.wokenBy, steered);
     }
     case "activity": {
       const run = routed(b, signal.turn);
       if (run === undefined || !isLive(run)) return;
       const quiet = b.now - (run.lastActivityAt ?? 0) >= WATCHDOG_SILENCE_MS / 2;
       if (run.unresponsiveSince !== null || quiet) {
-        if (run.state === "sending") markStarted(b, run, null);
+        if (run.state === "sending" && !filedBeside(run, signal.turn)) markStarted(b, run, null);
         markResponsive(b, b.run(run.id));
       }
       return;
@@ -194,7 +226,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         return;
       }
       if (signal.kind === "item-updated" && (open === undefined || !isLive(owner))) return;
-      const run = isLive(owner) ? awaken(b, owner) : owner;
+      const run = isLive(owner) ? awaken(b, owner, signal.turn) : owner;
       let id = open?.id;
       if (id === undefined) {
         const by = (signal.kind === "item-updated" ? undefined : signal.by) ?? { kind: "mate" };
@@ -246,7 +278,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       if (signal.ask.kind === "secret" && secretAskOpen(b.state, signal.ask)) return;
       const owner = routed(b, signal.turn);
       if (owner === undefined) return;
-      const run = isLive(owner) ? awaken(b, owner) : owner;
+      const run = isLive(owner) ? awaken(b, owner, signal.turn) : owner;
       const id = deriveRequestId(run.id, run.nextRequestOrdinal);
       // An origin asked again for the same repository is the one question: the earlier ask
       // needs the person no more.
@@ -263,8 +295,15 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       const byMessage =
         (signal.ask.kind === "question" && signal.ask.dismissible) || isCardAsk(signal.ask.kind);
       // A helper's ask outlives the turn that started its helper: the driver waits on it while
-      // the session that asked lives (Milo's final engine run, seg E: helpers hung unasked).
-      const byHelper = signal.byHelper === true && !byMessage && b.state.session?.id === sessionId;
+      // the session that asked lives (Milo's final engine run, seg E: helpers hung unasked). So
+      // does an ask from the agent's own turn filed beside another run's: its run may have ended
+      // while the turn, and the driver's wait on the answer, go on.
+      const byHelper =
+        (signal.byHelper === true || filedBeside(run, signal.turn)) &&
+        !byMessage &&
+        b.state.session?.id === sessionId;
+      // The turn the ask parks: its own call waits on the answer (a helper's waits on its own).
+      const parks = byMessage || signal.byHelper === true ? null : (signal.turn ?? run.turn);
       b.emit({
         _tag: "RequestOpened",
         runId: run.id,
@@ -274,6 +313,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         answerable: (live || byMessage || byHelper) && (signal.answerable ?? true),
         principal: run.principal,
         ...(byHelper ? { byHelper: true as const } : {}),
+        ...(parks === null ? {} : { parks }),
       });
       // The agent's message that asked it: the request takes its place in the record.
       const asker =
@@ -294,7 +334,8 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         b.emit({ _tag: "RequestClosed", runId: run.id, requestId: id, state: "lapsed" });
         return;
       }
-      if (b.run(run.id).state !== "waiting") markWaiting(b, b.run(run.id), id);
+      // A run still sending (the ask came from a turn filed beside its own) waits on nothing yet.
+      if (b.run(run.id).state === "running") markWaiting(b, b.run(run.id), id);
       return;
     }
     case "request-closed": {
@@ -352,6 +393,8 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
     case "turn-ended": {
       const run = runOfTurn(b.state, signal.turn);
       if (run === undefined || !isLive(run)) return;
+      // A turn filed under a run beside its own is not the run's: the run ends with its own.
+      if (filedBeside(run, signal.turn)) return;
       if (signal.outcome.kind === "undelivered" && sendsAgain(b, run, signal.outcome.words)) return;
       // A turn that ends before it was seen to start still started: the message reached the agent.
       if (run.state === "sending") markStarted(b, run, null, signal.turn);
@@ -379,7 +422,6 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         b.emit({ _tag: "RunRequeued", runId: compact, reason: "compact before the next ask" });
       }
       admitNext(b);
-      expectAgentTurn(b);
       return;
     }
     case "work-upserted": {
@@ -422,6 +464,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
             itemId: open.id,
             body: { ...body, endedAt: b.now },
           });
+          reportIfDue(b, open.runId, open.by, body.status, signal);
           expectAgentTurn(b);
           // The bridge's word that the work's session is closing: asked, for the reason asked;
           // else it died.
@@ -469,6 +512,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
           itemId: id,
           body: { ...body, endedAt: b.now },
         });
+        reportIfDue(b, owner.id, by, body.status, signal);
         expectAgentTurn(b);
       }
       return;
@@ -503,6 +547,11 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
     }
     case "usage-limit": {
       const run = routed(b, signal.turn);
+      // A limit met between turns says nothing of a message still on its way: its turn says.
+      if (signal.turn === undefined && run?.state === "sending") return;
+      if (run !== undefined && filedBeside(run, signal.turn)) {
+        return limitBeside(b, signal.parks === true);
+      }
       if (run !== undefined && isLive(run)) {
         endRun(
           b,

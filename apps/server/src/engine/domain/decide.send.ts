@@ -263,6 +263,14 @@ export const stop = (b: StepBuilder, target: RunId | undefined, expect?: RunId):
     admitNext(b);
     return;
   }
+  // A message the watchdog found stuck on its way has no turn an interrupt could reach: the Stop
+  // closes its session, which ends the run as stopped.
+  const session = b.state.session;
+  if (run.state === "sending" && run.unresponsiveSince !== null && session?.id === run.sessionId) {
+    b.emit({ _tag: "RunStopAsked", runId: run.id, by: b.envelope.principal, effectId: null });
+    if (b.state.closing === null) closeSession(b, "stop");
+    return;
+  }
   const effect = b.effect("provider.interrupt", run.id, 1, run.id, {
     runId: run.id,
     sessionId: run.sessionId,
@@ -273,7 +281,6 @@ export const stop = (b: StepBuilder, target: RunId | undefined, expect?: RunId):
   // One Stop stops what the turn started too: its helpers and shells live in its session, which
   // closes with the Stop — beside the interrupt, never behind it — unless the driver's own Stop
   // closes it (Claude: a close racing its interrupt could kill a first turn it never saved).
-  const session = b.state.session;
   if (
     workLives(b.state) &&
     session !== null &&

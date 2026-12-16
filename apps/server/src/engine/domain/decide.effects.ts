@@ -25,6 +25,7 @@ import {
   markWaiting,
   markStarted,
   recordLoose,
+  sendAgain,
 } from "./decide.runs.ts";
 import { leaseReleaseSettled, leaseTaskSettled } from "./decide.lease.ts";
 
@@ -290,14 +291,16 @@ const helperAnswerSettled = (
 /**
  * A message the session could not take never reached the agent (its session died under it): the
  * session is gone, and the run goes back to the head of the queue to be sent once more on a new
- * one. False when it already went twice, or a Stop is asked: then it ends.
+ * one (or ends stopped, when a Stop is asked). False when it already went twice: then it ends.
  */
 export const sendsAgain = (b: StepBuilder, run: RunRecord, reason: string): boolean => {
-  if (run.sendAttempts >= 2 || run.stopAsked !== null || run.state !== "sending") return false;
+  if (run.state !== "sending") return false;
+  // The person's Stop comes before the cap: a message they stopped ends stopped, never failed.
+  if (run.sendAttempts >= 2 && run.stopAsked === null) return false;
   if (b.state.session !== null && b.state.session.id === run.sessionId) {
     sessionClosed(b, b.state.session.id, "exited");
   }
-  b.emit({ _tag: "RunRequeued", runId: run.id, reason: `undelivered: ${reason}` });
+  sendAgain(b, b.run(run.id), { reason: `undelivered: ${reason}` });
   admitNext(b);
   return true;
 };

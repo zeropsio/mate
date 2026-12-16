@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 import { SessionId, type TurnHandle } from "@t3tools/contracts";
 
 import type { ItemKey } from "../bridge/spi3.ts";
-import { translate } from "../bridge/translate.ts";
+import { makeTranslator, translate } from "../bridge/translate.ts";
 import { hostEvent, hostThread } from "../testing/pump/hostHarness.ts";
 import { makeToCore } from "./toCore.ts";
 
@@ -92,7 +92,7 @@ it("PU9: An MCP tool call's record carries no words from its driver's title, whi
 // witness: apps/server/src/engine/pump/toCore.ts | const woken = endedBetween.splice(0); → const woken: string[] = [];
 it("PU-WOKEN-BY: A turn the agent opens itself names the agent's own work that ended since the last turn closed, in the order it ended, once; work that ended while a turn ran, a helper's own work, and what a turn the engine sent took in are never named; breaks: a woken run cannot say what woke it, or names a task the run before it took in", () => {
   const session = SessionId.make("s1");
-  const core = makeToCore({ selfTurns: true });
+  const core = makeToCore();
   let seq = 0;
   const step = (signal: object) => core.step({ session, seq: ++seq, ...signal } as never, 0);
   const work = (key: string, status: "running" | "completed", extra: object = {}) =>
@@ -159,4 +159,158 @@ it("PU-WITHDRAWN: A text its agent withdrew closes in the record with no words a
     { key: "r1.i2", body: { kind: "note", text: "The whole reply.", streaming: false } },
     { key: "r1.i1", body: { kind: "note", text: "", streaming: false }, detail: "" },
   ]);
+});
+
+// witness: apps/server/src/engine/bridge/translate.ts | const into = bound.phase === "ended" ? owner.open : bound; → const into = bound;
+it("PU-TAKENLATE: A message the driver took into a turn that ended before the driver said so runs as the next turn the driver opens, its own start or not, and ends with it; breaks: the message's run is bound to a turn already over, never ends, and the turn that answers it is the agent's own with no run", () => {
+  const session = SessionId.make("s1");
+  const first = "r1" as TurnHandle;
+  const message = "r2" as TurnHandle;
+  const turnEvent = (type: string, turnId: string, fields: object = {}) =>
+    ({ kind: "event", event: hostEvent(type, { turnId, ...fields }) }) as const;
+  const signals = translate({ driver: "claudeAgent", threadId: hostThread }, [
+    { kind: "start", session, from: "fresh" },
+    { kind: "started" },
+    { kind: "send", turn: first, mode: "new" },
+    { kind: "sent", turn: first, nativeTurn: "T1" },
+    { kind: "send", turn: message, mode: "steer" },
+    turnEvent("turn.completed", "T1", { payload: { state: "completed" } }),
+    { kind: "sent", turn: message, nativeTurn: "T1" },
+    turnEvent("turn.started", "T2", {
+      raw: { source: "claude.sdk.message", method: "claude/synthetic-turn-start", payload: {} },
+    }),
+    turnEvent("turn.completed", "T2", { payload: { state: "completed" } }),
+  ]);
+  const told = signals.flatMap((signal) =>
+    signal.type === "turn.opened"
+      ? [`opened ${signal.turn} ${signal.origin}`]
+      : signal.type === "turn.ended"
+        ? [`ended ${signal.turn}`]
+        : signal.type === "send.accepted"
+          ? [`accepted ${signal.turn} ${signal.as}`]
+          : [],
+  );
+  expect(told).toEqual([
+    "opened r1 engine",
+    "accepted r1 opened",
+    "ended r1",
+    "opened r2 engine",
+    "accepted r2 opened",
+    "ended r2",
+  ]);
+});
+
+// witness: apps/server/src/engine/bridge/translate.ts | : (owner.pending.find((each) => each.takenLate !== true) ?? late); → : owner.pending[0];
+it("PU-LATECLAIMS: A message taken late claims only a turn no other pending message could be: Claude's own start, which no message opens, or a turn with nothing else waiting; a message whose turn starts before the driver's word on it keeps its turn; breaks: on OpenCode the next person's message runs as the one taken late, which ends with that person's answer", () => {
+  const session = SessionId.make("s1");
+  const turnEvent = (type: string, turnId: string, fields: object = {}) =>
+    ({ kind: "event", event: hostEvent(type, { turnId, ...fields }) }) as const;
+  const synthetic = {
+    raw: { source: "claude.sdk.message", method: "claude/synthetic-turn-start", payload: {} },
+  };
+  const done = { payload: { state: "completed" } };
+  const rows = [
+    {
+      driver: "claudeAgent",
+      // Claude runs the late message in a turn of its own start; the next message joins it.
+      after: [
+        turnEvent("turn.started", "T2", synthetic),
+        { kind: "sent", turn: "n", nativeTurn: "T2" },
+        turnEvent("turn.completed", "T2", done),
+      ],
+      told: ["opened m engine", "accepted m opened", "accepted n steered", "ended m"],
+    },
+    {
+      driver: "opencode",
+      // The next message's turn starts before its word; the late one runs in the turn after.
+      after: [
+        turnEvent("turn.started", "N1"),
+        { kind: "sent", turn: "n", nativeTurn: "N1" },
+        turnEvent("turn.completed", "N1", done),
+        turnEvent("turn.started", "M1"),
+        turnEvent("turn.completed", "M1", done),
+      ],
+      told: [
+        "opened n engine",
+        "accepted n opened",
+        "ended n",
+        "opened m engine",
+        "accepted m opened",
+        "ended m",
+      ],
+    },
+  ] as const;
+  for (const row of rows) {
+    const signals = translate({ driver: row.driver, threadId: hostThread }, [
+      { kind: "start", session, from: "fresh" },
+      { kind: "started" },
+      { kind: "send", turn: "r1" as TurnHandle, mode: "new" },
+      { kind: "sent", turn: "r1" as TurnHandle, nativeTurn: "T1" },
+      { kind: "send", turn: "m" as TurnHandle, mode: "steer" },
+      turnEvent("turn.completed", "T1", done),
+      { kind: "send", turn: "n" as TurnHandle, mode: "new" },
+      { kind: "sent", turn: "m" as TurnHandle, nativeTurn: "T1" },
+      ...row.after.map((input) =>
+        input.kind === "sent" ? { ...input, turn: input.turn as TurnHandle } : input,
+      ),
+    ]);
+    const told = signals.flatMap((signal) =>
+      signal.type === "turn.opened" && signal.turn !== "r1"
+        ? [`opened ${signal.turn} ${signal.origin}`]
+        : signal.type === "turn.ended" && signal.turn !== "r1"
+          ? [`ended ${signal.turn}`]
+          : signal.type === "send.accepted" && signal.turn !== "r1"
+            ? [`accepted ${signal.turn} ${signal.as}`]
+            : [],
+    );
+    expect(told, row.driver).toEqual(row.told);
+  }
+});
+
+// witness: apps/server/src/engine/bridge/translate.ts | return turn?.phase === "joined" ? turns.get(turn.joinedInto!)?.native : turn?.native; → return turn?.native;
+it("PU-JOINEDNATIVE: A message the driver took into a turn still running (OpenCode) is known by that turn's own id, so its run is found by it and a Stop of it reaches that turn; breaks: a lease the agent takes in the turn a message joined binds an earlier run, and a Stop of that message never reaches the driver", () => {
+  const session = SessionId.make("s1");
+  const first = "r1" as TurnHandle;
+  const message = "r2" as TurnHandle;
+  const bridge = makeTranslator({ driver: "opencode", threadId: hostThread });
+  const told = [
+    { kind: "start", session, from: "fresh" },
+    { kind: "started" },
+    { kind: "send", turn: first, mode: "new" },
+    { kind: "sent", turn: first, nativeTurn: "T1" },
+    { kind: "send", turn: message, mode: "new" },
+    { kind: "sent", turn: message, nativeTurn: "T1" },
+  ].flatMap((input) => bridge.step(input as never));
+  expect(
+    told.find((signal) => signal.type === "send.accepted" && signal.turn === message),
+  ).toMatchObject({
+    as: "steered",
+    into: first,
+  });
+  expect(bridge.nativeTurn(message)).toBe("T1");
+});
+
+// witness: apps/server/src/engine/pump/toCore.ts | ...(between ? { betweenTurns: true as const } : {}), → ...(openTurns.size === 0 ? { betweenTurns: true as const } : {}),
+it("PU-BETWEEN: The agent's own work that ends while no turn of it is open says so, and work that ends in a turn (folded into it) or a helper's own work does not; breaks: a result the open turn already took waits for a turn of its own, and the agent's next own turn joins the wrong person's run", () => {
+  const session = SessionId.make("s1");
+  const core = makeToCore();
+  let seq = 0;
+  const step = (signal: object) => core.step({ session, seq: ++seq, ...signal } as never, 0);
+  const ends = (key: string, extra: object = {}) =>
+    step({
+      type: "work.upsert",
+      work: key,
+      origin: "t1",
+      kind: "shell",
+      status: "completed",
+      ...extra,
+    }).signals.find((each) => each.kind === "work-upserted");
+  step({ type: "turn.opened", turn: "t1", origin: "engine" });
+  for (const key of ["folded", "between", "helper-step"]) {
+    step({ type: "work.upsert", work: key, origin: "t1", kind: "shell", status: "running" });
+  }
+  expect(ends("folded")).not.toHaveProperty("betweenTurns");
+  step({ type: "turn.ended", turn: "t1", outcome: { kind: "completed" }, source: "agent" });
+  expect(ends("between")).toMatchObject({ betweenTurns: true });
+  expect(ends("helper-step", { helper: "h1" })).not.toHaveProperty("betweenTurns");
 });

@@ -23,7 +23,6 @@ import {
   type ItemBody,
   type RequestAsk,
   type RequestState,
-  type RunId,
   type SpiToolCallImage,
   type ThreadTokenUsageSnapshot,
   type TurnHandle,
@@ -43,7 +42,6 @@ import type {
 } from "../bridge/spi3.ts";
 import type { ZeropsActivityResult } from "../../activity/zeropsActivityResult.ts";
 import type { ProviderSignal } from "../domain/command.ts";
-import { AGENT_TURN_DUE_MS } from "../domain/decide.sessions.ts";
 import { boardAskOfCall } from "./boardAsk.ts";
 import { mirrorAskOfCall, mirrorSettledOfCall } from "./mirrorAsk.ts";
 import { originAskOfCall, originSettledOfCall } from "./originAsk.ts";
@@ -113,8 +111,6 @@ export interface CoreStep {
 export interface ToCoreOptions {
   /** The driver's own id for a turn, when it named one. */
   readonly nativeTurn?: (turn: TurnHandle) => string | undefined;
-  /** The agent opens a turn of its own to take its finished work's result (Claude). */
-  readonly selfTurns?: boolean;
 }
 
 export interface ToCore {
@@ -125,11 +121,6 @@ export interface ToCore {
   ) => CoreStep;
   /** Background work still alive in this session: an idle close keeps the session for it. */
   readonly liveWork: () => number;
-  /**
-   * Until when the agent's own finished work waits for the turn the agent opens to take its
-   * result: null when none waits, infinite while a turn is open, since the agent takes it after.
-   */
-  readonly reportDueUntil: () => number | null;
   /**
    * The server stops under the session: each open text item (a note, a thought, a plan) ends cut
    * with the words it streamed, which only this fold holds. Its closes, for the record.
@@ -147,15 +138,8 @@ export interface ToCore {
   };
 }
 
-/** Turns remembered for whom a self turn reports on; closed item keys remembered for repeats. */
-const KEPT_TURNS = 64;
+/** Closed item keys remembered for repeats. */
 const KEPT_CLOSED_KEYS = 512;
-/**
- * How long finished work waits for the turn its agent opens to take the result, once no turn is
- * open: Claude opens it within seconds; one that never comes, or one turn that took several
- * results, holds nothing longer.
- */
-export const REPORT_TURN_GRACE_MS = AGENT_TURN_DUE_MS;
 const TEXT_KINDS: ReadonlySet<string> = new Set(["text", "reasoning", "plan"]);
 
 /** Sets a key, the oldest going once the map holds more than `cap`. */
@@ -211,12 +195,8 @@ const CLOSE_WORDS: Record<string, string> = {
 export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
   const items = new Map<string, ItemState>();
   const liveWork = new Set<string>();
-  /** Turns the engine sent, by handle: a self turn reports on the run whose work just ended. */
-  const engineTurns = new Map<string, true>();
   /** Items the record holds, with the state they closed in: a repeat of that end is not told. */
   const closedKeys = new Map<string, ItemStatus>();
-  const selfReports = new Map<string, RunId | null>();
-  let lastEndedWorkOrigin: string | null = null;
   /**
    * The agent's own work that ended between turns, in the order it ended: the next turn the agent
    * opens itself takes its results in (Claude hands what finished over at once), so that turn
@@ -229,7 +209,6 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
    * The agent's own work that ended with no turn taken its result yet: Claude hands each over in a
    * turn it opens itself, one at a time; `since`: no turn open since.
    */
-  let reportDue: { count: number; since: number | null } | null = null;
   const lastActivity = new Map<string, number>();
   /**
    * The session's last context reading: a turn's end keeps where it stood. Null after a
@@ -237,12 +216,6 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
    */
   let lastContext: ThreadTokenUsageSnapshot | null | undefined;
   let markers = 0;
-
-  const reportsOn = (): RunId | null => {
-    if (lastEndedWorkOrigin === null) return null;
-    if (engineTurns.has(lastEndedWorkOrigin)) return lastEndedWorkOrigin as RunId;
-    return selfReports.get(lastEndedWorkOrigin) ?? null;
-  };
 
   const step = (
     signal: DriverSignal,
@@ -281,7 +254,6 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
         break;
       case "agent.caught-up":
         // Every finished result reached the agent, however many one turn took.
-        reportDue = null;
         endedBetween.length = 0;
         signals.push({ kind: "agent-caught-up" });
         break;
@@ -291,11 +263,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
         session = { _tag: "Closed", asked, words };
         liveWork.clear();
         openTurns.clear();
-        reportDue = null;
-        // Nothing of a closed session's work reaches a later turn: a turn the agent opens of its
-        // own schedule after it reports on no run (Milo's cron reply was filed under a helpers run
-        // the person had stopped four turns before, whose helpers' end was the last remembered).
-        lastEndedWorkOrigin = null;
+        // Nothing of a closed session's work woke a later turn.
         endedBetween.length = 0;
         if (!asked) signals.push({ kind: "session-exited", reason: words });
         break;
@@ -314,29 +282,19 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
         break;
       case "turn.opened": {
         openTurns.add(signal.turn);
-        if (reportDue !== null) {
-          if (signal.origin === "self") reportDue.count -= 1;
-          reportDue = reportDue.count > 0 ? { count: reportDue.count, since: null } : null;
-        }
-        if (signal.origin === "engine") keep(engineTurns, signal.turn, true, KEPT_TURNS);
-        const reports = signal.origin === "self" ? reportsOn() : null;
-        if (signal.origin === "self") keep(selfReports, signal.turn, reports, KEPT_TURNS);
         const woken = endedBetween.splice(0);
         signals.push({
           kind: "turn-started",
           turn: signal.turn,
           origin: signal.origin,
           providerTurnId: options.nativeTurn?.(signal.turn) ?? null,
-          ...(signal.origin === "self"
-            ? { reportsOn: reports, ...(woken.length === 0 ? {} : { wokenBy: woken }) }
-            : {}),
+          ...(signal.origin === "self" && woken.length > 0 ? { wokenBy: woken } : {}),
         });
         break;
       }
       case "turn.ended":
         lastActivity.delete(signal.turn);
         openTurns.delete(signal.turn);
-        if (reportDue !== null && openTurns.size === 0) reportDue.since = now;
         signals.push({
           kind: "turn-ended",
           turn: signal.turn,
@@ -475,19 +433,13 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
         }
         break;
       }
-      case "work.upsert":
+      case "work.upsert": {
+        let between = false;
         if (LIVE_WORK.has(signal.status)) liveWork.add(signal.work);
         else {
           const ended = liveWork.delete(signal.work);
-          if (signal.origin !== "unknown") lastEndedWorkOrigin = signal.origin;
-          if (ended && signal.helper === undefined && openTurns.size === 0)
-            endedBetween.push(signal.work);
-          // A helper's own work reports to its helper; the agent's own wakes the agent.
-          if (ended && options.selfTurns === true && signal.helper === undefined)
-            reportDue = {
-              count: (reportDue?.count ?? 0) + 1,
-              since: openTurns.size > 0 ? null : now,
-            };
+          between = ended && signal.helper === undefined && openTurns.size === 0;
+          if (between) endedBetween.push(signal.work);
         }
         signals.push({
           kind: "work-upserted",
@@ -499,8 +451,10 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
           ...(signal.helper === undefined ? {} : { helper: signal.helper }),
           ...(signal.call === undefined ? {} : { call: signal.call }),
           ...(signal.report === undefined ? {} : { report: signal.report }),
+          ...(between ? { betweenTurns: true as const } : {}),
         });
         break;
+      }
       case "request.opened":
         if (signal.item !== undefined && items.delete(signal.item)) {
           // The question takes the place of the message that asked it: its words are the ask's,
@@ -598,16 +552,10 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
     keepText,
     unkept: () => [...items.values()].some(holdsUnkept),
     liveWork: () => liveWork.size,
-    reportDueUntil: () =>
-      reportDue === null
-        ? null
-        : reportDue.since === null
-          ? Number.POSITIVE_INFINITY
-          : reportDue.since + REPORT_TURN_GRACE_MS,
     retained: () => ({
       items: items.size,
       text: [...items.values()].reduce((sum, item) => sum + item.text.size, 0),
-      turns: engineTurns.size + selfReports.size + lastActivity.size,
+      turns: lastActivity.size,
     }),
   };
 };

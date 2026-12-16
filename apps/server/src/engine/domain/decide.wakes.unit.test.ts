@@ -1,7 +1,21 @@
 import { expect, it } from "vite-plus/test";
 import type { Command } from "./command.ts";
 import { WATCHDOG_SILENCE_MS } from "./decide.runs.ts";
-import { T, T0, fired, note, play, r, running, signal } from "../testing/scene.ts";
+import {
+  T,
+  T0,
+  fired,
+  note,
+  opened,
+  play,
+  prepared,
+  r,
+  running,
+  send,
+  settled,
+  signal,
+  stop,
+} from "../testing/scene.ts";
 
 const MINUTE = 60_000;
 
@@ -15,6 +29,39 @@ it("ED60: The watchdog marks a silent run unresponsive and never ends it, and a 
     signal({ kind: "item-opened", turn: T(1), key: "k", by: { kind: "mate" }, body: note("k") }),
   ]);
   expect(spoke.state.runs[r(1)]).toMatchObject({ state: "running", unresponsiveSince: null });
+});
+
+// witness: apps/server/src/engine/domain/decide.wakes.ts | if (run === undefined || (run.state !== "running" && run.state !== "sending")) return; → if (run === undefined || run.state !== "running") return;
+it("ED-SENDSILENT: A run whose message is on its way and whose turn never comes is marked unresponsive after the watchdog's silence, as a silent turn is, and loses the mark when its turn starts; breaks: a message the driver never ran reads as sending forever", () => {
+  const stuck = [
+    send("go"),
+    prepared(1),
+    opened(1),
+    fired("watchdog", r(1), T0 + WATCHDOG_SILENCE_MS),
+  ];
+  expect(play(stuck).state.runs[r(1)]).toMatchObject({
+    state: "sending",
+    unresponsiveSince: T0,
+  });
+  const started = play([
+    ...stuck,
+    signal({ kind: "turn-started", turn: T(1), origin: "engine", providerTurnId: "t1" }),
+  ]);
+  expect(started.state.runs[r(1)]).toMatchObject({ state: "running", unresponsiveSince: null });
+});
+
+// witness: apps/server/src/engine/domain/decide.send.ts | if (run.state === "sending" && run.unresponsiveSince !== null && session?.id === run.sessionId) { → if (run.state === "running" && run.unresponsiveSince !== null && session?.id === run.sessionId) {
+it("ED-SENDSTOP: One Stop of a message found stuck on its way closes its session and ends its run as stopped, with no interrupt for a turn that never came; breaks: the person's first Stop does nothing and only a second press frees the conversation", () => {
+  const asked = play([
+    send("go"),
+    prepared(1),
+    opened(1),
+    fired("watchdog", r(1), T0 + WATCHDOG_SILENCE_MS),
+    stop(),
+  ]);
+  expect(asked.effects.map((effect) => effect.kind)).toEqual(["session.close"]);
+  const closed = play([settled("s1", "session.close", { kind: "ok" })], asked.state);
+  expect(closed.state.runs[r(1)]?.end).toMatchObject({ kind: "stopped" });
 });
 
 // witness: apps/server/src/engine/domain/decide.wakes.ts | dueAt: nextCronTime(wake.cron, Math.max(b.now, wake.dueAt)), → dueAt: wake.dueAt,

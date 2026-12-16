@@ -1,10 +1,14 @@
 import { expect, it } from "vite-plus/test";
-import type { KnownEngineEvent, TurnHandle } from "@t3tools/contracts";
+import { itemId, type KnownEngineEvent, type TurnHandle } from "@t3tools/contracts";
 import type { Command, ProviderSignal } from "./command.ts";
+import { WATCHDOG_SILENCE_MS } from "./decide.runs.ts";
 import { AGENT_TURN_DUE_MS } from "./decide.sessions.ts";
 import type { ConversationState } from "./state.ts";
+import { engineStateBlockers } from "../updateIdle.ts";
 import {
   ended,
+  fired,
+  note,
   opened,
   play,
   prepared,
@@ -30,9 +34,11 @@ const runningOn = (stopClosesSession: boolean) => [
   sentTurn(1),
 ];
 
+/** `between`: it ended while no turn of the agent was open, as the bridge says (`toCore`). */
 const work = (
   status: Extract<ProviderSignal, { kind: "work-upserted" }>["status"],
   origin: TurnHandle | "unknown" = T(1),
+  between = false,
 ): Command =>
   signal({
     kind: "work-upserted",
@@ -41,8 +47,9 @@ const work = (
     workKind: "helper",
     status,
     title: "Explore",
+    ...(between ? { betweenTurns: true as const } : {}),
   });
-const second = (status: "running" | "completed"): Command =>
+const second = (status: "running" | "completed", between = false): Command =>
   signal({
     kind: "work-upserted",
     work: "w2",
@@ -50,7 +57,10 @@ const second = (status: "running" | "completed"): Command =>
     workKind: "helper",
     status,
     title: "Explore more",
+    ...(between ? { betweenTurns: true as const } : {}),
   });
+/** The two jobs finishing once no turn is open. */
+const bothFinish = [work("completed", T(1), true), second("completed", true)];
 const selfStarted = signal({
   kind: "turn-started",
   turn: "bg" as TurnHandle,
@@ -107,15 +117,13 @@ it("ED77: Background work outlives its turn's end and closes on its own end", ()
   expect(state.items).toEqual({});
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts | (event.body.status === "completed" || event.body.status === "failed") && → event.body.status === "completed" &&
+// witness: apps/server/src/engine/domain/decide.signals.ts | if (status !== "completed" && status !== "failed") return; → if (status !== "completed") return;
 it("ED78: A helper finishing after its run keeps the conversation going until the turn it wakes", () => {
   const given = [...selfTurning, work("running"), turnEnded];
-  expect(turnDue(play([...given, work("completed")]).state).map((wake) => wake.dueAt)).toEqual([
-    T0 + AGENT_TURN_DUE_MS,
-  ]);
-  expect(turnDue(play([...given, work("failed")]).state).map((wake) => wake.dueAt)).toEqual([
-    T0 + AGENT_TURN_DUE_MS,
-  ]);
+  for (const status of ["completed", "failed"] as const) {
+    const due = turnDue(play([...given, work(status, T(1), true)]).state);
+    expect(due.map((wake) => wake.dueAt)).toEqual([T0 + AGENT_TURN_DUE_MS]);
+  }
 });
 
 // witness: apps/server/src/engine/domain/decide.sessions.ts | workLives(state) || state.reportsDue.length > 0; → workLives(state);
@@ -127,8 +135,7 @@ it("ED-TOOLSREPORTS: Tools replaced under a self-turning agent close its session
     second("running"),
     replaced,
     turnEnded,
-    work("completed"),
-    second("completed"),
+    ...bothFinish,
     selfStarted,
     selfEnded,
   ];
@@ -145,37 +152,21 @@ it("ED79: Each turn the agent opens itself takes one finished result and the res
     work("running"),
     second("running"),
     turnEnded,
-    work("completed"),
-    second("completed"),
+    ...bothFinish,
     selfStarted,
   ];
   expect(turnDue(play(both).state)).toEqual([]);
   expect(turnDue(play([...both, selfEnded]).state)).toHaveLength(1);
 
-  const rows = [
-    [work("running"), second("running"), work("completed"), second("completed"), turnEnded],
-    [
-      work("running"),
-      second("running"),
-      turnEnded,
-      work("completed"),
-      second("completed"),
-      selfStarted,
-      selfEnded,
-    ],
-  ];
-  for (const steps of rows) {
-    expect(turnDue(play([...selfTurning, ...steps]).state)).toHaveLength(1);
-    const { state, log } = play([...selfTurning, ...steps, signal({ kind: "agent-caught-up" })]);
-    expect(turnDue(state)).toEqual([]);
-    expect(state.reportsDue).toEqual([]);
-    expect(log.map((event) => event._tag)).toContain("ReportsTaken");
-  }
+  const { state, log } = play([...both, selfEnded, signal({ kind: "agent-caught-up" })]);
+  expect(turnDue(state)).toEqual([]);
+  expect(state.reportsDue).toEqual([]);
+  expect(log.map((event) => event._tag)).toContain("ReportsTaken");
 });
 
 // witness: apps/server/src/engine/domain/decide.sessions.ts | if (b.state.wakes[turnDueWakeId(b)] === undefined) return; → if (b.state.wakes[turnDueWakeId(b)] !== undefined) return;
 it("ED80: The wait for the turn a helper's end wakes ends with that turn or at the wait's bound", () => {
-  const finished = [...selfTurning, work("running"), turnEnded, work("completed")];
+  const finished = [...selfTurning, work("running"), turnEnded, work("completed", T(1), true)];
   expect(turnDue(play([...finished, selfStarted]).state)).toEqual([]);
   const due = turnDue(play(finished).state)[0]!;
   const bounded = play([
@@ -183,93 +174,7 @@ it("ED80: The wait for the turn a helper's end wakes ends with that turn or at t
     { command: { _tag: "WakeFired", wakeId: due.id }, at: due.dueAt! },
   ]);
   expect(turnDue(bounded.state)).toEqual([]);
-});
-
-/** Background commands the run's turn started, each ending with the line its driver gave. */
-const command = (key: string, status: "running" | "completed", report?: string): Command =>
-  signal({
-    kind: "work-upserted",
-    work: key,
-    origin: T(1),
-    workKind: "shell",
-    status,
-    title: key === "c1" ? "run the checks" : "wait for the checks",
-    ...(report === undefined ? {} : { report }),
-  });
-const checksFinished = [
-  ...selfTurning,
-  command("c1", "running"),
-  command("c2", "running"),
-  turnEnded,
-  command("c1", "completed", 'Background command "run the checks" completed (exit code 0)'),
-  command("c2", "completed"),
-];
-const fireDue = (steps: ReadonlyArray<Command>) => {
-  const due = turnDue(play(steps).state)[0]!;
-  return { command: { _tag: "WakeFired", wakeId: due.id } as Command, at: due.dueAt };
-};
-const queued = (log: ReadonlyArray<KnownEngineEvent>) =>
-  log.flatMap((e) => (e._tag === "RunQueued" ? [e] : []));
-
-// witness: apps/server/src/engine/domain/decide.wakes.ts | return workEndedFired(b, id, reports); → return;
-it("ED-WORKENDED: Finished background work its agent opens no turn for within the wait wakes the agent once, on the run that started it, with each piece's line", () => {
-  const { log, state } = play([...checksFinished, fireDue(checksFinished)]);
-  const woke = queued(log).slice(1);
-  expect(woke).toMatchObject([
-    {
-      trigger: { kind: "wake", cause: "work-ended", wokenBy: ["c1", "c2"] },
-      joins: r(1),
-      principal: { kind: "person", subject: "ana" },
-      maintenance: false,
-    },
-  ]);
-  expect(woke[0]!.text).toContain('Background command "run the checks" completed (exit code 0)');
-  expect(woke[0]!.text).toContain("“wait for the checks” finished");
-  expect(state.activeRunId).toBe(woke[0]!.runId);
-  expect(state.reportsDue).toEqual([]);
-});
-
-// witness: apps/server/src/engine/domain/evolve.ts | ? { ...state, reportsDue: state.reportsDue.slice(1) } → ? { ...state, reportsDue: state.reportsDue.slice(0) }
-it("ED-WORKENDEDOWN: The agent's own turn on its finished work leaves the engine no turn to start", () => {
-  const finished = [
-    ...selfTurning,
-    command("c1", "running"),
-    turnEnded,
-    command("c1", "completed"),
-  ];
-  const { state } = play([...finished, selfStarted, selfEnded]);
-  expect(turnDue(state)).toEqual([]);
-  expect(Object.values(state.runs).map((run) => run.trigger)).not.toContainEqual(
-    expect.objectContaining({ cause: "work-ended" }),
-  );
-});
-
-// witness: apps/server/src/engine/domain/decide.wakes.ts | if (b.state.archived || crewCarriesOn(b.state) || personStopped(b.state)) return; → if (b.state.archived || crewCarriesOn(b.state)) return;
-it("ED-WORKENDEDSTOP: After the person's Stop the agent's finished work starts nothing of the engine's", () => {
-  const stopped = [
-    ...checksFinished,
-    send("next"),
-    prepared(2),
-    sentTurn(2),
-    stop(2),
-    ended(2, { kind: "interrupted" }, "stop-confirmed"),
-  ];
-  const { log } = play([...stopped, fireDue(stopped)]);
-  expect(queued(log).map((e) => e.trigger)).not.toContainEqual(
-    expect.objectContaining({ cause: "work-ended" }),
-  );
-});
-
-// witness: apps/server/src/engine/domain/decide.sessions.ts | if (b.state.wakes[turnDueWakeId(b)] !== undefined) { → if (b.state.wakes[turnDueWakeId(b)] === undefined) {
-it("ED-WORKENDEDCLOSED: A session that closes before the agent's turn on its finished work ends the wait, and nothing is started for that work", () => {
-  const { state, log } = play([
-    ...checksFinished,
-    signal({ kind: "session-exited", reason: "The agent's process exited." }),
-  ]);
-  expect(state.session).toBeNull();
-  expect(turnDue(state)).toEqual([]);
-  expect(state.reportsDue).toEqual([]);
-  expect(queued(log)).toHaveLength(1);
+  expect(Object.keys(bounded.state.runs)).toEqual([r(1)]);
 });
 
 // witness: apps/server/src/engine/domain/decide.sessions.ts | status: reason === "stop" ? "stopped" : "lost", endedAt: b.now → status: reason === "restart" ? "stopped" : "lost", endedAt: b.now
@@ -326,4 +231,575 @@ it("ED82: A Stop ends the turn and the helpers it started in one press, and noth
     ),
   ).toEqual([]);
   expect(log.filter((e) => e._tag === "RunQueued")).toHaveLength(1);
+});
+
+// ── the agent's own turns, replayed whole: every turn the CLI opens is a run's ──
+
+/** A turn the agent opens itself, as the bridge says it (`toCore`). */
+const ownTurn = (turn: string, wokenBy?: ReadonlyArray<string>) =>
+  signal({
+    kind: "turn-started",
+    turn: turn as TurnHandle,
+    origin: "self",
+    providerTurnId: turn,
+    ...(wokenBy === undefined ? {} : { wokenBy }),
+  });
+const turnOver = (
+  turn: string,
+  context?: { usedTokens: number; maxTokens: number; autoCompactThreshold: number },
+) =>
+  signal({
+    kind: "turn-ended",
+    turn: turn as TurnHandle,
+    outcome: { kind: "completed" },
+    source: "agent",
+    ...(context === undefined ? {} : { context }),
+  });
+const says = (turn: string, key: string) =>
+  signal({
+    kind: "item-opened",
+    turn: turn as TurnHandle,
+    key,
+    by: { kind: "mate" },
+    body: note(key),
+  });
+/** A background shell; one that completes does so between the agent's turns. */
+const shell = (key: string, status: "running" | "completed", origin: TurnHandle): Command =>
+  signal({
+    kind: "work-upserted",
+    work: key,
+    origin,
+    workKind: "shell",
+    status,
+    title: key,
+    ...(status === "completed" ? { betweenTurns: true as const } : {}),
+  });
+/** A context reading past the point where Claude's session is compacted after the turn. */
+const near = { usedTokens: 320_000, maxTokens: 1_000_000, autoCompactThreshold: 367_000 };
+/** The scene's state on Claude, the driver the engine compacts. */
+const onClaude = (state: ConversationState): ConversationState => ({
+  ...state,
+  session: { ...state.session!, driver: "claudeAgent" },
+});
+const runsOf = (state: ConversationState) => Object.values(state.runs);
+const filedUnder = (log: ReadonlyArray<KnownEngineEvent>) =>
+  Object.fromEntries(
+    log.flatMap((e) => (e._tag === "ItemOpened" && e.key !== null ? [[e.key, e.runId]] : [])),
+  );
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | if (active?.state === "sending") { → if (active?.state === "sending" && steered === undefined) {
+it("ED-SELFAFTERSTEER: The turn a steer opens (a message steered into a turn that had just ended) is the agent's own on the steered run, or, with the compaction's send on its way, filed under the steered run until that send goes into it; the agent's own turns on work it started there join the run it ran under; breaks: the agent commits, pushes and hands a Draft over in turns the chat never shows", () => {
+  const steer: Command = { _tag: "Steer", runId: r(2), text: "and open the Draft" };
+  const steerTurn = itemId(r(2), 1) as string as TurnHandle;
+  const steerLanded = settled(itemId(r(2), 1), "provider.steer", { kind: "ok" });
+  const claude = onClaude(
+    play([
+      send("go"),
+      prepared(1),
+      opened(1, { selfTurns: true, steer: true }),
+      sentTurn(1),
+      turnEnded,
+    ]).state,
+  );
+  const steerOpens = signal({
+    kind: "turn-started",
+    turn: steerTurn,
+    origin: "engine",
+    providerTurnId: "xs",
+  });
+  const rows = [
+    {
+      // The compaction's `/compact` is on its way as the steer's turn opens; Claude takes it into
+      // that turn as a steer.
+      steps: [
+        ownTurn("own1"),
+        steer,
+        turnOver("own1", near),
+        prepared(3),
+        steerOpens,
+        steerLanded,
+        says(steerTurn, "promise"),
+        settled(r(3), "provider.send", {
+          kind: "ok",
+          value: { turn: steerTurn, providerTurnId: "xs" },
+        }),
+      ],
+      promise: r(2),
+      filed: r(3),
+      cause: "compaction",
+    },
+    {
+      // Nothing was on its way: the steer's turn is the agent's own on the steered run.
+      steps: [
+        ownTurn("own1"),
+        steer,
+        turnOver("own1"),
+        steerOpens,
+        steerLanded,
+        says(steerTurn, "promise"),
+      ],
+      promise: r(3),
+      filed: r(3),
+      cause: "self",
+    },
+  ];
+  for (const row of rows) {
+    const { state, log } = play(
+      [
+        ...row.steps,
+        shell("checks", "running", steerTurn),
+        shell("build", "running", steerTurn),
+        turnOver(steerTurn),
+        shell("checks", "completed", steerTurn),
+        ownTurn("own2", ["checks"]),
+        says("own2", "committed"),
+        turnOver("own2"),
+        shell("build", "completed", steerTurn),
+        ownTurn("own3", ["build"]),
+        says("own3", "handed over"),
+        turnOver("own3"),
+        signal({ kind: "agent-caught-up" }),
+      ],
+      claude,
+    );
+    expect(state.runs[row.filed]).toMatchObject({
+      trigger: { cause: row.cause },
+      maintenance: false,
+      end: { kind: "completed" },
+    });
+    const own = runsOf(state).filter(
+      (run) => run.trigger.kind === "wake" && run.trigger.cause === "self",
+    );
+    const [second, third] = own.slice(-2);
+    expect([second?.joins, third?.joins]).toEqual([row.filed, row.filed]);
+    expect(filedUnder(log)).toMatchObject({
+      promise: row.promise,
+      committed: second?.id,
+      "handed over": third?.id,
+    });
+    expect(runsOf(state).map((run) => run.end?.kind)).not.toContain(undefined);
+    expect(turnDue(state)).toEqual([]);
+  }
+});
+
+/** A Claude conversation whose first run (Ana's) ended with its `job` still running. */
+const firstRunLeft = () =>
+  onClaude(
+    play([
+      send("go"),
+      prepared(1),
+      opened(1, { selfTurns: true, steer: true }),
+      sentTurn(1),
+      shell("job", "running", T(1)),
+    ]).state,
+  );
+const bo = { kind: "person", subject: "bo" } as const;
+/** Run 1's turn ends, then (after `between`) run 2's message (`send`) goes on its way. */
+const ownWhileSending = (
+  send: Command | { command: Command; by: typeof bo },
+  between: ReadonlyArray<Command> = [],
+) => [turnOver(T(1)), ...between, send, prepared(2)];
+const jobDone = shell("job", "completed", T(1));
+const turnTwo = [
+  signal({ kind: "turn-started", turn: T(2), origin: "engine", providerTurnId: "t2" }),
+  sentTurn(2),
+  says(T(2), "answer"),
+  ended(2),
+];
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | if (filedBeside(run, signal.turn)) return; → if (filedBeside(run, signal.turn) && run.state === "running") return;
+it("ED-OWNTURNSENDING: A turn the agent opens itself while a run's message is on its way (a person's, or the engine's compaction), with no finished result to take up, is filed under that run beside its own turn: the agent's words there are the run's, that turn's end as the message lands ends nothing, and the run ends with the turn the message runs in; breaks: what the agent says before the message lands vanishes, or the run ends as that turn closes while its answer still runs", () => {
+  const rows = [
+    { context: undefined, steps: [send("next")], trigger: { kind: "person" } },
+    { context: near, steps: [], trigger: { kind: "wake", cause: "compaction" } },
+  ];
+  for (const row of rows) {
+    const { state, log } = play(
+      [
+        turnOver(T(1), row.context),
+        ...row.steps,
+        prepared(2),
+        ownTurn("x1"),
+        says("x1", "on it"),
+        turnOver("x1"),
+        ...turnTwo,
+      ],
+      firstRunLeft(),
+    );
+    expect(filedUnder(log)).toMatchObject({ "on it": r(2), answer: r(2) });
+    expect(state.runs[r(2)]).toMatchObject({
+      trigger: row.trigger,
+      turn: T(2),
+      providerTurnId: "t2",
+      maintenance: false,
+      end: { kind: "completed" },
+    });
+    expect(Object.keys(state.runs)).toEqual([r(1), r(2)]);
+  }
+});
+
+// witness: apps/server/src/engine/domain/decide.ownTurns.ts | markStarted(b, b.run(run), providerTurnId, turn, "delivered", steered === undefined); → markStarted(b, b.run(run), providerTurnId, turn, "delivered", true);
+it("ED-STEERTAKESNONE: The turn a steer opens carries the steered words and takes no finished result: a result due stays due for the agent's own turn on it; breaks: Ana's finished job is taken off the list by Bo's steer, and the agent's turn on it joins Bo's run", () => {
+  const steer = play(
+    [
+      turnOver(T(1)),
+      { command: send("next"), by: bo },
+      prepared(2),
+      sentTurn(2),
+      { command: { _tag: "Steer", runId: r(2), text: "and the docs" }, by: bo },
+    ],
+    firstRunLeft(),
+  );
+  const steerEffect = steer.effects.find((effect) => effect.kind === "provider.steer")!;
+  const steerTurn = steerEffect.effectId.slice(
+    0,
+    steerEffect.effectId.indexOf("/e/"),
+  ) as TurnHandle;
+  const { state } = play(
+    [
+      ended(2),
+      jobDone,
+      signal({ kind: "turn-started", turn: steerTurn, origin: "engine", providerTurnId: "xs" }),
+    ],
+    steer.state,
+  );
+  expect(runsOf(state).at(-1)).toMatchObject({ trigger: { cause: "self" }, joins: r(2) });
+  expect(state.reportsDue).toEqual([r(1)]);
+});
+
+// witness: apps/server/src/engine/domain/decide.ownTurns.ts | const taken = steered ?? b.state.reportsDue[0]; → const taken = steered;
+it("ED-OWNTURNTAKES: A turn the agent opens itself on one run's finished work while another run's message is on its way is filed under the run whose work it takes up, and takes that result; the message's run keeps its own turn; breaks: the agent's turn on Ana's checks is filed, and acts, as Bo's run", () => {
+  const { state, log } = play(
+    [
+      ...ownWhileSending({ command: send("next"), by: bo }, [jobDone]),
+      ownTurn("x1", ["job"]),
+      says("x1", "job passed"),
+      turnOver("x1"),
+      ...turnTwo,
+    ],
+    firstRunLeft(),
+  );
+  expect(filedUnder(log)).toMatchObject({ "job passed": r(1), answer: r(2) });
+  expect(state.runs[r(1)]?.principal).toMatchObject({ subject: "ana" });
+  expect(state.runs[r(2)]).toMatchObject({ principal: bo, turn: T(2), end: { kind: "completed" } });
+  expect(state.reportsDue).toEqual([]);
+  expect(Object.keys(state.runs)).toEqual([r(1), r(2)]);
+});
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | (signal.byHelper === true || filedBeside(run, signal.turn)) && → signal.byHelper === true &&
+it("ED-FILEDASK: An ask from the agent's own turn filed under a run that has ended stays answerable while its session lives and takes its answer in that session, and holds no run waiting, also once the message on its way goes into that turn; breaks: Claude waits on approving `git push` in its turn on Ana's checks while the card lapsed at once, and Bo's message sits unanswered behind it", () => {
+  const push = signal({
+    kind: "request-opened",
+    turn: "x1" as TurnHandle,
+    key: "push",
+    ask: { kind: "approval", requestKind: "command", detail: "git push" },
+  });
+  const asked = play(
+    [
+      ...ownWhileSending({ command: send("next"), by: bo }, [jobDone]),
+      ownTurn("x1", ["job"]),
+      push,
+      // Claude takes Bo's message into its turn, parked on the approval (PU-OWNASK).
+      settled(r(2), "provider.send", {
+        kind: "ok",
+        value: { turn: "x1", providerTurnId: "x1" },
+      }),
+    ],
+    firstRunLeft(),
+  );
+  const [request] = Object.values(asked.state.requests);
+  expect(request).toMatchObject({ runId: r(1), answerable: true, byHelper: true });
+  expect(asked.log.filter((e) => e._tag === "RequestClosed")).toEqual([]);
+  expect(asked.state.runs[r(2)]).toMatchObject({ state: "running", turn: "x1", waitingOn: null });
+  const answered = play(
+    [{ _tag: "Answer", requestId: request!.id, answer: "accept", summary: "Approved" }],
+    asked.state,
+  );
+  expect(answered.effects).toMatchObject([
+    { kind: "provider.respond", payload: { key: "push", sessionId: "s1" } },
+  ]);
+});
+
+const pushAsked = signal({
+  kind: "request-opened",
+  turn: "x1" as TurnHandle,
+  key: "push",
+  ask: { kind: "approval", requestKind: "command", detail: "git push" },
+});
+const onAntigravity = (state: ConversationState): ConversationState => ({
+  ...state,
+  session: { ...state.session!, driver: "antigravity" },
+});
+
+// witness: apps/server/src/engine/domain/decide.wakes.ts | (request.parks === run.turn || run.state === "sending"), → run.state === "sending",
+it("ED-ASKWAITSIN: A message that went into the agent's own turn while that turn waits on the person's answer is waiting, never silent: the watchdog leaves it unmarked and a Stop interrupts the turn (Claude); breaks: Bo's message, taken into the turn parked on approving `git push`, reads not responding after ten minutes while the card waits on him", () => {
+  const { state } = play(
+    [
+      ...ownWhileSending({ command: send("next"), by: bo }, [jobDone]),
+      ownTurn("x1", ["job"]),
+      pushAsked,
+      settled(r(2), "provider.send", { kind: "ok", value: { turn: "x1", providerTurnId: "x1" } }),
+      fired("watchdog", r(2), T0 + WATCHDOG_SILENCE_MS),
+    ],
+    firstRunLeft(),
+  );
+  expect(state.runs[r(2)]).toMatchObject({ state: "running", turn: "x1", unresponsiveSince: null });
+  expect(Object.values(state.wakes).map((wake) => wake.kind)).toContain("watchdog");
+  const stopped = play([{ command: stop(), by: bo }], state);
+  expect(stopped.effects.map((effect) => effect.kind)).toContain("provider.interrupt");
+});
+
+// witness: apps/server/src/engine/domain/decide.wakes.ts | (request.parks === run.turn || run.state === "sending"), → request.parks === run.turn,
+it("ED-ASKWAITSBEHIND: A message on its way behind the agent's own turn while that turn waits on the person's answer is waiting, never silent: the watchdog leaves it unmarked and one Stop interrupts, never closing the session (Antigravity, whose send waits for the answer); breaks: Bo's message, held behind the turn parked on approving `git push`, reads not responding after ten minutes, and his one Stop closes the session with the card still open", () => {
+  const { state } = play(
+    [
+      ...ownWhileSending({ command: send("next"), by: bo }, [jobDone]),
+      ownTurn("x1", ["job"]),
+      pushAsked,
+      fired("watchdog", r(2), T0 + WATCHDOG_SILENCE_MS),
+    ],
+    onAntigravity(firstRunLeft()),
+  );
+  expect(state.runs[r(2)]).toMatchObject({ state: "sending", unresponsiveSince: null });
+  const stopped = play([{ command: stop(), by: bo }], state);
+  expect(stopped.effects.map((effect) => effect.kind)).toContain("provider.interrupt");
+  expect(stopped.state.closing).toBeNull();
+});
+
+// witness: apps/server/src/engine/domain/decide.sessions.ts | if (b.state.session?.id === sessionId) { → if (b.state.session?.id === sessionId && reason !== "restart") {
+it("ED-RESTARTASK: A restart expires an ask that outlives its run, as the close of its session does, so no card is left answerable that nothing can take and no update waits on it; breaks: after an update the card to approve `git push` stays, its answer goes nowhere, and every later update is held by it", () => {
+  const asked = play(
+    [
+      ...ownWhileSending({ command: send("next"), by: bo }, [jobDone]),
+      ownTurn("x1", ["job"]),
+      signal({
+        kind: "request-opened",
+        turn: "x1" as TurnHandle,
+        key: "push",
+        ask: { kind: "approval", requestKind: "command", detail: "git push" },
+      }),
+    ],
+    firstRunLeft(),
+  );
+  const { state, log } = play(
+    [{ _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] }],
+    asked.state,
+  );
+  expect(log.filter((e) => e._tag === "RequestClosed").map((e) => e.state)).toEqual(["expired"]);
+  expect(engineStateBlockers(state)).not.toContain("open request");
+});
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | if (run !== undefined && filedBeside(run, signal.turn)) { → if (run !== undefined && filedBeside(run, signal.turn) && !isLive(run)) {
+it("ED-LIMITBESIDE: A usage limit that parks a turn filed beside a run's own (the agent's, opened as the run's message was on its way) ends no run: the session closes and the message goes back to the head of the queue, sent on the next session with its own words, marked as sent again since it may have reached the agent; breaks: the person's message ends as limited without ever running, the closed session loses it, and the resume only says to continue", () => {
+  const limit = signal({
+    kind: "usage-limit",
+    turn: "x1" as TurnHandle,
+    resetsAt: T0 + 3_600_000,
+    parks: true,
+  });
+  const rows = [
+    // Nothing to take up: the agent's turn is filed under the message's run.
+    { between: [] },
+    // Ana's job finished: the agent's turn is filed under her ended run.
+    { between: [jobDone] },
+  ];
+  for (const row of rows) {
+    const { state, log, effects } = play(
+      [
+        ...ownWhileSending(send("next"), row.between),
+        ownTurn("x1"),
+        limit,
+        sessionClosed(),
+        opened(2, { selfTurns: true, steer: true, session: "s2" }),
+      ],
+      firstRunLeft(),
+    );
+    expect(state.runs[r(2)]).toMatchObject({ state: "sending", end: null });
+    expect(log.filter((e) => e._tag === "RunEnded").map((e) => e.runId)).toEqual([r(1)]);
+    expect(effects).toMatchObject([
+      {
+        kind: "provider.send",
+        payload: {
+          text: "(Sent again after a usage limit closed the session; it may have reached you already.)\n\nnext",
+        },
+      },
+    ]);
+  }
+});
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | if (signal.turn === undefined && run?.state === "sending") return; → if (signal.turn === undefined && run?.state === "sending" && signal.parks === true) return;
+it("ED-LIMITSENDING: A usage limit the driver reports between turns while a run's message is on its way ends no run: the message's own turn says whether the limit holds it; breaks: the person's message ends as limited before it ever reached the agent, and waits for a reset it never met", () => {
+  const { state, log } = play(
+    [
+      ...ownWhileSending(send("next")),
+      signal({ kind: "usage-limit", resetsAt: T0 + 3_600_000, parks: false }),
+      ...turnTwo,
+    ],
+    firstRunLeft(),
+  );
+  expect(state.runs[r(2)]).toMatchObject({ turn: T(2), end: { kind: "completed" } });
+  expect(log.filter((e) => e._tag === "RunEnded").map((e) => e.runId)).toEqual([r(1), r(2)]);
+  expect(Object.values(state.wakes).filter((wake) => wake.kind.startsWith("usage"))).toEqual([]);
+});
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (run.stopAsked !== null) { → if (run.stopAsked !== null && run.state !== "sending") {
+it("ED-LIMITSTOPPED: A message the person stopped while it was on its way is never sent again: when a usage limit parks the agent's own turn beside it and closes the session, the run ends stopped and the next session gets nothing; breaks: Bo stops his message, the agent's own turn meets its limit, and his message runs on the new session anyway", () => {
+  const limit = signal({
+    kind: "usage-limit",
+    turn: "x1" as TurnHandle,
+    resetsAt: T0 + 3_600_000,
+    parks: true,
+  });
+  const { state, effects } = play(
+    [
+      ...ownWhileSending({ command: send("next"), by: bo }),
+      { command: stop(), by: bo },
+      ownTurn("x1"),
+      limit,
+      sessionClosed(),
+    ],
+    firstRunLeft(),
+  );
+  expect(state.runs[r(2)]).toMatchObject({ end: { kind: "stopped", by: bo } });
+  expect(state.queue).toEqual([]);
+  expect(effects.map((effect) => effect.kind)).not.toContain("provider.send");
+  expect(effects.map((effect) => effect.kind)).not.toContain("provider.open");
+});
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | const unsent = why.resentAfter === undefined ? "refused" : "unknown"; → const unsent = "refused";
+it("ED-LIMITSTOPPEDSENT: A message the person stopped as a usage limit beside it closed the session reads as perhaps delivered, never as refused: it was on its way and may have reached the agent; breaks: Bo stops his message, the limit closes the session, and his message reads as never sent though the agent may have read it", () => {
+  const { state } = play(
+    [
+      ...ownWhileSending({ command: send("next"), by: bo }),
+      { command: stop(), by: bo },
+      ownTurn("x1"),
+      signal({
+        kind: "usage-limit",
+        turn: "x1" as TurnHandle,
+        resetsAt: T0 + 3_600_000,
+        parks: true,
+      }),
+    ],
+    firstRunLeft(),
+  );
+  expect(state.runs[r(2)]).toMatchObject({ end: { kind: "stopped" } });
+  expect(state.runs[r(2)]?.personBody?.delivery.state).toBe("unknown");
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | unresponsiveSince: null, // its next send is watched afresh → unresponsiveSince: run.unresponsiveSince, // its next send is watched afresh
+it("ED-REQUEUEWATCHED: A message the watchdog found stuck on its way and sent again on a new session loses the mark: the watchdog watches the new send afresh and a Stop of it interrupts its turn, never closing the new session at once; breaks: Bo's message, sent again after a usage limit, reads not responding on a healthy session and one Stop kills it", () => {
+  const limit = signal({
+    kind: "usage-limit",
+    turn: "x1" as TurnHandle,
+    resetsAt: T0 + 3_600_000,
+    parks: true,
+  });
+  const { state } = play(
+    [
+      ...ownWhileSending(send("next")),
+      fired("watchdog", r(2), T0 + WATCHDOG_SILENCE_MS),
+      ownTurn("x1"),
+      limit,
+      sessionClosed(),
+      opened(2, { selfTurns: true, steer: true, session: "s2" }),
+    ],
+    firstRunLeft(),
+  );
+  expect(state.runs[r(2)]).toMatchObject({ state: "sending", unresponsiveSince: null });
+  const stopped = play([stop()], state);
+  expect(stopped.effects.map((effect) => effect.kind)).toContain("provider.interrupt");
+});
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | if (signal.betweenTurns !== true || runId === null || by.kind !== "mate") return; → if (runId === null || by.kind !== "mate") return;
+it("ED-FOLDED: Work that finished while a turn was open was folded into that turn and is due no turn of its own: the next turn the agent opens itself joins the run of the work that finished between turns; breaks: the agent's own turn on Bo's build is filed under Ana's run, whose checks the agent already reported", () => {
+  const { state } = play(
+    [
+      shell("checks", "running", T(1)),
+      signal({
+        kind: "work-upserted",
+        work: "checks",
+        origin: T(1),
+        workKind: "shell",
+        status: "completed",
+        title: "checks",
+      }),
+      turnOver(T(1)),
+      { command: send("build it"), by: bo },
+      prepared(2),
+      sentTurn(2),
+      shell("build", "running", T(2)),
+      ended(2),
+      shell("build", "completed", T(2)),
+      ownTurn("own1", ["build"]),
+    ],
+    firstRunLeft(),
+  );
+  expect(state.runs[r(3)]).toMatchObject({
+    trigger: { kind: "wake", cause: "self" },
+    joins: r(2),
+    principal: bo,
+  });
+});
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | if (activeRun(b.state)?.state === "sending") return; → if (activeRun(b.state)?.state === "admitted") return;
+it("ED-DUESENDING: Work that finishes while a run's message is on its way is due no turn of its own: the driver hands it to the turn that message runs in, and nothing waits after that turn ends; breaks: after Bo's answer the conversation reads as waiting for the agent's own turn on a result Bo's turn already took", () => {
+  const { state } = play(
+    [...ownWhileSending({ command: send("next"), by: bo }), jobDone, ...turnTwo],
+    firstRunLeft(),
+  );
+  expect(state.reportsDue).toEqual([]);
+  expect(turnDue(state)).toEqual([]);
+  expect(Object.keys(state.runs)).toEqual([r(1), r(2)]);
+});
+
+// witness: apps/server/src/engine/domain/decide.ownTurns.ts | markStarted(b, b.run(run.id), providerTurnId, turn, "steered", true); → markStarted(b, b.run(run.id), providerTurnId, turn, "steered");
+it("ED-JOINTAKES: A turn the agent opens itself on a finished result while a person's message waits takes that result, as any turn of its own does, and the message runs in it; breaks: the result the turn took stays due and the agent's next own turn is taken for Ana's run", () => {
+  const { state } = play(
+    [turnOver(T(1)), jobDone, { command: send("next"), by: bo }, ownTurn("x1", ["job"])],
+    firstRunLeft(),
+  );
+  expect(state.runs[r(2)]).toMatchObject({ principal: bo, state: "running", turn: "x1" });
+  expect(state.reportsDue).toEqual([]);
+  expect(turnDue(state)).toEqual([]);
+});
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (b.state.wakes[turnDueWakeId(b)] === undefined) expectAgentTurn(b); → if (b.state.wakes[turnDueWakeId(b)] !== undefined) expectAgentTurn(b);
+it("ED-DUEAFTERRUN: Work that finished while a message's run was being admitted is waited for once that run ends without a turn, as after any turn's end, and an update holds for it meanwhile; breaks: Bo's message is refused, nothing waits for the agent's report on Ana's job, and an update restarts the Mate before the agent can give it", () => {
+  const { state } = play(
+    [
+      turnOver(T(1)),
+      { command: send("next"), by: bo },
+      jobDone,
+      prepared(2, { kind: "failed", reason: "refused", refused: true }),
+    ],
+    firstRunLeft(),
+  );
+  expect(state.runs[r(2)]?.end).toMatchObject({ kind: "failed" });
+  expect(state.reportsDue).toEqual([r(1)]);
+  expect(turnDue(state)).toHaveLength(1);
+  expect(engineStateBlockers(state)).toContain(
+    "finished background work its agent has not taken up",
+  );
+});
+
+// witness: apps/server/src/engine/updateIdle.ts | if (state.reportsDue.length > 0 && awaited) { → if (state.reportsDue.length > 1 && awaited) {
+it("ED-DUEHOLDS: An update waits while the engine waits for the agent's own turn on a finished result, and no longer once that wait ends; breaks: a restart closes the session before the agent reports the checks it just ran, or an update waits on a pump's guess the engine already settled", () => {
+  const waits = "finished background work its agent has not taken up";
+  const due = play([turnOver(T(1)), jobDone], firstRunLeft());
+  expect(engineStateBlockers(due.state)).toContain(waits);
+  const over = play([fired("agent-turn-due", "next", T0 + AGENT_TURN_DUE_MS)], due.state);
+  expect(engineStateBlockers(over.state)).not.toContain(waits);
+});
+
+// witness: apps/server/src/engine/domain/decide.sessions.ts | if (b.state.wakes[turnDueWakeId(b)] !== undefined) { → if (b.state.wakes[turnDueWakeId(b)] === undefined) {
+it("ED-WORKENDEDCLOSED: A session that closes while the agent's turn on its finished work is awaited ends the wait and the results due; breaks: the conversation reads as waiting for its helpers after the agent that held them is gone", () => {
+  const finished = [...selfTurning, work("running"), turnEnded, work("completed", T(1), true)];
+  expect(turnDue(play(finished).state)).toHaveLength(1);
+  const { state } = play([
+    ...finished,
+    signal({ kind: "session-exited", reason: "The agent's process exited." }),
+  ]);
+  expect(state.session).toBeNull();
+  expect(turnDue(state)).toEqual([]);
+  expect(state.reportsDue).toEqual([]);
 });

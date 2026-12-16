@@ -36,7 +36,7 @@ import {
 } from "../../../zerops/work/workCard.ts";
 import { type SharedHold, workStep } from "../../../zerops/work/workStep.ts";
 import { workTitleOf } from "../../../zerops/work/workTitle.ts";
-import { draftAtWork, type TurnDraft } from "../../../zerops/work/turnSubject.ts";
+import { draftAtWork } from "../../../zerops/work/turnSubject.ts";
 import type { WorkRungTone } from "../../../zerops/work/workLadder.ts";
 import { releaseMeter, rolloutStepsOf } from "../../../zerops/work/releaseSteps.ts";
 import { hqAppsScope, matePartsScope, placementsScope } from "../../families/hqNavigation.ts";
@@ -44,7 +44,6 @@ import type { Projection, ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { appWork, appWorkIsReading, appWorkRows } from "../appWork.ts";
 import { sameValue } from "../equal.ts";
-import { hqAppMateWork } from "../hqNavigation.ts";
 import { hqAppDetail, mainHeadsOf } from "../hqAppDetail.ts";
 import { mateRow, projectMates, projectMatesInOrder, readerReach } from "../mate/index.ts";
 import { mateCardsOf, type MateCardFacts, type MateCardsRead } from "../mate/mateCard.ts";
@@ -59,7 +58,7 @@ import { releasesEnded } from "../releasesEnded.ts";
 import { projectsServices } from "../services.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
-import { draftsHeld, mateCrewsAtWork, mateTurnsAtWork } from "./atWork.ts";
+import { mateCrewsAtWork, mateTurnsAtWork } from "./atWork.ts";
 import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
 import { changeFolds } from "../../../zerops/work/changeFold.ts";
@@ -170,25 +169,6 @@ export const changeAtWork: Projection<MateDraftKey, boolean> = {
   keyOf: ({ orgId, appId, mateProjectId, number }) =>
     JSON.stringify([orgId, appId, mateProjectId, number]),
   derive: (read, { number, ...mate }) => draftAtWork({ number }, mateTurnsAtWork(read, mate)),
-  equals: sameValue,
-};
-
-/**
- * HQ's report of the Mate's work · the Drafts whose copy a conversation holds (`draftsHeld`): what
- * its working head names where the turn names none yet, as each of their cards says it.
- */
-export const conversationDrafts: Projection<
-  Omit<MateDraftKey, "number"> & { readonly conversationId: string },
-  ReadonlyArray<TurnDraft>
-> = {
-  name: "conversationDrafts",
-  keyOf: ({ orgId, appId, mateProjectId, conversationId }) =>
-    JSON.stringify([orgId, appId, mateProjectId, conversationId]),
-  derive: (read, { orgId, appId, mateProjectId, conversationId }) =>
-    draftsHeld(
-      read.derived(hqAppMateWork, { orgId, appId })[mateProjectId]?.work.lines ?? [],
-      conversationId,
-    ),
   equals: sameValue,
 };
 
