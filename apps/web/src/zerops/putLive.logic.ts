@@ -357,7 +357,7 @@ export interface PutLiveSheetView {
  * checks again; `blocked-mate` where their fix is the Mate's (`problemSaid`'s `asksMate`); `moved`
  * where what it reviewed moved meanwhile (`candidate_moved`, a start's `group_moved`), whatever
  * else rides along: the press checks again; `refused` where HQ refuses the reader the release
- * itself, in its words (who can put it live: `not_app_merger`, `not_releaser`); `clear` once it
+ * itself, in its words (who can put it live: `not_app_merger`); `clear` once it
  * passed, or where HQ could not be reached: its own start reviews it again and refuses before it
  * creates anything.
  */
