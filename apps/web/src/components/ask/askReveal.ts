@@ -50,39 +50,45 @@ interface AskRevealTarget {
 
 const useReveal = create<{ readonly target: AskRevealTarget | null }>()(() => ({ target: null }));
 
-/** Asks the conversation to show an ask's card; a second press asks again. */
-export function showAskInConversation(target: AskRevealTarget): void {
-  useReveal.setState({ target: { ...target } });
-}
-
 /** How long a page of earlier turns asked for may take before the reveal says it did not come. */
 const EARLIER_PAGE_DEADLINE_MS = 20_000;
 
-/** The reveals a list took up (`useAskReveal`): only one no list took ends at its deadline. */
+/** The reveals a list took up (`useAskReveal`): one no list took ends at its deadline. */
 const taken = new WeakSet<AskRevealTarget>();
 
+/** The deadline of the newest press no list has taken up yet. */
+let untaken: ReturnType<typeof setTimeout> | null = null;
+
 /**
- * Where the conversation pane opens a conversation (`KeptTimelines`): the one place a press aimed
- * at a conversation ends without its list, when the pane opens another than it, or when no list
- * took it up by the deadline (its list never placed). A later return there never acts on it.
+ * Asks the conversation to show an ask's card; a second press asks again. A press no list took up
+ * within the deadline (its conversation never placed, or never opened) ends then, whatever is
+ * drawn meanwhile; a list that took it keeps its own deadlines for the pages it reads.
+ */
+export function showAskInConversation(target: AskRevealTarget): void {
+  const press = { ...target };
+  useReveal.setState({ target: press });
+  if (untaken !== null) clearTimeout(untaken);
+  untaken = setTimeout(() => {
+    untaken = null;
+    if (useReveal.getState().target === press && !taken.has(press))
+      useReveal.setState({ target: null });
+  }, EARLIER_PAGE_DEADLINE_MS);
+}
+
+/**
+ * Where the conversation pane opens a conversation (`KeptTimelines`): a press aimed at another
+ * conversation ends as the pane opens one, or mounts on one, other than it. A later return to the
+ * conversation it was aimed at never acts on it.
  */
 export function useRevealPane(open: string): void {
-  const target = useReveal((state) => state.target);
-  const opened = useRef(open);
+  // The conversation the pane last opened; none before it mounts, so mounting compares too.
+  const opened = useRef<string | null>(null);
   useEffect(() => {
     if (opened.current === open) return;
     opened.current = open;
     const aimed = useReveal.getState().target?.conversation;
     if (aimed !== undefined && aimed !== open) useReveal.setState({ target: null });
   }, [open]);
-  useEffect(() => {
-    if (target === null) return;
-    const timer = setTimeout(() => {
-      if (useReveal.getState().target === target && !taken.has(target))
-        useReveal.setState({ target: null });
-    }, EARLIER_PAGE_DEADLINE_MS);
-    return () => clearTimeout(timer);
-  }, [target]);
 }
 
 /** A reveal a list holds, and the page of earlier turns it asked for: where the read turns began
