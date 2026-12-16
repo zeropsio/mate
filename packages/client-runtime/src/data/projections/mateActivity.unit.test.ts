@@ -184,7 +184,7 @@ it("PJ247: A Mate whose run a restart cut and left waiting for its person reads 
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |   if (turn.turnId === than.turnId) return ended(turn) > ended(than); →   if (turn.turnId === than.turnId) return false;
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |   if (turn.turnId === held.latestRunId) return ended(turn) > ended(held.latestTurn); →   if (turn.turnId === held.latestRunId) return false;
 it("PJ-HELPERS-ROW-FIRST: A followed conversation whose engine row says its run ended and its helpers work on reads as waiting on them while its own records still say the run is on; breaks: between the row and the records the menu row read the Mate's reply again, its clock restarted (Lux 12-12, event order: row before records)", () => {
   const onItsOwn: ConversationRow = {
     ...engineRow,
@@ -205,6 +205,7 @@ it("PJ-HELPERS-ROW-FIRST: A followed conversation whose engine row says its run 
   };
   const recordsBehind = {
     latestTurn: { ...chat.latestTurn, assistantMessageId: null },
+    latestRunId: "run",
     status: "running" as const,
     activeTurnId: "run",
     sessionAt: startedAt,
@@ -227,7 +228,7 @@ it("PJ-HELPERS-ROW-FIRST: A followed conversation whose engine row says its run 
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts |   return ordinal(turn) > ordinal(than); →   return false;
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |   return ordinal(turn.turnId) > ordinal(held.latestRunId); →   return false;
 it("PJ-WAKE-RUN-ROW-FIRST: A followed conversation whose engine row names the wake run on while its own records still hold the run before it ended reads that run on, its clock with it; breaks: between the helper's end and the records catching up the menu row read idle with the old reply (Lux 12-12, r/49 ended, r/50 on)", () => {
   const wakeRun: ConversationRow = {
     ...engineRow,
@@ -249,6 +250,7 @@ it("PJ-WAKE-RUN-ROW-FIRST: A followed conversation whose engine row names the wa
       completedAt: startedAt,
       assistantMessageId: null,
     },
+    latestRunId: "conversation/r/49",
     status: "ready" as const,
     activeTurnId: null,
     sessionAt: startedAt,
@@ -268,6 +270,7 @@ it("PJ-WAKE-RUN-ROW-FIRST: A followed conversation whose engine row names the wa
   const recordsAhead = overlayEngineRow(chat as unknown as OrchestrationThreadShell, wakeRun, {
     ...lastEnded,
     latestTurn: { ...lastEnded.latestTurn, turnId: TurnId.make("conversation/r/51") },
+    latestRunId: "conversation/r/51",
   });
   expect(recordsAhead.latestTurn?.turnId).toBe("conversation/r/51");
 });

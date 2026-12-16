@@ -1,11 +1,14 @@
 import {
   engineRun,
+  engineRow,
   engineRunCardsOfRecords,
+  engineShellThreadOfRecords,
   engineThreadOfRecords,
   noteItem,
   personItem,
 } from "@t3tools/client-runtime/data/fixtures";
 import { USAGE_LIMIT_RESUME_PROMPT } from "@t3tools/shared/userAsk";
+import type { TurnId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic";
@@ -134,4 +137,69 @@ it("CS-WENTONHEAD: A card a usage limit held that went on with another agent is 
     pauseAt !== -1 && pauseAt < headAt,
     head?.kind === "work-line" ? head.agent : null,
   ]).toEqual([true, "Codex"]);
+});
+
+/**
+ * A message Claude's weekly limit cut before it answered, then the person's Continue: the engine's
+ * usage resume joins the limited run and is taken up (admitted, its session not begun yet), and the
+ * menu row names that run on. The view reads the thread the row lays over the records; until the
+ * records hold the resume (`recordsHoldIt`), the row alone names it.
+ */
+const continuedAfterLimit = (recordsHoldIt: boolean) => {
+  const run3 = "thread-ada/r/3";
+  const limited = engineRun("thread-ada", 1, {
+    endedAt: started + 2 * second,
+    end: { kind: "usage-limit", resetsAt: started + 86_400 * second },
+    summary: { items: 2, calls: {}, answerItemId: null, lastItemSeq: 2 },
+  });
+  const resume = engineRun("thread-ada", 3, {
+    trigger: { kind: "wake", cause: "usage-resume", wakeId: null },
+    joins: run1 as never,
+    state: "admitted",
+    queuedAt: started + 600 * second,
+    admittedAt: started + 600 * second,
+    startedAt: null,
+    endedAt: null,
+    end: null,
+  });
+  const records = {
+    runs: recordsHoldIt ? [limited, resume] : [limited],
+    items: [
+      personItem(run1, 1, "Greet me", { at: started }),
+      noteItem(run1, 2, "You've hit your weekly limit · resets Dec 16, 2am (UTC)", {
+        at: started + second,
+      }),
+    ],
+    row: engineRow(key.environmentId, key.conversationId, {
+      state: { kind: "working", since: started + 600 * second, waitsOnHelpers: false },
+      activeRunId: run3 as never,
+      latestRun: { id: run3 as never, end: null, endedAt: null, turnState: "running" },
+    }),
+  };
+  const v1 = { id: key.conversationId, projectId: "project-ada", session: null, latestTurn: null };
+  const shell = engineShellThreadOfRecords(key, records, v1 as never);
+  const thread = engineThreadOfRecords(key, records);
+  const runningTurnId = (shell?.session?.activeTurnId ?? null) as TurnId | null;
+  const rows = deriveMessagesTimelineRows({
+    timelineEntries: deriveTimelineEntries(
+      thread?.messages ?? [],
+      [],
+      deriveWorkLogEntries(thread?.activities ?? []),
+    ),
+    runCards: engineRunCardsOfRecords(key, records) ?? {},
+    latestTurn: shell?.latestTurn ?? null,
+    runningTurnId,
+    isWorking: true,
+    activeTurnStartedAt: null,
+  });
+  return { rows, runningTurnId };
+};
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |     latestRunId: latest?.id ?? null, →     latestRunId: latest === null ? null : rootOf(latest).id,
+it("CS-RESUMEONECARD: A usage resume that joins the run its limit cut goes on in that run's card, which says what the resume does now and is the turn at work; breaks: Continue on a limit pause drew a second working card under the first, reading Checking access under Starting its session, for as long as the resume ran", () => {
+  const { rows, runningTurnId } = continuedAfterLimit(true);
+  const cards = rows.flatMap((row) => (row.kind === "record" ? [row] : []));
+  expect(cards.map((card) => [card.now, card.turnId === runningTurnId])).toEqual([
+    [{ kind: "starting", on: "admission" }, true],
+  ]);
 });

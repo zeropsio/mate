@@ -1340,6 +1340,7 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     header?.pausedUntil === null;
   const turn: HeldTurn = {
     latestTurn: latest === null ? null : latestTurnOf(latest, rootOf(latest)),
+    latestRunId: latest?.id ?? null,
     status: starting ? "starting" : status,
     activeTurnId: active === null ? null : rootOf(active).id,
     runtimeMode: known(header?.runtimeMode) ?? null,
@@ -1440,7 +1441,10 @@ export function engineSendWaits(
 
 /** A held conversation's turn as its own records say it: the live run, on the card it draws on. */
 interface HeldTurn {
+  /** Its latest run's turn, named by the card it draws on (`latestRunId`'s, or the one it joins). */
   readonly latestTurn: OrchestrationLatestTurn | null;
+  /** The run `latestTurn` is of: a row names runs, so it is compared with this, never the card. */
+  readonly latestRunId: string | null;
   readonly status: "starting" | "running" | "error" | "ready" | "stopped";
   readonly activeTurnId: string | null;
   /**
@@ -2216,19 +2220,18 @@ const rowWords = (
 };
 
 /**
- * Whether one turn is newer than another: the later run (`…/r/<n>`), or of the same run the later
- * step, ended after on.
+ * Whether the row's turn is newer than the held one, run against run: a later run (`…/r/<n>`), or
+ * of the same run the later step, ended after on. Never against the held turn's card, which a run
+ * that joins another shares (a usage resume, a restart's continuation): that run read newer than
+ * its card for as long as it ran, and the conversation drew it a second card.
  */
-const turnNewer = (
-  turn: OrchestrationLatestTurn,
-  than: OrchestrationLatestTurn | null,
-): boolean => {
-  if (than === null) return true;
+const rowTurnNewer = (turn: OrchestrationLatestTurn, held: HeldTurn): boolean => {
+  if (held.latestTurn === null) return true;
   const ended = (each: OrchestrationLatestTurn) => (each.state === "running" ? 0 : 1);
-  if (turn.turnId === than.turnId) return ended(turn) > ended(than);
-  const ordinal = (each: OrchestrationLatestTurn) =>
-    Number(/\/r\/(\d+)$/u.exec(each.turnId)?.[1] ?? Number.NaN);
-  return ordinal(turn) > ordinal(than);
+  if (turn.turnId === held.latestRunId) return ended(turn) > ended(held.latestTurn);
+  const ordinal = (runId: string | null) =>
+    Number(/\/r\/(\d+)$/u.exec(runId ?? "")?.[1] ?? Number.NaN);
+  return ordinal(turn.turnId) > ordinal(held.latestRunId);
 };
 
 /**
@@ -2273,8 +2276,13 @@ export function overlayEngineRow(
   // while the records still ran it, and named the wake run on while the records still had the
   // last one ended; the menu read the reply between the two).
   const rowTurn = rowTurnOf(row, latestTurn);
-  const rowAhead = held !== undefined && rowTurn !== null && turnNewer(rowTurn, held.latestTurn);
-  const heldTurn = rowAhead ? rowTurn : held?.latestTurn;
+  const rowAhead = held !== undefined && rowTurn !== null && rowTurnNewer(rowTurn, held);
+  // Ahead on the run the records hold, the row's step goes on the card that run draws on.
+  const aheadTurn =
+    rowAhead && held.latestTurn !== null && rowTurn.turnId === held.latestRunId
+      ? { ...rowTurn, turnId: held.latestTurn.turnId }
+      : rowTurn;
+  const heldTurn = rowAhead ? aheadTurn : held?.latestTurn;
   // The engine's record says the access (held, its header; else its row): V1's thread never hears
   // of a pick made on an engine conversation.
   const runtimeMode = held?.runtimeMode ?? known(row.runtimeMode) ?? thread.runtimeMode;
@@ -2331,8 +2339,8 @@ export function overlayEngineRow(
       activeTurnId: (held === undefined
         ? (row.activeRunId ?? null)
         : rowAhead
-          ? rowTurn.state === "running"
-            ? rowTurn.turnId
+          ? aheadTurn?.state === "running"
+            ? aheadTurn.turnId
             : null
           : held.activeTurnId) as OrchestrationSession["activeTurnId"],
       // A restart that cut its run and left it waiting for its person, as a V1 session says one.
