@@ -85,13 +85,16 @@ where a test sentence names that row, and updates the row in the same commit.
   work on it only while the server says its conversation's runs at work are about it
   (`ConversationRowState.about`, on a working, queued, waiting or paused row: the run on, one
   waiting on the person included, each whose background work runs or whose finished work the
-  agent's own turn is due on, each a wake due now goes on from, and each its usage wake will resume
-  while no person message sent since would run instead; about what their delivered aimed messages
-  and notices name, what the run each joins or continues was about, and, for a message that went
-  into the agent's own turn on another run's finished work, what that run was about), or a crew's
-  run works on it: its card says its Mate is changing it, with no ask press. A rework a usage limit
-  paused holds the same way, its card saying it waits until its Mate resumes, and when while that
-  time is ahead. It also holds while a conversation whose copy HQ's report says stays bound to it
+  agent's own turn is due on, and each a wake other than a usage wake due now goes on from; about
+  what their delivered aimed messages and notices name, what the run each joins or continues was
+  about, and, for a message Claude took into the turn a steer into another run opened, filed under
+  that run, what that run was about), or a crew's run works on it: its card says its Mate is
+  changing it, with no ask press. While a usage limit pauses the conversation, whatever its row's
+  state, the row's `pause` says what the runs waiting it out are about: each its usage wake will
+  resume (`usageWakeResumes`: never in an archived conversation or a crewmate's chat, nor once a
+  person message sent since runs instead) and each message queued meanwhile. Such a Draft holds the
+  same way, its card saying it waits until its Mate resumes, and when while that time is ahead. It
+  also holds while a conversation whose copy HQ's report says stays bound to it
   has runs that go on (a working or queued row; one waiting on the person or paused edits nothing),
   as any edit they make lands there: its card then says it waits while its Mate works, claiming no
   change, and keeps HQ's ask presses. None holds once HQ no longer lists it open.
@@ -104,7 +107,7 @@ where a test sentence names that row, and updates the row in the same commit.
   head and held that Draft's Accept; feedback typed after a hand-over edits the bound copy before
   anything is pushed. _Held by:_ PJ307, PJ-ATWORKROW, PJ-ATWORKOPEN, PJ-ATWORKQUEUED, PJ-ATWORKCOPY,
   PJ-COPYWAITS, PJ-ATWORKPAUSED, PJ-ATWORKWAITING, PJ-NOCOPYHOLD, WSA-WAITSRESUME,
-  WSA-RESUMEPAST, WSA-WAITSASK, WSA-PAUSEDASK, RS-ROWPAUSED, RS-PAUSEDNEWER, RS-ROWWAITING,
+  WSA-RESUMEPAST, WSA-WAITSASK, WSA-PAUSEDASK, RS-ROWPAUSED, RS-PAUSEDNEWER, RS-PAUSEQUEUED, RS-PAUSEBUILD, RS-PAUSEBOOT, RS-PAUSEUNDERASK, RS-ROWWAITING,
   RS-ABOUT, RS-ABOUTATWORK, RS-ABOUTDUE, RS-ABOUTWAKE, RS-ROWQUEUED, ED-FILEDINTO, RS-RESULTLATE,
   ED-RUNABOUT, ED-ABOUTJOINS, ED-ABOUTREFUSED, ED-CONTINUES, ED-CONTINUESONCE, ES-RUN-ABOUT,
   ES-ABOUT-REFUSED, PJ-CARDDRAFTS, CS-HEADATWORK, CS-HEADMERGED, MN-HEADKNOWN, WSA-KNOWNONLY

@@ -2532,8 +2532,9 @@ export const engineHeldTurns: Projection<string, Readonly<Record<string, HeldTur
 };
 
 /**
- * A Mate's conversation whose runs go on (`conversationRunsOn`), wait on the person, or that a
- * usage limit paused (`resumesAt`, its row's reset), and what its row says they are about.
+ * A Mate's conversation whose runs go on (`conversationRunsOn`), wait on the person, or are paused,
+ * and what its row says they are about now; or, while a usage limit pauses it (`resumesAt`, its
+ * reset), what its row's pause says the runs waiting it out are about.
  */
 export interface EngineConversationAtWork {
   readonly conversationId: string;
@@ -2544,9 +2545,9 @@ export interface EngineConversationAtWork {
 }
 
 /**
- * Each of a Mate's conversations whose runs go on, wait on the person, or that a usage limit
- * paused, as its row says, whether or not the account holds their records: what each Draft's card
- * asks of its Mate's work.
+ * What each of a Mate's conversations does to its Drafts as its row says, whether or not the
+ * account holds their records: its runs going on, waiting on the person or paused, and the runs
+ * waiting out a pause, each its own entry. What each Draft's card asks of its Mate's work.
  */
 export const engineConversationsAtWork: Projection<
   string,
@@ -2560,15 +2561,15 @@ export const engineConversationsAtWork: Projection<
     for (const id of read.index("engineRowsOf", engineRowsKey(environmentId))) {
       const row = read.fact("mateEngineRow", id);
       if (row.kind !== "known") continue;
-      const { conversationId, state } = row.value;
-      if (conversationRunsOn(state) || state.kind === "waiting")
-        atWork.push({ conversationId, about: workingOn(state), runsOn: state.kind !== "waiting" });
-      else if (state.kind === "paused")
+      const { conversationId, state, pause } = row.value;
+      if (conversationRunsOn(state) || state.kind === "waiting" || state.kind === "paused")
+        atWork.push({ conversationId, about: workingOn(state), runsOn: conversationRunsOn(state) });
+      if (pause !== undefined)
         atWork.push({
           conversationId,
-          about: pausedOn(state),
+          about: pausedOn(pause),
           runsOn: false,
-          resumesAt: state.resetsAt,
+          resumesAt: pause.resetsAt,
         });
     }
     return atWork;

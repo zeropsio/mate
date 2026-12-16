@@ -49,36 +49,39 @@ export function conversationRunsOn(state: ConversationRow["state"] | undefined):
 }
 
 /**
- * What a conversation whose runs go on (`conversationRunsOn`) or wait on the person is known to
- * work on, the one answer every Draft's card reads and its turn at work's head names its own share
- * of: the Drafts its row says its runs at work are about (`ConversationRowState.about`: aimed at,
- * a retry or continuation of a run that was, a notice about, steered into, a filed turn gone
- * into). A run waiting on an approval is still that run at work. Nothing else names a Draft: a turn
+ * What a conversation whose runs go on (`conversationRunsOn`), wait on the person, or are paused for
+ * a usage limit is known to work on now, the one answer every Draft's card reads and its turn at
+ * work's head names its own share of: the Drafts its row says its runs at work are about
+ * (`ConversationRowState.about`: aimed at, a retry or continuation of a run that was, a notice
+ * about, steered into, a steer's turn gone into; a run waiting on an approval is still that run at
+ * work, and an earlier run's build goes on through a pause). Nothing else names a Draft: a turn
  * about something else beside an open Draft leaves that Draft alone. None while its runs neither go
- * on nor wait.
+ * on, wait nor are paused.
  */
 export function workingOn(state: ConversationRow["state"] | undefined): ReadonlyArray<TurnDraft> {
-  if (state?.kind === "waiting")
-    return turnSubject((state.about ?? []).map((number) => ({ number })));
-  if (!conversationRunsOn(state) || (state?.kind !== "queued" && state?.kind !== "working"))
-    return [];
-  return turnSubject((state.about ?? []).map((number) => ({ number })));
+  const about =
+    state?.kind === "waiting" || state?.kind === "paused"
+      ? state.about
+      : conversationRunsOn(state) && (state?.kind === "queued" || state?.kind === "working")
+        ? state.about
+        : undefined;
+  return turnSubject((about ?? []).map((number) => ({ number })));
 }
 
 /**
- * What the runs of a conversation a usage limit paused are about, which its usage wake will
- * resume (`ConversationRowState.about` on a paused row). None while it is not paused.
+ * What the runs waiting out a usage limit's pause are about, whatever the row's state
+ * (`ConversationRow.pause`): each its usage wake will resume, each message queued meanwhile. None
+ * while it is not paused.
  */
-export function pausedOn(state: ConversationRow["state"] | undefined): ReadonlyArray<TurnDraft> {
-  if (state?.kind !== "paused") return [];
-  return turnSubject((state.about ?? []).map((number) => ({ number })));
+export function pausedOn(pause: ConversationRow["pause"]): ReadonlyArray<TurnDraft> {
+  return turnSubject((pause?.about ?? []).map((number) => ({ number })));
 }
 
 /**
  * What a conversation does to its Mate's Drafts: those its runs are known to work on
  * (`workingOn`, or a crew's run in it), and those whose copy it holds (`held`: its copy stays bound
  * to their branch, so any edit its runs make lands there). `resumesAt` where a usage limit paused
- * it: `known` is then what the runs it will resume are about, and it holds no copy meanwhile.
+ * it: `known` is then what the runs waiting the pause out are about, and it holds no copy.
  */
 export interface ConversationWork {
   readonly known: ReadonlyArray<TurnDraft>;

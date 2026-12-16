@@ -1279,7 +1279,13 @@ export const ConversationRowState = forwardCompatibleUnion({
     }),
     Schema.Struct({
       kind: Schema.Literal("paused"),
-      resetsAt: Schema.NullOr(Millis),
+      /**
+       * When the limit resets, as the row's `pause` says it (`pause.resetsAt`), which every reader
+       * takes. Version rule: a server still sends it for readers built before `pause` (the hosted
+       * web, mobile, HQ's vendored contracts); it is deleted, and no longer sent, once every reader
+       * takes `pause.resetsAt`.
+       */
+      resetsAt: Schema.optionalKey(Schema.NullOr(Millis)),
       /**
        * The Drafts the runs at work work on (`ConversationView.about`) through the pause: an
        * earlier run's background work that goes on. What the runs waiting the pause out work on is
