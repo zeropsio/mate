@@ -44,6 +44,7 @@ import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import {
   replyPictures,
   resultReading,
+  drawsChangeCard,
   resultPictures,
   stripShowsFiles,
   resultRows,
@@ -665,11 +666,8 @@ function Report({
   // Arriving while the person watched, it rises once and drops its rise as it ends: a part that
   // turns up later is simply there.
   const [rising, setRising] = useState(settling);
-  // A Draft its reply's head decides draws no card: the head is its control until Accept.
-  const works =
-    part === "said"
-      ? []
-      : rows.filter((row) => row.change !== undefined && row.change.head?.decides !== true);
+  // The cards its rows draw (`drawsChangeCard`): the answer its rows claim a change by.
+  const works = part === "said" ? [] : rows.filter(drawsChangeCard);
   const said = part === "work" ? [] : rows.filter((row) => row.change === undefined);
   const boxes = said.filter(isBox);
   const wrong = said.filter((row) => !isBox(row) && isWrong(row));

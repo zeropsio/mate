@@ -108,6 +108,8 @@ export type WorkChange = (HqNavigationChange | HqChange) & {
    * merge goes through, and it stands merging until the record says how it ended.
    */
   readonly ending?: true | undefined;
+  /** Its work went into another change (`appChangeFolds`): that change's card carries it. */
+  readonly fold?: ChangeFold | undefined;
 };
 
 /** An application whose changes are placed. */
@@ -564,6 +566,8 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
     const rows = app.value.changes;
     const turns = mateTurnsAtWork(read, { orgId, appId, mateProjectId });
     const crews = mateCrewsAtWork(read, { orgId, mateProjectId });
+    const folds =
+      key.changes.length === 0 ? NO_FOLDS : read.derived(appChangeFolds, { orgId, appId });
     const changes =
       key.changes.length === 0
         ? []
@@ -575,11 +579,13 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
           }).map((change) => {
             const crew = crews.get(change.number);
             const atWork = draftAtWork({ number: change.number }, turns);
-            if (atWork === null && crew === undefined) return change;
+            const fold = folds[change.number];
+            if (atWork === null && crew === undefined && fold === undefined) return change;
             return {
               ...change,
               ...(atWork === null ? {} : { atWork }),
               ...(crew === undefined ? {} : { crew }),
+              ...(fold === undefined ? {} : { fold }),
             };
           });
     const row = read.derived(mateRow, { orgId, projectId: mateProjectId });

@@ -89,7 +89,7 @@ export function useAskReveal(
     readonly shown: boolean;
     readonly placed: boolean;
     readonly conversation: string;
-    /** The cards each row draws (`rowCardAnchors` with the conversation's Draft heads). */
+    /** The cards each row draws (`rowCardAnchors` with where its runs' changes are drawn). */
     readonly anchorsOf: (row: MessagesTimelineRow) => ReadonlyArray<string>;
   },
 ): void {

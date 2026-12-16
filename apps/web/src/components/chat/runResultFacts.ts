@@ -44,11 +44,11 @@ import { useMateOfEnvironment } from "../../zerops/accountEnvironments";
 import { useHqAppMateWork } from "../../zerops/useZeropsMateNextStep";
 import { useMateDrafts } from "../../zerops/mateDrafts";
 import type { OutcomeModel } from "./conversation.logic";
-import type { DraftHeads } from "./conversationCards.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import {
   changeRow,
-  decidingHeads,
+  drawnWork,
+  type DrawnWork,
   runEffortFacts,
   runEffortWords,
   type ResultFacts,
@@ -247,42 +247,45 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
   return handed ?? read;
 }
 
+/** The outcome a row draws a run's changes under: its answer's, its result row's, its line's. */
+function rowOutcome(row: MessagesTimelineRow): OutcomeModel | null {
+  if (row.kind === "message") return row.report ?? null;
+  if (row.kind === "outcome" || row.kind === "record") return row.outcome;
+  return null;
+}
+
 /**
- * Under One draft, which settled replies' heads decide their Drafts (`decidingHeads`), for the
- * conversation's rows to place each Draft where its control is drawn (`rowCardAnchors`): read
- * from the same HQ reading the heads and cards are drawn from. None on Step by step.
+ * Where each run's changes are drawn (`drawnWork`), for the conversation's rows to claim each
+ * change only where it is drawn (`rowCardAnchors`): read from the same HQ reading the cards and the
+ * heads are drawn from, or the facts a harness hands in.
  */
-export function useDraftHeads(
+export function useDrawnWork(
   environmentId: EnvironmentId | null,
   projectId: string | undefined,
   rows: ReadonlyArray<MessagesTimelineRow>,
-): DraftHeads | undefined {
+): DrawnWork | undefined {
+  const handed = useContext(HandedResultFactsContext);
   const oneDraft = useMateDrafts(environmentId) === "one-draft";
   const { groupId } = useMateGroup(projectId);
-  // The Drafts the settled replies left, as one string: a streaming row asks nothing anew.
-  const asked = oneDraft
-    ? [
-        ...new Set(
-          rows
-            .flatMap((row) => (row.kind === "card" ? row.parts : [row]))
-            .flatMap((row) =>
-              row.kind === "record" && row.outcome !== null
-                ? (row.outcome.cards ?? []).map(({ number }) => number)
-                : [],
-            ),
-        ),
-      ].join(",")
-    : "";
+  // The changes the rows' runs left, as one string: a streaming row asks nothing anew.
+  const asked = [
+    ...new Set(
+      rows
+        .flatMap((row) => (row.kind === "card" ? row.parts : [row]))
+        .flatMap((row) => (rowOutcome(row)?.cards ?? []).map(({ number }) => number)),
+    ),
+  ].join(",");
   const numbers = useMemo(
     () => (asked === "" ? NO_CHANGES : asked.split(",").map(Number)),
     [asked],
   );
-  const changes = useMateWork(groupId, oneDraft ? projectId : undefined, numbers);
+  const changes = useMateWork(handed === null ? groupId : undefined, projectId, numbers);
   return useMemo(() => {
-    if (!oneDraft || changes === undefined) return undefined;
-    const facts: ResultFacts = { oneDraft: true, changes };
-    return (outcome) => decidingHeads(outcome, facts);
-  }, [changes, oneDraft]);
+    const facts: ResultFacts | null =
+      handed ??
+      (changes === undefined ? null : { ...(oneDraft ? { oneDraft: true } : {}), changes });
+    return facts === null ? undefined : (outcome) => drawnWork(outcome, facts);
+  }, [changes, handed, oneDraft]);
 }
 
 const NO_WORK = Atom.make<WorkReading | undefined>(undefined);

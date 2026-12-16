@@ -638,6 +638,9 @@ export function chatStandingRow(
   const { live, ...facts } = change;
   const line = changeStandingLine({ ...facts, liveTag: live?.tag }, reader, placement);
   if (line === undefined) return null;
+  // Ended with its work gone into another change (folded, or carried by its landing): no Dropped
+  // row, the other's card carries it. An open Draft another holds keeps its card, saying so.
+  if (line.step.state === "ended" && change.fold !== undefined) return null;
   const { step, ink, status, number, title, button, askToMerge } = line;
   const repository = changeHoldRepo(change) ?? "";
   const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button);
@@ -735,14 +738,46 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
 }
 
 /**
- * The Drafts whose reply head decides (`ReplyHead.decides`), by number: the head, not the card, is
- * each one's control. The one placement the conversation's rows claim a Draft by (`rowCardAnchors`),
- * read from the same rows the head and the card are drawn from.
+ * Whether a run's change row draws its work card (`ChangeWorkCard`): a reply head that decides is
+ * its control instead, and a change HQ gives no moment yet draws nothing but its ended row.
  */
-export function decidingHeads(outcome: OutcomeModel, facts: ResultFacts): ReadonlyArray<number> {
-  return changeRows(outcome, facts).flatMap((row) =>
-    row.change?.head?.decides === true ? [row.change.link.number] : [],
+export function drawsChangeCard(row: ResultRow): boolean {
+  const change = row.change;
+  return (
+    change !== undefined &&
+    change.head?.decides !== true &&
+    (change.work.process !== null || change.dropped === true)
   );
+}
+
+/** Where a run's changes are drawn, by number: its work cards, and the Drafts its reply's head decides. */
+export interface DrawnChanges {
+  readonly cards: ReadonlyArray<number>;
+  readonly heads: ReadonlyArray<number>;
+}
+
+/**
+ * Where each run's changes are drawn (`drawnWork`), by its outcome, read from the HQ reading its
+ * cards and head are drawn from. Absent while HQ is unread: no card is drawn, and none is claimed.
+ */
+export type DrawnWork = (outcome: OutcomeModel) => DrawnChanges;
+
+/**
+ * Where a run's changes are drawn, by number: the cards its answer or result row draws
+ * (`drawsChangeCard`) and the Drafts its reply's head decides (`ReplyHead.decides`). The one answer
+ * the conversation's rows claim a change by (`rowCardAnchors`), read from the rows the head and the
+ * cards are drawn from: a row claims a change only where it draws it.
+ */
+export function drawnWork(outcome: OutcomeModel, facts: ResultFacts): DrawnChanges {
+  const rows = changeRows(outcome, facts);
+  return {
+    cards: rows.flatMap((row) =>
+      row.change !== undefined && drawsChangeCard(row) ? [row.change.link.number] : [],
+    ),
+    heads: rows.flatMap((row) =>
+      row.change?.head?.decides === true ? [row.change.link.number] : [],
+    ),
+  };
 }
 
 /** Who reads a Mate's changes, as its reading names them, told by the reader's clock. */

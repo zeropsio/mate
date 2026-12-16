@@ -1,9 +1,26 @@
+import {
+  changeDetailLiteral,
+  changeNoticeLiterals,
+  navigationStandingLiteral,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { MessageId, TurnId } from "@t3tools/contracts";
+import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { expect, it } from "vite-plus/test";
 
+import { handedChanges } from "../../design/handed-work.fixtures";
 import type { TimelineEntry } from "../../session-logic";
 import { changeAnchor, rowCardAnchors } from "./conversationCards.logic";
-import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
+import { deriveMessagesTimelineRows, type MessagesTimelineRow } from "./MessagesTimeline.logic";
+import {
+  type DrawnWork,
+  drawnWork,
+  drawsChangeCard,
+  resultRows,
+  type ResultFacts,
+} from "./runResult.logic";
 import { turnRunCards } from "./__fixtures__/runCards";
 
 const at = (time: string) => `2026-03-02T${time}:00.000Z`;
@@ -70,11 +87,12 @@ it("CS13: A turn's change card is anchored to the row that draws it, the answer 
     mate: { name: "Lark", projectId: "p-lark" },
     timelineEntries,
   });
-  const holding = rows.filter((row) => rowCardAnchors(row).includes(changeAnchor(8)));
+  const drawn: DrawnWork = () => ({ cards: [8], heads: [] });
+  const holding = rows.filter((row) => rowCardAnchors(row, drawn).includes(changeAnchor(8)));
   expect(holding.map((row) => row.id)).toEqual(["answer-filter"]);
 });
 
-// witness: apps/web/src/components/chat/conversationCards.logic.ts |         : heads(row.outcome).map(changeAnchor); →         : [];
+// witness: apps/web/src/components/chat/conversationCards.logic.ts |         : drawn(row.outcome).heads.map(changeAnchor); →         : [];
 it("CS-ONEDRAFT-HEADROW: Under One draft, a Draft whose reply head decides is claimed by the turn's record row, whose line draws that head, and no longer by its answer, which drops the card; a Draft its head does not decide stays with the answer; breaks: pressing the Draft's number lands at the answer's foot, where nothing is drawn, and Try and Accept stay out of view", () => {
   const timelineEntries = [
     said("ask-filter", "10:00", "user", "Hide the sold-out products from the shop."),
@@ -88,16 +106,108 @@ it("CS-ONEDRAFT-HEADROW: Under One draft, a Draft whose reply head decides is cl
     mate: { name: "Lark", projectId: "p-lark" },
     timelineEntries,
   });
-  const holding = (
-    heads: (outcome: {
-      readonly cards?: ReadonlyArray<{ number: number }>;
-    }) => ReadonlyArray<number>,
-  ) =>
+  const holding = (drawn: DrawnWork) =>
     rows
-      .filter((row) => rowCardAnchors(row, heads).includes(changeAnchor(8)))
+      .filter((row) => rowCardAnchors(row, drawn).includes(changeAnchor(8)))
       .map((row) => row.kind);
-  expect(holding(() => [8])).toEqual(["record"]);
-  expect(holding(() => [])).toEqual(["message"]);
+  expect(holding(() => ({ cards: [], heads: [8] }))).toEqual(["record"]);
+  expect(holding(() => ({ cards: [8], heads: [] }))).toEqual(["message"]);
+});
+
+/** A push of the turn's that left a change: of this application, or of another one's. */
+const leftChange = (number: number, appId?: string): TimelineEntry => ({
+  ...opened,
+  id: `open-${String(number)}`,
+  operation: {
+    ...opened.operation,
+    key: `op:open-${String(number)}`,
+    callIds: [`call-open-${String(number)}`],
+    pullRequest: appId === undefined ? { number } : { number, appId },
+  },
+});
+
+/** An open Draft as HQ lists it, its Work verdict read from its detail. */
+const openDraft = (
+  number: number,
+  extra: Pick<HqNavigationChange, "holds"> | Pick<HqNavigationChange, "repos"> | object = {},
+) => {
+  const listed = {
+    ...navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.ready),
+    ...extra,
+  };
+  const { work: _work, ...navigation } = listed;
+  return { navigation, detail: changeDetailLiteral(listed) };
+};
+
+/** A change HQ closed unmerged, with or without a Board task. */
+const closed = (number: number, extra: Pick<HqChange, "task"> | object = {}): HqChange => ({
+  ...changeNoticeLiterals.closedOnGitHub,
+  number,
+  work: {
+    key: `change:${String(number)}`,
+    title: `Draft ${String(number)}`,
+    state: "ended",
+    stands: null,
+  },
+  ...extra,
+});
+
+// witness: apps/web/src/components/chat/conversationCards.logic.ts |   return drawn === undefined ? [] : drawn(outcome).cards.map(changeAnchor); →   return (outcome.cards ?? []).map(({ number }) => changeAnchor(number));
+it("CS-CLAIMDRAWN: A conversation's row claims a change's card only where it draws that card, so a press on the change's number lands on a drawn card: a change folded into another, a dropped Board task's change, a change of the setup repository, a change of another application, one HQ lists nowhere and one whose Work verdict is not read are claimed by no row; breaks: the press scrolls to a row that draws nothing and the person is left with a dead press", () => {
+  const holder = openDraft(8, { holds: [{ number: 4, admitted: "combined" }] });
+  const setup = openDraft(9, { repos: [{ repo: RECIPE_REPO, hasHead: true }] });
+  const unread = openDraft(3);
+  const timelineEntries = [
+    said("ask-filter", "10:00", "user", "Hide the sold-out products from the shop."),
+    ...[8, 4, 6, 9, 7, 3].map((number) => leftChange(number)),
+    leftChange(5, "another-app"),
+    said("answer-filter", "10:05", "assistant", "The shop lists only what is in stock now."),
+  ];
+  const rows = deriveMessagesTimelineRows({
+    runCards: turnRunCards(timelineEntries),
+    isWorking: false,
+    activeTurnStartedAt: null,
+    mate: { name: "Lark", projectId: "p-lark" },
+    timelineEntries,
+  });
+  const facts: ResultFacts = {
+    changes: handedChanges({
+      groupId: "app",
+      rows: [holder.navigation, setup.navigation, unread.navigation],
+      ended: [
+        holder.detail,
+        setup.detail,
+        closed(4),
+        closed(6, {
+          task: {
+            id: "t6",
+            title: "Banner",
+            source: { kind: "board", putBy: "ada", title: "Banner" },
+          },
+        }),
+      ],
+      mate: { id: "lark", name: "Lark", tint: "violet" },
+      userId: "ada",
+      people: { ada: "Ada" },
+    }),
+  };
+  const parts = (row: MessagesTimelineRow) => (row.kind === "card" ? row.parts : [row]);
+  const claimed = rows
+    .flatMap(parts)
+    .flatMap((row) => rowCardAnchors(row, (outcome) => drawnWork(outcome, facts)));
+  const drawn = rows.flatMap(parts).flatMap((row) => {
+    const outcome =
+      row.kind === "message" ? row.report : row.kind === "outcome" ? row.outcome : undefined;
+    return outcome == null
+      ? []
+      : resultRows(outcome, facts)
+          .filter(drawsChangeCard)
+          .flatMap((drawnRow) =>
+            drawnRow.change === undefined ? [] : [changeAnchor(drawnRow.change.link.number)],
+          );
+  });
+  expect(claimed).toEqual(drawn);
+  expect(claimed).toEqual([changeAnchor(8)]);
 });
 
 /** The Mate offered a release mid-run, then went on working: an offer, nothing waits on it. */

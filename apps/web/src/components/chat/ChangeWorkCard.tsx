@@ -15,7 +15,6 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
 import { mainPreviewFailed } from "@t3tools/client-runtime/data/projections/mate";
 import {
-  appChangeFolds,
   changeSitesOf,
   previewCheckUsual,
   productionSitesOf,
@@ -39,7 +38,6 @@ import { mergePressed, type WorkCardInput } from "@t3tools/client-runtime/zerops
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { changeUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
 import { useNavigate } from "@tanstack/react-router";
-import type { ChangeFold } from "@t3tools/client-runtime/data/projections/work";
 import { Atom } from "effect/reactivity";
 import { useContext, useMemo, useState } from "react";
 
@@ -117,7 +115,6 @@ export interface ChangeWorkCardProps {
 }
 
 const NO_SIGN_INS = Atom.make<ReturnType<typeof matesWaitingForSignIn.derive>>({});
-const NO_FOLDS = Atom.make<Readonly<Record<number, ChangeFold>>>({});
 
 export function ChangeWorkCard({
   change,
@@ -159,14 +156,6 @@ export function ChangeWorkCard({
     [now, signsIn, timestampFormat, work.reader],
   );
   const openReview = useOpenReview();
-  const folds = useProjection(
-    appChangeFolds,
-    orgId === null ? null : { orgId, appId: link.appId },
-    NO_FOLDS,
-  );
-  // A Draft whose work went into another (folded, or carried by its landing) draws no card of its
-  // own, nor an ended row: the other's card carries it.
-  if (folds[link.number] !== undefined) return null;
   // Dropped, it keeps its place as the ended row: the conversation says once where it went.
   if (card === null && change.dropped === true)
     return (
