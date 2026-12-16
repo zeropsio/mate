@@ -28,7 +28,7 @@ interface DraftPlace {
   readonly unread: boolean;
   /**
    * Which conversation HQ's Work row of it says holds its card (`useDraftHolder`): not read yet,
-   * none (or several), this one, or another.
+   * none (or several, or one of another Mate's), this one, or another of its Mate's.
    */
   readonly holder: "reading" | "none" | "here" | "elsewhere";
 }
