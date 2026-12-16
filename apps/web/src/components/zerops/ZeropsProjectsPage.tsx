@@ -118,6 +118,7 @@ import {
   activityRanking,
   inActivityOrder,
   matePoseOf,
+  NO_PRODUCTION_OFFER,
   viewerOwnsMate,
 } from "@t3tools/client-runtime/zerops";
 import { invalidateZerops } from "~/zerops/accountInvalidations";
@@ -2082,7 +2083,9 @@ export function ZeropsProjectsContent({
         cardPlaces={overview.cardPlaces}
         renderHistory={overview.renderHistory}
         productionOffer={({ group }) =>
-          groupIsEmpty(group) ? "none" : (environmentsOf(group)?.production ?? "none")
+          groupIsEmpty(group)
+            ? NO_PRODUCTION_OFFER
+            : (environmentsOf(group)?.production ?? NO_PRODUCTION_OFFER)
         }
         stageDevstage={(entry) => environmentsOf(entry.group)?.devstages[0]?.line}
         // A stage being added says how far it has got on its card's Stage line, where it stands.

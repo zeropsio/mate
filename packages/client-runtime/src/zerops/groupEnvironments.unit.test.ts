@@ -41,7 +41,7 @@ it("ZV-PRODUCTION-OFFER: Production's slot offers Put it live only where HQ offe
       addable: true,
       codeMerged: true,
       ...input,
-    });
+    }).kind;
   expect(offer({})).toBe("offered");
   expect(offer({ codeMerged: false })).toBe("nothing-yet");
   expect(offer({ codeMerged: undefined })).toBe("none");

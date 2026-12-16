@@ -20,7 +20,9 @@ import {
   nextReleaseDoor,
 } from "./putLive.logic";
 import { useOpenReview } from "./review";
+import { useZeropsSessionOptional } from "./sessionContext";
 import { applicationOperationAtom } from "./useEnvironmentOperation";
+import { usePersonNames } from "./useZeropsMateOwners";
 
 /** How a project's *Put it live* stands at HQ, for the person signed in (`putLiveOf`). */
 export function usePutLiveStanding(groupId: string): PutLiveStanding {
@@ -53,6 +55,9 @@ export function useProductionSlot(
   const orgId = useAccountOrgId();
   // HQ's navigation of the release, which every surface reads, beside the flow the caller draws.
   const release = useProjectRelease(groupId);
+  // Whose a run's review is: its maker's alone, by name to anyone else.
+  const readerId = useZeropsSessionOptional()?.user?.id;
+  const nameOf = usePersonNames(orgId === null ? undefined : orgId);
   return {
     slot: productionSlotOf({
       standing,
@@ -64,6 +69,8 @@ export function useProductionSlot(
         failed: release.failed,
         rolledOut: release.rolledOut,
       }),
+      readerId,
+      nameOf,
     }),
     onOpen: () => openPutLive(groupId),
     onReview: (from) => openReview({ kind: "release", groupId }, { from }),

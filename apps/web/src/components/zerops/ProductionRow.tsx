@@ -13,7 +13,11 @@ import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useProductionSlot } from "~/zerops/putLive";
-import { PRODUCTION_SLOT_WORDS as WORDS, type ProductionSlot } from "~/zerops/putLive.logic";
+import {
+  PRODUCTION_SLOT_WORDS as WORDS,
+  waitsForReview,
+  type ProductionSlot,
+} from "~/zerops/putLive.logic";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { cn } from "~/lib/utils";
 
@@ -187,7 +191,12 @@ function rowParts(
     case "offer":
       return { mark: hollow, words: WORDS.notLive, end: presses.putLive() };
     case "who-can":
-      return { mark: hollow, words: WORDS.notLive, end: presses.quiet(WORDS.whoCan) };
+      return {
+        mark: hollow,
+        words: WORDS.notLive,
+        // HQ's own words where its verdict names who can; else the doors' own.
+        end: presses.quiet(slot.reason ?? WORDS.whoCan),
+      };
     case "nothing-yet":
       return {
         mark: hollow,
@@ -213,7 +222,10 @@ function rowParts(
         end: <RunMeter meter={slot.meter} since={slot.since} />,
       };
     case "review":
-      return { mark: waits, words: WORDS.review, end: presses.review() };
+      // Only its maker reviews it; anyone else reads whose review it waits for.
+      return slot.mine
+        ? { mark: waits, words: WORDS.review, end: presses.review() }
+        : { mark: waits, words: waitsForReview(slot.maker), end: null };
     case "waiting":
       return { mark: waits, words: WORDS.onHold, end: presses.proceed?.() ?? null };
     case "again":

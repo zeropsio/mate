@@ -22,6 +22,9 @@ import {
 } from "../../zerops/putLive.logic.ts";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic.ts";
+import type { ProductionOffer } from "@t3tools/client-runtime/zerops";
+import { environmentOffersOf } from "@t3tools/client-runtime/zerops/addEnvironment";
+import { productionOffer } from "@t3tools/client-runtime/zerops/groupEnvironments";
 
 // witness: apps/web/src/zerops/putLive.logic.ts | : { unplacedProjectId: standing.unplacedProjectId }), → : {}),
 it("MN130: A failed Put it live keeps the project HQ says it could not place, and names none when HQ omits it; breaks: its production row cannot identify the project involved.", () => {
@@ -60,27 +63,62 @@ const going: PutLiveStanding = {
   by: "maker",
 };
 
-// witness: apps/web/src/zerops/putLive.logic.ts | return { kind: "again", may: input.offer === "offered" }; → return { kind: "again", may: true };
+// witness: apps/web/src/zerops/putLive.logic.ts | return { kind: "again", may: input.offer.kind === "offered" }; → return { kind: "again", may: true };
 it("MN-PRODUCTION-SLOT: Production's one slot holds a run HQ shows before any offer, Put it live again only for a reader HQ still offers production, and with no run what HQ offers the reader, the same on both doors; breaks: a reader HQ refuses is pressed into a sheet that cannot start, or a run is hidden behind Put it live", () => {
-  for (const offer of ["offered", "refused", "nothing-yet", "none"] as const)
-    expect(productionSlotOf({ standing: going, offer }).kind).toBe("run");
-  expect(productionSlotOf({ standing: failed, offer: "offered" })).toEqual({
-    kind: "again",
-    may: true,
-  });
-  expect(productionSlotOf({ standing: failed, offer: "refused" })).toEqual({
-    kind: "again",
-    may: false,
-  });
-  expect(productionSlotOf({ standing: { kind: "review", by: "dana" }, offer: "none" }).kind).toBe(
-    "review",
-  );
+  const kinds = ["offered", "refused", "nothing-yet", "none"] as const;
+  const slot = (standing: PutLiveStanding, kind: (typeof kinds)[number]) =>
+    productionSlotOf({ standing, offer: { kind }, readerId: "dana", nameOf: () => undefined });
+  for (const kind of kinds) expect(slot(going, kind).kind).toBe("run");
+  expect(slot(failed, "offered")).toEqual({ kind: "again", may: true });
+  expect(slot(failed, "refused")).toEqual({ kind: "again", may: false });
+  expect(slot({ kind: "review", by: "dana" }, "none").kind).toBe("review");
   const none: PutLiveStanding = { kind: "none" };
-  expect(
-    (["offered", "refused", "nothing-yet", "none"] as const).map(
-      (offer) => productionSlotOf({ standing: none, offer }).kind,
-    ),
-  ).toEqual(["offer", "who-can", "nothing-yet", "place"]);
+  expect(kinds.map((kind) => slot(none, kind).kind)).toEqual([
+    "offer",
+    "who-can",
+    "nothing-yet",
+    "place",
+  ]);
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |   const mine = standing.kind === "review" && standing.by === input.readerId; →   const mine = standing.kind === "review";
+it("MN-PRODUCTION-SLOT-REVIEW: On the doors, as in the sheet, only the run's maker is offered its review; anyone else's slot names whose review it waits for; breaks: a colleague presses Review release on the row and HQ refuses them", () => {
+  const at = (readerId: string) =>
+    productionSlotOf({
+      standing: { kind: "review", by: "ada" },
+      offer: { kind: "none" },
+      readerId,
+      nameOf: (userId) => (userId === "ada" ? "Ada" : undefined),
+    });
+  expect(at("ada")).toEqual({ kind: "review", mine: true });
+  expect(at("dana")).toEqual({ kind: "review", mine: false, maker: "Ada" });
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |           return { kind: "who-can", reason: input.offer.reason }; →           return { kind: "who-can" };
+it("MN-PRODUCTION-WHO-CAN: Where HQ's Put it live verdict refuses the reader, the doors name who can in HQ's words, carried from its can record through the production offer; one the client's own rule refuses carries none, and the doors say their own; breaks: a Basic user the merge limit names reads that only an Owner or Admin can put it live", () => {
+  const reason = "Only the people who may merge this project's changes put it live.";
+  const refusedBy = (decision: { allow: false; reason: string; code?: string }) =>
+    productionOffer({
+      held: { stages: 0, production: false },
+      offered: environmentOffersOf({ add_stage: { allow: true }, add_production: decision }),
+      addable: true,
+      codeMerged: true,
+    });
+  const slot = (offer: ProductionOffer) =>
+    productionSlotOf({
+      standing: { kind: "none" },
+      offer,
+      readerId: "dana",
+      nameOf: () => undefined,
+    });
+  expect(slot(refusedBy({ allow: false, reason, code: "not_app_merger" }))).toEqual({
+    kind: "who-can",
+    reason,
+  });
+  expect(slot(refusedBy({ allow: false, reason: "not_app_developer" }))).toEqual({
+    kind: "who-can",
+    reason: undefined,
+  });
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | (input.shapes > 0 && input.shape === undefined), → (input.shapes > 0 && input.shape !== undefined),
@@ -486,7 +524,9 @@ it("MN-SLOT-RELEASE-STATE: Production's row waits for the reader's review only u
       row,
       productionSlotOf({
         standing: { kind: "review", by: undefined },
-        offer: "none",
+        offer: { kind: "none" },
+        readerId: undefined,
+        nameOf: () => undefined,
         production: productionReleaseOf({
           production,
           inFlight: release.inFlight ?? null,

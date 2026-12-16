@@ -204,6 +204,8 @@ export interface EnvironmentOffers {
   readonly git?: boolean;
   /** The Zerops path alone, where Git setup is offered beside it. */
   readonly zerops?: { readonly stage: boolean; readonly production: boolean };
+  /** Who can put it live, in HQ's words, where HQ's verdict refuses this reader production. */
+  readonly productionRefusal?: string | undefined;
 }
 
 /**
@@ -250,9 +252,13 @@ export interface ApplicationEnvironmentFacts {
  * What production's slot offers the person reading, the one answer both doors draw (the overview
  * card's Production row and the project page's): *Put it live*; who can, where HQ refuses this
  * reader; nothing to put live yet, where `main` holds no merged code; or nothing, where production
- * is held, said to run outside Mate, not in the setup files, or not read yet.
+ * is held, said to run outside Mate, not in the setup files, or not read yet. A refusal HQ words
+ * (its Put it live verdict, navigation's `putLive`) carries its `reason`, the sentence naming who
+ * can put it live; one without says the doors' own.
  */
-export type ProductionOffer = "offered" | "refused" | "nothing-yet" | "none";
+export type ProductionOffer =
+  | { readonly kind: "offered" | "nothing-yet" | "none" }
+  | { readonly kind: "refused"; readonly reason?: string | undefined };
 
 /** What an application holds of each tier and what may be added to it: one answer, every surface. */
 interface ApplicationEnvironments {
@@ -341,6 +347,9 @@ export function applicationEnvironments(
   };
 }
 
+/** Production's slot offers nothing: held, outside Mate, not in the setup files, or not read. */
+export const NO_PRODUCTION_OFFER: ProductionOffer = { kind: "none" };
+
 /**
  * The one rule for production's slot (`ProductionOffer`): none while it is held or said to run
  * outside Mate; who can, once HQ refused this reader both a Zerops production and a branch of
@@ -356,11 +365,12 @@ export function productionOffer(input: {
   readonly codeMerged: boolean | undefined;
 }): ProductionOffer {
   if (input.held.production || input.productionOutside === true || input.offered === null)
-    return "none";
+    return NO_PRODUCTION_OFFER;
   const zerops = input.offered.zerops?.production ?? input.offered.production;
-  if (!zerops && input.offered.git !== true) return "refused";
-  if (!input.addable || input.codeMerged === undefined) return "none";
-  return input.codeMerged ? "offered" : "nothing-yet";
+  if (!zerops && input.offered.git !== true)
+    return { kind: "refused", reason: input.offered.productionRefusal };
+  if (!input.addable || input.codeMerged === undefined) return NO_PRODUCTION_OFFER;
+  return { kind: input.codeMerged ? "offered" : "nothing-yet" };
 }
 
 /**

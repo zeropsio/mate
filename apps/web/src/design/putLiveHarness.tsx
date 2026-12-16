@@ -171,6 +171,13 @@ const noop = () => {};
 const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlot }> = [
   { name: "Not live, you may", slot: { kind: "offer" } },
   { name: "Not live, you may not", slot: { kind: "who-can" } },
+  {
+    name: "Not live, HQ names who can",
+    slot: {
+      kind: "who-can",
+      reason: "Only the people who may merge this project's changes put it live.",
+    },
+  },
   { name: "Nothing merged yet", slot: { kind: "nothing-yet" } },
   { name: "Not read yet", slot: { kind: "place" } },
   {
@@ -186,7 +193,8 @@ const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlo
     name: "Releasing",
     slot: { kind: "run", step: "releasing", meter: { done: 3, total: 5 }, since: NOW - 220_000 },
   },
-  { name: "Stops for your review", slot: { kind: "review" } },
+  { name: "Stops for your review", slot: { kind: "review", mine: true } },
+  { name: "Stops for a colleague's review", slot: { kind: "review", mine: false, maker: "Ada" } },
   { name: "Waits for its maker, you", slot: { kind: "waiting", press: "Continue" } },
   { name: "Waits for its maker, someone else", slot: { kind: "waiting", press: undefined } },
   { name: "Failed", slot: { kind: "again", may: true } },

@@ -8,7 +8,7 @@
  * Structural like the list it replaced: a Mate's row, the project's menu, the release's door and
  * its waits' verbs are the page's slots (`ZeropsProjectsFlowProps`).
  */
-import type { GroupFlow } from "@t3tools/client-runtime/zerops";
+import { NO_PRODUCTION_OFFER, type GroupFlow } from "@t3tools/client-runtime/zerops";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { PRODUCTION_RELEASING } from "@t3tools/client-runtime/zerops/work/placeLine";
@@ -765,7 +765,7 @@ function ProjectCard<T>({
   // Production's one slot (`ProductionRow`): Put it live and its run, or its own line.
   const slot = useProductionSlot(
     group.groupId,
-    props.productionOffer?.(entry) ?? "none",
+    props.productionOffer?.(entry) ?? NO_PRODUCTION_OFFER,
     flow.production,
   );
   // A broken production first, the most urgent; then its Mates' asks; then its changes to review.

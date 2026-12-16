@@ -502,6 +502,7 @@ export {
   applicationEnvironments,
   listedEnvironmentsOf,
   type ProductionOffer,
+  NO_PRODUCTION_OFFER,
   type ApplicationEnvironmentFacts,
 } from "./groupEnvironments.ts";
 export {

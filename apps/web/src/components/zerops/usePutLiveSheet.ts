@@ -187,7 +187,7 @@ export function usePutLiveSheet(groupId: string) {
   const wanted = firstReviewWanted({
     standing,
     placed,
-    offered: environments.production === "offered",
+    offered: environments.production.kind === "offered",
     hold,
   });
   const firstReview = useReleaseServicePlan(
@@ -217,7 +217,7 @@ export function usePutLiveSheet(groupId: string) {
     placed,
     version,
     offered:
-      environments.production === "offered" ||
+      environments.production.kind === "offered" ||
       (standing.kind === "failed" && offers?.production === true),
     shapes: shapes?.length,
     shape,

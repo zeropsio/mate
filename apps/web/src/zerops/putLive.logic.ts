@@ -135,10 +135,12 @@ export function putLiveMeter(
  * What production's row holds in its one slot, on the overview card and the project page alike:
  *
  * - `offer` — *Put it live*, which opens the sheet;
- * - `who-can` — who may put it live, where HQ refuses the reader;
+ * - `who-can` — who may put it live, where HQ refuses the reader: HQ's own words (`reason`) where
+ *   its verdict names them, else the doors' own;
  * - `nothing-yet` — nothing is merged to put live yet;
  * - `run` — the run's step, its meter and its clock; the row opens the sheet;
- * - `review` — its release waits for the reader's review, one press to it;
+ * - `review` — its release waits for its maker's review: one press to it for the maker, whose it
+ *   is (`maker`, their name where known) for anyone else;
  * - `waiting` — it waits for its maker, whose press is Continue;
  * - `again` — it stopped: *Put it live again*, where the reader may, opens the sheet at the step
  *   that stopped;
@@ -147,7 +149,7 @@ export function putLiveMeter(
  */
 export type ProductionSlot =
   | { readonly kind: "offer" }
-  | { readonly kind: "who-can" }
+  | { readonly kind: "who-can"; readonly reason?: string | undefined }
   | { readonly kind: "nothing-yet" }
   | {
       readonly kind: "run";
@@ -156,7 +158,7 @@ export type ProductionSlot =
       readonly meter: { readonly done: number; readonly total: number };
       readonly since: number | undefined;
     }
-  | { readonly kind: "review" }
+  | { readonly kind: "review"; readonly mine: boolean; readonly maker?: string | undefined }
   | { readonly kind: "waiting"; readonly press: string | undefined }
   | { readonly kind: "again"; readonly may: boolean }
   | { readonly kind: "place" };
@@ -234,8 +236,13 @@ export function productionSlotOf(input: {
   readonly steps?: ReadonlyArray<RolloutStep> | undefined;
   /** Production's release as its flow says it (`productionReleaseOf`). */
   readonly production?: ProductionRelease | undefined;
+  /** The reader's Zerops user id: a run's review is its maker's (`madeBy`) alone. */
+  readonly readerId: string | undefined;
+  /** People's names by Zerops user id, as the member list calls them. */
+  readonly nameOf: (userId: string) => string | undefined;
 }): ProductionSlot {
   const { standing } = input;
+  const mine = standing.kind === "review" && standing.by === input.readerId;
   switch (standing.kind) {
     case "going":
       return {
@@ -245,21 +252,31 @@ export function productionSlotOf(input: {
         since: standing.startedAt,
       };
     case "review":
-      return input.production?.onItsWay === true ||
+      // A release on its way, failed or rolled out is production's place, whatever HQ still reads.
+      if (
+        input.production?.onItsWay === true ||
         input.production?.failed === true ||
         input.production?.rolledOut === true
-        ? { kind: "place" }
-        : { kind: "review" };
+      )
+        return { kind: "place" };
+      // The review is its maker's alone, as the sheet's (`putLiveSheetOf`): anyone else reads whose.
+      return mine
+        ? { kind: "review", mine: true }
+        : {
+            kind: "review",
+            mine: false,
+            maker: standing.by === undefined ? undefined : input.nameOf(standing.by),
+          };
     case "waiting":
       return { kind: "waiting", press: standing.yours ? standing.press : undefined };
     case "failed":
-      return { kind: "again", may: input.offer === "offered" };
+      return { kind: "again", may: input.offer.kind === "offered" };
     case "none":
-      switch (input.offer) {
+      switch (input.offer.kind) {
         case "offered":
           return { kind: "offer" };
         case "refused":
-          return { kind: "who-can" };
+          return { kind: "who-can", reason: input.offer.reason };
         case "nothing-yet":
           return { kind: "nothing-yet" };
         case "none":
@@ -597,7 +614,7 @@ export const waitsForMaker = (maker: string | undefined) =>
   maker === undefined ? WAITS_FOR_MAKER : `Waits for ${maker} to continue it.`;
 
 /** "Waits for Ada's review": whose review a run stopped at, as anyone else reads it. */
-const waitsForReview = (maker: string | undefined) =>
+export const waitsForReview = (maker: string | undefined) =>
   maker === undefined ? "Waits for its maker's review" : `Waits for ${maker}'s review`;
 
 const liveTitle = (version: string | undefined) =>

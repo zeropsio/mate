@@ -4,6 +4,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   applicationEnvironments,
   environmentSlots,
+  NO_PRODUCTION_OFFER,
   productionRunsOf,
   releaseContentsSummary,
 } from "@t3tools/client-runtime/zerops";
@@ -300,7 +301,7 @@ function useProjectPageFacts(
   const production = environments.find((entry) => entry.tier === "production");
   const productionOffer =
     flow === undefined
-      ? "none"
+      ? NO_PRODUCTION_OFFER
       : applicationEnvironments(environmentFacts(groupId, flow)).production;
   const slots =
     flow === undefined || !flow.declarationsRead
