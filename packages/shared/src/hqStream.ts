@@ -868,6 +868,11 @@ export const HqNavigationApp = Schema.Struct({
    * while the application has a release offer and no production; absent once a production stands.
    */
   putLive: Schema.optionalKey(HqDecision),
+  /**
+   * The hostname of its front door, the service people open, as `front-door.yaml` on its recipe's
+   * `main` names it (mate-hq `spec/structure.md`). Absent: it names none.
+   */
+  frontDoor: Schema.optionalKey(Schema.String),
   ...HqApplicationModes.fields,
   /**
    * Its recent rollouts, newest first, to whoever reads its environments. A rollout not listed: not

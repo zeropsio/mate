@@ -32,6 +32,8 @@ export interface AppAddress {
   readonly part?: string;
   /** A place address on the project's own domain, as `applicationPlaces` says it. */
   readonly ownDomain?: boolean;
+  /** The address people open at its place, as `applicationPlaces` marks it (`PublicAddress`). */
+  readonly frontDoor?: true;
   readonly serviceType?: string | undefined;
   readonly change?: {
     readonly number: number;
@@ -108,12 +110,17 @@ export interface PublicAddress {
   readonly answers: Answers;
   /** Routed live and serving, by the place directory's one rule (`isOpen`). */
   readonly open: boolean;
+  /**
+   * The address people open at this place, one at most: the best of its front door's, the part the
+   * application names, or, where the place runs none, of its one part. Absent on every other.
+   */
+  readonly frontDoor?: true;
 }
 
 /** Where a place answers: what its rows show and open, whatever serves it (`applicationPlaces`). */
 export type PlaceDoor = Pick<
   PublicAddress,
-  "service" | "url" | "host" | "ownDomain" | "state" | "answers" | "open"
+  "service" | "url" | "host" | "ownDomain" | "state" | "answers" | "open" | "frontDoor"
 >;
 
 /**
@@ -230,7 +237,7 @@ export interface ServicePortChoice {
 export interface PlaceAddresses {
   /** `reading` until services, routings and the project are read; `failed` where any is refused. */
   readonly state: "ready" | "reading" | "failed";
-  /** Every address, own domains first, then by service and port. */
+  /** Every address: the front door's first, then own domains, then by service and port. */
   readonly addresses: ReadonlyArray<PublicAddress>;
   readonly domains: ReadonlyArray<AddressDomain>;
   readonly zerops: ReadonlyArray<ZeropsAddress>;

@@ -111,8 +111,8 @@ it("PJ234: An address a serving routing reaches is live; one only routed, or onl
   ];
   expect(addressesOf(inputs, "p1").map(({ host, state }) => ({ host, state }))).toEqual([
     { host: "api.example.com", state: "pending" },
-    { host: "web-3d96-4001.prg1.zerops.app", state: "live" },
     { host: "api-3d96-3000.prg1.zerops.app", state: "pending" },
+    { host: "web-3d96-4001.prg1.zerops.app", state: "live" },
   ]);
 });
 
@@ -235,46 +235,6 @@ it("PJ236: A place's own domain comes before its zerops.app addresses, whichever
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | Number(right.service === PLACE_SERVICE) - Number(left.service === PLACE_SERVICE) || → Number(left.service === PLACE_SERVICE) - Number(right.service === PLACE_SERVICE) ||
-it("PJ238: Among a place's own domains, and among its zerops.app hosts, the `web` service's come first; breaks: Production opens its API instead of its storefront", () => {
-  const inputs = [
-    ...liveZerops({
-      running: [],
-      projects: [
-        { id: "p1", publicZone: "fte2334ab.prg1-zerops.zone", zeropsSubdomainHost: "24cb" },
-      ],
-      services: [
-        {
-          id: "s1",
-          projectId: "p1",
-          name: "api",
-          subdomainAccess: true,
-          ports: [{ port: 3000, scheme: "http" }],
-        },
-        {
-          id: "s2",
-          projectId: "p1",
-          name: "web",
-          subdomainAccess: true,
-          ports: [{ port: 80, scheme: "http" }],
-        },
-      ],
-    }),
-    ...routings({
-      r1: serving("p1", "s1", 3000, "api.example.com"),
-      r2: serving("p1", "s2", 80, "shop.example.com"),
-      r3: serving("p1", "s1", 3000, "api-24cb-3000.prg1.zerops.app", false),
-      r4: serving("p1", "s2", 80, "web-24cb.prg1.zerops.app", false),
-    }),
-  ];
-  expect(addressesOf(inputs, "p1").map(({ host }) => host)).toEqual([
-    "shop.example.com",
-    "api.example.com",
-    "web-24cb.prg1.zerops.app",
-    "api-24cb-3000.prg1.zerops.app",
-  ]);
-});
-
 // witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | const answers = serviceAnswers(service); → const answers = "serves";
 it("PJ289: An address is open when it is routed live and its service serves: every address of a place says both; breaks: Places, the Mate page's open count or the Overview opens a site whose service is stopped or holds nothing", () => {
   const deployed = { id: "v1", source: "GIT" };
@@ -305,10 +265,10 @@ it("PJ289: An address is open when it is routed live and its service serves: eve
   expect(
     addressesOf(inputs, "p1").map((address) => [address.host, address.state, isOpen(address)]),
   ).toEqual([
-    ["web.example.com", "live", true],
     ["api.example.com", "live", false],
     ["docs.example.com", "live", false],
     ["shop.example.com", "pending", false],
+    ["web.example.com", "live", true],
   ]);
 });
 
@@ -355,7 +315,7 @@ const door = (
   open: state === "live",
 });
 
-// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | if (held === undefined || (held.state === "pending" && address.state === "live")) → if (held === undefined)
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | (held.frontDoor !== true && held.state === "pending" && address.state === "live") → (held.frontDoor !== true && false)
 it("PJ239: A place has one door per service: its first live address, else its first pending one; breaks: one service lists two doors, or a place opens an address that does not answer while another does", () => {
   const table: ReadonlyArray<
     readonly [string, ReadonlyArray<PublicAddress>, ReadonlyArray<string>]
@@ -429,6 +389,7 @@ it("PJ24: A service its own domain reaches is never offered to the internet, tho
       state: "live",
       answers: "empty",
       open: false,
+      frontDoor: true,
     },
   ]);
 });
@@ -664,12 +625,23 @@ it("PJ240: A production deployed outside Mate is a place whose one door is the a
         state: "live",
         answers: "unknown",
         open: true,
+        frontDoor: true,
       },
     ],
     readsProject: false,
   });
   expect(outsideOf("HTTPS://board.example.com/")?.doors[0]?.host).toBe("board.example.com");
   expect(outsideOf(null)?.doors).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts |           frontDoor: true, →           ...{},
+it("PJ-OUTSIDEDOOR: A production deployed outside Mate is opened at the one address its person gave, marked as where people open it like any place's; breaks: the change card, the Browser and the release's Live step name no address for an application whose production runs elsewhere", () => {
+  const outside = placesOf(kanboard({ address: "https://board.example.com" }))?.find(
+    ({ environmentId }) => environmentId === "outside",
+  );
+  expect(
+    outside?.doors.filter(({ frontDoor }) => frontDoor === true).map(({ host }) => host),
+  ).toEqual(["board.example.com"]);
 });
 
 // witness: packages/client-runtime/src/zerops/placeAddresses.ts | bothRequired: ips.ownV4 === undefined && v4 !== undefined, → bothRequired: ips.ownV4 !== undefined && v4 !== undefined,
@@ -731,5 +703,162 @@ it("PJ26: A domain may point only at a web port, and only a port the service may
   ]);
   expect(shown.portTargets).toEqual([
     { serviceId: "s2", serviceName: "db", port: 6432, protocol: "tcp" },
+  ]);
+});
+
+/**
+ * Shop as one application: Production `shop-prod` and Stage `shop-stage`, each running the parts
+ * listed, every one with one HTTP port and its subdomain on but the `closed` ones; the routings
+ * given serve, the rest only pending. `frontDoor` is HQ's word on the application.
+ */
+const shop = ({
+  frontDoor,
+  production,
+  stage = [],
+  closed = [],
+  serves,
+}: {
+  readonly frontDoor?: string;
+  readonly production: ReadonlyArray<string>;
+  readonly stage?: ReadonlyArray<string>;
+  readonly closed?: ReadonlyArray<string>;
+  readonly serves: Readonly<Record<string, PublicRoutingValue>>;
+}): ReadonlyArray<AccountInput> => {
+  const app = {
+    id: "shop",
+    name: "Shop",
+    createdAt: "2026-12-01T23:28:00Z",
+    contents: { empty: false, deletingProjectIds: [] },
+    projectIds: ["shop-prod", "shop-stage"],
+    environments: [
+      environment("shop-prod", "production", "production", ["release"], 1),
+      environment("shop-stage", "stage", "stage", ["main"], 2),
+    ],
+    ...(frontDoor === undefined ? {} : { frontDoor }),
+  } satisfies HqAppValue;
+  const parts = (projectId: string, names: ReadonlyArray<string>) =>
+    names.map((name) => ({
+      id: `${projectId}-${name}`,
+      projectId,
+      name,
+      subdomainAccess: !closed.includes(name),
+      ports: [{ port: 3000, scheme: "http" }],
+      activeAppVersion: { id: `${projectId}-${name}-v1`, source: "GIT" },
+    }));
+  return [
+    ...liveZerops({
+      running: [],
+      projects: [
+        { id: "shop-prod", publicZone: "fte2334ab.prg1-zerops.zone", zeropsSubdomainHost: "5a1" },
+        { id: "shop-stage", publicZone: "fte2334ab.prg1-zerops.zone", zeropsSubdomainHost: "5a2" },
+      ],
+      services: [...parts("shop-prod", production), ...parts("shop-stage", stage)],
+    }),
+    ...routings(serves),
+    ...baselined(portRoutingsScope(ORG), []),
+    ...baselined(hqAppsScope(ORG), [{ family: "hqApp", id: app.id, value: app }], {
+      kind: "hq",
+      incarnation: "test",
+      revision: 1,
+    }),
+  ];
+};
+const placeOf = (inputs: ReadonlyArray<AccountInput>, projectId: string) =>
+  placeAddressesOf(readsOfState(apply(emptyAccount, inputs)), { orgId: ORG, projectId });
+
+const marked = (inputs: ReadonlyArray<AccountInput>, projectId: string) =>
+  placeOf(inputs, projectId).addresses.map(({ host, frontDoor }) => [host, frontDoor]);
+
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | Number(right.service === frontDoor) - Number(left.service === frontDoor) || → Number(left.service === frontDoor) - Number(right.service === frontDoor) ||
+it("PJ-FRONTDOOR: A place running the application's front door lists the front door's addresses first, its own domain before its zerops.app host, then the other parts' own domains, and marks the front door's own domain alone as where people open it; breaks: Production's Live at and Open site name the API server instead of the shop", () => {
+  const inputs = shop({
+    frontDoor: "app",
+    production: ["api", "app", "worker"],
+    serves: {
+      r1: serving("shop-prod", "shop-prod-app", 3000, "app-5a1-3000.prg1.zerops.app", false),
+      r2: serving("shop-prod", "shop-prod-api", 3000, "api-5a1-3000.prg1.zerops.app", false),
+      r3: serving("shop-prod", "shop-prod-api", 3000, "api.shop.example"),
+      r4: serving("shop-prod", "shop-prod-app", 3000, "shop.example"),
+    },
+  });
+  expect(marked(inputs, "shop-prod")).toEqual([
+    ["shop.example", true],
+    ["app-5a1-3000.prg1.zerops.app", undefined],
+    ["api.shop.example", undefined],
+    ["api-5a1-3000.prg1.zerops.app", undefined],
+    ["worker-5a1-3000.prg1.zerops.app", undefined],
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | left.service.localeCompare(right.service, "en") || → Number(right.service === "web") - Number(left.service === "web") || left.service.localeCompare(right.service, "en") ||
+it("PJ-NODOOR: Where the application names no front door, no part's name decides a place's order: own domains first, then by service, and no address of its several parts is marked as where people open it; breaks: a service named web stands as the place's address by its name", () => {
+  const inputs = shop({
+    production: ["api", "web"],
+    serves: {
+      r1: serving("shop-prod", "shop-prod-api", 3000, "api-5a1-3000.prg1.zerops.app", false),
+      r2: serving("shop-prod", "shop-prod-web", 3000, "web-5a1-3000.prg1.zerops.app", false),
+    },
+  });
+  expect(marked(inputs, "shop-prod")).toEqual([
+    ["api-5a1-3000.prg1.zerops.app", undefined],
+    ["web-5a1-3000.prg1.zerops.app", undefined],
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | const door = held.some(({ service }) => service === frontDoor) ? frontDoor : undefined; → const door = frontDoor;
+it("PJ-DOORAWAY: A front door a place runs no address of, a part only Stage runs or one renamed or removed, is none there: the place opens at its one part, while Stage, which runs the front door, opens at the front door's; breaks: Production opens nowhere because its front door is a part it does not run", () => {
+  const inputs = shop({
+    frontDoor: "mail",
+    production: ["app"],
+    stage: ["app", "mail"],
+    serves: {},
+  });
+  expect(marked(inputs, "shop-prod")).toEqual([["app-5a1-3000.prg1.zerops.app", true]]);
+  expect(marked(inputs, "shop-stage")).toEqual([
+    ["mail-5a2-3000.prg1.zerops.app", true],
+    ["app-5a2-3000.prg1.zerops.app", undefined],
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | : new Set(reached.map(({ serviceId }) => serviceId)).size === 1 → : new Set(reached.map(({ serviceId }) => serviceId)).size >= 1
+it("PJ-DOORMARK: One address at most is marked as where people open a place: the front door's, open or not yet while another part already answers; its one part's where the application names no front door; none where several parts hold addresses and none is named; breaks: the release's Live step names whichever part opened first, or names nothing for a one-part app", () => {
+  const apiServes = {
+    r1: serving("shop-prod", "shop-prod-api", 3000, "api-5a1-3000.prg1.zerops.app", false),
+  };
+  const opened = (inputs: ReadonlyArray<AccountInput>) =>
+    placeOf(inputs, "shop-prod")
+      .addresses.filter(({ frontDoor }) => frontDoor === true)
+      .map(({ host, open }) => [host, open]);
+  expect(opened(shop({ frontDoor: "app", production: ["api", "app"], serves: apiServes }))).toEqual(
+    [["app-5a1-3000.prg1.zerops.app", false]],
+  );
+  expect(opened(shop({ production: ["api"], serves: apiServes }))).toEqual([
+    ["api-5a1-3000.prg1.zerops.app", true],
+  ]);
+  expect(opened(shop({ production: ["api", "app"], serves: apiServes }))).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | const reached = addresses.filter(({ state }) => state !== "off"); → const reached = addresses;
+it("PJ-DOOROFF: An address offered off, its part's switch off and nothing routing to it, is never marked as where people open a place: a front door offered off marks nothing, never another part, and a part offered off does not count beside the one that answers; breaks: the Live step says the shop opens at a host nothing answers at, or a mail catcher makes the one-part shop name no address", () => {
+  const appServes = {
+    r1: serving("shop-prod", "shop-prod-app", 3000, "app-5a1-3000.prg1.zerops.app", false),
+  };
+  const apiServes = {
+    r1: serving("shop-prod", "shop-prod-api", 3000, "api-5a1-3000.prg1.zerops.app", false),
+  };
+  expect(
+    marked(
+      shop({ frontDoor: "app", production: ["api", "app"], closed: ["app"], serves: apiServes }),
+      "shop-prod",
+    ),
+  ).toEqual([
+    ["api-5a1-3000.prg1.zerops.app", undefined],
+    ["app-5a1-3000.prg1.zerops.app", undefined],
+  ]);
+  expect(
+    marked(shop({ production: ["app", "mail"], closed: ["mail"], serves: appServes }), "shop-prod"),
+  ).toEqual([
+    ["app-5a1-3000.prg1.zerops.app", true],
+    ["mail-5a1-3000.prg1.zerops.app", undefined],
   ]);
 });

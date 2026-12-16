@@ -359,8 +359,9 @@ it("WSA86: Places word a structured operation failure through the operation's ow
 });
 
 // witness: packages/client-runtime/src/zerops/work/placeLine.ts | const address = addressLink(firstAddress(place.addresses, { kind: "application" })); → const address = addressLink(place.addresses.findLast(({ open }) => open));
-it("WSA152: A place's line stands at its first serving address in the projection's order, a stage's as production's; breaks: Places and the navigation show one stage at two different addresses", () => {
+it("WSA152: A place's line stands at the address its projection marks as where people open it, a stage's as production's; breaks: Places and the navigation show one stage at two different addresses", () => {
   const at = (url: string, place: "production" | "stage", open = true): AppAddress => ({
+    ...(url === "https://storefront.example/" ? { frontDoor: true as const } : {}),
     key: url,
     host: url.replace(/^https:\/\//u, ""),
     url,
@@ -375,7 +376,7 @@ it("WSA152: A place's line stands at its first serving address in the projection
     line: [],
     versionKey: undefined,
   });
-  // `applicationPlaces` order: own domains first, the `web` service's before the others'.
+  // `applicationPlaces` order, its front door's first, and the one it marks as where people open it.
   const urls = [
     "https://stopped.example/",
     "https://storefront.example/",

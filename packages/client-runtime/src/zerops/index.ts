@@ -392,7 +392,13 @@ export {
   type ReleaseFailure,
   type ReleaseFailureReads,
 } from "./releaseFacts.ts";
-export { addressAt, addressAtUrl, firstAddress } from "./addressFirst.ts";
+export {
+  addressAt,
+  addressAtUrl,
+  firstAddress,
+  frontDoorOf,
+  openFrontDoor,
+} from "./addressFirst.ts";
 export { reviewAddresses } from "./draftAddress.ts";
 export { crewCopyAddress, crewCopyAddresses } from "./addressCopies.ts";
 export { addressOpenTarget } from "./addressOpen.ts";

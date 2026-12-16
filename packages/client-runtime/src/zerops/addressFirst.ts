@@ -42,9 +42,30 @@ export function firstAddress(
     if (preview !== undefined) return preview;
   }
 
+  // A Stage or Production stands at the address its people open alone (`applicationPlaces` marks
+  // it): another part's is never the place's. With none open, a Mate's own address.
+  const doors = openAddresses.filter(({ frontDoor }) => frontDoor === true);
   return (
-    placeAddress(list.filter((address) => address.place === "stage")) ??
-    placeAddress(list.filter((address) => address.place === "production")) ??
-    openAddresses[0]
+    doors.find(({ place }) => place === "stage") ??
+    doors.find(({ place }) => place === "production") ??
+    openAddresses.find(({ place }) => place !== "stage" && place !== "production")
   );
+}
+
+/**
+ * The address people open at a place, open or not yet, as `applicationPlaces` marks it
+ * (`PublicAddress.frontDoor`); none where the place names no part.
+ */
+export function frontDoorOf<Address extends { readonly frontDoor?: true }>(
+  addresses: ReadonlyArray<Address>,
+): Address | undefined {
+  return addresses.find(({ frontDoor }) => frontDoor === true);
+}
+
+/** The address people open at a place once it answers (`frontDoorOf`); none before. */
+export function openFrontDoor<
+  Address extends { readonly frontDoor?: true; readonly open: boolean },
+>(addresses: ReadonlyArray<Address>): Address | undefined {
+  const door = frontDoorOf(addresses);
+  return door?.open === true ? door : undefined;
 }

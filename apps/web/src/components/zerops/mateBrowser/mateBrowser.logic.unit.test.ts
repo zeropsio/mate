@@ -33,6 +33,7 @@ const production: AppAddress = {
   place: "production",
   kind: "production",
   environmentId: "sprig-production",
+  frontDoor: true,
   state: "live",
   answers: "unknown",
   open: true,
@@ -41,7 +42,8 @@ const production: AppAddress = {
   line: ["Live", "v1.8.0"],
   versionKey: "v1.8.0",
 };
-const stage: AppAddress = {
+/** Stage's addresses; its front door's is the one people open (`frontDoor`), its API's is not. */
+const stageAddress: AppAddress = {
   key: "stage.sprig.example",
   host: "stage.sprig.example",
   url: "https://stage.sprig.example",
@@ -56,8 +58,9 @@ const stage: AppAddress = {
   line: ["Merged", "Add a guestbook"],
   versionKey: "0ca11ab",
 };
+const stage: AppAddress = { ...stageAddress, frontDoor: true };
 const stageApi: AppAddress = {
-  ...stage,
+  ...stageAddress,
   key: "api-stage.sprig.example",
   host: "api-stage.sprig.example",
   url: "https://api-stage.sprig.example",
