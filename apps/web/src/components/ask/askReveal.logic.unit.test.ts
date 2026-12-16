@@ -12,7 +12,6 @@ it("AK24: A press to show an ask whose card stands in turns the conversation has
       asked: null,
       elsewhere: false,
       known: false,
-      reading: false,
     }),
     revealStep({
       index: -1,
@@ -20,7 +19,6 @@ it("AK24: A press to show an ask whose card stands in turns the conversation has
       asked: { from: "run 60", seenLoading: true },
       elsewhere: false,
       known: false,
-      reading: false,
     }),
     revealStep({
       index: -1,
@@ -28,7 +26,6 @@ it("AK24: A press to show an ask whose card stands in turns the conversation has
       asked: { from: "run 60", seenLoading: true },
       elsewhere: false,
       known: false,
-      reading: false,
     }),
     revealStep({
       index: 7,
@@ -36,7 +33,6 @@ it("AK24: A press to show an ask whose card stands in turns the conversation has
       asked: { from: "run 45", seenLoading: true },
       elsewhere: false,
       known: false,
-      reading: false,
     }),
     revealStep({
       index: -1,
@@ -44,7 +40,6 @@ it("AK24: A press to show an ask whose card stands in turns the conversation has
       asked: { from: "run 2", seenLoading: true },
       elsewhere: false,
       known: false,
-      reading: false,
     }),
     revealStep({
       index: -1,
@@ -52,7 +47,6 @@ it("AK24: A press to show an ask whose card stands in turns the conversation has
       asked: { from: "run 45", seenLoading: true },
       elsewhere: false,
       known: false,
-      reading: false,
     }),
   ]).toEqual([
     { kind: "read-earlier" },
@@ -67,7 +61,7 @@ it("AK24: A press to show an ask whose card stands in turns the conversation has
 // witness: apps/web/src/components/ask/askReveal.logic.ts |   if (input.elsewhere && !input.known) return nowhere; →   if (input.elsewhere) return nowhere;
 it("AK39: A press to show a work's card the conversation is known to hold goes to its card however much of the conversation is read, reading its earlier turns back to it, and to the work's sheet only where none of its turns holds the card or nothing places the card in the conversation; breaks: the same row scrolls to its card one time and opens its sheet the next, by how much of the conversation happens to be read", () => {
   const earlier = { from: "run 60", loading: false };
-  const work = { index: -1, asked: null, elsewhere: true, reading: false } as const;
+  const work = { index: -1, asked: null, elsewhere: true } as const;
   expect([
     revealStep({ ...work, earlier, known: true }),
     revealStep({ ...work, earlier: null, known: true }),
@@ -81,19 +75,30 @@ it("AK39: A press to show a work's card the conversation is known to hold goes t
   ]);
 });
 
-// witness: apps/web/src/components/ask/askReveal.logic.ts |   if (input.reading) return { kind: "wait" }; →   if (input.reading && input.earlier !== null) return { kind: "wait" };
-it("AK-READING: A press to show a work's card the conversation is known to hold waits while a change of the conversation's runs has a Work verdict HQ has not read, whatever is read of its turns, and shows the card once a row holds it; one nothing says the conversation holds goes to its sheet at once; breaks: a press from Needs you opens the Draft's sheet and its card pops into the conversation a moment later", () => {
-  const work = { index: -1, asked: null, elsewhere: true, known: true, reading: true } as const;
+// witness: apps/web/src/components/ask/askReveal.logic.ts |     return draft.holder === "elsewhere" ? { kind: "conversation" } : nowhere; →     return draft.holder === "none" ? { kind: "read-earlier" } : { kind: "conversation" };
+it("AK-DRAFTPLACE: A press on a Draft goes to its card where a run of the conversation left it, waiting only while that Draft's own Work verdict is unread and opening its sheet where no row draws it; one no run of the conversation left goes to another conversation HQ says holds its copy, else, HQ naming none or this very one, to its sheet at once, and never reads the conversation's earlier turns; breaks: a press on a Draft whose card is in another conversation reads this one's whole history before its sheet opens, or a press opens the conversation the person is already in and nothing happens", () => {
+  const press = {
+    index: -1,
+    earlier: { from: "run 60", loading: false },
+    asked: null,
+    elsewhere: true,
+    known: false,
+  } as const;
+  const place = { left: true, unread: false, holder: "none" } as const;
   expect([
-    revealStep({ ...work, earlier: { from: "run 60", loading: false } }),
-    revealStep({ ...work, earlier: null }),
-    revealStep({ ...work, earlier: null, index: 3 }),
-    revealStep({ ...work, earlier: null, reading: false }),
-    revealStep({ ...work, earlier: null, known: false }),
+    revealStep({ ...press, index: 3, draft: place }),
+    revealStep({ ...press, draft: { ...place, unread: true } }),
+    revealStep({ ...press, draft: place }),
+    revealStep({ ...press, draft: { ...place, left: false, holder: "elsewhere" } }),
+    revealStep({ ...press, draft: { ...place, left: false, holder: "here" } }),
+    revealStep({ ...press, draft: { ...place, left: false } }),
+    revealStep({ ...press, earlier: null, draft: { ...place, left: false } }),
   ]).toEqual([
-    { kind: "wait" },
-    { kind: "wait" },
     { kind: "show", index: 3 },
+    { kind: "wait" },
+    { kind: "elsewhere" },
+    { kind: "conversation" },
+    { kind: "elsewhere" },
     { kind: "elsewhere" },
     { kind: "elsewhere" },
   ]);

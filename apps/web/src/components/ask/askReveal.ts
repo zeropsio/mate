@@ -11,7 +11,7 @@ import { create } from "zustand";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
-import { useDraftDraws } from "../chat/drawnWork";
+import { type LeftChange, useDraftHolder } from "../chat/drawnWork";
 import { revealStep } from "./askReveal.logic";
 
 interface AskRevealTarget {
@@ -35,9 +35,9 @@ interface AskRevealTarget {
   /** The conversation is known to hold the card (its Work row names it): it is read back to. */
   readonly known?: boolean | undefined;
   /**
-   * The Draft whose card it is (`pressDraft`): known to be held where its own reading draws a card
-   * (`useDraftDraws`), else gone to its sheet at once; while the conversation's Work verdicts are
-   * read, it waits for them.
+   * The Draft whose card it is (`pressDraft`): in the conversation where a run of it left the Draft,
+   * waiting there only while its own Work verdict is read; else in the conversation HQ says holds its
+   * copy (`useDraftHolder`); else its sheet, at once.
    */
   readonly draft?: { readonly appId: string; readonly number: number } | undefined;
   /**
@@ -62,8 +62,8 @@ const EARLIER_PAGE_DEADLINE_MS = 20_000;
 interface HeldReveal {
   readonly target: AskRevealTarget;
   asked: { readonly from: string; readonly at: number; seenLoading: boolean } | null;
-  /** When it began to wait for where the conversation's changes are drawn; `null` before. */
-  waitedForCards: number | null;
+  /** When it began to wait for the pressed Draft's Work verdict; `null` before. */
+  waitedForVerdict: number | null;
 }
 
 /** The conversation's earlier turns, as its list reads them (`MessagesTimeline`'s `loadEarlier`). */
@@ -100,13 +100,13 @@ export function useAskReveal(
     readonly conversation: string;
     /** The cards each row draws (`rowCardAnchors` with where its runs' changes are drawn). */
     readonly anchorsOf: (row: MessagesTimelineRow) => ReadonlyArray<string>;
-    /** Where its runs' changes are drawn is still being read (`useDrawnWork`). */
-    readonly reading: boolean;
+    /** The changes its runs left, and whether each one's verdict is still read (`useDrawnWork`). */
+    readonly left: ReadonlyArray<LeftChange>;
   },
 ): void {
-  const { shown, placed, conversation, anchorsOf, reading } = list;
+  const { shown, placed, conversation, anchorsOf, left } = list;
   const target = useReveal((state) => state.target);
-  const draws = useDraftDraws(target?.draft ?? null);
+  const holding = useDraftHolder(target?.draft ?? null, conversation);
   // The reveal this list holds, and the page of earlier turns it asked for.
   const held = useRef<HeldReveal | null>(null);
   const [woke, setDeadline] = useDeadline();
@@ -121,26 +121,36 @@ export function useAskReveal(
       return;
     const before = held.current;
     const mine: HeldReveal =
-      before?.target === target ? before : { target, asked: null, waitedForCards: null };
+      before?.target === target ? before : { target, asked: null, waitedForVerdict: null };
     held.current = mine;
     if (mine.asked !== null && loading) mine.asked.seenLoading = true;
+    const { draft } = target;
+    const leftHere =
+      draft === undefined
+        ? undefined
+        : left.find(({ appId, number }) => appId === draft.appId && number === draft.number);
     const next = revealStep({
       index: rows.findLastIndex((row) => target.holds(row, anchorsOf)),
       earlier: from === null ? null : { from, loading },
       asked: mine.asked,
       elsewhere: target.elsewhere !== undefined,
-      // A Draft is held where its own reading draws a card, or while that reading is unread.
-      known: target.draft === undefined ? target.known === true : draws !== false,
-      // Only a Draft's card waits on where the conversation's changes are drawn.
-      reading: reading && target.draft !== undefined,
+      known: target.known === true,
+      draft:
+        draft === undefined
+          ? undefined
+          : {
+              left: leftHere !== undefined,
+              unread: leftHere?.unread === true,
+              holder: holding.holder,
+            },
     });
-    // Where the changes are drawn is waited for under the same deadline as a page.
-    if (next.kind === "wait" && reading && mine.waitedForCards === null) {
-      mine.waitedForCards = performance.now();
+    // The pressed Draft's verdict is waited for under the same deadline as a page.
+    if (next.kind === "wait" && draft !== undefined && mine.waitedForVerdict === null) {
+      mine.waitedForVerdict = performance.now();
       setDeadline(EARLIER_PAGE_DEADLINE_MS);
     }
-    // A page asked for, or where the changes are drawn, that has not come by its deadline did not.
-    const overdue = [mine.asked?.at ?? null, mine.waitedForCards].some(
+    // A page asked for, or a verdict, that has not come by its deadline did not.
+    const overdue = [mine.asked?.at ?? null, mine.waitedForVerdict].some(
       (at) => at !== null && woke >= at + EARLIER_PAGE_DEADLINE_MS,
     );
     const step = next.kind === "wait" && overdue ? ({ kind: "unread" } as const) : next;
@@ -164,6 +174,13 @@ export function useAskReveal(
         settle();
         target.elsewhere?.();
         return;
+      case "conversation":
+        settle();
+        // That conversation's list takes the same reveal once it is placed: its card, else its sheet.
+        // A page that opens no conversation (a harness) opens the sheet.
+        if (holding.open === null) target.elsewhere?.();
+        else holding.open((key) => showAskInConversation({ ...target, conversation: key }));
+        return;
       case "gone":
         settle();
         return;
@@ -182,12 +199,12 @@ export function useAskReveal(
   }, [
     anchorsOf,
     conversation,
-    draws,
     from,
+    holding,
+    left,
     loading,
     onLoadEarlier,
     placed,
-    reading,
     rows,
     scrollTo,
     setDeadline,

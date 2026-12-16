@@ -826,7 +826,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   useTaskCardReveal(rows, listPlaced, revealRow, earlierRead);
   usePublishConversationCards(routeThreadKey, rows, kept?.shown ?? true);
   // Where each card is drawn, a One draft reply's head included: a reveal lands on the drawn control.
-  const { drawn: cardsDrawn, reading: cardsReading } = useDrawnWork(
+  const { drawn: cardsDrawn, left: draftsLeft } = useDrawnWork(
     activeThreadEnvironmentId ?? null,
     mateProjectId,
     rows,
@@ -840,7 +840,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     placed: listPlaced,
     conversation: routeThreadKey,
     anchorsOf,
-    reading: cardsReading,
+    left: draftsLeft,
   });
 
   useOpensInPlace(timelineViewportElement, listRef, onManualNavigation);

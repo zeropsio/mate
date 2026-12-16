@@ -18,7 +18,7 @@ import { expect, it } from "vite-plus/test";
 
 import { revisionKey } from "@t3tools/client-runtime/zerops/model";
 import { handedChanges } from "../../design/handed-work.fixtures";
-import { draftDrawsOf, drawsChangeCard } from "./drawnWork";
+import { drawsChangeCard } from "./drawnWork";
 import type { OutcomeModel } from "./conversation.logic";
 import {
   changeRow,
@@ -205,23 +205,6 @@ it("CS-CARRIEDROW: A change another change's landing carried, once HQ settled it
   expect(
     [settled, unsettled].map((change) => change !== undefined && drawsChangeCard(change)),
   ).toEqual([true, true]);
-});
-
-// witness: apps/web/src/components/chat/drawnWork.ts |   if (changes === undefined || changes.reading.unread.includes(number)) return undefined; →   if (changes === undefined) return undefined;
-it("CS-DRAFTPRESS: Whether a press on a Draft goes to its card is read from its own reading: a Draft HQ stood draws one, a dropped one its ended row, one HQ lists nowhere none, and one whose Work verdict is unread is not known yet; breaks: a press on a Draft no conversation draws reads the whole conversation back before its sheet opens, or a Draft still being read opens its sheet and its card pops in", () => {
-  const stood = navigationStandingLiteral(3, "Watchlist UI", standingLiterals.mergeableAuthor);
-  const { work: _stoodWork, ...listed } = stood;
-  const dropped = {
-    ...changeNoticeLiterals.closedOnGitHub,
-    work: { key: "change:4", title: "Footer", state: "ended", stands: null },
-  } as HqChange;
-  const read = handedOf([listed], [changeDetailLiteral(stood), dropped]);
-  expect([
-    draftDrawsOf(3, read),
-    draftDrawsOf(dropped.number, read),
-    draftDrawsOf(12, read),
-    draftDrawsOf(3, handedOf([listed])),
-  ]).toEqual([true, true, false, undefined]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |   if (work.accepts.length > 0) return { kind: "reader", accepts: work.accepts }; →   if (owns && work.accepts.length > 0) return { kind: "reader", accepts: work.accepts };

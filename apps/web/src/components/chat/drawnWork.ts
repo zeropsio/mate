@@ -7,21 +7,30 @@
 import type { Projection } from "@t3tools/client-runtime/data";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import {
-  type DraftKey,
-  draftReading,
+  type DraftHolder,
+  draftHolder,
   type WorkKey,
   workReading,
 } from "@t3tools/client-runtime/data/projections/work";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { useContext, useMemo } from "react";
+import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import {
+  createContext,
+  createElement,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useMemo,
+} from "react";
 
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { useMateDrafts } from "../../zerops/mateDrafts";
+import { useOpenTaskConversation } from "../../zerops/useBoardTasks";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import type { OutcomeModel } from "./conversation.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
-import { changeRow, changeRows, type ResultFacts, type ResultRow } from "./runResult.logic";
+import { changeRows, type ResultFacts, type ResultRow } from "./runResult.logic";
 import { HandedResultFactsContext, useMateGroup } from "./runResultFacts";
 
 /**
@@ -50,7 +59,7 @@ type DrawnLink = NonNullable<ResultRow["change"]>["link"];
 export type DrawnWork = (outcome: OutcomeModel) => DrawnChanges;
 
 /** Where one run's changes are drawn, from the change rows its report draws (`changeRows`). */
-export function drawnWork(
+function drawnWork(
   outcome: Pick<OutcomeModel, "cards" | "workedMs">,
   facts: ResultFacts,
 ): DrawnChanges {
@@ -76,24 +85,31 @@ interface DrawnKey {
 }
 
 /**
- * Whether a change a run left has a Work verdict HQ has not read yet (`workUnreadOf`): until it is
- * read, whether its card is drawn is not known.
+ * The changes runs left whose Work verdict HQ has not read yet (`workUnreadOf`), by number: until
+ * it is read, whether a card of theirs is drawn is not known. Another application's change is read
+ * by its own application's reading, never this one's.
  */
-function verdictUnread(cards: NonNullable<OutcomeModel["cards"]>, facts: ResultFacts): boolean {
+function unreadOf(
+  cards: NonNullable<OutcomeModel["cards"]>,
+  facts: ResultFacts,
+): ReadonlyArray<number> {
   const changes = facts.changes;
-  if (changes === undefined) return cards.length > 0;
-  return cards.some(
-    ({ number, appId }) =>
-      (appId === undefined || appId === changes.groupId) && changes.reading.unread.includes(number),
+  return cards.flatMap(({ number, appId }) =>
+    changes !== undefined &&
+    (appId === undefined || appId === changes.groupId) &&
+    changes.reading.unread.includes(number)
+      ? [number]
+      : [],
   );
 }
 
-/** Where the conversation's runs draw their changes, and whether that answer is whole. */
+/** Where the conversation's runs draw their changes, and which of them are still being read. */
 interface ConversationDrawn {
   /** By outcome key; none while HQ is unread. */
   readonly byTurn: Readonly<Record<string, DrawnChanges>> | undefined;
-  /** A change a run left whose Work verdict HQ has not read yet: where its card goes is not known. */
-  readonly reading: boolean;
+  /** The Mate's application's changes a run left whose Work verdict HQ has not read yet; `all`
+   * while HQ is unread. */
+  readonly unread: ReadonlyArray<number> | "all";
 }
 
 /**
@@ -115,13 +131,15 @@ const drawnChanges: Projection<DrawnKey, ConversationDrawn> = {
     };
     return {
       byTurn: Object.fromEntries(turns.map(({ key, cards }) => [key, drawnWork({ cards }, facts)])),
-      reading: turns.some(({ cards }) => verdictUnread(cards, facts)),
+      unread: [...new Set(turns.flatMap(({ cards }) => unreadOf(cards, facts)))].toSorted(
+        (a, b) => a - b,
+      ),
     };
   },
   demand: (read, { work }) => workReading.demand?.(read, work) ?? [],
 };
 
-const UNREAD: ConversationDrawn = { byTurn: undefined, reading: true };
+const UNREAD: ConversationDrawn = { byTurn: undefined, unread: "all" };
 const UNREAD_DRAWN = Atom.make(UNREAD);
 const NO_DRAWN: DrawnChanges = { cards: [], heads: [] };
 
@@ -144,15 +162,27 @@ function drawnTurnsKey(rows: ReadonlyArray<MessagesTimelineRow>): string {
 }
 
 /**
+ * A change a run the conversation holds left (handed over or pushed to), as the conversation's own
+ * record says it, and whether its Work verdict is still being read: where a press on its number
+ * goes (`pressDraft`).
+ */
+export interface LeftChange {
+  readonly appId: string;
+  readonly number: number;
+  readonly unread: boolean;
+}
+
+/**
  * Where each of the conversation's runs draws its changes (`drawnWork`), read from the same HQ
- * reading their reports draw from (`drawnChanges`), or the facts a harness hands in, and whether
- * that answer is still being read. A new answer only where a change is drawn somewhere else.
+ * reading their reports draw from (`drawnChanges`), or the facts a harness hands in, and the
+ * changes its runs left. A new answer only where a change is drawn somewhere else, or its verdict
+ * is read.
  */
 export function useDrawnWork(
   environmentId: EnvironmentId | null,
   projectId: string | undefined,
   rows: ReadonlyArray<MessagesTimelineRow>,
-): { readonly drawn: DrawnWork | undefined; readonly reading: boolean } {
+): { readonly drawn: DrawnWork | undefined; readonly left: ReadonlyArray<LeftChange> } {
   const handed = useContext(HandedResultFactsContext);
   const oneDraft = useMateDrafts(environmentId) === "one-draft";
   const { groupId } = useMateGroup(projectId);
@@ -172,67 +202,97 @@ export function useDrawnWork(
       turns,
     };
   }, [groupId, handed, oneDraft, orgId, projectId, turnsKey, userId, viewer]);
-  const { byTurn, reading } = useProjection(drawnChanges, key, UNREAD_DRAWN);
+  const { byTurn, unread } = useProjection(drawnChanges, key, UNREAD_DRAWN);
   const drawn = useMemo((): DrawnWork | undefined => {
     if (handed !== null) return (outcome) => drawnWork(outcome, handed);
     return byTurn === undefined ? undefined : (outcome) => byTurn[outcome.key] ?? NO_DRAWN;
   }, [byTurn, handed]);
-  // Unread until its runs leave a change; a harness's facts say for themselves.
-  const unread =
-    handed === null
-      ? turnsKey !== "[]" && reading
-      : (JSON.parse(turnsKey) as ReadonlyArray<DrawnTurn>).some(({ cards }) =>
-          verdictUnread(cards, handed),
-        );
-  return { drawn, reading: unread };
+  // A harness's facts say for themselves; with no reading asked, nothing is on its way.
+  const appId = handed?.changes?.groupId ?? groupId;
+  const unreadKey =
+    handed !== null
+      ? JSON.stringify(
+          (JSON.parse(turnsKey) as ReadonlyArray<DrawnTurn>).flatMap(({ cards }) =>
+            unreadOf(cards, handed),
+          ),
+        )
+      : key === null
+        ? "[]"
+        : JSON.stringify(unread);
+  const left = useMemo((): ReadonlyArray<LeftChange> => {
+    const turns = JSON.parse(turnsKey) as ReadonlyArray<DrawnTurn>;
+    const reading = JSON.parse(unreadKey) as ReadonlyArray<number> | "all";
+    const seen = new Map<string, LeftChange>();
+    for (const { cards } of turns)
+      for (const card of cards) {
+        const own = card.appId ?? appId;
+        if (own === undefined) continue;
+        const isOwn = own === appId;
+        seen.set(`${own}#${String(card.number)}`, {
+          appId: own,
+          number: card.number,
+          unread: isOwn && (reading === "all" || reading.includes(card.number)),
+        });
+      }
+    return [...seen.values()];
+  }, [appId, turnsKey, unreadKey]);
+  return { drawn, left };
+}
+
+const NO_HOLDER = Atom.make<DraftHolder | null>(null);
+
+/** Opens a Mate's conversation and tells `then` its key as it opens (`useOpenTaskConversation`). */
+type OpenHolder = (holder: DraftHolder, then: (conversation: string) => void) => void;
+
+const OpenHolderContext = createContext<OpenHolder | null>(null);
+
+/**
+ * Where a routed conversation is drawn (ChatView): a press on a Draft whose copy another
+ * conversation holds may open that one (`useDraftHolder`). A page without it (a harness) opens the
+ * Draft's sheet instead.
+ */
+export function OpenDraftHolderProvider({ children }: { readonly children: ReactNode }) {
+  const openConversation = useOpenTaskConversation();
+  const open = useCallback<OpenHolder>(
+    (holder, then) => openConversation(holder, (thread) => then(scopedThreadKey(thread))),
+    [openConversation],
+  );
+  return createElement(OpenHolderContext, { value: open }, children);
 }
 
 /**
- * Whether a Draft draws a card, from its own reading (`drawsChangeCard` of its row); `undefined`
- * while that reading or its Work verdict is unread.
+ * Which conversation holds a Draft's copy as HQ's reports of its application's Mates' work say it
+ * (`draftHolder`), beside the conversation pressed in (`scopedThreadKey`): none (in a harness too),
+ * this one, or another, with the way to open that other one where the page can.
  */
-export function draftDrawsOf(number: number, changes: ResultFacts["changes"]): boolean | undefined {
-  if (changes === undefined || changes.reading.unread.includes(number)) return undefined;
-  const change = changeRow({ number }, changes)?.change;
-  return change !== undefined && drawsChangeCard(change);
+export interface DraftHolding {
+  readonly holder: "none" | "here" | "elsewhere";
+  readonly open: ((then: (conversation: string) => void) => void) | null;
 }
 
-/** Whether a Draft draws a card, from its own Mate's reading of it (`draftReading`). */
-const draftDraws: Projection<DraftKey, boolean | undefined> = {
-  name: "draftDraws",
-  keyOf: ({ orgId, appId, number }) => JSON.stringify([orgId, appId, number]),
-  equals: Object.is,
-  derive: (read, key) => {
-    const reading = read.derived(draftReading, key);
-    return draftDrawsOf(
-      key.number,
-      reading === undefined ? undefined : { groupId: key.appId, reading, clock: (at) => at },
-    );
-  },
-  demand: (read, key) => draftReading.demand?.(read, key) ?? [],
-};
-
-const UNREAD_DRAWS = Atom.make<boolean | undefined>(undefined);
-
-/**
- * Whether a Draft draws a card anywhere (`draftDraws`), or in the facts a harness hands in: a press
- * on its number goes to that card, else to its sheet at once (`pressDraft`). `undefined` while its
- * own reading is unread.
- */
-export function useDraftDraws(
+export function useDraftHolder(
   draft: { readonly appId: string; readonly number: number } | null,
-): boolean | undefined {
+  conversation: string,
+): DraftHolding {
   const handed = useContext(HandedResultFactsContext);
   const orgId = useAccountOrgId();
+  const openHolder = useContext(OpenHolderContext);
   const appId = draft?.appId;
   const number = draft?.number;
-  const read = useProjection(
-    draftDraws,
+  const holder = useProjection(
+    draftHolder,
     handed !== null || orgId === null || appId === undefined || number === undefined
       ? null
       : { orgId, appId, number },
-    UNREAD_DRAWS,
+    NO_HOLDER,
   );
-  if (handed === null || number === undefined) return read;
-  return handed.changes?.groupId === appId ? draftDrawsOf(number, handed.changes) : undefined;
+  return useMemo((): DraftHolding => {
+    if (holder === null) return { holder: "none", open: null };
+    if (holder.conversationId === parseScopedThreadKey(conversation)?.threadId)
+      return { holder: "here", open: null };
+    return {
+      holder: "elsewhere",
+      open: openHolder === null ? null : (then) => openHolder(holder, then),
+    };
+  }, [conversation, holder, openHolder]);
 }

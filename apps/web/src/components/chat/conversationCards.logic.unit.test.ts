@@ -8,15 +8,34 @@ import { MessageId, TurnId } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
 import { handedChanges } from "../../design/handed-work.fixtures";
 import type { TimelineEntry } from "../../session-logic";
 import { changeAnchor, rowCardAnchors } from "./conversationCards.logic";
 import { deriveMessagesTimelineRows, type MessagesTimelineRow } from "./MessagesTimeline.logic";
-import { type DrawnWork, drawnWork, drawsChangeCard } from "./drawnWork";
+import { type DrawnWork, drawsChangeCard, useDrawnWork } from "./drawnWork";
 import { resultRows, type ResultFacts } from "./runResult.logic";
+import { HandedResultFactsContext } from "./runResultFacts";
 import { turnRunCards } from "./__fixtures__/runCards";
+
+/** Where a conversation draws its runs' changes (`useDrawnWork`), from the facts handed to it. */
+function conversationDrawn(
+  rows: ReadonlyArray<MessagesTimelineRow>,
+  facts: ResultFacts,
+): DrawnWork | undefined {
+  let drawn: DrawnWork | undefined;
+  const Probe = () => {
+    drawn = useDrawnWork(null, undefined, rows).drawn;
+    return null;
+  };
+  renderToStaticMarkup(
+    createElement(HandedResultFactsContext.Provider, { value: facts }, createElement(Probe)),
+  );
+  return drawn;
+}
 
 /** Draft #8 of the conversation's application, as its card is anchored. */
 const eight = { appId: "app", number: 8 } as const;
@@ -211,7 +230,7 @@ it("CS-CLAIMDRAWN: A conversation's row claims a change's card only where it dra
   const parts = (row: MessagesTimelineRow) => (row.kind === "card" ? row.parts : [row]);
   const claimed = rows
     .flatMap(parts)
-    .flatMap((row) => rowCardAnchors(row, (outcome) => drawnWork(outcome, facts)));
+    .flatMap((row) => rowCardAnchors(row, conversationDrawn(rows, facts)));
   const drawn = rows.flatMap(parts).flatMap((row) => {
     const outcome =
       row.kind === "message" ? row.report : row.kind === "outcome" ? row.outcome : undefined;

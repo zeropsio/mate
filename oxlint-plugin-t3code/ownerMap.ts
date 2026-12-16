@@ -1056,15 +1056,17 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "where a run's changes are drawn in its conversation",
     owner: [`${WEB}/components/chat/drawnWork.ts`],
     answer: [
-      "drawnWork",
       "drawsChangeCard",
       "DrawnWork",
       "DrawnChanges",
+      "LeftChange",
       "useDrawnWork",
-      "useDraftDraws",
+      "useDraftHolder",
+      "DraftHolding",
+      "OpenDraftHolderProvider",
     ],
     derive: [],
-    read: "from `components/chat/drawnWork.ts`: a run's report (`TurnReport`) and its work card (`ChangeWorkCard`) draw a change's card where `drawsChangeCard` says, the timeline's rows claim it through `useDrawnWork`, and a reveal of a Draft's card asks `useDraftDraws` whether it draws one",
+    read: "from `components/chat/drawnWork.ts`: a run's report (`TurnReport`) and its work card (`ChangeWorkCard`) draw a change's card where `drawsChangeCard` says, the timeline's rows claim it and a reveal reads the changes its runs left through `useDrawnWork`, and a reveal of a Draft no run left asks `useDraftHolder` which conversation holds its copy, opened through `OpenDraftHolderProvider` where ChatView provides it",
   },
   {
     // One rule for every press on a Draft's number: its card where it draws one, else its sheet.

@@ -9,24 +9,42 @@ export type RevealStep =
   | { readonly kind: "show"; readonly index: number }
   /** No turn of the conversation holds the card, and it has a place of its own (its work's sheet): go there. */
   | { readonly kind: "elsewhere" }
+  /** A Draft no run of this conversation left, whose copy HQ says another conversation holds: go there. */
+  | { readonly kind: "conversation" }
   /** Ask the conversation for its next earlier turns. */
   | { readonly kind: "read-earlier" }
-  /** Earlier turns are on their way, or where the conversation's changes are drawn is being read. */
+  /** Earlier turns are on their way, or the pressed Draft's Work verdict is being read. */
   | { readonly kind: "wait" }
   /** All of the conversation is read and no row holds the card: it is gone. */
   | { readonly kind: "gone" }
   /** The earlier turns asked for did not come. */
   | { readonly kind: "unread" };
 
+/** What the conversation's own record and HQ say of a pressed Draft (`pressDraft`). */
+export interface DraftPlace {
+  /** A run the conversation holds left it: handed it over or pushed it (`useDrawnWork`). */
+  readonly left: boolean;
+  /** Its Work verdict is not read yet: whether its card is drawn is not known (`workUnreadOf`). */
+  readonly unread: boolean;
+  /**
+   * Which conversation HQ's report of its Mates' work says holds its copy (`draftHolder`): none,
+   * this one, or another.
+   */
+  readonly holder: "none" | "here" | "elsewhere";
+}
+
 /**
- * The next step of a reveal: the row once it holds the card; else the conversation's earlier turns,
- * a page at a time, each asked for once — a page that came back with the turns beginning where they
- * did before was not read; with no earlier turns left the card is in none of them: a card with a
- * place of its own goes there, any other is gone. A card the conversation is known to hold is gone
- * to however much of the conversation is read; one with a place of its own that nothing places in
- * the conversation goes to that place without the read. While where the conversation's changes are
- * drawn is still being read, no row holding a card the conversation is known to hold says nothing
- * yet: it waits for that answer.
+ * The next step of a reveal: the row once it holds the card. A Draft's card is where a run the
+ * conversation holds left it, so it never reads earlier turns: one its runs left waits only while
+ * its own verdict is unread, then goes to its sheet where no row draws it; one they never left goes
+ * to another conversation HQ says holds its copy, else (HQ names none, or this one) to its sheet
+ * at once. Any other card is read
+ * back to through the conversation's earlier turns, a page at a time, each asked for once — a page
+ * that came back with the turns beginning where they did before was not read; with no earlier
+ * turns left the card is in none of them: a card with a place of its own goes there, any other is
+ * gone. A card the conversation is known to hold is gone to however much of the conversation is
+ * read; one with a place of its own that nothing places in the conversation goes to that place
+ * without the read.
  */
 export function revealStep(input: {
   /** The row that holds the card; -1 where none of the rows read does. */
@@ -41,18 +59,20 @@ export function revealStep(input: {
   readonly elsewhere: boolean;
   /** The conversation is known to hold the card: it is read back to before that place is tried. */
   readonly known: boolean;
-  /**
-   * Where the conversation's changes are drawn is not whole yet: a change a run left whose Work
-   * verdict HQ has not read (`useDrawnWork`).
-   */
-  readonly reading: boolean;
+  /** The card is a Draft's: where it is, as the conversation's record and HQ say it. */
+  readonly draft?: DraftPlace | undefined;
 }): RevealStep {
   if (input.index >= 0) return { kind: "show", index: input.index };
   const nowhere: RevealStep = input.elsewhere ? { kind: "elsewhere" } : { kind: "gone" };
+  const { draft } = input;
+  if (draft !== undefined) {
+    // A half-read answer never sends the press elsewhere: its card may be drawn once it is read.
+    if (draft.left) return draft.unread ? { kind: "wait" } : nowhere;
+    // HQ naming this very conversation, with no run of it left, is no place to go: its sheet.
+    return draft.holder === "elsewhere" ? { kind: "conversation" } : nowhere;
+  }
   // Its own place at once where nothing says the conversation holds it: never a read of every turn.
   if (input.elsewhere && !input.known) return nowhere;
-  // A half-read answer never sends the press elsewhere: the card may be drawn once it is read.
-  if (input.reading) return { kind: "wait" };
   if (input.earlier === null) return nowhere;
   if (input.earlier.loading) return { kind: "wait" };
   if (input.asked === null || input.asked.from !== input.earlier.from)

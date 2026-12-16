@@ -42,6 +42,7 @@ import { draftAtWork, type DraftWork } from "../../../zerops/work/turnSubject.ts
 import type { WorkRungTone } from "../../../zerops/work/workLadder.ts";
 import { releaseMeter, rolloutStepsOf } from "../../../zerops/work/releaseSteps.ts";
 import { hqAppsScope, matePartsScope, placementsScope } from "../../families/hqNavigation.ts";
+import { hqAppMateWork } from "../hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { appWork, appWorkIsReading, appWorkRows } from "../appWork.ts";
@@ -61,7 +62,7 @@ import { releaseCreationsFailed } from "../../../zerops/releaseEnded.ts";
 import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
-import { mateCrewsAtWork, mateTurnsAtWork } from "./atWork.ts";
+import { type DraftHolder, draftHolderOf, mateCrewsAtWork, mateTurnsAtWork } from "./atWork.ts";
 import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
 import type { ChangeFold } from "../../../zerops/work/changeFold.ts";
@@ -860,7 +861,7 @@ export interface DraftMark {
 /**
  * `work.state`, `work.title` and the Work fields its card reads · HQ's navigation of the application
  * and its detail, and its Mate's reading of its changes (`workReading`) · a Draft's own Mate's
- * reading of it alone, for the reader: what its mark and whether it draws a card are read from;
+ * reading of it alone, for the reader: what its mark is read from;
  * none until navigation lists the application's changes, or where HQ lists it nowhere.
  */
 export const draftReading: Projection<DraftKey, WorkReading | undefined> = {
@@ -888,6 +889,21 @@ export const draftReading: Projection<DraftKey, WorkReading | undefined> = {
   },
   equals: sameValue,
   demand: (read, { orgId, appId }) => nextRelease.demand?.(read, { orgId, appId }) ?? [],
+};
+
+export type { DraftHolder };
+
+/**
+ * The conversation that holds a Draft's copy as HQ's reports of its application's Mates' work say
+ * it (`draftHolderOf`): where a press on its number from a conversation that left no run of it
+ * goes. None where no report names one.
+ */
+export const draftHolder: Projection<DraftKey, DraftHolder | null> = {
+  name: "draftHolder",
+  keyOf: ({ orgId, appId, number }) => JSON.stringify([orgId, appId, number]),
+  derive: (read, { orgId, appId, number }) =>
+    draftHolderOf(read.derived(hqAppMateWork, { orgId, appId }), number),
+  equals: sameValue,
 };
 
 function ownDraftMark(read: ProjectionReads, key: DraftKey): DraftMark | undefined {
