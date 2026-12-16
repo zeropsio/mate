@@ -124,9 +124,9 @@ export interface RunRecord {
   /** What the run it joins works on (`runAbout`), as it stood when this one was queued. */
   readonly joinedAbout: ReadonlyArray<number>;
   /**
-   * What the runs whose work its turn took up were about, as each stood then: a finished result
-   * the driver handed into its turn (`ResultTaken`), a turn filed under another run beside its
-   * own as its message was on its way (`TurnFiled`), which the agent goes on with as it lands.
+   * What the runs whose work its turn took up were about, as each stood then: the agent's own turn
+   * on another run's finished work, filed under that run beside its own as its message was on its
+   * way (`TurnFiled`), which the agent goes on with as the message lands.
    */
   readonly takenAbout: ReadonlyArray<number>;
   /**

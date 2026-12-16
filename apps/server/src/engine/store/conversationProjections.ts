@@ -111,8 +111,6 @@ const projectWith = (
         ? filed
         : Effect.andThen(filed, upsertRun(sql, state, taking, event.seq));
     }
-    case "ResultTaken":
-      return upsertRun(sql, state, event.runId, event.seq);
     case "TaskTakeHeld":
       // Reserved before the step was committed, in this same transaction.
       return Effect.void;

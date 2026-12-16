@@ -574,3 +574,54 @@ it.effect(
       });
     }),
 );
+
+/** Run 1's turn's background work of `workKind`, as the driver reports it. */
+const work = (workKind: "shell" | "monitor", status: "running" | "completed") =>
+  signal({
+    kind: "work-upserted",
+    work: `${workKind}-1`,
+    origin: turn(1),
+    workKind,
+    status,
+    title: workKind === "monitor" ? "watch the deploy" : "pnpm build",
+  });
+
+// witness: apps/server/src/engine/read/conversationView.ts |         body.workKind === "monitor" || row.run_id === null ? [] : [row.run_id], →         row.run_id === null ? [] : [row.run_id],
+it.effect(
+  "RS-RESULTLATE: A free message's turn works on nothing a result handed into it was for: a watcher an aimed run left keeps no run at work while it watches, and neither it nor a build that run left, finishing in the free turn, makes that turn about the aimed run's Draft; breaks: days after a rework, the watcher it started ends while the person asks for something else, and that turn's head names the rework's merged Draft",
+  () =>
+    Effect.gen(function* () {
+      const left = [
+        aimedAt(6, "Ship #6"),
+        prepared(1),
+        opened(1),
+        sent(1),
+        work("monitor", "running"),
+        ended(1),
+      ];
+      const free = [
+        send("Put it on the Board"),
+        prepared(2),
+        signal({ kind: "turn-started", turn: turn(2), origin: "engine", providerTurnId: "t2" }),
+        sent(2),
+      ];
+      const watcher = yield* rowAfter(left, free, [work("monitor", "completed")]);
+      const build = yield* rowAfter(
+        [...left.slice(0, -1), work("shell", "running"), ended(1)],
+        free,
+        [work("shell", "completed")],
+      );
+      expect({ watcher, build }).toStrictEqual({
+        watcher: [
+          { kind: "idle", about: [] },
+          { kind: "working", about: [] },
+          { kind: "working", about: [] },
+        ],
+        build: [
+          { kind: "working", about: [6] },
+          { kind: "working", about: [6] },
+          { kind: "working", about: [] },
+        ],
+      });
+    }),
+);

@@ -1719,12 +1719,6 @@ export const ReportsTaken = event("ReportsTaken", { reason: Schema.String });
  */
 export const ReportDue = event("ReportDue", { runId: RunId });
 /**
- * The Mate's own work that finished in an agent's turn, or while a message was on its way, went
- * into the turn of `runId`, another run than `from`, whose turn started the work: the driver hands
- * the result to the turn open then. `runId` goes on with that work.
- */
-export const ResultTaken = event("ResultTaken", { runId: RunId, from: RunId });
-/**
  * The conversation is given the agent it belongs to (and runs that agent's model). `keepsThread`:
  * an instance of the same driver whose sessions resume the old one's, so its thread carries over.
  * `brief`: another agent takes a started conversation over: its first session reads the record
@@ -1943,7 +1937,6 @@ const knownEvents = [
   QueueHeld,
   ReportsTaken,
   ReportDue,
-  ResultTaken,
   AgentAssigned,
   ModelSwitched,
   RuntimeModeSet,

@@ -192,23 +192,3 @@ it("ED-FILEDTAKES: The run whose message is on its way as the agent's own turn o
   const own = play([...jobLeft, job("completed", false), ...freeSending, ownTurn]);
   expect(about(own, 2), "nothing due: filed under the message's run").toEqual([]);
 });
-
-// witness: apps/server/src/engine/domain/decide.signals.ts |     if (open && active.id !== runId) b.emit({ _tag: "ResultTaken", runId: active.id, from: runId }); →     if (false) b.emit({ _tag: "ResultTaken", runId: active.id, from: runId });
-it("ED-RESULTTAKEN: A finished result the driver hands into another run's turn (one open, or a message on its way) makes that run work on what the work's run was about; one finished in its own run's turn moves nothing; breaks: the Draft a rework's job was for offers Accept the moment the job ends in a free message's turn, though the agent goes on with its result there", () => {
-  const sending = play([...jobLeft, ...freeSending, job("completed")]);
-  expect(about(sending, 2), "a message on its way").toEqual([6]);
-  const lands = signal({
-    kind: "turn-started",
-    turn: T(2),
-    origin: "engine",
-    providerTurnId: "t2",
-  });
-  const running = play([...jobLeft, ...freeSending, lands, sent(2), job("completed", false)]);
-  expect(running.state.runs[r(2)]?.state, "its turn open").toBe("running");
-  expect(about(running, 2)).toEqual([6]);
-  const inOwn = play([...jobLeft.slice(0, -1), job("completed", false)]);
-  expect(
-    inOwn.log.filter((e) => e._tag === "ResultTaken"),
-    "its own run's turn",
-  ).toEqual([]);
-});

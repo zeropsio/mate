@@ -291,8 +291,6 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       // A turn the agent opened itself took one finished result.
       return event.own ? { ...took, reportsDue: took.reportsDue.slice(1) } : took;
     }
-    case "ResultTaken":
-      return takeAbout(state, event.runId, state.runs[event.from]);
     case "TaskTakeHeld":
       return state;
     case "TaskTakeReleased":
