@@ -182,14 +182,16 @@ const CardPart = memo(function CardPart({
   conversation,
 }: Parameters<typeof TimelineRowBody>[0] & { readonly conversation: string }) {
   const card = row.card ?? "middle";
-  const bare = useCardFolded(conversation, row.cardOver) && row.cardWhole !== true;
+  const folded = useCardFolded(conversation, row.cardOver) && row.cardWhole !== true;
   // A turn's own background jobs are part of its record: its card opened says them on their
   // commands, and folded lists them only while one runs or a failure of theirs still stands
   // (`jobsListStands`); otherwise they take no room.
   const tucked =
     row.kind === "background" &&
     row.id.startsWith("jobs:") &&
-    !jobsListStands(row, bare || row.cardOver === undefined ? "folded" : "open");
+    !jobsListStands(row, folded || row.cardOver === undefined ? "folded" : "open");
+  // Folded, the card paints nothing but while it lists its jobs (`cardListed`): they stand in it.
+  const bare = folded && row.cardListed !== true;
   if (tucked)
     return (
       <div data-timeline-row-id={row.id} data-timeline-row-kind={row.kind} data-row-tucked="" />

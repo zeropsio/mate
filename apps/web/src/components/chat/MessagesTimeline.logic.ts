@@ -139,7 +139,12 @@ import type { ChapterTask } from "./chapterTask";
 import type { CrewOnTask, CrewRunHere } from "@t3tools/client-runtime/zerops/crew/crews";
 import type { BoardPutHere } from "~/zerops/composerTask";
 import type { NoticeKey } from "@t3tools/client-runtime/data/projections/work";
-import { backgroundLineOf, backgroundRowItems, backgroundSaid } from "./backgroundLine.logic";
+import {
+  backgroundLineOf,
+  backgroundRowItems,
+  backgroundSaid,
+  jobsListStands,
+} from "./backgroundLine.logic";
 
 export type TimelineLatestTurn = Pick<
   OrchestrationLatestTurn,
@@ -1372,6 +1377,11 @@ export type MessagesTimelineRow = MessagesTimelineRowBody & {
    * the answer its body. On the card's rows and on the answer's, which keeps no room above it.
    */
   readonly cardWords?: true;
+  /**
+   * A finished run's card that lists its jobs folded (`jobsListStands`): folded to its line it
+   * still paints its tray, its jobs inside it, never under a bare line. On each of its rows.
+   */
+  readonly cardListed?: true;
 };
 
 function isPersonRow(row: MessagesTimelineRow): boolean {
@@ -4469,12 +4479,14 @@ export function deriveMessagesTimelineRows(input: {
       // What it sent to the background, on its own card: one line, the jobs
       // as they stand now — reported since. While they run, the card waits
       // on them, and what runs alongside says them.
+      // While the conversation works, what still runs of it is the working card's: its band holds
+      // every job running now, from any turn (`backgroundRunning`), and says each once there.
       if (!turn.live && !waitsOnLimit) {
         const jobs = turn.stretches.flatMap((stretch) =>
           stretch.entries.flatMap((candidate) => {
             if (candidate.kind !== "work") return [];
             const job = backgroundJobOf(candidate.entry, tracked);
-            return job === null ? [] : [job];
+            return job === null || (input.isWorking && job.state === "running") ? [] : [job];
           }),
         );
         if (jobs.length > 0) {
@@ -4913,6 +4925,7 @@ export function deriveMessagesTimelineRows(input: {
   const cards = new Map<number, CardSlice>();
   const whole = new Set<number>();
   const over = new Map<number, string>();
+  const listed = new Set<number>();
   for (const [start, end] of cardRanges) {
     const head = rows[start];
     const finished =
@@ -4931,6 +4944,13 @@ export function deriveMessagesTimelineRows(input: {
     if (bare) {
       for (let index = start; index < end; index += 1) whole.add(index);
     }
+    const lists = rows
+      .slice(start, end)
+      .some(
+        (row) =>
+          row.kind === "background" && row.jobs !== undefined && jobsListStands(row, "folded"),
+      );
+    if (lists) for (let index = start; index < end; index += 1) listed.add(index);
   }
   // A finished run's answer, the row right after its card, stands in that card; of several said
   // one after another, the first.
@@ -5001,6 +5021,7 @@ export function deriveMessagesTimelineRows(input: {
         ...(card === undefined ? {} : { card }),
         ...(whole.has(index) ? { cardWhole: true as const } : {}),
         ...(over.has(index) ? { cardOver: over.get(index)! } : {}),
+        ...(listed.has(index) ? { cardListed: true as const } : {}),
         ...(worded.has(index) ? { cardWords: true as const } : {}),
         ...(underTask.has(index) ? { underTask: true as const } : {}),
         ...(chapters.has(index) ? { chapterTask: chapters.get(index)! } : {}),
@@ -5018,6 +5039,7 @@ export function deriveMessagesTimelineRows(input: {
       ...(card === undefined ? {} : { card }),
       ...(whole.has(index) ? { cardWhole: true as const } : {}),
       ...(over.has(index) ? { cardOver: over.get(index)! } : {}),
+      ...(listed.has(index) ? { cardListed: true as const } : {}),
       ...(worded.has(index) ? { cardWords: true as const } : {}),
       ...(underTask.has(index) && row.kind === "message" ? { underTask: true as const } : {}),
       ...(chapters.has(index) && row.kind === "message"
@@ -5161,7 +5183,8 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
     a.card !== b.card ||
     a.cardWhole !== b.cardWhole ||
     a.cardOver !== b.cardOver ||
-    a.cardWords !== b.cardWords
+    a.cardWords !== b.cardWords ||
+    a.cardListed !== b.cardListed
   ) {
     return false;
   }

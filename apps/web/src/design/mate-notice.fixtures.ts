@@ -812,15 +812,6 @@ export function steeredIntoCompaction(live: boolean) {
       at(thoughtItem(r(3), 2, "The person asks where the 32 vCPUs come from."), 656),
       at(callItem(r(3), 3, { words: "Read the service's scaling", endedAt: s(662) } as never), 658),
       at(
-        noteItem(
-          r(3),
-          4,
-          "The 32 vCPUs are the build container's, not your service's: builds run on their own machine, and your service still has 8.",
-          { answer: false } as never,
-        ),
-        670,
-      ),
-      at(
         callItem(r(3), 20, {
           words: "Type-check, test, lint and build",
           tool: { name: "Bash" },
@@ -846,6 +837,15 @@ export function steeredIntoCompaction(live: boolean) {
           title: "Type-check, test, lint and build",
         } as never),
         680,
+      ),
+      at(
+        noteItem(
+          r(3),
+          4,
+          "The 32 vCPUs are the build container's, not your service's: builds run on their own machine, and your service still has 8.",
+          { answer: !live } as never,
+        ),
+        690,
       ),
     ],
     row: engineRow(
