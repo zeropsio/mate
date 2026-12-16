@@ -138,7 +138,7 @@ export function refusedChangeOfCall(
     class: readString(answer?.class),
     apiCode: readString(answer?.apiCode),
     error: readString(answer?.diagnostic)?.trim() || error,
-    ...(work === null ? {} : { work: { number: work.number } }),
+    ...(work === null ? {} : { work: { number: work.number, appId: work.appId } }),
   };
 }
 
@@ -322,15 +322,22 @@ export function changesLeftIn(
 
 /**
  * The Draft a call left, read off the call alone: the one it pushed to, handed over or was refused
- * on, as `changesLeftIn` reads the cards it draws. A helper's calls draw no card, so this is how
- * what a helper did to a Draft is still its turn's.
+ * on, as `changesLeftIn` reads the cards it draws, with its application where zcp named one (a push
+ * names none). A helper's calls draw no card, so this is how what a helper did to a Draft is still
+ * its turn's.
  */
-export function draftLeftByCall(call: ZeropsCall): number | undefined {
-  return (
-    handedChangeOfCall({ ...call, completed: call.status === "completed" })?.number ??
-    refusedChangeOfCall(call)?.work?.number ??
-    pushedDraftOfCall(call)
-  );
+export function draftLeftByCall(
+  call: ZeropsCall,
+): { readonly number: number; readonly appId?: string } | undefined {
+  const handed = handedChangeOfCall({ ...call, completed: call.status === "completed" });
+  if (handed !== null)
+    return handed.appId === undefined
+      ? { number: handed.number }
+      : { number: handed.number, appId: handed.appId };
+  const refused = refusedChangeOfCall(call)?.work;
+  if (refused !== undefined) return refused;
+  const pushed = pushedDraftOfCall(call);
+  return pushed === undefined ? undefined : { number: pushed };
 }
 
 /**

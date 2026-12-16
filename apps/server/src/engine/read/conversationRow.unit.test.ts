@@ -221,18 +221,21 @@ it("RS6: While its run is on the row reads working since the run started, and qu
   }
 });
 
+/** Draft `number` of the Mate's application. */
+const d = (number: number) => ({ appId: "app-a", number });
+
 // witness: apps/server/src/engine/read/conversationRow.ts | const aboutOf = (view: ConversationView) => (view.about.length === 0 ? {} : { about: view.about }); → const aboutOf = (_view: ConversationView) => ({});
 it("RS-ABOUT: A working row names the Drafts its runs at work are known to work on, while its run runs, while the work it started goes on after it and while a run is due, and none where none is known", () => {
   const after = { lastEnded: ended(1, { kind: "completed" }), work: [helperWork] } as const;
   expect({
-    running: stateOf({ activeRun: run(1), about: [7] }),
-    working: stateOf({ ...after, background: "working", about: [7, 9] }),
-    due: stateOf({ lastEnded: ended(1, { kind: "completed" }), runDue: true, about: [9] }),
+    running: stateOf({ activeRun: run(1), about: [d(7)] }),
+    working: stateOf({ ...after, background: "working", about: [d(7), d(9)] }),
+    due: stateOf({ lastEnded: ended(1, { kind: "completed" }), runDue: true, about: [d(9)] }),
     none: stateOf({ activeRun: run(1) }),
   }).toMatchObject({
-    running: { kind: "working", about: [7] },
-    working: { kind: "working", about: [7, 9] },
-    due: { kind: "working", about: [9] },
+    running: { kind: "working", about: [d(7)] },
+    working: { kind: "working", about: [d(7), d(9)] },
+    due: { kind: "working", about: [d(9)] },
     none: { kind: "working" },
   });
   expect(stateOf({ activeRun: run(1) })).not.toHaveProperty("about");
@@ -282,13 +285,13 @@ it("RS-PAUSEUNDERASK: A row whose card asks the person something while a usage l
     return { state: state.kind, pause };
   };
   expect([
-    row({ pausedUntil: 3_600_000, pauseAbout: [6] }),
-    row({ pausedUntil: "unknown", pauseAbout: [6] }),
+    row({ pausedUntil: 3_600_000, pauseAbout: [d(6)] }),
+    row({ pausedUntil: "unknown", pauseAbout: [d(6)] }),
     row({ pausedUntil: 3_600_000 }),
-    row({ pauseAbout: [6] }),
+    row({ pauseAbout: [d(6)] }),
   ]).toEqual([
-    { state: "waiting", pause: { about: [6], resetsAt: 3_600_000 } },
-    { state: "waiting", pause: { about: [6], resetsAt: null } },
+    { state: "waiting", pause: { about: [d(6)], resetsAt: 3_600_000 } },
+    { state: "waiting", pause: { about: [d(6)], resetsAt: null } },
     { state: "waiting", pause: { about: [], resetsAt: 3_600_000 } },
     { state: "waiting", pause: undefined },
   ]);

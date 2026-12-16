@@ -314,7 +314,7 @@ export function NowLine({
   // The reader's ready Draft this reply saved: its head carries it (product.md, One draft).
   const heads = useReplyHeads(head === undefined ? null : outcome);
   const chips = (head?.drafts ?? []).filter(
-    (draft) => !heads.some((one) => one.number === draft.number),
+    (draft) => !heads.some((one) => one.appId === draft.appId && one.number === draft.number),
   );
   const effort = worked.words;
   const baseLine = nowLineOf({
@@ -554,7 +554,7 @@ export function NowLine({
           // Its own presses over the line's: each goes to its Draft's card.
           <span className="pointer-events-auto relative z-1 ms-2 inline-flex gap-1 align-middle">
             {chips.map((draft) => (
-              <DraftChip appId={ctx.appId} draft={draft} key={draft.number} />
+              <DraftChip draft={draft} key={`${draft.appId}#${draft.number}`} />
             ))}
           </span>
         )}
@@ -563,9 +563,8 @@ export function NowLine({
           <span className="pointer-events-auto relative z-1 ms-2 inline-flex gap-1 align-middle">
             {heads.map((one) => (
               <DraftChip
-                appId={one.appId}
-                draft={{ number: one.number }}
-                key={one.number}
+                draft={{ appId: one.appId, number: one.number }}
+                key={`${one.appId}#${one.number}`}
                 saved={savedWords(one.head.saved)}
               />
             ))}

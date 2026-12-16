@@ -23,24 +23,18 @@ const NO_MARK = Atom.make<DraftMark | undefined>(undefined);
 
 /** A Draft's number in its stop's ink, with its title as its tooltip; pressed, it goes to its card. */
 export function DraftChip({
-  appId,
   draft,
   saved,
 }: {
-  /** The application the Draft is a change of; none while the conversation's Mate is unread. */
-  readonly appId: string | undefined;
+  /** The Draft, in its application. */
   readonly draft: TurnDraft;
   /** On a reply head: what the reply saved ("Saved in commit …"), said as its tooltip. */
   readonly saved?: string | undefined;
 }) {
   const orgId = useAccountOrgId();
   const openReview = useOpenReview();
-  const { number } = draft;
-  const mark = useProjection(
-    draftMark,
-    orgId === null || appId === undefined ? null : { orgId, appId, number },
-    NO_MARK,
-  );
+  const { appId, number } = draft;
+  const mark = useProjection(draftMark, orgId === null ? null : { orgId, appId, number }, NO_MARK);
   // Its work gone into another change (folded, or carried by its landing), it wears that
   // change's mark and says so.
   const fold = mark?.fold;
@@ -59,11 +53,9 @@ export function DraftChip({
           <Button
             aria-label={said}
             className="shrink-0"
-            disabled={appId === undefined}
-            onClick={(press) => {
-              if (appId === undefined) return;
-              pressDraft({ appId, number: leads, openReview, from: press.currentTarget });
-            }}
+            onClick={(press) =>
+              pressDraft({ appId, number: leads, openReview, from: press.currentTarget })
+            }
             variant="bare"
           />
         }

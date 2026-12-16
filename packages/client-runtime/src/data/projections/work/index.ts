@@ -580,7 +580,7 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
             releasesEnded: () => read.derived(releasesEnded, { orgId, appId, viewer: key.viewer }),
           }).map((change) => {
             const crew = crews.get(change.number);
-            const atWork = draftAtWork({ number: change.number }, turns);
+            const atWork = draftAtWork({ appId, number: change.number }, turns);
             if (atWork === null && crew === undefined) return change;
             return {
               ...change,

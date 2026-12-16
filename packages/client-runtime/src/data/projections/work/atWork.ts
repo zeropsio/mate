@@ -75,18 +75,22 @@ export function mateCrewsAtWork(
 }
 
 /**
- * The Drafts whose copy a conversation holds, as HQ's report of the Mate's work says it: its copy
- * stays bound to their branch, one its project setup opened too. A helper's copy is the crew's,
- * never its chat's.
+ * The Drafts of the application whose copy a conversation holds, as HQ's report of the Mate's work
+ * there says it: its copy stays bound to their branch, one its project setup opened too. A
+ * helper's copy is the crew's, never its chat's.
  */
-function draftsHeld(lines: HqMateWork["lines"], conversationId: string): ReadonlyArray<TurnDraft> {
+function draftsHeld(
+  lines: HqMateWork["lines"],
+  conversationId: string,
+  appId: string,
+): ReadonlyArray<TurnDraft> {
   return turnSubject(
     lines.flatMap((line) =>
       line.change === undefined ||
       line.kind === "helper" ||
       line.holder?.conversationId !== conversationId
         ? []
-        : [{ number: line.change }],
+        : [{ appId, number: line.change }],
     ),
   );
 }
@@ -117,7 +121,7 @@ export function mateTurnsAtWork(
     open === undefined ? drafts : drafts.filter((draft) => open.has(draft.number));
   const lines = read.derived(hqAppMateWork, { orgId, appId })[mateProjectId]?.work.lines ?? [];
   const crews = [...mateCrewsAtWork(read, { orgId, mateProjectId }).keys()].map((number) => ({
-    known: listed([{ number }]),
+    known: listed([{ appId, number }]),
     held: [],
   }));
   return [
@@ -126,7 +130,10 @@ export function mateTurnsAtWork(
       .map(({ conversationId, about, runsOn, resumesAt }) =>
         resumesAt !== undefined
           ? { known: listed(about), held: [], resumesAt }
-          : { known: listed(about), held: runsOn ? listed(draftsHeld(lines, conversationId)) : [] },
+          : {
+              known: listed(about),
+              held: runsOn ? listed(draftsHeld(lines, conversationId, appId)) : [],
+            },
       ),
     ...crews,
   ];

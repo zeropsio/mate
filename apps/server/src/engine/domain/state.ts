@@ -20,6 +20,7 @@ import type {
   RequestId,
   RotateSessionReason,
   RunAgent,
+  RunDraft,
   RunEnd,
   RunEndSource,
   RunId,
@@ -127,14 +128,14 @@ export interface RunRecord {
    * What the run it joins works on (`runAbout`), as it stood when this one was queued; nothing
    * when it joins only as the latest that ran (`RunQueued.joinsLatest`).
    */
-  readonly joinedAbout: ReadonlyArray<number>;
+  readonly joinedAbout: ReadonlyArray<RunDraft>;
   /**
    * What the run whose turn it started in was about, as it stood then: the turn a steer into
    * another run opened, filed under that run (`TurnFiled`), which its message then went into
    * (`RunStarted` in that turn). The agent's own turn filed there gives nothing: its message's run
    * is not known to go on with that work.
    */
-  readonly takenAbout: ReadonlyArray<number>;
+  readonly takenAbout: ReadonlyArray<RunDraft>;
   /**
    * The person's messages queued in a row before its own that go in its turn, oldest first: each
    * one's run ended folded into this one (`RunEnd` "folded").
@@ -155,10 +156,10 @@ export interface RunRecord {
   readonly lastSaid: LastSaid | null;
 }
 
-/** A message of a run's that names a Draft (`messageAbout`): its item, and the Draft's number. */
+/** A message of a run's that names a Draft (`messageAbout`): its item, and the Draft. */
 export interface AimedMessage {
   readonly itemId: ItemId;
-  readonly number: number;
+  readonly draft: RunDraft;
 }
 
 /** A person's message that goes in a later run's turn: its own run, its item, what the agent is told. */
@@ -176,38 +177,47 @@ export interface FoldedMessage {
  */
 export const runAbout = (
   run: Pick<RunRecord, "aimed" | "joinedAbout" | "takenAbout">,
-): ReadonlyArray<number> =>
+): ReadonlyArray<RunDraft> =>
   withAbout(
     withAbout(
       run.joinedAbout,
-      run.aimed.map((message) => message.number),
+      run.aimed.map((message) => message.draft),
     ),
     run.takenAbout,
   );
 
 /**
- * The Draft a person's message names: the one it was aimed at, or a notice's. A notice's number is
- * any integer on the wire; one below 1 names no Draft (`RunAbout` holds positive numbers only).
+ * The Draft a person's message names, with its application: the one it was aimed at, or a
+ * notice's. An aim from a client that names no application names no Draft (`MessageAbout.appId`);
+ * a notice's application and number are any string and integer on the wire, and one with no
+ * application or a number below 1 names none (`RunAbout`).
  */
-export const messageAbout = (body: PersonBody): number | undefined => {
-  const number =
+export const messageAbout = (body: PersonBody): RunDraft | undefined => {
+  const about =
     body.from.kind === "aimed"
       ? body.from.about?.kind === "change"
-        ? body.from.about.number
+        ? body.from.about
         : undefined
       : body.from.kind === "mate" && body.from.message.kind === "notice"
-        ? body.from.message.about.number
+        ? body.from.message.about
         : undefined;
-  return number !== undefined && number >= 1 ? number : undefined;
+  return about?.appId !== undefined && about.appId.trim() !== "" && about.number >= 1
+    ? { appId: about.appId, number: about.number }
+    : undefined;
 };
 
-/** `about` with `numbers` added, each once, in order. */
+const sameDraft = (left: RunDraft, right: RunDraft) =>
+  left.appId === right.appId && left.number === right.number;
+
+/** `about` with `drafts` added, each once, in order. */
 export const withAbout = (
-  about: ReadonlyArray<number>,
-  numbers: ReadonlyArray<number>,
-): ReadonlyArray<number> => {
-  const added = numbers.filter(
-    (number, index) => !about.includes(number) && numbers.indexOf(number) === index,
+  about: ReadonlyArray<RunDraft>,
+  drafts: ReadonlyArray<RunDraft>,
+): ReadonlyArray<RunDraft> => {
+  const added = drafts.filter(
+    (draft, index) =>
+      !about.some((held) => sameDraft(held, draft)) &&
+      drafts.findIndex((other) => sameDraft(other, draft)) === index,
   );
   return added.length === 0 ? about : [...about, ...added];
 };

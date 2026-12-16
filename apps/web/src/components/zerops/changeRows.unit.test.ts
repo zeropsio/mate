@@ -176,6 +176,7 @@ it("MN532: A turn draws the work cards placed at it, never every change it left:
     turns,
     () => false,
     () => undefined,
+    "project",
   );
   const drawn = (at: typeof turn, after: ReadonlyArray<typeof turn>) => {
     const outcome = deriveOutcome({ turn: at, landed: [], later: after, cards: cards.get(at.key) });
@@ -209,6 +210,10 @@ function said(turnId: TurnId): TimelineEntry {
   };
 }
 
+/** The Drafts numbered, of the application the hand-overs above name. */
+const inApp = (numbers: ReadonlyArray<number>) =>
+  numbers.map((number) => ({ appId: "project", number }));
+
 /**
  * The Drafts each turn names on its head, by turn: `about`, what the server says each turn's runs
  * were about; `workingOn`, the turn at work and its own share of what its row says its runs at
@@ -236,11 +241,13 @@ function headDrafts(
     (turn) => {
       const working = given.workingOn?.[turn.turnId ?? ""];
       return {
-        about: given.about?.[turn.turnId ?? ""] ?? [],
-        helpersLeft: given.helpers?.[turn.turnId ?? ""] ?? [],
-        ...(working === undefined ? {} : { workingOn: working }),
+        about: inApp(given.about?.[turn.turnId ?? ""] ?? []),
+        // A helper's push names no application: the Mate's.
+        helpersLeft: (given.helpers?.[turn.turnId ?? ""] ?? []).map((number) => ({ number })),
+        ...(working === undefined ? {} : { workingOn: inApp(working) }),
       };
     },
+    "project",
   );
   return turns.map((turn) => drafts.get(turn.key)?.map((draft) => draft.number) ?? []);
 }

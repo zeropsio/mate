@@ -179,7 +179,10 @@ function changeRefusedOf(
   // zcp's failure names no Draft; the one its turn handed over is the Draft it was about, so the
   // notice ends with that Draft, merged or dropped.
   const work =
-    refused.work ?? (handed === undefined ? undefined : { number: handed.change.number });
+    refused.work ??
+    (handed === undefined
+      ? undefined
+      : { number: handed.change.number, appId: handed.change.appId });
   return { changeRefused: work === undefined ? refused : { ...refused, work } };
 }
 

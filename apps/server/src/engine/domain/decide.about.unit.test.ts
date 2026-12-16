@@ -19,7 +19,10 @@ import {
 } from "../testing/scene.ts";
 
 const MINUTE = 60_000;
-const aimed = (number: number) => ({ kind: "aimed", about: { kind: "change", number } }) as const;
+/** The Mate's application in these scenes; another one's Drafts are named with their application. */
+const APP = "app-a";
+const aimed = (number: number, appId = APP) =>
+  ({ kind: "aimed", about: { kind: "change", appId, number } }) as const;
 /** A message aimed at Draft `number` from its card, running in a turn that takes steers. */
 const aimedRunning = (number: number) => [
   send("fix the empty state", { from: aimed(number) }),
@@ -31,12 +34,16 @@ const steer = (text: string, number?: number, run = 1): Command => ({
   _tag: "Steer",
   runId: r(run),
   text,
-  ...(number === undefined ? {} : { about: { kind: "change", number } }),
+  ...(number === undefined ? {} : { about: { kind: "change", appId: APP, number } }),
 });
 const recovered: Command = { _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] };
-const about = (scene: ReturnType<typeof play>, n: number) => runAbout(scene.state.runs[r(n)]!);
+/** What run `n` works on: a Draft of `APP` by its number, another application's as `app#number`. */
+const about = (scene: ReturnType<typeof play>, n: number) =>
+  runAbout(scene.state.runs[r(n)]!).map((draft) =>
+    draft.appId === APP ? draft.number : `${draft.appId}#${draft.number}`,
+  );
 
-// witness: apps/server/src/engine/domain/evolve.ts |               : [...run.aimed, { itemId: event.itemId, number: named }], →               : run.aimed,
+// witness: apps/server/src/engine/domain/evolve.ts |               : [...run.aimed, { itemId: event.itemId, draft: named }], →               : run.aimed,
 it("ED-RUNABOUT: A run is known to work on the Draft its message was aimed at, then on each Draft an aimed message steered into it names, each once; a typed message's run names none", () => {
   expect(about(play(running), 1), "a typed message").toEqual([]);
   expect(about(play(aimedRunning(7)), 1), "aimed from a card").toEqual([7]);
@@ -248,4 +255,46 @@ it("ED-OWNFILED: A free message that goes into the agent's own turn, filed under
   ]);
   expect(scene.state.runs[r(2)]).toMatchObject({ state: "running", turn: own });
   expect(about(scene, 2)).toEqual([]);
+});
+
+// witness: apps/server/src/engine/domain/state.ts |   left.appId === right.appId && left.number === right.number; →   left.number === right.number;
+it("ED-ABOUTAPP: A run names each Draft with its application: an aimed message its page's, a notice its own, and a run that joins another carries those whole, beside another application's Draft of the same number; an aim from a client that names no application names none; breaks: a rework of #5 that outlives its Mate's move to another application holds that application's #5, or a notice about the old one names the new one's", () => {
+  const limited = [...aimedRunning(5), signal({ kind: "usage-limit", resetsAt: T0 + MINUTE })];
+  const resumed = play([
+    ...limited,
+    fired("usage-resume", r(1), T0 + MINUTE),
+    prepared(2),
+    sent(2),
+    {
+      _tag: "Steer",
+      runId: r(2),
+      text: "and #5 here",
+      about: { kind: "change", appId: "app-b", number: 5 },
+    },
+  ]);
+  expect(about(resumed, 2), "the resume after the move").toEqual([5, "app-b#5"]);
+  const notice = play([
+    send("Please merge main into #5", {
+      from: {
+        kind: "mate",
+        message: {
+          id: "n5",
+          kind: "notice",
+          about: {
+            appId: "app-b",
+            repo: "app",
+            number: 5,
+            branch: "b5",
+            head: "a".repeat(40),
+            failed: ["preview-build"],
+          },
+        },
+      },
+    }),
+  ]);
+  expect(about(notice, 1), "a notice").toEqual(["app-b#5"]);
+  const older = play([
+    send("fix it", { from: { kind: "aimed", about: { kind: "change", number: 5 } } }),
+  ]);
+  expect(about(older, 1), "an older client's aim").toEqual([]);
 });

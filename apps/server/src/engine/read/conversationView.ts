@@ -18,6 +18,7 @@ import {
   RequestAsk,
   RequestId,
   RunAbout,
+  type RunDraft,
   RunEnd,
   RunEndSource,
   RunId,
@@ -512,10 +513,11 @@ export const readConversationView = (conversationId: ConversationId) =>
           SELECT about_json FROM engine_run
           WHERE ${sql.in("run_id", [...ids])} AND about_json IS NOT NULL ORDER BY ordinal
         `;
-        const about: number[] = [];
+        const about: RunDraft[] = [];
         for (const row of rows)
-          for (const number of yield* decodeAbout(row.about_json))
-            if (!about.includes(number)) about.push(number);
+          for (const draft of yield* decodeAbout(row.about_json))
+            if (!about.some((held) => held.appId === draft.appId && held.number === draft.number))
+              about.push(draft);
         return about;
       });
     const about = yield* aboutOf(atWork);

@@ -2300,13 +2300,15 @@ function turnChanges(turn: ConversationTurn): ReadonlyArray<ZeropsOperationPullR
   return [...byKey.values()];
 }
 
-/** The Drafts a turn's zcp calls were refused on, by number: what it was at when they failed. */
-function turnRefusedDrafts(turn: ConversationTurn): ReadonlyArray<TurnDraft> {
+/** The Drafts a turn's zcp calls were refused on: what it was at when they failed. */
+function turnRefusedDrafts(
+  turn: ConversationTurn,
+): ReadonlyArray<{ readonly number: number; readonly appId?: string }> {
   return turn.stretches
     .flatMap((stretch) => stretch.entries)
     .flatMap((entry) => {
       const work = entry.kind === "operation" ? entry.operation.changeRefused?.work : undefined;
-      return work === undefined ? [] : [{ number: work.number }];
+      return work === undefined ? [] : [work];
     });
 }
 
@@ -2393,11 +2395,16 @@ export function conversationWorkPlacement(
    */
   cardOf: (turn: ConversationTurn) =>
     | {
-        readonly workingOn?: ReadonlyArray<number>;
-        readonly about?: ReadonlyArray<number>;
-        readonly helpersLeft?: ReadonlyArray<number>;
+        readonly workingOn?: ReadonlyArray<TurnDraft>;
+        readonly about?: ReadonlyArray<TurnDraft>;
+        readonly helpersLeft?: ReadonlyArray<{ readonly number: number; readonly appId?: string }>;
       }
     | undefined,
+  /**
+   * The application the conversation's Mate is in: a call that names none (a push) left a Draft
+   * of it. None while it is unread: such a call names no Draft on the head.
+   */
+  appId: string | undefined,
 ): {
   readonly cards: ReadonlyMap<string, ReadonlyArray<ZeropsOperationPullRequest>>;
   /** For each turn holding cards, the turn the earliest of their works began: what they took. */
@@ -2417,16 +2424,21 @@ export function conversationWorkPlacement(
 } {
   const left = turns.map((turn) => turnChanges(turn));
   const drafts = new Map<string, ReadonlyArray<TurnDraft>>();
+  // A Draft a call left, in the application it named, else in the Mate's.
+  const inApp = (draft: { readonly number: number; readonly appId?: string | undefined }) => {
+    const app = draft.appId ?? appId;
+    return app === undefined ? [] : [{ appId: app, number: draft.number }];
+  };
   turns.forEach((turn, index) => {
     const card = cardOf(turn);
     const subject =
       card?.workingOn !== undefined
-        ? turnSubject(card.workingOn.map((number) => ({ number })))
+        ? turnSubject(card.workingOn)
         : turnSubject([
-            ...(card?.about ?? []).map((number) => ({ number })),
-            ...left[index]!,
-            ...(card?.helpersLeft ?? []).map((number) => ({ number })),
-            ...turnRefusedDrafts(turn),
+            ...(card?.about ?? []),
+            ...left[index]!.flatMap(inApp),
+            ...(card?.helpersLeft ?? []).flatMap(inApp),
+            ...turnRefusedDrafts(turn).flatMap(inApp),
           ]);
     if (subject.length > 0) drafts.set(turn.key, subject);
   });

@@ -383,7 +383,7 @@ it("ZV376: A draft refused by HQ's open limit says the Mate's open drafts fill t
   }
 });
 
-// witness: packages/client-runtime/src/zerops/model/operations.ts | refused.work ?? (handed === undefined ? undefined : { number: handed.change.number }); → refused.work;
+// witness: packages/client-runtime/src/zerops/model/operations.ts | : { number: handed.change.number, appId: handed.change.appId }); → : undefined);
 it("ZV-REFUSEDDRAFT: A Draft's failed description that names no Draft is about the one its turn handed over on the same service, even where the turn handed over two, so the notice ends when that Draft merges or is dropped; breaks: in a turn of two Drafts, a dropped Draft's Draft needs attention stays in its conversation for good", () => {
   const opened: ZeropsCall = {
     ...callEntry(
@@ -430,7 +430,9 @@ it("ZV-REFUSEDDRAFT: A Draft's failed description that names no Draft is about t
     ).call,
     input: { action: "open-change", service: "apppool-4" },
   };
-  expect(refusals([opened, other, failed]).map(({ work }) => work)).toEqual([{ number: 40 }]);
+  expect(refusals([opened, other, failed]).map(({ work }) => work)).toEqual([
+    { number: 40, appId: "app-1" },
+  ]);
   expect(refusals([failed]).map(({ work }) => work)).toEqual([undefined]);
 });
 
@@ -480,7 +482,7 @@ it("ZV-PUSHEDDRAFT: A refused hand-over that names no Draft, and no hand-over na
     );
   expect(works([pushTo("push", 40), refused])).toEqual([{ number: 40 }]);
   expect(works([refusal("first", "2026-12-13T11:46:35.000Z", true), refused])).toEqual([
-    { number: 40 },
+    { number: 40, appId: "app-1" },
     { number: 40 },
   ]);
   expect(works([pushTo("push", 40), pushTo("again", 41), refused])).toEqual([undefined]);

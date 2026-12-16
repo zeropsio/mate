@@ -6,6 +6,7 @@ import {
   EffectId,
   RequestId,
   type Principal,
+  type RunDraft,
   type TurnHandle,
   wakeId,
 } from "@t3tools/contracts";
@@ -380,11 +381,16 @@ const commandRuns = (n: number) =>
     status: "running",
     title: "pnpm test --watch",
   });
+/** The Mate's application in these scenes. */
+const APP = "app-a";
 const aimedAt = (number: number, text: string): Command => ({
   _tag: "Send",
   text,
-  from: { kind: "aimed", about: { kind: "change", number } },
+  from: { kind: "aimed", about: { kind: "change", appId: APP, number } },
 });
+/** Drafts as numbers: every Draft these scenes name is of `APP`. */
+const numbers = (about: ReadonlyArray<RunDraft> | undefined) =>
+  about?.map((draft) => (draft.appId === APP ? draft.number : `${draft.appId}#${draft.number}`));
 
 // witness: apps/server/src/engine/read/conversationView.ts |         body.workKind === "monitor" || row.run_id === null ? [] : [row.run_id], →         [],
 it.effect(
@@ -408,7 +414,7 @@ it.effect(
             T0 + 60_000,
           );
           const view = yield* readConversationView(conversation);
-          return { background: view?.background, about: view?.about };
+          return { background: view?.background, about: numbers(view?.about) };
         }).pipe(Effect.provide(engine));
       const free = yield* about(send("Run the tests in the background"));
       const aimed = yield* about(aimedAt(5, "Run #5's tests in the background"));
@@ -465,7 +471,7 @@ const aboutAfter = (...stages: ReadonlyArray<ReadonlyArray<Command>>) =>
     Effect.gen(function* () {
       const store = yield* EngineStore;
       yield* drive(store, initialState(conversation), stages.slice(0, index + 1).flat(), T0);
-      return (yield* readConversationView(conversation))?.about;
+      return numbers((yield* readConversationView(conversation))?.about);
     }).pipe(Effect.provide(engine)),
   );
 
@@ -504,8 +510,10 @@ const rowAfter = (...stages: ReadonlyArray<ReadonlyArray<Command>>) =>
         ? undefined
         : {
             kind: row.state.kind,
-            about: "about" in row.state ? row.state.about : [],
-            ...(row.pause === undefined ? {} : { pause: row.pause }),
+            about: numbers("about" in row.state ? row.state.about : []),
+            ...(row.pause === undefined
+              ? {}
+              : { pause: { ...row.pause, about: numbers(row.pause.about) } }),
           };
     }).pipe(Effect.provide(engine)),
   );
@@ -675,7 +683,8 @@ it.effect(
       const row = conversationRowOf(view!, { environmentId: "env-1", epoch: 1 });
       expect({
         state: row.state,
-        pause: row.pause,
+        pause:
+          row.pause === undefined ? undefined : { ...row.pause, about: numbers(row.pause.about) },
         usageResumes: view?.usageResumes,
         answer: limitedAnswer(undefined, undefined, view?.usageResumes?.includes(r(1)) === true),
       }).toStrictEqual({
@@ -738,7 +747,7 @@ it.effect(
         [{ _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] }],
         RESET + 60_000,
       );
-      expect((yield* readConversationView(conversation))?.about).toEqual([]);
+      expect(numbers((yield* readConversationView(conversation))?.about)).toEqual([]);
     }).pipe(Effect.provide(engine)),
 );
 

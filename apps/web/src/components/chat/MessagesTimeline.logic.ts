@@ -2198,6 +2198,8 @@ function changeRefusalRow(
     /** The Mate's changes that merged or were dropped, by number: its application's, one set. */
     readonly ended: ReadonlySet<number>;
   },
+  /** The application the Mate is in: what a refusal on a push, which names none, was about. */
+  appId: string | undefined,
 ): MessagesTimelineRowBody | null {
   const refusal: ChangeRefusal | null | undefined =
     entry.kind === "operation"
@@ -2209,6 +2211,8 @@ function changeRefusalRow(
   const { title, cause, press } = changeRefusalNotice(refusal, mate?.name);
   const returnedAt = entry.kind === "operation" ? entry.operation.returnedAt : undefined;
   const work = refusal.work;
+  // A refusal on a push names no application: it was the Mate's.
+  const workApp = work?.appId ?? appId;
   // The open limit holds until one of the Mate's changes merges or is dropped: then there is room.
   if (press === null && drafts.endedAt > Date.parse(returnedAt ?? entry.createdAt)) return null;
   const turnId =
@@ -2246,7 +2250,9 @@ function changeRefusalRow(
                   at: entry.createdAt,
                   ask: "Find out why, fix it, and try again.",
                   // The Draft it was refused on: the fix's turn names it from its first second.
-                  ...(work === undefined ? {} : { about: { kind: "change", number: work.number } }),
+                  ...(workApp === undefined || work === undefined
+                    ? {}
+                    : { about: { kind: "change", appId: workApp, number: work.number } }),
                 },
               },
       },
@@ -3365,6 +3371,11 @@ function runReports(
 export function deriveMessagesTimelineRows(input: {
   readonly mate?: Pick<ZeropsMateIdentity, "name" | "projectId"> | undefined;
   /**
+   * The application the conversation's Mate is in: what a call that names none (a push) left or
+   * was refused on is a Draft of. None while it is unread.
+   */
+  readonly appId?: string | undefined;
+  /**
    * A crewmate's conversation: an answer to its message to another Mate goes to its Mate's main
    * conversation (the crew is its only door), so it never waits on one here.
    */
@@ -3516,6 +3527,7 @@ export function deriveMessagesTimelineRows(input: {
       return effort.some(({ kind }) => kind === "edit");
     },
     (turn) => input.runCards[turn.turnId ?? ""],
+    input.appId,
   );
   const came = turnsThatCame(entries, input.latestTurn ?? null);
   // Which tasks are the commands they track: a command's words, and no row of their own.
@@ -4641,7 +4653,7 @@ export function deriveMessagesTimelineRows(input: {
     // the turn's last one, however many times the Mate tried.
     const refusal = turn.stretches
       .flatMap((stretch) => stretch.entries)
-      .map((entry) => changeRefusalRow(entry, input.mate, drafts))
+      .map((entry) => changeRefusalRow(entry, input.mate, drafts, input.appId))
       .findLast((row) => row !== null);
     if (refusal != null && !atWork) rows.push(refusal);
     // What it asked the person for follows its words: they answer it there.
@@ -4703,7 +4715,7 @@ export function deriveMessagesTimelineRows(input: {
         entry.id,
         entry.kind === "change-notice" || entry.kind === "release-ended",
       );
-      const refusal = changeRefusalRow(entry, input.mate, drafts);
+      const refusal = changeRefusalRow(entry, input.mate, drafts, input.appId);
       if (refusal !== null) {
         rows.push(refusal);
       } else if (isUserMessageEntry(entry)) {

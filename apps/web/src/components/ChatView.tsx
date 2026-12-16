@@ -6004,7 +6004,6 @@ function ConversationView(props: ChatViewProps) {
                               composerRef={composerRef}
                               composerDraftTarget={composerDraftTarget}
                               environmentId={environmentId}
-                              mateAppId={activeMateRow.application?.id}
                               routeKind={routeKind}
                               routeThreadRef={routeThreadRef}
                               draftId={draftId}

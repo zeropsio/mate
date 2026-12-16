@@ -356,10 +356,11 @@ export interface ChangeRefusal {
   readonly apiCode?: string | undefined;
   readonly error: string;
   /**
-   * The Draft it was refused on, by its number in the Mate's application: the one zcp's answer
-   * names, else the one its turn handed over or pushed (`reduceZeropsOperations`).
+   * The Draft it was refused on, by its number, with its application where zcp named one: the one
+   * zcp's answer names, else the one its turn handed over or pushed (`reduceZeropsOperations`; a
+   * push names no application).
    */
-  readonly work?: { readonly number: number };
+  readonly work?: { readonly number: number; readonly appId?: string };
 }
 
 export interface ZeropsOperation {

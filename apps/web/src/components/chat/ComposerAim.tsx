@@ -30,23 +30,21 @@ export const COMPOSER_AIM_WORDS = {
 } as const;
 
 interface ComposerAimProps {
-  /** The Draft the composer is aimed at; none draws nothing. */
+  /** The Draft the composer is aimed at, in its application; none draws nothing. */
   readonly draft: TurnDraft | undefined;
-  /** The application the Draft is a change of; none while the conversation's Mate is unread. */
-  readonly appId: string | undefined;
   readonly onClear: () => void;
 }
 
-export function ComposerAim({ draft, appId, onClear }: ComposerAimProps) {
+export function ComposerAim({ draft, onClear }: ComposerAimProps) {
   if (draft === undefined) return null;
-  return <AimChip appId={appId} draft={draft} onClear={onClear} />;
+  return <AimChip draft={draft} onClear={onClear} />;
 }
 
-function AimChip({ draft, appId, onClear }: ComposerAimProps & { readonly draft: TurnDraft }) {
+function AimChip({ draft, onClear }: ComposerAimProps & { readonly draft: TurnDraft }) {
   const orgId = useAccountOrgId();
   const mark = useProjection(
     draftMark,
-    orgId === null || appId === undefined ? null : { orgId, appId, number: draft.number },
+    orgId === null ? null : { orgId, appId: draft.appId, number: draft.number },
     NO_MARK,
   );
   return (

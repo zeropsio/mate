@@ -98,21 +98,25 @@ where a test sentence names that row, and updates the row in the same commit.
   HQ's report says stays bound to it has runs that go on (a working or queued row; one waiting on
   the person or paused edits nothing), as any edit they make lands there: its card then says it
   waits while its Mate works, claiming no change, and keeps HQ's ask presses. None holds once HQ no
-  longer lists it open. Nothing else names a Draft, and a turn's head never names a Draft for its
-  copy alone. A turn's head names, while it works or waits on the person, what its own runs are
-  about of that; once over, what its runs were about and each Draft it or its helpers pushed to,
-  handed over or were refused on; a Draft merged meanwhile stays on it. A press that goes on with a
-  run that broke off joins it, or is refused when a run already went on with it or newer work came
-  after. _Why:_ A Draft stood Ready to accept while its Mate was already retrying it; a free message
-  about something else named an open Draft on its head and held that Draft's Accept; feedback typed
-  after a hand-over edits the bound copy before anything is pushed. _Held by:_ PJ307, PJ-ATWORKROW,
-  PJ-ATWORKOPEN, PJ-ATWORKQUEUED, PJ-ATWORKCOPY, PJ-COPYWAITS, PJ-ATWORKPAUSED, PJ-ATWORKWAITING,
-  PJ-NOCOPYHOLD, WSA-WAITSRESUME, WSA-RESUMEPAST, WSA-WAITSASK, WSA-PAUSEDASK, RS-ROWPAUSED,
-  RS-PAUSEDNEWER, RS-PAUSEQUEUED, RS-PAUSEBUILD, RS-PAUSEBOOT, RS-PAUSEUNDERASK, RS-ROWWAITING,
-  RS-ABOUT, RS-ABOUTATWORK, RS-ABOUTDUE, RS-ABOUTWAKE, RS-ROWQUEUED, ED-FILEDINTO, RS-RESULTLATE,
-  ED-RUNABOUT, ED-ABOUTJOINS, ED-OWNFILED, ED-ABOUTREFUSED, ED-CONTINUES, ED-CONTINUESONCE,
-  ES-RUN-ABOUT, ES-ABOUT-REFUSED, PJ-CARDDRAFTS, CS-HEADATWORK, CS-HEADWAITING, CS-HEADMERGED,
-  MN-HEADKNOWN, WSA-KNOWNONLY
+  longer lists it open. A Draft is named with its application: a run about one application's Draft
+  never holds another's that a Mate moved between them holds under the same number, and an aim from
+  a client that names no application names none. Nothing else names a Draft, and a turn's head never
+  names a Draft for its copy alone. A turn's head names, while it works or waits on the person, what
+  its own runs are about of that; once over, what its runs were about and each Draft it or its
+  helpers pushed to, handed over or were refused on; a Draft merged meanwhile stays on it. A press
+  that goes on with a run that broke off joins it, or is refused when a run already went on with it
+  or newer work came after. _Why:_ A Draft stood Ready to accept while its Mate was already retrying
+  it; a free message about something else named an open Draft on its head and held that Draft's
+  Accept; feedback typed after a hand-over edits the bound copy before anything is pushed; a rework
+  that outlived its Mate's move to another application held that application's Draft of the same
+  number. _Held by:_ PJ307, PJ-ATWORKROW, PJ-ATWORKOPEN, PJ-ATWORKQUEUED, PJ-ATWORKCOPY,
+  PJ-COPYWAITS, PJ-ATWORKPAUSED, PJ-ATWORKWAITING, PJ-NOCOPYHOLD, WSA-WAITSRESUME, WSA-RESUMEPAST,
+  WSA-WAITSASK, WSA-PAUSEDASK, RS-ROWPAUSED, RS-PAUSEDNEWER, RS-PAUSEQUEUED, RS-PAUSEBUILD,
+  RS-PAUSEBOOT, RS-PAUSEUNDERASK, RS-ROWWAITING, RS-ABOUT, ED-ABOUTAPP, ES-ABOUT-BARE,
+  RS-ABOUTATWORK, RS-ABOUTDUE, RS-ABOUTWAKE, RS-ROWQUEUED, ED-FILEDINTO, RS-RESULTLATE, ED-RUNABOUT,
+  ED-ABOUTJOINS, ED-OWNFILED, ED-ABOUTREFUSED, ED-CONTINUES, ED-CONTINUESONCE, ES-RUN-ABOUT,
+  ES-ABOUT-REFUSED, PJ-CARDDRAFTS, CS-HEADATWORK, CS-HEADWAITING, CS-HEADMERGED, MN-HEADKNOWN,
+  WSA-KNOWNONLY, WSA-APPDRAFT
 - A refused call is no alarm while its run works; it turns red only once the run ended and nothing
   undid it. A release offered mid-run stands only once that run stops working. _Why:_ A refusal the
   Mate was already acting on read as an alarm. _Held by:_ CS33, CS36

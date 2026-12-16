@@ -350,8 +350,6 @@ export interface ChatComposerHandle {
 interface ChatComposerProps {
   composerDraftTarget: ScopedThreadRef | DraftId;
   environmentId: EnvironmentId;
-  /** The application the conversation's Mate is placed in: where the Draft it is aimed at is read. */
-  mateAppId?: string | undefined;
   routeKind: "server" | "draft";
   routeThreadRef: ScopedThreadRef;
   draftId: DraftId | null;
@@ -551,7 +549,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const {
     composerDraftTarget,
     environmentId,
-    mateAppId,
     routeKind,
     routeThreadRef,
     draftId,
@@ -3420,11 +3417,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 {isComposerCollapsedMobile || isComposerApprovalState ? null : (
                   <ComposerAim
                     draft={
-                      composerDraft.aim === undefined
+                      composerDraft.aim?.appId === undefined
                         ? undefined
-                        : { number: composerDraft.aim.number }
+                        : { appId: composerDraft.aim.appId, number: composerDraft.aim.number }
                     }
-                    appId={mateAppId}
                     onClear={() => clearComposerAim(composerDraftTarget)}
                   />
                 )}

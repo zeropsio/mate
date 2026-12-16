@@ -381,7 +381,7 @@ export function changeSheetSourcesOf(
       environments: environments?.filter((environment) => environment.target.kind === "zerops"),
     },
     releasesEnded: read.derived(releasesEnded, { orgId, appId, viewer }),
-    atWork: draftAtWork({ number }, mateTurnsAtWork(read, { orgId, appId, mateProjectId })),
+    atWork: draftAtWork({ appId, number }, mateTurnsAtWork(read, { orgId, appId, mateProjectId })),
     ...(crew === undefined ? {} : { crew }),
     mainFailed: read.derived(mainPreviewFailed, mateProjectId),
     mainBuilding: read.derived(mainPreviewBuilding, { orgId, appId, mateProjectId }),

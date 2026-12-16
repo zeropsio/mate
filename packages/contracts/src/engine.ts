@@ -385,17 +385,32 @@ export const ConversationRunStatus = forwardCompatibleLiterals(["running", "erro
 export const RunAgent = Schema.Struct({ driver: Schema.String, switched: Schema.Boolean });
 export type RunAgent = typeof RunAgent.Type;
 
+/** A Draft a run is known to work on: its application, and its number there. */
+export const RunDraft = Schema.Struct({ appId: TrimmedNonEmptyString, number: PositiveInt });
+export type RunDraft = typeof RunDraft.Type;
+
 /**
- * The Drafts a run is known to work on, by number, each once, from exactly three sources: what the
+ * The Drafts a run is known to work on, each once, from exactly three sources: what the
  * run it joins (`joins`) worked on as this one was queued, whatever that run is; each of its own
  * messages the agent took that names a Draft, its opening one and each steered into it: aimed at it
  * (from its card, a fix asked from a card or a refusal, a retry of a run that named it) or a notice
  * about it, never a message folded into another; and, when its message went into a turn filed
  * under another run (`TurnFiled`: Claude takes a message on its way into the turn a steer into that
  * run opened once its turn had ended), what that run was about. The only answer every surface reads
- * of which Draft a run works on: a run nothing names a Draft for names none, never a guess.
+ * of which Draft a run works on: a run nothing names a Draft for names none, never a guess. A Draft
+ * is named with its application: a run about one application's Draft never names another's, which
+ * a Mate moved between them may hold under the same number. Version rule: a server built before
+ * wrote bare numbers, which name no application; a reader takes such an entry as naming no Draft.
  */
-export const RunAbout = Schema.Array(PositiveInt);
+export const RunAbout = Schema.Array(Schema.Union([RunDraft, Schema.Number])).pipe(
+  Schema.decodeTo(
+    Schema.Array(RunDraft),
+    SchemaTransformation.transform<ReadonlyArray<RunDraft>, ReadonlyArray<RunDraft | number>>({
+      decode: (entries) => entries.filter((entry): entry is RunDraft => typeof entry !== "number"),
+      encode: (drafts) => drafts,
+    }),
+  ),
+);
 export type RunAbout = typeof RunAbout.Type;
 
 /** A run as the engine projects it. */

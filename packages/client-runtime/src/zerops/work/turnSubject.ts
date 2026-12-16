@@ -9,7 +9,7 @@
  * would offer Accept on what is still being worked on.
  */
 
-import type { ConversationRow } from "@t3tools/contracts";
+import type { ConversationRow, RunDraft } from "@t3tools/contracts";
 
 /**
  * Whether a conversation's run is at work, as its row says (the one answer every surface reads):
@@ -21,12 +21,19 @@ export function conversationAtWork(state: ConversationRow["state"] | undefined):
   return state?.kind === "working" && state.stopping !== true;
 }
 
-/** A Draft a turn names, by its change's number in the application. */
+/**
+ * A Draft a turn names: its change's application, and its number there. Numbers are per
+ * application: a Draft of another application, which a Mate moved between them may have worked on
+ * under the same number, is never this one.
+ */
 export interface TurnDraft {
+  readonly appId: string;
   readonly number: number;
 }
 
-const sameDraft = (left: TurnDraft, right: TurnDraft) => left.number === right.number;
+/** Whether two named Drafts are one: the same application and number. */
+export const sameDraft = (left: TurnDraft, right: TurnDraft) =>
+  left.appId === right.appId && left.number === right.number;
 
 /**
  * The Drafts a turn names, each once in the order they are named. Empty: no Draft is known, and
@@ -35,7 +42,8 @@ const sameDraft = (left: TurnDraft, right: TurnDraft) => left.number === right.n
 export function turnSubject(named: Iterable<TurnDraft>): ReadonlyArray<TurnDraft> {
   const drafts: TurnDraft[] = [];
   for (const draft of named)
-    if (!drafts.some((held) => sameDraft(held, draft))) drafts.push({ number: draft.number });
+    if (!drafts.some((held) => sameDraft(held, draft)))
+      drafts.push({ appId: draft.appId, number: draft.number });
   return drafts;
 }
 
@@ -65,8 +73,10 @@ export function workingOn(state: ConversationRow["state"] | undefined): Readonly
       : conversationRunsOn(state) && (state?.kind === "queued" || state?.kind === "working")
         ? state.about
         : undefined;
-  return turnSubject((about ?? []).map((number) => ({ number })));
+  return turnSubject(about ?? NO_DRAFTS);
 }
+
+const NO_DRAFTS: ReadonlyArray<RunDraft> = [];
 
 /**
  * What the runs waiting out a usage limit's pause are about, whatever the row's state
@@ -74,7 +84,7 @@ export function workingOn(state: ConversationRow["state"] | undefined): Readonly
  * while it is not paused.
  */
 export function pausedOn(pause: ConversationRow["pause"]): ReadonlyArray<TurnDraft> {
-  return turnSubject((pause?.about ?? []).map((number) => ({ number })));
+  return turnSubject(pause?.about ?? NO_DRAFTS);
 }
 
 /**

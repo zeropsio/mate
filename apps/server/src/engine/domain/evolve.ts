@@ -436,7 +436,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           aimed:
             named === undefined
               ? run.aimed
-              : [...run.aimed, { itemId: event.itemId, number: named }],
+              : [...run.aimed, { itemId: event.itemId, draft: named }],
           personBody: own ? body : run.personBody,
           taskId: own ? (taskIdFrom(body.from) ?? null) : run.taskId,
           // A person's message reached the sleeping turn: it no longer waits for one.
