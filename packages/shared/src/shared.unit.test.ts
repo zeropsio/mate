@@ -68,7 +68,7 @@ import {
   permissionVectors,
   type PermissionCall,
 } from "./zeropsPermissions.vectors.ts";
-import { organizationOffers, placementOffers } from "./zeropsOffers.ts";
+import { applicationOffers, organizationOffers, placementOffers } from "./zeropsOffers.ts";
 import { mateReach } from "./mateReach.ts";
 import { mayCreateProjects, projectReach } from "./zeropsRoles.ts";
 
@@ -543,6 +543,34 @@ it("SH4: The theme defines every colour role in both appearances at full alpha, 
   }
   // The light placeholder is read on its input; the dark one is the Zerops exclusion.
   expect(contrastRatio(light.placeholder, light.input)).toBeGreaterThanOrEqual(4.5);
+});
+
+// witness: packages/shared/src/zeropsOffers.ts |   return tier === "production" ? newProductionReleasePermission(facts, app.mergers) : decision; →   return decision;
+it("SH-PUT-LIVE-OFFER: Put it live is offered under the same verdict as its start: where the application limits who merges, only an owner or admin, or a person it names, is offered a production, and the Stage stays offered to whoever may make one; breaks: a person outside the limit presses Put it live and HQ refuses it after asking who production is for", () => {
+  const table = [
+    ["OWNER", undefined, "allowed"],
+    ["BASIC_USER", undefined, "not_app_merger"],
+    ["BASIC_USER", "U1", "allowed"],
+  ] as const;
+  for (const [roleCode, named, want] of table) {
+    const facts: PermissionFacts = {
+      member: { roleCode, status: "ACTIVE", canCreateProjects: true, userId: "U1" },
+      project: (id) => (id === "mate" ? {} : undefined),
+    };
+    const can = applicationOffers(facts, {
+      projectIds: ["mate"],
+      placements: [{ projectId: "mate", kind: "mate" }],
+      production: null,
+      mergers: { people: named === undefined ? [] : [named] },
+    });
+    const said = hqOffer(can, "add_production");
+    expect([roleCode, named, said.kind === "refused" ? said.reason : said.kind]).toEqual([
+      roleCode,
+      named,
+      want,
+    ]);
+    expect(hqOffer(can, "add_stage").kind).toBe("allowed");
+  }
 });
 
 // witness: packages/shared/src/zeropsPermissions.ts | return attachPermission(facts, { projectId, projectIds, kind: "mate", held, slotTaken: false }); → return adds;

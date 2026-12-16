@@ -253,6 +253,21 @@ export function changePermission(
 }
 
 /**
+ * Releasing to the production a person's Put it live creates, before it exists, as HQ's start
+ * decides it (`mate-hq:spec/structure.md`, S13d): they own the project they make, so what is left
+ * is the application's limit on who merges, which a release keeps. A person outside it is refused
+ * `not_app_merger`.
+ */
+export function newProductionReleasePermission(
+  facts: PermissionFacts,
+  mergers: MergeLimit | null | undefined,
+): Decision {
+  const member = activeMember(facts.member);
+  if (member === undefined) return refuse("not_active_member");
+  return mergers != null && !mergesWithin(member, mergers) ? refuse("not_app_merger") : ALLOW;
+}
+
+/**
  * An environment's deploys: keeping its deploy token takes Basic user or above on its project or
  * the structure; deploying again, Basic user or above on it — and, on a production whose application
  * limits who merges (`productionMergers`), a place inside that limit: the same people release.

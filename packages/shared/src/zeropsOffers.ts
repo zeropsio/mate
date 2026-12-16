@@ -18,6 +18,7 @@ import {
   deployPermission,
   detachPermission,
   mateRecordPermission,
+  newProductionReleasePermission,
   operateMatePermission,
   setUpMatePermission,
   structurePermission,
@@ -68,7 +69,12 @@ function slotTaken(facts: PermissionFacts, tier: string, app: ApplicationFacts):
   );
 }
 
-/** Adding a tier environment the person makes: only an empty place is offered. */
+/**
+ * Adding a tier environment the person makes: only an empty place is offered. A production is
+ * made by Put it live, whose start HQ admits only where its first release may go out: the offer is
+ * that same verdict, so a person outside the application's merge limit reads who can put it live,
+ * never a press HQ refuses (`newProductionReleasePermission`).
+ */
 function newEnvironmentOffer(
   facts: PermissionFacts,
   tier: "stage" | "production",
@@ -84,7 +90,9 @@ function newEnvironmentOffer(
     held: "none",
     slotTaken: taken,
   });
-  return decision.allow && taken ? { allow: false, reason: "slot_taken" } : decision;
+  if (!decision.allow) return decision;
+  if (taken) return { allow: false, reason: "slot_taken" };
+  return tier === "production" ? newProductionReleasePermission(facts, app.mergers) : decision;
 }
 
 /**
