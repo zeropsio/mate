@@ -75,49 +75,20 @@ export function mateCrewsAtWork(
 }
 
 /**
- * The conversation that holds a line's copy of a Draft, as HQ's report of the Mate's work says it;
- * none for a line of no Draft or no conversation. A helper's copy is the crew's, never its chat's.
- */
-function copyHolder(line: HqMateWork["lines"][number]): string | undefined {
-  return line.change === undefined || line.kind === "helper"
-    ? undefined
-    : line.holder?.conversationId;
-}
-
-/**
- * The Drafts whose copy a conversation holds (`copyHolder`): where their cards stand, one its
- * project setup opened too.
+ * The Drafts whose copy a conversation holds, as HQ's report of the Mate's work says it: its copy
+ * stays bound to their branch, one its project setup opened too. A helper's copy is the crew's,
+ * never its chat's.
  */
 function draftsHeld(lines: HqMateWork["lines"], conversationId: string): ReadonlyArray<TurnDraft> {
   return turnSubject(
     lines.flatMap((line) =>
-      line.change === undefined || copyHolder(line) !== conversationId
+      line.change === undefined ||
+      line.kind === "helper" ||
+      line.holder?.conversationId !== conversationId
         ? []
         : [{ number: line.change }],
     ),
   );
-}
-
-/** The conversation of a Mate that holds a Draft's copy. */
-export interface DraftHolder {
-  readonly mateProjectId: string;
-  readonly conversationId: string;
-}
-
-/**
- * The conversation that holds a Draft's copy (`copyHolder`), among the application's Mates as HQ's
- * reports of their work say it; none where no report names one.
- */
-export function draftHolderOf(
-  work: Readonly<Record<string, { readonly work: HqMateWork }>>,
-  number: number,
-): DraftHolder | null {
-  for (const [mateProjectId, { work: report }] of Object.entries(work))
-    for (const line of report.lines) {
-      const conversationId = line.change === number ? copyHolder(line) : undefined;
-      if (conversationId !== undefined) return { mateProjectId, conversationId };
-    }
-  return null;
 }
 
 /**

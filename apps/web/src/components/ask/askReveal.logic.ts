@@ -9,11 +9,11 @@ export type RevealStep =
   | { readonly kind: "show"; readonly index: number }
   /** No turn of the conversation holds the card, and it has a place of its own (its work's sheet): go there. */
   | { readonly kind: "elsewhere" }
-  /** A Draft no run of this conversation left, whose copy HQ says another conversation holds: go there. */
+  /** A Draft no run of this conversation left, whose card HQ says another conversation holds: go there. */
   | { readonly kind: "conversation" }
   /** Ask the conversation for its next earlier turns. */
   | { readonly kind: "read-earlier" }
-  /** Earlier turns are on their way, or the pressed Draft's Work verdict is being read. */
+  /** Earlier turns are on their way, or the pressed Draft's Work verdict or holder is being read. */
   | { readonly kind: "wait" }
   /** All of the conversation is read and no row holds the card: it is gone. */
   | { readonly kind: "gone" }
@@ -21,24 +21,24 @@ export type RevealStep =
   | { readonly kind: "unread" };
 
 /** What the conversation's own record and HQ say of a pressed Draft (`pressDraft`). */
-export interface DraftPlace {
+interface DraftPlace {
   /** A run the conversation holds left it: handed it over or pushed it (`useDrawnWork`). */
   readonly left: boolean;
   /** Its Work verdict is not read yet: whether its card is drawn is not known (`workUnreadOf`). */
   readonly unread: boolean;
   /**
-   * Which conversation HQ's report of its Mates' work says holds its copy (`draftHolder`): none,
-   * this one, or another.
+   * Which conversation HQ's Work row of it says holds its card (`useDraftHolder`): not read yet,
+   * none (or several), this one, or another.
    */
-  readonly holder: "none" | "here" | "elsewhere";
+  readonly holder: "reading" | "none" | "here" | "elsewhere";
 }
 
 /**
  * The next step of a reveal: the row once it holds the card. A Draft's card is where a run the
  * conversation holds left it, so it never reads earlier turns: one its runs left waits only while
  * its own verdict is unread, then goes to its sheet where no row draws it; one they never left goes
- * to another conversation HQ says holds its copy, else (HQ names none, or this one) to its sheet
- * at once. Any other card is read
+ * to another conversation HQ says holds its card, once HQ's Work is read, else (HQ names none, or
+ * this one) to its sheet at once. Any other card is read
  * back to through the conversation's earlier turns, a page at a time, each asked for once — a page
  * that came back with the turns beginning where they did before was not read; with no earlier
  * turns left the card is in none of them: a card with a place of its own goes there, any other is
@@ -68,6 +68,7 @@ export function revealStep(input: {
   if (draft !== undefined) {
     // A half-read answer never sends the press elsewhere: its card may be drawn once it is read.
     if (draft.left) return draft.unread ? { kind: "wait" } : nowhere;
+    if (draft.holder === "reading") return { kind: "wait" };
     // HQ naming this very conversation, with no run of it left, is no place to go: its sheet.
     return draft.holder === "elsewhere" ? { kind: "conversation" } : nowhere;
   }

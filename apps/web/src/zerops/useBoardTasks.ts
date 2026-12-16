@@ -15,7 +15,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { findCandidate, heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { EnvironmentId, type ScopedThreadRef, type ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { useRouter } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
@@ -120,30 +120,26 @@ export function useMateMainConversationOf(): (
 }
 
 /**
- * Opens a Mate's conversation (the one a task was put from, the one holding a Draft's copy): where
- * this page is linked to its Mate, that conversation, told to `then` as it opens; else the Mate,
- * through its door, and `then` is not told: what opens there is not that conversation.
+ * Opens the conversation a task was put from: where this page is linked to its Mate, that
+ * conversation; else the Mate, through its door.
  */
 export function useOpenTaskConversation() {
   const router = useRouter();
   const { listing } = useZeropsDetailCandidates();
   const openMate = useOpenMate();
   return useCallback(
-    (
-      conversation: { readonly mateProjectId: string; readonly conversationId: string },
-      then?: (thread: ScopedThreadRef) => void,
-    ) => {
+    (conversation: { readonly mateProjectId: string; readonly conversationId: string }) => {
       const lookup = findCandidate(listing, (row) => row.project.id === conversation.mateProjectId);
       const environmentId = lookup.kind === "found" ? lookup.row.environmentId : undefined;
       if (environmentId === undefined) {
         openMate(lookup.kind === "found" ? lookup.row : { projectId: conversation.mateProjectId });
         return;
       }
-      const thread = scopeThreadRef(environmentId, conversation.conversationId as ThreadId);
-      then?.(thread);
       void router.navigate({
         to: "/$environmentId/$threadId",
-        params: buildThreadRouteParams(thread),
+        params: buildThreadRouteParams(
+          scopeThreadRef(environmentId, conversation.conversationId as ThreadId),
+        ),
       });
     },
     [listing, openMate, router],

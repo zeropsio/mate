@@ -11,7 +11,8 @@ import { create } from "zustand";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
-import { type LeftChange, useDraftHolder } from "../chat/drawnWork";
+import { useDraftHolder } from "../chat/draftHolder";
+import type { LeftChange } from "../chat/drawnWork";
 import { revealStep } from "./askReveal.logic";
 
 interface AskRevealTarget {
@@ -36,8 +37,8 @@ interface AskRevealTarget {
   readonly known?: boolean | undefined;
   /**
    * The Draft whose card it is (`pressDraft`): in the conversation where a run of it left the Draft,
-   * waiting there only while its own Work verdict is read; else in the conversation HQ says holds its
-   * copy (`useDraftHolder`); else its sheet, at once.
+   * waiting there only while its own Work verdict is read; else in the conversation HQ's Work row of
+   * it names (`useDraftHolder`), where that one opens; else its sheet, at once.
    */
   readonly draft?: { readonly appId: string; readonly number: number } | undefined;
   /**
@@ -178,8 +179,11 @@ export function useAskReveal(
         settle();
         // That conversation's list takes the same reveal once it is placed: its card, else its sheet.
         // A page that opens no conversation (a harness) opens the sheet.
-        if (holding.open === null) target.elsewhere?.();
-        else holding.open((key) => showAskInConversation({ ...target, conversation: key }));
+        {
+          const opened = holding.open();
+          if (opened === null) target.elsewhere?.();
+          else showAskInConversation({ ...target, conversation: opened });
+        }
         return;
       case "gone":
         settle();

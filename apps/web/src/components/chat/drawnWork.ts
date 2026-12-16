@@ -6,27 +6,13 @@
  */
 import type { Projection } from "@t3tools/client-runtime/data";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
-import {
-  type DraftHolder,
-  draftHolder,
-  type WorkKey,
-  workReading,
-} from "@t3tools/client-runtime/data/projections/work";
+import { type WorkKey, workReading } from "@t3tools/client-runtime/data/projections/work";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import {
-  createContext,
-  createElement,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useMemo,
-} from "react";
+import { useContext, useMemo } from "react";
 
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { useMateDrafts } from "../../zerops/mateDrafts";
-import { useOpenTaskConversation } from "../../zerops/useBoardTasks";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import type { OutcomeModel } from "./conversation.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
@@ -237,62 +223,4 @@ export function useDrawnWork(
     return [...seen.values()];
   }, [appId, turnsKey, unreadKey]);
   return { drawn, left };
-}
-
-const NO_HOLDER = Atom.make<DraftHolder | null>(null);
-
-/** Opens a Mate's conversation and tells `then` its key as it opens (`useOpenTaskConversation`). */
-type OpenHolder = (holder: DraftHolder, then: (conversation: string) => void) => void;
-
-const OpenHolderContext = createContext<OpenHolder | null>(null);
-
-/**
- * Where a routed conversation is drawn (ChatView): a press on a Draft whose copy another
- * conversation holds may open that one (`useDraftHolder`). A page without it (a harness) opens the
- * Draft's sheet instead.
- */
-export function OpenDraftHolderProvider({ children }: { readonly children: ReactNode }) {
-  const openConversation = useOpenTaskConversation();
-  const open = useCallback<OpenHolder>(
-    (holder, then) => openConversation(holder, (thread) => then(scopedThreadKey(thread))),
-    [openConversation],
-  );
-  return createElement(OpenHolderContext, { value: open }, children);
-}
-
-/**
- * Which conversation holds a Draft's copy as HQ's reports of its application's Mates' work say it
- * (`draftHolder`), beside the conversation pressed in (`scopedThreadKey`): none (in a harness too),
- * this one, or another, with the way to open that other one where the page can.
- */
-export interface DraftHolding {
-  readonly holder: "none" | "here" | "elsewhere";
-  readonly open: ((then: (conversation: string) => void) => void) | null;
-}
-
-export function useDraftHolder(
-  draft: { readonly appId: string; readonly number: number } | null,
-  conversation: string,
-): DraftHolding {
-  const handed = useContext(HandedResultFactsContext);
-  const orgId = useAccountOrgId();
-  const openHolder = useContext(OpenHolderContext);
-  const appId = draft?.appId;
-  const number = draft?.number;
-  const holder = useProjection(
-    draftHolder,
-    handed !== null || orgId === null || appId === undefined || number === undefined
-      ? null
-      : { orgId, appId, number },
-    NO_HOLDER,
-  );
-  return useMemo((): DraftHolding => {
-    if (holder === null) return { holder: "none", open: null };
-    if (holder.conversationId === parseScopedThreadKey(conversation)?.threadId)
-      return { holder: "here", open: null };
-    return {
-      holder: "elsewhere",
-      open: openHolder === null ? null : (then) => openHolder(holder, then),
-    };
-  }, [conversation, holder, openHolder]);
 }

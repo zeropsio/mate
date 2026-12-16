@@ -366,7 +366,7 @@ import { ExpandedImageDialog } from "./chat/ExpandedImageDialog";
 import type { TimelinePersonInput } from "./chat/useTimelinePersonInput";
 import { ConversationTranscript } from "./chat/ConversationTranscript";
 import { OpenMateProvider } from "./zerops/MateMessageRow";
-import { OpenDraftHolderProvider } from "./chat/drawnWork";
+import { OpenDraftHolderProvider } from "./chat/draftHolder";
 import { useStableHandlers } from "../hooks/useStableHandlers";
 import {
   ConversationOpeningArrival,
