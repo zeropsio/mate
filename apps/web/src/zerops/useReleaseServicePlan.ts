@@ -81,8 +81,13 @@ export function useReleaseServicePlan(
     PENDING,
   );
   const [round, setRound] = useState<ReviewRound>(REVIEW_SETTLED);
+  /** Each round that reads the group again, the sheet's own or the person's: its wait starts anew. */
+  const [rounds, setRounds] = useState(0);
   const step = reviewRound({ owner, view, round });
-  if (step.round !== round) setRound(step.round);
+  if (step.round !== round) {
+    if (step.round.kind === "rereading") setRounds((before) => before + 1);
+    setRound(step.round);
+  }
   const appId = flow?.groupId;
   // The group read again, whole: the Work that names the candidate, the detail that names the heads.
   useEffect(() => {
@@ -122,7 +127,12 @@ export function useReleaseServicePlan(
     asked: owner !== null,
     view: shown,
     request: shown.kind === "ready" ? shown.request : undefined,
-    again: () => setRound({ kind: "rereading", of: owner, pressed: true }),
+    /** The review's wait (`useReleasePlanWait`): another request or another round waits anew. */
+    waitKey: `${owner ?? ""}#${String(rounds)}`,
+    again: () => {
+      setRounds((before) => before + 1);
+      setRound({ kind: "rereading", of: owner, pressed: true });
+    },
   };
 }
 
@@ -138,20 +148,14 @@ const RELEASE_PLAN_WAIT_MS = 45_000;
 
 /**
  * The wait for HQ's plan, counted while the tab is shown: what it says after a while, past the
- * read's deadline, and where the review stops waiting. `restart` begins it anew, on Try again.
+ * read's deadline, and where the review stops waiting. Another `key` (the plan's `waitKey`: a new
+ * request, or a round that reads the group again) begins it anew.
  */
-export function useReleasePlanWait(waiting: boolean): {
-  readonly stage: ReleasePlanWait | "expired";
-  readonly restart: () => void;
-} {
+export function useReleasePlanWait(waiting: boolean, key: string): ReleasePlanWait | "expired" {
   const shown = useTabShown();
-  const [round, setRound] = useState(0);
-  const stretch = waiting && shown ? `wait:${String(round)}` : null;
+  const stretch = waiting && shown ? `wait:${key}` : null;
   const working = useHeldForKey(stretch, WORKING_MS);
   const late = useHeldForKey(stretch, LATE_MS);
   const expired = useHeldForKey(stretch, RELEASE_PLAN_WAIT_MS);
-  return {
-    stage: expired ? "expired" : late ? "late" : working ? "working" : "started",
-    restart: () => setRound((before) => before + 1),
-  };
+  return expired ? "expired" : late ? "late" : working ? "working" : "started";
 }

@@ -776,14 +776,14 @@ export function useReleaseSheetData({
   // HQ reads no plan for someone it does not offer the release: that is a refusal, never a wait.
   const planWaiting = reviewing && plan.required && (plan.view.kind === "pending" || unanswered);
   // The wait is the review's to end: nothing is asked for a version it cannot review under.
-  const planWait = useReleasePlanWait(planWaiting && plan.asked);
-  const planPending = planWaiting && planWait.stage !== "expired";
+  const planWait = useReleasePlanWait(planWaiting && plan.asked, plan.waitKey);
+  const planPending = planWaiting && planWait !== "expired";
   const planFailure =
     !reviewing || !plan.required
       ? undefined
       : plan.view.kind === "failed" && !unanswered
         ? plan.view.reason
-        : planWaiting && planWait.stage === "expired"
+        : planWaiting && planWait === "expired"
           ? NO_ANSWER_IN_TIME
           : undefined;
   const [heldPlan, setHeldPlan] = useState<ReleaseSheetServicePlan>();
@@ -989,15 +989,12 @@ export function useReleaseSheetData({
     values,
     servicePlan: shownPlan,
     servicePlanPending: planPending,
-    servicePlanWait: planWait.stage === "expired" ? undefined : planWait.stage,
+    servicePlanWait: planWait === "expired" ? undefined : planWait,
     problems: flow.release.problems,
     servicePlanFailure: planFailure,
     servicePlanProblems:
       reviewing && plan.required && plan.view.kind === "failed" ? plan.view.problems : undefined,
-    onRetryServicePlan: () => {
-      planWait.restart();
-      plan.again();
-    },
+    onRetryServicePlan: plan.again,
     progress,
     steps: rolloutStepsOf(production?.release, follows.tag),
     started: releaseStarted({ tagged: follows.tagged, pressedAt, viewer, personOf }),
