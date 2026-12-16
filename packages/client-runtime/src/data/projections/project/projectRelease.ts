@@ -21,6 +21,8 @@ export interface ProjectReleaseRead {
   readonly offered: boolean;
   /** HQ's gate is closed for the reader: the release is not theirs to make now. */
   readonly refused: boolean;
+  /** HQ's gate says the application has no production yet (`first-setup`): Put it live makes it. */
+  readonly firstProduction: boolean;
   /** How many changes the next release carries (HQ's `summary.changeCount`). */
   readonly count: number;
   /** The release on its way to production, by its tag. */
@@ -61,6 +63,7 @@ const UNREAD: ProjectReleaseRead = {
   known: false,
   offered: false,
   refused: false,
+  firstProduction: false,
   count: 0,
   inFlight: null,
   suggestion: null,
@@ -100,6 +103,7 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     known: true,
     offered: offer.gate.allow && offer.inFlight === null,
     refused: !offer.gate.allow,
+    firstProduction: !offer.gate.allow && offer.gate.code === "first-setup",
     count: offer.summary.changeCount,
     inFlight: offer.inFlight,
     suggestion: offer.suggestion,
@@ -142,6 +146,41 @@ export const offeredReleases: Projection<string, ReadonlyArray<readonly [string,
     read.members(hqAppsScope(orgId)).ids.flatMap((appId) => {
       const release = releaseOf(read, appId);
       return release.offered ? [[appId, release.count] as const] : [];
+    }),
+  equals: sameValue,
+};
+
+/** A release that waits in an application, as the menu's release mark tells it. */
+export interface ReleaseWaits {
+  /** How many changes it carries (HQ's `summary.changeCount`). */
+  readonly count: number;
+  /** It waits for the application's first production, which Put it live makes. */
+  readonly first?: true;
+}
+
+/**
+ * The release that waits in an application, or none: the next release the reader may make now,
+ * and merged changes that wait for its first production, a waiting release like any other. Either
+ * goes while one is on its way (a release, or the Put it live that makes production).
+ */
+export function releaseWaitsOf(release: ProjectReleaseRead): ReleaseWaits | undefined {
+  if (release.offered) return { count: release.count };
+  return release.firstProduction && release.putLiveBy === null && release.count > 0
+    ? { count: release.count, first: true }
+    : undefined;
+}
+
+/**
+ * View: the organization's applications whose release waits (`releaseWaitsOf`), each with what
+ * waits — what the menu's release mark says. Demand: navigation (key: the organization).
+ */
+export const waitingReleases: Projection<string, ReadonlyArray<readonly [string, ReleaseWaits]>> = {
+  name: "waitingReleases",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) =>
+    read.members(hqAppsScope(orgId)).ids.flatMap((appId) => {
+      const waits = releaseWaitsOf(releaseOf(read, appId));
+      return waits === undefined ? [] : [[appId, waits] as const];
     }),
   equals: sameValue,
 };

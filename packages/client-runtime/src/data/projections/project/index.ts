@@ -32,10 +32,18 @@ import {
   releaseOfProject,
   failedReleases,
   offeredReleases,
+  waitingReleases,
   type ProjectReleaseRead,
+  type ReleaseWaits,
 } from "./projectRelease.ts";
 
-export type { ProjectListRead, ProjectOffersRead, ProjectReleaseRead, ProjectSitesRead };
+export type {
+  ProjectListRead,
+  ProjectOffersRead,
+  ProjectReleaseRead,
+  ProjectSitesRead,
+  ReleaseWaits,
+};
 export type {
   ProjectAccessFacts,
   ProjectAccessPresses,
@@ -90,6 +98,11 @@ export const releaseOffers: Projection<
   string,
   ReadonlyArray<readonly [string, number]>
 > = offeredReleases;
+/** Each application whose release waits, its first production's included, with what waits. */
+export const releaseWaits: Projection<
+  string,
+  ReadonlyArray<readonly [string, ReleaseWaits]>
+> = waitingReleases;
 /** Each application whose last release to Production ended without landing, by that release's tag. */
 export const releaseFailures: Projection<
   string,

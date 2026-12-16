@@ -506,6 +506,8 @@ const waiting = (...subjects: ReadonlyArray<string>) => [
  * a design state has no store for.
  */
 export interface FlowFixture extends SidebarProjectFlow {
+  /** HQ's release gate is open for the reader: its application's flow offers the release. */
+  readonly releaseOffered?: boolean | undefined;
   /** Production's services whose commit cannot be told: nothing is said to wait on them. */
   readonly releaseUntold?: ReadonlyArray<string> | undefined;
   /** Whether HQ answered the application's releases; until it has, a chip says only the platform's. */
@@ -604,7 +606,7 @@ export function applicationFlowOfFixture(
     mainStages: undefined,
     stops,
     release: {
-      gate: fixture.releaseOffered ? { allowed: true } : { allowed: false, reason: "" },
+      gate: fixture.releaseOffered === true ? { allowed: true } : { allowed: false, reason: "" },
       suggestion: fixture.releaseTag ?? "",
       waiting: summary.total,
       summary: fixture.releaseSummary,
@@ -704,6 +706,7 @@ export const PLAN_FLOWS = new Map<string, FlowFixture>([
         ["quillmark-prod", row("quillmark-prod", "production", `${sha("44b2d19")} v0.1.44 petra`)],
       ]),
       releaseOffered: true,
+      releaseWaits: { count: 1 },
       releaseContents: waiting("Sort the recipe cards by season and time"),
     }),
   ],
@@ -716,6 +719,7 @@ export const PLAN_FLOWS = new Map<string, FlowFixture>([
         ["fernwood-prod", row("fernwood-prod", "production", `${sha("56d4f33")} v0.1.56 petra`)],
       ]),
       releaseOffered: true,
+      releaseWaits: { count: 2 },
       releaseContents: waiting("Tidy the invoice footer", "Quicker gallery on slow phones"),
       releaseFailure: {
         tag: "v0.1.57",

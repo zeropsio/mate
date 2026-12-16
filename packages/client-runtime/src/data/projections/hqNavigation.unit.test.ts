@@ -19,7 +19,7 @@ import type { StreamEvent } from "../streamMachine.ts";
 import { liveProjects } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { boardWaits } from "./boardWaits.ts";
-import { projectRelease } from "./project/index.ts";
+import { projectRelease, releaseWaits } from "./project/index.ts";
 import { sameValue } from "./equal.ts";
 import { hqAppChanges, hqAppMateWork, hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
@@ -747,4 +747,44 @@ it("PJ370: A Put it live that runs names its maker as the one releasing to every
       }),
     ),
   ).toBeNull();
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |   return release.firstProduction && release.putLiveBy === null && release.count > 0 →   return release.firstProduction && release.putLiveBy === null && release.count > 1
+it("PJ-FIRST-RELEASE-WAITS: A merged change waiting for the project's first production is a waiting release, said as one for its first production, and nothing waits before anything is merged; breaks: the menu says nothing while a merged change waits for the first production", () => {
+  const waitsWith = (changeCount: number) => {
+    const app = hqAppFamily.hq!.decode(
+      {
+        id: "shop",
+        name: "Shop",
+        asks: {},
+        environments: [],
+        releaseOffer: {
+          head: "1234567890123456789012345678901234567890",
+          suggestion: "v0.1.0",
+          summary: { subjects: [], changeCount, total: changeCount, more: 0, atLeast: false },
+          gate: {
+            allow: false,
+            reason: "There is no production to release to.",
+            code: "first-setup",
+          },
+          inFlight: null,
+        },
+      },
+      "app:shop",
+    )!;
+    const state = apply(read, [
+      ...membershipInputs("BASIC_USER"),
+      {
+        kind: "delivery",
+        via: "hq-stream",
+        scopes: generations,
+        reset: false,
+        rows: [{ family: "hqApp", id: "shop", value: app, revision: { ...revision, revision: 2 } }],
+        removals: [],
+      },
+    ]);
+    return releaseWaits.derive(readsOfState(state), ORG);
+  };
+  expect(waitsWith(1)).toEqual([["shop", { count: 1, first: true }]]);
+  expect(waitsWith(0)).toEqual([]);
 });

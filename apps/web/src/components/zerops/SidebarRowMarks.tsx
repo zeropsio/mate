@@ -12,7 +12,7 @@ import { Text } from "~/components/ui/text";
 export interface ProjectReviewData {
   readonly groupId: string;
   readonly projectName: string;
-  /** HQ offers the viewer the release (`releaseOffered`): what waits for production. */
+  /** The release that waits in it (`releaseWaits`): for production, or for its first. */
   readonly release: ReleaseWaiting | undefined;
 }
 
@@ -34,7 +34,7 @@ export function RowMarksScope({
 
 /**
  * What a project's name carries: the tasks waiting for its automated Mates, and the release mark
- * while merged changes wait for production.
+ * while merged changes wait for production, its first production included.
  */
 export function ProjectNameMarks() {
   const review = useContext(RowMarks);

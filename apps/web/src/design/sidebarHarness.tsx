@@ -842,6 +842,7 @@ const FLOWS = new Map<string, FlowFixture>([
         ],
       ]),
       releaseOffered: true,
+      releaseWaits: { count: 0 },
       releasesRead: "answered",
       releaseContents: changes(
         "Add a search box above the list",
@@ -921,6 +922,7 @@ const FLOWS = new Map<string, FlowFixture>([
         ],
       ]),
       releaseOffered: true,
+      releaseWaits: { count: 0 },
       releasesRead: "answered",
       // Twelve behind: the number a production reaches when nobody released
       // for a fortnight, and the list a hover cannot hold.
@@ -1133,6 +1135,52 @@ function stageComingSet() {
   };
 }
 
+/**
+ * `?state=release-first`: a merged change waits for the project's first production, which has none
+ * yet: the project row's mark says so, as every waiting release's does.
+ */
+function releaseFirstSet() {
+  const groupId = "harbor";
+  const mateProjectId = "harbor-wren";
+  const harbor = group(groupId, "Harbor");
+  const stageId = `${groupId}-stage`;
+  return {
+    candidates: [
+      candidate(mateProjectId, "Wren", harbor.mate()),
+      candidate(stageId, "stage", harbor.stop("stage"), { container: false }),
+    ],
+    activity: new Map([
+      [mateProjectId, activity({ id: mateProjectId, hours: 26 / 60, face: "idle" })],
+    ]),
+    flows: new Map<string, FlowFixture>([
+      [
+        groupId,
+        {
+          pullRequests: [],
+          environments: new Map([
+            [
+              stageId,
+              environment({
+                projectId: stageId,
+                name: "stage",
+                tier: "stage",
+                source: "main",
+                appVersionName: `main ${sha("5c0ffee1")}`,
+              }),
+            ],
+          ]),
+          releasesRead: "answered",
+          releaseWaits: { count: 1, first: true },
+          releaseSummary: { total: 1, changeCount: 1, atLeast: false },
+        },
+      ],
+    ]),
+    owners: new Map<string, ZeropsMateOwner>(),
+    active: mateProjectId,
+    collapsed: [],
+  };
+}
+
 /** `?state=release-mark`: six merged changes wait for production, the project row's one mark. */
 function releaseMarkSet() {
   const groupId = "harbor";
@@ -1166,7 +1214,7 @@ function releaseMarkSet() {
           ]),
           releaseOffered: true,
           releasesRead: "answered",
-          releaseCarries: 6,
+          releaseWaits: { count: 6 },
           releaseSummary: { total: 6, changeCount: 6, atLeast: false },
         },
       ],
@@ -1537,16 +1585,18 @@ const FIXTURES: {
           ? crewWaitsSet()
           : MENU_STATE === "release-mark"
             ? releaseMarkSet()
-            : MENU_STATE === "row-room"
-              ? rowRoomSet()
-              : {
-                  candidates: CANDIDATES,
-                  activity: ACTIVITY,
-                  flows: FLOWS,
-                  owners: OWNERS,
-                  active: "links-enzo",
-                  collapsed: [],
-                };
+            : MENU_STATE === "release-first"
+              ? releaseFirstSet()
+              : MENU_STATE === "row-room"
+                ? rowRoomSet()
+                : {
+                    candidates: CANDIDATES,
+                    activity: ACTIVITY,
+                    flows: FLOWS,
+                    owners: OWNERS,
+                    active: "links-enzo",
+                    collapsed: [],
+                  };
 
 const activityOfCandidate = (item: CandidateRow) => FIXTURES.activity.get(item.project.id);
 

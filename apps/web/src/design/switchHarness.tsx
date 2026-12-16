@@ -2379,7 +2379,6 @@ function standingMenu(state: "M-rows" | "M-app") {
   const flow: SidebarProjectFlow = {
     changeStandings: changes,
     environments: new Map(),
-    releaseOffered: false,
   };
   const router = createRouter({
     routeTree: createRootRoute({
