@@ -17,6 +17,7 @@ import {
   twoDraftReport,
 } from "./change-rows.fixtures";
 import { defineFlow, type FlowEvidence } from "./mount";
+import { draftlessDeployReport, mergedBesideCardReport } from "./result-parts.fixtures";
 import states from "./turn-report.states";
 
 type ReportProps = ComponentProps<typeof TurnReport>;
@@ -46,6 +47,8 @@ export default defineFlow(states, {
     "standup-stopped": standupStoppedReport,
     "standup-setup-change": standupWaitsOnSetupReport,
     "parts-running": partsRunningReport,
+    "merged-beside-card": mergedBesideCardReport,
+    "draftless-deploy": draftlessDeployReport,
     broken: brokenReport,
   },
 });

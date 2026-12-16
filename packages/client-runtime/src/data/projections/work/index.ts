@@ -8,7 +8,14 @@
 import type { ProcessCrew, ProcessMate } from "../../../zerops/work/processSteps.ts";
 import { applicationLadder } from "../../../zerops/applicationLadder.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
-import { changeSites, placeSites, type ChangeSites } from "../../../zerops/changeSites.ts";
+import {
+  changeSites,
+  placeSites,
+  turnParts,
+  type ChangePart,
+  type ChangeSites,
+  type TurnService,
+} from "../../../zerops/changeSites.ts";
 import {
   mateNextRelease,
   nextReleaseStanding,
@@ -56,7 +63,12 @@ import { draftsHeld, mateCrewsAtWork, mateTurnsAtWork } from "./atWork.ts";
 import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
-import { siteBuildsDemand, sitesWithBuilds } from "./siteBuilds.ts";
+import {
+  partsOfSites,
+  siteBuildsDemand,
+  sitesWithBuilds,
+  turnPartsWithBuilds,
+} from "./siteBuilds.ts";
 import { setupChangeOf, workChangesOf } from "./workReading.ts";
 import {
   changeSheetSourcesOf,
@@ -248,8 +260,88 @@ export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> 
   equals: sameValue,
   demand: (read, key) => [
     { family: "hqAppDetail", ownerId: key.appId },
-    ...siteBuildsDemand(read, read.derived(changeSitesOf, key), key),
+    ...siteBuildsDemand(read, partsOfSites(read.derived(changeSitesOf, key)), key),
   ],
+};
+
+/**
+ * The services a turn left running, whose run it was (its Mate and application, where known), and
+ * the changes whose cards its conversation draws, by number.
+ */
+export interface TurnPartsKey {
+  readonly orgId: string | undefined;
+  readonly projectId: string | undefined;
+  readonly groupId: string | undefined;
+  readonly services: ReadonlyArray<TurnService>;
+  readonly changes: ReadonlyArray<number>;
+}
+
+/** A turn's part tiles, and whether everything they are drawn from is read. */
+export interface TurnPartsRead {
+  readonly parts: ReadonlyArray<ChangePart>;
+  /** The Mate's runs report has come, and the application's detail its cards' parts are read from. */
+  readonly read: boolean;
+}
+
+const NOTHING_DRAWN: ReadonlySet<string> = new Set();
+
+/**
+ * `mate.parts` · the Mate's runs report, the application's detail and its project's builds · the
+ * part tiles a turn's report draws (`turnParts`): the services it left running, without those a
+ * change's card in the conversation draws (`changeSitesOf`), each in its run's state and, while it
+ * builds, with its build, as those cards draw theirs. While the runs report is unread, every
+ * service stands as the turn saw it. Holds the application's detail while a card stands, and the
+ * Mate's project's services while a part builds.
+ */
+export const turnPartsOf: Projection<TurnPartsKey, TurnPartsRead> = {
+  name: "turnPartsOf",
+  keyOf: ({ orgId, projectId, groupId, services, changes }) =>
+    JSON.stringify([orgId ?? null, projectId ?? null, groupId ?? null, services, changes]),
+  derive: (read, { orgId, projectId, groupId, services, changes }) => {
+    // Whose run it is unknown, each service stands as the turn saw it, with nothing to open.
+    if (projectId === undefined)
+      return { parts: turnParts(services, undefined, undefined, NOTHING_DRAWN), read: true };
+    const place = groupId === undefined ? undefined : { groupId, mateProjectId: projectId };
+    const report = read.fact("mateParts", projectId);
+    // Unread, its runs say nothing yet: each service stands as the turn saw it.
+    if (report.kind !== "known")
+      return {
+        parts: turnParts(services, undefined, place, NOTHING_DRAWN),
+        read: report.kind !== "unknown",
+      };
+    const runs = report.value.runs?.runs;
+    if (orgId === undefined || groupId === undefined)
+      return { parts: turnParts(services, runs, place, NOTHING_DRAWN), read: true };
+    const detail = read.derived(hqAppDetail, { orgId, appId: groupId });
+    const drawn = new Set(
+      changes.flatMap((number) =>
+        partsOfSites(
+          read.derived(changeSitesOf, { orgId, appId: groupId, mateProjectId: projectId, number }),
+        ).map(({ key }) => key),
+      ),
+    );
+    const parts = turnPartsWithBuilds(read, turnParts(services, runs, place, drawn), {
+      orgId,
+      mateProjectId: projectId,
+      runs,
+      changes: detail.changes,
+    });
+    // A card's parts come with the detail: a tile it takes would leave under the reader.
+    const cardsRead = changes.length === 0 || detail.read === "read" || detail.failure !== null;
+    return { parts, read: cardsRead };
+  },
+  equals: sameValue,
+  demand: (read, key) => {
+    const { orgId, projectId, groupId } = key;
+    if (orgId === undefined || projectId === undefined || groupId === undefined) return [];
+    return [
+      ...(key.changes.length === 0 ? [] : [{ family: "hqAppDetail" as const, ownerId: groupId }]),
+      ...siteBuildsDemand(read, read.derived(turnPartsOf, key).parts, {
+        orgId,
+        mateProjectId: projectId,
+      }),
+    ];
+  },
 };
 
 /**

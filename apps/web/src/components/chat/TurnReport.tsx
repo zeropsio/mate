@@ -2,8 +2,9 @@
  * What a finished run left, under its words: the work card of each change it was the first to leave
  * (`ChangeWorkCard`), a box for what else is the reader's to open or decide (a crew task ready to
  * land; apps to restart for a new value), a grey line with one mark for anything still wrong, a
- * part tile for each service it left running outside any change (`turnParts`: a part a change runs
- * on is its card's), a plain grey line for a page it checked that no card carries, and the pictures
+ * part tile for each service it left running or created outside any change (`turnPartsOf`: a part
+ * a change's card in the conversation draws is that card's alone), a plain grey line for a page it
+ * checked that no card carries, and the pictures
  * the run took. Not
  * pills, not rows and not a log: a failure the run came back from, a retry and what its calls came
  * to are the work's, one press away. Each part follows the real thing: the change merged, the
@@ -11,13 +12,14 @@
  * Arriving while the person watched, it rises in once (T5).
  */
 import { useImageIntent } from "~/assets/MateImages";
-import { matePartsRead, turnPartsOf } from "@t3tools/client-runtime/data/projections/mate";
-import type { ChangePart, TurnService } from "@t3tools/client-runtime/zerops/changeSites";
+import { turnPartsOf, type TurnPartsRead } from "@t3tools/client-runtime/data/projections/work";
+import type { TurnService } from "@t3tools/client-runtime/zerops/changeSites";
 import { Atom } from "effect/reactivity";
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { ArrowUpRightIcon } from "lucide-react";
 import {
+  use,
   useContext,
   useEffect,
   useMemo,
@@ -52,15 +54,18 @@ import {
   STRIP_TILES,
 } from "./runResult.logic";
 import { useRunResultFacts } from "./runResultFacts";
-import { useProjection } from "../../zerops/accountData";
+import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { publishStripFiles } from "./resultStripFiles";
-import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
+import {
+  TimelineChangesLeftCtx,
+  TimelineRowCtx,
+  type TimelineRowSharedState,
+} from "./timelineContext";
 import { useTimelineRowReading } from "./timelineRowReads";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Separator } from "~/components/ui/separator";
-import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -71,9 +76,8 @@ import { PressWithSentence } from "../zerops/PressWithSentence";
 
 type MateOfRun = ResultFacts["mate"];
 
-const NO_PARTS = Atom.make<ReadonlyArray<ChangePart>>([]);
 /** Outside an account (a harness handing its facts) no runs report comes: nothing to wait for. */
-const NO_RUNS_REPORT = Atom.make(true);
+const NO_PARTS = Atom.make<TurnPartsRead>({ parts: [], read: true });
 
 /** A row's state after its title: "Dev server running · both checks passed". */
 function rowSaid(row: ResultRow): string {
@@ -173,9 +177,7 @@ function WrongLine({ row, mate }: { readonly row: ResultRow; readonly mate: Mate
 
 /** A page the run checked that no box, card or part carries: a plain grey line. */
 function RunsLine({ row }: { readonly row: ResultRow }) {
-  const busy = row.tone === "busy";
-  const said =
-    busy && row.sub?.kind === "text" ? `${rowSaid(row)} · ${row.sub.text}` : rowSaid(row);
+  const said = rowSaid(row);
   return (
     <Text
       className="flex min-w-0 items-start gap-2"
@@ -183,15 +185,9 @@ function RunsLine({ row }: { readonly row: ResultRow }) {
       render={<p />}
       variant="voice"
     >
-      {/* Its state as a colour: green runs, grey rests. A spinner marks work in progress. */}
+      {/* A check that passed is green; one that only did not finish rests grey. */}
       <LineMark>
-        {busy ? (
-          <span className="flex text-status-busy-text">
-            <Spinner />
-          </span>
-        ) : (
-          <Dot tone={row.tone === "ok" ? "success" : "neutral"} />
-        )}
+        <Dot tone={row.tone === "ok" ? "success" : "neutral"} />
       </LineMark>
       <span className="min-w-0 wrap-break-word">
         <span className="font-medium text-foreground">{row.title}</span>
@@ -593,7 +589,8 @@ function Report({
   const read = useRunResultFacts(outcome);
   const now = facts ?? read;
   const rows = useMemo(() => resultRows(outcome, now), [now, outcome]);
-  // What it left running outside any change, as parts: a part a change runs on is its card's.
+  // What it left running or created outside any change, as parts: a part a change runs on is its
+  // card's.
   // Where the reply's head carries its Draft, the parts it ran on are the Draft's, said by Try.
   const headed = rows.some((row) => row.change?.head !== undefined);
   const services = useMemo(
@@ -615,17 +612,32 @@ function Report({
           ),
     [headed, part, rows],
   );
-  const parts = useProjection(
+  // A part a change's card in the conversation draws is that card's alone: its own, and those of
+  // the changes the conversation's other turns left.
+  const left = use(TimelineChangesLeftCtx);
+  const cardsDrawn = useMemo(
+    () =>
+      [
+        ...new Set([
+          ...left,
+          ...rows.flatMap((row) => (row.change === undefined ? [] : [row.change.link.number])),
+        ]),
+      ].toSorted((a, b) => a - b),
+    [left, rows],
+  );
+  const orgId = useAccountOrgId() ?? undefined;
+  const { parts, read: partsRead } = useProjection(
     turnPartsOf,
     services.length === 0
       ? null
-      : { projectId: now.mate?.projectId, groupId: now.mate?.groupId, services },
+      : {
+          orgId,
+          projectId: now.mate?.projectId,
+          groupId: now.mate?.groupId,
+          services,
+          changes: cardsDrawn,
+        },
     NO_PARTS,
-  );
-  const partsRead = useProjection(
-    matePartsRead,
-    services.length === 0 ? null : (now.mate?.projectId ?? null),
-    NO_RUNS_REPORT,
   );
   // Drawn before the facts it draws from are read, it would grow or shrink under the reader once
   // they come: the conversation is placed out of sight until they do (`resultReading`).

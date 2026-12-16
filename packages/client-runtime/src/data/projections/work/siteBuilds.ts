@@ -5,18 +5,29 @@
 import type { HqChange, HqRun } from "@t3tools/shared/hqChanges";
 
 import { runningLines } from "../../../zerops/activity/runningNow.ts";
-import { partBuilds, withBuilds, type ChangeSites } from "../../../zerops/changeSites.ts";
+import {
+  partBuilds,
+  partsWithBuilds,
+  withBuilds,
+  type ChangePart,
+  type ChangeSites,
+  type PartBuild,
+} from "../../../zerops/changeSites.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import type { DetailDemand } from "../../demand.ts";
 import type { ProjectionReads } from "../../store.ts";
 import { projectProcesses } from "../processes.ts";
 import { projectServices, projectsServices } from "../services.ts";
 
+/** Every part of a change's sites, those it changed and those beside them. */
+export const partsOfSites = (sites: ChangeSites | undefined): ReadonlyArray<ChangePart> => [
+  ...(sites?.changed ?? []),
+  ...(sites?.unchanged ?? []),
+];
+
 /** Some part is on its way and opens nothing yet: its build is worth reading. */
-const builds = (sites: ChangeSites | undefined): boolean =>
-  [...(sites?.changed ?? []), ...(sites?.unchanged ?? [])].some(
-    (part) => part.mark === "busy" && part.address === undefined,
-  );
+const builds = (parts: ReadonlyArray<ChangePart>): boolean =>
+  parts.some((part) => part.mark === "busy" && part.address === undefined);
 
 /** Where a Mate's parts run: its organization, its project, and what its runs report names there. */
 interface PartsOf {
@@ -27,35 +38,48 @@ interface PartsOf {
   readonly changes: ReadonlyArray<Pick<HqChange, "previewBuild">> | undefined;
 }
 
-export function sitesWithBuilds(
+/** The builds the platform runs now on the Mate's project's services, by service. */
+function buildsNow(
   read: ProjectionReads,
-  sites: ChangeSites | undefined,
   { orgId, mateProjectId, runs, changes }: PartsOf,
-): ChangeSites | undefined {
-  if (!builds(sites)) return sites;
+): ReadonlyMap<string, PartBuild> {
   const place = { orgId, projectId: mateProjectId };
   const { running } = read.derived(projectProcesses, place);
-  if (running.length === 0) return sites;
+  if (running.length === 0) return new Map();
   const { services } = read.derived(projectServices, place);
   const lines = runningLines({
     processes: running,
     services: new Map(services?.map(({ id, name }) => [id, name])),
   });
-  return withBuilds(
-    sites,
-    partBuilds(lines, (service) => {
-      const repo = runs?.find(({ host }) => host === service)?.repo;
-      return repo === undefined ? undefined : previewCheckUsualMs(changes, repo);
-    }),
-  );
+  return partBuilds(lines, (service) => {
+    const repo = runs?.find(({ host }) => host === service)?.repo;
+    return repo === undefined ? undefined : previewCheckUsualMs(changes, repo);
+  });
+}
+
+export function sitesWithBuilds(
+  read: ProjectionReads,
+  sites: ChangeSites | undefined,
+  of: PartsOf,
+): ChangeSites | undefined {
+  return builds(partsOfSites(sites)) ? withBuilds(sites, buildsNow(read, of)) : sites;
+}
+
+/** A turn's parts (`turnParts`), each that builds carrying its build as a change's part does. */
+export function turnPartsWithBuilds(
+  read: ProjectionReads,
+  parts: ReadonlyArray<ChangePart>,
+  of: PartsOf,
+): ReadonlyArray<ChangePart> {
+  return builds(parts) ? partsWithBuilds(parts, buildsNow(read, of)) : parts;
 }
 
 /** What names those builds' services: the Mate's project's services, held while a part builds. */
 export const siteBuildsDemand = (
   read: ProjectionReads,
-  sites: ChangeSites | undefined,
+  parts: ReadonlyArray<ChangePart>,
   { orgId, mateProjectId }: Pick<PartsOf, "orgId" | "mateProjectId">,
 ): ReadonlyArray<DetailDemand> =>
-  builds(sites)
+  builds(parts)
     ? (projectsServices.demand?.(read, { orgId, projectIds: [mateProjectId] }) ?? [])
     : [];

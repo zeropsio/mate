@@ -194,7 +194,10 @@ export interface ResultRow {
   readonly tone: ResultTone;
   /** What the row is about, in weight: "appdev", "#2 Add a /status page". */
   readonly title: string;
-  /** The service it is about, by hostname, on a row about one: its report draws it as a part. */
+  /**
+   * The service it is about, by hostname, on a row about one it left running or created: its
+   * report draws it as a part tile, unless a change's card in the conversation draws it.
+   */
   readonly service?: string;
   /** Its state now, quieter: "Dev server running", "Build failing". */
   readonly words: string | null;
@@ -1007,12 +1010,14 @@ export function resultRows(outcome: OutcomeModel, facts: ResultFacts = NO_FACTS)
     if (name.length === 0 || name === "the services" || running.has(name)) continue;
     running.add(name);
     if (later.services.includes(name) || gone(name)) continue;
+    // A service it created is a part like one it left running: its report draws it as a tile.
     rows.push({
       key: `created:${name}`,
       group: "running",
       mark: "dot",
       tone: "ok",
       title: name,
+      service: name,
       words: "Created",
       sub: null,
       url: null,

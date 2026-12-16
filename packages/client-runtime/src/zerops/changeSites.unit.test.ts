@@ -83,6 +83,7 @@ it("ZV-TURNPARTS: A turn's report draws the services it left running as parts, e
     ],
     [...recorded, resetCopy],
     { groupId: "shop", mateProjectId: "mate" },
+    new Set(),
   );
   expect(parts.map((part) => [part.name, part.mark, part.words, part.address?.host])).toEqual([
     ["web", "running", "Dev server running", "webpool-1df2-4003.prg1.zerops.app"],
@@ -105,6 +106,33 @@ const mainRun = (commit: string | null, state: HqRun["state"]) =>
 const landing = "d".repeat(40);
 const later = "e".repeat(40);
 const older = "f".repeat(40);
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts |     if (drawn.has(service.hostname)) return []; →     if (drawn.has(partName(service.hostname))) return [];
+it("ZV-TURNCARDS: A turn's report leaves out every part a change's card in the conversation draws, a merged change's main's preview the turn saw building among them, and keeps the services no card draws; breaks: the reply's tiles and the card under it draw the same parts twice, once without the card's build", () => {
+  const seen = (hostname: string) => ({
+    hostname,
+    url: null,
+    words: "Deployed",
+    busy: true,
+    asleep: false,
+  });
+  const main = (name: string) =>
+    decodeRun({
+      slot: "main",
+      repo: "shop",
+      part: `${name}stage`,
+      host: `${name}stage`,
+      commit: null,
+      state: "building",
+    });
+  const parts = turnParts(
+    [seen("apistage"), seen("workerstage"), seen("appdev")],
+    [main("api"), main("worker")],
+    { groupId: "shop", mateProjectId: "mate" },
+    new Set(["apistage", "workerstage"]),
+  );
+  expect(parts.map((part) => [part.key, part.mark])).toEqual([["appdev", "busy"]]);
+});
 
 // witness: packages/client-runtime/src/zerops/changeSites.ts |     host === undefined && mark === "running" ? CHANGE_SITES_WORDS.noAddress : standing.words; →     standing.words;
 it("ZV-NOADDRESS: A merged change's part whose build finished with no public address keeps its tile, saying it has no public address and opening nothing, so the card's row never empties as its builds end; breaks: every tile of a project whose stage has no public access vanishes once its build is done, leaving the card with nothing to say where it runs", () => {

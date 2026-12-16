@@ -290,17 +290,29 @@ export function partBuilds(
   return builds;
 }
 
+/** The parts with each that builds what it has yet to serve carrying its own build. */
+export function partsWithBuilds(
+  parts: ReadonlyArray<ChangePart>,
+  builds: ReadonlyMap<string, PartBuild>,
+): ReadonlyArray<ChangePart> {
+  if (builds.size === 0) return parts;
+  return parts.map((part) => {
+    const build = part.mark === "busy" && part.address === undefined && builds.get(part.key);
+    return build ? { ...part, build } : part;
+  });
+}
+
 /** The sites with each part that builds what it has yet to serve carrying its own build. */
 export function withBuilds(
   sites: ChangeSites | undefined,
   builds: ReadonlyMap<string, PartBuild>,
 ): ChangeSites | undefined {
   if (sites === undefined || builds.size === 0) return sites;
-  const built = (part: ChangePart): ChangePart => {
-    const build = part.mark === "busy" && part.address === undefined && builds.get(part.key);
-    return build ? { ...part, build } : part;
+  return {
+    ...sites,
+    changed: partsWithBuilds(sites.changed, builds),
+    unchanged: partsWithBuilds(sites.unchanged, builds),
   };
-  return { ...sites, changed: sites.changed.map(built), unchanged: sites.unchanged.map(built) };
 }
 
 /**
@@ -343,26 +355,31 @@ export interface TurnService {
 }
 
 /**
- * The parts a turn left running outside any change, as its report draws them: a service whose run
- * the Mate's runs report ties to a change is that change card's to draw, and is left out; the rest
- * stand with their run's state where the report names one (a dev server since asleep says so),
- * else with what the turn saw, whose words a running part keeps.
+ * The parts a turn left running outside any change, as its report draws them: a part a change's
+ * card in the conversation draws (`drawn`, by service) or a service whose run the Mate's runs
+ * report ties to a change is that card's alone, and is left out; the rest stand with their run's
+ * state where the report names one (a dev server since asleep says so), opening only while that
+ * run serves, as a change's part does (`runStanding`), else with what the turn saw, whose words a
+ * running part keeps.
  */
 export function turnParts(
   services: ReadonlyArray<TurnService>,
   runs: ReadonlyArray<HqRun> | undefined,
   /** The Mate and application it ran for; unknown, its parts offer nothing to open. */
   place: PartPlace | undefined,
+  /** The services the conversation's change cards draw as their parts (`changeSites`). */
+  drawn: ReadonlySet<string>,
 ): ReadonlyArray<ChangePart> {
   return services.flatMap((service): ReadonlyArray<ChangePart> => {
+    if (drawn.has(service.hostname)) return [];
     const run = runs?.find((candidate) => candidate.host === service.hostname);
     if (run?.change !== undefined) return [];
     const now =
       run !== undefined
-        ? MARK[run.state]
+        ? runStanding(run, false)
         : service.asleep
-          ? MARK.asleep
-          : { mark: service.busy ? ("busy" as const) : ("running" as const) };
+          ? { ...MARK.asleep, serves: true }
+          : { mark: service.busy ? ("busy" as const) : ("running" as const), serves: true };
     const url = service.url ?? run?.address;
     const host = url === undefined ? undefined : hostOf(url);
     return [
@@ -371,7 +388,7 @@ export function turnParts(
         name: run === undefined ? service.hostname : partName(run.part),
         mark: now.mark,
         words: now.mark === "running" ? service.words : (now.words ?? service.words),
-        ...(url === undefined || host === undefined || place === undefined
+        ...(url === undefined || host === undefined || place === undefined || !now.serves
           ? {}
           : { address: { url, host, ...place } }),
       },

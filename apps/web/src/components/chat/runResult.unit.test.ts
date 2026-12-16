@@ -469,3 +469,27 @@ it("CS-ONEDRAFT-HEADCARD: Under One draft a Draft its Mate is changing keeps its
     editing: ["card"],
   });
 });
+
+// witness: apps/web/src/components/chat/runResult.logic.ts |   for (const name of outcome.created.flatMap((subject) => subject.split(/,\s*/u))) { →   for (const name of outcome.created) {
+it("CS-CREATEDPART: A run's report draws each service the run created as a part of its own, by its name, as it draws one it left running; breaks: a created service reads as a loose dot row under the part tiles, or two created together read as one part named after both", () => {
+  const outcome: OutcomeModel = {
+    key: "outcome:t2",
+    turnKey: "t2",
+    live: [],
+    landed: [],
+    checks: null,
+    pictures: [],
+    created: ["mailpit, cache"],
+    notDone: [],
+    planLeft: [],
+    changes: [],
+    crewTask: null,
+    activity: [],
+    later: { services: [], tasks: [], pages: [], views: [], files: [], answered: false },
+    cards: [],
+  };
+  expect(resultRows(outcome).map((row) => [row.service, row.words])).toEqual([
+    ["mailpit", "Created"],
+    ["cache", "Created"],
+  ]);
+});

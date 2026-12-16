@@ -8,6 +8,15 @@ export default {
     { id: "preview-building", label: "The result shows a Preview being built again" },
     { id: "preview-failed", label: "The result shows why a Preview did not pass" },
     { id: "parts-running", label: "A run with no change left two dev servers running and a stage" },
+    {
+      id: "merged-beside-card",
+      label:
+        "A run merged a Draft and created a service: its card draws the parts, the result the new one",
+    },
+    {
+      id: "draftless-deploy",
+      label: "A run with no Draft deployed two dev services and created one: each a tile",
+    },
     { id: "broken", label: "A run left a failing build and a service it couldn't create" },
     { id: "standup-stopped", label: "A new Mate's setup stopped before it touched anything" },
     { id: "standup-setup-change", label: "A new Mate's setup waits on the project's setup change" },
