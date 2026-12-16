@@ -2,35 +2,32 @@ import { expect, it } from "vite-plus/test";
 
 import { changeFolds } from "./changeFold.ts";
 
-// witness: packages/client-runtime/src/zerops/work/changeFold.ts |       if (admitted === "combined" && held(number)) folds[number] = { into: change.number }; →       if (admitted === "base" && held(number)) folds[number] = { into: change.number };
-it("WSA-FOLDED: A change is folded into the open Draft that holds it as combined work, whether HQ says so on the folded Draft or only on its holder once its Mate closed it, and a change that merged is folded into nothing; breaks: a setup Draft folded into the next reads Dropped in its message's chip and on the Board while its holder says it includes it", () => {
-  const folds = changeFolds([
-    // #4 closed by its Mate; #5 still holds its work as combined.
-    { number: 4, mergedAt: null },
-    { number: 5, holds: [{ number: 4, admitted: "combined" }] },
-    // #7 open, HQ names its holder on it.
-    { number: 7, heldBy: 8 },
-    { number: 8, holds: [{ number: 7, admitted: "combined" }] },
-    // #2 is only in #9's base; #6 merged on its own.
-    { number: 2 },
-    { number: 6, mergedAt: "2026-12-16T10:00:00Z" },
+// witness: packages/client-runtime/src/zerops/work/changeFold.ts |     const into = change.heldBy ?? holders.get(change.number); →     const into = holders.get(change.number) ?? change.heldBy;
+it("WSA-FOLDED: An open Draft is folded into the open Draft its own record names as its holder, whatever order HQ lists the application's changes in, and a Draft another holds only as its base is folded into nothing; breaks: in a stack of three Drafts HQ lists newest first, the bottom one reads as folded into the top one, and its chip leads past the Draft that holds it", () => {
+  // #9 holds #8 and #7 combined, #8 holds #7 combined, and #9 starts from #2's Accepted version.
+  const stack = [
     {
       number: 9,
       holds: [
         { number: 2, admitted: "base" },
-        { number: 6, admitted: "combined" },
+        { number: 8, admitted: "combined" },
+        { number: 7, admitted: "combined" },
       ],
     },
-  ]);
-  expect(folds).toEqual({ 4: { into: 5 }, 7: { into: 8 } });
+    { number: 8, heldBy: 9, holds: [{ number: 7, admitted: "combined" }] },
+    { number: 7, heldBy: 8 },
+    { number: 2 },
+  ] as const;
+  const folded = { 7: { into: 8 }, 8: { into: 9 } };
+  expect(changeFolds(stack)).toEqual(folded);
+  expect(changeFolds([...stack].reverse())).toEqual(folded);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeFold.ts |       folds[change.number] = { into: change.landedWith, carried: true }; →       folds[change.number] = { into: change.landedWith };
-it("WSA-CARRIED: A change HQ closed because another change's landing carried it went out merged with that change, even where a still-open holder names it as combined; breaks: a change built beneath a merged one reads Dropped in its message's chip, or reads as still going on in a Draft", () => {
+it("WSA-CARRIED: A change HQ closed because another change's landing carried it went out merged with that change, and the change that landed on its own is folded into nothing; breaks: a change built beneath a merged one reads as still going on in a Draft, or reads Dropped in its message's chip", () => {
   const folds = changeFolds([
     { number: 3, mergedAt: null, landedWith: 1 },
     { number: 1, mergedAt: "2026-12-16T10:00:00Z" },
-    { number: 9, holds: [{ number: 3, admitted: "combined" }] },
   ]);
   expect(folds).toEqual({ 3: { into: 1, carried: true } });
 });
