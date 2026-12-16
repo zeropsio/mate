@@ -6,7 +6,11 @@ import { ConversationId, type Principal } from "@t3tools/contracts";
 import type { HqRun, MateChange } from "@t3tools/shared/hqChanges";
 import type { HqMateState } from "@t3tools/shared/mateLink";
 
+import { isHandoverCall, shownCallInput } from "@t3tools/shared/changeHandover";
+
+import { callFacts } from "../engine/bridge/callFacts.ts";
 import { WakeRefused, type KeptWake } from "../engine/MateEngine.ts";
+import { hostEvent } from "../engine/testing/pump/hostHarness.ts";
 import {
   MAIN_PREVIEW_BOUND_MS,
   boundNote,
@@ -72,7 +76,7 @@ const handed = (
  * crew's conversations (a crew lead's thread among them).
  */
 const engineOf = (
-  calls: ReadonlyArray<ReturnType<typeof handed>>,
+  calls: ReadonlyArray<Omit<ReturnType<typeof handed>, "shows"> & { readonly shows: unknown }>,
   archived: ReadonlyArray<ConversationId> = [],
   crew: ReadonlyArray<ConversationId> = [],
 ) => {
@@ -329,6 +333,63 @@ it.effect(
         })),
         [{ conversationId: lead, key: "app/12", principal: ANA }],
       );
+    }),
+);
+
+/**
+ * An OpenCode handover as the engine keeps it (`callFacts`): its Zerops tools are `zerops_<tool>`,
+ * an item OpenCode types by the tool's name, an MCP call among them.
+ */
+const openCodeHanded = (itemType: "dynamic_tool_call" | "mcp_tool_call", number: number) => {
+  const answer = handed(lead, number).resultText;
+  const facts = callFacts(
+    hostEvent("item.completed", {
+      provider: "opencode",
+      payload: {
+        itemType,
+        status: "completed",
+        title: "zerops_zerops_workflow",
+        data: {
+          tool: "zerops_zerops_workflow",
+          state: { status: "completed", input: { action: "open-change" }, output: answer },
+          result: answer,
+        },
+      },
+    }),
+  );
+  return {
+    conversationId: lead,
+    principal: ANA,
+    toolName: facts.result?.toolName ?? "",
+    shows: facts.shows,
+    resultText: facts.result?.resultText ?? "",
+  };
+};
+
+// witness: apps/server/src/activity/ActivityPayloadProjection.ts | data.input === undefined && !asRecord(data.item) ? asRecord(call?.arguments) : null; → null;
+it.effect(
+  "RH-MERGEDOPENCODE: An OpenCode Mate's handover, an MCP call or another tool item, keeps its arguments as its input, so it hands the change over and its merge wakes its conversation; breaks: an OpenCode Mate's turn shows no Draft and its merged Draft wakes nobody",
+  () =>
+    Effect.gen(function* () {
+      const seen: Array<{ readonly handover: boolean; readonly woken: ReadonlyArray<string> }> = [];
+      for (const itemType of ["dynamic_tool_call", "mcp_tool_call"] as const) {
+        const call = openCodeHanded(itemType, 12);
+        const fake = engineOf([call]);
+        const observer = yield* makeDraftMerged({
+          engine: fake.engine,
+          state: Effect.succeed(stateOf([change(12, sha("c"))])),
+          runs: Effect.succeed([main("apistage", sha("c"), "running")]),
+        });
+        yield* observer.merged(12);
+        seen.push({
+          handover: isHandoverCall(call.toolName, shownCallInput(call.shows)),
+          woken: fake.armings.map(({ conversationId }) => conversationId),
+        });
+      }
+      assert.deepStrictEqual(seen, [
+        { handover: true, woken: [lead] },
+        { handover: true, woken: [lead] },
+      ]);
     }),
 );
 

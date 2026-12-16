@@ -547,12 +547,17 @@ export function projectActivityPayload(
         : `mcp__${call.server}__${call.name}`);
 
   if (payload.itemType === "mcp_tool_call") {
+    // A driver that keeps its call's arguments nowhere `input` is (OpenCode's `state.input`)
+    // keeps the SPI's reading of them there, as every other call does.
+    const spiInput =
+      data.input === undefined && !asRecord(data.item) ? asRecord(call?.arguments) : null;
     return {
       ...activity,
       payload: {
         ...projectedPayload,
         data: {
           ...projectMcpToolCallData(data),
+          ...(spiInput === null ? {} : { input: spiInput }),
           ...(toolName !== undefined && data.toolName === undefined && !asRecord(data.item)
             ? { toolName }
             : {}),
