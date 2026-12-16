@@ -67,7 +67,12 @@ const going: PutLiveStanding = {
 it("MN-PRODUCTION-SLOT: Production's one slot holds a run HQ shows before any offer, Put it live again only for a reader HQ still offers production, and with no run what HQ offers the reader, the same on both doors; breaks: a reader HQ refuses is pressed into a sheet that cannot start, or a run is hidden behind Put it live", () => {
   const kinds = ["offered", "refused", "nothing-yet", "none"] as const;
   const slot = (standing: PutLiveStanding, kind: (typeof kinds)[number]) =>
-    productionSlotOf({ standing, offer: { kind }, readerId: "dana", nameOf: () => undefined });
+    productionSlotOf({
+      standing,
+      offer: kind === "refused" ? { kind, reason: "Who can" } : { kind },
+      readerId: "dana",
+      nameOf: () => undefined,
+    });
   for (const kind of kinds) expect(slot(going, kind).kind).toBe("run");
   expect(slot(failed, "offered")).toEqual({ kind: "again", may: true });
   expect(slot(failed, "refused")).toEqual({ kind: "again", may: false });
@@ -94,8 +99,8 @@ it("MN-PRODUCTION-SLOT-REVIEW: On the doors, as in the sheet, only the run's mak
   expect(at("dana")).toEqual({ kind: "review", mine: false, maker: "Ada" });
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts |           return { kind: "who-can", reason: input.offer.reason }; →           return { kind: "who-can" };
-it("MN-PRODUCTION-WHO-CAN: Where HQ's Put it live verdict refuses the reader, the doors name who can in HQ's words, carried from its can record through the production offer; one the client's own rule refuses carries none, and the doors say their own; breaks: a Basic user the merge limit names reads that only an Owner or Admin can put it live", () => {
+// witness: packages/client-runtime/src/zerops/groupEnvironments.ts |     return reason === undefined ? NO_PRODUCTION_OFFER : { kind: "refused", reason }; →     return { kind: "refused", reason: reason ?? "" };
+it("MN-PRODUCTION-WHO-CAN: Where HQ's Put it live verdict refuses the reader, the doors name who can in HQ's words, carried from its can record through the production offer; where HQ sends no verdict, no door offers production; breaks: a reader reads who can put it live where a production stands or nothing waits for one", () => {
   const reason = "Only the people who may merge this project's changes put it live.";
   const refusedBy = (decision: { allow: false; reason: string; code?: string }) =>
     productionOffer({
@@ -115,10 +120,7 @@ it("MN-PRODUCTION-WHO-CAN: Where HQ's Put it live verdict refuses the reader, th
     kind: "who-can",
     reason,
   });
-  expect(slot(refusedBy({ allow: false, reason: "not_app_developer" }))).toEqual({
-    kind: "who-can",
-    reason: undefined,
-  });
+  expect(slot(refusedBy({ allow: false, reason: "no_put_live" }))).toEqual({ kind: "place" });
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | (input.shapes > 0 && input.shape === undefined), → (input.shapes > 0 && input.shape !== undefined),

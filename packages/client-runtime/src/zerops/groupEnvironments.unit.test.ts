@@ -49,7 +49,13 @@ it("ZV-PRODUCTION-OFFER: Production's slot offers Put it live only where HQ offe
   expect(offer({ held: { stages: 0, production: true } })).toBe("none");
   expect(offer({ offered: null })).toBe("none");
   expect(offer({ addable: false })).toBe("none");
-  expect(offer({ offered: { stage: false, production: false }, addable: false })).toBe("refused");
+  expect(offer({ offered: { stage: false, production: false }, addable: false })).toBe("none");
+  expect(
+    offer({
+      offered: { stage: false, production: false, productionRefusal: "Who can" },
+      addable: false,
+    }),
+  ).toBe("refused");
   expect(
     offer({
       offered: {

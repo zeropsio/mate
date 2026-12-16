@@ -550,33 +550,30 @@ it("SH4: The theme defines every colour role in both appearances at full alpha, 
   expect(contrastRatio(light.placeholder, light.input)).toBeGreaterThanOrEqual(4.5);
 });
 
-// witness: packages/shared/src/zeropsOffers.ts |   if (tier === "production" && app.putLive !== undefined && !taken) return app.putLive; →   if (false) return app.putLive;
-it("SH-PUT-LIVE-HQ: The doors' Put it live offer is HQ's verdict on the reader's start where HQ sends one, refused with HQ's words and code or allowed, and a taken production place is offered to nobody; breaks: a person HQ refuses the start is offered Put it live, and refused only after answering who production is for", () => {
+// witness: packages/shared/src/zeropsOffers.ts |     add_production: app.putLive ?? NO_PUT_LIVE, →     add_production: NO_PUT_LIVE,
+it("SH-PUT-LIVE-HQ: The doors' Put it live offer is HQ's verdict on the reader's start alone, refused with HQ's words and code or allowed, and refused to everyone where HQ sends none; breaks: a person HQ refuses the start is offered Put it live, and refused only after answering who production is for", () => {
   const facts: PermissionFacts = {
     member: { roleCode: "BASIC_USER", status: "ACTIVE", canCreateProjects: true, userId: "U1" },
     project: (id) => (id === "mate" ? {} : undefined),
   };
-  const offer = (
-    putLive: ApplicationFacts["putLive"],
-    production: ApplicationFacts["production"],
-  ) =>
+  const offer = (putLive: ApplicationFacts["putLive"]) =>
     hqOffer(
       applicationOffers(facts, {
         projectIds: ["mate"],
         placements: [{ projectId: "mate", kind: "mate" }],
-        production,
+        production: null,
         ...(putLive === undefined ? {} : { putLive }),
       }),
       "add_production",
     );
   const refused = {
     allow: false,
-    reason: "An Owner or Admin can put it live.",
+    reason: "Only the people who may merge this project's changes put it live.",
     code: "not_app_merger",
   } as const;
-  expect(offer(refused, null)).toMatchObject({ kind: "refused", reason: refused.reason });
-  expect(offer({ allow: true }, null).kind).toBe("allowed");
-  expect(offer({ allow: true }, { kind: "git" }).kind).toBe("refused");
+  expect(offer(refused)).toMatchObject({ kind: "refused", reason: refused.reason });
+  expect(offer({ allow: true }).kind).toBe("allowed");
+  expect(offer(undefined).kind).toBe("refused");
 });
 
 // witness: packages/shared/src/zeropsPermissions.ts | return attachPermission(facts, { projectId, projectIds, kind: "mate", held, slotTaken: false }); → return adds;

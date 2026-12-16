@@ -170,9 +170,8 @@ const noop = () => {};
 
 const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlot }> = [
   { name: "Not live, you may", slot: { kind: "offer" } },
-  { name: "Not live, you may not", slot: { kind: "who-can" } },
   {
-    name: "Not live, HQ names who can",
+    name: "Not live, you may not",
     slot: {
       kind: "who-can",
       reason: "Only the people who may merge this project's changes put it live.",

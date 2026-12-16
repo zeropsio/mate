@@ -135,8 +135,7 @@ export function putLiveMeter(
  * What production's row holds in its one slot, on the overview card and the project page alike:
  *
  * - `offer` — *Put it live*, which opens the sheet;
- * - `who-can` — who may put it live, where HQ refuses the reader: HQ's own words (`reason`) where
- *   its verdict names them, else the doors' own;
+ * - `who-can` — who may put it live, where HQ refuses the reader, in its verdict's words (`reason`);
  * - `nothing-yet` — nothing is merged to put live yet;
  * - `run` — the run's step, its meter and its clock; the row opens the sheet;
  * - `review` — its release waits for its maker's review: one press to it for the maker, whose it
@@ -149,7 +148,7 @@ export function putLiveMeter(
  */
 export type ProductionSlot =
   | { readonly kind: "offer" }
-  | { readonly kind: "who-can"; readonly reason?: string | undefined }
+  | { readonly kind: "who-can"; readonly reason: string }
   | { readonly kind: "nothing-yet" }
   | {
       readonly kind: "run";
@@ -178,7 +177,6 @@ export function nextReleaseDoor(release: {
 export const PRODUCTION_SLOT_WORDS = {
   notLive: "Not live yet",
   putLive: "Put it live",
-  whoCan: "An Owner or Admin can put it live",
   nothingYet: "Nothing to put live yet",
   settingUp: "Setting up Production",
   /** The same where the row already names Production. */

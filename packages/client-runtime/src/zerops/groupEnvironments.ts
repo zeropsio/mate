@@ -251,14 +251,13 @@ export interface ApplicationEnvironmentFacts {
 /**
  * What production's slot offers the person reading, the one answer both doors draw (the overview
  * card's Production row and the project page's): *Put it live*; who can, where HQ refuses this
- * reader; nothing to put live yet, where `main` holds no merged code; or nothing, where production
- * is held, said to run outside Mate, not in the setup files, or not read yet. A refusal HQ words
- * (its Put it live verdict, navigation's `putLive`) carries its `reason`, the sentence naming who
- * can put it live; one without says the doors' own.
+ * reader, in its own words (its Put it live verdict's `reason`, navigation's `putLive`); nothing
+ * to put live yet, where `main` holds no merged code; or nothing, where production is held, said
+ * to run outside Mate, not in the setup files, not read yet, or HQ sends no verdict.
  */
 export type ProductionOffer =
   | { readonly kind: "offered" | "nothing-yet" | "none" }
-  | { readonly kind: "refused"; readonly reason?: string | undefined };
+  | { readonly kind: "refused"; readonly reason: string };
 
 /** What an application holds of each tier and what may be added to it: one answer, every surface. */
 interface ApplicationEnvironments {
@@ -352,9 +351,10 @@ export const NO_PRODUCTION_OFFER: ProductionOffer = { kind: "none" };
 
 /**
  * The one rule for production's slot (`ProductionOffer`): none while it is held or said to run
- * outside Mate; who can, once HQ refused this reader both a Zerops production and a branch of
- * their repository; none while the setup files lack production or HQ has not said; then *Put it
- * live* where `main` holds merged code, nothing to put live yet where it holds none.
+ * outside Mate; who can, once HQ's Put it live verdict refused this reader and HQ offers no branch
+ * of their repository either; none where HQ sends no verdict, the setup files lack production or
+ * HQ has not said; then *Put it live* where `main` holds merged code, nothing to put live yet where
+ * it holds none.
  */
 export function productionOffer(input: {
   readonly held: ReturnType<typeof heldTiers>;
@@ -367,8 +367,10 @@ export function productionOffer(input: {
   if (input.held.production || input.productionOutside === true || input.offered === null)
     return NO_PRODUCTION_OFFER;
   const zerops = input.offered.zerops?.production ?? input.offered.production;
-  if (!zerops && input.offered.git !== true)
-    return { kind: "refused", reason: input.offered.productionRefusal };
+  if (!zerops && input.offered.git !== true) {
+    const reason = input.offered.productionRefusal;
+    return reason === undefined ? NO_PRODUCTION_OFFER : { kind: "refused", reason };
+  }
   if (!input.addable || input.codeMerged === undefined) return NO_PRODUCTION_OFFER;
   return { kind: input.codeMerged ? "offered" : "nothing-yet" };
 }

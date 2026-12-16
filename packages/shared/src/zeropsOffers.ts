@@ -57,41 +57,36 @@ export interface ApplicationFacts {
   readonly putLive?: HqDecision | undefined;
 }
 
-/** Whether a tier's place is taken: by a project Zerops lists, or a production delivered to Git. */
-function slotTaken(facts: PermissionFacts, tier: string, app: ApplicationFacts): boolean {
-  if (tier === "production" && app.production?.kind === "git") return true;
+/** Whether the stage's place is taken: by a stage or a Mate serving as one that Zerops lists. */
+function stageTaken(facts: PermissionFacts, app: ApplicationFacts): boolean {
   return app.placements.some(
     (row) =>
-      (tier === "production"
-        ? row.kind === "production"
-        : row.kind === "stage" || row.kind === "devstage") &&
+      (row.kind === "stage" || row.kind === "devstage") &&
       facts.project(row.projectId) !== undefined,
   );
 }
 
-/**
- * Adding a tier environment the person makes: only an empty place is offered. A production is
- * made by Put it live, so where HQ sends its verdict on this reader's start (`putLive`) the offer
- * is that verdict, never a second one: a person HQ would refuse reads who can put it live.
- */
-function newEnvironmentOffer(
-  facts: PermissionFacts,
-  tier: "stage" | "production",
-  app: ApplicationFacts,
-): HqDecision {
-  const taken = slotTaken(facts, tier, app);
-  if (tier === "production" && app.putLive !== undefined && !taken) return app.putLive;
+/** Adding a stage the person makes: only an empty place is offered. */
+function newStageOffer(facts: PermissionFacts, app: ApplicationFacts): HqDecision {
+  const taken = stageTaken(facts, app);
   const creator = createAppPermission(facts);
   if (!creator.allow) return creator;
   const decision = attachPermission(facts, {
     projectId: null,
     projectIds: app.placements.map((row) => row.projectId),
-    kind: tier,
+    kind: "stage",
     held: "none",
     slotTaken: taken,
   });
   return decision.allow && taken ? { allow: false, reason: "slot_taken" } : decision;
 }
+
+/**
+ * A production is made by Put it live alone, so its offer is HQ's verdict on this reader's start
+ * (`putLive`). HQ sends none where a production stands or nothing waits for a first release: there
+ * no door offers one.
+ */
+const NO_PUT_LIVE: HqDecision = { allow: false, reason: "no_put_live" };
 
 /**
  * An application's verbs: its Mates, structure and remotes, changes and environments. Releasing
@@ -109,8 +104,8 @@ export function applicationOffers(facts: PermissionFacts, app: ApplicationFacts)
     read_change: changePermission(facts, "read_change", app.projectIds),
     comment_change: changePermission(facts, "comment_change", app.projectIds),
     merge_change: changePermission(facts, "merge_change", app.projectIds, app.mergers),
-    add_stage: newEnvironmentOffer(facts, "stage", app),
-    add_production: newEnvironmentOffer(facts, "production", app),
+    add_stage: newStageOffer(facts, app),
+    add_production: app.putLive ?? NO_PUT_LIVE,
     add_git_environment: structure,
   };
 }

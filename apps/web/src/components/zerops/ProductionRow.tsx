@@ -195,7 +195,7 @@ function rowParts(
         mark: hollow,
         words: WORDS.notLive,
         // HQ's own words where its verdict names who can; else the doors' own.
-        end: presses.quiet(slot.reason ?? WORDS.whoCan),
+        end: presses.quiet(slot.reason),
       };
     case "nothing-yet":
       return {

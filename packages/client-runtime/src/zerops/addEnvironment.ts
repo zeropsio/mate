@@ -17,8 +17,8 @@ export function environmentOffersOf(can: HqOffers | undefined): EnvironmentOffer
   if (can === undefined) return null;
   const offered = (verb: string) => hqOffer(can, verb).kind === "allowed";
   const zerops = { stage: offered("add_stage"), production: offered("add_production") };
-  // A refusal HQ words carries its code beside the sentence (`HqDecision`); the client's own rule
-  // names only its reason's code, and the doors say their own words for it.
+  // HQ's Put it live verdict words a refusal, its code beside the sentence (`HqDecision`); where it
+  // sends none, nothing is refused and no door offers production.
   const production = can.add_production;
   const refusal =
     production?.allow === false && production.code !== undefined
