@@ -160,3 +160,42 @@ it("PU-WITHDRAWN: A text its agent withdrew closes in the record with no words a
     { key: "r1.i1", body: { kind: "note", text: "", streaming: false }, detail: "" },
   ]);
 });
+
+// witness: apps/server/src/engine/bridge/translate.ts | const into = bound.phase === "ended" ? owner.open : bound; → const into = bound;
+it("PU-TAKENLATE: A message the driver took into a turn that ended before the driver said so runs as the next turn the driver opens, its own start or not, and ends with it; breaks: the message's run is bound to a turn already over, never ends, and the turn that answers it is the agent's own with no run", () => {
+  const session = SessionId.make("s1");
+  const first = "r1" as TurnHandle;
+  const message = "r2" as TurnHandle;
+  const turnEvent = (type: string, turnId: string, fields: object = {}) =>
+    ({ kind: "event", event: hostEvent(type, { turnId, ...fields }) }) as const;
+  const signals = translate({ driver: "claudeAgent", threadId: hostThread }, [
+    { kind: "start", session, from: "fresh" },
+    { kind: "started" },
+    { kind: "send", turn: first, mode: "new" },
+    { kind: "sent", turn: first, nativeTurn: "T1" },
+    { kind: "send", turn: message, mode: "steer" },
+    turnEvent("turn.completed", "T1", { payload: { state: "completed" } }),
+    { kind: "sent", turn: message, nativeTurn: "T1" },
+    turnEvent("turn.started", "T2", {
+      raw: { source: "claude.sdk.message", method: "claude/synthetic-turn-start", payload: {} },
+    }),
+    turnEvent("turn.completed", "T2", { payload: { state: "completed" } }),
+  ]);
+  const told = signals.flatMap((signal) =>
+    signal.type === "turn.opened"
+      ? [`opened ${signal.turn} ${signal.origin}`]
+      : signal.type === "turn.ended"
+        ? [`ended ${signal.turn}`]
+        : signal.type === "send.accepted"
+          ? [`accepted ${signal.turn} ${signal.as}`]
+          : [],
+  );
+  expect(told).toEqual([
+    "opened r1 engine",
+    "accepted r1 opened",
+    "ended r1",
+    "opened r2 engine",
+    "accepted r2 opened",
+    "ended r2",
+  ]);
+});

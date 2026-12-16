@@ -133,6 +133,11 @@ interface TurnState {
   phase: TurnPhase;
   native?: string;
   joinedInto?: TurnHandle;
+  /**
+   * The driver took it into a turn that had ended before the driver's word came: it runs as the
+   * next turn the driver opens, the driver's own start or not.
+   */
+  takenLate?: true;
   accepted: boolean;
   stopAsked: boolean;
   lastError?: { readonly class?: RuntimeErrorClass; readonly words: string };
@@ -714,7 +719,9 @@ export function makeTranslator(options: TranslatorOptions): Translator {
           if (bound.phase === "queued" || bound.phase === "pending") openTurn(bound, "engine");
           return;
         }
-        const self = isSelfTurnStart(event) || owner.pending.length === 0;
+        const self =
+          owner.pending.length === 0 ||
+          (isSelfTurnStart(event) && owner.pending[0]!.takenLate !== true);
         let turn: TurnState;
         if (self) {
           owner.selfCount += 1;
@@ -1133,17 +1140,24 @@ export function makeTranslator(options: TranslatorOptions): Translator {
         if (turn.phase !== "pending") return;
         const bound = owner.nativeTurns.get(command.nativeTurn);
         if (bound !== undefined && bound !== turn) {
-          // The driver took it into a running turn (Claude, OpenCode).
+          // The driver took it into a running turn (Claude, OpenCode). One that ended before this
+          // word came (Claude closed it as the message queued) runs it in the turn open now, else
+          // in the next one the driver opens: never in a turn whose end was already told.
+          const into = bound.phase === "ended" ? owner.open : bound;
+          if (into === undefined) {
+            turn.takenLate = true;
+            return;
+          }
           removePending(turn);
           turn.phase = "joined";
-          turn.joinedInto = bound.handle;
+          turn.joinedInto = into.handle;
           turn.accepted = true;
-          if (turn.stopAsked) bound.stopAsked = true;
+          if (turn.stopAsked) into.stopAsked = true;
           emit(owner, {
             type: "send.accepted",
             turn: turn.handle,
             as: "steered",
-            into: bound.handle,
+            into: into.handle,
           });
           remember(turn);
           return;
