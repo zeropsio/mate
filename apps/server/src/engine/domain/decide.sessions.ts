@@ -40,8 +40,8 @@ export const armIdle = (b: StepBuilder): void => {
 
 /**
  * How long the engine expects the agent's own turn on what it finished, once no run is on: Claude
- * opens it within seconds (Milo's stress run 4: 1.6–3.3 s). One that never comes, or one turn that
- * took several results, holds nothing longer. The update's drain waits the same (`toCore`).
+ * opens it within seconds (Milo's stress run 4: 1.6–3.3 s). One that never comes is started by the
+ * engine on the agent's behalf (`decide.wakes`). The update's drain waits the same (`toCore`).
  */
 export const AGENT_TURN_DUE_MS = 30_000;
 
@@ -51,10 +51,11 @@ export const turnDueWakeId = (b: StepBuilder) =>
 /**
  * The Mate's finished work waits for the turn its agent opens to take the result
  * (`reportsDue`): with no run on, the conversation goes on until that turn opens, within
- * `AGENT_TURN_DUE_MS` of now. A run on, or one waiting to go, is the conversation going on.
+ * `AGENT_TURN_DUE_MS` of now, or until the engine opens it then. A run on, or one waiting to go,
+ * is the conversation going on.
  */
 export const expectAgentTurn = (b: StepBuilder): void => {
-  if (b.state.reportsDue === 0) return;
+  if (b.state.reportsDue.length === 0) return;
   if (b.state.session === null || b.state.closing !== null) return;
   if (b.state.activeRunId !== null || b.state.queue.length > 0) return;
   b.emit({
@@ -126,7 +127,7 @@ export const endStaleTools = (b: StepBuilder): void => {
  * clears). The pump's drain holds for the same two (`SessionHost.updateBlockers`).
  */
 export const agentOwes = (state: ConversationState): boolean =>
-  workLives(state) || state.reportsDue > 0;
+  workLives(state) || state.reportsDue.length > 0;
 
 /**
  * What a live session lacks to run the conversation's next run, or null when it fits — the one

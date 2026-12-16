@@ -335,7 +335,8 @@ export const RunEndSource = forwardCompatibleLiterals([
 export type RunEndSource = typeof RunEndSource.Type;
 
 /**
- * Why a run exists: a person's message, or a wake (`cause: "self"` for an agent-started turn), or
+ * Why a run exists: a person's message, or a wake (`cause: "self"` for an agent-started turn,
+ * `"work-ended"` for the turn the engine started on finished work the agent opened none for), or
  * a turn the conversation had on the engine before this one, copied in as it ended (`imported`:
  * never sent, never woken, its requests never answerable).
  */
@@ -349,10 +350,10 @@ export const RunTrigger = forwardCompatibleUnion({
       cause: Schema.String,
       wakeId: Schema.NullOr(WakeId),
       /**
-       * A turn the agent opened itself (`cause: "self"`): the background work (by `work` key)
-       * whose end woke it, as the engine saw it end between turns, in the order it ended. Absent
-       * where none did, and on a run recorded before the engine kept it: then nothing says what
-       * woke it.
+       * A turn the agent opened itself (`cause: "self"`) or the engine opened for it
+       * (`"work-ended"`): the background work (by `work` key) whose end woke it, as the engine saw
+       * it end between turns, in the order it ended. Absent where none did, and on a run recorded
+       * before the engine kept it: then nothing says what woke it.
        */
       wokenBy: Schema.optionalKey(Schema.Array(Schema.String)),
     }),

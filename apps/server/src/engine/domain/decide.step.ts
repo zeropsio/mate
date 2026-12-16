@@ -135,8 +135,8 @@ export const isLive = (run: RunRecord) =>
 
 /**
  * Every run in a crewmate's chat, whoever it ran for, is its crew's to carry on: the engine arms no
- * continuation, usage resume or lost-work turn for it. A person's message reaches it through its
- * crew, which holds it while the crew is paused or its copy frozen. A crew's report to another
+ * continuation, usage resume, lost-work or finished-work turn for it. A person's message reaches it
+ * through its crew, which holds it while the crew is paused or its copy frozen. A crew's report to another
  * conversation is not: the crew tells it once and tracks no run there, so that conversation's
  * engine carries it on as any other.
  */
