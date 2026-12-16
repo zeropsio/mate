@@ -30,7 +30,7 @@ const allowedDuringUpdate = (tag: CommandTag): boolean => {
     // The crew's start settled: a queue it held goes on.
     case "HoldForCrew":
     // A taken notice's settlement, an answer heard elsewhere, or the mark on one sent.
-    case "RecordSettledConflictNotice":
+    case "RecordSettledNotice":
     case "ForgetMateAnswer":
     case "MarkMateAnswer":
       return true;

@@ -158,6 +158,12 @@ function NoticeMessageRow({
         />
       </SpeakerTurn>
     );
+  if ("refused" in item.about)
+    return (
+      <SpeakerTurn face={<NoteMark />} name={heading} quiet surface="mate-message">
+        <NoticeLines lines={[]} told={`${mateName} was asked to fix it.`} />
+      </SpeakerTurn>
+    );
   const checks = item.about.checks ?? [];
   // The pull request of the repository the notice is about.
   const pullRequest = change?.repos.find(({ repo }) => repo === item.about.repo)?.pullRequest;

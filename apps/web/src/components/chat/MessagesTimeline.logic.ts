@@ -3771,7 +3771,10 @@ export function deriveMessagesTimelineRows(input: {
     if (fromMate !== undefined) {
       if (lastOfMateMessage.get(fromMate.id) !== entry.id) return null;
       // The change ended: its box says how, and the repair it asked for is moot.
-      if (fromMate.kind === "notice" && "conflict" in fromMate.about) {
+      if (
+        fromMate.kind === "notice" &&
+        ("conflict" in fromMate.about || "refused" in fromMate.about)
+      ) {
         const { appId, number } = fromMate.about;
         if (endedChanges.has(changeRoutePath(appId, number))) return null;
       }
