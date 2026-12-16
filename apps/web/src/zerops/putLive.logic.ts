@@ -318,7 +318,8 @@ export interface PutLiveSheetView {
  * while HQ reads it, or while what it reviews (the candidate, the tag) is still read; `blocked`
  * where its findings stop the release, `blocked-mate` where their fix is the Mate's
  * (`problemSaid`'s `asksMate`); `again` where every finding is a read HQ could not make just now
- * (`problemsTemporary`): the press checks again; `refused` where HQ refuses the reader the release
+ * (`problemsTemporary`): the press checks again; `moved` where what it reviewed moved meanwhile
+ * (`candidate_moved`, a start's `group_moved`): the press checks again; `refused` where HQ refuses the reader the release
  * itself, in its words (who can put it live: `not_app_merger`, `not_releaser`); `clear` once it
  * passed, or where HQ could not be reached: its own start reviews it again and refuses before it
  * creates anything.
@@ -329,7 +330,18 @@ export type FirstRelease =
   | "blocked"
   | "blocked-mate"
   | "again"
+  | "moved"
   | { readonly refused: string };
+
+/**
+ * HQ's refusals of a review or a start whose request is out of date, not the application's fault:
+ * the candidate it named moved, or the recipe's main moved after the review. Checked again.
+ */
+const MOVED: ReadonlySet<string> = new Set(["candidate_moved", "group_moved"]);
+
+/** A refusal's reason code says what it reviewed moved meanwhile (`MOVED`). */
+export const reviewMoved = (code: string | undefined): boolean =>
+  code !== undefined && MOVED.has(code);
 
 /**
  * Whether the first release is reviewed now: a sheet that could offer Put it live — no run, no
@@ -358,6 +370,8 @@ export type FirstReview =
       readonly reason: string;
       readonly problems?: ReadonlyArray<Finding> | undefined;
       readonly refused?: true | undefined;
+      /** HQ's reason code for that no (`candidate_moved`), where it named one. */
+      readonly refusal?: string | undefined;
     };
 
 /**
@@ -370,6 +384,8 @@ export function firstReleaseOf(input: {
   readonly asked: boolean;
   readonly review: FirstReview;
   readonly startProblems: ReadonlyArray<Finding> | undefined;
+  /** The start was refused because what its review read moved meanwhile (`reviewMoved`). */
+  readonly startMoved: boolean;
 }): FirstRelease {
   const { review } = input;
   const findings =
@@ -382,7 +398,9 @@ export function firstReleaseOf(input: {
     if (problemsTemporary(findings)) return "again";
     return findings.some((problem) => problemSaid(problem).asksMate) ? "blocked-mate" : "blocked";
   }
-  if (review.kind === "failed" && review.refused === true) return { refused: review.reason };
+  if (input.startMoved) return "moved";
+  if (review.kind === "failed" && review.refused === true)
+    return reviewMoved(review.refusal) ? "moved" : { refused: review.reason };
   if (!input.wanted) return "clear";
   if (!input.asked || review.kind === "pending") return "checking";
   return "clear";
@@ -409,6 +427,7 @@ const CHECK_AGAIN = "Check again";
 const FIRST_RELEASE_CHECKING = "Checking that its first release can go out…";
 const FIRST_RELEASE_AGAIN =
   "HQ couldn't finish checking its first release just now. It's temporary: check again in a moment.";
+const FIRST_RELEASE_MOVED = "What goes out changed while HQ checked it, so check it again.";
 const FIRST_RELEASE_BLOCKED =
   "Its first release can't go out as the project stands, so nothing is set up yet.";
 
@@ -487,10 +506,10 @@ export function putLiveSheetOf(input: {
       return asks(PROCESS_PRESS_WORDS.askToFix(input.asker ?? "").label, FIRST_RELEASE_BLOCKED);
     if (firstRelease === "blocked")
       return { hold: FIRST_RELEASE_BLOCKED, elsewhere: input.elsewhereOffered, shapeOpen: true };
-    if (firstRelease === "again")
+    if (firstRelease === "again" || firstRelease === "moved")
       return {
         press: { act: "check-again", label: CHECK_AGAIN, held: false },
-        hold: FIRST_RELEASE_AGAIN,
+        hold: firstRelease === "again" ? FIRST_RELEASE_AGAIN : FIRST_RELEASE_MOVED,
         elsewhere: input.elsewhereOffered,
         shapeOpen: true,
       };

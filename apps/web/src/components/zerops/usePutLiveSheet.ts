@@ -40,6 +40,7 @@ import {
   firstReviewWanted,
   putLiveApproves,
   putLiveCause,
+  reviewMoved,
   putLiveCorePackage,
   putLiveServices,
   putLiveShapes,
@@ -86,6 +87,8 @@ type PutLivePress =
       readonly reason: string;
       /** HQ's findings where its start refused on its review (`release_review_blocked`). */
       readonly problems?: ReadonlyArray<Parameters<typeof problemSaid>[0]> | undefined;
+      /** What its review read moved meanwhile (`reviewMoved`): checked again, never held. */
+      readonly moved?: true | undefined;
     };
 
 /** The repositories of *Already live elsewhere…*'s second answer, as the Git form reads them. */
@@ -170,7 +173,9 @@ export function usePutLiveSheet(groupId: string) {
                   : people.kind === "reading"
                     ? READING_PEOPLE
                     : press.kind === "uncertain" ||
-                        (press.kind === "refused" && press.problems === undefined)
+                        (press.kind === "refused" &&
+                          press.problems === undefined &&
+                          press.moved !== true)
                       ? press.reason
                       : undefined;
   const gitOffered = git?.offered.add === true;
@@ -195,6 +200,7 @@ export function usePutLiveSheet(groupId: string) {
     asked: firstReview.asked,
     review: firstReview.view,
     startProblems,
+    startMoved: press.kind === "refused" && press.moved === true,
   });
   // What HQ found, the start's own refusal first: it is the newer answer.
   const findings =
@@ -278,6 +284,9 @@ export function usePutLiveSheet(groupId: string) {
                 // stand in the sheet as the review's own would.
                 ...(progress.stage === "refused" && (progress.problems?.length ?? 0) > 0
                   ? { problems: progress.problems }
+                  : {}),
+                ...(progress.stage === "refused" && reviewMoved(progress.code)
+                  ? { moved: true as const }
                   : {}),
               },
       );

@@ -218,6 +218,7 @@ it("MN-PUT-LIVE-FIRST-RELEASE-OF: The first release stands checking while its re
       asked: true,
       review: pending,
       startProblems: undefined,
+      startMoved: false,
       ...over,
     });
   expect(at({ asked: false })).toBe("checking");
@@ -245,6 +246,52 @@ it("MN-PUT-LIVE-FIRST-RELEASE-OF: The first release stands checking while its re
   expect(at({ review: { kind: "failed", reason: "HQ is not answering right now." } })).toBe(
     "clear",
   );
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |     return reviewMoved(review.refusal) ? "moved" : { refused: review.reason }; →     return { refused: review.reason };
+it("MN-PUT-LIVE-MOVED: Where HQ refuses the first release's review or its start because what it read moved meanwhile (candidate_moved, group_moved), the sheet offers Check again and says why, never holds the press on HQ's refusal; breaks: a sheet whose Work moved stays refused until it is closed", () => {
+  const moved = firstReleaseOf({
+    wanted: true,
+    asked: true,
+    review: {
+      kind: "failed",
+      reason: "The release moved.",
+      refused: true,
+      refusal: "candidate_moved",
+    },
+    startProblems: undefined,
+    startMoved: false,
+  });
+  expect(moved).toBe("moved");
+  expect(
+    firstReleaseOf({
+      wanted: true,
+      asked: true,
+      review: { kind: "ready" },
+      startProblems: undefined,
+      startMoved: true,
+    }),
+  ).toBe("moved");
+  const sheet = putLiveSheetOf({
+    standing: { kind: "none" },
+    pressedHere: false,
+    placed: false,
+    version: undefined,
+    offered: true,
+    shapes: 2,
+    shape: "small",
+    hold: undefined,
+    elsewhereOffered: false,
+    elsewhereOnly: false,
+    readerId: "dana",
+    nameOf: () => undefined,
+    asker: undefined,
+    firstRelease: moved,
+  });
+  expect([sheet.press?.act, sheet.hold]).toEqual([
+    "check-again",
+    "What goes out changed while HQ checked it, so check it again.",
+  ]);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |     input.standing.kind === "none" && !input.placed && input.offered && input.hold === undefined →     input.standing.kind === "none" && !input.placed && input.offered

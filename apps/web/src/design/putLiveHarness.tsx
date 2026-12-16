@@ -542,6 +542,7 @@ function Sheet() {
             ? { kind: "failed", reason: WHO, refused: true }
             : { kind: "ready" },
       startProblems: undefined,
+      startMoved: false,
     }),
   });
   // The other answer picked, as a press picks it.
