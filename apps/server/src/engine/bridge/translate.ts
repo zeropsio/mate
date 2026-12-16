@@ -722,15 +722,20 @@ export function makeTranslator(options: TranslatorOptions): Translator {
           if (bound.phase === "queued" || bound.phase === "pending") openTurn(bound, "engine");
           return;
         }
-        const self =
-          owner.pending.length === 0 ||
-          (isSelfTurnStart(event) && owner.pending[0]!.takenLate !== true);
+        // A send taken late runs in the next turn, but claims only one no other pending send could
+        // be: the driver's own start (Claude's), which no send opens, or one with nothing else
+        // pending; a send's start can come before the driver's word on it (OpenCode).
+        const late = owner.pending.find((each) => each.takenLate === true);
+        const claimed = isSelfTurnStart(event)
+          ? late
+          : (owner.pending.find((each) => each.takenLate !== true) ?? late);
+        const self = claimed === undefined;
         let turn: TurnState;
-        if (self) {
+        if (claimed === undefined) {
           owner.selfCount += 1;
           turn = newTurn(`${owner.key}.self${owner.selfCount}` as TurnHandle, owner);
         } else {
-          turn = owner.pending[0]!;
+          turn = claimed;
         }
         if (nativeId !== undefined) {
           turn.native = nativeId;

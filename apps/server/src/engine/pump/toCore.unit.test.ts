@@ -200,6 +200,73 @@ it("PU-TAKENLATE: A message the driver took into a turn that ended before the dr
   ]);
 });
 
+// witness: apps/server/src/engine/bridge/translate.ts | : (owner.pending.find((each) => each.takenLate !== true) ?? late); → : owner.pending[0];
+it("PU-LATECLAIMS: A message taken late claims only a turn no other pending message could be: Claude's own start, which no message opens, or a turn with nothing else waiting; a message whose turn starts before the driver's word on it keeps its turn; breaks: on OpenCode the next person's message runs as the one taken late, which ends with that person's answer", () => {
+  const session = SessionId.make("s1");
+  const turnEvent = (type: string, turnId: string, fields: object = {}) =>
+    ({ kind: "event", event: hostEvent(type, { turnId, ...fields }) }) as const;
+  const synthetic = {
+    raw: { source: "claude.sdk.message", method: "claude/synthetic-turn-start", payload: {} },
+  };
+  const done = { payload: { state: "completed" } };
+  const rows = [
+    {
+      driver: "claudeAgent",
+      // Claude runs the late message in a turn of its own start; the next message joins it.
+      after: [
+        turnEvent("turn.started", "T2", synthetic),
+        { kind: "sent", turn: "n", nativeTurn: "T2" },
+        turnEvent("turn.completed", "T2", done),
+      ],
+      told: ["opened m engine", "accepted m opened", "accepted n steered", "ended m"],
+    },
+    {
+      driver: "opencode",
+      // The next message's turn starts before its word; the late one runs in the turn after.
+      after: [
+        turnEvent("turn.started", "N1"),
+        { kind: "sent", turn: "n", nativeTurn: "N1" },
+        turnEvent("turn.completed", "N1", done),
+        turnEvent("turn.started", "M1"),
+        turnEvent("turn.completed", "M1", done),
+      ],
+      told: [
+        "opened n engine",
+        "accepted n opened",
+        "ended n",
+        "opened m engine",
+        "accepted m opened",
+        "ended m",
+      ],
+    },
+  ] as const;
+  for (const row of rows) {
+    const signals = translate({ driver: row.driver, threadId: hostThread }, [
+      { kind: "start", session, from: "fresh" },
+      { kind: "started" },
+      { kind: "send", turn: "r1" as TurnHandle, mode: "new" },
+      { kind: "sent", turn: "r1" as TurnHandle, nativeTurn: "T1" },
+      { kind: "send", turn: "m" as TurnHandle, mode: "steer" },
+      turnEvent("turn.completed", "T1", done),
+      { kind: "send", turn: "n" as TurnHandle, mode: "new" },
+      { kind: "sent", turn: "m" as TurnHandle, nativeTurn: "T1" },
+      ...row.after.map((input) =>
+        input.kind === "sent" ? { ...input, turn: input.turn as TurnHandle } : input,
+      ),
+    ]);
+    const told = signals.flatMap((signal) =>
+      signal.type === "turn.opened" && signal.turn !== "r1"
+        ? [`opened ${signal.turn} ${signal.origin}`]
+        : signal.type === "turn.ended" && signal.turn !== "r1"
+          ? [`ended ${signal.turn}`]
+          : signal.type === "send.accepted" && signal.turn !== "r1"
+            ? [`accepted ${signal.turn} ${signal.as}`]
+            : [],
+    );
+    expect(told, row.driver).toEqual(row.told);
+  }
+});
+
 // witness: apps/server/src/engine/bridge/translate.ts | return turn?.phase === "joined" ? turns.get(turn.joinedInto!)?.native : turn?.native; → return turn?.native;
 it("PU-JOINEDNATIVE: A message the driver took into a running turn is known by that turn's own id, so its run is found by it and a Stop of it reaches that turn; breaks: a lease the agent takes in the turn a compaction's message joined binds the run filed there before, and a Stop of that message never reaches the driver", () => {
   const session = SessionId.make("s1");
