@@ -56,11 +56,11 @@ interface PersonWords {
 const AGAIN = "Review the release again.";
 
 /**
- * Person words for HQ's release findings by code (`mate-hq:spec/delivery.md`, S18a): HQ decides
- * what is wrong and who acts; these say it in the product's words. HQ's own sentence and
+ * Person words for HQ's release findings by code (`zeropsio/mate-hq:spec/delivery.md`, S18a): HQ
+ * decides what is wrong and who acts; these say it in the product's words. HQ's own sentence and
  * instruction stay in the finding's details and in what the Mate is sent. A code that is also a
- * release refusal's says that refusal's words (`releaseRefusalSaid`), which name what to do; a code
- * with neither shows HQ's sentence.
+ * release refusal's says that refusal's words (`releaseRefusalSaid`), which name what to do; a
+ * code with neither shows HQ's sentence.
  */
 const PROBLEM_WORDS: Readonly<Record<string, PersonWords>> = {
   release_code_unpinned: {
