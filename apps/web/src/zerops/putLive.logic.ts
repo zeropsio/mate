@@ -10,7 +10,7 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { hqOperationOf, operationFailureWords } from "@t3tools/client-runtime/data";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
-import type { ProductionOffer } from "@t3tools/client-runtime/zerops";
+import type { GroupFlowProduction, ProductionOffer } from "@t3tools/client-runtime/zerops";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type { WaitingWords } from "@t3tools/client-runtime/data";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
@@ -171,6 +171,35 @@ export const PRODUCTION_SLOT_WORDS = {
   again: "Put it live again",
 } as const;
 
+/** Production's release as the application's flow says it, for its slot (`productionSlotOf`). */
+export interface ProductionRelease {
+  /** A release is on its way to it: HQ's release in flight, whatever its services read meanwhile. */
+  readonly onItsWay: boolean;
+  /** Its last release or deploy ended without landing. */
+  readonly failed: boolean;
+  /** It serves a version. */
+  readonly serves: boolean;
+}
+
+/**
+ * Production's release from its flow (`groupFlow`'s production) and HQ's navigation of its release
+ * (`projectRelease`: the tag in flight, the last one that failed), never from the platform's state
+ * of its services, which a first release's services being created leaves unknown or absent.
+ */
+export function productionReleaseOf(input: {
+  readonly production: GroupFlowProduction;
+  readonly inFlight: string | null | undefined;
+  readonly failed: string | null | undefined;
+}): ProductionRelease {
+  const { production } = input;
+  const stop = "stop" in production ? production.stop : undefined;
+  return {
+    onItsWay: production.kind === "releasing" || input.inFlight != null,
+    failed: production.kind === "deploy-failed" || input.failed != null,
+    serves: stop?.served !== undefined,
+  };
+}
+
 /**
  * The one rule for production's slot (`ProductionSlot`), read by both doors: a run HQ shows on the
  * application first, whatever production stands as meanwhile; then, where production is not held,
@@ -184,13 +213,8 @@ export function productionSlotOf(input: {
   readonly offer: ProductionOffer;
   /** Production's release steps in production, while the run releases to it. */
   readonly steps?: ReadonlyArray<RolloutStep> | undefined;
-  /**
-   * Production's release as its line says it (`placeLine`'s production chip): where its release
-   * stands (on its way, failed), and whether it serves one.
-   */
-  readonly production?:
-    | { readonly state: "releasing" | "failed" | "other"; readonly serves: boolean }
-    | undefined;
+  /** Production's release as its flow says it (`productionReleaseOf`). */
+  readonly production?: ProductionRelease | undefined;
 }): ProductionSlot {
   const { standing } = input;
   switch (standing.kind) {
@@ -202,10 +226,11 @@ export function productionSlotOf(input: {
         since: standing.startedAt,
       };
     case "review":
-      return input.production === undefined ||
-        (input.production.state === "other" && !input.production.serves)
-        ? { kind: "review" }
-        : { kind: "place" };
+      return input.production?.onItsWay === true ||
+        input.production?.failed === true ||
+        input.production?.serves === true
+        ? { kind: "place" }
+        : { kind: "review" };
     case "waiting":
       return { kind: "waiting", press: standing.yours ? standing.press : undefined };
     case "failed":

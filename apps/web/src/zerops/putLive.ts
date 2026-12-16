@@ -4,14 +4,15 @@
  * (`productionSlotOf`), and where its presses go. Its sheet is asked for through `placeSheet.ts`.
  */
 import { useAtomValue } from "@effect/atom-react";
-import type { ProductionOffer } from "@t3tools/client-runtime/zerops";
+import type { GroupFlowProduction, ProductionOffer } from "@t3tools/client-runtime/zerops";
 
 import { useAccountOrgId } from "./accountData";
-import { placeLineAtom } from "./applicationFlow";
 import { useAccountOperationsOptional } from "./accountOperations";
 import { useOpenPutLive } from "./placeSheet";
 import { useProductionPlace } from "./projectFlows";
+import { useProjectRelease } from "./projectDoor";
 import {
+  productionReleaseOf,
   productionSlotOf,
   putLiveOf,
   type ProductionSlot,
@@ -32,6 +33,8 @@ export function usePutLiveStanding(groupId: string): PutLiveStanding {
 export function useProductionSlot(
   groupId: string,
   offer: ProductionOffer,
+  /** Production as the caller's flow of the application says it (`GroupFlow.production`). */
+  flowProduction: GroupFlowProduction,
 ): {
   readonly slot: ProductionSlot;
   readonly onOpen: () => void;
@@ -47,20 +50,18 @@ export function useProductionSlot(
   const openReview = useOpenReview();
   const operations = useAccountOperationsOptional();
   const orgId = useAccountOrgId();
-  // Production's release as its line says it, the one answer the menu and the app bar read too.
-  const chip = useAtomValue(placeLineAtom(groupId)).production;
+  // HQ's navigation of the release, which every surface reads, beside the flow the caller draws.
+  const release = useProjectRelease(groupId);
   return {
     slot: productionSlotOf({
       standing,
       offer,
       steps: production?.release?.steps,
-      production:
-        chip === undefined
-          ? undefined
-          : {
-              state: chip.state === "releasing" || chip.state === "failed" ? chip.state : "other",
-              serves: chip.version !== undefined,
-            },
+      production: productionReleaseOf({
+        production: flowProduction,
+        inFlight: release.inFlight,
+        failed: release.failed,
+      }),
     }),
     onOpen: () => openPutLive(groupId),
     onReview: (from) => openReview({ kind: "release", groupId }, { from }),

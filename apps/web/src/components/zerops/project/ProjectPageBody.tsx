@@ -315,7 +315,7 @@ function ProjectPlaces<T>({
 }) {
   const groupId = entry.group.groupId;
   const { environments } = facts;
-  const productionSlot = useProductionSlot(groupId, facts.productionOffer);
+  const productionSlot = useProductionSlot(groupId, facts.productionOffer, entry.flow.production);
   const openLiveElsewhere = useOpenLiveElsewhere();
   const { slots } = facts;
   const lineOf = (id: string) => lines.find((line) => line.projectId === id);

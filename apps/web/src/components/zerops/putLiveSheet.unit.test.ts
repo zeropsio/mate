@@ -1,7 +1,9 @@
 import { expect, it } from "vite-plus/test";
 
 import { stageSheet, stageSheetNow } from "../../zerops/addStage.logic.ts";
+import type { GroupFlowProduction, GroupFlowStop } from "@t3tools/client-runtime/zerops";
 import {
+  productionReleaseOf,
   productionSlotOf,
   putLiveOf,
   putLiveSheetOf,
@@ -172,4 +174,59 @@ it("MN547: The Stage sheet names the services and running copies the project's S
   };
   expect(stageSheetNow(model, idle).hold).toBeUndefined();
   expect(stageSheetNow(model, { ...idle, otherSetup: true }).hold).toBeDefined();
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts |     onItsWay: production.kind === "releasing" || input.inFlight != null, →     onItsWay: production.kind === "releasing",
+it("MN-SLOT-RELEASE-STATE: Production's row waits for the reader's review only until production's flow says a release is on its way, failed, or production serves one, whatever its services read meanwhile or HQ's Put it live still reads as; breaks: the project page says Waits for your review while the menu and the app bar say Releasing, flips between the two while a first release creates its services, or says it after a release failed or went live", () => {
+  const stop = (served: string | undefined) =>
+    ({ served: served === undefined ? undefined : { label: served } }) as unknown as GroupFlowStop;
+  const rows: ReadonlyArray<
+    readonly [
+      string,
+      GroupFlowProduction,
+      { readonly inFlight?: string; readonly failed?: string },
+      "review" | "place",
+    ]
+  > = [
+    [
+      "releasing",
+      { kind: "releasing", stop: stop(undefined), line: "", tag: "v0.1.0" },
+      {},
+      "place",
+    ],
+    // A first release's services being created: production reads unknown, HQ's release is in flight.
+    [
+      "releasing, services unknown",
+      { kind: "checking", stop: stop(undefined), line: "" },
+      { inFlight: "v0.1.0" },
+      "place",
+    ],
+    [
+      "failed with no version",
+      { kind: "empty", stop: stop(undefined), line: "" },
+      { failed: "v0.1.0" },
+      "place",
+    ],
+    [
+      "down with a version",
+      { kind: "deploy-failed", stop: stop("v0.1.0"), line: "", candidate: undefined },
+      {},
+      "place",
+    ],
+    ["unknown", { kind: "checking", stop: stop(undefined), line: "" }, {}, "review"],
+    ["serving", { kind: "live", stop: stop("v0.1.0"), line: "" }, {}, "place"],
+  ];
+  for (const [row, production, release, slot] of rows)
+    expect([
+      row,
+      productionSlotOf({
+        standing: { kind: "review" },
+        offer: "none",
+        production: productionReleaseOf({
+          production,
+          inFlight: release.inFlight ?? null,
+          failed: release.failed ?? null,
+        }),
+      }).kind,
+    ]).toEqual([row, slot]);
 });
