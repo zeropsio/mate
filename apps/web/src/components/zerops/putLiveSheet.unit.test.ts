@@ -200,16 +200,31 @@ it("MN-PUT-LIVE-UNOFFERED: A sheet that offers no Put it live says why: who can,
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |           return input.outside === true ? { kind: "offer", outside: true } : { kind: "offer" }; →           return { kind: "offer" };
-it("MN-PUT-LIVE-OUTSIDE: Beside a production outside Mate, Put it live is offered wherever HQ allows it: the row says production runs outside Mate and offers Put it live, and the sheet says it takes that production's place; breaks: a reader HQ allows to replace an outside production finds no door, or reads Not live yet about a production that runs", () => {
-  const slot = (outside: boolean) =>
+it("MN-PUT-LIVE-OUTSIDE: Beside a production outside Mate, Put it live is offered wherever HQ allows it: the row says production runs outside Mate and offers Put it live, and the sheet says it takes that production's place; where HQ refuses the reader or nothing is merged yet, the outside production's own line stands; breaks: a reader HQ allows to replace an outside production finds no door, or reads Not live yet about a production that runs", () => {
+  const slot = (offer: ProductionOffer, outside: boolean) =>
     productionSlotOf({
       standing: { kind: "none" },
-      offer: { kind: "offered" },
+      offer,
       outside,
       readerId: "dana",
       nameOf: () => undefined,
     });
-  expect([slot(true), slot(false)]).toEqual([{ kind: "offer", outside: true }, { kind: "offer" }]);
+  const reason = "Only the people who may merge this project's changes put it live.";
+  const offers: ReadonlyArray<ProductionOffer> = [
+    { kind: "offered" },
+    { kind: "refused", reason },
+    { kind: "nothing-yet", reason: "Nothing is merged to put live yet." },
+  ];
+  expect(offers.map((offer) => slot(offer, true))).toEqual([
+    { kind: "offer", outside: true },
+    { kind: "place" },
+    { kind: "place" },
+  ]);
+  expect(offers.map((offer) => slot(offer, false).kind)).toEqual([
+    "offer",
+    "who-can",
+    "nothing-yet",
+  ]);
   const sheet = (replacesOutside: boolean) =>
     putLiveSheetOf({
       standing: { kind: "none" },

@@ -148,8 +148,8 @@ export function putLiveMeter(
  * - `waiting` — it waits for its maker, whose press is Continue; anyone else reads whose it is;
  * - `again` — it stopped: *Put it live again*, where the reader may, opens the sheet at the step
  *   that stopped; else who can, where HQ refuses the reader, and the row opens the sheet;
- * - `place` — production's own line says the rest: live with its address, outside Mate, made with
- *   nothing deployed, or not read yet; no offer stands in it.
+ * - `place` — production's own line says the rest: live with its address, outside Mate (whatever
+ *   HQ refuses the reader), made with nothing deployed, or not read yet; no offer stands in it.
  */
 export type ProductionSlot =
   | { readonly kind: "offer"; readonly outside?: true }
@@ -301,10 +301,15 @@ export function productionSlotOf(input: {
       switch (input.offer.kind) {
         case "offered":
           return input.outside === true ? { kind: "offer", outside: true } : { kind: "offer" };
+        // Beside a production outside Mate, its own line stands: it runs, so never Not live yet.
         case "refused":
-          return { kind: "who-can", reason: input.offer.reason };
+          return input.outside === true
+            ? { kind: "place" }
+            : { kind: "who-can", reason: input.offer.reason };
         case "nothing-yet":
-          return { kind: "nothing-yet", reason: input.offer.reason };
+          return input.outside === true
+            ? { kind: "place" }
+            : { kind: "nothing-yet", reason: input.offer.reason };
         case "none":
           return { kind: "place" };
       }
