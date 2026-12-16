@@ -94,6 +94,11 @@ export interface ClaudeTurnState {
   responseId?: string | undefined;
   /** A synthetic turn its stream opened: its first assistant message is still to name it. */
   startMessagePending?: boolean;
+  /**
+   * A message was steered into this synthetic turn: it runs that message now, so a later send
+   * steers into it too, never closing it as stale.
+   */
+  messageTaken?: boolean;
 }
 
 export interface AssistantTextBlockState {

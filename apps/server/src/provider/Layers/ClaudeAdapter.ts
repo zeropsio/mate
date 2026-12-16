@@ -800,12 +800,18 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     // background agent responses between user prompts) are auto-closed
     // instead, so they don't block the user's next turn. One whose own call
     // waits on the person is not stale: Claude's loop is parked on that
-    // answer, so the message steers into it and the ask stays answerable.
+    // answer, so the message steers into it and the ask stays answerable
+    // (the CLI takes a message pushed then into that same turn). Once a
+    // message went in, the turn is that message's: later sends steer too.
+    const turnState = context.turnState;
     const steeringTurnState =
-      context.turnState &&
-      (context.turnState.synthetic !== true || awaitsPerson(context, context.turnState.turnId))
-        ? context.turnState
+      turnState &&
+      (turnState.synthetic !== true ||
+        turnState.messageTaken === true ||
+        awaitsPerson(context, turnState.turnId))
+        ? turnState
         : null;
+    if (steeringTurnState?.synthetic === true) steeringTurnState.messageTaken = true;
     if (context.turnState && steeringTurnState === null) {
       yield* completeTurn(context, "completed");
     }

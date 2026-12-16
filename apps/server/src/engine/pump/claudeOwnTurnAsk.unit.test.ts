@@ -44,9 +44,9 @@ const decodeClaudeSettings = Schema.decodeEffect(ClaudeSettings);
 /** Lets the adapter's fibers take what was pushed. */
 const settle = Effect.sleep("20 millis");
 
-// witness: apps/server/src/provider/Layers/ClaudeAdapter.ts | (context.turnState.synthetic !== true || awaitsPerson(context, context.turnState.turnId)) → context.turnState.synthetic !== true
+// witness: apps/server/src/provider/Layers/ClaudeAdapter.ts | if (steeringTurnState?.synthetic === true) steeringTurnState.messageTaken = true; → void steeringTurnState;
 it.live(
-  "PU-OWNASK: A message sent while Claude's own turn waits on the person's approval goes into that turn, and the approval stays open until it is answered; breaks: Claude asks to approve `git push` in its own turn, the send closes the turn, the card closes while Claude still waits on it, and the message sits silent until the watchdog",
+  "PU-OWNASK: A message sent while Claude's own turn waits on the person's approval goes into that turn, the approval stays open until it is answered, a message sent after the answer goes into the same turn, and the turn ends once; breaks: Claude asks to approve `git push` in its own turn, the person answers and sends a second message, the send closes the still running turn as stale, and the first message's run ends while Claude still works on it",
   () =>
     Effect.gen(function* () {
       const feed = sdkFeed();
@@ -118,6 +118,7 @@ it.live(
       // The same events through the bridge, with the engine's send of the message.
       const bridge = makeTranslator({ driver: "claudeAgent", threadId });
       const message = "r2" as TurnHandle;
+      const fed = events.length;
       const inputs: BridgeInput[] = [
         { kind: "start", session: SessionId.make("s1"), from: "fresh" },
         { kind: "started" },
@@ -138,6 +139,48 @@ it.live(
       const request = events.find((event) => event.type === "request.opened");
       yield* adapter.respondToRequest(threadId, request!.requestId as never, "accept");
       expect(yield* Effect.promise(() => approval)).toMatchObject({ behavior: "allow" });
+
+      // Claude pushes in the same turn; the person sends a second message meanwhile.
+      const again = yield* adapter.sendTurn({ threadId, input: "and tag it", attachments: [] });
+      yield* settle;
+      expect(again.turnId).toBe(own?.turnId);
+      expect(events.filter((event) => event.type === "turn.completed")).toEqual([]);
+      feed.push({
+        type: "result",
+        subtype: "success",
+        uuid: "res1",
+        session_id: "native-1",
+        is_error: false,
+        num_turns: 3,
+        result: "Pushed and tagged.",
+        duration_ms: 1,
+        duration_api_ms: 1,
+        total_cost_usd: 0,
+        usage: { input_tokens: 1, output_tokens: 1 },
+        modelUsage: {},
+        permission_denials: [],
+        origin: { kind: "task-notification" },
+      } as unknown as SDKMessage);
+      yield* settle;
+      expect(
+        events.filter((event) => event.type === "turn.completed").map((event) => event.turnId),
+      ).toEqual([own?.turnId]);
+
+      const second = "r3" as TurnHandle;
+      const after = [
+        { kind: "send", turn: second, mode: "steer" },
+        { kind: "sent", turn: second, nativeTurn: String(again.turnId) },
+        ...events.slice(fed).map((event) => ({ kind: "event" as const, event })),
+      ] satisfies BridgeInput[];
+      const toldAfter = after.flatMap((input) => bridge.step(input));
+      expect(toldAfter.find((signal) => signal.type === "send.accepted")).toMatchObject({
+        turn: second,
+        as: "steered",
+        into: opened?.type === "turn.opened" ? opened.turn : undefined,
+      });
+      expect([...told, ...toldAfter].filter((signal) => signal.type === "turn.ended")).toHaveLength(
+        1,
+      );
     }).pipe(
       Effect.scoped,
       Effect.provide(
