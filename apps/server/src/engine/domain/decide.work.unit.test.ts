@@ -524,6 +524,21 @@ it("ED-LIMITBESIDE: A usage limit that parks a turn filed beside a run's own (th
   }
 });
 
+// witness: apps/server/src/engine/domain/decide.signals.ts | if (signal.turn === undefined && run?.state === "sending") return; → if (signal.turn === undefined && run?.state === "sending" && signal.parks === true) return;
+it("ED-LIMITSENDING: A usage limit the driver reports between turns while a run's message is on its way ends no run: the message's own turn says whether the limit holds it; breaks: the person's message ends as limited before it ever reached the agent, and waits for a reset it never met", () => {
+  const { state, log } = play(
+    [
+      ...ownWhileSending(send("next")),
+      signal({ kind: "usage-limit", resetsAt: T0 + 3_600_000, parks: false }),
+      ...turnTwo,
+    ],
+    firstRunLeft(),
+  );
+  expect(state.runs[r(2)]).toMatchObject({ turn: T(2), end: { kind: "completed" } });
+  expect(log.filter((e) => e._tag === "RunEnded").map((e) => e.runId)).toEqual([r(1), r(2)]);
+  expect(Object.values(state.wakes).filter((wake) => wake.kind.startsWith("usage"))).toEqual([]);
+});
+
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (signal.betweenTurns !== true || runId === null || by.kind !== "mate") return; → if (runId === null || by.kind !== "mate") return;
 it("ED-FOLDED: Work that finished while a turn was open was folded into that turn and is due no turn of its own: the next turn the agent opens itself joins the run of the work that finished between turns; breaks: the agent's own turn on Bo's build is filed under Ana's run, whose checks the agent already reported", () => {
   const { state } = play(

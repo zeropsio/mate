@@ -543,6 +543,8 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
     }
     case "usage-limit": {
       const run = routed(b, signal.turn);
+      // A limit met between turns says nothing of a message still on its way: its turn says.
+      if (signal.turn === undefined && run?.state === "sending") return;
       if (run !== undefined && filedBeside(run, signal.turn)) {
         return limitBeside(b, signal.parks === true);
       }

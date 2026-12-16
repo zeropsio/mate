@@ -207,7 +207,7 @@ it("ED50: A person's message never reads queued once its run has ended: a failed
     settled(r(1), "provider.send", { kind: "failed", reason: "socket closed" }),
     recovered([effectId(r(1), "provider.send", 1)]),
     signal({ kind: "session-exited", reason: "exit 137" }),
-    signal({ kind: "usage-limit", resetsAt: T0 + 60_000 }),
+    signal({ kind: "usage-limit", turn: T(1), resetsAt: T0 + 60_000 }),
     turnEnded,
   ];
   for (const last of endings) {
