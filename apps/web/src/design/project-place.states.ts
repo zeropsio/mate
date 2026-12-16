@@ -26,6 +26,11 @@ export default {
       label: "p2-red Production: its deploy failed, the raw error under Details, its fixing verbs",
     },
     {
+      id: "teashop-place-no-key",
+      label:
+        "Tea shop Production: placed by a Put it live that stopped at its deploy key; Renew the key",
+    },
+    {
       id: "xyz-place-inside",
       label:
         "xyz Production: its app answers only inside, admin has no address; Open to the internet",

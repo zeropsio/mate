@@ -21,9 +21,10 @@ import { placeRowsWhen } from "./project-places.fixtures";
 /**
  * What slice 6b put on a place's page, as each state shows it: its next step, what runs now, its
  * releases with the way back, its failure with the verbs that fix it, a service the setup declares
- * and Zerops lacks, and a port that answers only inside.
+ * and Zerops lacks, a port that answers only inside, and a production placed with no deploy key
+ * (`stopVerdict`'s key gap), the reader's own to set up.
  */
-export type PlaceWorkKey = "releases" | "deploy-failed" | "stage-running" | "inside";
+export type PlaceWorkKey = "releases" | "deploy-failed" | "stage-running" | "inside" | "no-key";
 
 const SHA = (digit: string) => digit.repeat(40);
 const NOTHING = new Set<string>();
@@ -134,6 +135,26 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
         }
         size="inline"
       />
+    ),
+    next: null,
+    history: null,
+    routeOf: none,
+    routes: noRoutes,
+    services: null,
+  },
+  "no-key": {
+    verdict: (
+      <Failure
+        action={
+          <Button size="sm" variant="secondary">
+            Renew the key
+          </Button>
+        }
+        cause="It has no deploy key yet."
+        size="inline"
+      >
+        Renewing makes one for this project only.
+      </Failure>
     ),
     next: null,
     history: null,

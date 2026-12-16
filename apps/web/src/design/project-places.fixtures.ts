@@ -234,6 +234,17 @@ export const placeRowsFixtures = {
     }),
   ),
   p2empty: rows(NOT_LIVE, NO_STAGE),
+  // A sample project whose Put it live stopped at its deploy key after production was placed.
+  teashop: rows(
+    row({
+      id: "teashop-production",
+      kind: "production",
+      name: "Production",
+      state: { word: "Not released yet", tone: "neutral", moving: false },
+      page: "teashop-production",
+    }),
+    NO_STAGE,
+  ),
   noibit: rows(NOT_LIVE, NO_STAGE),
 } satisfies Readonly<Record<string, PlaceRowsRead>>;
 

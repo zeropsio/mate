@@ -155,6 +155,11 @@ export const placePageRecords = {
     ),
     vault: "4 values",
   },
+  "teashop-production": {
+    addresses: read([]),
+    services: services(core(70)),
+    vault: "No values yet",
+  },
   "p2red-production": {
     addresses: read([]),
     services: services(service("app", "Node.js 22", "runtime", usage(0, 0.02, 0.01), 22)),
