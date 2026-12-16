@@ -23,6 +23,7 @@ import { hqNavigation } from "../hqNavigation.ts";
 import { offersOfProject } from "../project/projectOffers.ts";
 import { projectPlacesOf } from "../project/places.ts";
 import { projectFlow } from "../projectFlow.ts";
+import { platformCapabilities } from "../platformCapabilities.ts";
 import { orgReadAccessRequests } from "../readAccess.ts";
 import { addressesOfPlace } from "./applicationPlaces.ts";
 import { applicationPlaceRead, unknownWords, type ProductionChip } from "./placeLine.ts";
@@ -160,20 +161,25 @@ const FRONT_DOOR_WORDS = {
   ask: (mate: string) => `Ask ${mate} to pick the front door`,
   /** Where the reader has no Mate in the project: who names it, as HQ's findings say it. */
   noMate: "A Mate of this project picks the front door",
+  /** Where the reader may not work in the place: who publishes its front door. */
+  publisher: (place: string) => `Only someone who can work in ${place} can publish it`,
   /** What the ask leaves in its Mate's composer. */
   prompt: (place: string, parts: ReadonlyArray<string>) =>
     `${place} answers at several parts (${parts.join(", ")}) and none is named the one people open. Ask me which part people open, then name it as the front door.`,
 } as const;
 
-/** The reader's own Mate in the project, the one a place's ask writes to (`PlaceRowsKey`). */
-export interface PlaceAsker {
-  readonly mateProjectId: string;
-  readonly name: string;
-}
+/**
+ * The reader's own Mate in the project, the one a place's ask writes to (`PlaceRowsKey`): still
+ * being read, none, or that Mate.
+ */
+export type PlaceAsker =
+  | { readonly kind: "reading" }
+  | { readonly kind: "none" }
+  | { readonly kind: "mate"; readonly mateProjectId: string; readonly name: string };
 
 /** An application's place rows, and the reader's own Mate there, which a row's ask writes to. */
 export interface PlaceRowsKey extends ApplicationFlowKey {
-  readonly asker?: PlaceAsker | undefined;
+  readonly asker: PlaceAsker;
 }
 
 const word = (text: string, tone: StateTone, moving = false): PlaceStateWord => ({
@@ -215,6 +221,8 @@ export interface PlaceRowFacts {
   readonly shut: boolean;
   /** Why none of its addresses is where people open it (`placePage`'s `unmarked`); none otherwise. */
   readonly unmarked?: UnmarkedDoor | undefined;
+  /** Whether the reader may work in it (`platformCapabilities`' `operate`); none while unread. */
+  readonly operates?: boolean | undefined;
 }
 
 export interface PlaceRowsFacts {
@@ -235,8 +243,8 @@ export interface PlaceRowsFacts {
   readonly asked: ReadonlySet<string>;
   /** HQ's offers on the application (`projectOffers`). */
   readonly offers: { readonly addStage: boolean };
-  /** The reader's own Mate in the project, which an ask writes to; none where they have none. */
-  readonly asker?: PlaceAsker | undefined;
+  /** The reader's own Mate in the project, which an ask writes to. */
+  readonly asker: PlaceAsker;
 }
 
 /** A place's state from its chip: one word per state, its tone, and its cause where one is said. */
@@ -303,7 +311,7 @@ function stateOf(
 function placeRow(
   facts: PlaceRowFacts,
   kind: "stage" | "production",
-  asker: PlaceAsker | undefined,
+  asker: PlaceAsker,
 ): PlaceRowRead {
   const production = kind === "production";
   const reading = facts.chip === undefined;
@@ -339,12 +347,20 @@ function placeRow(
     addresses: (open ?? []).slice(0, PLACE_ROW_ADDRESSES),
     addressCount: open?.length ?? 0,
     noAddress:
-      runs && open !== undefined && open.length === 0 && facts.chip?.git === undefined
+      runs &&
+      open !== undefined &&
+      open.length === 0 &&
+      facts.chip?.git === undefined &&
+      // An offered front door says so itself (`unmarkedDoor`): it is not reachable "yet".
+      facts.unmarked?.kind !== "off"
         ? facts.shut
           ? PLACE_ROW_WORDS.notReachable
           : PLACE_ROW_WORDS.noAddress
         : undefined,
-    unmarkedDoor: facts.chip?.git === undefined ? unmarkedSaid(facts.unmarked, asker) : undefined,
+    unmarkedDoor:
+      facts.chip?.git === undefined
+        ? unmarkedSaid(facts, environmentTitle(kind, facts.name), asker)
+        : undefined,
     git:
       facts.chip?.git === undefined
         ? undefined
@@ -352,7 +368,7 @@ function placeRow(
     page: facts.key,
     projectId: facts.projectId,
     action:
-      facts.unmarked?.kind === "unnamed" && asker !== undefined && facts.chip?.git === undefined
+      facts.unmarked?.kind === "unnamed" && asker.kind === "mate" && facts.chip?.git === undefined
         ? {
             kind: "askFrontDoor",
             label: FRONT_DOOR_WORDS.ask(asker.name),
@@ -372,24 +388,33 @@ function placeRow(
 /**
  * What a row says of a place that stands at no address people open: several parts answer (and,
  * where the reader has no Mate there to ask, who picks the front door); the front door is not
- * public here, which its Addresses page publishes; or the front door does not run here.
+ * public here, which its Addresses page publishes where the reader may work in it (and otherwise
+ * who publishes it); or the front door does not run here. Nothing while what decides between its
+ * words is still read, so a row never paints one and swaps to the other.
  */
 function unmarkedSaid(
-  unmarked: UnmarkedDoor | undefined,
-  asker: PlaceAsker | undefined,
+  { unmarked, operates }: PlaceRowFacts,
+  place: string,
+  asker: PlaceAsker,
 ): PlaceRowRead["unmarkedDoor"] {
   switch (unmarked?.kind) {
     case undefined:
       return undefined;
     case "unnamed": {
+      if (asker.kind === "reading") return undefined;
       const said = FRONT_DOOR_WORDS.unnamed(unmarked.parts);
       return {
-        said: asker === undefined ? `${said}. ${FRONT_DOOR_WORDS.noMate}` : said,
+        said: asker.kind === "none" ? `${said}. ${FRONT_DOOR_WORDS.noMate}` : said,
         publish: false,
       };
     }
-    case "off":
-      return { said: FRONT_DOOR_WORDS.off(unmarked.part), publish: true };
+    case "off": {
+      if (operates === undefined) return undefined;
+      const said = FRONT_DOOR_WORDS.off(unmarked.part);
+      return operates
+        ? { said, publish: true }
+        : { said: `${said}. ${FRONT_DOOR_WORDS.publisher(place)}`, publish: false };
+    }
     case "absent":
       return { said: FRONT_DOOR_WORDS.absent(unmarked.part), publish: false };
   }
@@ -557,6 +582,12 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
     const page = pageOf(stop);
     return page?.state === "ready" ? page.unmarked : undefined;
   };
+  // Whether the reader may publish a front door its place offers off; asked only of such a place.
+  const operatesIn = (projectId: string | undefined, unmarked: UnmarkedDoor | undefined) => {
+    if (projectId === undefined || unmarked?.kind !== "off") return undefined;
+    const may = read.derived(platformCapabilities, { orgId, projectId, viewer });
+    return may.projectAccessKnown ? may.operate : undefined;
+  };
   // The same answer its page lists: addresses it has, none of them open.
   const shutOf = (stop: GroupFlowStop): boolean => {
     const page = pageOf(stop);
@@ -608,6 +639,7 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
       open: openOf(stop),
       shut: shutOf(stop),
       unmarked: unmarkedOf(stop),
+      operates: operatesIn(projectOf(stop.id), unmarkedOf(stop)),
     };
   };
   const production = flow.production;

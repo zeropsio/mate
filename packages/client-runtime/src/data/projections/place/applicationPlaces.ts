@@ -175,7 +175,10 @@ export function publicAddresses(
   services: ReadonlyArray<ServiceValue>,
   routings: ReadonlyArray<PublicRoutingValue>,
   frontDoor: string | undefined,
-): ReadonlyArray<PublicAddress> {
+): {
+  readonly addresses: ReadonlyArray<PublicAddress>;
+  readonly unmarked: UnmarkedDoor | undefined;
+} {
   const byUrl = new Map<string, Omit<PublicAddress, "open">>();
   const byId = new Map(services.filter(reachable).map((service) => [service.id, service] as const));
   const ips = placeIps(project);
@@ -232,44 +235,57 @@ export function publicAddresses(
         answers: serviceAnswers(service),
       });
   }
-  const held = [...byUrl.values()];
-  // A front door this place runs no address of (a part only another place has, or one renamed or
-  // removed) is none here: the place stands at no part by name.
-  const door = held.some(({ service }) => service === frontDoor) ? frontDoor : undefined;
-  const sorted = held
+  const sorted = [...byUrl.values()]
     .sort(
       (left, right) =>
         Number(left.state === "off") - Number(right.state === "off") ||
-        byDoorThenOwnThenServiceThenPort(door)(left, right),
+        byDoorThenOwnThenServiceThenPort(frontDoor)(left, right),
     )
     .map((address) => ({ ...address, open: isOpen(address) }));
-  const opened = frontDoorAt(sorted, door);
-  return sorted.map((address) => (address === opened ? { ...address, frontDoor: true } : address));
+  const { opened, unmarked } = frontDoorAt(sorted, frontDoor);
+  return {
+    addresses: sorted.map((address) =>
+      address === opened ? { ...address, frontDoor: true } : address,
+    ),
+    unmarked,
+  };
 }
 
 /**
- * The address people open at a place: the front door's where the place runs it, or, where it runs
- * none, its one part's where a single service holds a live or pending address; none where several
- * do, since no name says which people open. Of that part, its first open address, else its first
- * live or pending one in the place's order: a part not up yet is still where the place opens. An
+ * The address people open at a place, or why it has none (`UnmarkedDoor`). The front door's where
+ * the place runs it: a front door it runs no address of (a part only another place has, or one
+ * renamed or removed) is none here, and the place stands at no part by name. Where it runs none,
+ * its one part's where a single service holds a live or pending address; none where several do,
+ * since no name says which people open. Of that part, its first open address, else its first live
+ * or pending one in the place's order: a part not up yet is still where the place opens. An
  * address offered `off` is never one: nothing answers at its host until a person publishes it.
  */
-function frontDoorAt(
-  addresses: ReadonlyArray<PublicAddress>,
-  door: string | undefined,
-): PublicAddress | undefined {
+export function frontDoorAt<Address extends Pick<PublicAddress, "service" | "state" | "open">>(
+  addresses: ReadonlyArray<Address>,
+  frontDoor: string | undefined,
+): { readonly opened?: Address; readonly unmarked?: UnmarkedDoor } {
+  const door = addresses.some(({ service }) => service === frontDoor) ? frontDoor : undefined;
   const reached = addresses.filter(({ state }) => state !== "off");
+  const parts = [...new Set(reached.map(({ service }) => service))];
   const part =
     door !== undefined
       ? reached.filter(({ service }) => service === door)
-      : new Set(reached.map(({ serviceId }) => serviceId)).size === 1
+      : parts.length === 1
         ? reached
         : [];
-  return (
+  const opened =
     part.find(({ open }) => open) ??
     part.find(({ state }) => state === "live") ??
-    part.find(({ state }) => state === "pending")
-  );
+    part.find(({ state }) => state === "pending");
+  if (opened !== undefined) return { opened };
+  // The front door runs here only at addresses offered off.
+  if (door !== undefined) return { unmarked: { kind: "off", part: door } };
+  if (parts.length === 0) return {};
+  // Several parts answer: the front door named runs elsewhere, or none is named.
+  return {
+    unmarked:
+      frontDoor !== undefined ? { kind: "absent", part: frontDoor } : { kind: "unnamed", parts },
+  };
 }
 
 /**
@@ -440,7 +456,7 @@ export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceA
   const live = services.services.filter(reachable);
   const runtimes = live.filter(isRuntimeService);
   const frontDoor = read.derived(placeFrontDoor, key);
-  const addresses = publicAddresses(
+  const { addresses, unmarked } = publicAddresses(
     row,
     services.services,
     routings.rows.map(({ value }) => value),
@@ -466,7 +482,7 @@ export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceA
     readsProject,
     nothingDeployed:
       runtimes.length > 0 && runtimes.every((service) => service.activeAppVersion === null),
-    unmarked: unmarkedDoor(addresses, frontDoor),
+    unmarked,
   };
 }
 
@@ -481,27 +497,6 @@ export function placeRoutingsDemand(
   return projectRoutings(read, key).readsProject
     ? [{ family: "publicRouting", listing: PROJECT_ROUTINGS_LISTING, ownerId: key.projectId }]
     : [];
-}
-
-/**
- * Why `frontDoorAt` marked none of a place's addresses (`UnmarkedDoor`), by the same rule: none
- * where it marked one; the front door off where the place holds only its offered address; absent
- * where the place holds none of it and other parts answer; unnamed where no front door is named
- * and several parts answer. Where nothing answers and no front door is offered here, nothing.
- */
-export function unmarkedDoor(
-  addresses: ReadonlyArray<Pick<PublicAddress, "service" | "state" | "frontDoor">>,
-  frontDoor: string | undefined,
-): UnmarkedDoor | undefined {
-  if (addresses.some((address) => address.frontDoor === true)) return undefined;
-  const parts = [
-    ...new Set(addresses.filter(({ state }) => state !== "off").map(({ service }) => service)),
-  ];
-  if (frontDoor !== undefined && addresses.some(({ service }) => service === frontDoor))
-    return { kind: "off", part: frontDoor };
-  if (parts.length === 0) return undefined;
-  if (frontDoor !== undefined) return { kind: "absent", part: frontDoor };
-  return parts.length > 1 ? { kind: "unnamed", parts } : undefined;
 }
 
 /**

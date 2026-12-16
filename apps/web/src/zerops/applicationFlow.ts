@@ -152,8 +152,7 @@ export const placeLineAtom = applicationAtom(placeLine, UNREAD_PLACE_LINE, "plac
 const UNREAD_PLACE_ROWS: PlaceRowsRead = { read: "reading", rows: [], failed: false };
 
 /** The family's id of one application's rows for one reader's Mate: both, in one string. */
-const placeRowsId = (appId: string, asker: PlaceAsker | undefined) =>
-  JSON.stringify([appId, asker?.mateProjectId ?? null, asker?.name ?? null]);
+const placeRowsId = (appId: string, asker: PlaceAsker) => JSON.stringify([appId, asker]);
 
 const placeRowsFamily = keyedApplicationAtom(
   placeRows,
@@ -161,14 +160,8 @@ const placeRowsFamily = keyedApplicationAtom(
   "place-rows",
   true,
   (id) => {
-    const [appId, mateProjectId, name] = JSON.parse(id) as [string, string | null, string | null];
-    return {
-      appId,
-      key: (base): PlaceRowsKey =>
-        mateProjectId === null || name === null
-          ? base
-          : { ...base, asker: { mateProjectId, name } },
-    };
+    const [appId, asker] = JSON.parse(id) as [string, PlaceAsker];
+    return { appId, key: (base): PlaceRowsKey => ({ ...base, asker }) };
   },
 );
 
@@ -177,7 +170,7 @@ const placeRowsFamily = keyedApplicationAtom(
  * account shows, with the ask a place's row offers written to `asker`, the reader's own Mate in
  * the project (`useFrontDoorAsk`): what its stops name to read is held while a surface draws them.
  */
-export const placeRowsAtom = (appId: string, asker?: PlaceAsker) =>
+export const placeRowsAtom = (appId: string, asker: PlaceAsker) =>
   placeRowsFamily(placeRowsId(appId, asker));
 
 /** One application's place lines as the menu draws them, its reads held by the menu's. */

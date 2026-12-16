@@ -133,3 +133,13 @@ export function useFixMates(
       : options.filter((option) => personFacts[option.mateProjectId]?.entry === "operates");
   }, [candidates, groupId, mine, only, personFacts, projectId, shells, signIns, visits]);
 }
+
+/**
+ * Whether `useFixMates` answers for good: the listing of the person's Mates and which of them are
+ * theirs are both read, so none offered means they have none, not none read yet.
+ */
+export function useFixMatesSettled(): boolean {
+  const { listing } = useZeropsCandidates();
+  const mine = useMineMates();
+  return heldCandidates(listing).complete && mine !== undefined;
+}

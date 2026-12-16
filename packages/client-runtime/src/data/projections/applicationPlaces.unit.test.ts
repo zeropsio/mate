@@ -805,7 +805,7 @@ it("PJ-NODOOR: Where the application names no front door, no part's name decides
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | const door = held.some(({ service }) => service === frontDoor) ? frontDoor : undefined; → const door = frontDoor;
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | const door = addresses.some(({ service }) => service === frontDoor) ? frontDoor : undefined; → const door = frontDoor;
 it("PJ-DOORAWAY: A front door a place runs no address of, a part only Stage runs or one renamed or removed, is none there: the place opens at its one part, while Stage, which runs the front door, opens at the front door's; breaks: Production opens nowhere because its front door is a part it does not run", () => {
   const inputs = shop({
     frontDoor: "mail",
@@ -820,7 +820,7 @@ it("PJ-DOORAWAY: A front door a place runs no address of, a part only Stage runs
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | : new Set(reached.map(({ serviceId }) => serviceId)).size === 1 → : new Set(reached.map(({ serviceId }) => serviceId)).size >= 1
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | : parts.length === 1 → : parts.length >= 1
 it("PJ-DOORMARK: One address at most is marked as where people open a place: the front door's, open or not yet while another part already answers; its one part's where the application names no front door; none where several parts hold addresses and none is named; breaks: the release's Live step names whichever part opened first, or names nothing for a one-part app", () => {
   const apiServes = {
     r1: serving("shop-prod", "shop-prod-api", 3000, "api-5a1-3000.prg1.zerops.app", false),
