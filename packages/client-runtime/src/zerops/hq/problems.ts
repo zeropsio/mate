@@ -27,6 +27,8 @@ export function problemPresentation(problem: HqProblem) {
       evidence === undefined
         ? undefined
         : Object.entries(evidence)
+            // The settings a write could not make are said in the finding's words, never as data.
+            .filter(([key]) => key !== "settings")
             .map(
               ([key, value]) =>
                 `${key}: ${typeof value === "string" ? value : JSON.stringify(value)}`,
@@ -73,20 +75,24 @@ const unwrittenSettings = (problem: HqProblem) => {
  * A settings write HQ could not make, in a sentence per service that names each setting and the value
  * the release carries, so a person whose next release never comes knows what to set.
  */
-const settingsUnwritten = (service: string, problem: HqProblem): string => {
-  const byService = unwrittenSettings(problem);
-  if (byService.size === 0) return `This release couldn't change ${service}'s settings.`;
-  return [...byService]
+const settingsUnwritten = (problem: HqProblem): string =>
+  [...unwrittenSettings(problem)]
     .map(([each, changes]) => `This release couldn't change ${settingsSetSaid(each, changes)}.`)
     .join(" ");
-};
 
-/** What a person does about settings a release could not write: they were never changed. */
+/**
+ * What a person does about settings a release could not write: they were never changed. Where HQ could
+ * not use its access to Production, an administrator restores it first.
+ */
 const settingsAgain = (problem: HqProblem): string => {
   const byService = unwrittenSettings(problem);
   const it = oneOrMany([...byService.values()].flat().length, "it", "them");
   const where = byService.size > 1 ? listWords([...byService.keys()]) : "the service";
-  return `The next release tries again; to have ${it} now, set ${it} on ${where} in the Platform.`;
+  const access =
+    problem.next.actor === "administrator"
+      ? "An administrator has to restore HQ's access to Production first. "
+      : "";
+  return `${access}The next release tries again; to have ${it} now, set ${it} on ${where} in the Platform.`;
 };
 
 const AGAIN = "Review the release again.";
@@ -153,7 +159,7 @@ const PROBLEM_WORDS: Readonly<Record<string, PersonWords>> = {
     next: AGAIN,
   },
   service_settings_unverified: {
-    what: (s, _tier, problem) => settingsUnwritten(s, problem),
+    what: (_service, _tier, problem) => settingsUnwritten(problem),
     next: settingsAgain,
   },
 };

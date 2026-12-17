@@ -3,7 +3,7 @@ import * as NodeFS from "node:fs";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 import { recordedValue } from "../data/__fixtures__/recorded.ts";
-import { problemSaid } from "./hq/problems.ts";
+import { problemPresentation, problemSaid } from "./hq/problems.ts";
 import { knownRefusalWords } from "./hq/refusals.ts";
 import unworded from "./refusalWords.unworded.json" with { type: "json" };
 
@@ -158,4 +158,32 @@ it("ZV-SETTINGS-UNWRITTEN: A settings write HQ could not make reads as one sente
     "This release couldn't change cache's eviction policy to noeviction. This release couldn't change api's maximum containers to 3.",
     "The next release tries again; to have them now, set them on cache and api in the Platform.",
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/hq/problems.ts |     problem.next.actor === "administrator" →     problem.next.actor === "nobody"
+it("ZV-SETTINGS-ACCESS: A settings write HQ could not make because it could not use its access to Production says an administrator restores that access first, and its details never show the settings as data; breaks: the person is told to wait for a release that fails the same way, or reads raw JSON", () => {
+  const settings = [
+    { service: "cache", field: "profileOverrides.maxmemory-policy", to: "noeviction" },
+  ];
+  const said = problemSaid({
+    code: "service_settings_unverified",
+    what: "HQ's sentence.",
+    where: { appId: "a-1" },
+    rule: { source: "hq" as const, code: "service_settings_unverified" },
+    next: { actor: "administrator", action: "HQ's step." },
+    evidence: { settings },
+  });
+  expect(said.next).toBe(
+    "An administrator has to restore HQ's access to Production first. The next release tries again; to have it now, set it on the service in the Platform.",
+  );
+  expect(
+    problemPresentation({
+      code: "service_settings_unverified",
+      what: "HQ's sentence.",
+      where: { appId: "a-1" },
+      rule: { source: "hq" as const, code: "service_settings_unverified" },
+      next: { actor: "administrator", action: "HQ's step." },
+      evidence: { settings },
+    }).evidence,
+  ).toBe("");
 });
