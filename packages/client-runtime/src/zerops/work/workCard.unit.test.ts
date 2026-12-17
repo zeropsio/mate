@@ -2198,3 +2198,21 @@ it("WSA-BEHIND-MAIN-CARD: A change behind main holds its card with Update and me
   expect(hold?.press).toEqual({ act: "update-merge", label: "Update and merge", look: "primary" });
   expect(hold?.also).toEqual({ act: "update-preview", label: "Update Preview", look: "secondary" });
 });
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | ...(change.live === undefined ? {} : { live: change.live }), → ...(change.live === undefined ? { live: null } : { live: change.live }),
+it("WSA-LIVE-UNTAGGED: Work HQ calls live whose release HQ does not name stands live and folds to Merged #N · Live, its card saying its users have it; breaks: live work without a tag draws the ended card", () => {
+  const process = workMoment(
+    { mate: lark, owner: dana },
+    {
+      number: 23,
+      step: hq("live", "live"),
+      mergedAt: "2026-12-06T13:00:00Z",
+      check: [],
+      merger: { kind: "person", person: dana },
+    },
+  );
+  expect(process?.at).toBe("live");
+  if (process === null) throw new Error("no moment");
+  const card = changeCard(process, reader(dana), { number: 23, app: "web", production: true });
+  expect([card.line?.said, card.line?.version]).toEqual(["Your users have it.", undefined]);
+});

@@ -532,7 +532,7 @@ function useChangeCardFacts(
   // And what the release it went live in created or changed there, for a setup change alone: a
   // code change creates and changes nothing there (`changeEffectParts`).
   const process = change.work.process;
-  const liveTag = process?.at === "live" && process.setup === true ? process.live.tag : undefined;
+  const liveTag = process?.at === "live" && process.setup === true ? process.live?.tag : undefined;
   const effectsKey = useMemo(
     () =>
       orgId === null || liveTag === undefined ? null : { orgId, appId: link.appId, tag: liveTag },
