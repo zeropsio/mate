@@ -1,6 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { shownHqNavigationAtom } from "@t3tools/client-runtime/data";
-import { draftSettingRows } from "@t3tools/client-runtime/zerops/draftSettings";
+import { shownHqAppChangesAtom, shownHqNavigationAtom } from "@t3tools/client-runtime/data";
+import {
+  draftSettingRows,
+  followMainAsk,
+  type FollowMainAsk,
+} from "@t3tools/client-runtime/zerops/draftSettings";
 import type {
   HqDropDeletesBranch,
   HqNewWorkStart,
@@ -30,7 +34,13 @@ export interface AppDraftSettingControls {
   readonly setNewWorkStart: (value: HqNewWorkStartValue) => void;
   readonly setDropDeletesBranch: (value: boolean) => void;
   readonly setPreviewsFollowMain: (value: boolean) => void;
+  /** Asked once Previews follow main, while accepted changes stand Behind main: update them now or leave them for main's next move. */
+  readonly followAsk?: FollowMainAsk | undefined;
+  readonly updateBehind: () => void;
+  readonly leaveBehind: () => void;
 }
+
+const NO_APP_CHANGES: ReadonlyArray<never> = [];
 
 /** Each write's answer is visible until HQ sends the next value of that setting. */
 export function useAppDraftSettings(
@@ -41,10 +51,16 @@ export function useAppDraftSettings(
 ) {
   const orgId = useAtomValue(shownHqNavigationAtom, (read) => read.orgId);
   const operations = useAccountOperationsOptional();
+  const appChanges = useAtomValue(
+    shownHqAppChangesAtom,
+    (changes) => changes[appId] ?? NO_APP_CHANGES,
+  );
+  const [followAsk, setFollowAsk] = useState<FollowMainAsk | undefined>();
   const inFlight = useRef(false);
   const [saving, setSaving] = useState<{
     readonly setting: Setting;
     readonly sinceMs: number;
+    readonly word?: string;
   } | null>(null);
   const nowMs = useSecondsNowMs(saving !== null);
   const [refusal, setRefusal] = useState<AppDraftSettingControls["refusal"]>();
@@ -66,7 +82,7 @@ export function useAppDraftSettings(
       : actView(
           {
             label: "",
-            working: SETTING_SAVING,
+            working: saving.word ?? SETTING_SAVING,
             waitsOn: "HQ",
             unconfirmed: "",
             failed: () => "",
@@ -75,10 +91,10 @@ export function useAppDraftSettings(
           nowMs,
         );
 
-  const save = async (setting: Setting, send: () => Promise<void>) => {
+  const save = async (setting: Setting, send: () => Promise<void>, word?: string) => {
     if (blocked || inFlight.current) return;
     inFlight.current = true;
-    setSaving({ setting, sinceMs: Date.now() });
+    setSaving({ setting, sinceMs: Date.now(), ...(word === undefined ? {} : { word }) });
     setRefusal(undefined);
     try {
       await send();
@@ -138,7 +154,36 @@ export function useAppDraftSettings(
           },
         );
         setPreviews({ over: heldPreviews, now: previewsFollowMain });
+        if (previewsFollowMain.value) setFollowAsk(followMainAsk(appChanges));
       });
+    },
+    followAsk,
+    leaveBehind: () => setFollowAsk(undefined),
+    updateBehind: () => {
+      const ask = followAsk;
+      setFollowAsk(undefined);
+      if (ask === undefined || orgId === null || operations === null) return;
+      void save(
+        "previews",
+        async () => {
+          const refused: string[] = [];
+          for (const { number, expectedVersion } of ask.behind) {
+            try {
+              await operations.run(
+                { kind: "rebuild-version", orgId, link: { appId, number }, expectedVersion },
+                {
+                  orgId,
+                  unobserved: `HQ did not confirm the update of #${number}'s Preview. Check it when HQ returns.`,
+                },
+              );
+            } catch (cause) {
+              refused.push(`#${number}: ${failureWords(cause, "HQ did not update its Preview.")}`);
+            }
+          }
+          if (refused.length > 0) throw new Error(refused.join(" "));
+        },
+        ask.working,
+      );
     },
   };
   return { rows, controls };

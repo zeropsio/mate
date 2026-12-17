@@ -1,5 +1,6 @@
 import { useId } from "react";
 
+import { ConfirmDialog } from "~/components/ConfirmDialog";
 import { Failure } from "~/components/ui/failure";
 import { RadioGroup, RadioRow } from "~/components/ui/radio-group";
 import { Spinner } from "~/components/ui/spinner";
@@ -39,6 +40,18 @@ export function ProjectDraftSettings({ drafts }: { readonly drafts: Drafts }) {
             />
           </label>
           <SettingLine controls={controls} setting="previews" />
+          <ConfirmDialog
+            cancel={controls.followAsk?.cancel}
+            confirm={controls.followAsk?.confirm ?? "Update all"}
+            description={controls.followAsk?.description}
+            onConfirm={controls.updateBehind}
+            onOpenChange={(open) => {
+              if (!open) controls.leaveBehind();
+            }}
+            open={controls.followAsk !== undefined}
+            title={controls.followAsk?.title}
+            tone="primary"
+          />
         </section>
       )}
       {dropBranch === undefined ? null : (

@@ -12,7 +12,12 @@
 import type { MergersPeople } from "@t3tools/client-runtime/data";
 import type { ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
 import { draftSettingLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftSettings";
-import { draftSettingRows } from "@t3tools/client-runtime/zerops/draftSettings";
+import {
+  draftSettingRows,
+  followMainAsk,
+  type FollowMainAsk,
+} from "@t3tools/client-runtime/zerops/draftSettings";
+import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqApplicationModes } from "@t3tools/shared/hqModes";
 import { useState, type ReactNode } from "react";
 
@@ -103,7 +108,15 @@ interface MergingState {
     readonly setting: "new-work-start" | "drop-branch" | "previews";
     readonly words: string;
   };
+  /** Previews just turned on to follow main, asking about the accepted changes Behind main. */
+  readonly followAsk?: FollowMainAsk | undefined;
 }
+
+const behindMain = (number: number) => ({
+  number,
+  ...standingLiterals.mainMovedMerger,
+  acceptedVersion: { number: 1 },
+});
 
 const MERGING_STATES = {
   everyone: {
@@ -188,6 +201,27 @@ const MODE_STATES = {
     editable: true,
     modes: draftSettingLiterals.following,
   },
+  "G-follow-ask": {
+    title: "Previews turned on to follow main, three accepted changes behind it",
+    current: null,
+    editable: true,
+    modes: draftSettingLiterals.following,
+    followAsk: followMainAsk([behindMain(14), behindMain(9), behindMain(6)]),
+  },
+  "G-follow-ask-one": {
+    title: "Previews turned on to follow main, one accepted change behind it",
+    current: null,
+    editable: true,
+    modes: draftSettingLiterals.following,
+    followAsk: followMainAsk([behindMain(14)]),
+  },
+  "G-follow-updating": {
+    title: "Update all pressed: the Previews behind main being updated",
+    current: null,
+    editable: true,
+    modes: draftSettingLiterals.following,
+    modeWorking: { setting: "previews", word: "Updating 3 Previews…", cue: true },
+  },
   "G-saving": {
     title: "A draft setting saving, past a second",
     current: null,
@@ -263,6 +297,9 @@ function MergingBody({ state }: { readonly state: MergingState }) {
             setNewWorkStart: nothing,
             setDropDeletesBranch: nothing,
             setPreviewsFollowMain: nothing,
+            followAsk: state.followAsk,
+            updateBehind: nothing,
+            leaveBehind: nothing,
           },
         }}
       />

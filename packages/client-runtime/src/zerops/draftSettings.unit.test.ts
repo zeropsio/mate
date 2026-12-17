@@ -1,7 +1,8 @@
 import { expect, it } from "vite-plus/test";
 
 import { draftSettingLiterals, newWorkStartLiteral } from "./__fixtures__/draftSettings.ts";
-import { draftSettingRows } from "./draftSettings.ts";
+import { draftSettingRows, followMainAsk } from "./draftSettings.ts";
+import { standingLiterals } from "./standingLiterals.ts";
 
 // witness: packages/client-runtime/src/zerops/draftSettings.ts | newWorkStart: newWorkStart?.value, → newWorkStart: newWorkStart?.value ?? "ask",
 it("ZV314: The new work setting shows the value HQ holds and stays absent until HQ supplies one; breaks: the page offers a setting an older HQ cannot save", () => {
@@ -47,4 +48,51 @@ it("ZV-PREVIEWS-FOLLOW: Keep Previews on today's main is off unless HQ holds it 
     draftSettingRows(undefined, undefined, limited.previewsFollowMain)?.previews?.offered,
   ).toBe(false);
   expect(draftSettingRows(newWorkStartLiteral, undefined)?.previews).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/draftSettings.ts |     copyStanding(change).behind !== undefined && →     true &&
+it("ZV-FOLLOW-MAIN-ASK: Turning Previews on today's main asks only about the accepted changes Behind main this reader may update, each at its accepted version; breaks: the dialog offers to rebuild changes that are not behind, or turns on silently while some are", () => {
+  const { mainMoved, mainMovedMerger, mergeableSoleMerger, rebuilding } = standingLiterals;
+  const behind = (
+    number: number,
+    version: number,
+    literal: typeof mainMoved | typeof mainMovedMerger,
+  ) => ({
+    number,
+    ...literal,
+    acceptedVersion: { number: version },
+  });
+  expect(
+    followMainAsk([
+      { number: 3, ...mergeableSoleMerger, acceptedVersion: { number: 1 } },
+      { number: 4, ...rebuilding, acceptedVersion: { number: 2 } },
+      {
+        number: 5,
+        ...mergeableSoleMerger,
+        may: ["review", "rebuild"],
+        acceptedVersion: { number: 1 },
+      },
+    ]),
+  ).toBeUndefined();
+  expect(followMainAsk([])).toBeUndefined();
+  const one = followMainAsk([behind(14, 2, mainMoved)]);
+  expect(one?.behind).toEqual([{ number: 14, expectedVersion: 2 }]);
+  expect(one?.title).toBe("1 accepted change is behind main. Update its Preview now?");
+  const two = followMainAsk([
+    behind(14, 2, mainMoved),
+    { number: 3, ...mergeableSoleMerger, acceptedVersion: { number: 1 } },
+    behind(9, 1, mainMovedMerger),
+    { number: 8, ...mainMoved, may: ["review"], acceptedVersion: { number: 1 } },
+  ]);
+  expect(two?.behind).toEqual([
+    { number: 14, expectedVersion: 2 },
+    { number: 9, expectedVersion: 1 },
+  ]);
+  expect(two?.title).toBe("2 accepted changes are behind main. Update their Previews now?");
+  expect([two?.confirm, two?.cancel, two?.working]).toEqual([
+    "Update all",
+    "Not now",
+    "Updating 2 Previews…",
+  ]);
+  expect(one?.working).toBe("Updating the Preview…");
 });
