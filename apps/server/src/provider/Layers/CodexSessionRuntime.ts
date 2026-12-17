@@ -244,7 +244,7 @@ export interface CodexSessionRuntimeShape {
       readonly completed: Effect.Effect<void, Error>;
       readonly settled: Effect.Effect<void>;
     },
-    CodexSessionRuntimeError
+    CodexSessionRuntimeError | ProviderMcpError
   >;
   /** Drops a server's OAuth sign-in: `codex mcp logout`, with this session's binary and home. */
   readonly logoutMcpServer?: (name: string) => Effect.Effect<void, ProviderMcpError>;

@@ -583,7 +583,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/provider/Layers/codexMcpLogins.ts | if (found !== undefined) return answer(found); → if (found === null) return answer(found);
+// witness: apps/server/src/provider/Layers/codexMcpLogins.ts | if (found !== undefined) return answer(params.name, found); → if (found === null) return answer(params.name, found);
 it.effect(
   "PA-LOGINJOIN: A second Codex MCP sign-in press while that server's login is pending starts no second login and hears the first one's address and ending; breaks: the earlier login's timeout ends the newer one as failed",
   () =>
@@ -618,6 +618,28 @@ it.effect(
           [loginAnswer(1).result.authorizationUrl, loginAnswer(1).result.authorizationUrl],
           ["Failure", "Failure"],
         ]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/provider/Layers/codexMcpLogins.ts | (exit._tag === "Failure" ? drop(params.name, login) : Effect.void).pipe( → (Effect.void).pipe(
+it.effect(
+  "PA-LOGINHUNG: A Codex MCP login whose request Codex never answers fails its press after 15 seconds, and the next press starts a fresh login; breaks: one hung login leaves every later Sign in for that server failing for the session's life",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { logins, read, settle } = yield* codexLoginsOverMemory;
+        const hung = yield* Effect.forkChild(logins.login(loginParams));
+        yield* settle;
+        yield* TestClock.adjust("15 seconds");
+        yield* settle;
+        const firstEnded = hung.pollUnsafe()?._tag;
+        yield* Effect.forkChild(logins.login(loginParams));
+        yield* settle;
+        const requests = (yield* read).filter(
+          (message) => message.method === "mcpServer/oauth/login",
+        );
+        expect([firstEnded, requests.length]).toEqual(["Failure", 2]);
       }),
     ),
 );

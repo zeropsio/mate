@@ -1,14 +1,25 @@
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import type * as CodexClient from "effect-codex-app-server/client";
 import type * as CodexErrors from "effect-codex-app-server/errors";
 
+import { ProviderMcpError } from "../../spi/mcpControl.ts";
+
 /** A login to one server under way in a Codex session: its address, then how it ended. */
 interface CodexMcpLogin {
-  readonly started: Deferred.Deferred<string, CodexErrors.CodexAppServerError>;
+  readonly started: Deferred.Deferred<string, CodexErrors.CodexAppServerError | ProviderMcpError>;
   readonly ended: Deferred.Deferred<void, Error>;
 }
+
+/**
+ * How long Codex may take to answer a login request: a press's own limit (`LIVE_CALL_TIMEOUT` in
+ * spi/mcpLive.ts). Codex bounds only the wait for the browser, not the setup before it
+ * (rust-v0.177.1 rmcp-client/src/perform_oauth_login.rs 236–283) nor the token exchange after it
+ * (826–853), so a login that hangs there is dropped here, at this bound or at the finish's.
+ */
+const LOGIN_START_TIMEOUT_SECONDS = 15;
 
 /**
  * A Codex session's MCP sign-ins, at most one login per server at a time. The app-server's
@@ -20,7 +31,8 @@ interface CodexMcpLogin {
  * would let the first one's ending answer the second.
  *
  * A login's request runs in `scope`, past a press that stops waiting: the login it starts is
- * still known by its address when the next press comes.
+ * still known by its address when the next press comes. A login whose request or finish ran out
+ * of time is dropped, so the next press starts a fresh one.
  */
 export const makeCodexMcpLogins = Effect.fn("makeCodexMcpLogins")(function* (
   client: CodexClient.CodexAppServerClient["Service"],
@@ -37,10 +49,15 @@ export const makeCodexMcpLogins = Effect.fn("makeCodexMcpLogins")(function* (
         : Deferred.fail(login.ended, new Error(payload.error ?? "the sign-in did not finish"));
     }).pipe(Effect.asVoid),
   );
-  const answer = (login: CodexMcpLogin) =>
+  const drop = (name: string, login: CodexMcpLogin) =>
+    Effect.sync(() => {
+      if (pending.get(name) === login) pending.delete(name);
+    });
+  const answer = (name: string, login: CodexMcpLogin) =>
     Effect.map(Deferred.await(login.started), (authorizationUrl) => ({
       authorizationUrl,
-      completed: Deferred.await(login.ended),
+      // A finish that gave up on the ending leaves the login to Codex: the next press starts anew.
+      completed: Deferred.await(login.ended).pipe(Effect.onInterrupt(() => drop(name, login))),
     }));
   return {
     /** `mcpServer/oauth/login` for `params.name`, or the login to it already under way. */
@@ -51,7 +68,7 @@ export const makeCodexMcpLogins = Effect.fn("makeCodexMcpLogins")(function* (
     }) =>
       Effect.suspend(() => {
         const found = pending.get(params.name);
-        if (found !== undefined) return answer(found);
+        if (found !== undefined) return answer(params.name, found);
         const login: CodexMcpLogin = {
           started: Deferred.makeUnsafe(),
           ended: Deferred.makeUnsafe(),
@@ -59,15 +76,23 @@ export const makeCodexMcpLogins = Effect.fn("makeCodexMcpLogins")(function* (
         pending.set(params.name, login);
         return client.request("mcpServer/oauth/login", params).pipe(
           Effect.map((response) => response.authorizationUrl),
-          Effect.onExit((exit) => {
-            // A login Codex refused never started: the next press asks again.
-            if (exit._tag === "Failure" && pending.get(params.name) === login) {
-              pending.delete(params.name);
-            }
-            return Deferred.done(login.started, exit);
+          Effect.timeoutOrElse({
+            duration: Duration.seconds(LOGIN_START_TIMEOUT_SECONDS),
+            orElse: () =>
+              Effect.fail(
+                new ProviderMcpError({
+                  detail: `Codex didn't start the sign-in in ${String(LOGIN_START_TIMEOUT_SECONDS)} seconds`,
+                }),
+              ),
           }),
+          // A login Codex refused or never answered: the next press asks again.
+          Effect.onExit((exit) =>
+            (exit._tag === "Failure" ? drop(params.name, login) : Effect.void).pipe(
+              Effect.andThen(Deferred.done(login.started, exit)),
+            ),
+          ),
           Effect.forkIn(scope),
-          Effect.andThen(answer(login)),
+          Effect.andThen(answer(params.name, login)),
         );
       }),
   };
