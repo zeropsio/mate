@@ -498,50 +498,6 @@ export function mcpAddInput(
   };
 }
 
-const NOTE_PHRASE: Record<McpServerAgent["state"], (who: string) => string> = {
-  connected: (who) => `connected for ${who}`,
-  connecting: (who) => `connecting for ${who}`,
-  "needs-auth": (who) => `added for ${who}, waiting for the person to sign in`,
-  failed: (who) => `failed for ${who}`,
-  disabled: (who) => `turned off for ${who}`,
-  configured: (who) => `added for ${who}`,
-};
-
-/**
- * What the agent hears with the person's next message: which of the Mate's agents have the server
- * and how each stands, failures in their own words. Nothing for a server not listed.
- */
-export function mcpTurnNote(proposal: McpProposal, list: McpServersList): string | null {
-  const entry = entryOf(proposal, list);
-  if (entry === undefined || entry.agents.length === 0) return null;
-  const { name, title } = proposal.params.server;
-  const groups: Array<{
-    key: string;
-    state: McpServerAgent["state"];
-    error: string;
-    who: string[];
-  }> = [];
-  for (const agent of entry.agents) {
-    const error = agent.state === "failed" ? agent.error?.trim() || "it didn't start" : "";
-    const key = `${agent.state}|${error}`;
-    const group = groups.find((each) => each.key === key);
-    if (group) group.who.push(agentName(agent.driver));
-    else groups.push({ key, state: agent.state, error, who: [agentName(agent.driver)] });
-  }
-  const connected = entry.agents.find((agent) => agent.state === "connected");
-  const tools = connected === undefined ? 0 : toolCount(entry.agents, connected);
-  const toolsWords = tools > 0 ? `, ${String(tools)} ${oneOrMany(tools, "tool", "tools")}` : "";
-  const phrases = groups.map(
-    (group) =>
-      NOTE_PHRASE[group.state](listWords(group.who)) +
-      (group.error === "" ? "" : `: ${group.error}`),
-  );
-  if (phrases.length === 1) {
-    return `${title} is ${phrases[0]} (MCP server \`${name}\`${toolsWords}).`;
-  }
-  return `${title} (MCP server \`${name}\`${toolsWords}): ${phrases.join("; ")}.`;
-}
-
 // ---------------------------------------------------------------------------
 // The proposal on the ask card
 // ---------------------------------------------------------------------------

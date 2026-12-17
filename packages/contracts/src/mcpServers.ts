@@ -255,6 +255,12 @@ export const McpServerAddInput = Schema.Struct({
   auth: Schema.optionalKey(McpServerAuth),
   /** The conversation whose running agent the answering list asks for live state. */
   threadId: Schema.optionalKey(ThreadId),
+  /**
+   * The Mate's proposal card it carries out, by proposal id (zcp's UUID): once the agent of the
+   * conversation that proposed it can use it, that conversation hears so without the person
+   * writing.
+   */
+  proposal: Schema.optionalKey(Schema.String.check(Schema.isUUID())),
 });
 export type McpServerAddInput = typeof McpServerAddInput.Type;
 

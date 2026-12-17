@@ -238,7 +238,6 @@ import {
   useZeropsReleaseEnded,
 } from "../zerops/useZeropsChangeLandedEvents";
 import { useVaultTurnNotes } from "../zerops/vaultTurnNotes";
-import { useMcpTurnNotes } from "../zerops/mcpTurnNotes";
 import { useAddressTurnNotes } from "../zerops/addressTurnNotes";
 import {
   conversationCodeFolder,
@@ -1864,8 +1863,6 @@ function ConversationView(props: ChatViewProps) {
   const agentSpokeAt = useMemo(() => agentLastSpokeAt(timelineMessages), [timelineMessages]);
   // What the Mate hears of its vault: the person's changes since it last spoke, as chips and a note.
   const vaultTurn = useVaultTurnNotes(activeThreadEnvironmentId, activeThreadKey, agentSpokeAt);
-  // What the Mate hears of an MCP server the person added from its proposal card.
-  const mcpTurn = useMcpTurnNotes(activeThreadEnvironmentId);
   // Where its production and stage answer, once those addresses change.
   const addressTurn = useAddressTurnNotes(activeThreadEnvironmentId, activeThreadKey);
   // The person's other Mates, named with `@`: the Mate hears which Mate is meant and how to ask it.
@@ -1902,7 +1899,6 @@ function ConversationView(props: ChatViewProps) {
           ...agentTurnNotes(changeLandedEvents, agentSpokeAt),
           ...productionTurnNotes(productionLive, agentSpokeAt, releasesEnded),
           ...addressTurn.lines,
-          ...mcpTurn.lines,
         ],
         vaultTurn.changes,
         mateMentionNotes(text, mentionableMates),
@@ -1913,7 +1909,6 @@ function ConversationView(props: ChatViewProps) {
       addressTurn.lines,
       agentSpokeAt,
       changeLandedEvents,
-      mcpTurn.lines,
       mentionableMates,
       productionLive,
       releasesEnded,
@@ -4603,7 +4598,6 @@ function ConversationView(props: ChatViewProps) {
       turnContextFor,
       onTurnContextTold: (notes, vaultChanges) => {
         vaultTurn.told(vaultChanges);
-        mcpTurn.told(notes);
         addressTurn.told(notes);
       },
       onTurnAccepted: (messageId) => {

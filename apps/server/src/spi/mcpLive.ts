@@ -107,6 +107,12 @@ export class McpLive extends Context.Service<
     readonly signOut: (target: McpSignInTarget) => Effect.Effect<McpRefresh, ProviderMcpError>;
     /** The drivers installed here, each once: the agents an added server is written for. */
     readonly installedDrivers: Effect.Effect<ReadonlyArray<ProviderDriverKind>>;
+    /**
+     * Answers once the thread's running session has server `name` up, where its agent says when
+     * a server it is starting comes up (`ProviderAdapterMcp.started`), within the refresh bound;
+     * at once otherwise.
+     */
+    readonly started: (threadId: ThreadId, name: string) => Effect.Effect<void>;
     /** Every running session of every instance of `driver`, best effort. */
     readonly configChanged: (
       driver: ProviderDriverKind,
@@ -209,6 +215,12 @@ export const layer = Layer.effect(
         ),
         Effect.map((logins) => logins.flat()),
       ),
+      started: (threadId, name) =>
+        running(threadId).pipe(
+          Effect.flatMap(
+            (instance) => instance?.adapter.mcp?.started?.(threadId, name) ?? Effect.void,
+          ),
+        ),
       instanceOf: (threadId) =>
         running(threadId).pipe(Effect.map((instance) => instance?.instanceId)),
       signIn: (target, redirectUri) =>

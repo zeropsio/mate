@@ -142,6 +142,12 @@ export interface ProviderAdapterMcp {
   ) => Effect.Effect<void, ProviderMcpError>;
   /** Best effort, every running session of the adapter. */
   readonly configChanged: (change: McpConfigChange) => Effect.Effect<void>;
+  /**
+   * Answers once the thread's running session has a server it is still starting up (a reload's
+   * rebuild), within the refresh bound; at once where it is not starting. Absent: the agent says
+   * no such receipt.
+   */
+  readonly started?: (threadId: ThreadId, name: string) => Effect.Effect<void>;
 }
 
 const detailOf = (cause: unknown): string => {
@@ -906,6 +912,30 @@ export function codexMcpControl(sessions: {
               Effect.as(Effect.suspend(() => codexReload(everyConnection(sessions.all()), name))),
             ),
       ),
+    // Armed before its status is read, so a server ready in between is never waited out.
+    started: (threadId, name) =>
+      Effect.suspend(() => {
+        const runtime = sessions.get(threadId)?.runtime;
+        const readiness = runtime?.mcpReadiness;
+        if (readiness === undefined) return Effect.void;
+        return refreshEach(
+          [readiness],
+          (armed) =>
+            Effect.acquireUseRelease(
+              armed.arm(name),
+              ({ ready }) =>
+                codexStatus(runtime).pipe(
+                  Effect.flatMap((servers) =>
+                    servers?.find((server) => server.name === name)?.state === "connecting"
+                      ? ready
+                      : Effect.void,
+                  ),
+                ),
+              ({ disarm }) => disarm,
+            ),
+          { agent: "codex", server: name },
+        );
+      }),
     // Codex reconnects by re-reading its config; the config already holds `enabled`.
     reconnect: (threadId) => reload(threadId),
     setEnabled: (threadId) => reload(threadId),
