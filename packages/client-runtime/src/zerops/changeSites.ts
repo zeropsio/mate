@@ -14,7 +14,7 @@
  * judged the same way, against main's head (`mateMainSites`): with a Stage's doors
  * (`placeSites`), what the next release's links open.
  */
-import type { HqChange, HqRun } from "@t3tools/shared/hqChanges";
+import { type HqChange, type HqRun, runsMainSince } from "@t3tools/shared/hqChanges";
 
 import type { RunningLine } from "./activity/runningNow.ts";
 import type { Answers } from "./placeAddresses.ts";
@@ -137,23 +137,14 @@ interface PartPlace {
   readonly mateProjectId?: string | undefined;
 }
 
-/**
- * Whether a main's preview still runs an older main: it runs the commit its active version was
- * deployed from (zcp `spec-mate.md` §2.8e), and main has stood at each of `shas` since. A commit zcp
- * cannot tell, or nothing to tell it by, leaves its state alone.
- */
-function runsOlderMain(run: HqRun, shas: ReadonlyArray<string | null | undefined>): boolean {
-  if (run.commit === null) return false;
-  const known = shas.filter((sha): sha is string => typeof sha === "string");
-  return known.length > 0 && !known.includes(run.commit);
-}
-
 /** How a run stands, as its mark draws it, and whether it serves what is asked of it now. */
 export interface RunStanding {
   readonly mark: ChangePartMark;
   readonly words?: string;
   /** Not while it builds, did not build, or still runs an older main. */
   readonly serves: boolean;
+  /** It builds what is asked of it: a build, or still on an older main (the building mark). */
+  readonly builds: boolean;
 }
 
 /** How a run stands; one still on an older main (`olderMain`) is building what is asked of it. */
@@ -161,7 +152,11 @@ function runStanding(run: HqRun, olderMain: boolean): RunStanding {
   const behind = run.state !== "failed" && olderMain;
   // Building, not built, or an older main: what it serves is not what is asked of it.
   const serves = !behind && run.state !== "building" && run.state !== "failed";
-  return { ...MARK[behind ? "building" : run.state], serves };
+  return {
+    ...MARK[behind ? "building" : run.state],
+    serves,
+    builds: behind || run.state === "building",
+  };
 }
 
 /**
@@ -169,7 +164,7 @@ function runStanding(run: HqRun, olderMain: boolean): RunStanding {
  * a Mate's part of the next release (`mateMainSites`) reads.
  */
 function mainRunStanding(run: HqRun, mainHeads: ReadonlyMap<string, string>): RunStanding {
-  return runStanding(run, runsOlderMain(run, [mainHeads.get(run.repo)]));
+  return runStanding(run, runsMainSince(run, [mainHeads.get(run.repo)]) === false);
 }
 
 /**
@@ -180,6 +175,19 @@ function mainRunStanding(run: HqRun, mainHeads: ReadonlyMap<string, string>): Ru
 export type AwaitsAddress = (host: string) => boolean;
 
 const AWAITS_NONE: AwaitsAddress = () => false;
+
+/**
+ * Whether one of a Mate's main's previews builds main now, as its tile's building mark says
+ * (`mainRunStanding`): a build, or one still on an older main than main's head, which zcp builds.
+ * After a merge, a Preview build waits queued until they run the moved main (zcp B1).
+ */
+export function mainPreviewBuilds(
+  runs: ReadonlyArray<HqRun> | undefined,
+  /** Each repository's `main` head as HQ records it, by the repository's name. */
+  mainHeads: ReadonlyMap<string, string>,
+): boolean {
+  return (runs ?? []).some((run) => run.slot === "main" && mainRunStanding(run, mainHeads).builds);
+}
 
 /**
  * One run as its tile draws it, opening only while it serves what is asked of it (`RunStanding`).
@@ -235,10 +243,10 @@ export function changeSites(
   // Neither the change's landing nor main's head since is an older main, which zcp builds again.
   const olderMain = (run: HqRun): boolean =>
     merged &&
-    runsOlderMain(run, [
+    runsMainSince(run, [
       change.repos?.find(({ repo }) => repo === run.repo)?.mergedSha,
       mainHeads?.get(run.repo),
-    ]);
+    ]) === false;
   if (!merged && (change.open === null || change.open?.slot === "main")) return undefined;
   const offered = merged
     ? "main"

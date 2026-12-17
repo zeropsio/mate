@@ -189,7 +189,7 @@ const roots = new WeakMap<
 >();
 
 async function renderCode() {
-  return mount(stateElement(projectCode, "nebius-code"));
+  return mount(stateElement(projectCode, "harbor-code"));
 }
 
 async function mount(element: ReactNode) {
@@ -219,8 +219,8 @@ async function renderHead(writes: boolean) {
       orgId: "org",
       orgName: "Org",
       pressState: { kind: "none" },
-      project: "wizzard",
-      projectName: "Wizzard",
+      project: "kettle",
+      projectName: "Kettle",
       storage: {
         view: { state: "withheld" },
         offer: { kind: "refused", reason: "role" },
@@ -249,8 +249,8 @@ async function renderAbout(sets: boolean) {
       orgId: "org",
       orgName: "Org",
       pressState: { kind: "none" },
-      project: "wizzard",
-      projectName: "Wizzard",
+      project: "kettle",
+      projectName: "Kettle",
       homeStorage: { usedBytes, limitBytes: 5 * GiB, large: true, routeBodyLimitBytes: null },
       storage: {
         view: {

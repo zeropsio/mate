@@ -142,6 +142,7 @@ import {
   applicationChangeStandings,
   menuStandingItem,
   type MenuStandingItem,
+  type ReleaseWaiting,
 } from "./SidebarProjectReview.logic";
 import { SidebarSelectedBand, slideSelectedBandTo } from "./SidebarSelectedBand";
 import { InlineButton } from "../ui/button";
@@ -290,9 +291,8 @@ export interface SidebarProjectFlow {
   readonly changeStandings?: ReadonlyArray<HqNavigationChange> | undefined;
   readonly environments: ReadonlyMap<string, EnvironmentRow>;
   readonly stageEnvironments?: ReadonlyArray<CanonicalProjectFlow["stageEnvironments"][number]>;
-  readonly releaseOffered: boolean;
-  /** How many changes the offered release carries (HQ's `release.carries`). */
-  readonly releaseCarries?: number | undefined;
+  /** The release that waits in it, as its mark says it (`releaseWaits`); none while none waits. */
+  readonly releaseWaits?: ReleaseWaiting | undefined;
   /**
    * Opens a change's own page — what it carries, what is stopping it, and the
    * verb that moves it.
@@ -1395,8 +1395,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             groupId: id,
             projectName,
             // HQ closes the release while one is on its way, so the mark goes with it.
-            release:
-              flow?.releaseOffered === true ? { count: flow.releaseCarries ?? 0 } : undefined,
+            release: flow?.releaseWaits,
           });
     const sitesRead = group === undefined ? undefined : getProjectSites?.(id);
     const sites: ProjectSitesInput | undefined =

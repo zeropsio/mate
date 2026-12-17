@@ -408,7 +408,7 @@ it.effect(
     }),
 );
 
-const KAREL: Principal = { kind: "person", subject: "zerops:karel" };
+const PAVEL: Principal = { kind: "person", subject: "zerops:pavel" };
 
 // witness: apps/server/src/zerops/crew/engine/CrewOwner.ts | if (wake === undefined) return refusedAs("wake-not-armed"); → if (wake === undefined && armedSeq !== undefined) return refusedAs("wake-not-armed");
 it("CD72: A wake the crew no longer holds is refused as not armed, so the scheduler drops it", () => {
@@ -433,7 +433,7 @@ it("CD73: A press the crew refuses comes back from the engine with the crew's ow
     {
       commandId: CommandId.make("press-1"),
       conversationId: crewOwnerId("main"),
-      principal: KAREL,
+      principal: PAVEL,
       command: {
         _tag: "Press",
         press: { _tag: "message", handle: "backend", text: "hi", attachments: [] },

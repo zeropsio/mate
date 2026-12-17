@@ -58,7 +58,6 @@ import {
   ConversationId,
   type ItemId,
   MATE_MESSAGE_ANSWER_MAX,
-  type MateConflictNotice,
   type MateMessage,
   type MateMessageEnd,
   type MateMessageFrom,
@@ -92,10 +91,15 @@ import {
   bestAnswer,
   conflictOf,
   limitedAnswer,
+  refusalOf,
   type MessageAnswer,
   messageClass,
 } from "../admission/admissionVerdict.ts";
-import { conflictNoticeDelivery, makeConflictNoticeRead } from "../admission/conflictNotice.ts";
+import {
+  conflictNoticeDelivery,
+  makeNoticeChangeRead,
+  refusalNoticeDelivery,
+} from "../admission/conflictNotice.ts";
 import { engineShellOf } from "../engineOverview.ts";
 import { ZeropsAgentAuth } from "../ZeropsAgentAuth.ts";
 import { ZeropsAgentLogin } from "../ZeropsAgentLogin.ts";
@@ -137,7 +141,7 @@ type Look = MessageMove | { readonly kind: "messages"; readonly ids: ReadonlyArr
 const toldOf = (message: MateMessage): string => {
   if (message.kind === "notice") return message.words;
   const name = mateMessageSenderName(message.from);
-  // HQ's one name ("Frontend Legacy - Mavi") is the Mate and its project (`mateMessageNamesOf`).
+  // HQ's one name ("Notes App - Mavi") is the Mate and its project (`mateMessageNamesOf`).
   const { mate, project } = mateMessageNamesOf(message.from);
   const sender =
     project === "" || mate === "" ? name : `${name} (the Mate of the project "${project}")`;
@@ -225,35 +229,34 @@ const principalOf = (id: string, ownerUserId: string): Principal => ({
 type MessageRun = NonNullable<Effect.Success<ReturnType<MateEngine["Service"]["runOf"]>>>;
 /** Asks admission for a message on an instance. */
 type AskAdmission = (instanceId: string) => Effect.Effect<MessageAnswer>;
-type ReadConflictDelivery = (
-  id: string,
-  about: MateConflictNotice,
+/** What HQ's standing leaves of a message: a run, a wait, or the item of a settled change notice. */
+type ReadNoticeDelivery = (
+  message: MateMessage,
 ) => Effect.Effect<ReturnType<typeof conflictNoticeDelivery>>;
 
-/** A conflict notice only owns its own queued run. The actor guards the Stop at commit. */
-export const stopSettledConflictNotice = Effect.fnUntraced(function* (
+/** A change's notice only owns its own queued run. The actor guards the Stop at commit. */
+export const stopSettledNotice = Effect.fnUntraced(function* (
   message: MateMessage | undefined,
   ownerUserId: string,
   view: Pick<ConversationView, "conversationId" | "seq" | "queued">,
   run: Pick<MessageRun, "runId" | "message">,
-  read: ReadConflictDelivery,
+  read: ReadNoticeDelivery,
   deliver: MateEngine["Service"]["deliver"],
 ) {
-  const about = conflictOf(message);
   if (
     message === undefined ||
-    about === undefined ||
+    (conflictOf(message) === undefined && refusalOf(message) === undefined) ||
     run.message?.opened !== true ||
     run.message.reached ||
     !view.queued.some((queued) => queued.id === run.runId)
   )
     return false;
-  const verdict = yield* read(message.id, about);
+  const verdict = yield* read(message);
   if (typeof verdict === "string") return false;
   // A refusal on an advanced run belongs to this view. If it is requeued, a newer view may stop it.
   const result = yield* deliver(
     view.conversationId,
-    { _tag: "Stop", runId: run.runId, settledConflict: verdict },
+    { _tag: "Stop", runId: run.runId, settledNotice: verdict },
     CommandId.make(`mate-message-settle:${message.id}:${view.seq}`),
     principalOf(message.id, ownerUserId),
   );
@@ -292,24 +295,27 @@ export const makeMessageWork = Effect.gen(function* () {
   const { cwd } = yield* ServerConfig.ServerConfig;
   const standUp = yield* ZeropsStandUpReceipt;
   const crypto = yield* SecureRandom.SecureRandom;
-  const readConflictStanding = yield* makeConflictNoticeRead;
+  const readNoticeChange = yield* makeNoticeChangeRead;
   const hqState = yield* ZeropsMateState;
   let linkUp = Effect.succeed(false);
-  const conflictDelivery: ReadConflictDelivery = Effect.fnUntraced(function* (id, about) {
-    const standing = (yield* linkUp) ? yield* readConflictStanding(about) : undefined;
-    const verdict = conflictNoticeDelivery(id, about, standing, undefined);
+  const deliveryOf: ReadNoticeDelivery = Effect.fnUntraced(function* (message) {
+    const conflict = conflictOf(message);
+    const refusal = refusalOf(message);
+    const about = conflict ?? refusal;
+    if (about === undefined) return "run" as const;
+    const standing = (yield* linkUp) ? yield* readNoticeChange(about) : undefined;
+    const delivered = (linked: Parameters<typeof conflictNoticeDelivery>[3]) =>
+      conflict !== undefined
+        ? conflictNoticeDelivery(message.id, conflict, standing, linked)
+        : refusal !== undefined
+          ? refusalNoticeDelivery(message.id, refusal, standing, linked)
+          : ("run" as const);
+    const verdict = delivered(undefined);
     if (typeof verdict === "string") return verdict;
     // A settled notice is worded by how its change ended, which HQ's state says; silent, it waits.
     const state = yield* hqState.current;
-    return state === null ? "wait" : conflictNoticeDelivery(id, about, standing, state);
+    return state === null ? "wait" : delivered(state);
   });
-  /** What HQ's standing leaves of a message: a run, a wait, or the item of a settled conflict. */
-  const deliveryOf = (message: MateMessage) => {
-    const about = conflictOf(message);
-    return about === undefined
-      ? Effect.succeed("run" as const)
-      : conflictDelivery(message.id, about);
-  };
   /**
    * Records one step of a message on the work owner; whether it was recorded. A step not recorded
    * is taken again at the message's next look, from the record as the owner holds it.
@@ -634,11 +640,11 @@ export const makeMessageWork = Effect.gen(function* () {
       const delivery = yield* deliveryOf(message);
       if (delivery === "wait")
         return yield* sayWait(id, record, "standing", "HQ has no current standing", found);
-      const settledConflict = delivery === "run" ? undefined : delivery;
+      const settledNotice = delivery === "run" ? undefined : delivery;
       // Taken back while background work lived in the session: sent again once it ended, or once
       // the conversation runs on another session.
       if (
-        settledConflict === undefined &&
+        settledNotice === undefined &&
         found.place !== undefined &&
         record.held?.reason === "background-work" &&
         found.view.background !== null &&
@@ -648,7 +654,7 @@ export const makeMessageWork = Effect.gen(function* () {
         return;
       // A conversation with no agent, or none at all: given its owner's first.
       let given: ConversationAgent | undefined;
-      if (settledConflict === undefined) {
+      if (settledNotice === undefined) {
         const { answer, mayRun } = yield* admissionOf(view, ask);
         if (answer.kind === "end")
           return yield* settle(id, record, "not-admitted", null, answer.reason);
@@ -713,14 +719,14 @@ export const makeMessageWork = Effect.gen(function* () {
       if (given !== undefined && !(yield* engine.assignAgent(conversationId, given))) return;
       const result = yield* engine.deliver(
         conversationId,
-        settledConflict === undefined
+        settledNotice === undefined
           ? {
               _tag: "Send",
               text: wordsOf(message),
               told: toldOf(message),
               from: { kind: "mate", message: mateMessageItemOf(message) },
             }
-          : { _tag: "RecordSettledConflictNotice", item: settledConflict },
+          : { _tag: "RecordSettledNotice", item: settledNotice },
         CommandId.make(
           record.attempt === 0 ? `mate-message:${id}` : `mate-message:${id}:${record.attempt}`,
         ),
@@ -790,12 +796,12 @@ export const makeMessageWork = Effect.gen(function* () {
           return yield* settle(id, record, "declined");
         }
         if (
-          yield* stopSettledConflictNotice(
+          yield* stopSettledNotice(
             record.message,
             ownerUserId,
             view,
             run,
-            conflictDelivery,
+            deliveryOf,
             engine.deliver,
           )
         )

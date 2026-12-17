@@ -117,6 +117,11 @@ export interface MateBarRelease {
   readonly pill: MergedGatePill | null;
   readonly said: string | null;
   readonly progress: { readonly done: number; readonly total: number } | null;
+  /**
+   * After a release failed (the gate's `failed`): its tag, whose sheet its pill opens, and the
+   * release the reader may make now, which waits for their review; absent otherwise.
+   */
+  readonly failed?: { readonly tag: string; readonly next: string | null } | undefined;
 }
 
 /** The Release segment while it says nothing yet. */
@@ -127,7 +132,8 @@ const RELEASE_UNSAID: MateBarRelease = { pill: null, said: null, progress: null 
  * live's while it runs.
  */
 export type ProjectSheet =
-  | { readonly kind: "release" }
+  /** The review of what goes out now; with a `tag`, that release's own sheet. */
+  | { readonly kind: "release"; readonly tag?: string }
   | { readonly kind: "rollback"; readonly tag: string }
   | { readonly kind: "put-live" };
 
@@ -146,23 +152,28 @@ export const PROJECT_PART_AT_REST: ProjectPartOpens = { press: { kind: "page" },
 /**
  * What the project's part opens, one outcome per state of the Merged gate. A first Put it live
  * that runs (`putLiveRuns`), and a release on its way, open their sheet at once, with no card in
- * between (a roll back's sheet where the release on its way rolls back to `rollsBackTo`); a release
- * that failed opens its sheet at the failure, its card still under the pointer; anything else opens
- * the card, and the press goes to the project's page.
+ * between (a roll back's sheet where the release on its way rolls back to `rollsBackTo`); after a
+ * release failed, the review of the release that waits now where the reader may make one, else the
+ * failed release's own sheet, its card still under the pointer; anything else opens the card, and
+ * the press goes to the project's page.
  */
 export function projectPartOpens(
-  gate: MergedGateState["g"],
+  gate: MergedGateState,
   rollsBackTo: string | undefined,
   putLiveRuns = false,
 ): ProjectPartOpens {
   if (putLiveRuns) return { press: { kind: "put-live" }, card: false };
-  if (gate === "releasing")
+  if (gate.g === "releasing")
     return {
       press:
         rollsBackTo === undefined ? { kind: "release" } : { kind: "rollback", tag: rollsBackTo },
       card: false,
     };
-  if (gate === "failed") return { press: { kind: "release" }, card: true };
+  if (gate.g === "failed")
+    return {
+      press: gate.next === null ? { kind: "release", tag: gate.version } : { kind: "release" },
+      card: true,
+    };
   return PROJECT_PART_AT_REST;
 }
 
@@ -669,7 +680,12 @@ export const MATE_BAR_WORDS = {
   projectSaid: (projectName: string, version: string | null) =>
     version === null ? `${projectName} settings` : `${projectName} settings, ${version} is live`,
   /** The project's press while it opens a release's sheet: the project, then that release. */
-  projectReleaseSaid: (projectName: string, release: string) => `${projectName}, ${release}`,
+  /** After a release failed, the press to the review of the release that waits now. */
+  reviewNext: (next: string) => `Review ${next}`,
+  projectReleaseSaid: (projectName: string, release: string, next?: string | null) =>
+    next === undefined || next === null
+      ? `${projectName}, ${release}`
+      : `${projectName}, ${release}, ${next} waits for your review`,
   sidePanel: "Side panel",
   /** The side panel's press off a conversation, where it stands still and opens nothing. */
   sidePanelOff: "Side panel opens in a conversation",

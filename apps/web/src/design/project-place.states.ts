@@ -13,17 +13,22 @@ export default {
       label: "xyz Production: its release failed with no message (G1)",
     },
     {
-      id: "nebius-place-production",
+      id: "nursery-place-production",
       label:
-        "Nebius Demo Production: v0.1.5 waits to be released; releases with Roll back and earlier ones",
+        "Nursery Demo Production: v0.1.5 waits to be released; releases with Roll back and earlier ones",
     },
     {
-      id: "nebius-place-stage",
-      label: "Nebius Demo Stage: a build running, changes next, a declared service to add",
+      id: "nursery-place-stage",
+      label: "Nursery Demo Stage: a build running, changes next, a declared service to add",
     },
     {
       id: "p2red-place-production",
       label: "p2-red Production: its deploy failed, the raw error under Details, its fixing verbs",
+    },
+    {
+      id: "teashop-place-no-key",
+      label:
+        "Tea shop Production: placed by a Put it live that stopped at its deploy key; Renew the key",
     },
     {
       id: "xyz-place-inside",

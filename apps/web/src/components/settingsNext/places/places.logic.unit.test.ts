@@ -15,8 +15,8 @@ import { usePlaceSheet } from "~/zerops/placeSheet";
 
 import { bandServiceRows, placeRowOf, placeSubPage } from "./places.logic";
 
-/** Places of the wizzard project as its owner sees them, with the press of `press` after. */
-async function wizzardPlaces(press: (container: HTMLElement) => Promise<void>) {
+/** Places of the kettle project as its owner sees them, with the press of `press` after. */
+async function kettlePlaces(press: (container: HTMLElement) => Promise<void>) {
   const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
     configurable: true,
@@ -25,7 +25,7 @@ async function wizzardPlaces(press: (container: HTMLElement) => Promise<void>) {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   try {
-    const { props, evidence, route } = projectHomeFixtures["places-wizzard"];
+    const { props, evidence, route } = projectHomeFixtures["places-kettle"];
     await act(() => {
       root.render(legacyStateElement(createElement(ProjectHome, props), evidence, route));
     });
@@ -43,7 +43,7 @@ async function wizzardPlaces(press: (container: HTMLElement) => Promise<void>) {
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts | action: facts.offers.addStage → action: !facts.offers.addStage
 it("SNL2: Places offers Stage setup only to people who can change the project structure.", async () => {
   let offered = false;
-  await wizzardPlaces(async (container) => {
+  await kettlePlaces(async (container) => {
     offered = container.querySelector('[data-place-row="stage"] button') !== null;
   });
   expect(offered).toBe(true);
@@ -53,7 +53,7 @@ it("SNL2: Places offers Stage setup only to people who can change the project st
 it("SNL30: Add a Stage asks for that project's Stage sheet over Places, and Places stays open behind it; breaks: the press opens another project's sheet, or leaves Places", async () => {
   let asked: unknown;
   let stays = false;
-  const groupId = await wizzardPlaces(async (container) => {
+  const groupId = await kettlePlaces(async (container) => {
     const placesTab = container.querySelector("[data-settings-places]");
     const addStage = container.querySelector<HTMLButtonElement>('[data-place-row="stage"] button');
     await act(() => addStage?.click());
@@ -118,7 +118,7 @@ it("SNL18: A place's page heads its services with each one's 30 days' cost and t
 // witness: apps/web/src/components/settingsNext/ResourceMeters.tsx | <Meter className="w-full" label={figures} tone={meter.tone} value={meter.fraction} /> → <Meter className="w-full" label={figures} tone={meter.tone} value={meter.fraction} />{figures}
 it("SNL25: A place's service is one row of its mark, name, scaling, three bare meters under one CPU, RAM and Disk head and its cost; its numbers wait in the meters' tooltips and the whole row opens the service on Zerops; breaks: a row prints its numbers again, the head repeats per service, or a row opens nothing", () => {
   const container = document.createElement("div");
-  container.innerHTML = renderToStaticMarkup(stateElement(place, "nebius-place-production"));
+  container.innerHTML = renderToStaticMarkup(stateElement(place, "nursery-place-production"));
   const app = container.querySelector('[data-place-service="app"]');
   expect(container.querySelectorAll("[data-place-services-head]").length).toBe(1);
   expect(app?.tagName).toBe("A");

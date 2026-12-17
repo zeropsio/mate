@@ -8,7 +8,10 @@ export const noticePersonSentence = (mate: string): string => `${mate} was told.
 
 /**
  * A conflict notice follows the change's current standing after it was delivered; it names the
- * change by the Work title on its own record (`workTitleOf`) once the change is read.
+ * change by the Work title on its own record (`workTitleOf`) once the change is read. A refusal
+ * notice is of the head HQ refused (`about.head`): once the change's branch there stands at another
+ * head, the push ended that refusal and it is `outdated`, not drawn; before the change is read it
+ * stands.
  */
 export function mateNoticeLook(
   item: Extract<MateMessageItem, { kind: "notice" }>,
@@ -17,9 +20,19 @@ export function mateNoticeLook(
         readonly standing?: HqChange["standing"] | undefined;
         readonly previewBuild?: HqChange["previewBuild"] | undefined;
         readonly work?: HqChange["work"] | undefined;
+        /** Its repositories, with its head there: a detail record's `head`, a listed row's `headSha`. */
+        readonly repos?: ReadonlyArray<{
+          readonly repo: string;
+          readonly head?: string | null | undefined;
+          readonly headSha?: string | undefined;
+        }>;
       }
     | undefined,
 ) {
+  const { about } = item;
+  const there = change?.repos?.find(({ repo }) => repo === about.repo);
+  const moved = there?.head ?? there?.headSha;
+  const outdated = "refused" in about && moved != null && moved !== about.head;
   const standing = change?.standing?.change?.kind;
   let settled = item.settled;
   if ("conflict" in item.about) {
@@ -39,9 +52,9 @@ export function mateNoticeLook(
     const heading = item.about.failed.includes("github")
       ? `${preview} · GitHub's checks failed`
       : preview;
-    return { heading, settled };
+    return { heading, settled, outdated };
   }
-  return { heading: mateMessageNoticeHeading(item.about, title, settled), settled };
+  return { heading: mateMessageNoticeHeading(item.about, title, settled), settled, outdated };
 }
 
 /** How a check ended, where its mark alone does not say it: none for a plain failure. */

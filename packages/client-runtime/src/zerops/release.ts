@@ -247,6 +247,20 @@ export function releaseEntries(
     .map(([service, commit]) => ({ service, commit: commit.toLowerCase() }));
 }
 
+/**
+ * Whether the release offered now carries what a stopped one did not: another service, or another
+ * commit of one of its services. `false` while nothing is offered: releasing again is the same one.
+ */
+export function offersMoreThan(
+  stopped: ReadonlyArray<ReleaseEntry>,
+  offered: ReadonlyArray<ReleaseEntry>,
+): boolean {
+  return offered.some(({ service, commit }) => {
+    const was = stopped.find((entry) => entry.service === service);
+    return was === undefined || !sameCommit(was.commit, commit);
+  });
+}
+
 export type ReleaseGate =
   | { readonly allowed: true }
   | {
@@ -405,6 +419,11 @@ export interface FlowReleaseRow extends FlowRelease {
   readonly rollBack: boolean;
   /** Each commit, with its service, whose production deploy failed; on a Deploy failed row only. */
   readonly failedEntries: ReadonlyArray<ReleaseEntry>;
+  /**
+   * Each commit it lists that production runs; on a Deploy failed row only, where it holds the
+   * parts it may have put live (`releasePartly` tells which of them it moved).
+   */
+  readonly running?: ReadonlyArray<ReleaseEntry> | undefined;
 }
 
 const NO_ENTRIES: ReadonlyArray<ReleaseEntry> = [];
@@ -556,7 +575,10 @@ export function releaseRow(
     release.verdict === "refused"
       ? NO_ENTRIES
       : deployFailed(release, deploys.production, deploys.failed);
-  if (failedEntries.length > 0)
+  if (failedEntries.length > 0) {
+    const running = release.entries.filter(({ service, commit }) =>
+      sameCommit(deploys.production.get(service), commit),
+    );
     return {
       ...release,
       line,
@@ -564,7 +586,9 @@ export function releaseRow(
       word: "Deploy failed",
       rollBack: false,
       failedEntries,
+      ...(running.length === 0 ? {} : { running }),
     };
+  }
   return {
     ...release,
     failedEntries: NO_ENTRIES,

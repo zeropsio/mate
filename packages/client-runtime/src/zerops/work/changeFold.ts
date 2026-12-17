@@ -1,36 +1,63 @@
 /**
- * A change folded into another: its work goes on in the Draft that holds it, so it is neither
- * dropped nor work of its own. HQ says it two ways: `heldBy` on the folded Draft while it is open,
- * and the holder's `holds` entry admitted `combined`, which the holder's record keeps saying once
- * its Mate closed the folded one. A change that merged, or that a landing carried (`landedWith`),
- * is no longer folded: it landed.
+ * A change whose work went into another: neither dropped nor work of its own. Folded, its work goes
+ * on in the Draft that holds it: HQ names that Draft on the folded one, `heldBy`, while both are
+ * open (`zeropsio/mate-hq:spec/changes.md`, Base and Holds). Carried, another change's landing took
+ * every commit of it to `main` and HQ closed it (`landedWith`): it went out merged with that change.
+ * A change that merged on its own is in neither: it landed itself.
  *
- * The one answer of whether a change was folded and where its work went: every surface that draws
- * a change's standing (its token, its Draft chip, its link chip, the Board, its sheet) reads it.
+ * The one answer of whether a change's work went into another and which: every surface that draws
+ * a change's standing (its token, its Draft chip, its link chip, the Board, its sheet, its card in
+ * the conversation) reads it.
  */
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
+import type { WorkStop } from "../phaseWords.ts";
+
 type FoldFacts = Pick<HqChange, "number"> & {
-  readonly [Field in "holds" | "heldBy" | "landedWith" | "mergedAt"]?: HqChange[Field] | undefined;
+  readonly [Field in "heldBy" | "landedWith" | "mergedAt"]?: HqChange[Field] | undefined;
 };
 
+/** Where a change's work went: the change that holds it, and whether that one's landing carried it. */
+export interface ChangeFold {
+  readonly into: number;
+  /** A landing carried it (`landedWith`): it went out merged with `into`. */
+  readonly carried?: true;
+}
+
 /**
- * Each folded change of an application by its number, with the number of the Draft that holds it.
- * HQ says `heldBy` and `holds` only on an open change, so neither needs its state read here.
+ * Each change of an application whose work went into another, by its number, whatever order HQ
+ * lists them in. A change's own record decides: `landedWith` carried it, else `heldBy` names its
+ * holder; a record that names neither went into no other.
  */
-export function changeFolds(changes: ReadonlyArray<FoldFacts>): Readonly<Record<number, number>> {
-  const landed = new Set(
-    changes
-      .filter(({ mergedAt, landedWith }) => (mergedAt ?? null) !== null || landedWith !== undefined)
-      .map(({ number }) => number),
-  );
-  const folds: Record<number, number> = {};
+export function changeFolds(
+  changes: ReadonlyArray<FoldFacts>,
+): Readonly<Record<number, ChangeFold>> {
+  const folds: Record<number, ChangeFold> = {};
   for (const change of changes) {
-    if (change.heldBy !== undefined && !landed.has(change.number))
-      folds[change.number] = change.heldBy;
-    for (const { number, admitted } of change.holds ?? []) {
-      if (admitted === "combined" && !landed.has(number)) folds[number] ??= change.number;
+    if ((change.mergedAt ?? null) !== null) continue;
+    if (change.landedWith !== undefined) {
+      folds[change.number] = { into: change.landedWith, carried: true };
+      continue;
     }
+    const into = change.heldBy;
+    if (into !== undefined) folds[change.number] = { into };
   }
   return folds;
+}
+
+/**
+ * Where a press on a change's number leads: the change whose landing carried it, else its own. A
+ * Draft another open one holds leads to its own card, which names its holder.
+ */
+export function foldLead(number: number, fold: ChangeFold | undefined): number {
+  return fold?.carried === true ? fold.into : number;
+}
+
+/**
+ * The stop a change whose work went into another stands at: Merged once a landing carried it,
+ * whatever its carrier has reached since; else where its holder stands (`holderStop`, once HQ
+ * answers for it), In progress before. Its token, its ended row and its link chip stand it there.
+ */
+export function foldedStop(fold: ChangeFold, holderStop?: WorkStop): WorkStop {
+  return fold.carried === true ? 3 : (holderStop ?? 1);
 }

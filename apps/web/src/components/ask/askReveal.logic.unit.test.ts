@@ -74,3 +74,34 @@ it("AK39: A press to show a work's card the conversation is known to hold goes t
     { kind: "show", index: 4 },
   ]);
 });
+
+// witness: apps/web/src/components/ask/askReveal.logic.ts | draft.holder === "elsewhere" → draft.holder !== "none"
+it("AK-DRAFTPLACE: A press on a Draft goes to its card where a run of the conversation left it, waiting only while that Draft's own Work verdict is unread and opening its sheet where no row draws it; one no run of the conversation left waits for HQ's Work of it, then goes to another conversation HQ says holds its card, else, HQ naming none or this very one, to its sheet at once, and never reads the conversation's earlier turns; breaks: a press on a Draft whose card is in another conversation reads this one's whole history before its sheet opens, or a press opens the conversation the person is already in and nothing happens", () => {
+  const press = {
+    index: -1,
+    earlier: { from: "run 60", loading: false },
+    asked: null,
+    elsewhere: true,
+    known: false,
+  } as const;
+  const place = { left: true, unread: false, holder: "none" } as const;
+  expect([
+    revealStep({ ...press, index: 3, draft: place }),
+    revealStep({ ...press, draft: { ...place, unread: true } }),
+    revealStep({ ...press, draft: place }),
+    revealStep({ ...press, draft: { ...place, left: false, holder: "reading" } }),
+    revealStep({ ...press, draft: { ...place, left: false, holder: "elsewhere" } }),
+    revealStep({ ...press, draft: { ...place, left: false, holder: "here" } }),
+    revealStep({ ...press, draft: { ...place, left: false } }),
+    revealStep({ ...press, earlier: null, draft: { ...place, left: false } }),
+  ]).toEqual([
+    { kind: "show", index: 3 },
+    { kind: "wait" },
+    { kind: "elsewhere" },
+    { kind: "wait" },
+    { kind: "conversation" },
+    { kind: "elsewhere" },
+    { kind: "elsewhere" },
+    { kind: "elsewhere" },
+  ]);
+});

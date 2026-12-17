@@ -11,6 +11,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import type { MateTintId, ServiceStatusToneId } from "@t3tools/shared/brand";
 
+import type { AppProduction } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { cardChanges, type CardChange, type PlaceLine } from "./projects/projectCard.logic";
 import {
@@ -227,10 +228,12 @@ const NOT_A_CHANGE_YET = "Not a change yet";
 export function landedChangeWords(
   flow: ZeropsProjectFlow,
   change: FlowPullRequest,
+  production: AppProduction | undefined,
 ): string | undefined {
   return cardChanges({
     open: [],
     merged: flow.merged,
     limit: flow.merged.length,
+    production,
   }).find((row) => row.pull.number === change.number)?.words;
 }

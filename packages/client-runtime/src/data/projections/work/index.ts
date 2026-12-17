@@ -20,6 +20,7 @@ import {
 import {
   mateNextRelease,
   nextReleaseStanding,
+  releasePartly,
   type MateNextRelease,
   type NextReleaseStanding,
 } from "../../../zerops/nextReleaseLinks.ts";
@@ -37,7 +38,7 @@ import {
 } from "../../../zerops/work/workCard.ts";
 import { type SharedHold, workStep } from "../../../zerops/work/workStep.ts";
 import { workTitleOf } from "../../../zerops/work/workTitle.ts";
-import { draftAtWork } from "../../../zerops/work/turnSubject.ts";
+import { draftAtWork, type DraftWork } from "../../../zerops/work/turnSubject.ts";
 import type { WorkRungTone } from "../../../zerops/work/workLadder.ts";
 import { releaseMeter, rolloutStepsOf } from "../../../zerops/work/releaseSteps.ts";
 import { hqAppsScope, matePartsScope, placementsScope } from "../../families/hqNavigation.ts";
@@ -55,13 +56,15 @@ import { platformCapabilities, platformMembership } from "../platformCapabilitie
 import { productionPlaceOf as productionPlace } from "../place/productionPlace.ts";
 import { addressesOfPlace as placePage, placeDoors } from "../place/applicationPlaces.ts";
 import { spendTotalsOfPlaces as placeSpendTotals } from "../place/placeSpend.ts";
+import { projectFlow } from "../projectFlow.ts";
+import { releaseCreationsFailed } from "../../../zerops/releaseEnded.ts";
 import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
 import { mateCrewsAtWork, mateTurnsAtWork } from "./atWork.ts";
 import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
-import { changeFolds } from "../../../zerops/work/changeFold.ts";
+import type { ChangeFold } from "../../../zerops/work/changeFold.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
 import {
   partsOfSites,
@@ -69,7 +72,7 @@ import {
   sitesWithBuilds,
   turnPartsWithBuilds,
 } from "./siteBuilds.ts";
-import { setupChangeOf, workChangesOf } from "./workReading.ts";
+import { setupChangeOf, workChangesOf, workFoldsOf, workUnreadOf } from "./workReading.ts";
 import {
   changeSheetSourcesOf,
   type ChangeSheetKey,
@@ -78,6 +81,7 @@ import {
 
 export type { ChangeSheetKey, ChangeSheetSources } from "./changeSheet.ts";
 export type { NextReleaseStanding } from "../../../zerops/nextReleaseLinks.ts";
+export type { ChangeFold } from "../../../zerops/work/changeFold.ts";
 
 /** A change as its card draws it: a navigation row or, once navigation dropped it, its detail record. */
 export type WorkChange = (HqNavigationChange | HqChange) & {
@@ -92,8 +96,11 @@ export type WorkChange = (HqNavigationChange | HqChange) & {
   readonly task?: HqChange["task"];
   /** The titles of the Drafts it holds, by number. */
   readonly named?: Readonly<Record<number, string>> | undefined;
-  /** Its Mate is at work on it (`draftAtWork`), as the account holds the Mate's conversations. */
-  readonly atWork?: true | undefined;
+  /**
+   * Its Mate is at work on it (`draftAtWork`), as its conversations' rows and HQ's report of their
+   * copies say: known to be changing it, or its copy's conversation goes on.
+   */
+  readonly atWork?: DraftWork | undefined;
   /** The crew whose run works in it now (`mateCrewsAtWork`): its next step is the crew's. */
   readonly crew?: ProcessCrew | undefined;
   /**
@@ -101,6 +108,8 @@ export type WorkChange = (HqNavigationChange | HqChange) & {
    * merge goes through, and it stands merging until the record says how it ended.
    */
   readonly ending?: true | undefined;
+  /** Its work went into another change (`appChangeFolds`): that change's card carries it. */
+  readonly fold?: ChangeFold | undefined;
 };
 
 /** An application whose changes are placed. */
@@ -151,27 +160,6 @@ export const nextRelease: Projection<
   demand: (_read, { appId }) => [{ family: "hqAppWork", ownerId: appId }],
 };
 
-/** A Mate's Draft, by its organization, application, the Mate's project and its number there. */
-export interface MateDraftKey {
-  readonly orgId: string;
-  readonly appId: string;
-  readonly mateProjectId: string;
-  readonly number: number;
-}
-
-/**
- * HQ's Mate overview (its environment) and its report of the Mate's work, the rows and held records
- * of the Mate's conversations · whether its Mate is at work on the Draft (`draftAtWork`): what its
- * side panel holds its Accept on, as its card does.
- */
-export const changeAtWork: Projection<MateDraftKey, boolean> = {
-  name: "changeAtWork",
-  keyOf: ({ orgId, appId, mateProjectId, number }) =>
-    JSON.stringify([orgId, appId, mateProjectId, number]),
-  derive: (read, { number, ...mate }) => draftAtWork({ number }, mateTurnsAtWork(read, mate)),
-  equals: sameValue,
-};
-
 /**
  * `work.state`, `work.holder`, `work.merger`, `work.release`, `work.reach`, `mate.face`,
  * `mate.mainPreviewFailed`, `project.places` · HQ's detail of the application and its navigation,
@@ -188,7 +176,7 @@ export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
     JSON.stringify([orgId, appId, mateProjectId, number, viewer]),
   derive: (read, key) => ({
     ...changeSheetSourcesOf(read, key),
-    foldedInto: read.derived(appChangeFolds, { orgId: key.orgId, appId: key.appId })[key.number],
+    fold: read.derived(appChangeFolds, { orgId: key.orgId, appId: key.appId })[key.number],
     nextRelease: read.derived(nextRelease, { orgId: key.orgId, appId: key.appId }),
     sites: read.derived(changeSitesOf, {
       orgId: key.orgId,
@@ -370,6 +358,8 @@ export interface NextReleaseKey {
   readonly orgId: string;
   readonly appId: string;
   readonly mateProjectId: string | null;
+  /** Who reads it: what production runs, and so how its newest release went out, is theirs to see. */
+  readonly viewer: ZeropsOrganization | undefined;
 }
 
 /** A Mate's part of the next release (`mateNextRelease`), by its project and name. */
@@ -404,16 +394,27 @@ export interface NextReleaseLinks {
 /**
  * `release.carries`, `release.live`, `project.stages`, `mate.runs` · HQ's Work on the application,
  * its environments, the Stage's addresses, its Mates' runs reports and main heads · the next
- * release, everything merged and not live: against Live, and the one link set every surface opens
- * it by, the Stage that follows main where the application has one, else the Mates' main's
- * previews. A Mate's app bar card, its Sites and its page, the project page and the release sheet
- * read this one answer. Holds the application's Work and detail.
+ * release, everything merged and not live: against Live and a newest release that went out partly
+ * (`releasePartly`, from the flow's releases), and the one link set every surface opens it by, the
+ * Stage that follows main where the application has one, else the Mates' main's previews. A Mate's
+ * app bar card, its Sites and its page, the project page and the release sheet read this one
+ * answer. Holds the application's Work and detail.
  */
 export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = {
   name: "nextReleaseLinksOf",
-  keyOf: ({ orgId, appId, mateProjectId }) => JSON.stringify([orgId, appId, mateProjectId]),
-  derive: (read, { orgId, appId, mateProjectId }) => {
-    const standing = nextReleaseStanding(read.derived(appWork, { orgId, appId }).answer);
+  keyOf: ({ orgId, appId, mateProjectId, viewer }) =>
+    JSON.stringify([orgId, appId, mateProjectId, viewer]),
+  derive: (read, { orgId, appId, mateProjectId, viewer }) => {
+    // The releases do not read HQ's address: only the flow's change links do.
+    const flow = read.derived(projectFlow, { orgId, appId, hqAddress: undefined, viewer });
+    const production = read.derived(productionPlace, { orgId, appId });
+    const notCreated = new Set(
+      releaseCreationsFailed(production?.jobs ?? []).map(({ tag }) => tag),
+    );
+    const standing = nextReleaseStanding(
+      read.derived(appWork, { orgId, appId }).answer,
+      flow === undefined ? undefined : releasePartly(flow.releases, notCreated),
+    );
     const environments = read.derived(appEnvironments, { orgId, appId });
     const [stage] = applicationLadder(environments).mainStages;
     if (stage !== undefined) {
@@ -488,7 +489,10 @@ export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = 
  * card, its Mate's), or where every address opens (`null`: the live release's sheet); none without
  * a Production on Zerops or before its addresses are read.
  */
-export const productionSitesOf: Projection<NextReleaseKey, ChangeSites | undefined> = {
+export const productionSitesOf: Projection<
+  Omit<NextReleaseKey, "viewer">,
+  ChangeSites | undefined
+> = {
   name: "productionSitesOf",
   keyOf: ({ orgId, appId, mateProjectId }) => JSON.stringify([orgId, appId, mateProjectId]),
   derive: (read, { orgId, appId, mateProjectId }) => {
@@ -527,6 +531,8 @@ export interface WorkKey {
 export interface WorkReading {
   /** Each asked change HQ lists, in the order asked; a change HQ lists nowhere is absent. */
   readonly changes: ReadonlyArray<WorkChange>;
+  /** The asked changes whose Work verdict HQ's detail has not read yet (`workUnreadOf`). */
+  readonly unread: ReadonlyArray<number>;
   /** The application's open setup change, the first by number: what a stopped stand-up waits on. */
   readonly setup: HqNavigationChange | undefined;
   readonly placement: ChangePlacement;
@@ -544,8 +550,8 @@ export interface WorkReading {
  * `work.state`, `work.holder`, `work.merger`, `work.mergeRoute`, `work.acceptedBy`, `work.check`,
  * `work.stage`, `work.release`, `work.reach`, `work.title` · HQ's navigation of the application
  * and its detail, its Work answer and the release on its way while a change is asked, the
- * releases' ends for a change that went live, the Mate's row, its conversations as the account
- * holds them and the organization's people · each asked change of a Mate joined once from
+ * releases' ends for a change that went live, the Mate's row, its conversations' rows and the
+ * organization's people · each asked change of a Mate joined once from
  * navigation's row (its offers) and its detail record (its Work verdict, its task, who set it, how
  * it ended), with the release that carries it and whether its Mate is at work on it
  * (`draftAtWork`), for the reader; none while navigation has not listed the application's changes.
@@ -562,21 +568,23 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
     const rows = app.value.changes;
     const turns = mateTurnsAtWork(read, { orgId, appId, mateProjectId });
     const crews = mateCrewsAtWork(read, { orgId, mateProjectId });
+    const detail = read.derived(hqAppDetail, { orgId, appId });
+    const ended = detail.changes;
     const changes =
       key.changes.length === 0
         ? []
         : workChangesOf(key.changes, {
             rows,
-            ended: read.derived(hqAppDetail, { orgId, appId }).changes,
+            ended,
             nextRelease: read.derived(nextRelease, { orgId, appId }),
             releasesEnded: () => read.derived(releasesEnded, { orgId, appId, viewer: key.viewer }),
           }).map((change) => {
             const crew = crews.get(change.number);
-            const atWork = draftAtWork({ number: change.number }, turns);
-            if (!atWork && crew === undefined) return change;
+            const atWork = draftAtWork({ appId, number: change.number }, turns);
+            if (atWork === null && crew === undefined) return change;
             return {
               ...change,
-              ...(atWork ? { atWork: true as const } : {}),
+              ...(atWork === null ? {} : { atWork }),
               ...(crew === undefined ? {} : { crew }),
             };
           });
@@ -589,6 +597,7 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
     }
     return {
       changes,
+      unread: workUnreadOf(key.changes, { rows, ended, undecoded: detail.unreadChanges }),
       setup: setupChangeOf(rows),
       placement: read.derived(changePlacement, { orgId, appId }),
       mate: { id: mateProjectId, name: row.name, tint: row.face.tint, shape: row.face.shape },
@@ -784,16 +793,17 @@ export const mateCards: Projection<MateCardsKey, MateCardsRead> = {
   equals: sameValue,
 };
 
-const NO_FOLDS: Readonly<Record<number, number>> = {};
+const NO_FOLDS: Readonly<Record<number, ChangeFold>> = {};
 
 /**
- * The application's folded changes by number, each with the Draft that holds its work
- * (`changeFolds`), from navigation's records of its open changes and the detail's of its settled
- * ones: what every surface reads before it draws a change as dropped or as work of its own.
+ * The application's changes whose work went into another, by number, each with the change that
+ * holds or carried it (`changeFolds`), from navigation's records of its open changes and the
+ * detail's of its settled ones: what every surface reads before it draws a change as dropped or as
+ * work of its own.
  */
 export const appChangeFolds: Projection<
   { readonly orgId: string; readonly appId: string },
-  Readonly<Record<number, number>>
+  Readonly<Record<number, ChangeFold>>
 > = {
   name: "appChangeFolds",
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
@@ -802,12 +812,10 @@ export const appChangeFolds: Projection<
     const app = read.fact("hqApp", appId);
     // No change is known folded until navigation lists the application's open ones.
     if (app.kind !== "known" || app.value.changes === undefined) return NO_FOLDS;
-    const open = app.value.changes;
-    const listed = new Set(open.map(({ number }) => number));
-    const settled = (read.derived(hqAppDetail, { orgId, appId }).changes ?? []).filter(
-      ({ number }) => !listed.has(number),
+    const folds = workFoldsOf(
+      app.value.changes,
+      read.derived(hqAppDetail, { orgId, appId }).changes,
     );
-    const folds = changeFolds([...open, ...settled]);
     return Object.keys(folds).length === 0 ? NO_FOLDS : folds;
   },
   equals: sameValue,
@@ -844,34 +852,48 @@ export interface DraftMark {
    */
   readonly hold?: SharedHold;
   /**
-   * It was folded into this Draft (`appChangeFolds`): its work goes on there, so it wears that
-   * Draft's mark and leads there.
+   * Its work went into this change (`appChangeFolds`): folded into it, or carried by its landing,
+   * so it wears that change's mark and leads there.
    */
-  readonly foldedInto?: number;
+  readonly fold?: ChangeFold;
 }
 
-function ownDraftMark(
-  read: ProjectionReads,
-  { orgId, appId, number }: DraftKey,
-): DraftMark | undefined {
-  if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return undefined;
-  const app = read.fact("hqApp", appId);
-  // Its Mate's reading is none until navigation lists the application's changes.
-  if (app.kind !== "known" || app.value.changes === undefined) return undefined;
-  const same = (change: { readonly number: number }) => change.number === number;
-  const listed =
-    app.value.changes.find(same) ?? read.derived(hqAppDetail, { orgId, appId }).changes?.find(same);
-  if (listed === undefined) return undefined;
-  const reading = read.derived(workReading, {
-    orgId,
-    appId,
-    mateProjectId: listed.mateProjectId,
-    changes: [number],
-    userId: zeropsViewerId(read, orgId),
-    // The organization as the reader sees it names a live Draft's release, which no mark says.
-    viewer: undefined,
-  });
-  return reading === undefined ? undefined : draftMarkOf(reading, number);
+/**
+ * `work.state`, `work.title` and the Work fields its card reads · HQ's navigation of the application
+ * and its detail, and its Mate's reading of its changes (`workReading`) · a Draft's own Mate's
+ * reading of it alone, for the reader: what its mark is read from;
+ * none until navigation lists the application's changes, or where HQ lists it nowhere.
+ */
+const draftReading: Projection<DraftKey, WorkReading | undefined> = {
+  name: "draftReading",
+  keyOf: ({ orgId, appId, number }) => JSON.stringify([orgId, appId, number]),
+  derive: (read, { orgId, appId, number }) => {
+    if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return undefined;
+    const app = read.fact("hqApp", appId);
+    // Its Mate's reading is none until navigation lists the application's changes.
+    if (app.kind !== "known" || app.value.changes === undefined) return undefined;
+    const same = (change: { readonly number: number }) => change.number === number;
+    const listed =
+      app.value.changes.find(same) ??
+      read.derived(hqAppDetail, { orgId, appId }).changes?.find(same);
+    if (listed === undefined) return undefined;
+    return read.derived(workReading, {
+      orgId,
+      appId,
+      mateProjectId: listed.mateProjectId,
+      changes: [number],
+      userId: zeropsViewerId(read, orgId),
+      // The organization as the reader sees it names a live Draft's release, which no mark says.
+      viewer: undefined,
+    });
+  },
+  equals: sameValue,
+  demand: (read, { orgId, appId }) => nextRelease.demand?.(read, { orgId, appId }) ?? [],
+};
+
+function ownDraftMark(read: ProjectionReads, key: DraftKey): DraftMark | undefined {
+  const reading = read.derived(draftReading, key);
+  return reading === undefined ? undefined : draftMarkOf(reading, key.number);
 }
 
 /**
@@ -883,13 +905,13 @@ export const draftMark: Projection<DraftKey, DraftMark | undefined> = {
   name: "draftMark",
   keyOf: ({ orgId, appId, number }) => JSON.stringify([orgId, appId, number]),
   derive: (read, key) => {
-    const into = read.derived(appChangeFolds, key)[key.number];
-    if (into === undefined) return ownDraftMark(read, key);
-    // Folded, it wears the mark of the Draft its work goes on in, under its own title.
-    const holder = ownDraftMark(read, { ...key, number: into });
+    const fold = read.derived(appChangeFolds, key)[key.number];
+    if (fold === undefined) return ownDraftMark(read, key);
+    // Its work went into another: it wears that change's mark, under its own title.
+    const holder = ownDraftMark(read, { ...key, number: fold.into });
     if (holder === undefined) return undefined;
     const own = ownDraftMark(read, key);
-    return { ...holder, title: own?.title ?? holder.title, foldedInto: into };
+    return { ...holder, title: own?.title ?? holder.title, fold };
   },
   equals: sameValue,
   demand: (read, { orgId, appId }) => nextRelease.demand?.(read, { orgId, appId }) ?? [],
@@ -897,7 +919,7 @@ export const draftMark: Projection<DraftKey, DraftMark | undefined> = {
 
 /**
  * HQ's navigation of the application and its detail, its Mates' overviews and reports of their
- * work, the rows and held records of their conversations and the organization's people · each
+ * work, the rows of their conversations and the organization's people · each
  * open change navigation lists in the application, by Work key, with its card's mark
  * (`draftMark`): what the pill's rows and the Board's rows read of whether it failed, waits on the
  * reader or is at its Mate's hands, as its card does. Holds the application's detail and Work while
@@ -1057,7 +1079,7 @@ export const noticeQuote: Projection<NoticeKey, string> = {
       orgId,
       about.appId,
       about.number,
-      "conflict" in about ? "conflict" : about.failed,
+      "conflict" in about ? "conflict" : "refused" in about ? about.refused : about.failed,
       "buildId" in about ? about.buildId : null,
     ]),
   derive: (read, { orgId, about }) => {

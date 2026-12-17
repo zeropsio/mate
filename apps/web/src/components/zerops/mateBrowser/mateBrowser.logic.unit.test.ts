@@ -33,6 +33,7 @@ const production: AppAddress = {
   place: "production",
   kind: "production",
   environmentId: "sprig-production",
+  frontDoor: true,
   state: "live",
   answers: "unknown",
   open: true,
@@ -41,7 +42,8 @@ const production: AppAddress = {
   line: ["Live", "v1.8.0"],
   versionKey: "v1.8.0",
 };
-const stage: AppAddress = {
+/** Stage's addresses; its front door's is the one people open (`frontDoor`), its API's is not. */
+const stageAddress: AppAddress = {
   key: "stage.sprig.example",
   host: "stage.sprig.example",
   url: "https://stage.sprig.example",
@@ -56,8 +58,9 @@ const stage: AppAddress = {
   line: ["Merged", "Add a guestbook"],
   versionKey: "0ca11ab",
 };
+const stage: AppAddress = { ...stageAddress, frontDoor: true };
 const stageApi: AppAddress = {
-  ...stage,
+  ...stageAddress,
   key: "api-stage.sprig.example",
   host: "api-stage.sprig.example",
   url: "https://api-stage.sprig.example",
@@ -75,6 +78,17 @@ it("MB1: The browser refuses an explicit host outside the application's known ad
     kind: "target",
     target: stage,
   });
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return { kind: addresses.some(({ listed }) => listed) ? "pick" : "empty" }; → return { kind: "empty" };
+it("MB-PICK: The browser opened on no address, where none stands first for it, lists the addresses that answer for the person to pick one and says nothing runs only where none answers; breaks: an application whose parts all answer says nothing of it runs and its bar offers no address", () => {
+  const unmarked = [stageAddress, stageApi];
+  expect(browserView(unmarked, undefined, "ready", application)).toEqual({ kind: "pick" });
+  expect(browserView([], undefined, "ready", application)).toEqual({ kind: "empty" });
+  expect(browserView([{ ...stageApi, listed: false }], undefined, "ready", application)).toEqual({
+    kind: "empty",
+  });
+  expect(browserView(unmarked, undefined, "reading", application)).toEqual({ kind: "reading" });
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (address.open) return → if (address.answers !== "stopped") return
@@ -135,7 +149,7 @@ it("MB-SHOWS: A press offers to open an address beside the chat only where the b
       "https://stage.sprig.example/guestbook",
       asleep.url,
       preview.url,
-      "https://appdev-1f2e-3000.prg1.zerops.app",
+      "https://appdev-205b-3000.prg1.zerops.app",
     ].map((url) => browserShows(listed, url)),
   ).toEqual([true, true, false, false]);
 });

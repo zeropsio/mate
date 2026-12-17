@@ -545,6 +545,8 @@ export function changeSheetVerdict(
       return sheet({
         body: `"${look.title}" is built on ${base}. It can merge once ${base} is merged.`,
       });
+    case "C6d":
+      return sheet({ body: step.explain ?? "" });
     case "C7": {
       const reason = changeSide?.kind === "sending" ? changeSide.reason : undefined;
       return sheet({

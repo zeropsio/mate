@@ -9,6 +9,11 @@ export default {
     { id: "main-building", label: "Next release builds main again: a tile with nothing to open" },
     { id: "main-failed", label: "Next release did not build: a crossed tile with nothing to open" },
     { id: "same", label: "Nothing merged since the last release: the same as live" },
+    {
+      id: "partly",
+      label:
+        "The newest release went out to three of four parts: what waits beside it and its parts",
+    },
     { id: "first", label: "Never released, four services: the label and a tile per service" },
     {
       id: "first-at-work",

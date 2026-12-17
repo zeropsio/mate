@@ -3,6 +3,7 @@ import { assert, expect, it } from "@effect/vitest";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
+import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -25,15 +26,18 @@ import { recorded, recordedValue } from "../__fixtures__/recorded.ts";
 import { settle } from "../__fixtures__/zeropsWire.ts";
 import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { changeReadOwner } from "../families/hqChangeRead.ts";
+import { releaseReviewOwner } from "../families/hqReleaseReview.ts";
 import { hqMateFamily } from "../families/hqMate.ts";
 import { hqMateReportScope } from "../families/hqMateReport.ts";
 import { hqAppsScope, matePartsFamily, placementsScope } from "../families/hqNavigation.ts";
+import type { ReadAfresh } from "../demand.ts";
 import type { Family } from "../model.ts";
 import { makeHqApi } from "../../zerops/hq/client.ts";
 import { makeOperations } from "../operations/coordinator.ts";
 import { makeHqExecutor } from "../operations/executors/hq.ts";
 import { waitForOperationApplied } from "../operations/applied.ts";
 import { hqChangeMetadata } from "../projections/hqChangeMetadata.ts";
+import { hqReleaseReview } from "../projections/hqReleaseReview.ts";
 import { hqNavigation } from "../projections/hqNavigation.ts";
 import { streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
@@ -46,7 +50,7 @@ import { makeHqWire } from "./hqWire.ts";
 import { settingId, settingScope } from "../families/hqTaskSources.ts";
 import { standingLiterals } from "../../zerops/standingLiterals.ts";
 
-const opened = (orgId: string, reads: Pick<HqWire, "metadata"> = {}) =>
+const opened = (orgId: string, reads: Pick<HqWire, "metadata" | "releaseReview"> = {}) =>
   Effect.gen(function* () {
     const store = makeAccountStore(AtomRegistry.make());
     const fixture = hqFixtureWire();
@@ -334,7 +338,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | phase === "baselining" && scopeSpec(scope).family === "hqChangeMetadata" → phase === "baselining" && scopeSpec(scope).family === "hqChangeCommits"
+// witness: packages/client-runtime/src/data/adapters/hq.ts | (family === "hqChangeMetadata" || family === "hqReleaseReview") → (family === "hqChangeCommits" || family === "hqReleaseReview")
 it.effect(
   "AD99: An open change read follows a second Accept even when an earlier read is in flight; breaks: the review never shows version two or offers Merge",
   () =>
@@ -1759,6 +1763,106 @@ it.effect(
             request.scopes.some(({ scope }) => scope.kind === "navigation"),
         ),
       ).toEqual([]);
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts |         signal?.addEventListener("abort", given); →         void given;
+it.effect(
+  "AD-READ-AFRESH: A detail read afresh waits for HQ's link before it asks, is answered once a read begun after the ask is live, lets the detail go unanswered when the asker stops following, and ends unanswered past its bound on the link's clock; breaks: Review again says the group could not be checked while HQ's link reconnects, holds a detail for ever, or never answers",
+  () =>
+    Effect.gen(function* () {
+      const { fixture, link, fiber } = yield* opened("org");
+      const demand = { family: "hqAppDetail", ownerId: APPLICATION_DETAIL.appId } as const;
+      let first: ReadAfresh | undefined;
+      void link.readAfresh(demand, { within: 60_000 }).then((read) => {
+        first = read;
+      });
+      yield* settle;
+      expect(first).toBeUndefined();
+      yield* fixture.send(scopeReady(NAVIGATION));
+      yield* settle;
+      expect(first).toBeUndefined();
+      yield* fixture.send(scopeReady(APPLICATION_DETAIL));
+      yield* settle;
+      yield* Effect.promise(() => Promise.resolve());
+      expect(first).toBe("answered");
+
+      const following = new AbortController();
+      let second: ReadAfresh | undefined;
+      void link.readAfresh(demand, { within: 60_000, signal: following.signal }).then((read) => {
+        second = read;
+      });
+      yield* settle;
+      const asked = fixture.sent.length;
+      following.abort();
+      yield* settle;
+      yield* Effect.promise(() => Promise.resolve());
+      expect(second).toBe("unanswered");
+      expect(fixture.sent.slice(asked).map(({ request }) => request.type)).toContain("unsubscribe");
+
+      let third: ReadAfresh | undefined;
+      void link.readAfresh(demand, { within: 5_000 }).then((read) => {
+        third = read;
+      });
+      yield* settle;
+      expect(third).toBeUndefined();
+      yield* TestClock.adjust(5_000);
+      yield* settle;
+      yield* Effect.promise(() => Promise.resolve());
+      expect(third).toBe("unanswered");
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | (family === "hqChangeMetadata" || family === "hqReleaseReview") → (family === "hqChangeMetadata" || family === "hqChangeCommits")
+it.effect(
+  "AD-REVIEW-AGAIN: The person's again on a release review supersedes the review read already under way, so the answer begun before it is never the review shown; breaks: Review again shows the plan HQ gave before the press",
+  () =>
+    Effect.gen(function* () {
+      const orgId = "org";
+      const plan = (hash: string) =>
+        ({
+          candidateKey: "candidate",
+          hash,
+          vault: { state: "known", gaps: [] },
+          operations: [],
+        }) as unknown as ReleaseServicePlan;
+      const started = yield* Deferred.make<void>();
+      const older = yield* Deferred.make<ReleaseServicePlan>();
+      let review: Effect.Effect<ReleaseServicePlan> = Effect.andThen(
+        Deferred.succeed(started, undefined),
+        Deferred.await(older),
+      );
+      const { store, fixture, link, fiber } = yield* opened(orgId, {
+        releaseReview: () => review,
+      });
+      yield* fixture.send(scopeReady(NAVIGATION));
+      yield* settle;
+      const owner = releaseReviewOwner({
+        appId: APPLICATION_DETAIL.appId,
+        request: {
+          candidateKey: "candidate",
+          groupHead: HEAD,
+          tag: "v1.0.0",
+          entries: [{ service: "api", sha: HEAD }],
+        },
+      });
+      const demand = { family: "hqReleaseReview", ownerId: owner } as const;
+      const release = link.demandDetail(demand);
+      yield* Deferred.await(started);
+      review = Effect.succeed(plan("b".repeat(64)));
+      link.retryDetail(demand);
+      yield* settle;
+      yield* Deferred.succeed(older, plan("a".repeat(64)));
+      yield* settle;
+      expect(hqReleaseReview.derive(readsOfState(store.state()), { orgId, owner })).toMatchObject({
+        kind: "ready",
+        plan: { hash: "b".repeat(64) },
+      });
+      release();
       link.stop();
       yield* Fiber.interrupt(fiber);
     }),

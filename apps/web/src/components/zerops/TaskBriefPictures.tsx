@@ -7,7 +7,8 @@
  * box with a quiet line saying so.
  *
  * Read from HQ as the person where the brief names them (`HqBriefPictures`), or from the Mate's
- * own store where its conversation carries them (`AttachedBriefPictures`).
+ * own store where its conversation carries them (`AttachedPictures`), as a picture ask's card
+ * shows the pictures the person sent it.
  */
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { TaskPicture } from "@t3tools/shared/taskPictures";
@@ -180,10 +181,10 @@ export function HqBriefPictures({
 }
 
 /**
- * Pictures that stand together in a brief its Mate's conversation carries, from the Mate's own
- * store: picture n is the message's n-th.
+ * Pictures a Mate's conversation carries, standing together (in a brief, or on the picture ask
+ * they answered), from the Mate's own store: picture n is the list's n-th.
  */
-export function AttachedBriefPictures({
+export function AttachedPictures({
   environmentId,
   images,
   pictures,

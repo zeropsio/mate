@@ -305,7 +305,7 @@ export function OverviewAddMateCard({
   alone = false,
 }: {
   readonly onAdd: () => void;
-  /** The card asks which kind (Aleš 12-10, one door); a menu from the first frame, so no press lands on a swap. */
+  /** The card asks which kind (one door); a menu from the first frame, so no press lands on a swap. */
   readonly onAddAutomated: () => void;
   readonly why: string | null;
   readonly line: string;

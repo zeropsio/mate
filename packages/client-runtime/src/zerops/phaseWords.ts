@@ -68,6 +68,9 @@ export const PLACE_WORDS = {
   production: "Production",
 } as const;
 
+/** One Mate's main's previews, where several Mates' stand side by side: "Juno's preview". */
+export const matePreviewWords = (mate: string): string => `${mate}'s preview`;
+
 /** A release's state, where Production's line and the work card say one. */
 export const PLACE_STATE_WORDS = {
   "release-failed": "Release failed",
@@ -135,6 +138,24 @@ export const WORK_PLACE_WORDS = {
 } as const;
 
 /**
+ * The production parts no comparison starts from (`releaseReads`' `untold`), as every surface
+ * says them: what production runs there came from outside a release, or the account does not list
+ * it, so its changes cannot be listed. Said with what a release does there, never as nothing
+ * waiting.
+ */
+export const UNTOLD_WORDS = {
+  /** The fact alone, where a press beside it releases (a stop, a health word). */
+  runs: (services: ReadonlyArray<string>) =>
+    `${listWords(services)} ${oneOrMany(services.length, "runs", "run")} a version no release made`,
+  /** Under what a release offered or on its way puts live: it puts `main` there as it is. */
+  release: (services: ReadonlyArray<string>, which: "this" | "the next") =>
+    `${UNTOLD_WORDS.runs(services)}: ${which} release puts main on ${oneOrMany(services.length, "it", "them")}`,
+  /** Under what a roll back offered or on its way takes off: it puts `tag`'s commits there. */
+  rollback: (services: ReadonlyArray<string>, tag: string) =>
+    `${UNTOLD_WORDS.runs(services)}: the roll back puts ${tag}'s on ${oneOrMany(services.length, "it", "them")}`,
+} as const;
+
+/**
  * What a link to the running app opens, in a person's words: a change's own tiles carry no word
  * (its card's lit stop says where it is), everything merged and not live is the next release, and
  * what users have is Live, by its version. The place words above stay where places are managed.
@@ -148,6 +169,11 @@ export const LINK_WORDS = {
   since: (moment: string) => `since ${moment}`,
   /** How many merged changes it holds beyond the live version, which follows as a chip. */
   ahead: (count: number) => `${String(count)} merged since`,
+  /** How many merged changes wait while the newest release went out partly, which follows as a chip. */
+  waiting: (count: number) => `${String(count)} not live yet`,
+  /** The newest release, live on some of the parts it deploys (`releasePartly`). */
+  partly: (tag: string, live: number, of: number) =>
+    `${tag} · ${String(live)} of ${String(of)} parts`,
   /** A merged change's card: it goes out with the next release, beside the others it holds. */
   inNext: (others: number | undefined) =>
     others === undefined || others === 0
@@ -193,8 +219,12 @@ export const WORK_CARD_WORDS = {
   /** The same, said in full where its sheet says where it stands. */
   repliedBy: (mate: string) => `${mate} replied without a change`,
   number: (draft: number) => `#${String(draft)}`,
-  /** A change folded into another Draft (`changeFolds`): where its work goes on. */
-  foldedInto: (draft: number) => `In #${String(draft)}`,
+  /**
+   * A change whose work went into another (`changeFolds`): folded, where it goes on; carried by
+   * that one's landing, what it went out with.
+   */
+  foldedInto: ({ into, carried }: { readonly into: number; readonly carried?: true }) =>
+    carried === true ? `Merged with #${String(into)}` : `In #${String(into)}`,
   /** The name of a change whose title nothing read yet says (`workTitleOf`). */
   change: (draft: number) => `Change #${String(draft)}`,
   /** The card's ··· menu. */
@@ -293,6 +323,17 @@ export const PROCESS_STEP_WORDS = {
   intoMain: STOP_WORDS[2],
   inMain: STOP_WORDS[2],
   stageBuild: "Stage build",
+  /** Its Mate repairing what HQ could not merge, on a setup change. */
+  fix: "Fix",
+  /** HQ itself, where it merges a setup change by itself. */
+  hq: "HQ",
+  /** HQ's merge of a setup change waiting for the setup it builds on: the change bringing it. */
+  setupFirst: (number: number | undefined) =>
+    number === undefined
+      ? "Lands once the code it needs is merged"
+      : `Lands once #${String(number)} is merged`,
+  /** A setup change HQ lets nobody merge. */
+  noMerger: "Nobody here may merge it",
   release: "Release",
   /** The pressed Release, done: it started the release, whose deploys may still run under it. */
   released: "Release started",
@@ -311,6 +352,8 @@ export const PROCESS_STEP_WORDS = {
   notLive: "Not live",
   liveAt: (host: string | undefined) =>
     host === undefined ? "Live in production" : `Live at ${host}`,
+  /** Production's front door, named before it answers: where the release will be opened. */
+  opensAt: (host: string, part: string) => `Opens at ${host} once ${part} is up`,
   /**
    * Under a release's first step: the values added to production's vault for it, by key, past
    * three their count. A value itself is never said.
@@ -350,6 +393,11 @@ export const PROCESS_PRESS_WORDS = {
     tip: `Sends ${who} what failed.`,
   }),
   releaseAgain: { label: NEED_WORDS.releaseAgain, tip: "Runs the same release again." },
+  /** A stopped release's press where the release offered now carries more: its review. */
+  reviewNext: (next: string) => ({
+    label: `Review ${next}`,
+    tip: "Opens the review of what goes out now.",
+  }),
   openLog: { label: "Open the log", tip: "Opens the deploy's log." },
   openRelease: (tag: string) => ({ label: `Open the release ${tag}`, tip: undefined }),
   /** The crew's run works in the Draft: the reader's note goes to its lead, as the crew's tell. */
@@ -410,6 +458,26 @@ const turn = "waits its turn";
 const untaken = "not taken";
 const checked = "checked";
 const inMain = "not live yet";
+
+/**
+ * An application's Production as its environments say it (`appProductionOf`): one stands, none
+ * does, or somebody said it is deployed outside Mate.
+ */
+export type AppProduction = "stands" | "none" | "outside";
+
+/**
+ * Where a merged setup change goes, on every surface that says it: only what holds for every merge
+ * of one, whether HQ lands it or a person merges one that changes environments. A production's
+ * tier is the release it deploys, so its next release takes it, or its first where none stands yet;
+ * what a stage does with it depends on how the change merged, which the web is not told, so no
+ * surface says it. Nothing while the environments are untold, or for a production outside Mate,
+ * which no release here deploys.
+ */
+export function setupMergedWhere(production: AppProduction | undefined): string | undefined {
+  if (production === "stands") return "Production takes it with its next release";
+  if (production === "none") return "Production starts with it at its first release";
+  return undefined;
+}
 /** A merged change that no release has taken live yet. */
 export const NOT_LIVE_WORD = "merged · not live yet";
 const live = (tag?: string) => (tag === undefined ? "live" : `live in ${tag}`);
@@ -459,8 +527,12 @@ interface CellEvidence {
   readonly baseDropped?: boolean | undefined;
   /** The merged change a conflicting change clashes with (HQ's `standing.change.with`). */
   readonly clashWith?: number | undefined;
+  /** The open change whose merge brings the setup a change waits for (C6d: HQ's `with`). */
+  readonly setupWith?: number | undefined;
   readonly watcher?: boolean | undefined;
   readonly canMerge?: boolean | undefined;
+  /** HQ offers the reader Drop on it (S6). */
+  readonly canDrop?: boolean | undefined;
   readonly canReconnect?: boolean | undefined;
   /** What frees a change GitHub holds (C13), by what GitHub last told of its repository. */
   readonly move?: "reconnect" | "disconnect" | "unarchive" | undefined;
@@ -634,6 +706,19 @@ export const WORK_CELLS = {
             ? "It builds on another work that must merge first."
             : `It builds on “${title}”, which must merge first.`,
         ),
+  // HQ merges it by itself once the setup it needs is in main; a merger may merge it before.
+  C6d: ({ setupWith, canMerge }) => {
+    const after = setupWith === undefined ? undefined : `#${String(setupWith)}`;
+    const now = canMerge === true ? " You can merge it now." : "";
+    return quiet(
+      after === undefined
+        ? "merges once the code it needs is merged"
+        : `merges once ${after} is merged`,
+      after === undefined
+        ? `It needs setup that isn’t in main yet, and merges by itself once that is merged.${now}`
+        : `It needs setup that ${after} brings, and merges by itself once ${after} is merged.${now}`,
+    );
+  },
   C7: ({ mate, reason }) =>
     reason === "diverged"
       ? failed(
@@ -710,6 +795,55 @@ export const WORK_CELLS = {
               ? `GitHub is disconnected for ${repo}; its repository page says why. Reconnect it there, or disconnect it to merge in Mate.`
               : "Waits for an organisation owner or admin to reconnect GitHub.",
           ),
+  /**
+   * A setup change, open (never a Draft: no Accept, no Preview check), by HQ's next move: nothing
+   * asked yet; HQ merging it by itself; its Mate fixing what HQ can't merge; a person's Merge, the
+   * reader's or someone else's; one HQ can't land and its Mate won't repair (gone, or never told),
+   * the person HQ asks to review it, offered Merge and Drop as HQ offers them; nobody HQ lets merge it,
+   * with Drop where HQ offers it. Merged. Where it goes once merged depends on the application's
+   * Production (`setupMergedWhere`), which only its card and its project's rows read.
+   */
+  S0: () => quiet("not merged yet", "Its setup files aren’t in main yet."),
+  S1: () =>
+    running(
+      "HQ is merging it",
+      "HQ checks its setup files and merges them by itself, or says why it can’t.",
+    ),
+  S2: ({ mate }) =>
+    running(`${mate} is fixing it`, `HQ can’t merge it as it is. ${mate} is fixing it.`),
+  S3: () => quiet("ready to merge", "HQ doesn’t merge this one by itself. Merge adds it to main."),
+  S4: ({ actor }) =>
+    quiet(
+      actor === undefined ? "waits for a merger" : `waits for ${actor}`,
+      "HQ doesn’t merge this one by itself: someone who may merge it does.",
+    ),
+  S5: () => quiet("merged", "Merged. Its setup files are in main."),
+  /** HQ can't land it and asks the reader to review it: their Merge and Drop as HQ offers them. */
+  S6: ({ canMerge, canDrop }) =>
+    quiet(
+      "asks you to review it",
+      canMerge === true && canDrop === true
+        ? "HQ can’t land it as it is. Review it: merge it, or drop it."
+        : canMerge === true
+          ? "HQ can’t land it as it is. Review it, and merge it if it’s right."
+          : canDrop === true
+            ? "HQ can’t land it as it is. Review it, and drop it if it’s no longer needed."
+            : "HQ can’t land it as it is. Review it.",
+    ),
+  /** HQ can't land it and asks someone else to review it. */
+  S7: ({ actor }) =>
+    quiet(
+      actor === undefined ? "waits for a merger" : `waits for ${actor}`,
+      "HQ can’t land it as it is: someone who may merge it reviews it.",
+    ),
+  /** HQ can't land it, its Mate won't repair it and HQ lets nobody merge it: Drop where HQ offers it. */
+  S8: ({ canDrop }) =>
+    quiet(
+      "nobody may merge it",
+      canDrop === true
+        ? "Nobody here may merge it. Drop it if it’s no longer needed."
+        : "Nobody here may merge it.",
+    ),
   M1: ({ stage }) => running(stage?.word ?? "going to Stage", "Merged. Stage is building it."),
   M1g: ({ stage }) =>
     stage?.tone === "busy"

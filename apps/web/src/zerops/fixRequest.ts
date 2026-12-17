@@ -12,11 +12,11 @@
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { clockWords } from "@t3tools/shared/dateWords";
-import type { MessageAbout } from "@t3tools/contracts";
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 import { problemPresentation } from "@t3tools/client-runtime/zerops/hq";
 import { useCallback } from "react";
 
+import type { ComposerAimAbout } from "../composerDraftStore";
 import { useAskMate } from "./useAskMate";
 
 export interface FixProblem {
@@ -39,7 +39,7 @@ export interface FixProblem {
   /** What the Mate is asked to do: "Find out why, fix it, and release again." */
   readonly ask: string;
   /** The Draft it is of: the composer is aimed at it, and its turn names it (`aimComposer`). */
-  readonly about?: MessageAbout | undefined;
+  readonly about?: ComposerAimAbout | undefined;
 }
 
 /** At most this many log lines go into the message; the rest stay in the log. */

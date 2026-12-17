@@ -5,11 +5,12 @@
  * other answer, *Already live elsewhere…* (who may say so, and the repositories Mate may push to);
  * and the Git form's inputs for a repository's branch. The sheet's faces draw this answer.
  */
-import { applicationEnvironments } from "@t3tools/client-runtime/zerops";
+import { applicationEnvironments, openFrontDoor } from "@t3tools/client-runtime/zerops";
 import { RELEASE_STEPS_AHEAD } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type { PutLiveProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { useAtomValue } from "@effect/atom-react";
 import { hqOperationOf } from "@t3tools/client-runtime/data";
+import { problemSaid, problemsFix } from "@t3tools/client-runtime/zerops/hq";
 import { useMemo, useState } from "react";
 
 import { useGitEnvironmentFormInputs } from "./useGitEnvironmentFormInputs";
@@ -29,17 +30,28 @@ import {
   type AccountOperations,
 } from "~/zerops/accountOperations";
 import { placeLineAtom } from "~/zerops/applicationFlow";
+import { useAskMateToFix } from "~/zerops/fixRequest";
+import { useFixMates } from "~/zerops/fixMates";
 import { useCompactProjectFlows, useMateNames, useProductionPlace } from "~/zerops/projectFlows";
 import { useProjectInventoryEntry } from "~/zerops/projectsInventory";
 import { usePutLiveStanding } from "~/zerops/putLive";
 import {
+  firstFindingsOf,
+  firstReleaseOf,
+  firstReviewWanted,
+  makerOf,
+  putLiveApproves,
   putLiveCause,
+  reviewMoved,
   putLiveCorePackage,
   putLiveServices,
   putLiveShapes,
   putLiveSheetOf,
+  startRefusalStands,
   type PutLiveShapeChoice,
+  type PutLiveStanding,
 } from "~/zerops/putLive.logic";
+import { useReleaseServicePlan } from "~/zerops/useReleaseServicePlan";
 import { useApplicationEnvironmentFacts, useEnvironmentOffers } from "~/zerops/useAddEnvironment";
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 import { useAppWork } from "~/zerops/useAppWork";
@@ -74,7 +86,18 @@ type PutLivePress =
   | { readonly kind: "sending"; readonly intent: PutLiveIntent }
   | { readonly kind: "taken" }
   | { readonly kind: "uncertain"; readonly intent: PutLiveIntent; readonly reason: string }
-  | { readonly kind: "refused"; readonly reason: string };
+  | {
+      readonly kind: "refused";
+      readonly reason: string;
+      /** HQ's findings where its start refused on its review (`release_review_blocked`). */
+      readonly problems?: ReadonlyArray<Parameters<typeof problemSaid>[0]> | undefined;
+      /** What its review read moved meanwhile (`reviewMoved`): checked again, never held. */
+      readonly moved?: true | undefined;
+      /** The review it was refused over (its owner): a review of another request supersedes it. */
+      readonly over: string | null;
+      /** How HQ's run stood when it was refused (`startRefusalStands`). */
+      readonly under: PutLiveStanding["kind"];
+    };
 
 /** The repositories of *Already live elsewhere…*'s second answer, as the Git form reads them. */
 export type ElsewhereRepositories = NonNullable<
@@ -99,7 +122,11 @@ export function usePutLiveSheet(groupId: string) {
   const orgId = useAccountOrgId();
   const git = useGitEnvironmentFormInputs(orgId, groupId);
   const standing = usePutLiveStanding(groupId);
-  const [press, setPress] = useState<PutLivePress>({ kind: "idle" });
+  const [pressed, setPress] = useState<PutLivePress>({ kind: "idle" });
+  const press: PutLivePress =
+    pressed.kind === "refused" && !startRefusalStands(pressed.under, standing)
+      ? { kind: "idle" }
+      : pressed;
   // Who production is for: never picked for the person.
   const [shape, setShape] = useState<PutLiveShapeChoice["shape"] | undefined>(undefined);
   const project = entry?.group.name ?? "The project";
@@ -108,7 +135,7 @@ export function usePutLiveSheet(groupId: string) {
   const mates = useZeropsReviewMates(groupId);
   const mateNames = useMateNames();
   const now = useNowMs();
-  const { personOf, readerAt } = useReleaseSheetReader();
+  const { viewer, nameOf, personOf, readerAt } = useReleaseSheetReader();
   const reader = readerAt(now);
   const release = flow?.release;
   const changes = useMemo(() => {
@@ -125,11 +152,14 @@ export function usePutLiveSheet(groupId: string) {
     () => (recipe.tier === undefined ? undefined : putLiveShapes(recipe.tier.yaml)),
     [recipe.tier],
   );
+  // Asked to fix what HQ found: the reader's own Mate in the project, the one they used last (`fixMates.ts`).
+  const [asker] = useFixMates({ projectId: groupId, groupId });
+  const askMateToFix = useAskMateToFix();
   // Production as HQ holds it: its first release's steps, where it answers, and its version.
   const production = useProductionPlace(groupId);
   const productionProject =
     production?.target.kind === "zerops" ? production.target.projectId : undefined;
-  const site = usePlaceAddresses(productionProject).open[0];
+  const site = openFrontDoor(usePlaceAddresses(productionProject).addresses);
   const version = useAtomValue(placeLineAtom(groupId)).production?.version;
   const placed = environments.tiers.production || release?.releaseTarget !== undefined;
   // Another operation HQ runs on the application refuses this start (`operation_in_flight`).
@@ -154,10 +184,40 @@ export function usePutLiveSheet(groupId: string) {
                   ? PEOPLE_UNREADABLE
                   : people.kind === "reading"
                     ? READING_PEOPLE
-                    : press.kind === "uncertain" || press.kind === "refused"
+                    : press.kind === "uncertain" ||
+                        (press.kind === "refused" &&
+                          press.problems === undefined &&
+                          press.moved !== true)
                       ? press.reason
                       : undefined;
   const gitOffered = git?.offered.add === true;
+  // HQ's review of the first release, before anything is set up: production is set up only for a
+  // release that can go out. Asked while the sheet could offer Put it live, with who it is for.
+  const wanted = firstReviewWanted({
+    standing,
+    placed,
+    offered: environments.production.kind === "offered",
+    hold,
+  });
+  const firstReview = useReleaseServicePlan(
+    flow,
+    release?.suggestion,
+    wanted,
+    work.answer?.release?.candidate ?? undefined,
+    shape,
+  );
+  const first = {
+    wanted,
+    reviewing: firstReview.owner,
+    review: firstReview.view,
+    start:
+      press.kind === "refused"
+        ? { problems: press.problems, moved: press.moved === true, over: press.over }
+        : undefined,
+  };
+  const firstRelease = firstReleaseOf(first);
+  // What HQ found, the start's own refusal first while no newer review answered.
+  const findings = firstFindingsOf(first);
   const view = putLiveSheetOf({
     standing,
     // Pressed here: the run stands from the press until HQ shows it, on any device.
@@ -166,13 +226,20 @@ export function usePutLiveSheet(groupId: string) {
     placed,
     version,
     offered:
-      environments.production === "offered" ||
-      (standing.kind === "failed" && offers?.production === true),
+      environments.production.kind === "offered" ||
+      // Again after a stop: HQ's Put it live verdict itself, never the Git setup offered beside it.
+      (standing.kind === "failed" && (offers?.zerops?.production ?? offers?.production) === true),
+    // HQ's sentence where its Put it live verdict refuses the reader: who can, or nothing merged.
+    refusal: offers?.productionRefusal?.reason,
     shapes: shapes?.length,
     shape,
     hold,
     elsewhereOffered: outside.editable === true || gitOffered,
-    elsewhereOnly: offers?.zerops?.production === false && gitOffered,
+    readerId: viewer,
+    nameOf,
+    asker: asker?.name,
+    firstRelease,
+    replacesOutside: flow?.outside !== undefined,
   });
   const putLive = async () => {
     if (orgId === null || entry === undefined || press.kind === "sending") return;
@@ -204,9 +271,11 @@ export function usePutLiveSheet(groupId: string) {
                 entries: release.entries.map(({ service, commit }) => ({ service, sha: commit })),
                 ...(shape === undefined ? {} : { shape }),
               },
-              // The press approves what the sheet named, and nothing else: HQ ends at the release's
-              // review where the release creates anything more.
-              approves: creates?.map((service) => service.hostname) ?? [],
+              // The press approves what the sheet named, and nothing else.
+              approves: putLiveApproves(
+                firstReview.view.kind === "ready" ? firstReview.view.plan : undefined,
+                creates,
+              ),
             },
           };
     setPress({ kind: "sending", intent });
@@ -220,7 +289,20 @@ export function usePutLiveSheet(groupId: string) {
           ? { kind: "taken" }
           : progress.stage === "uncertain"
             ? { kind: "uncertain", intent, reason: trouble }
-            : { kind: "refused", reason: trouble },
+            : {
+                kind: "refused",
+                reason: trouble,
+                under: standing.kind,
+                over: firstReview.owner,
+                // HQ's start reviews the release again before it creates anything: its findings
+                // stand in the sheet as the review's own would.
+                ...(progress.stage === "refused" && (progress.problems?.length ?? 0) > 0
+                  ? { problems: progress.problems }
+                  : {}),
+                ...(progress.stage === "refused" && reviewMoved(progress.code)
+                  ? { moved: true as const }
+                  : {}),
+              },
       );
     } catch {
       setPress({ kind: "uncertain", intent, reason: HQ_UNFOLLOWED });
@@ -233,7 +315,7 @@ export function usePutLiveSheet(groupId: string) {
   const started =
     standing.kind === "going"
       ? {
-          by: (standing.by === undefined ? undefined : personOf(standing.by)) ?? reader.person,
+          by: makerOf(standing.by, reader.person, personOf),
           at: new Date(standing.startedAt ?? now).toISOString(),
         }
       : view.at === "running"
@@ -242,7 +324,10 @@ export function usePutLiveSheet(groupId: string) {
   const process: PutLiveProcess = {
     process: "put-live",
     ...(started === undefined ? {} : { started }),
-    mayPress: view.press?.act === "put-live",
+    // The reader's step holds their press: Put it live, the ask that its setup be completed, or,
+    // where the run stopped for them, its review or their Continue.
+    mayPress: view.press !== undefined,
+    waitsOnReader: view.press?.act === "review" || view.press?.act === "continue",
     setup:
       failure !== undefined
         ? { state: "failed", cause: putLiveCause(failure) }
@@ -271,6 +356,18 @@ export function usePutLiveSheet(groupId: string) {
     setShape,
     changes,
     putLive,
+    /** What HQ's review of the first release found, where it stops the release. */
+    findings,
+    /** HQ asked its review of the first release again: its request moved, or someone acted. */
+    checkAgain: () => {
+      setPress({ kind: "idle" });
+      firstReview.again();
+    },
+    /** The reader's Mate asked to fix what HQ's review of the first release found. */
+    askToFix: () => {
+      const fix = findings === undefined ? undefined : problemsFix(findings);
+      if (asker !== undefined && fix !== undefined) askMateToFix(asker.mateProjectId, fix.problem);
+    },
     /** Its maker's Continue of a run that waits for them. */
     proceed: () => {
       if (standing.kind === "waiting" && orgId !== null)

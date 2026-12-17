@@ -38,6 +38,7 @@ import { userAskPreviewText } from "@t3tools/shared/userAsk";
 import {
   attributedLine,
   conversationRowOf,
+  pauseOf,
   rowStateOf,
   type ConversationView,
   type MateEngineService,
@@ -169,6 +170,7 @@ function shellStateOf(state: ConversationRowState, view: ConversationView) {
   const approval = state.kind === "waiting" && state.on === "approval";
   // V1 has no plan offer outside plan mode. A plan ask is still an input to answer.
   const input = state.kind === "waiting" && state.on !== "approval";
+  const pause = pauseOf(view);
   const background = state.kind === "working" && state.waitsOnHelpers;
   const statuses = {
     idle: "ready",
@@ -187,9 +189,9 @@ function shellStateOf(state: ConversationRowState, view: ConversationView) {
     backgroundLiveness: background ? ("working" as const) : null,
     pendingQuestion: input ? lineOf(state.words ?? undefined) : null,
     usagePause:
-      state.kind === "paused" && state.resetsAt !== null
+      state.kind === "paused" && pause?.resetsAt != null
         ? {
-            resetsAt: iso(state.resetsAt),
+            resetsAt: iso(pause.resetsAt),
             window: "usage",
             held: view.queued.length,
             pausedAt: iso(view.lastEnded?.endedAt ?? view.updatedAt),

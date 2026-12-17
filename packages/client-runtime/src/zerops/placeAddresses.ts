@@ -32,6 +32,8 @@ export interface AppAddress {
   readonly part?: string;
   /** A place address on the project's own domain, as `applicationPlaces` says it. */
   readonly ownDomain?: boolean;
+  /** The address people open at its place, as `applicationPlaces` marks it (`PublicAddress`). */
+  readonly frontDoor?: true;
   readonly serviceType?: string | undefined;
   readonly change?: {
     readonly number: number;
@@ -108,12 +110,17 @@ export interface PublicAddress {
   readonly answers: Answers;
   /** Routed live and serving, by the place directory's one rule (`isOpen`). */
   readonly open: boolean;
+  /**
+   * The address people open at this place, one at most: the best of its front door's, the part the
+   * application names, or, where the place runs none, of its one part. Absent on every other.
+   */
+  readonly frontDoor?: true;
 }
 
 /** Where a place answers: what its rows show and open, whatever serves it (`applicationPlaces`). */
 export type PlaceDoor = Pick<
   PublicAddress,
-  "service" | "url" | "host" | "ownDomain" | "state" | "answers" | "open"
+  "service" | "url" | "host" | "ownDomain" | "state" | "answers" | "open" | "frontDoor"
 >;
 
 /**
@@ -230,7 +237,7 @@ export interface ServicePortChoice {
 export interface PlaceAddresses {
   /** `reading` until services, routings and the project are read; `failed` where any is refused. */
   readonly state: "ready" | "reading" | "failed";
-  /** Every address, own domains first, then by service and port. */
+  /** Every address: the front door's first, then own domains, then by service and port. */
   readonly addresses: ReadonlyArray<PublicAddress>;
   readonly domains: ReadonlyArray<AddressDomain>;
   readonly zerops: ReadonlyArray<ZeropsAddress>;
@@ -253,7 +260,23 @@ export interface PlaceAddresses {
   readonly open: ReadonlyArray<PublicAddress>;
   /** Read in full and holding no domain of its own: a domain is worth offering. */
   readonly lacksOwnDomain: boolean;
+  /** Why none of its addresses is marked where people open it (`UnmarkedDoor`); none otherwise. */
+  readonly unmarked?: UnmarkedDoor | undefined;
 }
+
+/**
+ * Why a place whose parts answer stands at no address people open (no `PublicAddress.frontDoor`):
+ * the application names no front door and several parts answer (`unnamed`); its front door runs
+ * here but is not public (`off`: its address is offered, turned off); its front door runs only in
+ * another place while several other parts answer here (`absent`); or the part it names runs in no
+ * place of the application, renamed or removed, while several parts answer here (`gone`). Only the
+ * marking rule tells them apart.
+ */
+export type UnmarkedDoor =
+  | { readonly kind: "unnamed"; readonly parts: ReadonlyArray<string> }
+  | { readonly kind: "off"; readonly part: string }
+  | { readonly kind: "absent"; readonly part: string }
+  | { readonly kind: "gone"; readonly part: string; readonly parts: ReadonlyArray<string> };
 
 /** A project's addresses before anything of them is read, and outside an account. */
 export const NOT_READ_ADDRESSES: PlaceAddresses = {

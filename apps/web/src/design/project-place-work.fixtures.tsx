@@ -21,9 +21,10 @@ import { placeRowsWhen } from "./project-places.fixtures";
 /**
  * What slice 6b put on a place's page, as each state shows it: its next step, what runs now, its
  * releases with the way back, its failure with the verbs that fix it, a service the setup declares
- * and Zerops lacks, and a port that answers only inside.
+ * and Zerops lacks, a port that answers only inside, and a production placed with no deploy key
+ * (`stopVerdict`'s key gap), the reader's own to set up.
  */
-export type PlaceWorkKey = "releases" | "deploy-failed" | "stage-running" | "inside";
+export type PlaceWorkKey = "releases" | "deploy-failed" | "stage-running" | "inside" | "no-key";
 
 const SHA = (digit: string) => digit.repeat(40);
 const NOTHING = new Set<string>();
@@ -49,7 +50,7 @@ const release = (n: number, over: Partial<FlowReleaseRow> = {}): FlowReleaseRow 
 
 /** Ten releases, v0.1.4 live: Roll back on the ones before it, the oldest behind *N earlier*. */
 const RELEASES: ReadonlyArray<FlowReleaseRow> = [
-  release(4, { standing: "live", word: "Live", rollBack: false, by: "karel" }),
+  release(4, { standing: "live", word: "Live", rollBack: false, by: "pavel" }),
   ...[3, 2, 1, 0].map((n) => release(n)),
   ...[9, 8, 7, 6, 5].map((n) => ({ ...release(n), tag: `v0.0.${String(n)}` })),
 ];
@@ -101,8 +102,8 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     ),
     history: (
       <PlaceReleaseHistory
-        groupId="nebius"
-        liveBy="Karel"
+        groupId="nursery"
+        liveBy="Pavel"
         onRollBack={() => undefined}
         pending={NOTHING}
         releases={RELEASES}
@@ -134,6 +135,26 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
         }
         size="inline"
       />
+    ),
+    next: null,
+    history: null,
+    routeOf: none,
+    routes: noRoutes,
+    services: null,
+  },
+  "no-key": {
+    verdict: (
+      <Failure
+        action={
+          <Button size="sm" variant="secondary">
+            Renew the key
+          </Button>
+        }
+        cause="It has no deploy key yet."
+        size="inline"
+      >
+        Renewing makes one for this project only.
+      </Failure>
     ),
     next: null,
     history: null,

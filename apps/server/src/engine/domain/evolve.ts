@@ -28,6 +28,9 @@ import {
   KEPT_ENDED_RUNS,
   contentDigest,
   lastSaidOf,
+  messageAbout,
+  runAbout,
+  withAbout,
   type ConversationState,
   type RunRecord,
 } from "./state.ts";
@@ -139,6 +142,19 @@ export const evolve = (previous: ConversationState, event: EngineEvent): Convers
   return evolveKnown(state, event);
 };
 
+/** `runId` takes up `from`'s work: it works on what `from` was about too (`RunRecord.takenAbout`). */
+const takeAbout = (
+  state: ConversationState,
+  runId: RunId,
+  from: RunRecord | undefined,
+): ConversationState =>
+  from === undefined
+    ? state
+    : withRun(state, runId, (run) => ({
+        ...run,
+        takenAbout: withAbout(run.takenAbout, runAbout(from)),
+      }));
+
 const evolveKnown = (state: ConversationState, event: KnownEngineEvent): ConversationState => {
   switch (event._tag) {
     case "RunQueued": {
@@ -176,6 +192,16 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         preparedFor: null,
         prepareAsks: 0,
         personBody: null,
+        aimed: [],
+        takenAbout: [],
+        // Only the latest that ran, nothing it is known to go on with: none of its Drafts.
+        joinedAbout:
+          event.joins === null ||
+          event.joinsLatest === true ||
+          state.runs[event.joins] === undefined
+            ? []
+            : runAbout(state.runs[event.joins]!),
+        wokeAbout: event.about === undefined ? [] : [event.about],
         folded: [],
         interactionMode: event.interactionMode ?? "default",
         ...(event.locale === undefined ? {} : { locale: event.locale }),
@@ -191,8 +217,10 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         interactionMode:
           event.trigger.kind === "person" ? run.interactionMode : state.interactionMode,
       };
+      // A restart's continuation, or a person's press that goes on with the cut run, continues it.
       const continuesCut =
-        event.trigger.kind === "wake" && event.trigger.cause === "restart-continuation";
+        (event.trigger.kind === "wake" && event.trigger.cause === "restart-continuation") ||
+        (event.trigger.kind === "person" && event.joins !== null);
       return continuesCut
         ? withRun(next, event.joins, (joined) =>
             joined.end?.kind === "cut-by-restart"
@@ -235,14 +263,19 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
     case "RunStarted": {
       // A turn the agent opened itself took one finished result.
       const took = event.own === true ? { ...state, reportsDue: state.reportsDue.slice(1) } : state;
-      // A turn filed under a run that a message then went into is that message's run's alone.
+      // A turn filed under a run that a message then went into is that message's run's alone; when
+      // a steer into that run opened it, the message's run goes on with what that run was about.
       const filer = event.turn === null ? undefined : state.turns[event.turn];
+      const filedRun = filer === undefined || filer === event.runId ? undefined : took.runs[filer];
+      const into =
+        filedRun?.filed?.some((filed) => filed.turn === event.turn && !filed.own) === true;
       const given = withRun(took, filer ?? null, (run) =>
         run.filed === undefined
           ? run
           : { ...run, filed: run.filed.filter((filed) => filed.turn !== event.turn) },
       );
-      const turned = event.turn === null ? given : withTurn(given, event.turn, event.runId);
+      const taken = into ? takeAbout(given, event.runId, filedRun) : given;
+      const turned = event.turn === null ? taken : withTurn(taken, event.turn, event.runId);
       const running = withRun(turned, event.runId, (run) => ({
         ...run,
         state: RUN_MOVES.RunStarted.to,
@@ -257,7 +290,10 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
     case "TurnFiled": {
       const filed = withRun(withTurn(state, event.turn, event.runId), event.runId, (run) => ({
         ...run,
-        filed: [...(run.filed ?? []), { turn: event.turn, providerTurnId: event.providerTurnId }],
+        filed: [
+          ...(run.filed ?? []),
+          { turn: event.turn, providerTurnId: event.providerTurnId, own: event.own },
+        ],
       }));
       // A turn the agent opened itself took one finished result.
       return event.own ? { ...filed, reportsDue: filed.reportsDue.slice(1) } : filed;
@@ -388,11 +424,20 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           body.kind === "person" &&
           run.trigger.kind === "person" &&
           run.trigger.itemId === event.itemId;
+        // A message the agent refused names nothing it works on.
+        const named =
+          body.kind === "person" && body.delivery.state !== "refused"
+            ? messageAbout(body)
+            : undefined;
         return {
           ...run,
           nextItemOrdinal: run.nextItemOrdinal + 1,
           lastActivityAt: body.kind === "person" ? run.lastActivityAt : event.at,
           sinceSeq: own ? event.seq : run.sinceSeq,
+          aimed:
+            named === undefined
+              ? run.aimed
+              : [...run.aimed, { itemId: event.itemId, draft: named }],
           personBody: own ? body : run.personBody,
           taskId: own ? (taskIdFrom(body.from) ?? null) : run.taskId,
           // A person's message reached the sleeping turn: it no longer waits for one.
@@ -435,11 +480,22 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       const body = event.body;
       const touched =
         body.kind === "person"
-          ? withRun(state, event.runId, (run) =>
-              run.trigger.kind === "person" && run.trigger.itemId === event.itemId
-                ? { ...run, personBody: body }
-                : run,
-            )
+          ? withRun(state, event.runId, (run) => {
+              const own = run.trigger.kind === "person" && run.trigger.itemId === event.itemId;
+              // A steer the agent refused never reached it: the run is not about its Draft.
+              const refused =
+                body.delivery.state === "refused" &&
+                run.aimed.some((message) => message.itemId === event.itemId);
+              return own || refused
+                ? {
+                    ...run,
+                    ...(own ? { personBody: body } : {}),
+                    ...(refused
+                      ? { aimed: run.aimed.filter((message) => message.itemId !== event.itemId) }
+                      : {}),
+                  }
+                : run;
+            })
           : touch(said(state, event.runId, item?.by, body), event.runId, event.at);
       if (item !== undefined) {
         return {
@@ -817,6 +873,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
             principal: event.principal,
             joins: event.joins,
             text: event.text,
+            ...(event.about === undefined ? {} : { about: event.about }),
             armedSeq: event.seq,
           },
         },

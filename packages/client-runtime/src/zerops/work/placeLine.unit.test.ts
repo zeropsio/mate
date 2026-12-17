@@ -345,7 +345,7 @@ it("WSA85: A release sees Git Stage CI only when that Stage carries every reposi
   }
 });
 
-// witness: packages/client-runtime/src/zerops/work/placeLine.ts | ? operationFailureWords(failure) → ? failure.code
+// witness: packages/client-runtime/src/zerops/work/placeLine.ts | ? operationFailureWords(failure, "release") → ? failure.code
 it("WSA86: Places word a structured operation failure through the operation's own reason", () => {
   const failure = { step: "create", code: "zerops_platform_error", origin: "zerops_process", at };
   const line = production({
@@ -353,14 +353,15 @@ it("WSA86: Places word a structured operation failure through the operation's ow
     outcome: { kind: "failed", error: "Internal platform trace" },
     failure,
   });
-  expect(line.reason).toBe(operationFailureWords(failure));
+  expect(line.reason).toBe(operationFailureWords(failure, "release"));
   expect(line.text).not.toContain("Internal platform trace");
   expect(line.details).toBe("Internal platform trace");
 });
 
 // witness: packages/client-runtime/src/zerops/work/placeLine.ts | const address = addressLink(firstAddress(place.addresses, { kind: "application" })); → const address = addressLink(place.addresses.findLast(({ open }) => open));
-it("WSA152: A place's line stands at its first serving address in the projection's order, a stage's as production's; breaks: Places and the navigation show one stage at two different addresses", () => {
+it("WSA152: A place's line stands at the address its projection marks as where people open it, a stage's as production's; breaks: Places and the navigation show one stage at two different addresses", () => {
   const at = (url: string, place: "production" | "stage", open = true): AppAddress => ({
+    ...(url === "https://storefront.example/" ? { frontDoor: true as const } : {}),
     key: url,
     host: url.replace(/^https:\/\//u, ""),
     url,
@@ -375,7 +376,7 @@ it("WSA152: A place's line stands at its first serving address in the projection
     line: [],
     versionKey: undefined,
   });
-  // `applicationPlaces` order: own domains first, the `web` service's before the others'.
+  // `applicationPlaces` order, its front door's first, and the one it marks as where people open it.
   const urls = [
     "https://stopped.example/",
     "https://storefront.example/",

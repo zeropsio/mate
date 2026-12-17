@@ -36,7 +36,10 @@ export function crewRunBase(
   named: CrewFenceBase,
   /** The Mate's open Drafts; `null` while HQ has not said them. */
   open: ReadonlyArray<MateOpenDraft> | null,
-  /** The Drafts the conversation's runs left, by number, oldest first (`changesLeftIn`). */
+  /**
+   * The changes the conversation's runs left, by number, oldest first (`changesLeftIn`): setup
+   * changes among them, which `open` never lists.
+   */
   left: ReadonlySet<number>,
 ): { readonly draft: CrewRunDraftKey | undefined; readonly chosen: boolean } {
   if (named === "main") return { draft: undefined, chosen: false };

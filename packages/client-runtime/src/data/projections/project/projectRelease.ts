@@ -21,6 +21,10 @@ export interface ProjectReleaseRead {
   readonly offered: boolean;
   /** HQ's gate is closed for the reader: the release is not theirs to make now. */
   readonly refused: boolean;
+  /** HQ's gate says the application has no production yet (`first-setup`): Put it live makes it. */
+  readonly firstProduction: boolean;
+  /** HQ's Put it live verdict lets the reader start it now (navigation's `putLive`). */
+  readonly putLive: boolean;
   /** How many changes the next release carries (HQ's `summary.changeCount`). */
   readonly count: number;
   /** The release on its way to production, by its tag. */
@@ -29,6 +33,11 @@ export interface ProjectReleaseRead {
   readonly suggestion: string | null;
   /** The tag of Production's last release when it ended without landing, for every reader. */
   readonly failed: string | null;
+  /**
+   * HQ holds a release's rollout in Production, whatever its state (`productionRollout`): a
+   * release reached it, so its first review is past.
+   */
+  readonly rolledOut: boolean;
   /**
    * HQ's gate in words (`releaseOfferWords`): why it is closed, or what an open one is read with
    * where HQ counts from the root (a release taking all of main); `null` otherwise.
@@ -56,10 +65,13 @@ const UNREAD: ProjectReleaseRead = {
   known: false,
   offered: false,
   refused: false,
+  firstProduction: false,
+  putLive: false,
   count: 0,
   inFlight: null,
   suggestion: null,
   failed: null,
+  rolledOut: false,
   says: null,
   releasers: null,
   asked: null,
@@ -74,6 +86,7 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
   if (app.kind !== "known") return UNREAD;
   const rollout = read.derived(productionRollout, appId);
   const failed = rolloutFailed(rollout) ? (rollout?.tag ?? null) : null;
+  const rolledOut = rollout !== undefined;
   const { operation } = app.value;
   // A Put it live that runs: not stopped, waiting on its maker, or ended at a review.
   const putLiveBy =
@@ -86,17 +99,20 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     app.value.hiddenEnvironments?.some((environment) => environment.tier === "production") ?? false;
   const offer = app.value.releaseOffer;
   if (offer == null)
-    return failed === null && putLiveBy === null && !hidden
+    return failed === null && !rolledOut && putLiveBy === null && !hidden
       ? UNREAD
-      : { ...UNREAD, failed, putLiveBy, hidden };
+      : { ...UNREAD, failed, rolledOut, putLiveBy, hidden };
   return {
     known: true,
     offered: offer.gate.allow && offer.inFlight === null,
     refused: !offer.gate.allow,
+    firstProduction: !offer.gate.allow && offer.gate.code === "first-setup",
+    putLive: app.value.putLive?.allow === true,
     count: offer.summary.changeCount,
     inFlight: offer.inFlight,
     suggestion: offer.suggestion,
     failed,
+    rolledOut,
     says: offer.gate.allow
       ? offer.fromRoot === true
         ? RELEASE_FROM_ROOT
@@ -134,6 +150,45 @@ export const offeredReleases: Projection<string, ReadonlyArray<readonly [string,
     read.members(hqAppsScope(orgId)).ids.flatMap((appId) => {
       const release = releaseOf(read, appId);
       return release.offered ? [[appId, release.count] as const] : [];
+    }),
+  equals: sameValue,
+};
+
+/** A release that waits in an application, as the menu's release mark tells it. */
+export interface ReleaseWaits {
+  /** How many changes it carries (HQ's `summary.changeCount`). */
+  readonly count: number;
+  /** It waits for the application's first production, which Put it live makes. */
+  readonly first?: true;
+}
+
+/**
+ * The release that waits in an application, or none: the next release the reader may make now,
+ * and, before a first production, whatever HQ's Put it live verdict lets the reader put live, a
+ * waiting release like any other. That verdict alone decides: it refuses where nothing is merged,
+ * while the offer's count leaves out changes outside production's setup (a part it lacks). Either
+ * goes while one is on its way (a release, or the Put it live that makes production). Beside a
+ * production outside Mate it says nothing, by intent: HQ's gate names no first production there,
+ * and a Put it live that would replace that production is no release waiting.
+ */
+export function releaseWaitsOf(release: ProjectReleaseRead): ReleaseWaits | undefined {
+  if (release.offered) return { count: release.count };
+  return release.firstProduction && release.putLive && release.putLiveBy === null
+    ? { count: release.count, first: true }
+    : undefined;
+}
+
+/**
+ * View: the organization's applications whose release waits (`releaseWaitsOf`), each with what
+ * waits — what the menu's release mark says. Demand: navigation (key: the organization).
+ */
+export const waitingReleases: Projection<string, ReadonlyArray<readonly [string, ReleaseWaits]>> = {
+  name: "waitingReleases",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) =>
+    read.members(hqAppsScope(orgId)).ids.flatMap((appId) => {
+      const waits = releaseWaitsOf(releaseOf(read, appId));
+      return waits === undefined ? [] : [[appId, waits] as const];
     }),
   equals: sameValue,
 };

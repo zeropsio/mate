@@ -1,8 +1,9 @@
 /**
  * *Add a Stage*: a project's Stage in one press, from any door to it, over the page the door stands
  * on — a work card's *Try it on a Stage…*, Places' *Add a Stage…*, the overview's *Add stage*. Its
- * sheet is *Put it live*'s (`PlaceSheet`), in the same grammar: what the Stage is, what it creates
- * and costs, one button, and the press under way in it. It asks nothing it already knows: the
+ * sheet is *Put it live*'s anatomy (`WorkCardSheet`, `ProcessLine`, the `add-stage` process): the
+ * reader's step with its one press, then the Stage set up with the parts it makes, what it costs,
+ * and the run under way in the same steps. It asks nothing it already knows: the
  * Stage's name follows the project, it gets the project's people at their level there, no agent,
  * on the free Lightweight package, from the project's setup files. What the sheet decides for the
  * person, its *Set up yourself…* leaves to the project's own form.
@@ -12,8 +13,16 @@
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { recipeTierRunning } from "@t3tools/client-runtime/zerops";
+import { hqOperationOf, type HqOperationStanding } from "@t3tools/client-runtime/data";
+import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 
-import { highlyAvailableCopies, putLiveServices, type PutLiveService } from "./putLive.logic";
+import {
+  highlyAvailableCopies,
+  putLiveServices,
+  waitsForMaker,
+  type PutLiveService,
+} from "./putLive.logic";
 
 export interface StageSheetModel {
   readonly title: string;
@@ -24,12 +33,26 @@ export interface StageSheetModel {
     /** How many copies run and on which core package; `undefined` while the setup files are read. */
     readonly costs: string | undefined;
   };
-  readonly button: string;
-  /** Why the button waits, where it does. */
+  /**
+   * The reader's step's press: Add a Stage, `held` while it waits (`hold`); where HQ refused on a
+   * finding the Mate fixes, the ask to fix it; where its set-up waits for the reader, their
+   * Continue. None once it runs.
+   */
+  readonly press:
+    | {
+        readonly act: "add" | "ask-to-fix" | "continue";
+        readonly label: string;
+        readonly held: boolean;
+      }
+    | undefined;
+  /** Why the press waits, or why the set-up waits for its maker, where it does. */
   readonly hold: string | undefined;
-  /** Pressed here: HQ is asked, and the button says so. */
-  readonly busy?: true | undefined;
-  /** Why HQ did not take the last press, said beside the button, which is pressed again. */
+  /**
+   * HQ offers the reader the End of a set-up that waits for its maker: it stands in the reader's
+   * step's press row, beside their Continue where they are the maker.
+   */
+  readonly end?: boolean | undefined;
+  /** Why HQ did not take the last press, said under the steps; the press is pressed again. */
   readonly refused?: string | undefined;
   /** Whether the project's own form for a Stage is offered from the sheet. */
   readonly setUpYourself?: boolean | undefined;
@@ -41,7 +64,7 @@ const SETUP_MISSING = "The project has no setup files for a Stage yet: ask the M
 const SETUP_UNREADABLE = "The project's setup files can't be read right now.";
 const OTHER_SETUP = "Another setup on this application is running.";
 const GIT_ONLY = "A Stage can be added here only as a Git branch.";
-const ON_ITS_WAY = "It's already on its way.";
+const ADD = "Add a Stage";
 
 /** The sheet from what the project's setup files say of its Stage. */
 export function stageSheet(input: {
@@ -59,7 +82,7 @@ export function stageSheet(input: {
       creates: !read ? undefined : input.yaml === undefined ? [] : putLiveServices(input.yaml),
       costs: !read ? undefined : input.yaml === undefined ? "" : stageCosts(input.yaml),
     },
-    button: "Add a Stage",
+    press: { act: "add", label: ADD, held: input.recipe !== "present" },
     hold:
       input.recipe === "present"
         ? undefined
@@ -72,36 +95,82 @@ export function stageSheet(input: {
 }
 
 /**
+ * How the application's Stage set-up stands, as HQ's navigation shows it to every device: its
+ * `environment` operation for a Stage (`hqOperationOf`), whoever started it; any other is none.
+ */
+export function stageStandingOf(operation: HqOperation | undefined): HqOperationStanding {
+  return operation?.kind === "environment" && operation.tier === "stage"
+    ? hqOperationOf(operation, "environment")
+    : { kind: "none" };
+}
+
+/**
  * The sheet as HQ's answers stand now, on any device: pressed here, the press under way; else a
- * Stage HQ is already adding, whichever device's press started it, another setup, what HQ offers,
- * and why the button waits. A project may hold several Stages: one made meanwhile holds nothing.
+ * Stage HQ is already adding, whichever device's press started it, one that waits for its maker
+ * (their Continue, or whose it is), another setup, what HQ offers, and why the press waits. A
+ * stopped one offers Add a Stage again, its step saying why. A project may hold several Stages:
+ * one made meanwhile holds nothing.
  */
 export function stageSheetNow(
   model: StageSheetModel,
   input: {
     readonly pressedHere: boolean;
-    /** HQ's `environment` operation adds a Stage to the application. */
-    readonly going: boolean;
+    /** HQ's `environment` operation for a Stage, as it stands (`stageStandingOf`). */
+    readonly standing: HqOperationStanding;
+    /** Its maker's name (`makerOf`), whom a set-up waiting on them names to anyone else. */
+    readonly maker?: string | undefined;
+    /** The Stage pressed here is set up: nothing is left to press. */
+    readonly done?: boolean | undefined;
     readonly otherSetup: boolean;
     /** HQ offers a Zerops Stage; `undefined` before it says. */
     readonly zeropsStage: boolean | undefined;
     readonly waits: string | undefined;
     readonly refused: string | undefined;
+    /**
+     * HQ refused the start on findings (its setup files can't make the Stage): `mate` where their
+     * fix is the Mate's (`problemSaid`'s `asksMate`), else `person`.
+     */
+    readonly blocked?: "mate" | "person" | undefined;
+    /** The reader's own Mate in the project, asked to fix them; none where they have none. */
+    readonly asker?: string | undefined;
   },
 ): StageSheetModel {
-  if (input.pressedHere)
+  const held = (hold: string): StageSheetModel => ({
+    ...model,
+    press: { act: "add", label: ADD, held: true },
+    hold,
+    setUpYourself: true,
+  });
+  const { standing } = input;
+  if (input.pressedHere || standing.kind === "going" || input.done === true)
+    return { ...model, press: undefined, hold: undefined, setUpYourself: false };
+  if (standing.kind === "waiting")
     return {
       ...model,
-      button: "Adding a Stage…",
-      busy: true,
-      hold: undefined,
+      press: standing.yours ? { act: "continue", label: standing.press, held: false } : undefined,
+      hold: standing.yours ? standing.line : waitsForMaker(input.maker),
+      end: standing.endable === true,
       setUpYourself: false,
     };
-  if (input.going) return { ...model, hold: ON_ITS_WAY, setUpYourself: false };
-  if (input.otherSetup) return { ...model, hold: OTHER_SETUP, setUpYourself: true };
-  if (input.zeropsStage === false) return { ...model, hold: GIT_ONLY, setUpYourself: true };
-  if (input.waits !== undefined && model.hold === undefined)
-    return { ...model, hold: input.waits, setUpYourself: true };
+  if (input.otherSetup) return held(OTHER_SETUP);
+  if (input.zeropsStage === false) return held(GIT_ONLY);
+  if (input.blocked !== undefined)
+    return {
+      ...model,
+      press:
+        input.blocked === "mate" && input.asker !== undefined
+          ? {
+              act: "ask-to-fix",
+              label: PROCESS_PRESS_WORDS.askToFix(input.asker).label,
+              held: false,
+            }
+          : undefined,
+      // The finding and its press say it all: nothing more under the steps.
+      hold: undefined,
+      setUpYourself: true,
+    };
+  if (model.hold !== undefined) return { ...model, setUpYourself: true };
+  if (input.waits !== undefined) return held(input.waits);
   return { ...model, refused: input.refused, setUpYourself: true };
 }
 

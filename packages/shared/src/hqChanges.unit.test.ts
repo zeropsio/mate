@@ -54,6 +54,23 @@ it("SH25: Change standing keeps HQ's notes for an acceptance that will merge and
   expect(read(merged)).toEqual(merged);
 });
 
+// witness: packages/shared/src/hqChanges.ts | reason: Schema.Literals(["checks", "review", "base", "setup"]), → reason: Schema.Literals(["checks", "review", "base"]),
+it("SH-SETUP-WAIT: Change navigation keeps HQ's wait for setup, the change that brings it and its next move; breaks: a change waiting for setup reads as unknown and loses its Merge and the words of what it waits for", () => {
+  const waiting = {
+    repos: [{ repo: "group", hasHead: true }],
+    number: 14,
+    title: "Scale the database",
+    mateProjectId: "mate",
+    state: "open",
+    updatedAt: "2026-11-28T10:00:00Z",
+    standing: { draft: null, change: { kind: "merge-waits", reason: "setup", with: 12 } },
+    may: ["review", "merge", "drop"],
+    asks: false,
+    next: { who: null, move: "wait-setup" },
+  };
+  expect(Schema.decodeUnknownSync(HqNavigationChange)(waiting)).toEqual(waiting);
+});
+
 // witness: packages/shared/src/hqChanges.ts | notes: Schema.optionalKey(Schema.Array(Schema.Literal("checks state"))), → notes: Schema.optionalKey(Schema.Array(Schema.Literals(["checks state", "accepted by rule"]))),
 it("SH36: A mergeable standing keeps HQ's current notes and does not read the retired rule note as mergeable", () => {
   const read = Schema.decodeUnknownSync(HqChangeStanding);

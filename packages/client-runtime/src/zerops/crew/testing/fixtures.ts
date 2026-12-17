@@ -167,7 +167,7 @@ const task = (
   fields: Pick<CrewTask, "id" | "number" | "title" | "owner" | "state"> & Partial<CrewTask>,
 ): CrewTask => ({
   source: "you",
-  createdBy: "user-karel",
+  createdBy: "user-pavel",
   createdAt: at("08:30"),
   dependsOn: [],
   fresh: false,
@@ -333,7 +333,7 @@ const appliedCrew: CrewSnapshot = {
     state: "running",
     reason: null,
     reasonDetail: null,
-    startedBy: "user-karel",
+    startedBy: "user-pavel",
     startedAt: at("08:00"),
     elapsedMs: 72 * 60_000,
     spentUsd: 6.4,

@@ -61,7 +61,7 @@ type AddressStop = Extract<AddressVersion, { role: "production" | "stage" }> & {
   readonly name: string | undefined;
   readonly addresses: ReadonlyArray<
     Pick<GroupFlowAddress, "service" | "url" | "state" | "answers" | "open"> &
-      Partial<Pick<GroupFlowAddress, "ownDomain">>
+      Partial<Pick<GroupFlowAddress, "ownDomain" | "frontDoor">>
   >;
   readonly versionKey: string | undefined;
 };
@@ -495,6 +495,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
             ...(place.projectId === undefined ? {} : { projectId: place.projectId }),
             part: source.service,
             ownDomain: source.ownDomain === true,
+            ...(source.frontDoor === undefined ? {} : { frontDoor: source.frontDoor }),
             tab: placeTab(place),
             versionKey: place.versionKey,
           },

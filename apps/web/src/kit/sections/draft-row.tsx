@@ -100,8 +100,8 @@ export default defineKitSection({
                     mate: EMIL,
                     part: "deck",
                     runs: "version 1",
-                    host: "deckstage-328a-3000.zerops.app",
-                    url: "https://deckstage-328a-3000.zerops.app",
+                    host: "deckstage-5fee-3000.zerops.app",
+                    url: "https://deckstage-5fee-3000.zerops.app",
                   }}
                 />
               </List>

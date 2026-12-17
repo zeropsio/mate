@@ -166,6 +166,9 @@ const workOf = (view: ConversationView): BackgroundWork => {
   };
 };
 
+/** What the runs at work are known to work on (`ConversationView.about`); none known, nothing said. */
+const aboutOf = (view: ConversationView) => (view.about.length === 0 ? {} : { about: view.about });
+
 /**
  * The row's state: a question first, then the run on, an ask on a card, the queue, a
  * pause, a failure, rest.
@@ -180,7 +183,7 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
   // A secret for stage or production waits on a key, as a value for the Mate's own vault does.
   const on = asked?.ask.kind === "secret" ? "vault" : asked?.ask.kind;
   if (asked !== undefined && on !== undefined && waitsOn(on)) {
-    return { kind: "waiting", on, words: askWords(asked) };
+    return { kind: "waiting", on, words: askWords(asked), ...aboutOf(view) };
   }
   // A person's Stop in force says so on the row, whichever control or device sent it.
   const stopping = view.stopping === true ? { stopping: true as const } : {};
@@ -190,19 +193,20 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
       since: active.startedAt ?? active.queuedAt,
       waitsOnHelpers: false,
       ...stopping,
+      ...aboutOf(view),
     };
   }
   const card = cardAsk(view);
   // A plan for the Board waits on the person as a board ask does: older readers know that word.
   const cardOn = card?.ask.kind === "board-plan" ? "board" : card?.ask.kind;
   if (card !== undefined && cardOn !== undefined && waitsOn(cardOn)) {
-    return { kind: "waiting", on: cardOn, words: askWords(card) };
+    return { kind: "waiting", on: cardOn, words: askWords(card), ...aboutOf(view) };
   }
   if (view.pausedUntil !== null) {
-    return { kind: "paused", resetsAt: view.pausedUntil === "unknown" ? null : view.pausedUntil };
+    return { kind: "paused", ...aboutOf(view) };
   }
   const waiting = active ?? view.queued[0];
-  if (waiting !== undefined) return { kind: "queued", since: waiting.queuedAt };
+  if (waiting !== undefined) return { kind: "queued", since: waiting.queuedAt, ...aboutOf(view) };
   // A run due at once (an answered value's word to the agent, a crash's note): the commit that
   // ended what came before armed it, so the row goes on working into it, never through idle
   // (Milo's run 9). It reads as the turn a finished job is due, the one way every reader takes as
@@ -214,6 +218,7 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
       waitsOnHelpers: true,
       turnDue: true,
       work: workOf(view),
+      ...aboutOf(view),
     };
   }
   if (view.background === "working" || view.turnDue === true) {
@@ -224,6 +229,7 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
       ...(view.background !== "working" ? { turnDue: true as const } : {}),
       ...stopping,
       work: workOf(view),
+      ...aboutOf(view),
     };
   }
   const brokeOff = brokeOffLine(view.lastEnded?.end ?? null);
@@ -298,6 +304,18 @@ const saidByOf = (said: NonNullable<ConversationView["latestAsk"]>): MateRowRef 
         mateName: mateMessageSenderName(said.mateMessage.from),
       };
 
+/**
+ * A row's pause (`ConversationRow.pause`), on every row while a usage limit pauses the
+ * conversation: what the runs waiting it out are about, and when it resets.
+ */
+export const pauseOf = (view: ConversationView): ConversationRow["pause"] =>
+  view.pausedUntil === null
+    ? undefined
+    : {
+        about: view.pauseAbout ?? [],
+        resetsAt: view.pausedUntil === "unknown" ? null : view.pausedUntil,
+      };
+
 /** The menu row of a conversation, at the revision its environment and epoch give it. */
 export const conversationRowOf = (
   view: ConversationView,
@@ -305,6 +323,7 @@ export const conversationRowOf = (
 ): ConversationRow => {
   const latest = latestOf(view);
   const state = rowStateOf(view);
+  const pause = pauseOf(view);
   const said = view.latestAsk;
   const answer = answerOf(view);
   const saidBy = said === null ? undefined : saidByOf(said);
@@ -348,6 +367,7 @@ export const conversationRowOf = (
           })),
         }),
     ...(view.takenTasks === undefined ? {} : { takenTasks: [...view.takenTasks] }),
+    ...(pause === undefined ? {} : { pause }),
     ...(view.runtimeMode == null ? {} : { runtimeMode: view.runtimeMode }),
     ...(view.leases.length === 0 ? {} : { leases: view.leases }),
     ...(view.archived ? { archived: true as const } : {}),

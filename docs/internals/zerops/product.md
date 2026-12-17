@@ -65,10 +65,8 @@ this page adds only what a design needs on top. User-facing words are the
   previews and its main's previews. Shown as one phase, grouped per Mate.
 - **Stage** (V: **Stage**): Optional, shared by everyone. While a project has none, the project
   page's stage row shows where merged work runs instead: its parts' main's previews, with their
-  addresses where they have one (each part's stage, see Preview), never _Add stage_, which stays in
-  the project's menu; once every Mate's runs report is read and names no main's preview the row
-  offers _Add stage_, and while one is unread it offers nothing, because offering it while the Mate
-  tells the person the app runs on its stage contradicts the Mate.
+  addresses where they have one (each part's stage, see Preview), and always offers _Add stage_:
+  the previews are each Mate's own, the Stage is the project's, and it stays made until removed.
 - **Production** (V: **Production**): Isolated from the agent. A release puts work there.
 - **Address** (V: **Place**): Overview tells all of them by phase; each work's own card gives its
   own.

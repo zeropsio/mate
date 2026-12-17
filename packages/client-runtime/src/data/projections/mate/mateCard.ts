@@ -51,7 +51,7 @@ export interface MateCardRead {
   readonly key: string;
   readonly projectId: string | null;
   /**
-   * Whose it is: "Yours", "Ales’s", "Nobody’s", "Automated"; none while HQ has not said, or where
+   * Whose it is: "Yours", "Alex’s", "Nobody’s", "Automated"; none while HQ has not said, or where
    * its own name already says it (a colleague's Mate named as they are called).
    */
   readonly whose: string | undefined;

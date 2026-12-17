@@ -52,6 +52,7 @@ import type {
   ProcessStage,
   ProcessCrew,
   ProcessMate,
+  ProcessMateWait,
   ProcessNamedDraft,
   ProcessPerson,
   ProcessHold,
@@ -129,6 +130,7 @@ export function cardStanding(process: WorkProcess): WorkStanding {
         ? standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true })
         : stepStanding(process.step);
     case "checked":
+    case "setup":
       return process.merging === true
         ? stepStanding({
             state: process.step.state,
@@ -638,10 +640,45 @@ export interface WorkChangeFacts {
   readonly mayMerge?: boolean | undefined;
   /** Its Mate is pushing to its Draft now, as HQ's step says (D1, D10). */
   readonly changing?: boolean | undefined;
+  /** It is changing only as far as its Mate's work waits on it (`ProcessMateWait`). */
+  readonly mateWait?: ProcessMateWait | undefined;
   /** The Drafts HQ combined into it. */
   readonly includes?: ReadonlyArray<ProcessNamedDraft> | undefined;
   /** The unmerged Draft it is built on, which must merge first. */
   readonly waitsOn?: ProcessNamedDraft | undefined;
+  /** A change of the application's setup files (`isRecipeChange`): never a Draft. */
+  readonly setup?: boolean | undefined;
+  /** The open change whose merge brings the setup it waits for, where HQ names one. */
+  readonly setupWith?: number | undefined;
+}
+
+/**
+ * Who takes an open setup change into main, by HQ's step of it (`workStep`'s setup cells): a clash
+ * is its Mate's only while it brings main in.
+ */
+function setupLander(
+  step: Pick<WorkChangeFacts["step"], "cell" | "tone">,
+): "hq" | "setup" | "mate" | "merger" | "review" | "no-merger" | "nobody" {
+  switch (step.cell) {
+    case "S1":
+      return "hq";
+    case "C6d":
+      return "setup";
+    case "S2":
+      return "mate";
+    case "C8":
+      return step.tone === "busy" ? "mate" : "nobody";
+    case "S6":
+    case "S7":
+      return "review";
+    case "S3":
+    case "S4":
+      return "merger";
+    case "S8":
+      return "no-merger";
+    default:
+      return "nobody";
+  }
 }
 
 /**
@@ -656,6 +693,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
     process: "work",
     ...frame,
     liveStop: workLiveStop(state, change.reach),
+    ...(change.setup === true ? { setup: true as const } : {}),
   } as const;
   const record = change.record ?? {};
   const accepted = acceptedOf(record, change);
@@ -683,6 +721,22 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
       return null;
   }
   const step: ProcessWorkStep = { ...change.step, state };
+  // An open setup change is never a Draft: no Accept and no Preview check stand on it.
+  if (change.setup === true && (state === "making" || state === "checked"))
+    return {
+      ...work,
+      step,
+      at: "setup",
+      ...(change.builtMs === undefined ? {} : { tookMs: change.builtMs }),
+      by: setupLander(change.step),
+      ...(change.setupWith === undefined ? {} : { setupWith: change.setupWith }),
+      merger: change.merger,
+      ...(change.mayMerge === true ? { mayMerge: true } : {}),
+      ...(change.mayDrop === true ? { mayDrop: true } : {}),
+      ...(change.mergeSays === undefined ? {} : { mergeSays: change.mergeSays }),
+      // A merge under way is what holds it now; a hold returns if the merge does not go through.
+      ...(merging ? { merging: true } : change.hold === undefined ? {} : { hold: change.hold }),
+    };
   switch (state) {
     case "making":
       // Accepted, it stands at its check: running, or stopped where HQ holds it.
@@ -710,6 +764,9 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
             ...(change.mayDrop === true ? { mayDrop: true } : {}),
             ...(change.mayTryAgain === true ? { mayTryAgain: true } : {}),
             ...(change.changing === true ? { changing: true } : {}),
+            ...(change.changing === true && change.mateWait !== undefined
+              ? { mateWait: change.mateWait }
+              : {}),
             ...(reaccepted === undefined ? {} : { changedSinceAccept: reaccepted }),
             ...(stopped === undefined ? {} : { checkStopped: stopped }),
             ...(change.includes === undefined || change.includes.length === 0
@@ -794,7 +851,9 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
 
 /** A checked change whose Merge was just pressed: Merge runs in place until HQ's record moves. */
 export function mergePressed(process: WorkProcess, press: string | undefined): WorkProcess {
-  return press === "merge" && process.at === "checked" ? { ...process, merging: true } : process;
+  return press === "merge" && (process.at === "checked" || process.at === "setup")
+    ? { ...process, merging: true }
+    : process;
 }
 
 /**
@@ -906,14 +965,22 @@ export function openedPullRequest(
     : { number: pullRequest.number };
 }
 
-/** The check that runs: its build's start, and whose main moved where HQ checks it again. */
-function runningCheck(change: WorkChangeRecord): { checkFrom?: string; mainMoved?: string } {
+/**
+ * The check that runs: its build's start, whose main moved where HQ checks it again, and whether its
+ * build still waits queued.
+ */
+function runningCheck(change: WorkChangeRecord): {
+  checkFrom?: string;
+  mainMoved?: string;
+  queued?: true;
+} {
   const build = change.previewBuild;
   const moved = change.standing?.change;
   return {
     ...(build !== undefined && (build.state === "queued" || build.state === "building")
       ? { checkFrom: build.at }
       : {}),
+    ...(build?.state === "queued" ? { queued: true as const } : {}),
     ...(moved?.kind === "rebuilding" && moved.repo !== undefined ? { mainMoved: moved.repo } : {}),
   };
 }

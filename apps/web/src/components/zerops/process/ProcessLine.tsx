@@ -88,6 +88,7 @@ const PRESS_LOOK = {
   site: { variant: "secondary", size: "sm" },
   quiet: { variant: "ghost", size: "md" },
   more: { variant: "ghost-aside", size: "xs" },
+  danger: { variant: "destructive", size: "sm" },
 } as const;
 
 function Press({ press, onPress }: { readonly press: ProcessPress; readonly onPress: OnPress }) {
@@ -173,7 +174,10 @@ export interface ProcessLineProps {
    * far a release is, where it runs.
    */
   readonly beside?: ReactNode;
-  /** What the surface opens under a step, by its key: the pieces a crew built, under its step. */
+  /**
+   * What the surface opens under a step, by its key: the pieces a crew built, under its step; under
+   * the reader's own, why their held press waits, right under it.
+   */
   readonly under?: Readonly<Record<string, ReactNode>> | undefined;
 }
 
@@ -355,6 +359,7 @@ function LineStep({
                 <StepRemark remark={item.remark} />
               </span>
             )}
+            {under}
           </>
         );
       const failedOnly = item.tone === "failed" && theirs === null;
@@ -364,7 +369,8 @@ function LineStep({
             className={cn(
               markClass,
               // Beside its presses alone, on their middle; over rows, on the first row's.
-              !named && (needs === undefined ? "self-center" : "mt-0.5"),
+              // Over a line under its presses, on the presses' middle still.
+              !named && (needs === undefined && under === undefined ? "self-center" : "mt-0.5"),
             )}
           >
             {failedOnly ? (
@@ -543,23 +549,25 @@ function LineStep({
             )}
             <StepRemark remark={item.remark} />
             {beside}
+            {/* The parts a step makes wrap with its words, never beside them: the end column
+                never wraps, so a long list there squeezed the words under it and widened the
+                sheet past its edge. */}
+            {item.parts === undefined ? null : (
+              <span className="flex flex-wrap items-center gap-1">
+                {item.parts.map((part) => (
+                  <Badge key={part}>{part}</Badge>
+                ))}
+              </span>
+            )}
           </span>
           {item.meter === undefined &&
           item.figure === undefined &&
-          item.parts === undefined &&
           item.since === undefined &&
           quiet === undefined &&
           item.time === undefined ? null : (
             <span className={LINE_END}>
               {item.meter === undefined ? null : (
                 <span>{`${String(item.meter.done)}/${String(item.meter.total)}`}</span>
-              )}
-              {item.parts === undefined ? null : (
-                <span className="flex items-center gap-1">
-                  {item.parts.map((part) => (
-                    <Badge key={part}>{part}</Badge>
-                  ))}
-                </span>
               )}
               {item.figure === undefined ? null : <Text variant="code">{item.figure}</Text>}
               {item.since === undefined ? null : <StepClock since={item.since} />}

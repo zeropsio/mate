@@ -3,11 +3,20 @@
  *
  * - Default: production's row on the overview card and on the project page, side by side, in each
  *   state its slot holds (`ProductionSlot`), then the place lines a live, outside or empty
- *   production stands as instead.
+ *   production stands as instead, then both together as the doors compose them
+ *   (`productionRowsOf`): beside a production outside Mate, and after a stop that placed one.
  * - `?sheet=`: the sheet over them — `ready`, `answered`, `reading`, `running`, `releasing`,
- *   `review`, `waiting`, `failed`, `failed-long` (a cause that wraps), `retained` (a stop that left
- *   a project), `live`; `elsewhere` and `elsewhere-git` its other answer; `git` the Git form at its
- *   repository's token; `stage` the Stage sheet, with `&recipe=loading` and `&busy=1`.
+ *   `review`, `review-other` (another's run at its review), `waiting`, `waiting-other` (another's
+ *   run waiting for their Continue), `who-can` (HQ refuses the reader: who can, no press), `no-setup` (HQ allows it, production's
+ *   setup file is absent: no press, why), `outside` (it replaces a production outside Mate),
+ *   `failed-placed` (a stop after production was placed: production's row carries on), `failed`, `failed-long` (a cause that wraps), `failed-who-can` (a colleague's stop, the reader refused), `retained` (a stop that left
+ *   a project), `live`, `lacking` (HQ finds production's setup leaves out a part the project
+ *   runs: its press asks the reader's Mate to fix it), `blocked` (HQ's review of the first release blocks it before
+ *   anything is set up: its press asks the reader's Mate to fix it), `who` (HQ refuses the reader
+ *   the release itself: the press held with its words), `again` (a read HQ could not make, its
+ *   next step HQ's operator's: Check again beside it); `elsewhere` and `elsewhere-git` its other answer; `git` the Git form at its
+ *   repository's token; `stage` the Stage sheet, with `&recipe=loading`
+ *   and `&stage=running|done|blocked|stopped|waiting|waiting-other`.
  *
  * Served by the dev server at `/design-put-live.html` (`?theme=dark`). Fixtures only: nothing
  * here ships, and no route imports this module.
@@ -25,6 +34,7 @@ import * as Schema from "effect/Schema";
 import { StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { GitEnvironmentForm } from "~/components/zerops/GitEnvironmentForm";
@@ -39,12 +49,17 @@ import type { PlaceLine as PlaceLineData } from "~/components/zerops/projects/pr
 import type { ReviewReleaseRow } from "~/components/zerops/review/ZeropsReviewSurface";
 import { PlaceLine } from "~/components/zerops/system";
 import { DialogPopup } from "~/components/ui/dialog";
-import { stageSheet, stageSheetNow } from "~/zerops/addStage.logic";
+import { stageSheet, stageSheetNow, stageStandingOf } from "~/zerops/addStage.logic";
 import {
+  firstReleaseOf,
+  makerOf,
   putLiveCause,
   putLiveServices,
   putLiveShapes,
   putLiveSheetOf,
+  PRODUCTION_SLOT_WORDS,
+  productionRowsOf,
+  productionSlotOf,
   type ProductionSlot,
   type PutLiveStanding,
 } from "~/zerops/putLive.logic";
@@ -54,11 +69,23 @@ import "../index.css";
 const params = new URLSearchParams(location.search);
 const SHEET = params.get("sheet");
 const RECIPE_READING = params.get("recipe") === "loading";
-const BUSY = params.get("busy") === "1";
+/** The Stage sheet's state: `ready`, `running`, `done`, `blocked` or `stopped`. */
+const STAGE = params.get("stage") ?? "ready";
 
-/** An invented production tier, highly available as recipes write it. */
+/** An invented production tier, highly available as recipes write it, with a part of each kind. */
 const TIER = [
   "services:",
+  "  - hostname: cache",
+  "    type: valkey@7.2",
+  "    mode: HA",
+  "  - hostname: db",
+  "    type: postgresql@18",
+  "    mode: HA",
+  "  - hostname: queue",
+  "    type: nats@2.12",
+  "    mode: HA",
+  "  - hostname: storage",
+  "    type: object-storage",
   "  - hostname: app",
   "    type: nodejs@24",
   "    buildFromGit: https://hq.example.test/git/o-1/g-1/app.git",
@@ -69,6 +96,71 @@ const TIER = [
   "  - hostname: worker",
   "    type: nodejs@24",
 ].join("\n");
+/** Production's tier as `lacking` has it: no api, which the application runs. */
+const SHEET_TIER =
+  SHEET === "lacking" ? TIER.replace("  - hostname: api\n    type: nodejs@24\n", "") : TIER;
+/** HQ's finding where a tier has no part the application runs (`tier_runtime_missing`): api. */
+function lacksPart(tier: "production" | "stage", file: string) {
+  return {
+    code: "tier_runtime_missing",
+    what: `${tier === "stage" ? "Stage" : "Production"}'s tier has no api, which the application runs as apistage; add api to ${file}.`,
+    where: { appId: "g-1", repo: "group", head: "4f1c2a9e0b7d", tier, file, service: "api" },
+    rule: { source: "hq" as const, code: "tier_runtime_missing" },
+    next: {
+      actor: "application-mate",
+      action: "Add the part to this tier in a recipe change and merge it, then ask again.",
+    },
+  };
+}
+/** HQ's refusal of the first release to a reader outside who may release here. */
+const WHO =
+  "Only the organization's Owner and Admins, and the people they pick, merge and release here.";
+/** What HQ's review of the first release found: a part whose code no release can carry. */
+const FINDINGS =
+  SHEET === "blocked"
+    ? [
+        {
+          code: "release_code_unpinned",
+          what: "mailpit creation has an unsupported or unpinned code source; include this runtime's main commit, or correct its tier in 4 — Small Production/import.yaml.",
+          where: {
+            appId: "g-1",
+            repo: "recipe",
+            head: "4f1c2a9e0b7d",
+            tier: "production",
+            file: "4 — Small Production/import.yaml",
+            releaseTag: "v0.1.0",
+            service: "mailpit",
+          },
+          rule: { source: "hq" as const, code: "release_code_unpinned" },
+          next: {
+            actor: "author",
+            action:
+              "Include this runtime's main commit, or correct its production tier, then review the new head.",
+          },
+        },
+      ]
+    : SHEET === "lacking"
+      ? [lacksPart("production", "4 — Small Production/import.yaml")]
+      : SHEET === "again"
+        ? [
+            {
+              code: "release_tier_unreadable",
+              what: "The production tier at 4f1c2a9e0b7d could not be read from the recipe repository.",
+              where: {
+                appId: "g-1",
+                repo: "recipe",
+                tier: "production",
+                file: "4 — Small Production/import.yaml",
+              },
+              rule: { source: "hq" as const, code: "release_tier_unreadable" },
+              next: {
+                actor: "hq-operator",
+                action:
+                  "Restore access to the pinned recipe and required platform evidence, inspect this original release attempt, then have the person review the current release again.",
+              },
+            },
+          ]
+        : undefined;
 /** An invented stage tier: one copy of each part, as recipes write a stage. */
 const STAGE_TIER = [
   "services:",
@@ -87,8 +179,17 @@ const noop = () => {};
 
 const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlot }> = [
   { name: "Not live, you may", slot: { kind: "offer" } },
-  { name: "Not live, you may not", slot: { kind: "who-can" } },
-  { name: "Nothing merged yet", slot: { kind: "nothing-yet" } },
+  {
+    name: "Not live, you may not",
+    slot: {
+      kind: "who-can",
+      reason: "Only the people who may merge this project's changes put it live.",
+    },
+  },
+  {
+    name: "Nothing merged yet",
+    slot: { kind: "nothing-yet", reason: "Nothing is merged to put live yet." },
+  },
   { name: "Not read yet", slot: { kind: "place" } },
   {
     name: "Setting up",
@@ -103,11 +204,22 @@ const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlo
     name: "Releasing",
     slot: { kind: "run", step: "releasing", meter: { done: 3, total: 5 }, since: NOW - 220_000 },
   },
-  { name: "Stops for your review", slot: { kind: "review" } },
+  { name: "Stops for your review", slot: { kind: "review", mine: true } },
+  { name: "Stops for a colleague's review", slot: { kind: "review", mine: false, maker: "Ada" } },
   { name: "Waits for its maker, you", slot: { kind: "waiting", press: "Continue" } },
-  { name: "Waits for its maker, someone else", slot: { kind: "waiting", press: undefined } },
+  {
+    name: "Waits for its maker, someone else",
+    slot: { kind: "waiting", press: undefined, maker: "Ada" },
+  },
   { name: "Failed", slot: { kind: "again", may: true } },
-  { name: "Failed, you may not", slot: { kind: "again", may: false } },
+  {
+    name: "Failed, you may not",
+    slot: {
+      kind: "again",
+      may: false,
+      reason: "Only the people who may merge this project's changes put it live.",
+    },
+  },
 ];
 
 const live = (over: Partial<PlaceLineData>): PlaceLineData => ({
@@ -124,37 +236,79 @@ const live = (over: Partial<PlaceLineData>): PlaceLineData => ({
     projectId: "prj-prod",
     name: undefined,
     versionKey: "v0.1.0",
-    addresses: [{ service: "app", url: "https://teashop-2ffd-3000.prg1.zerops.app" }],
+    addresses: [{ service: "app", url: "https://teashop-44f8-3000.prg1.zerops.app" }],
   }),
   ...over,
 });
 
+/** Production outside Mate, its address the one the person gave. */
+const OUTSIDE_LINE = live({
+  projectId: undefined,
+  dot: "none",
+  words: ["Outside Mate"],
+  ...harnessPlaceVersion({
+    role: "production",
+    projectId: undefined,
+    name: undefined,
+    versionKey: undefined,
+    addresses: [{ service: "app", url: "https://teashop.example" }],
+  }),
+});
+/** Production made, nothing deployed to it yet. */
+const EMPTY_LINE = live({
+  dot: "none",
+  words: ["Not released yet"],
+  addresses: [],
+  addressVersion: undefined,
+  nothingDeployed: true,
+});
+
 const PLACES: ReadonlyArray<{ readonly name: string; readonly line: PlaceLineData }> = [
   { name: "Live: the slot is the address", line: live({}) },
+  { name: "Live outside Mate", line: OUTSIDE_LINE },
+  { name: "Production made, nothing deployed", line: EMPTY_LINE },
+];
+
+const WHO_CAN = "Only the people who may merge this project's changes put it live.";
+/** Beside a production outside Mate, the slot each HQ verdict gives (`productionSlotOf`). */
+const outsideSlot = (offer: Parameters<typeof productionSlotOf>[0]["offer"]) =>
+  productionSlotOf({
+    standing: { kind: "none" },
+    offer,
+    outside: true,
+    readerId: "dana",
+    nameOf: () => undefined,
+  });
+
+const COMPOSED: ReadonlyArray<{
+  readonly name: string;
+  readonly slot: ProductionSlot;
+  readonly line: PlaceLineData;
+  readonly outside: boolean;
+}> = [
   {
-    name: "Live outside Mate",
-    line: live({
-      projectId: undefined,
-      dot: "none",
-      words: ["Outside Mate"],
-      ...harnessPlaceVersion({
-        role: "production",
-        projectId: undefined,
-        name: undefined,
-        versionKey: undefined,
-        addresses: [{ service: "app", url: "https://teashop.example" }],
-      }),
-    }),
+    name: "Outside Mate, you may",
+    slot: outsideSlot({ kind: "offered" }),
+    line: OUTSIDE_LINE,
+    outside: true,
   },
   {
-    name: "Production made, nothing deployed",
-    line: live({
-      dot: "none",
-      words: ["Not released yet"],
-      addresses: [],
-      addressVersion: undefined,
-      nothingDeployed: true,
-    }),
+    name: "Outside Mate, you may not",
+    slot: outsideSlot({ kind: "refused", reason: WHO_CAN }),
+    line: OUTSIDE_LINE,
+    outside: true,
+  },
+  {
+    name: "Outside Mate, nothing merged yet",
+    slot: outsideSlot({ kind: "nothing-yet", reason: "Nothing is merged to put live yet." }),
+    line: OUTSIDE_LINE,
+    outside: true,
+  },
+  {
+    name: "Failed after production was placed",
+    slot: { kind: "again", may: false },
+    line: EMPTY_LINE,
+    outside: false,
   },
 ];
 
@@ -186,6 +340,64 @@ function Frame({
   );
 }
 
+/**
+ * Production's own line beside its slot's row, as the card and the project page compose them
+ * (`productionRowsOf`); on the page, Put it live stands at the end of an outside production's line.
+ */
+function Composed({
+  slot,
+  line,
+  outside,
+  page,
+}: {
+  readonly slot: ProductionSlot;
+  readonly line: PlaceLineData;
+  readonly outside: boolean;
+  readonly page: boolean;
+}) {
+  const rows = productionRowsOf(slot, true);
+  const offerAtLine = page && outside && slot.kind === "offer";
+  const own = rows.own || offerAtLine;
+  return (
+    <div className={page ? "grid gap-2" : "grid gap-0.5"}>
+      {own && page ? (
+        <PlaceLine
+          density="row"
+          line={line}
+          trailing={
+            outside ? (
+              <span className="flex items-center gap-x-4">
+                <OutsideProductionForm
+                  control={OUTSIDE_CONTROL}
+                  current={{ address: "https://teashop.example" }}
+                  name="Tea shop"
+                />
+                {offerAtLine ? (
+                  <Button onClick={noop} size="sm" variant="primary">
+                    {PRODUCTION_SLOT_WORDS.putLive}
+                  </Button>
+                ) : null}
+              </span>
+            ) : undefined
+          }
+        />
+      ) : own ? (
+        <PlaceLine density="compact" line={line} />
+      ) : null}
+      {rows.slot && !offerAtLine ? (
+        <ProductionRowView
+          beside={rows.own}
+          density={page ? "page" : "card"}
+          onContinue={noop}
+          onOpen={noop}
+          onReview={noop}
+          slot={slot}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function Doors() {
   return (
     <main className="grid gap-x-10 gap-y-6 bg-background p-10 text-foreground lg:grid-cols-[auto_auto]">
@@ -208,6 +420,16 @@ function Doors() {
               onReview={noop}
               slot={slot}
             />
+          </Frame>
+        </div>
+      ))}
+      {COMPOSED.map((composed) => (
+        <div className="contents" key={composed.name}>
+          <Frame name={`${composed.name} · card`} width="card">
+            <Composed {...composed} page={false} />
+          </Frame>
+          <Frame name={`${composed.name} · page`} width="page">
+            <Composed {...composed} page />
           </Frame>
         </div>
       ))}
@@ -259,14 +481,23 @@ const CHANGES: ReadonlyArray<ReviewReleaseRow> = [
   },
 ];
 
-const FAILED: PutLiveStanding = {
+const LIMIT_REACHED = {
+  step: "create",
+  code: "projectLimitReached",
+  at: at(2),
+  origin: "zerops",
+  zerops: { words: "project limit reached" },
+} as const;
+const FAILED: PutLiveStanding = { kind: "failed", failure: LIMIT_REACHED };
+/** A stop after production was placed: HQ lost Zerops' answer about its deploy token. */
+const FAILED_PLACED: PutLiveStanding = {
   kind: "failed",
   failure: {
-    step: "create",
-    code: "projectLimitReached",
+    step: "key",
+    code: "deploy_token_mint_failed",
     at: at(2),
-    origin: "zerops",
-    zerops: { words: "project limit reached" },
+    origin: "hq",
+    tokenId: "T9",
   },
 };
 const FAILED_LONG: PutLiveStanding = {
@@ -283,6 +514,40 @@ const FAILED_LONG: PutLiveStanding = {
   },
 };
 
+/** The Stage pressed here two minutes ago, by the reader. */
+const STAGE_STARTED = { by: { id: "dana", name: "Dana" }, at: at(2) };
+/**
+ * HQ's operation for the Stage, as navigation shows it (`stageStandingOf`): waiting for the reader's
+ * Continue (`waiting`) or for a colleague's (`waiting-other`), or stopped; none otherwise.
+ */
+const STAGE_OPERATION = {
+  id: "op-stage",
+  kind: "environment",
+  tier: "stage",
+  phase: "project_requested",
+  acceptedAt: at(4),
+  at: at(2),
+  madeBy: STAGE === "waiting-other" ? "ada" : "dana",
+} as const;
+/** Its maker by the names the organization knows, as the sheet names them. */
+const STAGE_MAKER = makerOf(STAGE_OPERATION.madeBy, { id: "dana", name: "Dana" }, (userId) =>
+  userId === "ada" ? { id: "ada", name: "Ada" } : undefined,
+);
+const STAGE_STANDING = stageStandingOf(
+  STAGE === "waiting" || STAGE === "waiting-other"
+    ? {
+        ...STAGE_OPERATION,
+        failure: { step: "create", code: "token_expired", origin: "hq", at: at(2) },
+        continueBy: STAGE_OPERATION.madeBy,
+        offers: STAGE === "waiting" ? ["continue"] : ["end"],
+      }
+    : STAGE === "stopped"
+      ? { ...STAGE_OPERATION, failure: LIMIT_REACHED }
+      : undefined,
+);
+/** What HQ found where it refused the Stage: its setup files leave out a part the project runs. */
+const STAGE_FINDINGS = [lacksPart("stage", "3 — Stage/import.yaml")];
+
 const steps = (states: ReadonlyArray<RolloutStep["state"]>): ReadonlyArray<RolloutStep> =>
   (["build", "deploy", "check", "live"] as const).map((name, index) => ({
     name,
@@ -297,6 +562,10 @@ function sheetState(name: string): {
   readonly placed?: boolean;
   readonly shape?: ProductionShape;
   readonly hold?: string;
+  /** HQ's verdict refuses the reader, in its words: no press, who can instead. */
+  readonly refusal?: string;
+  /** The doors offer no Put it live though HQ allows it (production's setup file absent). */
+  readonly unoffered?: true;
   readonly process: Omit<PutLiveProcess, "process" | "mayPress" | "parts">;
 } {
   const started = { by: READER.person, at: at(3) };
@@ -305,6 +574,37 @@ function sheetState(name: string): {
       return {
         standing: { kind: "none" },
         shape: "small",
+        process: { setup: { state: "next" }, steps: RELEASE_STEPS_AHEAD, tag: "v0.1.0" },
+      };
+    case "who-can":
+      return {
+        standing: { kind: "none" },
+        refusal: "Only the people who may merge this project's changes put it live.",
+        process: { setup: { state: "next" }, steps: RELEASE_STEPS_AHEAD, tag: "v0.1.0" },
+      };
+    case "waiting-other":
+      return {
+        standing: {
+          kind: "waiting",
+          id: "op-1",
+          yours: false,
+          by: "ada",
+          press: "Continue",
+          line: "Their Zerops sign-in ran out before it finished.",
+        },
+        shape: "small",
+        process: {
+          started: { by: { id: "ada", name: "Ada" }, at: at(3) },
+          setup: { state: "now" },
+          steps: RELEASE_STEPS_AHEAD,
+          tag: "v0.1.0",
+        },
+      };
+    case "no-setup":
+      return {
+        standing: { kind: "none" },
+        unoffered: true,
+        hold: "The project has no setup files for production yet: ask the Mate to add them.",
         process: { setup: { state: "next" }, steps: RELEASE_STEPS_AHEAD, tag: "v0.1.0" },
       };
     case "reading":
@@ -336,11 +636,13 @@ function sheetState(name: string): {
         },
       };
     case "review":
+    case "review-other":
       return {
-        standing: { kind: "review" },
+        // Another's run reads whose review it waits for.
+        standing: { kind: "review", by: name === "review" ? "dana" : "ada" },
         shape: "small",
         process: {
-          started,
+          started: name === "review" ? started : { ...started, by: { id: "ada", name: "Ada" } },
           setup: { state: "done" },
           steps: RELEASE_STEPS_AHEAD,
           tag: "v0.1.0",
@@ -352,6 +654,7 @@ function sheetState(name: string): {
           kind: "waiting",
           id: "op-1",
           yours: true,
+          by: "dana",
           press: "Continue",
           line: "Your Zerops sign-in ran out before it finished.",
         },
@@ -365,11 +668,19 @@ function sheetState(name: string): {
       };
     case "failed":
     case "failed-long":
+    case "failed-who-can":
+    case "failed-placed":
     case "retained": {
-      const standing = name === "failed-long" ? FAILED_LONG : FAILED;
+      const standing =
+        name === "failed-long" ? FAILED_LONG : name === "failed-placed" ? FAILED_PLACED : FAILED;
       return {
         standing,
         shape: "small",
+        // Its production was placed before it stopped: HQ offers no second one.
+        ...(name === "failed-placed" ? { placed: true, unoffered: true } : {}),
+        ...(name === "failed-who-can"
+          ? { refusal: "Only the people who may merge this project's changes put it live." }
+          : {}),
         process: {
           setup: {
             state: "failed",
@@ -390,8 +701,8 @@ function sheetState(name: string): {
           steps: steps(["done", "done", "done", "done"]),
           tag: "v0.1.0",
           site: {
-            host: "teashop-9c1a-3000.prg1.zerops.app",
-            url: "https://teashop-9c1a-3000.prg1.zerops.app",
+            host: "teashop-af95-3000.prg1.zerops.app",
+            url: "https://teashop-af95-3000.prg1.zerops.app",
           },
         },
       };
@@ -433,18 +744,33 @@ function Sheet() {
   const heading = useRef<HTMLHeadingElement>(null);
   const state = sheetState(SHEET ?? "ready");
   const [shape, setShape] = useState<ProductionShape | undefined>(state.shape);
-  const shapes = RECIPE_READING || SHEET === "reading" ? undefined : putLiveShapes(TIER);
+  const shapes = RECIPE_READING || SHEET === "reading" ? undefined : putLiveShapes(SHEET_TIER);
   const view = putLiveSheetOf({
     standing: state.standing,
     pressedHere: state.pressedHere === true,
     placed: state.placed === true,
     version: "v0.1.0",
-    offered: true,
+    offered: state.refusal === undefined && state.unoffered !== true,
+    refusal: state.refusal,
     shapes: shapes?.length,
     shape,
     hold: state.hold,
     elsewhereOffered: true,
-    elsewhereOnly: false,
+    readerId: "dana",
+    nameOf: (userId) => (userId === "ada" ? "Ada" : undefined),
+    asker: "Nova",
+    replacesOutside: SHEET === "outside",
+    firstRelease: firstReleaseOf({
+      wanted: true,
+      reviewing: "review",
+      review:
+        FINDINGS !== undefined
+          ? { kind: "failed", reason: "", problems: FINDINGS }
+          : SHEET === "who"
+            ? { kind: "failed", reason: WHO, refused: true }
+            : { kind: "ready" },
+      start: undefined,
+    }),
   });
   // The other answer picked, as a press picks it.
   useEffect(() => {
@@ -457,32 +783,65 @@ function Sheet() {
   }, []);
   const process: PutLiveProcess = {
     process: "put-live",
-    mayPress: view.press?.act === "put-live",
-    parts: putLiveServices(TIER).map(({ hostname }) => hostname),
+    mayPress: view.press !== undefined,
+    waitsOnReader: view.press?.act === "review" || view.press?.act === "continue",
+    parts: putLiveServices(SHEET_TIER).map(({ hostname }) => hostname),
     ...state.process,
   };
-  if (SHEET === "stage")
-    return (
-      <StageSheet
-        model={stageSheetNow(
-          stageSheet({
-            project: "Cookbook",
-            recipe: RECIPE_READING ? "loading" : "present",
-            yaml: RECIPE_READING ? undefined : STAGE_TIER,
-          }),
-          {
-            pressedHere: BUSY,
-            going: false,
-            otherSetup: false,
-            zeropsStage: true,
-            waits: undefined,
-            refused: undefined,
-          },
-        )}
-        onAdd={noop}
-        onSetUpYourself={BUSY ? undefined : noop}
-      />
+  if (SHEET === "stage") {
+    const model = stageSheetNow(
+      stageSheet({
+        project: "Cookbook",
+        recipe: RECIPE_READING ? "loading" : "present",
+        yaml: RECIPE_READING ? undefined : STAGE_TIER,
+      }),
+      {
+        pressedHere: STAGE === "running",
+        standing: STAGE_STANDING,
+        maker: STAGE_MAKER.name,
+        done: STAGE === "done",
+        otherSetup: false,
+        zeropsStage: true,
+        waits: undefined,
+        refused: undefined,
+        blocked: STAGE === "blocked" ? "mate" : undefined,
+        asker: "Juno",
+      },
     );
+    const started =
+      STAGE === "ready" || STAGE === "blocked" ? undefined : { ...STAGE_STARTED, by: STAGE_MAKER };
+    return (
+      <DialogPopup className="max-w-md" initialFocus={heading} showCloseButton={false}>
+        <StageSheet
+          findings={STAGE === "blocked" ? STAGE_FINDINGS : undefined}
+          headingRef={heading}
+          model={model}
+          onClose={noop}
+          onPress={noop}
+          onProject={noop}
+          onEnd={noop}
+          onSetUpYourself={model.setUpYourself === true ? noop : undefined}
+          process={{
+            process: "add-stage",
+            ...(started === undefined ? {} : { started }),
+            mayPress: model.press !== undefined || model.end === true,
+            waitsOnReader: model.press?.act === "continue" || model.end === true,
+            setup:
+              STAGE === "running"
+                ? { state: "now", since: Date.parse(STAGE_STARTED.at) }
+                : STAGE === "done"
+                  ? { state: "done" }
+                  : STAGE === "stopped"
+                    ? { state: "failed", cause: putLiveCause(LIMIT_REACHED) }
+                    : { state: "next" },
+            parts: model.stage.creates?.map(({ hostname }) => hostname) ?? [],
+          }}
+          project="Cookbook"
+          reader={READER}
+        />
+      </DialogPopup>
+    );
+  }
   return (
     <DialogPopup className="max-w-md" initialFocus={heading} showCloseButton={false}>
       {SHEET === "git" ? (
@@ -514,6 +873,7 @@ function Sheet() {
       ) : (
         <PutLiveSheet
           changes={CHANGES}
+          findings={FINDINGS}
           headingRef={heading}
           foot={
             SHEET === "retained" ? (

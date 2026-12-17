@@ -14,18 +14,13 @@ const decodeOwner = Schema.decodeUnknownOption(
 );
 export const releaseReviewRequest = (owner: string): ReleaseReviewRequest | null =>
   Option.getOrNull(decodeOwner(owner));
-export function releaseReviewId(orgId: string, owner: string): string {
-  const input = releaseReviewRequest(owner);
-  return input?.request.candidateKey === undefined
-    ? JSON.stringify([orgId, owner])
-    : JSON.stringify([
-        orgId,
-        input.appId,
-        input.request.candidateKey,
-        input.request.tag,
-        input.request.productionShape ?? null,
-      ]);
-}
+/**
+ * A review is of its whole request: the candidate, the group head and each entry's commit, the tag,
+ * the shape and the target. A head that moved under the same candidate key is another review, so
+ * an answer given for an older head never stands for the current one.
+ */
+export const releaseReviewId = (orgId: string, owner: string): string =>
+  JSON.stringify([orgId, owner]);
 const Review = Schema.Struct({ request: CreateReleaseRequest, plan: ReleaseServicePlan });
 const decodeReview = Schema.decodeUnknownOption(Review);
 declare module "../model.ts" {

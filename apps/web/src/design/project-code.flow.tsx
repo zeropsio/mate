@@ -33,8 +33,8 @@ import {
 } from "./project-page.fixtures";
 
 const settingsRoute = "/group/$groupId/settings";
-const wizzard = "wizzard";
-const wizzardName = "Wizzard";
+const kettle = "kettle";
+const kettleName = "Kettle";
 const harbor = "harbor";
 const harborName = "Harbor shop";
 
@@ -144,15 +144,15 @@ function fixture(
   };
 }
 
-const owner = fixture(wizzard, wizzardName, [weather]);
+const owner = fixture(kettle, kettleName, [weather]);
 
 export default defineFlow(states, {
   frame: "page",
   view: CodeTabFrame,
   states: {
     "owner-not-on-github": owner,
-    developer: fixture(wizzard, wizzardName, [weather, synced], { developer: true }),
-    "nebius-code": fixture(harbor, harborName, [
+    developer: fixture(kettle, kettleName, [weather, synced], { developer: true }),
+    "harbor-code": fixture(harbor, harborName, [
       synced,
       tokenRefused,
       { ...weather, name: "harbor-infra" },
@@ -161,19 +161,19 @@ export default defineFlow(states, {
     "github-lost": fixture(harbor, harborName, [archived, gone, mainRefused, synced]),
     "github-return": {
       ...owner,
-      props: { groupId: wizzard, search: { tab: "code", mirror: wizzard, repo: weather.name } },
+      props: { groupId: kettle, search: { tab: "code", mirror: kettle, repo: weather.name } },
       route: {
         path: settingsRoute,
-        entry: `/group/${wizzard}/settings?tab=code&mirror=${wizzard}&repo=${weather.name}`,
+        entry: `/group/${kettle}/settings?tab=code&mirror=${kettle}&repo=${weather.name}`,
       },
     },
-    reading: fixture(wizzard, wizzardName, undefined),
+    reading: fixture(kettle, kettleName, undefined),
     unavailable: { ...owner, evidence: projectEvidence({ apps: [], projects: [] }) },
     "git-stage-readers": fixture(harbor, harborName, [synced, syncing, tokenRefused, weather], {
       gitStage: true,
     }),
-    empty: fixture(wizzard, wizzardName, []),
-    "p2empty-code": fixture(wizzard, wizzardName, []),
+    empty: fixture(kettle, kettleName, []),
+    "p2empty-code": fixture(kettle, kettleName, []),
     "almost-full": fixture(harbor, harborName, [sized, emptyRepository, nearlyFull]),
   },
 });

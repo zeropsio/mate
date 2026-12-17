@@ -52,7 +52,7 @@ it("MN-REACHAGAIN: Reconnecting a repository whose account no longer gives Mate'
     {
       kind: "ready",
       apps: [app],
-      installations: [installation("bakery", ["site"]), installation("tea-co", ["noola"])],
+      installations: [installation("bakery", ["site"]), installation("tea-co", ["tea-shop"])],
     },
     "u-dana",
     [],
@@ -61,7 +61,7 @@ it("MN-REACHAGAIN: Reconnecting a repository whose account no longer gives Mate'
   expect({
     opens: openingAccount(accounts, { repo: "appdev", held: lost, fresh: new Set() }),
     says: heldOutOfReach(accounts, lost)?.account?.installation.manageUrl ?? null,
-    reached: heldOutOfReach(accounts, "tea-co/noola"),
+    reached: heldOutOfReach(accounts, "tea-co/tea-shop"),
   }).toEqual({
     opens: "tea-co",
     says: "https://github.com/organizations/tea-co/settings/installations/1",

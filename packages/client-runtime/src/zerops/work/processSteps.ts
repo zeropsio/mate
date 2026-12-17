@@ -76,6 +76,15 @@ export interface ProcessCrew {
     | undefined;
 }
 
+/**
+ * What a Draft's Accept waits on where nothing says its Mate is changing it now: its copy's
+ * conversation at work (`work`, any edit it makes lands there), or the usage limit the rework
+ * known to work on it is paused for, until `at` (`resume`; `null`: no time known).
+ */
+export type ProcessMateWait =
+  | { readonly on: "work" }
+  | { readonly on: "resume"; readonly at: number | null };
+
 /** Who reads the block, the time it is read at, and how a clock time is written for them. */
 export interface ProcessReader {
   readonly person: ProcessPerson;
@@ -176,6 +185,8 @@ type WorkMoment =
       readonly mayTryAgain?: true | undefined;
       /** Its Mate is pushing to it now (HQ's D1, D10): Accept comes back once the push lands. */
       readonly changing?: true | undefined;
+      /** What its Accept waits on where nothing says its Mate is changing it now. */
+      readonly mateWait?: ProcessMateWait | undefined;
       /** An earlier version was accepted, by `by` where HQ names a person, and it changed since. */
       readonly changedSinceAccept?: { readonly by?: ProcessPerson | undefined } | undefined;
       /** Its last Accept's check was stopped, by `by` where HQ names them, until its next Accept. */
@@ -211,6 +222,8 @@ type WorkMoment =
       readonly checkFrom?: string | undefined;
       /** HQ checks it again because this repository's main moved under its check. */
       readonly mainMoved?: string | undefined;
+      /** Its build waits queued at HQ: no Mate took it yet, so nothing of it builds. */
+      readonly queued?: true | undefined;
       /** HQ offers the reader Stop on its open build: the running check offers it, quiet. */
       readonly mayStop?: true | undefined;
       readonly hold?: ProcessHold | undefined;
@@ -254,6 +267,33 @@ type WorkMoment =
       readonly merging?: true | undefined;
       /** The unmerged Draft it is built on, which must merge first (HQ's C6c). */
       readonly waitsOn?: ProcessNamedDraft | undefined;
+    }
+  /**
+   * A setup change, open: never a Draft, so no Accept and no Preview check. HQ merges it by itself,
+   * its Mate first repairs what HQ can't merge, or a person merges it, as HQ's next move says.
+   */
+  | {
+      readonly at: "setup";
+      readonly step: ProcessWorkStep;
+      readonly tookMs?: number | undefined;
+      /**
+       * Who takes it into main now: HQ itself, HQ once the setup it builds on is in main, its Mate
+       * repairing it first, a merger, the people HQ asks to review what it can't land, nobody HQ lets
+       * merge it, nobody asked.
+       */
+      readonly by: "hq" | "setup" | "mate" | "merger" | "review" | "no-merger" | "nobody";
+      /** The open change whose merge brings the setup it waits for (`by: "setup"`), where HQ names one. */
+      readonly setupWith?: number | undefined;
+      readonly merger: ProcessWho;
+      /** HQ offers the reader Merge on it. */
+      readonly mayMerge?: true | undefined;
+      /** HQ offers the reader Drop on it: the review step offers it beside Merge. */
+      readonly mayDrop?: true | undefined;
+      /** What Merge does here, where HQ's delivery says more than the plain words. */
+      readonly mergeSays?: string | undefined;
+      /** Its merge is under way before main holds it: Merge runs in place. */
+      readonly merging?: true | undefined;
+      readonly hold?: ProcessHold | undefined;
     }
   /** Merged: GitHub's checks run before it is in main. */
   | {
@@ -331,6 +371,12 @@ export type WorkProcess = {
   readonly part?: ProcessPart | undefined;
   /** Whether its line has a Live stop: HQ says it can reach Production (`workLiveStop`). */
   readonly liveStop?: boolean | undefined;
+  /**
+   * A change of the application's setup files (`isRecipeChange`): open, it stands at `setup`;
+   * merged, where its application's Production takes it (`setupMergedWhere`); HQ's Work names no
+   * Production entry that runs it, so no Live stop.
+   */
+  readonly setup?: true | undefined;
 } & WorkMoment;
 
 /** An application's release: offered, running, failed or live. */
@@ -352,8 +398,13 @@ export interface ReleaseProcess {
   readonly fixer: ProcessMate;
   /** Its steps in production as HQ says them (`ReleaseRollout.steps`). */
   readonly steps: ReadonlyArray<RolloutStep>;
-  /** Where production answers, without its scheme; none where it is not known. */
-  readonly host?: string | undefined;
+  /**
+   * Where production is opened (`frontDoorOf`): its front door's address, without its
+   * scheme, whether it is open yet, and the part it is; none where no part stands for it.
+   */
+  readonly frontDoor?:
+    | { readonly host: string; readonly part: string; readonly open: boolean }
+    | undefined;
   /** Why its failed step failed, in HQ's words, where it said. */
   readonly cause?: string | undefined;
   /** The values added to production's vault for it, by key: its first step says them once pressed. */
@@ -369,8 +420,13 @@ export interface PutLiveProcess {
   readonly process: "put-live";
   /** Who pressed it and when; absent before the press, and after a stop it can be pressed again. */
   readonly started?: { readonly by: ProcessPerson; readonly at: string } | undefined;
-  /** The press is the reader's to make: Put it live, or again after it stopped. */
+  /**
+   * The reader has a press on the run: Put it live, again after it stopped, or, while HQ's run
+   * waits on them (`waitsOnReader`), its review or their Continue.
+   */
   readonly mayPress: boolean;
+  /** HQ's run stopped for the reader, at its release's review or for their Continue. */
+  readonly waitsOnReader?: boolean | undefined;
   /** Setting production up; `since` (wall ms) while it runs, HQ's words where it stopped. */
   readonly setup:
     | { readonly state: "next" | "done" }
@@ -386,6 +442,31 @@ export interface PutLiveProcess {
   readonly site?: { readonly host: string; readonly url: string } | undefined;
   /** Why a step of its release failed, in HQ's words, where it said. */
   readonly cause?: string | undefined;
+}
+
+/**
+ * A project's Stage being added, in Put it live's grammar: the reader's press, then the Stage set
+ * up from its setup files (HQ's `environment` operation for tier `stage`). The steps stand the
+ * same from the press to done.
+ */
+export interface AddStageProcess {
+  readonly process: "add-stage";
+  /** Who pressed it and when; absent before the press, and after a stop it can be pressed again. */
+  readonly started?: { readonly by: ProcessPerson; readonly at: string } | undefined;
+  /**
+   * The reader has the press: Add a Stage, again after it stopped, the ask to fix its setup, or,
+   * where it waits for them (`waitsOnReader`), their Continue.
+   */
+  readonly mayPress: boolean;
+  /** The set-up stopped for the reader: their step holds the press that moves it on. */
+  readonly waitsOnReader?: boolean | undefined;
+  /** Setting the Stage up; `since` (wall ms) while it runs, HQ's words where it stopped. */
+  readonly setup:
+    | { readonly state: "next" | "done" }
+    | { readonly state: "now"; readonly since?: number | undefined }
+    | { readonly state: "failed"; readonly cause: string };
+  /** The services setting it up makes, by hostname. */
+  readonly parts: ReadonlyArray<string>;
 }
 
 /** A crew being set up: a working copy per builder, then its first task. */
@@ -430,6 +511,7 @@ export type ProcessInput =
   | WorkProcess
   | ReleaseProcess
   | PutLiveProcess
+  | AddStageProcess
   | CrewSetupProcess
   | PieceProcess;
 
@@ -506,18 +588,20 @@ export type ProcessAct =
   | "open-review"
   | "rebuild-copy"
   | "sign-in"
-  | "tell-crew";
+  | "tell-crew"
+  | "end";
 
 /**
  * A press: what it does, its label and what happens on click. `primary` is the step's one filled
  * press, `secondary` beside it, `site` a secondary that opens a site, `quiet` a ghost, `more` a
- * quiet word with a chevron. `target` names the row it acts on, `choice` an answer's choice.
+ * quiet word with a chevron, `danger` one that ends what runs (an operation's End). `target` names
+ * the row it acts on, `choice` an answer's choice.
  */
 export interface ProcessPress {
   readonly act: ProcessAct;
   readonly label: string;
   readonly tip?: string | undefined;
-  readonly look: "primary" | "secondary" | "site" | "quiet" | "more";
+  readonly look: "primary" | "secondary" | "site" | "quiet" | "more" | "danger";
   readonly target?: string | undefined;
   readonly choice?: string | undefined;
   /** The page on GitHub an open press opens in a new tab: the review that asked for changes. */
@@ -939,6 +1023,14 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
                 : [],
           }),
         ];
+      // Its copy's conversation goes on, or its rework waits out a usage limit: its Work stands as
+      // built, and its Accept waits with no press until it stops.
+      if (work.mateWait !== undefined)
+        return [
+          ...crewBuilt,
+          step("build", "done", PROCESS_STEP.built, { actor: builder, time: tookOf(work.tookMs) }),
+          step("accept", "waiting", changePressWords("accept").label),
+        ];
       // Its Mate is at it again: its Work runs, and its Accept waits with no press until it stops.
       if (work.changing === true)
         return [
@@ -1049,27 +1141,10 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
             ...order,
           }),
         ];
-      return [
-        ...head,
-        checked(work.checkParts, work.checkTookMs),
-        work.merger.kind === "role"
-          ? step("merge", "waiting", merge.label, order)
-          : whoseStep("merge", merge.label, work.merger, work.mate, reader, {
-              ...order,
-              presses:
-                work.mayMerge === true
-                  ? [
-                      {
-                        act: "merge",
-                        label: merge.label,
-                        tip: work.mergeSays ?? merge.sentence,
-                        look: "primary",
-                      },
-                    ]
-                  : [],
-            }),
-      ];
+      return [...head, checked(work.checkParts, work.checkTookMs), mergerStep(work, reader, order)];
     }
+    case "setup":
+      return setupSteps(work, reader);
     case "merging":
       return [
         step("merge", "done", changePressWords("merge").label, {
@@ -1134,6 +1209,128 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
 }
 
 /**
+ * The merger's Merge, the step a change ready to merge waits at: a role merges with nobody named;
+ * a person's step offers Merge only where HQ offers it to the reader on the version read.
+ */
+function mergerStep(
+  work: {
+    readonly merger: ProcessWho;
+    readonly mate: ProcessMate;
+    readonly mayMerge?: true | undefined;
+    readonly mergeSays?: string | undefined;
+  },
+  reader: ProcessReader,
+  order: { readonly remark?: string } = {},
+): ProcessStepView {
+  const merge = changePressWords("merge");
+  if (work.merger.kind === "role") return step("merge", "waiting", merge.label, order);
+  return whoseStep("merge", merge.label, work.merger, work.mate, reader, {
+    ...order,
+    presses: mergePresses(work),
+  });
+}
+
+/**
+ * Merge as a step offers it: only where HQ offers it to the reader, in what HQ's delivery says it
+ * does here.
+ */
+function mergePresses(work: {
+  readonly mayMerge?: true | undefined;
+  readonly mergeSays?: string | undefined;
+}): ReadonlyArray<ProcessPress> {
+  const merge = changePressWords("merge");
+  const press: ProcessPress = {
+    act: "merge",
+    label: merge.label,
+    tip: work.mergeSays ?? merge.sentence,
+    look: "primary",
+  };
+  return work.mayMerge === true ? [press] : [];
+}
+
+/** HQ itself, where it merges a setup change by itself: its word, never a face. */
+const HQ_ACTOR: ProcessActor = { kind: "role", name: PROCESS_STEP.hq };
+
+/**
+ * An open setup change's steps: its Mate's work, then its way into main. HQ merging it by itself
+ * runs Merge; waiting for the setup it builds on, HQ's Merge waits, naming the change bringing it;
+ * its Mate repairing it runs Fix before Merge; a merger's Merge is theirs to press, as on any
+ * change; a hold (a merge HQ refused) stands before Merge. No Accept, no Preview check.
+ */
+function setupSteps(
+  work: Extract<WorkProcess, { readonly at: "setup" }>,
+  reader: ProcessReader,
+): ReadonlyArray<ProcessStepView> {
+  const merge = changePressWords("merge");
+  const worked = step("build", "done", PROCESS_STEP.built, {
+    actor: mateActor(work.mate),
+    time: tookOf(work.tookMs),
+    presses: [whatChanged],
+  });
+  const merger =
+    work.by === "merger" || work.by === "review"
+      ? mergerActor(work.merger, work.mate, reader)
+      : HQ_ACTOR;
+  if (work.merging === true)
+    return [worked, step("merge", "running", PROCESS_STEP.merging, { actor: merger })];
+  if (work.hold !== undefined) {
+    const { hold } = work;
+    return [
+      worked,
+      whoseStep("hold", holdTitle(hold), hold.who, work.mate, reader, {
+        title: holdTitle(hold),
+        tone: hold.failed ? "failed" : "attention",
+        presses: [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)],
+      }),
+      step("merge", "waiting", merge.label, { actor: merger }),
+    ];
+  }
+  switch (work.by) {
+    case "hq":
+      return [worked, step("merge", "running", merge.label, { actor: HQ_ACTOR })];
+    case "setup":
+      // HQ's own merge waits; Merge is the reader's only where HQ offers it to them.
+      return [
+        worked,
+        step("merge", "waiting", merge.label, {
+          actor: HQ_ACTOR,
+          remark: PROCESS_STEP.setupFirst(work.setupWith),
+          presses: mergePresses(work),
+        }),
+      ];
+    case "mate":
+      return [
+        worked,
+        step("fix", "running", PROCESS_STEP.fix, { actor: mateActor(work.mate, "working") }),
+        step("merge", "waiting", merge.label, { actor: HQ_ACTOR }),
+      ];
+    case "merger":
+      return [worked, mergerStep(work, reader)];
+    case "review": {
+      // The review HQ asks, of the reader or of others: Merge and Drop, each only as HQ offers it to the reader.
+      const reviewed = mergerStep(work, reader);
+      return [
+        worked,
+        work.mayDrop === true && "presses" in reviewed
+          ? { ...reviewed, presses: [...reviewed.presses, dropPress("quiet")] }
+          : reviewed,
+      ];
+    }
+    case "no-merger":
+      // HQ lets nobody merge it: it says so, with Drop where HQ offers it to the reader.
+      return [
+        worked,
+        step("merge", "waiting", merge.label, {
+          remark: PROCESS_STEP.noMerger,
+          ...(work.mayDrop === true ? { presses: [dropPress("quiet")] } : {}),
+        }),
+      ];
+    case "nobody":
+      return [worked, step("merge", "waiting", merge.label)];
+  }
+}
+
+/**
  * A release's steps (HQ's `ReleaseRollout.steps`) as its sheet draws them, whose head names Production:
  * its steps in production name no place of their own.
  */
@@ -1178,7 +1375,9 @@ function releaseStepViews(
         ? PROCESS_STEP.rolloutStep(fact.name, fact.state)
         : fact.state === "failed"
           ? PROCESS_STEP.notLive
-          : PROCESS_STEP.liveAt(release.host);
+          : release.frontDoor === undefined || release.frontDoor.open
+            ? PROCESS_STEP.liveAt(release.frontDoor?.host)
+            : PROCESS_STEP.opensAt(release.frontDoor.host, release.frontDoor.part);
     if (fact.state === "failed") {
       // A failed release asks the person who pressed Release.
       const fix = PROCESS_PRESS.askToFix(release.fixer.name);
@@ -1201,7 +1400,11 @@ function releaseStepViews(
       return fact.state === "done"
         ? step(fact.name, "done", act, {
             time,
-            presses: [{ act: "open-site", ...PROCESS_PRESS.openSite, look: "site" }],
+            // Open site opens the front door once it answers, never another part in its place.
+            presses:
+              release.frontDoor?.open === true
+                ? [{ act: "open-site", ...PROCESS_PRESS.openSite, look: "site" }]
+                : [],
           })
         : step(fact.name, "waiting", act);
     return step(
@@ -1278,7 +1481,66 @@ function putLiveSteps(run: PutLiveProcess, reader: ProcessReader): ReadonlyArray
       { figure: fact.name === "deploy" && fact.state !== "now" ? run.tag : undefined, time },
     );
   });
-  return [...first, setupStep, ...rest];
+  const steps = [...first, setupStep, ...rest];
+  if (run.waitsOnReader !== true || !run.mayPress) return steps;
+  // Where the run stopped for the reader, their step holds the press that moves it on: before the
+  // first step still ahead, so a step never waits on them without the means to act.
+  const at = steps.findIndex((view) => view.kind === "step" && view.mark === "waiting");
+  const yours = personsStep("yours", PROCESS_STEP.you, reader.person, reader, { presses: [] });
+  return at < 0 ? [...steps, yours] : [...steps.slice(0, at), yours, ...steps.slice(at)];
+}
+
+/** The words of an Add a Stage's steps. */
+const ADD_STAGE_STEP = {
+  press: "Add a Stage",
+  started: "Started",
+  setup: {
+    next: "Set up Stage",
+    now: "Setting up Stage",
+    done: "Stage set up",
+    failed: "Set-up failed",
+  },
+} as const;
+
+/**
+ * An Add a Stage's steps: the reader's press (theirs while it is not pressed, or once it stopped)
+ * or who started it, then the Stage set up with the parts it makes. A stop says why on its line;
+ * one that waits for the reader holds their step, with its Continue, before the set-up.
+ */
+function addStageSteps(
+  run: AddStageProcess,
+  reader: ProcessReader,
+): ReadonlyArray<ProcessStepView> {
+  const failed = run.setup.state === "failed";
+  const first: ReadonlyArray<ProcessStepView> =
+    run.mayPress && (run.started === undefined || failed)
+      ? [personsStep("add-stage", ADD_STAGE_STEP.press, reader.person, reader, { presses: [] })]
+      : run.started === undefined
+        ? []
+        : [
+            step("add-stage", "done", ADD_STAGE_STEP.started, {
+              actor: personActor(run.started.by, reader),
+              time: reader.clock(run.started.at),
+            }),
+          ];
+  const { setup } = run;
+  const parts = run.parts.length === 0 ? undefined : run.parts;
+  const yours =
+    run.waitsOnReader === true && run.mayPress && run.started !== undefined && !failed
+      ? [personsStep("yours", PROCESS_STEP.you, reader.person, reader, { presses: [] })]
+      : [];
+  return [
+    ...first,
+    ...yours,
+    setup.state === "failed"
+      ? step("setup", "failed", ADD_STAGE_STEP.setup.failed, { cause: setup.cause, parts })
+      : step(
+          "setup",
+          setup.state === "done" ? "done" : setup.state === "now" ? "running" : "waiting",
+          ADD_STAGE_STEP.setup[setup.state],
+          { parts, since: setup.state === "now" ? setup.since : undefined },
+        ),
+  ];
 }
 
 function crewSetupSteps(
@@ -1417,9 +1679,11 @@ export function processSteps(
         ? releaseStepViews(process, reader)
         : process.process === "put-live"
           ? putLiveSteps(process, reader)
-          : process.process === "piece"
-            ? pieceSteps(process, reader)
-            : crewSetupSteps(process, reader);
+          : process.process === "add-stage"
+            ? addStageSteps(process, reader)
+            : process.process === "piece"
+              ? pieceSteps(process, reader)
+              : crewSetupSteps(process, reader);
   const shown = options.sheet === true ? sheetSteps(steps) : steps;
   const current = currentOf(shown);
   const waitsFor = waitingOn(shown[current], reader);

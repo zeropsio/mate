@@ -88,7 +88,7 @@ export function RunScroll({
 }: {
   readonly label: string;
   readonly lines: ReadonlyArray<ChatLine>;
-  /** Told whether the person reads the work: scrolled up in it, or something in it opened. */
+  /** Told whether the person reads the work: something in it they opened is still open. */
   readonly readingRef?: { current: boolean };
   /** Given how to keep it at its foot while it follows, read first (`keep`). */
   readonly keepRef?: { current: ((lands?: boolean) => void) | null };
@@ -264,7 +264,9 @@ export function RunScroll({
       const { follows } = followRef.current;
       // Said on it, as its cut edges are, for what looks at the page.
       scrollRef.current?.toggleAttribute("data-follows", follows);
-      if (event.kind !== "set" && readingRef !== undefined) readingRef.current = !follows;
+      // Scrolled up in it is no reading: its work folds as its run ends all the same.
+      if (event.kind !== "set" && readingRef !== undefined)
+        readingRef.current = followRef.current.opened.size > 0;
     };
     /** Whether a box holding it eases this moment (`easeRooms`): its height is that ease's. */
     const heldAbove = () =>

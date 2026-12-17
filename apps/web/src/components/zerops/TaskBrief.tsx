@@ -12,7 +12,7 @@ import type { ChatImageAttachment } from "~/types";
 import ChatMarkdown from "../ChatMarkdown";
 import { Card } from "../ui/card";
 import { taskBriefShown } from "./TaskBrief.logic";
-import { AttachedBriefPictures, HqBriefPictures } from "./TaskBriefPictures";
+import { AttachedPictures, HqBriefPictures } from "./TaskBriefPictures";
 
 /** The pictures a brief's message carries in its Mate's conversation, and that Mate. */
 export interface TaskBriefAttached {
@@ -58,7 +58,7 @@ export function TaskBrief({
             pictures={part.pictures}
           />
         ) : attached === undefined ? null : (
-          <AttachedBriefPictures
+          <AttachedPictures
             environmentId={attached.environmentId}
             images={attached.images}
             key={`pictures-${String(part.pictures[0]!.n)}`}

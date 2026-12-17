@@ -1,4 +1,5 @@
 import type { HqRun, RepoListEntry } from "@t3tools/shared/hqChanges";
+import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqWork } from "@t3tools/shared/hqWork";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
@@ -85,7 +86,7 @@ const stageRoutings = stageServices.map((service, index) => ({
     isEditable: false,
     domains: [
       {
-        domainName: `${service.name}-3847-${String(3000 + index)}.prg1.zerops.app`,
+        domainName: `${service.name}-616b-${String(3000 + index)}.prg1.zerops.app`,
         dnsCheckStatus: "OK",
         sslStatus: "ACTIVE",
       },
@@ -94,20 +95,136 @@ const stageRoutings = stageServices.map((service, index) => ({
   },
 }));
 
-const evidence = (runs: ReadonlyArray<HqRun>, answer: HqWork, stage: boolean): FlowEvidence =>
+const PRODUCTION = "shop-production";
+
+/** A deploy of `tag` to production that ended `state`. */
+const released = (
+  service: string,
+  tag: string,
+  state: "live" | "failed",
+  commit = MAIN,
+): HqNavigationJob => ({
+  id: `${service}-${tag}-${state}`,
+  kind: "deploy",
+  service,
+  sha: commit,
+  state,
+  cause: "release",
+  ref: tag,
+  reason: state === "failed" ? "Build failed" : null,
+  appVersionId: null,
+  processId: null,
+  requestedBy: null,
+  at,
+  endedAt: at,
+  supersededBy: null,
+});
+
+/**
+ * Production, where `tag` went live on app, api and admin and failed on docs, which runs the
+ * release before it: HQ's environment with its jobs and rollout, the
+ * services as Zerops lists them, and HQ's records of both releases.
+ */
+interface PartlyProduction {
+  readonly environment: HqNavigationEnvironment;
+  readonly services: ReadonlyArray<Service>;
+  readonly releases: ReadonlyArray<HqRelease>;
+}
+
+type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
+type Row = Extract<Commit, { kind: "baseline-commit" }>["rows"][number];
+type Service = Extract<Row, { family: "service" }>["value"];
+type Detail = Extract<Row, { family: "hqAppDetail" }>["value"];
+type HqRelease = Extract<Detail, { kind: "releases" }>["value"][number];
+
+const PARTS = ["app", "api", "admin", "docs"] as const;
+
+const partlyProduction = (tag: string, before: string): PartlyProduction => {
+  const version = (name: string, commit: string) =>
+    ({
+      id: `${PRODUCTION}-${name}`,
+      name: `${name} ${commit.slice(0, 7)}`,
+      source: "GIT",
+    }) as const;
+  const record = (named: string, commit: string): HqRelease => ({
+    tag: named,
+    sha: commit,
+    entries: PARTS.map((service) => ({ service, sha: commit })),
+    by: "studio-viewer",
+    at,
+    state: "approved",
+    reason: null,
+    rollbackOf: null,
+  });
+  return {
+    environment: {
+      ...projectFixtureEnvironment(PRODUCTION, "production", "Production", 2, [
+        released("app", tag, "live"),
+        released("api", tag, "live"),
+        released("admin", tag, "live"),
+        released("docs", tag, "failed"),
+        released("docs", before, "live", OLDER),
+      ]),
+      release: {
+        id: `rollout-${tag}`,
+        tag,
+        state: "failed",
+        endedAt: at,
+        leftOut: [],
+        failed: [
+          { service: "docs", sha: MAIN, job: `docs-${tag}-failed`, state: "failed", reason: null },
+        ],
+      },
+    },
+    services: PARTS.map((name) => ({
+      ...projectFixtureWeb(PRODUCTION),
+      id: `${PRODUCTION}-${name}`,
+      name,
+      activeAppVersion: name === "docs" ? version(before, OLDER) : version(tag, MAIN),
+    })),
+    releases: [record(tag, MAIN), record(before, OLDER)],
+  };
+};
+
+/** A project's own services listing, as Zerops answers it. */
+const servicesListing = (projectId: string, services: ReadonlyArray<Service>) =>
+  projectFixtureBaseline(
+    `zerops:${projectFixtureOrg}:project-services:${projectId}`,
+    services.map((value) => ({
+      family: "service",
+      id: value.id,
+      value,
+      revision: { kind: "zerops", version: 1 },
+    })),
+  );
+
+const evidence = (
+  runs: ReadonlyArray<HqRun>,
+  answer: HqWork,
+  stage: boolean,
+  production?: PartlyProduction,
+): FlowEvidence =>
   projectEvidence({
     apps: [
       projectApp(MATE_LINKS.groupId, "Plant shop", {
-        projectIds: [MATE_LINKS.mateProjectId, ...(stage ? [STAGE] : [])],
-        environments: stage ? [projectFixtureEnvironment(STAGE, "stage", "Stage")] : [],
+        projectIds: [
+          MATE_LINKS.mateProjectId,
+          ...(stage ? [STAGE] : []),
+          ...(production === undefined ? [] : [PRODUCTION]),
+        ],
+        environments: [
+          ...(stage ? [projectFixtureEnvironment(STAGE, "stage", "Stage")] : []),
+          ...(production === undefined ? [] : [production.environment]),
+        ],
       }),
     ],
     placements: [matePlacement(MATE_LINKS.groupId, MATE_LINKS.mateProjectId, MATE_LINKS.name)],
     projects: [
       zeropsProject(MATE_LINKS.mateProjectId, "Lark", ["mate"]),
       ...(stage ? [zeropsProject(STAGE, "Plant shop Stage")] : []),
+      ...(production === undefined ? [] : [zeropsProject(PRODUCTION, "Plant shop")]),
     ],
-    services: stage ? stageServices : [],
+    services: [...(stage ? stageServices : []), ...(production?.services ?? [])],
     routings: stage ? stageRoutings : [],
     commits: [
       projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-mate-parts`, [
@@ -128,22 +245,21 @@ const evidence = (runs: ReadonlyArray<HqRun>, answer: HqWork, stage: boolean): F
             value: [repo("app"), repo("api"), repo("admin"), repo("docs")],
           },
         },
+        ...(production === undefined
+          ? []
+          : [
+              {
+                family: "hqAppDetail" as const,
+                id: `${MATE_LINKS.groupId}/releases`,
+                revision: hqRevision,
+                value: { kind: "releases" as const, value: production.releases },
+              },
+            ]),
       ]),
       projectWork(MATE_LINKS.groupId, answer),
       // The Stage's own services listing: what its addresses are read from.
-      ...(stage
-        ? [
-            projectFixtureBaseline(
-              `zerops:${projectFixtureOrg}:project-services:${STAGE}`,
-              stageServices.map((value) => ({
-                family: "service",
-                id: value.id,
-                value,
-                revision: { kind: "zerops", version: 1 },
-              })),
-            ),
-          ]
-        : []),
+      ...(stage ? [servicesListing(STAGE, stageServices)] : []),
+      ...(production === undefined ? [] : [servicesListing(PRODUCTION, production.services)]),
     ],
   });
 
@@ -158,10 +274,11 @@ const fixture = (
   answer: HqWork = AHEAD,
   stage = false,
   props: MateLinksProps = {},
+  production?: PartlyProduction,
 ): EvidenceFixture<MateLinksProps> => ({
   kind: "evidence",
   props,
-  evidence: evidence(runs, answer, stage),
+  evidence: evidence(runs, answer, stage, production),
 });
 
 const ONE = [main("app", "appstage", "running")];
@@ -181,6 +298,14 @@ export const mateLinksFixtures = {
   "main-building": fixture([main("app", "appstage", "running", OLDER)]),
   "main-failed": fixture([main("app", "appstage", "failed")]),
   same: fixture(ONE, work("v0.1.4", [])),
+  // v0.1.5 failed on docs: HQ's Work keeps v0.1.4 live and counts docs' change as waiting.
+  partly: fixture(
+    FOUR,
+    work("v0.1.4", ["c:23", "c:26", "c:27"]),
+    false,
+    {},
+    partlyProduction("v0.1.5", "v0.1.4"),
+  ),
   first: fixture(FOUR, work(null, null)),
   "first-at-work": fixture(FOUR, work(null, null), false, { atWork: true }),
   stage: fixture(ONE, AHEAD, true),

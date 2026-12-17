@@ -68,13 +68,13 @@ export function buildZeropsContainerUrl(
  * list read).
  *
  * Port 80 measured (z3-eval, 2026-09-04) with NO port segment in the origin
- * — `https://weatherdash-26a7.prg1.zerops.app/` is 200,
- * `https://weatherdash-26a7-80.prg1.zerops.app/` is 502. Any other port
+ * — `https://weatherdash-2fa4.prg1.zerops.app/` is 200,
+ * `https://weatherdash-2fa4-80.prg1.zerops.app/` is 502. Any other port
  * keeps its segment, matching `buildZeropsContainerUrl` (and
  * `candidates.ts`'s `containerOrigin`, which only ever asks for the zcp
  * container's 8080 and must keep working unchanged) — measured the same day:
- * `https://zcp-26a7-8080.prg1.zerops.app/` is 200,
- * `https://zcp-26a7.prg1.zerops.app/` is 502.
+ * `https://zcp-2fa4-8080.prg1.zerops.app/` is 200,
+ * `https://zcp-2fa4.prg1.zerops.app/` is 502.
  */
 export function servicePortOrigin(
   project: ZeropsProject,

@@ -367,7 +367,7 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   setup by its operation's tier and publishes its place once the environment is placed.
   A Work row's Production and Stage positions come from HQ's `stands`. For Stage, Work's
   `busy` and `failed` report activity. A matching job can fill in progress or a failure reason.
-- A place sheet over the page it was asked from (`PlaceSheetHost`) owns adding a Stage or Production. Production's one door is its row on the project's card and page, both reading one offer (`productionOffer`) from navigation alone: HQ's `add_production`, production's outside environment and the first release's carried count (`releaseOffer.summary`). A Stage's _Set up yourself…_ opens the project's own form there. The account's
+- A place sheet over the page it was asked from (`PlaceSheetHost`) owns adding a Stage or Production. Production's one door is its row on the project's card and page, both reading one offer (`productionOffer`) from navigation alone: HQ's Put it live verdict (`putLive`, its words and code), which refuses where production's setup files hold no production and allows beside a production outside Mate, which Put it live replaces. The menu's mark for a first release reads the same verdict. A Stage's _Set up yourself…_ opens the project's own form there. The account's
   in-flight form submission and HQ's open environment operation hold Add for that application
   across Projects, the sidebar and the project page. Setup cards read progress from HQ navigation.
 - HQ application Work supplies the making, checked and Live memberships, the queued keys and the
@@ -431,9 +431,10 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   with the selected Work's phase and number, never its line. Application Work asks come
   from HQ's `asks` record. Until that record arrives, its asks are unknown. An empty `asks` record and
   a `null` Work selection are answers.
-- A release review belongs to HQ’s candidate and the proposed tag and production inputs. The
-  same inputs keep their reviewed plan across openings. A changed candidate calls for a new
-  review. The approval carries the candidate and the plan hash HQ returned for it.
+- A release review belongs to its whole request: HQ’s candidate, the group head and each entry’s
+  commit, the proposed tag and production inputs. The same request keeps its reviewed plan across
+  openings; another request calls for a new review. The approval carries the candidate and the
+  plan hash HQ returned for it.
 - HQ's application Work row supplies standing, the reader's ask and Mine, and the conversations
   holding its copies in one snapshot. Work by key supplies the reader's ask and Mine for named
   reads. Only a named ask can mark a Work line as the reader's turn.

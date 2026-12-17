@@ -13,7 +13,6 @@ import { useNowMs } from "~/zerops/useNowMs";
 import type { ProjectId } from "@t3tools/contracts";
 import { hqNavigation } from "@t3tools/client-runtime/data";
 import {
-  cannotTellWhatRuns,
   flowStandingLine,
   type FlowPullRequest,
   flowVerbKey,
@@ -32,6 +31,7 @@ import {
   sameCommit,
 } from "@t3tools/client-runtime/zerops";
 import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
+import { UNTOLD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   DEPLOYS_ASIDE,
   earlierReleasesLabel,
@@ -772,7 +772,7 @@ function usePlaceWork({
         </ChangeList>
         {untold.length === 0 ? null : (
           <Text className="pt-1 pb-2" render={<p />} variant="description">
-            {cannotTellWhatRuns(untold)}.
+            {UNTOLD_WORDS.release(untold, "the next")}.
           </Text>
         )}
       </>

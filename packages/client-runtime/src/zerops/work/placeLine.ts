@@ -204,7 +204,7 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
       text: `${tag ?? "The release"} ${stalled ? "hasn’t gone live" : "didn’t go live"}`,
       reason:
         failure !== undefined
-          ? operationFailureWords(failure)
+          ? operationFailureWords(failure, "release")
           : stalled
             ? "HQ couldn’t confirm that Production took the release"
             : "Production couldn’t deploy the release",

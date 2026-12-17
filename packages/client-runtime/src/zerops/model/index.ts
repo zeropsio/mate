@@ -31,11 +31,12 @@ export {
 export { deriveZeropsThreadModel } from "./deriveThreadModel.ts";
 export {
   changeRefusalNotice,
-  changesLeftByTurn,
+  draftsLeftByTurn,
   changesLeftIn,
   handedChangeOfCall,
   takenDraftOfCall,
   revisionKey,
+  type LeftDraft,
 } from "./handedChange.ts";
 export type {
   ChangeRefusal,

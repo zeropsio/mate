@@ -42,6 +42,8 @@ export interface AccountData extends AccountReads {
   readonly revalidate: AccountObservation["revalidate"];
   /** The person's "try again" on one detail. */
   readonly retryDetail: AccountObservation["retryDetail"];
+  /** The person's again on an HQ detail, read whole: whether a read begun after it answered. */
+  readonly readAfresh: AccountObservation["readAfresh"];
   /** Asks HQ what lies between two commits, while a surface shows it. */
   readonly compare: AccountObservation["compare"];
 }

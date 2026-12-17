@@ -1,5 +1,6 @@
 import { TurnId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
+import { engineRow } from "../__fixtures__/mateEngine.ts";
 import { projectActivityLimit, projectLimitEntry, projectMateLimit } from "./mateLimit.ts";
 // witness: packages/client-runtime/src/data/projections/mateLimit.ts | fields.status !== "rejected" || → fields.status === "rejected" ||
 it("PJ75: Only an admission the provider rejected without allowed overage is evidence of a usage limit", () => {
@@ -97,5 +98,25 @@ it("PJ108: A usage-limit deadline the session's error gives in provider seconds 
   ]).toEqual([
     { kind: "limited", ...reading },
     { kind: "expired", ...reading },
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateLimit.ts |     const reset = row.pause?.resetsAt ?? null; →     const reset = row.state.kind === "paused" ? (row.state.resetsAt ?? null) : null;
+it("PJ-LIMITPAUSE: A Mate's engine row paused for a usage limit reads limited until the reset its pause says, and expired from then, the paused state's own copy of the time unread; breaks: once servers stop sending that copy, every paused Mate reads as limited with no reset", () => {
+  const resetsAt = Date.parse("2026-12-06T19:00:00Z");
+  const source = {
+    engineRow: engineRow("env-1", "c1", {
+      state: { kind: "paused" },
+      pause: { about: [], resetsAt },
+    }),
+    latestTurn: null,
+    session: null,
+  };
+  expect([
+    projectMateLimit(source, resetsAt - 1),
+    projectMateLimit(source, resetsAt),
+  ]).toMatchObject([
+    { kind: "limited", resetsAt: "2026-12-06T19:00:00.000Z" },
+    { kind: "expired", resetsAt: "2026-12-06T19:00:00.000Z" },
   ]);
 });

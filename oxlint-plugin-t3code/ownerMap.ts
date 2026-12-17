@@ -114,6 +114,15 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // Which Drafts a turn is known to work on, each named by its application and number: the
+    // turn's head, every Draft's card and sheet and Needs you read this one answer, and two names
+    // are the same Draft only as the contracts' equality says.
+    concept: "the Draft a turn works on",
+    owner: [`${RUNTIME}/work/turnSubject.ts`, "packages/contracts/src/engine.ts"],
+    answer: ["turnSubject", "TurnDraft", "sameRunDraft"],
+    derive: [],
+  },
+  {
     // The notice door (design-system §9): every notice the app raises goes through it, and the
     // toast managers and the stacked builder are private to it and the kit (lint notice-door).
     concept: "notice",
@@ -321,6 +330,25 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`placeRowsAtom` from `zerops/applicationFlow.ts`",
   },
   {
+    // A place that stands at no front door while its parts answer: what its row says (several
+    // parts, the front door not public here, or not run here) and the ask that has the reader's
+    // own Mate in the project pick one, decided by the place rows; the hook names that Mate.
+    concept: "front door ask",
+    owner: [`${PROJECTIONS}/place/placeRows.ts`, `${WEB}/zerops/frontDoorAsk.ts`],
+    answer: ["useFrontDoorAsk"],
+    derive: [],
+    read: "the row's `unmarkedDoor` and action from `placeRowsAtom`, asked through `useFrontDoorAsk` from `zerops/frontDoorAsk.ts`",
+    copy: {
+      phrases: [
+        /pick the front door/u,
+        /A Mate of this project picks/u,
+        /Several parts answer/u,
+        /isn't public here|doesn't run here|runs in no place/u,
+        /can publish it/u,
+      ],
+    },
+  },
+  {
     concept: "mate cards",
     owner: [`${PROJECTIONS}/mate/mateCard.ts`, `${PROJECTIONS}/work/index.ts`],
     answer: [
@@ -479,6 +507,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "production's row reads `useProductionSlot`, the sheet `usePutLiveSheet`, and the app bar's mark `usePutLiveStanding` with `putLiveMeter`",
   },
   {
+    // Add a Stage's sheet and the project's own Stage form read the project, HQ's `environment`
+    // operation and what HQ found where it refused the Stage through these owners.
+    concept: "add a stage",
+    owner: [`${WEB}/zerops/addStage.logic.ts`, `${WEB}/components/zerops/useStageSheet.ts`],
+    answer: ["StageSheetModel", "useSheetProject", "useStageSheet"],
+    derive: [],
+    read: "the Stage sheet reads `useStageSheet`, the project's own Stage form `useSheetProject`",
+  },
+  {
     concept: "HQ findings",
     owner: [`${RUNTIME}/hq/problems.ts`],
     answer: ["problemPresentation", "problemSaid", "problemsFix", "unverifiedStops"],
@@ -497,6 +534,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     derive: [],
     read: "a change's comments are read through `useChangeDiscussion` and drawn as `conversationRows`, the reader's own marked",
+  },
+  {
+    concept: "picture ask answers",
+    owner: [`${WEB}/components/ask/pictureAsk.logic.ts`],
+    answer: ["PictureAnswer", "pictureAnswersOf"],
+    derive: [],
+    read: "what a picture ask has had answered comes from `pictureAnswersOf`, each step's picture as the person's message carries it (`PictureAnswer`)",
   },
   {
     concept: "HQ picture",
@@ -822,6 +866,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`mateOperationPresses(useMateActions(…).actionsFor(candidate).entries)`: the End and Continue HQ offers for a Mate's stopped operation, which every surface drawing its stopped line draws",
   },
   {
+    concept: "a press too late to go on with the run that broke off",
+    owner: [`${WEB}/zerops/sendRefusal.ts`],
+    answer: ["continueTooLate"],
+    derive: [],
+    read: "`continueTooLate` from `zerops/sendRefusal.ts`: a queued Try again or Continue the engine refused, as a run already went on with it or newer work came after it, is dropped with its words, never held to be sent again",
+  },
+  {
     concept: "Mate version row",
     owner: [`${WEB}/components/settingsNext/mates/mateLead.logic.ts`],
     answer: ["mateUpdateAnswer", "mateUpdateOffer", "mateVersionStanding", "mateVersionRow"],
@@ -994,8 +1045,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: [
       "crewTaskDraft",
       "CrewTaskDraftInput",
-      "changesLeftByTurn",
-      "useChangesLeftByTurn",
+      "draftsLeftByTurn",
+      "useDraftsLeftByTurn",
       "CrewRunEnded",
     ],
     derive: [],
@@ -1035,6 +1086,47 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["brokenNeedsOf", "brokenWords"],
     derive: [],
     read: "`brokenNeedsOf` and `brokenWords` from `components/zerops/projectAutomation/taskBoard.logic.ts`: the Board row, the task's sheet and its Needs you row say what broke",
+  },
+  {
+    // A row claims a change's card (`rowCardAnchors`) only where it draws it: a press on the
+    // change's number never lands on a row that draws nothing.
+    concept: "where a run's changes are drawn in its conversation",
+    owner: [`${WEB}/components/chat/drawnWork.ts`],
+    answer: ["drawsChangeCard", "DrawnWork", "DrawnChanges", "LeftChange", "useDrawnWork"],
+    derive: [],
+    read: "from `components/chat/drawnWork.ts`: a run's report (`TurnReport`) and its work card (`ChangeWorkCard`) draw a change's card where `drawsChangeCard` says, the timeline's rows claim it and a reveal reads the changes its runs left through `useDrawnWork`",
+  },
+  {
+    // HQ's Work row of a Draft names the one conversation at work on it (`AppWorkRow.conversationId`).
+    concept: "which conversation holds a Draft's card, and opening it",
+    owner: [`${WEB}/components/chat/draftHolder.ts`],
+    answer: ["useDraftHolder", "OpenDraftHolderProvider"],
+    derive: [],
+    read: "from `components/chat/draftHolder.ts`: a reveal of a Draft no run of its conversation left asks `useDraftHolder` which conversation HQ's Work row names, and opens it through `OpenDraftHolderProvider` where ChatView provides it",
+  },
+  {
+    // A press reveals its card in one conversation; it ends where that conversation's pane says.
+    concept: "a press's reveal of a card in a conversation, and when it ends",
+    owner: [`${WEB}/components/ask/askReveal.ts`],
+    answer: ["useAskReveal", "useRevealPane"],
+    derive: [],
+    read: "from `components/ask/askReveal.ts`: a conversation's list takes a press's reveal through `useAskReveal`, and the pane that opens conversations (`KeptTimelines`) ends one aimed elsewhere through `useRevealPane`",
+  },
+  {
+    // One rule for every press on a Draft's number: its card where it draws one, else its sheet.
+    concept: "where a press on a Draft's number goes",
+    owner: [`${WEB}/components/chat/pressDraft.ts`],
+    answer: ["pressDraft"],
+    derive: [],
+    read: "`pressDraft` from `components/chat/pressDraft.ts`: a reply head's Draft chip, a word token and a link chip in a Mate's answer, a carried change's ended row, a Needs you row and a crew card press a Draft through it",
+  },
+  {
+    // Whether a change's work went into another, and where a press on its number leads: one answer.
+    concept: "where a change's work went: folded into another Draft, or carried by its landing",
+    owner: [`${RUNTIME}/work/changeFold.ts`],
+    answer: ["changeFolds", "foldLead", "foldedStop", "ChangeFold"],
+    derive: [],
+    read: "`foldLead` and `foldedStop` from `@t3tools/client-runtime/zerops/work/changeFold`: a Draft chip, a link chip and a carried change's ended row lead a press there and stand where its work went; the folds themselves ride on the work reading (`WorkChange.fold`) and `appChangeFolds`, which `changeFolds` derives",
   },
   {
     concept: "a reply's head under One draft",

@@ -40,6 +40,7 @@ import {
   isGitPushOnly,
   isReadOperationKind,
   standupStepRole,
+  type LeftDraft,
   type ZeropsOperation,
   type ZeropsOperationPullRequest,
   type ZeropsStandupStop,
@@ -664,6 +665,8 @@ export interface BrokeOff {
   readonly quiet?: true;
   /** Its run holds nothing: it ended before it began (its admission refused), never "stopped". */
   readonly beforeStart?: true;
+  /** The run that broke off: what Try again goes on with (`ComposerSendIds.continues`). */
+  readonly run?: string;
 }
 
 /**
@@ -917,6 +920,7 @@ export function deriveConversationStructure(given: {
                 reason: run.end.reason.trim() === "" ? null : run.end.reason,
                 next: run.end.kind === "failed" && isLatestTurn ? run.end.next : null,
                 ...(run.summary.items === 0 ? { beforeStart: true as const } : {}),
+                run: run.id,
               }
             : null;
     // The words an engine card stands over: its runs' answers nothing in the card follows. The
@@ -2267,7 +2271,7 @@ export const turnChangeKey = (change: ZeropsOperationPullRequest) => `#${change.
 
 /**
  * The changes a turn left for the person, in the order it left them: each its settled pushes
- * landed through, and each Draft zcp's handover named (open-change, describe-change).
+ * landed through, and each change zcp's handover named (`handedChangeOfCall`).
  */
 function turnChanges(turn: ConversationTurn): ReadonlyArray<ZeropsOperationPullRequest> {
   const changes = turn.stretches
@@ -2297,23 +2301,14 @@ function turnChanges(turn: ConversationTurn): ReadonlyArray<ZeropsOperationPullR
   return [...byKey.values()];
 }
 
-/** The Drafts a turn's zcp calls were refused on, by number: what it was at when they failed. */
-function turnRefusedDrafts(turn: ConversationTurn): ReadonlyArray<TurnDraft> {
+/** The Drafts a turn's zcp calls were refused on: what it was at when they failed. */
+function turnRefusedDrafts(turn: ConversationTurn): ReadonlyArray<LeftDraft> {
   return turn.stretches
     .flatMap((stretch) => stretch.entries)
     .flatMap((entry) => {
       const work = entry.kind === "operation" ? entry.operation.changeRefused?.work : undefined;
-      return work === undefined ? [] : [{ number: work.number }];
+      return work === undefined ? [] : [work];
     });
-}
-
-/** The Draft a turn's opening message named: aimed at it, a fix asked of it, a notice about it. */
-function openerDraft(turn: ConversationTurn): TurnDraft | undefined {
-  const message = turn.span.opener?.message;
-  const about = message?.about;
-  if (about?.kind === "change") return { number: about.number };
-  const notice = message?.mateMessage?.kind === "notice" ? message.mateMessage.about : undefined;
-  return notice === undefined ? undefined : { number: notice.number };
 }
 
 function turnClaims(turn: ConversationTurn): TurnClaims {
@@ -2392,26 +2387,58 @@ export function conversationWorkPlacement(
   turns: ReadonlyArray<ConversationTurn>,
   /** Whether the turn changed files: the edits its effort counts, whichever driver ran it. */
   changedFiles: (turn: ConversationTurn) => boolean,
+  /**
+   * The turn's card (`EngineRunCard`): while it works or waits on the person, what its own runs
+   * are about of what its conversation works on as its row says; once over, the Drafts the server says its runs
+   * were about and those its helpers left.
+   */
+  cardOf: (turn: ConversationTurn) =>
+    | {
+        readonly workingOn?: ReadonlyArray<TurnDraft>;
+        readonly about?: ReadonlyArray<TurnDraft>;
+        readonly helpersLeft?: ReadonlyArray<LeftDraft>;
+      }
+    | undefined,
+  /**
+   * The application the conversation's Mate is in: a call that names none (a push) left a Draft
+   * of it. None while it is unread: such a call names no Draft on the head.
+   */
+  appId: string | undefined,
 ): {
   readonly cards: ReadonlyMap<string, ReadonlyArray<ZeropsOperationPullRequest>>;
   /** For each turn holding cards, the turn the earliest of their works began: what they took. */
   readonly since: ReadonlyMap<string, string>;
   readonly draftless: string | null;
   /**
-   * The Drafts each turn names on its head, each once (`turnSubject`): the one its opening message
-   * named, from the turn's first second, then each it left, in the order it left them, then each
-   * its calls were refused on. Only what the turn itself is known to name, at work or ended: a turn
-   * naming none is absent, never guessed from the conversation's other Drafts.
+   * The Drafts each turn names on its head, each once: what it is known to have worked on, which a
+   * Draft merged or dropped meanwhile never changes. While it works or waits on the person, its
+   * own share of what every Draft's card reads (`EngineRunCard.workingOn`: its runs at work are
+   * about them): a message aimed at one names it from its first second, a free one beside another
+   * turn's running work names none, nor does one that handed a Draft over before it waits. Once
+   * over, what its runs were about, then each change it and its helpers left (a Draft, a setup
+   * change), in the order they left them, then each Draft its calls were refused on. A turn naming none is absent:
+   * what it works on is not known, and no Draft is guessed for it.
    */
   readonly drafts: ReadonlyMap<string, ReadonlyArray<TurnDraft>>;
 } {
   const left = turns.map((turn) => turnChanges(turn));
-  const subjects = turns.map((turn, index) =>
-    turnSubject(openerDraft(turn), [...left[index]!, ...turnRefusedDrafts(turn)]),
-  );
   const drafts = new Map<string, ReadonlyArray<TurnDraft>>();
+  // A Draft a call left, in the application it named, else in the Mate's.
+  const inApp = (draft: LeftDraft) => {
+    const app = draft.appId ?? appId;
+    return app === undefined ? [] : [{ appId: app, number: draft.number }];
+  };
   turns.forEach((turn, index) => {
-    const subject = subjects[index]!;
+    const card = cardOf(turn);
+    const subject =
+      card?.workingOn !== undefined
+        ? turnSubject(card.workingOn)
+        : turnSubject([
+            ...(card?.about ?? []),
+            ...left[index]!.flatMap(inApp),
+            ...(card?.helpersLeft ?? []).flatMap(inApp),
+            ...turnRefusedDrafts(turn).flatMap(inApp),
+          ]);
     if (subject.length > 0) drafts.set(turn.key, subject);
   });
   const placed = placeWork(
@@ -2422,6 +2449,7 @@ export function conversationWorkPlacement(
       opensTask:
         turn.span.opener?.message.task !== undefined && turn.span.opener.message.queued !== true,
       left: left[index]!.map(turnChangeKey),
+      setup: left[index]!.filter((change) => change.setup === true).map(turnChangeKey),
     })),
   );
   const pulls = new Map(left.flat().map((pull) => [turnChangeKey(pull), pull] as const));

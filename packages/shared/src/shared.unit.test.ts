@@ -35,6 +35,7 @@ import { contrastRatio, parseThemeColor } from "./themePreview.ts";
 import { resolveThreadStatus } from "./threadStatus.ts";
 import { rowKind } from "./conversationKind.ts";
 import { pathNames } from "./messagePreview.ts";
+import { isMateStandUpAsk, mateStandUpAsk } from "./userAsk.ts";
 import { backgroundAfterErrorVector, threadStatusVectors } from "./threadStatus.vectors.ts";
 import {
   addMatePermission,
@@ -68,7 +69,12 @@ import {
   permissionVectors,
   type PermissionCall,
 } from "./zeropsPermissions.vectors.ts";
-import { organizationOffers, placementOffers } from "./zeropsOffers.ts";
+import {
+  applicationOffers,
+  organizationOffers,
+  placementOffers,
+  type ApplicationFacts,
+} from "./zeropsOffers.ts";
 import { mateReach } from "./mateReach.ts";
 import { mayCreateProjects, projectReach } from "./zeropsRoles.ts";
 
@@ -480,7 +486,7 @@ it("SH41: A conversation's kind comes from the engine row, with its pause read a
       [{ kind: "working", waitsOnHelpers: false, since: 1 }, "working"],
       [{ kind: "working", waitsOnHelpers: true, since: 1 }, "working"],
       [{ kind: "queued", since: 1 }, "working"],
-      [{ kind: "paused", resetsAt: 1 }, "idle"],
+      [{ kind: "paused" }, "idle"],
       [{ kind: "failed", errorLine: "Model not found" }, "failed"],
       [{ kind: "idle" }, "idle"],
       [{ kind: "unknown" }, "idle"],
@@ -543,6 +549,32 @@ it("SH4: The theme defines every colour role in both appearances at full alpha, 
   }
   // The light placeholder is read on its input; the dark one is the Zerops exclusion.
   expect(contrastRatio(light.placeholder, light.input)).toBeGreaterThanOrEqual(4.5);
+});
+
+// witness: packages/shared/src/zeropsOffers.ts |     ...(app.putLive === undefined ? {} : { add_production: app.putLive }), →     ...{},
+it("SH-PUT-LIVE-HQ: The doors' Put it live offer is HQ's verdict on the reader's start alone, refused with HQ's words and code or allowed, and unsaid to everyone where HQ sends none; breaks: a person HQ refuses the start is offered Put it live, and refused only after answering who production is for", () => {
+  const facts: PermissionFacts = {
+    member: { roleCode: "BASIC_USER", status: "ACTIVE", canCreateProjects: true, userId: "U1" },
+    project: (id) => (id === "mate" ? {} : undefined),
+  };
+  const offer = (putLive: ApplicationFacts["putLive"]) =>
+    hqOffer(
+      applicationOffers(facts, {
+        projectIds: ["mate"],
+        placements: [{ projectId: "mate", kind: "mate" }],
+        production: null,
+        ...(putLive === undefined ? {} : { putLive }),
+      }),
+      "add_production",
+    );
+  const refused = {
+    allow: false,
+    reason: "Only the people who may merge this project's changes put it live.",
+    code: "not_app_merger",
+  } as const;
+  expect(offer(refused)).toMatchObject({ kind: "refused", reason: refused.reason });
+  expect(offer({ allow: true }).kind).toBe("allowed");
+  expect(offer(undefined).kind).toBe("unknown");
 });
 
 // witness: packages/shared/src/zeropsPermissions.ts | return attachPermission(facts, { projectId, projectIds, kind: "mate", held, slotTaken: false }); → return adds;
@@ -1205,7 +1237,7 @@ it("SH35: A Board read carries a taken task's crew progress as HQ answers it, an
   ]);
 });
 
-// witness: packages/shared/src/hqChanges.ts | state: Schema.Literals(["building", "waking", "running", "asleep", "failed", "unknown"]), → state: Schema.Literals(["building", "waking", "running", "failed", "unknown"]),
+// witness: packages/shared/src/hqChanges.ts |   "asleep", →   "sleeping",
 it("SH54: A Mate's navigation value reads its runs report whole, a stopped preview and a run zcp could not read among them, and a change reads HQ's open and its Accept build's parts with each preview's service, commit and address; breaks: a Mate whose newer work stopped a preview loses every run, or the change card cannot open its preview", () => {
   const head = "a".repeat(40);
   const main = "b".repeat(40);
@@ -1341,6 +1373,7 @@ it("SH53: HQ's answer to GET /api/mate/state is read with who asked for the Mate
   const answer = decodeMateState({
     mate: {
       ...mate,
+      repos: [{ name: "appdev", mainHead: "b".repeat(40), mirror: "kept" }],
       standupRequestedBy: "owner",
       standupPersona: persona,
       automated: true,
@@ -1351,10 +1384,43 @@ it("SH53: HQ's answer to GET /api/mate/state is read with who asked for the Mate
   expect(answer.mate).toEqual({
     appId: mate.appId,
     changes: mate.changes,
+    repos: [{ name: "appdev", mainHead: "b".repeat(40) }],
     standupRequestedBy: "owner",
     standupPersona: persona,
     automated: true,
   });
+});
+
+// witness: packages/shared/src/mateLink.ts | standupUnset: LinkedMate.fields.standupUnset, →
+it("SH-UNSET: HQ's answer to GET /api/mate/state is read with the keys of the project variables the Mate's birth did not set, in HQ's order; breaks: a Mate stands up on a project missing values its tier declares and nobody is told", () => {
+  const answer = decodeMateState({
+    mate: {
+      ...mate,
+      repos: [],
+      standupRequestedBy: "owner",
+      standupUnset: ["SMTP_PASS", "SEED"],
+      rev: 7,
+    },
+  });
+  expect(answer.mate.standupUnset).toEqual(["SMTP_PASS", "SEED"]);
+});
+
+// witness: packages/shared/src/userAsk.ts | rest.trimStart().startsWith(UNSET_OPENER) → true
+it("SH-STANDUP-ASK: The stand-up ask names the project variables the Mate's birth did not set for its agent to ask for or set, and reads as the stand-up whether or not it names any and whether a preview folds its paragraph, while a person's ask that only begins alike, words of their own after the sentence included, does not; breaks: the stand-up that names variables shows as the person's own message and its run as their task", () => {
+  const ask = mateStandUpAsk(["SMTP_PASS", "SEED"]);
+  expect(ask).toBe(
+    "Stand up development of the project.\n\nThese project variables are declared but not set: SMTP_PASS, SEED. Ask the person for them, or set them.",
+  );
+  expect(mateStandUpAsk([])).toBe("Stand up development of the project.");
+  expect(
+    [
+      ask,
+      ask.replace("\n\n", " "),
+      mateStandUpAsk([]),
+      "Stand up development of the project.x",
+      "Stand up development of the project. Then add a blog page.",
+    ].map(isMateStandUpAsk),
+  ).toEqual([true, true, true, false, false]);
 });
 
 // witness: packages/shared/src/zeropsPermissions.ts | if (task.forMate !== null && !own.some → if (false && !own.some

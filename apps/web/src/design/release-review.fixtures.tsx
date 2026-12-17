@@ -27,6 +27,7 @@ import {
 } from "~/components/zerops/review/ZeropsReleaseReview";
 import type { ReleaseProgress, ReleaseValueWrite } from "~/zerops/releaseSheet.logic";
 import { ChangeSiteTiles } from "~/components/zerops/addresses/ChangeSiteTiles";
+import { Text } from "~/components/ui/text";
 import { organizationEvidence } from "./add-mate.fixtures";
 import type { ChangeReviewStageProps } from "./change-review.fixtures";
 import type { EvidenceFixture } from "./mount";
@@ -119,6 +120,24 @@ const RELEASE_ROWS = [
     sub: "Cleo · merged 1 hour ago",
   },
 ];
+
+/** The sheet's words where HQ said main moved again, and where what goes out could not be checked. */
+const MOVED_AGAIN = "What goes out changed again while HQ reviewed it.";
+const GROUP_UNREAD = "Mate couldn't check what goes out. Review again checks it again.";
+
+/** The change a merge on main added while the sheet was open: what goes out is read again. */
+const HEAD_MOVED_ROW = {
+  key: "c3",
+  title: "Pin the worker's code source for production",
+  change: { repository: "appdev", number: 56 },
+  mateProjectId: "p-juno",
+  mergedAt: minutesAgo(1),
+  stage: "on-stage" as const,
+  parts: ["worker"],
+  face: { tint: "sky" as const },
+  mate: "Juno",
+  sub: "Juno · merged 1 minute ago",
+};
 
 /** What a roll back to v0.1.55 takes off production: the two changes v0.1.57 put live. */
 const LEAVING: RollbackList = { state: "known", rows: RELEASE_ROWS, count: 2, atLeast: false };
@@ -275,7 +294,12 @@ const KEY_RELEASE = {
   services: ["api", "shop"],
   production: {
     at: undefined,
-    addresses: [{ service: "shop", url: "https://shop.acme.example", host: "shop.acme.example" }],
+    frontDoor: {
+      service: "shop",
+      url: "https://shop.acme.example",
+      host: "shop.acme.example",
+      open: true,
+    },
     parts: [
       { hostname: "api", version: "v0.1.56" },
       { hostname: "shop", version: "v0.1.56" },
@@ -349,7 +373,12 @@ const PLANT = {
   replaces: { kind: "release", tag: "v0.4.1" },
   production: {
     at: minutesAgo(60 * 24 * 3),
-    addresses: [{ service: "web", url: "https://plantshop.example", host: "plantshop.example" }],
+    frontDoor: {
+      service: "web",
+      url: "https://plantshop.example",
+      host: "plantshop.example",
+      open: true,
+    },
     parts: [
       { hostname: "web", version: "v0.4.1" },
       { hostname: "api", version: "v0.4.1" },
@@ -432,13 +461,14 @@ const job57 = (service: string, state: HqJob["state"], over: Partial<HqJob> = {}
   ...over,
 });
 
-/** A release's service links as its sheet's title row draws them (`ReleaseSites`). */
+/** A release's service links as its sheet's title row draws them, led by their place (`ReleaseSites`). */
 function releaseSites(
   place: "stage" | "production",
   parts: ReadonlyArray<readonly [name: string, host: string]>,
 ) {
   return (
     <ChangeSiteTiles
+      lead={<Text variant="label">{place === "stage" ? "Stage" : "Production"}</Text>}
       sites={{
         place,
         changed: parts.map(([name, host]) => ({
@@ -453,9 +483,14 @@ function releaseSites(
     />
   );
 }
+/** Production's tiles: from the press on, the release's tiles are Production's alone. */
+const PLANT_LIVE = releaseSites("production", [
+  ["web", "plantshop.example"],
+  ["api", "api.plantshop.example"],
+]);
 const FERNWOOD_NEXT = releaseSites("stage", [
-  ["app", "app-3847-3000.prg1.zerops.app"],
-  ["api", "api-3847-8080.prg1.zerops.app"],
+  ["app", "app-616b-3000.prg1.zerops.app"],
+  ["api", "api-616b-8080.prg1.zerops.app"],
 ]);
 const FERNWOOD_LIVE = releaseSites("production", [
   ["app", "fernwood.example.com"],
@@ -471,9 +506,7 @@ function Release({
 }: ReleaseSheet["props"]) {
   return (
     <ReleaseReviewView
-      sites={
-        outcome.kind === "released" || outcome.kind === "superseded" ? FERNWOOD_LIVE : FERNWOOD_NEXT
-      }
+      sites={outcome.kind === "offered" ? FERNWOOD_NEXT : FERNWOOD_LIVE}
       onOpenChange={onOpenChange}
       fixer="Juno"
       project={FERNWOOD}
@@ -483,9 +516,13 @@ function Release({
       hasStage
       production={{
         at: minutesAgo(60 * 24 * 4),
-        addresses: [
-          { service: "app", url: "https://fernwood.example.com", host: "fernwood.example.com" },
-        ],
+        // The front door answers once the release is live: before, its step says where it opens.
+        frontDoor: {
+          service: "app",
+          url: "https://fernwood.example.com",
+          host: "fernwood.example.com",
+          open: outcome.kind === "released" || outcome.kind === "superseded",
+        },
         parts: [
           { hostname: "app", version: "v0.1.56" },
           { hostname: "api", version: "v0.1.56" },
@@ -605,6 +642,7 @@ const KEY_DEPLOYS = [
 const RELEASE_SHEETS = [
   { id: "release-reading-project", props: {} },
   { id: "p65-ready", props: { over: PLANT } },
+  { id: "untold-part", props: { over: { ...PLANT, untold: ["api"] } } },
   {
     id: "p66-releasing",
     props: {
@@ -612,6 +650,7 @@ const RELEASE_SHEETS = [
       press: { kind: "done" },
       over: {
         ...PLANT,
+        sites: PLANT_LIVE,
         started: { at: secondsAgo(152), by: "you" },
         steps: hqSteps(["done", "now", "next", "next"]),
         progress: {
@@ -631,6 +670,7 @@ const RELEASE_SHEETS = [
       press: { kind: "done" },
       over: {
         ...PLANT,
+        sites: PLANT_LIVE,
         started: { at: secondsAgo(240), by: "you" },
         steps: hqSteps(["done", "failed", "next", "next"], secondsAgo(60)),
         progress: {
@@ -698,6 +738,42 @@ const RELEASE_SHEETS = [
     },
   },
   {
+    id: "release-head-moved",
+    props: { over: { rows: [...RELEASE_ROWS, HEAD_MOVED_ROW], servicePlanPending: true } },
+  },
+  {
+    id: "release-moved-again",
+    props: {
+      over: {
+        rows: [...RELEASE_ROWS, HEAD_MOVED_ROW],
+        gate: { allowed: false, reason: MOVED_AGAIN },
+        servicePlanFailure: MOVED_AGAIN,
+        onRetryServicePlan: noop,
+      },
+    },
+  },
+  {
+    id: "release-press-moved",
+    props: {
+      press: {
+        kind: "refused",
+        reason: "What goes out changed since it was reviewed. Review it again.",
+        code: "candidate_moved",
+      },
+      over: { onReviewNew: noop, onRetryServicePlan: noop },
+    },
+  },
+  {
+    id: "release-group-unread",
+    props: {
+      over: {
+        gate: { allowed: false, reason: GROUP_UNREAD },
+        servicePlanFailure: GROUP_UNREAD,
+        onRetryServicePlan: noop,
+      },
+    },
+  },
+  {
     id: "release-blocked-gate",
     props: {
       over: {
@@ -729,6 +805,35 @@ const RELEASE_SHEETS = [
             rule: { source: "hq", code: "env-missing" },
             next: { actor: "person", action: "Add the value in production's vault." },
             evidence: { processId: "proc-8f2a" },
+          },
+        ],
+      },
+    },
+  },
+  {
+    id: "release-code-unpinned",
+    props: {
+      over: {
+        gate: { allowed: false, reason: "HQ's review of the release blocks it." },
+        problems: [
+          {
+            code: "release_code_unpinned",
+            what: "mailpit creation has an unsupported or unpinned code source; include this runtime's main commit, or correct its tier in 4 — Small Production/import.yaml.",
+            where: {
+              appId: "app-tea",
+              repo: "recipe",
+              head: "4f1c2a9e0b7d",
+              tier: "production",
+              file: "4 — Small Production/import.yaml",
+              releaseTag: "v0.1.0",
+              service: "mailpit",
+            },
+            rule: { source: "hq", code: "release_code_unpinned" },
+            next: {
+              actor: "author",
+              action:
+                "Include this runtime's main commit, or correct its production tier, then review the new head.",
+            },
           },
         ],
       },

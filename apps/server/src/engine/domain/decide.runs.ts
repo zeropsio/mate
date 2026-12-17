@@ -20,6 +20,7 @@ import {
   type TurnHandle,
   isCardAsk,
   getProviderAttachmentLimitError,
+  type RunDraft,
 } from "@t3tools/contracts";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 
@@ -100,6 +101,9 @@ export const queueRun = (
     readonly text: string;
     readonly interactionMode?: ProviderInteractionMode;
     readonly locale?: string;
+    readonly joinsLatest?: true;
+    /** The Draft the wake that queues it names (`RunQueued.about`). */
+    readonly about?: RunDraft;
   },
 ): RunId => {
   const ordinal = b.state.nextRunOrdinal;
@@ -117,6 +121,8 @@ export const queueRun = (
       ? {}
       : { interactionMode: input.interactionMode }),
     ...(input.locale === undefined ? {} : { locale: input.locale }),
+    ...(input.joinsLatest === true ? { joinsLatest: true as const } : {}),
+    ...(input.about === undefined ? {} : { about: input.about }),
   });
   b.result = { ...b.result, runId: id };
   return id;

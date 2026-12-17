@@ -7,14 +7,14 @@
 import { wakeId as deriveWakeId, type SessionCloseReason, WORK_ENDED } from "@t3tools/contracts";
 import { listWords } from "@t3tools/shared/listWords";
 
-import { activeRun, toldOf, type ConversationState, type RunRecord } from "./state.ts";
 import {
-  ENGINE,
-  type StepBuilder,
-  needsPrepare,
-  type LostWork,
+  activeRun,
   crewCarriesOn,
-} from "./decide.step.ts";
+  toldOf,
+  type ConversationState,
+  type RunRecord,
+} from "./state.ts";
+import { ENGINE, type StepBuilder, needsPrepare, type LostWork } from "./decide.step.ts";
 
 /** How the note says a person's Stop ended the work: never a restart (Milo called it one). */
 export const BY_THE_PERSON = "by the person";

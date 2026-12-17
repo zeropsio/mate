@@ -6,7 +6,7 @@ export default {
   states: [
     { id: "owner-not-on-github", label: "Owner with code kept in Mate" },
     { id: "developer", label: "Developer reading local and connected repositories" },
-    { id: "nebius-code", label: "In sync, token refused, and kept in Mate" },
+    { id: "harbor-code", label: "In sync, token refused, and kept in Mate" },
     { id: "syncing-and-diverged", label: "Pushing main and paused on diverged mains" },
     { id: "github-lost", label: "Archived and deleted on GitHub, and main refused by GitHub" },
     { id: "github-return", label: "Returning from GitHub with a repository selected" },

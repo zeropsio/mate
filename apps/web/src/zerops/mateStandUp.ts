@@ -6,12 +6,13 @@
  * who pressed Add as the one who asks for its stand-up. Their empty
  * conversation with the Mate asks them to "Connect your AI provider"
  * (`mateArrival.ts`) — and once they have signed an agent in, the Mate's own server sends "Stand
- * up development of the project." as them (`ZeropsSetup`). No client sends it.
+ * up development of the project." as them (`ZeropsSetup`), followed by a paragraph naming the
+ * project variables its birth left unset where there are any. No client sends it.
  * The conversation draws that ask as a quiet line, not as their bubble
  * (`mateStandUpAskLine`).
  *
  * Pure: what the conversation shows while the stand-up is its person's. The ask's
- * words are `MATE_STAND_UP_MESSAGE` in `@t3tools/shared/userAsk`.
+ * words are `mateStandUpAsk` in `@t3tools/shared/userAsk`, which `isMateStandUpAsk` recognises.
  */
 import {
   standUpVerdictHandsOver,

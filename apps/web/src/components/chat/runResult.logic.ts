@@ -36,13 +36,14 @@ import type {
   ProcessPerson,
   WorkProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { changeWorkProcess } from "@t3tools/client-runtime/zerops/work/changeWork";
+import { foldedStop, foldLead } from "@t3tools/client-runtime/zerops/work/changeFold";
 import {
   changeHoldRepo,
   headOffer,
   type HeadOffer,
 } from "@t3tools/client-runtime/zerops/work/workStep";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { ChangeLink } from "@t3tools/shared/hqChanges";
 import type { WorkChange, WorkReading } from "@t3tools/client-runtime/data/projections/work";
 import type { VaultView } from "@t3tools/client-runtime/data";
@@ -235,8 +236,17 @@ export interface ResultRow {
     readonly repository: string;
     /** Its work's moment, the one its card and its task's head draw (`changeWork`). */
     readonly work: ChangeWork;
-    /** It closed without merging (HQ's Work `ended`): its card is the ended row. */
-    readonly dropped?: true;
+    /**
+     * Its card is the ended row (`EndedChangeCard`): it closed without merging (HQ's Work `ended`),
+     * or a landing carried it (`ChangeFold`). The row says how, and opens the change its work is in.
+     */
+    readonly ended?: {
+      readonly word: string;
+      /** The change the row opens: its own, or the one whose landing carried it. */
+      readonly opens: number;
+      /** Where its work stands in the change that carried it (`foldedStop`); absent, it was dropped. */
+      readonly stop?: ReturnType<typeof foldedStop>;
+    };
     /**
      * Its reply's head carries it instead of a card (`headOffer`): the reader's ready Draft HQ
      * offers them to Accept, with what this reply's hand-over saved.
@@ -634,16 +644,23 @@ export function chatStandingRow(
   /** How long the run that opened it worked: its Draft's build. */
   builtMs?: number,
 ): ResultRow | null {
-  if (change.repos.some(({ repo }) => repo === RECIPE_REPO)) return null;
   const { live, ...facts } = change;
   const line = changeStandingLine({ ...facts, liveTag: live?.tag }, reader, placement);
   if (line === undefined) return null;
+  const { fold } = change;
+  // Another change's landing carried it, as HQ settled it (`landedWith`): it went out merged with
+  // that change.
+  const carried = fold?.carried === true ? fold : undefined;
   const { step, ink, status, number, title, button, askToMerge } = line;
   const repository = changeHoldRepo(change) ?? "";
   const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button);
   const review = status.press === "Review";
   // Ended, a change keeps its box: its line says where it went; nothing is left to press.
-  const ended = step.state === "merged" || step.state === "live" || step.state === "ended";
+  const ended =
+    carried !== undefined ||
+    step.state === "merged" ||
+    step.state === "live" ||
+    step.state === "ended";
   return {
     key: `change:${turnChangeKey(line)}`,
     group: step.waits ? "waiting" : "running",
@@ -657,7 +674,17 @@ export function chatStandingRow(
       link: { appId: groupId, number },
       repository,
       work: changeWork(change, line, reader, builtMs, placement?.ladder),
-      ...(step.state === "ended" ? { dropped: true as const } : {}),
+      ...(carried !== undefined
+        ? {
+            ended: {
+              word: WORK_CARD_WORDS.foldedInto(carried),
+              opens: foldLead(number, carried),
+              stop: foldedStop(carried),
+            },
+          }
+        : step.state === "ended"
+          ? { ended: { word: status.word, opens: number } }
+          : {}),
     },
     words: line.words ?? null,
     sub: null,
@@ -695,7 +722,10 @@ export interface ReplyHead {
  * hand-over named in another application (its Mate moved since) is that application's #N, never
  * this one's. The reader's ready Draft is its head's (`headOffer`), the rest are cards.
  */
-function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
+export function changeRows(
+  outcome: Pick<OutcomeModel, "cards" | "workedMs">,
+  facts: ResultFacts,
+): ResultRow[] {
   const changes = facts.changes;
   if (changes === undefined) return [];
   return (outcome.cards ?? []).flatMap((own) => {
@@ -732,17 +762,6 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
     };
     return [{ ...row, change: { ...row.change, head } }];
   });
-}
-
-/**
- * The Drafts whose reply head decides (`ReplyHead.decides`), by number: the head, not the card, is
- * each one's control. The one placement the conversation's rows claim a Draft by (`rowCardAnchors`),
- * read from the same rows the head and the card are drawn from.
- */
-export function decidingHeads(outcome: OutcomeModel, facts: ResultFacts): ReadonlyArray<number> {
-  return changeRows(outcome, facts).flatMap((row) =>
-    row.change?.head?.decides === true ? [row.change.link.number] : [],
-  );
 }
 
 /** Who reads a Mate's changes, as its reading names them, told by the reader's clock. */

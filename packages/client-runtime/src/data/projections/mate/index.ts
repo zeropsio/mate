@@ -12,12 +12,14 @@ import type { MateReach } from "@t3tools/shared/mateReach";
 import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts";
 import { recordedMateFace } from "../../../zerops/mateTints.ts";
 import { MATE_WORD } from "../../../zerops/mateWord.ts";
+import { mainPreviewBuilds } from "../../../zerops/changeSites.ts";
 import { mainPreviewFailure, type MainPreviewFailure } from "../../../zerops/mainPreview.ts";
 import { placementsScope, type MatePartsValue } from "../../families/hqNavigation.ts";
 import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
 import { projectsScope } from "../../families/project.ts";
 import type { Projection } from "../../store.ts";
 import { sameValue } from "../equal.ts";
+import { hqAppDetail, mainHeadsOf } from "../hqAppDetail.ts";
 import { hqMateOverview, hqMatePresence } from "../hqMates.ts";
 import type { MateProjectKey } from "../mateAttention.ts";
 import { mateLink } from "../mateLinks.ts";
@@ -634,6 +636,30 @@ export const mainPreviewFailed: Projection<string, MainPreviewFailure | undefine
     const parts = read.fact("mateParts", projectId);
     if (parts.kind !== "known") return undefined;
     return mainPreviewFailure(parts.value.runs?.runs);
+  },
+  equals: sameValue,
+};
+
+/**
+ * `mate.mainPreviewBuilding`, keyed by its project in its application: whether one of its main's
+ * previews builds main now, as its tile's building mark says (`mainPreviewBuilds`) against the
+ * application's main heads; an unread placement says none does.
+ */
+export const mainPreviewBuilding: Projection<
+  { readonly orgId: string; readonly appId: string; readonly mateProjectId: string },
+  boolean
+> = {
+  name: "mainPreviewBuilding",
+  keyOf: ({ orgId, appId, mateProjectId }) => `${orgId}/${appId}/${mateProjectId}`,
+  derive: (read, { orgId, appId, mateProjectId }) => {
+    const parts = read.fact("mateParts", mateProjectId);
+    return (
+      parts.kind === "known" &&
+      mainPreviewBuilds(
+        parts.value.runs?.runs,
+        mainHeadsOf(read.derived(hqAppDetail, { orgId, appId })),
+      )
+    );
   },
   equals: sameValue,
 };

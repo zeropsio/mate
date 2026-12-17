@@ -9,7 +9,10 @@
  * - `pending`: routed, or its service's switch is on, and nothing serves it yet;
  * - `off`: its service serves the web with the switch off; the address turning it on publishes.
  *
- * Each address says too whether its service serves (`serviceAnswers`).
+ * Each address says too whether its service serves (`serviceAnswers`). The one address people open
+ * at the place is marked `frontDoor` here and nowhere else: the best of the application's front
+ * door's (HQ's `frontDoor`, the part people open), whose addresses come first, or, where the place
+ * runs no such part, of its one part. Every surface that names a place's address reads that mark.
  *
  * `placeAddressesOf` (the door's `placePage`) is one project's whole read, the Addresses page's
  * detail included (its own domains and how far each is from answering, the switches, the IPs, the
@@ -37,9 +40,11 @@ import {
   type PlaceDoor,
   type PlaceIps,
   type PublicAddress,
+  type UnmarkedDoor,
   type ZeropsAddress,
 } from "../../../zerops/placeAddresses.ts";
 import type { ServiceValue } from "../../../zerops/projectServices.ts";
+import { hqAppsScope } from "../../families/hqNavigation.ts";
 import { projectsScope } from "../../families/project.ts";
 import {
   portRoutingsScope,
@@ -142,19 +147,16 @@ function serves(routing: PublicRoutingValue, ips: PlaceIps): boolean {
 const reachable = (service: ServiceValue) => service.isSystem !== true && !isZcpService(service);
 
 /**
- * A place serving a backend and a storefront stands at the storefront: a service named `web` comes
- * before the others' addresses of the same kind.
+ * The front door's addresses first, then own domains, then by service and port. No service's name
+ * decides which part a place stands at: only the application's front door does.
  */
-const PLACE_SERVICE = "web";
-
-const byOwnThenServiceThenPort = (
-  left: Omit<PublicAddress, "open">,
-  right: Omit<PublicAddress, "open">,
-) =>
-  Number(right.ownDomain) - Number(left.ownDomain) ||
-  Number(right.service === PLACE_SERVICE) - Number(left.service === PLACE_SERVICE) ||
-  left.service.localeCompare(right.service, "en") ||
-  left.port - right.port;
+const byDoorThenOwnThenServiceThenPort =
+  (frontDoor: string | undefined) =>
+  (left: Omit<PublicAddress, "open">, right: Omit<PublicAddress, "open">) =>
+    Number(right.service === frontDoor) - Number(left.service === frontDoor) ||
+    Number(right.ownDomain) - Number(left.ownDomain) ||
+    left.service.localeCompare(right.service, "en") ||
+    left.port - right.port;
 
 const STATE_ORDER = { live: 0, pending: 1, off: 2 } as const;
 
@@ -163,14 +165,20 @@ const STATE_ORDER = { live: 0, pending: 1, off: 2 } as const;
  * where it serves, pending where it does not; a service's switch only corroborates publication,
  * so its zerops.app address without a serving routing is pending (including the gap between a
  * routing's delete and the switch's off push). A web service reached by none, its switch off, is
- * offered at the address turning it on publishes. Own domains first, then the `web` service's,
- * then by service and port; the off ones last.
+ * offered at the address turning it on publishes. The front door's first, then own domains, then
+ * by service and port; the off ones last. `frontDoor` is the application's (`placeFrontDoor`): the
+ * place runs it where it holds an address of that service, in any state. One address is marked as
+ * where people open the place (`frontDoorAt`).
  */
 export function publicAddresses(
   project: ZeropsProject,
   services: ReadonlyArray<ServiceValue>,
   routings: ReadonlyArray<PublicRoutingValue>,
-): ReadonlyArray<PublicAddress> {
+  frontDoor: { readonly name: string; readonly gone: boolean } | undefined,
+): {
+  readonly addresses: ReadonlyArray<PublicAddress>;
+  readonly unmarked: UnmarkedDoor | undefined;
+} {
   const byUrl = new Map<string, Omit<PublicAddress, "open">>();
   const byId = new Map(services.filter(reachable).map((service) => [service.id, service] as const));
   const ips = placeIps(project);
@@ -227,14 +235,113 @@ export function publicAddresses(
         answers: serviceAnswers(service),
       });
   }
-  return [...byUrl.values()]
+  const sorted = [...byUrl.values()]
     .sort(
       (left, right) =>
         Number(left.state === "off") - Number(right.state === "off") ||
-        byOwnThenServiceThenPort(left, right),
+        byDoorThenOwnThenServiceThenPort(frontDoor?.name)(left, right),
     )
     .map((address) => ({ ...address, open: isOpen(address) }));
+  const { opened, unmarked } = frontDoorAt(sorted, frontDoor?.name, frontDoor?.gone === true);
+  return {
+    addresses: sorted.map((address) =>
+      address === opened ? { ...address, frontDoor: true } : address,
+    ),
+    unmarked,
+  };
 }
+
+/**
+ * The address people open at a place, or why it has none (`UnmarkedDoor`). The front door's where
+ * the place runs it: a front door it runs no address of (a part only another place has, or one
+ * renamed or removed) is none here, and the place stands at no part by name. Where it runs none,
+ * its one part's where a single service holds a live or pending address; none where several do,
+ * since no name says which people open. Of that part, its first open address, else its first live
+ * or pending one in the place's order: a part not up yet is still where the place opens. An
+ * address offered `off` is never one: nothing answers at its host until a person publishes it.
+ */
+export function frontDoorAt<Address extends Pick<PublicAddress, "service" | "state" | "open">>(
+  addresses: ReadonlyArray<Address>,
+  frontDoor: string | undefined,
+  /** The named front door runs in no place of the application (`placeFrontDoor`'s `gone`). */
+  gone = false,
+): { readonly opened?: Address; readonly unmarked?: UnmarkedDoor } {
+  const door = addresses.some(({ service }) => service === frontDoor) ? frontDoor : undefined;
+  const reached = addresses.filter(({ state }) => state !== "off");
+  const parts = [...new Set(reached.map(({ service }) => service))];
+  const part =
+    door !== undefined
+      ? reached.filter(({ service }) => service === door)
+      : parts.length === 1
+        ? reached
+        : [];
+  const opened =
+    part.find(({ open }) => open) ??
+    part.find(({ state }) => state === "live") ??
+    part.find(({ state }) => state === "pending");
+  if (opened !== undefined) return { opened };
+  // The front door runs here only at addresses offered off.
+  if (door !== undefined) return { unmarked: { kind: "off", part: door } };
+  if (parts.length === 0) return {};
+  // Several parts answer: the front door named runs in another place, in none, or none is named.
+  if (frontDoor === undefined) return { unmarked: { kind: "unnamed", parts } };
+  return {
+    unmarked: gone ? { kind: "gone", part: frontDoor, parts } : { kind: "absent", part: frontDoor },
+  };
+}
+
+/**
+ * Whether the front door `name` runs in no place of the application, renamed or removed: every
+ * place is read and none runs a service by that name. `places` is each place's services, none
+ * where unread or outside Zerops; `hidden` that HQ holds places the reader is not shown
+ * (`hiddenEnvironments`). A place unread, outside Zerops or hidden may run it: never gone then.
+ */
+export function frontDoorGone(
+  name: string,
+  places: ReadonlyArray<ReadonlyArray<{ readonly name: string }> | undefined>,
+  hidden: boolean,
+): boolean {
+  if (hidden) return false;
+  return places.every(
+    (services) => services !== undefined && !services.some((service) => service.name === name),
+  );
+}
+
+/**
+ * The application's front door (HQ's `frontDoor`) for a project HQ holds as one of its Stages or
+ * its Production, and whether it is `gone` (`frontDoorGone`). None for any other project, a
+ * Mate's own among them, whose parts are named otherwise (`appstage`).
+ */
+const placeFrontDoor: Projection<
+  ProjectKey,
+  { readonly name: string; readonly gone: boolean } | undefined
+> = {
+  name: "placeFrontDoor",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, { orgId, projectId }) => {
+    for (const appId of read.members(hqAppsScope(orgId)).ids) {
+      const app = read.fact("hqApp", appId);
+      if (app.kind !== "known") continue;
+      const places = app.value.environments ?? [];
+      if (!places.some(({ target }) => target.kind === "zerops" && target.projectId === projectId))
+        continue;
+      const name = app.value.frontDoor;
+      if (name === undefined) return undefined;
+      const gone = frontDoorGone(
+        name,
+        places.map(({ target }) =>
+          target.kind === "zerops"
+            ? read.derived(projectServices, { orgId, projectId: target.projectId }).services
+            : undefined,
+        ),
+        (app.value.hiddenEnvironments ?? []).length > 0,
+      );
+      return { name, gone };
+    }
+    return undefined;
+  },
+  equals: sameValue,
+};
 
 /** Where a client connects to an open port. */
 function portAddress(port: PublicPortRoutingValue, ips: PlaceIps): string | undefined {
@@ -382,10 +489,12 @@ export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceA
   const names = new Map(services.services.map((service) => [service.id, service.name]));
   const live = services.services.filter(reachable);
   const runtimes = live.filter(isRuntimeService);
-  const addresses = publicAddresses(
+  const frontDoor = read.derived(placeFrontDoor, key);
+  const { addresses, unmarked } = publicAddresses(
     row,
     services.services,
     routings.rows.map(({ value }) => value),
+    frontDoor,
   );
   const domains = domainsOf(routings.rows, names, ips);
   const state = routings.complete ? "ready" : "reading";
@@ -407,6 +516,7 @@ export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceA
     readsProject,
     nothingDeployed:
       runtimes.length > 0 && runtimes.every((service) => service.activeAppVersion === null),
+    unmarked,
   };
 }
 
@@ -439,16 +549,20 @@ export const addressesOfPlace: Projection<ProjectKey, PlaceAddresses> = {
 };
 
 /**
- * A place's doors: one address per service, its first live one, else its first pending one, in
- * the projection's order. A second port or the platform's host beside an own domain is the same
- * page, not another door.
+ * A place's doors: one address per service, the one marked as where people open the place
+ * (`frontDoorAt`), else its first live one, else its first pending one, in the projection's order.
+ * A second port or the platform's host beside an own domain is the same page, not another door.
  */
 export function placeDoors(addresses: ReadonlyArray<PublicAddress>): ReadonlyArray<PublicAddress> {
   const doorOf = new Map<string, PublicAddress>();
   for (const address of addresses) {
     if (address.state === "off") continue;
     const held = doorOf.get(address.serviceId);
-    if (held === undefined || (held.state === "pending" && address.state === "live"))
+    if (
+      held === undefined ||
+      address.frontDoor === true ||
+      (held.frontDoor !== true && held.state === "pending" && address.state === "live")
+    )
       doorOf.set(address.serviceId, address);
   }
   return addresses.filter((address) => doorOf.get(address.serviceId) === address);
@@ -478,6 +592,8 @@ function outsideDoors(address: string | null): ReadonlyArray<PlaceDoor> {
           answers: "unknown",
           // Live on the person's word, and nothing says it does not serve (`isOpen`).
           open: true,
+          // Its one part, so where people open it (`frontDoorAt`).
+          frontDoor: true,
         },
       ];
 }

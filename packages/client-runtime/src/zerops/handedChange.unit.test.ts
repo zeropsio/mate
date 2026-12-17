@@ -20,7 +20,7 @@ const answer = (pullRequest: unknown, path = "app-1/7", branch = "home-thanks-li
     pullRequestUrl: `https://hq.example.invalid/changes/${path}`,
   });
 
-// witness: packages/client-runtime/src/zerops/model/handedChange.ts | const HANDOVER_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change"]); → const HANDOVER_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change", "close-change"]);
+// witness: packages/shared/src/changeHandover.ts | const DRAFT_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change"]); → const DRAFT_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change", "close-change"]);
 it("ZV217: The change a call hands the person is the one zcp's answer to its open-change or describe-change names, by the application its address names and the number it answers, and none for its close-change, an unfinished or failed call, or another tool's; breaks: a finishing message's Open the Draft's site opens a closed change, or another change than the one its turn handed over", () => {
   const call = (
     action: string,
@@ -104,7 +104,7 @@ it("ZV219: A conversation's own changes are each one its runs pushed or a finish
   ).toBe(0);
 });
 
-// witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (call.status !== "failed" || !isHandoverCall(call)) return undefined; → if (!isHandoverCall(call)) return undefined;
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (call.status !== "failed" || !isDraftHandoverCall(call.toolName, call.input)) return undefined; → if (!isDraftHandoverCall(call.toolName, call.input)) return undefined;
 it("ZV226: Only a failed open-change or describe-change with an error has a refusal to show; breaks: a completed handover or a different tool call shows a change refusal", () => {
   const refusal = "This Mate already holds as many open changes as HQ keeps here.";
   const call = (fields: Partial<Parameters<typeof refusedChangeOfCall>[0]>) =>
@@ -129,7 +129,44 @@ it("ZV226: Only a failed open-change or describe-change with an error has a refu
   expect(call({ resultText: undefined })).toBeNull();
 });
 
-// witness: packages/client-runtime/src/zerops/model/calls.ts | const candidate = data?.input ?? readRecord(data?.item)?.arguments; → const candidate = data?.input;
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (call.status !== "failed" || !isDraftHandoverCall(call.toolName, call.input)) return undefined; → if (call.status !== "failed" || !isHandoverCall(call.toolName, call.input)) return undefined;
+it("ZV-SETUPNONE: A group-recipe call that leaves no setup change hands nothing over: an answer naming no change, as a choice of what serves only the Mate or tiers main already carries, leaves its turn no change, and zcp refusing the proposal is no Draft's refusal; breaks: a refused setup proposal stands as Draft needs attention, asking the Mate to fix a Draft that does not exist", () => {
+  const chose = callEntry(
+    "chose",
+    "group-recipe",
+    "completed",
+    JSON.stringify({
+      groupRepo: "group",
+      committed: false,
+      onMain: true,
+      mateOnly: { worker: true },
+      message:
+        "worker serves only this Mate. Main of the recipe repository already carries every tier.",
+    }),
+  );
+  const refused = callEntry(
+    "refused",
+    "group-recipe",
+    "failed",
+    JSON.stringify({
+      code: "INVALID_PARAMETER",
+      error:
+        'The service proposal was not made: this Mate\'s change #34 in the recipe repository "group" ("Update cache in the app\'s environments") is open, and this Mate keeps one recipe proposal open at a time.',
+      suggestion:
+        "Retry once change #34 is merged or closed (https://hq.example.invalid/changes/app-1/34).",
+    }),
+  );
+  const project = reduceZeropsOperations([chose.call, refused.call], {
+    projectId: undefined,
+    builds: () => "unobservable",
+  });
+  expect({
+    left: [...changesLeftIn([chose, refused])],
+    refusals: project.operations.filter(({ changeRefused }) => changeRefused != null).length,
+  }).toEqual({ left: [], refusals: 0 });
+});
+
+// witness: packages/shared/src/changeHandover.ts | recordOf(data?.input) ?? recordOf(recordOf(data?.item)?.arguments); → recordOf(data?.input);
 it("ZV397: A Codex call's tool item arguments are its input, as a Claude call's input is; breaks: a Codex Mate's open past HQ's limit shows no Open limit reached notice", () => {
   const [call] = collectZeropsCalls(
     [
@@ -383,7 +420,7 @@ it("ZV376: A draft refused by HQ's open limit says the Mate's open drafts fill t
   }
 });
 
-// witness: packages/client-runtime/src/zerops/model/operations.ts | refused.work ?? (handed === undefined ? undefined : { number: handed.change.number }); → refused.work;
+// witness: packages/client-runtime/src/zerops/model/operations.ts | : { number: handed.change.number, appId: handed.change.appId }); → : undefined);
 it("ZV-REFUSEDDRAFT: A Draft's failed description that names no Draft is about the one its turn handed over on the same service, even where the turn handed over two, so the notice ends when that Draft merges or is dropped; breaks: in a turn of two Drafts, a dropped Draft's Draft needs attention stays in its conversation for good", () => {
   const opened: ZeropsCall = {
     ...callEntry(
@@ -430,7 +467,9 @@ it("ZV-REFUSEDDRAFT: A Draft's failed description that names no Draft is about t
     ).call,
     input: { action: "open-change", service: "apppool-4" },
   };
-  expect(refusals([opened, other, failed]).map(({ work }) => work)).toEqual([{ number: 40 }]);
+  expect(refusals([opened, other, failed]).map(({ work }) => work)).toEqual([
+    { number: 40, appId: "app-1" },
+  ]);
   expect(refusals([failed]).map(({ work }) => work)).toEqual([undefined]);
 });
 
@@ -480,11 +519,47 @@ it("ZV-PUSHEDDRAFT: A refused hand-over that names no Draft, and no hand-over na
     );
   expect(works([pushTo("push", 40), refused])).toEqual([{ number: 40 }]);
   expect(works([refusal("first", "2026-12-13T11:46:35.000Z", true), refused])).toEqual([
-    { number: 40 },
+    { number: 40, appId: "app-1" },
     { number: 40 },
   ]);
   expect(works([pushTo("push", 40), pushTo("again", 41), refused])).toEqual([undefined]);
   expect(works([refused])).toEqual([undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts | const number = changeLeftBy(entry, isDraftHandoverCall); → const number = changeLeftBy(entry, isHandoverCall);
+it("ZV-SETUPNODRAFT: A Draft's refusal that names no Draft, in a turn whose only change is the setup change its group-recipe proposed, is about no Draft; breaks: the setup change is taken for the refused Draft, so its Draft needs attention ends when the setup change merges, or the setup change's card stands under a Draft refusal", () => {
+  const proposed = {
+    ...callEntry(
+      "proposed",
+      "group-recipe",
+      "completed",
+      JSON.stringify({
+        groupRepo: "group",
+        branch: "mate/shop/34",
+        change: 34,
+        changeUrl: "https://hq.example.invalid/changes/app-1/34",
+      }),
+    ).call,
+    input: { action: "group-recipe", service: "cache" },
+  };
+  const refused = {
+    ...callEntry(
+      "refused",
+      "describe-change",
+      "failed",
+      JSON.stringify({
+        code: "PREREQUISITE_MISSING",
+        error:
+          "Draft #40 was not reported ready: zcp could not check whether it changes how a stage builds.",
+      }),
+    ).call,
+    startedAt: "2026-11-27T22:31:30.000Z",
+  };
+  const works = reduceZeropsOperations([proposed, refused], {
+    projectId: undefined,
+    builds: () => "unobservable",
+  }).operations.flatMap(({ changeRefused }) => (changeRefused == null ? [] : [changeRefused.work]));
+  expect(works).toEqual([undefined]);
 });
 
 // witness: packages/client-runtime/src/zerops/model/handedChange.ts |       ? (readRecord(handover.answer.description) ?? handover.answer) →       ? handover.answer

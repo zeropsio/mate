@@ -95,7 +95,6 @@ function BareChangeText({
 }) {
   const context = use(ConversationChangesContext);
   const own = use(ReplyOwnDraftsContext);
-  const openReview = useOpenReview();
   if (context === null) return renderSkillInlineMarkdownChildren(text, skills);
   let offset = 0;
   return resolveChangeNumbers(text, context.appId, context.byNumber).map(({ text, target }) => {
@@ -108,12 +107,13 @@ function BareChangeText({
         own.has(`${target.groupId}#${String(target.number)}`) ? (
           renderSkillInlineMarkdownChildren(text, skills)
         ) : (
-          // A change's number is its token (`ChangeToken`), the face its card and side panel wear.
+          // A change's number is its token (`ChangeToken`), the face its card and side panel wear;
+          // bare numbers are linked only in a Mate's answer in its conversation.
           <ChangeToken
             appId={target.groupId}
             data-markdown-copy={text}
+            inAnswer
             number={target.number}
-            onClick={(press) => openReview(target, { from: press.currentTarget })}
           />
         )}
       </Fragment>

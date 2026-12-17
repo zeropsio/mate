@@ -21,7 +21,8 @@ import { comingKeyOf } from "~/zerops/projectsInventory";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
 import { Button, InlineButton } from "../../ui/button";
-import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
+import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
+import { PRODUCTION_SLOT_WORDS, productionRowsOf } from "~/zerops/putLive.logic";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../../ui/dialog";
 import { Skeleton } from "../../ui/skeleton";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
@@ -47,9 +48,14 @@ import { NextRelease, nextReleaseView, PlaceLine } from "../system";
 import { OverviewAddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
-import type { NextReleaseLinks } from "@t3tools/client-runtime/data/projections/work";
+import type {
+  NextReleaseLinks,
+  NextReleaseStanding,
+} from "@t3tools/client-runtime/data/projections/work";
+import type { ReleaseSheetChangeRow } from "~/zerops/useReleaseSheet";
 import {
   LiveLabel,
+  NextReleaseCarries,
   NextReleaseLabel,
   NextReleaseStandingWords,
   NextReleaseTiles,
@@ -68,7 +74,7 @@ import {
 import { SetupCard } from "./SetupCard";
 import { OutsideProductionForm, type OutsideControl } from "./OutsideProduction";
 import { useOpenLiveElsewhere } from "~/zerops/placeSheet";
-import { useProductionSlot } from "~/zerops/putLive";
+import { useOpenNextRelease, useProductionSlot } from "~/zerops/putLive";
 import { ProductionRow } from "../ProductionRow";
 import { DRAFT_MODE_HASH, MERGING_TITLE } from "../projectMerging/projectMerging.logic";
 import { flowProjectIds } from "../projects/ProjectCards";
@@ -82,6 +88,8 @@ import { SectionHeader } from "~/components/ui/section";
 export interface ProjectPageFacts {
   /** What production's live release brought (`liveBrought`). */
   readonly brought: ReadonlyArray<string>;
+  /** What the next release carries, each change once, as its sheet lists it (`releaseOfferRows`). */
+  readonly carries: ReadonlyArray<ReleaseSheetChangeRow>;
   /** Its repositories, as a git place's delivery names them. */
   readonly repos: ZeropsProjectFlow["repos"];
   readonly environments: ReadonlyArray<EnvironmentRow>;
@@ -208,7 +216,7 @@ interface ProjectPageBodyProps<T> {
   readonly setup: ProjectPageSetup;
   /**
    * The project itself, its rename and deletion: last, or under Production and stage while it has
-   * no Mate, where deleting it is what is left to do and stands in view (Karel 12-12).
+   * no Mate, where deleting it is what is left to do and stands in view.
    */
   readonly general?: ReactNode;
 }
@@ -315,12 +323,21 @@ function ProjectPlaces<T>({
 }) {
   const groupId = entry.group.groupId;
   const { environments } = facts;
-  const productionSlot = useProductionSlot(groupId, facts.productionOffer);
+  const productionSlot = useProductionSlot(groupId, facts.productionOffer, entry.flow.production);
   const openLiveElsewhere = useOpenLiveElsewhere();
   const { slots } = facts;
   const lineOf = (id: string) => lines.find((line) => line.projectId === id);
-  const openReview = useOpenReview();
-  const openNextRelease = (from: HTMLElement) => openReview({ kind: "release", groupId }, { from });
+  const openNextRelease = useOpenNextRelease(groupId);
+  /**
+   * Beside the next release's label, what it holds: against Live, how many merged since; before
+   * the first release, the changes that go out (`NextReleaseCarries`).
+   */
+  const nextReleaseHolds = (standing: NextReleaseStanding | undefined) =>
+    standing?.kind === "first" ? (
+      <NextReleaseCarries rows={facts.carries} />
+    ) : (
+      <NextReleaseStandingWords counted inLine standing={standing} />
+    );
   /**
    * What a calm place holds, in the words every link uses: Production, Live and its version, the
    * door to that release's sheet; the Stage that follows main, the next release, the door to its
@@ -343,7 +360,7 @@ function ProjectPlaces<T>({
     return where.kind !== "stage" || where.projectId !== projectId ? undefined : (
       <>
         <NextReleaseLabel groupId={groupId} inLine />
-        <NextReleaseStandingWords counted inLine standing={standing} />
+        {nextReleaseHolds(standing)}
       </>
     );
   };
@@ -428,39 +445,74 @@ function ProjectPlaces<T>({
     );
   };
   const productionLine = lines.find(({ kind }) => kind === "production");
-  /** Production's one row while it is not live here, or a Put it live runs (`ProductionRow`). */
-  const productionRow = (key: string) => (
-    <PlaceCard data-zerops-place="production" key={key}>
-      {entry.flow.production.kind === "outside" && productionSlot.slot.kind === "place" ? (
-        <PlaceLine
-          density="row"
-          line={productionLine ?? OUTSIDE_LINE}
-          trailing={
-            facts.outside?.editable === true ? (
-              <OutsideProductionForm
-                control={facts.outside}
-                current={{ address: entry.flow.production.addresses[0]?.url ?? null }}
-                name={entry.group.name}
-              />
-            ) : undefined
-          }
-        />
-      ) : (
-        <ProductionRow
-          density="page"
-          onElsewhere={
-            facts.outside?.editable === true ? () => openLiveElsewhere(groupId) : undefined
-          }
-          slot={productionSlot}
-        />
-      )}
-    </PlaceCard>
-  );
+  /**
+   * Production's row while it is not live here, or a Put it live runs (`ProductionRow`); beside a
+   * production outside Mate, that production's own line (`productionRowsOf`), Put it live at its
+   * end where HQ allows it.
+   */
+  const productionRow = (key: string, beside: boolean) => {
+    const outside = entry.flow.production.kind === "outside";
+    const rows = productionRowsOf(productionSlot.slot, outside);
+    const offerAtLine = outside && productionSlot.slot.kind === "offer";
+    return (
+      <PlaceCard data-zerops-place="production" key={key}>
+        {entry.flow.production.kind === "outside" && (rows.own || offerAtLine) ? (
+          <PlaceLine
+            density="row"
+            line={productionLine ?? OUTSIDE_LINE}
+            trailing={
+              facts.outside?.editable === true || productionSlot.slot.kind === "offer" ? (
+                <span className="flex items-center gap-x-4">
+                  {facts.outside?.editable === true ? (
+                    <OutsideProductionForm
+                      control={facts.outside}
+                      current={{ address: entry.flow.production.addresses[0]?.url ?? null }}
+                      name={entry.group.name}
+                    />
+                  ) : null}
+                  {/* HQ allows Put it live beside it: the production it makes takes this one's place. */}
+                  {productionSlot.slot.kind === "offer" ? (
+                    <Button onClick={productionSlot.onOpen} size="sm" variant="primary">
+                      {PRODUCTION_SLOT_WORDS.putLive}
+                    </Button>
+                  ) : null}
+                </span>
+              ) : undefined
+            }
+          />
+        ) : null}
+        {rows.slot && !offerAtLine ? (
+          <ProductionRow
+            beside={beside || rows.own}
+            density="page"
+            onElsewhere={
+              facts.outside?.editable === true ? () => openLiveElsewhere(groupId) : undefined
+            }
+            slot={productionSlot}
+          />
+        ) : null}
+      </PlaceCard>
+    );
+  };
   const placeCard = (slot: EnvironmentSlotRow) => {
     const tier = slot.kind === "devstage" ? "stage" : slot.tier;
-    // A Put it live under way, stopped or at its review is production's one row, whatever stands.
-    if (tier === "production" && (slot.kind === "slot" || productionSlot.slot.kind !== "place"))
-      return productionRow(slot.kind === "slot" ? "production" : slot.id);
+    if (tier !== "production") return ownPlaceCard(slot);
+    // A Put it live under way or at its review is production's one row, whatever stands; one that
+    // stopped after production was placed stands beside production's own row.
+    if (slot.kind === "slot") return productionRow("production", false);
+    const rows = productionRowsOf(productionSlot.slot, true);
+    if (!rows.own) return productionRow(slot.id, false);
+    if (!rows.slot) return ownPlaceCard(slot);
+    return (
+      <Fragment key={slot.id}>
+        {ownPlaceCard(slot)}
+        {productionRow(`${slot.id}:put-live`, true)}
+      </Fragment>
+    );
+  };
+  /** A place's own card: its line, its doors, its fix. */
+  const ownPlaceCard = (slot: EnvironmentSlotRow) => {
+    const tier = slot.kind === "devstage" ? "stage" : slot.tier;
     if (slot.kind === "slot") {
       // Its press went: the slot says it is being set up from then on, never Add again.
       const row = missingStageRow({
@@ -477,26 +529,23 @@ function ProjectPlaces<T>({
             density="row"
             line={row.line}
             onName={runs ? (from) => openNextRelease(from) : undefined}
-            says={
-              runs ? (
-                <NextReleaseStandingWords counted inLine standing={facts.nextRelease.standing} />
-              ) : undefined
-            }
+            says={runs ? nextReleaseHolds(facts.nextRelease.standing) : undefined}
             trailing={
-              runs ? (
+              runs || (slot.add && row.add) ? (
                 <span className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-                  {fixVerb(row.line)}
-                  <NextReleaseTiles links={facts.nextRelease} />
+                  {runs ? fixVerb(row.line) : null}
+                  {runs ? <NextReleaseTiles links={facts.nextRelease} /> : null}
+                  {slot.add && row.add ? (
+                    <Button
+                      disabled={facts.addingBlocked}
+                      onClick={facts.onAddStage}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      Add {slot.name.toLocaleLowerCase()}
+                    </Button>
+                  ) : null}
                 </span>
-              ) : slot.add && row.add ? (
-                <Button
-                  disabled={facts.addingBlocked}
-                  onClick={facts.onAddStage}
-                  size="sm"
-                  variant="secondary"
-                >
-                  Add {slot.name.toLocaleLowerCase()}
-                </Button>
               ) : undefined
             }
           />

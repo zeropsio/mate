@@ -105,7 +105,7 @@ export function appRenameView(
           words:
             rename.failure.code === RENAMES_LEFT
               ? "Not every project was renamed in Platform."
-              : `Its projects were not renamed in Platform · ${operationFailureWords(rename.failure)}`,
+              : `Its projects were not renamed in Platform · ${operationFailureWords(rename.failure, "app_rename")}`,
           failed: true,
         },
         projects,

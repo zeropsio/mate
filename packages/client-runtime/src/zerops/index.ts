@@ -64,7 +64,6 @@ export {
   type ZeropsProjectOrder,
 } from "./groups.ts";
 export {
-  tierProjectVariables,
   recipeTierServices,
   recipeTierServiceTypes,
   recipeTierRunning,
@@ -227,6 +226,7 @@ export {
   releaseRunBy,
   nameStopByRelease,
   releaseEntries,
+  offersMoreThan,
   releaseInFlightReason,
   RELEASE_CHECKING,
   releaseCandidate,
@@ -350,12 +350,7 @@ export {
   type BuildWait,
   type BuildWordsInput,
 } from "./buildWords.ts";
-export {
-  cannotTellWhatRuns,
-  changesCountWords,
-  viewerOwnsMate,
-  type MateWhose,
-} from "./projectAttention.ts";
+export { changesCountWords, viewerOwnsMate, type MateWhose } from "./projectAttention.ts";
 export {
   changeAskLabel,
   changeHandedPrompt,
@@ -397,7 +392,13 @@ export {
   type ReleaseFailure,
   type ReleaseFailureReads,
 } from "./releaseFacts.ts";
-export { addressAt, addressAtUrl, firstAddress } from "./addressFirst.ts";
+export {
+  addressAt,
+  addressAtUrl,
+  firstAddress,
+  frontDoorOf,
+  openFrontDoor,
+} from "./addressFirst.ts";
 export { reviewAddresses } from "./draftAddress.ts";
 export { crewCopyAddress, crewCopyAddresses } from "./addressCopies.ts";
 export { addressOpenTarget } from "./addressOpen.ts";
@@ -506,6 +507,7 @@ export {
   applicationEnvironments,
   listedEnvironmentsOf,
   type ProductionOffer,
+  NO_PRODUCTION_OFFER,
   type ApplicationEnvironmentFacts,
 } from "./groupEnvironments.ts";
 export {

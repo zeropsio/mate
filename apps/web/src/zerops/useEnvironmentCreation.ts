@@ -29,7 +29,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
-import type { HqEnvironmentStart } from "@t3tools/client-runtime/zerops/hq";
+import { HqError, type HqEnvironmentStart } from "@t3tools/client-runtime/zerops/hq";
 import type { MatePersona } from "@t3tools/contracts";
 import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
 import { accountReadsAtom, creationStepId, hqOperationOf } from "@t3tools/client-runtime/data";
@@ -110,7 +110,12 @@ interface EnvironmentCreationRequest {
 }
 
 /** Nothing was asked of HQ: no organization, the account closed, or the form's input refused. */
-type EnvironmentCreationRefused = { readonly kind: "refused"; readonly reason: string | null };
+type EnvironmentCreationRefused = {
+  readonly kind: "refused";
+  readonly reason: string | null;
+  /** What HQ found where it refused a Stage's or a production's start on its setup files. */
+  readonly problems?: HqError["problems"];
+};
 
 /**
  * HQ took the stage's or the production's start: its `environment` operation, `operationId`, does
@@ -204,7 +209,14 @@ export function useEnvironmentCreation(): EnvironmentCreate {
         try {
           operationId = await starts.startEnvironment(group.groupId, start);
         } catch (cause) {
-          return { kind: "refused", reason: isCurrent() ? zeropsErrorMessage(cause) : null };
+          if (!isCurrent()) return { kind: "refused", reason: null };
+          return {
+            kind: "refused",
+            reason: zeropsErrorMessage(cause),
+            ...(cause instanceof HqError && cause.problems !== undefined
+              ? { problems: cause.problems }
+              : {}),
+          };
         }
         return isCurrent() ? { kind: "started", operationId } : { kind: "refused", reason: null };
       }

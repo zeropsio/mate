@@ -259,8 +259,8 @@ function BroughtOverAnswer() {
 }
 
 /**
- * A setup Draft folded into the next, as its Mate's answer names both: #4 wears #5's stop, says
- * where its work goes on, and leads there.
+ * A setup Draft folded into the next, as its Mate's answer names both: #4, still open and held by
+ * #5 (`heldBy`), wears #5's stop and says where its work goes on; a press leads to its own card.
  */
 const holder = changeTokenFace(
   5,
@@ -268,8 +268,8 @@ const holder = changeTokenFace(
   { tone: "busy" },
 );
 const foldedTokens = [
-  changeTokenFace(4, { state: "ended", title: "Set up development in Mate" }, undefined, {
-    into: 5,
+  changeTokenFace(4, { state: "making", title: "Set up development in Mate" }, undefined, {
+    fold: { into: 5 },
     holder,
   }),
   holder,
@@ -295,6 +295,38 @@ function FoldedAnswer() {
   );
 }
 
+/**
+ * A change another one's landing carried, as its Mate's answer names both: #7 went out merged with
+ * #8, wears #8's stop, says so and leads there.
+ */
+const carrier = changeTokenFace(8, { state: "merged", title: "Weather alerts" }, undefined);
+const carriedTokens = [
+  changeTokenFace(7, { state: "ended", title: "Alert colours" }, undefined, {
+    fold: { into: 8, carried: true },
+    holder: carrier,
+  }),
+  carrier,
+].map((face) => (
+  <ChangeTokenView
+    face={face}
+    key={face.number}
+    onClick={() => console.info("open change", face.into ?? face.number)}
+    titled={false}
+  />
+));
+
+function CarriedAnswer() {
+  return (
+    <div className="min-w-0 flex-1 px-8 py-10">
+      <div className="chat-markdown mx-auto w-full max-w-3xl" data-variant="answer">
+        <p>
+          {carriedTokens[1]} was built on {carriedTokens[0]}, so merging it took both to main.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function Harness() {
   const state = new URLSearchParams(location.search).get("state") ?? "default";
   const [version, setVersion] = useState<number>();
@@ -313,6 +345,8 @@ function Harness() {
             <BroughtOverAnswer />
           ) : state === "folded" ? (
             <FoldedAnswer />
+          ) : state === "carried" ? (
+            <CarriedAnswer />
           ) : (
             <AddressAnswer state={state} />
           )}

@@ -10,8 +10,10 @@ import {
   type OrchestrationThread,
   type OrchestrationThreadActivity,
 } from "@t3tools/contracts";
+import { automaticChangeRecords } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ComponentProps } from "react";
 import type { ConversationTranscript } from "~/components/chat/ConversationTranscript";
@@ -317,11 +319,26 @@ const answer: ChatMessage = {
   streaming: false,
 };
 
+/** The turn's change HQ lists, and the person's words and the Mate's answer around its calls. */
+interface DraftTurn {
+  /** Navigation's record of it; none where it is no longer open. */
+  readonly change: HqNavigationChange | null;
+  readonly ask: ChatMessage;
+  readonly answer: ChatMessage;
+  /** The application's detail records of its changes, where the state reads them. */
+  readonly detail?: ReadonlyArray<HqChange>;
+}
+
 export function draftConversation(
   calls: ReadonlyArray<OrchestrationThreadActivity>,
   recovered: boolean,
+  turn: DraftTurn = { change, ask, answer },
 ): EvidenceFixture<ComponentProps<typeof ConversationTranscript>> {
-  const { threadKey, entries } = fixtureTimeline(thread, recovered ? [ask, answer] : [ask], calls);
+  const { threadKey, entries } = fixtureTimeline(
+    thread,
+    recovered ? [turn.ask, turn.answer] : [turn.ask],
+    calls,
+  );
   return {
     kind: "evidence",
     props: {
@@ -335,8 +352,8 @@ export function draftConversation(
           latestTurn: {
             turnId,
             state: "completed",
-            startedAt: ask.createdAt,
-            completedAt: recovered ? answer.createdAt : calls.at(-1)!.createdAt,
+            startedAt: turn.ask.createdAt,
+            completedAt: recovered ? turn.answer.createdAt : calls.at(-1)!.createdAt,
           },
           asker: undefined,
           watching: false,
@@ -379,10 +396,22 @@ export function draftConversation(
                 id: appId,
                 name: activeOrganization.name,
                 projectIds: [projectId],
-                changes: recovered ? [change] : [],
+                changes: recovered && turn.change !== null ? [turn.change] : [],
               },
             },
           ]),
+          ...(turn.detail === undefined
+            ? []
+            : [
+                baseline(`hq:${orgId}:hq-app-detail:${appId}`, [
+                  {
+                    family: "hqAppDetail",
+                    id: `${appId}/changes`,
+                    revision: hqRevision,
+                    value: { kind: "changes", value: turn.detail, unread: 0 },
+                  },
+                ]),
+              ]),
           baseline(`hq:${orgId}:hq-placements`, [
             {
               family: "placement",
@@ -447,7 +476,51 @@ export const refusedChangeConversation = draftConversation(
   true,
 );
 export const unresolvedChangeConversation = draftConversation(refusals, false);
+
 export const limitedChangeConversation = draftConversation([overLimit], false);
+
+/** #8 landed, and its landing carried #7, which this turn opened: HQ closed #7 with it. */
+const holderLanded: HqChange = {
+  ...automaticChangeRecords.merged,
+  appId,
+  number: 8,
+  title: "Hide sold-out products",
+  mateProjectId: projectId,
+};
+const carriedChange: HqChange = {
+  ...automaticChangeRecords.merged,
+  appId,
+  number: 7,
+  title: "Show stock counts",
+  mateProjectId: projectId,
+  state: "closed",
+  mergedAt: null,
+  closedAt: "2026-11-20T09:40:00.000Z",
+  landedWith: 8,
+  work: { key: "c:7", title: "Show stock counts", state: "ended", stands: null },
+};
+const carriedAsk: ChatMessage = {
+  ...ask,
+  id: MessageId.make("carried-ask"),
+  text: "Show how many of each product are left in stock.",
+};
+const carriedAnswer: ChatMessage = {
+  ...answer,
+  id: MessageId.make("carried-answer"),
+  text: "I opened #7, which shows the stock count beside each product.",
+};
+export const carriedChangeConversation = draftConversation(
+  [
+    openCall("opened-carried", carriedAsk.createdAt, { branch: "stock-counts" }, "completed", {
+      branch: "stock-counts",
+      pullRequest: carriedChange.number,
+      pullRequestUrl: `https://hq.example.test/changes/${appId}/${carriedChange.number}`,
+      created: true,
+    }),
+  ],
+  true,
+  { change: null, ask: carriedAsk, answer: carriedAnswer, detail: [carriedChange, holderLanded] },
+);
 
 // ── The asks a turn made: each its own card under the answer, open or answered ────────────────
 

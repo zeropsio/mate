@@ -12,7 +12,13 @@ import {
   type NextReleaseStanding,
 } from "@t3tools/client-runtime/data/projections/work";
 import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
-import { LINK_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import {
+  LINK_WORDS,
+  matePreviewWords,
+  PLACE_STOP,
+  PLACE_WORDS,
+  WORK_CARD_WORDS,
+} from "@t3tools/client-runtime/zerops/phaseWords";
 import { Atom } from "effect/reactivity";
 import { useMemo, type MouseEvent } from "react";
 
@@ -20,8 +26,11 @@ import { InlineButton } from "~/components/ui/button";
 import { Chip } from "~/components/ui/chip";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
+import { cn } from "~/lib/utils";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { useOpenNextRelease } from "~/zerops/putLive";
 import { useOpenReview } from "~/zerops/review";
+import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
 
@@ -39,12 +48,13 @@ export function useNextReleaseLinks(
   mateProjectId: string | null | undefined,
 ): NextReleaseLinks {
   const orgId = useAccountOrgId();
+  const viewer = useZeropsSession().activeOrganization ?? undefined;
   const key = useMemo(
     () =>
       orgId === null || groupId == null || mateProjectId === undefined
         ? null
-        : { orgId, appId: groupId, mateProjectId },
-    [groupId, mateProjectId, orgId],
+        : { orgId, appId: groupId, mateProjectId, viewer },
+    [groupId, mateProjectId, orgId, viewer],
   );
   return useProjection(nextReleaseLinksOf, key, READING);
 }
@@ -65,9 +75,9 @@ export function NextReleaseLabel({
   readonly groupId: string;
   readonly inLine?: boolean;
 }) {
-  const openReview = useOpenReview();
+  const openNextRelease = useOpenNextRelease(groupId);
   const onClick = (event: MouseEvent<HTMLButtonElement>) => {
-    openReview({ kind: "release", groupId }, { from: event.currentTarget });
+    openNextRelease(event.currentTarget);
   };
   return inLine ? (
     <InlineButton data-next-release-door="" onClick={onClick} tone="muted">
@@ -118,9 +128,10 @@ export function LiveLabel({
 
 /**
  * What the next release holds against Live, beside its label: the same as live and, where
- * `counted`, how many merged since; nothing while it is unread, and nothing before the first
- * release, where there is no Live to hold it against. `inLine`, in the size of the line it stands
- * in (the project page's rows); else in its label's.
+ * `counted`, how many merged since — or, where the newest release went out partly, how many are
+ * not live yet beside that release and its parts; nothing while it is unread, and nothing before
+ * the first release, where there is no Live to hold it against, unless that one went out partly.
+ * `inLine`, in the size of the line it stands in (the project page's rows); else in its label's.
  */
 export function NextReleaseStandingWords({
   standing,
@@ -131,9 +142,23 @@ export function NextReleaseStandingWords({
   readonly counted?: boolean;
   readonly inLine?: boolean;
 }) {
-  if (standing === undefined || standing.kind === "first") return null;
-  if (standing.kind === "ahead" && (!counted || standing.count === undefined)) return null;
-  const words = standing.kind === "same" ? LINK_WORDS.same : LINK_WORDS.ahead(standing.count ?? 0);
+  if (standing === undefined) return null;
+  if (standing.kind !== "same" && (!counted || standing.count === undefined)) return null;
+  // A release that went out partly is named with its parts: Live alone would read as if it never ran.
+  const partly = standing.kind === "same" ? undefined : standing.partly;
+  if (standing.kind === "first" && partly === undefined) return null;
+  const words =
+    standing.kind === "same"
+      ? LINK_WORDS.same
+      : partly !== undefined
+        ? LINK_WORDS.waiting(standing.count ?? 0)
+        : LINK_WORDS.ahead(standing.count ?? 0);
+  const chip =
+    partly !== undefined
+      ? LINK_WORDS.partly(partly.tag, partly.live, partly.of)
+      : standing.kind === "first"
+        ? undefined
+        : standing.live;
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       {inLine ? (
@@ -143,7 +168,62 @@ export function NextReleaseStandingWords({
           {words}
         </Text>
       )}
-      <Chip>{standing.live}</Chip>
+      {chip === undefined ? null : <Chip>{chip}</Chip>}
+    </span>
+  );
+}
+
+/** A change a release carries, by its `#N` in Merged's ink: how every release surface leads with it. */
+export function ReleaseChangeChip({ number }: { readonly number: number }) {
+  return (
+    <Chip form="change" ink={{ stop: PLACE_STOP.stage }}>
+      {WORK_CARD_WORDS.number(number)}
+    </Chip>
+  );
+}
+
+/** At most this many changes stand with their titles beside the label; more stand by `#N` alone. */
+const CARRIES_TITLED = 2;
+
+/**
+ * What the first release carries, beside its label in the line it stands in: each change by its
+ * `#N` (`ReleaseChangeChip`), with its title where the line has room (a few changes, and a line
+ * wide enough), and a commit no change landed by its subject. Before the first release there is
+ * no Live to say what it holds against, so it says what goes out.
+ */
+export function NextReleaseCarries({
+  rows,
+}: {
+  readonly rows: ReadonlyArray<{
+    readonly key: string;
+    readonly title: string;
+    readonly change: { readonly number: number } | undefined;
+  }>;
+}) {
+  if (rows.length === 0) return null;
+  const titled = rows.length <= CARRIES_TITLED;
+  return (
+    <span
+      className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1"
+      data-next-release-carries=""
+    >
+      {rows.map((row) =>
+        row.change !== undefined && !titled ? (
+          <ReleaseChangeChip key={row.key} number={row.change.number} />
+        ) : (
+          <span className="flex min-w-0 items-center gap-1.5" key={row.key}>
+            {row.change === undefined ? null : <ReleaseChangeChip number={row.change.number} />}
+            <span
+              className={cn(
+                "min-w-0 truncate text-muted-foreground",
+                row.change !== undefined && "@max-md/place:hidden",
+              )}
+            >
+              {row.title}
+            </span>
+          </span>
+        ),
+      )}
     </span>
   );
 }
@@ -229,37 +309,56 @@ export function MateNextReleaseBarLine({
 }
 
 /**
- * Every tile of the next release, as the project page's row and the release's sheet show it: the
- * Stage's, or each Mate's main's previews, a group per Mate, which says whose where there are
- * several, so no copy is chosen in secret.
+ * Every tile of the next release: the Stage's, or each Mate's main's previews, a row per Mate. Where
+ * there are several, each row says whose ("Juno's preview"), so no copy is chosen in secret; `led`
+ * (the release's sheet) leads every row with its place, a single Mate's with "Main's preview".
  */
-export function NextReleaseTiles({ links }: { readonly links: NextReleaseLinks }) {
+export function NextReleaseTiles({
+  links,
+  led = false,
+}: {
+  readonly links: NextReleaseLinks;
+  readonly led?: boolean;
+}) {
   const { where } = links;
   if (where.kind === "stage")
-    return where.sites === undefined ? null : <ChangeSiteTiles sites={where.sites} />;
+    return where.sites === undefined ? null : (
+      <ChangeSiteTiles lead={led ? placeLabel(PLACE_WORDS.stage) : undefined} sites={where.sites} />
+    );
+  const several = where.mates.length > 1;
   return where.mates.map((mate) =>
     mate.sites === undefined ? null : (
       <ChangeSiteTiles
         key={mate.mateProjectId}
-        lead={where.mates.length > 1 ? <Text variant="label">{mate.name}</Text> : undefined}
+        lead={
+          several
+            ? placeLabel(matePreviewWords(mate.name))
+            : led
+              ? placeLabel(PLACE_WORDS.main)
+              : undefined
+        }
         sites={mate.sites}
       />
     ),
   );
 }
 
+const placeLabel = (place: string) => <Text variant="label">{place}</Text>;
+
 const NO_SITES = Atom.make<ChangeSites | undefined>(undefined);
 
 /**
- * A release's links, one row of tiles under its sheet's title: the next release's while it is
- * offered or on its way (`NextReleaseTiles`), Production's once it went out (`productionSitesOf`).
+ * A release's links, one row of tiles under its sheet's title, each row led by its place. Until
+ * the press, where what goes out can be tried: the next release's Stage, else each Mate's main's
+ * previews (`NextReleaseTiles`). From the press on, Production's alone (`productionSitesOf`): the
+ * release is Production's, so a Stage building a later merge is no step of it.
  */
 export function ReleaseSites({
   groupId,
-  wentOut,
+  inProduction,
 }: {
   readonly groupId: string;
-  readonly wentOut: boolean;
+  readonly inProduction: boolean;
 }) {
   const orgId = useAccountOrgId();
   const next = useNextReleaseLinks(groupId, null);
@@ -270,12 +369,12 @@ export function ReleaseSites({
   );
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2" data-release-sites="">
-      {wentOut ? (
+      {inProduction ? (
         live === undefined ? null : (
-          <ChangeSiteTiles sites={live} />
+          <ChangeSiteTiles lead={placeLabel(PLACE_WORDS.production)} sites={live} />
         )
       ) : (
-        <NextReleaseTiles links={next} />
+        <NextReleaseTiles led links={next} />
       )}
     </div>
   );

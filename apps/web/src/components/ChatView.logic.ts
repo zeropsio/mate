@@ -4,6 +4,7 @@ import { MATE_READ_ACCESS_LINE } from "@t3tools/client-runtime/zerops/mateAccess
 import type { SentAsk } from "@t3tools/client-runtime/data";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 import { accountMemory } from "../zerops/accountMemory";
+import { continueTooLate } from "../zerops/sendRefusal";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
   type EnvironmentId,
@@ -1129,10 +1130,14 @@ export function sendStepAfterUploads(input: {
     : { action: "thread-error", message: "Retry or remove failed uploads before sending." };
 }
 
-/** What becomes of it: back for the drain to send again, or held with its reason. */
+/**
+ * What becomes of it: back for the drain to send again, held with its reason, or dropped with the
+ * words that say why (nothing is left for it to do).
+ */
 type QueuedSendOutcome =
   | { readonly action: "requeue" }
-  | { readonly action: "hold"; readonly reason: string };
+  | { readonly action: "hold"; readonly reason: string }
+  | { readonly action: "drop"; readonly reason: string };
 
 /** How many times a send interrupted goes back before it is held for the person. */
 const QUEUED_SEND_RETRIES = 3;
@@ -1148,7 +1153,8 @@ const errorWords = (error: unknown): string | undefined => {
  * dropped, the account's access still being read when its wait ran out — goes back unheld for
  * the drain to send once the link and the gates allow, up to {@link QUEUED_SEND_RETRIES} times.
  * A refusal with words — D6, an upload, the server's own — is held with them, for its bubble to
- * say and the person to retry.
+ * say and the person to retry; a press too late to go on with a run that broke off is dropped
+ * with them, since sending it again could only be refused again.
  */
 export function queuedSendOutcome(failure: QueuedSendFailure, retries: number): QueuedSendOutcome {
   switch (failure.kind) {
@@ -1171,6 +1177,9 @@ export function queuedSendOutcome(failure: QueuedSendFailure, retries: number): 
         return retries < QUEUED_SEND_RETRIES
           ? { action: "requeue" }
           : { action: "hold", reason: "Couldn't reach it. Retry when it's back." };
+      }
+      if (continueTooLate(error)) {
+        return { action: "drop", reason: words ?? "Nothing to pick up again." };
       }
       return { action: "hold", reason: words ?? "Didn't send." };
     }

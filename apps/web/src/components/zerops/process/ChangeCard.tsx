@@ -335,13 +335,17 @@ function HeadPress({
   readonly number: number | undefined;
   readonly knownBy?: DraftlessName["kind"] | undefined;
   readonly arrival?: HeadArrival | undefined;
-  readonly onOpen: () => void;
+  readonly onOpen: (from: HTMLElement) => void;
   readonly align: "start" | "center";
   readonly children: ReactNode;
 }) {
   const seat = <HeadSeat arrival={arrival} knownBy={knownBy} number={number} />;
   return (
-    <Button className="min-w-0 flex-1" onClick={onOpen} variant="bare">
+    <Button
+      className="min-w-0 flex-1"
+      onClick={(event) => onOpen(event.currentTarget)}
+      variant="bare"
+    >
       <span
         className={cn(
           "flex min-w-0 gap-2 text-start",
@@ -650,18 +654,22 @@ export function EndedChangeCard({
   number,
   title,
   word,
+  stop,
   onOpen,
 }: {
   readonly number: number;
   readonly title: string;
-  /** How it ended, as its standing says it: Dropped. */
+  /** How it ended, as its standing says it: Dropped, or Merged with #N. */
   readonly word: string;
-  readonly onOpen: () => void;
+  /** Another's landing carried it: the stop it stands at there, never the dropped mark. */
+  readonly stop?: StopIndex | undefined;
+  /** Opens where its work is, from what was pressed. */
+  readonly onOpen: (from: HTMLElement) => void;
 }) {
   return (
     <Card data-change-card="ended" variant="default">
       <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
-        <StopGlyph ended label={word} stop={0} />
+        <StopGlyph ended={stop === undefined} label={word} stop={stop ?? 0} />
         <HeadPress align="center" number={number} onOpen={onOpen}>
           <Text className="min-w-0 flex-1" truncate variant="heading">
             {title}

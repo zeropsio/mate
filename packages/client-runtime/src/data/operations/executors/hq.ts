@@ -19,8 +19,8 @@ import type { Operations } from "../coordinator.ts";
  * keeps what HQ said; HQ unreachable took nothing.
  *
  * A creation's writes (`hqWrites.ts`) HQ answers at once, and keeps no request id for: a lost
- * answer is resolved by the kind's effect handles in HQ's navigation. A conflict says a record is
- * there already — perhaps this very write's — so it is read there as a lost answer is.
+ * answer is resolved by the kind's effect handles in HQ's navigation. A `409` is HQ's refusal,
+ * never a lost answer.
  *
  * @module data/operations/executors/hq
  */
@@ -155,8 +155,6 @@ interface HqExecutor extends OperationExecutor {
   ) => Effect.Effect<string>;
 }
 
-type Write = <A>(call: () => Promise<A>) => Effect.Effect<A, StreamFault | UncertainAcceptance>;
-
 const ACCOUNT_ENDED = "This Zerops sign-in has ended.";
 
 type HqCore = NonNullable<ReturnType<typeof hqProtocolOf>>;
@@ -218,11 +216,17 @@ const receipt = (
 });
 const PENDING: OperationReceipt["outcome"] = { kind: "pending" };
 
+/**
+ * A write's answer as its outcome. HQ's refusal (a `409` with or without problems among them) is a
+ * refusal that keeps HQ's code, so the press says what moved; only a lost answer may have landed.
+ */
+const write = <A>(call: () => Promise<A>) =>
+  Effect.tryPromise({ try: call, catch: (cause) => faultOf(cause, true) });
+
 function flowWrite(
   requestId: string,
   api: FlowWrites,
   intent: FlowWriteIntent,
-  write: Write,
 ): Effect.Effect<OperationReceipt, StreamFault | UncertainAcceptance> {
   switch (intent.kind) {
     case "release":
@@ -309,17 +313,15 @@ function changePress(
   intent: ChangePressIntent,
 ): Effect.Effect<OperationReceipt, SubmissionFault> {
   const { kind, link } = intent;
-  const press = <Answer>(call: () => Promise<Answer>) =>
-    Effect.tryPromise({ try: call, catch: (cause) => faultOf(cause, true) });
   const handle = changeHandle(link);
   const result = <Answer extends OperationResult & Partial<HqWriteCommit>>(
     call: () => Promise<Answer>,
   ): Effect.Effect<OperationReceipt, SubmissionFault> =>
-    Effect.map(press(call), ({ committed, ...answer }) =>
+    Effect.map(write(call), ({ committed, ...answer }) =>
       answered(requestId, handle, answer as OperationResult, committed),
     );
   const committedOnly = (call: () => Promise<Partial<HqWriteCommit> | void>) =>
-    Effect.map(press(call), (answer) => answered(requestId, handle, undefined, answer?.committed));
+    Effect.map(write(call), (answer) => answered(requestId, handle, undefined, answer?.committed));
   // Only the reviewed request and the operation's identity cross the HQ boundary.
   switch (kind) {
     case "accept-revision":
@@ -357,7 +359,7 @@ function changePress(
       );
     case "merge-reviewed-change":
       return Effect.map(
-        press(() =>
+        write(() =>
           api.mergeReviewedChange(
             link,
             "expectedVersion" in intent
@@ -475,15 +477,6 @@ function chatLinkFault(cause: unknown): StreamFault | UncertainAcceptance {
 
 /** An HQ that will not record a reveal by this person: someone HQ lets record it reveals it. */
 const HQ_REFUSES_REVEAL = "HQ won't record a reveal by you here, so it stays hidden.";
-
-const write = <A>(call: () => Promise<A>) =>
-  Effect.tryPromise({
-    try: call,
-    catch: (cause) =>
-      cause instanceof HqError && cause.code === "conflict" && !cause.problems?.length
-        ? { outcome: "uncertain-acceptance" as const, message: cause.message }
-        : faultOf(cause),
-  });
 
 /** A creation's write HQ answered: done, its target the handle. */
 const answered = (
@@ -1013,10 +1006,7 @@ export function makeHqExecutor(ports: {
               outcome: "definitive-refusal",
               message: HQ_NOT_OPEN,
             });
-          // A refusal keeps HQ's code: the review hands a merge's `too_large` on as it is.
-          return yield* flowWrite(requestId, api, flow, (call) =>
-            Effect.tryPromise({ try: call, catch: (cause) => faultOf(cause, true) }),
-          );
+          return yield* flowWrite(requestId, api, flow);
         }
         if (intent.kind === "answer-kept-git") {
           const api = ports.apiOf(intent.orgId);

@@ -5,6 +5,11 @@ export default {
   states: [
     { id: "release-reading-project", label: "Release · the project is not read yet" },
     { id: "p65-ready", label: "P65 · Plant shop's v0.4.2, ready: the offer" },
+    {
+      id: "untold-part",
+      label:
+        "Production's api runs a version no release made: what goes out says this release puts main on it",
+    },
     { id: "p66-releasing", label: "P66 · Releasing v0.4.2: web deployed, api deploying" },
     { id: "p98-failed", label: "P98 · v0.4.2 failed at api: Release again, or ask Lark" },
     { id: "release-reading", label: "Release · reading what goes out and what production needs" },
@@ -24,6 +29,23 @@ export default {
       label: "Release · the plan read for 20 s: later than usual, with Try again",
     },
     {
+      id: "release-head-moved",
+      label:
+        "Release · main moved under the review: Mate checks what goes out again, the new head's changes",
+    },
+    {
+      id: "release-moved-again",
+      label: "Release · main moved again while HQ reviewed it: plain words, with Review again",
+    },
+    {
+      id: "release-press-moved",
+      label: "Release · the press refused, what goes out moved since the review: with Review again",
+    },
+    {
+      id: "release-group-unread",
+      label: "Release · what goes out could not be checked: plain words, with Review again",
+    },
+    {
       id: "release-reading-unanswered",
       label: "Release · no plan after 45 s: the wait is over, with Try again",
     },
@@ -39,6 +61,10 @@ export default {
       id: "release-findings",
       label:
         "Release · HQ found what stops it: each finding a tinted callout, its identifiers folded",
+    },
+    {
+      id: "release-code-unpinned",
+      label: "Release · HQ's review blocks it on a part's code: in plain words, Ask Lark to fix it",
     },
     {
       id: "release-blocked-permission",

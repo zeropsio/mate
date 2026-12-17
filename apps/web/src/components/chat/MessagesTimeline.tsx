@@ -3,7 +3,8 @@ import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import { openTiming } from "@t3tools/client-runtime/zerops/openTiming";
 import { chapterTaskKey, type ConversationTask } from "../../zerops/automatedMate.logic";
 import { NO_MATE_LIMIT, type MateLimit } from "@t3tools/client-runtime/data";
-import { useChatDraftlessWork, useDraftHeads } from "./runResultFacts";
+import { useDrawnWork } from "./drawnWork";
+import { useChatDraftlessWork } from "./runResultFacts";
 import { rowCardAnchors } from "./conversationCards.logic";
 import { useMateUpNext } from "./useMateUpNext";
 import { useCrewRunsIn } from "~/zerops/crew/useCrew";
@@ -181,7 +182,7 @@ function pacedRow(row: MessagesTimelineRow): boolean {
 interface MessagesTimelineProps {
   releasesEnded?: ReadonlyArray<ReleaseEndedEvent>;
   changesLeft?: ReadonlySet<number>;
-  /** The changes each turn left, by turn (`changesLeftByTurn`): what a crew's report woke opened. */
+  /** The Drafts each turn left, by turn (`draftsLeftByTurn`): what a crew's report woke opened. */
   turnsLeft?: ReadonlyMap<string, ReadonlySet<number>>;
   agentPanelModel?: AgentPanelModel;
   helperGroups?: ReadonlyMap<string, HelperGroup>;
@@ -314,7 +315,7 @@ interface MessagesTimelineProps {
   /** Who the person's messages are headed with (`TimelineRowSharedState.asker`). */
   asker?: string | undefined;
   /** `TimelineRowSharedState.onTryAgain`. */
-  onTryAgain?: (() => void) | null;
+  onTryAgain?: ((run: string | undefined) => void) | null;
   /** `TimelineRowSharedState.onAimMessage`. */
   onAimMessage?: ((words: string) => void) | null;
   /** `TimelineRowSharedState.onSummarise`. */
@@ -522,6 +523,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         cache: rowsCache,
         crewmate: inCrewmate,
         mate: mateName === undefined ? undefined : { name: mateName, projectId: mateProjectId },
+        appId,
         runCards,
         limit,
         away: away ?? null,
@@ -562,6 +564,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       leadHandOuts,
       draftlessWork,
       inCrewmate,
+      appId,
       mateName,
       mateProjectId,
       cardPaging,
@@ -824,17 +827,22 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   );
   useTaskCardReveal(rows, listPlaced, revealRow, earlierRead);
   usePublishConversationCards(routeThreadKey, rows, kept?.shown ?? true);
-  // Where each card stands, a One draft reply's head included: a reveal lands on the drawn control.
-  const draftHeads = useDraftHeads(activeThreadEnvironmentId ?? null, mateProjectId, rows);
+  // Where each card is drawn, a One draft reply's head included: a reveal lands on the drawn control.
+  const { drawn: cardsDrawn, left: draftsLeft } = useDrawnWork(
+    activeThreadEnvironmentId ?? null,
+    mateProjectId,
+    rows,
+  );
   const anchorsOf = useCallback(
-    (row: MessagesTimelineRow) => rowCardAnchors(row, draftHeads),
-    [draftHeads],
+    (row: MessagesTimelineRow) => rowCardAnchors(row, cardsDrawn),
+    [cardsDrawn],
   );
   useAskReveal(rows, revealRow, earlierRead, {
     shown: kept?.shown ?? true,
     placed: listPlaced,
     conversation: routeThreadKey,
     anchorsOf,
+    left: draftsLeft,
   });
 
   useOpensInPlace(timelineViewportElement, listRef, onManualNavigation);

@@ -9,11 +9,19 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import type { KnownEngineEvent, RunId } from "@t3tools/contracts";
 
-import type { ConversationState } from "../domain/state.ts";
+import { messageAbout, runAbout, type ConversationState, type RunRecord } from "../domain/state.ts";
 import { releaseTaskTake } from "./takenTaskHolds.ts";
 import { tallyItem } from "./runTally.ts";
 
 const json = (value: unknown): string | null => (value === null ? null : JSON.stringify(value));
+
+/** What a run is known to work on as its record keeps it (`Run.about`); none known: none kept. */
+const aboutJson = (
+  run: Pick<RunRecord, "aimed" | "joinedAbout" | "wokeAbout" | "takenAbout">,
+): string | null => {
+  const about = runAbout(run);
+  return about.length === 0 ? null : JSON.stringify(about);
+};
 
 const upsertRun = (
   sql: SqlClient.SqlClient,
@@ -27,14 +35,15 @@ const upsertRun = (
     INSERT INTO engine_run (
       run_id, conversation_id, ordinal, seq, rev, trigger_json, joins, principal_json, state,
       maintenance, waiting_on, stop_asked_json, end_json, end_source, session_id,
-      provider_turn_id, queued_at, admitted_at, started_at, ended_at, unresponsive_since, agent_json
+      provider_turn_id, queued_at, admitted_at, started_at, ended_at, unresponsive_since, agent_json,
+      about_json
     ) VALUES (
       ${run.id}, ${state.conversationId}, ${run.ordinal}, ${run.seq}, ${rev},
       ${JSON.stringify(run.trigger)}, ${run.joins}, ${JSON.stringify(run.principal)}, ${run.state},
       ${run.maintenance ? 1 : 0}, ${run.waitingOn}, ${json(run.stopAsked)}, ${json(run.end)},
       ${run.endSource}, ${run.sessionId}, ${run.providerTurnId}, ${run.queuedAt},
       ${run.admittedAt}, ${run.startedAt}, ${run.endedAt}, ${run.unresponsiveSince},
-      ${json(run.agent)}
+      ${json(run.agent)}, ${aboutJson(run)}
     )
     ON CONFLICT (run_id) DO UPDATE SET
       rev = excluded.rev, state = excluded.state, maintenance = excluded.maintenance,
@@ -43,7 +52,8 @@ const upsertRun = (
       end_source = excluded.end_source, session_id = excluded.session_id,
       provider_turn_id = excluded.provider_turn_id, admitted_at = excluded.admitted_at,
       started_at = excluded.started_at, ended_at = excluded.ended_at,
-      unresponsive_since = excluded.unresponsive_since, agent_json = excluded.agent_json
+      unresponsive_since = excluded.unresponsive_since, agent_json = excluded.agent_json,
+      about_json = excluded.about_json
   `.pipe(Effect.asVoid);
 };
 
@@ -108,6 +118,12 @@ const projectWith = (
         body_json: JSON.stringify(event.body),
         opened_seq: event.seq,
       })).pipe(
+        // A person's message that names a Draft: its run is known to work on it from now on.
+        Effect.andThen(
+          event.body.kind === "person" && messageAbout(event.body) !== undefined
+            ? upsertRun(sql, state, event.runId, event.seq)
+            : Effect.void,
+        ),
         Effect.andThen(
           sql`
         INSERT INTO engine_item (
@@ -146,6 +162,15 @@ const projectWith = (
                   body_json = ${JSON.stringify(event.body)}, rev = ${event.seq}
                 WHERE item_id = ${event.itemId}
               `,
+        ),
+        // A steer naming a Draft the agent refused: its run is not about that Draft after all.
+        Effect.andThen(
+          event._tag === "ItemUpdated" &&
+            event.body.kind === "person" &&
+            event.body.delivery.state === "refused" &&
+            messageAbout(event.body) !== undefined
+            ? upsertRun(sql, state, event.runId, event.seq)
+            : Effect.void,
         ),
         Effect.asVoid,
       );

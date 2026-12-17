@@ -19,7 +19,7 @@ import type { StreamEvent } from "../streamMachine.ts";
 import { liveProjects } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { boardWaits } from "./boardWaits.ts";
-import { projectRelease } from "./project/index.ts";
+import { projectRelease, releaseWaits } from "./project/index.ts";
 import { sameValue } from "./equal.ts";
 import { hqAppChanges, hqAppMateWork, hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
@@ -246,7 +246,7 @@ it("PJ198: A production release HQ says failed or refused asks the requester eve
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |       : { ...UNREAD, failed, putLiveBy, hidden }; →       : { ...UNREAD, putLiveBy, hidden };
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |       : { ...UNREAD, failed, rolledOut, putLiveBy, hidden }; →       : { ...UNREAD, rolledOut, putLiveBy, hidden };
 it("PJ276: A failed release reads failed to everyone who sees the project, whoever pressed it and whether or not a next release is offered; breaks: the pill hides a failed release from a colleague, or once HQ offers nothing to release", () => {
   const release = {
     id: "rollout",
@@ -715,7 +715,7 @@ it("PJ370: A Put it live that runs names its maker as the one releasing to every
           phase: "project_created",
           at: "2026-12-09T23:34:36.923Z",
           acceptedAt: "2026-12-09T23:34:36.400Z",
-          madeBy: "karel",
+          madeBy: "pavel",
           ...extra,
         },
       },
@@ -738,7 +738,7 @@ it("PJ370: A Put it live that runs names its maker as the one releasing to every
       ),
       { orgId: ORG, appId: "shop" },
     ).putLiveBy;
-  expect(of(putLive({}))).toBe("karel");
+  expect(of(putLive({}))).toBe("pavel");
   expect(of(putLive({ needs: "release_review" }))).toBeNull();
   expect(
     of(
@@ -747,4 +747,61 @@ it("PJ370: A Put it live that runs names its maker as the one releasing to every
       }),
     ),
   ).toBeNull();
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |   return release.firstProduction && release.putLive && release.putLiveBy === null →   return release.firstProduction && release.putLive && release.putLiveBy === null && release.count > 0
+it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly where HQ's Put it live verdict lets the reader put it live, said as one for its first production, though the offer counts none of its changes (merged outside production's setup); nothing waits for a reader HQ refuses, or where it says nothing is merged; breaks: the menu says nothing while a merged change waits for the first production, or tells a reader a release waits that HQ will not let them make", () => {
+  const waitsWith = (
+    changeCount: number,
+    putLive: { allow: boolean; reason?: string; code?: string },
+  ) => {
+    const app = hqAppFamily.hq!.decode(
+      {
+        id: "shop",
+        name: "Shop",
+        asks: {},
+        environments: [],
+        releaseOffer: {
+          head: "1234567890123456789012345678901234567890",
+          suggestion: "v0.1.0",
+          summary: { subjects: [], changeCount, total: changeCount, more: 0, atLeast: false },
+          gate: {
+            allow: false,
+            reason: "There is no production to release to.",
+            code: "first-setup",
+          },
+          inFlight: null,
+        },
+        putLive,
+      },
+      "app:shop",
+    )!;
+    const state = apply(read, [
+      ...membershipInputs("BASIC_USER"),
+      {
+        kind: "delivery",
+        via: "hq-stream",
+        scopes: generations,
+        reset: false,
+        rows: [{ family: "hqApp", id: "shop", value: app, revision: { ...revision, revision: 2 } }],
+        removals: [],
+      },
+    ]);
+    return releaseWaits.derive(readsOfState(state), ORG);
+  };
+  expect(waitsWith(1, { allow: true })).toEqual([["shop", { count: 1, first: true }]]);
+  expect(waitsWith(0, { allow: true })).toEqual([["shop", { count: 0, first: true }]]);
+  expect(
+    waitsWith(0, {
+      allow: false,
+      reason: "Nothing is merged to put live yet.",
+      code: "nothing_merged",
+    }),
+  ).toEqual([]);
+  const refused = {
+    allow: false,
+    reason: "Only the people who may merge this project's changes put it live.",
+    code: "not_app_merger",
+  };
+  expect(waitsWith(1, refused)).toEqual([]);
 });

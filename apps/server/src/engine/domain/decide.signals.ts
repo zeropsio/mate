@@ -25,12 +25,13 @@ import {
   activeRun,
   closedByKey,
   contentDigest,
+  crewCarriesOn,
   runOfTurn,
   type KeptClose,
   type OpenItem,
   type RunRecord,
 } from "./state.ts";
-import { ENGINE, Rejected, type StepBuilder, crewCarriesOn, isLive } from "./decide.step.ts";
+import { ENGINE, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { BY_THE_PERSON, LOST_HOW, personStopped, noteLostWork } from "./decide.lostWork.ts";
 import { turnDueWakeId, expectAgentTurn, closeSession, sessionClosed } from "./decide.sessions.ts";
 import {
@@ -128,7 +129,10 @@ const routed = (b: StepBuilder, turn: TurnHandle | undefined): RunRecord | undef
  * The Mate's own work that finished between its agent's turns (a helper's reports to its helper)
  * waits for a turn the agent opens itself, on an agent that opens its own; one that finished in a
  * turn was folded into it, as is one that finished while a message was on its way: the driver
- * hands it to the turn that message runs in.
+ * hands it to the turn that message runs in. That run takes on nothing of what the work's run was
+ * about: a run is admitted only once the one before it ended, so the work's run ended before the
+ * message was sent, and a result arriving in an unrelated turn (a watcher's, days later) says
+ * nothing of what that turn is for.
  */
 const reportIfDue = (
   b: StepBuilder,
@@ -137,10 +141,11 @@ const reportIfDue = (
   status: string,
   signal: Extract<ProviderSignal, { kind: "work-upserted" }>,
 ): void => {
-  if (signal.betweenTurns !== true || runId === null || by.kind !== "mate") return;
+  if (runId === null || by.kind !== "mate") return;
   if (status !== "completed" && status !== "failed") return;
-  if (b.state.session?.capabilities.selfTurns !== true) return;
-  if (activeRun(b.state)?.state === "sending") return;
+  const active = activeRun(b.state);
+  const between = signal.betweenTurns === true && active?.state !== "sending";
+  if (!between || b.state.session?.capabilities.selfTurns !== true) return;
   b.emit({ _tag: "ReportDue", runId });
 };
 

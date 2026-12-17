@@ -27,7 +27,7 @@
  * @module projectAttention
  */
 
-import { listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { oneOrMany } from "@t3tools/shared/listWords";
 import type { FlowPullRequest } from "./projectFlow.ts";
 import { flowStandingLine } from "./mateNextStep.ts";
 
@@ -162,15 +162,6 @@ export function changesCountWords(count: number, atLeast: boolean, changeCount?:
     return `${changes} · ${commits}`;
   }
   return count === 1 && !atLeast ? "1 change" : `${String(count)}${atLeast ? "+" : ""} changes`;
-}
-
-/**
- * What production runs on services no comparison could start from (`productionRuns`' `untold`):
- * a version named by hand, or a service the account does not list. Said, never read as nothing
- * waiting.
- */
-export function cannotTellWhatRuns(services: ReadonlyArray<string>): string {
-  return `Can't tell what ${listWords(services)} ${oneOrMany(services.length, "runs", "run")}`;
 }
 
 /**

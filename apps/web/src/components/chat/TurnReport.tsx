@@ -32,6 +32,7 @@ import {
 import { useAssetUrlStates, type AssetUrlState } from "../../assets/assetUrls";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { ChangeWorkCard } from "./ChangeWorkCard";
+import { drawsChangeCard } from "./drawnWork";
 import { FixAction } from "./FixAction";
 import { RestartAction } from "./RestartAction";
 import { useOpenReview } from "../../zerops/review";
@@ -665,11 +666,11 @@ function Report({
   // Arriving while the person watched, it rises once and drops its rise as it ends: a part that
   // turns up later is simply there.
   const [rising, setRising] = useState(settling);
-  // A Draft its reply's head decides draws no card: the head is its control until Accept.
+  // The cards its rows draw (`drawsChangeCard`): the answer its rows claim a change by.
   const works =
     part === "said"
       ? []
-      : rows.filter((row) => row.change !== undefined && row.change.head?.decides !== true);
+      : rows.filter((row) => row.change !== undefined && drawsChangeCard(row.change));
   const said = part === "work" ? [] : rows.filter((row) => row.change === undefined);
   const boxes = said.filter(isBox);
   const wrong = said.filter((row) => !isBox(row) && isWrong(row));

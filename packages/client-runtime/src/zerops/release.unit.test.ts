@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { ReleaseDeployFailure } from "./groupDeploys.ts";
 import {
+  offersMoreThan,
   rollBackTags,
   rollBackTarget,
   type FlowRelease,
@@ -58,6 +59,48 @@ it("ZV145: A release row compares full commits, never short ones, names every fa
   });
   expect(row.standing).toBe("deploy-failed");
   expect(row.failedEntries).toEqual(full.entries);
+});
+
+// witness: packages/client-runtime/src/zerops/release.ts |       ...(running.length === 0 ? {} : { running }), →       ...(running.length === 0 ? {} : { running: release.entries }),
+it("ZV-ROW-RUNNING: A release whose deploy failed lists the commits it names that production runs, whole commit to short, and none where production runs none of them; breaks: the parts a failed release put live cannot be told from the ones it did not", () => {
+  const MAIL = "7d7d7d7d".repeat(5);
+  const v1 = release("v0.1.1", [
+    { service: "api", commit: API },
+    { service: "web", commit: WEB },
+    { service: "mail", commit: MAIL },
+  ]);
+  const failedOn = (service: string, sha: string): ReleaseDeployFailure => ({
+    tag: "v0.1.1",
+    service,
+    sha,
+  });
+  const row = (
+    production: ReadonlyMap<string, string>,
+    failed: ReadonlyArray<ReleaseDeployFailure>,
+  ) => releaseRow(v1, 0, { production, failed, live: false });
+  expect(
+    [
+      row(
+        new Map([
+          ["api", API],
+          ["web", WEB.slice(0, 7)],
+          ["mail", OLD],
+        ]),
+        [failedOn("mail", MAIL)],
+      ),
+      row(
+        new Map([
+          ["api", OLD],
+          ["web", OLD],
+          ["mail", OLD],
+        ]),
+        [failedOn("api", API), failedOn("web", WEB), failedOn("mail", MAIL)],
+      ),
+    ].map(({ standing, running }) => [standing, running?.map(({ service }) => service)]),
+  ).toEqual([
+    ["deploy-failed", ["api", "web"]],
+    ["deploy-failed", undefined],
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/release.ts |   return ran.slice(Math.max(0, live)).map((release) => { →   return ran.map((release) => {
@@ -142,4 +185,25 @@ it("ZV537: A Roll back may take production to every release older than the one i
       releases.map(({ tag }) => tag),
       tags,
     ]);
+});
+
+// witness: packages/client-runtime/src/zerops/release.ts |     return was === undefined || !sameCommit(was.commit, commit); →     return was === undefined;
+it("ZV-OFFERS-MORE: A stopped release's press reviews the offer only where it carries what the stopped one did not, another commit of a service or another service, and releases it again where it is the same; breaks: a failed v0.1.1 reads Release again while v0.1.2 carries a newer merge, or Review v0.1.2 while nothing new waits", () => {
+  const stopped = [
+    { service: "api", commit: API },
+    { service: "web", commit: WEB },
+  ];
+  expect({
+    same: offersMoreThan(stopped, stopped),
+    newerCommit: offersMoreThan(stopped, [{ service: "api", commit: OLD }, stopped[1]!]),
+    anotherService: offersMoreThan(stopped, [...stopped, { service: "worker", commit: OLD }]),
+    fewer: offersMoreThan(stopped, [stopped[0]!]),
+    nothingOffered: offersMoreThan(stopped, []),
+  }).toEqual({
+    same: false,
+    newerCommit: true,
+    anotherService: true,
+    fewer: false,
+    nothingOffered: false,
+  });
 });

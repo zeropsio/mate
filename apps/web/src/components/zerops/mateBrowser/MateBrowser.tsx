@@ -167,7 +167,7 @@ export function MateBrowser({
     >
       <PanelBar data-mate-bar="" edge="frame">
         <div className="flex min-w-0 flex-1">
-          {target === undefined ? null : (
+          {target === undefined && view.kind !== "pick" ? null : (
             <AddressMenu
               groupId={groupId}
               named={overApp}
@@ -308,7 +308,8 @@ function AddressMenu({
 }: {
   readonly groupId: string | undefined;
   readonly named: boolean;
-  readonly shown: AppAddress;
+  /** The address shown; none while the person picks one (`browserView`'s `pick`). */
+  readonly shown: AppAddress | undefined;
   readonly version: BrowserVersion | undefined;
   readonly versions: ReadonlyArray<BrowserVersion>;
   readonly onShow: (url: string) => void;
@@ -316,17 +317,20 @@ function AddressMenu({
   const choices = versions.flatMap((each) =>
     each.addresses.map((address) => ({ version: each, address })),
   );
-  const face = (
-    <AddressName
-      address={shown}
-      groupId={groupId}
-      label={named ? version?.label : undefined}
-      quiet={named}
-      several={(version?.addresses.length ?? 0) > 1}
-    />
-  );
-  const words = shown.line.join(" · ");
-  if (choices.length < 2)
+  const face =
+    shown === undefined ? (
+      <span className="truncate text-muted-foreground">Pick an address</span>
+    ) : (
+      <AddressName
+        address={shown}
+        groupId={groupId}
+        label={named ? version?.label : undefined}
+        quiet={named}
+        several={(version?.addresses.length ?? 0) > 1}
+      />
+    );
+  // One address shown needs no menu; while the person picks, even a lone one is offered.
+  if (shown !== undefined && choices.length < 2)
     return (
       <Tooltip>
         <TooltipTrigger
@@ -340,7 +344,7 @@ function AddressMenu({
         >
           {face}
         </TooltipTrigger>
-        <TooltipPopup>{words}</TooltipPopup>
+        <TooltipPopup>{shown.line.join(" · ")}</TooltipPopup>
       </Tooltip>
     );
   return (
@@ -349,9 +353,9 @@ function AddressMenu({
         render={
           <Button
             className="min-w-0 max-w-full justify-start"
-            data-mate-bar-address={shown.host}
+            data-mate-bar-address={shown?.host}
             size="sm"
-            title={words}
+            title={shown?.line.join(" · ")}
             variant="ghost"
           />
         }
@@ -365,7 +369,7 @@ function AddressMenu({
             data-mate-bar-version={each.place}
             key={address.key}
             onClick={() => {
-              if (address.host !== shown.host) onShow(address.url);
+              if (address.host !== shown?.host) onShow(address.url);
             }}
             title={address.line.join(" · ")}
           >
@@ -376,7 +380,7 @@ function AddressMenu({
               quiet
               several={each.addresses.length > 1}
             />
-            {address.host === shown.host ? <CheckIcon className="ms-auto" /> : null}
+            {address.host === shown?.host ? <CheckIcon className="ms-auto" /> : null}
           </MenuItem>
         ))}
       </MenuPopup>
@@ -467,7 +471,9 @@ function BrowserEmpty({
           ? "This address opens only in a new tab."
           : view.kind === "unavailable"
             ? "This application isn't available."
-            : "Nothing of this application runs at an address yet."}
+            : view.kind === "pick"
+              ? "Pick an address above to open it."
+              : "Nothing of this application runs at an address yet."}
       {view.kind === "unknown-host" && url !== undefined && isBrowsableUrl(url) ? (
         <>
           {" "}

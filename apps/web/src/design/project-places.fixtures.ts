@@ -1,7 +1,7 @@
 /**
- * Each record's places as `placeRows` answers them: the projects production showed on 2026-12-09
- * (Mate s.r.o.: Kanboard, Mate Web, xyz, Nebius Demo, Noibit, ZIT; KRLS: p2-red, p2-team, p2-empty),
- * rewritten as the answer's own type. Flows import these; none computes a row.
+ * Each record's places as `placeRows` answers them: made-up projects of two organizations (one
+ * holding Kanboard, Mate Web, xyz, Nursery Demo, Mosaic, Wiki; the other p2-red, p2-team,
+ * p2-empty), written as the answer's own type. Flows import these; none computes a row.
  */
 import type {
   PlaceRowRead,
@@ -25,6 +25,7 @@ const row = (
   addresses: [],
   addressCount: 0,
   noAddress: undefined,
+  unmarkedDoor: undefined,
   git: undefined,
   page: undefined,
   projectId: undefined,
@@ -64,6 +65,32 @@ const REFUSED =
   'Get "http://127.0.0.1:3000/": dial tcp 127.0.0.1:3000: connect: connection refused';
 
 export const placeRowsFixtures = {
+  shopdoor: rows(
+    row({
+      id: "shopdoor-production",
+      kind: "production",
+      name: "Production",
+      state: LIVE,
+      version: "v1.4.0",
+      when: "2026-12-14T16:05:00Z",
+      addresses: [site("api-965d-3000.prg1.zerops.app")],
+      addressCount: 2,
+      unmarkedDoor: { said: "Several parts answer: api, app" },
+      action: { kind: "askFrontDoor", label: "Ask Nova to pick the front door", offered: true },
+      page: "shopdoor-production",
+    }),
+    row({
+      id: "shopdoor-stage",
+      kind: "stage",
+      name: "Stage",
+      state: RUNNING,
+      when: "2026-12-14T15:40:00Z",
+      addresses: [site("admin-93ad-3000.prg1.zerops.app")],
+      addressCount: 2,
+      unmarkedDoor: { said: "The front door, app, isn't public here", publish: "Publish it" },
+      page: "shopdoor-stage",
+    }),
+  ),
   kanboard: rows(
     row({
       id: "kanboard-production",
@@ -73,7 +100,7 @@ export const placeRowsFixtures = {
       version: "v0.1.0",
       change: { titles: ["Build a simple Bun Kanban board"], more: 0 },
       when: "2026-12-02T10:12:00Z",
-      addresses: [site("kanboard-3d97-4001.prg1.zerops.app")],
+      addresses: [site("kanboard-84d8-4001.prg1.zerops.app")],
       addressCount: 1,
       page: "kanboard-production",
     }),
@@ -84,7 +111,7 @@ export const placeRowsFixtures = {
       state: RUNNING,
       change: { titles: ["Build a simple Bun Kanban board"], more: 0 },
       when: "2026-12-02T09:40:00Z",
-      addresses: [site("kanboard-3d96-4001.prg1.zerops.app")],
+      addresses: [site("kanboard-7f49-4001.prg1.zerops.app")],
       addressCount: 1,
       page: "kanboard-stage",
     }),
@@ -110,7 +137,7 @@ export const placeRowsFixtures = {
       version: "v1.0.7",
       when: "2026-11-07T14:20:00Z",
       cause: "Production couldn't deploy v1.0.7",
-      addresses: [site("app-2ffd-3000.prg1.zerops.app")],
+      addresses: [site("app-44f8-3000.prg1.zerops.app")],
       addressCount: 1,
       page: "xyz-production",
     }),
@@ -121,14 +148,14 @@ export const placeRowsFixtures = {
       state: RUNNING,
       change: { titles: ["add sitemap.xml"], more: 0 },
       when: "2026-11-25T08:05:00Z",
-      addresses: [site("app-30bb-3000.prg1.zerops.app")],
+      addresses: [site("app-4c20-3000.prg1.zerops.app")],
       addressCount: 1,
       page: "xyz-stage",
     }),
   ),
-  nebius: rows(
+  nursery: rows(
     row({
-      id: "nebius-production",
+      id: "nursery-production",
       kind: "production",
       name: "Production",
       state: LIVE,
@@ -142,25 +169,25 @@ export const placeRowsFixtures = {
         more: 7,
       },
       when: "2025-10-19T16:00:00Z",
-      addresses: [site("nbsmate.xyz")],
+      addresses: [site("shop.example")],
       addressCount: 2,
-      page: "nebius-production",
+      page: "nursery-production",
     }),
     row({
-      id: "nebius-stage",
+      id: "nursery-stage",
       kind: "stage",
       name: "Stage",
       state: RUNNING,
       change: { titles: ["Show the current year in the footer's copyright line"], more: 0 },
       when: "2025-10-20T09:00:00Z",
-      addresses: [site("app-3847-3000.prg1.zerops.app")],
+      addresses: [site("app-616b-3000.prg1.zerops.app")],
       addressCount: 1,
-      page: "nebius-stage",
+      page: "nursery-stage",
     }),
   ),
-  zit: rows(
+  wiki: rows(
     row({
-      id: "zit-production",
+      id: "wiki-production",
       kind: "production",
       name: "Production",
       state: { word: "No access", tone: "neutral", moving: false },
@@ -169,19 +196,19 @@ export const placeRowsFixtures = {
         kind: "askRead",
         label: "Ask for read access",
         offered: true,
-        environmentId: "zit-production",
+        environmentId: "wiki-production",
       },
     }),
     row({
-      id: "zit-stage",
+      id: "wiki-stage",
       kind: "stage",
       name: "Stage",
       state: RUNNING,
       when: "2025-09-25T12:00:00Z",
       why: "Runs what is merged",
-      addresses: [site("grafana-2ff2-3000.prg1.zerops.app")],
+      addresses: [site("grafana-36a5-3000.prg1.zerops.app")],
       addressCount: 3,
-      page: "zit-stage",
+      page: "wiki-stage",
     }),
   ),
   p2red: rows(
@@ -234,7 +261,18 @@ export const placeRowsFixtures = {
     }),
   ),
   p2empty: rows(NOT_LIVE, NO_STAGE),
-  noibit: rows(NOT_LIVE, NO_STAGE),
+  // A sample project whose Put it live stopped at its deploy key after production was placed.
+  teashop: rows(
+    row({
+      id: "teashop-production",
+      kind: "production",
+      name: "Production",
+      state: { word: "Not released yet", tone: "neutral", moving: false },
+      page: "teashop-production",
+    }),
+    NO_STAGE,
+  ),
+  mosaic: rows(NOT_LIVE, NO_STAGE),
 } satisfies Readonly<Record<string, PlaceRowsRead>>;
 
 export type PlaceRowsRecord = keyof typeof placeRowsFixtures;

@@ -1,4 +1,9 @@
 import { mateStandingRows } from "./SidebarProjectReview.logic";
+import { mergedChangeWords } from "./system/ChangeRow.logic";
+import { projectProduction } from "@t3tools/client-runtime/data/projections/project";
+import { workCellText } from "@t3tools/client-runtime/zerops/phaseWords";
+import { workLiveStop } from "@t3tools/client-runtime/zerops/work/workLadder";
+import { CHANGE_CARD_WORDS } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { expect, it } from "vite-plus/test";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
@@ -289,7 +294,7 @@ it("MN-CARD-STEP: A release card on its way draws the step HQ says is under way,
       tag: "v0.1.1",
       steps,
       released: { by: dana, at: "2026-12-12T15:39:33.000Z" },
-      host: undefined,
+      frontDoor: undefined,
       git: false,
       fixer: { id: "wren", name: "Wren", tint: "slate" },
       watching: false,
@@ -707,7 +712,7 @@ it("MN557: A change wears the ink its card stands it in on every compact row: th
     });
     return {
       menu: mateStandingRows([change], reader)[0]?.tone,
-      card: cardChanges({ open: [pull], merged: [], limit: 1 })[0]?.tone,
+      card: cardChanges({ open: [pull], merged: [], limit: 1, production: undefined })[0]?.tone,
       chat: chatStandingRow(change, groupId, reader)?.tone,
       panel: gitWorkRows(block, { pull, landedWords: undefined, standing }).find(
         (row) => row.kind === "change",
@@ -722,17 +727,69 @@ it("MN557: A change wears the ink its card stands it in on every compact row: th
 });
 
 // witness: apps/web/src/components/zerops/projects/projectsPageRows.ts | if (change.mateProjectId !== mateProjectId) return []; → if (change.mateProjectId !== mateProjectId || change.repos.some(({ repo }) => repo === "group")) return [];
-it("MN-RECIPECARD: The projects page lists an open recipe change under its Mate as it lists a code change, in the same standing; breaks: an open Setup files change that waits on the reader is missing from its Mate's card", () => {
+it("MN-RECIPECARD: The projects page lists every open setup change under its Mate as it lists code changes; breaks: an open setup change that waits on the reader is missing from its Mate's card", () => {
   const recipe = navigationStandingLiterals.map((change) => ({
     ...change,
     repos: change.repos.map((entry) => ({ ...entry, repo: RECIPE_REPO })),
   }));
-  const rows = (changes: typeof navigationStandingLiterals) =>
-    overviewStandingRows(changes, "mate", reader).map(({ number, step, words }) => ({
-      number,
-      step,
-      words,
-    }));
-  expect(rows(recipe)).toEqual(rows(navigationStandingLiterals));
-  expect(rows(recipe)).toHaveLength(navigationStandingLiterals.length);
+  const numbers = (changes: typeof navigationStandingLiterals) =>
+    overviewStandingRows(changes, "mate", reader).map(({ number }) => number);
+  expect(numbers(recipe)).toEqual(numbers(navigationStandingLiterals));
+  expect(numbers(recipe)).toHaveLength(navigationStandingLiterals.length);
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectProduction.ts |   return tiers.includes("production") ? "stands" : "none"; →   return "stands";
+it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words, by whether its application's environments hold a Production, on the project card, on its card in the conversation and in its merge tip: with one, Production takes it with its next release; with none, Production starts with it at its first release; nothing while the environments are untold or Production is deployed outside Mate; and nothing of Stage, which differs between a change HQ landed and one a person merged; its merge and merged steps, which read no environments, say nothing of where it goes; its card's line ends at Merged, no Live stop, where HQ's Work names no Production entry that runs it; breaks: an application with no Production reads that Production takes it with its next release, one surface says it differently from another, a surface says what Stage does with it, or its card waits on a Live stop no entry ever reaches", () => {
+  // HQ's navigation record of the application, as far as its environments go.
+  const told = (environments: ReadonlyArray<{ tier: string; target: { kind: string } }>) =>
+    projectProduction.derive(
+      { fact: () => ({ kind: "known", value: { environments, unreadEnvironments: [] } }) } as never,
+      { orgId: "org", appId: "shop" },
+    );
+  const reads = {
+    stands: told([
+      { tier: "stage", target: { kind: "zerops" } },
+      { tier: "production", target: { kind: "zerops" } },
+    ]),
+    none: told([{ tier: "stage", target: { kind: "zerops" } }]),
+    untold: projectProduction.derive({ fact: () => ({ kind: "unknown" }) } as never, {
+      orgId: "org",
+      appId: "shop",
+    }),
+    outside: told([{ tier: "production", target: { kind: "outside" } }]),
+  };
+  const surfaces = (app: (typeof reads)[keyof typeof reads]) => ({
+    project: mergedChangeWords({ kind: "setup", production: app }),
+    card: CHANGE_CARD_WORDS.setupMerged(app),
+    tip: CHANGE_CARD_WORDS.tipMergeSetup(app),
+  });
+  const steps = [workCellText("S5", { mate: "Wren" }), workCellText("S3", { mate: "Wren" })].map(
+    ({ explain }) => explain ?? "",
+  );
+  const every = [...Object.values(reads).flatMap((app) => Object.values(surfaces(app))), ...steps];
+  expect({
+    stands: surfaces(reads.stands),
+    none: surfaces(reads.none),
+    untold: surfaces(reads.untold),
+    outside: surfaces(reads.outside),
+    steps: steps.some((words) => /production/i.test(words)),
+    stage: every.some((words) => /stage/i.test(words)),
+    live: workLiveStop("merged", { production: false, reason: "not-production" }),
+  }).toEqual({
+    stands: {
+      project: "Production takes it with its next release",
+      card: "Production takes it with its next release.",
+      tip: "Adds it to main: Production takes it with its next release",
+    },
+    none: {
+      project: "Production starts with it at its first release",
+      card: "Production starts with it at its first release.",
+      tip: "Adds it to main: Production starts with it at its first release",
+    },
+    untold: { project: "Merged", card: "Merged.", tip: "Adds it to main" },
+    outside: { project: "Merged", card: "Merged.", tip: "Adds it to main" },
+    steps: false,
+    stage: false,
+    live: false,
+  });
 });

@@ -199,6 +199,11 @@ export function mateBrowserFixtures(Browser: typeof MateBrowser) {
     "asleep-preview": fixture([asleepPreview, stage, production], asleepPreview.url),
     "unknown-host": fixture(all, "https://other.example/"),
     reading: fixture([], undefined, { read: "reading" }),
+    // Stage and Production, no front door named, opened from a conversation whose Mate has none.
+    pick: fixture(
+      twoAddresses.filter(({ place }) => place === "stage" || place === "production"),
+      undefined,
+    ),
     empty: fixture([], undefined),
     unavailable: fixture([], undefined, { read: "unavailable" }),
   };

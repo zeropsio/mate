@@ -75,6 +75,7 @@ export function useTaskCardReveal(
       case "gone":
       case "unread":
       case "elsewhere":
+      case "conversation":
         drop();
         return;
       case "wait":

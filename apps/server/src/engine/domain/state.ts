@@ -20,6 +20,7 @@ import type {
   RequestId,
   RotateSessionReason,
   RunAgent,
+  RunDraft,
   RunEnd,
   RunEndSource,
   RunId,
@@ -35,7 +36,7 @@ import type {
   TurnHandle,
   WakeId,
 } from "@t3tools/contracts";
-import { isCardAsk } from "@t3tools/contracts";
+import { isCardAsk, sameRunDraft } from "@t3tools/contracts";
 
 import type { AwaitedAnswer } from "./mateAsks.ts";
 import type { Take } from "./takeTable.ts";
@@ -74,11 +75,13 @@ export interface RunRecord {
   readonly turn: TurnHandle | null;
   /**
    * Turns filed under it beside its own while a message was on its way (`TurnFiled`), with the
-   * driver's id for each: their items are its, their ends are not.
+   * driver's id for each and whether the agent opened it itself (`own`), else a steer into it did:
+   * their items are its, their ends are not.
    */
   readonly filed?: ReadonlyArray<{
     readonly turn: TurnHandle;
     readonly providerTurnId: string | null;
+    readonly own: boolean;
   }>;
   readonly waitingOn: RequestId | null;
   readonly stopAsked: { readonly by: Principal; readonly at: number } | null;
@@ -115,6 +118,27 @@ export interface RunRecord {
   /** The person message that queued it, as the record shows it. */
   readonly personBody: PersonBody | null;
   /**
+   * Its own messages that name a Draft, in the order they came: its opening message's aim or
+   * notice, then each aimed message steered into it, while it is delivered or being delivered (a
+   * steer the agent refused names none; a message that folds into another names none: only typed
+   * words fold).
+   */
+  readonly aimed: ReadonlyArray<AimedMessage>;
+  /**
+   * What the run it joins works on (`runAbout`), as it stood when this one was queued; nothing
+   * when it joins only as the latest that ran (`RunQueued.joinsLatest`).
+   */
+  readonly joinedAbout: ReadonlyArray<RunDraft>;
+  /** The Draft the wake that queued it names (`RunQueued.about`): a merged Draft's wake. */
+  readonly wokeAbout: ReadonlyArray<RunDraft>;
+  /**
+   * What the run whose turn it started in was about, as it stood then: the turn a steer into
+   * another run opened, filed under that run (`TurnFiled`), which its message then went into
+   * (`RunStarted` in that turn). The agent's own turn filed there gives nothing: its message's run
+   * is not known to go on with that work.
+   */
+  readonly takenAbout: ReadonlyArray<RunDraft>;
+  /**
    * The person's messages queued in a row before its own that go in its turn, oldest first: each
    * one's run ended folded into this one (`RunEnd` "folded").
    */
@@ -134,6 +158,12 @@ export interface RunRecord {
   readonly lastSaid: LastSaid | null;
 }
 
+/** A message of a run's that names a Draft (`messageAbout`): its item, and the Draft. */
+export interface AimedMessage {
+  readonly itemId: ItemId;
+  readonly draft: RunDraft;
+}
+
 /** A person's message that goes in a later run's turn: its own run, its item, what the agent is told. */
 export interface FoldedMessage {
   readonly runId: RunId;
@@ -141,6 +171,55 @@ export interface FoldedMessage {
   readonly text: string;
   readonly body: PersonBody;
 }
+
+/**
+ * The Drafts a run works on (`Run.about`): what the run it joins works on, whatever kind of run that
+ * is (a compaction, a withdrawn one), then the one the wake that queued it names, then those its
+ * own messages name, then what the run whose filed turn its message went into was about.
+ */
+export const runAbout = (
+  run: Pick<RunRecord, "aimed" | "joinedAbout" | "wokeAbout" | "takenAbout">,
+): ReadonlyArray<RunDraft> =>
+  withAbout(
+    withAbout(
+      withAbout(run.joinedAbout, run.wokeAbout),
+      run.aimed.map((message) => message.draft),
+    ),
+    run.takenAbout,
+  );
+
+/**
+ * The Draft a person's message names, with its application: the one it was aimed at, or a
+ * notice's. An aim from a client that names no application names no Draft (`MessageAbout.appId`);
+ * a notice's application and number are any string and integer on the wire, and one with no
+ * application or a number below 1 names none (`RunAbout`).
+ */
+export const messageAbout = (body: PersonBody): RunDraft | undefined => {
+  const about =
+    body.from.kind === "aimed"
+      ? body.from.about?.kind === "change"
+        ? body.from.about
+        : undefined
+      : body.from.kind === "mate" && body.from.message.kind === "notice"
+        ? body.from.message.about
+        : undefined;
+  return about?.appId !== undefined && about.appId.trim() !== "" && about.number >= 1
+    ? { appId: about.appId, number: about.number }
+    : undefined;
+};
+
+/** `about` with `drafts` added, each once, in order. */
+export const withAbout = (
+  about: ReadonlyArray<RunDraft>,
+  drafts: ReadonlyArray<RunDraft>,
+): ReadonlyArray<RunDraft> => {
+  const added = drafts.filter(
+    (draft, index) =>
+      !about.some((held) => sameRunDraft(held, draft)) &&
+      drafts.findIndex((other) => sameRunDraft(other, draft)) === index,
+  );
+  return added.length === 0 ? about : [...about, ...added];
+};
 
 /** What the agent is told in a run's turn: the messages folded into it, then its own, in order. */
 export const toldOf = (run: Pick<RunRecord, "folded" | "text">): string =>
@@ -306,6 +385,8 @@ export interface ArmedWake {
   readonly principal: Principal;
   readonly joins: RunId | null;
   readonly text: string | null;
+  /** The Draft the run it starts works on (`WakeArmed.about`). */
+  readonly about?: RunDraft;
   /** Sequence of its `WakeArmed`: a person message after it is newer work. */
   readonly armedSeq: number;
 }
@@ -509,6 +590,34 @@ export const initialState = (conversationId: ConversationId): ConversationState 
 
 export const activeRun = (state: ConversationState): RunRecord | undefined =>
   state.activeRunId === null ? undefined : state.runs[state.activeRunId];
+
+/**
+ * Every run in a crewmate's chat, whoever it ran for, is its crew's to carry on: the engine arms no
+ * continuation, usage resume or lost-work turn for it. A person's message reaches it through its
+ * crew, which holds it while the crew is paused or its copy frozen. A crew's report to another
+ * conversation is not: the crew tells it once and tracks no run there, so that conversation's
+ * engine carries it on as any other.
+ */
+export const crewCarriesOn = (state: ConversationState): boolean =>
+  state.agent?.profile.kind === "crewmate";
+
+/** A person message sent after the run a wake continues: that message runs instead. */
+export const newerPersonMessage = (
+  state: ConversationState,
+  wake: { readonly joins: RunId | null; readonly armedSeq: number },
+): boolean => {
+  const joined = wake.joins === null ? undefined : state.runs[wake.joins];
+  return state.lastPersonSeq > (joined?.sinceSeq ?? wake.armedSeq);
+};
+
+/**
+ * A usage wake resumes the run it joins when it fires: never in an archived conversation, never
+ * when a person message sent since runs instead, never in a crewmate's chat, whose crew decides.
+ */
+export const usageWakeResumes = (
+  state: ConversationState,
+  wake: { readonly joins: RunId | null; readonly armedSeq: number },
+): boolean => !state.archived && !newerPersonMessage(state, wake) && !crewCarriesOn(state);
 
 /**
  * A lease bound to the conversation, with the task whose run acquired it, if any.

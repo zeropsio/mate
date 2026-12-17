@@ -12,6 +12,7 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import { changeLiveRelease } from "../../../zerops/changeHistory.ts";
 import type { ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
+import { type ChangeFold, changeFolds } from "../../../zerops/work/changeFold.ts";
 import type { WorkNextRelease } from "../../../zerops/work/workCard.ts";
 import type { WorkChange } from "./index.ts";
 
@@ -45,8 +46,10 @@ function workChangeOf(own: number, sources: WorkSources): WorkChange | undefined
           authorUserId:
             detail?.updatedAt === navigation.updatedAt ? detail.authorUserId : undefined,
         }
-      : // A merged task's change keeps its card in the task's chapter: it goes out with the release.
-        detail?.state === "merged" || (detail?.task == null && detail?.state === "closed")
+      : // A merged task's change keeps its card in the task's chapter: it goes out with the release;
+        // so does one another's landing carried (`landedWith`), merged with that one.
+        detail?.state === "merged" ||
+          (detail?.state === "closed" && (detail.task == null || detail.landedWith !== undefined))
         ? detail
         : detail?.state === "open"
           ? { ...detail, ending: true as const }
@@ -83,12 +86,49 @@ function namedDrafts(
   return Object.keys(named).length === 0 ? undefined : named;
 }
 
-/** Each asked change HQ lists, in the order asked. */
+/**
+ * The application's changes whose work went into another (`changeFolds`), from navigation's
+ * records of its open changes and the detail's of its settled ones.
+ */
+export function workFoldsOf(
+  rows: ReadonlyArray<HqNavigationChange>,
+  ended: ReadonlyArray<HqChange> | undefined,
+): Readonly<Record<number, ChangeFold>> {
+  const open = new Set(rows.map(({ number }) => number));
+  return changeFolds([...rows, ...(ended ?? []).filter(({ number }) => !open.has(number))]);
+}
+
+/** Each asked change HQ lists, in the order asked, with where its work went (`workFoldsOf`). */
 export function workChangesOf(
   asked: ReadonlyArray<number>,
   sources: WorkSources,
 ): ReadonlyArray<WorkChange> {
-  return asked.flatMap((own) => workChangeOf(own, sources) ?? []);
+  const folds = workFoldsOf(sources.rows, sources.ended);
+  return asked.flatMap((own) => {
+    const change = workChangeOf(own, sources);
+    const fold = folds[own];
+    return change === undefined ? [] : [fold === undefined ? change : { ...change, fold }];
+  });
+}
+
+/**
+ * The asked changes whose Work verdict HQ's detail has not read: every one while the detail is
+ * unread, else each navigation lists that the detail has not caught up with yet. Where such a
+ * change's card goes is not known until it is read. A detail that left changes out because this
+ * build could not read them (`undecoded`, `readEach`) has answered: what it left out is read, and
+ * nothing waits for it.
+ */
+export function workUnreadOf(
+  asked: ReadonlyArray<number>,
+  sources: Pick<WorkSources, "rows" | "ended"> & { readonly undecoded?: number },
+): ReadonlyArray<number> {
+  const { rows, ended } = sources;
+  if (ended === undefined) return asked;
+  if ((sources.undecoded ?? 0) > 0) return [];
+  return asked.filter(
+    (own) =>
+      rows.some(({ number }) => number === own) && !ended.some(({ number }) => number === own),
+  );
 }
 
 /**

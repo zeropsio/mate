@@ -15,6 +15,7 @@ export function noticeQuoteOf(
   build: HqChange["previewBuild"] | undefined,
 ): string {
   if ("conflict" in about) return "conflicts with main.";
+  if ("refused" in about) return "wasn’t merged: HQ asked for a fix.";
   const github = about.failed.includes("github");
   if (!about.failed.includes("preview-build")) return "failed its GitHub checks.";
   // Only the build the notice names says why: a later build of the Draft is another story.

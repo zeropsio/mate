@@ -9,11 +9,9 @@ import {
   projectNameInApp,
   type BirthAgent,
   type BirthIntent,
-  tierProjectVariables,
   type ZeropsEnvironmentRole,
 } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
-import type { HqCreateBirth } from "@t3tools/client-runtime/zerops/hq";
 import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
 import type { MatePersona } from "@t3tools/contracts";
 import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
@@ -96,7 +94,6 @@ export function addedMateBirth(input: {
   readonly face: string;
   readonly intent: BirthIntent;
   readonly standupPersona?: MatePersona;
-  readonly tier?: NonNullable<HqCreateBirth["tier"]>;
 } {
   const { choice } = input;
   const standUp = addedMateStandUp(input.role, choice);
@@ -109,7 +106,6 @@ export function addedMateBirth(input: {
           revision: choice.recipe.revision,
           tier: choice.recipe.tier,
         };
-  const variables = choice.recipe.kind === "tier" ? tierProjectVariables(choice.recipe.yaml) : [];
   return {
     appId: input.groupId,
     // Empty where none was picked; a Mate's Add always picks one (`newMateFace`).
@@ -130,6 +126,5 @@ export function addedMateBirth(input: {
     },
     // Its persona rides with its stand-up ask: the Mate takes it when its stand-up runs.
     ...(standUp && choice.persona !== undefined ? { standupPersona: choice.persona } : {}),
-    ...(variables.length === 0 ? {} : { tier: { variables } }),
   };
 }

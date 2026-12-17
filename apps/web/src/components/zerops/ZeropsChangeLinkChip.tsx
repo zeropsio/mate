@@ -19,9 +19,11 @@
  * application and number are in it — and takes its word from the
  * flow, or from HQ for one the flow does not carry (`useLinkedChange`).
  */
+import { foldedStop, foldLead } from "@t3tools/client-runtime/zerops/work/changeFold";
 import { flowStandingLine, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import { appChangeFolds } from "@t3tools/client-runtime/data/projections/work";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import type { ChangeFold } from "@t3tools/client-runtime/data/projections/work";
 import { Atom } from "effect/reactivity";
 import { parseChangeUrl } from "@t3tools/shared/hqChanges";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
@@ -35,6 +37,8 @@ import { Dot } from "../ui/dot";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useAppsChanges, useHqAddress } from "../../zerops/projectFlows";
 import { useLinkedChange } from "../../zerops/useLinkedChange";
+import { useOpenReview } from "../../zerops/review";
+import { pressDraft } from "../chat/pressDraft";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { Text } from "~/components/ui/text";
 
@@ -45,7 +49,7 @@ import { Text } from "~/components/ui/text";
  */
 export const ChangeChipMomentContext = createContext<string | null>(null);
 
-const NO_FOLDS = Atom.make<Readonly<Record<number, number>>>({});
+const NO_FOLDS = Atom.make<Readonly<Record<number, ChangeFold>>>({});
 
 const TONE_GLYPH: Record<ServiceStatusToneId, string> = {
   ok: "text-status-ok",
@@ -63,6 +67,8 @@ export const ReplyOwnDraftsContext = createContext<ReadonlySet<string>>(new Set(
 
 export function ZeropsChangeLinkChip(props: {
   readonly href: string | undefined;
+  /** In a Mate's answer in its conversation: a press goes where every press on a Draft goes. */
+  readonly inAnswer: boolean;
   readonly words?: ReactNode;
   readonly children: ReactNode;
 }) {
@@ -80,10 +86,12 @@ export function ZeropsChangeLinkChip(props: {
 function ChangeLinkChip({
   href,
   link,
+  inAnswer,
   words,
   children,
 }: {
   readonly href: string | undefined;
+  readonly inAnswer: boolean;
   /** The change the href names (`parseChangeUrl`), read once by `ZeropsChangeLinkChip`. */
   readonly link: { readonly appId: string; readonly number: number } | null;
   /**
@@ -94,6 +102,7 @@ function ChangeLinkChip({
   readonly children: ReactNode;
 }) {
   const openInApp = useContext(AppLinkContext);
+  const openReview = useOpenReview();
   const writtenAt = useContext(ChangeChipMomentContext);
 
   // The application's open changes and its newest landed ones, held while the chip is drawn.
@@ -144,10 +153,15 @@ function ChangeLinkChip({
   }
 
   const line = pull?.line ?? `#${String(link?.number ?? 0)}`;
-  // Folded into another Draft, it stands as that Draft does, says so and leads there.
-  const into = link === null ? undefined : folds[link.number];
+  // Its work gone into another change (folded, or carried by its landing), it stands as that
+  // change does and says so; it leads there once that change's landing carried it (`foldLead`).
+  const fold = link === null ? undefined : folds[link.number];
+  const into = fold?.into;
   const holder =
-    into === undefined ? undefined : flow?.pullRequests.find((entry) => entry.number === into);
+    into === undefined
+      ? undefined
+      : (flow?.pullRequests.find((entry) => entry.number === into) ??
+        flow?.merged.find((entry) => entry.number === into));
   // The state is a glyph of one size, never a word of its own width: a change
   // landing reflows nothing in the sentence around it. The words are the
   // tooltip's.
@@ -157,13 +171,25 @@ function ChangeLinkChip({
   const kind =
     work === "merged" || work === "live" ? "landed" : work === "ended" ? "closed" : "open";
   const state =
-    into !== undefined
-      ? { word: WORK_CARD_WORDS.foldedInto(into), tone: row?.ink ?? ("busy" as const), kind }
+    fold !== undefined
+      ? {
+          word: WORK_CARD_WORDS.foldedInto(fold),
+          tone: row?.ink ?? (foldedStop(fold) === 3 ? ("ok" as const) : ("busy" as const)),
+          kind: foldedStop(fold) === 3 ? ("landed" as const) : kind,
+        }
       : row?.words === undefined
         ? undefined
         : { word: row.words, tone: row.ink, kind };
-  const address = holder?.url ?? href;
-  const follow = address === undefined ? null : (openInApp?.(address) ?? null);
+  const leads = link === null ? null : foldLead(link.number, fold);
+  const address = (leads !== link?.number ? holder?.url : undefined) ?? href;
+  // In an answer, a press goes where every press on a Draft goes (`pressDraft`); elsewhere the
+  // address opens in the app.
+  const follow =
+    inAnswer && link !== null && leads !== null
+      ? (from: HTMLElement) => pressDraft({ appId: link.appId, number: leads, openReview, from })
+      : address === undefined
+        ? null
+        : (openInApp?.(address) ?? null);
   const landedSince =
     pull?.merged === true &&
     writtenAt !== null &&
@@ -186,7 +212,7 @@ function ChangeLinkChip({
         )
           return;
         event.preventDefault();
-        follow();
+        follow(event.currentTarget);
       }}
       render={<a href={address} rel="noopener noreferrer" target="_blank" />}
       tone="plain"

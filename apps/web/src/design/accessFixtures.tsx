@@ -36,7 +36,7 @@ const PEOPLE = [
   ["rex", "Rex", "BASIC_USER"],
   ["sal", "Sal Quill", "NO_ACCESS"],
   ["kam", "Kamila Novak", "NO_ACCESS"],
-  ["kar", "Karel Dvorak", "NO_ACCESS"],
+  ["kar", "Karin Dvorak", "NO_ACCESS"],
 ] as const;
 const MEMBERS = PEOPLE.map(([id, fullName, roleCode]) => ({
   id: `cu-${id}`,
@@ -69,11 +69,11 @@ export function HarnessAccess({
   const view = useMemo(() => draftView({ ...DRAFT, list }), [list]);
   useEffect(() => onChange(list), [list, onChange]);
   if (onOpen !== undefined)
-    return <NewProjectReach onOpen={onOpen} reach={draftReach(view, "Mate s.r.o.")} />;
+    return <NewProjectReach onOpen={onOpen} reach={draftReach(view, "Acme s.r.o.")} />;
   const summary =
     addLabel === undefined
       ? null
-      : draftSummary({ view, organization: "Mate s.r.o.", prefill: [], list });
+      : draftSummary({ view, organization: "Acme s.r.o.", prefill: [], list });
   return (
     <NewProjectAccess
       {...(addLabel === undefined ? {} : { addLabel })}

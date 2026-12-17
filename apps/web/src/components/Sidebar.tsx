@@ -36,7 +36,8 @@ import {
 } from "./sidebar/SidebarChrome";
 import { newMateView } from "../zerops/newMate";
 import { useNewProjectDoor } from "../zerops/addMateDoor";
-import { useReleaseFailures, useReleaseOffers } from "~/zerops/useAppWork";
+import { useReleaseFailures } from "~/zerops/useAppWork";
+import { releaseWaits } from "@t3tools/client-runtime/data/projections/project";
 import { useCreations } from "../zerops/creations";
 import { newProjectView } from "../zerops/newProjectBirth";
 import { sharedBirthPresentation, useSharedBirths } from "../zerops/sharedBirths";
@@ -55,6 +56,7 @@ import { AccountVoiceLine } from "./zerops/AccountVoiceLine";
 import { useListingPatience } from "../zerops/useListingPatience";
 import { useHqOutage } from "../zerops/hqNavigation";
 import { useAccountDataOptional } from "../zerops/ZeropsAccountData";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useNowMs } from "../zerops/useNowMs";
 import { SidebarHqStatus } from "./zerops/SidebarHqStatus";
 import {
@@ -119,6 +121,7 @@ const NO_APPS: ReadonlyArray<string> = [];
 const NO_APPLICATION_FLOWS: typeof shownApplicationFlowsAtom = Atom.make(() => new Map());
 const NO_PLACE_LINES: typeof shownPlaceLinesAtom = Atom.make(() => new Map());
 const NO_PROJECT_SITES: typeof shownProjectSitesAtom = Atom.make(() => new Map());
+const NO_RELEASE_WAITS = Atom.make<ReturnType<typeof releaseWaits.derive>>([]);
 
 export default function Sidebar() {
   const threads = useThreadShells();
@@ -201,7 +204,9 @@ export default function Sidebar() {
     (groupId: string) => zeropsProjectSites.get(groupId),
     [zeropsProjectSites],
   );
-  const releaseApps = useReleaseOffers();
+  // Each application's release that waits, its first production's included (`releaseWaits`).
+  const releaseWaitsRead = useProjection(releaseWaits, useAccountOrgId(), NO_RELEASE_WAITS);
+  const releaseApps = useMemo(() => new Map(releaseWaitsRead), [releaseWaitsRead]);
   const failedApps = useReleaseFailures();
   const zeropsSidebarFlow = useCallback(
     (groupId: string): SidebarProjectFlow | undefined => {
@@ -211,9 +216,8 @@ export default function Sidebar() {
         changeStandings: flow.changeStandings,
         environments: new Map(flow.environments.map((entry) => [entry.id, entry])),
         stageEnvironments: flow.stageEnvironments,
-        releaseOffered: releaseApps.has(groupId),
-        // How many changes it carries, HQ's one count of a release.
-        releaseCarries: releaseApps.get(groupId),
+        // What its release mark says: HQ's one count of a release, its first production's too.
+        releaseWaits: releaseApps.get(groupId),
       };
     },
     [releaseApps, zeropsProjectFlows],

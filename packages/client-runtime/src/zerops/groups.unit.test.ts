@@ -63,16 +63,16 @@ it("ZV-RENAMEDINZEROPS: A Mate renamed in Zerops behind HQ's back is renamed aga
     apps: [
       {
         id: "app",
-        name: "Big Shock",
-        projects: [{ projectId: "p1", name: "Big Shock - Dick Shock", kind: "mate", mate: {} }],
+        name: "Acme Shop",
+        projects: [{ projectId: "p1", name: "Acme Shop - Dana", kind: "mate", mate: {} }],
       },
     ],
     ungrouped: [],
   }).get("p1");
-  const project = { id: "p1", name: "Big Shock - Bob Shock", status: "ACTIVE", hq };
+  const project = { id: "p1", name: "Acme Shop - Bob", status: "ACTIVE", hq };
   expect([
     projectNameInApp(project),
-    renamedProjectName(project, "Bob Shock"),
-    renamedProjectName(project, "Dick Shock"),
-  ]).toEqual(["Dick Shock", "Big Shock - Bob Shock", undefined]);
+    renamedProjectName(project, "Bob"),
+    renamedProjectName(project, "Dana"),
+  ]).toEqual(["Dana", "Acme Shop - Bob", undefined]);
 });

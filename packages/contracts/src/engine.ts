@@ -385,6 +385,44 @@ export const ConversationRunStatus = forwardCompatibleLiterals(["running", "erro
 export const RunAgent = Schema.Struct({ driver: Schema.String, switched: Schema.Boolean });
 export type RunAgent = typeof RunAgent.Type;
 
+/** A Draft a run is known to work on: its application, and its number there. */
+export const RunDraft = Schema.Struct({ appId: TrimmedNonEmptyString, number: PositiveInt });
+export type RunDraft = typeof RunDraft.Type;
+
+/**
+ * Whether two names of a Draft are the same Draft: its application and its number there. A name
+ * without an application (a push's, which names none) is the same only as another without one.
+ */
+export const sameRunDraft = (
+  left: { readonly appId?: string | undefined; readonly number: number },
+  right: { readonly appId?: string | undefined; readonly number: number },
+): boolean => left.appId === right.appId && left.number === right.number;
+
+/**
+ * The Drafts a run is known to work on, each once, from exactly four sources: what the
+ * run it joins (`joins`) worked on as this one was queued, whatever that run is; the Draft the
+ * wake that queued it names (`WakeArmed.about`: a merged Draft's wake); each of its own
+ * messages the agent took that names a Draft, its opening one and each steered into it: aimed at it
+ * (from its card, a fix asked from a card or a refusal, a retry of a run that named it) or a notice
+ * about it, never a message folded into another; and, when its message went into a turn filed
+ * under another run (`TurnFiled`: Claude takes a message on its way into the turn a steer into that
+ * run opened once its turn had ended), what that run was about. The only answer every surface reads
+ * of which Draft a run works on: a run nothing names a Draft for names none, never a guess. A Draft
+ * is named with its application: a run about one application's Draft never names another's, which
+ * a Mate moved between them may hold under the same number. Version rule: a server built before
+ * wrote bare numbers, which name no application; a reader takes such an entry as naming no Draft.
+ */
+export const RunAbout = Schema.Array(Schema.Union([RunDraft, Schema.Number])).pipe(
+  Schema.decodeTo(
+    Schema.Array(RunDraft),
+    SchemaTransformation.transform<ReadonlyArray<RunDraft>, ReadonlyArray<RunDraft | number>>({
+      decode: (entries) => entries.filter((entry): entry is RunDraft => typeof entry !== "number"),
+      encode: (drafts) => drafts,
+    }),
+  ),
+);
+export type RunAbout = typeof RunAbout.Type;
+
 /** A run as the engine projects it. */
 export const Run = Schema.Struct({
   id: RunId,
@@ -415,6 +453,8 @@ export const Run = Schema.Struct({
   unresponsiveSince: Schema.NullOr(Millis),
   /** The agent it ran on; absent until it reached one, and on a run recorded before the engine kept it. */
   agent: Schema.optionalKey(RunAgent),
+  /** The Drafts it is known to work on (`RunAbout`); absent: none known. */
+  about: Schema.optionalKey(RunAbout),
 });
 export type Run = typeof Run.Type;
 
@@ -1210,7 +1250,15 @@ export const ConversationRowState = forwardCompatibleUnion({
   known: ["idle", "queued", "working", "waiting", "paused", "failed", "unknown"],
   members: [
     Schema.Struct({ kind: Schema.Literal("idle") }),
-    Schema.Struct({ kind: Schema.Literal("queued"), since: Millis }),
+    Schema.Struct({
+      kind: Schema.Literal("queued"),
+      since: Millis,
+      /**
+       * The Drafts the runs at work work on (`ConversationView.about`) while its run is admitted or
+       * on its way, or waits for a session the background work still holds. Absent: none known.
+       */
+      about: Schema.optionalKey(RunAbout),
+    }),
     Schema.Struct({
       kind: Schema.Literal("working"),
       since: Millis,
@@ -1227,6 +1275,12 @@ export const ConversationRowState = forwardCompatibleUnion({
        * from an older server, which says nothing until they have.
        */
       stopping: Schema.optionalKey(Schema.Literal(true)),
+      /**
+       * The Drafts its runs at work work on (`Run.about` over the run on, each whose background
+       * work runs or whose finished result is due, each a due wake goes on from). Absent: none
+       * known, and from an older server.
+       */
+      about: Schema.optionalKey(RunAbout),
     }),
     Schema.Struct({
       kind: Schema.Literal("waiting"),
@@ -1242,8 +1296,21 @@ export const ConversationRowState = forwardCompatibleUnion({
         "plan",
       ]),
       words: Schema.NullOr(Schema.String),
+      /**
+       * The Drafts the runs at work work on (`ConversationView.about`) while it waits on the
+       * person: a run waiting on an approval is still that run at work. Absent: none known.
+       */
+      about: Schema.optionalKey(RunAbout),
     }),
-    Schema.Struct({ kind: Schema.Literal("paused"), resetsAt: Schema.NullOr(Millis) }),
+    Schema.Struct({
+      kind: Schema.Literal("paused"),
+      /**
+       * The Drafts the runs at work work on (`ConversationView.about`) through the pause: an
+       * earlier run's background work that goes on. What the runs waiting the pause out work on is
+       * the row's `pause`, which a card's ask outranking this state keeps. Absent: none known.
+       */
+      about: Schema.optionalKey(RunAbout),
+    }),
     Schema.Struct({ kind: Schema.Literal("failed"), errorLine: Schema.String }),
   ],
   fallback: Schema.Struct({ kind: Schema.Literal("unknown") }),
@@ -1307,6 +1374,14 @@ export const ConversationRow = Schema.Struct({
    * their latest Take. Absent when the conversation carries none.
    */
   takenTasks: Schema.optionalKey(Schema.Array(Schema.String)),
+  /**
+   * While a usage limit pauses the conversation, whatever its state says first (a card's ask or a
+   * helper's question outranks the pause): the Drafts the runs waiting it out are known to work on,
+   * each its usage wake will resume (never in an archived conversation or a crewmate's chat, nor
+   * once a person message sent since runs instead) and each message queued meanwhile, and when the
+   * limit resets (`null`: not known). On every row while the pause holds; absent: no pause.
+   */
+  pause: Schema.optionalKey(Schema.Struct({ about: RunAbout, resetsAt: Schema.NullOr(Millis) })),
   /** How freely its agent works, once a person set it; absent: the workspace's mode. */
   runtimeMode: Schema.optionalKey(forwardCompatibleLiterals(RuntimeMode.literals)),
   /** The pool leases still bound to this conversation. Absence means there are none. */
@@ -1442,6 +1517,14 @@ export const RunQueued = event("RunQueued", {
   interactionMode: Schema.optionalKey(ProviderInteractionMode),
   /** The language of the person's app when they sent it (`PersonLocale`); absent: not a person's. */
   locale: Schema.optionalKey(PersonLocale),
+  /**
+   * It joins `joins` only as the latest run that ran: the agent's own turn with no steer of that
+   * run's and no finished result of it to take up. It works on none of that run's Drafts
+   * (`RunAbout`). Absent: it goes on with what it joins.
+   */
+  joinsLatest: Schema.optionalKey(Schema.Literal(true)),
+  /** The Draft the wake that queued it names (`WakeArmed.about`); absent: none. */
+  about: Schema.optionalKey(RunDraft),
 });
 export const RunAdmitted = event("RunAdmitted", { runId: RunId });
 export const RunSending = event("RunSending", {
@@ -1796,6 +1879,11 @@ export const WakeArmed = event("WakeArmed", {
   principal: Principal,
   joins: Schema.NullOr(RunId),
   text: Schema.NullOr(Schema.String),
+  /**
+   * The Draft the run it starts works on, which its arming knew (a merged Draft's wake: that
+   * Draft); absent: none, or what the run it `joins` works on.
+   */
+  about: Schema.optionalKey(RunDraft),
 });
 export const WakeFired = event("WakeFired", { wakeId: WakeId, dueAt: Millis });
 export const WakeCancelled = event("WakeCancelled", { wakeId: WakeId, reason: Schema.String });
@@ -1998,6 +2086,10 @@ const rejectionReasons = [
   /** The agent's background work lives in the session a change would replace. */
   "background-work",
   "task-brief-unavailable",
+  /** A press that goes on with a run that broke off, made after a run already went on with it. */
+  "run-continued",
+  /** A press that goes on with a run that did not break off, or that newer work came after. */
+  "nothing-to-continue",
   "unknown",
 ] as const;
 const knownRejectionReasons = new Set<string>(rejectionReasons);

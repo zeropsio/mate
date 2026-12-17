@@ -42,6 +42,7 @@ import type { CompareQuery, CompareResponse, HqChange } from "@t3tools/shared/hq
 import type { HqPictureLink } from "@t3tools/shared/taskPictures";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
@@ -51,7 +52,13 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
-import { detailScopeOf, makeDetailDemands, type DetailDemand } from "../demand.ts";
+import {
+  detailScopeOf,
+  makeDetailDemands,
+  type DetailDemand,
+  type ReadAfresh,
+  type ReadAfreshOptions,
+} from "../demand.ts";
 import { appWorkRecordId } from "../families/hqAppWork.ts";
 import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { changeReadId, changeReadRequest } from "../families/hqChangeRead.ts";
@@ -224,6 +231,14 @@ export function hqNavigationLink(options: {
 }): Pick<LinkOptions, "key" | "scopes" | "details" | "attempt" | "childMoved"> & {
   readonly retryDetail: (demand: DetailDemand) => void;
   /**
+   * The person's again on a detail, read whole: HQ is asked for it from no position, or a
+   * sampled one (a release review) anew, so nothing held of it answers. It asks once HQ's link
+   * is open, and holds the detail until a read begun after the ask answered it or HQ refused it
+   * (`ReadAfresh`); `unanswered` once that read failed on its way, for a detail that is not HQ's,
+   * on `signal`, and past `within` ms on the link's clock without an answer.
+   */
+  readonly readAfresh: (demand: DetailDemand, options: ReadAfreshOptions) => Promise<ReadAfresh>;
+  /**
    * The person's access moved in the client's own Zerops data (`data/accountRuntime/accessChanges.ts`)
    * on these projects, or on their membership alone: the navigation, every organization-wide scope
    * and each held scope of those projects — their Mates', and those of the applications HQ places
@@ -392,9 +407,12 @@ export function hqNavigationLink(options: {
   const refreshDetail = (scope: ScopeKey, now: number, retry: "manual-retry" | "input-changed") => {
     refresh.add(scope);
     const { phase } = streamOf(store.state(), scope);
-    // A change answer begun before the notice cannot answer it. Supersede that generation
-    // before its response can commit and consume the refresh.
-    const reading = phase === "baselining" && scopeSpec(scope).family === "hqChangeMetadata";
+    // A change answer begun before the notice cannot answer it, nor a release review begun
+    // before the person's again. Supersede that generation before its response can commit and
+    // consume the refresh.
+    const family = scopeSpec(scope).family;
+    const reading =
+      phase === "baselining" && (family === "hqChangeMetadata" || family === "hqReleaseReview");
     store.dispatch({
       kind: "stream",
       key: scope,
@@ -440,9 +458,12 @@ export function hqNavigationLink(options: {
   };
   /** The scopes HQ refused, by key: asked again with `retry`, by the person or an access change. */
   const refused = new Set<string>();
+  /** The clock the link's attempts run on: a read afresh's bound counts on it. */
+  let linkClock: Clock.Clock | undefined;
 
   const attempt = (): Effect.Effect<never, StreamFault, Scope.Scope> =>
     Effect.gen(function* () {
+      linkClock = yield* Clock.Clock;
       const signal = (target: LinkKey | ScopeKey, event: StreamEvent) =>
         Effect.map(Clock.currentTimeMillis, (now) =>
           store.dispatch({ kind: "stream", key: target, now, event }),
@@ -1141,6 +1162,57 @@ export function hqNavigationLink(options: {
         Effect.map(Clock.currentTimeMillis, (now) => refreshDetail(scope, now, "manual-retry")),
       );
     },
+    readAfresh: (demand, { within, signal }) =>
+      new Promise<ReadAfresh>((resolve) => {
+        const scope = detailScopeOf(orgId, demand);
+        const registered = detailOf(scope);
+        const sampled = scopeSpec(scope).sampled !== undefined;
+        if (stopped || signal?.aborted === true || (registered === null && !sampled))
+          return resolve("unanswered");
+        const release = demands.hold(scope);
+        let asked: number | undefined;
+        let answered = false;
+        let stopHearing = () => {};
+        const given = () => answer("unanswered");
+        // Bounded: a scope this link never registers (Work before HQ serves it) is never read.
+        const wait =
+          linkClock === undefined ? Effect.sleep(within) : linkClock.sleep(Duration.millis(within));
+        const bound = Effect.runFork(Effect.andThen(wait, Effect.sync(given)));
+        const answer = (read: ReadAfresh) => {
+          if (answered) return;
+          answered = true;
+          Effect.runFork(Fiber.interrupt(bound));
+          signal?.removeEventListener("abort", given);
+          stopHearing();
+          release();
+          resolve(read);
+        };
+        signal?.addEventListener("abort", given);
+        const hear = () => {
+          if (stopped) return answer("unanswered");
+          if (asked === undefined) {
+            // The ask waits for HQ's link: one not open yet, or lost, is no answer.
+            if (streamOf(store.state(), key).phase !== "live") return;
+            asked = streamOf(store.state(), scope).generation;
+            // From no position: HQ answers with the scope whole, whatever this link holds of it.
+            // A sampled read (a release review) holds none: it is read anew.
+            if (registered !== null) positions.delete(hqScopeKey(registered.wire));
+            refreshDetail(scope, Effect.runSync(Clock.currentTimeMillis), "manual-retry");
+          }
+          const stream = streamOf(store.state(), scope);
+          // Only a read begun after the ask answers it; a refusal no retry lifts asks nothing.
+          if (stream.generation <= asked) {
+            if (stream.phase === "refused") answer("unanswered");
+            return;
+          }
+          if (stream.phase === "live") return answer("answered");
+          if (stream.phase === "refused") return answer("refused");
+          // The read failed on its way; one waiting on HQ's link waits on.
+          if (stream.phase === "recovering") answer("unanswered");
+        };
+        stopHearing = store.subscribe(hear);
+        hear();
+      }),
     accessChanged: (projects) => {
       const moved = new Set(projects);
       const apps = new Set(

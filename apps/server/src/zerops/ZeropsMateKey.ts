@@ -191,7 +191,7 @@ export const make = (input: {
     // The keys the store carried while it named the pool's organisation: the pool item's own key,
     // an integration token of the pool organisation that Zerops revokes when the item is claimed.
     // It never dials HQ: the Mate waits for its owner's key, as with no key at all.
-    // TODO: pool items will stop carrying ZCP_API_KEY (Karel with Zerops, 12-10); then delete this check.
+    // TODO: pool items will stop carrying ZCP_API_KEY; then delete this check.
     const poolKeys = new Set<string>();
 
     const readStoreResult = input.fs.readFileString(storePath).pipe(

@@ -49,7 +49,7 @@ const nothing = () => {};
 const never = () => new Promise<never>(() => {});
 
 const VIEWER = "user-me";
-const PEOPLE: Record<string, string> = { "user-dana": "Dana K.", "user-me": "Ales R." };
+const PEOPLE: Record<string, string> = { "user-dana": "Dana K.", "user-me": "Alex R." };
 const PROJECTS: Record<string, string> = { notes: "Notes", shop: "Demo Shop", tea: "Tea Shop" };
 
 const app = (appId: number, name: string, owner: string, extra: Partial<GitMirrorAppEntry>) =>
@@ -174,7 +174,7 @@ const remote = (url: string, extra: Partial<NonNullable<RepoListEntry["remote"]>
   url,
   repositoryId: "7",
   keptAt: ago(60 * 24 * 7),
-  keptBy: "Ales R.",
+  keptBy: "Alex R.",
   expiresAt: null,
   invalidSince: null,
   via: "token" as const,

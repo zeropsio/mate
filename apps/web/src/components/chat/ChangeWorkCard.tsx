@@ -3,7 +3,8 @@
  * card from its Draft to Live wherever it stands, under a chat answer and in a taken task's
  * chapter alike: `#N`, its path with Accept and Merge, the check running in it; it minimises by
  * hand and by itself once the person asks again, and stands folded to its one row in an older
- * chapter. Dropped, it stays as the ended row (`EndedChangeCard`), which opens its sheet. Its moment is the one its turn's result read (`changeRow`), the one its task's head
+ * chapter. Dropped, it stays as the ended row (`EndedChangeCard`), which opens its sheet; carried by
+ * another's landing, the ended row says "Merged with #N" and opens that one's. Its moment is the one its turn's result read (`changeRow`), the one its task's head
  * stands at, with the crew that built it; a press runs where the review sheet
  * runs it: Accept and Merge through HQ (`useChangeReviewPress`), Stop as the Preview build's stop,
  * Close and Drop on the review's confirmation, "Ask <Mate> to change it" written into this
@@ -13,9 +14,11 @@
  */
 import { useNowMs } from "~/zerops/useNowMs";
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
-import { mainPreviewFailed } from "@t3tools/client-runtime/data/projections/mate";
 import {
-  appChangeFolds,
+  mainPreviewBuilding,
+  mainPreviewFailed,
+} from "@t3tools/client-runtime/data/projections/mate";
+import {
   changeSitesOf,
   previewCheckUsual,
   productionSitesOf,
@@ -54,6 +57,8 @@ import { useOpenReview, useReviewShows, type ReviewTarget } from "../../zerops/r
 import { useAskMate } from "../../zerops/useAskMate";
 import type { CrewCardActions, CrewOnCard } from "../ask/crewOnCard.logic";
 import { CrewInDraftCard } from "../ask/CrewInDraft";
+import { drawsChangeCard } from "./drawnWork";
+import { pressDraft } from "./pressDraft";
 import { useWorkChange } from "../../zerops/useAppWork";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { usePreviewStop } from "../../zerops/previewStop";
@@ -65,7 +70,11 @@ import {
   githubSettingsOf,
   repoPageLocation,
 } from "../zerops/gitMirror.logic";
-import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import {
+  projectProduction,
+  projectRepositories,
+} from "@t3tools/client-runtime/data/projections/project";
+import type { AppProduction } from "@t3tools/client-runtime/zerops/phaseWords";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { ChangeCard, ChangeCardActing, EndedChangeCard } from "../zerops/process/ChangeCard";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
@@ -83,6 +92,7 @@ type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 
 const NOT_WAITING = Atom.make(false);
 const NOT_TIMED = Atom.make<number | undefined>(undefined);
+const UNTOLD_PRODUCTION = Atom.make<AppProduction | undefined>(undefined);
 const MAIN_BUILT = Atom.make<MainPreviewFailure | undefined>(undefined);
 const NO_SITES = Atom.make<ChangeSites | undefined>(undefined);
 
@@ -116,7 +126,6 @@ export interface ChangeWorkCardProps {
 }
 
 const NO_SIGN_INS = Atom.make<ReturnType<typeof matesWaitingForSignIn.derive>>({});
-const NO_FOLDS = Atom.make<Readonly<Record<number, number>>>({});
 
 export function ChangeWorkCard({
   change,
@@ -158,27 +167,28 @@ export function ChangeWorkCard({
     [now, signsIn, timestampFormat, work.reader],
   );
   const openReview = useOpenReview();
-  const folds = useProjection(
-    appChangeFolds,
-    orgId === null ? null : { orgId, appId: link.appId },
-    NO_FOLDS,
-  );
-  // A Draft folded into another draws no card of its own, nor an ended row: its holder's card
-  // says it includes it.
-  if (folds[link.number] !== undefined) return null;
-  // Dropped, it keeps its place as the ended row: the conversation says once where it went.
-  if (card === null && change.dropped === true)
+  if (!drawsChangeCard(change)) return null;
+  // Dropped, or carried by another's landing, it keeps its place as the ended row: the
+  // conversation says once where it went, and the row opens the change its work is in.
+  const { ended } = change;
+  if (ended !== undefined || card === null)
     return (
       <SightedCard cardId={changeCardId({ groupId: link.appId, number: link.number })}>
         <EndedChangeCard
           number={link.number}
-          onOpen={() => openReview(targetOf(change))}
+          onOpen={(from) =>
+            // Carried, it leads where every press on its carrier goes (`pressDraft`); dropped, to its
+            // own sheet.
+            ended !== undefined && ended.opens !== link.number
+              ? pressDraft({ appId: link.appId, number: ended.opens, openReview, from })
+              : openReview(targetOf(change), { from })
+          }
+          stop={ended?.stop}
           title={title}
-          word={change.status.word}
+          word={ended?.word ?? change.status.word}
         />
       </SightedCard>
     );
-  if (card === null) return null;
   // Merged and live under One draft, the card folds to its chapter break (product.md, One draft);
   // a Step by step Mate keeps main's settled card.
   if (card.process.at === "live" && oneDraft)
@@ -293,7 +303,7 @@ function useChangePresses({
     askMate(mateProjectId, "", {
       send: false,
       threadId: timeline?.threadRef?.threadId,
-      about: { kind: "change", number: link.number },
+      about: { kind: "change", appId: link.appId, number: link.number },
       failedCheck,
     });
   // Leaves the request to fix main's preview in its Mate's composer: main is no Draft to aim at.
@@ -488,7 +498,20 @@ function useChangeCardFacts(
     orgId === null ? null : { orgId, appId: link.appId, repo: change.repository },
     NOT_TIMED,
   );
+  const appProduction = useProjection(
+    projectProduction,
+    orgId === null ? null : { orgId, appId: link.appId },
+    UNTOLD_PRODUCTION,
+  );
   const mainFailed = useProjection(mainPreviewFailed, mateProjectId ?? null, MAIN_BUILT);
+  const buildingKey = useMemo(
+    () =>
+      orgId === null || mateProjectId === undefined
+        ? null
+        : { orgId, appId: link.appId, mateProjectId },
+    [link.appId, mateProjectId, orgId],
+  );
+  const mainBuilding = useProjection(mainPreviewBuilding, buildingKey, NOT_WAITING);
   const sitesKey = useMemo(
     () =>
       orgId === null || mateProjectId === undefined
@@ -508,12 +531,24 @@ function useChangeCardFacts(
       number: link.number,
       app,
       production,
+      ...(appProduction === undefined ? {} : { appProduction }),
       ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
       ...(mainFailed === undefined ? {} : { mainFailed }),
+      ...(mainBuilding ? { mainBuilding: true as const } : {}),
       ...(sites === undefined ? {} : { sites }),
       ...(productionSites === undefined ? {} : { productionSites }),
     }),
-    [app, checkUsualMs, link.number, mainFailed, production, productionSites, sites],
+    [
+      app,
+      appProduction,
+      checkUsualMs,
+      link.number,
+      mainBuilding,
+      mainFailed,
+      production,
+      productionSites,
+      sites,
+    ],
   );
 }
 

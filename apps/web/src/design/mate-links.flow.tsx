@@ -8,6 +8,8 @@ import {
   MateNextReleaseBarLine,
   MateNextReleaseBody,
   MateNextReleaseList,
+  NextReleaseLabel,
+  NextReleaseStandingWords,
   showsNextRelease,
   useNextReleaseLinks,
 } from "~/components/zerops/place/NextReleaseLinks";
@@ -36,8 +38,8 @@ function Surface({ title, children }: { readonly title: string; readonly childre
 
 /**
  * A Mate's one link, the next release, where each surface shows it, from one answer
- * (`nextReleaseLinksOf`): its card's Sites on the project page, its page's Addresses, its card in
- * the app bar.
+ * (`nextReleaseLinksOf`): its card's Sites and the Next release row on the project page, its page's
+ * Addresses, its card in the app bar.
  */
 function MateLinks({ atWork }: MateLinksProps) {
   const links = useNextReleaseLinks(groupId, mateProjectId);
@@ -58,6 +60,11 @@ function MateLinks({ atWork }: MateLinksProps) {
         <Card size="sm">
           <MateNextReleaseBody groupId={groupId} links={links} />
         </Card>
+        {/* The project page's Next release row: what it holds, counted. */}
+        <span className="flex min-w-0 items-center gap-2" data-mate-links-row="">
+          <NextReleaseLabel groupId={groupId} inLine />
+          <NextReleaseStandingWords counted inLine standing={links.standing} />
+        </span>
       </Surface>
       <Surface title="Its page">
         <Section title="Addresses">

@@ -23,6 +23,7 @@ import {
   type FlowRelease,
   deployedVersion,
   flowVerbKey,
+  frontDoorOf,
   holdReleaseFacts,
   movedCommits,
   movedCount,
@@ -35,6 +36,7 @@ import {
   releaseStep,
   releaseVersionField,
   releaseVersionSuggestions,
+  offersMoreThan,
   reviewAge,
   rollbackFromHistories,
   rollbackOnItsWay,
@@ -169,7 +171,7 @@ export function changeParts(
  * parts from the change's own record.
  */
 export function releaseOfferRows(
-  work: ReturnType<typeof useAppWork>,
+  work: Pick<ReturnType<typeof useAppWork>, "answer" | "rows">,
   changes?:
     | ReadonlyArray<{
         readonly number: number;
@@ -557,7 +559,7 @@ export function useReleaseSheetData({
 }: ReleaseSheetDataProps) {
   const verbs = useFlowVerbs();
   const work = useAppWork(flow.groupId);
-  const { offered, failed } = useProjectRelease(flow.groupId);
+  const { offered } = useProjectRelease(flow.groupId);
   const { viewer, nameOf, personOf, readerAt } = useReleaseSheetReader();
   const [askRefused, setAskRefused] = useState<string>();
   const { ask } = flow.release;
@@ -607,17 +609,10 @@ export function useReleaseSheetData({
     repositories: flow.release.repositories ?? new Map(),
     tags: versionTags,
   });
-  // Opened on a release HQ made (Live's door), it follows that release. Otherwise, when releases
-  // first become known, "See why" follows the release HQ says ended without landing
-  // (`project.release` `failed`), the one the Next Release bar says failed.
+  // Opened on a release HQ made (its own door: Live, a failed release's See why), it follows that
+  // release. Opened with no tag, it is the review of what goes out now, whatever failed before.
   // "Review a new release" returns to the offer.
-  const [reopened, setReopened] = useState<string | null | undefined>(opened);
-  if (reopened === undefined && flow.releasesRead === "answered")
-    setReopened(
-      flow.release.git !== undefined || flow.release.inFlight !== undefined || made !== undefined
-        ? null
-        : failed,
-    );
+  const [reopened, setReopened] = useState<string | null>(opened ?? null);
   const stoppedBefore = reopened === null ? undefined : reopened;
   const follows = releaseFollows({
     made: made ?? stoppedBefore,
@@ -638,7 +633,7 @@ export function useReleaseSheetData({
   // Production's Zerops project, where it is one: a Git destination has no addresses here.
   const productionProject =
     production?.target.kind === "zerops" ? production.target.projectId : undefined;
-  const productionAddresses = usePlaceAddresses(productionProject).open;
+  const productionFrontDoor = frontDoorOf(usePlaceAddresses(productionProject).addresses);
   // Its Where row follows HQ's deploys of it: released is said with them, never before.
   const followed = useDeployAnswerFollowing(useReviewDeploys(press)).answer;
   const {
@@ -740,7 +735,8 @@ export function useReleaseSheetData({
   );
 
   // A branch production releases only what HQ just found ready on its remote branch: the review
-  // asks HQ to check it on opening and whenever what goes out changes, until it is pressed.
+  // asks HQ to check it on opening and whenever what goes out changes, until it is pressed, and
+  // again once HQ refuses the press: what goes out may have moved since it was checked.
   const preflight = useGitTargetOperations(flow.groupId).actions?.preflight;
   const preflightRef = useRef(preflight);
   preflightRef.current = preflight;
@@ -749,7 +745,8 @@ export function useReleaseSheetData({
     flow.release.git === undefined
       ? undefined
       : flow.release.entries.map(({ service, commit }) => `${service}@${commit}`).join(" ");
-  const checking = press.kind === "idle" ? checked : undefined;
+  // A press is on its way between them, so a refused one checks anew.
+  const checking = press.kind === "idle" || press.kind === "refused" ? checked : undefined;
   const canCheck = preflight !== undefined;
   useEffect(() => {
     if (checking === undefined || !canCheck) return;
@@ -776,14 +773,14 @@ export function useReleaseSheetData({
   // HQ reads no plan for someone it does not offer the release: that is a refusal, never a wait.
   const planWaiting = reviewing && plan.required && (plan.view.kind === "pending" || unanswered);
   // The wait is the review's to end: nothing is asked for a version it cannot review under.
-  const planWait = useReleasePlanWait(planWaiting && plan.asked);
-  const planPending = planWaiting && planWait.stage !== "expired";
+  const planWait = useReleasePlanWait(planWaiting && plan.asked, plan.waitKey);
+  const planPending = planWaiting && planWait !== "expired";
   const planFailure =
     !reviewing || !plan.required
       ? undefined
       : plan.view.kind === "failed" && !unanswered
         ? plan.view.reason
-        : planWaiting && planWait.stage === "expired"
+        : planWaiting && planWait === "expired"
           ? NO_ANSWER_IN_TIME
           : undefined;
   const [heldPlan, setHeldPlan] = useState<ReleaseSheetServicePlan>();
@@ -908,7 +905,12 @@ export function useReleaseSheetData({
       });
     } else {
       setSubmittedRows(undefined);
-      setPress({ kind: "refused", reason: answer.reason, problems: answer.problems });
+      setPress({
+        kind: "refused",
+        reason: answer.reason,
+        problems: answer.problems,
+        code: answer.code,
+      });
     }
     // The tag it made is the one the review follows from here.
     setMade(answer.ok ? (answer.tag ?? chosen.tag) : undefined);
@@ -984,15 +986,12 @@ export function useReleaseSheetData({
     values,
     servicePlan: shownPlan,
     servicePlanPending: planPending,
-    servicePlanWait: planWait.stage === "expired" ? undefined : planWait.stage,
+    servicePlanWait: planWait === "expired" ? undefined : planWait,
     problems: flow.release.problems,
     servicePlanFailure: planFailure,
     servicePlanProblems:
       reviewing && plan.required && plan.view.kind === "failed" ? plan.view.problems : undefined,
-    onRetryServicePlan: () => {
-      planWait.restart();
-      plan.again();
-    },
+    onRetryServicePlan: plan.again,
     progress,
     steps: rolloutStepsOf(production?.release, follows.tag),
     started: releaseStarted({ tagged: follows.tagged, pressedAt, viewer, personOf }),
@@ -1004,6 +1003,16 @@ export function useReleaseSheetData({
         : { projectId: productionProject, target };
     },
     expected: releaseAnswer?.carries?.length,
+    // The release offered next, as the Merged gate names it; a stopped sheet's press reviews it.
+    next:
+      offered && suggestion != null
+        ? {
+            tag: suggestion,
+            more:
+              follows.tagged !== undefined &&
+              offersMoreThan(follows.tagged.entries, flow.release.entries),
+          }
+        : undefined,
     onReviewNew: () => {
       setPress({ kind: "idle" });
       setPressedAt(undefined);
@@ -1037,7 +1046,7 @@ export function useReleaseSheetData({
         services: production === undefined ? NO_SERVICES : production.services,
         releasing: outcome.kind === "releasing",
       }),
-      addresses: productionAddresses,
+      ...(productionFrontDoor === undefined ? {} : { frontDoor: productionFrontDoor }),
     },
     permission: flow.release.permission,
     hasStage: stage !== undefined && stageRead(stage),

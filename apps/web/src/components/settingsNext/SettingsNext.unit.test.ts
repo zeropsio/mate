@@ -43,10 +43,10 @@ function pill(page: HTMLElement) {
 
 // witness: apps/web/src/components/settingsNext/SettingsNext.tsx | page="project" → page="place"
 it("SNP3: The project page stands the project's pill over its page, the project lit and the project's current Mate in it.", async () => {
-  for (const state of ["overview-wizzard", "mates-wizzard", "code-wizzard"]) {
+  for (const state of ["overview-kettle", "mates-kettle", "code-kettle"]) {
     expect(await drawn(state, pill)).toEqual({
       mate: expect.stringContaining("Amos"),
-      here: expect.stringContaining("Wizzard"),
+      here: expect.stringContaining("Kettle"),
     });
   }
 });
@@ -75,14 +75,14 @@ it("SNP5: The project page is a signpost with no title row: no title, no Board p
       ),
     };
   };
-  expect(await drawn("overview-wizzard", head)).toEqual({
+  expect(await drawn("overview-kettle", head)).toEqual({
     titles: [],
     trails: 0,
     boardLinks: 0,
     tabRows: 0,
     back: [],
   });
-  expect((await drawn("code-wizzard", head)).back).toEqual([
+  expect((await drawn("code-kettle", head)).back).toEqual([
     expect.stringMatching(/^\/group\/[^/]+\/settings$/),
   ]);
 });
@@ -123,14 +123,14 @@ it("SNP6: A Mate's page stands under the project's pill with its way back to the
 function general(page: HTMLElement) {
   const body = page.querySelector<HTMLElement>("[data-settings-general]");
   return {
-    named: body?.textContent?.includes("Wizzard") ?? false,
+    named: body?.textContent?.includes("Kettle") ?? false,
     presses: [...(body?.querySelectorAll("button, a") ?? [])].map((press) => press.textContent),
   };
 }
 
 // witness: apps/web/src/components/settingsNext/GeneralSection.tsx | actions.includes("rename") ? ( → !actions.includes("rename") ? (
 it("SNP7: The overview ends with the project's name, its Rename… press and Delete project….", async () => {
-  const drawnGeneral = await drawn("overview-wizzard", general);
+  const drawnGeneral = await drawn("overview-kettle", general);
   expect(drawnGeneral).toEqual({
     named: true,
     presses: ["Rename…", "Delete project…"],
@@ -139,10 +139,10 @@ it("SNP7: The overview ends with the project's name, its Rename… press and Del
 
 // witness: apps/web/src/components/settingsNext/GeneralSection.tsx | to="/projects/$projectKey/delete" → to="/projects/$projectKey"
 it("SNP8: The overview's Delete project… opens the project's delete page.", async () => {
-  const href = await drawn("overview-wizzard", (page) =>
+  const href = await drawn("overview-kettle", (page) =>
     [...page.querySelectorAll("[data-settings-general] a")]
       .find((press) => press.textContent === "Delete project…")
       ?.getAttribute("href"),
   );
-  expect(href).toBe("/projects/wizzard/delete");
+  expect(href).toBe("/projects/kettle/delete");
 });

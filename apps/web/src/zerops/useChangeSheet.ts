@@ -75,7 +75,7 @@ export const UNREAD_CHANGE_SHEET: ChangeSheetSources = {
   delivery: undefined,
   nextRelease: undefined,
   releasesEnded: [],
-  atWork: false,
+  atWork: null,
   mainFailed: undefined,
   sites: undefined,
   productionSites: undefined,
@@ -320,6 +320,7 @@ export function useChangeSheetSide({
           ? undefined
           : {
               kind: "change",
+              appId: subject.appId,
               number: subject.number,
               ...(shown.head === null ? {} : { head: shown.head }),
             },

@@ -77,17 +77,22 @@ export function menuStandingItem(input: {
   };
 }
 
-/** What waits for production, as the menu's release mark tells it. */
+/** What waits for production, as the menu's release mark tells it (`releaseWaits`). */
 export interface ReleaseWaiting {
-  /** How many changes the release carries (HQ's `release.carries`). */
+  /** How many changes the release carries (HQ's `summary.changeCount`). */
   readonly count: number;
+  /** It waits for the project's first production, which Put it live makes. */
+  readonly first?: true;
 }
 
-/** The release mark's words: what waits for production. */
+/** The release mark's words: what waits for production, or for the first. */
 export function releaseTagTip(release: ReleaseWaiting): string {
   const { count } = release;
-  if (count <= 0) return "Ready for production";
-  return `${oneOrMany(count, "1 change waits", `${String(count)} changes wait`)} for production`;
+  // Before a first production a release may carry changes outside production's setup, uncounted.
+  if (count <= 0)
+    return release.first === true ? "Ready for the first production" : "Ready for production";
+  const waits = oneOrMany(count, "1 change waits", `${String(count)} changes wait`);
+  return release.first === true ? `${waits} for the first production` : `${waits} for production`;
 }
 
 type RowButton = "Review" | "View";

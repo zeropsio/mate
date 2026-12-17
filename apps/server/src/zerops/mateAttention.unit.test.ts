@@ -71,7 +71,7 @@ it("RH10: Attention counts working, questions and results from engine rows, and 
       chat(
         "paused",
         { latestTurn: turn("t-paused", "interrupted", minute(7)) },
-        { kind: "paused", resetsAt: null },
+        { kind: "paused" },
       ),
       chat("idle", { latestTurn: turn("t-idle", "completed", minute(8)) }),
       chat(

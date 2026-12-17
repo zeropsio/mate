@@ -14,7 +14,7 @@ import type { ProcessMate } from "../../../../zerops/work/processSteps.ts";
 import type { WorkNextRelease } from "../../../../zerops/work/workCard.ts";
 import { draftMarkOf } from "../draftMark.ts";
 import type { DraftMark, WorkReading } from "../index.ts";
-import { setupChangeOf, workChangesOf } from "../workReading.ts";
+import { setupChangeOf, workChangesOf, workUnreadOf } from "../workReading.ts";
 
 /** What HQ says of a Mate's changes in a state: its navigation rows, its detail and its releases. */
 export interface HandedWork {
@@ -39,6 +39,7 @@ export function handedReading(work: HandedWork): WorkReading {
       nextRelease: { release: work.release },
       releasesEnded: () => work.releasesEnded ?? [],
     }),
+    unread: workUnreadOf(listed, { rows: work.rows, ended: work.ended }),
     setup: setupChangeOf(work.rows),
     placement: work.placement ?? {},
     mate: work.mate,

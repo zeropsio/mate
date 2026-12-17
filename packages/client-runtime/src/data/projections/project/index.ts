@@ -20,6 +20,7 @@ import { projectPlacesOf } from "./places.ts";
 import { listOfProjects, type ProjectListRead } from "./projectList.ts";
 import { offersOfProject, type ProjectOffersRead } from "./projectOffers.ts";
 import { setupOfProject } from "./projectSetup.ts";
+import { productionOfProject } from "./projectProduction.ts";
 import { pressProgress, type PressProgress } from "./pressProgress.ts";
 import { repositoryLinesOf, type RepositoryLinesRead } from "./repositoryLines.ts";
 import { intakeDownOfProject } from "./projectIntakeDown.ts";
@@ -27,15 +28,24 @@ import { discordDownOfProject } from "./projectDiscordDown.ts";
 import { sitesOfApplication, type ProjectSitesRead } from "./projectSites.ts";
 import { applicationFlow, type ApplicationFlowKey } from "../applicationFlow.ts";
 import type { MergedGateState } from "../../../zerops/work/mergedGate.ts";
+import type { AppProduction } from "../../../zerops/phaseWords.ts";
 import { gateOfMerged } from "./mergedGate.ts";
 import {
   releaseOfProject,
   failedReleases,
   offeredReleases,
+  waitingReleases,
   type ProjectReleaseRead,
+  type ReleaseWaits,
 } from "./projectRelease.ts";
 
-export type { ProjectListRead, ProjectOffersRead, ProjectReleaseRead, ProjectSitesRead };
+export type {
+  ProjectListRead,
+  ProjectOffersRead,
+  ProjectReleaseRead,
+  ProjectSitesRead,
+  ReleaseWaits,
+};
 export type {
   ProjectAccessFacts,
   ProjectAccessPresses,
@@ -65,6 +75,12 @@ export const projectOffers: Projection<HqAppKey, ProjectOffersRead> = offersOfPr
 export const projectRelease: Projection<HqAppKey, ProjectReleaseRead> = releaseOfProject;
 /** The application's Merged gate: its one state on the way to Production (`mergedGateOf`). */
 export const mergedGate: Projection<HqAppKey, MergedGateState> = gateOfMerged;
+/**
+ * The application's Production as its environments say it, which says where a merged setup change
+ * goes (`appProductionOf`); unknown until they are told.
+ */
+export const projectProduction: Projection<HqAppKey, AppProduction | undefined> =
+  productionOfProject;
 /** The application's Stage, Production or deploy key setup HQ runs, or none (`project.setup`). */
 /** A repository press's stage (`repositoryPress`). */
 export type RepositoryPressRead = PressProgress;
@@ -90,6 +106,11 @@ export const releaseOffers: Projection<
   string,
   ReadonlyArray<readonly [string, number]>
 > = offeredReleases;
+/** Each application whose release waits, its first production's included, with what waits. */
+export const releaseWaits: Projection<
+  string,
+  ReadonlyArray<readonly [string, ReleaseWaits]>
+> = waitingReleases;
 /** Each application whose last release to Production ended without landing, by that release's tag. */
 export const releaseFailures: Projection<
   string,

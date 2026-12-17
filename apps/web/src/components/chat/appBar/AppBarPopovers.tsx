@@ -29,6 +29,7 @@ import {
   mateBarLineUp,
   type MateBarRelease,
   type MateBarCrew,
+  type ProjectSheet,
   type MateBarRow,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import { WORK_CARD_WORDS, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -227,8 +228,9 @@ export function CardHead({
 /**
  * Production's line under the project's name: the version it runs, then what goes out next — the
  * Release press, hugging its words, while the Merged gate offers one, or the release that failed,
- * a quiet red press; each opens that release's sheet. With nothing to release the version stands
- * alone; with nothing running, what goes out stands alone.
+ * a quiet red press that opens that release's own sheet, then the release that waits for the
+ * reader's review now, which opens its review. With nothing to release the version stands alone;
+ * with nothing running, what goes out stands alone.
  */
 export function ProductionLine({
   version,
@@ -237,10 +239,11 @@ export function ProductionLine({
 }: {
   readonly version: string | null;
   readonly release: MateBarRelease;
-  readonly onRelease: ((from: HTMLElement) => void) | undefined;
+  readonly onRelease: ((sheet: ProjectSheet, from: HTMLElement) => void) | undefined;
 }) {
   const { pill } = release;
   const failed = pill?.tone === "danger";
+  const next = release.failed?.next ?? null;
   return (
     <div className="flex min-h-8 min-w-0 items-center gap-1.5 ps-2.5">
       {version === null ? null : pill === null ? (
@@ -251,7 +254,14 @@ export function ProductionLine({
       {pill === null ? null : (
         <PopoverClose
           aria-description={release.said ?? undefined}
-          onClick={(event) => onRelease?.(event.currentTarget)}
+          onClick={(event) =>
+            onRelease?.(
+              release.failed === undefined
+                ? { kind: "release" }
+                : { kind: "release", tag: release.failed.tag },
+              event.currentTarget,
+            )
+          }
           render={
             <Button
               className={cn("min-w-0", failed && "-ms-1")}
@@ -261,6 +271,15 @@ export function ProductionLine({
         >
           {failed ? <TriangleAlertIcon aria-hidden="true" /> : <RocketIcon aria-hidden="true" />}
           <span className="min-w-0 truncate">{pill.word}</span>
+        </PopoverClose>
+      )}
+      {next === null ? null : (
+        <PopoverClose
+          onClick={(event) => onRelease?.({ kind: "release" }, event.currentTarget)}
+          render={<Button className="min-w-0" variant="secondary" />}
+        >
+          <RocketIcon aria-hidden="true" />
+          <span className="min-w-0 truncate">{MATE_BAR_WORDS.reviewNext(next)}</span>
         </PopoverClose>
       )}
     </div>

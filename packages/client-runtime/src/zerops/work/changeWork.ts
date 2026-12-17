@@ -10,12 +10,14 @@ import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 
 import { changeUsesGithub, type PressContext } from "../applicationLadder.ts";
 import { baseNote } from "../baseNote.ts";
+import { isRecipeChange } from "../projectFlow.ts";
 import type { StandingReader } from "../standingReader.ts";
 import { standingFacts } from "../standingTable.ts";
 import type {
   ProcessCrew,
   ProcessHold,
   ProcessMate,
+  ProcessMateWait,
   ProcessNamedDraft,
   WorkProcess,
 } from "./processSteps.ts";
@@ -31,6 +33,7 @@ import {
   type WorkNextRelease,
 } from "./workCard.ts";
 import { workRevisionInProgress } from "./changeReviewOffers.ts";
+import type { DraftWork } from "./turnSubject.ts";
 import { previewFailedRepo, previewFailureReason, type WorkStep } from "./workStep.ts";
 
 /** HQ's record of a change, as far as its moment reads it: its navigation row or its detail. */
@@ -83,8 +86,11 @@ export interface ChangeWorkLocal {
   readonly mergeSays?: string | undefined;
   /** This tab pressed its Merge. */
   readonly merging?: boolean | undefined;
-  /** Its Mate is at work on it (`draftAtWork`), though it has pushed nothing HQ knows of yet. */
-  readonly atWork?: boolean | undefined;
+  /**
+   * Its Mate is at work on it (`draftAtWork`), though it has pushed nothing HQ knows of yet: known to
+   * be changing it, or only its copy's conversation goes on.
+   */
+  readonly atWork?: DraftWork | null | undefined;
 }
 
 /** A change's moment and what holds it short of its merge (`workHold`). */
@@ -96,22 +102,28 @@ export interface ChangeWorkMoment {
 
 /**
  * Whether its Mate is at work on a change, the one answer its card and Needs you read: its Mate's
- * turn works on it (`draftAtWork`), before any push, so nobody accepts what is still being worked
- * on. Where HQ asks nobody for its next step, also HQ's word: its Mate pushes to its Draft, a
- * watcher sees it at work that is not ready yet, or its standing says a failed check is being
- * revised. Where HQ asks someone (a failed check's fix, say), that ask stands until a turn of its
- * Mate takes it up: a standing left over from the notice its Mate took and set aside is no work.
+ * turn is known to work on it (`draftAtWork`'s `changing`, or its `resumesAt`: a rework paused for
+ * a usage limit, which resumes on it), before any push, so nobody accepts what is still being
+ * worked on, nor presses an ask the paused rework would be replaced by at its reset. Where HQ asks
+ * someone (a failed check's fix, bringing main in), that ask stands until a turn of its Mate takes
+ * it up: a standing left over from the notice its Mate took and set aside is no work, and neither
+ * is a conversation that only holds its copy (`waits`), which claims no change. Where HQ asks
+ * nobody for its next step, also HQ's word: its Mate pushes to its Draft, a watcher sees it at
+ * work that is not ready yet, or its standing says a failed check is being revised; else its
+ * copy's conversation goes on (`waits`).
  */
 export function changeBeingChanged(input: {
-  readonly atWork: boolean;
+  readonly atWork: DraftWork | null | undefined;
   readonly cell: WorkStep["cell"];
   readonly readyDraft: boolean;
   readonly hold: ProcessHold | undefined;
   readonly revising: boolean;
 }): boolean {
-  if (input.atWork) return true;
+  const known = input.atWork !== null && input.atWork !== undefined && input.atWork !== "waits";
+  if (known) return true;
   if (input.hold?.press !== undefined) return false;
   return (
+    input.atWork === "waits" ||
     input.cell === "D1" ||
     input.cell === "D10" ||
     input.cell === "D11" ||
@@ -139,13 +151,26 @@ export function changeWorkProcess(
       standingFacts({ standing: change.standing, may: change.may, asks: change.asks })?.notice ===
       "taken",
   });
-  const changing = changeBeingChanged({
-    atWork: local.atWork === true,
+  const being = {
     cell: step.cell,
     readyDraft: step.readyDraft === true,
     hold: asked,
     revising: workRevisionInProgress(change.standing),
-  });
+  };
+  const changing = changeBeingChanged({ ...being, atWork: local.atWork });
+  // A setup change waiting for the setup it builds on: the change HQ names as bringing it.
+  const setupWaits = change.standing?.change;
+  // Held only by its copy's conversation going on, or by its rework's usage limit: nothing else
+  // says its Mate is changing it now.
+  const atWork = local.atWork;
+  const mateWait: ProcessMateWait | undefined =
+    atWork === undefined || atWork === null || atWork === "changing" || !changing
+      ? undefined
+      : changeBeingChanged({ ...being, atWork: null })
+        ? undefined
+        : atWork === "waits"
+          ? { on: "work" }
+          : { on: "resume", at: atWork.resumesAt };
   // A turn of its Mate at work on it takes up what HQ asked: the ask's press waits until it stops.
   // A failed check says so itself (`failedModel`).
   const hold =
@@ -199,8 +224,15 @@ export function changeWorkProcess(
     mayStop: presses.includes("stop"),
     mayMerge: presses.includes("merge"),
     changing,
+    mateWait,
     ...(includes === undefined ? {} : { includes: includes.numbers.map(named) }),
     ...(waitsOn === undefined ? {} : { waitsOn: named(waitsOn) }),
+    setup: isRecipeChange({ repos: change.repos ?? [] }),
+    ...(setupWaits?.kind === "merge-waits" &&
+    setupWaits.reason === "setup" &&
+    setupWaits.with != null
+      ? { setupWith: setupWaits.with }
+      : {}),
   };
   return {
     process: workMoment({ mate: reader.mate, owner: people.owner, crew: local.crew }, facts),

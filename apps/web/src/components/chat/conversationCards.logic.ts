@@ -6,35 +6,20 @@ import type { CrewRun } from "@t3tools/contracts";
 
 import { vaultAskAnchor, vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import type { OutcomeModel } from "./conversation.logic";
+import type { DrawnWork } from "./drawnWork";
 import { holdsItem, type MessagesTimelineRow } from "./MessagesTimeline.logic";
 
+/** A run's work cards its answer or result row draws, as anchors. */
+function carded(outcome: OutcomeModel, drawn: DrawnWork | undefined): ReadonlyArray<string> {
+  return drawn === undefined ? [] : drawn(outcome).cards.map(changeAnchor);
+}
+
 /**
- * Under One draft, the Drafts whose settled reply's head decides (`decidingHeads`), by the run's
- * outcome: the record row whose line draws that head holds each, and the answer drops its card.
- * Absent on a Step by step Mate, or while HQ is unread: every Draft stands on its card.
+ * A change's work card, as its turn's answer or result row holds it (`OutcomeModel.cards`): by its
+ * application and its number, so one application's #5 never stands for another's.
  */
-export type DraftHeads = (outcome: OutcomeModel) => ReadonlyArray<number>;
-
-/** A run's cards that its head does not hold: the ones its answer or result row still draws. */
-function carded(outcome: OutcomeModel, heads: DraftHeads | undefined): ReadonlyArray<string> {
-  const headed = heads === undefined ? [] : heads(outcome);
-  return (outcome.cards ?? [])
-    .filter((change) => !headed.includes(change.number))
-    .map((change) => changeAnchor(change.number));
-}
-
-const CHANGE_ANCHOR = "change:";
-
-/** A change's work card, as its turn's answer or result row holds it (`OutcomeModel.cards`). */
-export function changeAnchor(number: number): string {
-  return `${CHANGE_ANCHOR}#${String(number)}`;
-}
-
-/** The change a work card's anchor names (`changeAnchor`); `null` for any other card's. */
-export function changeOfAnchor(anchor: string): { readonly number: number } | null {
-  if (!anchor.startsWith(`${CHANGE_ANCHOR}#`)) return null;
-  const number = Number(anchor.slice(CHANGE_ANCHOR.length + 1));
-  return Number.isInteger(number) ? { number } : null;
+export function changeAnchor(change: { readonly appId: string; readonly number: number }): string {
+  return `change:${change.appId}#${String(change.number)}`;
 }
 
 /** A task's card in the conversation: its chapter, or the board ask that heads it here. */
@@ -88,14 +73,11 @@ export function crewTaskCardOf(
 }
 
 /** The cards a row draws that may wait on the person, as anchors, in their order inside it. */
-export function rowCardAnchors(
-  row: MessagesTimelineRow,
-  heads?: DraftHeads,
-): ReadonlyArray<string> {
+export function rowCardAnchors(row: MessagesTimelineRow, drawn?: DrawnWork): ReadonlyArray<string> {
   switch (row.kind) {
     case "card":
       // A run's card: the cards its parts draw.
-      return row.parts.flatMap((part) => rowCardAnchors(part, heads));
+      return row.parts.flatMap((part) => rowCardAnchors(part, drawn));
     case "vault-request":
     case "operation":
     case "proposal": {
@@ -113,16 +95,16 @@ export function rowCardAnchors(
         ...(row.taskCard === true && row.chapterTask !== undefined
           ? [taskCardId(row.chapterTask.taskId)]
           : []),
-        ...(row.report === undefined ? [] : carded(row.report, heads)),
+        ...(row.report === undefined ? [] : carded(row.report, drawn)),
       ];
     case "outcome":
       // A run that said nothing: its result row draws them.
-      return carded(row.outcome, heads);
+      return carded(row.outcome, drawn);
     case "record":
       // Its settled line draws the reply's head (`NowLine`): the Drafts that head decides.
-      return heads === undefined || row.outcome === null || row.status === null || row.live
+      return drawn === undefined || row.outcome === null || row.status === null || row.live
         ? []
-        : heads(row.outcome).map(changeAnchor);
+        : drawn(row.outcome).heads.map(changeAnchor);
     case "start-request":
       return [row.ask.requestId];
     case "task-ask":

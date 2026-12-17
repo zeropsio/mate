@@ -45,8 +45,7 @@ import { SectionHeader } from "../ui/section";
 import { WaitsOnYou } from "../ui/stops";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { changeCardId, showAskInConversation } from "../ask/askReveal";
-import { changeAnchor } from "../chat/conversationCards.logic";
+import { pressDraft } from "../chat/pressDraft";
 import { githubHoldLocation } from "./gitMirror.logic";
 import { BOARD_ROW } from "./projectAutomation/BoardList";
 import { RailTip } from "./SidebarRailTip";
@@ -256,7 +255,8 @@ function WaitingList({
     onClose();
     switch (item.kind) {
       case "release":
-        openReview({ kind: "release", groupId: item.release.groupId });
+        // The release that failed, by its tag: its own sheet says why, and its press goes on.
+        openReview({ kind: "release", groupId: item.release.groupId, tag: item.release.tag });
         return;
       case "rollback":
         openReview({ kind: "rollback", groupId: item.rollback.groupId, tag: item.rollback.tag });
@@ -281,18 +281,18 @@ function WaitingList({
         verbs.onOpenBoard(item.board.appId, item.board.taskId);
         return;
       case "change": {
-        // Its work card in the conversation that opens, rung; where no turn read holds it, its sheet.
+        // The conversation that opens goes where every press on a Draft goes (`pressDraft`).
         const change = item.mate.change;
         if (change === undefined) return verbs.onOpenMate(item.mate.projectId);
         const { groupId, number } = change;
-        verbs.onOpenMate(item.mate.projectId, (conversation) => {
-          showAskInConversation({
-            askId: changeCardId(change),
-            holds: (row, anchorsOf) => anchorsOf(row).includes(changeAnchor(number)),
+        verbs.onOpenMate(item.mate.projectId, (conversation) =>
+          pressDraft({
+            appId: groupId,
+            number,
+            openReview,
             conversation: scopedThreadKey(conversation),
-            elsewhere: () => openReview({ kind: "change", groupId, number }),
-          });
-        });
+          }),
+        );
         return;
       }
       default:

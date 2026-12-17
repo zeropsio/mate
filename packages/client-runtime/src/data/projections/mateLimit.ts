@@ -110,10 +110,8 @@ export function projectMateLimit(source: MateLimitSource | null, nowMs: number):
   const row = source.engineRow;
   if (row !== undefined) {
     if (row.state.kind !== "paused") return NO_MATE_LIMIT;
-    const resetsAt =
-      row.state.resetsAt === null
-        ? null
-        : DateTime.formatIso(DateTime.makeUnsafe(row.state.resetsAt));
+    const reset = row.pause?.resetsAt ?? null;
+    const resetsAt = reset === null ? null : DateTime.formatIso(DateTime.makeUnsafe(reset));
     return {
       kind: resetsAt !== null && Date.parse(resetsAt) <= nowMs ? "expired" : "limited",
       turnId: row.latestRun?.id ?? source.latestTurn?.turnId ?? null,

@@ -23,7 +23,7 @@ export const githubRatchetRevision = (event: typeof GitHubEvent.Type, base: stri
 
 /**
  * The ledgers a commit lets grow: each `Ratchet-grows: <ledger> - <reason>` trailer value names one
- * ledger path and why (only for a revert Karel decided, AGENTS.md). A value without a reason allows
+ * ledger path and why (only for a revert a maintainer decided). A value without a reason allows
  * nothing.
  */
 export const ratchetGrowsOf = (trailerValues: ReadonlyArray<string>): ReadonlyArray<string> =>

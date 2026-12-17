@@ -119,7 +119,7 @@ const PLACES: ReadonlyArray<{ readonly label: string; readonly line: PlaceLineDa
         title: "Show notes by tag",
         at: new Date(2026, 11, 1, 14, 2).toISOString(),
         versionKey: "a41c9e2",
-        addresses: [{ service: "app", url: "https://teashop-stage-2ff9.prg1.zerops.app" }],
+        addresses: [{ service: "app", url: "https://teashop-stage-3ea6.prg1.zerops.app" }],
       }),
     }),
   },

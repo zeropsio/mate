@@ -19,7 +19,7 @@ import {
 } from "./engine.ts";
 import { EngineAnswer, EngineConversationFrame } from "./engineWire.ts";
 import { ReviewDiffFileContentsInput, ReviewDiffPreviewInput } from "./review.ts";
-import { MateMessage, mateMessageItemOf } from "./mateMessage.ts";
+import { MateMessage, mateMessageItemOf, mateMessageNoticeHeading } from "./mateMessage.ts";
 import { ServerSettings } from "./settings.ts";
 import {
   CrewCommandInput,
@@ -98,6 +98,36 @@ it("CT9: A check notice keeps the failing checks HQ lists, in HQ's order, into t
   const item = mateMessageItemOf(message);
   expect(item.kind === "notice" && "failed" in item.about ? item.about.checks : undefined).toEqual(
     checks,
+  );
+});
+
+// witness: packages/contracts/src/mateMessage.ts | Schema.Union([CheckNotice, MateConflictNotice, MateRefusalNotice]) → Schema.Union([CheckNotice, MateConflictNotice])
+it("CT-REFUSAL: A notice of Core's refusal to merge a setup change decodes with the change and the refusal HQ names, and is headed as HQ not merging that change; breaks: the Mate server never takes the notice that asks it to repair its setup change, so the change stays open with nobody asked", () => {
+  const message = decoded(
+    decodeMessage({
+      id: "message-2",
+      chainId: "message-2",
+      hop: 1,
+      kind: "notice",
+      about: {
+        appId: "app-a",
+        repo: "group",
+        number: 13,
+        branch: "production-keeps-secrets",
+        head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        refused: "files_past_bound",
+      },
+      words:
+        "HQ did not land change #13 in repository group at aaaaaaa: it names more files than HQ reads.",
+      sentAt: "2026-12-16T00:00:00.000Z",
+    }),
+  );
+  const item = mateMessageItemOf(message);
+  expect(item.kind === "notice" && "refused" in item.about ? item.about.refused : undefined).toBe(
+    "files_past_bound",
+  );
+  expect(item.kind === "notice" ? mateMessageNoticeHeading(item.about) : undefined).toBe(
+    "HQ couldn’t merge #13",
   );
 });
 

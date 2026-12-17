@@ -30,6 +30,9 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
   const attachments = command.attachments ?? [];
   if (command.text.trim() === "" && attachments.length === 0) throw new Rejected("empty-message");
   refuseOverWork(b);
+  // A press that goes on with the run that broke off joins it: it works on what that run did.
+  const continues =
+    command.continues === undefined ? undefined : continuable(b.state, command.continues);
   // The agent hears the context with the words; the person's item keeps only what they typed.
   const told =
     command.told ??
@@ -59,7 +62,7 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
   const item = deriveItemId(deriveRunId(b.state.conversationId, ordinal), 1);
   const run = queueRun(b, {
     trigger: () => ({ kind: "person", itemId: item }),
-    joins: null,
+    joins: continues?.id ?? null,
     principal: b.envelope.principal,
     maintenance: command.maintenance === true,
     text: told,
@@ -112,6 +115,32 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
     b.emit({ _tag: "UsagePauseLifted", reason: "the person wrote again" });
   }
   admitNext(b);
+};
+
+/**
+ * The run a person's press goes on with (`Send.continues`): one that broke off (failed, crashed, or
+ * cut by a restart) while no run but the engine's own housekeeping came after it. A press too late
+ * is refused, never sent as a message of its own: `run-continued` when a run already goes on with
+ * it (the press made twice, Continue after the restart's own continuation), else
+ * `nothing-to-continue`. Whoever presses acts as themselves: the run it starts is theirs, and
+ * joining carries only what the broken-off run worked on.
+ */
+const continuable = (state: ConversationState, id: RunId): RunRecord => {
+  const run = state.runs[id];
+  const end = run?.end;
+  if (run === undefined || run.state !== "ended" || end == null) {
+    throw new Rejected("nothing-to-continue");
+  }
+  const after = Object.values(state.runs).filter(
+    (other) => other.ordinal > run.ordinal && !other.maintenance,
+  );
+  const continued =
+    (end.kind === "cut-by-restart" && end.continuedBy !== null) ||
+    after.some((other) => other.joins === run.id);
+  if (continued) throw new Rejected("run-continued");
+  const broke = end.kind === "failed" || end.kind === "crashed" || end.kind === "cut-by-restart";
+  if (!broke || after.length > 0) throw new Rejected("nothing-to-continue");
+  return run;
 };
 
 export const releaseTaskTake = (

@@ -8,7 +8,7 @@
  *
  * @module zeropsOffers
  */
-import type { HqOffers } from "./hqOffers.ts";
+import type { HqDecision, HqOffers } from "./hqOffers.ts";
 import {
   addMatePermission,
   attachPermission,
@@ -21,7 +21,6 @@ import {
   operateMatePermission,
   setUpMatePermission,
   structurePermission,
-  type Decision,
   type MergeLimit,
   type PermissionFacts,
   type ReleaseProduction,
@@ -54,33 +53,28 @@ export interface ApplicationFacts {
   readonly placements: ReadonlyArray<{ readonly projectId: string; readonly kind: string }>;
   /** Who merges its changes, where it limits that; absent: whoever may push. */
   readonly mergers?: MergeLimit | null | undefined;
+  /** HQ's verdict on this reader starting Put it live (navigation's `putLive`), where it sent one. */
+  readonly putLive?: HqDecision | undefined;
 }
 
-/** Whether a tier's place is taken: by a project Zerops lists, or a production delivered to Git. */
-function slotTaken(facts: PermissionFacts, tier: string, app: ApplicationFacts): boolean {
-  if (tier === "production" && app.production?.kind === "git") return true;
+/** Whether the stage's place is taken: by a stage or a Mate serving as one that Zerops lists. */
+function stageTaken(facts: PermissionFacts, app: ApplicationFacts): boolean {
   return app.placements.some(
     (row) =>
-      (tier === "production"
-        ? row.kind === "production"
-        : row.kind === "stage" || row.kind === "devstage") &&
+      (row.kind === "stage" || row.kind === "devstage") &&
       facts.project(row.projectId) !== undefined,
   );
 }
 
-/** Adding a tier environment the person makes: only an empty place is offered. */
-function newEnvironmentOffer(
-  facts: PermissionFacts,
-  tier: "stage" | "production",
-  app: ApplicationFacts,
-): Decision {
+/** Adding a stage the person makes: only an empty place is offered. */
+function newStageOffer(facts: PermissionFacts, app: ApplicationFacts): HqDecision {
+  const taken = stageTaken(facts, app);
   const creator = createAppPermission(facts);
   if (!creator.allow) return creator;
-  const taken = slotTaken(facts, tier, app);
   const decision = attachPermission(facts, {
     projectId: null,
     projectIds: app.placements.map((row) => row.projectId),
-    kind: tier,
+    kind: "stage",
     held: "none",
     slotTaken: taken,
   });
@@ -103,8 +97,10 @@ export function applicationOffers(facts: PermissionFacts, app: ApplicationFacts)
     read_change: changePermission(facts, "read_change", app.projectIds),
     comment_change: changePermission(facts, "comment_change", app.projectIds),
     merge_change: changePermission(facts, "merge_change", app.projectIds, app.mergers),
-    add_stage: newEnvironmentOffer(facts, "stage", app),
-    add_production: newEnvironmentOffer(facts, "production", app),
+    add_stage: newStageOffer(facts, app),
+    // A production is made by Put it live alone: its offer is HQ's verdict on this reader's start
+    // (`putLive`), unsaid where HQ sends none, as where a production stands.
+    ...(app.putLive === undefined ? {} : { add_production: app.putLive }),
     add_git_environment: structure,
   };
 }

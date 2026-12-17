@@ -29,8 +29,8 @@ it("MN64: A stage added with its own Mate is created in the card's application a
   expect(added("mate")).toEqual(["app-1", { role: "dev", name: "Stage", chief: false }]);
 });
 
-// witness: apps/web/src/zerops/mateBirths.logic.ts | revision: choice.recipe.revision, → revision: "",
-it("MN140: Adding a Mate from a tier sends its recipe revision and project variables to HQ, and HQ gives the refusal for a second zcp service", async () => {
+// witness: apps/web/src/zerops/mateBirths.logic.ts | revision: choice.recipe.revision, → revision: choice.recipe.revision, yaml: choice.recipe.yaml,
+it("MN140: Adding a Mate from a tier sends its recipe revision and none of the tier's project variables to HQ, which reads them itself, and HQ gives the refusal for a second zcp service", async () => {
   const revision = "a".repeat(40);
   const expiresAt = "2099-01-01T00:00:00.000Z";
   const writes: unknown[] = [];
@@ -89,7 +89,6 @@ it("MN140: Adding a Mate from a tier sends its recipe revision and project varia
           location: null,
           userRoles: [],
         },
-        tier: { variables: [{ key: "MODE", value: "demo", sensitive: false }] },
         accessToken: "person-token",
         expiresAt,
       },

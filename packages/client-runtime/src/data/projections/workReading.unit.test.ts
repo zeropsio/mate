@@ -1,0 +1,82 @@
+import type { HqChange } from "@t3tools/shared/hqChanges";
+import { expect, it } from "vite-plus/test";
+
+import {
+  changeDetailLiteral,
+  navigationStandingLiteral,
+  standingLiterals,
+} from "../../zerops/standingLiterals.ts";
+import { handedReading } from "./work/__fixtures__/handedWork.ts";
+import { workUnreadOf } from "./work/workReading.ts";
+
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts |     return change === undefined ? [] : [fold === undefined ? change : { ...change, fold }]; →     return change === undefined ? [] : [change];
+it("PJ-FOLDJOIN: A Mate's reading of its changes says, on each, where its work went, from the same records the application's folds read: a Draft another holds names its holder, the holder names none; breaks: a conversation draws a card of its own, or an ended Dropped row, for work that went into another Draft", () => {
+  const holder = {
+    ...navigationStandingLiteral(8, "Filter", standingLiterals.ready),
+    holds: [{ number: 7, admitted: "combined" as const }],
+  };
+  const held = { ...navigationStandingLiteral(7, "Colours", standingLiterals.ready), heldBy: 8 };
+  const reading = handedReading({
+    rows: [holder, held],
+    ended: [changeDetailLiteral(holder), changeDetailLiteral(held)],
+    mate: { id: "mate", name: "Opal", tint: "violet" },
+    userId: "ada",
+  });
+  expect(reading.changes.map(({ number, fold }) => [number, fold])).toEqual([
+    [8, undefined],
+    [7, { into: 8 }],
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts |   if ((sources.undecoded ?? 0) > 0) return []; →   if ((sources.undecoded ?? 0) < 0) return [];
+it("PJ-UNDECODED: A Draft HQ's detail sent but this build could not read counts as read: its Work verdict is waited for no longer; breaks: a press on a Draft HQ sent in a shape this build cannot read waits twenty seconds before its sheet opens", () => {
+  const read = navigationStandingLiteral(8, "Filter", standingLiterals.ready);
+  const dropped = navigationStandingLiteral(9, "Colours", standingLiterals.ready);
+  expect(
+    workUnreadOf([8, 9], {
+      rows: [read, dropped],
+      ended: [changeDetailLiteral(read)],
+      undecoded: 1,
+    }),
+  ).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts |   if (ended === undefined) return asked; →   if (ended === undefined) return [];
+it("PJ-VERDICTUNREAD: A Mate's reading of its changes says which of them HQ's detail has not read a Work verdict of: all while the detail is unread, then a Draft navigation lists before the detail has caught up with it; breaks: a press on a Draft's number in a conversation opened before its detail is read opens the sheet, and the card pops in a moment later", () => {
+  const read = navigationStandingLiteral(8, "Filter", standingLiterals.ready);
+  const fresh = navigationStandingLiteral(9, "Colours", standingLiterals.ready);
+  const mate = { id: "mate", name: "Opal", tint: "violet" } as const;
+  expect([
+    handedReading({ rows: [read, fresh], mate }).unread,
+    handedReading({ rows: [read, fresh], ended: [changeDetailLiteral(read)], mate }).unread,
+    handedReading({
+      rows: [read, fresh],
+      ended: [changeDetailLiteral(read), changeDetailLiteral(fresh)],
+      mate,
+    }).unread,
+  ]).toEqual([[8, 9], [9], []]);
+});
+
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts |           (detail?.state === "closed" && (detail.task == null || detail.landedWith !== undefined)) →           (detail?.state === "closed" && detail.task == null)
+it("PJ-CARRIEDTASK: A task's change another change's landing carried stays in its Mate's reading once HQ closed it, merged with that change; breaks: the task's chapter loses its card the moment the landing settles, and the chapter says nothing of where its work went", () => {
+  const draft = navigationStandingLiteral(7, "Colours", standingLiterals.ready);
+  const carried = {
+    ...changeDetailLiteral(draft),
+    state: "closed" as const,
+    closedAt: "2026-12-16T10:01:00Z",
+    landedWith: 8,
+    task: {
+      id: "colours",
+      title: "Colours",
+      source: { kind: "board", putBy: "ada", title: "Colours" },
+    },
+  } satisfies HqChange;
+  const reading = handedReading({
+    rows: [],
+    ended: [carried],
+    mate: { id: "mate", name: "Opal", tint: "violet" },
+  });
+  expect(reading.changes.map(({ number, fold }) => [number, fold])).toEqual([
+    [7, { into: 8, carried: true }],
+  ]);
+});

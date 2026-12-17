@@ -8,7 +8,7 @@ const copied = {
   instructions: "Keep every answer short.",
   template: { source: "org", id: "house", revision: 2 },
 } satisfies MatePersona;
-const org = { orgName: "KRLS", templates: [], failure: null, mayWrite: false };
+const org = { orgName: "Acme", templates: [], failure: null, mayWrite: false };
 
 // witness: apps/web/src/components/persona/PersonaPanel.logic.ts | personaPatch: ownInUse ? { writtenPersona: text, persona: text } : { writtenPersona: text }, → personaPatch: { writtenPersona: text, persona: text },
 it("PS2: Keeping or deleting the Mate's written persona moves the persona in use only while it is that text.", () => {

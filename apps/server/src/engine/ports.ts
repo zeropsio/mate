@@ -48,7 +48,8 @@ export type WakeKind =
   | "restart-continuation"
   | "report"
   | "self"
-  | "crew";
+  | "crew"
+  | "draft-merged";
 
 /** A run its principal may not start, in the sentence the person reads, and whose login it was. */
 export class RunRefused extends Data.TaggedError("RunRefused")<{

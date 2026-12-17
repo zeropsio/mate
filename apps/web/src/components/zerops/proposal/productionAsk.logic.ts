@@ -229,8 +229,8 @@ export function releaseOfferProcess(input: {
   readonly steps: ReadonlyArray<RolloutStep> | undefined;
   /** When it was released, and by whom where its record names someone the organization knows. */
   readonly released: { readonly by: ProcessPerson | undefined; readonly at: string } | undefined;
-  /** Where production answers, without its scheme. */
-  readonly host: string | undefined;
+  /** Where production is opened, once it answers (`ReleaseProcess.frontDoor`). */
+  readonly frontDoor: ReleaseProcess["frontDoor"];
   /** Production is a Git repository: a merger releases it. */
   readonly git: boolean;
   /** The Mate that asked: a failure is told to it. */
@@ -273,7 +273,7 @@ export function releaseOfferProcess(input: {
             ...pressed,
             at: "live",
             steps: [{ name: "live", state: "done", at: state.endedAt ?? null }],
-            host: input.host,
+            frontDoor: input.frontDoor,
           };
     default:
       return undefined;

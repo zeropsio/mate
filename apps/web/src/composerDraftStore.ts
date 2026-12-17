@@ -444,12 +444,21 @@ export interface ComposerSendIds {
    * it works on it while its run is on.
    */
   readonly about?: MessageAbout;
+  /**
+   * The run that broke off which a press sends this to go on with (Try again, Continue after a
+   * restart): its Mate's run joins that one, so it works on what that one worked on.
+   */
+  readonly continues?: string;
 }
 
-/** What a surface asked the composer to send: its words, and its ids when it carries some. */
-/** What a composer is aimed at: what its next send goes about (`ComposerSendIds.about`). */
-type ComposerAimAbout = NonNullable<ComposerSendIds["about"]>;
+/**
+ * What a composer is aimed at: the Draft its next send goes about (`ComposerSendIds.about`), by
+ * its application and its number there. The page that aims it shows the Draft, so it always
+ * knows the application; only the wire leaves it optional (`MessageAbout`).
+ */
+export type ComposerAimAbout = NonNullable<ComposerSendIds["about"]> & { readonly appId: string };
 
+/** What a surface asked the composer to send: its words, and its ids when it carries some. */
 interface ComposerSendRequest {
   readonly prompt: string;
   readonly ids?: ComposerSendIds | undefined;

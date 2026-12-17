@@ -1,4 +1,5 @@
 import type { RestartReading } from "../restart.ts";
+import type { LeftDraft } from "./handedChange.ts";
 import type { CallResultPage, ImageOccurrence, ZeropsDevServer } from "@t3tools/contracts";
 /**
  * The session and operation model — one object per thing Mate does to the
@@ -134,6 +135,8 @@ export interface ZeropsOperationPullRequest {
   readonly number: number;
   /** The application a zcp handover named it in; absent where the call names none (a push). */
   readonly appId?: string;
+  /** zcp's group-recipe named it: the Mate's setup change, no Draft. */
+  readonly setup?: true;
   /** The pushed commit the handover described, whole; absent where zcp names none. */
   readonly head?: string;
   /**
@@ -356,10 +359,11 @@ export interface ChangeRefusal {
   readonly apiCode?: string | undefined;
   readonly error: string;
   /**
-   * The Draft it was refused on, by its number in the Mate's application: the one zcp's answer
-   * names, else the one its turn handed over or pushed (`reduceZeropsOperations`).
+   * The Draft it was refused on, by its number, with its application where zcp named one: the one
+   * zcp's answer names, else the one its turn handed over or pushed (`reduceZeropsOperations`; a
+   * push names no application).
    */
-  readonly work?: { readonly number: number };
+  readonly work?: LeftDraft;
 }
 
 export interface ZeropsOperation {

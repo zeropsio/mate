@@ -56,27 +56,27 @@ export const petra = {
   change: { ...removal, clientUserId: "cu-petra", current: "owner" },
 } satisfies TeamPerson;
 
-export const karel = {
+export const pavel = {
   ...petra,
-  key: "cu-karel",
-  userId: "karel",
-  name: "Karel Novak",
-  email: "karel.novak@example.com",
-  initials: "KN",
+  key: "cu-pavel",
+  userId: "pavel",
+  name: "Pavel Novak",
+  email: "pavel.novak@example.com",
+  initials: "PN",
   membership: adminMembership,
   role: "Admin",
   line: "Admin · everything",
-  change: { ...removal, clientUserId: "cu-karel", current: "admin" },
+  change: { ...removal, clientUserId: "cu-pavel", current: "admin" },
 } satisfies TeamPerson;
 
 export const lucie = {
-  ...karel,
+  ...pavel,
   key: "cu-lucie",
   userId: "lucie",
   name: "Lucie Horakova",
   email: "lucie.horakova@example.com",
   initials: "LH",
-  change: { ...karel.change, clientUserId: "cu-lucie" },
+  change: { ...pavel.change, clientUserId: "cu-lucie" },
 } satisfies TeamPerson;
 
 export const jan = {
@@ -168,9 +168,9 @@ export const runningChange = {
 } satisfies AccessOperationRow;
 
 export const waitingChange = {
-  id: "op-karel",
+  id: "op-pavel",
   kind: "projects",
-  userId: "karel",
+  userId: "pavel",
   state: "waiting",
   phase: "Giving their project access",
   failure: "Your Zerops sign-in ran out before it finished.",
@@ -224,7 +224,7 @@ export const refusedTeam = {
 
 const ownerTeam = {
   kind: "people",
-  people: [ada, petra, karel, lucie, eva, jan, tomas, iva, nova],
+  people: [ada, petra, pavel, lucie, eva, jan, tomas, iva, nova],
   count: "7 people · 2 invited",
   invite: allRoles,
 } satisfies TeamView;
@@ -243,7 +243,7 @@ export const teamFixtures = {
       ...ownerTeam,
       invite: adminRoles,
       people: [
-        { ...karel, you: true, change: null },
+        { ...pavel, you: true, change: null },
         { ...ada, you: false },
         { ...petra, change: null },
         { ...lucie, change: null },
@@ -260,7 +260,7 @@ export const teamFixtures = {
     operations: [runningChange, waitingChange, failedChange, lostInvitation],
     view: {
       ...ownerTeam,
-      people: [ada, petra, karel, lucie, eva, jan, tomas, iva],
+      people: [ada, petra, pavel, lucie, eva, jan, tomas, iva],
       count: "7 people · 1 invited",
     },
   },
@@ -273,7 +273,7 @@ export const teamFixtures = {
         { ...jan, you: true, change: null },
         { ...ada, you: false },
         { ...petra, change: null },
-        { ...karel, change: null },
+        { ...pavel, change: null },
         { ...lucie, change: null },
         { ...eva, change: null },
         { ...tomas, change: null },

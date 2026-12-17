@@ -104,7 +104,7 @@ export type MatePageRecordKey =
   | "mateweb-developer-mate-dax"
   | "xyz-reader-mate-toby"
   | "kanboard-mate-tam"
-  | "noibit-mate-skkl"
+  | "mosaic-mate-lumi"
   | "mateweb-mate-fia"
   | "xyz-mate-gael"
   | "p2many-mate-bea"
@@ -229,7 +229,7 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     face: { tint: "amber", shape: "hexagon" },
     automated: false,
     state: workStopped("Toby", false),
-    whose: "Petr’s",
+    whose: "Ivan’s",
     readsConversation: true,
     menu: [],
     held: [],
@@ -252,8 +252,8 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     version: UP_TO_DATE,
     reached: true,
   },
-  "noibit-mate-skkl": {
-    name: "SKKL",
+  "mosaic-mate-lumi": {
+    name: "Lumi",
     face: { tint: "slate", shape: "hexagon" },
     automated: false,
     state: RUNNING,
@@ -261,7 +261,7 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     readsConversation: false,
     menu: ADMIN,
     held: [],
-    work: workOf("noibit", "SKKL"),
+    work: workOf("mosaic", "Lumi"),
     costCents: 864,
     version: UP_TO_DATE,
     reached: true,
@@ -271,7 +271,7 @@ export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRec
     face: { tint: "sky", shape: "gem" },
     automated: false,
     state: { word: "Disk nearly full", tone: "warning", cause: undefined, fix: undefined },
-    whose: "Ales’s",
+    whose: "Alex’s",
     readsConversation: true,
     menu: ADMIN,
     held: [],

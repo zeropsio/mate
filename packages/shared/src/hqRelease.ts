@@ -340,11 +340,15 @@ export const ReleaseVault = Schema.Struct({
   gaps: Schema.Array(ReleaseVaultGap),
 });
 
-/** HQ's persisted exact production effects, reviewed before service creation. */
+/**
+ * HQ's persisted exact production effects, reviewed before service creation. A review of a first
+ * release before production exists stores nothing and binds nothing: its `hash` is `""`, and its
+ * plan is never approved (S18a).
+ */
 export const ReleaseServicePlan = Schema.Struct({
   candidateKey: Schema.optionalKey(Schema.String),
   vault: ReleaseVault,
-  hash: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)),
+  hash: Schema.String.check(Schema.isPattern(/^(?:[0-9a-f]{64})?$/u)),
   operations: Schema.Array(
     Schema.Union([
       Schema.Struct({
@@ -426,18 +430,20 @@ export const RollbackRequest = Schema.Struct({ groupHead: Sha });
 export type RollbackRequest = typeof RollbackRequest.Type;
 
 /**
- * Why HQ makes no release: the recipe repository's `main` moved since the offer, or it has none; a
- * release has the name already, or one is newer by version; an entry names no production service of
- * the application, or a commit that is not its repository's `main` nor before it; the release
- * rolled back to was refused; a branch production's release came without a ready preflight of
- * what it lists, or while its previous push is still under way; production is still being set up
- * (a Put it live or an environment's setup holds it), its deploy token not kept yet; production's review
- * blocks it (its finding beside the refusal says what), lacks a service the release needs and no
- * reviewed plan creates it, or the reviewed plan is no longer the one the current facts make; an
- * entry's commit has no setup for its service's tier (its finding beside the refusal names which).
+ * Why HQ makes no release: the recipe repository's `main` moved since the offer, or what goes out
+ * did (its candidate), or it has none; a release has the name already, or one is newer by version;
+ * an entry names no production service of the application, or a commit that is not its repository's
+ * `main` nor before it; the release rolled back to was refused; a branch production's release came
+ * without a ready preflight of what it lists, or while its previous push is still under way;
+ * production is still being set up (a Put it live or an environment's setup holds it), its deploy
+ * token not kept yet; production's review blocks it (its finding beside the refusal says what),
+ * lacks a service the release needs and no reviewed plan creates it, or the reviewed plan is no
+ * longer the one the current facts make; an entry's commit has no setup for its service's tier (its
+ * finding beside the refusal names which).
  */
 export const RELEASE_REFUSALS = [
   "group_moved",
+  "candidate_moved",
   "production_moved",
   "no_group_main",
   "tag_taken",

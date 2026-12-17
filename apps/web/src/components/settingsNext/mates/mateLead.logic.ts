@@ -52,10 +52,10 @@ export function matePowerFailure(
   restart: HqOperationStanding | undefined,
 ): MatePowerFailure | undefined {
   if (change?.kind === "mate_start" && change.standing.kind === "failed") {
-    return { verb: "start", reason: operationFailureWords(change.standing.failure) };
+    return { verb: "start", reason: operationFailureWords(change.standing.failure, "mate_start") };
   }
   if (restart?.kind === "failed") {
-    return { verb: "restart", reason: operationFailureWords(restart.failure) };
+    return { verb: "restart", reason: operationFailureWords(restart.failure, "mate_restart") };
   }
   return undefined;
 }

@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 import { recordedValue } from "../data/__fixtures__/recorded.ts";
+import { problemSaid } from "./hq/problems.ts";
 import { knownRefusalWords } from "./hq/refusals.ts";
 import unworded from "./refusalWords.unworded.json" with { type: "json" };
 
@@ -101,4 +102,32 @@ it("ZV-CREATION-UNRESOLVED: A deploy HQ will not run again because its release c
     `This release needs db, cache and queue, and creating them ${after}`,
   );
   expect(said()).toBe(`This release needs a service, and creating it ${after}`);
+});
+
+// witness: packages/client-runtime/src/zerops/hq/problems.ts |   const asksMate = MATE_ACTORS.has(next.actor); →   const asksMate = false;
+it("ZV-FINDING-ASKS-MATE: A review finding whose next actor is the change's author or the application's Mate reads in person words with no instruction, its fix the Mate's to ask for, HQ's sentence and instruction folded in its details; one the person acts on says what they do in person words; breaks: a refusal shows 'Next, for the change's author: Include this runtime's main commit…' and offers nothing to press", () => {
+  const finding = (code: string, actor: string, action: string) => ({
+    code,
+    what: `${code} as HQ says it`,
+    where: { appId: "a-1", service: "mailpit", file: "import.yaml" },
+    rule: { source: "hq" as const, code },
+    next: { actor, action },
+  });
+  const unpinned = problemSaid(
+    finding("release_code_unpinned", "author", "Include this runtime's main commit."),
+  );
+  expect([unpinned.asksMate, unpinned.next, unpinned.what]).toEqual([
+    true,
+    undefined,
+    "Production's setup files build mailpit from code this release doesn't carry, so mailpit can't be created.",
+  ]);
+  expect(unpinned.details.slice(0, 2)).toEqual([
+    { label: "HQ said", value: "release_code_unpinned as HQ says it" },
+    { label: "Next", value: "the change's author: Include this runtime's main commit." },
+  ]);
+  const twice = problemSaid(finding("release_identity_ambiguous", "person", "Inspect Production."));
+  expect([twice.asksMate, twice.next]).toEqual([
+    false,
+    "Remove the extra one in Production, then review the release again.",
+  ]);
 });

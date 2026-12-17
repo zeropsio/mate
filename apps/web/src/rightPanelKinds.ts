@@ -181,7 +181,7 @@ export const RIGHT_PANEL_KIND_META = {
     page: { title: "Terminal", line: (mate) => `A shell on ${mate}'s computer.` },
     availability: projectAvailability,
   },
-  // Every Mate's agents take MCP servers; the page asks the Mate, not Zerops (Aleš 12-10: Tools
+  // Every Mate's agents take MCP servers; the page asks the Mate, not Zerops (Tools
   // stays in the side panel). "MCP server" is said only where one is added or inspected.
   mcp: {
     launcher: {

@@ -13,8 +13,11 @@
  */
 import * as Schema from "effect/Schema";
 
-/** The protocol a Mate that takes messages advertises in its overview (`identity.messages`). */
-export const MATE_MESSAGES_PROTOCOL = 4;
+/**
+ * The protocol a Mate that takes messages advertises in its overview (`identity.messages`): 5 reads
+ * a refusal notice, which HQ sends no link below it.
+ */
+export const MATE_MESSAGES_PROTOCOL = 5;
 
 /** How long a conversation shows it waits for another Mate's answer at most. */
 export const MATE_ANSWER_WAIT_MS = 24 * 60 * 60_000;
@@ -85,13 +88,23 @@ export const MateConflictNotice = Schema.Struct({
   conflict: Schema.Struct({ version: Schema.Int, paths: Schema.Array(Schema.String) }),
 });
 export type MateConflictNotice = typeof MateConflictNotice.Type;
+/** Core's refusal to merge the Mate's setup change at its head, one its Mate repairs on the branch. */
+export const MateRefusalNotice = Schema.Struct({
+  ...noticeChangeFields,
+  /** Core's word, as the change's `verdict` carries it: `conflict`, `files_past_bound`… */
+  refused: Schema.String,
+});
+export type MateRefusalNotice = typeof MateRefusalNotice.Type;
 
 /** The change HQ's notice concerns and what HQ asks the Mate to fix. */
-export const MateMessageAbout = Schema.Union([CheckNotice, MateConflictNotice]);
+export const MateMessageAbout = Schema.Union([CheckNotice, MateConflictNotice, MateRefusalNotice]);
 
-/** Why a conflict notice closed before opening a run. This is part of the timeline item only. */
-export const MateConflictNoticeSettlement = Schema.Literals(["merged", "closed", "obsolete"]);
-export type MateConflictNoticeSettlement = typeof MateConflictNoticeSettlement.Type;
+/**
+ * Why a change's notice (a conflict or a refusal) closed before opening a run. This is part of the
+ * timeline item only.
+ */
+export const MateNoticeSettlement = Schema.Literals(["merged", "closed", "obsolete"]);
+export type MateNoticeSettlement = typeof MateNoticeSettlement.Type;
 
 const peerFields = {
   kind: Schema.Literals(["ask", "answer", "follow-up"]),
@@ -132,14 +145,14 @@ export const MateMessageItem = Schema.Union([
   Schema.Struct({
     ...itemFields,
     ...noticeFields,
-    settled: Schema.optionalKey(MateConflictNoticeSettlement),
+    settled: Schema.optionalKey(MateNoticeSettlement),
   }),
 ]);
 export type MateMessageItem = typeof MateMessageItem.Type;
 
-export type MateSettledConflictNoticeItem = Extract<MateMessageItem, { kind: "notice" }> & {
-  readonly about: MateConflictNotice;
-  readonly settled: MateConflictNoticeSettlement;
+export type MateSettledNoticeItem = Extract<MateMessageItem, { kind: "notice" }> & {
+  readonly about: MateConflictNotice | MateRefusalNotice;
+  readonly settled: MateNoticeSettlement;
 };
 
 /**
@@ -162,7 +175,7 @@ export const mateMessageItemOf = (message: MateMessage): MateMessageItem => {
 
 /**
  * A Mate's own name and its project's, as HQ names them. HQ names a Mate by its project's whole
- * name ("Frontend Legacy - Mavi") and leaves `projectName` empty: the Mate is then what follows
+ * name ("Notes App - Mavi") and leaves `projectName` empty: the Mate is then what follows
  * the last " - ", its project what comes before. Either is `""` where nothing names it.
  */
 export const mateMessageNamesOf = (
@@ -187,9 +200,10 @@ export const mateMessageSenderName = (from: MateMessageFrom): string => {
 export const mateMessageNoticeHeading = (
   about:
     | Pick<typeof CheckNotice.Type, "number" | "failed">
-    | Pick<MateConflictNotice, "number" | "conflict">,
+    | Pick<MateConflictNotice, "number" | "conflict">
+    | Pick<MateRefusalNotice, "number" | "refused">,
   title?: string,
-  settled?: MateConflictNoticeSettlement,
+  settled?: MateNoticeSettlement,
 ): string => {
   const name = title?.trim();
   const change = name || `#${about.number}`;
@@ -197,8 +211,12 @@ export const mateMessageNoticeHeading = (
     const reference = name ? `"${name}"` : change;
     return settled === "merged" ? `Merged ${reference}` : `${reference} was dropped`;
   }
-  if (settled === "obsolete") return `Conflict notice for ${change} is no longer current`;
+  if (settled === "obsolete")
+    return "refused" in about
+      ? `HQ’s refusal of ${change} is no longer current`
+      : `Conflict notice for ${change} is no longer current`;
   if ("conflict" in about) return `${change} conflicts with main`;
+  if ("refused" in about) return `HQ couldn’t merge ${change}`;
   const previewBuild = about.failed.includes("preview-build");
   const github = about.failed.includes("github");
   if (previewBuild && github)

@@ -475,6 +475,13 @@ export const EngineSendInput = Schema.Struct({
   forBoard: Schema.optionalKey(Schema.Literal(true)),
   /** The Draft the person aimed it at (`MessageAbout`): its turn names it from its start. */
   about: Schema.optionalKey(MessageAbout),
+  /**
+   * The run that broke off which the person's press goes on with (Try again, Continue after a
+   * restart): the message's run joins it, so it works on what that run worked on. Refused
+   * (`run-continued`, `nothing-to-continue`) where a run already went on with it, it did not break
+   * off, or newer work came after it: the press is never sent as a message of its own.
+   */
+  continues: Schema.optionalKey(RunId),
   /** The language of the person's app (`PersonLocale`): the agent hears it with the message. */
   locale: Schema.optionalKey(PersonLocale),
   /**

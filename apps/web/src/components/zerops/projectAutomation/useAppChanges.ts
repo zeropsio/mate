@@ -1,10 +1,10 @@
-import type { NeedsYouItem } from "@t3tools/client-runtime/data";
+import type { HqAppDetailRead, NeedsYouItem } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
-import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
 import { flowChange } from "@t3tools/client-runtime/zerops";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import {
   appChangeFolds,
+  type ChangeFold,
   draftMarks,
   type DraftMark,
 } from "@t3tools/client-runtime/data/projections/work";
@@ -28,7 +28,7 @@ import type { BoardView } from "./boardView";
 import { boardStagesOf } from "./taskBoard.logic";
 
 const NO_MARKS = Atom.make<Readonly<Record<string, DraftMark>>>({});
-const NO_FOLDS = Atom.make<Readonly<Record<number, number>>>({});
+const NO_FOLDS = Atom.make<Readonly<Record<number, ChangeFold>>>({});
 const NO_CHANGES: BoardHistory["changes"] = [];
 
 /**

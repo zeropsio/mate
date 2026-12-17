@@ -12,7 +12,12 @@ import * as Fiber from "effect/Fiber";
 import type { ZeropsUser } from "../zerops/api/account.ts";
 import { hqNavigationLink, type HqMoveOffers, type HqOpened, type HqWire } from "./adapters/hq.ts";
 import { zeropsNavigationLink, type ZeropsWire } from "./adapters/zerops.ts";
-import { detailScopeOf, type DetailDemand } from "./demand.ts";
+import {
+  detailScopeOf,
+  type DetailDemand,
+  type ReadAfresh,
+  type ReadAfreshOptions,
+} from "./demand.ts";
 import { familySpec } from "./families/index.ts";
 import { rereadOnAccessChangeEnds } from "./operations/accessChangeEnds.ts";
 import type { RegisteredOperationKind } from "./operations/kind.ts";
@@ -102,6 +107,8 @@ interface RunningHq extends Omit<RunningLink, "revalidate" | "owedRead" | "renew
   readonly opened: (open: HqOpened) => void;
   /** The person's access moved on these projects, or their membership alone: HQ reads again. */
   readonly accessChanged: (projects: ReadonlyArray<string>) => void;
+  /** The person's again on an HQ detail, read whole; whether a read begun after it answered. */
+  readonly readAfresh: (demand: DetailDemand, options: ReadAfreshOptions) => Promise<ReadAfresh>;
 }
 
 /** A comparison asked of an application's repository, by its name: git's `base..head`. */
@@ -125,6 +132,7 @@ function startHqNavigation(options: {
     signal: (signal) => void Effect.runFork(supervisor.signal(signal)),
     demandDetail: link.demandDetail,
     retryDetail: link.retryDetail,
+    readAfresh: link.readAfresh,
     moveOffers: (projectId) => Effect.runPromise(link.moveOffers(projectId)),
     compare: (ask) =>
       // HQ's words for why it did not answer, as what the promise rejects with.
@@ -190,6 +198,14 @@ export interface AccountObservation {
   readonly revalidate: (demand: DetailDemand) => void;
   /** The person's "try again" on one detail of the organization shown. */
   readonly retryDetail: (demand: DetailDemand) => void;
+  /**
+   * The person's again on one of the shown organization's HQ details, when what they see must be
+   * HQ's records as they are now: it is asked whole once HQ's link is open, so nothing held of it
+   * answers. `true` once a read begun after the ask answered it; `false` once that read failed or
+   * was refused, at once for a detail that is not HQ's or with no HQ, on `signal`, and past
+   * `within` ms.
+   */
+  readonly readAfresh: (demand: DetailDemand, options: ReadAfreshOptions) => Promise<ReadAfresh>;
   /**
    * The person's access moved in the live Zerops data of the organization shown, on these
    * projects or on their membership alone (`followAccessChanges`): its HQ reads again the
@@ -432,6 +448,10 @@ export function observeAccount(options: {
       if (familySpec(demand.family).scope.source === "hq") hq?.retryDetail(demand);
       else shown?.link.retryDetail(demand);
     },
+    readAfresh: (demand, options) =>
+      familySpec(demand.family).scope.source === "hq" && hq !== null
+        ? hq.readAfresh(demand, options)
+        : Promise.resolve<ReadAfresh>("unanswered"),
     accessChanged: (projects) => hq?.accessChanged(projects),
     rereadListing: (orgId) => {
       if (shown?.orgId === orgId) shown.link.reread();

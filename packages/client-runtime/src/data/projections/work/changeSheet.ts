@@ -49,13 +49,14 @@ import { hqAppsScope } from "../../families/hqNavigation.ts";
 import type { ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
 import { hqAppDetail } from "../hqAppDetail.ts";
-import { mainPreviewFailed, mateRow } from "../mate/index.ts";
+import { mainPreviewBuilding, mainPreviewFailed, mateRow } from "../mate/index.ts";
 import { projectPlacesOf } from "../project/places.ts";
 import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople } from "../zeropsPeople.ts";
 import { mateCrewsInDrafts, mateTurnsAtWork } from "./atWork.ts";
-import { draftAtWork } from "../../../zerops/work/turnSubject.ts";
+import { draftAtWork, type DraftWork } from "../../../zerops/work/turnSubject.ts";
 import { WORK_CARD_WORDS } from "../../../zerops/phaseWords.ts";
+import type { ChangeFold } from "../../../zerops/work/changeFold.ts";
 
 /** A change whose sheet is read, and the reader's organization as they see it. */
 export interface ChangeSheetKey {
@@ -82,9 +83,11 @@ export interface ChangeSheetSources {
   /** The application's releases that ended: the one it went live in. */
   readonly releasesEnded: ReadonlyArray<ReleaseEndedEvent>;
   /** Its Mate is at work on it (`draftAtWork`): its steps say so and offer no Accept. */
-  readonly atWork: boolean;
+  readonly atWork: DraftWork | null;
   /** Its Mate's main's previews that did not build (`mainPreviewFailed`). */
   readonly mainFailed: MainPreviewFailure | undefined;
+  /** One of its Mate's main's previews builds main now (`mainPreviewBuilding`). */
+  readonly mainBuilding?: boolean | undefined;
   /** Where it runs, part by part (`changeSitesOf`), as its card lists it. */
   readonly sites: ChangeSites | undefined;
   /** Production's doors, where it runs once released (`productionSitesOf`), as its card lists them. */
@@ -102,8 +105,8 @@ export interface ChangeSheetSources {
    * the crew's; once it ended, the crew's part is a step of its history.
    */
   readonly crew?: ProcessCrew | undefined;
-  /** The Draft it was folded into (`appChangeFolds`), where its work goes on. */
-  readonly foldedInto?: number | undefined;
+  /** The change its work went into (`appChangeFolds`): folded into it, or carried by its landing. */
+  readonly fold?: ChangeFold | undefined;
 }
 
 /** What the tab holds of a sheet: the version read, the reader, their clock and a press on its way. */
@@ -284,8 +287,8 @@ export function changeSheetOf(
     // "Not on the Preview yet", a clash, GitHub's lost connection), so under the steps stands only
     // why.
     heading:
-      sources.foldedInto !== undefined
-        ? WORK_CARD_WORDS.foldedInto(sources.foldedInto)
+      sources.fold !== undefined
+        ? WORK_CARD_WORDS.foldedInto(sources.fold)
         : steps.some((item) => item.key === "hold")
           ? undefined
           : words.title,
@@ -296,8 +299,14 @@ export function changeSheetOf(
       crewAtWork: process?.crew?.run !== undefined,
     }),
     /** What its path says of the changes it was built on or clashes with, each once. */
-    // Folded, it is part of the Draft that holds it, whether HQ still says so (`heldBy`) or not.
-    relations: mergeNotes(baseNote({ ...change, heldBy: change.heldBy ?? sources.foldedInto })),
+    // Held, it is part of the Draft that holds it: HQ's `heldBy` on this record, or the fold's for
+    // the moment this record and the one the fold read disagree.
+    relations: mergeNotes(
+      baseNote({
+        ...change,
+        heldBy: change.heldBy ?? (sources.fold?.carried === true ? undefined : sources.fold?.into),
+      }),
+    ),
     /** Its check phase by phase for the Checks fold; none while the check shows its progress under Now. */
     checkSteps: words.previewProgress === undefined ? previewCheckSteps(change.previewBuild) : [],
     /** Its files and history as HQ recorded them, where no comparison was read. */
@@ -372,9 +381,10 @@ export function changeSheetSourcesOf(
       environments: environments?.filter((environment) => environment.target.kind === "zerops"),
     },
     releasesEnded: read.derived(releasesEnded, { orgId, appId, viewer }),
-    atWork: draftAtWork({ number }, mateTurnsAtWork(read, { orgId, appId, mateProjectId })),
+    atWork: draftAtWork({ appId, number }, mateTurnsAtWork(read, { orgId, appId, mateProjectId })),
     ...(crew === undefined ? {} : { crew }),
     mainFailed: read.derived(mainPreviewFailed, mateProjectId),
+    mainBuilding: read.derived(mainPreviewBuilding, { orgId, appId, mateProjectId }),
     ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
     pausedRepos: (detail.repos ?? []).flatMap((repo) =>
       mirrorDivergedSince(repo) === undefined ? [] : [repo.name],

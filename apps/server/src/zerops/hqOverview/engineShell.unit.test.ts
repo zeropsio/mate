@@ -107,6 +107,7 @@ const view = (patch: Partial<ConversationView> = {}): ConversationView => ({
   lastAgent: { text: "On it.", at: T("2026-10-07T10:04:00.000Z") },
   liveCall: null,
   background: null,
+  about: [],
   ...patch,
 });
 

@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./changeHandover": {
+      "types": "./src/changeHandover.ts",
+      "import": "./src/changeHandover.ts"
+    },
     "./engineItems": {
       "types": "./src/engineItems.ts",
       "import": "./src/engineItems.ts"

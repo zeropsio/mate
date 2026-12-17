@@ -19,7 +19,9 @@ import {
 import {
   placeLine,
   placeRows,
+  type PlaceAsker,
   type PlaceLineRead,
+  type PlaceRowsKey,
   type PlaceRowsRead,
 } from "@t3tools/client-runtime/data/projections/place";
 import {
@@ -66,10 +68,35 @@ function applicationAtom<A>(
   label: string,
   held = true,
 ): (appId: string) => Atom.Atom<A> {
-  return Atom.family((appId: string) => {
+  return keyedApplicationAtom(projection, unread, label, held, (appId) => ({
+    appId,
+    key: (base) => base,
+  }));
+}
+
+/**
+ * `applicationAtom` for a projection whose key adds to the application's: `keyed` reads the
+ * application and the key from the family's one string id.
+ */
+function keyedApplicationAtom<A, K>(
+  projection: Projection<K, A>,
+  unread: A,
+  label: string,
+  held: boolean,
+  keyed: (id: string) => {
+    readonly appId: string;
+    readonly key: (base: ApplicationFlowKey) => K;
+  },
+): (id: string) => Atom.Atom<A> {
+  return Atom.family((id: string) => {
+    const { appId, key: keyFor } = keyed(id);
+    const keyIn = (account: AccountReads | null) => {
+      const base = keyOf(account, appId);
+      return base === null ? null : keyFor(base);
+    };
     const demand = Atom.make((get) => {
       const account = get(accountReadsAtom);
-      const key = keyOf(account, appId);
+      const key = keyIn(account);
       if (account === null || key === null) return;
       for (const read of get(account.data.project(demandOf(projection), key)))
         get.onObserved(() => account.demandDetail(read));
@@ -77,9 +104,9 @@ function applicationAtom<A>(
     return Atom.make((get): A => {
       if (held) get(demand);
       const account = get(accountReadsAtom);
-      const key = keyOf(account, appId);
+      const key = keyIn(account);
       return account === null || key === null ? unread : get(account.data.project(projection, key));
-    }).pipe(Atom.withLabel(`data:${label}:${appId}`));
+    }).pipe(Atom.withLabel(`data:${label}:${id}`));
   });
 }
 
@@ -124,11 +151,27 @@ export const placeLineAtom = applicationAtom(placeLine, UNREAD_PLACE_LINE, "plac
 /** The rows of an application nobody has read: reading, no row. */
 const UNREAD_PLACE_ROWS: PlaceRowsRead = { read: "reading", rows: [], failed: false };
 
+/** The family's id of one application's rows for one reader's Mate: both, in one string. */
+const placeRowsId = (appId: string, asker: PlaceAsker) => JSON.stringify([appId, asker]);
+
+const placeRowsFamily = keyedApplicationAtom(
+  placeRows,
+  UNREAD_PLACE_ROWS,
+  "place-rows",
+  true,
+  (id) => {
+    const [appId, asker] = JSON.parse(id) as [string, PlaceAsker];
+    return { appId, key: (base): PlaceRowsKey => ({ ...base, asker }) };
+  },
+);
+
 /**
  * One application's places as rows in one grammar (`placeRows`), in the organization the mounted
- * account shows: what its stops name to read is held while a surface draws them.
+ * account shows, with the ask a place's row offers written to `asker`, the reader's own Mate in
+ * the project (`useFrontDoorAsk`): what its stops name to read is held while a surface draws them.
  */
-export const placeRowsAtom = applicationAtom(placeRows, UNREAD_PLACE_ROWS, "place-rows");
+export const placeRowsAtom = (appId: string, asker: PlaceAsker) =>
+  placeRowsFamily(placeRowsId(appId, asker));
 
 /** One application's place lines as the menu draws them, its reads held by the menu's. */
 const menuPlaceLineAtom = applicationAtom(placeLine, UNREAD_PLACE_LINE, "menu-place-line", false);

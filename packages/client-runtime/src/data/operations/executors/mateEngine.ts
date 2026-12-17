@@ -26,6 +26,7 @@ import {
   type ChatFileAttachment,
   type ChatImageAttachment,
   type MessageAbout,
+  type RunId,
   type ProviderInteractionMode,
   type ProviderOptionSelection,
   type RuntimeMode,
@@ -93,6 +94,8 @@ export interface EngineCallWire {
           readonly forBoard?: true;
           /** The Draft the person aimed it at: its turn names it from its start. */
           readonly about?: MessageAbout;
+          /** The run that broke off which the press goes on with (`EngineSendInput.continues`). */
+          readonly continues?: RunId;
         }
       | {
           readonly kind: "stop";
@@ -203,6 +206,7 @@ export function makeEngineCallWire(
               ...(command.fromPanel === true ? { fromPanel: true as const } : {}),
               ...(command.forBoard === true ? { forBoard: true as const } : {}),
               ...(command.about === undefined ? {} : { about: command.about }),
+              ...(command.continues === undefined ? {} : { continues: command.continues }),
               ...(tag !== undefined && isPersonLocale(tag) ? { locale: tag } : {}),
             }),
           );
@@ -324,6 +328,9 @@ const REFUSALS: Readonly<Record<string, string>> = {
   "run-ended": "That work has already ended.",
   "stop-already-asked": "Stop was already asked.",
   "steer-unsupported": "This agent cannot take a message while it works.",
+  "run-continued": "That work was already picked up again.",
+  "nothing-to-continue":
+    "Nothing to pick up again: newer work came after it, or it didn't break off.",
   "background-work":
     "The agent is still running background work, and this change needs a new session that would end it.",
 };
@@ -532,6 +539,8 @@ export function makeMateEngineOperations(options: {
         readonly forBoard?: true;
         /** The Draft the person aimed it at: its turn names it from its start. */
         readonly about?: MessageAbout;
+        /** The run that broke off which the press goes on with: its run joins it. */
+        readonly continues?: RunId;
       },
     ) =>
       execute(
@@ -555,6 +564,7 @@ export function makeMateEngineOperations(options: {
           ...(target.fromPanel === true ? { fromPanel: true as const } : {}),
           ...(target.forBoard === true ? { forBoard: true as const } : {}),
           ...(target.about === undefined ? {} : { about: target.about }),
+          ...(target.continues === undefined ? {} : { continues: target.continues }),
         }),
         target.commandId,
       ),

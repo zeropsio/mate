@@ -25,6 +25,7 @@ import type { NamingWords } from "@t3tools/client-runtime/zerops/phaseWords";
 import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 
 import type { FixProblem } from "./fixRequest";
+import { movedSinceRead } from "./releaseReviewRound.logic";
 import type { KeyRenewal } from "./renewDeployKey.logic";
 import type { useReleaseServicePlan } from "./useReleaseServicePlan";
 
@@ -240,8 +241,8 @@ export function releaseProcessOf(input: {
   readonly outcome: ReleaseOutcome;
   readonly replaces: ReleaseReplaces;
   readonly steps: ReadonlyArray<RolloutStep>;
-  /** Where production answers, without its scheme. */
-  readonly host?: string | undefined;
+  /** Where production is opened (`ReleaseProcess.frontDoor`). */
+  readonly frontDoor?: ReleaseProcess["frontDoor"];
   readonly released: { readonly by: ProcessPerson; readonly at: string } | undefined;
   readonly mayRelease: boolean;
   /** Who may release, where the reader may not (`PROCESS_STEP.releaser`). */
@@ -274,7 +275,7 @@ export function releaseProcessOf(input: {
     ...(input.rollback === true ? { rollback: true } : {}),
     fixer: input.fixer,
     steps: input.steps,
-    ...(input.host === undefined ? {} : { host: input.host }),
+    ...(input.frontDoor === undefined ? {} : { frontDoor: input.frontDoor }),
     ...(input.why === undefined ? {} : { cause: input.why }),
     ...(input.added === undefined || input.added.length === 0 ? {} : { added: input.added }),
   };
@@ -283,6 +284,14 @@ export function releaseProcessOf(input: {
 /** It went out: live, or live and since followed by a newer release. */
 const wentOut = (outcome: ReleaseOutcome) =>
   outcome.kind === "released" || outcome.kind === "superseded";
+
+/**
+ * Whether a sheet says its parts that run a version no release made (`UNTOLD_WORDS`): while it is offered or on its
+ * way, where what it puts there is still to come. Once it went out, failed or stalled, it says
+ * nothing of them: what a part runs now is no word on what that release did there.
+ */
+export const untoldSaid = (outcome: ReleaseOutcome["kind"]): boolean =>
+  outcome === "offered" || outcome === "releasing";
 
 /** The release sheet's own words: its title and its folds' names. */
 export const RELEASE_SHEET_WORDS = {
@@ -349,6 +358,36 @@ export interface ReleaseSheetOffers {
    * (`rollbackAskOf`): the ask to roll back to it, or that one stands for it. Gone once pressed.
    */
   readonly ask: "ask" | "asked" | null;
+  /**
+   * Beside a press HQ refused because what goes out moved since it was read (`movedSinceRead`):
+   * Review again, which reads it again and reviews it.
+   */
+  readonly reviewAgain: boolean;
+}
+
+/**
+ * A stopped release's press where the reader may go on: the review HQ offers this reader next,
+ * the Merged gate's `next` that the app bar and Needs you name too, said `Review vX` where it
+ * carries what the stopped one did not (`offersMoreThan`) and `Release again` where it is the same;
+ * `Release again` for the reader who pressed it, whatever is offered. None while it has not
+ * stopped, or where nothing is offered to a reader who did not press it.
+ */
+export function stoppedPressOf(input: {
+  readonly outcome: ReleaseOutcome["kind"];
+  /** The reader pressed the release that stopped. */
+  readonly theirs: boolean;
+  /** The release HQ offers this reader next, and whether it carries more than the stopped one. */
+  readonly next: { readonly tag: string; readonly more: boolean } | undefined;
+}):
+  | { readonly kind: "review-next"; readonly tag: string }
+  | { readonly kind: "release-again" }
+  | undefined {
+  const stopped =
+    input.outcome === "failed" || input.outcome === "stalled" || input.outcome === "superseded";
+  if (!stopped || (!input.theirs && input.next === undefined)) return undefined;
+  return input.next?.more === true
+    ? { kind: "review-next", tag: input.next.tag }
+    : { kind: "release-again" };
 }
 
 export function releaseSheetOffers(input: {
@@ -366,6 +405,8 @@ export function releaseSheetOffers(input: {
   readonly rollBackTo?: string | undefined;
   /** A roll back's: the release it goes back to, and what its reader may ask (`rollbackAskOf`). */
   readonly rollback?: { readonly tag: string; readonly ask: RollbackAsk } | undefined;
+  /** HQ's code for the refused press (`candidate_moved`), where it named one. */
+  readonly refusal?: string | undefined;
 }): ReleaseSheetOffers {
   const pressed = input.press === "running" || input.press === "done";
   const unpressedOffer = input.outcome === "offered" && !pressed;
@@ -387,5 +428,7 @@ export function releaseSheetOffers(input: {
           : "another",
     rollBackOffer:
       input.kind === "release" && input.outcome === "released" && input.rollBackTo !== undefined,
+    reviewAgain:
+      input.kind === "release" && input.press === "refused" && movedSinceRead(input.refusal),
   };
 }

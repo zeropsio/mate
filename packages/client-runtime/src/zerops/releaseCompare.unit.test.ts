@@ -1,7 +1,14 @@
 import type { CompareResponse } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 
-import { type CompareRead, compareReadKey, movedCommits } from "./releaseCompare.ts";
+import type { HqJob } from "./hq/environments.ts";
+
+import {
+  type CompareRead,
+  compareReadKey,
+  movedCommits,
+  productionRuns,
+} from "./releaseCompare.ts";
 
 const sha = (digit: string) => digit.repeat(40);
 
@@ -48,4 +55,37 @@ it("ZV146: A release comparison reads as still reading while any comparison is u
       [web, answer(sha("3"), sha("4"))],
     ]),
   ).toBe("known");
+});
+
+// witness: packages/client-runtime/src/zerops/releaseCompare.ts |     const sha = input.deploys.get(hostname)?.live?.sha ?? null; →     const sha = null;
+it("ZV-RUNS-RECORDED: A production service the account does not list runs the commit HQ records it last deployed there, and only one HQ holds no live deploy of is untold; breaks: the release says which commit a service runs isn't on record while HQ records it", () => {
+  const live = (service: string, sha: string | null) => {
+    const job = {
+      id: `job-${service}`,
+      kind: "deploy",
+      service,
+      sha,
+      ref: sha,
+      state: "live",
+      cause: "merge",
+      reason: null,
+      appVersionId: null,
+      processId: null,
+      requestedBy: null,
+      at: "2026-01-15T08:21:00Z",
+      endedAt: "2026-01-15T08:23:00Z",
+      supersededBy: null,
+    } as const satisfies HqJob;
+    return [service, { latest: job, live: job }] as const;
+  };
+  const runs = productionRuns({
+    services: [],
+    stated: new Map(),
+    named: ["api", "worker", "app"],
+    deploys: new Map([live("api", "a".repeat(40)), live("worker", null)]),
+    releases: [],
+  });
+  expect(runs?.get("api")).toEqual({ kind: "commit", sha: "a".repeat(40) });
+  expect(runs?.get("worker")).toEqual({ kind: "untold" });
+  expect(runs?.get("app")).toEqual({ kind: "untold" });
 });

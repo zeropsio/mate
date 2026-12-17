@@ -31,6 +31,7 @@ import {
 import { CHANGE_CARD_WORDS, changeCard, phaseTips } from "./changeCard.ts";
 import { draftlessName } from "./workTitle.ts";
 import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
+import type { DraftWork } from "./turnSubject.ts";
 import { changeWorkStep } from "./workStep.ts";
 import { PROCESS_STEP_WORDS } from "../phaseWords.ts";
 import { acceptingPreviewBuild } from "../__fixtures__/acceptingPreviewBuild.ts";
@@ -391,7 +392,7 @@ it("WSA209: A running check offers Stop only to a reader HQ offers it to; breaks
   expect([stops(true), stops(false)]).toEqual([true, false]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |                 work.mayMerge === true →                 work.mayMerge !== false
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   return work.mayMerge === true ? [press] : []; →   return work.mayMerge !== false ? [press] : [];
 it("WSA211: A checked change's merger step offers Merge only to a reader HQ offers it to on the version read; breaks: a reader whose read of the change holds no Merge is drawn one, and pressing it does nothing", () => {
   const merges = (mayMerge: boolean) => {
     const process = workMoment(
@@ -1249,7 +1250,7 @@ it('WSA173: An accepted change HQ never checked on the Preview, brought over bef
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeWork.ts | atWork: local.atWork === true, → atWork: local.atWork === false,
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |   const changing = changeBeingChanged({ ...being, atWork: local.atWork }); →   const changing = changeBeingChanged({ ...being, atWork: null });
 it("WSA175: A ready Draft whose Mate is at work on it reads that its Mate is changing it, In progress and nobody's turn, with no Accept on its card or in its side panel's steps, and offers HQ's Accept again once its Mate stops; breaks: a person accepts a Draft its Mate is still fixing, or a Draft keeps saying it is being changed after its Mate stopped", () => {
   const change = {
     ...navigationStandingLiteral(15, "Opening hours", {
@@ -1270,7 +1271,7 @@ it("WSA175: A ready Draft whose Mate is at work on it reads that its Mate is cha
       change,
       { step, people, presses: ["accept", "drop"] },
       { ...standingReader, mate: lark },
-      { atWork },
+      { atWork: atWork ? "changing" : null },
     );
     if (process === null) throw new Error("no moment");
     const card = changeCard(process, reader(people.reader), {
@@ -1352,7 +1353,7 @@ it("WSA-ASKSTANDS: A change whose failed check HQ asks someone to have fixed wai
   });
   const being = (asks: boolean, atWork: boolean) =>
     changeBeingChanged({
-      atWork,
+      atWork: atWork ? "changing" : null,
       cell: "C10",
       readyDraft: false,
       hold: hold(asks),
@@ -1378,7 +1379,7 @@ it("WSA-CONFLICTASK: A change that clashes with main, whose Mate took the notice
     { accept: false, merge: false, waits: step.waits },
     standingReader,
   );
-  const acts = (atWork: boolean) => {
+  const acts = (atWork: DraftWork | null) => {
     const { process } = changeWorkProcess(
       change,
       { step, people, presses: ["review", "ask-mate", "drop"] },
@@ -1392,7 +1393,130 @@ it("WSA-CONFLICTASK: A change that clashes with main, whose Mate took the notice
       production: true,
     }).presses.map(({ act }) => act);
   };
-  expect([acts(false), acts(true)]).toEqual([["ask-mate"], []]);
+  expect([acts(null), acts("changing")]).toEqual([["ask-mate"], []]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |   const known = input.atWork !== null && input.atWork !== undefined && input.atWork !== "waits"; →   const known = input.atWork !== null && input.atWork !== undefined;
+it("WSA-WAITSASK: A change HQ asks the reader to have its Mate bring main in keeps that press while only its copy's conversation works, since nothing says the Mate is at it, and loses it only to a turn known to work on it; a ready Draft whose copy's conversation works waits with no Accept; breaks: feedback typed after a hand-over hides Ask the Mate to bring main in, and the Draft waits on a Mate nobody asked", () => {
+  const conflict = {
+    ...navigationStandingLiteral(9, "Search", {
+      ...standingLiterals.conflictAuthor,
+      standing: { draft: null, change: { kind: "conflict", notice: "taken" } },
+      next: { who: ["dana"], move: "ask-mate" },
+    }),
+    authorUserId: "dana",
+  };
+  const ready = navigationStandingLiteral(9, "Search", standingLiterals.ready);
+  const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const acts = (
+    change: typeof conflict | typeof ready,
+    presses: ReadonlyArray<"review" | "ask-mate" | "drop" | "accept">,
+    atWork: DraftWork | null,
+  ) => {
+    const step = changeWorkStep(change, standingReader);
+    const people = changeWorkPeople(
+      change,
+      { accept: presses.includes("accept"), merge: false, waits: step.waits },
+      standingReader,
+    );
+    const { process } = changeWorkProcess(
+      change,
+      { step, people, presses: [...presses] },
+      { ...standingReader, mate: lark },
+      { atWork },
+    );
+    if (process === null) throw new Error("no moment");
+    return changeCard(process, reader(people.reader), {
+      number: 9,
+      app: "web",
+      production: true,
+    }).presses.map(({ act }) => act);
+  };
+  const asked = ["review", "ask-mate", "drop"] as const;
+  expect([acts(conflict, asked, "waits"), acts(conflict, asked, "changing")]).toEqual([
+    ["ask-mate"],
+    [],
+  ]);
+  expect(acts(ready, ["accept", "drop"], "waits"), "ready, its copy's conversation works").toEqual(
+    [],
+  );
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |   const known = input.atWork !== null && input.atWork !== undefined && input.atWork !== "waits"; →   const known = input.atWork === "changing";
+it("WSA-PAUSEDASK: A change HQ asks the reader to have its Mate bring main in, whose rework a usage limit paused, offers no ask press, as while its Mate changes it: the paused rework is known work, and goes on with the change at its reset; breaks: the reader presses Ask the Mate to bring main in, which replaces the paused rework at the reset", () => {
+  const change = {
+    ...navigationStandingLiteral(9, "Search", {
+      ...standingLiterals.conflictAuthor,
+      standing: { draft: null, change: { kind: "conflict", notice: "taken" } },
+      next: { who: ["dana"], move: "ask-mate" },
+    }),
+    authorUserId: "dana",
+  };
+  const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: false, merge: false, waits: step.waits },
+    standingReader,
+  );
+  const card = (atWork: DraftWork) => {
+    const { process } = changeWorkProcess(
+      change,
+      { step, people, presses: ["review", "ask-mate", "drop"] },
+      { ...standingReader, mate: lark },
+      { atWork },
+    );
+    if (process === null) throw new Error("no moment");
+    const model = changeCard(process, reader(people.reader), {
+      number: 9,
+      app: "web",
+      production: true,
+    });
+    return { line: model.line?.said, presses: model.presses.map(({ act }) => act) };
+  };
+  expect(card({ resumesAt: null })).toEqual({ line: "Clashes with main", presses: [] });
+  expect(card({ resumesAt: null }), "as while its Mate changes it").toEqual(card("changing"));
+});
+
+/** Lark's ready Draft #9 whose rework a usage limit paused until `resumesAt`: its line and presses. */
+const pausedCard = (resumesAt: number | null) => {
+  const change = navigationStandingLiteral(9, "Search", standingLiterals.ready);
+  const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: true, merge: false, waits: step.waits },
+    standingReader,
+  );
+  const { process } = changeWorkProcess(
+    change,
+    { step, people, presses: ["accept", "drop"] },
+    { ...standingReader, mate: lark },
+    { atWork: { resumesAt } },
+  );
+  if (process === null) throw new Error("no moment");
+  const model = changeCard(process, reader(people.reader), {
+    number: 9,
+    app: "web",
+    production: true,
+  });
+  return { line: model.line?.said, presses: model.presses.map(({ act }) => act) };
+};
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |                 : process.mateWait?.on === "resume" →                 : false
+it("WSA-WAITSRESUME: A ready Draft whose rework a usage limit paused waits until its Mate resumes, saying when where the limit says, with no Accept; breaks: a rework paused for hours offers its Draft's Accept, or reads as its Mate changing it while nothing runs", () => {
+  expect([pausedCard(Date.parse("2026-12-06T19:00:00Z")), pausedCard(null)]).toEqual([
+    { line: "Waits until Lark resumes, 19:00.", presses: [] },
+    { line: "Waits until Lark resumes.", presses: [] },
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |                       process.mateWait.at === null || process.mateWait.at <= reader.now →                       process.mateWait.at === null
+it("WSA-RESUMEPAST: A paused rework's Draft whose reset time has passed says only that it waits until its Mate resumes, naming no time; breaks: a Mate that has not come back yet reads as resuming at a time already gone", () => {
+  expect(pausedCard(Date.parse("2026-12-06T16:00:00Z"))).toEqual({
+    line: "Waits until Lark resumes.",
+    presses: [],
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts |       draft?.kind !== "ready" && →       true &&
@@ -1523,7 +1647,7 @@ it("WSA-MERGE-ORDER: A checked change that merges into several repositories says
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |         if (!whoIsReader(process.merger, reader)) return waitingOn(base, process, reader); →         if (!whoIsReader(process.merger, reader)) return base;
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (!whoIsReader(process.merger, reader)) return waitingOn(base, process, reader); →   if (!whoIsReader(process.merger, reader)) return base;
 it("WSA-CARDWAITS: A checked change whose Merge is a colleague's leads its card's line and its folded row with that colleague, and names nobody where a role merges; breaks: the card says nothing of who it waits for, and the person cannot tell whom to ask", () => {
   const checked = (merger: Extract<WorkProcess, { at: "checked" }>["merger"]): WorkProcess => ({
     process: "work",
@@ -1793,4 +1917,63 @@ it("WSA-STEP-TIP: Each stop's tip stands as its stop does, passed, the one the w
   expect(live.map(({ standing }) => standing)).toEqual(["passed", "passed", "passed", "here"]);
   // Not reached, Live says what it waits for; reached, what holds.
   expect(merged[3]?.head).not.toBe(live[3]?.head);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (process.queued === true) { → if (process.queued === false) {
+it("WSA-QUEUEDCHECK: A check whose build waits queued says what it waits for, the next release to build main after a merge or else to be built, as its one step with its clock and no meter; breaks: a check nothing builds of reads Building the Preview and Taking longer than usual for as long as main's previews build a merge", () => {
+  const checking: WorkProcess = {
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: hq("making", "checking", { tone: "busy" }),
+    at: "checking",
+    accepted: { by: dana },
+    check: [{ name: "Preview", state: "running" }],
+    checkFrom: "2026-12-06T16:20:00Z",
+    queued: true,
+  };
+  const facts = { number: 16, app: "web", production: true, checkUsualMs: 300_000 };
+  const runOf = (mainBuilding: boolean) =>
+    changeCard(checking, reader(dana), {
+      ...facts,
+      ...(mainBuilding ? { mainBuilding: true } : {}),
+    }).run;
+  const waiting = (mainBuilds: boolean) => ({
+    label: CHANGE_CARD_WORDS.checkingLabel,
+    steps: [CHANGE_CARD_WORDS.checkWaits(mainBuilds)],
+    at: 0,
+    startedAt: "2026-12-06T16:20:00Z",
+    meter: false,
+  });
+  expect([runOf(true), runOf(false)]).toEqual([waiting(true), waiting(false)]);
+  expect(CHANGE_CARD_WORDS.checkWaits(true)).not.toBe(CHANGE_CARD_WORDS.checkWaits(false));
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     ...(build?.state === "queued" ? { queued: true as const } : {}), →     ...(build !== undefined ? { queued: true as const } : {}),
+it("WSA-QUEUEDBUILD: An accepted change's check waits queued only while HQ holds its Preview build queued, and runs once zcp took it; breaks: a taken build reads as waiting, or a queued one as building", () => {
+  const build = {
+    id: "b",
+    number: 31,
+    repos: [{ repo: "shop", head: "a".repeat(40) }],
+    origin: "accept",
+    at: "2026-12-06T15:02:00Z",
+  } as const;
+  const queuedOf = (state: "queued" | "building") => {
+    const record: WorkChangeRecord = {
+      acceptedVersion: { acceptedAt: "2026-12-06T15:02:00Z" },
+      previewBuild: { ...build, state },
+    };
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 31,
+        step: hq("checked"),
+        record,
+        check: previewCheck(record.previewBuild),
+        merger: { kind: "role", words: "a merger" },
+      },
+    );
+    return process !== null && "queued" in process ? process.queued : undefined;
+  };
+  expect([queuedOf("queued"), queuedOf("building")]).toEqual([true, undefined]);
 });

@@ -47,6 +47,7 @@ export {
   attributedLine,
   brokeOffLine,
   conversationRowOf,
+  pauseOf,
   rowStateOf,
 } from "./read/conversationRow.ts";
 export { turnStateOfEnd } from "./read/runState.ts";
@@ -87,6 +88,25 @@ type WakeRequest = Omit<
 
 export interface WakeReceipt {
   readonly wakeId: WakeId;
+}
+
+/** An armed wake as the store keeps it: its owner, its key, whose it is. */
+export interface KeptWake {
+  readonly conversationId: ConversationId;
+  readonly key: string;
+  readonly principal: Principal;
+}
+
+/** A finished call as its record keeps it: where it ran, for whom, what it was given and answered. */
+export interface FinishedCall {
+  readonly conversationId: ConversationId;
+  /** Its run's principal; none for a call outside a run. */
+  readonly principal: Principal | null;
+  /** The tool its result names (bare: `zerops_workflow`). */
+  readonly toolName: string;
+  /** Its input's named fields, as its row shows them (`shows`). */
+  readonly shows: unknown;
+  readonly resultText: string;
 }
 
 /** A conversation's view the engine could not read now: not none, so a reader keeps what it held. */
@@ -202,6 +222,23 @@ export interface MateEngineService {
   readonly replaceTools: (generation: number) => Effect.Effect<boolean>;
   readonly wake: (wake: WakeRequest) => Effect.Effect<WakeReceipt, WakeRefused>;
   readonly runOutcome: (id: WakeId) => Effect.Effect<RunOutcome | undefined>;
+  /**
+   * Every wake of `kind` still armed, from the store. A store that cannot be read fails, never
+   * answers none.
+   */
+  readonly wakesOf: (kind: WakeKind) => Effect.Effect<ReadonlyArray<KeptWake>, EngineStoreError>;
+  /**
+   * Whether a wake of `kind` keyed `key` was ever armed, in any conversation, armed now or not
+   * (fired, cancelled, dropped): a reader that arms each key once tells one armed before from none.
+   */
+  readonly wakeHeld: (kind: WakeKind, key: string) => Effect.Effect<boolean, EngineStoreError>;
+  /**
+   * Every call that ended done whose result's text holds `naming`, in every conversation, the
+   * latest first, from the record: the call that handed a Draft over, long after its run.
+   */
+  readonly finishedCalls: (
+    naming: string,
+  ) => Effect.Effect<ReadonlyArray<FinishedCall>, EngineStoreError>;
   /**
    * Gives a conversation the agent it belongs to (the stand-up, the flip); whether the engine
    * took it. Giving it the agent it has changes nothing.

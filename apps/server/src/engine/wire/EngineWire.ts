@@ -1316,6 +1316,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                         ? {}
                         : { interactionMode: input.interactionMode }),
                       ...(input.locale === undefined ? {} : { locale: input.locale }),
+                      ...(input.continues === undefined ? {} : { continues: input.continues }),
                       from: sendFrom(input),
                     }),
                   ),

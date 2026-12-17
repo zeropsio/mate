@@ -28,9 +28,36 @@ export function firstAddress(
     if (preview !== undefined) return preview;
   }
 
+  // A Stage or Production stands at the address its people open alone (`applicationPlaces` marks
+  // it): another part's is never the place's. With none open, the conversation's own Mate's
+  // address, never a colleague's preview or Draft; from anywhere else, none.
+  const doors = openAddresses.filter(({ frontDoor }) => frontDoor === true);
   return (
-    openAddresses.find((address) => address.place === "stage") ??
-    openAddresses.find((address) => address.place === "production") ??
-    openAddresses[0]
+    doors.find(({ place }) => place === "stage") ??
+    doors.find(({ place }) => place === "production") ??
+    (from.kind === "conversation"
+      ? openAddresses.find(
+          ({ place, mate }) =>
+            place !== "stage" && place !== "production" && mate?.projectId === from.mateProjectId,
+        )
+      : undefined)
   );
+}
+
+/**
+ * The address people open at a place, open or not yet, as `applicationPlaces` marks it
+ * (`PublicAddress.frontDoor`); none where the place names no part.
+ */
+export function frontDoorOf<Address extends { readonly frontDoor?: true }>(
+  addresses: ReadonlyArray<Address>,
+): Address | undefined {
+  return addresses.find(({ frontDoor }) => frontDoor === true);
+}
+
+/** The address people open at a place once it answers (`frontDoorOf`); none before. */
+export function openFrontDoor<
+  Address extends { readonly frontDoor?: true; readonly open: boolean },
+>(addresses: ReadonlyArray<Address>): Address | undefined {
+  const door = frontDoorOf(addresses);
+  return door?.open === true ? door : undefined;
 }

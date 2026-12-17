@@ -19,6 +19,8 @@ import {
   releaseProcessOf,
   releaseSheetOffers,
   releaseStopReason,
+  stoppedPressOf,
+  untoldSaid,
   valuesAdded,
 } from "~/zerops/releaseSheet.logic";
 import { RollbackReviewView } from "./ZeropsReleaseReview.tsx";
@@ -239,7 +241,7 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
   const cases = [
     [
       { kind: "release", outcome: "offered", press: "idle", allowed: true, version },
-      { steps: true, version: "another", rollBackOffer: false, ask: null },
+      { steps: true, version: "another", rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       {
@@ -249,7 +251,7 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: true,
         version: { changing: false, invalid: true },
       },
-      { steps: true, version: "field", rollBackOffer: false, ask: null },
+      { steps: true, version: "field", rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       {
@@ -259,27 +261,27 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: true,
         version: { changing: true, invalid: true },
       },
-      { steps: true, version: null, rollBackOffer: false, ask: null },
+      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       { kind: "release", outcome: "offered", press: "running", allowed: true, version },
-      { steps: true, version: null, rollBackOffer: false, ask: null },
+      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       { kind: "release", outcome: "releasing", press: "done", allowed: true, version },
-      { steps: true, version: null, rollBackOffer: false, ask: null },
+      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       { kind: "release", outcome: "released", press: "done", allowed: true, rollBackTo: "v0.1.0" },
-      { steps: true, version: null, rollBackOffer: true, ask: null },
+      { steps: true, version: null, rollBackOffer: true, ask: null, reviewAgain: false },
     ],
     [
       { kind: "release", outcome: "released", press: "idle", allowed: true },
-      { steps: true, version: null, rollBackOffer: false, ask: null },
+      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       { kind: "rollback", outcome: "offered", press: "idle", allowed: false },
-      { steps: false, version: null, rollBackOffer: false, ask: null },
+      { steps: false, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       {
@@ -289,7 +291,7 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: false,
         rollback: back({ kind: "ask", asked: null }),
       },
-      { steps: false, version: null, rollBackOffer: false, ask: "ask" },
+      { steps: false, version: null, rollBackOffer: false, ask: "ask", reviewAgain: false },
     ],
     [
       {
@@ -299,7 +301,7 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: false,
         rollback: back({ kind: "ask", asked }),
       },
-      { steps: false, version: null, rollBackOffer: false, ask: "asked" },
+      { steps: false, version: null, rollBackOffer: false, ask: "asked", reviewAgain: false },
     ],
     [
       {
@@ -309,7 +311,7 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: false,
         rollback: back({ kind: "ask", asked: { ...asked, tag: "v0.1.54" } }),
       },
-      { steps: false, version: null, rollBackOffer: false, ask: "ask" },
+      { steps: false, version: null, rollBackOffer: false, ask: "ask", reviewAgain: false },
     ],
     [
       {
@@ -319,7 +321,7 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: false,
         rollback: back({ kind: "none" }),
       },
-      { steps: false, version: null, rollBackOffer: false, ask: null },
+      { steps: false, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       {
@@ -329,18 +331,49 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: true,
         rollback: back({ kind: "ask", asked }),
       },
-      { steps: true, version: null, rollBackOffer: false, ask: null },
+      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       { kind: "rollback", outcome: "offered", press: "idle", allowed: true },
-      { steps: true, version: null, rollBackOffer: false, ask: null },
+      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
     [
       { kind: "rollback", outcome: "released", press: "done", allowed: false },
-      { steps: true, version: null, rollBackOffer: false, ask: null },
+      { steps: true, version: null, rollBackOffer: false, ask: null, reviewAgain: false },
     ],
   ] as const;
   for (const [input, offers] of cases) expect(releaseSheetOffers(input)).toEqual(offers);
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |       input.kind === "release" && input.press === "refused" && movedSinceRead(input.refusal), →       false,
+it("RV-REVIEW-AGAIN: A release press HQ refused because what goes out moved since it was read offers Review again beside its words, on a Zerops or a Git production alike, and no other refusal does; breaks: the sheet tells the person to review it again with no press that does", () => {
+  const refused = (refusal: string | undefined) =>
+    releaseSheetOffers({
+      kind: "release",
+      outcome: "offered",
+      press: "refused",
+      allowed: true,
+      refusal,
+    }).reviewAgain;
+  expect({
+    candidate_moved: refused("candidate_moved"),
+    group_moved: refused("group_moved"),
+    release_setup_missing: refused("release_setup_missing"),
+    unnamed: refused(undefined),
+    idle: releaseSheetOffers({
+      kind: "release",
+      outcome: "offered",
+      press: "idle",
+      allowed: true,
+      refusal: "candidate_moved",
+    }).reviewAgain,
+  }).toEqual({
+    candidate_moved: true,
+    group_moved: true,
+    release_setup_missing: false,
+    unnamed: false,
+    idle: false,
+  });
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts |   steps.flatMap((step) => (step.write.kind === "saved" ? [step.key] : [])); →   steps.flatMap((step) => (step.write.kind !== "saved" ? [step.key] : []));
@@ -374,4 +407,43 @@ it("RV-VALUES-ADDED: A release under way says under its first step the values th
   expect(named.flatMap((word) => (typeof word === "string" ? [] : [word.code]))).toEqual([
     "AUTH_SECRET",
   ]);
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |   if (!stopped || (!input.theirs && input.next === undefined)) return undefined; →   if (!stopped || !input.theirs) return undefined;
+it("RV-STOPPED-PRESS: A stopped release offers its press wherever HQ offers the reader the next release, the one the app bar names, Review vX where it carries more than the stopped one and Release again where it is the same, and Release again to the reader who pressed it whatever is offered; a release not stopped, or nothing offered to another reader, offers none; breaks: the app bar says v0.1.2 waits for your review and its failed pill opens a sheet with no press", () => {
+  const more = { tag: "v0.1.2", more: true };
+  const same = { tag: "v0.1.2", more: false };
+  const press = (
+    outcome: Parameters<typeof stoppedPressOf>[0]["outcome"],
+    theirs: boolean,
+    next: typeof more | undefined,
+  ) => stoppedPressOf({ outcome, theirs, next })?.kind;
+  expect([
+    press("failed", false, more),
+    press("failed", false, same),
+    press("failed", true, undefined),
+    press("stalled", true, more),
+    press("superseded", false, same),
+    press("failed", false, undefined),
+    press("offered", true, more),
+    press("released", false, more),
+  ]).toEqual([
+    "review-next",
+    "release-again",
+    "release-again",
+    "review-next",
+    "release-again",
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |   outcome === "offered" || outcome === "releasing"; →   outcome !== "released";
+it("RV-UNTOLD-SAID: A sheet says its parts that run a version no release made while its release is offered or on its way, and never once it went out, was followed, failed or stalled; breaks: a failed or followed release's sheet says it puts main on a part, or that it put main there though it may never have run", () => {
+  expect(
+    (["offered", "releasing", "released", "superseded", "failed", "stalled"] as const).map(
+      untoldSaid,
+    ),
+  ).toEqual([true, true, false, false, false, false]);
 });

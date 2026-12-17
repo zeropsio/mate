@@ -9,12 +9,14 @@
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { hqOperationOf, operationFailureWords } from "@t3tools/client-runtime/data";
-import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
-import type { ProductionOffer } from "@t3tools/client-runtime/zerops";
+import { problemSaid, type HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import type { GroupFlowProduction, ProductionOffer } from "@t3tools/client-runtime/zerops";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { WaitingWords } from "@t3tools/client-runtime/data";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
+import type { ProcessPerson } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
   recipeTierRunning,
   recipeTierServiceTypes,
@@ -49,11 +51,17 @@ export type PutLiveStanding =
       /** Its maker's Zerops user id (HQ's `madeBy`). */
       readonly by: string | undefined;
     }
-  | { readonly kind: "review" }
+  | {
+      readonly kind: "review";
+      /** Its maker's Zerops user id (HQ's `madeBy`): the review is theirs. */
+      readonly by: string | undefined;
+    }
   | {
       readonly kind: "waiting";
       readonly id: string;
       readonly yours: boolean;
+      /** Its maker's Zerops user id (HQ's `madeBy`): whose Continue it waits for. */
+      readonly by: string | undefined;
       readonly press: WaitingWords["press"];
       readonly line: string;
       /** HQ offers the person reading its End. */
@@ -86,12 +94,15 @@ export function putLiveOf(operation: HqOperation | undefined): PutLiveStanding {
       };
     }
     case "needs":
-      return standing.needs === "release_review" ? { kind: "review" } : NOT_PUT_LIVE;
+      return standing.needs === "release_review"
+        ? { kind: "review", by: operation?.madeBy }
+        : NOT_PUT_LIVE;
     case "waiting":
       return {
         kind: "waiting",
         id: standing.id,
         yours: standing.yours,
+        by: operation?.madeBy,
         press: standing.press,
         line: standing.line,
         ...(standing.endable === true ? { endable: true as const } : {}),
@@ -127,21 +138,23 @@ export function putLiveMeter(
 /**
  * What production's row holds in its one slot, on the overview card and the project page alike:
  *
- * - `offer` — *Put it live*, which opens the sheet;
- * - `who-can` — who may put it live, where HQ refuses the reader;
- * - `nothing-yet` — nothing is merged to put live yet;
+ * - `offer` — *Put it live*, which opens the sheet; beside a production outside Mate (`outside`),
+ *   which it replaces, the row says so;
+ * - `who-can` — who may put it live, where HQ refuses the reader, in its verdict's words (`reason`);
+ * - `nothing-yet` — nothing is merged to put live yet, in HQ's verdict's words (`reason`);
  * - `run` — the run's step, its meter and its clock; the row opens the sheet;
- * - `review` — its release waits for the reader's review, one press to it;
- * - `waiting` — it waits for its maker, whose press is Continue;
+ * - `review` — its release waits for its maker's review: one press to it for the maker, whose it
+ *   is (`maker`, their name where known) for anyone else;
+ * - `waiting` — it waits for its maker, whose press is Continue; anyone else reads whose it is;
  * - `again` — it stopped: *Put it live again*, where the reader may, opens the sheet at the step
- *   that stopped;
- * - `place` — production's own line says the rest: live with its address, outside Mate, made with
- *   nothing deployed, or not read yet; no offer stands in it.
+ *   that stopped; else who can, where HQ refuses the reader, and the row opens the sheet;
+ * - `place` — production's own line says the rest: live with its address, outside Mate (whatever
+ *   HQ refuses the reader), made with nothing deployed, or not read yet; no offer stands in it.
  */
 export type ProductionSlot =
-  | { readonly kind: "offer" }
-  | { readonly kind: "who-can" }
-  | { readonly kind: "nothing-yet" }
+  | { readonly kind: "offer"; readonly outside?: true }
+  | { readonly kind: "who-can"; readonly reason: string }
+  | { readonly kind: "nothing-yet"; readonly reason: string }
   | {
       readonly kind: "run";
       /** Setting production up, or releasing to it. */
@@ -149,17 +162,36 @@ export type ProductionSlot =
       readonly meter: { readonly done: number; readonly total: number };
       readonly since: number | undefined;
     }
-  | { readonly kind: "review" }
-  | { readonly kind: "waiting"; readonly press: string | undefined }
-  | { readonly kind: "again"; readonly may: boolean }
+  | { readonly kind: "review"; readonly mine: boolean; readonly maker?: string | undefined }
+  | {
+      readonly kind: "waiting";
+      readonly press: string | undefined;
+      /** Whose Continue it waits for, where the reader is not its maker and their name is known. */
+      readonly maker?: string | undefined;
+    }
+  | {
+      readonly kind: "again";
+      readonly may: boolean;
+      /** Who can put it live again, in HQ's words, where its verdict refuses the reader. */
+      readonly reason?: string | undefined;
+    }
   | { readonly kind: "place" };
+
+/**
+ * Where a door to the next release goes (the menu's release mark, *Next release*): while the
+ * application has no production, Put it live, whose first production is that release, as the
+ * doors' words say ("waits for its first production"); else the release's sheet.
+ */
+export function nextReleaseDoor(release: {
+  readonly firstProduction: boolean;
+}): "put-live" | "release" {
+  return release.firstProduction ? "put-live" : "release";
+}
 
 /** The slot's words, the same on both doors. */
 export const PRODUCTION_SLOT_WORDS = {
   notLive: "Not live yet",
   putLive: "Put it live",
-  whoCan: "An Owner or Admin can put it live",
-  nothingYet: "Nothing to put live yet",
   settingUp: "Setting up Production",
   /** The same where the row already names Production. */
   settingUpNamed: "Setting up",
@@ -171,18 +203,76 @@ export const PRODUCTION_SLOT_WORDS = {
   again: "Put it live again",
 } as const;
 
+/** Production's release as the application's flow says it, for its slot (`productionSlotOf`). */
+export interface ProductionRelease {
+  /** A release is on its way to it: HQ's release in flight, whatever its services read meanwhile. */
+  readonly onItsWay: boolean;
+  /** Its last release or deploy ended without landing. */
+  readonly failed: boolean;
+  /** HQ holds a release's rollout in it, whatever its state: a release reached it. */
+  readonly rolledOut: boolean;
+}
+
+/**
+ * Production's release from its flow (`groupFlow`'s production) and HQ's navigation of its release
+ * (`projectRelease`: the tag in flight, the last one that failed, whether HQ holds a rollout),
+ * never from the platform's state of its services, which a first release's services being created,
+ * a cold load or a failed read leaves unknown or absent.
+ */
+export function productionReleaseOf(input: {
+  readonly production: GroupFlowProduction;
+  readonly inFlight: string | null | undefined;
+  readonly failed: string | null | undefined;
+  readonly rolledOut: boolean;
+}): ProductionRelease {
+  const { production } = input;
+  return {
+    onItsWay: production.kind === "releasing" || input.inFlight != null,
+    failed: production.kind === "deploy-failed" || input.failed != null,
+    rolledOut: input.rolledOut,
+  };
+}
+
+/**
+ * Which of production's rows a door draws: production's own line, where one stands (placed, or
+ * outside Mate), and the slot's row. Its own line alone where the slot holds nothing else; both
+ * where a run stopped after production was placed, so the sheet's "carry on from its row" is true
+ * on every door; else the slot's row alone.
+ */
+export function productionRowsOf(
+  slot: ProductionSlot,
+  /** Production's own line stands. */
+  own: boolean,
+): { readonly own: boolean; readonly slot: boolean } {
+  if (!own) return { own: false, slot: true };
+  if (slot.kind === "place") return { own: true, slot: false };
+  return { own: slot.kind === "again", slot: true };
+}
+
 /**
  * The one rule for production's slot (`ProductionSlot`), read by both doors: a run HQ shows on the
  * application first, whatever production stands as meanwhile; then, where production is not held,
- * what HQ offers the reader (`ProductionOffer`); else production's own line.
+ * what HQ offers the reader (`ProductionOffer`); else production's own line. The review is the
+ * release's own step: once a release is on its way to production, failed there, or HQ holds a
+ * rollout of one there, its line says where the release stands, however long HQ's run still reads
+ * as waiting for it (HQ keeps an ended Put it live's `needs` until the next start).
  */
 export function productionSlotOf(input: {
   readonly standing: PutLiveStanding;
   readonly offer: ProductionOffer;
   /** Production's release steps in production, while the run releases to it. */
   readonly steps?: ReadonlyArray<RolloutStep> | undefined;
+  /** Production's release as its flow says it (`productionReleaseOf`). */
+  readonly production?: ProductionRelease | undefined;
+  /** Production is said to run outside Mate: Put it live replaces it. */
+  readonly outside?: boolean | undefined;
+  /** The reader's Zerops user id: a run's review is its maker's (`madeBy`) alone. */
+  readonly readerId: string | undefined;
+  /** People's names by Zerops user id, as the member list calls them. */
+  readonly nameOf: (userId: string) => string | undefined;
 }): ProductionSlot {
   const { standing } = input;
+  const mine = standing.kind === "review" && standing.by === input.readerId;
   switch (standing.kind) {
     case "going":
       return {
@@ -192,19 +282,50 @@ export function productionSlotOf(input: {
         since: standing.startedAt,
       };
     case "review":
-      return { kind: "review" };
+      // A release on its way, failed or rolled out is production's place, whatever HQ still reads.
+      if (
+        input.production?.onItsWay === true ||
+        input.production?.failed === true ||
+        input.production?.rolledOut === true
+      )
+        return { kind: "place" };
+      // The review is its maker's alone, as the sheet's (`putLiveSheetOf`): anyone else reads whose.
+      return mine
+        ? { kind: "review", mine: true }
+        : {
+            kind: "review",
+            mine: false,
+            maker: standing.by === undefined ? undefined : input.nameOf(standing.by),
+          };
     case "waiting":
-      return { kind: "waiting", press: standing.yours ? standing.press : undefined };
+      return standing.yours
+        ? { kind: "waiting", press: standing.press }
+        : {
+            kind: "waiting",
+            press: undefined,
+            maker: standing.by === undefined ? undefined : input.nameOf(standing.by),
+          };
     case "failed":
-      return { kind: "again", may: input.offer === "offered" };
+      return input.offer.kind === "offered"
+        ? { kind: "again", may: true }
+        : {
+            kind: "again",
+            may: false,
+            ...(input.offer.kind === "refused" ? { reason: input.offer.reason } : {}),
+          };
     case "none":
-      switch (input.offer) {
+      switch (input.offer.kind) {
         case "offered":
-          return { kind: "offer" };
+          return input.outside === true ? { kind: "offer", outside: true } : { kind: "offer" };
+        // Beside a production outside Mate, its own line stands: it runs, so never Not live yet.
         case "refused":
-          return { kind: "who-can" };
+          return input.outside === true
+            ? { kind: "place" }
+            : { kind: "who-can", reason: input.offer.reason };
         case "nothing-yet":
-          return { kind: "nothing-yet" };
+          return input.outside === true
+            ? { kind: "place" }
+            : { kind: "nothing-yet", reason: input.offer.reason };
         case "none":
           return { kind: "place" };
       }
@@ -230,23 +351,170 @@ export interface PutLiveSheetView {
    */
   readonly press:
     | {
-        readonly act: "put-live" | "review" | "continue";
+        /**
+         * `ask-to-fix`: the reader's Mate is asked to fix what HQ's review of the first release
+         * found; `check-again`: HQ is asked that review again, after its request moved or after
+         * whoever HQ names acted on what it found.
+         */
+        readonly act: "put-live" | "review" | "continue" | "ask-to-fix" | "check-again";
         readonly label: string;
         readonly held: boolean;
       }
     | undefined;
   /** Why the press waits, beyond who it is for, said once under the steps. */
   readonly hold: string | undefined;
+  /** What the press does beside it, where it replaces a production outside Mate. */
+  readonly note: string | undefined;
   /** *Already live elsewhere…* stands beside the press: the sheet's one other answer. */
   readonly elsewhere: boolean;
-  /**
-   * The sheet opens on *Already live elsewhere…*: HQ offers the reader only that answer, and
-   * nothing of a run or of production stands. Once pressed, made or live, the steps stay.
-   */
-  readonly elsewhereOnly: boolean;
   /** Who it is for may still be answered; once pressed, the answer stands as a fact. */
   readonly shapeOpen: boolean;
 }
+
+/**
+ * HQ's review of the first release before anything is set up (S18a with no production): `checking`
+ * while HQ reads it, or while what it reviews (the candidate, the tag) is still read; `blocked`
+ * where its findings stop the release and someone else acts (HQ's next step names who): the press
+ * checks again; `blocked-mate` where their fix is the Mate's (`problemSaid`'s `asksMate`); `moved`
+ * where what it reviewed moved meanwhile (`candidate_moved`, a start's `group_moved`), whatever
+ * else rides along: the press checks again; `refused` where HQ refuses the reader the release
+ * itself, in its words (who can put it live: `not_app_merger`); `clear` once it
+ * passed, or where HQ could not be reached: its own start reviews it again and refuses before it
+ * creates anything.
+ */
+export type FirstRelease =
+  | "checking"
+  | "clear"
+  | "blocked"
+  | "blocked-mate"
+  | "moved"
+  | { readonly refused: string };
+
+/**
+ * HQ's refusals of a review or a start whose request is out of date, not the application's fault:
+ * the candidate it named moved, or the recipe's main moved after the review. Checked again.
+ */
+const MOVED: ReadonlySet<string> = new Set(["candidate_moved", "group_moved"]);
+
+/** A refusal's reason code says what it reviewed moved meanwhile (`MOVED`). */
+export const reviewMoved = (code: string | undefined): boolean =>
+  code !== undefined && MOVED.has(code);
+
+/**
+ * Whether the first release is reviewed now: a sheet that could offer Put it live — no run, no
+ * production, HQ offering the reader one, and nothing else holding the press.
+ */
+export function firstReviewWanted(input: {
+  readonly standing: PutLiveStanding;
+  readonly placed: boolean;
+  readonly offered: boolean;
+  readonly hold: string | undefined;
+}): boolean {
+  return (
+    input.standing.kind === "none" && !input.placed && input.offered && input.hold === undefined
+  );
+}
+
+/** A finding HQ's review answers, as `problemSaid` reads it. */
+type Finding = Parameters<typeof problemSaid>[0];
+
+/** HQ's review as the sheet reads it: what it answered, and whether it was asked at all. */
+export type FirstReview =
+  | { readonly kind: "pending" }
+  | { readonly kind: "ready" }
+  | {
+      readonly kind: "failed";
+      readonly reason: string;
+      readonly problems?: ReadonlyArray<Finding> | undefined;
+      readonly refused?: true | undefined;
+      /** HQ's reason code for that no (`candidate_moved`), where it named one. */
+      readonly refusal?: string | undefined;
+    };
+
+/**
+ * The start's own refusal as the sheet keeps it: HQ's findings on its review, whether what that
+ * review read moved meanwhile (`reviewMoved`), and the review it was refused over (its owner).
+ */
+export interface FirstReleaseStart {
+  readonly problems: ReadonlyArray<Finding> | undefined;
+  readonly moved: boolean;
+  readonly over: string | null;
+}
+
+/** HQ's review and the start's refusal, as the first release is read from them. */
+export interface FirstReleaseInput {
+  readonly wanted: boolean;
+  /** The review asked now (its owner); `null` where nothing is asked. */
+  readonly reviewing: string | null;
+  readonly review: FirstReview;
+  readonly start: FirstReleaseStart | undefined;
+}
+
+/** The start's refusal while it is the newer answer: no review answered since, over another request. */
+const standingStart = (input: FirstReleaseInput) =>
+  input.start !== undefined && input.start.over === input.reviewing ? input.start : undefined;
+
+/** Whether what was reviewed moved meanwhile, by the start's refusal or the review's: checked again. */
+const firstReleaseMoved = (input: FirstReleaseInput) =>
+  standingStart(input)?.moved === true ||
+  (input.review.kind === "failed" &&
+    input.review.refused === true &&
+    reviewMoved(input.review.refusal));
+
+/**
+ * What HQ found of the first release: the start's own findings while they stand (`standingStart`),
+ * else the review's. None where what it read moved: what it found was of a request now gone.
+ */
+export function firstFindingsOf(input: FirstReleaseInput): ReadonlyArray<Finding> | undefined {
+  if (firstReleaseMoved(input)) return undefined;
+  const startProblems = standingStart(input)?.problems;
+  const { review } = input;
+  return (startProblems?.length ?? 0) > 0
+    ? startProblems
+    : review.kind === "failed" && (review.problems?.length ?? 0) > 0
+      ? review.problems
+      : undefined;
+}
+
+/**
+ * Where the first release stands for the sheet (`FirstRelease`). A moved request comes first,
+ * whatever it found; then what HQ found (`firstFindingsOf`); a start's refusal stands until a
+ * review of another request answers, so the Mate's fix, once merged and reviewed clean, offers
+ * Put it live again. A review wanted but not asked yet, because what it reviews is still read, is
+ * `checking`, never an unchecked Put it live.
+ */
+export function firstReleaseOf(input: FirstReleaseInput): FirstRelease {
+  const { review } = input;
+  if (firstReleaseMoved(input)) return "moved";
+  const findings = firstFindingsOf(input);
+  if (findings !== undefined)
+    return findings.some((problem) => problemSaid(problem).asksMate) ? "blocked-mate" : "blocked";
+  if (review.kind === "failed" && review.refused === true) return { refused: review.reason };
+  if (!input.wanted) return "clear";
+  if (input.reviewing === null || review.kind === "pending") return "checking";
+  return "clear";
+}
+
+/**
+ * What Put it live's press approves: the services HQ's review creates where it answered, else
+ * those the setup files name. HQ ends at the release's review where the release creates more.
+ */
+export function putLiveApproves(
+  plan:
+    | { readonly operations: ReadonlyArray<{ readonly kind: string; readonly service: string }> }
+    | undefined,
+  creates: ReadonlyArray<{ readonly hostname: string }> | undefined,
+): ReadonlyArray<string> {
+  return plan !== undefined
+    ? plan.operations.flatMap((operation) =>
+        operation.kind === "create" ? [operation.service] : [],
+      )
+    : (creates?.map((service) => service.hostname) ?? []);
+}
+
+const CHECK_AGAIN = "Check again";
+const FIRST_RELEASE_CHECKING = "Checking that its first release can go out…";
+const FIRST_RELEASE_MOVED = "What goes out changed while HQ checked it, so check it again.";
 
 /** The sheet's titles, by where it stands; a live one names its version. */
 const SHEET_TITLE: { readonly [At in Exclude<PutLiveAt, "live">]: string } = {
@@ -273,18 +541,31 @@ export function putLiveSheetOf(input: {
   readonly version: string | undefined;
   /** HQ offers the reader production (`ProductionOffer` `offered`, or offered before a stop). */
   readonly offered: boolean;
+  /** Who can put it live, in HQ's words, where its verdict refuses the reader (`ProductionOffer`). */
+  readonly refusal: string | undefined;
   /** How many answers to who it is for the setup files give; `undefined` while read. */
   readonly shapes: number | undefined;
   readonly shape: ProductionShape | undefined;
-  /** Why the press waits, where it does beyond who it is for. */
+  /**
+   * Why the press waits, where it does beyond who it is for; where production is not offered, why
+   * not (its setup files read, absent or unreadable) unless HQ refuses the reader.
+   */
   readonly hold: string | undefined;
   /** The reader may say production runs elsewhere. */
   readonly elsewhereOffered: boolean;
+  /** The reader's Zerops user id: a run's review is its maker's (`madeBy`) alone. */
+  readonly readerId: string | undefined;
+  /** People's names by Zerops user id, as the member list calls them. */
+  readonly nameOf: (userId: string) => string | undefined;
+  /** The reader's Mate in the project, asked to fix what HQ found; none where they have none here. */
+  readonly asker: string | undefined;
   /**
-   * HQ offers the reader that answer and no Zerops production. Its run's own production takes the
-   * slot HQ offers, so this turns true under a run: only a ready sheet reads it.
+   * HQ's review of the first release, asked before anything is set up (`FirstRelease`): Put it live
+   * is offered only once it passed, so production is never set up for a release that can't go out.
    */
-  readonly elsewhereOnly: boolean;
+  readonly firstRelease: FirstRelease;
+  /** Production is said to run outside Mate: Put it live takes its place. */
+  readonly replacesOutside: boolean;
 }): PutLiveSheetView {
   const { standing } = input;
   const view = (at: PutLiveAt, rest: Partial<PutLiveSheetView> = {}): PutLiveSheetView => ({
@@ -293,55 +574,163 @@ export function putLiveSheetOf(input: {
     press: undefined,
     hold: undefined,
     elsewhere: false,
-    elsewhereOnly: false,
     shapeOpen: false,
+    note: undefined,
     ...rest,
   });
-  const putLive = (label: string) => ({
+  const putLive = (label: string): Partial<PutLiveSheetView> => {
+    if (input.hold !== undefined) return ready(label);
+    const { firstRelease } = input;
+    if (firstRelease === "checking") return ready(label, FIRST_RELEASE_CHECKING);
+    // HQ's findings and their press say why it's blocked: nothing more is said under the steps.
+    // The Mate's fix is the Mate's press; anyone else's (HQ's next step names who) is followed by
+    // the reader's Check again, which claims nothing of when it passes.
+    if (firstRelease === "blocked-mate")
+      return {
+        press:
+          input.asker === undefined
+            ? undefined
+            : {
+                act: "ask-to-fix",
+                label: PROCESS_PRESS_WORDS.askToFix(input.asker).label,
+                held: false,
+              },
+        elsewhere: input.elsewhereOffered,
+        shapeOpen: true,
+      };
+    if (firstRelease === "blocked" || firstRelease === "moved")
+      return {
+        press: { act: "check-again", label: CHECK_AGAIN, held: false },
+        hold: firstRelease === "moved" ? FIRST_RELEASE_MOVED : undefined,
+        elsewhere: input.elsewhereOffered,
+        shapeOpen: true,
+      };
+    if (typeof firstRelease === "object") return ready(label, firstRelease.refused);
+    return ready(label);
+  };
+  const ready = (label: string, hold = input.hold): Partial<PutLiveSheetView> => ({
+    note: input.replacesOutside ? REPLACES_OUTSIDE : undefined,
     press: {
       act: "put-live" as const,
       label,
       held:
-        input.hold !== undefined ||
+        hold !== undefined ||
         input.shapes === undefined ||
         (input.shapes > 0 && input.shape === undefined),
     },
-    hold: input.hold,
+    hold,
     elsewhere: input.elsewhereOffered,
     shapeOpen: true,
   });
+  // Not offered: who can, where HQ refuses the reader; else why the sheet can't offer it yet (its
+  // setup files read, absent or unreadable), so no sheet stands empty.
+  const unoffered = input.refusal ?? input.hold ?? PUT_LIVE_UNOFFERED;
   if (input.pressedHere || standing.kind === "going") return view("running");
   switch (standing.kind) {
     case "review":
-      return view("review", {
-        press: { act: "review", label: PRODUCTION_SLOT_WORDS.reviewPress, held: false },
-      });
+      // The review is its maker's alone (HQ's put_live names its maker): anyone else reads whose.
+      return standing.by === input.readerId
+        ? view("review", {
+            press: { act: "review", label: PRODUCTION_SLOT_WORDS.reviewPress, held: false },
+          })
+        : view("review", {
+            title: waitsForReview(
+              standing.by === undefined ? undefined : input.nameOf(standing.by),
+            ),
+          });
     case "waiting":
-      return view("waiting", {
-        press:
-          standing.yours && standing.press !== undefined
-            ? { act: "continue", label: standing.press, held: false }
-            : undefined,
-        hold: standing.yours ? standing.line : WAITS_FOR_MAKER,
-      });
+      // Its Continue is its maker's alone (HQ's `continueBy`): anyone else reads whose, as a review.
+      return standing.yours
+        ? view("waiting", {
+            press:
+              standing.press === undefined
+                ? undefined
+                : { act: "continue", label: standing.press, held: false },
+            hold: standing.line,
+          })
+        : view("waiting", {
+            title: waitsToContinue(
+              standing.by === undefined ? undefined : input.nameOf(standing.by),
+            ),
+          });
     case "failed":
-      return view("failed", input.offered ? putLive(PRODUCTION_SLOT_WORDS.again) : {});
+      return view(
+        "failed",
+        input.offered
+          ? putLive(PRODUCTION_SLOT_WORDS.again)
+          : // Production stands after all: its own row carries on from here, never Put it live.
+            { hold: input.placed ? PRODUCTION_STANDS : unoffered },
+      );
     case "none":
       if (input.placed) return view("live");
-      return view("ready", {
-        ...(input.offered ? putLive(PRODUCTION_SLOT_WORDS.putLive) : {}),
-        elsewhereOnly: input.elsewhereOnly,
-      });
+      return view(
+        "ready",
+        input.offered ? putLive(PRODUCTION_SLOT_WORDS.putLive) : { hold: unoffered },
+      );
   }
 }
 
+/** Why a sheet offers no Put it live where nothing else says why. */
+const PUT_LIVE_UNOFFERED = "Put it live isn't open to you yet.";
+
+/** A stopped run whose production stands: production's own row is where it goes on. */
+const PRODUCTION_STANDS = "Production is there now: carry on from its row on the project.";
+
+/** What Put it live does beside a production outside Mate. */
+const REPLACES_OUTSIDE = "It takes the place of the production outside Mate.";
+
+/**
+ * Whether the start's refusal still stands: only while HQ's run stands as it did when the start
+ * was refused. A colleague's run that started meanwhile and stopped again offers Put it live
+ * again, never held by a refusal over a run that has ended.
+ */
+export const startRefusalStands = (
+  under: PutLiveStanding["kind"],
+  standing: PutLiveStanding,
+): boolean => under === standing.kind;
+
 const WAITS_FOR_MAKER = "It waits for the person who started it to continue it.";
+
+/** Why a set-up that waits for its maker offers anyone else nothing: "Waits for Ada to continue it." */
+export const waitsForMaker = (maker: string | undefined) =>
+  maker === undefined ? WAITS_FOR_MAKER : `Waits for ${maker} to continue it.`;
+
+/** "Waits for Ada to continue": whose Continue a run waits for, as the doors' row says it. */
+export const waitsToContinue = (maker: string | undefined) =>
+  maker === undefined ? "Waits for its maker to continue" : `Waits for ${maker} to continue`;
+
+/** "Waits for Ada's review": whose review a run stopped at, as anyone else reads it. */
+export const waitsForReview = (maker: string | undefined) =>
+  maker === undefined ? "Waits for its maker's review" : `Waits for ${maker}'s review`;
+
+/** A maker HQ names whose name the organization's people do not give. */
+const UNNAMED_MAKER = "Someone";
+
+/**
+ * Who started an operation (Put it live, a Stage's set-up), as HQ names them (`madeBy`): the
+ * reader where it is theirs, else that person by the names the organization knows; one HQ does
+ * not name, or whose name is not read, is never taken for the reader.
+ */
+export function makerOf(
+  madeBy: string | undefined,
+  reader: ProcessPerson,
+  personOf: (userId: string) => ProcessPerson | undefined,
+): ProcessPerson {
+  if (madeBy !== undefined && madeBy === reader.id) return reader;
+  return (
+    (madeBy === undefined ? undefined : personOf(madeBy)) ?? {
+      id: madeBy ?? "unnamed-maker",
+      name: UNNAMED_MAKER,
+    }
+  );
+}
 
 const liveTitle = (version: string | undefined) =>
   version === undefined ? "It's live" : `${version} is live`;
 
 /** What stopped a run, on the step it stopped at: HQ's failure in plain words. */
-export const putLiveCause = (failure: HqOperationFailure): string => operationFailureWords(failure);
+export const putLiveCause = (failure: HqOperationFailure): string =>
+  operationFailureWords(failure, "put_live");
 
 // ---------------------------------------------------------------------------
 // Who it is for, and what the press approves

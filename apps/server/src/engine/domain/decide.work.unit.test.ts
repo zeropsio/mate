@@ -710,7 +710,7 @@ it("ED-REQUEUEWATCHED: A message the watchdog found stuck on its way and sent ag
   expect(stopped.effects.map((effect) => effect.kind)).toContain("provider.interrupt");
 });
 
-// witness: apps/server/src/engine/domain/decide.signals.ts | if (signal.betweenTurns !== true || runId === null || by.kind !== "mate") return; → if (runId === null || by.kind !== "mate") return;
+// witness: apps/server/src/engine/domain/decide.signals.ts |   const between = signal.betweenTurns === true && active?.state !== "sending"; →   const between = active?.state !== "sending";
 it("ED-FOLDED: Work that finished while a turn was open was folded into that turn and is due no turn of its own: the next turn the agent opens itself joins the run of the work that finished between turns; breaks: the agent's own turn on Bo's build is filed under Ana's run, whose checks the agent already reported", () => {
   const { state } = play(
     [
@@ -741,7 +741,7 @@ it("ED-FOLDED: Work that finished while a turn was open was folded into that tur
   });
 });
 
-// witness: apps/server/src/engine/domain/decide.signals.ts | if (activeRun(b.state)?.state === "sending") return; → if (activeRun(b.state)?.state === "admitted") return;
+// witness: apps/server/src/engine/domain/decide.signals.ts |   const between = signal.betweenTurns === true && active?.state !== "sending"; →   const between = signal.betweenTurns === true;
 it("ED-DUESENDING: Work that finishes while a run's message is on its way is due no turn of its own: the driver hands it to the turn that message runs in, and nothing waits after that turn ends; breaks: after Bo's answer the conversation reads as waiting for the agent's own turn on a result Bo's turn already took", () => {
   const { state } = play(
     [...ownWhileSending({ command: send("next"), by: bo }), jobDone, ...turnTwo],

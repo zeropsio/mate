@@ -1,4 +1,4 @@
-import { changesLeftByTurn, type ZeropsTimelineEntry } from "@t3tools/client-runtime/zerops/model";
+import { draftsLeftByTurn, type ZeropsTimelineEntry } from "@t3tools/client-runtime/zerops/model";
 import type { CrewRunEndReceipt } from "@t3tools/contracts";
 import { useMemo, useRef } from "react";
 
@@ -8,7 +8,7 @@ export interface CrewRunEnded {
   readonly receipt: CrewRunEndReceipt;
   readonly at: string;
   /**
-   * The changes the Mate's turn the report woke left (`changesLeftByTurn`): where a run on main put
+   * The Drafts the Mate's turn the report woke left (`draftsLeftByTurn`): where a run on main put
    * its work (`crewTaskDraft`); empty where that turn left none or is not read.
    */
   readonly answered: ReadonlySet<number>;
@@ -29,7 +29,7 @@ export const crewRunEndKey = (run: string): string => `run:${run}`;
  */
 export function useCrewRunEnds(
   stableRows: ReadonlyArray<MessagesTimelineRow>,
-  /** The changes each of the conversation's turns left, by turn (`changesLeftByTurn`). */
+  /** The Drafts each of the conversation's turns left, by turn (`draftsLeftByTurn`). */
   leftByTurn: ReadonlyMap<string, ReadonlySet<number>>,
 ): ReadonlyMap<string, CrewRunEnded> {
   const previous = useRef(NONE);
@@ -66,14 +66,14 @@ export function useCrewRunEnds(
 }
 
 /**
- * The changes each of the conversation's turns left, by turn (`changesLeftByTurn`): the same map
+ * The Drafts each of the conversation's turns left, by turn (`draftsLeftByTurn`): the same map
  * while they say the same, so the crew's end reports that read it are not read again.
  */
-export function useChangesLeftByTurn(
+export function useDraftsLeftByTurn(
   entries: ReadonlyArray<ZeropsTimelineEntry>,
 ): ReadonlyMap<string, ReadonlySet<number>> {
   const key = useMemo(
-    () => JSON.stringify([...changesLeftByTurn(entries)].map(([turn, left]) => [turn, [...left]])),
+    () => JSON.stringify([...draftsLeftByTurn(entries)].map(([turn, left]) => [turn, [...left]])),
     [entries],
   );
   return useMemo(

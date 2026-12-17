@@ -1,3 +1,4 @@
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { expect, it } from "vite-plus/test";
 import { changeNoticeRows, previewBuildFailure } from "./changeNotices.ts";
 import { failedTryOnMain } from "./__fixtures__/changeNotices.ts";
@@ -22,6 +23,17 @@ it("ZV280: A conversation keeps an admitted change's Merge and its Drop or GitHu
   expect(changeNoticeRows([N.accepted], "mate")).toEqual([]);
 });
 
+// witness: packages/client-runtime/src/zerops/changeNotices.ts | if (change.mateProjectId !== mateProjectId) continue; → if (change.mateProjectId !== mateProjectId || change.repos.some(({ repo }) => repo === "group")) continue;
+it("ZV-SETUPMERGED: A conversation keeps its Mate's setup change's Merge as a fact, as it keeps a code change's; breaks: a turn that left a setup change misses that it merged while it ran", () => {
+  const setup = {
+    ...N.merged,
+    repos: N.merged.repos.map((repo) => ({ ...repo, repo: RECIPE_REPO })),
+  };
+  expect(changeNoticeRows([setup], "mate")).toMatchObject([
+    { key: "app#1:merged", phraseKey: "merged", at: setup.mergedAt },
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/changeNotices.ts | const key = `${appId}#${number}:${fact}`; → const key = `${appId}#${number}:${fact}:${rows.size}`;
 it("ZV281: A replay keeps the same notice keys after more facts arrive; breaks: the chat counts the same Merge again on reconnect.", () => {
   const one = changeNoticeRows([N.merged], "mate");
@@ -32,7 +44,7 @@ it("ZV281: A replay keeps the same notice keys after more facts arrive; breaks: 
   ).toEqual(one.map((row) => row.key));
 });
 
-// witness: packages/client-runtime/src/zerops/changeNotices.ts | if (change.mateProjectId !== mateProjectId || isRecipeChange(change)) continue; → if (isRecipeChange(change)) continue;
+// witness: packages/client-runtime/src/zerops/changeNotices.ts | if (change.mateProjectId !== mateProjectId) continue; → if (change.mateProjectId === "") continue;
 it("ZV282: A conversation can only show notices from its own reader-visible HQ changes; breaks: another Mate's change or a change the reader no longer sees appears in the chat.", () => {
   const anotherMate = { ...N.merged, mateProjectId: "another-mate" };
   const visible = changeNoticeRows([N.merged, anotherMate], "mate");
