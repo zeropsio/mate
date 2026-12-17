@@ -156,9 +156,12 @@ const isZeropsRefusal = (reason: string): reason is ZeropsRefusal =>
 export const zeropsRefusedWords = (code: string, words: string | null): string =>
   `Zerops refused: ${words ?? code}`;
 
-/** A release that changes a running service's settings, asked without the plan a person reviewed. */
+/**
+ * A release that changes a running service's settings, or can't tell what the setup changed in them,
+ * asked without the plan a person reviewed.
+ */
 const SETTINGS_REVIEW =
-  "This release changes a setting of a service Production runs. Review it, then release what you reviewed.";
+  "This release changes a setting of a service Production runs, or can't tell what the setup changed. Review it, then release what you reviewed.";
 
 /** A release of which HQ could not tell whether it changes a running service's settings. */
 const SETTINGS_UNKNOWN =
@@ -313,9 +316,9 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   // HQ's sentence as its reason.
   "This project's setup has no production tier.":
     "This project's setup doesn't describe production yet, so it can't go live. Ask your Mate to add it.",
-  // A release asked without its reviewed plan that changes a running service's settings, HQ's sentence as
-  // its reason beside `reasonCode` release_settings_review_required.
-  "This release changes the settings of a service Production runs; review it, then release the reviewed plan.":
+  // A release asked without its reviewed plan that changes a running service's settings, or can't tell what
+  // the setup changed in them, HQ's sentence as its reason beside `reasonCode` release_settings_review_required.
+  "This release changes the settings of a service Production runs, or cannot tell what the setup changed in them; review it, then release the reviewed plan.":
     SETTINGS_REVIEW,
   // A release whose effect on a running service's settings HQ could not tell, beside `reasonCode`
   // release_settings_unknown.
