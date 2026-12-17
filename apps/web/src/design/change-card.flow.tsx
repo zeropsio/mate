@@ -345,10 +345,10 @@ export default defineFlow(states, {
       process: { ...ready, step: hqStep("making", "needs a Mate update"), accepts: [] },
     },
     "stage-check": {
-      // HQ checks that the described revision still builds on its stage: Accept waits for it.
+      // HQ checks that the handed-over revision still builds: Accept waits for it.
       process: {
         ...ready,
-        step: hqStep("making", "checking its stage"),
+        step: hqStep("making", "checking it builds"),
         accepts: [],
         stageCheck: {
           check: [
@@ -804,7 +804,7 @@ export default defineFlow(states, {
     "stage-check-waiting": {
       process: {
         ...ready,
-        step: hqStep("making", "checking its stage"),
+        step: hqStep("making", "checking it builds"),
         accepts: [],
         stageCheck: { check: [{ name: "Preview", state: "queued" }], mayStop: true },
       },
@@ -825,10 +825,10 @@ export default defineFlow(states, {
       },
     },
     "minimised-stage-check": {
-      // HQ checks that the described revision still builds on its stage: Accept waits for it.
+      // HQ checks that the handed-over revision still builds: Accept waits for it.
       process: {
         ...ready,
-        step: hqStep("making", "checking its stage"),
+        step: hqStep("making", "checking it builds"),
         accepts: [],
         stageCheck: {
           check: [

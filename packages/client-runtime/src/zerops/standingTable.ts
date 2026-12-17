@@ -84,18 +84,14 @@ function hasAcceptedVersion(value: Pick<StandingAnswer, "standing" | "acceptedVe
 }
 
 export const ACCEPTANCE_MODE_WORDS = {
-  "accepted-by-your-setting": "Accepted by your setting",
   "accepted-by-rule": "Accepted by rule",
 } as const;
 
-/** A personal setting belongs to its author. An authorless Mate works by rule. */
+/** Only an automated Mate's authorless Draft is accepted without a person's press: by rule. */
 export function acceptanceMode(
   authorId: string | null | undefined,
-  viewerId: string | undefined,
 ): keyof typeof ACCEPTANCE_MODE_WORDS | undefined {
-  if (authorId === null) return "accepted-by-rule";
-  if (authorId !== undefined && authorId === viewerId) return "accepted-by-your-setting";
-  return undefined;
+  return authorId === null ? "accepted-by-rule" : undefined;
 }
 
 function changeTaskSourceWords(source: NonNullable<HqChange["task"]>["source"]) {

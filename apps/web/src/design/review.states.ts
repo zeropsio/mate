@@ -27,7 +27,6 @@ export default {
     { id: "B-stopped-other", label: "Colleague reads a stopped Draft" },
     { id: "B-sending", label: "Sending to GitHub" },
     { id: "B-mergeable", label: "Ready to merge" },
-    { id: "B-rule-author", label: "Accepted by your setting" },
     {
       id: "B-rule-preview-replaced",
       label: "A rule accepted this change and its preview is not running",

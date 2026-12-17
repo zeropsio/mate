@@ -727,7 +727,7 @@ export const crewExactCommandRule = (ctx: GateContext): string | undefined => {
     "",
     "with your command in place of <command>, using double quotes, never single quotes, inside it. For example:",
     "",
-    laneCommand(ctx, lane, "npm test"),
+    laneCommand(ctx, lane, "npm run build"),
     "",
     // The card's one command is the same rule's (`claimTurnPayload`): the gate takes it as written.
     claim === undefined

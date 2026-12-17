@@ -1,10 +1,7 @@
 import { MessageId, TurnId } from "@t3tools/contracts";
 import { assert, expect, it } from "vite-plus/test";
 
-import { handedChanges } from "../../design/handed-work.fixtures";
 import {
-  acceptedBySettingReport,
-  acceptedBySettingWork,
   brokenReport,
   mergedAutomaticallyReport,
   partsRunningReport,
@@ -21,27 +18,6 @@ import {
   deriveOutcome,
 } from "../chat/conversation.logic";
 import { resultRows } from "../chat/runResult.logic";
-
-// witness: packages/client-runtime/src/data/projections/work/workReading.ts | detail?.updatedAt === navigation.updatedAt ? detail.authorUserId : undefined, → detail?.authorUserId,
-it("MN307: The result names your setting from matching detail and keeps navigation's press while it reads.", () => {
-  const { facts, outcome } = acceptedBySettingReport;
-  const change = acceptedBySettingWork.rows[0]!;
-  const record = acceptedBySettingWork.ended[0]!;
-  const current = resultRows(outcome, facts)[0];
-  const stale = resultRows(outcome, {
-    changes: handedChanges({
-      ...acceptedBySettingWork,
-      ended: [{ ...record, updatedAt: "2026-01-15T08:00:00.000Z" }],
-    }),
-  })[0];
-  expect(current?.words).toContain("Accepted by your setting");
-  expect(stale?.words).toBe("ready to merge");
-  expect(stale?.action).toEqual(current?.action);
-  expect(current?.action).toMatchObject({
-    kind: "review",
-    target: { kind: "change", number: change.number },
-  });
-});
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button); → const label = status.press === "Stop" ? "Review" : (askToMerge?.label ?? button);
 it("MN314: The turn result shows the reported Preview build progress with Stop and View when the reader can stop it.", () => {

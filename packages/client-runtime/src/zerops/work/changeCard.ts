@@ -225,14 +225,17 @@ export const CHANGE_CARD_WORDS = {
   /** Under the panel's running check; the chat card's compact check says none. */
   leaveRuns: "It goes on if you leave.",
   checkingLabel: CHECKING_WORD,
-  /** HQ's stage check of a Draft whose revision changes how its stage builds (`describe`). */
-  stageCheckLabel: "Checking its stage",
+  /**
+   * HQ's stage check of a handed-over Draft whose revision changes how its stage builds
+   * (`describe`): the change's own Preview service builds it, never the stage itself.
+   */
+  stageCheckLabel: "Checking it builds",
   /** One step of it: its parts by name, counted, only where there are several to tell apart. */
   stageCheckStep: (part: string, index: number, total: number) =>
     oneOrMany(
       total,
-      "Checking its stage",
-      `Checking its stage · ${part} · ${String(index + 1)} of ${String(total)}`,
+      "Checking it builds",
+      `Checking it builds · ${part} · ${String(index + 1)} of ${String(total)}`,
     ),
   /**
    * The check as the person names what it builds: the Preview, never one part's service; parts
@@ -816,7 +819,7 @@ export function changeCard(
             { pulse: true },
           );
         }
-        // HQ checks that its revision still builds on its stage: Accept waits for it.
+        // HQ checks that its revision still builds, on the change's own Preview: Accept waits for it.
         if (process.stageCheck !== undefined) {
           const { check, checkFrom, mayStop } = process.stageCheck;
           const total = check.length;

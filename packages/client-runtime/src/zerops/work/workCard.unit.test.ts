@@ -2018,7 +2018,7 @@ it("WSA-STAGECHECK: A Draft HQ checks on its stage stays a Draft and shows the c
       previewBuild: { ...build, state: "failed" },
     }),
   ]).toEqual([
-    ["draft", "Checking its stage", ["Checking its stage"], "2026-12-12T15:00:00Z", true],
+    ["draft", "Checking it builds", ["Checking it builds"], "2026-12-12T15:00:00Z", true],
     ["draft", undefined, undefined, undefined, false],
   ]);
 });

@@ -27,7 +27,6 @@ const reasonWords: Readonly<Record<string, (changes: string, many: boolean) => s
   github_blocked: () => "GitHub's branch rules blocked the merge.",
   github_refused: () => "GitHub refused the merge.",
   github_unreachable: () => "GitHub did not answer.",
-  automatic_steps_off: () => "Automatic steps were turned off.",
   base_first: () => "Its base has to merge first.",
   base_not_accepted: () => "Its base has not been accepted.",
   base_dropped: (changes) => `Its base ${changes} was dropped.`,

@@ -338,7 +338,6 @@ export type WorkStepRow = {
   readonly askedOfName?: string | undefined;
   readonly liveTag?: string | undefined;
   readonly acceptedMoment?: string | undefined;
-  readonly acceptedBySetting?: boolean | undefined;
   readonly selectedVersion?: number | undefined;
   readonly baseTitle?: string | undefined;
   readonly taskStanding?: TaskStanding | undefined;
@@ -958,12 +957,9 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       row.acceptedByName ??
       changePastActor(row.acceptedBy ?? evidence?.acceptedVersion?.acceptedBy, reader);
     const acceptance =
-      row.acceptedBySetting === true
-        ? "accepted-by-your-setting"
-        : evidence?.acceptedVersion?.byRule === true
-          ? acceptanceMode(evidence.authorUserId, reader.userId)
-          : undefined;
-    const acceptor = acceptance === "accepted-by-your-setting" ? "your setting" : acceptedBy;
+      evidence?.acceptedVersion?.byRule === true
+        ? acceptanceMode(evidence.authorUserId)
+        : undefined;
     const assigned = evidence?.next?.who;
     const namedMerger =
       evidence?.next?.move === "merge" &&
@@ -982,7 +978,11 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       return cell("C5", { actor: acceptedBy }, writesWith(merge));
     }
     if (merge !== undefined || ask === "merge" || canMerge) {
-      return cell("C3", { actor: acceptor, acceptance, at: row.acceptedMoment }, writesWith(merge));
+      return cell(
+        "C3",
+        { actor: acceptedBy, acceptance, at: row.acceptedMoment },
+        writesWith(merge),
+      );
     }
     if (
       askedOf !== undefined ||
@@ -999,7 +999,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     }
     const request = writes.find(({ id }) => id.startsWith("ask:"));
     if (request !== undefined) return cell("C4b", {}, writesWith(request));
-    return cell("C3", { actor: acceptor, at: row.acceptedMoment, canMerge: false }, writesWith());
+    return cell("C3", { actor: acceptedBy, at: row.acceptedMoment, canMerge: false }, writesWith());
   }
 
   /**

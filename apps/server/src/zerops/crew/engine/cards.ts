@@ -419,7 +419,7 @@ export const claimStartCard = (
 export type ClaimEnding = "no-server" | "unreadable" | "declined" | "timed-out";
 
 const OTHER_WAY =
-  "Check your work another way (build, type-check, tests) and go on with your piece.";
+  "Read your change through and go on with your piece: its check runs as it lands, and the repository's CI runs the tests on the Draft's pull request.";
 
 const CLAIM_ENDINGS: Readonly<Record<ClaimEnding, (host: string) => string>> = {
   "no-server": (host) =>

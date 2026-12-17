@@ -139,7 +139,7 @@ export default {
     { id: "minimised-failed", label: "Minimised, failed: the cause, Ask to fix on the row" },
     { id: "minimised-told", label: "Minimised, failed and told: the cause, its Mate on it" },
     { id: "minimised-changing", label: "Minimised, its Mate changing it: its face leads" },
-    { id: "minimised-stage-check", label: "Minimised, HQ checking its stage" },
+    { id: "minimised-stage-check", label: "Minimised, HQ checking it builds" },
     { id: "minimised-making", label: "Minimised, no Draft yet: the request, who makes it" },
     { id: "minimised-making-task", label: "Minimised, no Draft yet: a Board task taken" },
   ],

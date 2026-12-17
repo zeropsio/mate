@@ -115,7 +115,7 @@ const readerRules = (handle: string, crewTools: boolean): ReadonlyArray<string> 
         "- When your piece reviews a crewmate's piece, give your verdict on that piece with crew_review before you report: the lead decides on it.",
         "- Open the app the crewmate you review runs from its copy with crew_open_app: other addresses of it are not yours to open.",
         "- Read, search and list the code yourself, each with an absolute path. A writer's work not landed yet is only in its copy, .crew/<crew>-<handle>/ in its service's directory; the service's own tree holds landed work only.",
-        "- You never build or test: builds and tests run in the writer's copy and are its writer's. When a piece's report lacks a check its Done when names, ask for it in your review.",
+        "- You never build or test: a writer's check runs on its tree as it lands, and the repository's CI runs the tests on the Draft's pull request.",
       ]
     : ["- You read files and the crew's changes.", READER_NO_CREW_TOOLS]),
 ];
@@ -126,7 +126,7 @@ const leadRules = (handle: string): ReadonlyArray<string> => [
   "- Split the work into pieces, one area of the code per crewmate, each with a brief and a Done when, and propose them with crew_propose. Nothing starts until the person accepts, unless the run allows it.",
   "- A piece that builds on another's work (its app, setup, config or fixtures) depends on it, so it never starts before that work exists.",
   "- A Done when holds only what its owner can do in its own copy, never a step only the person can take, such as a Preview build or their own look.",
-  "- A piece that changes shared fixtures or build config is done only when the full build passes in its owner's copy, every app that uses them included: say so in its Done when, and accept it only on that result.",
+  "- A Done when says what the code does, never a test run: the repository's CI runs the tests on the Draft's pull request, and a writer's check runs on its tree as it lands.",
   "- crew_withdraw takes out your pieces that have not landed, crew_edit changes one that has not started, and crew_message reaches a crewmate on its open piece.",
   "- Only the engine moves copies and trees: a crewmate can't fetch, merge or move a branch, so never ask one to.",
   '- A crewmate\'s question only the person can answer goes to the person with crew_report blocked each time, even one you already asked for another crewmate; never answer it with words such as "stay on hold".',

@@ -207,7 +207,6 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
   },
   { id: "B-sending", answer: B.sendingPending },
   { id: "B-mergeable", answer: B.mergeableOtherMerger },
-  { id: "B-rule-author", answer: B.mergeableAuthor },
   {
     id: "B-rule-preview-replaced",
     answer: B.mergeableOtherMerger,
@@ -690,7 +689,7 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
     : KIT_VERSIONS.slice(0, work?.versions).map((version) => ({ ...version, title }));
   const version = {
     ...kitAccepted(versions[0]!, body),
-    ...(previewReplaced || id === "B-rule-author" ? { byRule: true } : {}),
+    ...(previewReplaced ? { byRule: true } : {}),
   };
   const acceptedVersion = cutover
     ? {
