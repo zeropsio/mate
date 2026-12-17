@@ -1,7 +1,6 @@
 import {
   RELEASE_NOTHING_MERGED,
   RELEASE_NOTHING_NEW_ON_MAIN,
-  RELEASE_OTHER_TIERS,
   type ReleaseGate,
 } from "../../zerops/release.ts";
 
@@ -24,7 +23,6 @@ export function creationHandoff(input: {
   const { reason } = input.gate;
   return reason === RELEASE_NOTHING_MERGED ||
     reason === RELEASE_NOTHING_NEW_ON_MAIN ||
-    reason === RELEASE_OTHER_TIERS ||
     input.gate.refusedBy === "hq"
     ? "drop"
     : "wait";
