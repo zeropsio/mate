@@ -292,20 +292,25 @@ export function handoverForRefusal(
 
 const NO_CHANGES: ReadonlySet<number> = new Set();
 
-/** The change one entry of a run left for the person: a push's, a handover's, a refused one's. */
-function changeLeftBy(entry: ZeropsTimelineEntry): number | null {
+/**
+ * The change one entry of a run left for the person: a push's, a handover's (of the calls
+ * `handsOver` counts), a refused one's.
+ */
+function changeLeftBy(entry: ZeropsTimelineEntry, handsOver: typeof isHandoverCall): number | null {
   if (entry.kind === "operation" && entry.operation.changeRefused?.work !== undefined) {
     return entry.operation.changeRefused.work.number;
   }
   const change =
     entry.kind === "operation"
       ? entry.operation.pullRequest
-      : handedChangeOfCall({
-          toolName: entry.call.toolName,
-          input: entry.call.input,
-          completed: entry.call.status === "completed",
-          resultText: entry.call.resultText,
-        });
+      : handsOver(entry.call.toolName, entry.call.input)
+        ? handedChangeOfCall({
+            toolName: entry.call.toolName,
+            input: entry.call.input,
+            completed: entry.call.status === "completed",
+            resultText: entry.call.resultText,
+          })
+        : null;
   return change === undefined || change === null ? null : change.number;
 }
 
@@ -321,7 +326,7 @@ export function changesLeftIn(
   const since = acquiredAt === undefined ? undefined : Date.parse(acquiredAt);
   const left = entries.flatMap((entry) => {
     if (since !== undefined && Date.parse(entry.anchorAt) < since) return [];
-    const number = changeLeftBy(entry);
+    const number = changeLeftBy(entry, isHandoverCall);
     return number === null ? [] : [number];
   });
   return left.length === 0 ? NO_CHANGES : new Set(left);
@@ -359,10 +364,27 @@ export function draftLeftByCall(call: ZeropsCall): LeftDraft | undefined {
 export function changesLeftByTurn(
   entries: ReadonlyArray<ZeropsTimelineEntry>,
 ): ReadonlyMap<string, ReadonlySet<number>> {
+  return leftByTurn(entries, isHandoverCall);
+}
+
+/**
+ * The Drafts each of a conversation's turns left (`changesLeftByTurn` without the setup changes
+ * its group-recipe calls named): what a Draft's refusal naming none can be about.
+ */
+export function draftsLeftByTurn(
+  entries: ReadonlyArray<ZeropsTimelineEntry>,
+): ReadonlyMap<string, ReadonlySet<number>> {
+  return leftByTurn(entries, isDraftHandoverCall);
+}
+
+function leftByTurn(
+  entries: ReadonlyArray<ZeropsTimelineEntry>,
+  handsOver: typeof isHandoverCall,
+): ReadonlyMap<string, ReadonlySet<number>> {
   const byTurn = new Map<string, Set<number>>();
   for (const entry of entries) {
     const turn = entry.kind === "operation" ? entry.operation.turnId : entry.call.turnId;
-    const number = changeLeftBy(entry);
+    const number = changeLeftBy(entry, handsOver);
     if (turn === null || number === null) continue;
     const left = byTurn.get(turn) ?? new Set<number>();
     left.add(number);

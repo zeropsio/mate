@@ -526,6 +526,42 @@ it("ZV-PUSHEDDRAFT: A refused hand-over that names no Draft, and no hand-over na
   expect(works([refused])).toEqual([undefined]);
 });
 
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts | return leftByTurn(entries, isDraftHandoverCall); → return leftByTurn(entries, isHandoverCall);
+it("ZV-SETUPNODRAFT: A Draft's refusal that names no Draft, in a turn whose only change is the setup change its group-recipe proposed, is about no Draft; breaks: the setup change is taken for the refused Draft, so its Draft needs attention ends when the setup change merges, or the setup change's card stands under a Draft refusal", () => {
+  const proposed = {
+    ...callEntry(
+      "proposed",
+      "group-recipe",
+      "completed",
+      JSON.stringify({
+        groupRepo: "group",
+        branch: "mate/shop/34",
+        change: 34,
+        changeUrl: "https://hq.example.invalid/changes/app-1/34",
+      }),
+    ).call,
+    input: { action: "group-recipe", service: "cache" },
+  };
+  const refused = {
+    ...callEntry(
+      "refused",
+      "describe-change",
+      "failed",
+      JSON.stringify({
+        code: "PREREQUISITE_MISSING",
+        error:
+          "Draft #40 was not reported ready: zcp could not check whether it changes how a stage builds.",
+      }),
+    ).call,
+    startedAt: "2026-11-27T22:31:30.000Z",
+  };
+  const works = reduceZeropsOperations([proposed, refused], {
+    projectId: undefined,
+    builds: () => "unobservable",
+  }).operations.flatMap(({ changeRefused }) => (changeRefused == null ? [] : [changeRefused.work]));
+  expect(works).toEqual([undefined]);
+});
+
 // witness: packages/client-runtime/src/zerops/model/handedChange.ts |       ? (readRecord(handover.answer.description) ?? handover.answer) →       ? handover.answer
 it("ZV-HANDOVER-REVISION: a One draft handover hands HQ's whole revision it saved, heads and words, also from open-change whose describe answer is nested under description; breaks: the reply's head holds no saved head or revision and its Accept would take whatever HQ takes next", () => {
   const head = "a".repeat(40);
