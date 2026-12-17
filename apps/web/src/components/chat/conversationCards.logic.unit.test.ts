@@ -7,7 +7,7 @@ import {
 import { MessageId, TurnId } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";

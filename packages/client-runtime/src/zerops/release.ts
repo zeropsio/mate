@@ -37,7 +37,7 @@
  */
 
 import type { HqRepoRemote, RepoListEntry } from "@t3tools/shared/hqChanges";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { compareReleaseTags, type Release } from "@t3tools/shared/hqRelease";
 import type { ProductionRollout } from "./productionRollout.ts";
 

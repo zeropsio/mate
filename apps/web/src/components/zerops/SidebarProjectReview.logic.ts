@@ -21,7 +21,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { workNeedWord, type WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import {
   changeStandingLine,

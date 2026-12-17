@@ -7,7 +7,7 @@
  * @module data/projections/work/workReading
  */
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import { changeLiveRelease } from "../../../zerops/changeHistory.ts";

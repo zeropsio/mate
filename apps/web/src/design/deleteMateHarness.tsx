@@ -14,7 +14,7 @@ import {
   operationFailureDetails,
 } from "@t3tools/client-runtime/data";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 

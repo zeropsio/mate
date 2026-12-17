@@ -15,7 +15,7 @@ import type {
 import type { HqOperation, HqStructure } from "@t3tools/client-runtime/zerops/hq";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 
 import { SIDEBAR_ACCOUNT_DESTINATIONS } from "./SidebarZeropsAccount.logic";
 import { deleteMateConfirmed, lastMateGoes } from "./ZeropsDeleteMateDialog.logic";

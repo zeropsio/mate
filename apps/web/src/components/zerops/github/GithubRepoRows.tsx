@@ -1,6 +1,6 @@
 /** A project's code rows link to each repository and say the state of its remote. */
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { GitBranchIcon } from "lucide-react";

@@ -207,6 +207,10 @@
       "types": "./src/hqRecipe.ts",
       "import": "./src/hqRecipe.ts"
     },
+    "./recipeRepo": {
+      "types": "./src/recipeRepo.ts",
+      "import": "./src/recipeRepo.ts"
+    },
     "./hqDeploys": {
       "types": "./src/hqDeploys.ts",
       "import": "./src/hqDeploys.ts"

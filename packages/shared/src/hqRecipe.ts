@@ -22,9 +22,6 @@ import * as Schema from "effect/Schema";
 
 import { Sha } from "./hqChanges.ts";
 
-/** An application's recipe repository, beside its services': the name is reserved for it. */
-export const RECIPE_REPO = "group";
-
 /**
  * The exact title zcp gives a Mate's proposal of the tiers `main` lacks. The client knows that
  * proposal by it: a part or scale proposal is a recipe change too, and once `main` holds a tier

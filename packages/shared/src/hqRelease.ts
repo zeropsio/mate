@@ -1,6 +1,6 @@
 /**
  * An application's releases to production in HQ (SPEC §3.2d). A release is an annotated tag
- * `v{x.y.z}` on the `main` of the application's recipe repository (`hqRecipe.ts` `RECIPE_REPO`),
+ * `v{x.y.z}` on the `main` of the application's recipe repository (`recipeRepo.ts` `RECIPE_REPO`),
  * the head read with the offer, whose message lists the commit each production service runs:
  * {@link releaseMessage}, read strictly by {@link parseReleaseMessage}. HQ judges a release before
  * it tags: a release it refuses is only an answer, never a tag nor a record; one it makes, Core tags

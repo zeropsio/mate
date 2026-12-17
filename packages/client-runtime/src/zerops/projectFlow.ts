@@ -34,7 +34,8 @@ import {
 } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { RECIPE_PROPOSAL_TITLE, RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_PROPOSAL_TITLE } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 
 import { productionProjectOf, type EnvironmentPlace } from "./groupRows.ts";

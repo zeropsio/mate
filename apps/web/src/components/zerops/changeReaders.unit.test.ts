@@ -6,7 +6,7 @@ import { workLiveStop } from "@t3tools/client-runtime/zerops/work/workLadder";
 import { CHANGE_CARD_WORDS } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { expect, it } from "vite-plus/test";
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { ReleaseHistory } from "@t3tools/shared/hqRelease";
 import { changeWorkKey } from "@t3tools/shared/hqWork";

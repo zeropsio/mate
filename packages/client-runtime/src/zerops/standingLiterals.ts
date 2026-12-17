@@ -9,7 +9,7 @@ import type {
   HqRun,
   RepoListEntry,
 } from "@t3tools/shared/hqChanges";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import type { HqMateWork, HqNavigationChange, HqNavigationMate } from "@t3tools/shared/hqStream";
 
