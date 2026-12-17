@@ -1,16 +1,23 @@
 /**
  * Whether an agent's call hands a change over, and the call's input it reads that from: one
- * question every reader of a handover asks (a turn's Draft in the client, the conversation a merged
- * Draft wakes on the server), over a call's shown fields as each driver keeps them.
+ * question every reader of a handover asks (a turn's change in the client, the conversation a
+ * merged change wakes on the server), over a call's shown fields as each driver keeps them.
  *
  * @module changeHandover
  */
 
-/** zcp's tool whose actions open, describe and close a change. */
+/** zcp's tool whose actions open, describe and close a change, and propose the setup's. */
 const ZCP_CHANGE_TOOL = "zerops_workflow";
 
 /** Its actions whose answer hands the person a Draft; close-change names one it ends. */
-const HANDOVER_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change"]);
+const DRAFT_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change"]);
+
+/**
+ * Its action that proposes a part, a scale or the front door to the setup repository, or opens the
+ * agent's own edit there: its answer names the Mate's setup change when zcp holds one, and a
+ * choice or refusal that leaves none names none (`zeropsio/zcp:docs/spec-mate.md`, group-recipe).
+ */
+const SETUP_ACTION = "group-recipe";
 
 const recordOf = (value: unknown): Readonly<Record<string, unknown>> | undefined =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -27,15 +34,32 @@ export function shownCallInput(shown: unknown): Readonly<Record<string, unknown>
   return input === undefined || Object.keys(input).length === 0 ? undefined : input;
 }
 
+const actionOf = (toolName: string, input: Readonly<Record<string, unknown>> | undefined) =>
+  toolName === ZCP_CHANGE_TOOL && typeof input?.action === "string" ? input.action : undefined;
+
 /**
- * Whether a call of `toolName` (bare, as zcp's result names it) with `input` hands a change over:
- * zcp's open-change or describe-change, whose answer names the Draft. Every reader of a handover
- * (a turn's Draft, the conversation a merged Draft wakes) asks this one question.
+ * Whether a call of `toolName` (bare, as zcp's result names it) with `input` hands a change over
+ * once its answer names one: zcp's open-change or describe-change naming the Draft, or its
+ * group-recipe naming the setup change. Every reader of a handover (a turn's change, the
+ * conversation a merged change wakes) asks this one question.
  */
 export function isHandoverCall(
   toolName: string,
   input: Readonly<Record<string, unknown>> | undefined,
 ): boolean {
-  const action = input?.action;
-  return toolName === ZCP_CHANGE_TOOL && typeof action === "string" && HANDOVER_ACTIONS.has(action);
+  const action = actionOf(toolName, input);
+  return action !== undefined && (DRAFT_ACTIONS.has(action) || action === SETUP_ACTION);
+}
+
+/**
+ * Whether the call hands a Draft over (open-change, describe-change): whose failure is a Draft's
+ * refusal, and whose labels say whether HQ took the Draft. A setup proposal zcp refused is no
+ * Draft's.
+ */
+export function isDraftHandoverCall(
+  toolName: string,
+  input: Readonly<Record<string, unknown>> | undefined,
+): boolean {
+  const action = actionOf(toolName, input);
+  return action !== undefined && DRAFT_ACTIONS.has(action);
 }

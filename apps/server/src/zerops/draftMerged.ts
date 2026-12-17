@@ -5,7 +5,8 @@
  *
  * HQ's `change-ended` delivery arms one durable wake per merged Draft (`draft-merged`, keyed by
  * its application and number) in the Mate conversation whose finished handover call last named the
- * change (`isHandoverCall`: open-change, describe-change), for the principal of that call's run,
+ * change (`isHandoverCall`: open-change, describe-change, and group-recipe for a setup change, whose
+ * repository no service runs), for the principal of that call's run,
  * due at {@link MAIN_PREVIEW_BOUND_MS}. A crew's conversations are passed by: a crew lead
  * describes the Draft in a thread of its own that ends with its crew, so the Mate conversation's
  * own handover wins. Each read of zcp's runs that lists them moves the wake to now, with its word,

@@ -2271,7 +2271,7 @@ export const turnChangeKey = (change: ZeropsOperationPullRequest) => `#${change.
 
 /**
  * The changes a turn left for the person, in the order it left them: each its settled pushes
- * landed through, and each Draft zcp's handover named (open-change, describe-change).
+ * landed through, and each change zcp's handover named (`handedChangeOfCall`).
  */
 function turnChanges(turn: ConversationTurn): ReadonlyArray<ZeropsOperationPullRequest> {
   const changes = turn.stretches

@@ -1948,12 +1948,14 @@ const ZCP_CHANGE_PATH = /^\/changes\/([^/]+)\/([1-9]\d{0,8})$/u;
 
 /**
  * The change a zcp answer about one change names (`zerops_workflow` open-change, describe-change,
- * close-change): the application in `pullRequestUrl` and the number in `pullRequest` when they
- * agree.
+ * close-change; group-recipe as `change` at `changeUrl`): the application its address names and
+ * the number it answers when they agree.
  */
 export function changeOfZcpAnswer(answer: Readonly<Record<string, unknown>>): ChangeLink | null {
-  const number = answer.pullRequest;
-  const url = answer.pullRequestUrl;
+  const [number, url] =
+    answer.pullRequest === undefined
+      ? [answer.change, answer.changeUrl]
+      : [answer.pullRequest, answer.pullRequestUrl];
   if (typeof number !== "number" || typeof url !== "string") return null;
   let address: URL;
   try {

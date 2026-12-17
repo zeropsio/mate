@@ -190,6 +190,62 @@ it("MN532: A turn draws the work cards placed at it, never every change it left:
   });
 });
 
+/** A turn's group-recipe call for `service`, completed with zcp's answer `answer`. */
+function proposal(turnId: TurnId, service: string, answer: object): TimelineEntry {
+  const id = `${turnId}:${service}:group-recipe`;
+  const createdAt = "2026-01-15T08:16:00.000Z";
+  return {
+    kind: "generic-call",
+    id,
+    createdAt,
+    entry: {
+      id,
+      createdAt,
+      turnId,
+      label: "zerops_workflow",
+      tone: "tool",
+      toolInput: { action: "group-recipe", service },
+      toolLifecycleStatus: "completed",
+      detail: JSON.stringify(answer),
+    },
+  };
+}
+
+// witness: packages/shared/src/changeHandover.ts | return action !== undefined && (DRAFT_ACTIONS.has(action) || action === SETUP_ACTION); → return action !== undefined && DRAFT_ACTIONS.has(action);
+it("MN-SETUPLEFT: A turn whose group-recipe call zcp answers with the setup change it proposed holds that change's card, of the application its address names, beside the Draft it handed over; breaks: a setup change a Mate proposed has no card under its turn, though its words link it", () => {
+  const turnId = TurnId.make("adds-cache");
+  const { turns } = deriveConversationStructure({
+    runCards: {},
+    timelineEntries: [
+      handover(turnId, "describe-change", 33),
+      proposal(turnId, "cache", {
+        groupRepo: "group",
+        branch: "mate/shop/34",
+        tiers: ["AI Agent: adds cache", "Stage: adds cache"],
+        change: 34,
+        changeUrl: "https://hq.example.test/changes/project/34",
+        message: 'Proposed cache to the recipe repository "group" as change #34.',
+      }),
+    ],
+    latestTurn: null,
+    runningTurnId: null,
+    isWorking: false,
+    activeTurnStartedAt: null,
+  });
+  const [turn] = turns;
+  assert(turn !== undefined);
+  const { cards } = conversationWorkPlacement(
+    turns,
+    () => false,
+    () => undefined,
+    "project",
+  );
+  expect(cards.get(turn.key)).toEqual([
+    { number: 33, appId: "project" },
+    { number: 34, appId: "project" },
+  ]);
+});
+
 /** The person's message that opens a turn. */
 function said(turnId: TurnId): TimelineEntry {
   const id = `${turnId}:said`;

@@ -20,7 +20,7 @@ const answer = (pullRequest: unknown, path = "app-1/7", branch = "home-thanks-li
     pullRequestUrl: `https://hq.example.invalid/changes/${path}`,
   });
 
-// witness: packages/shared/src/changeHandover.ts | const HANDOVER_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change"]); → const HANDOVER_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change", "close-change"]);
+// witness: packages/shared/src/changeHandover.ts | const DRAFT_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change"]); → const DRAFT_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change", "close-change"]);
 it("ZV217: The change a call hands the person is the one zcp's answer to its open-change or describe-change names, by the application its address names and the number it answers, and none for its close-change, an unfinished or failed call, or another tool's; breaks: a finishing message's Open the Draft's site opens a closed change, or another change than the one its turn handed over", () => {
   const call = (
     action: string,
@@ -104,7 +104,7 @@ it("ZV219: A conversation's own changes are each one its runs pushed or a finish
   ).toBe(0);
 });
 
-// witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (call.status !== "failed" || !isHandoverCall(call.toolName, call.input)) return undefined; → if (!isHandoverCall(call.toolName, call.input)) return undefined;
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (call.status !== "failed" || !isDraftHandoverCall(call.toolName, call.input)) return undefined; → if (!isDraftHandoverCall(call.toolName, call.input)) return undefined;
 it("ZV226: Only a failed open-change or describe-change with an error has a refusal to show; breaks: a completed handover or a different tool call shows a change refusal", () => {
   const refusal = "This Mate already holds as many open changes as HQ keeps here.";
   const call = (fields: Partial<Parameters<typeof refusedChangeOfCall>[0]>) =>
@@ -127,6 +127,43 @@ it("ZV226: Only a failed open-change or describe-change with an error has a refu
   );
   expect(call({ resultText: '{"suggestion":"Describe the draft again."}' })).toBeNull();
   expect(call({ resultText: undefined })).toBeNull();
+});
+
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (call.status !== "failed" || !isDraftHandoverCall(call.toolName, call.input)) return undefined; → if (call.status !== "failed" || !isHandoverCall(call.toolName, call.input)) return undefined;
+it("ZV-SETUPNONE: A group-recipe call that leaves no setup change hands nothing over: an answer naming no change, as a choice of what serves only the Mate or tiers main already carries, leaves its turn no change, and zcp refusing the proposal is no Draft's refusal; breaks: a refused setup proposal stands as Draft needs attention, asking the Mate to fix a Draft that does not exist", () => {
+  const chose = callEntry(
+    "chose",
+    "group-recipe",
+    "completed",
+    JSON.stringify({
+      groupRepo: "group",
+      committed: false,
+      onMain: true,
+      mateOnly: { worker: true },
+      message:
+        "worker serves only this Mate. Main of the recipe repository already carries every tier.",
+    }),
+  );
+  const refused = callEntry(
+    "refused",
+    "group-recipe",
+    "failed",
+    JSON.stringify({
+      code: "INVALID_PARAMETER",
+      error:
+        'The service proposal was not made: this Mate\'s change #34 in the recipe repository "group" ("Update cache in the app\'s environments") is open, and this Mate keeps one recipe proposal open at a time.',
+      suggestion:
+        "Retry once change #34 is merged or closed (https://hq.example.invalid/changes/app-1/34).",
+    }),
+  );
+  const project = reduceZeropsOperations([chose.call, refused.call], {
+    projectId: undefined,
+    builds: () => "unobservable",
+  });
+  expect({
+    left: [...changesLeftIn([chose, refused])],
+    refusals: project.operations.filter(({ changeRefused }) => changeRefused != null).length,
+  }).toEqual({ left: [], refusals: 0 });
 });
 
 // witness: packages/shared/src/changeHandover.ts | recordOf(data?.input) ?? recordOf(recordOf(data?.item)?.arguments); → recordOf(data?.input);

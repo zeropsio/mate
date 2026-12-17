@@ -1,8 +1,8 @@
 /**
- * The change a call handed the person: the Draft zcp's handover names, which a turn's finishing
- * message can link to.
+ * The change a call handed the person: the Draft or setup change zcp's handover names, which a
+ * turn's finishing message can link to.
  */
-import { isHandoverCall } from "@t3tools/shared/changeHandover";
+import { isDraftHandoverCall, isHandoverCall } from "@t3tools/shared/changeHandover";
 import {
   type ChangeLink,
   changeOfZcpAnswer,
@@ -34,8 +34,12 @@ function readChangeAnswer(resultText: string | undefined): Record<string, unknow
   }
 }
 
-function readHandoverAnswer(call: ChangeCall, completed: boolean) {
-  if (!completed || !isHandoverCall(call.toolName, call.input)) return null;
+function readHandoverAnswer(
+  call: ChangeCall,
+  completed: boolean,
+  handsOver: typeof isHandoverCall,
+) {
+  if (!completed || !handsOver(call.toolName, call.input)) return null;
   const answer = readChangeAnswer(call.resultText);
   if (answer === null) return null;
   const change = changeOfZcpAnswer(answer);
@@ -43,14 +47,14 @@ function readHandoverAnswer(call: ChangeCall, completed: boolean) {
 }
 
 /**
- * The change a finished `zerops_workflow` open-change or describe-change call names in its answer;
- * none for its close-change, a call that did not complete, or any other tool. `toolName` is
- * normalized, as `ZeropsCall.toolName`.
+ * The change a finished `zerops_workflow` open-change, describe-change or group-recipe call names
+ * in its answer; none for its close-change, a group-recipe answer naming none, a call that did not
+ * complete, or any other tool. `toolName` is normalized, as `ZeropsCall.toolName`.
  */
 export function handedChangeOfCall(
   call: ChangeCall & { readonly completed: boolean },
 ): ZeropsOperationPullRequest | null {
-  const handover = readHandoverAnswer(call, call.completed);
+  const handover = readHandoverAnswer(call, call.completed, isHandoverCall);
   if (handover === null) return null;
   // open-change with words nests describe-change's answer under `description`.
   const described =
@@ -112,7 +116,7 @@ const TAKEN_DRAFT_LABELS = ["draft ready", "draft checking"] as const;
  * answer's labels say it: which change it names is not needed to know that HQ took a Draft.
  */
 export function takenDraftOfCall(call: ChangeCall & { readonly completed: boolean }): boolean {
-  if (!call.completed || !isHandoverCall(call.toolName, call.input)) return false;
+  if (!call.completed || !isDraftHandoverCall(call.toolName, call.input)) return false;
   const answer = readChangeAnswer(call.resultText);
   if (answer === null) return false;
   const description =
@@ -129,7 +133,7 @@ export function takenDraftOfCall(call: ChangeCall & { readonly completed: boolea
 export function refusedChangeOfCall(
   call: ChangeCall & Pick<ZeropsCall, "status">,
 ): ChangeRefusal | null | undefined {
-  if (call.status !== "failed" || !isHandoverCall(call.toolName, call.input)) return undefined;
+  if (call.status !== "failed" || !isDraftHandoverCall(call.toolName, call.input)) return undefined;
   const answer = readChangeAnswer(call.resultText);
   const error = readString(answer?.error)?.trim();
   if (!error) return null;
@@ -201,13 +205,16 @@ function leasePool(service: string): string | undefined {
   return /^([a-z][a-z0-9]{0,39})-[0-9]+$/u.exec(service)?.[1];
 }
 
-/** Index completed handovers in call order, by the change each reply names. */
+/**
+ * Index completed Draft handovers in call order, by the Draft each reply names: a setup change
+ * settles no Draft's refusal.
+ */
 export function draftHandoversByTurn(calls: ReadonlyArray<ZeropsCall>): DraftHandovers {
   const turns = new Map<string, Map<string, ChangeHandovers>>();
   const services = new Map<string, Map<string, string>>();
   for (const call of calls) {
     if (call.turnId === null) continue;
-    const handover = readHandoverAnswer(call, call.status === "completed");
+    const handover = readHandoverAnswer(call, call.status === "completed", isDraftHandoverCall);
     if (handover === null) continue;
     const { answer, change } = handover;
     const changes = turns.get(call.turnId) ?? new Map<string, ChangeHandovers>();
@@ -304,7 +311,7 @@ function changeLeftBy(entry: ZeropsTimelineEntry): number | null {
 
 /**
  * The changes a conversation's own runs left for the person, by number: each one a push
- * carried, and each Draft zcp's handover named (`handedChangeOfCall`). A conversation places their
+ * carried, and each Draft or setup change zcp's handover named (`handedChangeOfCall`). A conversation places their
  * landings, whether or not a message of it names them.
  */
 export function changesLeftIn(
