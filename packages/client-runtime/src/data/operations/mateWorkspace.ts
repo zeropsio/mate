@@ -22,10 +22,12 @@ export const WORKSPACE_MUTATIONS = {
 export type WorkspaceMutation = keyof typeof WORKSPACE_MUTATIONS;
 /**
  * How long the client waits for a write that the Mate bounds beyond the usual window, set
- * above that bound so the Mate's own words reach the person when it gives up: a sign-in's
- * start and a sign-out wait on the agent for up to 15 s, a sign-in's finish on its token
- * exchange for up to 60 s (and a relay to its listener for 10), each then answering the list.
- * A wait on a sign-in's landing lasts the sign-in's 10 minutes and that finish.
+ * above that bound so the Mate's own words reach the person when it gives up. A sign-in's
+ * start and a sign-out wait on the agent for up to 15 s, then on the login's other sessions for
+ * 10 s. A sign-in's finish waits on a relay to the agent's listener (10 s), its token exchange
+ * (45 s), then the login's sessions taking the token (10 s). Each then reads the list (5 s), so a
+ * finish answers within 70 s. A wait on a sign-in's landing lasts the sign-in's 10 minutes and
+ * that finish.
  */
 export const WORKSPACE_MUTATION_DEADLINE_MS: Partial<Record<WorkspaceMutation, number>> = {
   "mate-mcp-sign-in": 40_000,

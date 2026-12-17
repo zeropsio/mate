@@ -44,7 +44,6 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import { HttpClient } from "effect/http";
 
@@ -58,7 +57,6 @@ import {
   type McpLoginLive,
   type McpConfigChange,
   type McpLiveServer,
-  type McpRefresh,
   type McpSignInStart,
 } from "../../spi/mcpLive.ts";
 import { mcpLoginSignIn, mcpServerSignsIn } from "./mcpSignIn.ts";
@@ -152,10 +150,15 @@ function redirectOf(url: string): string | undefined {
 const SIGN_IN_TTL_MS = 10 * 60 * 1000;
 /** How long the agent's listener may take to answer a relayed landing. */
 const RELAY_TIMEOUT_MS = 10_000;
-/** How long the agent may take to exchange the code once it has the landing. */
-const SIGN_IN_FINISH_TIMEOUT_MS = 60_000;
-/** How long the list waits after a sign-in for the signing session's server to come back from it. */
-const SIGN_IN_SETTLE_TIMEOUT_MS = 15_000;
+/**
+ * How long the agent may take to exchange the code once it has the landing. With the relay
+ * before it, the refreshes and the wait after it (10 s each, side by side) and the list read
+ * (5 s), a finish answers within 70 s, well inside the client's 100 s
+ * (`WORKSPACE_MUTATION_DEADLINE_MS` in client-runtime).
+ */
+const SIGN_IN_FINISH_TIMEOUT_MS = 45_000;
+/** How long a sign-in waits for the signing session's server to come back from it. */
+const SIGN_IN_SETTLE_TIMEOUT_MS = 10_000;
 
 /** The landing's query carried to the listener: only the listener's own address is ever asked. */
 /**
@@ -426,8 +429,11 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
       const loaded = yield* loadStores;
       const agents = yield* readAgents(loaded);
       const session = yield* sessionThread(threadId);
-      const liveState = session === undefined ? undefined : yield* live.status(session);
-      const running = yield* live.statusAll;
+      // Side by side: each bounds itself, and a sign-in's answer waits on both.
+      const [liveState, running] = yield* Effect.all(
+        [session === undefined ? Effect.undefined : live.status(session), live.statusAll],
+        { concurrency: 2 },
+      );
       return {
         servers: mergeMcpServers(agents, liveState, running),
         agents: loaded.installed,
@@ -655,11 +661,6 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
     return flows;
   });
 
-  /** The service's own scope: a refresh after a sign-in outlives the request that started it. */
-  const scope = yield* Scope.Scope;
-  /** Runs `refresh` on the service's scope; it bounds itself and never fails. */
-  const refreshLater = (refresh: McpRefresh) => Effect.asVoid(Effect.forkIn(refresh, scope));
-
   /** One sign-in per login and server at a time: a press while one waits joins it. */
   const locks = new Map<string, Semaphore.Semaphore>();
   const lockOf = (instanceId: ProviderInstanceId, name: string) => {
@@ -721,7 +722,8 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
           ),
         );
       if (started.kind === "signed-in") {
-        yield* refreshLater(started.refresh);
+        // Held already: the login's other sessions take it before the answer, as after a landing.
+        yield* started.refresh;
         return { kind: "signed-in" } as const;
       }
       // The server names its own sign-in page: only a web address is handed to a browser.
@@ -780,15 +782,22 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
       yield* flow.start.finish(landed).pipe(
         Effect.timeoutOrElse({
           duration: SIGN_IN_FINISH_TIMEOUT_MS,
-          orElse: () => Effect.fail({ detail: "the agent did not finish in 60 seconds" }),
+          orElse: () =>
+            Effect.fail({
+              detail: `the agent did not finish in ${String(SIGN_IN_FINISH_TIMEOUT_MS / 1000)} seconds`,
+            }),
         }),
         Effect.mapError((error) => refuse(`${error.detail}.`)),
       );
-      // The token is stored: the sign-in is done, and the login's other sessions take it after.
-      yield* refreshLater(flow.start.refresh);
-      // The list is read once the signing session's server came back from it, so it shows the
-      // sign-in; past the bound it is read as it stands, the sign-in done all the same.
-      yield* flow.start.settled.pipe(Effect.timeout(SIGN_IN_SETTLE_TIMEOUT_MS), Effect.ignore);
+      // The token is stored: the sign-in is done. Before the list is read, the login's other
+      // sessions take the token and the signing session's server comes back from it, side by side
+      // and each on its own bound, so the card never offers this login Sign in again. Past a
+      // bound the list is read as it stands, the sign-in done all the same.
+      const settled = flow.start.settled.pipe(
+        Effect.timeout(SIGN_IN_SETTLE_TIMEOUT_MS),
+        Effect.ignore,
+      );
+      yield* Effect.all([flow.start.refresh, settled], { concurrency: 2, discard: true });
     });
 
   const finishSignIn: McpServers["Service"]["finishSignIn"] = (input) =>
@@ -916,7 +925,8 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
             fail(operation, `${input.name} can't sign out: ${error.detail}`, error),
           ),
         );
-      yield* refreshLater(refresh);
+      // The login's other sessions drop the token before the list is read, each on its bound.
+      yield* refresh;
       return yield* list(operation, input.threadId);
     });
 
