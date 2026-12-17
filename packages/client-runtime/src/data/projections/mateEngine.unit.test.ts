@@ -884,7 +884,7 @@ it("PJ-CARDDRAFTS: A card names the Drafts the server says its runs are about, t
       step: "mcp",
       tool: { name: "zerops_workflow" },
       words: "zerops_workflow",
-      shows: { toolName: "zerops_workflow", input: { action: "describe-change" } },
+      shows: { toolName: "zerops_workflow", input: { action: "describe-change", handover: true } },
       result: {
         toolName: "zerops_workflow",
         resultText: JSON.stringify({

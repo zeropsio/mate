@@ -20,22 +20,23 @@ const answer = (pullRequest: unknown, path = "app-1/7", branch = "home-thanks-li
     pullRequestUrl: `https://hq.example.invalid/changes/${path}`,
   });
 
-// witness: packages/shared/src/changeHandover.ts | const DRAFT_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change"]); → const DRAFT_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change", "close-change"]);
-it("ZV217: The change a call hands the person is the one zcp's answer to its open-change or describe-change names, by the application its address names and the number it answers, and none for its close-change, an unfinished or failed call, or another tool's; breaks: a finishing message's Open the Draft's site opens a closed change, or another change than the one its turn handed over", () => {
+// witness: packages/shared/src/changeHandover.ts | action === "open-change" || (action === "describe-change" && input?.handover === true); → action === "open-change" || action === "describe-change";
+it("ZV217: The change a call hands the person is the one zcp's answer to its open-change or its describe-change handover names, by the application its address names and the number it answers, and none for its describe-change working note, its close-change, an unfinished or failed call, or another tool's; breaks: a finishing message's Open the Draft's site opens a closed change, another change than the one its turn handed over, or a working note reads as handed over", () => {
   const call = (
     action: string,
     resultText: string | undefined,
-    over: { toolName?: string; completed?: boolean } = {},
+    over: { toolName?: string; completed?: boolean; handover?: boolean } = {},
   ) =>
     handedChangeOfCall({
       toolName: over.toolName ?? "zerops_workflow",
-      input: { action },
+      input: over.handover === false ? { action } : { action, handover: true },
       completed: over.completed ?? true,
       resultText,
     });
   const seven = { number: 7, appId: "app-1" };
   expect(call("open-change", answer(7))).toEqual(seven);
   expect(call("describe-change", answer(7))).toEqual(seven);
+  expect(call("describe-change", answer(7), { handover: false })).toBeNull();
   expect(call("open-change", answer(7, "app-1/7/extra"))).toBeNull();
   expect(call("close-change", answer(7))).toBeNull();
   expect(call("open-change", answer(8))).toBeNull();
@@ -75,7 +76,7 @@ it("ZV370: A failed Preview check keeps the source diagnostic so distinct failur
   const diagnostic = "Read Mate state: invalid Preview part";
   const refusal = refusedChangeOfCall({
     toolName: "zerops_workflow",
-    input: { action: "describe-change" },
+    input: { action: "describe-change", handover: true },
     status: "failed",
     resultText: JSON.stringify({
       code: "PREREQUISITE_MISSING",
@@ -116,7 +117,7 @@ it("ZV226: Only a failed open-change or describe-change with an error has a refu
       ...fields,
     });
   expect(call({})?.error).toBe(refusal);
-  expect(call({ input: { action: "describe-change" } })?.error).toBe(refusal);
+  expect(call({ input: { action: "describe-change", handover: true } })?.error).toBe(refusal);
   expect(call({ status: "completed", resultText: answer(7) })).toBeUndefined();
   expect(call({ status: "completed" })).toBeUndefined();
   expect(call({ status: "inProgress" })).toBeUndefined();
@@ -220,7 +221,7 @@ it("ZV246: A later handover settles a draft refusal in the same turn when its se
   const second = refused("b", { branch: `refs/heads/${branch}` });
   const unnamed = {
     ...refused("unnamed", {}),
-    input: { action: "describe-change", description: "Update the homepage" },
+    input: { action: "describe-change", handover: true, description: "Update the homepage" },
   };
   const otherTurn = refused("c", { branch }, "turn-2");
   const address = {
@@ -238,7 +239,12 @@ it("ZV246: A later handover settles a draft refusal in the same turn when its se
       "completed",
       JSON.stringify({ ...address, service: "apppool-8", ...fields }),
     ).call,
-    input: { action, service: "apppool-8", ...input },
+    input: {
+      action,
+      service: "apppool-8",
+      ...(action === "describe-change" ? { handover: true } : {}),
+      ...input,
+    },
     startedAt: "2026-11-27T22:31:01.000Z",
   });
   const opened = completed("open-change", { branch, created: true });
@@ -365,7 +371,7 @@ it("ZV360: A failed change handover explains its failure class and offers a fix 
   for (const [{ code, ...diagnostic }, cause] of answers) {
     const refusal = refusedChangeOfCall({
       toolName: "zerops_workflow",
-      input: { action: "describe-change" },
+      input: { action: "describe-change", handover: true },
       status: "failed",
       resultText: JSON.stringify({ code, ...diagnostic }),
     });
@@ -444,7 +450,7 @@ it("ZV-REFUSEDDRAFT: A Draft's failed description that names no Draft is about t
       "failed",
       JSON.stringify({ code: "PREREQUISITE_MISSING", error: "Readiness could not be read." }),
     ).call,
-    input: { action: "describe-change", service: "apppool-3" },
+    input: { action: "describe-change", handover: true, service: "apppool-3" },
     startedAt: "2026-11-27T22:32:00.000Z",
   };
   const refusals = (calls: ReadonlyArray<ZeropsCall>) =>
@@ -553,6 +559,7 @@ it("ZV-SETUPNODRAFT: A Draft's refusal that names no Draft, in a turn whose only
           "Draft #40 was not reported ready: zcp could not check whether it changes how a stage builds.",
       }),
     ).call,
+    input: { action: "describe-change", handover: true },
     startedAt: "2026-11-27T22:31:30.000Z",
   };
   const works = reduceZeropsOperations([proposed, refused], {
@@ -567,7 +574,7 @@ it("ZV-DRAFTTAKEN: a description HQ answers as ready or under its stage check is
   const taken = (label: string) =>
     takenDraftOfCall({
       toolName: "zerops_workflow",
-      input: { action: "describe-change" },
+      input: { action: "describe-change", handover: true },
       completed: true,
       resultText: JSON.stringify({ ...JSON.parse(answer(7)), described: true, labels: [label] }),
     });
@@ -596,9 +603,11 @@ it("ZV-SETUPHANDOVER: An open-change or describe-change aimed at the setup repos
   expect(
     refused({ action: "open-change", service: "group", branch: "setup/cache" }),
   ).toBeUndefined();
-  expect(refused({ ...setup, repository: "shop" })).toMatchObject({ error: expect.any(String) });
+  expect(refused({ ...setup, repository: "shop", handover: true })).toMatchObject({
+    error: expect.any(String),
+  });
   expect(
-    refused({ action: "describe-change", service: "shop", branch: "setup/cache" }),
+    refused({ action: "describe-change", service: "shop", branch: "setup/cache", handover: true }),
   ).toMatchObject({
     error: expect.any(String),
   });

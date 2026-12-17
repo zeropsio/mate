@@ -142,7 +142,7 @@ it("MN379: A later ready draft or the end of the named work retires its repair l
       createdAt,
       label: "zerops_workflow",
       tone: "tool",
-      toolInput: { action: "describe-change" },
+      toolInput: { action: "describe-change", handover: true },
       toolLifecycleStatus: "completed",
       detail: JSON.stringify({
         described: true,
@@ -278,7 +278,7 @@ it("MN553: A refused Draft call is told only once its run stops working: nothing
       createdAt: at,
       label: "zerops_workflow",
       tone: "tool",
-      toolInput: { action: "describe-change" },
+      toolInput: { action: "describe-change", handover: true },
       toolLifecycleStatus: "completed",
       detail: JSON.stringify({
         described: true,
@@ -326,7 +326,7 @@ it('MN-READYTURN: A Draft refusal is settled for good once a Draft became ready 
       turnId: TurnId.make(turn),
       label: "zerops_workflow",
       tone: "tool",
-      toolInput: { action: "describe-change" },
+      toolInput: { action: "describe-change", handover: true },
       toolLifecycleStatus: "completed",
       // An answer zcp wrote before changes were numbered per application: its address names the repository too.
       detail: JSON.stringify({
