@@ -67,7 +67,7 @@ const shasOf = (change: MergedChange) =>
  * nothing runs there or nothing says what.
  */
 export function placeVersion(
-  stop: Pick<GroupFlowStop, "served" | "activeWhileDeploying">,
+  stop: Pick<GroupFlowStop, "served">,
   of: PlaceVersionOf,
 ): PlaceVersion | undefined {
   const version = stop.served;
@@ -89,7 +89,9 @@ export function placeVersion(
       ...(change?.mergedAt == null ? {} : { at: change.mergedAt }),
     };
   }
-  const at = label === undefined ? undefined : (stop.activeWhileDeploying?.activatedAt ?? of.since);
+  // Since HQ ended the release it runs live (`releaseLiveAt`), never since a deploy of it: a
+  // release that changed no code reuses the deploy before it.
+  const at = label === undefined ? undefined : of.since;
   return {
     role: "production",
     ...(label === undefined ? {} : { label }),

@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import { failedThenRefused } from "./__fixtures__/failedThenRefused.ts";
 import { releasesNotDeployed } from "./flow/stopDetail.ts";
-import { productionRolloutOf } from "./productionRollout.ts";
+import { productionRolloutOf, releaseLiveAt } from "./productionRollout.ts";
 import { releaseStalled } from "./release.ts";
 import { releaseFailureOf } from "./releaseFacts.ts";
 
@@ -58,4 +58,30 @@ it("ZV-FAILED-REFUSED: A failed deploy followed by a refused attempt reads faile
   expect([...review(stalled === undefined ? undefined : { ...stalled, state: "refused" })]).toEqual(
     ["v1.0.9"],
   );
+});
+
+// witness: packages/client-runtime/src/zerops/productionRollout.ts |   if (rollout.state !== "live") return undefined; →   if (rollout.state === "failed") return undefined;
+it("ZV-LIVE-AT: Production runs a release since HQ ended it live, the latest end of its rollouts, and since no moment for another release, one on its way or one that did not go live; breaks: Production reads live since the deploy an earlier release made, or since a moment a release still rolling out has not reached", () => {
+  const ended = (state: ReleaseRollout["state"], ...ends: ReadonlyArray<string | null>) =>
+    productionRolloutOf(
+      ends.map((endedAt, index) => ({ ...at(state), id: `rollout-${String(index)}`, endedAt })),
+      "v1.0.0",
+    );
+  expect([
+    releaseLiveAt(ended("live", "2026-12-17T10:26:52.500Z", "2026-12-17T10:26:40.000Z"), "v1.0.0"),
+    releaseLiveAt(ended("live", "2026-12-17T10:26:52.500Z"), "v0.9.0"),
+    releaseLiveAt(ended("rolling", "2026-12-17T10:26:52.500Z", null), "v1.0.0"),
+    releaseLiveAt(ended("refused", "2026-12-17T10:26:52.500Z"), "v1.0.0"),
+    releaseLiveAt(ended("live", null), "v1.0.0"),
+    releaseLiveAt(undefined, "v1.0.0"),
+    releaseLiveAt(ended("live", "2026-12-17T10:26:52.500Z"), undefined),
+  ]).toEqual([
+    "2026-12-17T10:26:52.500Z",
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
 });

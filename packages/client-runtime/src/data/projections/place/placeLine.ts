@@ -30,6 +30,7 @@ import { nameUnderApp } from "../../../zerops/groups.ts";
 import type { Shown } from "../../../zerops/knowledge/known.ts";
 import { summarizeEnvironmentServices } from "../../../zerops/environmentSummary.ts";
 import type { ReleaseFailure } from "../../../zerops/releaseFacts.ts";
+import { releaseLiveAt, type ProductionRollout } from "../../../zerops/productionRollout.ts";
 import { changesCountWords } from "../../../zerops/projectAttention.ts";
 import { UNTOLD_WORDS } from "../../../zerops/phaseWords.ts";
 import {
@@ -46,6 +47,7 @@ import { releaseOfProject } from "../project/projectRelease.ts";
 import { projectFlow } from "../projectFlow.ts";
 import { projectServices } from "../services.ts";
 import { placeAddressesOf } from "./applicationPlaces.ts";
+import { productionRollout } from "./productionRollout.ts";
 
 /** What keeps a stop's state unknown: the platform's word on its project or a service serving it. */
 export interface PlatformBlock {
@@ -723,6 +725,8 @@ export function applicationPlaceFacts(input: {
   readonly releaseFailed: boolean;
   /** Production's services whose commit cannot be told (`ZeropsReleaseOffer.untold`). */
   readonly untold: ReadonlyArray<string> | undefined;
+  /** The application's newest release in Production, by HQ's word (`productionRollout`). */
+  readonly rollout?: ProductionRollout | undefined;
 }): PlaceLineRead {
   const { flow, itemOf, nameOf, deploymentOf } = input;
   const releases = releasesAnswer(input.releases);
@@ -764,6 +768,7 @@ export function applicationPlaceFacts(input: {
     serving: StopServing,
     item: PlatformItem | undefined,
     chip: ProductionChip | undefined,
+    since: string | undefined,
   ): PlaceLineFacts => {
     const deployment = deploymentOf(stop.id);
     const addresses = item?.addresses;
@@ -771,7 +776,7 @@ export function applicationPlaceFacts(input: {
       name,
       serving: serving.kind,
       down: serving.kind === "down" ? serving.services : [],
-      since: deployActivatedAt(deployment) ?? item?.services?.deployedAt,
+      since,
       chip,
       addressPending:
         addresses === undefined ? undefined : addresses.some(({ state }) => state === "pending"),
@@ -786,9 +791,19 @@ export function applicationPlaceFacts(input: {
       serving,
       itemOf(stop.id),
       drawnChip(stageStopChip({ stop, serving, releases })),
+      // A Stage runs what its last deploy put there, since that deploy.
+      deployActivatedAt(deploymentOf(stop.id)) ?? itemOf(stop.id)?.services?.deployedAt,
     );
+  // Production runs a release since HQ ended that release live, whatever deploy it reused.
   if (prodStop !== undefined)
-    places[prodStop.id] = factsOf(prodStop, nameOf(prodStop), prodServing, prodItem, prodChip);
+    places[prodStop.id] = factsOf(
+      prodStop,
+      nameOf(prodStop),
+      prodServing,
+      prodItem,
+      prodChip,
+      releaseLiveAt(input.rollout, prodStop.served?.label),
+    );
   return {
     releases,
     production: prodChip,
@@ -851,6 +866,7 @@ export function applicationPlaceRead(read: ProjectionReads, key: ApplicationFlow
     releases: read.derived(projectFlow, { orgId, appId, hqAddress, viewer }),
     releaseFailed: read.derived(releaseOfProject, { orgId, appId }).failed !== null,
     untold: input.release.untold,
+    rollout: read.derived(productionRollout, appId),
   });
   return { flow, projectOf, itemOf, line };
 }

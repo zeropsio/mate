@@ -54,6 +54,24 @@ export function productionRolloutOf(
   };
 }
 
+/**
+ * When HQ ended release `tag` live in Production: the latest end of its rollouts once HQ says it
+ * is live, the moment a place says it runs that release since. None for another release, one on
+ * its way, failed or refused, or where HQ named no end: a deploy's own moment is no release's.
+ */
+export function releaseLiveAt(
+  rollout: ProductionRollout | undefined,
+  tag: string | undefined,
+): string | undefined {
+  if (rollout === undefined || tag === undefined || rollout.tag !== tag) return undefined;
+  if (rollout.state !== "live") return undefined;
+  let latest: string | undefined;
+  for (const { endedAt } of rollout.rollouts)
+    if (endedAt != null && (latest === undefined || Date.parse(endedAt) > Date.parse(latest)))
+      latest = endedAt;
+  return latest;
+}
+
 function joined(states: ReadonlyArray<ReleaseRolloutState>): ReleaseRolloutState {
   if (states.includes("rolling")) return "rolling";
   if (states.includes("planned")) return "planned";
