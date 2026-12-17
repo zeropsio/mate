@@ -326,6 +326,11 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
     SETTINGS_UNKNOWN,
   // A write in a shape HQ no longer takes: the page is of an older build.
   client_outdated: "This page is from an older version of Mate. Reload it, then try again.",
+  // A Mate's stage (`mate-hq spec/structure.md`, Stage): Hold on a Mate whose zcp cannot hold it, Update on one
+  // that follows main.
+  mate_cannot_hold_stage:
+    "This Mate's computer cannot hold main's preview yet: update the Mate, then hold it again.",
+  stage_follows: "Main's preview already follows main, so there is nothing to update.",
   mode_not_allowed: "This project no longer offers that mode.",
   name_length: NAME_LENGTH,
   face_length: "A face has at most 64 characters.",

@@ -83,6 +83,46 @@ export interface ChangeSites {
    * only where the place is an accepted change's Preview.
    */
   readonly accepted?: { readonly change: number; readonly version: number };
+  /**
+   * Beside an unmerged change's copy on a Mate whose stage is held behind main: the repositories
+   * it does not touch whose parts it reaches at that stage, which runs an older main
+   * (`stageBehindOf`). Absent while none.
+   */
+  readonly stageBehind?: ReadonlyArray<string>;
+}
+
+/** A Mate's stage as its main's previews are judged by (`HqMateStage`): what it is held at. */
+export interface StageHold {
+  readonly follows: boolean;
+  readonly repos: ReadonlyArray<{
+    readonly repo: string;
+    readonly target: string | null;
+    readonly behind: boolean;
+  }>;
+}
+
+/**
+ * The commit each of a Mate's main's previews is asked to run: main's head, unless its stage is
+ * held, where it is the Update's commit HQ names, and none where it names none (the stage stays on
+ * what it runs, which is then never an older main being built).
+ */
+export function stageHeads(
+  mainHeads: ReadonlyMap<string, string>,
+  stage: StageHold | undefined,
+): ReadonlyMap<string, string> {
+  if (stage === undefined || stage.follows) return mainHeads;
+  const heads = new Map(mainHeads);
+  for (const { repo, target } of stage.repos) {
+    if (target === null) heads.delete(repo);
+    else heads.set(repo, target);
+  }
+  return heads;
+}
+
+/** The repositories whose held main's preview runs other than main's head (HQ's `behind`). */
+export function stageBehindRepos(stage: StageHold | undefined): ReadonlyArray<string> {
+  if (stage === undefined || stage.follows) return [];
+  return stage.repos.flatMap(({ repo, behind }) => (behind ? [repo] : []));
 }
 
 export interface DraftCopySites {
@@ -153,6 +193,11 @@ export const CHANGE_SITES_WORDS = {
   creating: "Creating",
   /** A service a release was to create, where HQ's creation of it failed. */
   notCreated: "Not created",
+  /** A held main's preview that runs an older main than main's head. */
+  behindMain: "Behind main",
+  /** Under an unmerged change's tiles while its Mate's main's preview is held behind main. */
+  stageBehind: (repos: ReadonlyArray<string>) =>
+    `Parts outside this change run on the main's preview, which is behind main for ${repos.join(", ")}.`,
 } as const;
 
 /**
@@ -256,8 +301,11 @@ export function mainPreviewBuilds(
   runs: ReadonlyArray<HqRun> | undefined,
   /** Each repository's `main` head as HQ records it, by the repository's name. */
   mainHeads: ReadonlyMap<string, string>,
+  /** Its stage, where HQ names it: a held one builds only toward its Update (`stageHeads`). */
+  stage?: StageHold | undefined,
 ): boolean {
-  return (runs ?? []).some((run) => run.slot === "main" && mainRunStanding(run, mainHeads).builds);
+  const heads = stageHeads(mainHeads, stage);
+  return (runs ?? []).some((run) => run.slot === "main" && mainRunStanding(run, heads).builds);
 }
 
 /**
@@ -311,15 +359,18 @@ export function changeSites(
   mainHeads: ReadonlyMap<string, string> | undefined,
   /** Which of its Mate's services have a public address on its way. */
   awaitsAddress: AwaitsAddress,
+  /** Its Mate's stage, where HQ names it: held, its main's previews run what an Update named. */
+  stage?: StageHold | undefined,
 ): ChangeSites | undefined {
   // Main took it (`mergedAt`): it runs where main runs.
   const merged = change.mergedAt != null;
+  const heads = mainHeads === undefined ? undefined : stageHeads(mainHeads, stage);
   // Neither the change's landing nor main's head since is an older main, which zcp builds again.
   const olderMain = (run: HqRun): boolean =>
     merged &&
     runsMainSince(run, [
       change.repos?.find(({ repo }) => repo === run.repo)?.mergedSha,
-      mainHeads?.get(run.repo),
+      heads?.get(run.repo),
     ]) === false;
   if (!merged && (change.open === null || change.open?.slot === "main")) return undefined;
   const offered = merged
@@ -359,12 +410,16 @@ export function changeSites(
     slot === "preview" && !previewing && change.acceptedVersion !== undefined
       ? { change: change.number, version: change.acceptedVersion.number }
       : undefined;
+  // Unmerged, it reaches every part it does not touch at its Mate's main's preview.
+  const touched = new Set((runs ?? []).flatMap((run) => (ours(run) ? [run.repo] : [])));
+  const stageBehind = merged ? [] : stageBehindRepos(stage).filter((repo) => !touched.has(repo));
   return {
     place: slot === "dev" ? "draft" : slot,
     changed,
     unchanged,
     ...(draft === undefined ? {} : { draft }),
     ...(accepted === undefined ? {} : { accepted }),
+    ...(stageBehind.length === 0 ? {} : { stageBehind }),
   };
 }
 
@@ -425,13 +480,27 @@ export function mateMainSites(
   /** Each repository's `main` head as HQ records it, by the repository's name. */
   mainHeads: ReadonlyMap<string, string>,
   place: PartPlace,
+  /** Its stage, where HQ names it: a held one is judged against its Update and says Behind main. */
+  stage?: StageHold | undefined,
 ): ChangeSites | undefined {
   const parts: Array<ChangePart> = [];
+  const heads = stageHeads(mainHeads, stage);
+  const behind = stageBehindRepos(stage);
   for (const run of runs ?? []) {
     if (run.slot !== "main") continue;
-    const part = runPart(run, mainRunStanding(run, mainHeads), place, AWAITS_NONE);
-    // The next release's links are what it opens: one that runs with no address opens nothing.
-    if (part.address !== undefined || part.mark !== "running") parts.push(part);
+    const standing = mainRunStanding(run, heads);
+    const part = runPart(
+      run,
+      standing.mark === "running" && behind.includes(run.repo)
+        ? { ...standing, words: CHANGE_SITES_WORDS.behindMain }
+        : standing,
+      place,
+      AWAITS_NONE,
+    );
+    // The next release's links are what it opens: one that runs with no address opens nothing, but
+    // one held behind main keeps its tile to say so.
+    const held = part.words === CHANGE_SITES_WORDS.behindMain;
+    if (part.address !== undefined || part.mark !== "running" || held) parts.push(part);
   }
   return parts.length === 0 ? undefined : { place: "main", changed: parts, unchanged: [] };
 }

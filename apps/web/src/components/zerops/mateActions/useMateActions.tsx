@@ -1016,6 +1016,19 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         case "end-operation":
           setDialog(intent);
           return;
+        case "stage": {
+          const { key, orgId, projectId, press } = intent;
+          void write(key, async () => {
+            const { progress, evidence } = await operations.submit(
+              press === "update"
+                ? { kind: "update-mate-stage", orgId, projectId }
+                : { kind: "set-mate-stage-follows", orgId, projectId, follows: press === "follow" },
+            );
+            const trouble = writeTrouble(progress, evidence);
+            if (trouble !== null) throw new Error(trouble);
+          });
+          return;
+        }
         case "access":
           setDialog({ kind: "access", candidate: intent.candidate });
           return;

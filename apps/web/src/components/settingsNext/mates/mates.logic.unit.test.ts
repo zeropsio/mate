@@ -731,3 +731,20 @@ it("SNM-LIMITED: A Mate at its usage limit reads limited with when it resumes on
     status === null ? undefined : mateStatusWords(status, runningMate.name, clock).cause,
   ).toContain(clock.upcoming(resetsAt));
 });
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts |     (offers.stage ?? []).flatMap((action) => entry(action, action.label ?? action.id)), →     [],
+it("SNM-STAGEMENU: A Mate page's ⋯ offers its main's preview's presses, in their menu's words, between Hand over and Delete; breaks: a person cannot hold or update a Mate's main's preview from its page", () => {
+  const menu = matePageMenu(
+    matePageOffers([
+      { id: "assign", label: "Hand over" },
+      { id: "stage-update", label: "Update main's preview (behind main)" },
+      { id: "stage-follow", label: "Keep main's preview on the latest main" },
+      { id: "delete", label: "Delete" },
+    ]),
+  );
+  expect(menu.map((group) => group.map((one) => one.label))).toEqual([
+    ["Hand over…"],
+    ["Update main's preview (behind main)", "Keep main's preview on the latest main"],
+    ["Delete…"],
+  ]);
+});

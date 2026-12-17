@@ -182,6 +182,7 @@ function mateOf(
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(work === undefined ? {} : { work }),
     ...(open === undefined ? {} : { open }),
+    ...(mate.stage === undefined ? {} : { stage: mate.stage }),
   };
 }
 

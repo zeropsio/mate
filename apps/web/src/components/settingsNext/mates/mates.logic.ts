@@ -74,6 +74,8 @@ export function mateTabOffers(addDoor: AddMateDoor["kind"]) {
 interface OfferedAction {
   readonly id: string;
   readonly disabled?: boolean;
+  /** Its menu's words, which the page says as they are where it has none of its own (the stage's). */
+  readonly label?: string;
 }
 
 /** The verbs the Mate's menu holds (`mateMenuOffers`), picked for their one spot on its page. */
@@ -91,6 +93,8 @@ export function matePageOffers<Action extends OfferedAction>(
     stop: action("stop"),
     handOver: action("assign") ?? action("again-handover"),
     delete: action("delete"),
+    // Its main's preview: Hold, or Update and Keep it on the latest main (`stageMenuOffers`).
+    stage: actions.filter((entry) => entry.id.startsWith("stage-")),
     // Its stopped operation's End and Continue, which its alert draws.
     recovery: mateOperationPresses(actions),
   };
@@ -172,14 +176,14 @@ export type MatePageMenuGroup<Action> = ReadonlyArray<{
 
 /**
  * The Mate page's ⋯ (`MateState.verbs` through `mateMenuOffers`): Stop, which its menu offers only
- * while it runs; then Rename, Change face and Hand over; then Delete. A verb held now is drawn and
+ * while it runs; then Rename, Change face and Hand over; then its main's preview's presses; then Delete. A verb held now is drawn and
  * not pressable; a group with none is left out, and no group draws no ⋯.
  */
 export function matePageMenu<Action extends OfferedAction>(
   offers: Pick<
     ReturnType<typeof matePageOffers<Action>>,
     "stop" | "rename" | "face" | "handOver" | "delete"
-  >,
+  > & { readonly stage?: ReadonlyArray<Action> },
 ): ReadonlyArray<MatePageMenuGroup<Action>> {
   const entry = (action: Action | undefined, label: string, destructive = false) =>
     action === undefined
@@ -192,6 +196,7 @@ export function matePageMenu<Action extends OfferedAction>(
       ...entry(offers.face, "Change face…"),
       ...entry(offers.handOver, "Hand over…"),
     ],
+    (offers.stage ?? []).flatMap((action) => entry(action, action.label ?? action.id)),
     entry(offers.delete, "Delete…", true),
   ].filter((group) => group.length > 0);
 }

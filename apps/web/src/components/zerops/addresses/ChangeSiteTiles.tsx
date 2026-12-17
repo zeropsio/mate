@@ -268,6 +268,11 @@ export function ChangeSiteTiles({
           </PopoverPopup>
         </Popover>
       )}
+      {sites.stageBehind === undefined ? null : (
+        <Text className="w-full" data-stage-behind="" render={<span />} variant="meta">
+          {CHANGE_SITES_WORDS.stageBehind(sites.stageBehind)}
+        </Text>
+      )}
     </div>
   );
 }

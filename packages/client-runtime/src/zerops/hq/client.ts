@@ -97,6 +97,7 @@ import {
   type HqCurrentWork,
   type HqHiddenEnvironment,
   type HqMateOpenWork,
+  type HqMateStage,
   type HqNavigationApp,
   type HqNavigationIntake,
   type HqNavigationMateTask,
@@ -234,6 +235,8 @@ export interface HqMate extends Partial<HqMateRecord> {
   readonly task?: HqNavigationMateTask | null | undefined;
   /** Zerops refused its key and HQ dropped it, until a hand-over admits a new one. */
   readonly keyRefused?: true | undefined;
+  /** Its stage, its main's preview (`HqMateStage`); absent where HQ names none. */
+  readonly stage?: HqMateStage | undefined;
 }
 
 /**
@@ -844,8 +847,16 @@ export interface HqApi {
     on: Parameters<OpenHqSocket>[1],
     signal: AbortSignal,
   ) => Promise<HqSocket>;
-  /** A Mate's face, as HQ records it (`PATCH /api/mates/{projectId}`). */
-  readonly updateMate: (projectId: string, change: { readonly face: string }) => Promise<void>;
+  /**
+   * A Mate's face, or whether its stage follows main, as HQ records it (`PATCH
+   * /api/mates/{projectId}`).
+   */
+  readonly updateMate: (
+    projectId: string,
+    change: { readonly face: string } | { readonly stageFollowsMain: boolean },
+  ) => Promise<void>;
+  /** Deploys today's main on a held stage (`POST /api/mates/{projectId}/stage-update`). */
+  readonly updateMateStage: (projectId: string) => Promise<void>;
   /** One use of the person's session to open the support console. */
   readonly operatorExchange: () => Promise<{ readonly exchange: string }>;
   readonly webFailure: (report: WebFailureReport) => Promise<void>;
@@ -2629,6 +2640,13 @@ export function makeHqApi(input: {
       await authorized(
         `/api/mates/${encodeURIComponent(projectId)}`,
         { method: "PATCH", body: JSON.stringify(change) },
+        true,
+      );
+    },
+    updateMateStage: async (projectId) => {
+      await authorized(
+        `/api/mates/${encodeURIComponent(projectId)}/stage-update`,
+        { method: "POST", body: "{}" },
         true,
       );
     },
