@@ -108,9 +108,11 @@ One word for each thing:
   release**, or **Production gets ‹services› with its next release** where it adds them, then what no release
   changes on a running service ("a release can't make its running db highly available"); **Production doesn't
   change** where HQ judged it to leave Production's setup as it was; nothing of Production where no release
-  carries setup there. A release's sheet names each setting by a person's name for it (eviction policy,
-  maximum containers), never the setting's own name, and a variable by its key. One owner: `setupMergedWhere` and the
-  setting words in client-runtime's `zerops/phaseWords.ts`.
+  carries setup there. A release's sheet says each service its release creates in the same words, **Production
+  gets ‹service› (‹what it runs›)**, then **got** or **didn't get** as HQ says the creation went, and names each
+  setting by a person's name for it (eviction policy, maximum containers), never the setting's own name, and a
+  variable by its key. One owner: `setupMergedWhere`, `creationSaid` and the setting words in client-runtime's
+  `zerops/phaseWords.ts`.
 - **Accept**, **Stop**, **Merge**, **Rebuild Preview**, **Ask to merge**, **Drop it** — the change presses.
 - **In progress**, **In review**, **Merged**, **Live** — the four ladder stops, in that order; **Backlog** is a
   lane, not a stop. HQ's Work states keep their concept names. Their one owner is `STOP_WORDS` in

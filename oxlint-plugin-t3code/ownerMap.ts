@@ -446,6 +446,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ReleaseSheetServicePlan",
       "ReleaseSheetChangeRow",
       "ReleaseSheetDataProps",
+      "ReleaseSheetEffects",
       "ReleaseSheetPlanWait",
       "ReleaseSheetProject",
       "ReleaseSheetValues",

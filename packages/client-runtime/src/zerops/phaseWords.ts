@@ -481,16 +481,13 @@ export interface SettingChange {
 }
 
 /**
- * One thing a release does to production besides its deploys (`ReleaseEffect`): a service it
- * creates, by the type it runs, or the settings it changes on one production runs. Its `kind` is a
- * word: one this build does not know is left unsaid.
+ * How a release's effect went in Production, as HQ says it (`ReleaseEffect.state`): said in the
+ * present while it is to come or not known, in the past once done, and as not done once it failed.
  */
-export interface ProductionEffect {
-  readonly kind: string;
-  readonly service: string;
-  readonly type?: string | undefined;
-  readonly changes?: ReadonlyArray<SettingChange> | undefined;
-}
+type EffectTense = "to come" | "done" | "failed";
+
+const effectTense = (state: string | undefined): EffectTense =>
+  state === "done" ? "done" : state === "failed" ? "failed" : "to come";
 
 /** A setting the setup changed that a release leaves as Production runs it, and why (`HqNotCarried`). */
 export interface SettingLeft extends SettingChange {
@@ -586,15 +583,19 @@ const versionWords = (value: unknown): string =>
   value === null || value === undefined ? "its version" : `version ${String(value)}`;
 
 /**
- * What a release changes on one service production runs: "Changes cache's eviction policy from
- * allkeys-lru to noeviction", or once it went live, "Changed …".
+ * What a release changes on one service Production runs (`ReleaseEffect`): "Changes cache's
+ * eviction policy from allkeys-lru to noeviction", "Changed …" once done, "Couldn't change …" once
+ * it failed.
  */
 export function settingsChangeSaid(
   service: string,
   changes: ReadonlyArray<SettingChange>,
-  done = false,
+  state?: string | undefined,
 ): string {
-  return `${done ? "Changed" : "Changes"} ${service}'s ${listWords(
+  const verb = { "to come": "Changes", done: "Changed", failed: "Couldn't change" }[
+    effectTense(state)
+  ];
+  return `${verb} ${service}'s ${listWords(
     changes.map(
       ({ field, from, to }) =>
         `${settingLabel(field)} from ${settingValue(from, field)} to ${settingValue(to, field)}`,
@@ -612,22 +613,39 @@ export function settingsSetSaid(
   )}`;
 }
 
-/** The settings a release carries again because Production's last release could not write them. */
+/**
+ * The settings a release carries again because Production's last release could not write them:
+ * "Changes cache's eviction policy to noeviction (the last release couldn't)", "Changed …" once
+ * done, "Couldn't change … (nor could the last release)" once it failed again.
+ */
 export function owedSettingsSaid(
   service: string,
   changes: ReadonlyArray<SettingChange>,
-  done = false,
+  state?: string | undefined,
 ): string {
-  return `${done ? "Changed" : "Changes"} ${settingsSetSaid(service, changes)} (the last release couldn't)`;
+  const set = settingsSetSaid(service, changes);
+  switch (effectTense(state)) {
+    case "done":
+      return `Changed ${set} (the last release couldn't)`;
+    case "failed":
+      return `Couldn't change ${set} (nor could the last release)`;
+    case "to come":
+      return `Changes ${set} (the last release couldn't)`;
+  }
 }
 
 /**
- * A service a release creates in production, by its name and what it runs (`serviceKindWords`):
- * "Creates cache (Valkey 7.2) in production", or once it went live, "Created …". Creating it in
- * production is what bills it, so no word of price is added.
+ * A service a release creates in Production, by its name and what it runs (`serviceKindWords`), in
+ * the merged setup change's words (`setupMergedWhere`): "Production gets cache (Valkey 7.2)",
+ * "Production got …" once done, "Production didn't get …" once its creation failed.
  */
-export function creationSaid(service: string, kind: string | undefined, done = false): string {
-  return `${done ? "Created" : "Creates"} ${service}${kind === undefined ? "" : ` (${kind})`} in production`;
+export function creationSaid(
+  service: string,
+  kind: string | undefined,
+  state?: string | undefined,
+): string {
+  const verb = { "to come": "gets", done: "got", failed: "didn't get" }[effectTense(state)];
+  return `Production ${verb} ${service}${kind === undefined ? "" : ` (${kind})`}`;
 }
 
 /** A line of the release sheet, keyed by what it says of which service, never by its words. */

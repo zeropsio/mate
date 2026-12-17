@@ -68,7 +68,6 @@ import {
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
   UNTOLD_WORDS,
-  type ProductionEffect,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { DeployLogDetails } from "../ZeropsDeployLog";
 import { Loading } from "~/components/ui/loading";
@@ -86,6 +85,7 @@ import {
   inProductionWords,
   releaseNoteSaid,
   releaseEffectsSaid,
+  type ReleaseSheetEffects,
   releasePlanned,
   releaseProcessOf,
   RELEASE_SHEET_WORDS,
@@ -358,10 +358,10 @@ export interface ReleaseReviewViewProps {
   /** Read from HQ for these exact immutable release inputs, never reconstructed in the browser. */
   readonly servicePlan?: ReleaseSheetServicePlan | undefined;
   /**
-   * What the release does to production besides its deploys, as HQ recorded it once made
-   * (`Release.effects`); none before the press, or from an HQ that does not say.
+   * What the release does to Production besides its deploys once pressed, each as HQ says it went
+   * (`Release.effects`); none where that is not known.
    */
-  readonly effects?: ReadonlyArray<ProductionEffect> | undefined;
+  readonly effects?: ReleaseSheetEffects;
   readonly servicePlanPending?: boolean | undefined;
   /** How long that read has been waited for, as the person saw it wait; just begun where unsaid. */
   readonly servicePlanWait?: ReleaseSheetPlanWait | undefined;
@@ -1183,12 +1183,8 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   // HQ's plan not said, or not read: what the release lists is known all the same, and stands.
   const unread = offered && (reading || props.servicePlanFailure !== undefined);
   const plan = unread ? undefined : props.servicePlan;
-  const effects = releaseEffectsSaid({
-    plan,
-    recorded: props.effects,
-    offered,
-    done: outcome.kind === "released",
-  });
+  // Before the press, HQ's review; once pressed, what the release records.
+  const effects = releaseEffectsSaid(offered ? { plan } : { effects: props.effects });
   const services = unread ? (props.listed ?? props.services) : props.services;
   const refused = press.kind === "refused" ? press.reason : undefined;
   const problems =

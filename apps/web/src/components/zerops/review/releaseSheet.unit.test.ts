@@ -16,19 +16,20 @@ import { rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps
 import { rollbackCommitFacts } from "../../../design/rollback.fixtures";
 import { historyReleases } from "../projects/projectHistory.logic.ts";
 import {
+  pressedEffects,
   releaseEffectsSaid,
   releaseProcessOf,
   releaseSheetOffers,
   releaseStopReason,
   stoppedPressOf,
   untoldSaid,
+  type ReleaseSheetServicePlan,
   valuesAdded,
 } from "~/zerops/releaseSheet.logic";
 import { RollbackReviewView } from "./ZeropsReleaseReview.tsx";
 
 /** What a reviewed plan's sheet says before its press. */
-const planSaid = (plan: Parameters<typeof releaseEffectsSaid>[0]["plan"]) =>
-  releaseEffectsSaid({ plan, offered: true });
+const planSaid = (plan: ReleaseSheetServicePlan | undefined) => releaseEffectsSaid({ plan });
 
 // witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx |         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.live } →         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.where[0]?.line ?? props.live }
 it("RV23: A rollback sheet puts the target commits under Where so its head and steps name only versions; breaks: the sheet's head names a commit beside the version it goes back to", () => {
@@ -541,7 +542,7 @@ it("RV-UNITS: A reviewed release's sheet says a setting's value in the unit it i
   ]);
 });
 
-// witness: apps/web/src/zerops/releaseSheet.logic.ts |       const fresh = operation.changes.filter((change) => change.owed !== true); →       const fresh = operation.changes;
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |       const fresh = effect.changes.filter((change) => change.owed !== true); →       const fresh = effect.changes;
 it("RV-OWED: A reviewed release's sheet says in a line of its own each setting it carries again because Production's last release could not write it, apart from the settings the setup changed; breaks: a release quietly retries a setting Production refused, or the person reads it as a new change", () => {
   const said = planSaid({
     hash: "b".repeat(64),
@@ -569,54 +570,104 @@ it("RV-OWED: A reviewed release's sheet says in a line of its own each setting i
   ]);
 });
 
-// witness: apps/web/src/zerops/releaseSheet.logic.ts |   const done = input.done === true; →   const done = false;
-it("RV-EFFECTS: A release's sheet says in a line of its own each service it creates in production, by what it runs, then each setting it changes, the same from HQ's plan before the press as from its record after, saying what it does until it went live and what it did once it did, and nothing of a kind it does not know; breaks: nothing tells the person before Release that it creates a billed service, the line vanishes once Release is pressed, or a live release still says it creates the cache", () => {
-  const sha = "a".repeat(40);
-  const plan = {
-    hash: "b".repeat(64),
-    vault: { state: "known" as const, gaps: [] },
-    operations: [
-      {
-        kind: "create" as const,
-        service: "cache",
-        settings: { hostname: "cache", type: "valkey@7.2", envSecrets: { PASSWORD: "x" } },
-        cost: "Adds one billed service.",
-      },
-      {
-        kind: "settings" as const,
-        service: "cache",
-        changes: [{ field: "profileOverrides.maxmemory-policy", from: null, to: "noeviction" }],
-      },
-      { kind: "deploy" as const, service: "app", sha },
-    ],
-    notCarried: [],
-  };
-  const recorded = [
-    { kind: "create", service: "cache", type: "valkey@7.2" },
+const effectsPlan = {
+  hash: "b".repeat(64),
+  vault: { state: "known" as const, gaps: [] },
+  operations: [
     {
-      kind: "settings",
+      kind: "create" as const,
+      service: "cache",
+      settings: { hostname: "cache", type: "valkey@7.2", envSecrets: { PASSWORD: "x" } },
+      cost: "Adds one billed service.",
+    },
+    {
+      kind: "settings" as const,
       service: "cache",
       changes: [{ field: "profileOverrides.maxmemory-policy", from: null, to: "noeviction" }],
     },
-    { kind: "storage-move", service: "files" },
-  ];
+    { kind: "deploy" as const, service: "app", sha: "a".repeat(40) },
+  ],
+  notCarried: [],
+};
+
+const recordedEffects = (state?: string) => [
+  {
+    kind: "create",
+    service: "cache",
+    type: "valkey@7.2",
+    ...(state === undefined ? {} : { state }),
+  },
+  {
+    kind: "settings",
+    service: "cache",
+    changes: [{ field: "profileOverrides.maxmemory-policy", from: null, to: "noeviction" }],
+    ...(state === undefined ? {} : { state }),
+  },
+  { kind: "storage-move", service: "files", state: "done" },
+];
+
+// witness: packages/client-runtime/src/zerops/phaseWords.ts |   state === "done" ? "done" : state === "failed" ? "failed" : "to come"; →   state === "failed" ? "failed" : "to come";
+it("RV-EFFECTS: A release's sheet says in a line of its own each service it creates in Production, by what it runs and, before the press, what it costs, then each setting it changes, in the words a merged setup change says it, each as HQ says it went: to come while it is pending or not known, done once done, not done once it failed, whatever the release's own standing, and nothing of a kind it does not know; breaks: nothing tells the person before Release that it creates a billed service, the line vanishes once Release is pressed, or the sheet says cache was created beside a tile that says it was not", () => {
   const words = (input: Parameters<typeof releaseEffectsSaid>[0]) =>
     releaseEffectsSaid(input).map((line) => line.words);
-  const before = [
-    "Creates cache (Valkey 7.2) in production.",
+  expect(words({ plan: effectsPlan })).toEqual([
+    "Production gets cache (Valkey 7.2). Adds one billed service.",
     "Changes cache's eviction policy from the default to noeviction.",
-  ];
-  expect(words({ plan, offered: true })).toEqual(before);
-  // Pressed: the plan held from the press until the record is read, then the record.
-  expect(words({ plan, offered: false })).toEqual(before);
-  expect(words({ plan: undefined, recorded, offered: false })).toEqual(before);
-  expect(words({ plan: undefined, recorded, offered: false, done: true })).toEqual([
-    "Created cache (Valkey 7.2) in production.",
-    "Changed cache's eviction policy from the default to noeviction.",
+  ]);
+  expect([
+    words({ effects: recordedEffects("pending") }),
+    words({ effects: recordedEffects() }),
+    words({ effects: recordedEffects("done") }),
+    words({ effects: recordedEffects("failed") }),
+    words({ effects: [{ kind: "create", service: "queue", state: "done" }] }),
+    words({ effects: undefined }),
+  ]).toEqual([
+    [
+      "Production gets cache (Valkey 7.2).",
+      "Changes cache's eviction policy from the default to noeviction.",
+    ],
+    [
+      "Production gets cache (Valkey 7.2).",
+      "Changes cache's eviction policy from the default to noeviction.",
+    ],
+    [
+      "Production got cache (Valkey 7.2).",
+      "Changed cache's eviction policy from the default to noeviction.",
+    ],
+    [
+      "Production didn't get cache (Valkey 7.2).",
+      "Couldn't change cache's eviction policy from the default to noeviction.",
+    ],
+    ["Production got queue."],
+    [],
+  ]);
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |   return input.pressed?.tag === input.tag ? planEffects(input.pressed.plan) : undefined; →   return planEffects(input.pressed?.plan);
+it("RV-PRESSED: A pressed release's sheet says what HQ recorded it does to Production, else what the plan this sheet pressed it with does while that record is unread, and nothing for a release it did not press, a sheet reopened from a release's door among them, whose plan it never held; breaks: a reopened sheet of v0.1.9 says the creations of the next release's offer as v0.1.9's", () => {
+  const planned = pressedEffects({
+    tag: "v0.1.10",
+    recorded: undefined,
+    pressed: { tag: "v0.1.10", plan: effectsPlan },
+  });
+  expect(planned?.map(({ kind, service, state }) => [kind, service, state])).toEqual([
+    ["create", "cache", undefined],
+    ["settings", "cache", undefined],
   ]);
   expect(
-    words({ plan: undefined, recorded: [{ kind: "create", service: "queue" }], offered: false }),
-  ).toEqual(["Creates queue in production."]);
-  // A release made before HQ recorded effects, or by an HQ that does not say: nothing.
-  expect(words({ plan: undefined, offered: false })).toEqual([]);
+    pressedEffects({
+      tag: "v0.1.10",
+      recorded: recordedEffects("done"),
+      pressed: { tag: "v0.1.10", plan: effectsPlan },
+    }),
+  ).toEqual(recordedEffects("done"));
+  // Reopened on v0.1.9 with no record and nothing pressed, or after pressing another release.
+  expect([
+    pressedEffects({ tag: "v0.1.9", recorded: undefined }),
+    pressedEffects({
+      tag: "v0.1.9",
+      recorded: undefined,
+      pressed: { tag: "v0.1.10", plan: effectsPlan },
+    }),
+  ]).toEqual([undefined, undefined]);
 });
