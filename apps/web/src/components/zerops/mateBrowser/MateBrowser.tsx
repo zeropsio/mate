@@ -49,8 +49,6 @@ import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { cn } from "~/lib/utils";
-import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
-import { useFrameRefusal } from "~/zerops/useFrameRefusal";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 import {
   browserVersions,
@@ -62,6 +60,7 @@ import {
   type BrowserView,
   type DeviceWidth,
 } from "./mateBrowser.logic";
+import { FramedPage } from "./FramedPage";
 import { PreviewWake } from "./PreviewWake";
 
 const WhatChanged = lazy(() =>
@@ -152,18 +151,8 @@ export function MateBrowser({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  const frame =
-    view.kind !== "target" || shownUrl === undefined
-      ? undefined
-      : previewFrameNavigation({ ...view.target, url: shownUrl }, revision);
-  // A Draft or Preview whose page refuses to be framed says so instead of Chrome's broken page.
-  const asked = useFrameRefusal(
-    // Asked only of the page the pane frames.
-    frame !== undefined && view.kind === "target" ? view.target : undefined,
-    shownUrl,
-    revision,
-  );
-  const refusal = frameRefusal ?? asked;
+  // The page the pane frames: only an open address's, never an asleep one's.
+  const framed = view.kind === "target" && shownUrl !== undefined ? view.target : undefined;
   // The widest width the frame shows is its whole room; a narrower one stands at its real size.
   const widths = deviceWidthsFor(room);
   const widest = widths.at(-1);
@@ -266,20 +255,14 @@ export function MateBrowser({
           )}
           ref={roomRef}
         >
-          {frame !== undefined && refusal !== undefined && shownUrl !== undefined ? (
-            <FrameRefused header={refusal} url={shownUrl} />
-          ) : frame !== undefined ? (
-            <iframe
-              className={cn(
-                "min-h-0 border-0 bg-background",
-                width === undefined ? "w-full" : "max-w-full ring-1 ring-rule",
-              )}
-              key={frame.key}
-              referrerPolicy="no-referrer"
-              sandbox={`${previewFrameSandbox(frame.src)} allow-modals allow-storage-access-by-user-activation`}
-              src={frame.src}
-              style={width === undefined ? undefined : { width }}
+          {framed !== undefined && shownUrl !== undefined ? (
+            <FramedPage
+              address={framed}
+              refusal={frameRefusal}
+              revision={revision}
               title={version?.label ?? target?.tab}
+              url={shownUrl}
+              width={width}
             />
           ) : view.kind === "asleep" ? (
             <PreviewWake address={view.target} appId={groupId} key={view.target.host} />
@@ -493,28 +476,6 @@ const OWN_TAB_WORDS = {
   open: "Opens in a new tab",
   says: "Production opens at its own address, in a new tab.",
 } as const;
-
-/**
- * The page refuses to be shown inside Mate (`X-Frame-Options`, or a `frame-ancestors` naming no
- * Mate origin): the words Karel chose (12-17 #904) and the way out, the page in a new tab. The header
- * that refuses stays on the element for a look to read.
- */
-function FrameRefused({ header, url }: { readonly header: string; readonly url: string }) {
-  return (
-    <EmptyState
-      data-frame-refusal={header}
-      data-mate-browser-state="frame-refused"
-      role="status"
-      size="page"
-    >
-      This page does not allow being shown inside Mate.{" "}
-      <InlineButton render={<a href={url} rel="noreferrer" target="_blank" />}>
-        Open it in a new tab.
-        <ArrowUpRightIcon aria-hidden="true" />
-      </InlineButton>
-    </EmptyState>
-  );
-}
 
 function BrowserEmpty({
   view,

@@ -116,6 +116,9 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
 - **Production site**: Opens at its own address in a new tab, never in Mate's browser, and every
   press that opens it reads as a link out (↗). Production keeps the app's strict framing, and its
   address is the person's real site. Draft, Preview and Stage stay in the browser.
+- **Framed page**: Every pane that frames a Draft, Preview or Stage page (the browser, the Draft
+  pane) draws it through one framing part, which asks the page's Mate first whether the page refuses
+  framing and, when it does, says so with a link to a new tab; Reload asks again.
 - **Board**: Shared, per project (V: **Board**). In the hierarchy the Mate part comes first, then
   the Board, with the project above them.
 - **Project page**: Project only, a signpost: its Production and Stage, its Mates (each card opens

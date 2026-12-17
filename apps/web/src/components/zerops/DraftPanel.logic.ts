@@ -1,7 +1,9 @@
+import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import type { LinkedChangeState } from "~/zerops/useLinkedChange";
 
 export interface DraftPaneFace {
-  readonly frame: string | undefined;
+  /** The Draft's address its pane frames. */
+  readonly frame: AppAddress | undefined;
   readonly line: string | undefined;
   readonly reload: boolean;
   readonly acceptedVersion?: number;
