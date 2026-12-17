@@ -391,11 +391,23 @@ function changePress(
         api.askMate(link, { requestId, expectedVersion: intent.expectedVersion }),
       );
     case "send-back-draft":
-      return result(() => api.sendBack(link, { requestId, note: intent.note }));
+      return result(() =>
+        api.sendBack(link, {
+          requestId,
+          note: intent.note,
+          expectedHeads: intent.expectedHeads,
+          expectedText: intent.expectedText,
+        }),
+      );
     case "close-reviewed-change": {
       const pin =
         "expectedVersion" in intent
-          ? { expectedVersion: intent.expectedVersion }
+          ? {
+              expectedVersion: intent.expectedVersion,
+              ...(intent.expectedHeads === undefined || intent.expectedText === undefined
+                ? {}
+                : { expectedHeads: intent.expectedHeads, expectedText: intent.expectedText }),
+            }
           : "expectedHeads" in intent
             ? { expectedHeads: intent.expectedHeads, expectedText: intent.expectedText }
             : { expectedHead: intent.expectedHead };

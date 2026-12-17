@@ -89,13 +89,20 @@ function reviewWrite(
         : { kind: "take-back-version-merge-ask" as const, ...version };
     case "ask-mate":
       return version === undefined ? undefined : { kind: "ask-mate" as const, ...version };
-    // Its note is the person's, written where the press opens; HQ pins nothing else.
+    // Its note is the person's, written where the press opens; it answers the revision on screen.
     case "send-back":
-      return { kind: "send-back-draft" as const, note: "" };
+      return described === undefined
+        ? undefined
+        : { kind: "send-back-draft" as const, note: "", ...described };
     case "drop": {
       const kind = "close-reviewed-change" as const;
+      // With a newer Draft on screen, its revision goes too: unseen newer work is never dropped.
       if (change.acceptedVersion !== undefined) {
-        return { kind, expectedVersion: change.acceptedVersion.number };
+        const draft =
+          look.revision === undefined
+            ? {}
+            : { expectedHeads: look.revision.heads, expectedText: look.revision.text };
+        return { kind, expectedVersion: change.acceptedVersion.number, ...draft };
       }
       if (recipeHead !== undefined) return { kind, expectedHead: recipeHead };
       if (look.revision !== undefined) {

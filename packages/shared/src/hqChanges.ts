@@ -1704,14 +1704,18 @@ export type StopBuildPin = { readonly buildId: string } & (ChangeRevisionPin | C
 /** A code change merges its Accepted version; a recipe change its reviewed head. */
 export type MergeChangePin = ChangeVersionPin | { readonly expectedHead: string };
 export type MergeRecipientPin = ChangeVersionPin & { readonly userId: string };
-/** Send back's note: the presser's comment HQ hands the Draft's Mate. */
-export type SendBackNote = { readonly note: string };
 /**
- * An Accepted change closes at its version, a Draft at its revision (`expectedHeads` `{}` with no
- * head), a recipe change at its reviewed head (`null` with none).
+ * Send back's note, the presser's comment HQ hands the Draft's Mate, and the handed-over revision it
+ * answers: HQ refuses it (`revision_moved`) once another revision stands.
+ */
+export type SendBackNote = { readonly note: string } & ChangeRevisionPin;
+/**
+ * An Accepted change closes at its version, and with the newer Draft on screen at that revision too;
+ * a Draft at its revision (`expectedHeads` `{}` with no head), a recipe change at its reviewed head
+ * (`null` with none).
  */
 export type CloseChangePin = (
-  | ChangeVersionPin
+  | (ChangeVersionPin & Partial<ChangeRevisionPin>)
   | ChangeRevisionPin
   | { readonly expectedHead: string | null }
 ) & { readonly endTask?: boolean };

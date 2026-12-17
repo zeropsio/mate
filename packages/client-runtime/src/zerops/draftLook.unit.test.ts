@@ -90,7 +90,7 @@ const review = {
 } satisfies ChangeMetadataResponse["review"];
 
 // witness: packages/client-runtime/src/zerops/changeAct.ts | if (change.acceptedVersion !== undefined) { → if (change.acceptedVersion !== undefined && !look.draft) {
-it("ZV236: The review keeps the standing, versions and ordered presses HQ answered for its reader and pins Drop to the accepted version when a newer draft is visible; breaks: a colleague sees Merge, a conflicted version appears ready, or Drop sends the draft pin for an accepted change.", () => {
+it("ZV236: The review keeps the standing, versions and ordered presses HQ answered for its reader and pins Drop of an accepted change to its version and to the newer draft on screen; breaks: a colleague sees Merge, a conflicted version appears ready, or Drop of an accepted change drops newer work its presser never saw.", () => {
   const cases = [
     [L.working, "D1", "none", ["drop"]],
     [L.ready, "D9", "asks", ["accept", "drop"]],
@@ -194,9 +194,8 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
         write: {
           kind: "close-reviewed-change",
           link: { appId: change.appId, number: change.number },
-          ...(hasVersion
-            ? { expectedVersion: accepted.number }
-            : { expectedHeads: revision.heads, expectedText: revision.text }),
+          ...(hasVersion ? { expectedVersion: accepted.number } : {}),
+          ...(draft ? { expectedHeads: revision.heads, expectedText: revision.text } : {}),
         },
       });
     }
