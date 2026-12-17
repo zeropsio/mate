@@ -157,11 +157,11 @@ export const zeropsRefusedWords = (code: string, words: string | null): string =
   `Zerops refused: ${words ?? code}`;
 
 /**
- * A release that changes a running service's settings, or can't tell what the setup changed in them,
+ * A release that changes a running service's settings, or of which HQ can't tell what the setup changed in them,
  * asked without the plan a person reviewed.
  */
 const SETTINGS_REVIEW =
-  "This release changes a setting of a service Production runs, or can't tell what the setup changed. Review it, then release what you reviewed.";
+  "This release changes a setting of a service Production runs, or HQ can't tell what the setup changed. Review it, then release what you reviewed.";
 
 /** A release of which HQ could not tell whether it changes a running service's settings. */
 const SETTINGS_UNKNOWN =

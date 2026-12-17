@@ -652,7 +652,7 @@ export function notCarriedLines(left: ReadonlyArray<SettingLeft>): ReadonlyArray
           words: [
             changed.length > 0 ? `A release doesn't change ${service}'s ${unique(changed)}.` : "",
             added.length > 0
-              ? `${service}'s ${unique(added)} ${oneOrMany(new Set(added.map(label)).size, "isn't", "aren't")} added by a release.`
+              ? `No release adds ${service}'s ${listWords([...new Set(added.map(({ field }) => field.replace(/^variables\./u, "")))])} ${oneOrMany(new Set(added.map(label)).size, "variable", "variables")}.`
               : "",
           ]
             .filter((words) => words !== "")

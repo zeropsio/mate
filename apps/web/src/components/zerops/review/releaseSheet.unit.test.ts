@@ -476,6 +476,7 @@ it("RV-NOTCARRIED: A reviewed release's sheet names before its press each settin
       { service: "api", field: "envSecrets", from: null, to: {}, why: "unsupported" },
       { service: "api", field: "nfsMountPath", from: null, to: "/data", why: "unsupported" },
       { service: "api", field: "variables.SENTRY_DSN", from: null, to: "x", why: "unsupported" },
+      { service: "api", field: "variables.LOG_LEVEL", from: null, to: "info", why: "unsupported" },
     ],
   });
   expect(said.map(({ words }) => words)).toEqual([
@@ -484,7 +485,7 @@ it("RV-NOTCARRIED: A reviewed release's sheet names before its press each settin
     "queue stays as it runs: a release can't make a running service highly available.",
     "search stays on version 8.1: a release can't move a running service to version 9.0.",
     "api keeps its own STRIPE_KEY and DATABASE_URL: a release never replaces a value Production holds.",
-    "A release doesn't change api's ports, secret variables and nfs mount path. api's SENTRY_DSN variable isn't added by a release.",
+    "A release doesn't change api's ports, secret variables and nfs mount path. No release adds api's SENTRY_DSN and LOG_LEVEL variables.",
   ]);
   expect(new Set(said.map(({ key }) => key)).size).toBe(said.length);
   expect(releaseSettingsSaid(undefined)).toEqual([]);
