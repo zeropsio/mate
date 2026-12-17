@@ -290,12 +290,13 @@ it.effect(
           threadId,
         }),
       );
-      const heard = yield* Fiber.await(waiter);
-      expect([wrong.detail, Exit.isSuccess(right), Exit.isSuccess(heard)]).toEqual([
-        "figma didn't sign in: that address carries no sign-in code.",
-        true,
-        true,
-      ]);
+      for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
+      const heard = waiter.pollUnsafe();
+      expect([
+        wrong.detail,
+        Exit.isSuccess(right),
+        heard !== undefined && Exit.isSuccess(heard),
+      ]).toEqual(["figma didn't sign in: that address carries no sign-in code.", true, true]);
     }),
 );
 
@@ -483,9 +484,14 @@ it.effect(
       for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
       yield* cameBack(signing);
       yield* cameBack(crew);
-      const heard = yield* Fiber.await(waiter);
-      expect(Exit.isSuccess(heard) ? verdictOf(heard.value) : Cause.pretty(heard.cause)).toEqual([
-        { instanceId: codexLogin, signIn: "signed-in" },
-      ]);
+      for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
+      const heard = waiter.pollUnsafe();
+      expect(
+        heard === undefined
+          ? "still waiting"
+          : Exit.isSuccess(heard)
+            ? verdictOf(heard.value)
+            : Cause.pretty(heard.cause),
+      ).toEqual([{ instanceId: codexLogin, signIn: "signed-in" }]);
     }),
 );
