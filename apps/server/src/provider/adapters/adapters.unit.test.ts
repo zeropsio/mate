@@ -543,7 +543,6 @@ const codexLoginsOverMemory = Effect.gen(function* () {
     );
   const settle = Effect.gen(function* () {
     for (let turn = 0; turn < 40; turn += 1) yield* Effect.yieldNow;
-    yield* Effect.sleep("20 millis");
   });
   return { logins, read, send, settle };
 });
@@ -559,7 +558,7 @@ const delta = {
 };
 
 // witness: apps/server/src/provider/Layers/codexMcpLogins.ts | const login = pending.get(payload.name); → const login = pending.get(payload.threadId ?? payload.name);
-it.live(
+it.effect(
   "PA-LOGINCHUNK: A Codex MCP sign-in ends on its server's login completion even when a crewmate's stream sends 40 more notifications after it in the same chunk; breaks: the card says the sign-in didn't finish while Codex holds the token",
   () =>
     Effect.scoped(
@@ -585,7 +584,7 @@ it.live(
 );
 
 // witness: apps/server/src/provider/Layers/codexMcpLogins.ts | if (found !== undefined) return answer(found); → if (found === null) return answer(found);
-it.live(
+it.effect(
   "PA-LOGINJOIN: A second Codex MCP sign-in press while that server's login is pending starts no second login and hears the first one's address and ending; breaks: the earlier login's timeout ends the newer one as failed",
   () =>
     Effect.scoped(
