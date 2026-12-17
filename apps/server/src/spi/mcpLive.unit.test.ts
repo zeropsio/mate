@@ -7,6 +7,7 @@ import {
   CREW_KEEPS_MCP,
   claudeMcpControl,
   codexMcpControl,
+  codexMcpStartupSettled,
   loopbackRedirect,
   openCodeMcpControl,
   signingLogin,
@@ -51,6 +52,7 @@ const codexSession = (threadId: string, profiled: boolean) => {
         return {
           authorizationUrl: signIn("http://127.0.0.1:40123/callback"),
           completed: Effect.void,
+          settled: Effect.void,
         };
       }),
     reloadMcpServers: Effect.sync(() => {
@@ -215,4 +217,21 @@ it("SP-LOGINROUTE: A sign-in for a login goes through the conversation's session
     ["claudeAgent", thread],
     null,
   ]);
+});
+
+// witness: apps/server/src/spi/mcpControl.ts | (update.status === "failed" && update.failureReason !== "reauthenticationRequired") → update.status === "failed"
+it("SP-CODEXSETTLED: A Codex server came back from a sign-in when its startup status reads ready or failed on something else, never while it starts, still asks for a sign-in, or was cancelled for a newer start; breaks: the list after a sign-in is read while the server still asks for one, and the card offers Sign in again", () => {
+  const rows: ReadonlyArray<readonly [string, string, string | null, boolean]> = [
+    ["ready", "ready", null, true],
+    ["starting", "starting", null, false],
+    ["asks again", "failed", "reauthenticationRequired", false],
+    ["failed otherwise", "failed", null, true],
+    ["cancelled", "cancelled", null, false],
+  ];
+  expect(
+    rows.map(([label, status, failureReason]) => [
+      label,
+      codexMcpStartupSettled({ status, failureReason }),
+    ]),
+  ).toEqual(rows.map(([label, , , settled]) => [label, settled]));
 });

@@ -1,5 +1,12 @@
 import { expect, it } from "@effect/vitest";
-import { McpServerName, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import {
+  McpServerName,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ThreadId,
+  type McpServerState,
+  type McpServersList,
+} from "@t3tools/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -17,6 +24,7 @@ import { inertMateEngine } from "../engine/testing/inertEngine.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { McpLive, type McpSignInTarget } from "../spi/mcpLive.ts";
 import * as McpServers from "./mcp/McpServers.ts";
+import type { McpFileStore } from "./mcp/mcpFileStore.ts";
 import { resolveZeropsEnvironment } from "./ZeropsEnvironment.ts";
 
 const origin = "https://mate.example";
@@ -67,6 +75,7 @@ const signingIn = Effect.gen(function* () {
               Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(release))),
             live: Effect.sync(() => session.runs),
             refresh: Effect.void,
+            settled: Effect.void,
           },
         };
       }),
@@ -175,4 +184,133 @@ it.effect(
       expect(yield* Fiber.join(second)).toEqual(yield* Fiber.join(first));
       expect(targets.map((target) => target.instanceId)).toEqual([crew, other]);
     }),
+);
+
+const codexLogin = ProviderInstanceId.make("codex");
+const codexConfig = "/home/.codex/config.toml";
+
+/**
+ * The service over a Codex login whose config has the server and whose one running session asks
+ * for a sign-in, as `report` says, until a test changes it. Its sign-in's token is stored when
+ * `finished` is, and the session's server comes back from it on `receipt`.
+ */
+const settling = Effect.gen(function* () {
+  const finished = yield* Deferred.make<void>();
+  const receipt = yield* Deferred.make<void>();
+  const report: { state: McpServerState; signedIn: boolean } = {
+    state: "needs-auth",
+    signedIn: false,
+  };
+  const live = yield* McpLive.pipe(
+    Effect.provide(
+      Layer.mock(McpLive)({
+        installedDrivers: Effect.succeed([ProviderDriverKind.make("codex")]),
+        status: () => Effect.succeed(undefined),
+        statusAll: Effect.sync(() => [
+          {
+            instanceId: codexLogin,
+            driver: ProviderDriverKind.make("codex"),
+            signs: true,
+            sessions: [[{ name, state: report.state, signedIn: report.signedIn }]],
+          },
+        ]),
+        instanceOf: () => Effect.succeed(codexLogin),
+        signIn: () => {
+          const authorize = new URL("https://figma.example/oauth/authorize");
+          authorize.searchParams.set("redirect_uri", page);
+          authorize.searchParams.set("state", "s1");
+          return Effect.succeed({
+            instanceId: codexLogin,
+            started: {
+              kind: "open" as const,
+              url: authorize.href,
+              finish: () => Deferred.succeed(finished, undefined),
+              live: Effect.succeed(true),
+              refresh: Effect.void,
+              settled: Deferred.await(receipt),
+            },
+          });
+        },
+      }),
+    ),
+  );
+  const files: McpFileStore = {
+    read: (path) =>
+      Effect.succeed(
+        path === codexConfig
+          ? '[mcp_servers.figma]\nurl = "https://mcp.figma.com/mcp"\n'
+          : undefined,
+      ),
+    write: () => Effect.die("nothing is written here"),
+    locked: (_paths, effect) => effect,
+  };
+  const mcp = yield* McpServers.make({
+    files,
+    live,
+    signInPage: page,
+    newId: Effect.succeed("flow-1"),
+    paths: Effect.succeed({
+      cwd: "/work",
+      claudeConfigs: ["/home/.claude.json"],
+      codexConfigs: [codexConfig],
+      grokConfig: "/home/.grok/config.toml",
+      antigravityConfig: "/home/.gemini/config/mcp_config.json",
+      openCodeConfig: "/home/.config/opencode/opencode.json",
+    }),
+  }).pipe(
+    Effect.provide(
+      Layer.succeed(MateEngine, { ...inertMateEngine, generation: () => Effect.succeed(1) }),
+    ),
+  );
+  const signedIn = Effect.gen(function* () {
+    const started = yield* mcp.signIn({ name, instanceId: codexLogin });
+    if (started.kind !== "open") return yield* Effect.die("the sign-in didn't open");
+    const done = yield* Effect.forkChild(
+      mcp.finishSignIn({ name, flow: started.flow, landed: landing("s1", { code: "c1" }).href }),
+    );
+    yield* Deferred.await(finished);
+    for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
+    return done;
+  });
+  return { signedIn, receipt, report };
+});
+
+/** The Codex login's verdict on the server in a list the service returned. */
+const verdictOf = (list: McpServersList) =>
+  list.servers.find((server) => server.name === name)?.agents[0]?.signIns;
+
+// witness: apps/server/src/zerops/mcp/McpServers.ts | yield* flow.start.settled.pipe(Effect.timeout(SIGN_IN_SETTLE_TIMEOUT_MS), Effect.ignore); → yield* Effect.void;
+it.effect(
+  "RH-SIGNINSETTLE: After a sign-in stores the token, the list it answers with is read once the signing session's server came back from the sign-in, so a server that asked for one until then reads signed in; breaks: right after a Codex sign-in the card and Tools offer Sign in again",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { signedIn, receipt, report } = yield* settling;
+        const done = yield* signedIn;
+        report.state = "connected";
+        report.signedIn = true;
+        yield* Deferred.succeed(receipt, undefined);
+        expect(verdictOf(yield* Fiber.join(done))).toEqual([
+          { instanceId: codexLogin, signIn: "signed-in" },
+        ]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/mcp/McpServers.ts | Effect.timeout(SIGN_IN_SETTLE_TIMEOUT_MS), Effect.ignore → Effect.ignore
+it.effect(
+  "RH-SETTLEBOUND: A sign-in whose server never says it came back answers 15 seconds after the token is stored, with the list as it then stands; breaks: the person's sign-in hangs on a status that never comes",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { signedIn } = yield* settling;
+        const done = yield* signedIn;
+        yield* TestClock.adjust("15 seconds");
+        for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
+        expect(done.pollUnsafe()?._tag).toBe("Success");
+        expect(verdictOf(yield* Fiber.join(done))).toEqual([
+          { instanceId: codexLogin, signIn: "needed" },
+        ]);
+      }),
+    ),
 );

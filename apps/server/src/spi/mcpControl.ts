@@ -82,6 +82,12 @@ export interface McpSignInStart {
   readonly live: Effect.Effect<boolean>;
   /** Refreshes the instance's other running sessions, once `finish` stored the token. */
   readonly refresh: McpRefresh;
+  /**
+   * Once `finish` stored the token, the signing session's own server came back from the sign-in
+   * (connected, or failed on something other than a sign-in), as the agent tells it: its status
+   * read after this shows the sign-in. Unbounded here; the service bounds the wait.
+   */
+  readonly settled: Effect.Effect<void>;
 }
 
 /** A sign-in the agent held already: nothing for the person to do but refresh the others. */
@@ -509,6 +515,9 @@ export function claudeMcpControl(sessions: {
                   fromPromise(() => submit.call(query, name, landed.href)).pipe(Effect.asVoid),
                 live: stillRuns(sessions.all, query),
                 refresh,
+                // The query reconnects the server itself once the flow completes; whether its
+                // answer to the landing waits for that reconnect, the CLI doesn't say.
+                settled: Effect.void,
               } satisfies McpSignInStart);
             },
           ),
@@ -554,6 +563,21 @@ const CODEX_STATES: Readonly<Record<string, McpServerState>> = {
   cancelled: "failed",
   disabled: "disabled",
 };
+
+/**
+ * Whether a server's `mcpServer/startupStatus/updated` says it came back from a sign-in: ready, or
+ * failed on something other than a sign-in. A failure that still asks for one, and a startup
+ * cancelled for a newer one, leave it waiting.
+ */
+export function codexMcpStartupSettled(update: {
+  readonly status: string;
+  readonly failureReason?: string | null;
+}): boolean {
+  return (
+    update.status === "ready" ||
+    (update.status === "failed" && update.failureReason !== "reauthenticationRequired")
+  );
+}
 
 /** `mcpServerStatus/list`'s `data` for a thread. */
 export function codexMcpLiveServers(response: unknown): McpLiveServer[] {
@@ -603,14 +627,18 @@ export interface CodexMcpRuntime {
   readonly listMcpServers?: Effect.Effect<unknown, Error> | undefined;
   readonly reloadMcpServers?: Effect.Effect<void, Error> | undefined;
   /**
-   * `mcpServer/oauth/login`: the authorization URL, and the app-server's
-   * `mcpServer/oauthLogin/completed` for that server as `completed`.
+   * `mcpServer/oauth/login`: the authorization URL, the app-server's
+   * `mcpServer/oauthLogin/completed` for that server as `completed`, and its
+   * `mcpServer/startupStatus/updated` for that server leaving the sign-in as
+   * `settled`.
    */
   readonly loginMcpServer?:
-    | ((
-        name: string,
-      ) => Effect.Effect<
-        { readonly authorizationUrl: string; readonly completed: Effect.Effect<void, Error> },
+    | ((name: string) => Effect.Effect<
+        {
+          readonly authorizationUrl: string;
+          readonly completed: Effect.Effect<void, Error>;
+          readonly settled: Effect.Effect<void>;
+        },
         Error
       >)
     | undefined;
@@ -685,7 +713,7 @@ export function codexMcpControl(sessions: {
         const login = runtime.loginMcpServer;
         if (login === undefined) return Effect.fail(NO_SIGN_IN);
         return asMcpError(login(name)).pipe(
-          Effect.flatMap(({ authorizationUrl, completed }) => {
+          Effect.flatMap(({ authorizationUrl, completed, settled }) => {
             const listener = loopbackRedirect(authorizationUrl);
             if (listener === undefined) return Effect.fail(NO_SIGN_IN);
             return Effect.succeed({
@@ -698,6 +726,9 @@ export function codexMcpControl(sessions: {
               // app-server/src/request_processors/mcp_processor.rs 366–369,
               // `invalidate_mcp_runtimes_for`); every other session reloads to use the tokens.
               refresh: Effect.suspend(() => codexReload(othersThan(sessions.all(), runtime))),
+              // That refresh restarts the server asynchronously, after the token is stored: its
+              // status reads needs-auth until the startup status says it came back.
+              settled,
             } satisfies McpSignInStart);
           }),
         );
@@ -830,6 +861,9 @@ export function openCodeMcpControl(sessions: {
             refresh: Effect.suspend(() =>
               openCodeRefreshOthers(othersThan(sessions.all(), client), name, ASKING),
             ),
+            // `finishAuth` answers once the server is connected again (v1.19.6
+            // src/mcp/index.ts 918–941 ends in `createAndStore`): nothing left to wait for.
+            settled: Effect.void,
           })),
         );
       }),

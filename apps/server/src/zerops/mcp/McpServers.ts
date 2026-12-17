@@ -154,6 +154,8 @@ const SIGN_IN_TTL_MS = 10 * 60 * 1000;
 const RELAY_TIMEOUT_MS = 10_000;
 /** How long the agent may take to exchange the code once it has the landing. */
 const SIGN_IN_FINISH_TIMEOUT_MS = 60_000;
+/** How long the list waits after a sign-in for the signing session's server to come back from it. */
+const SIGN_IN_SETTLE_TIMEOUT_MS = 15_000;
 
 /** The landing's query carried to the listener: only the listener's own address is ever asked. */
 /**
@@ -365,7 +367,8 @@ type Planned =
   | { readonly store: McpAgentStore; readonly edits: ReadonlyArray<McpFileEdit> }
   | { readonly store: McpAgentStore; readonly refused: string };
 
-const make = Effect.fn("McpServers.make")(function* (options: McpServersOptions) {
+/** The service over its sources: `layer` wires them from the server's config. */
+export const make = Effect.fn("McpServers.make")(function* (options: McpServersOptions) {
   const { files, live } = options;
   const sessionThread = yield* currentProviderThread;
   const writes = yield* Semaphore.make(1);
@@ -759,6 +762,9 @@ const make = Effect.fn("McpServers.make")(function* (options: McpServersOptions)
       );
       // The token is stored: the sign-in is done, and the login's other sessions take it after.
       yield* refreshLater(flow.start.refresh);
+      // The list is read once the signing session's server came back from it, so it shows the
+      // sign-in; past the bound it is read as it stands, the sign-in done all the same.
+      yield* flow.start.settled.pipe(Effect.timeout(SIGN_IN_SETTLE_TIMEOUT_MS), Effect.ignore);
     });
 
   const finishSignIn: McpServers["Service"]["finishSignIn"] = (input) =>
@@ -806,7 +812,11 @@ const make = Effect.fn("McpServers.make")(function* (options: McpServersOptions)
       const left = flow.expiresAt - (yield* Clock.currentTimeMillis);
       yield* Deferred.await(flow.outcome).pipe(
         Effect.timeoutOrElse({
-          duration: Math.max(0, left) + RELAY_TIMEOUT_MS + SIGN_IN_FINISH_TIMEOUT_MS,
+          duration:
+            Math.max(0, left) +
+            RELAY_TIMEOUT_MS +
+            SIGN_IN_FINISH_TIMEOUT_MS +
+            SIGN_IN_SETTLE_TIMEOUT_MS,
           orElse: () => Effect.fail(fail(operation, ended(input.name))),
         }),
       );
