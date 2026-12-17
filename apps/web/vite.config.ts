@@ -769,16 +769,17 @@ export default defineConfig(({ command, mode }) => {
       : { presets: [compilerPreset] }),
   });
   const compilerCacheDirectory = process.env.MATE_REACT_COMPILER_CACHE?.trim();
-  // A unit test compiles one file under other options, and keeps nothing.
   const compilerCache =
-    compilerCacheDirectory && !unitTest
+    command === "build" && compilerCacheDirectory
       ? cacheReactCompiler(
           compiler,
           NodePath.resolve(import.meta.dirname, "../..", compilerCacheDirectory),
           NodePath.join(import.meta.dirname, "vite.config.ts"),
-          command,
         )
       : undefined;
+  // The dev pool's Draft serves without the compiler (`.zcp/dev-servers.json`): on the pool's
+  // 2-core container its first pass costs about 280 s of a fresh lease's 314 s to the whole app.
+  const withoutCompiler = command === "serve" && process.env.MATE_DEV_REACT_COMPILER === "off";
   const compiling = compilerCache?.compiler ?? compiler;
   return {
     base,
@@ -809,8 +810,12 @@ export default defineConfig(({ command, mode }) => {
       tanstackRouter({ autoCodeSplitting: true, enableRouteGeneration: !designHarnessPass }),
       ...(bundledDev ? [bundledDevRefreshGlobalsPlugin()] : []),
       react(),
-      command === "build" && !harnessBuild ? reportReactCompilerTime(compiling) : compiling,
-      ...(compilerCache ? [compilerCache.plugin] : []),
+      ...(withoutCompiler
+        ? []
+        : [
+            command === "build" && !harnessBuild ? reportReactCompilerTime(compiling) : compiling,
+            ...(compilerCache ? [compilerCache.plugin] : []),
+          ]),
       tailwindcss(),
     ],
     optimizeDeps: {

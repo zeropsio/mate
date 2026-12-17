@@ -7,7 +7,7 @@
       "name": "web",
       "port": 5733,
       "healthPath": "/",
-      "command": "MATE_REACT_COMPILER_CACHE=node_modules/.cache/react-compiler node_modules/.bin/vp dev --host 0.0.0.0",
+      "command": "MATE_DEV_REACT_COMPILER=off node_modules/.bin/vp dev --host 0.0.0.0",
       "cwd": "apps/web"
     }
   ]
