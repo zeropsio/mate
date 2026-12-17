@@ -193,6 +193,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Whether a person's MCP proposal card is finished for one agent: the card's sign-in step and
+    // the Mate's note to the conversation that proposed it read this one answer.
+    concept: "a finished MCP card",
+    owner: [`${RUNTIME}/mcpFinished.ts`],
+    answer: ["mcpServerFinished", "McpServerFinishedInput"],
+    derive: [],
+  },
+  {
     // Whether a Mate's terminals are listed for a new terminal to take an id beside them, or were
     // waited for long enough: the list's reader alone says so.
     concept: "terminal list standing",

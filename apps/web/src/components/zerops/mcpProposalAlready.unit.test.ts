@@ -1,4 +1,4 @@
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { type McpServersList, ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -65,12 +65,12 @@ const LIST = {
 };
 
 /** The card as it draws `proposal` at `stage` over the Mate's list: its steps, press and words. */
-const card = (proposal: McpProposal, stage: ProposalStage) => {
+const card = (proposal: McpProposal, stage: ProposalStage, list: McpServersList = LIST) => {
   const status = mcpProposalStatus({
     proposal,
     stage,
     failure: undefined,
-    list: LIST,
+    list,
     driver: CLAUDE,
   });
   const view = mcpProposalView({
@@ -93,7 +93,12 @@ const card = (proposal: McpProposal, stage: ProposalStage) => {
     at: null,
   });
   return {
-    steps: mcpProgress(proposal, status, null)?.map((step) => [step.label, step.state]) ?? null,
+    steps:
+      mcpProgress(proposal, status, "Amos")?.map((step) => [
+        step.label,
+        step.state,
+        ...(step.id === "sign-in" ? [step.detail] : []),
+      ]) ?? null,
     main: face.main?.label ?? null,
     state: face.state,
   };
@@ -116,6 +121,88 @@ it("MN-MCPALREADY: An undecided MCP card whose server is set up on the Mate alre
       steps: null,
       main: null,
       state: { kind: "done", words: "FLORA is connected for Claude · 4 tools", told: null },
+    },
+  ]);
+});
+
+/** The Mate's list with Claude's state for every server, and its sign-ins where it says them. */
+const listWith = (
+  agent: { readonly state: "configured" | "connected"; readonly signedIn?: boolean } | null,
+): McpServersList => ({
+  ...LIST,
+  servers: LIST.servers.map((server) => ({
+    ...server,
+    agents:
+      agent === null
+        ? []
+        : [
+            {
+              driver: CLAUDE,
+              state: agent.state,
+              ...(agent.signedIn === true
+                ? {
+                    signIns: [
+                      { instanceId: ProviderInstanceId.make("claudeAgent"), signIn: "signed-in" },
+                    ],
+                  }
+                : {}),
+              tools: [1, 2, 3, 4].map((n) => ({ name: `t${n}` })),
+            },
+          ],
+  })),
+});
+
+const NO_SESSION = "Sign-in opens here once Amos's Claude runs. Send Amos a message to start it.";
+
+// witness: apps/web/src/components/zerops/proposal/mcpProposal.logic.ts | state: agent?.state ?? "configured", → state: "connected",
+it("MN-MCPNOSESSION: A card for a server that signs in is never done before its sign-in: added with no session of the agent running, it waits with no press and its sign-in step says a message to the Mate opens it, and it is done once the agent connects or its login signed in; a key server is done once added; breaks: the card says the server is added and done while nobody signed in, and nothing on it moves", () => {
+  expect([
+    card(LINEAR, "done", listWith({ state: "configured" })),
+    card(LINEAR, "done", listWith(null)),
+    card(LINEAR, "done", listWith({ state: "configured", signedIn: true })),
+    card(LINEAR, "done", listWith({ state: "connected" })),
+    card(FLORA, "done", listWith({ state: "configured" })),
+  ]).toEqual([
+    {
+      steps: [
+        ["Add Linear", "done"],
+        ["Sign in to Linear for Claude", "now", NO_SESSION],
+      ],
+      main: null,
+      state: { kind: "waiting" },
+    },
+    {
+      steps: [
+        ["Add Linear", "done"],
+        [
+          "Sign in to Linear",
+          "now",
+          "Sign-in opens here once Amos's coding agent runs. Send Amos a message to start it.",
+        ],
+      ],
+      main: null,
+      state: { kind: "waiting" },
+    },
+    {
+      steps: [
+        ["Add Linear", "done"],
+        ["Sign in to Linear", "done", "as you"],
+      ],
+      main: null,
+      state: { kind: "done", words: "Linear is added for Claude", told: null },
+    },
+    {
+      steps: [
+        ["Add Linear", "done"],
+        ["Sign in to Linear", "done", "as you"],
+      ],
+      main: null,
+      state: { kind: "done", words: "Linear is connected for Claude · 4 tools", told: null },
+    },
+    {
+      steps: null,
+      main: null,
+      state: { kind: "done", words: "FLORA is added for Claude", told: null },
     },
   ]);
 });

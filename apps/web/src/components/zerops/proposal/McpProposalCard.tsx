@@ -247,38 +247,39 @@ export function McpProposalCard(props: McpProposalCardProps) {
     </>
   );
 
+  const also =
+    changing && !saving ? (
+      <Button
+        className="@max-md:basis-full"
+        onClick={() => setChanging(false)}
+        size="md"
+        variant="ghost"
+      >
+        Cancel
+      </Button>
+    ) : props.inTools && face.notNow && props.onDecline !== undefined ? (
+      <Button className="@max-md:basis-full" onClick={props.onDecline} size="md" variant="ghost">
+        {NOT_NOW}
+      </Button>
+    ) : undefined;
+  const footerAction = changing ? undefined : action;
+  const footerEmpty =
+    !watching &&
+    footerState.kind === "waiting" &&
+    footerMain === null &&
+    footerAction === undefined &&
+    also === undefined;
+
   return (
     <div data-mcp-proposal={view.title}>
       <AskCard
         askId={props.askId}
         onNotNow={face.notNow && !changing && !props.inTools ? props.onDecline : undefined}
         footer={
-          <AskFooter
-            action={changing ? undefined : action}
-            also={
-              changing && !saving ? (
-                <Button
-                  className="@max-md:basis-full"
-                  onClick={() => setChanging(false)}
-                  size="md"
-                  variant="ghost"
-                >
-                  Cancel
-                </Button>
-              ) : props.inTools && face.notNow && props.onDecline !== undefined ? (
-                <Button
-                  className="@max-md:basis-full"
-                  onClick={props.onDecline}
-                  size="md"
-                  variant="ghost"
-                >
-                  {NOT_NOW}
-                </Button>
-              ) : undefined
-            }
-            main={footerMain}
-            state={footerState}
-          />
+          // A card with nothing to press and nothing to say draws no footer row.
+          footerEmpty ? null : (
+            <AskFooter action={footerAction} also={also} main={footerMain} state={footerState} />
+          )
         }
         details={details}
         kind="mcp"

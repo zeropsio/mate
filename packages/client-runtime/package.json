@@ -397,6 +397,10 @@
       "types": "./src/zerops/candidates.ts",
       "default": "./src/zerops/candidates.ts"
     },
+    "./zerops/mcpFinished": {
+      "types": "./src/zerops/mcpFinished.ts",
+      "default": "./src/zerops/mcpFinished.ts"
+    },
     "./data/accountRuntime": {
       "types": "./src/data/accountRuntime/accountRuntime.ts",
       "default": "./src/data/accountRuntime/accountRuntime.ts"

@@ -66,12 +66,7 @@ const card = (
     by: null,
     at: null,
   });
-  const steps = mcpProgress(
-    proposal,
-    status,
-    status.kind === "needs-sign-in" ? status.agent : null,
-    signIns,
-  );
+  const steps = mcpProgress(proposal, status, "Amos", signIns);
   return {
     main: face.main,
     cannot: view.cannot,

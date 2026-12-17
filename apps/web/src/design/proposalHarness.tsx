@@ -183,6 +183,11 @@ const MCP_CARDS: ReadonlyArray<{
     ],
   },
   {
+    id: "linear-no-session",
+    proposal: LINEAR,
+    status: { kind: "no-session", agent: "Claude" },
+  },
+  {
     id: "linear-connected",
     proposal: LINEAR,
     status: { kind: "connected", tools: 23, agents: ["Claude", "Codex"] },
@@ -236,12 +241,7 @@ function McpCard(card: (typeof MCP_CARDS)[number]) {
       onReadAgain={card.unread === true ? () => undefined : undefined}
       onDecline={() => undefined}
       onSignIn={() => undefined}
-      progress={mcpProgress(
-        card.proposal,
-        card.status,
-        card.status.kind === "needs-sign-in" ? card.status.agent : null,
-        card.signIns ?? [],
-      )}
+      progress={mcpProgress(card.proposal, card.status, "Juno", card.signIns ?? [])}
       view={view}
     />
   );

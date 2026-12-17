@@ -91,12 +91,7 @@ export function McpProposalCardContent({
       {...card}
       askId={proposal.id}
       face={face}
-      progress={mcpProgress(
-        proposal,
-        status,
-        status.kind === "needs-sign-in" ? status.agent : null,
-        signIns,
-      )}
+      progress={mcpProgress(proposal, status, mateName, signIns)}
       view={view}
     />
   );
