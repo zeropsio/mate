@@ -1,8 +1,5 @@
 import type { ServiceStatus } from "@t3tools/client-runtime/zerops/platformStatus";
-import {
-  draftModeLiterals,
-  newWorkStartLiteral,
-} from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
+import { draftSettingLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftSettings";
 import { EnvironmentId, ThreadId, TurnId, type MateAttention } from "@t3tools/contracts";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { HqChange } from "@t3tools/shared/hqChanges";
@@ -829,7 +826,7 @@ function kettle(
       roleCode: "OWNER",
       apps: [
         projectApp(appId, name, {
-          ...(places ? { ...draftModeLiterals.all, newWorkStart: newWorkStartLiteral } : {}),
+          ...(places ? draftSettingLiterals.all : {}),
           projectIds: [amos, production],
           environments: [projectFixtureEnvironment(production, "production", "Production")],
           asks: { [workKey]: { kind: held ? "reconnect" : "accept", since: liveAt } },

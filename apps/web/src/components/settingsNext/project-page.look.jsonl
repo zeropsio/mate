@@ -8,3 +8,7 @@
 ["/group/{checks.appId}/settings",".logs/look/project-page-entered-390.png","--width","390","--frames","12","--every","100ms"]
 ["/group/{checks.appId}/settings",".logs/look/project-page-access-1440.png","--reload","--width","1440","--click","button:has-text(\"Manage access\")","--within","60s","--wait","[role=\"dialog\"] a[href^=\"/settings/team/\"]","--within","60s"]
 ["/group/{checks.appId}/settings",".logs/look/project-page-access-390.png","--reload","--width","390","--click","button:has-text(\"Manage access\")","--within","60s","--wait","[role=\"dialog\"] a[href^=\"/settings/team/\"]","--within","60s"]
+["/group/{checks.appId}/settings",".logs/look/project-page-merging-1440.png","--reload","--width","1440","--click","button:has-text(\"Manage merging\")","--within","60s","--wait","[role=\"dialog\"] [aria-label=\"Who can merge and release\"]","--within","60s"]
+["/group/{checks.appId}/settings?tab=mates",".logs/look/project-page-mates-1440.png","--reload","--width","1440","--wait","[data-slot=\"settings-mates-list\"]","--within","60s"]
+["/group/{checks.appId}/settings",".logs/look/project-page-merging-390.png","--reload","--width","390","--click","button:has-text(\"Manage merging\")","--within","60s","--wait","[role=\"dialog\"] [aria-label=\"Who can merge and release\"]","--within","60s"]
+["/group/{checks.appId}/settings?tab=mates",".logs/look/project-page-mates-390.png","--reload","--width","390","--wait","[data-slot=\"settings-mates-list\"]","--within","60s"]

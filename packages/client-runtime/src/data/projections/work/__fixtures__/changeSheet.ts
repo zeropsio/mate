@@ -15,7 +15,6 @@ import type {
 import type { HqWorkState } from "@t3tools/shared/hqWork";
 
 import { acceptingPreviewBuild } from "../../../../zerops/__fixtures__/acceptingPreviewBuild.ts";
-import { draftModeLiterals } from "../../../../zerops/__fixtures__/draftModes.ts";
 import { minutesAgo } from "../../../../zerops/__fixtures__/kitClock.ts";
 import type { HqJob } from "../../../../zerops/hq/index.ts";
 import type { ChangePart, ChangePlace, ChangeSites } from "../../../../zerops/changeSites.ts";
@@ -119,7 +118,7 @@ const HELD_TITLES = new Map([
 ]);
 
 export type ChangeSheetKitState = {
-  readonly id: `B-${string}` | "G-hint";
+  readonly id: `B-${string}`;
   readonly answer: Required<Pick<HqChange, "standing" | "may" | "asks">> &
     Pick<HqChange, "base" | "holds" | "mergeCandidates" | "mergeRefusal" | "next"> &
     Partial<Pick<HqChange, "title">>;
@@ -178,7 +177,6 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
     atWork: true,
   },
   DRAFT_WITH_PREVIEW,
-  { id: "G-hint", answer: B.readyAcceptFirst },
   {
     id: "B-ready-limited",
     answer: { ...B.ready, mergeCandidates: ["u-ada", "u-sam"] },
@@ -814,8 +812,6 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
     fixesMain: state.mainFailed !== undefined,
     /** A change named in a note: the reader may ask its Mate to repair it. */
     asksMate: answer.title !== undefined,
-    /** HQ hints at the application's Draft modes, where it has not chosen one. */
-    modeHint: id === "G-hint" && draftModeLiterals.all.draftMode.hint !== undefined,
   };
 }
 

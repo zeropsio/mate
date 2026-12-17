@@ -9,7 +9,6 @@ export default {
     { id: "B-ready-merge-first", label: "Ready to accept and merge" },
     { id: "B-ready-working", label: "Ready, its Mate at work on it" },
     { id: "B-first", label: "First version ready" },
-    { id: "G-hint", label: "Draft modes hint" },
     { id: "B-ready-limited", label: "Ready to accept, limited merge" },
     { id: "B-ready-nothing", label: "Ready to accept, no recorded parts" },
     { id: "B-draft-other", label: "Colleague's draft" },

@@ -7,7 +7,7 @@
  * the group the overview's flow reads and draws through the same slots and system components its
  * card does, so a place and a Mate say the same on both; nothing on it is said twice.
  */
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
 import { Fragment, useRef, useState, type ReactElement, type ReactNode } from "react";
 
@@ -76,7 +76,7 @@ import { OutsideProductionForm, type OutsideControl } from "./OutsideProduction"
 import { useOpenLiveElsewhere } from "~/zerops/placeSheet";
 import { useOpenNextRelease, useProductionSlot } from "~/zerops/putLive";
 import { ProductionRow } from "../ProductionRow";
-import { DRAFT_MODE_HASH, MERGING_TITLE } from "../projectMerging/projectMerging.logic";
+import { MERGING_TITLE } from "../projectMerging/projectMerging.logic";
 import { flowProjectIds } from "../projects/ProjectCards";
 import { ProjectCreditLine } from "../projects/ProjectCreditLine";
 import { RealName } from "~/components/ui/real-name";
@@ -239,8 +239,6 @@ export function ProjectPageBody<T>({
   const lines = linesProductionFirst(usePlaceLines(flow, placeFacts));
   const hash = useRouterState({ select: (state) => state.location.hash });
   const [open, setOpen] = useState(() => ({ access: hash.startsWith("access-"), merging: false }));
-  const modeLinked = hash === DRAFT_MODE_HASH;
-  const navigate = useNavigate();
   return (
     <div className={PAGE} data-zerops-surface="project-page">
       <div className={PAGE_COLS}>
@@ -285,13 +283,11 @@ export function ProjectPageBody<T>({
         {setup.access}
       </SetupDialog>
       <SetupDialog
-        focusAt={modeLinked ? DRAFT_MODE_HASH : undefined}
         label={MERGING_TITLE}
         onClose={() => {
           setOpen((now) => ({ ...now, merging: false }));
-          if (modeLinked) void navigate({ hash: "", replace: true, hashScrollIntoView: false });
         }}
-        open={open.merging || modeLinked}
+        open={open.merging}
       >
         {setup.merging}
       </SetupDialog>
@@ -842,7 +838,6 @@ function ComingMate<T>({
  */
 function SetupDialog({
   label,
-  focusAt,
   open,
   onClose,
   wide = false,
@@ -850,7 +845,6 @@ function SetupDialog({
   children,
 }: {
   readonly label: string;
-  readonly focusAt?: string | undefined;
   readonly open: boolean;
   readonly onClose: () => void;
   readonly wide?: boolean;
@@ -867,14 +861,7 @@ function SetupDialog({
       }}
       open={open}
     >
-      <DialogPopup
-        className={wide ? "max-w-3xl" : "max-w-lg"}
-        initialFocus={
-          focusAt === undefined
-            ? body
-            : () => body.current?.querySelector<HTMLElement>(`#${focusAt}`) ?? body.current
-        }
-      >
+      <DialogPopup className={wide ? "max-w-3xl" : "max-w-lg"} initialFocus={body}>
         <DialogHeader>
           <DialogTitle>{label}</DialogTitle>
         </DialogHeader>

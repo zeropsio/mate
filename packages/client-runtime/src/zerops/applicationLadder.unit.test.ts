@@ -38,23 +38,16 @@ it("ZV577: The Accept and merger sentences say GitHub when HQ's merge route does
 });
 
 // witness: packages/client-runtime/src/zerops/applicationLadder.ts | const mergeEnd = mainStages.length === 0 ? "." : `; ${STAGE_AFTER_MERGE}.`; → const mergeEnd = ".";
-it("ZV485: Accept and merge and both automatic merging modes describe HQ T4, T7, T9 and T10 with the applicable Stage rollout", () => {
+it("ZV485: Accept and merge describes HQ T4 with the applicable Stage rollout", () => {
   const withStage = applicationLadder({ environments: [{ tier: "stage", sources: ["main"] }] });
   const withoutStage = applicationLadder({
     environments: [{ tier: "production", sources: "release" }],
   });
-  const prefixes = {
-    "accept-merge": "Checks it, then adds it to main by itself",
-    "accept-and-merge": "You accept each draft. Mate merges the change when it is ready",
-    "straight-to-main": "Finished drafts go on the Preview and merge by themselves when ready",
-  } as const;
-  for (const [press, prefix] of Object.entries(prefixes)) {
-    const key = press as keyof typeof prefixes;
-    expect(changePressWords(key, withStage).sentence).toBe(
-      `${prefix}; Stage then builds it by itself.`,
-    );
-    expect(changePressWords(key, withoutStage).sentence).toBe(`${prefix}.`);
-  }
+  const prefix = "Checks it, then adds it to main by itself";
+  expect(changePressWords("accept-merge", withStage).sentence).toBe(
+    `${prefix}; Stage then builds it by itself.`,
+  );
+  expect(changePressWords("accept-merge", withoutStage).sentence).toBe(`${prefix}.`);
 });
 
 // witness: packages/client-runtime/src/zerops/applicationLadder.ts | A build already started may still finish. → The Preview keeps the previous version.

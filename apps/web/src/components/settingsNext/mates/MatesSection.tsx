@@ -5,7 +5,6 @@ import {
   type ProjectMate,
 } from "@t3tools/client-runtime/data/projections/mate";
 import { mateCards } from "@t3tools/client-runtime/data/projections/work";
-import type { ApplicationLadder } from "@t3tools/client-runtime/zerops";
 import { Atom } from "effect/reactivity";
 import type { ReactElement } from "react";
 
@@ -14,25 +13,15 @@ import { useAccountDataOptional, useAccountOrgId, useProjection } from "~/zerops
 import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAddMate } from "~/zerops/newMate";
-import { useAppMergers } from "~/zerops/useAppMergers";
-import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
 import { MateCardItem } from "./MateCardItem";
-import { MatesDraftRule } from "./MatesDraftRule";
 import { MatesView } from "./MatesView";
 import { mateTabOffers } from "./mates.logic";
 
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 const NO_CARDS = Atom.make<MateCardsRead>({ read: "reading", cards: [], whoseTogether: undefined });
 
-export function MatesSection({
-  groupId,
-  ladder,
-}: {
-  readonly groupId: string;
-  /** The application's ladder, which words how its drafts start. */
-  readonly ladder: ApplicationLadder | undefined;
-}) {
+export function MatesSection({ groupId }: { readonly groupId: string }) {
   const tree = useAtomValue(menuTreeAtom);
   const orgId = useAccountOrgId();
   const members = useProjection(
@@ -46,8 +35,6 @@ export function MatesSection({
     NO_CARDS,
   );
   const retry = useAccountDataOptional()?.retry;
-  const app = useAppMergers(groupId);
-  const names = usePersonNames(orgId ?? undefined);
   const add = <AddMateCard groupId={groupId} wide={(members?.length ?? 0) === 0} />;
 
   if (tree.state === "refused" || tree.state === "unreachable") {
@@ -81,15 +68,7 @@ export function MatesSection({
           />,
         ];
   });
-  return (
-    <MatesView
-      kind="list"
-      cards={items}
-      whoseTogether={cards.whoseTogether}
-      add={add}
-      drafts={<MatesDraftRule app={app} ladder={ladder} nameOf={names} />}
-    />
-  );
+  return <MatesView kind="list" cards={items} whoseTogether={cards.whoseTogether} add={add} />;
 }
 
 /**

@@ -40,7 +40,7 @@ import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMate
 import { useMemo, useState, type ReactNode } from "react";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Stops } from "~/components/ui/stops";
@@ -234,16 +234,6 @@ function AdmittedChangeReview({
       repoChoice={
         change.repos.length < 2 ? undefined : { value: side.files.shown.repo, onChange: onRepo }
       }
-      modeHintLink={
-        side.modeHint ? (
-          <InlineButton
-            onClick={props.onClose}
-            render={<Link params={{ groupId: change.appId }} to="/group/$groupId/settings" />}
-          >
-            Choose how
-          </InlineButton>
-        ) : undefined
-      }
       mateNameOf={side.mateNameOf}
       githubSettingsOf={(each) => githubSettingsOf(githubRepos, each)}
       onAskMate={side.onAskMate}
@@ -408,7 +398,6 @@ export interface ChangeReviewViewProps {
   readonly known?: { readonly appId: string; readonly face: ChangeTokenFace } | undefined;
   readonly titleId?: string | undefined;
   readonly selectedVersion?: number | undefined;
-  readonly modeHintLink?: ReactNode;
   readonly viewerId?: string | undefined;
   readonly mateNameOf?: ConversationReader["mateNameOf"] | undefined;
   /** How long its Mate's run worked to build it, where the conversation that opened it knows. */
@@ -897,11 +886,6 @@ export function ChangeReviewView({
           {note}
         </Text>
       ))}
-      {props.modeHintLink === undefined ? null : (
-        <Text render={<p />} variant="remark">
-          You can let {mateName}'s drafts move by themselves. {props.modeHintLink}
-        </Text>
-      )}
       {dropConfirmation !== undefined ? (
         <Alert surface="tint" variant="warning">
           <AlertTitle>{dropConfirmation.question}</AlertTitle>
