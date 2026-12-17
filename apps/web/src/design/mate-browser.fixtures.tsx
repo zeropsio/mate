@@ -197,6 +197,14 @@ export function mateBrowserFixtures(Browser: typeof MateBrowser) {
     "dev-site": fixture([...all, devSite], devSite.url),
     "empty-preview": fixture([emptyPreview, stage, production], emptyPreview.url),
     "asleep-preview": fixture([asleepPreview, stage, production], asleepPreview.url),
+    // An account whose operations the kit refuses: the wake it sends is refused, with Try again.
+    "refused-preview": {
+      ...fixture([asleepPreview, stage, production], asleepPreview.url),
+      evidence: {
+        viewer: { user: null, activeOrganization: null },
+        account: { orgId: "nextstore-fixture", commits: [] },
+      },
+    },
     "waking-preview": fixture(
       [{ ...asleepPreview, sleep: "waking" }, stage, production],
       asleepPreview.url,
