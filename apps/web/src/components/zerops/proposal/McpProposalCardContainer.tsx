@@ -23,7 +23,11 @@ import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
-import { useProposalDecision } from "~/zerops/proposalRecord";
+import {
+  DECISION_UNREAD,
+  decisionUnknownWords,
+  useProposalDecision,
+} from "~/zerops/proposalRecord";
 import { noteMcp } from "~/zerops/mcpTurnNotes";
 import {
   mcpServerSignIns,
@@ -197,7 +201,7 @@ function LiveMcpProposal(
     : handle.unreachable
       ? "Reaching your organization's HQ…"
       : !handle.known
-        ? "Reading what was decided…"
+        ? decisionUnknownWords(handle)
         : list === null
           ? (error ?? `Reading ${mateName}'s MCP servers…`)
           : undefined;
@@ -247,6 +251,7 @@ function LiveMcpProposal(
       <McpProposalCardContent
         agents={list?.agents ?? []}
         approveBlocked={approveBlocked}
+        onReadAgain={approveBlocked === DECISION_UNREAD ? handle.readAgain : undefined}
         busy={busy}
         disabled={props.disabled}
         inTools={props.inTools}

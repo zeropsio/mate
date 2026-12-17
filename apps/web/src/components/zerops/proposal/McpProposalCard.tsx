@@ -11,6 +11,7 @@ import { AskSecretField } from "../../ask/AskSecret";
 import { NOT_NOW } from "../../ask/ask.logic";
 import { ConversationWatchContext } from "../../chat/conversationWatch";
 import { Button, InlineButton } from "../../ui/button";
+import { blockedNote } from "./BlockedNote";
 import type { McpSigner } from "../../mcp/mcpSignIns";
 import { Input } from "../../ui/input";
 import type {
@@ -39,6 +40,8 @@ interface McpProposalCardProps {
   readonly onChangeKey?: (values: Readonly<Record<string, string>>) => Promise<boolean>;
   /** Starts it again after a failure. */
   readonly onTryAgain?: () => void;
+  /** Asks again what was decided, where HQ did not answer (`approveBlocked` says so). */
+  readonly onReadAgain?: (() => void) | undefined;
 }
 
 export function McpProposalCard(props: McpProposalCardProps) {
@@ -91,7 +94,9 @@ export function McpProposalCard(props: McpProposalCardProps) {
     props.disabled === true ||
     (face.main?.does === "add" && ((approve?.blocked ?? null) !== null || !typed));
   const note =
-    face.main?.does === "add" ? (approve?.blocked ?? undefined) : (face.note ?? undefined);
+    face.main?.does === "add"
+      ? blockedNote(approve?.blocked ?? undefined, props.onReadAgain)
+      : (face.note ?? undefined);
 
   const action =
     face.action === "signInAgain" ? (

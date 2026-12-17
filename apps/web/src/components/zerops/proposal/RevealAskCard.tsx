@@ -13,6 +13,7 @@ import { AskCard, AskFooter } from "../../ask/AskCard";
 import type { AskState } from "../../ask/ask.logic";
 import { AskRevealed } from "../../ask/AskSecret";
 import { Button, InlineButton } from "../../ui/button";
+import { blockedNote } from "./BlockedNote";
 import { proposalAskWhere } from "./proposal.logic";
 import { revealPress } from "./reveal.logic";
 import { Text } from "~/components/ui/text";
@@ -30,6 +31,8 @@ interface RevealAskCardProps {
   readonly value: string | null;
   /** Why the press cannot be pressed yet ("Reaching your organization's HQ…"). */
   readonly blocked?: string | undefined;
+  /** Asks again what was decided, where HQ did not answer (`blocked` says so). */
+  readonly onReadAgain?: (() => void) | undefined;
   /** Whether the viewer may reveal it again once it hid. */
   readonly mayReveal: boolean;
   /** Whether pressing again may help where it failed; an HQ that records no reveals never will. */
@@ -77,7 +80,7 @@ export function RevealAskCard(props: RevealAskCardProps) {
             state={state}
           />
         }
-        note={props.blocked ?? "Only on your screen"}
+        note={blockedNote(props.blocked, props.onReadAgain) ?? "Only on your screen"}
         kind="reveal"
         state={state.kind}
         title={proposal.summary}
