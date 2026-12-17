@@ -6,6 +6,7 @@
  * @module mcpSignIn
  */
 import type { McpLoginSignIn, McpServerAuthView } from "@t3tools/contracts";
+import { mcpCredentialRefused } from "@t3tools/shared/mcpCredential";
 
 import type { McpLiveServer } from "../../spi/mcpLive.ts";
 
@@ -17,9 +18,6 @@ export interface McpSignInServer {
   /** It sends headers: a key, unless an agent says it holds an OAuth sign-in. */
   readonly headers: boolean;
 }
-
-/** A server's refusal of the credential a session dialled it with. */
-const REFUSED_CREDENTIAL = /\b40[13]\b|unauthori[sz]ed|forbidden|invalid[_ ]token|expired/i;
 
 /**
  * Whether a server signs in: its config says it does (OAuth, or the person's own app), or a
@@ -43,18 +41,16 @@ export function mcpServerSignsIn(
 
 /**
  * One login's sign-in to a server that signs in (`mcpServerSignsIn`), from the server as each of
- * its running sessions reports it; `undefined` where none reports it, or the login can't sign in
- * from Mate (`signs`: `ProviderAdapterMcp.signIn`). A session the server refused with its
- * credential needs a sign-in again.
+ * its running sessions reports it; `undefined` where none reports it. A session the server
+ * refused with its credential needs a sign-in again.
  */
 export function mcpLoginSignIn(
   signsIn: boolean,
   reports: ReadonlyArray<McpLiveServer>,
-  signs: boolean,
 ): McpLoginSignIn["signIn"] | undefined {
-  if (!signsIn || !signs || reports.length === 0) return undefined;
+  if (!signsIn || reports.length === 0) return undefined;
   const refused = (report: McpLiveServer) =>
-    report.state === "failed" && REFUSED_CREDENTIAL.test(report.error ?? "");
+    report.state === "failed" && mcpCredentialRefused(report.error ?? "");
   if (reports.some((report) => report.state === "needs-auth" || refused(report))) return "needed";
   // An agent that can't say whether it holds a sign-in (Claude Code) holds one once connected.
   const holds = reports.some(

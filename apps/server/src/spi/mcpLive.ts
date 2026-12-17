@@ -62,8 +62,6 @@ export interface McpSignInTarget {
 export interface McpLoginLive {
   readonly instanceId: ProviderInstanceId;
   readonly driver: ProviderDriverKind;
-  /** Whether it signs in to a server from Mate (`ProviderAdapterMcp.signIn`). */
-  readonly signs: boolean;
   /** Each running session's servers, once per shared connection. */
   readonly sessions: ReadonlyArray<ReadonlyArray<McpLiveServer>>;
 }
@@ -198,7 +196,6 @@ export const layer = Layer.effect(
                       {
                         instanceId: instance.instanceId,
                         driver: instance.driverKind,
-                        signs: hook.signIn !== undefined,
                         sessions,
                       },
                     ],

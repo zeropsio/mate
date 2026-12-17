@@ -15,6 +15,7 @@
  * conversation's agent's sign-in alone.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
+import { mcpCredentialRefused } from "@t3tools/shared/mcpCredential";
 import {
   mcpSignInPageRefusal,
   MCP_APP_REDIRECTS,
@@ -421,9 +422,6 @@ function unreportedNote(entry: McpServerEntry, driver: ProviderDriverKind | null
   return `May need a sign-in. ${agentDisplayName(driver)} checks when this conversation next runs.`;
 }
 
-/** A server's refusal of its key or token, in the words servers use. */
-const REFUSED_CREDENTIAL = /\b40[13]\b|unauthori[sz]ed|forbidden|invalid[_ ]token|expired/i;
-
 /** The tile's letters: Zerops' own "Z"; else two, the second a camel hump's where there is one. */
 export function mcpTileInitials(name: string, managed: boolean): string {
   if (managed) return "Z";
@@ -449,7 +447,7 @@ function rowRight(input: {
   if (input.signInLabel !== null) {
     return { kind: "action", action: "signIn", label: input.signInLabel };
   }
-  const refused = input.error !== undefined && REFUSED_CREDENTIAL.test(input.error);
+  const refused = input.error !== undefined && mcpCredentialRefused(input.error);
   switch (input.state) {
     case "connected":
       return {

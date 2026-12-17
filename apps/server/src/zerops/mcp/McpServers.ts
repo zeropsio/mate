@@ -332,7 +332,7 @@ export function mergeMcpServers(
         // A login with no running session has no say.
         const signIns = running.flatMap((login) => {
           if (login.driver !== agent.driver) return [];
-          const signIn = mcpLoginSignIn(signsIn, reportsOf(login), login.signs);
+          const signIn = mcpLoginSignIn(signsIn, reportsOf(login));
           return signIn === undefined ? [] : [{ instanceId: login.instanceId, signIn }];
         });
         return signIns.length === 0 ? agent : { ...agent, signIns };

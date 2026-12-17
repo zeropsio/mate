@@ -463,6 +463,10 @@
       "types": "./src/listWords.ts",
       "import": "./src/listWords.ts"
     },
+    "./mcpCredential": {
+      "types": "./src/mcpCredential.ts",
+      "import": "./src/mcpCredential.ts"
+    },
     "./failureWords": {
       "types": "./src/failureWords.ts",
       "import": "./src/failureWords.ts"

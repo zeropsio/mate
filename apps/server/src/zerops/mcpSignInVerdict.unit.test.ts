@@ -30,31 +30,27 @@ const codex = (runtimeStatus: string, authStatus: string): McpLiveServer[] =>
 const openCode = (status: string): McpLiveServer[] => openCodeMcpLiveServers({ figma: { status } });
 
 // witness: apps/server/src/zerops/mcp/mcpSignIn.ts | report.signedIn === true || (report.state === "connected" && report.signedIn !== false), → report.signedIn === true,
-it("RH-SIGNINVERDICT: A login needs a sign-in to a server that signs in while any of its running sessions reports the server asking for one or refusing its credential, and is signed in once its sessions hold one or, where the agent can't say, are connected; a login that can't sign in from Mate gets no verdict; breaks: a card reads done while the crew's login still waits, or offers no Sign out for a signed-in Claude Code", () => {
-  const rows: ReadonlyArray<
-    readonly [string, ReadonlyArray<McpLiveServer>, boolean, string | undefined]
-  > = [
-    ["Claude Code asked", claude("needs-auth"), true, "needed"],
-    ["Claude Code connected", claude("connected"), true, "signed-in"],
-    ["Claude Code refused", claude("failed", "HTTP 401: invalid_token"), true, "needed"],
-    ["Claude Code failed otherwise", claude("failed", "spawn ENOENT"), true, undefined],
-    ["Codex signed in", codex("connected", "oAuth"), true, "signed-in"],
-    ["Codex asked", codex("authenticationRequired", "notLoggedIn"), true, "needed"],
-    ["Codex signed in, failed to start", codex("failed", "oAuth"), true, "signed-in"],
+it("RH-SIGNINVERDICT: A login needs a sign-in to a server that signs in while any of its running sessions reports the server asking for one or refusing its credential, and is signed in once its sessions hold one or, where the agent can't say, are connected; breaks: a card reads done while the crew's login still waits, or offers no Sign out for a signed-in Claude Code", () => {
+  const rows: ReadonlyArray<readonly [string, ReadonlyArray<McpLiveServer>, string | undefined]> = [
+    ["Claude Code asked", claude("needs-auth"), "needed"],
+    ["Claude Code connected", claude("connected"), "signed-in"],
+    ["Claude Code refused", claude("failed", "HTTP 401: invalid_token"), "needed"],
+    ["Claude Code failed otherwise", claude("failed", "spawn ENOENT"), undefined],
+    ["Codex signed in", codex("connected", "oAuth"), "signed-in"],
+    ["Codex asked", codex("authenticationRequired", "notLoggedIn"), "needed"],
+    ["Codex signed in, failed to start", codex("failed", "oAuth"), "signed-in"],
     [
       "Codex, one session asked, one signed in",
       [...codex("connected", "oAuth"), ...codex("authenticationRequired", "notLoggedIn")],
-      true,
       "needed",
     ],
-    ["OpenCode asked", openCode("needs_auth"), true, "needed"],
-    ["OpenCode asked for a client", openCode("needs_client_registration"), true, "needed"],
-    ["OpenCode connected", openCode("connected"), true, "signed-in"],
-    ["an agent without sign-in asked", claude("needs-auth"), false, undefined],
-    ["no running session", [], true, undefined],
+    ["OpenCode asked", openCode("needs_auth"), "needed"],
+    ["OpenCode asked for a client", openCode("needs_client_registration"), "needed"],
+    ["OpenCode connected", openCode("connected"), "signed-in"],
+    ["no running session", [], undefined],
   ];
-  for (const [what, reports, signs, verdict] of rows) {
-    expect([what, mcpLoginSignIn(true, reports, signs)]).toEqual([what, verdict]);
+  for (const [what, reports, verdict] of rows) {
+    expect([what, mcpLoginSignIn(true, reports)]).toEqual([what, verdict]);
   }
 });
 
@@ -87,12 +83,11 @@ const stores = makeMcpAgentStores({
   openCodeConfig: "/home/.config/opencode/opencode.json",
 });
 
-// witness: apps/server/src/zerops/mcp/McpServers.ts | const signIn = mcpLoginSignIn(signsIn, reportsOf(login), login.signs); → const signIn = mcpLoginSignIn(signsIn, running.filter((each) => each.driver === login.driver).flatMap(reportsOf), login.signs);
+// witness: apps/server/src/zerops/mcp/McpServers.ts | const signIn = mcpLoginSignIn(signsIn, reportsOf(login)); → const signIn = mcpLoginSignIn(signsIn, running.filter((each) => each.driver === login.driver).flatMap(reportsOf));
 it("RH-LOGINVERDICT: Each login of an agent gets its own sign-in verdict from its own running sessions: the main conversation's Claude login connected reads signed in while the crew's second Claude login asking for one reads needed; breaks: the crew's login reads as the main one and is never signed in", () => {
   const login = (instanceId: string, status: string): McpLoginLive => ({
     instanceId: ProviderInstanceId.make(instanceId),
     driver: CLAUDE,
-    signs: true,
     sessions: [claude(status)],
   });
   const [figma] = mergeMcpServers(

@@ -264,7 +264,6 @@ const settling = (withCrew: boolean) =>
             {
               instanceId: codexLogin,
               driver: ProviderDriverKind.make("codex"),
-              signs: true,
               sessions: sessions(),
             },
           ]),
