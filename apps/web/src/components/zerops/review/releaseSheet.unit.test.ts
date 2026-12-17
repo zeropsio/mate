@@ -16,8 +16,8 @@ import { rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps
 import { rollbackCommitFacts } from "../../../design/rollback.fixtures";
 import { historyReleases } from "../projects/projectHistory.logic.ts";
 import {
+  releaseEffectsSaid,
   releaseProcessOf,
-  releaseSettingsSaid,
   releaseSheetOffers,
   releaseStopReason,
   stoppedPressOf,
@@ -25,6 +25,10 @@ import {
   valuesAdded,
 } from "~/zerops/releaseSheet.logic";
 import { RollbackReviewView } from "./ZeropsReleaseReview.tsx";
+
+/** What a reviewed plan's sheet says before its press. */
+const planSaid = (plan: Parameters<typeof releaseEffectsSaid>[0]["plan"]) =>
+  releaseEffectsSaid({ plan, offered: true });
 
 // witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx |         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.live } →         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.where[0]?.line ?? props.live }
 it("RV23: A rollback sheet puts the target commits under Where so its head and steps name only versions; breaks: the sheet's head names a commit beside the version it goes back to", () => {
@@ -452,7 +456,7 @@ it("RV-UNTOLD-SAID: A sheet says its parts that run a version no release made wh
 // witness: packages/client-runtime/src/zerops/phaseWords.ts |     const key = `left:${entry.service}:${entry.why}`; →     const key = `left:${entry.service}:${entry.why}:${entry.field}`;
 it("RV-NOTCARRIED: A reviewed release's sheet names before its press each setting it changes on a service Production runs, then what the setup changed that it leaves as Production runs it, and why, in one line per service and reason, keyed by that, naming each variable a service holds by its key, a variable Production lacks as one no release adds, and every other field by a person's name for it, never by its path or code spelling; breaks: two variables of one service print the same line twice under one key, a merged setup change's setting never reaches Production and nothing says so before Release, or the sheet speaks in field paths", () => {
   const sha = "a".repeat(40);
-  const said = releaseSettingsSaid({
+  const said = planSaid({
     hash: "b".repeat(64),
     vault: { state: "known", gaps: [] },
     operations: [
@@ -488,12 +492,12 @@ it("RV-NOTCARRIED: A reviewed release's sheet names before its press each settin
     "A release doesn't change api's ports, secret variables and nfs mount path. No release adds api's SENTRY_DSN and LOG_LEVEL variables.",
   ]);
   expect(new Set(said.map(({ key }) => key)).size).toBe(said.length);
-  expect(releaseSettingsSaid(undefined)).toEqual([]);
+  expect(planSaid(undefined)).toEqual([]);
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts |         const them = oneOrMany(new Set(entries.map(({ field }) => field)).size, "it", "them"); →         const them = "it";
 it("RV-UNREAD: A reviewed release that can't tell what the setup changed, because the setup Production last took no longer reads, names on its sheet, one line per service, each setting it leaves as Production runs it, says so, and where the person sets it if it should change; breaks: the sheet throws on the reason, or a person releases believing the setup's settings went out", () => {
-  const said = releaseSettingsSaid({
+  const said = planSaid({
     hash: "b".repeat(64),
     vault: { state: "known", gaps: [] },
     operations: [],
@@ -517,7 +521,7 @@ it("RV-UNREAD: A reviewed release that can't tell what the setup changed, becaus
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts |   return unit === "%" ? `${String(value)}%` : `${String(value)} ${unit}`; →   return String(value);
 it("RV-UNITS: A reviewed release's sheet says a setting's value in the unit it is set in, a percentage with its sign; breaks: the sheet reads that a release sets a service's minimum RAM from 0.5 to 1, of nothing", () => {
-  const said = releaseSettingsSaid({
+  const said = planSaid({
     hash: "b".repeat(64),
     vault: { state: "known", gaps: [] },
     operations: [
@@ -539,7 +543,7 @@ it("RV-UNITS: A reviewed release's sheet says a setting's value in the unit it i
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts |       const fresh = operation.changes.filter((change) => change.owed !== true); →       const fresh = operation.changes;
 it("RV-OWED: A reviewed release's sheet says in a line of its own each setting it carries again because Production's last release could not write it, apart from the settings the setup changed; breaks: a release quietly retries a setting Production refused, or the person reads it as a new change", () => {
-  const said = releaseSettingsSaid({
+  const said = planSaid({
     hash: "b".repeat(64),
     vault: { state: "known", gaps: [] },
     operations: [
@@ -563,4 +567,56 @@ it("RV-OWED: A reviewed release's sheet says in a line of its own each setting i
     "Changes cache's maximum containers from the default to 3.",
     "Changes cache's eviction policy to noeviction (the last release couldn't).",
   ]);
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |   const done = input.done === true; →   const done = false;
+it("RV-EFFECTS: A release's sheet says in a line of its own each service it creates in production, by what it runs, then each setting it changes, the same from HQ's plan before the press as from its record after, saying what it does until it went live and what it did once it did, and nothing of a kind it does not know; breaks: nothing tells the person before Release that it creates a billed service, the line vanishes once Release is pressed, or a live release still says it creates the cache", () => {
+  const sha = "a".repeat(40);
+  const plan = {
+    hash: "b".repeat(64),
+    vault: { state: "known" as const, gaps: [] },
+    operations: [
+      {
+        kind: "create" as const,
+        service: "cache",
+        settings: { hostname: "cache", type: "valkey@7.2", envSecrets: { PASSWORD: "x" } },
+        cost: "Adds one billed service.",
+      },
+      {
+        kind: "settings" as const,
+        service: "cache",
+        changes: [{ field: "profileOverrides.maxmemory-policy", from: null, to: "noeviction" }],
+      },
+      { kind: "deploy" as const, service: "app", sha },
+    ],
+    notCarried: [],
+  };
+  const recorded = [
+    { kind: "create", service: "cache", type: "valkey@7.2" },
+    {
+      kind: "settings",
+      service: "cache",
+      changes: [{ field: "profileOverrides.maxmemory-policy", from: null, to: "noeviction" }],
+    },
+    { kind: "storage-move", service: "files" },
+  ];
+  const words = (input: Parameters<typeof releaseEffectsSaid>[0]) =>
+    releaseEffectsSaid(input).map((line) => line.words);
+  const before = [
+    "Creates cache (Valkey 7.2) in production.",
+    "Changes cache's eviction policy from the default to noeviction.",
+  ];
+  expect(words({ plan, offered: true })).toEqual(before);
+  // Pressed: the plan held from the press until the record is read, then the record.
+  expect(words({ plan, offered: false })).toEqual(before);
+  expect(words({ plan: undefined, recorded, offered: false })).toEqual(before);
+  expect(words({ plan: undefined, recorded, offered: false, done: true })).toEqual([
+    "Created cache (Valkey 7.2) in production.",
+    "Changed cache's eviction policy from the default to noeviction.",
+  ]);
+  expect(
+    words({ plan: undefined, recorded: [{ kind: "create", service: "queue" }], offered: false }),
+  ).toEqual(["Creates queue in production."]);
+  // A release made before HQ recorded effects, or by an HQ that does not say: nothing.
+  expect(words({ plan: undefined, offered: false })).toEqual([]);
 });

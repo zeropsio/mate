@@ -22,12 +22,15 @@ import type {
 
 import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
 import {
+  creationSaid,
   notCarriedLines,
   owedSettingsSaid,
   settingsChangeSaid,
   type NamingWords,
+  type ProductionEffect,
   type SettingLine,
 } from "@t3tools/client-runtime/zerops/phaseWords";
+import { serviceKindWords } from "@t3tools/client-runtime/zerops";
 import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 
 import type { FixProblem } from "./fixRequest";
@@ -76,18 +79,65 @@ export function wordsNaming(sentence: string): Words {
     .map((part) => (VERSION.test(part) ? code(part.replace(/\.$/u, "")) : part));
 }
 
-/**
- * What the reviewed release does to the settings of services Production runs, before its press:
- * each it changes, those Production's last release could not write in a line of their own, then each
- * the setup changed that it leaves as Production runs it, and why.
- */
-export function releaseSettingsSaid(
+/** What a reviewed plan does to production besides its deploys, as a release's record names it. */
+function planEffects(
   plan: ReleaseSheetServicePlan | undefined,
-): ReadonlyArray<SettingLine> {
-  if (plan === undefined) return [];
+): ReadonlyArray<ProductionEffect> | undefined {
+  if (plan === undefined) return undefined;
+  return plan.operations.flatMap((operation): ReadonlyArray<ProductionEffect> => {
+    if (operation.kind === "create") {
+      const type = operation.settings.type;
+      return [
+        {
+          kind: "create",
+          service: operation.service,
+          ...(typeof type === "string" ? { type } : {}),
+        },
+      ];
+    }
+    return operation.kind === "settings"
+      ? [{ kind: "settings", service: operation.service, changes: operation.changes }]
+      : [];
+  });
+}
+
+/**
+ * What a release does to production besides its deploys, in one line per effect, the same before
+ * its press as while it goes out and after: each service it creates, by what it runs; each setting
+ * it changes on a service Production runs; then, before the press only, what the setup changed that
+ * it leaves as Production runs it, and why. Before the press they are HQ's plan's; once pressed its
+ * record's (`Release.effects`), the plan held from the press standing in until the record is read,
+ * and nothing from an HQ that says neither. Once it went live each says what it did. An effect of a
+ * kind this build does not know is left unsaid.
+ */
+export function releaseEffectsSaid(input: {
+  readonly plan: ReleaseSheetServicePlan | undefined;
+  /** HQ's record of the pressed release, `undefined` until read or from an HQ that does not say. */
+  readonly recorded?: ReadonlyArray<ProductionEffect> | undefined;
+  /** Not pressed yet: the plan is what it would do. */
+  readonly offered: boolean;
+  /** It went live: its lines say what it did. */
+  readonly done?: boolean | undefined;
+}): ReadonlyArray<SettingLine> {
+  const done = input.done === true;
+  const effects = input.offered
+    ? planEffects(input.plan)
+    : (input.recorded ?? planEffects(input.plan));
+  const notCarried = input.offered ? (input.plan?.notCarried ?? []) : [];
   return [
-    ...plan.operations.flatMap((operation) => {
-      if (operation.kind !== "settings") return [];
+    ...(effects ?? []).flatMap((operation): ReadonlyArray<SettingLine> => {
+      if (operation.kind === "create")
+        return [
+          {
+            key: `create:${operation.service}`,
+            words: `${creationSaid(
+              operation.service,
+              operation.type === undefined ? undefined : serviceKindWords(operation.type),
+              done,
+            )}.`,
+          },
+        ];
+      if (operation.kind !== "settings" || operation.changes === undefined) return [];
       const fresh = operation.changes.filter((change) => change.owed !== true);
       const owed = operation.changes.filter((change) => change.owed === true);
       return [
@@ -95,7 +145,7 @@ export function releaseSettingsSaid(
           ? [
               {
                 key: `changes:${operation.service}`,
-                words: `${settingsChangeSaid(operation.service, fresh)}.`,
+                words: `${settingsChangeSaid(operation.service, fresh, done)}.`,
               },
             ]
           : []),
@@ -103,13 +153,13 @@ export function releaseSettingsSaid(
           ? [
               {
                 key: `owed:${operation.service}`,
-                words: `${owedSettingsSaid(operation.service, owed)}.`,
+                words: `${owedSettingsSaid(operation.service, owed, done)}.`,
               },
             ]
           : []),
       ];
     }),
-    ...notCarriedLines(plan.notCarried ?? []),
+    ...notCarriedLines(notCarried),
   ];
 }
 

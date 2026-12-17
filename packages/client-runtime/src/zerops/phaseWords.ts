@@ -480,6 +480,18 @@ export interface SettingChange {
   readonly owed?: boolean | undefined;
 }
 
+/**
+ * One thing a release does to production besides its deploys (`ReleaseEffect`): a service it
+ * creates, by the type it runs, or the settings it changes on one production runs. Its `kind` is a
+ * word: one this build does not know is left unsaid.
+ */
+export interface ProductionEffect {
+  readonly kind: string;
+  readonly service: string;
+  readonly type?: string | undefined;
+  readonly changes?: ReadonlyArray<SettingChange> | undefined;
+}
+
 /** A setting the setup changed that a release leaves as Production runs it, and why (`HqNotCarried`). */
 export interface SettingLeft extends SettingChange {
   readonly service: string;
@@ -574,11 +586,15 @@ const versionWords = (value: unknown): string =>
   value === null || value === undefined ? "its version" : `version ${String(value)}`;
 
 /**
- * What a release changes on one service production runs, before its press: "Changes cache's
- * eviction policy from allkeys-lru to noeviction".
+ * What a release changes on one service production runs: "Changes cache's eviction policy from
+ * allkeys-lru to noeviction", or once it went live, "Changed …".
  */
-export function settingsChangeSaid(service: string, changes: ReadonlyArray<SettingChange>): string {
-  return `Changes ${service}'s ${listWords(
+export function settingsChangeSaid(
+  service: string,
+  changes: ReadonlyArray<SettingChange>,
+  done = false,
+): string {
+  return `${done ? "Changed" : "Changes"} ${service}'s ${listWords(
     changes.map(
       ({ field, from, to }) =>
         `${settingLabel(field)} from ${settingValue(from, field)} to ${settingValue(to, field)}`,
@@ -597,8 +613,21 @@ export function settingsSetSaid(
 }
 
 /** The settings a release carries again because Production's last release could not write them. */
-export function owedSettingsSaid(service: string, changes: ReadonlyArray<SettingChange>): string {
-  return `Changes ${settingsSetSaid(service, changes)} (the last release couldn't)`;
+export function owedSettingsSaid(
+  service: string,
+  changes: ReadonlyArray<SettingChange>,
+  done = false,
+): string {
+  return `${done ? "Changed" : "Changes"} ${settingsSetSaid(service, changes)} (the last release couldn't)`;
+}
+
+/**
+ * A service a release creates in production, by its name and what it runs (`serviceKindWords`):
+ * "Creates cache (Valkey 7.2) in production", or once it went live, "Created …". Creating it in
+ * production is what bills it, so no word of price is added.
+ */
+export function creationSaid(service: string, kind: string | undefined, done = false): string {
+  return `${done ? "Created" : "Creates"} ${service}${kind === undefined ? "" : ` (${kind})`} in production`;
 }
 
 /** A line of the release sheet, keyed by what it says of which service, never by its words. */

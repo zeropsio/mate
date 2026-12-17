@@ -68,6 +68,7 @@ import {
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
   UNTOLD_WORDS,
+  type ProductionEffect,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { DeployLogDetails } from "../ZeropsDeployLog";
 import { Loading } from "~/components/ui/loading";
@@ -84,8 +85,8 @@ import { useReleaseSteps, ZeropsReleaseSteps } from "./ZeropsReleaseSteps";
 import {
   inProductionWords,
   releaseNoteSaid,
+  releaseEffectsSaid,
   releasePlanned,
-  releaseSettingsSaid,
   releaseProcessOf,
   RELEASE_SHEET_WORDS,
   releaseSheetOffers,
@@ -352,6 +353,11 @@ export interface ReleaseReviewViewProps {
     | undefined;
   /** Read from HQ for these exact immutable release inputs, never reconstructed in the browser. */
   readonly servicePlan?: ReleaseSheetServicePlan | undefined;
+  /**
+   * What the release does to production besides its deploys, as HQ recorded it once made
+   * (`Release.effects`); none before the press, or from an HQ that does not say.
+   */
+  readonly effects?: ReadonlyArray<ProductionEffect> | undefined;
   readonly servicePlanPending?: boolean | undefined;
   /** How long that read has been waited for, as the person saw it wait; just begun where unsaid. */
   readonly servicePlanWait?: ReleaseSheetPlanWait | undefined;
@@ -1173,7 +1179,12 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   // HQ's plan not said, or not read: what the release lists is known all the same, and stands.
   const unread = offered && (reading || props.servicePlanFailure !== undefined);
   const plan = unread ? undefined : props.servicePlan;
-  const settings = releaseSettingsSaid(plan);
+  const effects = releaseEffectsSaid({
+    plan,
+    recorded: props.effects,
+    offered,
+    done: outcome.kind === "released",
+  });
   const services = unread ? (props.listed ?? props.services) : props.services;
   const refused = press.kind === "refused" ? press.reason : undefined;
   const problems =
@@ -1384,7 +1395,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       <>
         <HqProblems asked={asksMate} problems={problems} />
         {held === undefined ? null : <SheetLine {...held} />}
-        {offered ? settings.map(({ key, words }) => <SheetLine key={key} words={words} />) : null}
+        {effects.map(({ key, words }) => (
+          <SheetLine key={key} words={words} />
+        ))}
         {offered ? <ReleaseAskFoot view={props.ask} /> : null}
         {/* A step that failed says why itself: said here only where none did. */}
         {stopped === undefined || stoppedAt !== undefined ? null : (

@@ -1078,6 +1078,8 @@ export function useReleaseSheetData({
     untold: flow.release.untold,
     services: facts.services,
     tag: facts.tag,
+    // What the release does to production besides its deploys, as HQ recorded it once made.
+    effects: flow.releases.find((entry) => entry.tag === facts.tag)?.effects,
     version: {
       value: versionValue,
       onChange: setTypedVersion,

@@ -66,3 +66,13 @@ export function serviceTypeWords(serviceType: string): string {
     ? words
     : `${words} ${version}`;
 }
+
+/**
+ * What a declared service runs, short, as a sheet names a service it creates: its technology and
+ * version ("PostgreSQL 18", "Valkey 7.2", "Bun 1.4", "File storage"), never its base image.
+ */
+export function serviceKindWords(serviceType: string): string {
+  const words = serviceTypeWords(serviceType.replace(/^(?:alpine|ubuntu)\//u, ""));
+  const at = words.indexOf(" · ");
+  return (at === -1 ? words : words.slice(at + 3)).replace(/ app\b/u, "");
+}

@@ -184,6 +184,7 @@ export {
 export {
   MANAGED_WORDS,
   RUNTIME_WORDS,
+  serviceKindWords,
   serviceTypeWords,
   typeWord,
   type VaultServiceKind,
