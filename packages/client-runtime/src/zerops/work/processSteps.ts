@@ -22,6 +22,7 @@ import {
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
   STOPPED_WORD,
+  type MergedSetup,
   type NamingWords,
   type WorkCellId,
 } from "../phaseWords.ts";
@@ -373,10 +374,12 @@ export type WorkProcess = {
   readonly liveStop?: boolean | undefined;
   /**
    * A change of the application's setup files (`isRecipeChange`): open, it stands at `setup`;
-   * merged, where its application's Production takes it (`setupMergedWhere`); HQ's Work names no
-   * Production entry that runs it, so no Live stop.
+   * merged, where its application's Production takes it (`setupMergedWhere`); its Live stop stands
+   * where HQ says a release carries it to Production (`reach`).
    */
   readonly setup?: true | undefined;
+  /** HQ's verdict on a merged setup change: what it adds and what no release carries. */
+  readonly setupVerdict?: MergedSetup | undefined;
 } & WorkMoment;
 
 /** An application's release: offered, running, failed or live. */

@@ -24,6 +24,7 @@ import {
   STOP_WORDS,
   STOPPED_WORD,
   type AppProduction,
+  type MergedSetup,
   type WorkStop,
 } from "../phaseWords.ts";
 import {
@@ -357,8 +358,8 @@ export const CHANGE_CARD_WORDS = {
     return where === undefined ? "Adds it to main" : `Adds it to main: ${where}`;
   },
   /** A merged setup change, as every surface says it (`setupMergedWhere`). */
-  setupMerged: (production: AppProduction | undefined) => {
-    const where = setupMergedWhere(production);
+  setupMerged: (production: AppProduction | undefined, setup?: MergedSetup | undefined) => {
+    const where = setupMergedWhere(production, setup);
     return where === undefined ? "Merged." : `${where}.`;
   },
   /** A setup change HQ lets nobody merge. */
@@ -430,7 +431,8 @@ export function phaseTips(
             : (bringer(stop) ?? otherwise),
     };
   };
-  if (process.setup === true) return setupTips(tip, { Mate, mate, n, facts, at });
+  if (process.setup === true)
+    return setupTips(tip, { Mate, mate, n, facts, at, setup: process.setupVerdict });
   const draftMeans = `Only people in ${facts.app} see it. Ask for a change and ${mate} makes a new version.`;
   const checkMeans = `Nothing changes for your users. If the check fails, the card says why and ${mate} can fix it.`;
   const mergedMeans = "Your users see nothing yet. It goes out with the next version you put live.";
@@ -514,18 +516,20 @@ function setupTips(
     n,
     facts,
     at,
+    setup,
   }: {
     readonly Mate: string;
     readonly mate: string;
     readonly n: string;
     readonly facts: ChangeCardFacts;
     readonly at: PathStop | -1;
+    readonly setup: MergedSetup | undefined;
   },
 ): ReadonlyArray<PhaseTip> {
   const workMeans = "Nothing is built from its setup files until they are in main.";
   const reviewMeans =
     "HQ merges it by itself, unless it changes how Stage or Production is built: then someone who may merge it does.";
-  const mergedMeans = CHANGE_CARD_WORDS.setupMerged(facts.appProduction);
+  const mergedMeans = CHANGE_CARD_WORDS.setupMerged(facts.appProduction, setup);
   const liveMeans =
     facts.appProduction === "none"
       ? `${facts.app} has no Production yet: it is set up the first time you put it live.`
@@ -943,7 +947,10 @@ export function changeCard(
         // Its tiles say where it runs; its line, what goes out with it.
         if (process.setup === true && process.outsideProduction !== true)
           return own(
-            said(CHANGE_CARD_WORDS.setupMerged(facts.appProduction), LINK_WORDS.inNext(undefined)),
+            said(
+              CHANGE_CARD_WORDS.setupMerged(facts.appProduction, process.setupVerdict),
+              LINK_WORDS.inNext(undefined),
+            ),
           );
         const words =
           process.outsideProduction === true

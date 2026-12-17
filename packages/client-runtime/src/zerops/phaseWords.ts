@@ -478,6 +478,12 @@ export interface SettingLeft extends SettingChange {
   readonly why: "variant" | "version" | "held-value" | "unsupported";
 }
 
+/** HQ's verdict on a merged setup change (`HqWorkSetup`): what it adds and what no release carries. */
+export interface MergedSetup {
+  readonly adds: ReadonlyArray<string>;
+  readonly uncarried: ReadonlyArray<SettingLeft>;
+}
+
 /** A setup field as a person reads it, by the name HQ gives it (`SettingChange.field`). */
 const SETTING_LABELS: { readonly [field: string]: string } = {
   profile: "scaling profile",
@@ -541,18 +547,39 @@ export function notCarriedSaid({ service, field, from, to, why }: SettingLeft): 
   }
 }
 
+/** What no release changes on Production's running service, as a merged setup change says it. */
+const uncarriedWhere = ({ service, to, why }: SettingLeft): string =>
+  why === "version"
+    ? `a release can't move Production's running ${service} to ${settingValue(to)}`
+    : `a release can't make Production's running ${service} ${variantWords(to)}`;
+
 /**
  * Where a merged setup change goes, on every surface that says it: only what holds for every merge
  * of one, whether HQ lands it or a person merges one that changes environments. A production's
  * tier is the release it deploys, so its next release takes it, or its first where none stands yet;
- * what a stage does with it depends on how the change merged, which the web is not told, so no
- * surface says it. Nothing while the environments are untold, or for a production outside Mate,
- * which no release here deploys.
+ * HQ's verdict on the merge (`setup`) names the services the next release creates and what no
+ * release changes on a running service. What a stage does with it depends on how the change
+ * merged, which the web is not told, so no surface says it. Nothing while the environments are
+ * untold, or for a production outside Mate, which no release here deploys.
  */
-export function setupMergedWhere(production: AppProduction | undefined): string | undefined {
-  if (production === "stands") return "Production takes it with its next release";
+export function setupMergedWhere(
+  production: AppProduction | undefined,
+  setup?: MergedSetup | undefined,
+): string | undefined {
   if (production === "none") return "Production starts with it at its first release";
-  return undefined;
+  if (production !== "stands") return undefined;
+  const adds = setup?.adds ?? [];
+  const uncarried = (setup?.uncarried ?? []).map(uncarriedWhere);
+  const parts = [
+    ...(adds.length > 0
+      ? [`Production gets ${listWords(adds)} with its next release`]
+      : uncarried.length === 0
+        ? ["Production takes it with its next release"]
+        : []),
+    ...uncarried,
+  ];
+  const said = parts.join("; ");
+  return `${said.charAt(0).toUpperCase()}${said.slice(1)}`;
 }
 /** A merged change that no release has taken live yet. */
 export const NOT_LIVE_WORD = "merged · not live yet";

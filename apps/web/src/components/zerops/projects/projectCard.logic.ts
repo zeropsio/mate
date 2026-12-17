@@ -757,10 +757,16 @@ export function cardChanges(input: {
     .filter((pull) => pull.mergedAt !== undefined)
     .toSorted((left, right) => newestFirst(left.mergedAt, right.mergedAt))
     .map((pull): CardChange => {
+      // A setup change says where Production takes it until a release took it live.
+      const placed = mergedWorkPlace(pull);
       const where: MergedChangeWhere =
-        pull.kind === "recipe"
-          ? { kind: "setup", production: input.production }
-          : mergedWorkPlace(pull);
+        pull.kind === "recipe" && placed.kind !== "live" && placed.kind !== "released"
+          ? {
+              kind: "setup",
+              production: input.production,
+              ...(pull.work?.setup === undefined ? {} : { setup: pull.work.setup }),
+            }
+          : placed;
       return {
         pull,
         open: false,

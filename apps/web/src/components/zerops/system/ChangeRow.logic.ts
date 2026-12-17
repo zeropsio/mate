@@ -1,13 +1,21 @@
 /** Change row copy and the delivery of a merged change. */
-import { type AppProduction, setupMergedWhere } from "@t3tools/client-runtime/zerops/phaseWords";
+import {
+  type AppProduction,
+  type MergedSetup,
+  setupMergedWhere,
+} from "@t3tools/client-runtime/zerops/phaseWords";
 
 /** Where a merged change went, as its row says it. */
 export type MergedChangeWhere =
   /**
-   * A change to the setup repository: where it goes by its application's Production, as its card
-   * says it (`setupMergedWhere`).
+   * A change to the setup repository: where it goes by its application's Production and HQ's
+   * verdict on its merge, as its card says it (`setupMergedWhere`).
    */
-  | { readonly kind: "setup"; readonly production: AppProduction | undefined }
+  | {
+      readonly kind: "setup";
+      readonly production: AppProduction | undefined;
+      readonly setup?: MergedSetup | undefined;
+    }
   /**
    * The release that took it; `live` where production runs it or a newer release over it; `at`,
    * when that release was made.
@@ -37,7 +45,7 @@ export type MergedChangeWhere =
 export function mergedChangeWords(where: MergedChangeWhere): string {
   switch (where.kind) {
     case "setup":
-      return setupMergedWhere(where.production) ?? "Merged";
+      return setupMergedWhere(where.production, where.setup) ?? "Merged";
     case "released":
       return where.live ? `Live in ${where.tag}` : `In ${where.tag}`;
     case "live":
