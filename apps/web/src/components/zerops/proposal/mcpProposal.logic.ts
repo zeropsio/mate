@@ -630,8 +630,8 @@ export function mcpProgress(
 ): ReadonlyArray<McpProgressStep> | null {
   const { server } = proposal.params;
   if (server.auth.kind !== "oauth" && server.auth.kind !== "oauth-app") return null;
-  // Not now leaves nothing to do: no steps.
-  if (status.kind === "declined") return null;
+  // Not now, or a server of its name set up here already, leaves nothing to do: no steps.
+  if (status.kind === "declined" || status.kind === "already") return null;
   const added = status.kind !== "proposed" && status.kind !== "adding";
   const signedIn = status.kind === "connected";
   const address = connects(proposal).replace(/^(Connects to|Runs) /u, "");

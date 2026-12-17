@@ -12,7 +12,7 @@
  * a Mate proposing to show the person a production secret, in each of its states — the first one
  * live: Reveal shows an example value for half a minute; `?only=reveal` draws those alone. Then a
  * Mate proposing an MCP server for its agents: with a key to type, held where what was decided could
- * not be read, proposed for the whole project, waiting for a sign-in and its paste
+ * not be read, set up already, proposed for the whole project, waiting for a sign-in and its paste
  * fallback, connected, and failed; `?only=mcp` shows those
  * alone. The release offer and its outcome in the conversation appear first.
  * `?only=production` shows those fixtures alone.
@@ -119,6 +119,7 @@ const MCP_CARDS: ReadonlyArray<{
 }> = [
   { id: "sentry-proposed", proposal: SENTRY, status: { kind: "proposed" } },
   { id: "sentry-unread", proposal: SENTRY, status: { kind: "proposed" }, unread: true },
+  { id: "linear-already", proposal: LINEAR, status: { kind: "already" } },
   {
     id: "sse-proposed",
     proposal: {
@@ -185,6 +186,11 @@ const MCP_CARDS: ReadonlyArray<{
     id: "linear-connected",
     proposal: LINEAR,
     status: { kind: "connected", tools: 23, agents: ["Claude", "Codex"] },
+  },
+  {
+    id: "sentry-connected",
+    proposal: SENTRY,
+    status: { kind: "connected", tools: 12, agents: ["Claude"] },
   },
   {
     id: "sentry-failed",
