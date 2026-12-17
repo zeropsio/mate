@@ -42,6 +42,9 @@ const SAID_ALONE: ReadonlySet<MergedGateState["g"]> = new Set([
   "noReleaser",
 ]);
 
+/** The card reads where Production's page is and offers none of its row's asks. */
+const NO_ASKER = { kind: "none" } as const;
+
 /** What the gate says where there is no release to show, and what it leads to. */
 export function ReleaseSaidCard({
   head,
@@ -101,7 +104,7 @@ export function AppReleaseCard({
   const view = mergedGateView(gate, useNowMs(false), useHourClock());
   const { detail, flow } = useReleaseSheetRead(groupId);
   const project = useReleaseSheetProject(groupId, onClose);
-  const production = useAtomValue(placeRowsAtom(groupId)).rows.find(
+  const production = useAtomValue(placeRowsAtom(groupId, NO_ASKER)).rows.find(
     ({ kind }) => kind === "production",
   )?.page;
   const look = useMemo(
@@ -136,7 +139,11 @@ export function AppReleaseCard({
                 },
               }
         }
-        sites={gate.g === "nothing" ? <ReleaseSites groupId={groupId} inProduction /> : undefined}
+        sites={
+          gate.g === "nothing" && gate.runs !== null ? (
+            <ReleaseSites groupId={groupId} inProduction tag={gate.runs} />
+          ) : undefined
+        }
       />
     );
   if (flow === undefined)
