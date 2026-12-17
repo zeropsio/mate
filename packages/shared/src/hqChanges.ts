@@ -588,6 +588,7 @@ const HqChangePress = Schema.Literals([
   "try-again",
   "stop",
   "rebuild",
+  "rebuild-merge",
   "merge",
   "ask",
   "take-back",
@@ -938,6 +939,12 @@ export const HqChangeLifecycleFields = {
   next: Schema.optionalKey(Schema.NullOr(HqChangeNext)),
   /** The address the change offers to open, `null` for none; absent from an HQ that names none. */
   open: Schema.optionalKey(Schema.NullOr(HqOpen)),
+  /**
+   * The Draft's dev copy beside its Preview after Accept, the same shape as `open`: its Mate's
+   * current work, which may be newer than the accepted version. `null`: no dev copy runs (its
+   * Mate released it, or it never ran); absent from an HQ that names none.
+   */
+  draftCopy: Schema.optionalKey(Schema.NullOr(HqOpen)),
 };
 
 export function withoutUnknownStandingOffers<
@@ -1670,6 +1677,9 @@ export interface ChangeRevisionPin {
 export interface ChangeVersionPin {
   readonly expectedVersion: number;
 }
+
+/** An Update Preview that also carries the presser's merge wish: it merges once it passes. */
+export type RebuildChangePin = ChangeVersionPin & { readonly wish?: "merge" };
 
 export type AcceptChangeWish = "change" | "merge";
 export type AcceptChangePin = ChangeRevisionPin & { readonly wish?: AcceptChangeWish };

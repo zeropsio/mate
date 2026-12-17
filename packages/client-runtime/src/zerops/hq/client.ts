@@ -64,6 +64,7 @@ import {
   type ChangeMetadataQuery,
   type ChangePressRequest,
   type ChangeVersionPin,
+  type RebuildChangePin,
   type CloseChangePin,
   CloseChangeReceipt,
   HqChange,
@@ -104,6 +105,8 @@ import { HqMergersAnswer, type HqMergers, type HqMergersRequest } from "@t3tools
 import {
   type HqDropDeletesBranch,
   HqDropDeletesBranchAnswer,
+  type HqPreviewsFollowMain,
+  HqPreviewsFollowMainAnswer,
   type HqNewWorkStart,
   HqNewWorkStartAnswer,
   type HqNewWorkStartValue,
@@ -324,6 +327,7 @@ export interface HqStructure {
     readonly mergers?: HqMergers;
     readonly newWorkStart?: HqNewWorkStart;
     readonly dropDeletesBranch?: HqDropDeletesBranch;
+    readonly previewsFollowMain?: HqPreviewsFollowMain;
     /** Its stages and productions Zerops does not list to the person, to ask read access to. */
     readonly hiddenEnvironments?: ReadonlyArray<HqHiddenEnvironment>;
   }>;
@@ -1221,6 +1225,8 @@ export interface HqApi {
   readonly setNewWorkStart: (appId: string, value: HqNewWorkStartValue) => Promise<HqNewWorkStart>;
   /** Whether a person's Drop also deletes the change's GitHub branch (`PUT /api/apps/:appId/drop-deletes-branch`). */
   readonly setDropDeletesBranch: (appId: string, value: boolean) => Promise<HqDropDeletesBranch>;
+  /** Whether accepted changes' Previews follow main by themselves (`PUT /api/apps/:appId/previews-follow-main`). */
+  readonly setPreviewsFollowMain: (appId: string, value: boolean) => Promise<HqPreviewsFollowMain>;
   /**
    * Says the application's production is deployed outside Mate
    * (`PUT /api/apps/:appId/outside-production`), at `address` or at none given; `null` lifts it.
@@ -1315,7 +1321,7 @@ export interface HqApi {
   ) => Promise<CommittedAnswer<StopBuildReceipt>>;
   readonly rebuildVersion: (
     link: ChangeLink,
-    request: ChangePressRequest<ChangeVersionPin>,
+    request: ChangePressRequest<RebuildChangePin>,
   ) => Promise<CommittedAnswer<RebuildChangeReceipt>>;
   /**
    * Wakes a change's asleep previews, or its Draft's asleep dev copies where its `open` is the dev
@@ -2167,7 +2173,7 @@ export function makeHqApi(input: {
 
   const putAppMode = (
     appId: string,
-    key: "new-work-start" | "drop-deletes-branch",
+    key: "new-work-start" | "drop-deletes-branch" | "previews-follow-main",
     body: { readonly value: HqNewWorkStartValue | boolean },
   ) =>
     authorized(
@@ -3211,6 +3217,15 @@ export function makeHqApi(input: {
         return (
           await decoded(HqDropDeletesBranchAnswer, "what Drop does to the GitHub branch")(response)
         ).dropDeletesBranch;
+      } catch {
+        throw uncertain();
+      }
+    },
+    setPreviewsFollowMain: async (appId, value) => {
+      const response = await putAppMode(appId, "previews-follow-main", { value });
+      try {
+        return (await decoded(HqPreviewsFollowMainAnswer, "whether Previews follow main")(response))
+          .previewsFollowMain;
       } catch {
         throw uncertain();
       }

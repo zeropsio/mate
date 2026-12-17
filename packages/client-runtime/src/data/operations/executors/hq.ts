@@ -115,6 +115,7 @@ export type HqWrites = Pick<
   | "setMergers"
   | "setNewWorkStart"
   | "setDropDeletesBranch"
+  | "setPreviewsFollowMain"
   | "setOutsideProduction"
   | "recordReveal"
   | "repoRemoteViaApp"
@@ -352,7 +353,11 @@ function changePress(
       );
     case "rebuild-version":
       return result(() =>
-        api.rebuildVersion(link, { requestId, expectedVersion: intent.expectedVersion }),
+        api.rebuildVersion(link, {
+          requestId,
+          expectedVersion: intent.expectedVersion,
+          ...(intent.wish === undefined ? {} : { wish: intent.wish }),
+        }),
       );
     case "merge-reviewed-change":
       return Effect.map(
@@ -1170,7 +1175,11 @@ export function makeHqExecutor(ports: {
             affected: [{ family: "hqApp", id: intent.appId }],
           };
         }
-        if (intent.kind === "set-new-work-start" || intent.kind === "set-drop-deletes-branch") {
+        if (
+          intent.kind === "set-new-work-start" ||
+          intent.kind === "set-drop-deletes-branch" ||
+          intent.kind === "set-previews-follow-main"
+        ) {
           const api = ports.apiOf(intent.orgId);
           if (api === null)
             return yield* Effect.fail<StreamFault>({
@@ -1185,6 +1194,10 @@ export function makeHqExecutor(ports: {
                 case "set-drop-deletes-branch":
                   return {
                     dropDeletesBranch: await api.setDropDeletesBranch(intent.appId, intent.value),
+                  };
+                case "set-previews-follow-main":
+                  return {
+                    previewsFollowMain: await api.setPreviewsFollowMain(intent.appId, intent.value),
                   };
               }
             },

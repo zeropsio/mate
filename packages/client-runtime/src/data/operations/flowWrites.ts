@@ -17,6 +17,7 @@ import type {
   ChangeLink,
   ChangeRevisionPin,
   ChangeVersionPin,
+  RebuildChangePin,
   CloseChangePin,
   CloseChangeReceipt,
   HqChange,
@@ -121,7 +122,7 @@ declare module "../model.ts" {
     readonly "stop-automatic-merge": ChangePressTarget & ChangeVersionPin;
     readonly "resume-draft-rule": ChangePressTarget;
     readonly "stop-preview-build": ChangePressTarget & StopBuildPin;
-    readonly "rebuild-version": ChangePressTarget & ChangeVersionPin;
+    readonly "rebuild-version": ChangePressTarget & RebuildChangePin;
     readonly "merge-reviewed-change": ChangePressTarget & MergeChangePin;
     readonly "ask-version-merge": ChangePressTarget & MergeRecipientPin;
     readonly "take-back-version-merge-ask": ChangePressTarget & ChangeVersionPin;
