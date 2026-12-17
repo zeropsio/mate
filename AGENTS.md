@@ -1,29 +1,24 @@
 # Zerops Mate
 
 The Mate server and the web client. Read the shared [engineering rules](docs/engineering-rules.md)
-before the first edit: they bind every change. Claude Code loads them through `CLAUDE.md`. Read
-`CLAUDE.local.md` when present; in a linked worktree, the main checkout's copy
-(`git worktree list`).
+before the first edit: they bind every change. Claude Code loads them through `CLAUDE.md`.
 
 ## Commands
 
-- **Worktree** for a change: `node scripts/prepare-worktree.ts <name>`, then work in the printed
-  path. In a Mate container with this repository open as the main folder, work in its root.
 - **Dev server:** `vp i`, then `vp run dev` for the web and the server. Before starting, seeding
   or stopping one by hand, read [Dev server](docs/internals/dev-server.md). Stop only a server
-  you started, by its PID, and treat the live `~/.t3/userdata` as read-only.
+  you started, by its PID.
 - **While building:** `node scripts/gate-changed.ts --item` (the sentences, the touched files, the
   owner map, typecheck of the touched packages, T1's cases of the units the diff reaches) until
-  green; one run names every red. Then the landing's gate, once: the bare `gate-changed.ts` before
-  it only repeats that gate. The commit hook formats the staged files.
-- **Tests:** T1, typecheck and the builds run in CI on every push to `main`, never in the landing's
-  gate; other suites and test machinery run only at a maintainer's request (`--tests`). Before test work, read the [shared testing rules](docs/testing-rules.md)
-  and the [repository testing guide](docs/internals/testing.md).
-- **Land:** commit, then `MATE_HQ_CHECKOUT=/path/to/mate-hq node scripts/land.ts` from the
-  committed worktree; its gate runs the cheap checks scoped to the diff, once. `main` moves only
-  through it, never by a raw push: every move of `main` runs the hosted web's release, and one that
-  changes what the web is built from deploys it and rebuilds every Mate's web stage, so this repository reaches `main` in working wholes, gated and one at a time. Without access
-  to mate-hq or permission to land, submit a pull request following
+  green; one run names every red. The commit hook formats the staged files.
+- **The gate:** `node scripts/gate-changed.ts` runs the cheap checks scoped to the diff. CI runs
+  its stages, T1, typecheck and the builds on every pull request and every push to `main`;
+  running the gate locally before pushing is optional. Other suites and test machinery run only at
+  a maintainer's request (`--tests`). Before test work, read the
+  [shared testing rules](docs/testing-rules.md) and the [repository testing guide](docs/internals/testing.md).
+- **Main:** a change reaches `main` green and as a working whole: every move of `main` runs the
+  hosted web's release, and one that changes what the web is built from deploys it and rebuilds
+  every Mate's web stage. Without permission to push to `main`, open a pull request following
   [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Release:** [Release and deploy](docs/operations/release-and-deploy.md).
 
@@ -41,8 +36,7 @@ before the first edit: they bind every change. Claude Code loads them through `C
   it with fixtures ([design system §7](docs/internals/zerops/design-system.md#7-building-with-the-kit),
   R25–R28).
 - Read the [fork rules](docs/internals/zerops/fork.md) before importing, porting or editing its
-  zones (§3 lists owned product code and path zones). Avoid merges from upstream and rebase onto
-  `origin/main`.
+  zones (§3 lists owned product code and path zones). Never merge from the upstream project.
 - Put complexity at the adapter boundary; keep orchestration pure and UI dumb. RPC handlers
   (`register*Rpc.ts`), HTTP routes and CLI commands decode input, call one service method and map
   errors.
@@ -77,8 +71,7 @@ and record what you saw:
   before (frames right after the switch show what arrives late), an empty and a full project, and
   each key state (`/design-<flow>.html?state=<state>`). A surface keeps them beside it as
   `<surface>.look.jsonl` (`board.look.jsonl`, `project-page.look.jsonl`): one browser shot per
-  line, its rows named by fixture (`{checks.appId}`), never by id. Maintainers run it with their
-  `look --batch`; others take the same states in their own browser. Add the state you changed,
+  line, its rows named by fixture (`{checks.appId}`), never by id. Add the state you changed,
   view every shot, and delete tests pinning the old class, pixel or colour.
 - **Data**: the rows before and after.
 - **A seam between services**: a recording.

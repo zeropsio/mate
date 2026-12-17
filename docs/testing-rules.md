@@ -44,7 +44,7 @@ or test machinery.
 - **Recordings** are written only against the real system, carry the steps that reproduce them and
   are decoded through the consumer's real schema. One that no longer decodes is recorded again,
   never edited.
-- **Where checks run.** A ship runs on the laptop the cheap checks scoped to its diff that catch
+- **Where checks run.** The repository's gate runs the cheap checks scoped to its diff that catch
   what CI would otherwise turn red for everyone (sentences, touched files, ownership and guard
   ledgers, replay of new or changed witnesses). A cheap local check that catches bugs stays even
   when CI repeats it; per-repo placement lives in that repo's testing contract (its `AGENTS.md`
