@@ -108,6 +108,9 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
   everyone; pressed, it opens the change's sheet.
 - **Draft site**: Opens in the side panel's browser with a quick version switch, a full view and a
   new tab. Shows the phase colour and the number.
+- **Production site**: Opens at its own address in a new tab, never in Mate's browser, and every
+  press that opens it reads as a link out (↗). Production keeps the app's strict framing, and its
+  address is the person's real site. Draft, Preview and Stage stay in the browser.
 - **Board**: Shared, per project (V: **Board**). In the hierarchy the Mate part comes first, then
   the Board, with the project above them.
 - **Project page**: Project only, a signpost: its Production and Stage, its Mates (each card opens

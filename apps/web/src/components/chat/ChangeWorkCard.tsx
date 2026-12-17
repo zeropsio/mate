@@ -49,7 +49,6 @@ import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useHqAddress } from "../../zerops/projectFlows";
 import { useChangeReviewPress } from "../../zerops/changeActs";
-import { openSiteInPanel } from "../../zerops/openInMatePanel";
 import { InlineButton } from "../ui/button";
 import { Separator } from "../ui/separator";
 import { useOpenReview, useReviewShows, type ReviewTarget } from "../../zerops/review";
@@ -266,7 +265,6 @@ function useChangePresses({
       sites: reviewAddresses(addresses, current, look),
     };
   }, [addresses, detail, work]);
-  const conversation = timeline?.threadRef;
   const live = reviewed?.sites.live;
   // The write HQ's record of the change offers for one of the card's HQ acts.
   const writeOf = (act: ProcessPress["act"]) => {
@@ -289,11 +287,12 @@ function useChangePresses({
     if (action === undefined || operation.stateOf(true).kind !== "ready") return;
     void operation.press(action);
   };
-  // The live site opens beside the chat as every address does; its review while it is not known.
+  // The live site is Production: it opens at its own address in a new tab, never beside the chat
+  // (`framedPlace`); its review while it is not known.
   const openLiveSite =
-    conversation == null || live === undefined
+    live === undefined
       ? undefined
-      : () => openSiteInPanel(conversation, live.url);
+      : () => void window.open(live.url, "_blank", "noopener,noreferrer");
   // Aims the composer at the Draft: the aim says which, so the words are the person's, or the
   // failed check's request to fix it.
   const askAbout = (failedCheck?: { readonly reason: string | undefined }) =>

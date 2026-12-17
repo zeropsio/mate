@@ -1,4 +1,4 @@
-import { addressOpenTarget } from "@t3tools/client-runtime/zerops";
+import { addressOpenTarget, type OpeningPlace } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useParams } from "@tanstack/react-router";
 import { useCallback } from "react";
@@ -9,9 +9,6 @@ import type { DraftOpening } from "./draftOpening";
 import { resolveThreadRouteRef } from "../threadRoutes";
 import { useOpenMate } from "./useOpenMate";
 import { useEnvironmentProjectRef } from "./useZeropsFeeds";
-
-/** An address offered by the application, with the Mates that can show it in a panel. */
-type OpenInMatePanel = (groupId: string, mates: ReadonlyArray<string>, url: string) => void;
 
 function useCurrentConversation() {
   // Outside any route (a fixture) no conversation is open.
@@ -40,9 +37,13 @@ export function showDraft(conversation: ScopedThreadRef, opening: DraftOpening) 
   }
 }
 
-/** An address to open: its URL, and the Mate whose computer serves it where one does (Dev). */
+/**
+ * An address to open: its URL, its place (Production opens only in a new tab, `framedPlace`), and
+ * the Mate whose computer serves it where one does (Dev).
+ */
 export interface AddressToOpen {
   readonly url: string;
+  readonly place: OpeningPlace;
   readonly groupId: string;
   readonly mateProjectId?: string | undefined;
 }
@@ -68,15 +69,5 @@ export function useOpenAddress() {
       else if (target?.kind === "window") openBrowserOverApp(groupId, url);
     },
     [conversation, openMate, projectId],
-  );
-}
-
-/** As `useOpenAddress`, for an address one of `mates` serves: beside that Mate's conversation. */
-export function useOpenAddressForMates(): OpenInMatePanel {
-  const open = useOpenAddress();
-  return useCallback<OpenInMatePanel>(
-    (groupId, mates, url) =>
-      open({ url, groupId, mateProjectId: mates.length === 1 ? mates[0] : undefined }),
-    [open],
   );
 }

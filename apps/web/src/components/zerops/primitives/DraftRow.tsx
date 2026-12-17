@@ -83,7 +83,12 @@ export function DraftRow({
           <span className="relative z-10 flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1.5">
             <span className="whitespace-nowrap">{DEV_WORK_WORDS.tryIt}</span>
             <AddressLink
-              address={{ url: host.url, groupId, mateProjectId: draft.mate.projectId }}
+              address={{
+                url: host.url,
+                place: "draft",
+                groupId,
+                mateProjectId: draft.mate.projectId,
+              }}
               host={host.host}
             />
           </span>

@@ -146,7 +146,7 @@ export function PlaceRow({
               <span className="relative z-10 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
                 {row.addresses.map((address) => (
                   <AddressLink
-                    address={{ url: address.url, groupId, mateProjectId }}
+                    address={{ url: address.url, place: row.kind, groupId, mateProjectId }}
                     host={address.host}
                     key={address.host}
                   />

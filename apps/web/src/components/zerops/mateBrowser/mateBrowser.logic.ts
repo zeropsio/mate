@@ -5,6 +5,7 @@ import type {
   VersionsFrom,
 } from "@t3tools/client-runtime/data/projections/place";
 import { addressAt, addressAtUrl, firstAddress } from "@t3tools/client-runtime/zerops/addressFirst";
+import { framedPlace } from "@t3tools/client-runtime/zerops";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 
 /**
@@ -70,6 +71,8 @@ export type BrowserView =
   /** A preview or Draft its Mate wakes, asleep or waking: shown where its page would load, and woken. */
   | { readonly kind: "asleep"; readonly target: AppAddress & { readonly sleep: PreviewSleep } }
   | { readonly kind: "closed-address"; readonly message: string }
+  /** Production, which opens only at its own address in a new tab (`framedPlace`). */
+  | { readonly kind: "own-tab"; readonly target: AppAddress }
   /** Opened on no host where no address stands first for it (`firstAddress`): the person picks one. */
   | { readonly kind: "pick" }
   | { readonly kind: "reading" | "unknown-host" | "empty" | "unavailable" };
@@ -95,8 +98,8 @@ function addressView(address: AppAddress): BrowserView {
 }
 
 /**
- * What the browser shows for the host it was opened on: that address, why it shows nothing, or,
- * opened on none, the first address for where it was opened from (`firstAddress`); with none first,
+ * What the browser shows for the host it was opened on: that address, why it shows nothing, that
+ * Production opens only in its own tab (`framedPlace`), or, opened on none, the first address for where it was opened from (`firstAddress`); with none first,
  * the person picks one of the addresses its bar lists (`browserVersions`).
  */
 export function browserView(
@@ -107,8 +110,12 @@ export function browserView(
 ): BrowserView {
   if (read === "unavailable") return { kind: "unavailable" };
   const explicit = host === undefined ? undefined : addressAt(addresses, host);
-  if (explicit !== undefined) return addressView(explicit);
-  const target = host === undefined ? firstAddress(addresses, from) : undefined;
+  if (explicit !== undefined)
+    return framedPlace(explicit.place)
+      ? addressView(explicit)
+      : { kind: "own-tab", target: explicit };
+  const framed = addresses.filter(({ place }) => framedPlace(place));
+  const target = host === undefined ? firstAddress(framed, from) : undefined;
   if (target !== undefined) return { kind: "target", target };
   if (read === "reading") return { kind: "reading" };
   if (host !== undefined) return { kind: "unknown-host" };
@@ -117,12 +124,16 @@ export function browserView(
 
 /**
  * Whether the browser opened on `url` shows that address: its page, or its wake where its Mate
- * wakes it (`addressView`). The one rule every press that offers to open an address beside the
+ * wakes it (`addressView`), never Production's (`framedPlace`). The one rule every press that offers to open an address beside the
  * chat follows; an address it would not show opens in a new tab instead.
  */
 export function browserShows(addresses: ReadonlyArray<AppAddress>, url: string): boolean {
   const address = addressAtUrl(addresses, url);
-  return address !== undefined && addressView(address).kind !== "closed-address";
+  return (
+    address !== undefined &&
+    framedPlace(address.place) &&
+    addressView(address).kind !== "closed-address"
+  );
 }
 
 /** How long an asleep address may stay asleep after a wake HQ took before the browser says so. */

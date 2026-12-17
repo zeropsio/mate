@@ -17,6 +17,7 @@ import { legacyStateElement } from "~/design/mount";
 import { useBrowserOverApp } from "~/zerops/browserOverApp";
 import { BrowserOverAppHost } from "./MateBrowser";
 
+import { framedPlace } from "@t3tools/client-runtime/zerops";
 import { previewFrameNavigation } from "~/zerops/previewFrame";
 import {
   browserShows,
@@ -69,7 +70,7 @@ const stageApi: AppAddress = {
 const addresses = [production, stage, stageApi];
 const application = { kind: "application" } satisfies VersionsFrom;
 
-// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | const target = host === undefined ? firstAddress(addresses, from) : undefined; → const target = firstAddress(addresses, from);
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | const target = host === undefined ? firstAddress(framed, from) : undefined; → const target = firstAddress(framed, from);
 it("MB1: The browser refuses an explicit host outside the application's known addresses instead of showing another address.", () => {
   expect(browserView(addresses, "elsewhere.example", "ready", application)).toEqual({
     kind: "unknown-host",
@@ -116,7 +117,7 @@ it("MB2: An explicit address of a known empty Preview shows why nothing runs the
   }
 });
 
-// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return address !== undefined && addressView(address).kind !== "closed-address"; → return address !== undefined;
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | addressView(address).kind !== "closed-address" → true
 it("MB-SHOWS: A press offers to open an address beside the chat only where the browser shows it, a page of it or its wake, and an address the browser does not list or that serves nothing opens in a new tab; breaks: a part's tile opens beside the chat onto a browser that shows only why it cannot", () => {
   const preview: AppAddress = {
     key: "mika.sprig.example",
@@ -150,8 +151,21 @@ it("MB-SHOWS: A press offers to open an address beside the chat only where the b
       asleep.url,
       preview.url,
       "https://appdev-205b-3000.prg1.zerops.app",
+      `${production.url}/shop`,
     ].map((url) => browserShows(listed, url)),
-  ).toEqual([true, true, false, false]);
+  ).toEqual([true, true, false, false, false]);
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | const framed = addresses.filter(({ place }) => framedPlace(place)); → const framed = addresses;
+it("MB-PROD: Mate's browser frames Draft, Preview and Stage beside the chat and never Production: a link to it says it opens only at its own address in a new tab, and opened on no address it never lands on it; breaks: Production loads framed and an app keeping its strict framing reads refused to connect", () => {
+  expect(
+    (["draft", "preview", "main", "stage", "dev", "production"] as const).map(framedPlace),
+  ).toEqual([true, true, true, true, true, false]);
+  expect(browserView(addresses, production.host, "ready", application)).toEqual({
+    kind: "own-tab",
+    target: production,
+  });
+  expect(browserView([production], undefined, "ready", application)).toEqual({ kind: "pick" });
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (!address.listed) continue; → if (!address.open) continue;

@@ -4,7 +4,11 @@ export default {
   states: [
     { id: "draft", label: "A Draft beside its conversation", shows: "target" },
     { id: "stage", label: "Switched to Stage in place", shows: "target" },
-    { id: "production", label: "Production with its release", shows: "target" },
+    {
+      id: "production",
+      label: "A link to Production, which opens only in its own tab",
+      shows: "own-tab",
+    },
     {
       id: "several-addresses",
       label: "A Stage and a Draft answering at two addresses each",

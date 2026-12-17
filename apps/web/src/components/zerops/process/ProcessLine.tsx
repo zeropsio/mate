@@ -107,6 +107,8 @@ function Press({ press, onPress }: { readonly press: ProcessPress; readonly onPr
       {press.act === "stop-check" ? <SquareIcon className="fill-current" /> : null}
       {press.label}
       {press.look === "more" ? <ChevronRightIcon className="size-3.5" /> : null}
+      {/* Production's site: a link out, never beside the chat (`framedPlace`). */}
+      {press.look === "site" ? <ArrowUpRightIcon aria-hidden="true" /> : null}
     </Button>
   );
   if (press.tip === undefined) return button;

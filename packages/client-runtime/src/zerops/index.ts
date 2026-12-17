@@ -401,7 +401,7 @@ export {
 } from "./addressFirst.ts";
 export { reviewAddresses } from "./draftAddress.ts";
 export { crewCopyAddress, crewCopyAddresses } from "./addressCopies.ts";
-export { addressOpenTarget } from "./addressOpen.ts";
+export { addressOpenTarget, framedPlace, type OpeningPlace } from "./addressOpen.ts";
 export { releaseCreationsFailed, releaseEndedEvents } from "./releaseEnded.ts";
 export { formatRunClock } from "./runClock.ts";
 export {

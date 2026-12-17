@@ -3,6 +3,7 @@ import {
   partStandingWords,
   placeLead,
   type ChangePart,
+  type ChangePlace,
   type ChangeSites,
 } from "@t3tools/client-runtime/zerops/changeSites";
 
@@ -124,12 +125,15 @@ const sameSaying = (left: Saying | undefined, right: Saying): boolean =>
  */
 function SiteTile({
   part,
+  place,
   said = false,
 }: {
   readonly part: ChangePart;
+  /** Where it runs: a Production part opens only in a new tab (`framedPlace`). */
+  readonly place: ChangePlace;
   readonly said?: boolean | undefined;
 }) {
-  const { address } = part;
+  const address = part.address === undefined ? undefined : { ...part.address, place };
   const words = partTileWords(part, said);
   // The platform ends a build a moment before its part opens: what it last said of it stands.
   const [lastBuild, setLastBuild] = useState(part.build);
@@ -214,13 +218,15 @@ function SiteTile({
 /** Parts as a row of tiles, wrapping as they come: a change's, or what a turn left running. */
 export function PartTiles({
   parts,
+  place,
   said,
 }: {
   readonly parts: ReadonlyArray<ChangePart>;
+  readonly place: ChangePlace;
   /** The surface itself says what they wait for: its check's row, or the line that it failed. */
   readonly said?: boolean | undefined;
 }) {
-  return parts.map((part) => <SiteTile key={part.key} part={part} said={said} />);
+  return parts.map((part) => <SiteTile key={part.key} part={part} place={place} said={said} />);
 }
 
 /**
@@ -246,7 +252,7 @@ export function ChangeSiteTiles({
       data-change-sites={sites.changed.length + sites.unchanged.length}
     >
       {lead}
-      <PartTiles parts={sites.changed} said={said} />
+      <PartTiles parts={sites.changed} place={sites.place} said={said} />
       {sites.unchanged.length === 0 ? null : (
         <Popover>
           <PopoverTrigger render={<Button size="xs" variant="ghost-muted" />}>
@@ -254,7 +260,7 @@ export function ChangeSiteTiles({
           </PopoverTrigger>
           <PopoverPopup align="start" padding="compact">
             <div className="grid min-w-37.5 gap-1" data-change-sites-unchanged="">
-              <PartTiles parts={sites.unchanged} />
+              <PartTiles parts={sites.unchanged} place={sites.place} />
             </div>
           </PopoverPopup>
         </Popover>
@@ -294,7 +300,7 @@ export function ChangeParts({ sites }: { readonly sites: ChangeSites }) {
               <span className="font-medium text-foreground">{part.name}</span>
             ) : (
               <AddressWord
-                address={part.address}
+                address={{ ...part.address, place: sites.place }}
                 name={part.name}
                 opens={
                   part.mark === "asleep"
@@ -327,7 +333,7 @@ export function ChangeParts({ sites }: { readonly sites: ChangeSites }) {
           </PopoverTrigger>
           <PopoverPopup align="start" padding="compact">
             <div className="grid min-w-37.5 gap-1" data-change-sites-unchanged="">
-              <PartTiles parts={sites.unchanged} />
+              <PartTiles parts={sites.unchanged} place={sites.place} />
             </div>
           </PopoverPopup>
         </Popover>

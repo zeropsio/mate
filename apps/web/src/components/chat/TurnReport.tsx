@@ -726,7 +726,7 @@ function Report({
             ))}
             {parts.length === 0 ? null : (
               <div className="flex min-w-0 flex-wrap items-center gap-2" data-turn-parts="">
-                <PartTiles parts={parts} />
+                <PartTiles parts={parts} place="draft" />
               </div>
             )}
             {lines.map((row) => (
