@@ -75,7 +75,7 @@ export function TaskPress({
   if (pending)
     return (
       <Text
-        className="inline-flex h-7 shrink-0 items-center gap-1.5 px-2"
+        className="inline-flex h-6 shrink-0 items-center gap-1.5 px-2"
         render={<span />}
         role="status"
         variant="meta"
@@ -89,7 +89,7 @@ export function TaskPress({
     <Button
       aria-disabled={held === undefined ? undefined : true}
       onClick={held === undefined ? onPress : undefined}
-      size="sm"
+      size="xs"
       variant="secondary"
     >
       {label}
