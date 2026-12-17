@@ -81,6 +81,7 @@ import * as ZeropsBrowserStreamModule from "./zerops/ZeropsBrowserStream.ts";
 import * as ZeropsMacStreamModule from "./zerops/ZeropsMacStream.ts";
 import { isZeropsEnvironment } from "./zerops/ZeropsEnvironment.ts";
 import * as ZeropsDataConsoleModule from "./zerops/ZeropsDataConsole.ts";
+import * as ZeropsFrameCheckModule from "./zerops/ZeropsFrameCheck.ts";
 import * as ZeropsGitRemoteProbeModule from "./zerops/ZeropsGitRemoteProbe.ts";
 import * as ZeropsLifecycle from "./zerops/ZeropsLifecycle.ts";
 import { ZeropsMateUpdate } from "./zerops/ZeropsMateUpdate.ts";
@@ -197,6 +198,7 @@ const makeWsRpcLayer = (
         hqKeyLink === undefined ? Effect.succeed(null) : Effect.map(hqKeyLink.standing, hqKeyOf);
       const zeropsDataConsole = yield* ZeropsDataConsoleModule.ZeropsDataConsole;
       const zeropsGitRemoteProbe = yield* ZeropsGitRemoteProbeModule.ZeropsGitRemoteProbe;
+      const zeropsFrameCheck = yield* ZeropsFrameCheckModule.ZeropsFrameCheck;
       // What a thread's agent wrote, read back; absent where no store backs it.
       const threadFileWrites = Option.getOrUndefined(yield* Effect.serviceOption(ThreadFileWrites));
       const crew = yield* CrewEngine;
@@ -290,6 +292,7 @@ const makeWsRpcLayer = (
           bootId,
           zeropsDataConsole,
           zeropsGitRemoteProbe,
+          zeropsFrameCheck,
           subject: SessionSubject.make(currentSession.subject),
           connection: { id: currentSessionId, scope: connectionScope },
           zeropsConnections,

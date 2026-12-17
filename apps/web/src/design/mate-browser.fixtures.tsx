@@ -146,7 +146,11 @@ const ignore = () => {};
 function browserProps(
   addresses: ReadonlyArray<AppAddress>,
   url: string | undefined,
-  { read = "ready", panel = true }: { read?: BrowserProps["read"]; panel?: boolean } = {},
+  {
+    read = "ready",
+    panel = true,
+    frameRefusal,
+  }: { read?: BrowserProps["read"]; panel?: boolean; frameRefusal?: string } = {},
 ): BrowserProps & { readonly panel: boolean } {
   return {
     addresses,
@@ -156,6 +160,7 @@ function browserProps(
     onShow: ignore,
     groupId: "nextstore",
     panel,
+    frameRefusal,
     ...(panel ? {} : { onClose: ignore }),
   };
 }
@@ -209,6 +214,8 @@ export function mateBrowserFixtures(Browser: typeof MateBrowser) {
       [{ ...asleepPreview, sleep: "waking" }, stage, production],
       asleepPreview.url,
     ),
+    // A Preview whose page sends X-Frame-Options SAMEORIGIN, as Django does by default.
+    "frame-refused": fixture(all, preview.url, { frameRefusal: "X-Frame-Options: SAMEORIGIN" }),
     "unknown-host": fixture(all, "https://other.example/"),
     reading: fixture([], undefined, { read: "reading" }),
     // Stage and Production, no front door named, opened from a conversation whose Mate has none.

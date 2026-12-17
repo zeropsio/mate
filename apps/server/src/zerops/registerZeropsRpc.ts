@@ -34,6 +34,7 @@ import {
   zeropsUserIdOf,
 } from "@t3tools/contracts";
 import * as ZeropsDataConsoleModule from "./ZeropsDataConsole.ts";
+import type * as ZeropsFrameCheckModule from "./ZeropsFrameCheck.ts";
 import type * as ZeropsGitRemoteProbeModule from "./ZeropsGitRemoteProbe.ts";
 import * as ZeropsLifecycle from "./ZeropsLifecycle.ts";
 import * as ZeropsLoginsModule from "./ZeropsLogins.ts";
@@ -62,6 +63,7 @@ type ZeropsRpcTag =
   | typeof WS_METHODS.zeropsExtendGrant
   | typeof WS_METHODS.zeropsDataConsoleCall
   | typeof WS_METHODS.zeropsGitProbeRemote
+  | typeof WS_METHODS.zeropsFrameCheck
   | typeof WS_METHODS.subscribeZeropsDataConsole;
 
 type ZeropsRpc = Extract<RpcGroup.Rpcs<typeof WsRpcGroup>, { readonly _tag: ZeropsRpcTag }>;
@@ -97,6 +99,7 @@ export interface RegisterZeropsRpcDeps {
   readonly bootId?: string | undefined;
   readonly zeropsDataConsole: ZeropsDataConsoleModule.ZeropsDataConsole["Service"];
   readonly zeropsGitRemoteProbe: ZeropsGitRemoteProbeModule.ZeropsGitRemoteProbe["Service"];
+  readonly zeropsFrameCheck: ZeropsFrameCheckModule.ZeropsFrameCheck["Service"];
   /**
    * The connecting session's subject — the Zerops user id the door put on the
    * grant. Taken from the authenticated session in `ws.ts`, never from RPC
@@ -203,9 +206,9 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
     zeropsLogins,
     zeropsBrowserStream,
     zeropsMacStream,
-    zeropsMateAttention,
     zeropsDataConsole,
     zeropsGitRemoteProbe,
+    zeropsFrameCheck,
     subject,
     connection,
     admit,
@@ -293,6 +296,7 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
     [WS_METHODS.zeropsExtendGrant]: (input) => runZeropsExtendGrant(deps, input),
     [WS_METHODS.zeropsDataConsoleCall]: (input) => zeropsDataConsole.call(input),
     [WS_METHODS.zeropsGitProbeRemote]: (input) => zeropsGitRemoteProbe.probe(input),
+    [WS_METHODS.zeropsFrameCheck]: (input) => zeropsFrameCheck.check(input),
     [WS_METHODS.subscribeZeropsDataConsole]: (_input) => Stream.unwrap(zeropsDataConsole.subscribe),
   } satisfies ZeropsRpcHandlers;
 };

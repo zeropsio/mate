@@ -557,6 +557,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "what a picture ask has had answered comes from `pictureAnswersOf`, each step's picture as the person's message carries it (`PictureAnswer`)",
   },
   {
+    // Whether a Draft's or Preview's page lets Mate's pane frame it: the page's own Mate reads its
+    // headers when the pane opens it (`zerops.frame.check`, Karel 12-17 #904); the pane draws it.
+    concept: "page framing refusal",
+    owner: [`${WEB}/zerops/useFrameRefusal.ts`],
+    answer: ["useFrameRefusal"],
+    derive: [],
+    read: "whether the pane's page refuses to be framed comes from `useFrameRefusal`",
+  },
+  {
     concept: "HQ picture",
     owner: [`${WEB}/zerops/useProjectedHqPicture.ts`],
     answer: [
