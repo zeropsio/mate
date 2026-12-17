@@ -866,8 +866,8 @@ export const WORK_CELLS = {
   C2: ({ progress, goesLive }) =>
     goesLive === true
       ? running(
-          `${checking(progress)} · then it merges and releases`,
-          "When the check passes it merges into main, then releases everything merged by then.",
+          `${checking(progress)} · then it merges and goes out with the next release`,
+          "When the check passes it merges into main, then goes out with the next release.",
         )
       : running(
           `${checking(progress)} · then it merges`,
