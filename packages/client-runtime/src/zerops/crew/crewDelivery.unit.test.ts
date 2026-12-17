@@ -26,6 +26,8 @@ it("CA8: A confirmed delivery names the exact accepted commits on the branch tha
   expect(delivery?.ask).toContain(`${first} "Save settings"`);
   expect(delivery?.ask).toContain(`${head} "Read settings"`);
   expect(delivery?.ask).toContain("/app/src/approved.ts");
-  expect(delivery?.ask).toContain('action="open-change" and then action="describe-change"');
+  expect(delivery?.ask).toContain(
+    'action="open-change" and then action="describe-change" handover=true',
+  );
   expect(crewDeliverAsk({ _tag: "deliverDraft", dirtyPaths: ["/app/src/approved.ts"] })).toBeNull();
 });

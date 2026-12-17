@@ -900,7 +900,8 @@ const onReviewedApp = (ctx: LiveGateContext, url: unknown): boolean => {
 /**
  * The lead describes its run's Draft only on a copy of it the crew brought to its newest head, by
  * that copy alone: a branch would name a change another way. Its other arguments go as written,
- * `shoot` among them: zcp pictures the pages it names there, since the lead has no browser.
+ * `shoot` among them: zcp pictures the pages it names there, since the lead has no browser. Its
+ * note hands nothing over: the Mate hands the Draft over once the run's work is complete.
  */
 const decideDescribe = (
   copies: ReadonlyArray<string>,
@@ -910,6 +911,11 @@ const decideDescribe = (
   if (copy === undefined) {
     return deny(
       "The Draft is described once a card says its newest code reached the Mate's copy of it.",
+    );
+  }
+  if (args.handover !== undefined) {
+    return deny(
+      "Keep the Draft's working note without handover: the Mate hands the Draft over once the run's work is complete.",
     );
   }
   return args.branch === undefined &&

@@ -898,6 +898,11 @@ export interface DraftMark {
   /** Its Mate is at work on it (`draftAtWork`): its card holds its Accept until the turn stops. */
   readonly atWork?: true;
   /**
+   * HQ withholds its Accept until its Mate is updated (the step's `D12`): its word says so, and
+   * it asks nobody, so neither Needs you nor its task's line offers an Accept.
+   */
+  readonly mateUpdate?: true;
+  /**
    * What holds it where the reader's one press frees every Draft the same hold holds
    * (`SharedHold`): a list of several says it once, and their rows keep their mark alone.
    */

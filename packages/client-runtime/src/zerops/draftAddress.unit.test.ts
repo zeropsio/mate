@@ -9,7 +9,7 @@ const change = { appId: "sprig", number: 8 } as const;
 const handovers = handedDraftAddresses([
   {
     toolName: "zerops_workflow",
-    input: { action: "describe-change" },
+    input: { action: "describe-change", handover: true },
     status: "completed",
     startedAt: "2026-12-01T10:00:00Z",
     settledAt: "2026-12-01T10:00:02Z",

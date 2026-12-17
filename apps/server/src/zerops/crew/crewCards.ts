@@ -123,6 +123,7 @@ const quoted = (titles: ReadonlyArray<string>): string =>
 /** The Mate's agent describes the run's work, as the crew finished it in each integration tree. */
 const workDescription = (
   end: CrewRunEnd,
+  ended: "finished" | "stopped",
   shippedTo: string | undefined,
   pools: Readonly<Record<string, string>>,
 ): string => {
@@ -131,7 +132,7 @@ const workDescription = (
       return end.drafts
         .map(({ host, branch, head, number }) =>
           number !== undefined
-            ? `The crew's work is in Draft #${number} (branch ${branch}) at ${head}. Bring your copy of ${branch} up to it, then describe the Draft again.`
+            ? `The crew's work is in Draft #${number} (branch ${branch}) at ${head}. Bring your copy of ${branch} up to it, then ${ended === "finished" ? 'hand the Draft over with zerops_workflow action="describe-change" handover=true' : 'rewrite its working note with zerops_workflow action="describe-change", without handover: the run did not finish'}.`
             : branch === shippedTo
               ? `The crew's work on ${JSON.stringify(host)} is pushed as branch ${JSON.stringify(branch)} at ${head}${pools[host] === undefined ? `; ${host} stays on main` : ""}.`
               : `The integrated head on ${JSON.stringify(host)} is ${head} on branch ${JSON.stringify(branch)}.`,
@@ -214,13 +215,18 @@ export const crewRunReport = (
     ...(holding.length === 0
       ? []
       : [`Did not land: ${quoted(holding.map((entry) => entry.task))}.`]),
-    workDescription(end, run.shippedTo, pools),
+    workDescription(end, run.ended, run.shippedTo, pools),
   ].join(" ");
   // A Draft the run worked in holds the crew's work already: its own sentence says what is next.
   const ownTrees =
     end.kind === "draft" ? end.drafts.filter(({ number }) => number === undefined) : [];
   const pushed = ownTrees.filter(({ branch }) => branch === run.shippedTo);
   const integrated = ownTrees.filter(({ branch }) => branch !== run.shippedTo);
+  // Only a finished run's work is complete: a stopped run's Draft gets a working note.
+  const describe =
+    run.ended === "finished"
+      ? 'action="describe-change" handover=true'
+      : 'action="describe-change" (a working note, without handover: the run did not finish)';
   const shoot =
     'naming the pages that show the landed work in shoot=[{"path":"/…","caption":"what it shows"}]: ';
   const instruction =
@@ -231,10 +237,10 @@ export const crewRunReport = (
             // A lease holds its builder's branch, never the pushed one: a lease of that branch,
             // which stands at its head, opens and pictures the Draft.
             return pool === undefined
-              ? `zerops_workflow action="open-change" service=${JSON.stringify(host)} branch=${JSON.stringify(branch)}, then action="describe-change" for the same service and branch ` +
+              ? `zerops_workflow action="open-change" service=${JSON.stringify(host)} branch=${JSON.stringify(branch)}, then ${describe} for the same service and branch ` +
                   shoot +
                   `zcp pictures them on ${host}, which stands at that branch's head.`
-              : `zerops_lease action="acquire" pool=${JSON.stringify(pool)} branch=${JSON.stringify(branch)}, then zerops_workflow action="open-change" service="<the lease alias it returns>", then action="describe-change" for the same service ` +
+              : `zerops_lease action="acquire" pool=${JSON.stringify(pool)} branch=${JSON.stringify(branch)}, then zerops_workflow action="open-change" service="<the lease alias it returns>", then ${describe} for the same service ` +
                   shoot +
                   `zcp pictures them on that lease. ${host} holds its builder's own branch: never name it for this Draft.`;
           })
@@ -248,7 +254,7 @@ export const crewRunReport = (
       ? ` Verify each named branch is still at its integrated head before describing its Draft. If a head moved, report the mismatch and skip that Draft. ${integrated
           .map(
             ({ host, branch }) =>
-              `Use zerops_workflow action="describe-change" service=${JSON.stringify(host)} branch=${JSON.stringify(branch)}.`,
+              `Use zerops_workflow ${describe} service=${JSON.stringify(host)} branch=${JSON.stringify(branch)}.`,
           )
           .join(" ")}`
       : "");
@@ -296,7 +302,7 @@ export const builderDraftAsk = (piece: {
     text:
       `${CREW_REPORT_OPENER}\n${why} ` +
       `Create a new branch at ${piece.commit} on ${JSON.stringify(piece.place)} and push it; that branch holds this work alone. ` +
-      `Then use zerops_workflow action="open-change" and then action="describe-change" for that branch and service. ` +
+      `Then use zerops_workflow action="open-change" and then action="describe-change" handover=true for that branch and service: the landed piece is that Draft's whole work. ` +
       `${piece.builder} opens no Draft: the Draft is yours. Report the Draft link or the reason you could not open it.`,
     card: {
       kind: "draft",

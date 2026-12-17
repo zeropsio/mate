@@ -470,7 +470,8 @@ function standingSheetWords(
   switch (step.cell) {
     case "D3":
     case "D4":
-    case "D9": {
+    case "D9":
+    case "D12": {
       switch (draft?.kind === "ready" ? (draft.note ?? "") : undefined) {
         case "":
         case "first version": {

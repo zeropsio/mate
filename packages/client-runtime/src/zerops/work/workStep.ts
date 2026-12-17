@@ -545,7 +545,8 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     ask !== undefined &&
     decision.cell !== "unknown" &&
     decision.tone !== "busy" &&
-    decision.cell !== "C12";
+    decision.cell !== "C12" &&
+    decision.cell !== "D12";
   return {
     ...decision,
     state,
@@ -723,6 +724,15 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       ask === "accept-merge" ||
       (state === "making" && ask === "review" && draft == null)
     ) {
+      // HQ withholds its Accept until its Mate is updated (`needs a Mate update`, no Accept
+      // offered): it says so to everyone, asks nobody to accept, and offers no Accept.
+      if (
+        draft?.kind === "ready" &&
+        draft.note === "needs a Mate update" &&
+        write("accept") === undefined &&
+        write("accept-merge") === undefined
+      )
+        return cell("D12", {}, { ...writesWith(), readyDraft: true });
       if (watcher || (!own && ask === undefined && writes.length === 0)) {
         return cell(
           "D9",
