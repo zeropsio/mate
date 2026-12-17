@@ -785,6 +785,16 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "projectFlow's releaseFailure, productionStanding, releaseFacts, releaseFailureIsOver, releaseFailureLine, releaseStep, or releaseWord",
   },
   {
+    // What a person may press on a failed deploy, wherever the failure is said: a place's Work
+    // page and a release's failed step in its sheet read this one decision, over HQ's finding on
+    // the job (its cause), HQ's offer of Run again, and the person's own Mate.
+    concept: "a failed deploy's way out",
+    owner: [`${RUNTIME}/flow/wayOut.ts`],
+    answer: ["failedDeployWayOut", "deployCauseOf", "WayOut", "WayOutPress"],
+    derive: [],
+    read: "`failedDeployWayOut` (with `deployCauseOf` for its cause) from `@t3tools/client-runtime/zerops/flow`",
+  },
+  {
     concept: "release steps",
     owner: [`${RUNTIME}/work/releaseSteps.ts`],
     answer: ["rolloutStepsOf", "releaseMeter", "RELEASE_STEPS_AHEAD", "RolloutStep"],

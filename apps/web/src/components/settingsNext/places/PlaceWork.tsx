@@ -41,6 +41,10 @@ import {
   serviceRows,
   rowsRunningAgain,
   stopFailedDeploys,
+  stopRunAgain,
+  deployCauseOf,
+  failedDeployWayOut,
+  type WayOutPress,
   stopKeyGap,
   stopTierStops,
   stopVerdict,
@@ -189,6 +193,10 @@ function useHistoryNames(): HistoryNames {
 
 const NOTHING_MISSING: ReadonlyArray<string> = [];
 const NO_FAILED_DEPLOYS: ReadonlyArray<StopFailedDeploy> = [];
+
+/** A way-out press on the page: its lead in the page's press, the rest quiet. */
+const pressVariant = (press: WayOutPress | undefined) =>
+  press?.look === "quiet" ? "ghost" : "secondary";
 
 const NOTHING_RUNNING: ReadonlyArray<RunningLine> = [];
 
@@ -488,13 +496,20 @@ function usePlaceWork({
   // One failed part is asked again from the verdict; several, each from its own row. None of a
   // release whose services were not created: HQ would deploy the part without them.
   const askedAgain = notCreated === undefined ? failedDeploys : NO_FAILED_DEPLOYS;
-  const redeploy = askedAgain.length === 1 ? askedAgain[0]?.redeploy : undefined;
+  const redeploy = stopRunAgain(failedDeploys, notCreated !== undefined)?.redeploy;
   // How many changes production lacks, at least that many where HQ stopped counting.
   const notLive =
     flow.release.summary === undefined
       ? movedCount(flow.release.contents)
       : { count: flow.release.summary.total, atLeast: flow.release.summary.atLeast };
   const untold = production ? flow.release.untold : NO_UNTOLD;
+  const keyGap =
+    declared === undefined
+      ? undefined
+      : withRenewal(
+          stopKeyGap({ ...declared, mayKeep: mayKeepKey(projectId), project: stop.name }),
+          renewKey.onRenew !== undefined,
+        );
   const verdict = stopVerdict({
     tier: stop.tier,
     view,
@@ -512,13 +527,7 @@ function usePlaceWork({
         ? undefined
         : agoWords(view.activatedAt, nowMs, { style: "compact" }),
     atMainHead: stage && sameCommit(view.version?.sha, mainHead),
-    keyGap:
-      declared === undefined
-        ? undefined
-        : withRenewal(
-            stopKeyGap({ ...declared, mayKeep: mayKeepKey(projectId), project: stop.name }),
-            renewKey.onRenew !== undefined,
-          ),
+    keyGap,
     firstDeploy,
     notCreated,
   });
@@ -565,6 +574,19 @@ function usePlaceWork({
           held: runAgainHeld,
           onRunAgain: () => said(verbs.redeploy(flow, projectId, redeploy)),
         };
+  // The failure's presses, as a release's failed step offers them (`failedDeployWayOut`).
+  const wayOut = failedDeployWayOut({
+    busy: (production && releasingTag !== undefined) || view.tone === "pending",
+    notCreated: notCreated !== undefined,
+    keyGap: keyGap === undefined ? undefined : { mayRenew: keyGap.mayRenew === true },
+    cause: deployCauseOf(appProblems, redeploy?.after),
+    runAgain: runAgain === undefined ? undefined : { heldBy: runAgain.held },
+    fixer: fixer !== undefined,
+    // Each failed part's log is on its own row.
+    log: false,
+  });
+  const wayOutPress = (act: WayOutPress["act"]) =>
+    wayOut.presses.find((press) => press.act === act);
   // The code services as HQ deploys them, once the recipe and the whole platform listing are read.
   const codeServices =
     declared === undefined ||
@@ -628,9 +650,8 @@ function usePlaceWork({
     <>
       {fixer === undefined ||
       panel.tone !== "failed" ||
-      reviewNext ||
-      // Its key is the person's to renew, here: no Mate is asked.
-      verb?.kind === "renew-key" ? null : (
+      // A place that is down asks the Mate; a failed deploy, as its way out says.
+      !(down || wayOutPress("ask-to-fix") !== undefined) ? null : (
         <Button
           onClick={() => {
             askMateToFix(
@@ -646,13 +667,13 @@ function usePlaceWork({
             );
           }}
           size="sm"
-          variant="secondary"
+          variant={pressVariant(down ? undefined : wayOutPress("ask-to-fix"))}
         >
           {`Ask ${fixer.name} to fix it`}
         </Button>
       )}
       {!down &&
-      verb?.kind === "renew-key" &&
+      wayOutPress("renew-key") !== undefined &&
       renewKey.onRenew !== undefined &&
       renewing?.kind !== "renewed" ? (
         <Button
@@ -665,13 +686,13 @@ function usePlaceWork({
           {renewing?.kind === "working" ? "Renewing…" : keyRenewPress(renewing)}
         </Button>
       ) : null}
-      {!down && verb?.kind === "run-again" && runAgain !== undefined ? (
+      {!down && wayOutPress("run-again") !== undefined && runAgain !== undefined ? (
         <Button
           data-zerops-primary-action="Run again"
-          disabled={runAgain.running || runAgain.held !== undefined}
+          disabled={runAgain.running}
           onClick={runAgain.onRunAgain}
           size="sm"
-          variant="secondary"
+          variant={pressVariant(wayOutPress("run-again"))}
         >
           {flowVerbLabel("redeploy", runAgain.running)}
         </Button>
@@ -682,7 +703,7 @@ function usePlaceWork({
   );
   const notes = [
     down || verdict.why === undefined ? undefined : verdict.why,
-    down || verb?.kind !== "run-again" ? undefined : runAgain?.held,
+    down ? undefined : wayOut.heldBy,
   ].filter((note) => note !== undefined);
   const refusals = [
     runAgain?.refused ?? undefined,
