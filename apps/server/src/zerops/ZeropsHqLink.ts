@@ -1088,6 +1088,9 @@ export const makeZeropsHqLink = (
           Effect.flatMap((dead) => (dead ? send({ type: "key-refused" }) : Effect.void)),
           Effect.andThen(SubscriptionRef.set(up, true)),
           Effect.andThen(options.linked?.(true) ?? Effect.void),
+          // HQ's standing is readable again: a change's notice that waited for it while the link
+          // was down is looked at now, not at the next merge.
+          Effect.andThen(messages?.standingChanged ?? Effect.void),
           Effect.andThen(SubscriptionRef.set(keyVerdict, undefined)),
           Effect.andThen(Deferred.succeed(answered, undefined)),
           Effect.andThen(usage?.sender(frame.usage) ?? Effect.void),
