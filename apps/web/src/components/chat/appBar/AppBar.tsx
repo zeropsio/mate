@@ -211,7 +211,7 @@ function MatePlaceMenu({
       <MenuTrigger render={press}>{look(true)}</MenuTrigger>
       <MenuPopup align="start" sideOffset={8} width="sm">
         {settings === null ? null : (
-          <MenuItem onClick={settings}>
+          <MenuItem density="roomy" onClick={settings}>
             <SettingsIcon />
             {MATE_BAR_WORDS.settings(mate.name)}
           </MenuItem>

@@ -49,7 +49,13 @@ import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
-import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "~/components/ui/tooltip";
+import {
+  Tooltip,
+  TooltipPopup,
+  TooltipProvider,
+  TooltipTrigger,
+  TooltipWhole,
+} from "~/components/ui/tooltip";
 import { Kbd } from "~/components/ui/kbd";
 import { Menu, MenuItem, MenuPopup, MenuShortcut, MenuTrigger } from "~/components/ui/menu";
 import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
@@ -190,8 +196,8 @@ export function surfaceShortcutTargetsTypingContext(
 }
 
 /**
- * A page in the menu: its mark and its name, what it opens said beside it in a tooltip, or why it
- * cannot open; a check where it stands open in the panel (the app bar's side panel menu).
+ * A page in the menu: its mark and its name, what it opens said in a tooltip by the pointer, or why
+ * it cannot open; a check where it stands open in the panel (the app bar's side panel menu).
  */
 function SurfaceMenuItem(props: {
   available: boolean;
@@ -206,13 +212,14 @@ function SurfaceMenuItem(props: {
 }) {
   const said = props.available ? props.description : props.disabledReason;
   return (
-    <Tooltip>
+    <Tooltip trackCursorAxis="both">
       <TooltipTrigger
         render={
           <MenuItem
             aria-description={said}
             aria-keyshortcuts={props.shortcut ?? undefined}
             className={!props.available ? "data-disabled:pointer-events-auto" : undefined}
+            density="roomy"
             disabled={!props.available}
             onClick={props.onClick}
           />
@@ -229,7 +236,7 @@ function SurfaceMenuItem(props: {
           </span>
         ) : null}
       </TooltipTrigger>
-      <TooltipPopup side="right" sideOffset={10}>
+      <TooltipPopup side="right" sideOffset={12}>
         {said}
       </TooltipPopup>
     </Tooltip>
@@ -307,35 +314,45 @@ export function surfaceActions(input: {
   });
 }
 
+/** How long the pointer rests on a page before the menu says what it opens. */
+const PAGE_SAID_MS = 700;
+
 /**
  * The pages a conversation can open, one menu row each; `open` checks those standing open in the
  * panel. The tab strip's "+" and the app bar's side panel press list them; `letters` shows each
- * page's letter, where the menu opens a page by it.
+ * page's letter, where the menu opens a page by it. A page is explained only to a pointer that
+ * rests on it: every row waits its own delay, never opening at once after another's.
  */
 export function SurfaceMenuItems(props: {
   readonly actions: readonly SurfaceAction[];
   readonly open?: ReadonlySet<string> | undefined;
   readonly letters?: boolean;
 }) {
-  return props.actions.map((action) => {
-    const Icon = action.icon;
-    return (
-      <SurfaceMenuItem
-        key={action.label}
-        available={action.available}
-        disabledReason={
-          action.waiting ? action.unavailableHint : SURFACE_DISABLED_REASONS[action.kind]
-        }
-        open={props.open?.has(action.kind) === true}
-        shortcut={props.letters === true ? action.shortcut : null}
-        onClick={action.onClick}
-        // A product's mark is a picture: it takes the glyphs' own inset, so the names line up.
-        icon={<Icon className="-mx-0.5" />}
-        label={action.label}
-        description={action.description}
-      />
-    );
-  });
+  return (
+    <TooltipProvider delay={PAGE_SAID_MS} timeout={0}>
+      <div className="grid gap-0.5">
+        {props.actions.map((action) => {
+          const Icon = action.icon;
+          return (
+            <SurfaceMenuItem
+              key={action.label}
+              available={action.available}
+              disabledReason={
+                action.waiting ? action.unavailableHint : SURFACE_DISABLED_REASONS[action.kind]
+              }
+              open={props.open?.has(action.kind) === true}
+              shortcut={props.letters === true ? action.shortcut : null}
+              onClick={action.onClick}
+              // A product's mark is a picture: it takes the glyphs' own inset, so the names line up.
+              icon={<Icon className="-mx-0.5" />}
+              label={action.label}
+              description={action.description}
+            />
+          );
+        })}
+      </div>
+    </TooltipProvider>
+  );
 }
 
 /**
