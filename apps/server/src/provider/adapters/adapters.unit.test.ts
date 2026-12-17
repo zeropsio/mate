@@ -14,6 +14,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
@@ -544,7 +545,7 @@ const codexLoginsOverMemory = Effect.gen(function* () {
   const settle = Effect.gen(function* () {
     for (let turn = 0; turn < 40; turn += 1) yield* Effect.yieldNow;
   });
-  return { logins, read, send, settle };
+  return { client, logins, read, send, settle };
 });
 
 const loginParams = { name: "figma", threadId: "t", timeoutSecs: 600 };
@@ -681,6 +682,31 @@ it.effect(
           finishing.pollUnsafe()?._tag,
           heard.pollUnsafe()?._tag,
         ]).toEqual(["landed", 1, "Success", "Success"]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/provider/Layers/codexMcpLogins.ts | const left = [...pending.values()]; → const left: Array<CodexMcpLogin> = [];
+it.effect(
+  "PA-LOGINSTOPPED: A Codex MCP sign-in whose session ends while its landing is being exchanged ends at once as failed, the agent stopped; breaks: the person's landing waits out the full 45 seconds for a session that is gone",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { client, read, send, settle } = yield* codexLoginsOverMemory;
+        const session = yield* Scope.make();
+        const logins = yield* makeCodexMcpLogins(client, session);
+        const pressed = yield* Effect.forkChild(openLogin(logins.login(loginParams)));
+        yield* settle;
+        const request = (yield* read).find((message) => message.method === "mcpServer/oauth/login");
+        yield* send([loginAnswer(request?.id)]);
+        const finishing = yield* Effect.forkChild((yield* Fiber.join(pressed)).completed);
+        yield* settle;
+        yield* Scope.close(session, Exit.void);
+        yield* settle;
+        const ended = finishing.pollUnsafe();
+        expect(
+          ended === undefined || Exit.isSuccess(ended) ? ended?._tag : Cause.squash(ended.cause),
+        ).toEqual(new Error("the agent stopped"));
       }),
     ),
 );

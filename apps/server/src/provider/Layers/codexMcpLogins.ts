@@ -1,7 +1,7 @@
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import type * as Scope from "effect/Scope";
+import * as Scope from "effect/Scope";
 import type * as CodexClient from "effect-codex-app-server/client";
 import type * as CodexErrors from "effect-codex-app-server/errors";
 
@@ -49,13 +49,28 @@ const LOGIN_START_TIMEOUT_SECONDS = 15;
  *
  * A login's request runs in `scope`, past a press that stops waiting: the login it starts is
  * still known by its address when the next press comes. A login whose request or finish ran out
- * of time is dropped, so the next press starts a fresh one.
+ * of time is dropped, so the next press starts a fresh one. When the session ends, every login
+ * still pending ends as failed: nothing will complete it.
  */
 export const makeCodexMcpLogins = Effect.fn("makeCodexMcpLogins")(function* (
   client: CodexClient.CodexAppServerClient["Service"],
   scope: Scope.Scope,
 ) {
   const pending = new Map<string, CodexMcpLogin>();
+  yield* Scope.addFinalizer(
+    scope,
+    Effect.suspend(() => {
+      const left = [...pending.values()];
+      pending.clear();
+      return Effect.forEach(
+        left,
+        (login) => Deferred.fail(login.ended, new Error("the agent stopped")),
+        {
+          discard: true,
+        },
+      );
+    }),
+  );
   yield* client.handleServerNotification("mcpServer/oauthLogin/completed", (payload) =>
     Effect.suspend(() => {
       const login = pending.get(payload.name);
