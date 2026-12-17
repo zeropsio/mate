@@ -12,7 +12,12 @@ import { DateTime } from "effect";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { changePressWords } from "../applicationLadder.ts";
 import { reasonLead } from "../changeNotices.ts";
-import { CHANGE_SITES_WORDS, type ChangeSites } from "../changeSites.ts";
+import {
+  CHANGE_SITES_WORDS,
+  withEffectParts,
+  type ChangePart,
+  type ChangeSites,
+} from "../changeSites.ts";
 import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
 import {
   CHECK_NOT_PASSED_WORD,
@@ -192,6 +197,11 @@ export interface ChangeCardFacts {
   readonly sites?: ChangeSites | undefined;
   /** Production's doors (`productionSitesOf`), where it runs once released; none before read. */
   readonly productionSites?: ChangeSites | undefined;
+  /**
+   * What each release created or changed in Production besides its doors, by tag
+   * (`releaseEffectSitesOf`): its own release's stand beside them once it is live.
+   */
+  readonly effectSites?: Readonly<Record<string, ReadonlyArray<ChangePart>>> | undefined;
 }
 
 const numbersOf = (drafts: ReadonlyArray<ProcessNamedDraft>): string =>
@@ -997,7 +1007,8 @@ export function changeSitesNow(
   process: WorkProcess,
   facts: ChangeCardFacts,
 ): ChangeSites | undefined {
-  if (process.at === "live") return facts.productionSites;
+  if (process.at === "live")
+    return withEffectParts(facts.productionSites, facts.effectSites?.[process.live.tag]);
   return facts.sites ?? previewToCome(process);
 }
 

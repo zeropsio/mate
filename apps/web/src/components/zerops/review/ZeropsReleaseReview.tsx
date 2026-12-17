@@ -258,7 +258,11 @@ function ReleaseData({
       onRollBack={(tag) => openReview({ kind: "rollback", groupId: props.flow.groupId, tag })}
       project={project}
       sites={
-        <ReleaseSites groupId={props.flow.groupId} inProduction={data.outcome.kind !== "offered"} />
+        <ReleaseSites
+          groupId={props.flow.groupId}
+          inProduction={data.outcome.kind !== "offered"}
+          tag={data.tag}
+        />
       }
     />
   );

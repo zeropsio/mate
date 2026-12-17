@@ -1726,7 +1726,7 @@ it("WSA-NEXTRELEASE: A merged change's card says it goes out in the next release
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (process.at === "live") return facts.productionSites; → if (process.at === "live") return facts.sites;
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | return withEffectParts(facts.productionSites, → return withEffectParts(facts.sites,
 it("WSA-LIVESITES: A released change opens Production, never the main's preview it ran on before its release; breaks: a live change's card sends the person to a copy their users do not use", () => {
   const live: WorkProcess = {
     process: "work",
@@ -1752,6 +1752,33 @@ it("WSA-LIVESITES: A released change opens Production, never the main's preview 
     },
   });
   expect(model.sites?.place).toBe("production");
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | facts.effectSites?.[process.live.tag] → Object.values(facts.effectSites ?? {})[0]
+it("WSA-LIVEEFFECTS: A released change's tiles are Production's doors and, beside them, each service its own release created or changed there, never another release's; breaks: the cache a setup change added appears nowhere on its Live card, or a code change's card claims a service an earlier release created", () => {
+  const live: WorkProcess = {
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: { state: "live", word: "", tone: "quiet", waits: false },
+    at: "live",
+    live: { tag: "v0.1.9" },
+  };
+  const model = changeCard(live, reader(dana), {
+    number: 34,
+    app: "shop",
+    production: true,
+    productionSites: {
+      place: "production",
+      changed: [{ key: "s-app", name: "app", mark: "running" }],
+      unchanged: [],
+    },
+    effectSites: {
+      "v0.1.8": [{ key: "effect:db", name: "db", mark: "running", words: "Running" }],
+      "v0.1.9": [{ key: "effect:cache", name: "cache", mark: "running", words: "Running" }],
+    },
+  });
+  expect(model.sites?.changed.map(({ name }) => name)).toEqual(["app", "cache"]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | return facts.sites ?? previewToCome(process); → return facts.sites;

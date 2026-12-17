@@ -79,6 +79,7 @@ export const UNREAD_CHANGE_SHEET: ChangeSheetSources = {
   mainFailed: undefined,
   sites: undefined,
   productionSites: undefined,
+  effectSites: {},
   pausedRepos: [],
   dropDeletesBranch: false,
   related: [],

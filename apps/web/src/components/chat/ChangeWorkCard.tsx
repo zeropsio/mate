@@ -22,6 +22,8 @@ import {
   changeSitesOf,
   previewCheckUsual,
   productionSitesOf,
+  releaseEffectSitesOf,
+  type ReleaseEffectSites,
 } from "@t3tools/client-runtime/data/projections/work";
 import { changeReviewActions, reviewAddresses } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
@@ -93,6 +95,7 @@ const NOT_TIMED = Atom.make<number | undefined>(undefined);
 const UNTOLD_PRODUCTION = Atom.make<AppProduction | undefined>(undefined);
 const MAIN_BUILT = Atom.make<MainPreviewFailure | undefined>(undefined);
 const NO_SITES = Atom.make<ChangeSites | undefined>(undefined);
+const NO_EFFECT_SITES = Atom.make<ReleaseEffectSites>({});
 
 type PressMap = Partial<Record<ProcessPress["act"], ReadonlyArray<HqChangePress>>>;
 
@@ -525,6 +528,12 @@ function useChangeCardFacts(
     change.work.process?.at === "live" ? sitesKey : null,
     NO_SITES,
   );
+  // And what its release created or changed there besides them.
+  const effectSites = useProjection(
+    releaseEffectSitesOf,
+    change.work.process?.at === "live" && orgId !== null ? { orgId, appId: link.appId } : null,
+    NO_EFFECT_SITES,
+  );
   return useMemo(
     () => ({
       number: link.number,
@@ -536,9 +545,11 @@ function useChangeCardFacts(
       ...(mainBuilding ? { mainBuilding: true as const } : {}),
       ...(sites === undefined ? {} : { sites }),
       ...(productionSites === undefined ? {} : { productionSites }),
+      effectSites,
     }),
     [
       app,
+      effectSites,
       appProduction,
       checkUsualMs,
       link.number,

@@ -5,12 +5,14 @@ import { expect, it } from "vite-plus/test";
 import type { RunningLine } from "./activity/runningNow.ts";
 import {
   changeSites,
+  effectParts,
   mainPreviewBuilds,
   mateMainSites,
   partBuilds,
   placeLead,
   turnParts,
   withBuilds,
+  withEffectParts,
   type ChangePart,
   type ChangePlace,
 } from "./changeSites.ts";
@@ -482,4 +484,50 @@ it("ZV-PARTBUILD: A part on its way carries the build the platform runs on its o
     undefined,
     undefined,
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts |         ? { mark: "busy" as const, words: CHANGE_SITES_WORDS.creating } →         ? MARK.running
+it("ZV-EFFECTPARTS: A release's parts besides its deploys are each service it creates or whose settings it changes, once, in its effects' order, then a service only HQ's creation names, each Creating while HQ creates it, Not created once that failed, else running where the platform runs it and quiet where it does not or is unread, opening nothing, and a service Production's doors show stands only as its door; breaks: the cache a release creates appears nowhere, reads Running before it exists, or stands twice", () => {
+  const parts = effectParts({
+    effects: [
+      { kind: "create", service: "cache" },
+      { kind: "create", service: "db" },
+      { kind: "settings", service: "search" },
+      { kind: "settings", service: "cache" },
+      { kind: "storage-move", service: "files" },
+      { kind: "create", service: "app" },
+    ],
+    creations: [
+      { state: "creating", services: ["db"] },
+      { state: "failed", services: ["queue"] },
+      { state: "created", services: ["cache"] },
+    ],
+    active: new Map([
+      ["cache", true],
+      ["db", true],
+      ["search", false],
+      ["app", true],
+    ]),
+  });
+  expect(parts.map(({ name, mark, words, address }) => [name, mark, words, address])).toEqual([
+    ["cache", "running", "Running", undefined],
+    ["db", "busy", "Creating", undefined],
+    ["search", "unknown", undefined, undefined],
+    ["app", "running", "Running", undefined],
+    ["queue", "failed", "Not created", undefined],
+  ]);
+  const doors = {
+    place: "production" as const,
+    changed: [{ key: "s-app", name: "app", mark: "running" as const }],
+    unchanged: [],
+  };
+  expect(withEffectParts(doors, parts)?.changed.map(({ name }) => name)).toEqual([
+    "app",
+    "cache",
+    "db",
+    "search",
+    "queue",
+  ]);
+  expect(withEffectParts(undefined, parts)?.changed.length).toBe(5);
+  expect(withEffectParts(doors, [])).toBe(doors);
 });
