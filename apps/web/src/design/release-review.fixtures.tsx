@@ -642,6 +642,7 @@ const RUN_AGAIN = {
   refused: null,
   onRunAgain: noop,
 };
+/** The log the sheet opens for api's job, at its Zerops process (`deployLogTarget`). */
 const API_LOG = () => ({
   projectId: "project-production",
   target: { jobId: "1570", processId: "process-1570", appVersionId: null },
@@ -1261,6 +1262,8 @@ const RELEASE_SHEETS = [
       over: {
         ...FAILED_STEPS,
         wayOut: { runAgain: RUN_AGAIN, notCreated: false, busy: false, cause: "deploy_not_built" },
+        // Its job has a version and no process: `deployLogTarget` gives it no log to open.
+        logOf: () => undefined,
         progress: {
           creation: undefined,
           deploys: [

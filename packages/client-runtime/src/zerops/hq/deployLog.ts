@@ -8,15 +8,19 @@ import { getPipelineState, pipelineTerminalOutcome } from "../activity/pipelineS
 
 export interface DeployLogTarget {
   readonly jobId: string;
-  readonly processId: string | null;
+  readonly processId: string;
   readonly appVersionId: string | null;
 }
-/** Only durable platform ids open an inspection; a service and a time never identify a build. */
+/**
+ * A deploy's log, by the Zerops process HQ recorded for it: only durable platform ids open an
+ * inspection, and a service and a time never identify a build. A job with no process has no log,
+ * its version alone included: Zerops never started its build (HQ asked none, or Zerops did not
+ * start it), so there is no pipeline to read.
+ */
 export function deployLogTarget(
   job: Pick<HqJob, "id" | "kind" | "processId" | "appVersionId">,
 ): DeployLogTarget | undefined {
-  if (job.kind !== "deploy" || (job.processId === null && job.appVersionId === null))
-    return undefined;
+  if (job.kind !== "deploy" || job.processId === null) return undefined;
   return { jobId: job.id, processId: job.processId, appVersionId: job.appVersionId };
 }
 /** The account's process read, joined by id: the same pipeline and builder query chat uses. */
@@ -52,11 +56,5 @@ export function deployLogProcess(
   projectId: string,
   processes: ReadonlyArray<ActivityProcess>,
 ) {
-  return processes.find(
-    (entry) =>
-      entry.projectId === projectId &&
-      (target.processId !== null
-        ? entry.id === target.processId
-        : target.appVersionId !== null && entry.appVersion?.id === target.appVersionId),
-  );
+  return processes.find((entry) => entry.projectId === projectId && entry.id === target.processId);
 }
