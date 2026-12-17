@@ -490,6 +490,30 @@ it("RV-NOTCARRIED: A reviewed release's sheet names before its press each settin
   expect(releaseSettingsSaid(undefined)).toEqual([]);
 });
 
+// witness: packages/client-runtime/src/zerops/phaseWords.ts |         const them = oneOrMany(new Set(entries.map(({ field }) => field)).size, "it", "them"); →         const them = "it";
+it("RV-UNREAD: A reviewed release that can't tell what the setup changed, because the setup Production last took no longer reads, names on its sheet, one line per service, each setting it leaves as Production runs it, and says so; breaks: the sheet throws on the reason, or a person releases believing the setup's settings went out", () => {
+  const said = releaseSettingsSaid({
+    hash: "b".repeat(64),
+    vault: { state: "known", gaps: [] },
+    operations: [],
+    notCarried: [
+      { service: "api", field: "minContainers", from: 2, to: 1, why: "unread" },
+      { service: "api", field: "maxContainers", from: 2, to: 1, why: "unread" },
+      {
+        service: "cache",
+        field: "profileOverrides.maxmemory-policy",
+        from: null,
+        to: "noeviction",
+        why: "unread",
+      },
+    ],
+  });
+  expect(said.map(({ words }) => words)).toEqual([
+    "HQ can't tell whether the setup changed api's minimum containers and maximum containers, so this release leaves them as Production runs them.",
+    "HQ can't tell whether the setup changed cache's eviction policy, so this release leaves it as Production runs it.",
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/phaseWords.ts |   return unit === "%" ? `${String(value)}%` : `${String(value)} ${unit}`; →   return String(value);
 it("RV-UNITS: A reviewed release's sheet says a setting's value in the unit it is set in, a percentage with its sign; breaks: the sheet reads that a release sets a service's minimum RAM from 0.5 to 1, of nothing", () => {
   const said = releaseSettingsSaid({

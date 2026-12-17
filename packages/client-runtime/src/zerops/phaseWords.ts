@@ -483,7 +483,7 @@ export interface SettingChange {
 /** A setting the setup changed that a release leaves as Production runs it, and why (`HqNotCarried`). */
 export interface SettingLeft extends SettingChange {
   readonly service: string;
-  readonly why: "variant" | "version" | "held-value" | "unsupported";
+  readonly why: "variant" | "version" | "held-value" | "unsupported" | "unread";
 }
 
 /**
@@ -645,6 +645,13 @@ export function notCarriedLines(left: ReadonlyArray<SettingLeft>): ReadonlyArray
           key,
           words: `A release doesn't change ${service}'s ${names(({ field }) => settingLabel(field))}.`,
         };
+      case "unread": {
+        const them = oneOrMany(new Set(entries.map(({ field }) => field)).size, "it", "them");
+        return {
+          key,
+          words: `HQ can't tell whether the setup changed ${service}'s ${names(({ field }) => settingLabel(field))}, so this release leaves ${them} as Production runs ${them}.`,
+        };
+      }
     }
   });
 }
