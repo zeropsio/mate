@@ -794,6 +794,7 @@ function Sheet() {
     nameOf: (userId) => (userId === "ada" ? "Ada" : undefined),
     asker: "Nova",
     replacesOutside: SHEET === "outside",
+    release: { tag: state.process.tag, steps: state.process.steps },
     firstRelease: firstReleaseOf({
       wanted: true,
       reviewing: "review",

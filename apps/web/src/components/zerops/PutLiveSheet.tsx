@@ -227,7 +227,7 @@ export function PutLiveSheet({
       {changes === undefined || changes.length === 0 ? null : (
         <WhatGoesOut
           count={String(changes.length)}
-          outcome={view.at === "live" ? { kind: "released", at: undefined } : { kind: "offered" }}
+          outcome={view.wentOut ? { kind: "released", at: undefined } : { kind: "offered" }}
         >
           <ReleaseChangeRows rows={changes} />
         </WhatGoesOut>
