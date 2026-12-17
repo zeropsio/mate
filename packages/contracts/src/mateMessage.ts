@@ -175,7 +175,7 @@ export const mateMessageItemOf = (message: MateMessage): MateMessageItem => {
 
 /**
  * A Mate's own name and its project's, as HQ names them. HQ names a Mate by its project's whole
- * name ("Frontend Legacy - Mavi") and leaves `projectName` empty: the Mate is then what follows
+ * name ("Notes App - Mavi") and leaves `projectName` empty: the Mate is then what follows
  * the last " - ", its project what comes before. Either is `""` where nothing names it.
  */
 export const mateMessageNamesOf = (

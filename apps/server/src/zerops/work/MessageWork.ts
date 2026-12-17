@@ -141,7 +141,7 @@ type Look = MessageMove | { readonly kind: "messages"; readonly ids: ReadonlyArr
 const toldOf = (message: MateMessage): string => {
   if (message.kind === "notice") return message.words;
   const name = mateMessageSenderName(message.from);
-  // HQ's one name ("Frontend Legacy - Mavi") is the Mate and its project (`mateMessageNamesOf`).
+  // HQ's one name ("Notes App - Mavi") is the Mate and its project (`mateMessageNamesOf`).
   const { mate, project } = mateMessageNamesOf(message.from);
   const sender =
     project === "" || mate === "" ? name : `${name} (the Mate of the project "${project}")`;

@@ -7,9 +7,9 @@
  * card); the organization's own id reads every project of it grouped by project, which only the
  * organization's Billing page shows (its daily total). Billing takes at most one id filter, `eq`
  * only (measured 2026-12-08), so a project page reads each of its Zerops projects on its own; one
- * organization-wide read grouped by service is no shortcut (KRLS 2026-12-10: 12.3 MB in 13.8 s,
- * against 0.1-0.3 s for one project's). Billing names no service reliably (its `stackName` may be
- * empty): names come from the service owner.
+ * organization-wide read grouped by service is no shortcut (a large organization, 2026-12-10:
+ * 12.3 MB in 13.8 s, against 0.1-0.3 s for one project's). Billing names no service reliably (its
+ * `stackName` may be empty): names come from the service owner.
  * Cost moves by the hour, so a new demand reads it again only once the last read is an hour old,
  * and a screen holding it reads nothing more often than that. A viewer billing refuses holds no
  * figure: unknown, never zero.

@@ -1684,7 +1684,7 @@ export function ZeropsProjectsContent({
     const busy = busyKeys.has(candidate.key);
     const live = activityOfNow(activityOf(candidate));
     const select = mateOpenerOf(candidate);
-    // On its project's page the card opens the Mate's detail (Aleš 12-10): its chat is one press
+    // On its project's page the card opens the Mate's detail: its chat is one press
     // from there and from the menu.
     const detail =
       layout === "page-card" && groupId !== undefined

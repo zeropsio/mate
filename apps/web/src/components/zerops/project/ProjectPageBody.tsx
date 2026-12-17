@@ -216,7 +216,7 @@ interface ProjectPageBodyProps<T> {
   readonly setup: ProjectPageSetup;
   /**
    * The project itself, its rename and deletion: last, or under Production and stage while it has
-   * no Mate, where deleting it is what is left to do and stands in view (Karel 12-12).
+   * no Mate, where deleting it is what is left to do and stands in view.
    */
   readonly general?: ReactNode;
 }

@@ -373,7 +373,7 @@ export const projectRepositories: Projection<ProjectKey, number> = { name: "r", 
 it("GA62: A Ratchet-grows trailer lets grow only the ledger or check it names, and only with a reason; breaks: a bare trailer or a misspelt one lets any ledger grow unexplained", () => {
   expect(
     ratchetGrowsOf([
-      "scripts/check-owner-map.ts - Karel 12-10: the old Board restored",
+      "scripts/check-owner-map.ts - the old Board restored",
       "scripts/check-guard-exceptions.ts",
       "scripts/check-guard-exceptions.ts -",
     ]),

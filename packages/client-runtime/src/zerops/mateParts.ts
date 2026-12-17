@@ -7,7 +7,8 @@
  *
  * - **Parts** come from `servicePairs` — the tier, zcp's envelope, the stem — with one override: a
  *   preview a dev pool serves is that pool's, whatever repository holder the tier names as its dev
- *   (Noola's tier pairs every stage with `noola`, which runs nothing once its parts moved to pools).
+ *   (a tier may pair every stage with one holder named after the project, which runs nothing once
+ *   its parts moved to pools).
  *   A dev with no stage yet is a part all the same; a pool with neither a workspace nor a stage is
  *   none. A holder zcp keeps for a repository (its envelope's `standIn`) runs nothing while a
  *   pool stands: it has no link and no part of its own.

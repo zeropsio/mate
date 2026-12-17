@@ -45,7 +45,7 @@ if (here !== undefined && (loadFlow !== undefined || load !== undefined)) {
       const root = createRoot(host);
       // A flow draws each state from its address, so Back and Forward redraw in place. Its rail is
       // its state switch, beside the frame: a floating chip over the frame covered what it shows
-      // (the composer's Send, Karel 12-12).
+      // (the composer's Send).
       const draw = () => {
         const state = new URLSearchParams(location.search).get("state");
         root.render(pageElement(flow, state ?? flow.defaultState));

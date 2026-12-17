@@ -201,8 +201,8 @@ interface EngineMessage extends OrchestrationMessage {
 }
 
 /**
- * A Mate and its application named as the person's menu names them: "Sage" under "Ahmad Tea". HQ
- * names a Mate by its project's whole Zerops name ("Ahmad Tea - Sage") and no application, so the
+ * A Mate and its application named as the person's menu names them: "Sage" under "Acme Tea". HQ
+ * names a Mate by its project's whole Zerops name ("Acme Tea - Sage") and no application, so the
  * rows take the menu's names wherever the navigation knows the project, and HQ's elsewhere.
  */
 type MateNamesOf = (
