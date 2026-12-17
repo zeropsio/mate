@@ -275,7 +275,8 @@ export const NEED_WORDS = {
   merge: "Merge",
   answer: "Answer",
   fix: "Fix",
-  releaseAgain: "Release again",
+  /** A failed release: its sheet's way out depends on why, so the row opens it to see why. */
+  seeWhy: WORK_PRESS_WORDS.seeWhy,
   rollBackAsked: "Roll back",
   signIn: SIGN_IN_WORDS.press,
   add: "Add",
@@ -395,7 +396,7 @@ export const PROCESS_PRESS_WORDS = {
     label: WORK_PRESS_WORDS.fix(who),
     tip: `Sends ${who} what failed.`,
   }),
-  releaseAgain: { label: NEED_WORDS.releaseAgain, tip: "Runs the same release again." },
+  releaseAgain: { label: "Release again", tip: "Runs the same release again." },
   /** A stopped release's press where the release offered now carries more: its review. */
   reviewNext: (next: string) => ({
     label: `Review ${next}`,
