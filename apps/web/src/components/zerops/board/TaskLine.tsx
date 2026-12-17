@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { draftMark, type DraftMark } from "@t3tools/client-runtime/data/projections/work";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { showsWorkNumber, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -45,6 +47,7 @@ import {
 } from "./taskLife.logic";
 
 const NO_ACTIVITY = Atom.make<ZeropsAgentActivity | undefined>(undefined);
+const NO_MARK = Atom.make<DraftMark | undefined>(undefined);
 
 /**
  * The Mate that has a task, as the reader's menu draws it: its face's state and what that says of
@@ -399,12 +402,30 @@ export function useTaskLife(
 } {
   const projectId = row?.holder?.projectId ?? null;
   const { state, mood } = useHolderMood(projectId, face);
+  // Its change's card says whether HQ withholds its Accept until its Mate is updated.
+  const orgId = useAccountOrgId();
+  const work = row?.change?.work;
+  const mark = useProjection(
+    draftMark,
+    orgId === null || work?.appId === undefined
+      ? null
+      : { orgId, appId: work.appId, number: work.number },
+    NO_MARK,
+  );
   const holder =
     row?.holder === null || row?.holder === undefined
       ? null
       : (face?.name ?? (row.holder.kind === "pool" ? row.holder.name : row.holder.mate));
   return {
-    life: taskLife({ proposal, row, holder, mood, stage, crewOn }),
+    life: taskLife({
+      proposal,
+      row,
+      holder,
+      mood,
+      stage,
+      crewOn,
+      mateUpdate: mark?.mateUpdate === true,
+    }),
     state,
     holder,
     holderWords: row === null ? null : holderWords(row.holder, face?.name ?? null),

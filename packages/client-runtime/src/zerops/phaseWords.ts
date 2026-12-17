@@ -29,6 +29,8 @@ export const showsWorkNumber = (phase: WorkStop | null): boolean => phase !== nu
 /** The one name of what blocks the person: asks, and a release they pressed that failed. */
 export const NEEDS_YOU_WORD = "Needs you";
 export const READY_TO_ACCEPT_WORD = "ready to accept";
+/** A ready Draft whose Accept HQ withholds until its Mate is updated (`needs a Mate update`). */
+export const MATE_UPDATE_WORD = "needs a Mate update";
 /** A check that did not pass, with no reason: the failure itself, nothing more to say of it. */
 export const CHECK_NOT_PASSED_WORD = "check didn’t pass";
 
@@ -207,6 +209,7 @@ export const WORK_CONVERSATION_WORDS = {
  */
 export const WORK_CARD_WORDS = {
   readyToAccept: "Ready to accept",
+  mateUpdate: "Needs a Mate update",
   readyToMerge: "Ready to merge",
   waitsOn: (name: string) => `Waits on ${name}`,
   /** A taken task waiting its turn behind the work under way. */
@@ -875,6 +878,12 @@ export const WORK_CELLS = {
     quiet(
       READY_TO_ACCEPT_WORD,
       "Look at it first. Accept and merge checks this version and merges it when it passes.",
+    ),
+  // HQ withholds its Accept until its Mate is updated: nobody accepts it before.
+  D12: ({ mate }) =>
+    quiet(
+      MATE_UPDATE_WORD,
+      `${mate} needs an update before it can put this on the Preview: update ${mate}, then accept it.`,
     ),
   D6: ({ reason }) =>
     failed(CHECK_NOT_PASSED_WORD, because("The check didn’t pass", reason) + " Main is untouched."),

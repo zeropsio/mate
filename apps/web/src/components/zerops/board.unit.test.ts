@@ -536,7 +536,7 @@ it("MN489: A task's sheet says under its stops, in words, who holds it, opening 
     issue: facts("i"),
   }).toEqual({
     mirrored: {
-      work: { number: 20 },
+      work: { number: 20, appId: "a-shop" },
       holder: { kind: "mate", words: "Sol", opens: "/mate/p-sol" },
       change: "#20",
       pullRequest: pr.url,
@@ -1268,4 +1268,26 @@ it("MN540: A checked change reads Ready to merge only to its merger: a task whos
   };
   expect(words(new Map([[shopWork.key, { kind: "merge" }]]))).toBe(WORK_CARD_WORDS.readyToMerge);
   expect(words()).toBe(WORK_PHASE_WORDS[2]);
+});
+
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |       if (mateUpdate && row.linkedStanding !== "checked") →       if (false)
+it("MN-MATEUPDATE: A task up for review whose change's Accept HQ withholds until its Mate is updated (its card's mark) says Needs a Mate update in place of Ready to accept, and its row names its change by application for that mark; breaks: the pill says Ready to accept on a Draft nobody can accept", () => {
+  const ready = task({
+    id: "r",
+    state: "review",
+    mate: sol,
+    change: { repo: "shop", number: 4 },
+    work: { ...shopWork, state: "making" },
+  });
+  const row = Object.values(
+    boardOf([ready], NOW, { appId: "shop", viewerId: "u-mara" }).lanes,
+  ).flat()[0];
+  if (row === undefined) throw new Error("no row");
+  const words = (mateUpdate: boolean) =>
+    taskLife({ proposal: null, row, holder: null, mood: null, mateUpdate }).words;
+  expect([row.change?.work, words(false), words(true)]).toEqual([
+    { number: 4, appId: "shop" },
+    WORK_CARD_WORDS.readyToAccept,
+    WORK_CARD_WORDS.mateUpdate,
+  ]);
 });

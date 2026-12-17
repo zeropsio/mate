@@ -295,6 +295,10 @@ export default defineFlow(states, {
       process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
       facts: facts({ sites: inDraft(part("web", "webpool-2-a001-3000.prg1.zerops.app")) }),
     }),
+    // Ready, but HQ withholds its Accept until its Mate is updated (`D12`): it says so, no Accept.
+    "mate-update": {
+      process: { ...ready, step: hqStep("making", "needs a Mate update"), accepts: [] },
+    },
     "stage-check": {
       // HQ checks that the described revision still builds on its stage: Accept waits for it.
       process: {

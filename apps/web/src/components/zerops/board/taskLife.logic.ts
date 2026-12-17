@@ -100,6 +100,11 @@ export interface TaskLifeInput {
    * its words then name the crew and what it waits on, or the crew it is up next behind.
    */
   readonly crewOn?: CrewOnTask | null | undefined;
+  /**
+   * HQ withholds its change's Accept until its Mate is updated (`DraftMark.mateUpdate`): up for
+   * review, it says so in place of Ready to accept, as its card does.
+   */
+  readonly mateUpdate?: boolean | undefined;
 }
 
 export interface TaskLife {
@@ -311,6 +316,7 @@ function standingOf(
   mood: TaskLifeInput["mood"],
   stage: TaskLifeInput["stage"],
   crewOn: CrewOnTask | null,
+  mateUpdate = false,
 ): Standing {
   const change = row.change?.said ?? null;
   // Merged: its change, and where it stands on Stage; a failed Stage build in the failure's ink.
@@ -388,6 +394,8 @@ function standingOf(
     }
     case "review":
       // Checked, it reads Ready to merge only to whom HQ asks to merge it; to anyone else, its stop.
+      if (mateUpdate && row.linkedStanding !== "checked")
+        return { words: WORK_CARD_WORDS.mateUpdate, tone: "neutral", fact: change, standing: true };
       return row.linkedStanding !== "checked"
         ? { words: WORK_CARD_WORDS.readyToAccept, tone: "neutral", fact: change, standing: true }
         : row.need === "merge"
@@ -555,7 +563,14 @@ export function taskLife(input: TaskLifeInput): TaskLife {
       crew: null,
     };
   }
-  const standing = standingOf(row, input.holder, input.mood, input.stage, input.crewOn ?? null);
+  const standing = standingOf(
+    row,
+    input.holder,
+    input.mood,
+    input.stage,
+    input.crewOn ?? null,
+    input.mateUpdate === true,
+  );
   const crew = row.crew;
   const line = workLine(row.work, row.reach);
   return {

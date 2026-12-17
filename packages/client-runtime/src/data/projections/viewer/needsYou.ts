@@ -310,6 +310,8 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
           change === null ? undefined : read.derived(draftMark, { orgId, appId, number: change });
         // A Draft its Mate is at work on asks nobody yet: its card holds its Accept until it stops.
         if (mark?.atWork === true) continue;
+        // A Draft whose Accept HQ withholds until its Mate is updated asks nobody to accept it.
+        if (mark?.mateUpdate === true) continue;
         const told =
           change === null ? undefined : app.changes?.find((each) => each.number === change);
         const { title: rowTitle, ...work } = workOf(appId, sourceKey, mark, told);
