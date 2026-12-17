@@ -186,6 +186,49 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/mcp/McpServers.ts | flows.delete(flow.id); → void flow.id;
+it.effect(
+  "RH-SIGNINRETRY: A press after a sign-in's landing was refused (the person cancelled at the provider) starts a new sign-in, and a client waiting on the new one waits for its landing; breaks: Continue after Cancel opens the dead page again and the card answers the old refusal at once",
+  () =>
+    Effect.gen(function* () {
+      const { mcp, targets } = yield* signingIn;
+      const first = yield* mcp.signIn({ name, threadId });
+      yield* Effect.flip(mcp.landed(landing("s1", { error: "access_denied" })));
+      const second = yield* mcp.signIn({ name, threadId });
+      if (first.kind !== "open" || second.kind !== "open") return yield* Effect.die("no page");
+      const waiter = yield* Effect.forkChild(
+        mcp.awaitSignIn({ name, flow: second.flow, threadId }),
+      );
+      for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
+      expect([second.flow !== first.flow, targets.length, waiter.pollUnsafe()]).toEqual([
+        true,
+        2,
+        undefined,
+      ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/mcp/McpServers.ts | yield* Deferred.fail(waiting.outcome, fail(operation, ended(input.name))); → yield* Effect.void;
+it.effect(
+  "RH-SIGNINREPLACED: A sign-in replaced by a new press, its session gone, tells the client waiting on it that it ended; breaks: the card waits on a sign-in that can never land until it expires",
+  () =>
+    Effect.gen(function* () {
+      const { mcp, session } = yield* signingIn;
+      const first = yield* mcp.signIn({ name, threadId });
+      if (first.kind !== "open") return yield* Effect.die("no page");
+      const waiter = yield* Effect.forkChild(mcp.awaitSignIn({ name, flow: first.flow, threadId }));
+      session.runs = false;
+      yield* mcp.signIn({ name, threadId });
+      for (let turn = 0; turn < 20; turn += 1) yield* Effect.yieldNow;
+      const heard = waiter.pollUnsafe();
+      expect(
+        heard !== undefined && Exit.isFailure(heard) ? Cause.squash(heard.cause) : heard,
+      ).toMatchObject({
+        detail: "This sign-in to figma has ended. Press Sign in to start again.",
+      });
+    }),
+);
+
 const codexLogin = ProviderInstanceId.make("codex");
 const codexConfig = "/home/.codex/config.toml";
 

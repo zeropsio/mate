@@ -634,17 +634,26 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
     });
 
   const newId = options.newId ?? Effect.die("No sign-in names here.");
-  /** Sign-ins waiting for their landing. */
+  const ended = (name: string) =>
+    `This sign-in to ${name} has ended. Press Sign in to start again.`;
+  /**
+   * The sign-ins still waiting for their landing, whose outcome is pending: one leaves it the
+   * moment it ends (landed, refused, replaced or expired), so a press only ever joins one that
+   * can still take a landing.
+   */
   const flows = new Map<string, SignInFlow>();
   /** Every sign-in started, landed or not, until it expires: what a waiter finds. */
   const startedFlows = new Map<string, SignInFlow>();
-  const liveFlows = Effect.map(Clock.currentTimeMillis, (now) => {
+  const liveFlows = Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
     for (const [id, flow] of startedFlows) if (flow.expiresAt <= now) startedFlows.delete(id);
-    for (const [id, flow] of flows) if (flow.expiresAt <= now) flows.delete(id);
+    for (const [id, flow] of flows) {
+      if (flow.expiresAt > now) continue;
+      flows.delete(id);
+      yield* Deferred.fail(flow.outcome, fail("mcp.servers.signIn", ended(flow.name)));
+    }
     return flows;
   });
-  const ended = (name: string) =>
-    `This sign-in to ${name} has ended. Press Sign in to start again.`;
 
   /** The service's own scope: a refresh after a sign-in outlives the request that started it. */
   const scope = yield* Scope.Scope;
@@ -689,7 +698,10 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
               flow: waiting.id,
             } as const;
           }
-          if (waiting !== undefined) open.delete(waiting.id);
+          if (waiting !== undefined) {
+            open.delete(waiting.id);
+            yield* Deferred.fail(waiting.outcome, fail(operation, ended(input.name)));
+          }
           return yield* startSignIn(operation, input.name, { session, instanceId });
         }),
       );
@@ -737,15 +749,27 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
       return { kind: "open", url: started.url, landing, flow: id } as const;
     });
 
-  /** One landing, once: the flow is spent whether the agent takes it or not. */
+  /**
+   * One landing, once: the sign-in ends with it whether the agent takes it or not, and a client
+   * waiting on it (`awaitSignIn`) hears how. An address from another sign-in is not this one's
+   * landing: this one waits on.
+   */
   const complete = (operation: string, flow: SignInFlow, landed: URL) =>
     Effect.gen(function* () {
       const refuse = (detail: string) => fail(operation, `${flow.name} didn't sign in: ${detail}`);
       if (flow.state !== undefined && landed.searchParams.get("state") !== flow.state) {
         return yield* refuse("that address belongs to a different sign-in.");
       }
-      if (!landed.searchParams.has("code")) return yield* refuse(`${landingRefusal(landed)}.`);
       flows.delete(flow.id);
+      yield* land(flow, landed, refuse).pipe(
+        Effect.onExit((exit) => Deferred.done(flow.outcome, exit)),
+      );
+    });
+
+  /** The landing handed to the agent, and the sign-in done once it holds the token. */
+  const land = (flow: SignInFlow, landed: URL, refuse: (detail: string) => McpServersError) =>
+    Effect.gen(function* () {
+      if (!landed.searchParams.has("code")) return yield* refuse(`${landingRefusal(landed)}.`);
       const listener = flow.start.listener;
       if (listener !== undefined) {
         if (options.relay === undefined) return yield* refuse("this Mate can't reach the agent.");
@@ -795,9 +819,7 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
         return yield* fail(operation, "This Mate isn't waiting for this sign-in any more.");
       }
       // The client that started it waits on this (`awaitSignIn`), as the page's reader does.
-      yield* complete(operation, flow, url).pipe(
-        Effect.onExit((exit) => Deferred.done(flow.outcome, exit)),
-      );
+      yield* complete(operation, flow, url);
     });
 
   const awaitSignIn: McpServers["Service"]["awaitSignIn"] = (input) =>
