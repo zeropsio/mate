@@ -2173,8 +2173,8 @@ const WAIT_ALL: ReadonlyArray<WaitingItem> | null =
             text: "Stripe or Adyen? Adyen needs a merchant account first.",
           },
           {
-            projectId: "noibit",
-            name: "Noibit",
+            projectId: "mosaic",
+            name: "Mosaic",
             tint: "olive",
             shape: "hexagon",
             face: "needs",
@@ -2219,8 +2219,8 @@ const WAIT_ALL: ReadonlyArray<WaitingItem> | null =
         ],
         tasks: [
           {
-            projectId: "noibit",
-            name: "Noibit",
+            projectId: "mosaic",
+            name: "Mosaic",
             tint: "olive",
             shape: "hexagon",
             taskId: "k-12",

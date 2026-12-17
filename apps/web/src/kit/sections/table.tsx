@@ -41,7 +41,7 @@ const SPANS = [
 
 const PEOPLE = [
   { name: "Ada Lovelace", levels: ["Full", "Full", "Read"] },
-  { name: "Karel Novák", levels: ["Read", "Full", "Full"] },
+  { name: "Pavel Novák", levels: ["Read", "Full", "Full"] },
   { name: "Eva Dvořák", levels: ["–", "Full", "Read"] },
 ];
 

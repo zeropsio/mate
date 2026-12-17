@@ -114,10 +114,13 @@ export interface PlacePageRecord {
 }
 
 export const placePageRecords = {
-  "nebius-production": {
+  "nursery-production": {
     addresses: read(
-      [address("nbsmate.xyz", "app", true), address("app-1a4b-3000.prg1.zerops.app", "app", false)],
-      [domain("nbsmate.xyz", "live")],
+      [
+        address("shop.example", "app", true),
+        address("app-1a4b-3000.prg1.zerops.app", "app", false),
+      ],
+      [domain("shop.example", "live")],
     ),
     services: services(
       service("app", "Bun 1.2", "runtime", usage(0.1, 0.21, 0.2), 1120),
@@ -146,7 +149,7 @@ export const placePageRecords = {
     services: services(service("app", "Static 1.0", "static", usage(0.01, 0.05, 0.02), 140)),
     vault: "2 values",
   },
-  "nebius-stage": {
+  "nursery-stage": {
     addresses: read([address("app-3847-3000.prg1.zerops.app", "app", false)]),
     services: services(
       service("app", "Node.js 24", "runtime", usage(0.04, 0.22, 0.1), 143),
@@ -178,9 +181,9 @@ export type PlacePageKey = keyof typeof placePageRecords;
 export const placeFooterRecords: Partial<
   Record<PlaceRowsRecord, Readonly<Record<string, PlaceFooterFacts>>>
 > = {
-  nebius: {
-    "nebius-production": { facts: ["2 services", "4 Vault values"], cents: 2170 },
-    "nebius-stage": { facts: ["2 services", "4 Vault values"], cents: 935 },
+  nursery: {
+    "nursery-production": { facts: ["2 services", "4 Vault values"], cents: 2170 },
+    "nursery-stage": { facts: ["2 services", "4 Vault values"], cents: 935 },
     dev: { facts: [], cents: 4844 },
   },
   p2team: {

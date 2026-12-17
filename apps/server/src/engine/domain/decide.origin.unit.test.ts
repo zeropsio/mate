@@ -111,7 +111,7 @@ it("ED1: An origin ask is closed without the person's answer, and the agent hear
   // zcp told the agent the person's pick would come for webdev: that ask waits for its own word.
   settle(settledOrigin(KILN, "connected", "apidev"), ["webdev"]);
   settle(settledOrigin(KILN, "withdrawn", "apidev"), ["webdev"]);
-  settle(settledOrigin("https://github.com/fxck/other", "connected", "apidev"), [
+  settle(settledOrigin("https://github.com/acme/other", "connected", "apidev"), [
     "apidev",
     "webdev",
   ]);

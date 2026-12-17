@@ -13,13 +13,13 @@ export default {
       label: "xyz Production: its release failed with no message (G1)",
     },
     {
-      id: "nebius-place-production",
+      id: "nursery-place-production",
       label:
-        "Nebius Demo Production: v0.1.5 waits to be released; releases with Roll back and earlier ones",
+        "Nursery Demo Production: v0.1.5 waits to be released; releases with Roll back and earlier ones",
     },
     {
-      id: "nebius-place-stage",
-      label: "Nebius Demo Stage: a build running, changes next, a declared service to add",
+      id: "nursery-place-stage",
+      label: "Nursery Demo Stage: a build running, changes next, a declared service to add",
     },
     {
       id: "p2red-place-production",

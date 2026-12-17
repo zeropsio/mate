@@ -1,7 +1,7 @@
 /**
- * Each record's Dev work as `devWork` answers it (`DevWorkRead`): the projects production showed on
- * 2026-12-09 (Mate s.r.o.: Kanboard, Mate Web, xyz, Nebius Demo, Noibit, ZIT; KRLS: p2-red, p2-team,
- * p2-empty), rewritten as the answer's own type. Flows import these; none computes an answer.
+ * Each record's Dev work as `devWork` answers it (`DevWorkRead`): made-up projects of two
+ * organizations (one holding Kanboard, Mate Web, xyz, Nursery Demo, Mosaic, Wiki; the other p2-red,
+ * p2-team, p2-empty), written as the answer's own type. Flows import these; none computes an answer.
  */
 import type {
   DevDraft,
@@ -123,39 +123,39 @@ const xyz: DevWorkRead = {
   ],
   together: NONE_TOGETHER,
 };
-const NEBIUS_MIRA = mate("nebius-mira", "Mira", "sand", "flower");
-const NEBIUS_INES = mate("nebius-ines", "Ines", "amber", "seal");
-const NEBIUS_RAYA = mate("nebius-raya", "Raya", "olive", "clover");
+const NURSERY_MIRA = mate("nursery-mira", "Mira", "sand", "flower");
+const NURSERY_INES = mate("nursery-ines", "Ines", "amber", "seal");
+const NURSERY_RAYA = mate("nursery-raya", "Raya", "olive", "clover");
 
-const nebius: DevWorkRead = {
+const nursery: DevWorkRead = {
   line: "3 Mates · 6 Drafts open",
   drafts: [
-    draft(NEBIUS_INES, 23, "Store each tea's caffeine level with the tea's data", {
+    draft(NURSERY_INES, 23, "Store each tea's caffeine level with the tea's data", {
       word: "Can't merge · GitHub disconnected",
       tone: "danger",
       moving: false,
     }),
-    draft(NEBIUS_INES, 21, "Show how much is left as a bar under each tea", {
+    draft(NURSERY_INES, 21, "Show how much is left as a bar under each tea", {
       word: "Can't merge · GitHub disconnected",
       tone: "danger",
       moving: false,
     }),
-    draft(NEBIUS_INES, 19, "Remember Hide sold out between visits", {
+    draft(NURSERY_INES, 19, "Remember Hide sold out between visits", {
       word: "Can't merge · GitHub disconnected",
       tone: "danger",
       moving: false,
     }),
-    draft(NEBIUS_INES, 18, "Show the price per cup next to the price per 100 g", {
+    draft(NURSERY_INES, 18, "Show the price per cup next to the price per 100 g", {
       word: "Can't merge · GitHub disconnected",
       tone: "danger",
       moving: false,
     }),
-    draft(NEBIUS_RAYA, 22, "Add a Back to top link at the end of the tea list", {
+    draft(NURSERY_RAYA, 22, "Add a Back to top link at the end of the tea list", {
       word: "Can't merge · GitHub disconnected",
       tone: "danger",
       moving: false,
     }),
-    draft(NEBIUS_RAYA, 20, "Let shoppers sort the tea list by price", {
+    draft(NURSERY_RAYA, 20, "Let shoppers sort the tea list by price", {
       word: "Can't merge · GitHub disconnected",
       tone: "danger",
       moving: false,
@@ -163,14 +163,14 @@ const nebius: DevWorkRead = {
   ],
   started: [],
   previews: [
-    preview(NEBIUS_MIRA, "main as first built", "appstage-29f-3000.ny1.zerops.app"),
+    preview(NURSERY_MIRA, "main as first built", "appstage-29f-3000.ny1.zerops.app"),
     preview(
-      NEBIUS_INES,
+      NURSERY_INES,
       "A caffeine level for every tea, carried with its data · version 1 · accepted Dec 1",
       "appstage-31a3-3000.prg1.zerops.app",
     ),
     preview(
-      NEBIUS_RAYA,
+      NURSERY_RAYA,
       "Back to top link at the end of the tea list · version 1 · accepted Dec 1",
       "appstage-2ff8-3000.prg1.zerops.app",
     ),
@@ -180,15 +180,15 @@ const nebius: DevWorkRead = {
     noAddress: true,
   },
 };
-const ZIT_THEO = mate("zit-theo", "Theo", "violet", "gem");
+const WIKI_THEO = mate("wiki-theo", "Theo", "violet", "gem");
 
-const zit: DevWorkRead = {
+const wiki: DevWorkRead = {
   line: "1 Mate · No Draft open",
   drafts: [],
   started: [],
   previews: [
-    preview(ZIT_THEO, "main as first built", "weatherstage-2ff3-3000.prg1.zerops.app", "weather"),
-    preview(ZIT_THEO, "main as first built", "zitstage-2ff3.prg1.zerops.app", "zit"),
+    preview(WIKI_THEO, "main as first built", "weatherstage-2ff3-3000.prg1.zerops.app", "weather"),
+    preview(WIKI_THEO, "main as first built", "wikistage-2ff3.prg1.zerops.app", "wiki"),
   ],
   together: NONE_TOGETHER,
 };
@@ -229,28 +229,28 @@ const p2empty: DevWorkRead = {
   previews: [],
   together: NONE_TOGETHER,
 };
-const NOIBIT_EMIL = mate("noibit-emil", "Emil", "rose", "pentagon");
-const NOIBIT_SKKL = mate("noibit-skkl", "SKKL", "slate", "hexagon");
+const MOSAIC_EMIL = mate("mosaic-emil", "Emil", "rose", "pentagon");
+const MOSAIC_LUMI = mate("mosaic-lumi", "Lumi", "slate", "hexagon");
 
-const noibit: DevWorkRead = {
+const mosaic: DevWorkRead = {
   line: "2 Mates · 3 Drafts open",
   drafts: [
     draft(
-      NOIBIT_EMIL,
+      MOSAIC_EMIL,
       11,
       "Home page for production: no tweak panel, no SCROLL in the last beat",
       { word: "Ready to try", tone: "info", moving: false },
       "webpool-3dad-4003.prg1.zerops.app",
     ),
     draft(
-      NOIBIT_EMIL,
+      MOSAIC_EMIL,
       10,
       "Scene 1: the final look",
       { word: "Ready to try", tone: "info", moving: false },
       "webpool-3dad-4002.prg1.zerops.app",
     ),
     draft(
-      NOIBIT_EMIL,
+      MOSAIC_EMIL,
       9,
       "Defensive security page: one block at a time, the bar from the start, Certified staff",
       { word: "Ready to try", tone: "info", moving: false },
@@ -258,22 +258,22 @@ const noibit: DevWorkRead = {
   ],
   started: [],
   previews: [
-    preview(NOIBIT_EMIL, "main as first built", "webstage-3dad-3000.prg1.zerops.app"),
+    preview(MOSAIC_EMIL, "main as first built", "webstage-3dad-3000.prg1.zerops.app"),
     preview(
-      NOIBIT_SKKL,
-      "Petr's answers on the scene 1 brief · version 1 · accepted Dec 4",
+      MOSAIC_LUMI,
+      "Ivan's answers on the scene 1 brief · version 1 · accepted Dec 4",
       "appstage-328a.prg1.zerops.app",
       "app",
     ),
-    preview(NOIBIT_SKKL, "version 1", "deckstage-328a-3000.prg1.zerops.app", "deck"),
+    preview(MOSAIC_LUMI, "version 1", "deckstage-328a-3000.prg1.zerops.app", "deck"),
     preview(
-      NOIBIT_SKKL,
+      MOSAIC_LUMI,
       "Previs tweaks 3: motion curves in the timeline, selected row lit · version 1 · accepted Dec 3",
       "previsstage-328a-3000.prg1.zerops.app",
       "previs",
     ),
     preview(
-      NOIBIT_SKKL,
+      MOSAIC_LUMI,
       "Home page film, round 3: lines on the blocks no longer flicker · version 1 · accepted Nov 30",
       "webstage-328a-3000.prg1.zerops.app",
       "web",
@@ -286,12 +286,12 @@ export const devWorkFixtures = {
   kanboard,
   mateweb,
   xyz,
-  nebius,
-  zit,
+  nursery,
+  wiki,
   p2red,
   p2team,
   p2empty,
-  noibit,
+  mosaic,
 } as const satisfies Readonly<Record<string, DevWorkRead>>;
 
 export type DevWorkRecord = keyof typeof devWorkFixtures;

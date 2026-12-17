@@ -14,7 +14,7 @@ import {
   projectPageFixtures,
   zeropsProject,
 } from "./project-page.fixtures";
-import { wizzardHeldOverview } from "./project-home.fixtures";
+import { kettleHeldOverview } from "./project-home.fixtures";
 import { minutesAgo } from "./time.fixtures";
 
 export type OverviewProps = ComponentProps<typeof ZeropsProjectsPage>;
@@ -205,8 +205,8 @@ export const overviewFixtures = {
   default: overview(listed),
   board: overview(boards),
   "waits-held": {
-    ...wizzardHeldOverview,
-    evidence: withEmptyBoards(wizzardHeldOverview.evidence, ["wizzard"]),
+    ...kettleHeldOverview,
+    evidence: withEmptyBoards(kettleHeldOverview.evidence, ["kettle"]),
     props: {},
   },
   "places-with-addresses": {

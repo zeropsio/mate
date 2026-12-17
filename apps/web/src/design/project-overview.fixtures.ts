@@ -35,11 +35,11 @@ const ownMates = {
       mate("Gael", "coral", "pentagon", { whose: "Automated", automated: true }),
     ],
   },
-  nebius: {
+  nursery: {
     whoseTogether: undefined,
     add: true,
     cards: [
-      mate("Mira", "violet", "gem", { whose: "Ales’s" }),
+      mate("Mira", "violet", "gem", { whose: "Alex’s" }),
       mate("Ines", "sky", "squircle", {
         whose: "Automated",
         automated: true,
@@ -52,7 +52,7 @@ const ownMates = {
       }),
     ],
   },
-  noibit: {
+  mosaic: {
     whoseTogether: undefined,
     add: true,
     cards: [
@@ -60,12 +60,12 @@ const ownMates = {
         "Emil",
         "amber",
         "clover",
-        { whose: "Petr’s", work: "3 Drafts open" },
+        { whose: "Ivan’s", work: "3 Drafts open" },
         { ...RUNNING, word: "Paused until 3:40 PM", tone: "warning" },
       ),
     ],
   },
-  zit: {
+  wiki: {
     whoseTogether: undefined,
     add: true,
     cards: [mate("Theo", "sky", "gem", { whose: "Yours", reach: OPERATE })],
@@ -83,9 +83,9 @@ export const overviewMates = {
   kanboard: ownMates.kanboard,
   mateweb: matesFixtures.mateweb,
   xyz: ownMates.xyz,
-  nebius: ownMates.nebius,
-  noibit: ownMates.noibit,
-  zit: ownMates.zit,
+  nursery: ownMates.nursery,
+  mosaic: ownMates.mosaic,
+  wiki: ownMates.wiki,
   p2red: ownMates.p2red,
   p2team: matesFixtures.p2team,
   p2empty: ownMates.p2empty,

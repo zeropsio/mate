@@ -50,7 +50,7 @@ const release = (n: number, over: Partial<FlowReleaseRow> = {}): FlowReleaseRow 
 
 /** Ten releases, v0.1.4 live: Roll back on the ones before it, the oldest behind *N earlier*. */
 const RELEASES: ReadonlyArray<FlowReleaseRow> = [
-  release(4, { standing: "live", word: "Live", rollBack: false, by: "karel" }),
+  release(4, { standing: "live", word: "Live", rollBack: false, by: "pavel" }),
   ...[3, 2, 1, 0].map((n) => release(n)),
   ...[9, 8, 7, 6, 5].map((n) => ({ ...release(n), tag: `v0.0.${String(n)}` })),
 ];
@@ -102,8 +102,8 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     ),
     history: (
       <PlaceReleaseHistory
-        groupId="nebius"
-        liveBy="Karel"
+        groupId="nursery"
+        liveBy="Pavel"
         onRollBack={() => undefined}
         pending={NOTHING}
         releases={RELEASES}

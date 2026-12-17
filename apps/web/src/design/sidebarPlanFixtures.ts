@@ -7,13 +7,12 @@ import { HqEnvironmentId, ProjectId, ZeropsUserId } from "@t3tools/contracts";
  * Every chip's every tone stands in one of them: Quillmark with a change
  * waiting for production and a stage, Tiller with neither, Fernwood whose last
  * release failed (amber), Brightfold healthy, Ferrow with only a stage,
- * Imperial Titan folded with production down (red) and Maren at work in it,
+ * Ivory Summit folded with production down (red) and Maren at work in it,
  * Corvel releasing and Lanternfield stopped on purpose (hollow); Harbourline,
  * a name too long for the heading, whose stage's last deploy failed while its
  * production is down, and Marlow, whose stages are two, one of them down.
- * Hollin holds a Mate in each state of its owner's seat. Every name but
- * Fernwood's and Imperial Titan's, and every word, is made up; the hosts are
- * `example.app`.
+ * Hollin holds a Mate in each state of its owner's seat. Every name and every
+ * word is made up; the hosts are `example.app`.
  *
  * Fixtures only: nothing here ships in the app bundle.
  */
@@ -180,7 +179,7 @@ const TILLER = group("tiller", "Tiller");
 const FERNWOOD = group("fernwood", "Fernwood");
 const BRIGHTFOLD = group("brightfold", "Brightfold");
 const FERROW = group("ferrow", "Ferrow");
-const TITAN = group("titan", "Imperial Titan");
+const IVORY = group("ivory", "Ivory Summit");
 const CORVEL = group("corvel", "Corvel");
 const LANTERNFIELD = group("lanternfield", "Lanternfield");
 const HOLLIN = group("hollin", "Hollin");
@@ -215,9 +214,9 @@ export const PLAN_CANDIDATES: ReadonlyArray<CandidateRow> = [
     hosts: ["ferrow-stage.example.app", "api.ferrow-stage.example.app"],
     deployedMinutesAgo: 4 * 24 * 60,
   }),
-  mate("titan-maren", "Maren", TITAN),
-  stop("titan-prod", "prod", TITAN, {
-    hosts: ["titan.example.app"],
+  mate("ivory-maren", "Maren", IVORY),
+  stop("ivory-prod", "prod", IVORY, {
+    hosts: ["ivory.example.app"],
     status: "CONTAINER_FAILED",
   }),
   mate("corvel-sef", "Sef", CORVEL),
@@ -255,7 +254,7 @@ export const PLAN_CANDIDATES: ReadonlyArray<CandidateRow> = [
   mate("hollin-sable", "Sable", HOLLIN, { signer: null }),
   mate("hollin-pell", "Pell", HOLLIN, { signer: null, connected: false }),
   mate("hollin-idris", "Idris", HOLLIN, { signer: null, owner: "cu-petra" }),
-  mate("hollin-tamar", "Tamar", HOLLIN, { signer: null, owner: "cu-karel" }),
+  mate("hollin-tamar", "Tamar", HOLLIN, { signer: null, owner: "cu-pavel" }),
   mate("hollin-noor", "Noor", HOLLIN, { signer: "u-gone" }),
 ];
 
@@ -390,8 +389,8 @@ export const PLAN_ACTIVITY = new Map<string, ZeropsAgentActivity>([
     }),
   ],
   [
-    "titan-maren",
-    activity("titan-maren", {
+    "ivory-maren",
+    activity("ivory-maren", {
       minutes: 3.5,
       kind: "working",
       face: "working",
@@ -409,7 +408,7 @@ const VIEWER: ZeropsMateOwner = {
   avatarUrl: null,
   isViewer: true,
 };
-const KAREL: ZeropsMateOwner = {
+const PAVEL: ZeropsMateOwner = {
   name: "Alex Novák",
   called: "Alex",
   initials: "AN",
@@ -425,21 +424,21 @@ const MILO: ZeropsMateOwner = {
 };
 
 export const PLAN_OWNERS = new Map<string, ZeropsMateOwner>([
-  ["quillmark-orla", KAREL],
+  ["quillmark-orla", PAVEL],
   ["tiller-pim", VIEWER],
   ["tiller-tamsin", VIEWER],
   ["fernwood-rue", MILO],
   ["fernwood-vesna", VIEWER],
-  ["brightfold-ilo", KAREL],
+  ["brightfold-ilo", PAVEL],
   ["brightfold-brin", VIEWER],
-  ["ferrow-odo", KAREL],
-  ["titan-maren", VIEWER],
+  ["ferrow-odo", PAVEL],
+  ["ivory-maren", VIEWER],
   ["corvel-sef", VIEWER],
-  ["lanternfield-tove", KAREL],
+  ["lanternfield-tove", PAVEL],
   ["harbourline-arlo", VIEWER],
-  ["marlow-wren", KAREL],
+  ["marlow-wren", PAVEL],
   ["hollin-idris", VIEWER],
-  ["hollin-tamar", KAREL],
+  ["hollin-tamar", PAVEL],
 ]);
 
 function row(
@@ -749,10 +748,10 @@ export const PLAN_FLOWS = new Map<string, FlowFixture>([
     }),
   ],
   [
-    "titan",
+    "ivory",
     flow({
       environments: new Map([
-        ["titan-prod", row("titan-prod", "production", `${sha("23a7c66")} v2.3.0 petra`)],
+        ["ivory-prod", row("ivory-prod", "production", `${sha("23a7c66")} v2.3.0 petra`)],
       ]),
     }),
   ],
@@ -771,7 +770,7 @@ export const PLAN_FLOWS = new Map<string, FlowFixture>([
       environments: new Map([
         [
           "lanternfield-prod",
-          row("lanternfield-prod", "production", `${sha("31c9e88")} v0.3.1 karel`),
+          row("lanternfield-prod", "production", `${sha("31c9e88")} v0.3.1 pavel`),
         ],
       ]),
     }),
@@ -795,7 +794,7 @@ export const PLAN_FLOWS = new Map<string, FlowFixture>([
       environments: new Map([
         ["marlow-stage", row("marlow-stage", "stage", sha("29d7a13"))],
         ["marlow-qa", row("marlow-qa", "stage", sha("27b5c90"))],
-        ["marlow-prod", row("marlow-prod", "production", `${sha("25a4e81")} v3.0.1 karel`)],
+        ["marlow-prod", row("marlow-prod", "production", `${sha("25a4e81")} v3.0.1 pavel`)],
       ]),
     }),
   ],
@@ -804,7 +803,7 @@ export const PLAN_FLOWS = new Map<string, FlowFixture>([
 ]);
 
 /** Folded as the plan's mock draws it. */
-export const PLAN_COLLAPSED: ReadonlyArray<string> = ["titan"];
+export const PLAN_COLLAPSED: ReadonlyArray<string> = ["ivory"];
 
 /** The Mate whose conversation is open. */
 export const PLAN_ACTIVE = "brightfold-brin";

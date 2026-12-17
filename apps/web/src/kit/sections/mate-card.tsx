@@ -25,7 +25,7 @@ export default defineKitSection({
                 face={{ tint: "coral", shape: "pentagon", state: "idle" }}
                 name="Bex"
                 state={RUNNING}
-                whose="Lukáš’s"
+                whose="Marta’s"
                 work="#86 Project page: Publishing, Previews, Mates and Access redesign"
               />
             </MateGrid>

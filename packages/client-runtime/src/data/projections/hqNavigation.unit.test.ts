@@ -715,7 +715,7 @@ it("PJ370: A Put it live that runs names its maker as the one releasing to every
           phase: "project_created",
           at: "2026-12-09T23:34:36.923Z",
           acceptedAt: "2026-12-09T23:34:36.400Z",
-          madeBy: "karel",
+          madeBy: "pavel",
           ...extra,
         },
       },
@@ -738,7 +738,7 @@ it("PJ370: A Put it live that runs names its maker as the one releasing to every
       ),
       { orgId: ORG, appId: "shop" },
     ).putLiveBy;
-  expect(of(putLive({}))).toBe("karel");
+  expect(of(putLive({}))).toBe("pavel");
   expect(of(putLive({ needs: "release_review" }))).toBeNull();
   expect(
     of(

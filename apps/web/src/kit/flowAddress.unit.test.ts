@@ -16,7 +16,7 @@ const flow: KitFlow = {
 const [coming, busy, gone] = flow.states!;
 
 // witness: apps/web/src/kit/flowAddress.ts | new URLSearchParams(search).has(THEME_PARAM) ? flowThemeOf(search) : undefined, → undefined,
-it("DH1: Every design page with more than one state offers its state switch, naming the state its address shows whatever its appearance, and a pick opens the picked state's address in the same appearance; a kit frame and a bare capture leave the switch out; breaks: a state Karel cannot click to, a pick that drops the page into the other appearance, or a Look capture that shows the switch", () => {
+it("DH1: Every design page with more than one state offers its state switch, naming the state its address shows whatever its appearance, and a pick opens the picked state's address in the same appearance; a kit frame and a bare capture leave the switch out; breaks: a state a person cannot click to, a pick that drops the page into the other appearance, or a Look capture that shows the switch", () => {
   expect(stateSwitchOf(flow.states, "")).toEqual({ states: flow.states, current: coming });
   expect(stateSwitchOf(flow.states, "?state=busy&theme=dark")?.current).toBe(busy);
   expect(stateSwitchOf(flow.states, "?panel=1&state=gone")?.current).toBe(gone);

@@ -28,15 +28,15 @@ import {
 } from "./project-page.fixtures";
 import { minutesAgo, NOW } from "./time.fixtures";
 
-const appId = "wizzard";
-const name = "Wizzard";
-const production = "wizzard-production";
-const amos = "wizzard-amos";
+const appId = "kettle";
+const name = "Kettle";
+const production = "kettle-production";
+const amos = "kettle-amos";
 const liveAt = "2026-11-25T10:00:00.000Z";
 const sha = "d1f460480b2566d9038b5aaf28bae96581f44567";
 const host = "weather.example.test";
 const roleGroups = [
-  ["OWNER", ["Ada", "Karel"]],
+  ["OWNER", ["Ada", "Pavel"]],
   [
     "ADMIN",
     [
@@ -79,7 +79,7 @@ const accessCandidate = {
   canCreateProjects: true,
   user: { id: "cyril", fullName: "Cyril Stone" },
 };
-function wizzardRoster(showAccess: boolean) {
+function kettleRoster(showAccess: boolean) {
   return projectFixtureBaseline(`zerops:${projectFixtureOrg}:members:${projectFixtureOrg}`, [
     {
       family: "organizationMembers",
@@ -574,7 +574,7 @@ function stoppedOverview(
   const prod = "harbor-production";
   const stage = "harbor-stage";
   const eu = "harbor-eu";
-  const roleNames = ["Ada", "Karel", "Jules", "Kai", "Lea", "Sam", "Tess", "Vera"];
+  const roleNames = ["Ada", "Pavel", "Jules", "Kai", "Lea", "Sam", "Tess", "Vera"];
   const granted = Array.from({ length: 24 }, (_, at) => `Developer ${at + 1}`);
   const mateWork = [
     ["Juno", "Improve checkout", "Checkout is faster.", 4],
@@ -776,7 +776,7 @@ function stoppedOverview(
 }
 
 const stageSetupFailed: HqOperation = {
-  id: "wizzard-stage-setup",
+  id: "kettle-stage-setup",
   kind: "environment",
   tier: "stage",
   phase: "project_requested",
@@ -786,10 +786,10 @@ const stageSetupFailed: HqOperation = {
 };
 
 /**
- * Wizzard, read by its owner, or — `held` — its owner where GitHub's lost connection holds
+ * Kettle, read by its owner, or — `held` — its owner where GitHub's lost connection holds
  * Amos's checked change and Amos waits for their sign-in.
  */
-function wizzard(
+function kettle(
   search: SettingsSearch,
   held = false,
   work = noOpenRelease,
@@ -844,7 +844,7 @@ function wizzard(
           userRoles: [grant],
         },
         {
-          ...zeropsProject(production, "Wizzard Production"),
+          ...zeropsProject(production, "Kettle Production"),
           userRoles: [grant],
         },
       ],
@@ -857,7 +857,7 @@ function wizzard(
       routings: [overviewAddress(production, [host])],
       stopServices: { [production]: live },
       commits: [
-        wizzardRoster(access),
+        kettleRoster(access),
         ...(access ? [accessOffers] : []),
         detail,
         ...spendEvidence({ [production]: 0.26, [amos]: 2.5 }),
@@ -910,9 +910,9 @@ function wizzard(
   );
 }
 
-/** Wizzard's held change and Amos's sign-in, on the Overview's card (`overview.fixtures`). */
-export const wizzardHeldOverview = {
-  ...wizzard({}, true),
+/** Kettle's held change and Amos's sign-in, on the Overview's card (`overview.fixtures`). */
+export const kettleHeldOverview = {
+  ...kettle({}, true),
   route: { path: "/zerops", entry: "/zerops" },
 } as const;
 
@@ -1007,9 +1007,9 @@ const SLOW = {
   release: 9000,
 };
 
-/** Wizzard with v0.2.0 ready to release, the step that heads its Overview. */
-function wizzardReleasing(search: SettingsSearch = {}): EvidenceFixture<HomeProps> {
-  return wizzard(search, false, {
+/** Kettle with v0.2.0 ready to release, the step that heads its Overview. */
+function kettleReleasing(search: SettingsSearch = {}): EvidenceFixture<HomeProps> {
+  return kettle(search, false, {
     ...noOpenRelease,
     release: {
       ...noOpenRelease.release,
@@ -1296,8 +1296,8 @@ export const projectHomeFixtures = {
   "names-mates": almanac("mates"),
   "names-first": almanac("first"),
   "names-first-many": almanac("first-many"),
-  "overview-wizzard": wizzard({}),
-  "overview-unpriced": unpricedTokens(wizzard({})),
+  "overview-kettle": kettle({}),
+  "overview-unpriced": unpricedTokens(kettle({})),
   "overview-harbor": stoppedOverview(),
   // Its Production's runtime is being deleted outside Mate: no state is said, never healthy.
   "overview-harbor-deleting": stoppedOverview({}, "DELETING"),
@@ -1305,17 +1305,17 @@ export const projectHomeFixtures = {
   "mate-harbor": stoppedOverview({ tab: "mates", mate: "harbor-finch" }),
   "mate-harbor-tools": stoppedOverview({ tab: "mates", mate: "harbor-finch", sub: "tools" }),
   // Its Stage's setup failed: the card stands under the step, with its Dismiss.
-  "overview-setup": wizzard({}, false, noOpenRelease, stageSetupFailed),
-  "places-wizzard": wizzard({ tab: "places" }),
-  "mates-wizzard": wizzard({ tab: "mates" }),
-  "access-wizzard": wizzard({ tab: "access" }),
-  "code-wizzard": wizzard({ tab: "code" }),
+  "overview-setup": kettle({}, false, noOpenRelease, stageSetupFailed),
+  "places-kettle": kettle({ tab: "places" }),
+  "mates-kettle": kettle({ tab: "mates" }),
+  "access-kettle": kettle({ tab: "access" }),
+  "code-kettle": kettle({ tab: "code" }),
 };
 
-/** Wizzard's page as each read lands: all held at once, a cold load, a slow one. */
+/** Kettle's page as each read lands: all held at once, a cold load, a slow one. */
 export const projectLoadFixtures = {
-  held: wizzardReleasing(),
-  cold: arriving(wizzardReleasing(), COLD),
-  slow: arriving(wizzardReleasing(), SLOW),
-  "access-cold": arriving(wizzardReleasing({ tab: "access" }), COLD),
+  held: kettleReleasing(),
+  cold: arriving(kettleReleasing(), COLD),
+  slow: arriving(kettleReleasing(), SLOW),
+  "access-cold": arriving(kettleReleasing({ tab: "access" }), COLD),
 };

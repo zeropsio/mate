@@ -1,7 +1,7 @@
 /**
- * Each record's places as `placeRows` answers them: the projects production showed on 2026-12-09
- * (Mate s.r.o.: Kanboard, Mate Web, xyz, Nebius Demo, Noibit, ZIT; KRLS: p2-red, p2-team, p2-empty),
- * rewritten as the answer's own type. Flows import these; none computes a row.
+ * Each record's places as `placeRows` answers them: made-up projects of two organizations (one
+ * holding Kanboard, Mate Web, xyz, Nursery Demo, Mosaic, Wiki; the other p2-red, p2-team,
+ * p2-empty), written as the answer's own type. Flows import these; none computes a row.
  */
 import type {
   PlaceRowRead,
@@ -153,9 +153,9 @@ export const placeRowsFixtures = {
       page: "xyz-stage",
     }),
   ),
-  nebius: rows(
+  nursery: rows(
     row({
-      id: "nebius-production",
+      id: "nursery-production",
       kind: "production",
       name: "Production",
       state: LIVE,
@@ -169,12 +169,12 @@ export const placeRowsFixtures = {
         more: 7,
       },
       when: "2025-10-19T16:00:00Z",
-      addresses: [site("nbsmate.xyz")],
+      addresses: [site("shop.example")],
       addressCount: 2,
-      page: "nebius-production",
+      page: "nursery-production",
     }),
     row({
-      id: "nebius-stage",
+      id: "nursery-stage",
       kind: "stage",
       name: "Stage",
       state: RUNNING,
@@ -182,12 +182,12 @@ export const placeRowsFixtures = {
       when: "2025-10-20T09:00:00Z",
       addresses: [site("app-3847-3000.prg1.zerops.app")],
       addressCount: 1,
-      page: "nebius-stage",
+      page: "nursery-stage",
     }),
   ),
-  zit: rows(
+  wiki: rows(
     row({
-      id: "zit-production",
+      id: "wiki-production",
       kind: "production",
       name: "Production",
       state: { word: "No access", tone: "neutral", moving: false },
@@ -196,11 +196,11 @@ export const placeRowsFixtures = {
         kind: "askRead",
         label: "Ask for read access",
         offered: true,
-        environmentId: "zit-production",
+        environmentId: "wiki-production",
       },
     }),
     row({
-      id: "zit-stage",
+      id: "wiki-stage",
       kind: "stage",
       name: "Stage",
       state: RUNNING,
@@ -208,7 +208,7 @@ export const placeRowsFixtures = {
       why: "Runs what is merged",
       addresses: [site("grafana-2ff2-3000.prg1.zerops.app")],
       addressCount: 3,
-      page: "zit-stage",
+      page: "wiki-stage",
     }),
   ),
   p2red: rows(
@@ -272,7 +272,7 @@ export const placeRowsFixtures = {
     }),
     NO_STAGE,
   ),
-  noibit: rows(NOT_LIVE, NO_STAGE),
+  mosaic: rows(NOT_LIVE, NO_STAGE),
 } satisfies Readonly<Record<string, PlaceRowsRead>>;
 
 export type PlaceRowsRecord = keyof typeof placeRowsFixtures;

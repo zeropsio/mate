@@ -47,7 +47,7 @@ const offers = {
 
 /** An Owner of a project with Production and one Mate; one person is given both. */
 export const owner: ProjectAccessFacts = {
-  appId: "wizzard",
+  appId: "kettle",
   availability: "known",
   editAccess: true,
   people: {

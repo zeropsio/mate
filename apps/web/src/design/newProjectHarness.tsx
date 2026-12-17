@@ -162,7 +162,7 @@ function Harness() {
               access={(onChange) => <HarnessAccess onChange={onChange} />}
               closed={
                 STATE === "closed"
-                  ? "Only the organization's owners and admins add projects. You can open every project of Mate s.r.o. you have been given."
+                  ? "Only the organization's owners and admins add projects. You can open every project of Acme s.r.o. you have been given."
                   : undefined
               }
               creating={STATE === "creating"}

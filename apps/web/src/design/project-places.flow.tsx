@@ -83,8 +83,8 @@ const fixture = (record: PlaceRowsRecord) => ({
 export default defineFlow<(typeof states.states)[number], Props>(states, {
   frame: "page",
   states: {
-    "nebius-stages-places": fixture("nebius"),
-    "nebius-places": fixture("nebius"),
+    "nursery-stages-places": fixture("nursery"),
+    "nursery-places": fixture("nursery"),
     "mateweb-places": fixture("mateweb"),
     "p2team-places": fixture("p2team"),
     "xyz-places": fixture("xyz"),

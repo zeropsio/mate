@@ -13,7 +13,7 @@ const source = {
   title: "The cart forgets its teas",
   author: "nova",
 };
-const crew = Schema.decodeUnknownSync(Principal)({ kind: "crew", startedBy: "karel" });
+const crew = Schema.decodeUnknownSync(Principal)({ kind: "crew", startedBy: "pavel" });
 const CARD = Schema.decodeUnknownSync(CrewCard)({
   kind: "task",
   taskId: "t1",

@@ -161,12 +161,12 @@ it("PJ311: A failed release puts HQ's words for it in the row's cause, in danger
 
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts | action: asked.has(id) → action: !asked.has(id)
 it("PJ312: A place the reader cannot reach says it has no access and offers Ask for read access until asked, then says it was asked; breaks: an asked place offers the ask again, or an unasked one offers nothing", () => {
-  const hidden = [{ id: "zit-production", tier: "production" as const }];
+  const hidden = [{ id: "wiki-production", tier: "production" as const }];
   const ask = rowOf(placeRowsOf(facts({ hidden })), "production");
   expect(ask?.state?.word).toBe("No access");
   expect(ask?.action).toMatchObject({ kind: "askRead", offered: true });
   const asked = rowOf(
-    placeRowsOf(facts({ hidden, asked: new Set(["zit-production"]) })),
+    placeRowsOf(facts({ hidden, asked: new Set(["wiki-production"]) })),
     "production",
   );
   expect(asked?.action).toMatchObject({ kind: "askRead", offered: false });

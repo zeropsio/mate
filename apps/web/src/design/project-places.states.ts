@@ -5,10 +5,10 @@ export default {
   area: "Projects",
   states: [
     {
-      id: "nebius-stages-places",
-      label: "Nebius Demo: Production, a Stage, then Dev with three Mates",
+      id: "nursery-stages-places",
+      label: "Nursery Demo: Production, a Stage, then Dev with three Mates",
     },
-    { id: "nebius-places", label: "Nebius Demo: Production, a Stage, then Add a Stage" },
+    { id: "nursery-places", label: "Nursery Demo: Production, a Stage, then Add a Stage" },
     {
       id: "mateweb-places",
       label: "Mate Web: Production outside Mate, no Stage, six Mates",
