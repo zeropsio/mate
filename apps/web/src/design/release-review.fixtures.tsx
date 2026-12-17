@@ -631,6 +631,8 @@ const FAILED_API = {
 const FAILED_STEPS = {
   steps: hqSteps(["failed", "next", "next", "next"], minutesAgo(1)),
   onReviewNew: noop,
+  rollout: "157",
+  zeropsProject: "project-production",
 } satisfies Partial<ReleaseProps>;
 /** Production's Run again of api's failed deploy, offered to the reader. */
 const RUN_AGAIN = {
@@ -1250,7 +1252,8 @@ const RELEASE_SHEETS = [
     },
   },
   {
-    // Zerops paused new builds: the build never started, so Run again leads and no Mate is asked.
+    // Zerops paused new builds: the build never started, so Run again leads and no Mate is asked;
+    // Copy details holds the record for support, Zerops' answer included.
     id: "release-build-paused",
     props: {
       outcome: FAILED_API,
@@ -1263,7 +1266,15 @@ const RELEASE_SHEETS = [
           deploys: [
             deployOf("api", "failed", {
               reason: "Zerops paused new builds, so this one didn't start; Run again builds it",
+              job: "1570",
+              serviceId: "service-api",
               appVersionId: "version-1570",
+              zerops: {
+                words: null,
+                status: 503,
+                error: { code: "createProcessPaused" },
+                request: { method: "PUT", path: "/app-version/version-1570/build-and-deploy" },
+              },
               at: minutesAgo(3),
               endedAt: minutesAgo(1),
             }),
@@ -1287,6 +1298,8 @@ const RELEASE_SHEETS = [
           deploys: [
             deployOf("api", "failed", {
               reason: 'Command "npm run build" failed with exit code 1',
+              job: "1570",
+              serviceId: "service-api",
               appVersionId: "version-1570",
               processId: "process-1570",
               at: minutesAgo(3),
@@ -1306,6 +1319,7 @@ const RELEASE_SHEETS = [
       press: { kind: "done" },
       over: {
         ...FAILED_STEPS,
+        rollout: "157",
         wayOut: { runAgain: RUN_AGAIN, notCreated: false, busy: false, cause: "deploy_failed" },
         logOf: API_LOG,
         progress: {
@@ -1313,6 +1327,8 @@ const RELEASE_SHEETS = [
           deploys: [
             deployOf("api", "failed", {
               reason: 'Command "npm ci" failed with exit code 1',
+              job: "1574",
+              serviceId: "service-api",
               appVersionId: "version-1574",
               processId: "process-1574",
               at: minutesAgo(2),

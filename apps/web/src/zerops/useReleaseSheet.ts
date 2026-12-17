@@ -950,6 +950,7 @@ export function useReleaseSheetData({
                     reason: job.reason,
                     processId: job.processId,
                     appVersionId: job.appVersionId,
+                    job: job.job ?? undefined,
                   },
                 ]
               : [],
@@ -969,6 +970,9 @@ export function useReleaseSheetData({
           endedAt: job.endedAt,
           processId: job.processId,
           appVersionId: job.appVersionId,
+          job: job.id,
+          ...(job.zerops === undefined ? {} : { zerops: job.zerops }),
+          serviceId: production?.services.find((each) => each.hostname === service)?.serviceId,
         })),
         ...answered
           .filter((job) => !jobs.some((streamed) => streamed.service === job.service))
@@ -980,10 +984,11 @@ export function useReleaseSheetData({
             endedAt: null,
             processId: job.processId,
             appVersionId: job.appVersionId,
+            ...(job.job === undefined ? {} : { job: job.job }),
           })),
       ],
     }),
-    [answered, follows.tag, jobs, production?.releaseCreations],
+    [answered, follows.tag, jobs, production?.releaseCreations, production?.services],
   );
 
   return {
@@ -1000,6 +1005,8 @@ export function useReleaseSheetData({
     steps: rolloutStepsOf(production?.release, follows.tag),
     // Its failed step's way out, read as production's Work page reads it (`useReleaseWayOut`).
     wayOut,
+    rollout: production?.release?.tag === follows.tag ? production.release.id : undefined,
+    zeropsProject: production?.target.kind === "zerops" ? production.target.projectId : undefined,
     started: releaseStarted({ tagged: follows.tagged, pressedAt, viewer, personOf }),
     logOf: (service: string) => {
       const job = jobs.find((entry) => entry.service === service)?.job;
@@ -1114,6 +1121,7 @@ const NO_ANSWERED: ReadonlyArray<{
   readonly reason: string | null;
   readonly processId: string | null;
   readonly appVersionId: string | null | undefined;
+  readonly job: string | undefined;
 }> = [];
 const NO_SERVICES: ReadonlyArray<never> = [];
 

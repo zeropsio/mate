@@ -93,6 +93,8 @@ import {
   releaseSheetOffers,
   stoppedPressOf,
   releaseStopReason,
+  releaseSupportDetails,
+  SUPPORT_DETAILS_WORDS,
   untoldSaid,
   valuesAdded,
   valuesHoldWords,
@@ -110,6 +112,7 @@ import {
 import { outsideCommitsWords, rollbackListNote, type RollbackSide } from "./ZeropsReview.logic";
 import type { ReleaseWayOutFacts } from "~/zerops/useReleaseWayOut";
 import { failedDeployWayOut, type WayOutPress } from "@t3tools/client-runtime/zerops/flow";
+import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import {
   ReviewSection,
   ReviewWhere,
@@ -375,6 +378,10 @@ export interface ReleaseReviewViewProps {
   readonly progress?: ReleaseProgress | undefined;
   /** What its failed step's way out is read from, as production's Work page reads it. */
   readonly wayOut?: ReleaseWayOutFacts | undefined;
+  /** Production's Zerops project, by its id, for support. */
+  readonly zeropsProject?: string | undefined;
+  /** HQ's id of its rollout in production, for support; none before production's rollout is its. */
+  readonly rollout?: string | null | undefined;
   /**
    * HQ's steps of the release in production (`ReleaseRollout.steps`), once production's rollout
    * is this release's; none before.
@@ -975,6 +982,38 @@ function AnotherVersion({ onPress }: { readonly onPress: () => void }) {
 /** What Run again says it does, on a release's failed step. */
 const RUN_AGAIN_TIP = "Builds and deploys the same commit again.";
 
+/**
+ * The quiet press on a stopped release that copies its details for support
+ * (`releaseSupportDetails`), read only when pressed; it says Copied in place for a moment, or that
+ * the copy failed.
+ */
+function CopyDetails({ details }: { readonly details: () => string }) {
+  const [failed, setFailed] = useState(false);
+  const { copyToClipboard, isCopied } = useCopyToClipboard<void>({
+    target: "release details",
+    onError: () => setFailed(true),
+  });
+  return (
+    <div className="flex">
+      <Button
+        data-release-copy-details=""
+        onClick={() => {
+          setFailed(false);
+          copyToClipboard(details(), undefined);
+        }}
+        size="sm"
+        variant="ghost-muted"
+      >
+        {isCopied
+          ? SUPPORT_DETAILS_WORDS.copied
+          : failed
+            ? SUPPORT_DETAILS_WORDS.failed
+            : SUPPORT_DETAILS_WORDS.copy}
+      </Button>
+    </div>
+  );
+}
+
 /** The step a release stopped on, as HQ says it failed, with the service and reason its job recorded. */
 interface StoppedStep {
   readonly name: RolloutStep["name"];
@@ -1442,6 +1481,24 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         )}
         {stoppedAt === undefined || runAgain?.refused == null ? null : (
           <SheetLine tone="failed" words={runAgain.refused} />
+        )}
+        {!stops || stoppedAt === undefined ? null : (
+          <CopyDetails
+            details={() =>
+              releaseSupportDetails({
+                project: props.project.name ?? undefined,
+                environment: props.environmentName,
+                zeropsProject: props.zeropsProject,
+                tag,
+                step: stoppedAt.name,
+                reason: stoppedAt.reason,
+                rollout: props.rollout,
+                service: stoppedAt.service,
+                deploys: props.progress?.deploys ?? [],
+                startedAt: props.started?.at,
+              })
+            }
+          />
         )}
         {!fieldShown || props.version === undefined ? null : (
           <ReleaseVersionField

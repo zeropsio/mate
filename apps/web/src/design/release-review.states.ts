@@ -152,7 +152,7 @@ export default {
     { id: "release-failed-words", label: "Release failed · the platform's words" },
     {
       id: "release-build-paused",
-      label: "Release · Zerops paused new builds: Run again, no Mate",
+      label: "Release · Zerops paused new builds: Run again, no Mate, and Copy details for support",
     },
     {
       id: "release-build-failed-code",
