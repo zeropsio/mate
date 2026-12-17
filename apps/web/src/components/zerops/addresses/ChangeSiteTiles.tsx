@@ -20,6 +20,7 @@ import { RealName } from "~/components/ui/real-name";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useForwardOnly } from "~/components/ui/useForwardOnly";
+import { COPY_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
@@ -315,7 +316,14 @@ export function ChangeCopies({
  * (`partStandingWords`), never a bare mark; the parts it leaves as on main, one quiet press that
  * lists them.
  */
-export function ChangeParts({ sites }: { readonly sites: ChangeSites }) {
+export function ChangeParts({
+  sites,
+  lead,
+}: {
+  readonly sites: ChangeSites;
+  /** The word before its parts where a sheet names two copies (Preview, Draft). */
+  readonly lead?: string | undefined;
+}) {
   const last = sites.changed.length - 1;
   return (
     <Text
@@ -324,7 +332,7 @@ export function ChangeParts({ sites }: { readonly sites: ChangeSites }) {
       render={<span />}
       variant="meta"
     >
-      <span>{placeLead(sites.place) ?? CHANGE_SITES_WORDS.changes}</span>
+      <span>{lead ?? placeLead(sites.place) ?? CHANGE_SITES_WORDS.changes}</span>
       {sites.changed.map((part, index) => {
         const standing = partStandingWords(part);
         return (
@@ -392,6 +400,8 @@ export function ChangeHeadMeta({
   readonly sites: ChangeSites | undefined;
 }) {
   if (by === undefined && sites === undefined) return null;
+  // Beside an accepted change's Preview its Draft's copy, each named, as its card's rows are.
+  const copies = sites?.place === "preview" && sites.draft !== undefined;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1" data-work-sheet-meta="">
       {by}
@@ -400,7 +410,24 @@ export function ChangeHeadMeta({
           ·
         </Text>
       )}
-      {sites === undefined ? null : <ChangeParts sites={sites} />}
+      {sites === undefined ? null : (
+        <ChangeParts lead={copies ? COPY_WORDS.preview : undefined} sites={sites} />
+      )}
+      {!copies || sites?.draft === undefined ? null : (
+        <>
+          <Text aria-hidden="true" render={<span />} variant="meta">
+            ·
+          </Text>
+          <ChangeParts
+            lead={COPY_WORDS.draft}
+            sites={{
+              place: "draft",
+              changed: sites.draft.changed,
+              unchanged: sites.draft.unchanged,
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

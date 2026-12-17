@@ -1199,6 +1199,8 @@ export function heldMoveStanding(move: HqChangeNext["move"] | undefined): string
  * than the accepted version.
  */
 export const COPY_WORDS = {
+  preview: "Preview",
+  draft: "Draft",
   onTodaysMain: "on today’s main",
   onMainBefore: (repo: string) => `on main as it was before ${repo} moved`,
   newerThan: (version: number) => `newer than version ${version}`,

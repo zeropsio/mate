@@ -33,6 +33,10 @@ export default {
       label: "A rule accepted this change and its preview is not running",
     },
     { id: "B-main-moved", label: "Behind main: Update Preview" },
+    {
+      id: "B-two-copies",
+      label: "Behind main for a merger, its Preview and its newer Draft asleep beside it",
+    },
     { id: "B-main-failed", label: "Checked, main's preview of a part did not build" },
     { id: "B-try-preview", label: "Checked: its preview to try, a part as on main asleep" },
     { id: "B-try-ten", label: "Checked: ten parts to try, one building, one asleep" },

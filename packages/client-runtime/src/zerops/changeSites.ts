@@ -110,10 +110,10 @@ export function changeCopyLeads(
   return {
     preview:
       draft.behind === undefined
-        ? `Preview · version ${draft.version} ${COPY_WORDS.onTodaysMain}`
-        : `Preview · version ${draft.version} ${COPY_WORDS.onMainBefore(draft.behind)}`,
+        ? `${COPY_WORDS.preview} · version ${draft.version} ${COPY_WORDS.onTodaysMain}`
+        : `${COPY_WORDS.preview} · version ${draft.version} ${COPY_WORDS.onMainBefore(draft.behind)}`,
     draft: [
-      `Draft · ${mate}’s current work`,
+      `${COPY_WORDS.draft} · ${mate}’s current work`,
       draft.ahead ? `, ${COPY_WORDS.newerThan(draft.version)}` : "",
       !draft.asleep
         ? ""
