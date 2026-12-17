@@ -372,13 +372,6 @@ export const ReleaseServicePlan = Schema.Struct({
 export type ReleaseServicePlan = typeof ReleaseServicePlan.Type;
 
 /**
- * Whether the reviewed release creates a production service or changes a running one's settings:
- * its approval then carries `planHash`.
- */
-export const releasePlanBinds = (plan: ReleaseServicePlan): boolean =>
-  plan.operations.some((operation) => operation.kind !== "deploy");
-
-/**
  * Who a Zerops production is for, as the person answered it (HQ `spec/protocol.md`, production
  * shape): `small` creates every service one copy at the smallest size, `available` keeps the
  * production tier's high availability with every runtime on at least two copies. HQ keeps the

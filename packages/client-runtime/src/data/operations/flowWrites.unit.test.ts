@@ -113,34 +113,6 @@ it.effect("OP36: A release HQ records as refused ends failed, in HQ's words", ()
   }),
 );
 
-// witness: packages/shared/src/hqRelease.ts |   plan.operations.some((operation) => operation.kind !== "deploy"); →   plan.operations.some((operation) => operation.kind === "create");
-it("OP-SETTINGSPLAN: A reviewed plan that only changes the settings of a service Production runs travels with its plan hash in the release, as a creation does; breaks: every release that carries a setting is refused for want of the plan a person reviewed", () => {
-  const planHash = "d".repeat(64);
-  const request = releaseRequestOf(
-    {
-      git: undefined,
-      gate: { allowed: true },
-      groupHead: HEAD,
-      suggestion: "v1.0.1",
-      entries: [{ service: "api", commit: SHA }],
-    },
-    "v1.0.1",
-    {
-      hash: planHash,
-      vault: { state: "known", gaps: [] },
-      operations: [
-        {
-          kind: "settings",
-          service: "cache",
-          changes: [{ field: "profileOverrides.maxmemory-policy", from: null, to: "noeviction" }],
-        },
-      ],
-      notCarried: [],
-    },
-  );
-  expect("refused" in request ? request.refused : request.planHash).toBe(planHash);
-});
-
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | { planHash: intent.planHash } → { planHash: intent.groupHead }
 it.effect(
   "OP74: The approved creation of production services travels with the reviewed plan hash in the release to HQ",
