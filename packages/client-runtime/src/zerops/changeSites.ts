@@ -19,6 +19,7 @@ import { type HqChange, type HqRun, runsMainSince } from "@t3tools/shared/hqChan
 import type { RunningLine } from "./activity/runningNow.ts";
 import type { Answers } from "./placeAddresses.ts";
 import { LINK_WORDS } from "./phaseWords.ts";
+import { copyStanding } from "./work/workStep.ts";
 import { partName } from "./recipeTier.ts";
 
 /** How a part's run stands, as its mark draws it: serving, asleep, starting up, or not built. */
@@ -71,6 +72,47 @@ export interface ChangeSites {
   readonly place: ChangePlace;
   readonly changed: ReadonlyArray<ChangePart>;
   readonly unchanged: ReadonlyArray<ChangePart>;
+  /**
+   * Beside an accepted change's Preview, its Draft's dev copy, which HQ names (`draftCopy`): its
+   * Mate's current work, `ahead` where that is newer than the accepted version; `none` where no
+   * dev copy runs now. Absent before Accept, once merged, and from an HQ that names none.
+   */
+  readonly draft?: DraftCopySites;
+}
+
+export interface DraftCopySites {
+  readonly changed: ReadonlyArray<ChangePart>;
+  readonly unchanged: ReadonlyArray<ChangePart>;
+  readonly ahead: boolean;
+  /** Its parts sleep: opening wakes the Preview, never this copy, so they open nothing. */
+  readonly asleep: boolean;
+  readonly version: number;
+  /** The repository whose main moved since the Preview was built (`main-moved`). */
+  readonly behind?: string | undefined;
+}
+
+/**
+ * What each copy of an accepted change shows, the lead before its tiles: the Preview the accepted
+ * version on today's main, what main becomes when it merges, or on main as it was where main moved
+ * since; the Draft its Mate's current work. The Browser's address menu says the same.
+ */
+export function changeCopyLeads(
+  sites: ChangeSites,
+  mate: string,
+): { readonly preview: string; readonly draft: string } | undefined {
+  const draft = sites.draft;
+  if (draft === undefined || sites.place !== "preview") return undefined;
+  return {
+    preview:
+      draft.behind === undefined
+        ? `Preview · version ${draft.version} on today’s main`
+        : `Preview · version ${draft.version} on main as it was before ${draft.behind} moved`,
+    draft: [
+      `Draft · ${mate}’s current work`,
+      draft.ahead ? `, newer than version ${draft.version}` : "",
+      draft.asleep ? `; asleep, it wakes when ${mate} works on it again` : "",
+    ].join(""),
+  };
 }
 
 export const CHANGE_SITES_WORDS = {
@@ -231,6 +273,8 @@ function runPart(
 export function changeSites(
   runs: ReadonlyArray<HqRun> | undefined,
   change: Pick<HqChange, "appId" | "mateProjectId" | "number" | "open" | "previewBuild"> & {
+    readonly draftCopy?: HqChange["draftCopy"];
+    readonly standing?: HqChange["standing"] | undefined;
     readonly acceptedVersion?: { readonly number: number } | undefined;
     readonly mergedAt?: HqChange["mergedAt"] | undefined;
     readonly repos?:
@@ -281,7 +325,58 @@ export function changeSites(
     (run.role === "caller" ? unchanged : changed).push(part);
   }
   if (changed.length + unchanged.length === 0) return undefined;
-  return { place: slot === "dev" ? "draft" : slot, changed, unchanged };
+  const draft =
+    slot === "preview" && !previewing && change.acceptedVersion !== undefined
+      ? draftCopySites(runs, change, place, awaitsAddress, change.acceptedVersion.number)
+      : undefined;
+  return {
+    place: slot === "dev" ? "draft" : slot,
+    changed,
+    unchanged,
+    ...(draft === undefined ? {} : { draft }),
+  };
+}
+
+/**
+ * An accepted change's Draft copy beside its Preview, from HQ's `draftCopy`: its dev runs, each
+ * opening while it serves. An asleep one opens nothing: opening wakes the Preview, not the Draft
+ * copy, until zcp wakes a copy by its slot.
+ */
+function draftCopySites(
+  runs: ReadonlyArray<HqRun> | undefined,
+  change: Pick<HqChange, "number"> & {
+    readonly draftCopy?: HqChange["draftCopy"];
+    readonly standing?: HqChange["standing"] | undefined;
+  },
+  place: PartPlace,
+  awaitsAddress: AwaitsAddress,
+  version: number,
+): ChangeSites["draft"] {
+  if (change.draftCopy == null) return undefined;
+  const changed: Array<ChangePart> = [];
+  const unchanged: Array<ChangePart> = [];
+  for (const run of runs ?? []) {
+    if (run.slot !== "dev" || run.change !== change.number) continue;
+    const standing = runStanding(run, false);
+    const part = runPart(
+      run,
+      standing.mark === "asleep" ? { ...standing, serves: false } : standing,
+      place,
+      awaitsAddress,
+    );
+    const row = run.role === "caller" ? unchanged : changed;
+    row.push(part);
+  }
+  if (changed.length + unchanged.length === 0) return undefined;
+  const { ahead, behind } = copyStanding(change);
+  return {
+    changed,
+    unchanged,
+    ahead,
+    asleep: change.draftCopy.state === "asleep",
+    version,
+    ...(behind === undefined ? {} : { behind }),
+  };
 }
 
 /**

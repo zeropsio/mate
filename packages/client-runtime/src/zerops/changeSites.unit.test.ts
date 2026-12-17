@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { RunningLine } from "./activity/runningNow.ts";
 import {
+  changeCopyLeads,
   changeSites,
   mainPreviewBuilds,
   mateMainSites,
@@ -542,4 +543,55 @@ it("ZV-WITHEFFECTS: Production's tiles are its doors, then each part a release t
     doors,
     undefined,
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts |       ? draftCopySites(runs, change, place, awaitsAddress, change.acceptedVersion.number) →       ? undefined
+it("ZV-TWO-COPIES: An accepted change whose Draft copy HQ names beside its Preview shows both, each saying what it shows, the Draft newer than the accepted version where HQ stands its Draft again, and an asleep Draft copy opens nothing; breaks: after Accept the Mate's current work is reachable only from the Browser's address menu", () => {
+  const preview = Schema.decodeUnknownSync(HqRun)({
+    slot: "preview",
+    repo: "app",
+    part: "web",
+    host: "webc15",
+    change: 15,
+    commit: null,
+    address: "https://webc15-a001-3000.prg1.zerops.app",
+    state: "running",
+  });
+  const open = {
+    slot: "preview" as const,
+    address: "https://webc15-a001-3000.prg1.zerops.app",
+    state: "running" as const,
+  };
+  const accepted = {
+    ...change,
+    open,
+    draftCopy: {
+      slot: "dev" as const,
+      address: "https://webpool-a001-4003.prg1.zerops.app",
+      state: "asleep" as const,
+    },
+  };
+  const ahead = {
+    ...accepted,
+    standing: {
+      draft: { kind: "ready" as const },
+      change: { kind: "main-moved" as const, repo: "app" },
+    },
+  };
+  const sites = changeSites([preview, devCopy], ahead as never, undefined, NO_ADDRESS_COMING);
+  expect(sites?.draft?.changed.map((part) => [part.name, part.mark, part.address])).toEqual([
+    ["web", "asleep", undefined],
+  ]);
+  expect(sites === undefined ? undefined : changeCopyLeads(sites, "Wren")).toEqual({
+    preview: "Preview · version 1 on main as it was before app moved",
+    draft:
+      "Draft · Wren’s current work, newer than version 1; asleep, it wakes when Wren works on it again",
+  });
+  const none = changeSites(
+    [preview, devCopy],
+    { ...accepted, draftCopy: null },
+    undefined,
+    NO_ADDRESS_COMING,
+  );
+  expect(none?.draft).toBeUndefined();
 });

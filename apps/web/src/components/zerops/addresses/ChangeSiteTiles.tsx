@@ -1,5 +1,6 @@
 import {
   CHANGE_SITES_WORDS,
+  changeCopyLeads,
   partStandingWords,
   placeLead,
   type ChangePart,
@@ -265,6 +266,43 @@ export function ChangeSiteTiles({
           </PopoverPopup>
         </Popover>
       )}
+    </div>
+  );
+}
+
+/**
+ * Where an accepted change runs, copy by copy, where HQ names its Draft's dev copy beside its
+ * Preview (`draftCopy`): each copy's row leads with what it shows (`changeCopyLeads`), the
+ * Preview first. One row of tiles, as before, wherever only one copy runs.
+ */
+export function ChangeCopies({
+  sites,
+  mate,
+  said,
+}: {
+  readonly sites: ChangeSites;
+  readonly mate: string;
+  readonly said?: boolean | undefined;
+}) {
+  const leads = changeCopyLeads(sites, mate);
+  if (leads === undefined || sites.draft === undefined)
+    return <ChangeSiteTiles said={said} sites={sites} />;
+  const lead = (words: string) => (
+    <Text className="w-full" render={<span />} variant="meta">
+      {words}
+    </Text>
+  );
+  return (
+    <div className="grid min-w-0 gap-2" data-change-copies="">
+      <ChangeSiteTiles lead={lead(leads.preview)} said={said} sites={sites} />
+      <ChangeSiteTiles
+        lead={lead(leads.draft)}
+        sites={{
+          place: "draft",
+          changed: sites.draft.changed,
+          unchanged: sites.draft.unchanged,
+        }}
+      />
     </div>
   );
 }
