@@ -1,5 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off -- Vite config runs in Node before any Effect runtime exists.
 import * as NodeChildProcess from "node:child_process";
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -261,51 +262,84 @@ function bundledDevRefreshGlobalsPlugin(): Plugin {
   };
 }
 
+/** The imports from the workspace packages the app's sources make, as they make them. */
+const WORKSPACE_IMPORT = /(?:from|import\(?)\s*["'](@t3tools\/[^"']+)["']/gu;
+const sourceFile = (name: string) => /\.tsx?$/u.test(name) && !/\.test\.tsx?$/u.test(name);
+
 /**
  * The workspace packages the app imports (`@t3tools/client-runtime/data`, ...), for the dev server to
  * bundle once. Served as source they were about 940 of a page load's 2,300 modules, one request each,
  * while the hosting balancer closes an HTTP/2 connection after 1,000 requests and fails those still
- * queued on it; and they cost a third of the dev server's CPU for a first load.
+ * queued on it; and they cost a third of the dev server's CPU for a first load. `fingerprint` is their
+ * sources' content: Vite keeps a bundle across starts while its config is the same, so the fingerprint
+ * goes into that config, and a start after an edit made while no server ran bundles them again.
  */
-function workspaceImports(directory: string): string[] {
-  const found = new Set<string>();
-  const imports = /(?:from|import\()\s*["'](@t3tools\/[^"']+)["']/gu;
-  for (const entry of NodeFS.readdirSync(directory, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile() || !/\.tsx?$/u.test(entry.name) || /\.test\.tsx?$/u.test(entry.name))
-      continue;
-    const text = NodeFS.readFileSync(NodePath.join(entry.parentPath, entry.name), "utf8");
-    for (const match of text.matchAll(imports)) found.add(match[1]!);
-  }
-  return [...found].sort();
+interface WorkspacePackages {
+  readonly specifiers: ReadonlySet<string>;
+  readonly sources: ReadonlyArray<string>;
+  readonly fingerprint: string;
+}
+
+function workspacePackages(appSources: string, packages: string): WorkspacePackages {
+  const filesUnder = (directory: string) =>
+    NodeFS.readdirSync(directory, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => NodePath.join(entry.parentPath, entry.name))
+      .sort();
+  const specifiers = new Set<string>();
+  for (const path of filesUnder(appSources).filter(sourceFile))
+    for (const match of NodeFS.readFileSync(path, "utf8").matchAll(WORKSPACE_IMPORT))
+      specifiers.add(match[1]!);
+  const sources = NodeFS.readdirSync(packages, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => NodePath.join(packages, entry.name, "src"))
+    .filter((directory) => NodeFS.existsSync(directory))
+    .flatMap(filesUnder);
+  const hash = NodeCrypto.createHash("sha256");
+  for (const path of sources) hash.update(path).update("\0").update(NodeFS.readFileSync(path));
+  return { specifiers, sources, fingerprint: hash.digest("hex").slice(0, 16) };
 }
 
 /**
- * The dev server bundles the workspace packages once (`workspaceImports`), so an edit to one has no
- * module to update: the server bundles them again and the page reloads. The app's own files keep HMR.
+ * The dev server bundles the workspace packages once (`workspacePackages`), so an edit to one has no
+ * module to update: the server bundles them again and the page reloads. So does an app file that
+ * starts importing a part of a package the bundle lacks, which as source would be a second copy of
+ * modules the bundle holds. The app's own files keep HMR.
  */
-function workspacePackagesPlugin(): Plugin {
-  const packages = NodePath.resolve(import.meta.dirname, "../../packages");
+function workspacePackagesPlugin(workspace: WorkspacePackages, packages: string): Plugin {
+  const appSources = NodePath.join(import.meta.dirname, "src") + NodePath.sep;
   return {
     name: "mate:workspace-packages",
     apply: "serve",
     configureServer(server) {
       let pending: ReturnType<typeof setTimeout> | undefined;
+      // A checkout or a formatter writes many files at once: one bundle after the last.
+      const rebundle = () => {
+        clearTimeout(pending);
+        pending = setTimeout(() => void server.restart(true), 300);
+      };
       const changed = (file: string) => {
         if (
-          !file.startsWith(packages + NodePath.sep) ||
-          !file.includes(`${NodePath.sep}src${NodePath.sep}`)
+          file.startsWith(packages + NodePath.sep) &&
+          file.includes(`${NodePath.sep}src${NodePath.sep}`)
         )
-          return;
-        clearTimeout(pending);
-        // A checkout or a formatter writes many files at once: one bundle after the last.
-        pending = setTimeout(() => void server.restart(true), 300);
+          return rebundle();
+        if (!file.startsWith(appSources) || !sourceFile(file)) return;
+        const text = NodeFS.existsSync(file) ? NodeFS.readFileSync(file, "utf8") : "";
+        for (const match of text.matchAll(WORKSPACE_IMPORT))
+          if (!workspace.specifiers.has(match[1]!)) return rebundle();
       };
       server.watcher.add(
         NodeFS.readdirSync(packages, { withFileTypes: true })
           .filter((entry) => entry.isDirectory())
           .map((entry) => NodePath.join(packages, entry.name, "src")),
       );
-      server.watcher.on("change", changed).on("add", changed).on("unlink", changed);
+      server.watcher
+        .on("change", changed)
+        .on("add", changed)
+        .on("unlink", (file) => {
+          if (file.startsWith(packages + NodePath.sep)) rebundle();
+        });
     },
   };
 }
@@ -327,14 +361,15 @@ function devCompressionPlugin(): Plugin {
 }
 
 /**
- * Restarts the dev server only when a config file's content moved. On a Mate's working copy every
+ * Restarts the dev server only when the content of a config file, or of a workspace package's source
+ * the dev server bundles (`workspacePackagesPlugin`), moved. On a Mate's working copy every
  * read through the mount moves the file's change time (the platform's SFTP server does it on
  * open), the watcher reports that as a change, and Vite restarts on a change to its config or to
  * anything the config imports. A restart in bundled dev keeps about 1 GB, so a dozen searches by
- * the agent ran the working copy out of memory. A change that left a config file's modification
- * time and size as this server last saw them never reaches Vite.
+ * the agent ran the working copy out of memory. A change that left such a file's modification
+ * time and size as this server last saw them never reaches Vite or the workspace packages' bundle.
  */
-function realConfigChangesPlugin(): Plugin {
+function realConfigChangesPlugin(bundled: ReadonlyArray<string>): Plugin {
   return {
     name: "t3code:real-config-changes",
     apply: "serve",
@@ -344,7 +379,7 @@ function realConfigChangesPlugin(): Plugin {
         return stats === undefined ? undefined : `${stats.mtimeMs}:${stats.size}`;
       };
       const seen = new Map(
-        [server.config.configFile, ...server.config.configFileDependencies]
+        [server.config.configFile, ...server.config.configFileDependencies, ...bundled]
           .filter((file) => file !== undefined)
           .map((file) => [file, stampOf(file)] as const),
       );
@@ -857,6 +892,11 @@ export default defineConfig(({ command, mode }) => {
   // 2-core container its first pass costs about 280 s of a fresh lease's 314 s to the whole app.
   const withoutCompiler = command === "serve" && process.env.MATE_DEV_REACT_COMPILER === "off";
   const compiling = compilerCache?.compiler ?? compiler;
+  const packages = NodePath.resolve(import.meta.dirname, "../../packages");
+  const workspace =
+    command === "serve" && !process.env.VITEST
+      ? workspacePackages(NodePath.join(import.meta.dirname, "src"), packages)
+      : undefined;
   return {
     base,
     assetsInclude: ["**/*.wasm"],
@@ -864,8 +904,8 @@ export default defineConfig(({ command, mode }) => {
       documentTitlePlugin(),
       preconnectPlugin(),
       devCompressionPlugin(),
-      realConfigChangesPlugin(),
-      workspacePackagesPlugin(),
+      realConfigChangesPlugin(workspace?.sources ?? []),
+      ...(workspace ? [workspacePackagesPlugin(workspace, packages)] : []),
       ...(process.env.T3CODE_WEB_ANALYZE === "1" ? [bundleCompositionPlugin()] : []),
       ...(designHarness === undefined
         ? []
@@ -904,15 +944,21 @@ export default defineConfig(({ command, mode }) => {
         "effect/Array",
         "effect/Order",
         "react-dom/client",
-        ...(command === "serve" && !process.env.VITEST
-          ? workspaceImports(NodePath.join(import.meta.dirname, "src"))
-          : []),
+        ...(workspace?.specifiers ?? []),
       ],
       rolldownOptions: {
         // The workspace packages export their TypeScript source.
         moduleTypes: { ".ts": "ts", ".tsx": "tsx" },
-        // One chunk beside the entries, where the optimizer would split hundreds.
-        output: { codeSplitting: { groups: [{ name: "shared", test: /./u }] } },
+        output: {
+          // One chunk beside the entries, where the optimizer would split hundreds. Each module in it
+          // runs when something imports it, as from a chunk of its own: the diff worker's listener
+          // stays out of the window and the window's code out of the worker.
+          codeSplitting: { groups: [{ name: "shared", test: /./u }] },
+          strictExecutionOrder: true,
+          // Vite keeps the bundle while this config is the same: a package edit made while no server
+          // ran must change it.
+          ...(workspace && { banner: `/* workspace packages ${workspace.fingerprint} */` }),
+        },
       },
     },
     define: {
