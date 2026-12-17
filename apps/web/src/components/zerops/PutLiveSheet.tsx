@@ -10,6 +10,7 @@
  * one field the answer takes.
  */
 import type {
+  ProcessPress,
   ProcessReader,
   PutLiveProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -63,6 +64,8 @@ export function PutLiveSheet({
   findings,
   onShape,
   onPress,
+  stepPresses,
+  onStepPress,
   onElsewhere,
   onProject,
   onClose,
@@ -85,6 +88,9 @@ export function PutLiveSheet({
   readonly onShape: (shape: PutLiveShapeChoice["shape"]) => void;
   /** The press on the reader's step (`view.press`). */
   readonly onPress: () => void;
+  /** Its release's failed step's way out (`failedDeployWayOut`), where it offers the reader one. */
+  readonly stepPresses?: ReadonlyArray<ProcessPress> | undefined;
+  readonly onStepPress?: ((press: ProcessPress) => void) | undefined;
   readonly onElsewhere: () => void;
   readonly onProject: () => void;
   readonly onClose: () => void;
@@ -97,7 +103,15 @@ export function PutLiveSheet({
   // a hold with no press of the reader's stays under the steps. Said once, either way.
   const holdAtPress = press?.held === true && view.hold !== undefined;
   const yours =
-    press === undefined ? null : (
+    press === undefined ? (
+      stepPresses === undefined || stepPresses.length === 0 ? null : (
+        <>
+          {stepPresses.map((each) => (
+            <StepPress key={each.act} onPress={onStepPress} press={each} />
+          ))}
+        </>
+      )
+    ) : (
       <>
         <StepPress
           onPress={press.held ? undefined : onPress}

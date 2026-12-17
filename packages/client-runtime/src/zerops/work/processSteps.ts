@@ -454,6 +454,11 @@ export interface PutLiveProcess {
   readonly cause?: string | undefined;
   /** HQ's cause of the failed job its release's steps draw (`deployCauseOf`): it names the step. */
   readonly finding?: string | undefined;
+  /**
+   * The sheet offers the reader a way out on its release's failed step (`failedDeployWayOut`),
+   * as a release's sheet does (`ReleaseProcess.failedYours`).
+   */
+  readonly failedYours?: boolean | undefined;
 }
 
 /**
@@ -1501,7 +1506,18 @@ function putLiveSteps(run: PutLiveProcess, reader: ProcessReader): ReadonlyArray
           ? step(fact.name, "done", PUT_LIVE_STEP.live, { time })
           : step(fact.name, "waiting", PUT_LIVE_STEP.liveAhead);
     const act = rolloutStepAct(fact.name, fact.state, run.finding);
-    if (fact.state === "failed") return step(fact.name, "failed", act, { cause: run.cause });
+    if (fact.state === "failed")
+      return run.failedYours === true
+        ? {
+            kind: "person",
+            key: fact.name,
+            title: act,
+            person: reader.person,
+            tone: "failed",
+            cause: run.cause,
+            presses: [],
+          }
+        : step(fact.name, "failed", act, { cause: run.cause });
     return step(
       fact.name,
       fact.state === "done" ? "done" : fact.state === "now" ? "running" : "waiting",

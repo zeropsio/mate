@@ -9,7 +9,9 @@
  *   `review`, `review-other` (another's run at its review), `waiting`, `waiting-other` (another's
  *   run waiting for their Continue), `who-can` (HQ refuses the reader: who can, no press), `no-setup` (HQ allows it, production's
  *   setup file is absent: no press, why), `outside` (it replaces a production outside Mate),
- *   `failed-placed` (a stop after production was placed: production's row carries on), `failed`, `failed-long` (a cause that wraps), `failed-who-can` (a colleague's stop, the reader refused), `retained` (a stop that left
+ *   `failed-placed` (a stop after production was placed: production's row carries on),
+ *   `release-failed` (production placed, its first release stopped at a build Zerops never
+ *   started: the way out on the step), `failed`, `failed-long` (a cause that wraps), `failed-who-can` (a colleague's stop, the reader refused), `retained` (a stop that left
  *   a project), `live`, `lacking` (HQ finds production's setup leaves out a part the project
  *   runs: its press asks the reader's Mate to fix it), `blocked` (HQ's review of the first release blocks it before
  *   anything is set up: its press asks the reader's Mate to fix it), `who` (HQ refuses the reader
@@ -30,6 +32,7 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { RELEASE_STEPS_AHEAD } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import { DEPLOY_NOT_BUILT, failedDeployWayOut } from "@t3tools/client-runtime/zerops/flow";
 import * as Schema from "effect/Schema";
 import { StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -50,6 +53,7 @@ import type { ReviewReleaseRow } from "~/components/zerops/review/ZeropsReviewSu
 import { PlaceLine } from "~/components/zerops/system";
 import { DialogPopup } from "~/components/ui/dialog";
 import { stageSheet, stageSheetNow, stageStandingOf } from "~/zerops/addStage.logic";
+import { wayOutStepPresses } from "~/zerops/releaseSheet.logic";
 import {
   firstReleaseOf,
   makerOf,
@@ -174,6 +178,19 @@ const STAGE_TIER = [
 const NOW = Date.now();
 const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
 const noop = () => {};
+/** A first release's build Zerops never started: its way out, as the sheet derives it. */
+const RELEASE_FAILED_PRESSES = wayOutStepPresses(
+  failedDeployWayOut({
+    busy: false,
+    notCreated: false,
+    keyGap: undefined,
+    cause: DEPLOY_NOT_BUILT,
+    runAgain: { heldBy: undefined },
+    fixer: true,
+    log: false,
+  }),
+  { runAgain: { running: false }, fixer: "Nova" },
+);
 
 // ---- the doors ---------------------------------------------------------------------------------
 
@@ -691,6 +708,23 @@ function sheetState(name: string): {
         },
       };
     }
+    case "release-failed":
+      // Production is placed and its first release stopped at a build Zerops never started: the
+      // step offers the way out a release's sheet offers (`failedDeployWayOut`).
+      return {
+        standing: { kind: "none" },
+        placed: true,
+        unoffered: true,
+        shape: "small",
+        process: {
+          setup: { state: "done" },
+          steps: steps(["failed"]),
+          tag: "v0.1.0",
+          cause: "Zerops never started its build. Run again builds it.",
+          finding: "deploy_not_built",
+          failedYours: true,
+        },
+      };
     case "live":
       return {
         standing: { kind: "none" },
@@ -885,6 +919,8 @@ function Sheet() {
           onPress={noop}
           onProject={noop}
           onShape={setShape}
+          onStepPress={noop}
+          stepPresses={SHEET === "release-failed" ? RELEASE_FAILED_PRESSES : undefined}
           process={process}
           project="Tea shop"
           reader={READER}

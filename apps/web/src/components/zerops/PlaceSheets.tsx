@@ -177,6 +177,11 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
           headingRef={heading}
           onClose={close}
           onElsewhere={() => setFace({ kind: "elsewhere" })}
+          stepPresses={sheet.stepPresses}
+          onStepPress={(press) => {
+            if (press.act === "ask-to-fix") close();
+            sheet.onStepPress(press);
+          }}
           onPress={() => {
             switch (view.press?.act) {
               case "put-live":
