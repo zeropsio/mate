@@ -47,6 +47,9 @@ import { SidebarRevealBridge } from "./zerops/SidebarRevealBridge";
 import { SidebarAccountMenuProvider } from "./zerops/SidebarZeropsAccount";
 import { useWholeWindowClaimed } from "./wholeWindow";
 
+/** The browser full screen over this layout (`BrowserOverAppHost.tsx`), which the root mounts beside it. */
+export { BrowserOverAppHost } from "./zerops/mateBrowser/BrowserOverAppHost";
+
 const MACOS_TRAFFIC_LIGHTS_LEFT_INSET = "var(--desktop-window-controls-inset, 90px)";
 
 // The window's width as its last resize left it. Reading `innerWidth` lays the page out first, so a

@@ -37,8 +37,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppDisplayName } from "../branding.logic";
-import { AppSidebarLayout } from "../components/AppSidebarLayout";
-import { BrowserOverAppHost } from "../components/zerops/mateBrowser/BrowserOverAppHost";
+import { AppSidebarLayout, BrowserOverAppHost } from "../components/AppSidebarLayout";
 import { Loading } from "../components/ui/loading";
 import { CommandPalette } from "../components/CommandPalette";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
