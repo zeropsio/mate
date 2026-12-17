@@ -55,14 +55,14 @@ import {
   readClaudeThreadRegistries,
   resolveClaudeThreadSetup,
 } from "../../spi/claudeThreadProfile.ts";
-import { claudeMcpControl, type ClaudeMcpQuery } from "../../spi/mcpControl.ts";
+import { claudeMcpControl, mcpSessionId, type ClaudeMcpQuery } from "../../spi/mcpControl.ts";
 import { makeClaudeTurnUsage } from "../../spi/responseUsage.ts";
 
-/** A session as the MCP tab's hook sees it: the thread it runs is its identity. */
+/** A session as the MCP tab's hook sees it: the thread it runs and its start are its identity. */
 const claudeMcpSession = (
   threadId: string,
   context: { readonly query: ClaudeMcpQuery; readonly profiled: boolean },
-) => ({ id: threadId, runtime: context.query, profiled: context.profiled });
+) => ({ id: mcpSessionId(threadId, context), runtime: context.query, profiled: context.profiled });
 import { resolveClaudeSdkExecutablePath } from "../Drivers/ClaudeExecutable.ts";
 import { makeClaudeEnvironment } from "../Drivers/ClaudeHome.ts";
 import { rememberTurnPictures } from "../../providerPictures.ts";

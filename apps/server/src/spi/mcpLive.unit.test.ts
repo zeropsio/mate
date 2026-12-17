@@ -10,6 +10,7 @@ import {
   codexMcpStartupSettled,
   loopbackRedirect,
   makeCodexMcpLogins,
+  mcpSessionId,
   openCodeMcpControl,
   signingLogin,
   type ClaudeMcpQuery,
@@ -300,5 +301,27 @@ it.effect(
         true,
         Exit.void,
       ]);
+    }),
+);
+
+// witness: apps/server/src/spi/mcpControl.ts | return `${threadId}#${String(generation)}`; → return threadId;
+it.effect(
+  "SP-SESSIONRESTART: A sign-in started through a session reads as still able to take its landing while that session runs, and no longer once the session was restarted on the same thread; breaks: a press after a restart hands out the dead page of the session before, whose landing then fails",
+  () =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make("thread-1");
+      const first = codexSession(threadId, false);
+      const firstStart = {};
+      const running = { record: firstStart, session: first.session };
+      const control = codexMcpControl({
+        get: () => ({ ...running.session, id: mcpSessionId(threadId, running.record) }),
+        all: () => [{ ...running.session, id: mcpSessionId(threadId, running.record) }],
+      });
+      const started = yield* control.signIn!(threadId, "figma", undefined);
+      if (started.kind !== "open") return yield* Effect.die("no page");
+      const whileRunning = yield* started.live;
+      running.record = {};
+      running.session = codexSession(threadId, false).session;
+      expect([whileRunning, yield* started.live]).toEqual([true, false]);
     }),
 );

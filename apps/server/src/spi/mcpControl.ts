@@ -172,13 +172,31 @@ const asMcpError = <A>(effect: Effect.Effect<A, Error>): Effect.Effect<A, Provid
  */
 export interface McpSession<R> {
   /**
-   * The session's identity in its instance (the thread it runs), the same on every read: a
-   * hook may hand out a new `runtime` object each time it is asked.
+   * The session's identity in its instance (`mcpSessionId`), the same on every read: a hook may
+   * hand out a new `runtime` object each time it is asked.
    */
   readonly id: string;
   readonly runtime: R;
   readonly profiled: boolean;
   readonly shareKey?: unknown;
+}
+
+const sessionGenerations = new WeakMap<object, number>();
+let lastSessionGeneration = 0;
+
+/**
+ * A session's `id`: the thread it runs and which start of it, `started` being the adapter's
+ * record of that start, a new one each time. A session restarted on the same thread is another
+ * session: a sign-in started through the one before can't take a landing any more.
+ */
+export function mcpSessionId(threadId: string, started: object): string {
+  let generation = sessionGenerations.get(started);
+  if (generation === undefined) {
+    lastSessionGeneration += 1;
+    generation = lastSessionGeneration;
+    sessionGenerations.set(started, generation);
+  }
+  return `${threadId}#${String(generation)}`;
 }
 
 /** One connection's key: sessions that share one have one. */

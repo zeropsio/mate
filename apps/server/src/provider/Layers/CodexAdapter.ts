@@ -67,7 +67,7 @@ import {
   codexTurnModelSelection,
   readCodexThreadPolicies,
 } from "../../spi/codexThreadProfile.ts";
-import { codexMcpControl } from "../../spi/mcpControl.ts";
+import { codexMcpControl, mcpSessionId } from "../../spi/mcpControl.ts";
 import { makeCodexTurnUsage } from "../../spi/responseUsage.ts";
 import {
   CodexResumeCursorSchema,
@@ -2389,13 +2389,17 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         const session = sessions.get(threadId);
         return session === undefined || session.stopped
           ? undefined
-          : { id: threadId, runtime: session.runtime, profiled: session.profiled };
+          : {
+              id: mcpSessionId(threadId, session),
+              runtime: session.runtime,
+              profiled: session.profiled,
+            };
       },
       all: () =>
         [...sessions.entries()]
           .filter(([, session]) => !session.stopped)
           .map(([threadId, session]) => ({
-            id: threadId,
+            id: mcpSessionId(threadId, session),
             runtime: session.runtime,
             profiled: session.profiled,
           })),

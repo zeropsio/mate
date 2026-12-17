@@ -86,7 +86,7 @@ import {
   toOpenCodeQuestionAnswers,
   type OpenCodeServerConnection,
 } from "../opencodeRuntime.ts";
-import { openCodeMcpControl, type OpenCodeMcpClient } from "../../spi/mcpControl.ts";
+import { mcpSessionId, openCodeMcpControl, type OpenCodeMcpClient } from "../../spi/mcpControl.ts";
 import * as Option from "effect/Option";
 
 const PROVIDER = ProviderDriverKind.make("opencode");
@@ -3262,7 +3262,7 @@ export function makeOpenCodeAdapter(
      * client is made anew on each read, so the thread it runs is its identity.
      */
     const openCodeMcpSession = (threadId: string, context: OpenCodeSessionContext) => ({
-      id: threadId,
+      id: mcpSessionId(threadId, context),
       runtime: openCodeMcpClient(context.client),
       profiled: context.threadSetup !== undefined,
       shareKey: context.server,
