@@ -260,7 +260,7 @@ it("ZV-MERGE-MISSED: A Merge the reader pressed that HQ refused for the version 
   expect(missedMergeOf(refused(acceptedVersion.number + 1), side, presser)).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const failed = required !== undefined && required.failed.length > 0; → const failed = required === undefined ? pullRequestChecks(change) === "failing" : required.failed.length > 0;
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const failed = required !== undefined && required.failed.length > 0; → const failed = required === undefined || required.failed.length > 0;
 it("ZV-REQUIRED-CHECKS: A change's line says a check failed only for a required check HQ names as failed, and calls a failed check on a mergeable change optional; breaks: an optional check's failure reads as the change's checks failed", () => {
   const github = { number: 25, url: "https://github.example/postcards/web/pull/25" };
   const failingPr = { ...github, state: "open", checks: "failing" } as const;
