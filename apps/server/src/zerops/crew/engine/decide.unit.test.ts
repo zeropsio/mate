@@ -4218,7 +4218,7 @@ const MATE_COPIES = {
   ],
 } as const;
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | followMateCopy(b, run.id, { ...draft, head }, → followMateCopy(b, run.id, draft,
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | followMateCopy(b, run.id, { ...draft, head }); → followMateCopy(b, run.id, draft);
 it("CD144: Each head the crew hands its run's Draft as the run goes is brought to the Mate's own copies of the Draft too, and a copy left behind says so on its row; breaks: the Draft's address serves code hours older than the Draft, and nobody can tell", () => {
   const w = landingHandedBack();
   const landed = "c".repeat(40);
@@ -4250,35 +4250,6 @@ it("CD145: The Mate's copy of a Draft follows a head the crew handed there only 
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | const copies = answer.copies.filter(copyAtHead).map((follow) => follow.alias); → const copies = answer.copies.map((follow) => follow.alias);
-it("CD146: Once the Mate's copy stands at the head a landing brought the Draft as the run goes, the crew's lead is asked to describe the Draft on that copy, never on one left behind; breaks: the Draft goes undescribed through hours of landings, or the lead describes it from older code", () => {
-  const w = new CrewWorld();
-  w.apply(home(lead(), poolWriter("backend"), poolWriter("frontend", "apppool-2")));
-  w.tell({
-    _tag: "Press",
-    press: { _tag: "start", ...OPTIONS, draft: { number: 3 } },
-    door: { refusal: null },
-    changes: [DRAFT],
-  });
-  w.settle("crew.tree.start", "backend", { kind: "already-there" });
-  w.settle("crew.tree.start", "frontend", { kind: "already-there" });
-  // The run begins with nothing planned: its lead's turn plans while the person adds a piece.
-  w.run("lead");
-  newTask(w, "backend", "Endpoint");
-  w.end("lead");
-  w.start("backend");
-  finish(w, "backend");
-  landIt(w, 1);
-  w.settle("crew.tree.handBack", "backend", { kind: "pushed" });
-  expect(w.turns("lead")).toEqual(["message"]);
-  w.settle("crew.draft.copy", undefined, MATE_COPIES);
-  const card = w.delivered.findLast(({ handle }) => handle === "lead")?.command;
-  expect([
-    w.state.run?.draft?.copies,
-    w.turns("lead"),
-    card?._tag === "Send" ? card.card?.links : undefined,
-  ]).toEqual([["apppool-9"], ["message", "describe"], [{ kind: "host", host: "apppool-9" }]]);
-});
 const deliveryView = {
   crews: [],
   nowMs: 0,

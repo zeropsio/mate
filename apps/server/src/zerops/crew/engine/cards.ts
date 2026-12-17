@@ -345,43 +345,6 @@ export const goalCard = (goal: string): SentCard => ({
   },
 });
 
-/**
- * The lead's turn to rewrite its run's Draft's working note: work reached the Draft, and the Mate's
- * copy of the Draft, its address, stands at that head, so the note is written from the code as it
- * is. A note hands nothing over: the Mate hands the Draft over once the run's work is complete.
- * The lead has no browser: it names the pages and zcp's describe-change pictures them there.
- */
-export const describeCard = (
-  draft: { readonly title: string; readonly head: string; readonly copy: string },
-  landed: ReadonlyArray<string>,
-): SentCard => {
-  const why =
-    `${landed.length === 0 ? "New work" : landed.map((title) => `“${title}”`).join(", ")} ` +
-    `reached ${draft.title}, now at ${short(draft.head)}; the Mate's copy on ${draft.copy} stands there.`;
-  return {
-    text: lines(`${draft.title} · update its working note`, [
-      why,
-      "Rewrite the Draft's working note for the person: what the Draft is now, what landed and " +
-        `what is still open. Call zerops_workflow action="describe-change" service="${draft.copy}" ` +
-        `expectedHead="${draft.head}" with that note and without handover, since the Mate hands ` +
-        "the Draft over once the run's work is complete, and name the pages that show the " +
-        'landed work in shoot=[{"path":"/…","caption":"what it shows"}]: zcp pictures them where ' +
-        "the Draft runs and adds them to the description. A refusal names a page that did not " +
-        "answer, or, when nothing serves the Draft, the pictures it already shows, which you may " +
-        "show again as ![what it shows](shot-N).",
-    ]),
-    card: {
-      kind: "describe",
-      taskId: null,
-      number: null,
-      title: draft.title,
-      why,
-      doneWhen: null,
-      links: [{ kind: "host", host: draft.copy }],
-    },
-  };
-};
-
 const noticeCard = (
   kind: CrewCard["kind"],
   title: string,

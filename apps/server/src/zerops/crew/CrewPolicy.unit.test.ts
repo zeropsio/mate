@@ -478,37 +478,13 @@ it("CM62: A reader's browser opens only the own app of the writer whose task it 
   ]).toEqual(["allow", "deny", "deny", "deny", "deny"]);
 });
 
-// witness: apps/server/src/zerops/crew/CrewPolicy.ts | copies.includes(args.service) → copies.length > 0
-it("CM72: The lead describes its run's Draft only on a copy of it the crew brought to the Draft's newest head, named by that copy alone; a describe on another copy or by a branch, one before any copy stands there, and a describe by any other crewmate are refused; breaks: the lead writes a description onto another change, or from code the Draft no longer holds", () => {
-  const describing: LiveGateContext = {
-    ...lead,
-    member: { ...lead.member, describes: ["apppool-9"] },
-  };
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | return args.action === "status" → return args.action === "status" || args.action === "describe-change"
+it("CM-LEADNODESCRIBE: No crewmate, the lead included, describes the run's Draft, with handover or as a working note: the Mate alone writes its note and hands it over once the run has finished; breaks: each landing rewrites the Draft's note as the run goes, or a partly built Draft is handed over and HQ builds a Preview of it", () => {
   const describe = (ctx: LiveGateContext, args: Record<string, unknown>) =>
     decision(ctx, "mcp__zerops__zerops_workflow", { action: "describe-change", ...args }).kind;
   expect([
-    describe(describing, { service: "apppool-9", description: "The Draft now…" }),
-    describe(describing, { service: "webpool-9", description: "The Draft now…" }),
-    describe(describing, { service: "apppool-9", branch: "main", description: "…" }),
-    describe(describing, { branch: "first-page", description: "…" }),
-    describe(lead, { service: "apppool-9", description: "…" }),
-    describe(reader, { service: "apppool-9", description: "…" }),
+    describe(lead, { service: "apppool-9", description: "The Draft now…" }),
+    describe(lead, { service: "apppool-9", description: "…", handover: true }),
     describe(writer, { service: "apppool-9", description: "…" }),
-  ]).toEqual(["allow", "deny", "deny", "deny", "deny", "deny", "deny"]);
-});
-
-// witness: apps/server/src/zerops/crew/CrewPolicy.ts |   if (args.handover !== undefined) { →   if (false) {
-it("CM-LEADNOTE: The lead's describe of its run's Draft is a working note: one that passes handover is refused, so only the Mate hands the Draft over once the run's work is complete; breaks: a landing as the run goes hands a partly built Draft to the person's automatic policy", () => {
-  const describing: LiveGateContext = {
-    ...lead,
-    member: { ...lead.member, describes: ["apppool-9"] },
-  };
-  const describe = (handover?: boolean) =>
-    decision(describing, "mcp__zerops__zerops_workflow", {
-      action: "describe-change",
-      service: "apppool-9",
-      description: "…",
-      ...(handover === undefined ? {} : { handover }),
-    }).kind;
-  expect([describe(), describe(true)]).toEqual(["allow", "deny"]);
+  ]).toEqual(["deny", "deny", "deny"]);
 });

@@ -97,11 +97,6 @@ export interface CrewGateMember {
   readonly reviewsApp?: string;
   /** A reader's: the copy of the writer whose task it reviews, where that work not landed yet is. */
   readonly reviewsCopy?: string;
-  /**
-   * The lead's, in a run in a Draft: the Mate's copies of the Draft (lease aliases) the crew brought
-   * to its head, the one place the lead describes it.
-   */
-  readonly describes?: ReadonlyArray<string>;
   readonly env: Readonly<Record<string, string>>;
 }
 
@@ -897,34 +892,6 @@ const onReviewedApp = (ctx: LiveGateContext, url: unknown): boolean => {
   }
 };
 
-/**
- * The lead describes its run's Draft only on a copy of it the crew brought to its newest head, by
- * that copy alone: a branch would name a change another way. Its other arguments go as written,
- * `shoot` among them: zcp pictures the pages it names there, since the lead has no browser. Its
- * note hands nothing over: the Mate hands the Draft over once the run's work is complete.
- */
-const decideDescribe = (
-  copies: ReadonlyArray<string>,
-  args: Record<string, unknown>,
-): GateDecision => {
-  const [copy] = copies;
-  if (copy === undefined) {
-    return deny(
-      "The Draft is described once a card says its newest code reached the Mate's copy of it.",
-    );
-  }
-  if (args.handover !== undefined) {
-    return deny(
-      "Keep the Draft's working note without handover: the Mate hands the Draft over once the run's work is complete.",
-    );
-  }
-  return args.branch === undefined &&
-    typeof args.service === "string" &&
-    copies.includes(args.service)
-    ? allow
-    : deny(`Describe the Draft on the Mate's copy of it, by service="${copy}" alone.`);
-};
-
 const decideZerops = (ctx: LiveGateContext, tool: string, input: unknown): GateDecision => {
   if (ZEROPS_READ_ONLY.has(tool)) return allow;
   const args = isRecord(input) ? input : {};
@@ -945,9 +912,6 @@ const decideZerops = (ctx: LiveGateContext, tool: string, input: unknown): GateD
       }
       return ownHost ? deny(ownContainerWay(ctx)) : notShowingOnDev(ctx, "The browser");
     case "zerops_workflow":
-      if (args.action === "describe-change" && ctx.member.kind === "lead") {
-        return decideDescribe(ctx.member.describes ?? [], args);
-      }
       return args.action === "status"
         ? allow
         : deny(
