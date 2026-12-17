@@ -11,7 +11,7 @@
       "value.open names each place whose code or reason is not a constant (a formatted message, a stored row, a box's message, a person's id): its words are made at run time; a code whose every reason is made so is listed with none.",
       "internal/door's test of this file fails when the code refuses with a pair or an open place the file does not hold, or the file holds one the code no longer makes."
     ],
-    "recordedAt": "2026-12-17T07:50:26Z"
+    "recordedAt": "2026-12-17T13:56:05Z"
   },
   "value": {
     "refusals": {
@@ -70,7 +70,6 @@
         "ask_not_needed",
         "author_not_in_app",
         "automatic_merge_not_waiting",
-        "automatic_steps_off",
         "base_dropped",
         "base_first",
         "base_moved",
@@ -339,7 +338,6 @@
         "app_not_seen",
         "author_not_in_app",
         "automated",
-        "automatic_steps_off",
         "base_dropped",
         "base_first",
         "base_not_accepted",

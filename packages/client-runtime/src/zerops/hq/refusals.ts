@@ -453,7 +453,6 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   github_checks_required: "GitHub's required checks have not passed.",
   github_check_failed: "GitHub's checks failed.",
   github_review_required: "GitHub needs an approving review.",
-  automatic_steps_off: "Automatic steps are turned off.",
   recipe_validation_invalid: "The recipe did not pass its validation.",
   recipe_validation_unavailable: "The recipe could not be validated right now. Try again.",
   too_large: "It is too large for HQ to take.",

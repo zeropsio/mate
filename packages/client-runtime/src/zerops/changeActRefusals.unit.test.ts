@@ -234,11 +234,6 @@ it("ZV-ACT-GITHUBUNREACHABLE: A change press HQ refuses with conflict (github_un
   );
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | automatic_steps_off: "Automatic steps are turned off.", → automatic_steps_off_unsaid: "Automatic steps are turned off.",
-it("ZV-ACT-AUTOMATICSTEPSOFF: A change press HQ refuses with conflict (automatic_steps_off) is said in its words; breaks: the card says HQ refused the request with HQ's bare code automatic_steps_off", () => {
-  expect(said("conflict", "automatic_steps_off")).toBe("Automatic steps are turned off.");
-});
-
 // witness: packages/client-runtime/src/zerops/hq/refusals.ts | base_first: "Its base has to merge first.", → base_first_unsaid: "Its base has to merge first.",
 it("ZV-ACT-BASEFIRST: A change press HQ refuses with conflict (base_first) is said in its words; breaks: the card says HQ refused the request with HQ's bare code base_first", () => {
   expect(said("conflict", "base_first")).toBe("Its base has to merge first.");
