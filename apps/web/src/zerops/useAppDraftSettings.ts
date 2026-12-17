@@ -5,6 +5,7 @@ import type {
   HqDropDeletesBranch,
   HqNewWorkStart,
   HqNewWorkStartValue,
+  HqPreviewsFollowMain,
 } from "@t3tools/shared/hqModes";
 import { useRef, useState } from "react";
 
@@ -13,7 +14,7 @@ import { useAccountOperationsOptional } from "./accountOperations";
 import { useSecondsNowMs } from "./useNowMs";
 import { failureWords } from "@t3tools/shared/failureWords";
 
-type Setting = "new-work-start" | "drop-branch";
+type Setting = "new-work-start" | "drop-branch" | "previews";
 type Answer<Value> = { readonly over: Value | undefined; readonly now: Value };
 
 /** A setting saved on choice, said while HQ answers it (§9 Answered). */
@@ -28,6 +29,7 @@ export interface AppDraftSettingControls {
   readonly refusal?: { readonly setting: Setting; readonly words: string } | undefined;
   readonly setNewWorkStart: (value: HqNewWorkStartValue) => void;
   readonly setDropDeletesBranch: (value: boolean) => void;
+  readonly setPreviewsFollowMain: (value: boolean) => void;
 }
 
 /** Each write's answer is visible until HQ sends the next value of that setting. */
@@ -35,6 +37,7 @@ export function useAppDraftSettings(
   appId: string,
   heldStart: HqNewWorkStart | undefined,
   heldDrop: HqDropDeletesBranch | undefined,
+  heldPreviews?: HqPreviewsFollowMain | undefined,
 ) {
   const orgId = useAtomValue(shownHqNavigationAtom, (read) => read.orgId);
   const operations = useAccountOperationsOptional();
@@ -49,9 +52,12 @@ export function useAppDraftSettings(
   if (start !== null && start.over !== heldStart) setStart(null);
   const [drop, setDrop] = useState<Answer<HqDropDeletesBranch> | null>(null);
   if (drop !== null && drop.over !== heldDrop) setDrop(null);
+  const [previews, setPreviews] = useState<Answer<HqPreviewsFollowMain> | null>(null);
+  if (previews !== null && previews.over !== heldPreviews) setPreviews(null);
   const rows = draftSettingRows(
     start !== null && start.over === heldStart ? start.now : heldStart,
     drop !== null && drop.over === heldDrop ? drop.now : heldDrop,
+    previews !== null && previews.over === heldPreviews ? previews.now : heldPreviews,
   );
   const blocked = saving !== null || operations === null || orgId === null;
   const savingView =
@@ -118,6 +124,20 @@ export function useAppDraftSettings(
           },
         );
         setDrop({ over: heldDrop, now: dropDeletesBranch });
+      });
+    },
+    setPreviewsFollowMain: (value) => {
+      if (orgId === null || operations === null) return;
+      void save("previews", async () => {
+        const { previewsFollowMain } = await operations.run(
+          { kind: "set-previews-follow-main", orgId, appId, value },
+          {
+            orgId,
+            unobserved:
+              "HQ did not confirm whether Previews follow main. Check it when HQ returns.",
+          },
+        );
+        setPreviews({ over: heldPreviews, now: previewsFollowMain });
       });
     },
   };

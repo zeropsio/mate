@@ -94,13 +94,13 @@ interface MergingState {
   readonly modes?: HqApplicationModes;
   /** A draft setting HQ is answering, as its line says it. */
   readonly modeWorking?: {
-    readonly setting: "new-work-start" | "drop-branch";
+    readonly setting: "new-work-start" | "drop-branch" | "previews";
     readonly word: string;
     readonly cue: boolean;
   };
   /** A draft setting HQ refused, its words under it. */
   readonly modeRefusal?: {
-    readonly setting: "new-work-start" | "drop-branch";
+    readonly setting: "new-work-start" | "drop-branch" | "previews";
     readonly words: string;
   };
 }
@@ -177,10 +177,16 @@ const MERGING_STATES = {
 
 const MODE_STATES = {
   "G-base": {
-    title: "Where new work starts, and what Drop does to the branch",
+    title: "Previews behind main, where new work starts, and what Drop does to the branch",
     current: null,
     editable: true,
     modes: draftSettingLiterals.all,
+  },
+  "G-previews-follow": {
+    title: "Previews kept on today’s main",
+    current: null,
+    editable: true,
+    modes: draftSettingLiterals.following,
   },
   "G-saving": {
     title: "A draft setting saving, past a second",
@@ -222,7 +228,11 @@ function Section({ children }: { readonly children: ReactNode }) {
 /** The section's body in one state; where it can be edited, the draft is live. */
 function MergingBody({ state }: { readonly state: MergingState }) {
   const [draft, setDraft] = useState(state.draft ?? mergingDraft(state.current));
-  const settings = draftSettingRows(state.modes?.newWorkStart, state.modes?.dropDeletesBranch);
+  const settings = draftSettingRows(
+    state.modes?.newWorkStart,
+    state.modes?.dropDeletesBranch,
+    state.modes?.previewsFollowMain,
+  );
   const choices: MergingPeopleView =
     state.reading === true
       ? { kind: "reading" }
@@ -252,6 +262,7 @@ function MergingBody({ state }: { readonly state: MergingState }) {
             refusal: state.modeRefusal,
             setNewWorkStart: nothing,
             setDropDeletesBranch: nothing,
+            setPreviewsFollowMain: nothing,
           },
         }}
       />
@@ -273,7 +284,11 @@ function MergingRow({
         people: state.current,
         editable: state.editable,
         drafts: {
-          rows: draftSettingRows(state.modes?.newWorkStart, state.modes?.dropDeletesBranch),
+          rows: draftSettingRows(
+            state.modes?.newWorkStart,
+            state.modes?.dropDeletesBranch,
+            state.modes?.previewsFollowMain,
+          ),
         },
       }}
       onManage={onManage}

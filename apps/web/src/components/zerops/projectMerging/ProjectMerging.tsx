@@ -96,6 +96,11 @@ export function ProjectMergingRow({
         ) : (
           <span className="text-body text-foreground">{mergingLine(people)}</span>
         )}
+        {drafts.rows?.previews?.follows === true ? (
+          <Text data-zerops-merging-previews-follow="" render={<span />} variant="remark">
+            Previews follow main
+          </Text>
+        ) : null}
         {stillOpen ? (
           <span className="text-line text-warning-foreground" data-zerops-merging-open-main="">
             {OPEN_MAIN_LINE}
