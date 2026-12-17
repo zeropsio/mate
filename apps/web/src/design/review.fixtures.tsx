@@ -9,7 +9,6 @@ import {
   type ChangeSheetKit,
 } from "@t3tools/client-runtime/data/projections/work/__fixtures__/changeSheet";
 
-import { InlineButton } from "~/components/ui/button";
 import { WORK_SHEET_CARD } from "~/components/zerops/review/WorkSheet";
 import {
   ChangeReviewView,
@@ -50,7 +49,6 @@ export function KitChangeSheet({
   openFold,
   fixesMain,
   asksMate,
-  modeHint,
   diffs,
   onClose,
   builtMs,
@@ -64,7 +62,6 @@ export function KitChangeSheet({
       confirmsDrop={confirmsDrop}
       detail={detail}
       diffs={diffs === undefined ? undefined : { diffOf: (path) => diffs.get(path) ?? NO_DIFF }}
-      modeHintLink={modeHint ? <InlineButton onClick={noop}>Choose how</InlineButton> : undefined}
       now={NOW}
       onAskMate={asksMate ? () => undefined : undefined}
       onClose={onClose}

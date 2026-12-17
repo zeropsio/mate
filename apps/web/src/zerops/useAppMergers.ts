@@ -5,7 +5,6 @@
  * limits it.
  */
 import {
-  hqNavigationAnswered,
   shownMergers,
   type MergersPeople,
   initialStream,
@@ -13,7 +12,6 @@ import {
   sameMergers,
   type MembersRead,
 } from "@t3tools/client-runtime/data";
-import { draftRule } from "@t3tools/client-runtime/zerops/draftModes";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { Atom } from "effect/reactivity";
 import { useState } from "react";
@@ -21,7 +19,7 @@ import { useState } from "react";
 import { useAccountOrgId, useDetailDemand, useProjection } from "./accountData";
 import { useAccountOperationsOptional } from "./accountOperations";
 import { useZeropsSessionOptional } from "./sessionContext";
-import { useAppDraftModes } from "./useAppDraftModes";
+import { useAppDraftSettings } from "./useAppDraftSettings";
 import { useHqNavigation } from "./useHqOffers";
 import { failureWords } from "@t3tools/shared/failureWords";
 
@@ -39,13 +37,8 @@ export interface AppMergers {
   readonly press: MergingPress;
   /** Sets who merges; `onSaved` once HQ answered. Absent outside an account. */
   readonly save: ((people: MergersPeople, onSaved: () => void) => void) | undefined;
-  /**
-   * The draft controls on the same section, and how every Mate's drafts start (`draftRule`). Their
-   * write state lasts across closing it.
-   */
-  readonly modes: ReturnType<typeof useAppDraftModes> & {
-    readonly rule: ReturnType<typeof draftRule>;
-  };
+  /** The draft settings on the same section; their write state lasts across closing it. */
+  readonly drafts: ReturnType<typeof useAppDraftSettings>;
 }
 
 const IDLE: MergingPress = { kind: "idle" };
@@ -53,13 +46,7 @@ const IDLE: MergingPress = { kind: "idle" };
 export function useAppMergers(appId: string): AppMergers {
   const navigation = useHqNavigation();
   const app = navigation?.structure?.apps.find((candidate) => candidate.id === appId);
-  const modes = useAppDraftModes(
-    appId,
-    app?.draftMode,
-    app?.automaticSteps,
-    app?.newWorkStart,
-    app?.dropDeletesBranch,
-  );
+  const drafts = useAppDraftSettings(appId, app?.newWorkStart, app?.dropDeletesBranch);
   const offer = hqOffer(app?.can, "structure");
   const operations = useAccountOperationsOptional();
   const orgId = useAccountOrgId();
@@ -92,18 +79,12 @@ export function useAppMergers(appId: string): AppMergers {
       );
   };
   const editable = offer.kind === "unknown" ? undefined : offer.kind === "allowed";
-  const settled =
-    navigation !== null &&
-    (navigation.unavailableReason !== undefined || hqNavigationAnswered(navigation));
   return {
     people: held === undefined ? undefined : shownMergers(held, answer),
     editable,
     press,
     save: operations === null || orgId === null ? undefined : save,
-    modes: {
-      ...modes,
-      rule: draftRule({ rows: modes.rows, settled, structure: editable === true }),
-    },
+    drafts,
   };
 }
 

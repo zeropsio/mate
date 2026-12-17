@@ -7,12 +7,9 @@
  *
  * @module zerops/useChangeSheet
  */
-import { useAtomValue } from "@effect/atom-react";
 import {
   changeReadOwner,
-  draftModeHintWrite,
   hqChangeMetadata,
-  shownHqNavigationAtom,
   type HqChangeMetadata,
 } from "@t3tools/client-runtime/data";
 import type { ChangeSheetDetail, ChangeSheetLink } from "@t3tools/client-runtime/data/changeSheet";
@@ -166,7 +163,7 @@ export interface ChangeSheetSideAsk {
 /**
  * Everything a read sheet draws beside its record: its files and their diffs, its commits, its
  * discussion, the work door's `changeSheet`, its Mates' names, the reader and whether they only
- * watch its Mate, the draft mode hint, the review queue and where each press leads.
+ * watch its Mate, the review queue and where each press leads.
  */
 export function useChangeSheetSide({
   target,
@@ -192,22 +189,10 @@ export function useChangeSheetSide({
   const session = useZeropsSessionOptional();
   const orgId = useAccountDataOptional()?.orgId;
   const operations = useAccountOperationsOptional();
-  const hint = useAtomValue(
-    shownHqNavigationAtom,
-    (read) => read.structure?.apps.find((app) => app.id === change.appId)?.draftMode?.hint === true,
-  );
-  const hqLive = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind === "live");
   const person = useHqProjectPerson(change.mateProjectId);
   const signIn = useMateSignIn(change.mateProjectId);
   const conversation = useMateConversationOffers(null, person?.entry);
   const watching = conversation.read && !conversation.write;
-  const showHint = !watching && hint && look.draft && change.standing?.draft?.kind === "ready";
-  useEffect(() => {
-    if (!hqLive || !showHint || orgId == null || operations === null) return;
-    const seen = draftModeHintWrite({ orgId, appId: change.appId });
-    // The account coordinator folds every showing of this application hint into one send.
-    void operations.submit(seen.intent, seen.requestId).catch(() => undefined);
-  }, [change.appId, hqLive, operations, orgId, showHint]);
   const viewer = session?.activeOrganization ?? undefined;
   const mates = useZeropsReviewMates(change.appId);
   const sheetKey = useMemo(
@@ -360,8 +345,6 @@ export function useChangeSheetSide({
     previewVersions: reviewPreviewOf(change),
     viewerId: session?.user?.id,
     watching,
-    /** The draft mode hint stands under its standing: the reader may choose how its Drafts merge. */
-    modeHint: showHint,
     mateNameOf: (id: string) => mates.get(id)?.name,
     queue: queueLine,
     onAskMate:

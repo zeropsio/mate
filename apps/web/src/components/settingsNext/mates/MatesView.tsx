@@ -19,8 +19,6 @@ export type MatesViewProps =
       /** Whose every Mate is, said once (`mateCards.whoseTogether`). */
       readonly whoseTogether?: string | undefined;
       readonly add?: ReactNode;
-      /** How every Mate's drafts start, under the grid (`MatesDraftRule`). */
-      readonly drafts?: ReactNode;
     }
   | {
       readonly kind: "loading";
@@ -37,9 +35,8 @@ export type MatesViewProps =
 
 /**
  * The Mates tab: its Mates as cards in a grid, whose they all are said once in the head, Add a
- * Mate as the grid's last card where it is offered, then how every Mate's drafts start. While the
- * Mates are read the grid stands as its skeleton; when they cannot be read, the failure stands over
- * the add.
+ * Mate as the grid's last card where it is offered. While the Mates are read the grid stands as
+ * its skeleton; when they cannot be read, the failure stands over the add.
  */
 export function MatesView(props: MatesViewProps) {
   if (props.kind === "loading" || props.kind === "failure") {
@@ -86,7 +83,6 @@ export function MatesView(props: MatesViewProps) {
           </MateGrid>
         )}
       </Section>
-      {props.drafts}
     </div>
   );
 }

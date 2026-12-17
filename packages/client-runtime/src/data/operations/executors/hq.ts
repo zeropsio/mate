@@ -113,11 +113,8 @@ export type HqWrites = Pick<
   | "decideProposal"
   | "approveProposal"
   | "setMergers"
-  | "setDraftMode"
   | "setNewWorkStart"
-  | "setAutomaticSteps"
   | "setDropDeletesBranch"
-  | "seeDraftModeHint"
   | "setOutsideProduction"
   | "recordReveal"
   | "repoRemoteViaApp"
@@ -1173,13 +1170,7 @@ export function makeHqExecutor(ports: {
             affected: [{ family: "hqApp", id: intent.appId }],
           };
         }
-        if (
-          intent.kind === "set-draft-mode" ||
-          intent.kind === "set-automatic-steps" ||
-          intent.kind === "see-draft-mode-hint" ||
-          intent.kind === "set-new-work-start" ||
-          intent.kind === "set-drop-deletes-branch"
-        ) {
+        if (intent.kind === "set-new-work-start" || intent.kind === "set-drop-deletes-branch") {
           const api = ports.apiOf(intent.orgId);
           if (api === null)
             return yield* Effect.fail<StreamFault>({
@@ -1189,15 +1180,6 @@ export function makeHqExecutor(ports: {
           const answer = yield* Effect.tryPromise({
             try: async () => {
               switch (intent.kind) {
-                case "set-draft-mode":
-                  return { draftMode: await api.setDraftMode(intent.appId, intent.mode) };
-                case "set-automatic-steps":
-                  return {
-                    automaticSteps: await api.setAutomaticSteps(intent.appId, intent.value),
-                  };
-                case "see-draft-mode-hint":
-                  await api.seeDraftModeHint(intent.appId);
-                  return undefined;
                 case "set-new-work-start":
                   return { newWorkStart: await api.setNewWorkStart(intent.appId, intent.value) };
                 case "set-drop-deletes-branch":

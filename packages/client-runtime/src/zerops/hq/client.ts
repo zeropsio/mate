@@ -102,12 +102,6 @@ import {
 } from "@t3tools/shared/hqStream";
 import { HqMergersAnswer, type HqMergers, type HqMergersRequest } from "@t3tools/shared/hqMergers";
 import {
-  type HqAutomaticSteps,
-  HqAutomaticStepsAnswer,
-  type HqAutomaticStepsValue,
-  type HqDraftMode,
-  HqDraftModeAnswer,
-  type HqDraftModeValue,
   type HqDropDeletesBranch,
   HqDropDeletesBranchAnswer,
   type HqNewWorkStart,
@@ -328,8 +322,6 @@ export interface HqStructure {
      * people it names. Absent: whoever may push merges.
      */
     readonly mergers?: HqMergers;
-    readonly draftMode?: HqDraftMode;
-    readonly automaticSteps?: HqAutomaticSteps;
     readonly newWorkStart?: HqNewWorkStart;
     readonly dropDeletesBranch?: HqDropDeletesBranch;
     /** Its stages and productions Zerops does not list to the person, to ask read access to. */
@@ -1226,12 +1218,6 @@ export interface HqApi {
     appId: string,
     people: ReadonlyArray<string> | null,
   ) => Promise<HqMergers | null>;
-  readonly setDraftMode: (appId: string, mode: HqDraftModeValue) => Promise<HqDraftMode>;
-  readonly setAutomaticSteps: (
-    appId: string,
-    value: HqAutomaticStepsValue,
-  ) => Promise<HqAutomaticSteps>;
-  readonly seeDraftModeHint: (appId: string) => Promise<void>;
   readonly setNewWorkStart: (appId: string, value: HqNewWorkStartValue) => Promise<HqNewWorkStart>;
   /** Whether a person's Drop also deletes the change's GitHub branch (`PUT /api/apps/:appId/drop-deletes-branch`). */
   readonly setDropDeletesBranch: (appId: string, value: boolean) => Promise<HqDropDeletesBranch>;
@@ -2181,16 +2167,8 @@ export function makeHqApi(input: {
 
   const putAppMode = (
     appId: string,
-    key:
-      | "draft-mode"
-      | "automatic-steps"
-      | "draft-mode/hint"
-      | "new-work-start"
-      | "drop-deletes-branch",
-    body:
-      | { readonly mode: HqDraftModeValue }
-      | { readonly value: HqAutomaticStepsValue | HqNewWorkStartValue | boolean }
-      | { readonly seen: true },
+    key: "new-work-start" | "drop-deletes-branch",
+    body: { readonly value: HqNewWorkStartValue | boolean },
   ) =>
     authorized(
       `/api/apps/${encodeURIComponent(appId)}/${key}`,
@@ -3227,22 +3205,6 @@ export function makeHqApi(input: {
         throw uncertain();
       }
     },
-    setDraftMode: async (appId, mode) => {
-      const response = await putAppMode(appId, "draft-mode", { mode });
-      try {
-        return (await decoded(HqDraftModeAnswer, "how your drafts move")(response)).draftMode;
-      } catch {
-        throw uncertain();
-      }
-    },
-    setAutomaticSteps: async (appId, value) => {
-      const response = await putAppMode(appId, "automatic-steps", { value });
-      try {
-        return (await decoded(HqAutomaticStepsAnswer, "automatic steps")(response)).automaticSteps;
-      } catch {
-        throw uncertain();
-      }
-    },
     setDropDeletesBranch: async (appId, value) => {
       const response = await putAppMode(appId, "drop-deletes-branch", { value });
       try {
@@ -3252,9 +3214,6 @@ export function makeHqApi(input: {
       } catch {
         throw uncertain();
       }
-    },
-    seeDraftModeHint: async (appId) => {
-      await putAppMode(appId, "draft-mode/hint", { seen: true });
     },
     setNewWorkStart: async (appId, value) => {
       const response = await putAppMode(appId, "new-work-start", { value });
