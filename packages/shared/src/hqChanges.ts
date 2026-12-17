@@ -1018,6 +1018,17 @@ export type HqChangeRepo = typeof HqChangeRepo.Type;
  * HQ's view of a change for this reader. The working branch and revision are present only
  * when HQ admits the reader to the Draft.
  */
+/** HQ's cursor of older versions is a number (internal/changes wire.go); the web asks it back as a word. */
+const VersionsCursor = Schema.Number.pipe(
+  Schema.decodeTo(
+    Schema.String,
+    SchemaTransformation.transform<string, number>({
+      decode: (cursor) => String(cursor),
+      encode: (cursor) => Number(cursor),
+    }),
+  ),
+);
+
 const HqChangeRecord = Schema.Struct({
   ...HqChangeLifecycleFields,
   /** HQ's Work verdict on this change: only the application's detail record carries it. */
@@ -1034,7 +1045,8 @@ const HqChangeRecord = Schema.Struct({
   ),
   acceptedVersion: Schema.optionalKey(HqAcceptedVersion),
   versions: Schema.optionalKey(Schema.Array(HqVersionSummary)),
-  versionsNext: Schema.optionalKey(Schema.String),
+  /** The cursor of the next page of versions: HQ sends a version number, kept as the word it is asked back with. */
+  versionsNext: Schema.optionalKey(Schema.Union([Schema.String, VersionsCursor])),
   recipeValidation: Schema.optionalKey(HqRecipeValidation),
   problems: Schema.optionalKey(Schema.Array(HqProblem)),
   appId: Schema.String,

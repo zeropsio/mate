@@ -59,6 +59,22 @@ it("MN190: A delivered conflict notice settles when HQ says its change merged or
   }
 });
 
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts |     settled === undefined && →     true &&
+it("MN-CHECKSETTLED: A settled check notice says how its change moved on, never the failure it no longer tells; breaks: a person reads a Preview build failure under a check mark after a Retry replaced it", () => {
+  const { previewBuild } = failedTryOnMain;
+  const { item } = noticeStackLiterals.previewFailure;
+  const notice = {
+    ...item,
+    about: { ...item.about, buildId: previewBuild.id },
+    settled: "obsolete" as const,
+  };
+  const heading = mateNoticeLook(notice, failedTryOnMain).heading;
+  expect([heading.includes("no longer current"), heading.includes(previewBuild.reason)]).toEqual([
+    true,
+    false,
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | build?.state === "failed" && build.id === item.about.buildId → build?.state === "failed"
 it("MN319: A delivered repair notice reads failure details only from the build it names.", () => {
   const { previewBuild } = failedTryOnMain;

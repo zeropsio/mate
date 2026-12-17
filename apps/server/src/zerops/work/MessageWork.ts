@@ -220,7 +220,8 @@ const COMMIT_BURST_MS = 50;
 
 /**
  * What a message waits on before it is sent: admission, the stand-up's wait (its end), or HQ's
- * standing of a conflict (asked again at the next merge HQ delivers).
+ * standing of a change's notice (asked again at the next merge or change's end HQ delivers, and
+ * at each welcome of the link).
  */
 const principalOf = (id: string, ownerUserId: string): Principal => ({
   kind: "mate",
@@ -267,9 +268,9 @@ export const stopSettledNotice = Effect.fnUntraced(function* (
 
 /** The messages' worker, as the link drives it. */
 export interface MessageWork {
-  /** A move of the Mate's changes (a merge) can resolve a conflict notice waiting for standing or its queued run. */
+  /** A move of the Mate's changes (a merge, a change's end, a welcome) can resolve a change's notice waiting for standing or its queued run. */
   readonly standingChanged: Effect.Effect<void>;
-  /** Whether the link is up: HQ's standing of a conflict is asked only then. */
+  /** Whether the link is up: HQ's standing of a change's notice is asked only then. */
   readonly linkUp: (up: Effect.Effect<boolean>) => Effect.Effect<void>;
 }
 
@@ -624,7 +625,7 @@ export const makeMessageWork = Effect.gen(function* () {
               ? "zerops mate messages: a message waits for the stand-up"
               : on === "provider"
                 ? "zerops mate messages: a message waits for its provider snapshot"
-                : "zerops mate messages: a conflict notice waits for HQ standing",
+                : "zerops mate messages: a change's notice waits for HQ standing",
           { reason },
         );
     });

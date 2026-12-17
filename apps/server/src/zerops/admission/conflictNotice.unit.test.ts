@@ -354,8 +354,8 @@ it("TA-REFUSALGATE: A refusal notice runs only while its open change stands at t
   ).toEqual(["run", "wait", "wait", "obsolete", "obsolete", "merged", "closed"]);
 });
 
-// witness: apps/server/src/zerops/admission/conflictNotice.ts | (build.id === about.buildId && build.state === "failed")); → true);
-it("TA-CHECKGATE: A failed-check notice runs only while the failure it tells is the change's own: the change at the notice's head and, for a preview build, HQ's change still answering that build failed, whoever HQ names next; it waits while HQ cannot say or merges it, and a later build, a push, a merge or a close settles it without a run; breaks: an Accept's failure told while its author holds the next move is dropped, or a failure a Retry already replaced spends a turn repairing what is gone", () => {
+// witness: apps/server/src/zerops/admission/conflictNotice.ts | ? build.id === about.buildId && build.state === "failed" → ? true
+it("TA-CHECKGATE: A failed-check notice runs only while the failure it tells is the change's own: for a preview build HQ names, that build still failed, whatever head a restack or a partial merge left; else the change still at the notice's head; whoever HQ names next and while an Accepted version still sends to GitHub; it waits while HQ cannot say or merges it, and a later build, a push, a merge or a close settles it without a run; breaks: an Accept's failure told while its author holds the next move is dropped, a restacked change's Rebuild failure or a newer Draft's beside a diverged GitHub branch is never repaired, or a failure a Retry already replaced spends a turn repairing what is gone", () => {
   const head = "b".repeat(40);
   const preview = {
     appId: "app",
@@ -402,6 +402,14 @@ it("TA-CHECKGATE: A failed-check notice runs only while the failure it tells is 
       ),
       checkNoticeDelivery("c", preview, open("c".repeat(40), failedA, "mate"), undefined),
       checkNoticeDelivery("c", preview, open(head, undefined, "mate"), undefined),
+      checkNoticeDelivery("c", preview, open("c".repeat(40), undefined, "mate"), undefined),
+      checkNoticeDelivery("c", { ...preview, head: "" }, open(head, failedA, "mate"), undefined),
+      checkNoticeDelivery(
+        "c",
+        preview,
+        open(head, failedA, "mate", { kind: "sending", reason: "diverged" }),
+        undefined,
+      ),
       checkNoticeDelivery(
         "c",
         unnamed,
@@ -425,7 +433,10 @@ it("TA-CHECKGATE: A failed-check notice runs only while the failure it tells is 
     "run",
     "run",
     "obsolete",
+    "run",
+    "run",
     "obsolete",
+    "run",
     "run",
     "run",
     "run",

@@ -111,20 +111,17 @@ export function checkNoticeDelivery(
   if (own === undefined) return "wait";
   const standing = own?.standing?.change;
   if (own !== null) {
-    if (
-      standing?.kind === "unknown" ||
-      standing?.kind === "merging" ||
-      standing?.kind === "sending"
-    )
-      return "wait";
+    // An Accepted version still sending to GitHub does not hold a Draft's failed check: the
+    // Draft's repair is what lets it move.
+    if (standing?.kind === "unknown" || standing?.kind === "merging") return "wait";
     const build = own.previewBuild;
-    const head = own.repos?.find((entry) => entry.repo === about.repo)?.head;
+    // HQ names the build its change stands on, at the head that counts (a restack keeps an
+    // Accepted version's frozen head, a partial merge drops a landed repository's): that build
+    // decides. Named none, the notice's head must still be the change's.
     const current =
-      head === about.head &&
-      (!about.failed.includes("preview-build") ||
-        about.buildId === undefined ||
-        build === undefined ||
-        (build.id === about.buildId && build.state === "failed"));
+      about.failed.includes("preview-build") && about.buildId !== undefined && build !== undefined
+        ? build.id === about.buildId && build.state === "failed"
+        : own.repos?.find((entry) => entry.repo === about.repo)?.head === about.head;
     if (current && standing?.kind !== "merged" && standing?.kind !== "dropped") return "run";
   }
   return { id, kind: "notice", about, settled: settlementOf(about, standing, linked) };
