@@ -35,6 +35,13 @@ const MateStateDocument = Schema.Struct({
         type: Schema.Literal("merged"),
         repo: Schema.String,
         sha: Schema.String,
+        stageHead: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      }),
+      Schema.Struct({
+        delivery: Schema.String,
+        type: Schema.Literal("stage"),
+        repo: Schema.String,
+        stageHead: Schema.NullOr(Schema.String),
       }),
       Schema.Struct({
         delivery: Schema.String,
@@ -138,6 +145,16 @@ export interface MateStateFile {
     readonly delivery: string;
     readonly repo: string;
     readonly sha: string;
+    readonly stageHead?: string | null;
+  }) => Effect.Effect<boolean>;
+  /**
+   * HQ delivered the commit the Mate's main's preview of `repo` runs now (a person held, followed
+   * or updated it); whether the file now carries it.
+   */
+  readonly stage: (stage: {
+    readonly delivery: string;
+    readonly repo: string;
+    readonly stageHead: string | null;
   }) => Effect.Effect<boolean>;
   /** HQ delivered change #`number` leaving `open` as `state`; whether the file now names it. */
   readonly ended: (ended: {
@@ -256,6 +273,10 @@ export const makeMateStateFile = (
         replace(() => {
           merged = named(merged, delivered.delivery);
           deliveries = carried(deliveries, { type: "merged", ...delivered });
+        }),
+      stage: (delivered) =>
+        replace(() => {
+          deliveries = carried(deliveries, { type: "stage", ...delivered });
         }),
       ended: (delivered) =>
         replace(() => {

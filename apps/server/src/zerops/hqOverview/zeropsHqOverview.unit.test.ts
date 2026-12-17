@@ -1571,3 +1571,28 @@ it("HO-DRAFTWAKE: The overview says the Mate builds previews at protocol 6 only 
     noHandover: protocolOf(["previews", "previews-wake", "pools-sleep", "previews-draft-wake"]),
   }).toStrictEqual({ draftWake: 6, handover: 5, noHandover: 3 });
 });
+
+// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | return capabilities.includes("stage-hold") → return true
+it("HO-STAGEHOLD: The overview says the Mate builds previews at protocol 7 only while its zcp lists stage-hold beside the draft wake's capabilities; breaks: HQ lets a person hold the stage of a Mate whose zcp still deploys every main to it", () => {
+  const protocolOf = (capabilities: ReadonlyArray<string>) =>
+    zcpPreviewsProtocol({
+      installed: "1.0.0",
+      latest: "1.0.0",
+      contract: 2,
+      updateAvailable: false,
+      checkedAt: "2026-12-17T10:00:00Z",
+      capabilities,
+    });
+  const draftWake = [
+    "previews",
+    "previews-wake",
+    "pools-sleep",
+    "previews-handover",
+    "previews-draft-wake",
+  ];
+  expect({
+    stageHold: protocolOf([...draftWake, "stage-hold"]),
+    draftWake: protocolOf(draftWake),
+    noDraftWake: protocolOf([...draftWake.slice(0, 4), "stage-hold"]),
+  }).toStrictEqual({ stageHold: 7, draftWake: 6, noDraftWake: 5 });
+});

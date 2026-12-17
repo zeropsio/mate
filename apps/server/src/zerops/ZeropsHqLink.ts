@@ -1134,6 +1134,7 @@ export const makeZeropsHqLink = (
                 delivery: frame.delivery,
                 repo: frame.repo,
                 sha: frame.sha,
+                ...(frame.stageHead === undefined ? {} : { stageHead: frame.stageHead }),
               }) ?? Effect.succeed(true)
             ).pipe(
               Effect.tap(() => messages?.standingChanged ?? Effect.void),
@@ -1167,6 +1168,16 @@ export const makeZeropsHqLink = (
                 return Effect.asVoid(Effect.forkChild(armed, { startImmediately: true }));
               }),
             );
+          case "stage":
+            // Carried in the file first: zcp's preview pass, woken by the replacement, deploys the
+            // commit or leaves the held stage; one the file could not carry is told again.
+            return (
+              options.mateState?.stage({
+                delivery: frame.delivery,
+                repo: frame.repo,
+                stageHead: frame.stageHead,
+              }) ?? Effect.succeed(true)
+            ).pipe(Effect.flatMap((woken) => (woken ? ackDelivery(frame.delivery) : Effect.void)));
           case "preview-closed":
             // Named in the file first: zcp's preview pass, woken by the new id, stops the change's
             // previews; one the file could not name is told again.

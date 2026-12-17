@@ -1876,8 +1876,29 @@ const stateFile = () => {
       linked: Effect.asVoid(wrote("linked")),
       notLinked: () => Effect.void,
       build: ({ id }: { readonly id: string }) => wrote(`build ${id}`),
-      merged: ({ delivery, repo, sha }: { delivery: string; repo: string; sha: string }) =>
-        wrote(`merged ${delivery} ${repo} ${sha}`),
+      merged: ({
+        delivery,
+        repo,
+        sha,
+        stageHead,
+      }: {
+        delivery: string;
+        repo: string;
+        sha: string;
+        stageHead?: string | null;
+      }) =>
+        wrote(
+          `merged ${delivery} ${repo} ${sha}${stageHead === undefined ? "" : ` stage ${stageHead ?? "held"}`}`,
+        ),
+      stage: ({
+        delivery,
+        repo,
+        stageHead,
+      }: {
+        delivery: string;
+        repo: string;
+        stageHead: string | null;
+      }) => wrote(`stage ${delivery} ${repo} ${stageHead ?? "held"}`),
       ended: ({ delivery, number, state }: { delivery: string; number: number; state: string }) =>
         wrote(`ended ${delivery} #${number} ${state}`),
       closed: ({ delivery, number }: { delivery: string; number: number }) =>
@@ -1941,6 +1962,44 @@ it.effect(
           {
             writes: ["linked", "build build-7"],
             acks: [{ type: "delivery-ack", id: deliveryIdOf(7) }],
+          },
+        );
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts |                 stageHead: frame.stageHead, →                 stageHead: "0",
+it.effect(
+  "HL-STAGE: A merge's stageHead and HQ's stage delivery are carried in state.json with the commit or null HQ named and then acknowledged, while one the file could not carry is not acknowledged; breaks: zcp deploys the moved main to a stage its Mate holds, never deploys a person's Update, or HQ takes as delivered a stage no file carries",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { file, mateState } = stateFile();
+        const { sockets } = yield* rig({ mateState });
+        const socket = yield* linked(sockets, 0);
+        socket.hear({
+          type: "merged",
+          repo: "api",
+          sha: "m2",
+          stageHead: "m1",
+          delivery: deliveryIdOf(1),
+        });
+        socket.hear({ type: "stage", repo: "api", stageHead: "m2", delivery: deliveryIdOf(2) });
+        socket.hear({ type: "stage", repo: "api", stageHead: null, delivery: deliveryIdOf(3) });
+        yield* TestClock.adjust(Duration.zero);
+        file.failing = true;
+        socket.hear({ type: "stage", repo: "api", stageHead: "m3", delivery: deliveryIdOf(4) });
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(
+          { writes: file.writes, acks: acksOf(socket).map((ack) => ack.id) },
+          {
+            writes: [
+              "linked",
+              `merged ${deliveryIdOf(1)} api m2 stage m1`,
+              `stage ${deliveryIdOf(2)} api m2`,
+              `stage ${deliveryIdOf(3)} api held`,
+            ],
+            acks: [deliveryIdOf(1), deliveryIdOf(2), deliveryIdOf(3)],
           },
         );
       }),

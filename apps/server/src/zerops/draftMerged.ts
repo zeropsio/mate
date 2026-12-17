@@ -29,6 +29,7 @@ import type { ConversationId, Principal, RunDraft } from "@t3tools/contracts";
 import {
   MAIN_PREVIEW_BOUND_MS,
   boundNote,
+  followedMergesOf,
   mainHeadsOf,
   mainPreviewVerdict,
   mergedDraftOf,
@@ -189,8 +190,9 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
           const key = keyOf(state.appId, number);
           // One wake per merge: a delivery told again finds the wake its first telling armed.
           if (yield* engine.wakeHeld(KIND, key)) return;
-          const draft = mergedDraftOf(state.changes, number);
-          if (draft === undefined) return;
+          const merged = mergedDraftOf(state.changes, number);
+          if (merged === undefined) return;
+          const draft = followedMergesOf(merged, state.repos);
           const handing = yield* handover(state.appId, number);
           if (handing === undefined) return;
           const heads = mainHeadsOf(state.repos);
@@ -246,7 +248,9 @@ export const makeDraftMerged = (options: DraftMergedOptions) =>
               if (state === undefined) state = yield* options.state;
               if (state === null || state.appId !== appId) return undefined;
               const draft = mergedDraftOf(state.changes, number);
-              return draft === undefined ? undefined : { draft, heads: mainHeadsOf(state.repos) };
+              return draft === undefined
+                ? undefined
+                : { draft: followedMergesOf(draft, state.repos), heads: mainHeadsOf(state.repos) };
             });
           for (const wake of armed) {
             const of = draftOfKey(wake.key);
