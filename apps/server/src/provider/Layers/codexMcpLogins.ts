@@ -5,7 +5,7 @@ import * as Scope from "effect/Scope";
 import type * as CodexClient from "effect-codex-app-server/client";
 import type * as CodexErrors from "effect-codex-app-server/errors";
 
-import { ProviderMcpError } from "../../spi/mcpControl.ts";
+import { LIVE_CALL_TIMEOUT_SECONDS, ProviderMcpError } from "../../spi/mcpControl.ts";
 
 /**
  * A login to one server under way in a Codex session: its address, then how it ended. `landed`
@@ -29,14 +29,6 @@ export type CodexMcpLoginStart =
 type LoginStartError = CodexErrors.CodexAppServerError | ProviderMcpError;
 
 /**
- * How long Codex may take to answer a login request: a press's own limit (`LIVE_CALL_TIMEOUT` in
- * spi/mcpLive.ts). Codex bounds only the wait for the browser, not the setup before it
- * (rust-v0.177.1 rmcp-client/src/perform_oauth_login.rs 236–283) nor the token exchange after it
- * (826–853), so a login that hangs there is dropped here, at this bound or at the finish's.
- */
-const LOGIN_START_TIMEOUT_SECONDS = 15;
-
-/**
  * A Codex session's MCP sign-ins, at most one login per server at a time. The app-server's
  * `mcpServer/oauthLogin/completed` names the server, so the login under way is the one it ends.
  * A press while a login is pending joins it: same address, same ending. Once its landing is
@@ -48,9 +40,11 @@ const LOGIN_START_TIMEOUT_SECONDS = 15;
  * would let the first one's ending answer the second.
  *
  * A login's request runs in `scope`, past a press that stops waiting: the login it starts is
- * still known by its address when the next press comes. A login whose request or finish ran out
- * of time is dropped, so the next press starts a fresh one. When the session ends, every login
- * still pending ends as failed: nothing will complete it.
+ * still known by its address when the next press comes. Codex bounds only the wait for the
+ * browser, not the setup before it (rmcp-client/src/perform_oauth_login.rs 236–283) nor the token
+ * exchange after it (826–853): a login whose request runs past a press's limit, or whose finish
+ * gives up on its ending, is dropped, so the next press starts a fresh one. When the session
+ * ends, every login still pending ends as failed: nothing will complete it.
  */
 export const makeCodexMcpLogins = Effect.fn("makeCodexMcpLogins")(function* (
   client: CodexClient.CodexAppServerClient["Service"],
@@ -121,11 +115,11 @@ export const makeCodexMcpLogins = Effect.fn("makeCodexMcpLogins")(function* (
         return client.request("mcpServer/oauth/login", params).pipe(
           Effect.map((response) => response.authorizationUrl),
           Effect.timeoutOrElse({
-            duration: Duration.seconds(LOGIN_START_TIMEOUT_SECONDS),
+            duration: Duration.seconds(LIVE_CALL_TIMEOUT_SECONDS),
             orElse: () =>
               Effect.fail(
                 new ProviderMcpError({
-                  detail: `Codex didn't start the sign-in in ${String(LOGIN_START_TIMEOUT_SECONDS)} seconds`,
+                  detail: `Codex didn't start the sign-in in ${String(LIVE_CALL_TIMEOUT_SECONDS)} seconds`,
                 }),
               ),
           }),

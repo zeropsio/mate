@@ -20,6 +20,7 @@
  */
 import type { ProviderDriverKind, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -31,6 +32,7 @@ import {
   type McpRefresh,
   type McpSignedIn,
   type McpSignInStart,
+  LIVE_CALL_TIMEOUT_SECONDS,
   NOT_RUNNING,
   type ProviderAdapterMcp,
   ProviderMcpError,
@@ -113,15 +115,16 @@ export class McpLive extends Context.Service<
   }
 >()("t3/spi/mcpLive") {}
 
-/** How long a reconnect or a toggle may take before the tab hears it failed. */
-const LIVE_CALL_TIMEOUT = "15 seconds";
-
 const answeredInTime = <A>(effect: Effect.Effect<A, ProviderMcpError>) =>
   effect.pipe(
     Effect.timeoutOrElse({
-      duration: LIVE_CALL_TIMEOUT,
+      duration: Duration.seconds(LIVE_CALL_TIMEOUT_SECONDS),
       orElse: () =>
-        Effect.fail(new ProviderMcpError({ detail: "the agent did not answer in 15 seconds" })),
+        Effect.fail(
+          new ProviderMcpError({
+            detail: `the agent did not answer in ${String(LIVE_CALL_TIMEOUT_SECONDS)} seconds`,
+          }),
+        ),
     }),
   );
 

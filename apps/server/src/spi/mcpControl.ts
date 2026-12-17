@@ -279,6 +279,12 @@ const othersThan = <R>(
 /** The states of a server still asking a session for a sign-in, or refusing the one it had. */
 const ASKING: ReadonlyArray<McpServerState> = ["needs-auth", "failed"];
 
+/**
+ * How long a call to a running agent (a sign-in's start, a reconnect, a toggle) may take before
+ * the press hears it failed.
+ */
+export const LIVE_CALL_TIMEOUT_SECONDS = 15;
+
 /** How long one session's refresh may take; past it the session is left as it is. */
 const REFRESH_TIMEOUT = "10 seconds";
 
