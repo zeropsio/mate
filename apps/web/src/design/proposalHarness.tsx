@@ -13,7 +13,8 @@
  * live: Reveal shows an example value for half a minute; `?only=reveal` draws those alone. Then a
  * Mate proposing an MCP server for its agents: with a key to type, held where what was decided could
  * not be read, set up already, proposed for the whole project, waiting for a sign-in and its paste
- * fallback, connected, and failed; `?only=mcp` shows those
+ * fallback, a sign-in no session can open yet, being checked, added for an agent that reports no
+ * sign-in, connected, and failed; `?only=mcp` shows those
  * alone. The release offer and its outcome in the conversation appear first.
  * `?only=production` shows those fixtures alone.
  *
@@ -186,6 +187,16 @@ const MCP_CARDS: ReadonlyArray<{
     id: "linear-no-session",
     proposal: LINEAR,
     status: { kind: "no-session", agent: "Claude" },
+  },
+  {
+    id: "linear-checking",
+    proposal: LINEAR,
+    status: { kind: "checking", agent: "Claude" },
+  },
+  {
+    id: "linear-unreported",
+    proposal: LINEAR,
+    status: { kind: "set-up", agents: ["Grok Build"], unreported: "Grok Build" },
   },
   {
     id: "linear-connected",

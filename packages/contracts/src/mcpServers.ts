@@ -185,6 +185,13 @@ export const McpLoginSignIn = Schema.Struct({
 });
 export type McpLoginSignIn = typeof McpLoginSignIn.Type;
 
+/** One of an agent's logins on the Mate, and whether a session of it runs now, any conversation's. */
+export const McpLoginSession = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  running: Schema.Boolean,
+});
+export type McpLoginSession = typeof McpLoginSession.Type;
+
 export const McpServerAgent = Schema.Struct({
   driver: ProviderDriverKind,
   state: McpServerState,
@@ -200,6 +207,16 @@ export const McpServerAgent = Schema.Struct({
    * command) are left out.
    */
   signIns: Schema.optionalKey(Schema.Array(McpLoginSignIn)),
+  /**
+   * Each of the agent's logins on the Mate, whether a session of it runs now. Absent: not known
+   * (never "none runs").
+   */
+  logins: Schema.optionalKey(Schema.Array(McpLoginSession)),
+  /**
+   * Whether its running sessions report a server's state. `false`: the agent can't (Grok Build,
+   * Antigravity), so its state stays `configured` whatever the server does. Absent: not known.
+   */
+  reportsState: Schema.optionalKey(Schema.Boolean),
   error: Schema.optionalKey(Schema.String),
   tools: Schema.optionalKey(Schema.Array(McpServerTool)),
 });

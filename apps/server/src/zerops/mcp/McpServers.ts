@@ -268,7 +268,8 @@ interface AgentServers {
 /**
  * One entry per name across the agents, zcp's first, the rest by name. `live` is the
  * conversation's session, whose agent's state each entry carries; `running` is every agent's
- * logins' running sessions, which say each login's sign-in (`mcpLoginSignIn`).
+ * logins, whether each runs, and what their sessions say of each login's sign-in
+ * (`mcpLoginSignIn`).
  */
 export function mergeMcpServers(
   agents: ReadonlyArray<AgentServers>,
@@ -333,12 +334,22 @@ export function mergeMcpServers(
       const signsIn = mcpServerSignsIn(signing, running.flatMap(reportsOf));
       const serverAgents = listed.map((agent): McpServerAgent => {
         // A login with no running session has no say.
-        const signIns = running.flatMap((login) => {
-          if (login.driver !== agent.driver) return [];
+        const own = running.filter((login) => login.driver === agent.driver);
+        const signIns = own.flatMap((login) => {
           const signIn = mcpLoginSignIn(signsIn, reportsOf(login));
           return signIn === undefined ? [] : [{ instanceId: login.instanceId, signIn }];
         });
-        return signIns.length === 0 ? agent : { ...agent, signIns };
+        return {
+          ...agent,
+          ...(signIns.length === 0 ? {} : { signIns }),
+          // Whether its logins run now and report at all, as the live side lists them.
+          ...(own.length === 0
+            ? {}
+            : {
+                logins: own.map(({ instanceId, running: runs }) => ({ instanceId, running: runs })),
+                reportsState: own.some((login) => login.reports),
+              }),
+        };
       });
       // An installed agent without it, that couldn't take it as it is set up, says why.
       const cannot = agents.flatMap(({ store }) => {

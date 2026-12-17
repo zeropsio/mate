@@ -5189,11 +5189,6 @@ function ConversationView(props: ChatViewProps) {
         threadId: activeThread.id,
         driver: threadDriver,
         proposals: mcpProposals,
-        run: {
-          phase,
-          turnId: activeLatestTurn?.turnId ?? null,
-          completedAt: activeLatestTurn?.completedAt ?? null,
-        },
       }
     : undefined;
   const onAddRightPanelSurface = (kind: Exclude<RightPanelLauncherKind, "terminal">): void => {

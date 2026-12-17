@@ -18,7 +18,25 @@ it("ZV-MCPFINISHED: A card for a server that signs in is finished for an agent o
     { auth: "none", state: "disabled", signIn: undefined, finished: false },
     { auth: "header", state: undefined, signIn: undefined, finished: false },
   ] as const;
-  expect(rows.map(({ auth, state, signIn }) => mcpServerFinished({ auth, state, signIn }))).toEqual(
-    rows.map((row) => row.finished),
-  );
+  expect(
+    rows.map(({ auth, state, signIn }) =>
+      mcpServerFinished({ auth, state, signIn, reportsState: true }),
+    ),
+  ).toEqual(rows.map((row) => row.finished));
+});
+
+// witness: packages/client-runtime/src/zerops/mcpFinished.ts | (input.reportsState === false && input.state === "configured") → (input.reportsState !== true && input.state === "configured")
+it("ZV-MCPUNREPORTED: A server that signs in is finished at configured for an agent that reports no server state at all, since it can never say more, and never where the Mate doesn't say whether the agent reports; breaks: Grok Build's or Antigravity's card waits forever and the Mate is never told, or an older Mate's card reads done before the sign-in", () => {
+  const rows = [
+    { auth: "oauth", state: "configured", reportsState: false, finished: true },
+    { auth: "oauth-app", state: "configured", reportsState: false, finished: true },
+    { auth: "oauth", state: "disabled", reportsState: false, finished: false },
+    { auth: "oauth", state: "configured", reportsState: undefined, finished: false },
+    { auth: "oauth", state: "configured", reportsState: true, finished: false },
+  ] as const;
+  expect(
+    rows.map(({ auth, state, reportsState }) =>
+      mcpServerFinished({ auth, state, signIn: undefined, reportsState }),
+    ),
+  ).toEqual(rows.map((row) => row.finished));
 });

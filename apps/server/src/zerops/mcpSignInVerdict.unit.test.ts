@@ -88,6 +88,8 @@ it("RH-LOGINVERDICT: Each login of an agent gets its own sign-in verdict from it
   const login = (instanceId: string, status: string): McpLoginLive => ({
     instanceId: ProviderInstanceId.make(instanceId),
     driver: CLAUDE,
+    running: true,
+    reports: true,
     sessions: [claude(status)],
   });
   const [figma] = mergeMcpServers(

@@ -199,6 +199,7 @@ export const makeMcpReady = (options: McpReadyOptions) =>
           auth: auth.kind,
           state: own?.state,
           signIn: own?.signIns?.find((login) => login.instanceId === agent.instanceId)?.signIn,
+          reportsState: own?.reportsState,
         });
         if (entry === undefined || own === undefined || !finished) return;
         if (own.state === "connecting") {

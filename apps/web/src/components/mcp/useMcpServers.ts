@@ -23,7 +23,9 @@ import { useEnvironment } from "../../state/environments";
 import { mcpServersEnvironment } from "../../state/mcpServers";
 import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
 import { useZeropsAgentAuth } from "../../zerops/useZeropsFeeds";
-import { describeMcpFailure, type McpTabState } from "./McpServers.logic";
+import { describeMcpFailure, mcpRunKey, type McpTabState } from "./McpServers.logic";
+import { useThreadShell } from "../../state/entities";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { McpLogins, McpSigner } from "./mcpSignIns";
 
 const NO_LOGINS: McpLogins = [];
@@ -97,11 +99,23 @@ function useReadAgainWhen(key: string, read: () => void): void {
 
 export function useMcpServers(input: {
   readonly environmentId: EnvironmentId;
+  /** The conversation whose session and turns (`mcpRunKey`) read the list again as they change. */
   readonly threadId: ThreadId | undefined;
-  /** The conversation's session and turns (`mcpRunKey`): each change reads the list again. */
-  readonly runKey?: string;
 }): UseMcpServers {
   const { environmentId, threadId } = input;
+  const threadRef = useMemo(
+    () => (threadId === undefined ? null : scopeThreadRef(environmentId, threadId)),
+    [environmentId, threadId],
+  );
+  const shell = useThreadShell(threadRef);
+  const runKey =
+    shell === null
+      ? ""
+      : mcpRunKey({
+          phase: shell.session?.status ?? "",
+          turnId: shell.latestTurn?.turnId ?? null,
+          completedAt: shell.latestTurn?.completedAt ?? null,
+        });
   const registry = useContext(RegistryContext);
   const target = useMemo(
     () => ({ environmentId, input: threadId === undefined ? {} : { threadId } }),
@@ -234,7 +248,7 @@ export function useMcpServers(input: {
     },
     [environmentId, refresh, registry, target],
   );
-  useReadAgainWhen(input.runKey ?? "", refresh);
+  useReadAgainWhen(runKey, refresh);
   const tells =
     useEnvironment(environmentId)?.serverConfig?.environment?.capabilities.mcpSignInAwait === true;
   // Logins only name a login: until they are read, each is called by its agent alone.

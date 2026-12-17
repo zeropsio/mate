@@ -65,13 +65,18 @@ const LIST = {
 };
 
 /** The card as it draws `proposal` at `stage` over the Mate's list: its steps, press and words. */
-const card = (proposal: McpProposal, stage: ProposalStage, list: McpServersList = LIST) => {
+const card = (
+  proposal: McpProposal,
+  stage: ProposalStage,
+  list: McpServersList = LIST,
+  driver: ProviderDriverKind = CLAUDE,
+) => {
   const status = mcpProposalStatus({
     proposal,
     stage,
     failure: undefined,
     list,
-    driver: CLAUDE,
+    driver,
   });
   const view = mcpProposalView({
     proposal,
@@ -97,7 +102,7 @@ const card = (proposal: McpProposal, stage: ProposalStage, list: McpServersList 
       mcpProgress(proposal, status, "Amos")?.map((step) => [
         step.label,
         step.state,
-        ...(step.id === "sign-in" ? [step.detail] : []),
+        ...(step.id === "sign-in" ? [step.detail, step.end ?? null] : []),
       ]) ?? null,
     main: face.main?.label ?? null,
     state: face.state,
@@ -125,77 +130,77 @@ it("MN-MCPALREADY: An undecided MCP card whose server is set up on the Mate alre
   ]);
 });
 
-/** The Mate's list with Claude's state for every server, and its sign-ins where it says them. */
+/**
+ * The Mate's list with one agent's state for every server (Claude unless named): its sign-in, and
+ * whether its logins run and report, where the Mate says them.
+ */
 const listWith = (
-  agent: { readonly state: "configured" | "connected"; readonly signedIn?: boolean } | null,
-): McpServersList => ({
-  ...LIST,
-  servers: LIST.servers.map((server) => ({
-    ...server,
-    agents:
-      agent === null
-        ? []
-        : [
-            {
-              driver: CLAUDE,
-              state: agent.state,
-              ...(agent.signedIn === true
-                ? {
-                    signIns: [
-                      { instanceId: ProviderInstanceId.make("claudeAgent"), signIn: "signed-in" },
-                    ],
-                  }
-                : {}),
-              tools: [1, 2, 3, 4].map((n) => ({ name: `t${n}` })),
-            },
-          ],
-  })),
-});
+  agent: {
+    readonly driver?: ProviderDriverKind;
+    readonly state: "configured" | "connected";
+    readonly signedIn?: boolean;
+    /** Whether its one login runs a session now; absent: the Mate doesn't say. */
+    readonly running?: boolean;
+    readonly reportsState?: boolean;
+  } | null,
+): McpServersList => {
+  const driver = agent?.driver ?? CLAUDE;
+  const login = ProviderInstanceId.make(driver);
+  return {
+    ...LIST,
+    servers: LIST.servers.map((server) => ({
+      ...server,
+      agents:
+        agent === null
+          ? []
+          : [
+              {
+                driver,
+                state: agent.state,
+                ...(agent.signedIn === true
+                  ? { signIns: [{ instanceId: login, signIn: "signed-in" as const }] }
+                  : {}),
+                ...(agent.running === undefined
+                  ? {}
+                  : { logins: [{ instanceId: login, running: agent.running }] }),
+                ...(agent.reportsState === undefined ? {} : { reportsState: agent.reportsState }),
+                tools: [1, 2, 3, 4].map((n) => ({ name: `t${n}` })),
+              },
+            ],
+    })),
+  };
+};
 
-const NO_SESSION = "Sign-in opens here once Amos's Claude runs. Send Amos a message to start it.";
+const ADDED = ["Add Linear", "done"];
 
 // witness: apps/web/src/components/zerops/proposal/mcpProposal.logic.ts | state: agent?.state ?? "configured", → state: "connected",
-it("MN-MCPNOSESSION: A card for a server that signs in is never done before its sign-in: added with no session of the agent running, it waits with no press and its sign-in step says a message to the Mate opens it, and it is done once the agent connects or its login signed in; a key server is done once added; breaks: the card says the server is added and done while nobody signed in, and nothing on it moves", () => {
+it("MN-MCPNOSESSION: A card for a server that signs in is never done before its sign-in: added while the Mate says no session of the agent runs, it waits with no press and its sign-in step says a message to the Mate opens it, and it is done once the agent connects or its login signed in; a key server is done once added; breaks: the card says the server is added and done while nobody signed in, and nothing on it moves", () => {
   expect([
-    card(LINEAR, "done", listWith({ state: "configured" })),
-    card(LINEAR, "done", listWith(null)),
-    card(LINEAR, "done", listWith({ state: "configured", signedIn: true })),
-    card(LINEAR, "done", listWith({ state: "connected" })),
-    card(FLORA, "done", listWith({ state: "configured" })),
+    card(LINEAR, "done", listWith({ state: "configured", running: false })),
+    card(LINEAR, "done", listWith({ state: "configured", running: false, signedIn: true })),
+    card(LINEAR, "done", listWith({ state: "connected", running: true })),
+    card(FLORA, "done", listWith({ state: "configured", running: false })),
   ]).toEqual([
     {
       steps: [
-        ["Add Linear", "done"],
-        ["Sign in to Linear for Claude", "now", NO_SESSION],
-      ],
-      main: null,
-      state: { kind: "waiting" },
-    },
-    {
-      steps: [
-        ["Add Linear", "done"],
+        ADDED,
         [
-          "Sign in to Linear",
+          "Sign in to Linear for Claude",
           "now",
-          "Sign-in opens here once Amos's coding agent runs. Send Amos a message to start it.",
+          "Sign-in opens here once Amos's Claude runs. Send Amos a message to start it.",
+          null,
         ],
       ],
       main: null,
       state: { kind: "waiting" },
     },
     {
-      steps: [
-        ["Add Linear", "done"],
-        ["Sign in to Linear", "done", "as you"],
-      ],
+      steps: [ADDED, ["Sign in to Linear", "done", "as you", "Signed in"]],
       main: null,
       state: { kind: "done", words: "Linear is added for Claude", told: null },
     },
     {
-      steps: [
-        ["Add Linear", "done"],
-        ["Sign in to Linear", "done", "as you"],
-      ],
+      steps: [ADDED, ["Sign in to Linear", "done", "as you", "Signed in"]],
       main: null,
       state: { kind: "done", words: "Linear is connected for Claude · 4 tools", told: null },
     },
@@ -205,4 +210,38 @@ it("MN-MCPNOSESSION: A card for a server that signs in is never done before its 
       state: { kind: "done", words: "FLORA is added for Claude", told: null },
     },
   ]);
+});
+
+// witness: apps/web/src/components/zerops/proposal/mcpProposal.logic.ts | const runs = agent?.logins === undefined || agent.logins.some((login) => login.running); → const runs = agent?.logins?.some((login) => login.running) === true;
+it("MN-MCPCHECKING: A card for a server that signs in, added while a session of the agent runs but hasn't said how the server stands, or where the Mate doesn't say whether one runs, is being checked with no press, never told to send a message; breaks: a running Claude whose report was late, or an older Mate, has the person message the Mate for nothing", () => {
+  const checking = {
+    steps: [ADDED, ["Sign in to Linear", "now", "as you", null]],
+    main: null,
+    state: { kind: "working", words: "Checking Linear for Claude…", pressed: null },
+  };
+  expect([
+    card(LINEAR, "done", listWith({ state: "configured", running: true })),
+    card(LINEAR, "done", listWith({ state: "configured" })),
+  ]).toEqual([checking, checking]);
+});
+
+// witness: apps/web/src/components/zerops/proposal/mcpProposal.logic.ts | reportsState: agent?.reportsState, → reportsState: undefined,
+it("MN-MCPUNREPORTED: A card for a server that signs in, added for an agent that reports no server state (Grok Build), is done at once and says that agent doesn't report its sign-in here, its sign-in step never marked signed in; breaks: Grok Build's card waits forever on a sign-in it can never show", () => {
+  const GROK = ProviderDriverKind.make("grok");
+  expect(
+    card(
+      LINEAR,
+      "done",
+      listWith({ driver: GROK, state: "configured", running: true, reportsState: false }),
+      GROK,
+    ),
+  ).toEqual({
+    steps: [ADDED, ["Sign in to Linear", "done", "as you", null]],
+    main: null,
+    state: {
+      kind: "done",
+      words: "Linear is added for Grok Build; Grok Build doesn't report its sign-in here",
+      told: null,
+    },
+  });
 });

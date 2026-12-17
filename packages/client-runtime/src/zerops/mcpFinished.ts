@@ -13,16 +13,23 @@ export interface McpServerFinishedInput {
   readonly state: McpServerState | undefined;
   /** Its login's sign-in to the server, where the Mate says it. */
   readonly signIn: McpLoginSignIn["signIn"] | undefined;
+  /** Whether the agent reports a server's state at all (`McpServerAgent.reportsState`). */
+  readonly reportsState: boolean | undefined;
 }
 
 /**
  * A server that signs in (OAuth, the person's own app) is finished once the agent reports it
- * connected or its login's sign-in done; any other once the agent has it (connected, connecting,
- * or configured where it cannot say).
+ * connected or its login's sign-in done, or, for an agent that reports no state at all, once it
+ * has it configured: it can never say more. Any other server once the agent has it (connected,
+ * connecting, or configured where it cannot say).
  */
 export function mcpServerFinished(input: McpServerFinishedInput): boolean {
   if (input.auth === "oauth" || input.auth === "oauth-app") {
-    return input.state === "connected" || input.signIn === "signed-in";
+    return (
+      input.state === "connected" ||
+      input.signIn === "signed-in" ||
+      (input.reportsState === false && input.state === "configured")
+    );
   }
   return (
     input.state === "connected" || input.state === "connecting" || input.state === "configured"

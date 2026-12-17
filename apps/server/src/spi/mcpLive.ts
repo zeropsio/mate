@@ -64,7 +64,11 @@ export interface McpSignInTarget {
 export interface McpLoginLive {
   readonly instanceId: ProviderInstanceId;
   readonly driver: ProviderDriverKind;
-  /** Each running session's servers, once per shared connection. */
+  /** Whether a session of the login runs now, any conversation's, as its adapter lists them. */
+  readonly running: boolean;
+  /** Whether its agent reports its servers' states (it carries `ProviderAdapterMcp`). */
+  readonly reports: boolean;
+  /** Each running session's servers that answered, once per shared connection. */
   readonly sessions: ReadonlyArray<ReadonlyArray<McpLiveServer>>;
 }
 
@@ -85,7 +89,7 @@ export class McpLive extends Context.Service<
       name: string,
       enabled: boolean,
     ) => Effect.Effect<void, ProviderMcpError>;
-    /** Every login with a running session here, each with what its sessions report. */
+    /** Every login here: whether a session of it runs, and what its sessions report. */
     readonly statusAll: Effect.Effect<ReadonlyArray<McpLoginLive>>;
     /** The login the thread's running session runs on; `undefined` when none runs. */
     readonly instanceOf: (threadId: ThreadId) => Effect.Effect<ProviderInstanceId | undefined>;
@@ -197,23 +201,27 @@ export const layer = Layer.effect(
             instances,
             (instance) => {
               const hook = instance.adapter.mcp;
-              if (hook === undefined) return Effect.succeed<McpLoginLive[]>([]);
-              return Effect.map(hook.statusAll, (sessions): McpLoginLive[] =>
-                sessions.length === 0
-                  ? []
-                  : [
-                      {
-                        instanceId: instance.instanceId,
-                        driver: instance.driverKind,
-                        sessions,
-                      },
-                    ],
+              return Effect.all(
+                [
+                  Effect.map(instance.adapter.listSessions(), (sessions) =>
+                    sessions.some((session) => session.status !== "closed"),
+                  ),
+                  hook === undefined ? Effect.succeed([]) : hook.statusAll,
+                ],
+                { concurrency: 2 },
+              ).pipe(
+                Effect.map(([running, sessions]): McpLoginLive => ({
+                  instanceId: instance.instanceId,
+                  driver: instance.driverKind,
+                  running,
+                  reports: hook !== undefined,
+                  sessions,
+                })),
               );
             },
             { concurrency: "unbounded" },
           ),
         ),
-        Effect.map((logins) => logins.flat()),
       ),
       started: (threadId, name) =>
         running(threadId).pipe(
