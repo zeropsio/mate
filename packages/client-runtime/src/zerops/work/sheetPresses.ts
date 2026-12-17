@@ -13,6 +13,8 @@ const WRITE_ACTS: Partial<Record<ProcessAct, string>> = {
   "ask-mate": "ask-mate",
   "stop-check": "stop",
   "try-again": "try-again",
+  "update-preview": "rebuild",
+  "update-merge": "rebuild-merge",
 };
 
 /**

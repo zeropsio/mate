@@ -831,7 +831,7 @@ it("WSA118: A change's card and sheet name as a person only a person HQ names: t
   }
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (step.cell === "C13") { →   if (step.cell === "C10") {
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (step.cell === "C13" || step.cell === "C10-main-moved") { →   if (step.cell === "C10-main-moved") {
 it("WSA119: A checked change GitHub's lost connection holds draws that hold on its card: the reader HQ asks to reconnect gets it as their step with Reconnect GitHub, anyone else, a watcher included, a waiting row naming an Owner or Admin with no press, never their turn; breaks: the card shows Checked then a plain waiting Merge while the menu says it is the reader's turn, or a watcher is told to reconnect", () => {
   const blocked = standingLiterals.blockedGitHubDisconnected;
   const cases = [
@@ -883,7 +883,7 @@ it("WSA119: A checked change GitHub's lost connection holds draws that hold on i
   }
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | const also = holdGithubPress(step.secondary, "secondary"); → const also = undefined;
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | const also = holdPress(step.secondary, "secondary"); → const also = undefined;
 it("WSA-UNARCHIVE: A checked change an archived GitHub repository holds gives the reader HQ asks Unarchive on GitHub and Disconnect on its hold, a gone one Disconnect alone; breaks: the card offers only Unarchive and no way to keep working in Mate", () => {
   const acts = (literal: Parameters<typeof navigationStandingLiteral>[2]) => {
     const change = navigationStandingLiteral(22, "Show opening hours", { ...literal, asks: true });
@@ -2134,4 +2134,19 @@ it("WSA-QUEUEDBUILD: An accepted change's check waits queued only while HQ holds
     return process !== null && "queued" in process ? process.queued : undefined;
   };
   expect([queuedOf("queued"), queuedOf("building")]).toEqual([true, undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (step.cell === "C13" || step.cell === "C10-main-moved") { →   if (step.cell === "C13") {
+it("WSA-BEHIND-MAIN-CARD: A change behind main holds its card with Update and merge for a merger and Update Preview beside it; breaks: the card says Behind main and offers nothing to press", () => {
+  const step = {
+    cell: "C10-main-moved",
+    word: "Behind main",
+    tone: "asks",
+    waits: true,
+    primary: { id: "rebuild-merge", label: "Update and merge" },
+    secondary: { id: "rebuild", label: "Update Preview" },
+  } as unknown as Parameters<typeof workHold>[0];
+  const hold = workHold(step, null, { mateName: "Opal", who: { kind: "you" } as never });
+  expect(hold?.press).toEqual({ act: "update-merge", label: "Update and merge", look: "primary" });
+  expect(hold?.also).toEqual({ act: "update-preview", label: "Update Preview", look: "secondary" });
 });

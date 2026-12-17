@@ -592,6 +592,8 @@ export type ProcessAct =
   | "rebuild-copy"
   | "sign-in"
   | "tell-crew"
+  | "update-preview"
+  | "update-merge"
   | "end";
 
 /**
