@@ -54,9 +54,8 @@ export const HqRefusal = Schema.Struct({
   code: Schema.String,
   reason: added(Schema.String),
   /**
-   * The closed code beside a release `409` whose `reason` is HQ's sentence (`release_review_blocked`,
-   * `release_plan_changed`, `release_setup_missing`, `release_creation_review_required`; mate-hq
-   * spec/conventions.md): what the web words in place of the sentence.
+   * The closed code beside a release `409` whose `reason` is HQ's sentence (one of
+   * `RELEASE_REFUSALS`; mate-hq spec/conventions.md): what the web words in place of the sentence.
    */
   reasonCode: added(Schema.String),
   /** The box refusal that withheld the repository (`repo_unavailable`). */

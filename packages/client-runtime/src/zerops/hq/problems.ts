@@ -116,6 +116,10 @@ const PROBLEM_WORDS: Readonly<Record<string, PersonWords>> = {
     what: () => "HQ refused this release without naming why.",
     next: AGAIN,
   },
+  service_settings_unverified: {
+    what: (s) => `This release couldn't change ${s}'s settings as it carries them.`,
+    next: "The next release changes them again. To have them now, change them on the service in the Platform.",
+  },
 };
 
 /**

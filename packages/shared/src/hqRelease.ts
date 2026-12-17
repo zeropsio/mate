@@ -449,7 +449,8 @@ export type RollbackRequest = typeof RollbackRequest.Type;
  * production is still being set up (a Put it live or an environment's setup holds it), its deploy
  * token not kept yet; production's review blocks it (its finding beside the refusal says what),
  * lacks a service the release needs and no reviewed plan creates it, changes a running service's
- * settings with no reviewed plan, or the reviewed plan is no longer the one the current facts make; an entry's commit has no setup for its service's tier (its
+ * settings with no reviewed plan or cannot tell whether it does, or the reviewed plan is no longer
+ * the one the current facts make; an entry's commit has no setup for its service's tier (its
  * finding beside the refusal names which).
  */
 export const RELEASE_REFUSALS = [
@@ -469,6 +470,7 @@ export const RELEASE_REFUSALS = [
   "release_creation_review_required",
   "release_plan_changed",
   "release_settings_review_required",
+  "release_settings_unknown",
   "release_setup_missing",
 ] as const;
 
